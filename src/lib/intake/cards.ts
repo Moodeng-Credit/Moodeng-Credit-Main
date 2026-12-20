@@ -345,11 +345,22 @@ export type PayrollCheck = {
    asked?: boolean;
    /** Review P7: the pay candidates (about the amount they said), newest first; kind = who sent it (payLines.ts). */
    lines?: PayLine[];
+   /** Review R3: the pay on each payday that has it (newest first), the payday the check matched and older. */
+   paid?: PaidLine[];
    /** Review P2: the money lines around the candidates as tokens only (never the words as printed), for the AI. */
    ctx?: PayCtxLine[];
 };
 /** PAYROLL PATH: a pay candidate line of a history (payLines.ts senderKind). */
-export type PayLine = { date: string; amount: number; kind: 'company' | 'none' | 'person' | 'masked' | 'phone' };
+export type PayLine = {
+   date: string;
+   amount: number;
+   kind: 'company' | 'none' | 'person' | 'masked' | 'phone' | 'number';
+   /** Review R3: the sender token and the bank's own type words (payLines.ts), to compare unnamed lines with each other. */
+   sender?: string;
+   words?: string[];
+};
+/** Review R3: the pay on one payday of the history (the line, or the parts' total), as the check placed it. */
+export type PaidLine = PayLine & { payday: string };
 /** PAYROLL PATH: one money line for the AI: a sender token ("[no sender printed]") and fixed type words, nothing else. */
 export type PayCtxLine = { date: string; amount: number; sender: string; words: string[] };
 /** extra = the other account sent on the "help us understand" card. */

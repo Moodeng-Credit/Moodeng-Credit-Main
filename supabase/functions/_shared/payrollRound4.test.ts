@@ -3,7 +3,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
 import { payCheckState, payMatchView } from './intakeCards.ts';
-import { coveredPaydays, historySpan, intakePayrollCheck } from './intakePayrollCheck.ts';
+import { historySpan, intakePayrollCheck, paydayState } from './intakePayrollCheck.ts';
 import type { PayRoute } from './intakePayroll.ts';
 import { noAutoLink, payrollCardFacts } from './intakePlacement.ts';
 import { toTelegram } from './teamCard.ts';
@@ -35,15 +35,18 @@ Deno.test('P1 probe: pay STOPPED (Nov 16 and Nov 30 from the company, nothing on
    assertEquals(payrollCardFacts(res)[1].value, 'No pay on Dec 15 (last seen Nov 30, ₱9,000) ❌');
 });
 
-Deno.test('P1: covered paydays: the window starts inside the history, never the last 3 days', () => {
+Deno.test('P1 / R1: a payday is not due only while it was sent within 5 days of it; due and not shown whole = uncovered', () => {
    const span = historySpan(hist('2026-11-10', '2026-12-21', []));
    assertEquals(span, { from: '2026-11-10', to: '2026-12-21' });
-   assertEquals(coveredPaydays(twice, span), ['2026-12-15', '2026-11-30', '2026-11-15']);
-   // Dec 15 in the last 3 days of a history to Dec 17: not yet covered.
-   assertEquals(coveredPaydays(twice, { from: '2026-11-10', to: '2026-12-17' })[0], '2026-11-30');
-   assertEquals(coveredPaydays(twice, { from: '2026-11-10', to: '2026-12-18' })[0], '2026-12-15');
-   // Weekly and "changes": no paydays to cover.
-   assertEquals(coveredPaydays({ when: 'weekly', days: [] }, span), []);
+   // Sent Dec 20 (Dec 15 + 5): not due, whatever the history shows. Sent Dec 21: due.
+   assertEquals(paydayState('2026-12-15', false, span!, '2026-12-20'), 'not_due');
+   assertEquals(paydayState('2026-12-15', false, span!, '2026-12-21'), 'missing');
+   // The history stops on Dec 17 (before Dec 15 + 5) and it was sent Dec 27: uncovered (ends early), never "covered".
+   assertEquals(paydayState('2026-12-15', false, { from: '2026-11-10', to: '2026-12-17' }, '2026-12-27'), 'uncovered');
+   // The window starts before the history: not looked at.
+   assertEquals(paydayState('2026-11-15', false, { from: '2026-11-12', to: '2026-12-21' }, '2026-12-21'), 'partial');
+   // Paid is paid, due or not.
+   assertEquals(paydayState('2026-12-15', true, span!, '2026-12-16'), 'paid');
 });
 
 Deno.test('P1: an older covered payday with nothing while the newest has the pay → matched, the paymatch hold, "nothing seen on"', () => {
@@ -108,9 +111,11 @@ Deno.test('P2: senders become tokens; the reviewer\'s RIZA line and an account n
    assertEquals(k, { kind: 'person', shown: 'RI*** MA***' });
    assertEquals(senderToken(k), "[a person's name]");
    assertEquals(typeWords(riza), ['cash in']);
+   // Review R2: an account number left after the bank's name and the reference is someone's account: not "no sender".
    const acct = tx('2026-12-15', 9000, 'Instapay transfer from BPI acct 1234567890 ref 99887766');
-   assertEquals(senderKind(acct, 'Northwind Contact Co.', null).kind, 'none');
-   assertEquals(typeWords(acct), ['instapay', 'bank transfer'].filter((w) => w !== 'bank transfer'));
+   assertEquals(senderKind(acct, 'Northwind Contact Co.', null).kind, 'number');
+   assertEquals(typeWords(acct), ['instapay']);
+   assertEquals(senderKind(tx('2026-12-15', 9000, 'Instapay transfer from BPI ref 99887766'), 'Northwind Contact Co.', null).kind, 'none');
    assertEquals(senderKind(tx('2026-12-15', 9000, 'Received from BPI'), 'Northwind Contact Co.', null).kind, 'none');
    assertEquals(senderKind(tx('2026-12-15', 9000, 'PAYROLL CREDIT'), 'Northwind Contact Co.', null).kind, 'none');
    assertEquals(senderKind(tx('2026-12-15', 9000, 'Received from JO*** RA*** 0917***4567'), 'Northwind Contact Co.', null), { kind: 'masked', shown: 'JO*** RA***' });
@@ -118,7 +123,8 @@ Deno.test('P2: senders become tokens; the reviewer\'s RIZA line and an account n
    assertEquals(senderKind(tx('2026-12-15', 9000, 'PAYROLL NORTHWIND CONTACT'), 'Northwind Contact Co.', null).kind, 'company');
    const other = senderKind(tx('2026-12-15', 9000, 'Transfer from ACME OUTSOURCING INC 12345 hr@acme.ph'), 'Northwind Contact Co.', null);
    assertEquals(other.kind, 'other_company');
-   assertEquals(senderToken(other), '[another company: ACME OUTSOURCING INC]');
+   // Review R6: never the company's name to the AI.
+   assertEquals(senderToken(other), '[another company]');
    assertEquals(senderKind(tx('2026-12-15', 9000, 'Received from MARIA SANTOS'), 'Northwind Contact Co.', 'MARIA SANTOS').kind, 'own');
    assertEquals(maskName('Juan dela Cruz'), 'JU*** DE*** CR***');
 });

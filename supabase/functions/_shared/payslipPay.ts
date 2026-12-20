@@ -67,7 +67,7 @@ export type PayAiFacts = ReturnType<typeof payAiFacts>;
 
 export const PAY_AI_PROMPT = `You check one line of money in on a borrower's bank or e-wallet history, for a small lender in the Philippines. The line came in on the payday on their payslip, for the payslip's take-home pay, but the history prints no sender name. Say whether it reads like their wages landing.
 
-Each line is given as its date, its amount, who sent it as a token ("[no sender printed]", "[a person's name]", "[a masked name]", "[a phone number]", "[their own account]", "[the company they named]", "[another company: NAME]") and its transaction-type words.
+Each line is given as its date, its amount, who sent it as a token ("[no sender printed]", "[a person's name]", "[a masked name]", "[a phone number]", "[an account number]", "[their own account]", "[the company they named]", "[another company]", "[a betting site]", "[a shop]") and the bank's own transaction-type words for it.
 
 Reads like wages: payroll or salary words, a transfer on payday, nothing sent in just before from their own accounts.
 Does not: a loan payout or cash loan, a gambling or betting payout or cash-out, a cash-in from their own bank or wallet, a refund or reversal, money from a person that is sent straight out again, the same round amount arriving from several people.
@@ -84,6 +84,8 @@ Reply with ONLY a json object: {"verdict": "salary" | "not_salary" | "unsure", "
 export const slipCheckOf = (doc: Extracted, bytes: readonly Uint8Array[], idName: string | null, sentAt: number): { ok: boolean; why: string[] } => {
    const pc = paperChecks({ docType: 'payslip', extracted: doc, idName, sentAt, madeWith: madeWith(bytes) });
    const why: string[] = pc ? [...pc.hold] : ['unread'];
+   // Review R2: no name of theirs to compare the payslip's name with (no ID name, a one-word typed name): never passes.
+   if (!idName?.trim()) why.push('no_id_name');
    const p = doc.payslip;
    if (p && typeof p.gross_pay === 'number' && typeof p.total_deductions === 'number' && typeof p.net_pay === 'number' && Math.abs(p.gross_pay - p.total_deductions - p.net_pay) > 1) why.push('math');
    if ((doc.visual_anomalies ?? []).length) why.push('looks_edited');

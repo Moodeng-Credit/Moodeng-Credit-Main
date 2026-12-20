@@ -166,8 +166,9 @@ export const sameCompany = (said: string | null | undefined, seen: string | null
    const y = plainWords(seen);
    if (a.length && b.length) {
       const [few, many] = a.length <= b.length ? [a, new Set(b)] : [b, new Set(a)];
-      // One very common word is all the shorter one has ("First Pacific" ≠ "First Gen"): only the same whole name.
-      if (few.length === 1 && COMMON_LEAD.has(few[0])) return x.join(' ') === y.join(' ');
+      // One very common word is all the shorter one has ("First Pacific" ≠ "First Gen"): only the same own words
+      // ("Alpha" = "ALPHA BPO SOLUTIONS INC", review R11) or the same whole name.
+      if (few.length === 1 && COMMON_LEAD.has(few[0])) return a.join(' ') === b.join(' ') || x.join(' ') === y.join(' ');
       return a[0] === b[0] && few.every((w) => many.has(w));
    }
    // Neither has a word of its own ("Customer Care Inc" / "Customer Care Asia"): only the same whole name.
