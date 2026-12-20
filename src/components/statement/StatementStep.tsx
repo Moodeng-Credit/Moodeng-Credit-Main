@@ -64,6 +64,7 @@ import {
    howToShow,
    type HowToShow,
    IDLE_NUDGE_MS,
+   routeMarkOf,
    isStrict,
    type MissKind,
    noShotOptionIds,
@@ -407,7 +408,8 @@ export function useStatementStep({
          return go('block');
       }
       lastImages.current = new Map(sent.flatMap((path, i) => (files[i]?.type.startsWith('image/') ? [[path, files[i]] as const] : [])));
-      if (routeMark.current) mark('route', routeMark.current);
+      const route = routeMarkOf(routeMark.current, files.map((f) => f.type));
+      if (route) mark('route', route);
       if (files.some((f) => f.type === 'application/pdf')) setBusy('unlocking');
       const r = await readStatement(id, sent);
       if (!r) return couldNotCheck(() => readStatement(id, sent).then((again) => (again ? afterRead(again, sent) : undefined)), files.length);
@@ -1336,6 +1338,8 @@ export function useStatementStep({
                {lost ? <LinkBtn onClick={pick.open}>{L('p_wrong_link')}</LinkBtn> : esc.level === 1 ? where : esc.level === 2 ? cant : other}
                {esc.level === 1 ? cant : lost || esc.level === 2 ? other : where}
                {payslipExit && missKind === 'skip' ? <LinkBtn onClick={payslipInstead}>{L('x_payslip')}</LinkBtn> : null}
+               {/* On the steps the file / screenshots swap stays at every level (levels 1 and 3 have it as `where`). */}
+               {view === 'howto' && esc.level === 2 ? where : null}
             </div>
          ),
          children: (

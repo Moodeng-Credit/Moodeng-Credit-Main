@@ -274,6 +274,16 @@ describe('the how-to: only when asked', () => {
       await addFiles([pdf()]);
       expect(api.markStatement).toHaveBeenCalledWith('st-1', 'route', 'file');
    });
+   it('pictures added from the file steps are marked as screenshots (the files decide, as the server does)', async () => {
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: { ...STATE, source_hint: 'gcash' }, token: 't'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      await click(byText('Show me how'));
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([['2026-11-01', '2026-11-30']], [], 30) }));
+      await click(byText('Add the file'));
+      await addFiles([png()]);
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'route', 'screenshots');
+      expect(api.markStatement).not.toHaveBeenCalledWith('st-1', 'route', 'file');
+   });
    it('an app with no statement file (BDO, Maya): screenshots as the normal steps, with what they must show, no "can\'t make a file"', async () => {
       for (const [hint, appName] of [['bdo', 'BDO'], ['maya', 'Maya']] as const) {
          await mount(h(StatementStep, { context: 'registration', lang: 'en', state: { ...STATE, source_hint: hint }, token: 't'.repeat(32), onDone: vi.fn() }));

@@ -9,7 +9,7 @@ import { candidatePasswords, lastFours, MAX_CANDIDATES, squash, surnameForms, ty
 import { STATEMENT_COULD_NOT_CHECK, statementEligOf, statementForPreScreening, statementForRequest, statementReasons, statementTeamLine } from '../../supabase/functions/_shared/statementTeam';
 import { isBlankPixels } from '@/lib/statement/blank';
 import { FIRST_LIST, fileRouteOf, HOWTO, type HowToRoute, MORE_LIST, PROVIDER_IDS } from '@/lib/statement/howto';
-import { askSecondAccount, canSubmit, doneKind, gateOf, howToShow, isFinished, MAX_READ_RETRIES, isQuiet, noCheckButtons, parseStatementState, QUIET_IN_PHP, QUIET_ROWS, uploadButtons, viewAfterRead, viewAfterWrongPassword } from '@/lib/statement/machine';
+import { askSecondAccount, canSubmit, doneKind, gateOf, howToShow, isFinished, routeMarkOf, MAX_READ_RETRIES, isQuiet, noCheckButtons, parseStatementState, QUIET_IN_PHP, QUIET_ROWS, uploadButtons, viewAfterRead, viewAfterWrongPassword } from '@/lib/statement/machine';
 import { STATEMENT_STRINGS } from '@/lib/statement/strings';
 import { barSegments, coverageLines, dayWord, longDayWord, seenLabel } from '@/lib/statement/words';
 
@@ -509,6 +509,15 @@ describe('the how-to table (data, not code)', () => {
       const [file, shots] = HOWTO.gcash.routes as HowToRoute[];
       expect(howToShow([shots, file], false).route).toBe(file);
       expect(howToShow([shots, file], true).route).toBe(shots);
+   });
+   it('the route mark follows what was picked, not the button: images from "Add the file" are screenshots', () => {
+      expect(routeMarkOf('file', ['image/png', 'image/jpeg'])).toBe('screenshots');
+      expect(routeMarkOf('file', ['image/png', 'application/pdf'])).toBe('file');
+      expect(routeMarkOf('screenshots', ['application/pdf'])).toBe('file');
+      expect(routeMarkOf('screenshots', ['image/png'])).toBe('screenshots');
+      expect(routeMarkOf('photo', ['image/png'])).toBe('photo');
+      expect(routeMarkOf('website', ['application/pdf'])).toBe('website');
+      expect(routeMarkOf(null, ['application/pdf'])).toBeNull();
    });
    it('lists: GCash, Maya, BPI, BDO, UnionBank, Landbank, Other first; the rest behind Other', () => {
       expect(FIRST_LIST).toEqual(['gcash', 'maya', 'bpi', 'bdo', 'unionbank', 'landbank', 'other']);

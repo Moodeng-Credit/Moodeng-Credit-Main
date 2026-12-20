@@ -240,3 +240,9 @@ export const howToShow = (routes: readonly HowToRoute[], wantShots: boolean): Ho
    if (wantShots && shots) return { route: shots, fileLead: true, shots: true, switchTo: 'file' };
    return { route: file, fileLead: true, shots: false, switchTo: shots ? 'shots' : null };
 };
+/**
+ * The route mark for what was really picked: the button they came from says file / screenshots, but the picker takes
+ * both, so the files decide (any PDF = file), as the server's read does. Photo / website / null stay as they are. Pure.
+ */
+export const routeMarkOf = (fromButton: string | null, types: readonly string[]): string | null =>
+   fromButton === 'file' || fromButton === 'screenshots' ? (types.includes('application/pdf') ? 'file' : 'screenshots') : fromButton;

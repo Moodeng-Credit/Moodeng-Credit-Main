@@ -357,6 +357,21 @@ describe('strict: the same card changes in place', () => {
       expect(byText('Add proof')?.getAttribute('data-main')).toBe('1');
    });
 
+   it('on the file steps the swap to screenshots stays at every level (the old tabs did)', async () => {
+      await mount(step({ ...STATE, source_hint: 'bpi' }));
+      await settle();
+      await click(byText('Show me how'));
+      expect(line()).toBe('Here is how to get it from BPI.');
+      for (let i = 1; i <= 3; i += 1) {
+         api.readStatement.mockResolvedValueOnce(wrong('receipt'));
+         await addFiles([png()]);
+         expect($('[data-testid=interview-scene]')?.getAttribute('data-card')).toBe('st-howto');
+         expect(byText('My app can’t make a file'), `level ${i}`).toBeTruthy();
+      }
+      await click(byText('My app can’t make a file'));
+      expect(byText('Get the BPI file instead')).toBeTruthy();
+   });
+
    it('a list and a receipt picked together: the thumbnail is the receipt, not the good page', async () => {
       const made: string[] = [];
       const [was, wasRevoke] = [URL.createObjectURL, URL.revokeObjectURL];
