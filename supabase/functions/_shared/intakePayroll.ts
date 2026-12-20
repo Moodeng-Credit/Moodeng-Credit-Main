@@ -124,6 +124,12 @@ const GENERIC = new Set(
       )
    ]
 );
+// Very common first words of company names ("First Pacific" / "First Gen"): alone they never make two names the same.
+const COMMON_LEAD = new Set(
+   'first new united golden gold royal prime premier grand great star sun one true best top super mega east west north south blue green red silver alpha omega universal general standard'.split(
+      ' '
+   )
+);
 const companyTokens = (s: string | null | undefined) =>
    (s ?? '')
       .toLowerCase()
@@ -147,12 +153,16 @@ export const companyReadable = (s: string | null | undefined): boolean => plainW
 export const sameCompany = (said: string | null | undefined, seen: string | null | undefined): boolean => {
    const a = ownWords(said);
    const b = ownWords(seen);
-   if (a.length && b.length) {
-      const [few, many] = a.length <= b.length ? [a, new Set(b)] : [b, new Set(a)];
-      return a[0] === b[0] && few.every((w) => many.has(w));
-   }
    const x = plainWords(said);
    const y = plainWords(seen);
+   if (a.length && b.length) {
+      const [few, many] = a.length <= b.length ? [a, new Set(b)] : [b, new Set(a)];
+      // One very common word is all the shorter one has ("First Pacific" ≠ "First Gen"): only the same whole name.
+      if (few.length === 1 && COMMON_LEAD.has(few[0])) return x.join(' ') === y.join(' ');
+      return a[0] === b[0] && few.every((w) => many.has(w));
+   }
+   // Neither has a word of its own ("Customer Care Inc" / "Customer Care Asia"): only the same whole name.
+   if (!a.length && !b.length) return x.length > 0 && x.join(' ') === y.join(' ');
    const [short, long] = x.length <= y.length ? [x, y] : [y, x];
    return short.length >= 2 && short.every((w, i) => long[i] === w);
 };

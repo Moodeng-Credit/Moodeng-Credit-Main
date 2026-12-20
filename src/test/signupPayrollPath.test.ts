@@ -770,7 +770,12 @@ describe('payroll path review 2: the holes the second review found', () => {
       ['Juan Dela Cruz', 'Dela Cruz Enterprises'],
       ['Cebu Pacific', 'Cebu Contact Hub'],
       ['Call Center ABC', 'XYZ Call Center Corp'],
-      ['Limited', 'Bpo Limited']
+      ['Limited', 'Bpo Limited'],
+      // Review P14: a very common first word alone, or only generic words, never make two names the same.
+      ['First Pacific', 'First Gen'],
+      ['First Pacific Inc', 'First Gen Corporation'],
+      ['Customer Care Inc', 'Customer Care Asia'],
+      ['Golden Contact', 'Golden Arches Development']
    ])('R4: "%s" is not "%s" (either way round, phone and server)', (x, y) => {
       for (const same of [sameCompany, srvEval.sameCompany]) {
          expect(same(x, y)).toBe(false);
@@ -783,7 +788,11 @@ describe('payroll path review 2: the holes the second review found', () => {
       ['Northwind Contact Co.', 'Northwind Contact Center, Inc.'],
       ['Northwind Contact Co.', 'NORTHWIND PHILS. CORPORATION'],
       ['Cebu Pacific', 'Cebu Pacific Air Inc'],
-      ['SM', 'SM Retail Inc']
+      ['SM', 'SM Retail Inc'],
+      // Review P14: the same whole name stays the same.
+      ['First Gen', 'FIRST GEN CORPORATION'],
+      ['Customer Care Inc', 'CUSTOMER CARE INCORPORATED'],
+      ['First Pacific', 'First Pacific Company Ltd']
    ])('R4: "%s" is "%s"', (x, y) => {
       for (const same of [sameCompany, srvEval.sameCompany]) {
          expect(same(x, y)).toBe(true);
