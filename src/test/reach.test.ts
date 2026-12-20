@@ -4,13 +4,18 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ReachBlock, ReachBlockView } from '@/app/admin/user/ReachBlock';
-import { dealLines, REACH_DEAL, reachFrom, reachLines, reachTeamView, validReach } from '@/lib/reach';
+import { dealLines, REACH_DEAL, reachFrom, reachLines, reachState, reachTeamView, validReach } from '@/lib/reach';
 
-const rpc = vi.hoisted(() => ({ calls: [] as Array<[string, unknown]>, wrongAt: '2026-12-20T07:00:00Z' as string | null }));
+const rpc = vi.hoisted(() => ({
+   calls: [] as Array<[string, unknown]>,
+   wrongAt: '2026-12-20T07:00:00Z' as string | null,
+   reachState: {} as Record<string, unknown>
+}));
 vi.mock('@/lib/supabase/client', () => ({
    getSupabaseBrowserClient: () => ({
       rpc: (name: string, args?: unknown) => {
          rpc.calls.push([name, args]);
+         if (name === 'reach_state') return Promise.resolve({ data: rpc.reachState, error: null });
          if (name === 'call_queue_number_right') {
             rpc.wrongAt = null;
             return Promise.resolve({ data: 'saved', error: null });
@@ -113,6 +118,17 @@ describe('reach answers', () => {
       expect(reachFrom(answer)?.prefer).toBe('whatsapp');
       expect(reachFrom({ ...answer, deal_at: undefined })).toBeNull();
       expect(reachFrom('x')).toBeNull();
+   });
+});
+
+describe('reach_state()', () => {
+   it('number_wrong reads as numberWrong (the "Add a new number" row); missing or anything but true = no', async () => {
+      rpc.reachState = { show: true, messenger: true, whatsapp: false, phone: null, call_promise: true, number_wrong: true };
+      expect((await reachState()).numberWrong).toBe(true);
+      rpc.reachState = { show: true, messenger: true, whatsapp: false, phone: null };
+      expect((await reachState()).numberWrong).toBe(false);
+      rpc.reachState = { show: false, number_wrong: 'true' };
+      expect((await reachState()).numberWrong).toBe(false);
    });
 });
 

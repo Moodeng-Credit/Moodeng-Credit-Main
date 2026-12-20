@@ -5,7 +5,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import ReachStep, { NO_CODE_AFTER_S } from '@/components/aboutYou/ReachStep';
+import ReachStep, { NewNumberRow, NO_CODE_AFTER_S } from '@/components/aboutYou/ReachStep';
 
 import type { CodeSend, ReachAnswer, ReachNumber, ReachState } from '@/lib/reach';
 
@@ -16,13 +16,17 @@ const fake = vi.hoisted(() => ({
    save: (): Promise<boolean> => Promise.resolve(true),
    saved: [] as ReachAnswer[],
    numbers: [] as ReachNumber[],
-   tracked: [] as Record<string, unknown>[]
+   tracked: [] as Record<string, unknown>[],
+   asked: 0
 }));
 vi.mock('posthog-js', () => ({ default: { capture: (_: string, p: Record<string, unknown>) => fake.tracked.push(p) } }));
 vi.mock('@/i18n/LocalizationProvider', () => ({ useLocalization: () => ({ locale: 'en' }) }));
 vi.mock('@/lib/reach', async (real) => ({
    ...(await real<typeof import('@/lib/reach')>()),
-   reachState: () => Promise.resolve(fake.state),
+   reachState: () => {
+      fake.asked++;
+      return Promise.resolve(fake.state);
+   },
    sendReachCode: () => fake.send(),
    confirmReachCode: () => fake.confirm(),
    saveReach: (a: ReachAnswer) => {
@@ -53,7 +57,8 @@ beforeEach(() => {
       save: () => Promise.resolve(true),
       saved: [],
       numbers: [],
-      tracked: []
+      tracked: [],
+      asked: 0
    });
    done.mockClear();
 });
@@ -281,6 +286,64 @@ describe('the "How do we reach you?" card', () => {
       expect(done).not.toHaveBeenCalled();
       await tap('I agree');
       expect(done).toHaveBeenCalledTimes(1);
+   });
+});
+
+describe('"We couldn\'t reach your number" row (dashboard, Repay, late-loan page, "Can\'t pay on time?" sheet)', () => {
+   const renderRow = async (props: { enabled: boolean; numberOnly: boolean }) => {
+      box = document.body.appendChild(document.createElement('div'));
+      root = createRoot(box);
+      await act(async () => root.render(createElement(NewNumberRow, props)));
+   };
+   const row = () => box.querySelector('[data-testid="new-number-row"]');
+
+   it('off (not enabled): asks nothing and shows nothing', async () => {
+      fake.state = { show: true, messenger: true, whatsapp: false, phone: null, numberWrong: true };
+      await renderRow({ enabled: false, numberOnly: true });
+      expect(fake.asked).toBe(0);
+      expect(row()).toBeNull();
+   });
+   it('number not marked wrong (or reach_card off): nothing shows', async () => {
+      fake.state = { show: false, messenger: true, whatsapp: false, phone: null, numberWrong: false };
+      await renderRow({ enabled: true, numberOnly: true });
+      expect(fake.asked).toBe(1);
+      expect(row()).toBeNull();
+      expect(box.textContent).toBe('');
+   });
+   it('marked wrong: one row; the purple button opens the number screen only; saving closes it and the row goes', async () => {
+      fake.state = { show: true, messenger: true, whatsapp: false, phone: null, numberWrong: true };
+      await renderRow({ enabled: true, numberOnly: true });
+      expect(row()?.textContent).toBe('We couldn’t reach your numberAdd a new number');
+      expect(box.querySelector('[data-testid="reach-step"]')).toBeNull();
+      await tap('Add a new number');
+      expect(box.querySelector('[data-testid="reach-step"]')).not.toBeNull();
+      expect(box.textContent).toContain('Add a new one.');
+      await toLine();
+      expect(fake.numbers).toEqual([{ phone: '+639170000001', phone_verified: true, phone_taken: false, network: null }]);
+      expect(fake.saved).toEqual([]);
+      expect(box.querySelector('[data-testid="reach-step"]')).toBeNull();
+      expect(row()).toBeNull();
+      expect(JSON.stringify(fake.tracked)).not.toContain('917');
+      expect(fake.tracked).toContainEqual({ action: 'row_open', number_only: true });
+   });
+   it('the close button shuts the screen, saves nothing, and the row stays', async () => {
+      fake.state = { show: true, messenger: true, whatsapp: false, phone: null, numberWrong: true };
+      await renderRow({ enabled: true, numberOnly: true });
+      await tap('Add a new number');
+      await act(async () => box.querySelector<HTMLButtonElement>('[data-testid="reach-close"]')!.click());
+      expect(box.querySelector('[data-testid="reach-step"]')).toBeNull();
+      expect(fake.numbers).toEqual([]);
+      expect(row()).not.toBeNull();
+   });
+   it('never answered the card before: the button opens the whole card', async () => {
+      fake.state = { show: true, messenger: true, whatsapp: false, phone: null, numberWrong: true };
+      await renderRow({ enabled: true, numberOnly: false });
+      await tap('Add a new number');
+      expect(box.textContent).toContain('How do we reach you?');
+   });
+   it("the loan form's card has no close button (it is not theirs to skip there)", async () => {
+      await render(true);
+      expect(box.querySelector('[data-testid="reach-close"]')).toBeNull();
    });
 });
 

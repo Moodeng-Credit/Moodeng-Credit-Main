@@ -82,6 +82,8 @@ export type ReachState = {
    phone: string | null;
    /** The deal's 4th row ("3 days of silence: we call you") may show: the "Call today" page is on (call_queue). */
    callPromise?: boolean;
+   /** A caller marked their number wrong (and the card is on): the "Add a new number" row (NewNumberRow). */
+   numberWrong?: boolean;
 };
 const HIDDEN: ReachState = { show: false, messenger: false, whatsapp: false, phone: null, callPromise: false };
 
@@ -127,7 +129,8 @@ export async function reachState(): Promise<ReachState> {
          messenger: o.messenger === true,
          whatsapp: o.whatsapp === true,
          phone: phone?.kind === 'ok' ? phone.e164 : null,
-         callPromise: o.call_promise === true
+         callPromise: o.call_promise === true,
+         numberWrong: o.number_wrong === true
       };
    } catch {
       return HIDDEN;

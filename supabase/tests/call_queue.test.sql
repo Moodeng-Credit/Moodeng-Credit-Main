@@ -181,8 +181,13 @@ select pg_temp.check('a number never marked wrong: null', public.admin_user_reac
 -- the reach card shows again for Jo (only while reach_card is on), and his "Call me" card knows
 select pg_temp.as_user(13);
 select pg_temp.check('F2 reach card off: nothing shows, as today', public.reach_state()->>'show' = 'false');
+select pg_temp.check('J1 reach card off: no "Add a new number" row', public.reach_state()->>'number_wrong' = 'false');
 select pg_temp.sw('reach_card', 'on');
 select pg_temp.check('F2 reach card on + number marked wrong: the card shows again', public.reach_state()->>'show' = 'true');
+select pg_temp.check('J1 reach card on + number marked wrong: the "Add a new number" row shows', public.reach_state()->>'number_wrong' = 'true');
+select pg_temp.as_user(5);
+select pg_temp.check('J1 a number never marked wrong: no row', public.reach_state()->>'number_wrong' = 'false');
+select pg_temp.as_user(13);
 select pg_temp.check('F2 his "Can''t pay" card knows the number is wrong', public.reminder_answer_state()->>'number_wrong' = 'true', public.reminder_answer_state()::text);
 select public.answer_reminder(pg_temp.l(16), 'call') as r \gset
 select pg_temp.check('F2 he can still ask for a call (the card answers "We''ll message you today.")', :'r' = 'saved');
@@ -198,6 +203,9 @@ select pg_temp.check('F2 undo: the number is back on the row, the Reach block is
   and public.admin_user_reach(pg_temp.u(13))->>'phone_wrong_at' is null);
 select pg_temp.check('F2 after undo the chat reply is the usual one', not public.call_number_wrong(pg_temp.u(13)));
 select pg_temp.check('F2 undo again: none', public.call_queue_number_right(pg_temp.u(13)) = 'none');
+select pg_temp.as_user(13);
+select pg_temp.check('J1 after undo: no row', public.reach_state()->>'number_wrong' = 'false');
+select pg_temp.as_user(7);
 select public.call_queue_mark(pg_temp.l(16), 'wrong_number') as r \gset
 select pg_temp.check('F2 marked again (a tap today on his loan is allowed)', :'r' = 'saved' and pg_temp.row_of(13)->>'phone_wrong' = 'true');
 -- Jo gives a new number on the reach card: number step only, his other answers and the deal date are kept, the mark ends
@@ -208,6 +216,7 @@ select pg_temp.check('F2 a new number: saved, prefer/awake/deal date kept', :'r'
          and not reach ? 'call_promise' from public.users where id = pg_temp.u(13)), (select reach::text from public.users where id = pg_temp.u(13)));
 select pg_temp.check('F2 the mark ended by itself; the card does not show again', public.reach_state()->>'show' = 'false'
   and not public.reminder_answer_state() ? 'number_wrong');
+select pg_temp.check('J1 a new number saved: the row goes', public.reach_state()->>'number_wrong' = 'false');
 select pg_temp.check('F2 number only without a number: refused', pg_temp.raises(
   'select public.save_reach(''{"number_only": true, "phone": null}''::jsonb)', '22023'));
 select pg_temp.as_user(7);
@@ -252,8 +261,11 @@ select pg_temp.check('F6 every row tried: 0, no line, the day stays open', :'r' 
   and (select count(*) from public.call_queue_nudges) = 0, pg_temp.names());
 
 -- The deal's 4th line: reach_state is the base definition plus the call_promise line and the one show condition
-select pg_temp.check('reach_state = the base definition + the call_promise line + the wrong-number show condition, nothing else',
-  replace(replace(pg_get_functiondef('public.reach_state()'::regprocedure), E'      ''call_promise'', app_private.call_queue_on(),\n', ''),
+select pg_temp.check('reach_state = the base definition + the call_promise and number_wrong lines + the wrong-number show condition, nothing else',
+  replace(replace(replace(pg_get_functiondef('public.reach_state()'::regprocedure), E'      ''call_promise'', app_private.call_queue_on(),\n', ''),
+    E'      -- Their number to call is marked wrong (reach card on, not Indonesia): the app''s "Add a new number" row.\n'
+    || E'      ''number_wrong'', app_private.reach_card_on(u.id) and u.market is distinct from ''ID''\n'
+    || E'                      and app_private.call_number_wrong_at(u.id) is not null,\n', ''),
     '(u.reach_at is null or app_private.call_number_wrong_at(u.id) is not null)', 'u.reach_at is null')
     = (select d from public.base_defs where f = 'reach_state'));
 select pg_temp.check('silent_late_borrowers = the base definition with only the pause condition changed',

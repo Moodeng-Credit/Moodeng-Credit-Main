@@ -183,7 +183,8 @@ $$;
 revoke all on function app_private.reminder_answers_any_day(uuid) from public, anon, authenticated;
 
 -- ── The deal's 4th line only while someone makes the calls ──────────────────────────────────────────────────────────
--- reach_state: + call_promise (everything else as in 20261220110000_reach_card.sql). save_reach keeps what was shown.
+-- reach_state: + call_promise, + number_wrong (everything else as in 20261220110000_reach_card.sql). save_reach keeps what
+-- was shown.
 create or replace function public.reach_state()
 returns jsonb
 language sql
@@ -197,6 +198,9 @@ as $$
       'messenger', u.messenger_verified_at is not null,
       'whatsapp', u.whatsapp_verified_at is not null,
       'call_promise', app_private.call_queue_on(),
+      -- Their number to call is marked wrong (reach card on, not Indonesia): the app's "Add a new number" row.
+      'number_wrong', app_private.reach_card_on(u.id) and u.market is distinct from 'ID'
+                      and app_private.call_number_wrong_at(u.id) is not null,
       'phone', (select '+' || regexp_replace(a.phone, '\D', '', 'g') from auth.users a
                 where a.id = u.id and a.phone_confirmed_at is not null and regexp_replace(coalesce(a.phone, ''), '\D', '', 'g') ~ '^639[0-9]{9}$'))
     from public.users u where u.id = auth.uid()), jsonb_build_object('show', false));

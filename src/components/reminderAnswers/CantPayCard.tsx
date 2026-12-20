@@ -4,6 +4,7 @@ import { CheckCircle2, Loader2 } from 'lucide-react';
 import posthog from 'posthog-js';
 
 import { ChoiceChips } from '@/components/aboutYou/moneyParts';
+import { NewNumberRow } from '@/components/aboutYou/ReachStep';
 
 import { useLocalization } from '@/i18n';
 import {
@@ -37,6 +38,7 @@ export default function CantPayCard({
    daysToDue,
    preview,
    testAccount = false,
+   reachGiven = false,
    className = ''
 }: {
    loanId: string;
@@ -45,6 +47,8 @@ export default function CantPayCard({
    /** users.is_test. Only a test account asks the server outside the 3-day window (test mode: any open loan). */
    testAccount?: boolean;
    preview?: CantPayPreview;
+   /** users.reach_at is set: "Add a new number" opens the number screen only. */
+   reachGiven?: boolean;
    className?: string;
 }) {
    const { locale } = useLocalization();
@@ -167,7 +171,10 @@ export default function CantPayCard({
                         <h3 className="text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">
                            {state.numberWrong ? t.callMe : t.callThis}
                         </h3>
-                        {state.numberWrong ? null : state.phone ? (
+                        {/* "Add a new number" (switch reach_card): the row asks reach_state() itself and hides while off. */}
+                        {state.numberWrong ? (
+                           <NewNumberRow enabled={!preview} numberOnly={reachGiven} preview={preview ? {} : undefined} />
+                        ) : state.phone ? (
                            <p
                               className="ph-no-capture text-[24px] font-extrabold tabular-nums text-[#3b2f4a] dark:text-[#f5f0ff]"
                               data-clarity-mask="true"
@@ -197,6 +204,9 @@ export default function CantPayCard({
                                    : t.limit}
                            </p>
                         </div>
+                        {sheet === 'sent_call' && state.numberWrong ? (
+                           <NewNumberRow enabled={!preview} numberOnly={reachGiven} preview={preview ? {} : undefined} />
+                        ) : null}
                         <GhostButton onClick={close}>{t.close}</GhostButton>
                      </>
                   )}

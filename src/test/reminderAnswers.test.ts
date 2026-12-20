@@ -34,6 +34,8 @@ const db = vi.hoisted(() => ({ rpc: (() => Promise.resolve({ data: null, error: 
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc: (...a: unknown[]) => db.rpc(...a) }) }));
 vi.mock('posthog-js', () => ({ default: { capture: (e: string, p: Record<string, unknown>) => fake.tracked.push([e, p]) } }));
 vi.mock('@/i18n', async (orig) => ({ ...(await orig<object>()), useLocalization: () => ({ locale: 'en' }) }));
+// The "Add a new number" row (ReachStep) reads the same provider by its own path.
+vi.mock('@/i18n/LocalizationProvider', async (orig) => ({ ...(await orig<object>()), useLocalization: () => ({ locale: 'en' }) }));
 vi.mock('@/lib/reminderAnswers', async (real) => ({
    ...(await real<typeof ReminderAnswersModule>()),
    loadReminderAnswerState: () => {
@@ -228,6 +230,34 @@ describe('the card', () => {
       fake.state = { on: true, phone: '+639170000000', open: [{ loan_id: 'loan-1', answer: 'call', days: null, reason: null, created_at: 'x' }], numberWrong: true };
       await render({ daysToDue: 1 });
       expect(q('cant-pay-state')?.textContent).toBe('You asked for a call. We’ll message you today.');
+   });
+   it('number marked wrong + reach card on: "Add a new number" in the call sheet and after sending; off = no row', async () => {
+      const before = db.rpc;
+      let reach: Record<string, unknown> = { show: true, messenger: true, whatsapp: false, phone: null, number_wrong: true };
+      db.rpc = (name: unknown) =>
+         Promise.resolve(name === 'reach_state' ? { data: reach, error: null } : { data: null, error: { code: 'PGRST202', message: 'x' } });
+      fake.state = { on: true, phone: '+639170000000', open: [], numberWrong: true };
+      await render({ daysToDue: -2 });
+      expect(q('new-number-row')).toBe(null);
+      await click(byText('Call me'));
+      expect(q('cant-pay-call')?.querySelector('[data-testid="new-number-row"]')?.textContent).toBe(
+         'We couldn’t reach your numberAdd a new number'
+      );
+      await click(byText('Yes, call me'));
+      expect(q('cant-pay-sent_call')?.querySelector('[data-testid="new-number-row"]')).toBeTruthy();
+      await click(byText('Add a new number'));
+      expect(q('reach-step')).toBeTruthy();
+      await click(q('reach-close'));
+      expect(q('reach-step')).toBe(null);
+      act(() => root.unmount());
+      box.remove();
+      // reach_card off: reach_state says no; the sheet is as before
+      reach = { show: false, number_wrong: false };
+      fake.state = { on: true, phone: '+639170000000', open: [], numberWrong: true };
+      await render({ daysToDue: -2 });
+      await click(byText('Call me'));
+      expect(q('new-number-row')).toBe(null);
+      db.rpc = before;
    });
    it('no number on file: no "Call me"', async () => {
       fake.state = { on: true, phone: null, open: [] };

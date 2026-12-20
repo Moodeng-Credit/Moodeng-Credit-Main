@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
-import { BadgeCheck, CalendarClock, Loader2, MessageCircle, PhoneCall, Reply } from 'lucide-react';
+import { BadgeCheck, CalendarClock, Loader2, MessageCircle, PhoneCall, Reply, X } from 'lucide-react';
 import posthog from 'posthog-js';
 
 import { ChoiceChips } from '@/components/aboutYou/moneyParts';
@@ -53,7 +53,9 @@ const COPY = {
       error: 'Couldn’t save. Try again.',
       // A caller marked their number wrong: the number step only.
       newTitle: 'We couldn’t reach your number',
-      newHint: 'Add a new one.'
+      newHint: 'Add a new one.',
+      newButton: 'Add a new number',
+      close: 'Close'
    },
    // FIL: NEEDS A NATIVE SPEAKER CHECK
    fil: {
@@ -84,7 +86,9 @@ const COPY = {
       wrongCode: 'Mali ang code. Tingnan ang pinakabagong text.',
       error: 'Hindi na-save. Subukan ulit.',
       newTitle: 'Hindi ka namin ma-contact sa numero mo',
-      newHint: 'Maglagay ng bago.'
+      newHint: 'Maglagay ng bago.',
+      newButton: 'Maglagay ng bagong numero',
+      close: 'Isara'
    },
    id: {
       title: 'Bagaimana kami menghubungimu?',
@@ -115,7 +119,9 @@ const COPY = {
       error: 'Gagal menyimpan. Coba lagi.',
       // NEEDS A NATIVE SPEAKER CHECK
       newTitle: 'Kami tidak bisa menghubungi nomormu',
-      newHint: 'Tambahkan nomor baru.'
+      newHint: 'Tambahkan nomor baru.',
+      newButton: 'Tambah nomor baru',
+      close: 'Tutup'
    },
    th: {
       title: 'เราติดต่อคุณทางไหนดี?',
@@ -146,7 +152,9 @@ const COPY = {
       error: 'บันทึกไม่สำเร็จ ลองอีกครั้ง',
       // NEEDS A NATIVE SPEAKER CHECK
       newTitle: 'เราติดต่อเบอร์ของคุณไม่ได้',
-      newHint: 'เพิ่มเบอร์ใหม่'
+      newHint: 'เพิ่มเบอร์ใหม่',
+      newButton: 'เพิ่มเบอร์ใหม่',
+      close: 'ปิด'
    },
    vi: {
       title: 'Chúng tôi liên lạc với bạn thế nào?',
@@ -177,7 +185,9 @@ const COPY = {
       error: 'Lưu không thành công. Thử lại.',
       // NEEDS A NATIVE SPEAKER CHECK
       newTitle: 'Chúng tôi không liên lạc được số của bạn',
-      newHint: 'Thêm số mới.'
+      newHint: 'Thêm số mới.',
+      newButton: 'Thêm số mới',
+      close: 'Đóng'
    }
 };
 type Copy = (typeof COPY)['en'];
@@ -209,6 +219,75 @@ export function useReachCard(enabled: boolean): { show: boolean | null; done: ()
    return { show: enabled ? show : false, done: () => setShow(false) };
 }
 
+/**
+ * "We couldn't reach your number · Add a new number": one small row where a borrower with an open loan already is (the
+ * dashboard's dues card, Repay, the late-loan page, the "Can't pay on time?" call sheet), for when a caller marked their
+ * number wrong. The loan form's card can't reach them: a borrower with nothing left to borrow, or a late loan, never
+ * sees that form. Shows only while reach_state().number_wrong (switch reach_card on, not Indonesia, their number marked
+ * wrong); asks nothing while `enabled` is false. The button opens the same ReachStep: the number screen only when they
+ * answered the card before (numberOnly), else the whole card. Saving a number ends the mark, so the row goes away.
+ */
+export function NewNumberRow({
+   enabled,
+   numberOnly,
+   preview,
+   className = ''
+}: {
+   enabled: boolean;
+   /** users.reach_at is set (authSlice reachGiven). */
+   numberOnly: boolean;
+   /** Dev preview: no calls; the row shows (and `open` opens the step). */
+   preview?: { open?: boolean };
+   className?: string;
+}) {
+   const { locale } = useLocalization();
+   const copy: Copy = COPY[reachLang(locale)];
+   const [wrong, setWrong] = useState<boolean>(Boolean(preview));
+   const [open, setOpen] = useState(Boolean(preview?.open));
+   useEffect(() => {
+      if (preview || !enabled) return;
+      let live = true;
+      void reachState().then((s) => {
+         if (live) setWrong(s.numberWrong === true);
+      });
+      return () => {
+         live = false;
+      };
+   }, [enabled, preview]);
+   if (!wrong || (!enabled && !preview)) return null;
+   return (
+      <>
+         <div
+            className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[16px] border-2 border-[#ece6f7] bg-white px-4 py-3 dark:border-[#2e2638] dark:bg-[#1a1524] ${className}`}
+            data-testid="new-number-row"
+         >
+            <p className="min-w-[10rem] flex-1 text-[15px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{copy.newTitle}</p>
+            <PrimaryButton
+               className="!min-h-[44px] !w-auto shrink-0 !px-4 !text-[15px]"
+               data-testid="new-number-open"
+               onClick={() => {
+                  track('row_open', { number_only: numberOnly });
+                  setOpen(true);
+               }}
+            >
+               {copy.newButton}
+            </PrimaryButton>
+         </div>
+         {open ? (
+            <ReachStep
+               numberOnly={numberOnly}
+               onClose={() => setOpen(false)}
+               onDone={() => {
+                  setOpen(false);
+                  setWrong(false);
+               }}
+               preview={preview ? { state: { show: true, messenger: true, whatsapp: false, phone: null, numberWrong: true } } : undefined}
+            />
+         ) : null}
+      </>
+   );
+}
+
 /** Dev preview: no calls. `open` = start on a screen / state for the screenshots. */
 export type ReachPreview = {
    state: ReachState;
@@ -223,13 +302,16 @@ export type ReachPreview = {
  * on (the card comes back next time).
  * numberOnly: they answered before and the card is back (a caller marked their number wrong): the number screen only;
  * their line, when they are awake and the deal date are kept (save_reach number_only).
+ * onClose: opened by them from a row (NewNumberRow), not by the loan form: a close button, nothing saved.
  */
 export default function ReachStep({
    onDone,
+   onClose,
    preview,
    numberOnly = false
 }: {
    onDone: () => void;
+   onClose?: () => void;
    preview?: ReachPreview;
    numberOnly?: boolean;
 }) {
@@ -418,6 +500,18 @@ export default function ReachStep({
          data-testid="reach-step"
       >
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
+            {onClose ? (
+               <button
+                  aria-label={copy.close}
+                  className="-mb-2 flex size-11 items-center justify-center self-end rounded-full text-[#7b6b8c] disabled:opacity-40 dark:text-[#b9abcc]"
+                  data-testid="reach-close"
+                  disabled={busy}
+                  onClick={onClose}
+                  type="button"
+               >
+                  <X aria-hidden="true" className="size-6" />
+               </button>
+            ) : null}
             <div className="flex flex-col gap-5 overflow-hidden rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">{children}</div>
          </div>
       </div>

@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useFloatingParticles, useReplayClass } from '@/components/motion/TapDelight';
+import { NewNumberRow } from '@/components/aboutYou/ReachStep';
 import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 
 import { formatCurrency } from '@/utils/decimalHelpers';
@@ -413,7 +414,8 @@ export function UpcomingDuesSection({
    proofUntil = null,
    staging = null,
    growth = null,
-   testAccount = false
+   testAccount = false,
+   newNumber = null
 }: {
    model: DashboardV2Model;
    limit?: number;
@@ -437,6 +439,11 @@ export function UpcomingDuesSection({
    growth?: LimitGrowth | null;
    /** users.is_test: "Can't pay on time?" may ask the server outside its window (test mode only). */
    testAccount?: boolean;
+   /**
+    * "We couldn't reach your number · Add a new number" (switch reach_card; NewNumberRow) with the loan due soonest.
+    * numberOnly = they answered the reach card before. Null = no row (previews, signed out).
+    */
+   newNumber?: { enabled: boolean; numberOnly: boolean; preview?: boolean } | null;
 }) {
    const hideAmount = useRaiseAmountHidden();
    const nextDueId = [...model.dues].filter((due) => !due.isOverdue).sort((a, b) => a.daysRemaining - b.daysRemaining)[0]?.id;
@@ -504,11 +511,20 @@ export function UpcomingDuesSection({
          )}
          {/* "Can't pay on time?" (switch reminder_answers): once, for the loan due soonest, when it is due within 3 days or
              late. Hidden otherwise, and with the switch off. */}
+         {cantPayDue && newNumber ? (
+            <NewNumberRow
+               className="mt-3"
+               enabled={newNumber.enabled}
+               numberOnly={newNumber.numberOnly}
+               preview={newNumber.preview ? {} : undefined}
+            />
+         ) : null}
          {cantPayDue ? <CantPayCard
                className="mt-3"
                daysToDue={cantPayDue.daysRemaining}
                loanId={cantPayDue.id}
                preview={devCantPayPreview(cantPayDue.id)}
+               reachGiven={newNumber?.numberOnly === true}
                testAccount={testAccount}
             /> : null}
       </section>
