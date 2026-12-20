@@ -9,7 +9,7 @@ import { cardById, firstOpenCard, payCheckState, payMatchView, paydaySinceRead }
 import { evaluateIntake } from './intakeEvaluate.ts';
 import { checkDocOf, historySpan, intakePayrollCheck } from './intakePayrollCheck.ts';
 import type { PayRoute } from './intakePayroll.ts';
-import { payrollCardFacts, sendDayOf, serverReads } from './intakePlacement.ts';
+import { payrollCardFacts, placeIntake, sendDayOf, serverReads } from './intakePlacement.ts';
 import { readIntakeUpload } from './intakeRead.ts';
 import { senderKind } from './payLines.ts';
 import { withPayPrivate } from './payPrivate.ts';
@@ -59,7 +59,8 @@ const walk = (route: PayRoute, c: Any, sendDay: string | null = null) => {
    assert(cardById('payroute')!.valid(route, a, saved));
    const reads = sendDay ? serverReads(a, saved, null, null, sendDay) : saved;
    const r = evaluateIntake(a, reads);
-   assert(r.outcome !== 'rejected');
+   // Never refused: every rule here only holds the ✅ (the outcome type has no 'rejected' for this path).
+   assert((r.outcome as string) !== 'rejected');
    return { a, reads, r, holds: r.holds, why: payCheckState(a, reads)?.why ?? null };
 };
 const check = (route: PayRoute, d: Any, today: string, idName: string | null = 'RIZA MAKABAYAN') => intakePayrollCheck(route, d, { today, sentAt: `${today}T03:00:00Z`, idName });
@@ -410,6 +411,25 @@ Deno.test('Q3: read Dec 14, Sent Dec 20 with the 15th in between → held ("hist
    // A saved send_day is never trusted: serverReads sets it from the row only.
    assertEquals(serverReads({}, { rules: { payroll: true }, send_day: '2099-01-01' } as Any, null, null).send_day, undefined);
    assertEquals(sendDayOf('2026-12-20T17:30:00Z'), '2026-12-21');
+});
+
+Deno.test('Q3 through the real placeIntake: history read Dec 14, sent_at Dec 20 → the saved result holds since_read; sent Dec 14 → no hold', async () => {
+   const d = doc({ transactions: [...filler('2026-10-10', '2026-12-14'), ...payLines(twice, ['2026-10-15', '2026-10-30', '2026-11-13', '2026-11-30'])] });
+   const c: Any = check(twice, d, '2026-12-14');
+   const { a } = walk(twice, c);
+   const saved: Any = { rules: { payroll: true }, proof: slip, gcash: gcashRead(c) };
+   const place = async (sentAt: string) => {
+      const rpcs: Array<{ fn: string; args: Any }> = [];
+      const svc: Any = { rpc: (fn: string, args: Any) => (rpcs.push({ fn, args }), Promise.resolve({ data: {}, error: null })) };
+      const res: Any = await placeIntake(svc, { id: 'ps-q3', intake_flow: true, intake: a, intake_reads: saved, intake_pay: null, questions: null, sent_at: sentAt } as Any, null);
+      assertEquals(rpcs.map((r) => r.fn), ['intake_place']);
+      assertEquals(rpcs[0].args.p_result, res);
+      return res;
+   };
+   const late = await place('2026-12-20T03:00:00Z');
+   assertEquals([late.payroll.why, late.payroll.since, late.holds.includes('paycheck')], ['since_read', '2026-12-15', true]);
+   const same = await place('2026-12-14T09:00:00Z');
+   assertEquals([same.payroll.why, same.payroll.since, same.holds], ['matched', null, []]);
 });
 
 // ── Q4: one pay line answers one payday ──────────────────────────────────────────────────────────────────────────
