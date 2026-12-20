@@ -42,6 +42,7 @@ import {
    whatsAppTextLink
 } from '@/lib/followUpBoard';
 import type { RootState } from '@/store/store';
+import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 
 /**
  * /follow-up: one phone-first page for a team helper (not an admin) who follows up with borrowers by phone,
@@ -132,8 +133,8 @@ function Shell({
                // Fade the purple out at the bottom so it melts into the page behind the first card (no hard edge).
                style={{
                   backgroundImage: HERO_GRADIENT,
-                  maskImage: 'linear-gradient(180deg, #000 62%, transparent 100%)',
-                  WebkitMaskImage: 'linear-gradient(180deg, #000 62%, transparent 100%)'
+                  maskImage: 'linear-gradient(180deg, #000 72%, transparent 100%)',
+                  WebkitMaskImage: 'linear-gradient(180deg, #000 72%, transparent 100%)'
                }}
             >
                <Link to="/" className="absolute left-2 top-3 z-10 flex h-11 w-11 items-center justify-center text-white" aria-label="Home">
@@ -150,7 +151,7 @@ function Shell({
                      <RefreshCw className={clsx('h-5 w-5', refreshing && 'animate-spin')} strokeWidth={2.4} />
                   </button>
                ) : null}
-               <div className="px-6 pb-16 pt-12 text-center">
+               <div className="px-6 pt-12 text-center">
                   <h1
                      className="text-[40px] font-black uppercase italic leading-none tracking-[-1px] text-white"
                      style={{ textShadow: '0 3px 0 rgba(91,68,230,0.35)' }}
@@ -159,6 +160,16 @@ function Shell({
                   </h1>
                   <p className="mt-1 text-[18px] font-extrabold italic leading-6 text-white">Help people pay on time</p>
                </div>
+               {/* The same picture as /affiliate. Decorative, so no words for screen readers. */}
+               <img
+                  src={DASHBOARD_V2_ASSETS.affiliateHero}
+                  alt=""
+                  className="-mt-2 block w-full"
+                  style={{
+                     maskImage: 'linear-gradient(180deg, transparent 0%, #000 16%)',
+                     WebkitMaskImage: 'linear-gradient(180deg, transparent 0%, #000 16%)'
+                  }}
+               />
             </header>
             <div className="relative z-10 -mt-10">{children}</div>
          </div>
