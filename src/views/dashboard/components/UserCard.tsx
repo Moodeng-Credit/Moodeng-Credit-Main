@@ -941,6 +941,13 @@ export default function UserCard(loan: UserCardProps) {
                         </>
                      ) : loanData.onHoldReason === 'awaiting_proof' ? (
                         <ParkedForInfo />
+                     ) : loanData.onHoldReason === 'not_sent' ? (
+                        // The request check (20261221100000_request_decline) stopped it; it is removed in a moment and the
+                        // borrower gets a message with why. Kind words only, never the reason here.
+                        <>
+                           <p className="text-md-b2 font-semibold text-[#8a5300]">We can&apos;t send this request</p>
+                           <p className="text-md-b3 text-[#8a5300]">We&apos;re sending you a message about it now.</p>
+                        </>
                      ) : loanData.onHoldReason === 'awaiting_call' ? (
                         <>
                            <p className="text-md-b2 font-semibold text-[#8a5300]">Waiting for your video call</p>
@@ -957,7 +964,7 @@ export default function UserCard(loan: UserCardProps) {
                            </p>
                         </>
                      )}
-                     {loanData.onHoldReason === 'over_cap' || loanData.onHoldReason === 'awaiting_proof' ? null : (
+                     {loanData.onHoldReason === 'over_cap' || loanData.onHoldReason === 'awaiting_proof' || loanData.onHoldReason === 'not_sent' ? null : (
                         <button
                            type="button"
                            onClick={() => setShowRebook(true)}

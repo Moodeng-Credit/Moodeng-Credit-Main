@@ -7,6 +7,7 @@ import { capStatus } from '../_shared/loanCap.ts';
 import { fundingLinksNote, loadFundingLinks } from '../_shared/fundingLinks.ts';
 import { householdRequestLines, loadHousehold } from '../_shared/householdLinks.ts';
 import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
+import { loadDecline, observeLine, runRequestDecline } from '../_shared/requestDecline.ts';
 import { postReminderAnswerCard } from '../_shared/reminderAnswers.ts';
 import { sickFollowUp } from '../_shared/sickReason.ts';
 import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
@@ -256,6 +257,16 @@ serve(async (req) => {
          return new Response(JSON.stringify({ message: 'Loan is not an active request.' }), { status: 200, headers: corsHeaders });
       }
 
+      // Declined by the request check (switch request_decline 'on', 20261221100000): tell them and the team, remove it.
+      // No request card, no lender ping.
+      if (loan.on_hold_reason === 'not_sent') {
+         const result = await runRequestDecline(supabase, loan.id, { dry: dryRun });
+         return new Response(JSON.stringify({ declined: true, ...result }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+      // Switch on 'observe': the request goes on as normal; the team card says it would have been declined.
+      const declineRow = await loadDecline(supabase, loan.id).catch(() => null);
+      const observeLines = declineRow?.mode === 'observe' ? [observeLine(declineRow)] : [];
+
       const { data: borrower } = loan.borrower_user_id
          ? await supabase.from('users').select('username, mal').eq('id', loan.borrower_user_id).maybeSingle()
          : { data: null };
@@ -326,7 +337,7 @@ serve(async (req) => {
       // 💰 "How do you get paid?": what they said and what their history shows (team copy only). Nothing until they answer.
       const payLines = await loadPayRouteLines(supabase, loan.borrower_user_id);
       const teamCopy = (extra: string[]) =>
-         composeAdminMessage(linksNote + tier1RequestNote(tierInfo) + softCapNote, income?.line, [...homeLines, ...payLines, ...autoLines, ...(statement.line ? [statement.line] : []), ...extra], message);
+         composeAdminMessage(linksNote + tier1RequestNote(tierInfo) + softCapNote, income?.line, [...observeLines, ...homeLines, ...payLines, ...autoLines, ...(statement.line ? [statement.line] : []), ...extra], message);
       // 🔎 What they said against their own papers: the same lines as the box on their profile (notAddingUp.ts). Left out
       // when the post would get too long for Telegram (4,096): the request itself must always go out.
       const doubts = await loadDoubtLines(supabase, loan.borrower_user_id);
