@@ -4,7 +4,6 @@ import { MessageCircle } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Navigate, useNavigate } from 'react-router-dom';
 
-import { NewNumberRow } from '@/components/aboutYou/ReachStep';
 import { StatusCard, type StatusCardProps, StatusFact, StatusProgress } from '@/components/statusCard/StatusCard';
 
 import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
@@ -241,8 +240,6 @@ export default function AccountRestrictedPage() {
                <WrongNetworkCard language="en" />
             </div>
             <StatusCard {...card} />
-            {/* A caller marked their number wrong (switch reach_card): late borrowers land here first. Hidden otherwise. */}
-            {isDefaultedBorrower ? <NewNumberRow enabled={!isMocked && hasProfileSession} numberOnly={user?.reachGiven === true} /> : null}
          </div>
       </main>
    );

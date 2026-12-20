@@ -23,7 +23,6 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { erc20Abi } from 'viem';
 import { useAccount, useConnect, useReadContract, useReadContracts, useSwitchChain, useWatchContractEvent } from 'wagmi';
 
-import { NewNumberRow } from '@/components/aboutYou/ReachStep';
 import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 import { useBottomNavPrimaryAction } from '@/components/BottomNavActionContext';
 import RepayInAppBrowserGate from '@/components/RepayInAppBrowserGate';
@@ -2485,26 +2484,17 @@ export default function Repay() {
 
    // "Can't pay on time?" (switch reminder_answers) for the loan on screen. It hides itself unless the loan is due within
    // 3 days or late, the switch is on for them and the server answered; never in Indonesia.
-   // With it, "We couldn't reach your number · Add a new number" (switch reach_card; NewNumberRow) when a caller marked
-   // their number wrong: late borrowers come here, never to the loan form. Asks nothing in previews unless &newnumber=1.
-   const newNumberPreview = usePreviewLoans && new URLSearchParams(location.search).get('newnumber') === '1';
-   const newNumberAsk = !usePreviewLoans && Boolean(user?.id);
+   // With it, "We couldn't reach your number · Add a new number" when a caller marked their number wrong (the card's own
+   // state says so; switch reach_card): late borrowers come here, never to the loan form.
    const cantPayCard =
       selectedLoan && !inIndonesia ? (
-         <div className="flex flex-col gap-3">
-            <NewNumberRow
-               enabled={newNumberAsk}
-               numberOnly={newNumberPreview || user?.reachGiven === true}
-               preview={newNumberPreview ? {} : undefined}
-            />
-            <CantPayCard
-               loanId={selectedLoan.id}
-               daysToDue={daysToDueDay(currentDueDate(selectedLoan), new Date(), getLoanTimezone(selectedLoan))}
-               preview={usePreviewLoans ? cantPayPreviewFrom(location.search, selectedLoan.id) : undefined}
-               reachGiven={user?.reachGiven === true}
-               testAccount={user?.isTest === true}
-            />
-         </div>
+         <CantPayCard
+            loanId={selectedLoan.id}
+            daysToDue={daysToDueDay(currentDueDate(selectedLoan), new Date(), getLoanTimezone(selectedLoan))}
+            preview={usePreviewLoans ? cantPayPreviewFrom(location.search, selectedLoan.id) : undefined}
+            reachGiven={user?.reachGiven === true}
+            testAccount={user?.isTest === true}
+         />
       ) : null;
    // Dev preview only: /repay-preview?gate=1 shows the in-app-browser screen below.
    const gatePreview = import.meta.env.DEV && usePreviewLoans && new URLSearchParams(location.search).get('gate') === '1';

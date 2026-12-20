@@ -221,10 +221,11 @@ export function useReachCard(enabled: boolean): { show: boolean | null; done: ()
 
 /**
  * "We couldn't reach your number · Add a new number": one small row where a borrower with an open loan already is (the
- * dashboard's dues card, Repay, the late-loan page, the "Can't pay on time?" call sheet), for when a caller marked their
- * number wrong. The loan form's card can't reach them: a borrower with nothing left to borrow, or a late loan, never
- * sees that form. Shows only while reach_state().number_wrong (switch reach_card on, not Indonesia, their number marked
- * wrong); asks nothing while `enabled` is false. The button opens the same ReachStep: the number screen only when they
+ * "Can't pay on time?" card on the dashboard and Repay, and its Call me sheet), for when a caller marked their number
+ * wrong. The loan form's card can't reach them: a borrower with nothing left to borrow, or a late loan, never sees that
+ * form. The card mounts it only when its own state says number_wrong, so nobody else makes a new call. Shows only while
+ * reach_state().number_wrong (switch reach_card on, not Indonesia, their number marked wrong); asks nothing while
+ * `enabled` is false. The button opens the same ReachStep: the number screen only when they
  * answered the card before (numberOnly), else the whole card. Saving a number ends the mark, so the row goes away.
  */
 export function NewNumberRow({

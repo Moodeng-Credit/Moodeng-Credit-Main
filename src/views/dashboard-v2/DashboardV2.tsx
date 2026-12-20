@@ -530,13 +530,7 @@ export default function DashboardV2() {
                         staging={gateClosed ? { lowIncome: stagingLowIncome } : null}
                         growth={limitGrowth}
                         testAccount={authUser?.isTest === true}
-                        newNumber={
-                           isReal && userId
-                              ? { enabled: true, numberOnly: authUser?.reachGiven === true }
-                              : import.meta.env.DEV && previewParams && searchParams.get('newnumber') === '1'
-                                ? { enabled: false, numberOnly: true, preview: true }
-                                : null
-                        }
+                        reachGiven={authUser?.reachGiven === true}
                      />
                   ) : null}
                   {/* "A few questions about your money" (switch returning_card_home, off by default): under anything about a

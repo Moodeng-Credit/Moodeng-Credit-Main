@@ -15,9 +15,9 @@ import {
    answerLang,
    type AnswerReason,
    answerReminder,
+   ANSWERS_OFF,
    type AnswerStatus,
    type AppAnswer,
-   ANSWERS_OFF,
    type CantPayPreview,
    type CantPaySheet,
    inAnswerWindow,
@@ -93,7 +93,13 @@ export default function CantPayCard({
       if (status === 'saved' || status === 'already') {
          // Only the kind goes to analytics, and only once it is saved: never the reason, the days or the number.
          posthog.capture('reminder_answer', { answer });
-         const mine = { loan_id: loanId, answer, days: answer === 'more_days' ? days : null, reason: answer === 'more_days' ? reason : null, created_at: new Date().toISOString() };
+         const mine = {
+            loan_id: loanId,
+            answer,
+            days: answer === 'more_days' ? days : null,
+            reason: answer === 'more_days' ? reason : null,
+            created_at: new Date().toISOString()
+         };
          setState((s) => (s.open.some((o) => o.loan_id === loanId && o.answer === answer) ? s : { ...s, open: [...s.open, mine] }));
          setSheet(answer === 'more_days' ? 'sent_days' : 'sent_call');
       } else if (status === 'limit') {
@@ -107,32 +113,48 @@ export default function CantPayCard({
    };
 
    const link = 'min-h-[44px] text-[15px] font-bold text-[#5a3fd6] underline underline-offset-2 dark:text-[#b9a8ff]';
+   // A caller marked their number wrong: "We couldn't reach your number · Add a new number" above the card. Only then is
+   // reach_state() asked (switch reach_card: the row hides itself while off); nobody else makes a new call.
+   const newNumber = state.numberWrong ? (
+      <NewNumberRow className="mb-3" enabled={!preview} numberOnly={reachGiven || Boolean(preview)} preview={preview ? {} : undefined} />
+   ) : null;
+   const card = (
+      <section
+         className={`rounded-[18px] border-2 border-[#ece6f7] bg-white px-4 py-3 dark:border-[#2e2638] dark:bg-[#1a1524] ${newNumber ? '' : className}`}
+         data-testid="cant-pay-card"
+      >
+         <h3 className="text-[16px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{t.title}</h3>
+         {open ? (
+            <p className="mt-1 text-[15px] font-semibold text-[#5b4f6b] dark:text-[#c9bedb]" data-testid="cant-pay-state">
+               {open.answer === 'more_days' ? t.askedDays(open.days) : state.numberWrong ? t.askedMessage : t.askedCall}
+            </p>
+         ) : null}
+         <div className="mt-0.5 flex flex-wrap items-center gap-x-5">
+            {!asked('more_days') ? (
+               <button className={link} onClick={() => setSheet('days')} type="button">
+                  {t.moreDays}
+               </button>
+            ) : null}
+            {/* No number to call: no "Call me" (the team would have nothing to dial). */}
+            {!asked('call') && state.phone ? (
+               <button className={link} onClick={() => setSheet('call')} type="button">
+                  {t.callMe}
+               </button>
+            ) : null}
+         </div>
+      </section>
+   );
    return (
       <>
-         <section
-            className={`rounded-[18px] border-2 border-[#ece6f7] bg-white px-4 py-3 dark:border-[#2e2638] dark:bg-[#1a1524] ${className}`}
-            data-testid="cant-pay-card"
-         >
-            <h3 className="text-[16px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{t.title}</h3>
-            {open ? (
-               <p className="mt-1 text-[15px] font-semibold text-[#5b4f6b] dark:text-[#c9bedb]" data-testid="cant-pay-state">
-                  {open.answer === 'more_days' ? t.askedDays(open.days) : state.numberWrong ? t.askedMessage : t.askedCall}
-               </p>
-            ) : null}
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-5">
-               {!asked('more_days') ? (
-                  <button className={link} onClick={() => setSheet('days')} type="button">
-                     {t.moreDays}
-                  </button>
-               ) : null}
-               {/* No number to call: no "Call me" (the team would have nothing to dial). */}
-               {!asked('call') && state.phone ? (
-                  <button className={link} onClick={() => setSheet('call')} type="button">
-                     {t.callMe}
-                  </button>
-               ) : null}
+         {/* With the row, both sit in one box that takes the card's margin: the row hiding itself leaves the card as before. */}
+         {newNumber ? (
+            <div className={className}>
+               {newNumber}
+               {card}
             </div>
-         </section>
+         ) : (
+            card
+         )}
          {sheet ? (
             <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#1b1430]/40" data-testid="cant-pay-sheet" onClick={close}>
                <div
@@ -173,7 +195,11 @@ export default function CantPayCard({
                         </h3>
                         {/* "Add a new number" (switch reach_card): the row asks reach_state() itself and hides while off. */}
                         {state.numberWrong ? (
-                           <NewNumberRow enabled={!preview} numberOnly={reachGiven} preview={preview ? {} : undefined} />
+                           <NewNumberRow
+                              enabled={!preview}
+                              numberOnly={reachGiven || Boolean(preview)}
+                              preview={preview ? {} : undefined}
+                           />
                         ) : state.phone ? (
                            <p
                               className="ph-no-capture text-[24px] font-extrabold tabular-nums text-[#3b2f4a] dark:text-[#f5f0ff]"
@@ -205,7 +231,11 @@ export default function CantPayCard({
                            </p>
                         </div>
                         {sheet === 'sent_call' && state.numberWrong ? (
-                           <NewNumberRow enabled={!preview} numberOnly={reachGiven} preview={preview ? {} : undefined} />
+                           <NewNumberRow
+                              enabled={!preview}
+                              numberOnly={reachGiven || Boolean(preview)}
+                              preview={preview ? {} : undefined}
+                           />
                         ) : null}
                         <GhostButton onClick={close}>{t.close}</GhostButton>
                      </>

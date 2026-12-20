@@ -238,14 +238,16 @@ describe('the card', () => {
          Promise.resolve(name === 'reach_state' ? { data: reach, error: null } : { data: null, error: { code: 'PGRST202', message: 'x' } });
       fake.state = { on: true, phone: '+639170000000', open: [], numberWrong: true };
       await render({ daysToDue: -2 });
-      expect(q('new-number-row')).toBe(null);
+      // the row above the card
+      expect(q('new-number-row')?.textContent).toBe('We couldn’t reach your numberAdd a new number');
+      expect(q('new-number-row')?.compareDocumentPosition(q('cant-pay-card')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       await click(byText('Call me'));
       expect(q('cant-pay-call')?.querySelector('[data-testid="new-number-row"]')?.textContent).toBe(
          'We couldn’t reach your numberAdd a new number'
       );
       await click(byText('Yes, call me'));
       expect(q('cant-pay-sent_call')?.querySelector('[data-testid="new-number-row"]')).toBeTruthy();
-      await click(byText('Add a new number'));
+      await click(q('cant-pay-sent_call')?.querySelector('[data-testid="new-number-open"]'));
       expect(q('reach-step')).toBeTruthy();
       await click(q('reach-close'));
       expect(q('reach-step')).toBe(null);
@@ -256,6 +258,20 @@ describe('the card', () => {
       fake.state = { on: true, phone: '+639170000000', open: [], numberWrong: true };
       await render({ daysToDue: -2 });
       await click(byText('Call me'));
+      expect(q('new-number-row')).toBe(null);
+      db.rpc = before;
+   });
+   it('number not marked wrong: reach_state is never asked (no new call for anyone else)', async () => {
+      const before = db.rpc;
+      const names: unknown[] = [];
+      db.rpc = (name: unknown) => {
+         names.push(name);
+         return Promise.resolve({ data: null, error: null });
+      };
+      await render({ daysToDue: -2 });
+      await click(byText('Call me'));
+      await click(byText('Yes, call me'));
+      expect(names).not.toContain('reach_state');
       expect(q('new-number-row')).toBe(null);
       db.rpc = before;
    });
