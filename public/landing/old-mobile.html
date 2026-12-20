@@ -2112,8 +2112,7 @@
       <ul class="cr-bits">
         <li class="cr-bit" style="--i:0"><span class="cr-bit-n">6</span><div><b>Every loan you repay.</b><span>The count only goes up.</span></div></li>
         <li class="cr-bit" style="--i:1"><span class="cr-seal" style="--r:-6deg"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span><div><b>On time gets a stamp.</b><span>Paid in full by your date.</span></div></li>
-        <li class="cr-bit" style="--i:2"><span class="cr-seal cr-seal--late" style="--r:7deg"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><b>Late</b></span><div><b>Late goes on it too.</b><span>It stays there. So pay on time.</span></div></li>
-        <li class="cr-bit" style="--i:3"><span class="cr-bit-n"><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-cal" /></svg></span><div><b>The month you started.</b><span>The longer, the better it reads.</span></div></li>
+        <li class="cr-bit" style="--i:2"><span class="cr-bit-n"><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-cal" /></svg></span><div><b>The month you started.</b><span>The longer, the better it reads.</span></div></li>
       </ul>
       <p class="cr-fine">This is Moodeng’s own record of how you repay. It is not a credit score, and we do not report to a credit bureau.</p>
     </div>
@@ -2174,6 +2173,71 @@
         </figure>
       </div>
 
+    </div>
+  </section>
+
+  <!-- More from borrowers: the rest of the testimonials (stars, heading and first quote moved under the hero 2026-12-06). -->
+  <section class="sec-proof" aria-label="More from borrowers">
+    <div class="wrap reveal">
+      <!-- Second real Messenger review (George, 2026-12-02). Surname and photos are blurred; George's reply is cropped off. -->
+      <div class="chat-proof chat-proof--flip" data-rise>
+        <figure class="chat-proof-shot">
+          <img src="/landing/assets/proof/messenger-alvin-review.jpg?v=1" width="560" height="705" loading="lazy" alt="Messenger chat: a borrower writes that Moodeng has been helpful for managing their family's money needs and their business, and that they look forward to using it again" />
+        </figure>
+        <div class="chat-proof-text">
+          <p class="chat-proof-tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#0a7cff" d="M12 2C6.4 2 2 6.1 2 11.6c0 2.9 1.2 5.4 3.2 7.1V22l3-1.6c1.2.3 2.4.5 3.8.5 5.6 0 10-4.1 10-9.4S17.6 2 12 2z"/><path fill="#fff" d="M6.4 14.2l3-4.7 2.6 2 3.6-2-3 4.7-2.6-2z"/></svg>Sent to us on Messenger</p>
+          <p class="chat-proof-quote">“It provides convenience and additional support for our family and business, <mark>making things a little easier for us.</mark>”</p>
+          <p class="chat-proof-note">A real borrower. We blurred their surname and photo.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- sec-level ("Today it's $15…" + MAKE ladder) FOLDED into sec-unlock 2026-07-12:
+       both sections made the identical repay-on-time→higher-limit claim (same lead
+       sentence word-for-word, iteration drift). The unlock phone kept its visual and
+       took this section's headline. Ladder markup retrievable from git history. -->
+
+  <!-- ============= TRUST Q5: SAYS WHO (PROOF) =============
+       Rebuilt 2026-07-10: the 4.8 rating / 1,200+ / 96% / ₱2.1M+ stats and the four
+       text quotes were aspirational placeholders that accidentally went live — a
+       fabricated Facebook rating is fatal for a trust product, so this version only
+       says things that are true today. The two videos ARE real borrower testimonials
+       (YouTube Shorts, from src WhatPeopleSaySection); the pills are structural
+       facts, not volume; the dashed card turns the missing testimonial into an
+       invitation. As REAL numbers/quotes accumulate, swap them in here — the old
+       stat-pill and .qcard markup still work. -->
+  <!-- ============= HONEST STARS STRIP (George 2026-07-14) =============
+       We have no rating yet, so we don't fake one. Five EMPTY gold-outline
+       stars, on purpose, with Moodeng reaching for them — turns "we're new"
+       into a wink instead of an awkward omission, right before the real
+       borrower testimonials below. HONESTY GUARDRAILS (do not break):
+       (1) all five stars stay EMPTY — never fill one (reads as a real 1/5);
+       (2) no number anywhere near them (no "4.8", no "/5");
+       (3) don't tie the stars to loan repayment — reputation != repayment.
+       When real reviews land, the same .stars-row is what fills in.
+       ⚠️ .stars-hippo is a STAND-IN (welcome.png) — swap for the generated
+       "reaching for the stars" hippo (transparent PNG, same path). -->
+  <!-- Just funded on Moodeng (2026-11-29). A live feed of the latest real loans instead of totals
+       (George: round totals look small and nobody believes marketing numbers). The page receives
+       only two initials, amount, a broad category, minutes to fund and the time: no full names, no reasons. -->
+  <section class="live" aria-labelledby="live-title">
+    <div class="live-inner">
+      <p class="live-eyebrow"><i class="live-dot" aria-hidden="true"></i><span data-live-label>A recent day</span></p>
+      <h2 id="live-title">Funded on Moodeng.</h2>
+      <!-- One saved day, shown until the live rows load and kept if they cannot (George, 2026-11-29).
+           Real loans from that day, without initials. Replace it with a newer day now and then. -->
+      <p class="live-day" data-live-day>Saturday, 28 November</p>
+      <ul class="live-list" data-live-list >
+        <li class="live-row is-in"><span class="live-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2.8L5.5 13.2h5.2L10 21.2l7.6-10.6h-5.3z" /></svg></span><div class="live-main"><b>$15 for bills and rent</b><span>funded in 25 min</span></div><span class="live-when">6:07 pm</span></li>
+        <li class="live-row is-in"><span class="live-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" /></svg></span><div class="live-main"><b>$15 for personal need</b><span>funded in 5 min</span></div><span class="live-when">12:56 pm</span></li>
+        <li class="live-row is-in"><span class="live-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2.8L5.5 13.2h5.2L10 21.2l7.6-10.6h-5.3z" /></svg></span><div class="live-main"><b>$15 for bills and rent</b><span>funded in 27 min</span></div><span class="live-when">12:39 pm</span></li>
+        <li class="live-row is-in"><span class="live-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0z" /><path d="M9 20.5h6M9.5 8c0-1.2 1-1.4 1-2.6M13.5 8c0-1.2 1-1.4 1-2.6" /></svg></span><div class="live-main"><b>$15 for food and fare</b><span>funded in 5 min</span></div><span class="live-when">12:39 pm</span></li>
+      </ul>
+      <!-- No saved numbers here (2026-12-06): a hard-coded "98% paid back" stayed on screen when the
+           live numbers failed to load. live-section.js fills this only with fresh figures. -->
+      <div class="live-stats" data-live-stats></div>
+      <p class="live-note">Real loans. We show initials only; full names and reasons stay private.</p>
     </div>
   </section>
 
@@ -2270,38 +2334,111 @@
       </div>
     </div>
   </section>
-
-
-  <!-- Not just bills (George, 2026-12-06): what a loan can start. The three tiles are a real borrower's
-       own video and photos of their peanut business, sent to us on Messenger. Only hands and food
-       are shown; their name is left out on purpose. Captions say only what the pictures show. -->
-  <section class="grow" id="start-something" aria-labelledby="grow-title">
-    <div class="grow-inner">
-      <div class="grow-copy">
-        <h2 id="grow-title">Have a job? <em>Add a sideline.</em></h2>
-        <p class="grow-quote">“Batch 2 <mark>sold out.</mark>”</p>
-        <p class="grow-note">A real borrower’s peanut business, sent to us on Messenger.</p>
-      </div>
-      <div class="grow-story">
-        <figure class="grow-tile">
-          <video data-src="/landing/assets/grow/grow-stock.mp4" poster="/landing/assets/grow/grow-stock-poster.jpg" muted loop playsinline preload="none" aria-label="A borrower's hand in a sack of raw peanuts"></video>
-          <span class="grow-real">Real borrower</span>
-          <figcaption class="grow-step"><i>1</i>Buy the stock</figcaption>
-        </figure>
-        <figure class="grow-tile">
-          <img src="/landing/assets/grow/grow-packed.jpg" alt="Stacks of tubs filled with peanuts, and tubs of peanuts with dilis" width="480" height="600" loading="lazy" />
-          <figcaption class="grow-step"><i>2</i>Pack it</figcaption>
-        </figure>
-        <figure class="grow-tile">
-          <img src="/landing/assets/grow/grow-tub.jpg" alt="A hand holding a tub of peanuts with dilis and red chili" width="480" height="854" loading="lazy" />
-          <figcaption class="grow-step"><i>3</i>Sell it</figcaption>
-        </figure>
-      </div>
-      <ul class="grow-ideas">
-        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10l1.5-5h13L20 10"/><path d="M4 10h16v2a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0z"/><path d="M5.5 14.5V20h13v-5.5"/><path d="M10 20v-4h4v4"/></svg>Stock for a sideline, next to your job</li>
-        <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7.5" width="18" height="12" rx="2"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5"/><path d="M3 12.5h18"/></svg>Fare and papers for a new job</li>
-      </ul>
+  <!-- Is it safe? (2026-11-28) Replaces the four "We never…" icon tiles. Shows the proof instead of
+       describing it: what we ask for next to what we never touch, then one real reminder.
+       Motion follows MAKE by KBank's two circles that slide in and meet at the app icon. -->
+  <section class="safe" id="why-moodeng" aria-labelledby="safe-title">
+    <div class="safe-head">
+      <h2 id="safe-title">We check your papers. Never your phone.</h2>
     </div>
+    <div class="safe-circles">
+      <div class="safe-circle safe-circle-ask">
+        <h3>We ask for</h3>
+        <p><svg class="safe-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="8.5" cy="11" r="2" /><path d="M5.8 15.6c.6-1.3 1.6-1.9 2.7-1.9s2.1.6 2.7 1.9M14 10h4M14 13.5h4" /></svg>Your ID</p>
+        <p><svg class="safe-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6.5" width="12" height="11" rx="2.5" /><path d="M15 10.5l5-3v9l-5-3z" /></svg>A short video call</p>
+        <p><svg class="safe-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12v17l-2.4-1.6-2.4 1.6-1.2-.8-1.2.8-2.4-1.6L6 20.5z" /><path d="M9 8.5h6M9 12h6" /></svg>Proof of income</p>
+      </div>
+      <div class="safe-circle safe-circle-never">
+        <h3>We never touch</h3>
+        <p>Your contacts</p>
+        <p>Your photos</p>
+        <p>Your messages</p>
+      </div>
+      <span class="safe-lock" aria-hidden="true"><svg class="safe-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></svg></span>
+    </div>
+    <div class="safe-bits">
+      <div class="safe-lines">
+        <p class="safe-bit safe-line">No public posts. No shaming.</p>
+        <p class="safe-bit safe-line">No selling your information</p>
+      </div>
+      <div class="safe-bit safe-chat">
+        <p class="safe-chat-label">The only kind of reminder we send</p>
+        <div class="safe-chat-row">
+          <img src="/landing/assets/brand/moodeng-logo-small.png" alt="" />
+          <span class="safe-typing" aria-hidden="true"><i></i><i></i><i></i></span>
+          <p class="safe-bubble">Hi! Your $16.50 is due in 3 days. Please pay on time to keep your record clean.</p>
+        </div>
+        <p class="safe-chat-note">Sent to you, on Messenger. Nobody else sees it.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Meet the team (George, 2026-11-29): title slides in from the right, faces pop in with rings,
+       hover or tap a face to see who it is. -->
+  <section class="team" aria-labelledby="team-title">
+    <h2 id="team-title">Meet the team.</h2>
+    <div class="team-stage">
+      <div class="team-person" role="button" tabindex="0" aria-expanded="false">
+        <span class="team-face"><img src="/team/emma-moodeng.jpeg" alt="Emma" width="168" height="168" loading="lazy" /></span>
+        <span class="team-name">Emma<small>Co-founder</small></span>
+        <span class="team-card">Emma is who you meet on the video call, and who answers you on Messenger.<br /><a href="/about#emma">Read Emma’s story →</a></span>
+      </div>
+      <div class="team-person" role="button" tabindex="0" aria-expanded="false">
+        <span class="team-face"><img src="/team/george.jpeg" alt="George" width="168" height="168" loading="lazy" /></span>
+        <span class="team-name">George<small>Co-founder</small></span>
+        <span class="team-card">George builds the app and takes video calls too.<br /><a href="/about#george">Read George’s story →</a></span>
+      </div>
+    </div>
+    <p class="team-hint">Tap a face to say hi.</p>
+  </section>
+  <!-- ============= TEAM: TALKABLE HUMANS ============= -->
+  <section class="sec-team">
+    <div class="wrap reveal">
+      <!-- hippo OFF for now (George 2026-07-05: all mascots off until placement is decided)
+      <img class="hippo" src="/landing/assets/hippos/thumb-up-right.png" alt="" /> -->
+      <h3 class="tile-h">Message us any time.</h3>
+      <p class="tile-cap" style="margin:8px auto 0">A human answers, usually the same day.</p>
+      <div class="talk-cards">
+        <a class="talk-card" href="https://www.facebook.com/profile.php?id=61589106561061" target="_blank" rel="noreferrer">
+          <span class="t-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M13.4 21v-8.2h2.76l.42-3.2h-3.18V7.55c0-.93.26-1.56 1.59-1.56h1.68V3.13A22 22 0 0 0 14.2 3c-2.44 0-4.12 1.5-4.12 4.23v2.36H7.33v3.2h2.75V21h3.32z"/></svg></span>
+          <span><b>Facebook</b><span class="det">Message the Moodeng Credit page</span></span>
+          <span class="t-arr" aria-hidden="true">→</span>
+        </a>
+        <a class="talk-card" href="https://t.me/jimmymoodengcredit?text=Hi%2C%20I%20found%20you%20through%20Moodeng%20Credit%20and%20I%27d%20like%20to%20learn%20more." target="_blank" rel="noreferrer">
+          <span class="t-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71l-4.14-3.05-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg></span>
+          <span><b>Telegram</b><span class="det">@jimmymoodengcredit</span></span>
+          <span class="t-arr" aria-hidden="true">→</span>
+        </a>
+        <a class="talk-card" href="mailto:support@moodeng.app">
+          <span class="t-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm8 7L4 8v8h16V8l-8 5z"/></svg></span>
+          <span><b>Email</b><span class="det">support@moodeng.app</span></span>
+          <span class="t-arr" aria-hidden="true">→</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============= FINAL CTA ============= -->
+  <!-- Watch how it works (George, 2026-11-29): Emma's videos (the borrower videos already appear higher up), as a
+       swipe carousel. Shorts open in the on-page pop-up. -->
+  <section class="vids" aria-labelledby="vids-title">
+    <div class="vids-head" data-rise>
+      <div>
+        <h2 id="vids-title">Short videos from the team.</h2>
+      </div>
+      <div class="vids-arrows">
+        <button type="button" data-vids-prev aria-label="Previous video">←</button>
+        <button type="button" data-vids-next aria-label="Next video">→</button>
+      </div>
+    </div>
+    <ul class="vids-track">
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/CLYSLbooJfs" target="_blank" rel="noreferrer" aria-label="Watch: 3 rules for a safe loan"><img src="https://i.ytimg.com/vi/CLYSLbooJfs/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>3 rules for a safe loan</b><span>With Emma</span></span></a></li>
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/nBDqYvTQGrM" target="_blank" rel="noreferrer" aria-label="Watch: No hidden fees, no harassment"><img src="https://i.ytimg.com/vi/nBDqYvTQGrM/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>No hidden fees, no harassment</b><span>With Emma</span></span></a></li>
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/QBgyX0a8Nrs" target="_blank" rel="noreferrer" aria-label="Watch: Need a safe loan?"><img src="https://i.ytimg.com/vi/QBgyX0a8Nrs/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>Need a safe loan?</b><span>With Emma</span></span></a></li>
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/IyObBHW3Sbg" target="_blank" rel="noreferrer" aria-label="Watch: Turn your loan into pesos"><img src="https://i.ytimg.com/vi/IyObBHW3Sbg/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>Turn your loan into pesos</b><span>Cash out with PDAX</span></span></a></li>
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/lOoYqe8kB7Q" target="_blank" rel="noreferrer" aria-label="Watch: Working abroad, no emergency fund?"><img src="https://i.ytimg.com/vi/lOoYqe8kB7Q/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>Working abroad, no emergency fund?</b><span>With Emma</span></span></a></li>
+        <li class="vids-item"><a class="vids-card vids-more" href="https://www.instagram.com/moodengcredit/" target="_blank" rel="noreferrer"><span class="vids-more-in"><b>More on Instagram</b><span>@moodengcredit</span><i>Follow →</i></span></a></li>
+    </ul>
   </section>
 
 
@@ -2357,152 +2494,37 @@
       </div>
     </div>
   </section>
-  <!-- Is it safe? (2026-11-28) Replaces the four "We never…" icon tiles. Shows the proof instead of
-       describing it: what we ask for next to what we never touch, then one real reminder.
-       Motion follows MAKE by KBank's two circles that slide in and meet at the app icon. -->
-  <section class="safe" id="why-moodeng" aria-labelledby="safe-title">
-    <div class="safe-head">
-      <h2 id="safe-title">We check your papers. Never your phone.</h2>
-    </div>
-    <div class="safe-circles">
-      <div class="safe-circle safe-circle-ask">
-        <h3>We ask for</h3>
-        <p><svg class="safe-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="8.5" cy="11" r="2" /><path d="M5.8 15.6c.6-1.3 1.6-1.9 2.7-1.9s2.1.6 2.7 1.9M14 10h4M14 13.5h4" /></svg>Your ID</p>
-        <p><svg class="safe-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6.5" width="12" height="11" rx="2.5" /><path d="M15 10.5l5-3v9l-5-3z" /></svg>A short video call</p>
-        <p><svg class="safe-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12v17l-2.4-1.6-2.4 1.6-1.2-.8-1.2.8-2.4-1.6L6 20.5z" /><path d="M9 8.5h6M9 12h6" /></svg>Proof of income</p>
-      </div>
-      <div class="safe-circle safe-circle-never">
-        <h3>We never touch</h3>
-        <p>Your contacts</p>
-        <p>Your photos</p>
-        <p>Your messages</p>
-      </div>
-      <span class="safe-lock" aria-hidden="true"><svg class="safe-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></svg></span>
-    </div>
-    <div class="safe-bits">
-      <div class="safe-lines">
-        <p class="safe-bit safe-line">No public posts. No shaming.</p>
-        <p class="safe-bit safe-line">No selling your information</p>
-      </div>
-      <div class="safe-bit safe-chat">
-        <p class="safe-chat-label">The only kind of reminder we send</p>
-        <div class="safe-chat-row">
-          <img src="/landing/assets/brand/moodeng-logo-small.png" alt="" />
-          <span class="safe-typing" aria-hidden="true"><i></i><i></i><i></i></span>
-          <p class="safe-bubble">Hi! Your $16.50 is due in 3 days. Please pay on time to keep your record clean.</p>
-        </div>
-        <p class="safe-chat-note">Sent to you, on Messenger. Nobody else sees it.</p>
-      </div>
-    </div>
-  </section>
 
-  <!-- sec-level ("Today it's $15…" + MAKE ladder) FOLDED into sec-unlock 2026-07-12:
-       both sections made the identical repay-on-time→higher-limit claim (same lead
-       sentence word-for-word, iteration drift). The unlock phone kept its visual and
-       took this section's headline. Ladder markup retrievable from git history. -->
 
-  <!-- ============= TRUST Q5: SAYS WHO (PROOF) =============
-       Rebuilt 2026-07-10: the 4.8 rating / 1,200+ / 96% / ₱2.1M+ stats and the four
-       text quotes were aspirational placeholders that accidentally went live — a
-       fabricated Facebook rating is fatal for a trust product, so this version only
-       says things that are true today. The two videos ARE real borrower testimonials
-       (YouTube Shorts, from src WhatPeopleSaySection); the pills are structural
-       facts, not volume; the dashed card turns the missing testimonial into an
-       invitation. As REAL numbers/quotes accumulate, swap them in here — the old
-       stat-pill and .qcard markup still work. -->
-  <!-- ============= HONEST STARS STRIP (George 2026-07-14) =============
-       We have no rating yet, so we don't fake one. Five EMPTY gold-outline
-       stars, on purpose, with Moodeng reaching for them — turns "we're new"
-       into a wink instead of an awkward omission, right before the real
-       borrower testimonials below. HONESTY GUARDRAILS (do not break):
-       (1) all five stars stay EMPTY — never fill one (reads as a real 1/5);
-       (2) no number anywhere near them (no "4.8", no "/5");
-       (3) don't tie the stars to loan repayment — reputation != repayment.
-       When real reviews land, the same .stars-row is what fills in.
-       ⚠️ .stars-hippo is a STAND-IN (welcome.png) — swap for the generated
-       "reaching for the stars" hippo (transparent PNG, same path). -->
-  <!-- Just funded on Moodeng (2026-11-29). A live feed of the latest real loans instead of totals
-       (George: round totals look small and nobody believes marketing numbers). The page receives
-       only two initials, amount, a broad category, minutes to fund and the time: no full names, no reasons. -->
-  <section class="live" aria-labelledby="live-title">
-    <div class="live-inner">
-      <p class="live-eyebrow"><i class="live-dot" aria-hidden="true"></i><span data-live-label>A recent day</span></p>
-      <h2 id="live-title">Funded on Moodeng.</h2>
-      <!-- One saved day, shown until the live rows load and kept if they cannot (George, 2026-11-29).
-           Real loans from that day, without initials. Replace it with a newer day now and then. -->
-      <p class="live-day" data-live-day>Saturday, 28 November</p>
-      <ul class="live-list" data-live-list >
-        <li class="live-row is-in"><span class="live-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2.8L5.5 13.2h5.2L10 21.2l7.6-10.6h-5.3z" /></svg></span><div class="live-main"><b>$15 for bills and rent</b><span>funded in 25 min</span></div><span class="live-when">6:07 pm</span></li>
-        <li class="live-row is-in"><span class="live-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" /></svg></span><div class="live-main"><b>$15 for personal need</b><span>funded in 5 min</span></div><span class="live-when">12:56 pm</span></li>
-        <li class="live-row is-in"><span class="live-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2.8L5.5 13.2h5.2L10 21.2l7.6-10.6h-5.3z" /></svg></span><div class="live-main"><b>$15 for bills and rent</b><span>funded in 27 min</span></div><span class="live-when">12:39 pm</span></li>
-        <li class="live-row is-in"><span class="live-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0z" /><path d="M9 20.5h6M9.5 8c0-1.2 1-1.4 1-2.6M13.5 8c0-1.2 1-1.4 1-2.6" /></svg></span><div class="live-main"><b>$15 for food and fare</b><span>funded in 5 min</span></div><span class="live-when">12:39 pm</span></li>
-      </ul>
-      <!-- No saved numbers here (2026-12-06): a hard-coded "98% paid back" stayed on screen when the
-           live numbers failed to load. live-section.js fills this only with fresh figures. -->
-      <div class="live-stats" data-live-stats></div>
-      <p class="live-note">Real loans. We show initials only; full names and reasons stay private.</p>
-    </div>
-  </section>
-
-  <!-- More from borrowers: the rest of the testimonials (stars, heading and first quote moved under the hero 2026-12-06). -->
-  <section class="sec-proof" aria-label="More from borrowers">
-    <div class="wrap reveal">
-      <!-- Second real Messenger review (George, 2026-12-02). Surname and photos are blurred; George's reply is cropped off. -->
-      <div class="chat-proof chat-proof--flip" data-rise>
-        <figure class="chat-proof-shot">
-          <img src="/landing/assets/proof/messenger-alvin-review.jpg?v=1" width="560" height="705" loading="lazy" alt="Messenger chat: a borrower writes that Moodeng has been helpful for managing their family's money needs and their business, and that they look forward to using it again" />
+  <!-- Not just bills (George, 2026-12-06): what a loan can start. The three tiles are a real borrower's
+       own video and photos of their peanut business, sent to us on Messenger. Only hands and food
+       are shown; their name is left out on purpose. Captions say only what the pictures show. -->
+  <section class="grow" id="start-something" aria-labelledby="grow-title">
+    <div class="grow-inner">
+      <div class="grow-copy">
+        <h2 id="grow-title">Have a job? <em>Add a sideline.</em></h2>
+        <p class="grow-quote">“Batch 2 <mark>sold out.</mark>”</p>
+        <p class="grow-note">A real borrower’s peanut business, sent to us on Messenger.</p>
+      </div>
+      <div class="grow-story">
+        <figure class="grow-tile">
+          <video data-src="/landing/assets/grow/grow-stock.mp4" poster="/landing/assets/grow/grow-stock-poster.jpg" muted loop playsinline preload="none" aria-label="A borrower's hand in a sack of raw peanuts"></video>
+          <span class="grow-real">Real borrower</span>
+          <figcaption class="grow-step"><i>1</i>Buy the stock</figcaption>
         </figure>
-        <div class="chat-proof-text">
-          <p class="chat-proof-tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#0a7cff" d="M12 2C6.4 2 2 6.1 2 11.6c0 2.9 1.2 5.4 3.2 7.1V22l3-1.6c1.2.3 2.4.5 3.8.5 5.6 0 10-4.1 10-9.4S17.6 2 12 2z"/><path fill="#fff" d="M6.4 14.2l3-4.7 2.6 2 3.6-2-3 4.7-2.6-2z"/></svg>Sent to us on Messenger</p>
-          <p class="chat-proof-quote">“It provides convenience and additional support for our family and business, <mark>making things a little easier for us.</mark>”</p>
-          <p class="chat-proof-note">A real borrower. We blurred their surname and photo.</p>
-        </div>
+        <figure class="grow-tile">
+          <img src="/landing/assets/grow/grow-packed.jpg" alt="Stacks of tubs filled with peanuts, and tubs of peanuts with dilis" width="480" height="600" loading="lazy" />
+          <figcaption class="grow-step"><i>2</i>Pack it</figcaption>
+        </figure>
+        <figure class="grow-tile">
+          <img src="/landing/assets/grow/grow-tub.jpg" alt="A hand holding a tub of peanuts with dilis and red chili" width="480" height="854" loading="lazy" />
+          <figcaption class="grow-step"><i>3</i>Sell it</figcaption>
+        </figure>
       </div>
-    </div>
-  </section>
-
-  <!-- Meet the team (George, 2026-11-29): title slides in from the right, faces pop in with rings,
-       hover or tap a face to see who it is. -->
-  <section class="team" aria-labelledby="team-title">
-    <h2 id="team-title">Meet the team.</h2>
-    <div class="team-stage">
-      <div class="team-person" role="button" tabindex="0" aria-expanded="false">
-        <span class="team-face"><img src="/team/emma-moodeng.jpeg" alt="Emma" width="168" height="168" loading="lazy" /></span>
-        <span class="team-name">Emma<small>Co-founder</small></span>
-        <span class="team-card">Emma is who you meet on the video call, and who answers you on Messenger.<br /><a href="/about#emma">Read Emma’s story →</a></span>
-      </div>
-      <div class="team-person" role="button" tabindex="0" aria-expanded="false">
-        <span class="team-face"><img src="/team/george.jpeg" alt="George" width="168" height="168" loading="lazy" /></span>
-        <span class="team-name">George<small>Co-founder</small></span>
-        <span class="team-card">George builds the app and takes video calls too.<br /><a href="/about#george">Read George’s story →</a></span>
-      </div>
-    </div>
-    <p class="team-hint">Tap a face to say hi.</p>
-  </section>
-  <!-- ============= TEAM: TALKABLE HUMANS ============= -->
-  <section class="sec-team">
-    <div class="wrap reveal">
-      <!-- hippo OFF for now (George 2026-07-05: all mascots off until placement is decided)
-      <img class="hippo" src="/landing/assets/hippos/thumb-up-right.png" alt="" /> -->
-      <h3 class="tile-h">Message us any time.</h3>
-      <p class="tile-cap" style="margin:8px auto 0">A human answers, usually the same day.</p>
-      <div class="talk-cards">
-        <a class="talk-card" href="https://www.facebook.com/profile.php?id=61589106561061" target="_blank" rel="noreferrer">
-          <span class="t-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M13.4 21v-8.2h2.76l.42-3.2h-3.18V7.55c0-.93.26-1.56 1.59-1.56h1.68V3.13A22 22 0 0 0 14.2 3c-2.44 0-4.12 1.5-4.12 4.23v2.36H7.33v3.2h2.75V21h3.32z"/></svg></span>
-          <span><b>Facebook</b><span class="det">Message the Moodeng Credit page</span></span>
-          <span class="t-arr" aria-hidden="true">→</span>
-        </a>
-        <a class="talk-card" href="https://t.me/jimmymoodengcredit?text=Hi%2C%20I%20found%20you%20through%20Moodeng%20Credit%20and%20I%27d%20like%20to%20learn%20more." target="_blank" rel="noreferrer">
-          <span class="t-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71l-4.14-3.05-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg></span>
-          <span><b>Telegram</b><span class="det">@jimmymoodengcredit</span></span>
-          <span class="t-arr" aria-hidden="true">→</span>
-        </a>
-        <a class="talk-card" href="mailto:support@moodeng.app">
-          <span class="t-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm8 7L4 8v8h16V8l-8 5z"/></svg></span>
-          <span><b>Email</b><span class="det">support@moodeng.app</span></span>
-          <span class="t-arr" aria-hidden="true">→</span>
-        </a>
-      </div>
+      <ul class="grow-ideas">
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10l1.5-5h13L20 10"/><path d="M4 10h16v2a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0z"/><path d="M5.5 14.5V20h13v-5.5"/><path d="M10 20v-4h4v4"/></svg>Stock for a sideline, next to your job</li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7.5" width="18" height="12" rx="2"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5"/><path d="M3 12.5h18"/></svg>Fare and papers for a new job</li>
+      </ul>
     </div>
   </section>
 
@@ -2613,29 +2635,6 @@
         </details>
       </div>
     </div>
-  </section>
-
-  <!-- ============= FINAL CTA ============= -->
-  <!-- Watch how it works (George, 2026-11-29): Emma's videos (the borrower videos already appear higher up), as a
-       swipe carousel. Shorts open in the on-page pop-up. -->
-  <section class="vids" aria-labelledby="vids-title">
-    <div class="vids-head" data-rise>
-      <div>
-        <h2 id="vids-title">Short videos from the team.</h2>
-      </div>
-      <div class="vids-arrows">
-        <button type="button" data-vids-prev aria-label="Previous video">←</button>
-        <button type="button" data-vids-next aria-label="Next video">→</button>
-      </div>
-    </div>
-    <ul class="vids-track">
-        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/CLYSLbooJfs" target="_blank" rel="noreferrer" aria-label="Watch: 3 rules for a safe loan"><img src="https://i.ytimg.com/vi/CLYSLbooJfs/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>3 rules for a safe loan</b><span>With Emma</span></span></a></li>
-        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/nBDqYvTQGrM" target="_blank" rel="noreferrer" aria-label="Watch: No hidden fees, no harassment"><img src="https://i.ytimg.com/vi/nBDqYvTQGrM/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>No hidden fees, no harassment</b><span>With Emma</span></span></a></li>
-        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/QBgyX0a8Nrs" target="_blank" rel="noreferrer" aria-label="Watch: Need a safe loan?"><img src="https://i.ytimg.com/vi/QBgyX0a8Nrs/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>Need a safe loan?</b><span>With Emma</span></span></a></li>
-        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/IyObBHW3Sbg" target="_blank" rel="noreferrer" aria-label="Watch: Turn your loan into pesos"><img src="https://i.ytimg.com/vi/IyObBHW3Sbg/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>Turn your loan into pesos</b><span>Cash out with PDAX</span></span></a></li>
-        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/lOoYqe8kB7Q" target="_blank" rel="noreferrer" aria-label="Watch: Working abroad, no emergency fund?"><img src="https://i.ytimg.com/vi/lOoYqe8kB7Q/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>Working abroad, no emergency fund?</b><span>With Emma</span></span></a></li>
-        <li class="vids-item"><a class="vids-card vids-more" href="https://www.instagram.com/moodengcredit/" target="_blank" rel="noreferrer"><span class="vids-more-in"><b>More on Instagram</b><span>@moodengcredit</span><i>Follow →</i></span></a></li>
-    </ul>
   </section>
 <!-- For the companies (2026-12-20). Short on purpose: the agency flow (confirm, payday list,
      taking the repayment from pay) is not built, so the page promises none of it. The button is
