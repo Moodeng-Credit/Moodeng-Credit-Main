@@ -1,4 +1,4 @@
--- Tests for 20261220140000_call_queue.sql (the "Call today" page). Run with supabase/tests/call_queue.sh, which builds
+-- Tests for 20261220200000_call_queue.sql (the "Call today" page). Run with supabase/tests/call_queue.sh, which builds
 -- the database from the stand-ins in reminder_answers.test.sql. Expected last line "N/N passed".
 -- Made-up people and numbers only. Dates are relative to today in Manila.
 \set ON_ERROR_STOP 1
