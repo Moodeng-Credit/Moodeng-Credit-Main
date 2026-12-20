@@ -80,7 +80,7 @@ import { getDueDayEnd, getLoanTimezone, getRewardFromAt, isPastDueDay } from '@/
 import { saveRepaySource, useRepaySourceCardOn } from '@/lib/repaySource';
 import { isRepaidBeforeSecondHalf, shouldAskRepaySource } from '@/lib/repaySourceCopy';
 import { formatIdr, remainingIdr } from '@/lib/loanMarket';
-import { borrowerPaidTotal, borrowerRemaining, borrowerTotal } from '@/lib/feeDiscount';
+import { borrowerDueNow, borrowerPaidTotal, borrowerRemaining, borrowerTotal } from '@/lib/feeDiscount';
 import { currentDueDate, currentMilestone } from '@/lib/repaymentSchedule';
 import { cantPayPreviewFrom, daysToDueDay } from '@/lib/reminderAnswers';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
@@ -1000,7 +1000,7 @@ export default function Repay() {
    });
    const selectedRemaining = selectedLoan ? getRemainingAmount(selectedLoan) : 0;
    // Split loan: what the next payment still needs (the form starts there; "Full" still clears it all).
-   const selectedNextDue = selectedLoan ? (currentMilestone(selectedLoan)?.amountLeft ?? selectedRemaining) : 0;
+   const selectedNextDue = selectedLoan ? borrowerDueNow(selectedLoan) : 0;
    // The remaining balance is displayed rounded to cents, so validate against the rounded
    // value. Otherwise a remaining of e.g. 0.469 shows as "$0.47" but rejects a 0.47 "Full"
    // payment as exceeding the maximum, leaving the borrower unable to clear the loan.
@@ -2484,12 +2484,15 @@ export default function Repay() {
 
    // "Can't pay on time?" (switch reminder_answers) for the loan on screen. It hides itself unless the loan is due within
    // 3 days or late, the switch is on for them and the server answered; never in Indonesia.
+   // With it, "We couldn't reach your number · Add a new number" when a caller marked their number wrong (the card's own
+   // state says so; switch reach_card): late borrowers come here, never to the loan form.
    const cantPayCard =
       selectedLoan && !inIndonesia ? (
          <CantPayCard
             loanId={selectedLoan.id}
             daysToDue={daysToDueDay(currentDueDate(selectedLoan), new Date(), getLoanTimezone(selectedLoan))}
             preview={usePreviewLoans ? cantPayPreviewFrom(location.search, selectedLoan.id) : undefined}
+            testAccount={user?.isTest === true}
          />
       ) : null;
    // Dev preview only: /repay-preview?gate=1 shows the in-app-browser screen below.

@@ -27,15 +27,21 @@ const fake = vi.hoisted(() => ({
    state: { on: true, phone: '+639170000000', open: [] } as ReminderAnswerState,
    status: 'saved' as AnswerStatus,
    sent: [] as unknown[][],
+   asked: 0,
    tracked: [] as Array<[string, Record<string, unknown>]>
 }));
 const db = vi.hoisted(() => ({ rpc: (() => Promise.resolve({ data: null, error: null })) as (...a: unknown[]) => Promise<unknown> }));
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc: (...a: unknown[]) => db.rpc(...a) }) }));
 vi.mock('posthog-js', () => ({ default: { capture: (e: string, p: Record<string, unknown>) => fake.tracked.push([e, p]) } }));
 vi.mock('@/i18n', async (orig) => ({ ...(await orig<object>()), useLocalization: () => ({ locale: 'en' }) }));
+// The "Add a new number" row (ReachStep) reads the same provider by its own path.
+vi.mock('@/i18n/LocalizationProvider', async (orig) => ({ ...(await orig<object>()), useLocalization: () => ({ locale: 'en' }) }));
 vi.mock('@/lib/reminderAnswers', async (real) => ({
    ...(await real<typeof ReminderAnswersModule>()),
-   loadReminderAnswerState: () => Promise.resolve(fake.state),
+   loadReminderAnswerState: () => {
+      fake.asked += 1;
+      return Promise.resolve(fake.state);
+   },
    answerReminder: (...args: unknown[]) => {
       fake.sent.push(args);
       return Promise.resolve(fake.status);
@@ -135,10 +141,12 @@ describe('rules', () => {
 
 let box: HTMLDivElement;
 let root: Root;
-const render = async (props: { loanId?: string; daysToDue: number | null }) => {
+const render = async (props: { loanId?: string; daysToDue: number | null; testAccount?: boolean }) => {
    box = document.body.appendChild(document.createElement('div'));
    root = createRoot(box);
-   await act(async () => root.render(createElement(CantPayCard, { loanId: props.loanId ?? 'loan-1', daysToDue: props.daysToDue })));
+   await act(async () =>
+      root.render(createElement(CantPayCard, { loanId: props.loanId ?? 'loan-1', daysToDue: props.daysToDue, testAccount: props.testAccount }))
+   );
 };
 const q = (testId: string) => document.querySelector(`[data-testid="${testId}"]`);
 const click = async (el: Element | null | undefined) => {
@@ -206,6 +214,67 @@ describe('the card', () => {
       expect(fake.sent).toEqual([['loan-1', 'call', undefined, undefined]]);
       expect(q('cant-pay-sent_call')?.textContent).toContain('We call you today.');
    });
+   it('number marked wrong by a caller: "Call me" shows no number and never says "We call you today."', async () => {
+      fake.state = { on: true, phone: '+639170000000', open: [], numberWrong: true };
+      await render({ daysToDue: -2 });
+      await click(byText('Call me'));
+      expect(q('cant-pay-phone')).toBe(null);
+      expect(document.body.textContent).not.toContain('+639170000000');
+      await click(byText('Yes, call me'));
+      expect(fake.sent).toEqual([['loan-1', 'call', undefined, undefined]]);
+      expect(q('cant-pay-sent_call')?.textContent).toContain('We’ll message you today.');
+      expect(document.body.textContent).not.toContain('We call you today.');
+      await click(byText('Close'));
+      act(() => root.unmount());
+      box.remove();
+      fake.state = { on: true, phone: '+639170000000', open: [{ loan_id: 'loan-1', answer: 'call', days: null, reason: null, created_at: 'x' }], numberWrong: true };
+      await render({ daysToDue: 1 });
+      expect(q('cant-pay-state')?.textContent).toBe('You asked for a call. We’ll message you today.');
+   });
+   it('number marked wrong + reach card on: "Add a new number" in the call sheet and after sending; off = no row', async () => {
+      const before = db.rpc;
+      let reach: Record<string, unknown> = { show: true, messenger: true, whatsapp: false, phone: null, number_wrong: true };
+      db.rpc = (name: unknown) =>
+         Promise.resolve(name === 'reach_state' ? { data: reach, error: null } : { data: null, error: { code: 'PGRST202', message: 'x' } });
+      fake.state = { on: true, phone: '+639170000000', open: [], numberWrong: true };
+      await render({ daysToDue: -2 });
+      // the row above the card
+      expect(q('new-number-row')?.textContent).toBe('We couldn’t reach your numberAdd a new number');
+      expect(q('new-number-row')?.compareDocumentPosition(q('cant-pay-card')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      await click(byText('Call me'));
+      expect(q('cant-pay-call')?.querySelector('[data-testid="new-number-row"]')?.textContent).toBe(
+         'We couldn’t reach your numberAdd a new number'
+      );
+      await click(byText('Yes, call me'));
+      expect(q('cant-pay-sent_call')?.querySelector('[data-testid="new-number-row"]')).toBeTruthy();
+      await click(q('cant-pay-sent_call')?.querySelector('[data-testid="new-number-open"]'));
+      expect(q('reach-step')).toBeTruthy();
+      await click(q('reach-close'));
+      expect(q('reach-step')).toBe(null);
+      act(() => root.unmount());
+      box.remove();
+      // reach_card off: reach_state says no; the sheet is as before
+      reach = { show: false, number_wrong: false };
+      fake.state = { on: true, phone: '+639170000000', open: [], numberWrong: true };
+      await render({ daysToDue: -2 });
+      await click(byText('Call me'));
+      expect(q('new-number-row')).toBe(null);
+      db.rpc = before;
+   });
+   it('number not marked wrong: reach_state is never asked (no new call for anyone else)', async () => {
+      const before = db.rpc;
+      const names: unknown[] = [];
+      db.rpc = (name: unknown) => {
+         names.push(name);
+         return Promise.resolve({ data: null, error: null });
+      };
+      await render({ daysToDue: -2 });
+      await click(byText('Call me'));
+      await click(byText('Yes, call me'));
+      expect(names).not.toContain('reach_state');
+      expect(q('new-number-row')).toBe(null);
+      db.rpc = before;
+   });
    it('no number on file: no "Call me"', async () => {
       fake.state = { on: true, phone: null, open: [] };
       await render({ daysToDue: 0 });
@@ -216,6 +285,29 @@ describe('the card', () => {
       fake.state = { on: true, phone: '+639170000000', open: [{ loan_id: 'loan-1', answer: 'call', days: null, reason: null, created_at: 'x' }] };
       await render({ daysToDue: 1 });
       expect(q('cant-pay-state')?.textContent).toBe('You asked for a call. We call you today.');
+   });
+   it('test mode: a test account sees the card on a loan due in 10 days; others ask nothing outside the window', async () => {
+      const real = await vi.importActual<typeof ReminderAnswersModule>('@/lib/reminderAnswers');
+      // anyDay comes only from the server (test mode + users.is_test).
+      fake.state = { on: true, phone: '+639170000000', open: [], anyDay: true };
+      fake.asked = 0;
+      await render({ daysToDue: 10 });
+      expect(q('cant-pay-card')).toBe(null);
+      expect(fake.asked).toBe(0);
+      act(() => root.unmount());
+      box.remove();
+      await render({ daysToDue: 10, testAccount: true });
+      expect(fake.asked).toBe(1);
+      expect(q('cant-pay-card')).toBeTruthy();
+      act(() => root.unmount());
+      box.remove();
+      // A test account while the switch is 'on' (no anyDay): still only in the window.
+      fake.state = { on: true, phone: '+639170000000', open: [] };
+      await render({ daysToDue: 10, testAccount: true });
+      expect(q('cant-pay-card')).toBe(null);
+      expect(real.answerStateFrom({ on: true, phone: null, open: [], any_day: true })).toEqual({ on: true, phone: null, open: [], anyDay: true });
+      expect(real.answerStateFrom({ on: true, phone: null, open: [] })).toEqual({ on: true, phone: null, open: [] });
+      expect(real.answerStateFrom({ on: true, phone: null, open: [], number_wrong: true })).toEqual({ on: true, phone: null, open: [], numberWrong: true });
    });
    it('3 a day: says so; a failed send says try again', async () => {
       fake.status = 'limit';

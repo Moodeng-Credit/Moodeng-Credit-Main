@@ -73,10 +73,13 @@ export const ordinalDay = (day: number): string => {
    return `${day}${suffix}`;
 };
 
-/** The one-line reply in the chat. dueOn = 'YYYY-MM-DD'. Pure. */
-export const chatReply = (answer: ReminderAnswer, dueOn: string | null, lateDays: number): string => {
+/**
+ * The one-line reply in the chat. dueOn = 'YYYY-MM-DD'. numberWrong: a caller marked their number wrong ("Call today"
+ * page), so "Call me" is answered by a message, never "We call you today.". Pure.
+ */
+export const chatReply = (answer: ReminderAnswer, dueOn: string | null, lateDays: number, numberWrong = false): string => {
    if (answer === 'more_days') return 'We got it. We answer today.';
-   if (answer === 'call') return 'We call you today.';
+   if (answer === 'call') return numberWrong ? 'We’ll message you today.' : 'We call you today.';
    const day = dueOn ? Number(dueOn.slice(8, 10)) : NaN;
    if (lateDays > 0 || !Number.isFinite(day)) return 'Thanks. Pay here when you can: moodeng.app/repay';
    return `Thanks. See you on the ${ordinalDay(day)}.`;

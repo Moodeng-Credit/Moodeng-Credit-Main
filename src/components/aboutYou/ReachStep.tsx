@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
-import { BadgeCheck, CalendarClock, Loader2, MessageCircle, PhoneCall, Reply } from 'lucide-react';
+import { BadgeCheck, CalendarClock, Loader2, MessageCircle, PhoneCall, Reply, X } from 'lucide-react';
 import posthog from 'posthog-js';
 
 import { ChoiceChips } from '@/components/aboutYou/moneyParts';
@@ -9,7 +9,7 @@ import { useLocalization } from '@/i18n/LocalizationProvider';
 import { checkPhPhone, formatPhPhone, phNetwork, SMS_CODE_LENGTH } from '@/lib/phoneAuth';
 import {
    confirmReachCode,
-   REACH_DEAL,
+   dealLines,
    type ReachAwake,
    reachLang,
    reachLines,
@@ -17,6 +17,7 @@ import {
    type ReachState,
    reachState,
    saveReach,
+   saveReachNumber,
    sendReachCode
 } from '@/lib/reach';
 import { CONNECT_HIPPOS, ConnectHero, PerkRow, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -49,7 +50,13 @@ const COPY = {
       takenHint: 'Try another number, or continue with this one.',
       sendFailed: 'We couldn’t text a code.',
       wrongCode: 'That code didn’t work. Check the latest text.',
-      error: 'Couldn’t save. Try again.'
+      error: 'Couldn’t save. Try again.',
+      // A caller marked their number wrong: the number step only.
+      newTitle: 'We couldn’t reach your number',
+      newHint: 'Add a new one.',
+      newButton: 'Add a new number',
+      sameWrong: 'That’s the number we couldn’t reach. Add another one.',
+      close: 'Close'
    },
    // FIL: NEEDS A NATIVE SPEAKER CHECK
    fil: {
@@ -78,7 +85,13 @@ const COPY = {
       takenHint: 'Subukan ang ibang numero, o ituloy ito.',
       sendFailed: 'Hindi namin ma-text ang code.',
       wrongCode: 'Mali ang code. Tingnan ang pinakabagong text.',
-      error: 'Hindi na-save. Subukan ulit.'
+      error: 'Hindi na-save. Subukan ulit.',
+      newTitle: 'Hindi ka namin ma-contact sa numero mo',
+      newHint: 'Maglagay ng bago.',
+      newButton: 'Maglagay ng bagong numero',
+      // FIL: NEEDS A NATIVE SPEAKER CHECK
+      sameWrong: 'Iyan ang numerong hindi namin ma-contact. Maglagay ng iba.',
+      close: 'Isara'
    },
    id: {
       title: 'Bagaimana kami menghubungimu?',
@@ -106,7 +119,14 @@ const COPY = {
       takenHint: 'Coba nomor lain, atau lanjut dengan nomor ini.',
       sendFailed: 'Kami tidak bisa mengirim kode.',
       wrongCode: 'Kode salah. Cek SMS terbaru.',
-      error: 'Gagal menyimpan. Coba lagi.'
+      error: 'Gagal menyimpan. Coba lagi.',
+      // NEEDS A NATIVE SPEAKER CHECK
+      newTitle: 'Kami tidak bisa menghubungi nomormu',
+      newHint: 'Tambahkan nomor baru.',
+      newButton: 'Tambah nomor baru',
+      // NEEDS A NATIVE SPEAKER CHECK
+      sameWrong: 'Itu nomor yang tidak bisa kami hubungi. Tambahkan nomor lain.',
+      close: 'Tutup'
    },
    th: {
       title: 'เราติดต่อคุณทางไหนดี?',
@@ -134,7 +154,14 @@ const COPY = {
       takenHint: 'ลองเบอร์อื่น หรือไปต่อด้วยเบอร์นี้',
       sendFailed: 'เราส่งรหัสไม่ได้',
       wrongCode: 'รหัสไม่ถูกต้อง ดูข้อความล่าสุด',
-      error: 'บันทึกไม่สำเร็จ ลองอีกครั้ง'
+      error: 'บันทึกไม่สำเร็จ ลองอีกครั้ง',
+      // NEEDS A NATIVE SPEAKER CHECK
+      newTitle: 'เราติดต่อเบอร์ของคุณไม่ได้',
+      newHint: 'เพิ่มเบอร์ใหม่',
+      newButton: 'เพิ่มเบอร์ใหม่',
+      // NEEDS A NATIVE SPEAKER CHECK
+      sameWrong: 'นี่คือเบอร์ที่เราติดต่อไม่ได้ กรุณาเพิ่มเบอร์อื่น',
+      close: 'ปิด'
    },
    vi: {
       title: 'Chúng tôi liên lạc với bạn thế nào?',
@@ -162,7 +189,14 @@ const COPY = {
       takenHint: 'Thử số khác, hoặc tiếp tục với số này.',
       sendFailed: 'Chúng tôi không gửi được mã.',
       wrongCode: 'Mã không đúng. Xem tin nhắn mới nhất.',
-      error: 'Lưu không thành công. Thử lại.'
+      error: 'Lưu không thành công. Thử lại.',
+      // NEEDS A NATIVE SPEAKER CHECK
+      newTitle: 'Chúng tôi không liên lạc được số của bạn',
+      newHint: 'Thêm số mới.',
+      newButton: 'Thêm số mới',
+      // NEEDS A NATIVE SPEAKER CHECK
+      sameWrong: 'Đó là số chúng tôi không liên lạc được. Hãy thêm số khác.',
+      close: 'Đóng'
    }
 };
 type Copy = (typeof COPY)['en'];
@@ -194,6 +228,74 @@ export function useReachCard(enabled: boolean): { show: boolean | null; done: ()
    return { show: enabled ? show : false, done: () => setShow(false) };
 }
 
+/**
+ * "We couldn't reach your number · Add a new number": one small row where a borrower with an open loan already is (the
+ * "Can't pay on time?" card on the dashboard and Repay, and its Call me sheet), for when a caller marked their number
+ * wrong. The loan form's card can't reach them: a borrower with nothing left to borrow, or a late loan, never sees that
+ * form. The card mounts it only when its own state says number_wrong, so nobody else makes a new call. Shows only while
+ * reach_state().number_wrong (switch reach_card on, not Indonesia, their number marked wrong); asks nothing while
+ * `enabled` is false. The button opens ReachStep on the number screen only, with an empty field, also for someone who
+ * signed up with a phone and never answered the card. The number marked wrong is refused; a different number ends the
+ * mark, so the row goes away.
+ */
+export function NewNumberRow({
+   enabled,
+   preview,
+   className = ''
+}: {
+   enabled: boolean;
+   /** Dev preview: no calls; the row shows (and `open` opens the step). */
+   preview?: { open?: boolean };
+   className?: string;
+}) {
+   const { locale } = useLocalization();
+   const copy: Copy = COPY[reachLang(locale)];
+   const [wrong, setWrong] = useState<boolean>(Boolean(preview));
+   const [open, setOpen] = useState(Boolean(preview?.open));
+   useEffect(() => {
+      if (preview || !enabled) return;
+      let live = true;
+      void reachState().then((s) => {
+         if (live) setWrong(s.numberWrong === true);
+      });
+      return () => {
+         live = false;
+      };
+   }, [enabled, preview]);
+   if (!wrong || (!enabled && !preview)) return null;
+   return (
+      <>
+         <div
+            className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[16px] border-2 border-[#ece6f7] bg-white px-4 py-3 dark:border-[#2e2638] dark:bg-[#1a1524] ${className}`}
+            data-testid="new-number-row"
+         >
+            <p className="min-w-[10rem] flex-1 text-[15px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{copy.newTitle}</p>
+            <PrimaryButton
+               className="!min-h-[44px] !w-auto shrink-0 !px-4 !text-[15px]"
+               data-testid="new-number-open"
+               onClick={() => {
+                  track('row_open', { number_only: true });
+                  setOpen(true);
+               }}
+            >
+               {copy.newButton}
+            </PrimaryButton>
+         </div>
+         {open ? (
+            <ReachStep
+               numberOnly
+               onClose={() => setOpen(false)}
+               onDone={() => {
+                  setOpen(false);
+                  setWrong(false);
+               }}
+               preview={preview ? { state: { show: true, messenger: true, whatsapp: false, phone: null, numberWrong: true } } : undefined}
+            />
+         ) : null}
+      </>
+   );
+}
+
 /** Dev preview: no calls. `open` = start on a screen / state for the screenshots. */
 export type ReachPreview = {
    state: ReachState;
@@ -206,14 +308,29 @@ export type ReachPreview = {
  * when the text arrives; never a trap: any failed send, or 60 s with no code, shows "Continue without a code"); the line
  * they check most and when they are awake; "Our deal" and "I agree". A failed save shows one retry, then lets them go
  * on (the card comes back next time).
+ * numberOnly (or reach_state says their number is marked wrong): the number screen only, the field empty, the number
+ * marked wrong refused; their line, when they are awake and the deal date are kept (save_reach number_only). Never
+ * someone who signed up with a phone: their sign-in phone is not offered as "confirmed" here, and never changed.
+ * onClose: opened by them from a row (NewNumberRow), not by the loan form: a close button, nothing saved.
  */
-export default function ReachStep({ onDone, preview }: { onDone: () => void; preview?: ReachPreview }) {
+export default function ReachStep({
+   onDone,
+   onClose,
+   preview,
+   numberOnly = false
+}: {
+   onDone: () => void;
+   onClose?: () => void;
+   preview?: ReachPreview;
+   numberOnly?: boolean;
+}) {
    const { locale } = useLocalization();
    const lang = reachLang(preview?.lang ?? locale);
    const copy: Copy = COPY[lang];
-   const deal = REACH_DEAL[lang];
    const open = preview?.open;
    const [known, setKnown] = useState<ReachState | null>(preview?.state ?? null);
+   // The 4th row ("we call you") only while someone makes the calls (reach_state().call_promise).
+   const deal = dealLines(lang, known?.callPromise);
    const [step, setStep] = useState(open === 'line' || open === 'smart' ? 1 : open === 'deal' ? 2 : 0);
    const [typed, setTyped] = useState(open && open !== 'number' ? '0917 123 4567' : '');
    /** The number the code went to (+63…); null = still typing it. */
@@ -246,22 +363,57 @@ export default function ReachStep({ onDone, preview }: { onDone: () => void; pre
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
 
+   /** They sign in with this phone: never changed here (so no code is ever sent while they have one). */
    const signInPhone = known?.phone ?? null;
-   const lines = reachLines(known ?? { messenger: false, whatsapp: false }, Boolean(phone ?? signInPhone));
+   /** A number of theirs marked wrong: refused (only a different number ends the mark). */
+   const isWrongAgain = (e164: string) => known?.wrongPhones?.includes(e164) === true;
+   // A caller marked their number wrong: only a new number, whatever the host asked for.
+   const numberMode = numberOnly || known?.numberWrong === true;
+   /** The sign-in phone shown as "confirmed" (whole card only): never one marked wrong. */
+   const offeredPhone = !numberMode && signInPhone && !isWrongAgain(signInPhone) ? signInPhone : null;
+   const lines = reachLines(known ?? { messenger: false, whatsapp: false }, Boolean(phone ?? offeredPhone));
    // One line only: nothing to choose, it is picked.
    const chosen = prefer ?? (lines.length === 1 ? lines[0] : null);
+
+   /** The number is set: on to their line, or (number only) save it and close. */
+   const numberChosen = (p: { e164: string; verified: boolean; taken: boolean; smart?: boolean }) => {
+      if (!numberMode) return setStep(1);
+      void saveNumber(p);
+   };
+   const saveNumber = async (p: { e164: string; verified: boolean; taken: boolean; smart?: boolean }) => {
+      setBusy(true);
+      setError('');
+      const ok = preview
+         ? true
+         : await saveReachNumber({ phone: p.e164, phone_verified: p.verified, phone_taken: p.taken, network: p.smart ? 'smart' : null });
+      setBusy(false);
+      if (!ok) {
+         track('save_failed', { number_only: true });
+         if (failedOnce) return onDone();
+         setFailedOnce(true);
+         setCanSkip(true);
+         return setError(copy.error);
+      }
+      track('new_number', { verified: p.verified, taken: p.taken, smart: Boolean(p.smart) });
+      onDone();
+   };
 
    const sendCode = async () => {
       setError('');
       setTaken(false);
       const check = checkPhPhone(typed);
       if (check.kind !== 'ok') return setError(copy.badNumber);
+      if (isWrongAgain(check.e164)) return setError(copy.sameWrong);
+      // A new number while they sign in with a phone: no code, because a code would change the phone they sign in
+      // with (Supabase phone change). Saved as typed; the team sees "typed only".
+      if (signInPhone) return numberChosen({ e164: check.e164, verified: false, taken: false });
       // Smart / TNT / Sun: our SMS sender can't reach them, so no code is sent and nothing is wrong. Saved as typed.
       if (phNetwork(check.e164) === 'smart') {
          track('smart_no_code');
          clearTimeout(timer.current);
-         setPhone({ e164: check.e164, verified: false, taken: false, smart: true });
-         return setStep(1);
+         const smart = { e164: check.e164, verified: false, taken: false, smart: true };
+         setPhone(smart);
+         return numberChosen(smart);
       }
       setBusy(true);
       const sent = preview ? ({ ok: true } as const) : await sendReachCode(check.e164);
@@ -295,18 +447,21 @@ export default function ReachStep({ onDone, preview }: { onDone: () => void; pre
       }
       track('code_confirmed');
       clearTimeout(timer.current);
-      setPhone({ e164: sentTo, verified: true, taken: false });
-      setStep(1);
+      const confirmed = { e164: sentTo, verified: true, taken: false };
+      setPhone(confirmed);
+      numberChosen(confirmed);
    };
 
    const withoutCode = () => {
       const check = checkPhPhone(typed);
       if (check.kind !== 'ok') return setError(copy.badNumber);
+      if (isWrongAgain(check.e164)) return setError(copy.sameWrong);
       track('no_code', { taken });
       clearTimeout(timer.current);
       setError('');
-      setPhone({ e164: check.e164, verified: false, taken });
-      setStep(1);
+      const typedOnly = { e164: check.e164, verified: false, taken };
+      setPhone(typedOnly);
+      numberChosen(typedOnly);
    };
 
    const changeNumber = () => {
@@ -320,7 +475,7 @@ export default function ReachStep({ onDone, preview }: { onDone: () => void; pre
    };
 
    const agree = async () => {
-      const saved = phone ?? (signInPhone ? { e164: signInPhone, verified: true, taken: false } : null);
+      const saved = phone ?? (offeredPhone ? { e164: offeredPhone, verified: true, taken: false } : null);
       if (!chosen || !awake || busy) return;
       setBusy(true);
       setError('');
@@ -332,7 +487,9 @@ export default function ReachStep({ onDone, preview }: { onDone: () => void; pre
               phone: saved?.e164 ?? null,
               phone_verified: saved?.verified ?? false,
               phone_taken: saved?.taken ?? false,
-              network: phone?.smart ? 'smart' : null
+              network: phone?.smart ? 'smart' : null,
+              // What this screen showed: the 4th deal line ("we call you") or not. Stored with the answer.
+              call_promise: deal.length === 4
            });
       setBusy(false);
       if (!ok) {
@@ -361,6 +518,18 @@ export default function ReachStep({ onDone, preview }: { onDone: () => void; pre
          data-testid="reach-step"
       >
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
+            {onClose ? (
+               <button
+                  aria-label={copy.close}
+                  className="-mb-2 flex size-11 items-center justify-center self-end rounded-full text-[#7b6b8c] disabled:opacity-40 dark:text-[#b9abcc]"
+                  data-testid="reach-close"
+                  disabled={busy}
+                  onClick={onClose}
+                  type="button"
+               >
+                  <X aria-hidden="true" className="size-6" />
+               </button>
+            ) : null}
             <div className="flex flex-col gap-5 overflow-hidden rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">{children}</div>
          </div>
       </div>
@@ -389,7 +558,7 @@ export default function ReachStep({ onDone, preview }: { onDone: () => void; pre
          <>
             <ConnectHero image={CONNECT_HIPPOS.codeCopied} subtitle={`3/3 · ${copy.steps[2]}`} title={copy.titleDeal} />
             <ul className="flex flex-col gap-3" data-testid="reach-deal">
-               {[MessageCircle, Reply, CalendarClock, PhoneCall].map((Icon, i) => (
+               {[MessageCircle, Reply, CalendarClock, PhoneCall].slice(0, deal.length).map((Icon, i) => (
                   <PerkRow icon={<Icon aria-hidden="true" size={18} />} key={deal[i]}>
                      {deal[i]}
                   </PerkRow>
@@ -454,15 +623,19 @@ export default function ReachStep({ onDone, preview }: { onDone: () => void; pre
       <ul className="flex flex-col gap-2">
          {known?.messenger ? tick(copy.lines.messenger, copy.confirmed, 'reach-messenger') : null}
          {known?.whatsapp ? tick(copy.lines.whatsapp, copy.confirmed, 'reach-whatsapp') : null}
-         {signInPhone ? tick(formatPhPhone(signInPhone), copy.confirmed, 'reach-phone') : null}
+         {offeredPhone ? tick(formatPhPhone(offeredPhone), copy.confirmed, 'reach-phone') : null}
       </ul>
    );
 
    return shell(
       <>
-         <ConnectHero image={CONNECT_HIPPOS.hello} subtitle={`1/3 · ${copy.steps[0]}`} title={copy.title} />
-         {known?.messenger || known?.whatsapp || signInPhone ? confirmedRows : null}
-         {signInPhone ? (
+         {numberMode ? (
+            <ConnectHero image={CONNECT_HIPPOS.hello} subtitle={copy.newHint} title={copy.newTitle} />
+         ) : (
+            <ConnectHero image={CONNECT_HIPPOS.hello} subtitle={`1/3 · ${copy.steps[0]}`} title={copy.title} />
+         )}
+         {!numberMode && (known?.messenger || known?.whatsapp || offeredPhone) ? confirmedRows : null}
+         {offeredPhone ? (
             <PrimaryButton onClick={() => setStep(1)}>{copy.next}</PrimaryButton>
          ) : sentTo ? (
             <>
@@ -520,7 +693,7 @@ export default function ReachStep({ onDone, preview }: { onDone: () => void; pre
                </label>
                {alert}
                <PrimaryButton disabled={busy || checkPhPhone(typed).kind !== 'ok'} onClick={() => void sendCode()}>
-                  {busy ? spin : copy.send}
+                  {busy ? spin : signInPhone ? copy.next : copy.send}
                </PrimaryButton>
                {canSkip ? link(copy.noCode, withoutCode, 'reach-no-code') : null}
             </>

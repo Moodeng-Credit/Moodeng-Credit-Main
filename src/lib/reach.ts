@@ -17,6 +17,8 @@ export type ReachAwake = (typeof REACH_AWAKE)[number];
 /**
  * "Our deal": the four rows the borrower agrees to, in every language the card carries. George changes the wording
  * here and only here. Same order in every language: payday message, answer in a day, tell us early, silence = a call.
+ * The 4th row ("we call you") shows only while someone makes the calls (switch call_queue; reach_state().call_promise):
+ * see dealLines.
  */
 export const REACH_DEAL: Record<'en' | 'fil' | 'id' | 'th' | 'vi', readonly [string, string, string, string]> = {
    en: [
@@ -64,6 +66,9 @@ export type ReachAnswer = {
    phone_taken: boolean;
    /** 'smart' = a Smart / TNT / Sun number by its prefix: no code was sent (UniSMS can't reach it). Else null. */
    network: 'smart' | null;
+   /** The deal showed its 4th line ("we call you"). Stored as sent (true/false); answers saved before it have none and
+    * were shown all 4 lines. */
+   call_promise?: boolean;
 };
 /** The saved answer, as the team reads it. */
 export type Reach = ReachAnswer & { deal_at: string };
@@ -75,8 +80,18 @@ export type ReachState = {
    whatsapp: boolean;
    /** Their confirmed sign-in phone (+63…), or null. */
    phone: string | null;
+   /** The deal's 4th row ("3 days of silence: we call you") may show: the "Call today" page is on (call_queue). */
+   callPromise?: boolean;
+   /** A caller marked their number wrong (and the card is on): the "Add a new number" row (NewNumberRow). */
+   numberWrong?: boolean;
+   /** Their numbers marked wrong (+63…): never saved again as their number. */
+   wrongPhones?: string[];
 };
-const HIDDEN: ReachState = { show: false, messenger: false, whatsapp: false, phone: null };
+const HIDDEN: ReachState = { show: false, messenger: false, whatsapp: false, phone: null, callPromise: false };
+
+/** The deal rows to show: three, or four while someone makes the calls. Pure. */
+export const dealLines = (lang: keyof typeof REACH_DEAL, callPromise: boolean | undefined): readonly string[] =>
+   callPromise === true ? REACH_DEAL[lang] : REACH_DEAL[lang].slice(0, 3);
 
 /** The lines they can pick as "the one I check most": only the ones that exist for them. Pure. */
 export const reachLines = (s: Pick<ReachState, 'messenger' | 'whatsapp'>, hasPhone: boolean): ReachPrefer[] =>
@@ -104,6 +119,23 @@ export const reachFrom = (v: unknown): Reach | null => {
    return o && typeof dealAt === 'string' && validReach(o) ? { ...o, deal_at: dealAt } : null;
 };
 
+/**
+ * Pure: only a number to call, saved from "Add a new number" by someone who never answered the card (no line, no
+ * awake time, no deal date). Null otherwise.
+ */
+export const reachNumberFrom = (v: unknown): Pick<ReachAnswer, 'phone' | 'phone_verified' | 'phone_taken' | 'network'> | null => {
+   const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Partial<Reach>) : null;
+   if (!o || typeof o.phone !== 'string' || 'prefer' in o) return null;
+   const c = checkPhPhone(o.phone);
+   if (c.kind !== 'ok' || c.e164 !== o.phone) return null;
+   return {
+      phone: o.phone,
+      phone_verified: o.phone_verified === true,
+      phone_taken: o.phone_taken === true,
+      network: o.network === 'smart' ? 'smart' : null
+   };
+};
+
 /** Signed in: should the card show, and which lines are confirmed? Any failure (offline, older server) = no. */
 export async function reachState(): Promise<ReachState> {
    try {
@@ -111,11 +143,17 @@ export async function reachState(): Promise<ReachState> {
       if (error) return HIDDEN;
       const o = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
       const phone = typeof o.phone === 'string' ? checkPhPhone(o.phone) : null;
+      const wrongPhones = (Array.isArray(o.wrong_phones) ? o.wrong_phones : [])
+         .map((x) => (typeof x === 'string' ? checkPhPhone(x) : null))
+         .flatMap((c) => (c?.kind === 'ok' ? [c.e164] : []));
       return {
          show: o.show === true,
          messenger: o.messenger === true,
          whatsapp: o.whatsapp === true,
-         phone: phone?.kind === 'ok' ? phone.e164 : null
+         phone: phone?.kind === 'ok' ? phone.e164 : null,
+         callPromise: o.call_promise === true,
+         numberWrong: o.number_wrong === true,
+         ...(wrongPhones.length > 0 ? { wrongPhones } : {})
       };
    } catch {
       return HIDDEN;
@@ -137,6 +175,24 @@ export async function saveReach(answer: ReachAnswer): Promise<boolean> {
    if (!validReach(answer)) return false;
    try {
       const reply = await within<Reply>(getSupabaseBrowserClient().rpc('save_reach' as never, { p: answer } as never), 15_000);
+      return reply != null && !reply.error && reply.data === true;
+   } catch {
+      return false;
+   }
+}
+
+/** A new number only (a caller marked theirs wrong): the server keeps their line, when they are awake and the deal date. */
+export type ReachNumber = Pick<ReachAnswer, 'phone_verified' | 'phone_taken' | 'network'> & { phone: string };
+
+/** Never throws: false when it didn't save. */
+export async function saveReachNumber(answer: ReachNumber): Promise<boolean> {
+   const c = checkPhPhone(answer.phone);
+   if (c.kind !== 'ok' || c.e164 !== answer.phone) return false;
+   try {
+      const reply = await within<Reply>(
+         getSupabaseBrowserClient().rpc('save_reach' as never, { p: { number_only: true, ...answer } } as never),
+         15_000
+      );
       return reply != null && !reply.error && reply.data === true;
    } catch {
       return false;
@@ -186,6 +242,8 @@ export type ReachAdmin = {
    whatsapp_verified_at: string | null;
    /** When they last wrote on WhatsApp (whatsapp_contact_events, switch whatsapp_reply_log); missing on older servers. */
    whatsapp_last_in?: string | null;
+   /** When a caller on the "Call today" page marked their number wrong (migration 20261220200000); null = not wrong. */
+   phone_wrong_at?: string | null;
    sign_in_phone: boolean;
 };
 export type ReachTone = 'good' | 'warn' | 'bad' | 'default';
@@ -203,6 +261,8 @@ export const manilaDay = (iso: string): string =>
  */
 export function reachTeamView(a: ReachAdmin, now: number): { checks: string | null; lines: ReachLine[]; deal: string } {
    const r = reachFrom(a.reach);
+   // The number to call: the card's answer, or a number given alone (a caller marked theirs wrong; card not answered).
+   const n = r ?? reachNumberFrom(a.reach);
    const lines: ReachLine[] = [];
    if (!a.messenger_verified_at) lines.push({ label: 'Messenger', text: 'not connected', tone: 'default' });
    else if (!a.messenger_last_seen) lines.push({ label: 'Messenger', text: 'never wrote · can’t send', tone: 'warn' });
@@ -227,17 +287,19 @@ export function reachTeamView(a: ReachAdmin, now: number): { checks: string | nu
    // Our SMS sender sends sign-in codes only: the phone is for calls, never for reminder texts.
    const callOnly = ' · call only, we can’t text reminders';
    lines.push(
-      r?.phone_taken
-         ? { label: 'Phone', text: `on another account${callOnly}`, tone: 'bad' }
-         : r?.phone && r.phone_verified
-           ? { label: 'Phone', text: `number confirmed by code${callOnly}`, tone: 'good' }
-           : r?.phone && r.network === 'smart'
-             ? { label: 'Phone', text: `typed only (Smart)${callOnly}`, tone: 'warn' }
-             : r?.phone
-               ? { label: 'Phone', text: `typed only${callOnly}`, tone: 'warn' }
-               : a.sign_in_phone
-                 ? { label: 'Phone', text: `sign-in phone confirmed${callOnly}`, tone: 'good' }
-                 : { label: 'Phone', text: 'none', tone: 'default' }
+      a.phone_wrong_at
+         ? { label: 'Phone', text: `number is wrong (marked ${manilaDay(a.phone_wrong_at)}) · ask for a new one on Messenger`, tone: 'bad' }
+         : n?.phone_taken
+           ? { label: 'Phone', text: `on another account${callOnly}`, tone: 'bad' }
+           : n?.phone && n.phone_verified
+             ? { label: 'Phone', text: `number confirmed by code${callOnly}`, tone: 'good' }
+             : n?.phone && n.network === 'smart'
+               ? { label: 'Phone', text: `typed only (Smart)${callOnly}`, tone: 'warn' }
+               : n?.phone
+                 ? { label: 'Phone', text: `typed only${callOnly}`, tone: 'warn' }
+                 : a.sign_in_phone
+                   ? { label: 'Phone', text: `sign-in phone confirmed${callOnly}`, tone: 'good' }
+                   : { label: 'Phone', text: 'none', tone: 'default' }
    );
    return {
       checks: r ? `Checks most: ${LINE_NAME[r.prefer]} · ${r.awake === 'night' ? 'night shift' : 'daytime'}` : null,

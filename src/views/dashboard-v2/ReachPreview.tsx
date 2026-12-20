@@ -11,7 +11,8 @@ const DAY = 86_400_000;
 
 /**
  * Dev only: the "How do we reach you?" card, no account and no calls. ?open=number|code|send_failed|taken|smart|line|deal opens a
- * screen, &lang=fil for Filipino, &phone=1 for someone who signed up by phone. ?view=team = the team's Reach block.
+ * screen, &lang=fil for Filipino, &phone=1 for someone who signed up by phone, &promise=1 = the deal's 4th line (the
+ * "Call today" page is on). ?view=team = the team's Reach block.
  * Made-up numbers.
  */
 export default function ReachPreview() {
@@ -89,9 +90,12 @@ export default function ReachPreview() {
                   messenger_verified_at: '2026-11-01T00:00:00Z',
                   messenger_last_seen: new Date(now - 30 * 3_600_000).toISOString(),
                   whatsapp_verified_at: null,
-                  sign_in_phone: false
+                  sign_in_phone: false,
+                  // ?wrong=1: a caller on the "Call today" page marked this number wrong.
+                  phone_wrong_at: params.get('wrong') === '1' ? '2026-12-20T07:00:00Z' : null
                }}
                now={now}
+               onNumberRight={() => undefined}
             />
          </div>
       );
@@ -100,9 +104,17 @@ export default function ReachPreview() {
    const open = (OPEN as readonly string[]).includes(params.get('open') ?? '') ? (params.get('open') as Preview['open']) : undefined;
    return (
       <ReachStep
+         // ?new=1: the card back after a caller marked the number wrong (the number screen only).
+         numberOnly={params.get('new') === '1'}
          onDone={() => setDone(true)}
          preview={{
-            state: { show: true, messenger: true, whatsapp: true, phone: params.get('phone') === '1' ? '+639170000000' : null },
+            state: {
+               show: true,
+               messenger: true,
+               whatsapp: true,
+               phone: params.get('phone') === '1' ? '+639170000000' : null,
+               callPromise: params.get('promise') === '1'
+            },
             lang: params.get('lang') === 'fil' ? 'fil' : 'en',
             open
          }}

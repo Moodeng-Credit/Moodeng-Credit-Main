@@ -412,7 +412,8 @@ export function UpcomingDuesSection({
    rulesKnown = true,
    proofUntil = null,
    staging = null,
-   growth = null
+   growth = null,
+   testAccount = false
 }: {
    model: DashboardV2Model;
    limit?: number;
@@ -434,6 +435,8 @@ export function UpcomingDuesSection({
    staging?: { lowIncome: boolean } | null;
    /** +$1 rule (useLimitGrowth): the month bar and the server's numbers in "Your next loan". Null = as before. */
    growth?: LimitGrowth | null;
+   /** users.is_test: "Can't pay on time?" may ask the server outside its window (test mode only). */
+   testAccount?: boolean;
 }) {
    const hideAmount = useRaiseAmountHidden();
    const nextDueId = [...model.dues].filter((due) => !due.isOverdue).sort((a, b) => a.daysRemaining - b.daysRemaining)[0]?.id;
@@ -501,7 +504,13 @@ export function UpcomingDuesSection({
          )}
          {/* "Can't pay on time?" (switch reminder_answers): once, for the loan due soonest, when it is due within 3 days or
              late. Hidden otherwise, and with the switch off. */}
-         {cantPayDue ? <CantPayCard className="mt-3" daysToDue={cantPayDue.daysRemaining} loanId={cantPayDue.id} preview={devCantPayPreview(cantPayDue.id)} /> : null}
+         {cantPayDue ? <CantPayCard
+               className="mt-3"
+               daysToDue={cantPayDue.daysRemaining}
+               loanId={cantPayDue.id}
+               preview={devCantPayPreview(cantPayDue.id)}
+               testAccount={testAccount}
+            /> : null}
       </section>
    );
 }

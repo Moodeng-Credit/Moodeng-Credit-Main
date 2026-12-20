@@ -196,6 +196,7 @@ const AdminPanel = lazy(() => import('@/app/admin/page'));
 const UserDossierPage = lazy(() => import('@/app/admin/user/UserDossierPage'));
 const IncomeCheckDetailPage = lazy(() => import('@/app/admin/incomeCheck/IncomeCheckDetailPage'));
 const LessonsPreviewPage = lazy(() => import('@/app/admin/LessonsPreviewPage'));
+const CallTodayPreview = lazy(() => import('@/views/dashboard-v2/CallTodayPreview'));
 
 function Layout({ children }: { children: React.ReactNode }) {
    return (
@@ -576,6 +577,16 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/papers-step-preview" element={<PapersStepPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/pay-route-preview" element={<PayRoutePreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/reach-preview" element={<ReachPreview />} /> : null}
+            {import.meta.env.DEV ? (
+               <Route
+                  path="/call-today-preview"
+                  element={
+                     <Suspense fallback={null}>
+                        <CallTodayPreview />
+                     </Suspense>
+                  }
+               />
+            ) : null}
             {import.meta.env.DEV ? <Route path="/history-preview" element={<TransactionDetail />} /> : null}
 
             {/* Verification */}

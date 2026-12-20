@@ -13,7 +13,11 @@ export type AnswerReason = (typeof ANSWER_REASONS)[number];
 export type AppAnswer = 'more_days' | 'call';
 
 export type OpenAnswer = { loan_id: string; answer: AppAnswer; days: number | null; reason: AnswerReason | null; created_at: string };
-export type ReminderAnswerState = { on: boolean; phone: string | null; open: OpenAnswer[] };
+/**
+ * anyDay: test mode (reminder_answers = 'test') on a test account: the card shows on any open loan, whatever its due day.
+ * numberWrong: a caller marked their number wrong ("Call today" page): "Call me" is answered with a message, not a call.
+ */
+export type ReminderAnswerState = { on: boolean; phone: string | null; open: OpenAnswer[]; anyDay?: boolean; numberWrong?: boolean };
 export const ANSWERS_OFF: ReminderAnswerState = { on: false, phone: null, open: [] };
 
 /** What answer_reminder said: saved / the same was already open / 3 today already / not this loan now / switch off. */
@@ -59,7 +63,14 @@ export const answerStateFrom = (v: unknown): ReminderAnswerState => {
               : []
         )
       : [];
-   return { on: true, phone: typeof o.phone === 'string' && /^\+[0-9]{8,15}$/.test(o.phone) ? o.phone : null, open };
+   const phone = typeof o.phone === 'string' && /^\+[0-9]{8,15}$/.test(o.phone) ? o.phone : null;
+   return {
+      on: true,
+      phone,
+      open,
+      ...(o.any_day === true ? { anyDay: true } : {}),
+      ...(o.number_wrong === true ? { numberWrong: true } : {})
+   };
 };
 
 /**
@@ -106,8 +117,11 @@ type Copy = {
    callThis: string;
    yesCall: string;
    sentCall: string;
+   /** Their number is marked wrong: "Call me" is answered by a message. */
+   sentMessage: string;
    askedDays: (n: number | null) => string;
    askedCall: string;
+   askedMessage: string;
    noNumber: string;
    limit: string;
    error: string;
@@ -128,8 +142,10 @@ export const ANSWER_COPY: Record<'en' | 'fil', Copy> = {
       callThis: 'Call this number?',
       yesCall: 'Yes, call me',
       sentCall: 'We call you today.',
+      sentMessage: 'We’ll message you today.',
       askedDays: (n) => (n ? `You asked for ${n} more days. We answer today.` : 'You asked for more days. We answer today.'),
       askedCall: 'You asked for a call. We call you today.',
+      askedMessage: 'You asked for a call. We’ll message you today.',
       noNumber: 'We don’t have your number yet. Message us on Messenger.',
       limit: 'We got your messages today. We answer soon.',
       error: 'Couldn’t send. Try again.',
@@ -149,8 +165,12 @@ export const ANSWER_COPY: Record<'en' | 'fil', Copy> = {
       callThis: 'Tawagan ka sa numerong ito?',
       yesCall: 'Oo, tawagan ako',
       sentCall: 'Tatawagan ka namin ngayong araw.',
+      // FIL: NEEDS A NATIVE SPEAKER CHECK
+      sentMessage: 'Imemensahe ka namin ngayong araw.',
       askedDays: (n) => (n ? `Humingi ka ng ${n} araw pa. Sasagot kami ngayong araw.` : 'Humingi ka ng dagdag na araw. Sasagot kami ngayong araw.'),
       askedCall: 'Humingi ka ng tawag. Tatawagan ka namin ngayong araw.',
+      // FIL: NEEDS A NATIVE SPEAKER CHECK
+      askedMessage: 'Humingi ka ng tawag. Imemensahe ka namin ngayong araw.',
       noNumber: 'Wala pa kaming numero mo. Mag-message sa amin sa Messenger.',
       limit: 'Natanggap namin ang mga mensahe mo ngayon. Sasagot kami agad.',
       error: 'Hindi naipadala. Subukan ulit.',
@@ -170,8 +190,8 @@ export type CantPayPreview = { state: ReminderAnswerState; sheet?: CantPaySheet 
 const PREVIEW_SHEETS = ['days', 'call', 'sent_days', 'sent_call', 'limit'] as const;
 
 /**
- * Dev preview (/repay-preview): ?cantpay=off|card|days|call|sent_days|sent_call|asked_days|asked_call|limit (off = the page as today).
- * A made-up number; nothing is sent. Pure.
+ * Dev preview (/repay-preview): ?cantpay=off|card|days|call|sent_days|sent_call|asked_days|asked_call|limit (off = the page as today),
+ * &wrong=1 = their number is marked wrong. A made-up number; nothing is sent. Pure.
  */
 export const cantPayPreviewFrom = (search: string, loanId: string): CantPayPreview => {
    const v = new URLSearchParams(search).get('cantpay') ?? 'card';
@@ -183,7 +203,10 @@ export const cantPayPreviewFrom = (search: string, loanId: string): CantPayPrevi
            : [];
    const sheet = (PREVIEW_SHEETS as readonly string[]).includes(v) ? (v as CantPaySheet) : null;
    return {
-      state: v === 'off' ? ANSWERS_OFF : { on: true, phone: '+639170000000', open },
+      state:
+         v === 'off'
+            ? ANSWERS_OFF
+            : { on: true, phone: '+639170000000', open, ...(new URLSearchParams(search).get('wrong') === '1' ? { numberWrong: true } : {}) },
       sheet,
       ...(v === 'days' ? { days: 5 as const, reason: 'pay_late' as const } : {})
    };

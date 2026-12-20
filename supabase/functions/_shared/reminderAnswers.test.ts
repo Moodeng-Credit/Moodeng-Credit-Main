@@ -171,6 +171,44 @@ Deno.test('chat tap: saved/already answer; limit says nothing was saved; off, cl
    assertEquals(TAP_LIMIT_REPLY, 'We got your earlier message. Need us now? moodeng.app/repay');
 });
 
+Deno.test('"Call me" in the chat: "We call you today.", or "We’ll message you today." when the number is marked wrong', async () => {
+   const svc = (callQueue: string | null, wrong: unknown) => {
+      clearSettingCache();
+      const rpcs: string[] = [];
+      return {
+         rpcs,
+         rpc: (name: string) => {
+            rpcs.push(name);
+            return Promise.resolve({ data: name === 'call_number_wrong' ? wrong : { status: 'saved' }, error: null });
+         },
+         from: () => ({
+            select: () => ({
+               eq: (_c: string, key: string) => ({
+                  maybeSingle: () =>
+                     Promise.resolve({ data: key === 'reminder_answers' ? { value: 'on' } : key === 'call_queue' && callQueue ? { value: callQueue } : null, error: null })
+               })
+            })
+         })
+      };
+   };
+   const replies: string[] = [];
+   const reply = (l: string) => Promise.resolve(replies.push(l));
+   const off = svc(null, true);
+   assert(await handleReminderAnswerTap(off, 'u', 'Call me', reply));
+   assertEquals(off.rpcs, ['answer_reminder_from_chat']);
+   const right = svc('on', false);
+   assert(await handleReminderAnswerTap(right, 'u', 'Call me', reply));
+   const wrong = svc('on', true);
+   assert(await handleReminderAnswerTap(wrong, 'u', 'Call me', reply));
+   assertEquals(wrong.rpcs, ['answer_reminder_from_chat', 'call_number_wrong']);
+   // other taps never ask
+   const days = svc('on', true);
+   assert(await handleReminderAnswerTap(days, 'u', 'I need more days', reply));
+   assertEquals(days.rpcs, ['answer_reminder_from_chat']);
+   assertEquals(replies, ['We call you today.', 'We call you today.', 'We’ll message you today.', 'We got it. We answer today.']);
+   assertEquals(chatReply('call', null, 0, true), 'We’ll message you today.');
+});
+
 Deno.test('switch off, missing or unreadable: a tap makes no RPC and gets no reply', async () => {
    for (const settings of [{}, { reminder_answers: 'off' }, { reminder_answers: 'garbage' }]) {
       clearSettingCache();
