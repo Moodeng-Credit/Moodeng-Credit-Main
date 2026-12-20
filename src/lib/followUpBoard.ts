@@ -563,6 +563,25 @@ export function rowFact(row: FollowUpRow, kind: FollowUpKind): string {
    return `Funded ${fundedAgo(row.funded_date)} · ${usd(row.amount)}, not cashed out yet`;
 }
 
+/**
+ * The same fact in parts, for a row with the amount on the right (the /affiliate look): the amount, a short "when"
+ * for the pill, and a small line under the name.
+ */
+export function rowParts(row: FollowUpRow, kind: FollowUpKind): { amount: string; when: string; sub: string | null } {
+   if (kind === 'overdue') {
+      return {
+         amount: usd(row.owed),
+         when: `${row.days_late} ${row.days_late === 1 ? 'day' : 'days'} late`,
+         sub: row.due_date ? `Was due ${shortDay(row.due_date)}` : null
+      };
+   }
+   if (kind === 'soon') {
+      const when = row.days_left <= 0 ? 'Due today' : row.days_left === 1 ? 'Due tomorrow' : `Due in ${row.days_left} days`;
+      return { amount: usd(row.owed), when, sub: row.due_date ? `Due ${shortDay(row.due_date)}` : null };
+   }
+   return { amount: usd(row.amount), when: `Funded ${fundedAgo(row.funded_date)}`, sub: 'Not cashed out yet' };
+}
+
 /** "$74.00 left in all" when the payment due is only one part of what they owe; else null. */
 export function leftInAll(row: FollowUpRow): string | null {
    return row.total_left > row.owed + 0.005 ? `${usd(row.total_left)} left in all` : null;

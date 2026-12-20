@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ChevronDown, ChevronLeft, Facebook, MessageCircle, Phone, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronLeft, Copy, Facebook, MessageCircle, Phone, RefreshCw } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -34,7 +34,7 @@ import {
    payLines,
    prettyPhone,
    resultWords,
-   rowFact,
+   rowParts,
    saveFollowUpResult,
    splitRows,
    summaryLines,
@@ -53,17 +53,37 @@ import type { RootState } from '@/store/store';
 
 type Tab = FollowUpKind | 'log';
 
-const TABS: { kind: Tab; label: string; empty: string }[] = [
-   { kind: 'overdue', label: 'Overdue', empty: 'Nobody is overdue' },
-   { kind: 'soon', label: 'Soon', empty: 'Nobody is due in the next 10 days' },
-   { kind: 'new', label: 'New', empty: 'No new borrowers waiting to cash out' },
-   { kind: 'log', label: 'Log', empty: 'No contacts yet' }
+const TABS: { kind: Tab; label: string; title: string; empty: string }[] = [
+   { kind: 'overdue', label: 'Overdue', title: 'Overdue', empty: 'Nobody is overdue' },
+   { kind: 'soon', label: 'Soon', title: 'Due in the next 10 days', empty: 'Nobody is due in the next 10 days' },
+   { kind: 'new', label: 'New', title: 'New, not cashed out yet', empty: 'No new borrowers waiting to cash out' },
+   { kind: 'log', label: 'Log', title: 'Your contacts', empty: 'No contacts yet' }
 ];
 
 const isTab = (v: string | null): v is Tab => v === 'overdue' || v === 'soon' || v === 'new' || v === 'log';
 
 const MUTED = 'text-[#7b6b8c] dark:text-[#a99cba]';
 const WARN = 'text-[#c2410c] dark:text-[#fb923c]';
+
+/*
+ * The look of /affiliate (the Figma invite screen): purple hero, a gradient card with white tickets, italic section
+ * titles, one white list per section with rows and pills. Buttons are purple; gold is not used here.
+ */
+const PURPLE_GRADIENT = 'linear-gradient(77deg, #9584ff, #6b55f7)';
+const CARD_GRADIENT = 'linear-gradient(160deg, #8f7dff 0%, #6b55f7 55%, #5a44e6 100%)';
+const HERO_GRADIENT = 'linear-gradient(180deg, #7f86f6 0%, #8c94f7 100%)';
+const SECTION_TITLE = 'text-[20px] font-bold italic leading-6 text-[#594d65] dark:text-[#d9cfe6]';
+const ROW_LINE = 'border-t border-[#ece9f1] dark:border-[#2c2439]';
+const PILL = 'inline-block rounded-full px-3 py-1 text-[13px] font-semibold leading-4';
+const PILL_TONE = {
+   late: 'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300',
+   soon: 'bg-[#ece9ff] text-[#6b55f7] dark:bg-[#2a2448] dark:text-[#b3a6ff]',
+   quiet: 'bg-[#f1eff4] text-[#7b6b8c] dark:bg-[#2a2235] dark:text-[#cfc4dd]',
+   good: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+} as const;
+const SOFT_PANEL = 'rounded-[14px] bg-[#f6f3ff] p-3 dark:bg-[#241e33]';
+const TAG = 'inline-block -rotate-2 rounded-[6px] bg-[#e6dcff] px-2 py-0.5 text-[12px] font-extrabold italic text-[#6b55f7]';
+const TICKET = 'rounded-[14px] bg-gradient-to-b from-white to-[#ece8ff]';
 
 function rowsOf(board: FollowUpBoard, kind: FollowUpKind): FollowUpRow[] {
    if (kind === 'overdue') return board.overdue;
@@ -90,41 +110,67 @@ interface Actions {
    onClose: () => void;
 }
 
-function Shell({ children, onRefresh, refreshing }: { children: React.ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
+function Shell({
+   children,
+   banner,
+   onRefresh,
+   refreshing
+}: {
+   children: React.ReactNode;
+   banner?: React.ReactNode;
+   onRefresh?: () => void;
+   refreshing?: boolean;
+}) {
    return (
       // Other people's names, numbers and debts: never in session replays or tap tracking
       // (ph-no-capture: PostHog, data-clarity-mask: Clarity). The RPC bodies are dropped in replayMasking.
       <div className="ph-no-capture min-h-screen overflow-x-hidden bg-dv2-page" data-clarity-mask="true">
-         <div className="mx-auto max-w-[480px] px-4 pb-16">
-            <header className="relative flex h-16 items-end justify-center pb-1">
-               <Link
-                  to="/"
-                  className="absolute bottom-0 left-0 flex h-11 w-11 items-center text-[#594d65] dark:text-[#d9cfe6]"
-                  aria-label="Home"
-               >
-                  <ChevronLeft className="h-6 w-6" strokeWidth={2} />
+         <div className="mx-auto max-w-[440px] px-4 pb-20">
+            {banner}
+            <header
+               className="relative -mx-4 overflow-hidden"
+               // Fade the purple out at the bottom so it melts into the page behind the first card (no hard edge).
+               style={{
+                  backgroundImage: HERO_GRADIENT,
+                  maskImage: 'linear-gradient(180deg, #000 62%, transparent 100%)',
+                  WebkitMaskImage: 'linear-gradient(180deg, #000 62%, transparent 100%)'
+               }}
+            >
+               <Link to="/" className="absolute left-2 top-3 z-10 flex h-11 w-11 items-center justify-center text-white" aria-label="Home">
+                  <ChevronLeft className="h-7 w-7" strokeWidth={2.4} />
                </Link>
-               <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">Follow-ups</h1>
                {onRefresh ? (
                   <button
                      type="button"
                      onClick={onRefresh}
                      disabled={refreshing}
-                     className="absolute bottom-0 right-0 flex h-11 w-11 items-center justify-end text-[#594d65] disabled:opacity-50 dark:text-[#d9cfe6]"
+                     className="absolute right-2 top-3 z-10 flex h-11 w-11 items-center justify-center text-white disabled:opacity-60"
                      aria-label="Refresh"
                   >
-                     <RefreshCw className={clsx('h-5 w-5', refreshing && 'animate-spin')} strokeWidth={2} />
+                     <RefreshCw className={clsx('h-5 w-5', refreshing && 'animate-spin')} strokeWidth={2.4} />
                   </button>
                ) : null}
+               <div className="px-6 pb-16 pt-12 text-center">
+                  <h1
+                     className="text-[40px] font-black uppercase italic leading-none tracking-[-1px] text-white"
+                     style={{ textShadow: '0 3px 0 rgba(91,68,230,0.35)' }}
+                  >
+                     Follow-ups
+                  </h1>
+                  <p className="mt-1 text-[18px] font-extrabold italic leading-6 text-white">Help people pay on time</p>
+               </div>
             </header>
-            {children}
+            <div className="relative z-10 -mt-10">{children}</div>
          </div>
       </div>
    );
 }
 
 const BUTTON =
-   'inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[12px] px-3 text-[15px] font-semibold text-white active:opacity-80';
+   'inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-extrabold active:scale-[0.98]';
+/** The first contact button on a card: purple, as on /affiliate. The others are quiet. */
+const BUTTON_MAIN = 'text-white';
+const BUTTON_QUIET = 'bg-[#ece9ff] text-[#6b55f7] dark:bg-[#2a2448] dark:text-[#b3a6ff]';
 
 const TEXT_BUTTON =
    'inline-flex min-h-[44px] items-center text-left text-[14px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b3a6ff]';
@@ -178,9 +224,10 @@ function CopyButton({ copied, onCopy }: { copied: boolean; onCopy: () => void })
       <button
          type="button"
          onClick={onCopy}
-         className="min-h-[44px] min-w-[72px] rounded-[10px] border border-[#d8cfe6] px-3 text-[14px] font-semibold text-[#594d65] dark:border-[#4a3f5a] dark:text-[#d9cfe6]"
+         className="inline-flex min-h-[44px] min-w-[84px] items-center justify-center gap-1.5 rounded-full bg-white px-4 text-[14px] font-extrabold text-[#6b55f7] shadow-[0_2px_0_rgba(107,85,247,0.18)] active:scale-[0.98] dark:bg-[#2a2448] dark:text-[#b3a6ff]"
       >
-         {copied ? 'Copied' : 'Copy'}
+         <Copy className="h-4 w-4 shrink-0" aria-hidden />
+         <span>{copied ? 'Copied' : 'Copy'}</span>
       </button>
    );
 }
@@ -228,16 +275,16 @@ function MessagesPanel({
    };
 
    return (
-      <div className="mt-2 flex flex-col gap-3 rounded-[12px] border border-[#e4ddef] p-3 dark:border-[#3a3048]" aria-label="Messages">
+      <div className={clsx('mt-2 flex flex-col gap-4', SOFT_PANEL)} aria-label="Messages">
          {messages.map((m) => {
             const link = whatsAppTextLink(row, m.text);
             return (
                <div key={m.id} className="min-w-0">
-                  <p className="text-[14px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">{m.label}</p>
-                  <p className="select-text whitespace-pre-wrap break-words text-[14px] leading-5 text-[#45556c] dark:text-[#b9adc9]">
+                  <p className={TAG}>{m.label}</p>
+                  <p className="mt-1.5 select-text whitespace-pre-wrap break-words text-[14px] leading-5 text-[#2f2540] dark:text-[#e6def2]">
                      {m.text}
                   </p>
-                  <div className="mt-1 flex flex-wrap gap-2">
+                  <div className="mt-2 flex flex-wrap gap-2">
                      <CopyButton copied={copied === m.id} onCopy={() => void copy(m.id, m.text, true)} />
                      {link ? (
                         <a
@@ -245,7 +292,8 @@ function MessagesPanel({
                            target="_blank"
                            rel="noopener noreferrer"
                            onClick={onWhatsApp}
-                           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[#128c7e] px-3 text-[14px] font-semibold text-white active:opacity-80"
+                           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-extrabold text-white active:scale-[0.98]"
+                           style={{ backgroundImage: PURPLE_GRADIENT }}
                         >
                            <MessageCircle className="h-4 w-4 shrink-0" aria-hidden />
                            WhatsApp
@@ -260,9 +308,9 @@ function MessagesPanel({
          ) : null}
          {lines ? (
             <div className="min-w-0">
-               <p className="text-[14px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">On a call</p>
-               <p className={clsx('text-[13px] leading-[18px]', MUTED)}>Check it is them before you talk about the loan.</p>
-               <ul className="mt-1 flex select-text flex-col gap-1 text-[14px] leading-5 text-[#45556c] dark:text-[#b9adc9]">
+               <p className={TAG}>On a call</p>
+               <p className={clsx('mt-1.5 text-[13px] leading-[18px]', MUTED)}>Check it is them before you talk about the loan.</p>
+               <ul className="mt-1 flex select-text flex-col gap-1 text-[14px] leading-5 text-[#2f2540] dark:text-[#e6def2]">
                   {lines.map((l) => (
                      <li key={l} className="break-words">
                         {l}
@@ -273,7 +321,7 @@ function MessagesPanel({
          ) : null}
          {phone ? (
             <div className="flex flex-wrap items-center gap-2">
-               <p className="select-text text-[14px] text-[#45556c] dark:text-[#b9adc9]">
+               <p className="select-text text-[14px] text-[#2f2540] dark:text-[#e6def2]">
                   Number: <span className="font-semibold tabular-nums">{prettyPhone(phone)}</span>
                </p>
                <CopyButton copied={copied === 'number'} onCopy={() => void copy('number', `+${phone}`, false)} />
@@ -293,29 +341,29 @@ function ContactButtons({ row, kind, actions }: { row: FollowUpRow; kind: Follow
    const tap = (channel: FollowUpChannel) => () => {
       if (!actions.readOnly) actions.onContact(row, kind, channel);
    };
+   // One purple button per card (the first way to reach them); the others are quiet.
+   const main = wa ? 'whatsapp' : tel ? 'call' : 'facebook';
+   const look = (channel: 'whatsapp' | 'call' | 'facebook') => ({
+      className: clsx(BUTTON, channel === main ? BUTTON_MAIN : BUTTON_QUIET),
+      style: channel === main ? { backgroundImage: PURPLE_GRADIENT } : undefined
+   });
    return (
       <div className="mt-3 flex flex-wrap items-center gap-2">
          {!wa && !tel && !row.facebook_url && !fbText ? <p className={clsx('basis-full text-[14px]', MUTED)}>No contact saved</p> : null}
          {wa ? (
-            <a href={wa} target="_blank" rel="noopener noreferrer" onClick={tap('whatsapp')} className={clsx(BUTTON, 'bg-[#128c7e]')}>
+            <a href={wa} target="_blank" rel="noopener noreferrer" onClick={tap('whatsapp')} {...look('whatsapp')}>
                <MessageCircle className="h-5 w-5 shrink-0" aria-hidden />
                WhatsApp
             </a>
          ) : null}
          {tel ? (
-            <a href={tel} onClick={tap('call')} className={clsx(BUTTON, 'bg-[#6b55f7]')}>
+            <a href={tel} onClick={tap('call')} {...look('call')}>
                <Phone className="h-5 w-5 shrink-0" aria-hidden />
                Call
             </a>
          ) : null}
          {row.facebook_url ? (
-            <a
-               href={row.facebook_url}
-               target="_blank"
-               rel="noopener noreferrer"
-               onClick={tap('facebook')}
-               className={clsx(BUTTON, 'bg-[#1877f2]')}
-            >
+            <a href={row.facebook_url} target="_blank" rel="noopener noreferrer" onClick={tap('facebook')} {...look('facebook')}>
                <Facebook className="h-5 w-5 shrink-0" aria-hidden />
                Facebook
             </a>
@@ -436,8 +484,8 @@ function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions })
    };
 
    return (
-      <div className="mt-3 rounded-[12px] border border-[#e4ddef] p-3 dark:border-[#3a3048]">
-         <p className="text-[15px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">What happened?</p>
+      <div className={clsx('mt-3', SOFT_PANEL)}>
+         <p className="text-[17px] font-bold italic leading-6 text-[#594d65] dark:text-[#d9cfe6]">What happened?</p>
          <div className="mt-2 flex flex-wrap gap-2">
             {FOLLOW_UP_RESULTS.map((r) => (
                <button
@@ -446,11 +494,10 @@ function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions })
                   aria-pressed={result === r.value}
                   onClick={() => setResult(r.value)}
                   className={clsx(
-                     'min-h-[44px] rounded-full border px-4 text-[15px] font-semibold',
-                     result === r.value
-                        ? 'border-[#6b55f7] bg-[#6b55f7] text-white'
-                        : 'border-[#d8cfe6] text-[#594d65] dark:border-[#4a3f5a] dark:text-[#d9cfe6]'
+                     'min-h-[44px] rounded-full px-4 text-[15px] font-semibold',
+                     result === r.value ? 'text-white' : 'bg-white text-[#594d65] dark:bg-[#2a2235] dark:text-[#d9cfe6]'
                   )}
+                  style={result === r.value ? { backgroundImage: PURPLE_GRADIENT } : undefined}
                >
                   {r.label}
                </button>
@@ -465,7 +512,7 @@ function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions })
                   min={today}
                   max={addDays(today, 60)}
                   onChange={(e) => setDay(e.target.value)}
-                  className="mt-1 block min-h-[44px] w-full rounded-[10px] border border-[#d8cfe6] bg-transparent px-3 text-[16px] dark:border-[#4a3f5a]"
+                  className="mt-1 block min-h-[44px] w-full rounded-[12px] border border-[#d9d0ff] bg-white px-3 text-[16px] text-[#2f2540] dark:border-[#4a3f5a] dark:bg-[#1c1727] dark:text-[#e6def2]"
                />
             </label>
          ) : null}
@@ -476,7 +523,7 @@ function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions })
                maxLength={500}
                rows={2}
                onChange={(e) => setNote(e.target.value)}
-               className="mt-1 block w-full rounded-[10px] border border-[#d8cfe6] bg-transparent px-3 py-2 text-[16px] dark:border-[#4a3f5a]"
+               className="mt-1 block w-full rounded-[12px] border border-[#d9d0ff] bg-white px-3 py-2 text-[16px] text-[#2f2540] dark:border-[#4a3f5a] dark:bg-[#1c1727] dark:text-[#e6def2]"
             />
          </label>
          {error ? (
@@ -491,7 +538,8 @@ function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions })
                type="button"
                onClick={() => void save()}
                disabled={saving}
-               className="min-h-[44px] flex-1 rounded-[12px] bg-[#6b55f7] px-4 text-[15px] font-semibold text-white disabled:opacity-60"
+               className="min-h-[46px] flex-1 rounded-full px-4 text-[16px] font-extrabold text-white active:scale-[0.98] disabled:opacity-60"
+               style={{ backgroundImage: PURPLE_GRADIENT }}
             >
                {saving ? 'Saving…' : 'Save'}
             </button>
@@ -499,7 +547,7 @@ function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions })
                type="button"
                onClick={() => void skip()}
                disabled={saving}
-               className="min-h-[44px] flex-1 rounded-[12px] border border-[#d8cfe6] px-4 text-[15px] font-semibold text-[#594d65] dark:border-[#4a3f5a] dark:text-[#d9cfe6]"
+               className="min-h-[46px] flex-1 rounded-full bg-white px-4 text-[15px] font-extrabold text-[#6b55f7] active:scale-[0.98] dark:bg-[#2a2448] dark:text-[#b3a6ff]"
             >
                {error === NOT_SAVED ? 'Close without saving' : 'Skip'}
             </button>
@@ -508,25 +556,56 @@ function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions })
    );
 }
 
-function RowCard({ row, kind, actions, dim }: { row: FollowUpRow; kind: FollowUpKind; actions: Actions; dim?: boolean }) {
+function RowCard({
+   row,
+   kind,
+   actions,
+   index,
+   done
+}: {
+   row: FollowUpRow;
+   kind: FollowUpKind;
+   actions: Actions;
+   index: number;
+   /** Contacted today: a calm green row, as "Repaid" rows on /affiliate. */
+   done?: boolean;
+}) {
    const line = contactLine(row);
    const open = actions.picker?.key === row.key ? actions.picker : null;
+   const parts = rowParts(row, kind);
+   const under = [parts.sub, kind !== 'new' ? leftInAll(row) : null, row.loans > 1 ? `${row.loans} loans` : null]
+      .filter(Boolean)
+      .join(' · ');
    return (
-      <li className={clsx('rounded-[14px] bg-dv2-card p-4', dim && !open && 'opacity-70')}>
-         <p className="break-words text-[17px] font-semibold leading-6 text-[#2f2540] dark:text-[#f3edf9]">
-            {row.full_name || row.first_name}
-         </p>
-         {row.username ? <p className={clsx('break-all text-[13px] leading-4', MUTED)}>@{row.username}</p> : null}
-         <p className={clsx('mt-2 text-[15px] font-semibold leading-5', kind === 'overdue' ? WARN : 'text-[#6b55f7] dark:text-[#b3a6ff]')}>
-            {rowFact(row, kind)}
-         </p>
-         {kind !== 'new' && leftInAll(row) ? <p className={clsx('text-[13px]', MUTED)}>{leftInAll(row)}</p> : null}
-         {row.loans > 1 ? <p className={clsx('text-[13px]', MUTED)}>{row.loans} loans</p> : null}
-         {summaryLines(row, kind).map((l) => (
-            <p key={l} className={clsx('break-words text-[13px] leading-[18px]', MUTED)}>
-               {l}
-            </p>
-         ))}
+      <li
+         className={clsx(
+            'px-4 py-3.5',
+            index > 0 && ROW_LINE,
+            line?.warn ? 'bg-orange-50/70 dark:bg-orange-900/10' : done && !open && 'bg-emerald-50/60 dark:bg-emerald-900/10'
+         )}
+      >
+         <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+               <p className="break-words text-[17px] font-medium leading-5 text-[#2f2540] dark:text-[#e6def2]">
+                  {row.full_name || row.first_name}
+               </p>
+               {row.username ? <p className={clsx('break-all text-[13px] leading-4', MUTED)}>@{row.username}</p> : null}
+            </div>
+            <div className="shrink-0 text-right">
+               <p className="text-[16px] font-semibold leading-5 tabular-nums text-[#2f2540] dark:text-[#f3edf9]">{parts.amount}</p>
+               <span className={clsx('mt-1', PILL, PILL_TONE[kind === 'overdue' ? 'late' : kind === 'soon' ? 'soon' : 'quiet'])}>
+                  {parts.when}
+               </span>
+            </div>
+         </div>
+         <div className="mt-1.5">
+            {under ? <p className={clsx('break-words text-[13px] leading-[18px]', MUTED)}>{under}</p> : null}
+            {summaryLines(row, kind).map((l) => (
+               <p key={l} className={clsx('break-words text-[13px] leading-[18px]', MUTED)}>
+                  {l}
+               </p>
+            ))}
+         </div>
          {line ? (
             <div className="mt-2 text-[14px] leading-5">
                <p className={clsx('font-semibold', line.warn ? WARN : 'text-[#45556c] dark:text-[#b9adc9]')}>
@@ -553,20 +632,40 @@ function RowCard({ row, kind, actions, dim }: { row: FollowUpRow; kind: FollowUp
    );
 }
 
-function Divider({ label }: { label: string }) {
+/** One section of a list: an italic title and one white card of rows, as "Overdue Friends" on /affiliate. */
+function Group({
+   title,
+   rows,
+   kind,
+   actions,
+   done
+}: {
+   title: string;
+   rows: FollowUpRow[];
+   kind: FollowUpKind;
+   actions: Actions;
+   done?: boolean;
+}) {
+   if (!rows.length) return null;
    return (
-      <li className={clsx('flex items-center gap-2 pt-2 text-[13px] font-semibold', MUTED)}>
-         <span className="h-px flex-1 bg-[#e4ddef] dark:bg-[#3a3048]" />
-         {label}
-         <span className="h-px flex-1 bg-[#e4ddef] dark:bg-[#3a3048]" />
-      </li>
+      <section className="mt-6">
+         <h2 className={SECTION_TITLE}>{title}</h2>
+         <ul className="mt-3 overflow-hidden rounded-[14px] bg-dv2-card">
+            {rows.map((row, i) => (
+               <RowCard key={row.key} row={row} kind={kind} actions={actions} index={i} done={done} />
+            ))}
+         </ul>
+      </section>
    );
 }
+
+const money2 = (n: number) => `$${n.toFixed(2)}`;
+const moneyShort = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 
 function PayBreakdown({ month, finished }: { month: FollowUpPayMonth; finished?: boolean }) {
    const { lines } = payLines(month, finished);
    return (
-      <ul className="mt-1 flex flex-col gap-0.5 text-[13px] leading-[18px] text-[#45556c] dark:text-[#b9adc9]">
+      <ul className="flex flex-col gap-0.5 text-[13px] leading-[19px] text-white/95">
          {lines.map((l) => (
             <li key={l}>{l}</li>
          ))}
@@ -578,52 +677,89 @@ function PayBox({ board }: { board: FollowUpBoard }) {
    const [showLast, setShowLast] = useState(false);
    const pay = board.pay;
    if (pay?.enabled) {
-      const now = payLines(pay.this_month);
+      const month = pay.this_month;
       const last = payLines(pay.last_month, true);
       return (
-         <section className="mt-3 rounded-[14px] bg-dv2-card p-4" aria-label="Your pay">
-            <p className="text-[18px] font-semibold leading-6 text-[#2f2540] dark:text-[#f3edf9]">{now.headline}</p>
-            <PayBreakdown month={pay.this_month} />
-            <button
-               type="button"
-               aria-expanded={showLast}
-               onClick={() => setShowLast((v) => !v)}
-               className={clsx('mt-1 flex min-h-[44px] items-center gap-1 text-[14px] font-semibold', MUTED)}
-            >
-               {last.headline}
-               <ChevronDown className={clsx('h-4 w-4 transition-transform', showLast && 'rotate-180')} aria-hidden />
-            </button>
-            {showLast ? <PayBreakdown month={pay.last_month} finished /> : null}
+         <section
+            className="rounded-[22px] p-4 shadow-[0_12px_30px_rgba(107,85,247,0.28)]"
+            style={{ backgroundImage: CARD_GRADIENT }}
+            aria-label="Your pay"
+         >
+            <h2 className="px-1 text-[22px] font-black italic leading-7 text-white" style={{ textShadow: '0 2px 0 rgba(60,40,140,0.45)' }}>
+               My Pay
+            </h2>
+            <div className="mt-3 flex gap-2.5">
+               <div className={clsx('min-w-0 flex-1 px-3 pb-3 pt-2.5', TICKET)}>
+                  <p className={TAG}>This month so far</p>
+                  <p className="mt-1 text-[30px] font-black leading-9 tabular-nums text-[#3d2f8f]">{money2(month.payable)}</p>
+               </div>
+               {month.cap > 0 ? (
+                  <div className={clsx('flex w-[100px] shrink-0 flex-col items-center justify-center px-2 py-2 text-center', TICKET)}>
+                     <p className="text-[24px] font-black italic leading-7 text-[#6b55f7]">{moneyShort(month.cap)}</p>
+                     <p className="mt-0.5 text-[11px] font-bold uppercase leading-[13px] text-[#8b7fb5]">most in a month</p>
+                  </div>
+               ) : null}
+            </div>
+            <div className="mt-3 px-1">
+               <PayBreakdown month={month} />
+            </div>
+            <div className="mt-3 rounded-[12px] bg-white/10 px-3">
+               <button
+                  type="button"
+                  aria-expanded={showLast}
+                  onClick={() => setShowLast((v) => !v)}
+                  className="flex min-h-[44px] w-full items-center justify-between text-[14px] font-semibold text-white/95"
+               >
+                  {last.headline}
+                  <ChevronDown className={clsx('h-4 w-4 transition-transform', showLast && 'rotate-180')} aria-hidden />
+               </button>
+               {showLast ? (
+                  <div className="pb-3">
+                     <PayBreakdown month={pay.last_month} finished />
+                  </div>
+               ) : null}
+            </div>
          </section>
       );
    }
    if (!board.done) return null;
-   return <p className="mt-3 text-[13px] leading-[18px] text-[#45556c] dark:text-[#b9adc9]">{doneCountsLine(board.done.this_month)}</p>;
+   return (
+      <p className="rounded-[14px] bg-dv2-card px-4 py-3 text-[13px] leading-[18px] text-[#45556c] dark:text-[#b9adc9]">
+         {doneCountsLine(board.done.this_month)}
+      </p>
+   );
 }
 
 function LogList({ log }: { log: FollowUpLogEntry[] }) {
    return (
-      <ul className="mt-4 flex flex-col gap-2">
-         {log.map((e) => (
-            <li key={e.id} className="rounded-[14px] bg-dv2-card p-3">
-               <div className="flex items-start justify-between gap-2">
-                  <p className="min-w-0 break-words text-[16px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">{e.name}</p>
-                  {e.repaid_after ? (
-                     <span className="shrink-0 rounded-full bg-[#dcfce7] px-2 py-0.5 text-[12px] font-semibold text-[#166534] dark:bg-[#14532d] dark:text-[#bbf7d0]">
-                        Repaid after
-                     </span>
-                  ) : null}
-               </div>
-               <p className={clsx('text-[13px]', MUTED)}>{logWhen(e)}</p>
-               <p className="text-[14px] text-[#45556c] dark:text-[#b9adc9]">
-                  {e.result ? resultWords(e.result, e.promise_date) : 'No result saved'}
-               </p>
-               {e.note ? (
-                  <p className="mt-1 whitespace-pre-wrap break-words text-[14px] text-[#45556c] dark:text-[#b9adc9]">{e.note}</p>
-               ) : null}
-            </li>
-         ))}
-      </ul>
+      <section className="mt-6">
+         <h2 className={SECTION_TITLE}>Your contacts</h2>
+         <ul className="mt-3 overflow-hidden rounded-[14px] bg-dv2-card">
+            {log.map((e, i) => {
+               const words = e.result ? resultWords(e.result, e.promise_date) : 'No result saved';
+               return (
+                  <li
+                     key={e.id}
+                     className={clsx('px-4 py-3', i > 0 && ROW_LINE, e.repaid_after && 'bg-emerald-50/60 dark:bg-emerald-900/10')}
+                  >
+                     <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                           <p className="break-words text-[17px] font-medium leading-5 text-[#2f2540] dark:text-[#e6def2]">{e.name}</p>
+                           <p className={clsx('text-[13px] leading-[18px]', MUTED)}>{logWhen(e)}</p>
+                        </div>
+                        <span className={clsx('shrink-0', PILL, PILL_TONE[e.repaid_after ? 'good' : e.result ? 'soon' : 'quiet'])}>
+                           {e.repaid_after ? 'Repaid after' : words}
+                        </span>
+                     </div>
+                     {e.repaid_after ? <p className="mt-1 text-[14px] text-[#45556c] dark:text-[#b9adc9]">{words}</p> : null}
+                     {e.note ? (
+                        <p className="mt-1 whitespace-pre-wrap break-words text-[14px] text-[#45556c] dark:text-[#b9adc9]">{e.note}</p>
+                     ) : null}
+                  </li>
+               );
+            })}
+         </ul>
+      </section>
    );
 }
 
@@ -762,14 +898,21 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const isEmpty = tab === 'log' ? board.log.length === 0 : rowsOf(board, tab).length === 0;
 
    return (
-      <Shell onRefresh={sample ? undefined : () => void query.refetch()} refreshing={sample ? false : query.isFetching}>
-         {board.viewing ? (
-            <p className="mt-2 rounded-[10px] bg-[#fef3c7] px-3 py-2 text-[13px] font-semibold text-[#92400e] dark:bg-[#451a03] dark:text-[#fde68a]">
-               Viewing {board.viewing}
-            </p>
-         ) : null}
+      <Shell
+         banner={
+            board.viewing ? (
+               <p className="-mx-4 bg-[#2f2540] px-4 py-2.5 text-[14px] font-semibold text-white">Viewing {board.viewing}</p>
+            ) : null
+         }
+         onRefresh={sample ? undefined : () => void query.refetch()}
+         refreshing={sample ? false : query.isFetching}
+      >
          <PayBox board={board} />
-         <div role="tablist" aria-label="Follow-up lists" className="mt-4 grid grid-cols-4 gap-1 rounded-[14px] bg-dv2-card p-1">
+         <div
+            role="tablist"
+            aria-label="Follow-up lists"
+            className="mt-5 grid grid-cols-4 gap-1 rounded-full bg-dv2-card p-1 shadow-[0_4px_14px_rgba(107,85,247,0.10)]"
+         >
             {TABS.map((t) => {
                const active = t.kind === tab;
                return (
@@ -780,13 +923,14 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                      aria-selected={active}
                      onClick={() => setTab(t.kind)}
                      className={clsx(
-                        'flex min-h-[44px] min-w-0 flex-col items-center justify-center rounded-[10px] px-0.5 text-[14px] font-semibold leading-4',
-                        active ? 'bg-[#6b55f7] text-white' : 'text-[#594d65] dark:text-[#d9cfe6]'
+                        'flex min-h-[46px] min-w-0 flex-col items-center justify-center rounded-full px-0.5 text-[14px] font-bold leading-4',
+                        active ? 'text-white' : 'text-[#594d65] dark:text-[#d9cfe6]'
                      )}
+                     style={active ? { backgroundImage: PURPLE_GRADIENT } : undefined}
                   >
                      <span className="max-w-full truncate">{t.label}</span>
                      {t.kind !== 'log' ? (
-                        <span className={clsx('text-[12px] tabular-nums', active ? 'text-white/85' : MUTED)}>
+                        <span className={clsx('text-[12px] font-semibold tabular-nums', active ? 'text-white/85' : MUTED)}>
                            {rowsOf(board, t.kind).length}
                         </span>
                      ) : null}
@@ -796,26 +940,20 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
          </div>
          <div role="tabpanel" aria-label={current.label}>
             {isEmpty ? (
-               <p className="mt-8 text-center text-[16px] text-[#594d65] dark:text-[#d9cfe6]">{current.empty}</p>
+               <p className="mt-6 rounded-[14px] bg-dv2-card p-5 text-center text-[16px] text-[#594d65] dark:text-[#d9cfe6]">
+                  {current.empty}
+               </p>
             ) : tab === 'log' ? (
                <LogList log={board.log} />
             ) : split ? (
-               <ul className="mt-4 flex flex-col gap-3">
-                  {split.top.map((row) => (
-                     <RowCard key={row.key} row={row} kind={tab} actions={actions} />
-                  ))}
-                  {split.waiting.length ? <Divider label="Waiting for their pay day" /> : null}
-                  {split.waiting.map((row) => (
-                     <RowCard key={row.key} row={row} kind={tab} actions={actions} />
-                  ))}
-                  {split.doneToday.length ? <Divider label="Done today" /> : null}
-                  {split.doneToday.map((row) => (
-                     <RowCard key={row.key} row={row} kind={tab} actions={actions} dim />
-                  ))}
-               </ul>
+               <>
+                  <Group title={current.title} rows={split.top} kind={tab} actions={actions} />
+                  <Group title="Waiting for their pay day" rows={split.waiting} kind={tab} actions={actions} />
+                  <Group title="Done today" rows={split.doneToday} kind={tab} actions={actions} done />
+               </>
             ) : null}
          </div>
-         <p className={clsx('mt-6 text-[13px] leading-[18px]', MUTED)}>
+         <p className={clsx('mt-6 px-1 text-[13px] leading-[18px]', MUTED)}>
             Be kind and short. Never share anyone&apos;s number or what they owe with anyone else.
          </p>
       </Shell>

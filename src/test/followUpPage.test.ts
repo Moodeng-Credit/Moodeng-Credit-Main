@@ -54,7 +54,16 @@ describe('follow-up page (sample)', () => {
    });
 
    it('shows the pay box, the four tabs and the card sections', () => {
-      expect(text()).toContain('This month so far: $56.50 of $100.00');
+      // The pay card: this month's amount on one ticket, the most she can earn on the other.
+      const pay = container.querySelector('[aria-label="Your pay"]')!;
+      expect(pay.textContent).toContain('My Pay');
+      expect(pay.textContent).toContain('This month so far$56.50');
+      expect(pay.textContent).toContain('$100most in a month');
+      expect(pay.textContent).toContain('Last month: $82.50');
+      // A row: the amount and a pill on the right, the due day under the name.
+      const testa = Array.from(container.querySelectorAll('li')).find((li) => li.textContent?.includes('Testa Sampleton'))!;
+      expect(testa.textContent).toContain('$22.003 days late');
+      expect(testa.textContent).toContain('Was due Dec 17');
       expect(text()).toContain('Repaid after your contact: 6 × $0.75 = $4.50');
       const tabs = Array.from(container.querySelectorAll('[role="tab"]')).map((t) => t.textContent);
       // Counts on the first three (whole list), none on Log.

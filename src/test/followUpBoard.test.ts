@@ -24,6 +24,7 @@ import {
    payLines,
    prettyPhone,
    rowFact,
+   rowParts,
    splitRows,
    summaryLines,
    whatsAppLink
@@ -174,6 +175,21 @@ describe('rowFact', () => {
       const all = [...FOLLOW_UP_SAMPLE.overdue, ...FOLLOW_UP_SAMPLE.due_soon, ...FOLLOW_UP_SAMPLE.new_funded];
       expect(new Set(all.map((r) => r.key)).size).toBe(all.length);
       expect(all.every((r) => !r.whatsapp || r.whatsapp.startsWith('6391700000'))).toBe(true);
+   });
+});
+
+describe('rowParts', () => {
+   it('overdue, soon and new: the amount, a short "when" for the pill, a small line', () => {
+      expect(rowParts(row, 'overdue')).toEqual({ amount: '$22.00', when: '3 days late', sub: 'Was due Dec 17' });
+      expect(rowParts({ ...row, days_late: 1 }, 'overdue').when).toBe('1 day late');
+      expect(rowParts(row, 'soon')).toEqual({ amount: '$22.00', when: 'Due in 2 days', sub: 'Due Dec 17' });
+      expect(rowParts({ ...row, days_left: 1 }, 'soon').when).toBe('Due tomorrow');
+      expect(rowParts({ ...row, days_left: 0 }, 'soon').when).toBe('Due today');
+      const fresh = rowParts(row, 'new');
+      expect(fresh.amount).toBe('$20.00');
+      expect(fresh.when).toMatch(/^Funded /);
+      expect(fresh.sub).toBe('Not cashed out yet');
+      expect(rowParts({ ...row, due_date: '' }, 'overdue').sub).toBeNull();
    });
 });
 
