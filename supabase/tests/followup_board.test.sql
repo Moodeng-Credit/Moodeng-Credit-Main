@@ -399,6 +399,8 @@ select pg_temp.check('attribution: contact before the repay, within 10 days, aft
 select pg_temp.check('attribution: 9 days 23 hours before still counts',
   (select app_private.followup_credited(pg_temp.u(101), pg_temp.u(123), (select at from rp) - interval '1 day' - interval '1 hour', (select at from rp) - interval '30 days')));
 
+-- The now-relative loans above could fall in last month on Manila days 1-6: keep them out of the pay math.
+update public.loans set is_test = true where borrower_user_id in (pg_temp.u(111), pg_temp.u(112), pg_temp.u(113), pg_temp.u(114));
 -- Pay: helper 101 = $40 fixed, $0.75 per loan, $15 bonus at 95%, 10% backlog, cap $100. All in LAST month (fixed dates).
 update app_private.followup_helpers set fixed_usd = 40, per_loan_usd = 0.75, on_time_bonus_usd = 15, on_time_bonus_pct = 95,
   backlog_pct = 10, cap_usd = 100 where user_id = pg_temp.u(101);
@@ -454,6 +456,7 @@ select pg_temp.check('the cap bites: total 120.75, payable 100.00',
      and (p->>'total')::numeric = 120.75 and (p->>'payable')::numeric = 100
    from (select pg_temp.board(101)->'pay'->'last_month' as p) x),
   (pg_temp.board(101)->'pay'->'last_month')::text);
+update public.loans set is_test = false where borrower_user_id in (pg_temp.u(111), pg_temp.u(112), pg_temp.u(113), pg_temp.u(114));
 select pg_temp.check('the log shows "repaid after" for a contact followed by a full repay within 10 days',
   (select bool_or(e->>'name' = 'Pay Late' and (e->>'repaid_after')::boolean)
       and bool_or(e->>'name' = 'Ann Overdue' and not (e->>'repaid_after')::boolean)

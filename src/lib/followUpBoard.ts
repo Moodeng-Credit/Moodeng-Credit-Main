@@ -441,8 +441,10 @@ export interface FollowUpContactLine {
    text: string;
    /** Overdue colour: they said a day that has passed and are still on the list, or the number is wrong. */
    warn: boolean;
-   /** She has not said what happened yet: show "Add what happened". */
+   /** She has not said what happened yet. */
    needsResult: boolean;
+   /** The server still takes a result for that contact (within 7 days): show "Add what happened". */
+   canAddResult: boolean;
    /** A second small line (several days with no answer), or null. */
    hint: string | null;
 }
@@ -454,10 +456,16 @@ export function contactLine(row: FollowUpRow, now: Date = new Date()): FollowUpC
    const when = contactAgo(row.last_contact_at, now);
    const result = row.last_result;
    if (result === 'wrong_number') {
-      return { text: 'Wrong number: tell the team', warn: true, needsResult: false, hint: null };
+      return { text: 'Wrong number: tell the team', warn: true, needsResult: false, canAddResult: false, hint: null };
    }
    if (result === 'will_pay' && row.last_promise_date && row.last_promise_date < today) {
-      return { text: `Said ${shortDay(row.last_promise_date)}, not paid yet`, warn: true, needsResult: false, hint: null };
+      return {
+         text: `Said ${shortDay(row.last_promise_date)}, not paid yet`,
+         warn: true,
+         needsResult: false,
+         canAddResult: false,
+         hint: null
+      };
    }
    let text: string;
    if (row.tries >= 2) {
@@ -471,7 +479,9 @@ export function contactLine(row: FollowUpRow, now: Date = new Date()): FollowUpC
       const hasFacebook = !!(row.facebook_url || row.facebook_name);
       hint = `No answer ${row.tries} days. ${hasFacebook ? 'Try Facebook, or tell the team.' : 'Tell the team.'}`;
    }
-   return { text, warn: false, needsResult: !result, hint };
+   // The server takes a result for 7 days after the contact (a little margin for a slow phone clock).
+   const canAddResult = !result && now.getTime() - Date.parse(row.last_contact_at) < 7 * 86_400_000 - 600_000;
+   return { text, warn: false, needsResult: !result, canAddResult, hint };
 }
 
 export type FollowUpSection = 'top' | 'waiting' | 'done_today';

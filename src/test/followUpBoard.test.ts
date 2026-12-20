@@ -348,7 +348,9 @@ describe('contactLine', () => {
 
    it('no result yet: asks for it', () => {
       const l = contactLine(contacted({ last_contact_at: '2026-12-19T02:00:00Z', contacted_today: false }), NOW);
-      expect(l).toEqual({ text: 'Called yesterday', warn: false, needsResult: true, hint: null });
+      expect(l).toEqual({ text: 'Called yesterday', warn: false, needsResult: true, canAddResult: true, hint: null });
+      // After 7 days the server no longer takes a result: no "Add what happened".
+      expect(contactLine(contacted({ last_contact_at: '2026-12-12T02:00:00Z', contacted_today: false }), NOW)?.canAddResult).toBe(false);
       expect(contactLine(contacted({ last_result: 'talked' }), NOW)?.needsResult).toBe(false);
    });
 
@@ -374,7 +376,7 @@ describe('contactLine', () => {
 
    it('a promise day that passed', () => {
       const l = contactLine(contacted({ last_result: 'will_pay', last_promise_date: '2026-12-19', contacted_today: false }), NOW);
-      expect(l).toEqual({ text: 'Said Dec 19, not paid yet', warn: true, needsResult: false, hint: null });
+      expect(l).toEqual({ text: 'Said Dec 19, not paid yet', warn: true, needsResult: false, canAddResult: false, hint: null });
    });
 
    it('a wrong number: tell the team, and the message never names the loan', () => {

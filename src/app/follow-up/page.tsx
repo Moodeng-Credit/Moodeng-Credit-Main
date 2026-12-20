@@ -68,6 +68,8 @@ function rowsOf(board: FollowUpBoard, kind: FollowUpKind): FollowUpRow[] {
 interface Picker {
    key: string;
    getId: () => Promise<number>;
+   /** Sample mode: the tap, applied to the local board only when the picker closes (so the card stays put). */
+   applyLocal?: (b: FollowUpBoard) => FollowUpBoard;
 }
 
 interface Actions {
@@ -115,7 +117,7 @@ function Shell({ children, onRefresh, refreshing }: { children: React.ReactNode;
 }
 
 const BUTTON =
-   'inline-flex min-h-[44px] min-w-[96px] flex-1 items-center justify-center gap-2 rounded-[12px] px-3 text-[15px] font-semibold text-white active:opacity-80';
+   'inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[12px] px-3 text-[15px] font-semibold text-white active:opacity-80';
 
 function ContactButtons({ row, kind, actions }: { row: FollowUpRow; kind: FollowUpKind; actions: Actions }) {
    const wa = whatsAppLink(row, kind);
@@ -291,7 +293,7 @@ function RowCard({ row, kind, actions, dim }: { row: FollowUpRow; kind: FollowUp
             <div className="mt-2 text-[14px] leading-5">
                <p className={clsx('font-semibold', line.warn ? WARN : 'text-[#45556c] dark:text-[#b9adc9]')}>
                   {line.text}
-                  {line.needsResult && !actions.readOnly && !open ? (
+                  {line.needsResult && line.canAddResult && !actions.readOnly && !open ? (
                      <>
                         {' · '}
                         <button
@@ -419,20 +421,23 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
       picker,
       onContact: (row, kind, channel) => {
          if (readOnly) return;
+         if (sample) {
+            const id = ++localId.current;
+            setPicker({
+               key: row.key,
+               getId: () => Promise.resolve(id),
+               applyLocal: (b) => applyLocalContact(b, row.key, channel, kind, id)
+            });
+            return;
+         }
          let pending: Promise<number> | null = null;
          const getId = () => {
             if (!pending) {
-               if (sample) {
-                  const id = ++localId.current;
-                  setLocalBoard((b) => applyLocalContact(b, row.key, channel, kind, id));
-                  pending = Promise.resolve(id);
-               } else {
-                  pending = logFollowUpContact(row.key, channel, kind);
-                  // A failed log can be tried again by pressing Save.
-                  pending.catch(() => {
-                     pending = null;
-                  });
-               }
+               pending = logFollowUpContact(row.key, channel, kind);
+               // A failed log can be tried again by pressing Save.
+               pending.catch(() => {
+                  pending = null;
+               });
             }
             return pending;
          };
@@ -446,7 +451,8 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
       },
       onSave: async (id, result, promiseDate, note) => {
          if (sample) {
-            setLocalBoard((b) => applyLocalResult(b, id, result, promiseDate, note));
+            const apply = picker?.applyLocal;
+            setLocalBoard((b) => applyLocalResult(apply ? apply(b) : b, id, result, promiseDate, note));
          } else {
             await saveFollowUpResult(id, result, promiseDate, note);
             void query.refetch();
@@ -454,6 +460,8 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
          setPicker(null);
       },
       onClose: () => {
+         const apply = picker?.applyLocal;
+         if (apply) setLocalBoard(apply);
          setPicker(null);
          if (!sample) void query.refetch();
       }
