@@ -1,8 +1,11 @@
 # Credit record
 
-**Status, 2026-12-20: design only. None of this is built.** The home page and `/agencies` in
-`public/landing/` already show it, so they must not go live before the list in
-[What must be built first](#what-must-be-built-first) is done. George decides when.
+**Status, 2026-12-20: design only. None of this is built.** The home page in `public/landing/`
+was trimmed the same day so it says only what is true today: it shows a sample record and what goes
+on it, and it does not promise sharing, the payslip path or an agency flow. The parts that were cut
+(the "Take it with you" section, the "Show it to" chips, the "Who can see my record?" answer, the
+"It starts with your payslip" screens, the agency steps and the `/agencies` page) are in commit
+`f42c577e7` and come back as each piece below is built.
 
 Pictures: [the shared page](pr-assets/credit-record-page.jpg) and
 [the screens in the app](pr-assets/credit-record-in-app.jpg).
@@ -86,7 +89,7 @@ reasons and lender names. The record page must never lead there.
 
 ## What must be built first
 
-Before the new home page and `/agencies` go live:
+Each cut part of the home page comes back when its piece is built:
 
 1. Record numbers from the one strict rule, without test and refunded loans.
 2. "My record" card and the four screens in the app.
@@ -103,12 +106,13 @@ Before the new home page and `/agencies` go live:
    home page says so: "Late pay does not move your date."
 10. A log of late paydays per employer: how many days late, and whether the pay landed.
 
-Then on `/agencies`: remove the `noindex` tag, the "Draft, not live" line and the three flags.
+When `/agencies` comes back (from commit `f42c577e7`): remove the `noindex` tag, the "Draft, not live" line
+and the three flags, and add its route to `vercel.json` again.
 
 ## Open decisions (George)
 
-- Strict on-time rule on the record (above): a loan paid one day late shows as Late.
-- What the record shows for a loan that is overdue now.
+- Decided 2026-12-20: the strict on-time rule (one day late shows as Late), and an overdue loan gets its
+  own "Overdue now" line, counts as "Not paid" after 30 days, and the link stays on.
 - The three flagged answers on `/agencies`: a VA leaves before payday; the company pays its staff late;
   where "Talk to us" goes.
 - First loan amount for payslip sign-ups (the page shows $15 → $16.50 as the example).

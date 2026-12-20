@@ -1976,12 +1976,6 @@
         </ol>
         <p class="cr-card-foot"><span>Building since September 2026</span><span><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-id" /></svg>ID verified</span></p>
       </article>
-      <ul class="cr-hero-show">
-        <li>Show it to</li>
-        <li><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-key" /></svg>A landlord</li>
-        <li><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-laptop" /></svg>A new client</li>
-        <li><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-bank" /></svg>Another lender</li>
-      </ul>
     </div>
     <div class="cr-hero-copy cr-hero-copy--act">
       <a class="cr-go" data-start href="/request-board">Start your record <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a>
@@ -2109,8 +2103,8 @@
 </section>
 
 
-<!-- What goes on the record (2026-12-20). The card is the page a landlord opens.
-     The shared record page is not built yet: see docs/CREDIT_RECORD.md. -->
+<!-- What goes on the record (2026-12-20). The card is a sample.
+     Sharing the record is not built yet, so the page does not promise it: see docs/CREDIT_RECORD.md. -->
 <section class="cr cr-what" id="your-record" data-cr-watch aria-labelledby="cr-what-title">
   <div class="cr-in cr-what-in">
     <div>
@@ -2149,36 +2143,6 @@
   </div>
 </section>
 
-<!-- Take it with you (2026-12-20). The link in the picture is a sample; /r/:code does not exist yet. -->
-<section class="cr cr-take" data-cr-watch aria-labelledby="cr-take-title">
-  <div class="cr-in cr-take-in">
-    <div class="cr-take-head">
-      <h2 class="cr-h2" id="cr-take-title">Take it with you.</h2>
-      <p class="cr-lead">One link. You choose who gets it, and you can turn it off.</p>
-    </div>
-    <div class="cr-pass">
-      <p class="cr-url"><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-link" /></svg>moodeng.app/r/7KQ2-M4XD</p>
-      <svg class="cr-pass-lines" viewBox="0 0 420 46" preserveAspectRatio="none" aria-hidden="true"><path d="M210 0C210 26 52 14 52 46M210 0C210 24 158 22 158 46M210 0C210 24 262 22 262 46M210 0C210 26 368 14 368 46" /></svg>
-      <ul class="cr-slips">
-        <li class="cr-slip" style="--r:-2.5deg;--i:0"><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-key" /></svg><b>A landlord</b><span>Renting a new place</span></li>
-        <li class="cr-slip" style="--r:1.5deg;--i:1"><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-laptop" /></svg><b>A new client</b><span>Starting a contract</span></li>
-        <li class="cr-slip" style="--r:-1.5deg;--i:2"><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-badge" /></svg><b>An employer</b><span>Applying for a job</span></li>
-        <li class="cr-slip" style="--r:2.5deg;--i:3"><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-bank" /></svg><b>Another lender</b><span>Asking for a bigger loan</span></li>
-      </ul>
-    </div>
-    <div class="cr-stay">
-      <b>New agency. New client. Same record.</b>
-      <p>It belongs to you, not to where you work.</p>
-      <p class="cr-move" aria-hidden="true"><span class="was">Old client</span><svg viewBox="0 0 24 24"><use href="#cr-i-arrow" /></svg><span class="now">New client</span><span class="kept">6 repaid, 5 on time</span></p>
-    </div>
-    <div class="cr-onoff">
-      <div><h3>On the page</h3><ul><li>Your name, and that your ID is verified</li><li>Loans repaid, on time and late</li><li>The month you started</li></ul></div>
-      <div class="off"><h3>Not on the page</h3><ul><li>How much you borrowed, or why</li><li>Your pay and your papers</li><li>Where you work, unless you add it</li></ul></div>
-    </div>
-  </div>
-</section>
-
-
   <!-- Proof first (George, 2026-12-06): right under the hero, then how it works. The four borrower
        videos are the faces strip above; the second Messenger quote stays further down. -->
   <section class="sec-proof" aria-labelledby="proof-heading-m">
@@ -2212,34 +2176,6 @@
 
     </div>
   </section>
-
-<!-- The payslip path (2026-12-20). This is PR #2400 (sign-up payroll path), still off.
-     The three little screens are drawn stand-ins: swap for real screenshots once #2400 is on. -->
-<section class="cr cr-start" data-cr-watch aria-labelledby="cr-start-title">
-  <div class="cr-in">
-    <div class="cr-start-head">
-      <h2 class="cr-h2" id="cr-start-title">It starts with your payslip.</h2>
-      <p class="cr-lead">Any job with a payslip: virtual assistant, call center, BPO, teacher.</p>
-    </div>
-    <ol class="cr-steps">
-      <li class="cr-step">
-        <figure class="cr-screen"><span class="t">Your papers</span><span class="row"><i></i>Payslip</span><span class="row"><i></i>Account history, 30 days</span><span class="btn">Send</span></figure>
-        <div><p class="cr-step-n">Step 1</p><h3>Send your payslip</h3><p>And the history of the account your pay lands in.</p></div>
-      </li>
-      <li class="cr-step">
-        <figure class="cr-screen"><span class="tick"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-tick" /></svg></span><span class="big">We found your pay</span><span>Thank you.</span><span class="btn">Continue</span></figure>
-        <div><p class="cr-step-n">Step 2</p><h3>We find your pay</h3><p>We look for your pay coming in, and match it to your payslip.</p></div>
-      </li>
-      <li class="cr-step">
-        <figure class="cr-screen"><span class="t">Your limit</span><span class="big">Ready</span><span class="row ok">Fits your take-home pay</span><span class="btn">Ask for a loan</span></figure>
-        <div><p class="cr-step-n">Step 3</p><h3>You get a limit that fits</h3><p>Sized to what you really take home.</p></div>
-      </li>
-    </ol>
-    <p class="cr-start-foot">Then a short video call with our team. Not everyone is approved.</p>
-    <p class="cr-slot">Placeholder: these three screens are drawn. Real screenshots go here when the payslip path is on.</p>
-  </div>
-</section>
-
 
   <!-- ============= HOW IT WORKS: pinned 01–04 scroll (corrected 2026-07-12) =============
        Fruitful's REAL mechanic, proven by George's fruitful.com screenshots:
@@ -2629,11 +2565,7 @@
       <div class="faq-list">
         <details>
           <summary>What is a credit record?</summary>
-          <p class="a">A page that shows how you repay: how many loans you repaid, how many on time, how many late, and the month you started. It is Moodeng’s own record. It is <b>not</b> a credit score, and we do not report to a credit bureau.</p>
-        </details>
-        <details>
-          <summary>Who can see my record?</summary>
-          <p class="a">You get a link and you choose who to send it to. You can turn it off. The page does not show how much you borrowed, why, your pay or your papers.</p>
+          <p class="a">Our record of how you repay: how many loans you repaid, how many on time, how many late, and the month you started. It is Moodeng’s own record. It is <b>not</b> a credit score, and we do not report to a credit bureau.</p>
         </details>
         <details>
           <summary>My pay is late again. What about my loan?</summary>
@@ -2705,34 +2637,19 @@
         <li class="vids-item"><a class="vids-card vids-more" href="https://www.instagram.com/moodengcredit/" target="_blank" rel="noreferrer"><span class="vids-more-in"><b>More on Instagram</b><span>@moodengcredit</span><i>Follow →</i></span></a></li>
     </ul>
   </section>
-<!-- For the companies (2026-12-20; George: the page speaks to the worker, then one
-     section speaks to the agency or employer). None of this flow is built yet. The button is ink:
-     yellow stays the worker's button. The fuller page is /agencies. -->
+<!-- For the companies (2026-12-20). Short on purpose: the agency flow (confirm, payday list,
+     taking the repayment from pay) is not built, so the page promises none of it. The button is
+     ink: yellow stays the worker's button. -->
 <section class="cr cr-biz" id="for-agencies" data-cr-watch aria-labelledby="cr-biz-title">
-  <div class="cr-in cr-biz-in">
+  <div class="cr-in cr-biz-in cr-biz-in--solo">
     <div>
       <h2 class="cr-h2" id="cr-biz-title"><span class="cr-for">Agency or employer?</span> Help your staff through the gap before payday.</h2>
-      <p class="cr-biz-facts">We lend, not you. Free for you. No payroll software. Works however you pay: Wise, Payoneer, bank transfer or USDC.</p>
-      <ol class="cr-biz-steps">
-        <li><b>You confirm two things</b><span>That they work with you, and their payday. We still check every worker ourselves: ID, payslip, account history, a short video call.</span></li>
-        <li><b>We send the money</b><span>Ours, not yours. Your worker agrees up front that the repayment comes out of their pay.</span></li>
-        <li><b>On payday, you take it from pay</b><span>From a list we send you. Pay in USDC? It happens by itself.</span></li>
-      </ol>
+      <p class="cr-biz-facts">Your staff borrow a little from Moodeng and pay it back themselves on payday. We lend, not you, and it is free for you.</p>
       <div class="cr-biz-act">
         <a class="cr-biz-go" href="mailto:support@moodeng.app?subject=Credit%20for%20our%20staff">Talk to us <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a>
-        <a class="cr-link" href="/agencies">How it works for companies</a>
       </div>
       <p class="cr-biz-fine">Small loans to each worker, one by one. We do not pay your payroll.</p>
     </div>
-    <article class="cr-sheet" aria-label="A sample payday list">
-      <p class="cr-sheet-head"><b>Payday list</b><span>15 January</span><span class="cr-sample">Sample</span></p>
-      <ul class="cr-sheet-rows">
-        <li style="--i:0"><i><svg aria-hidden="true"><use href="#cr-tick" /></svg></i><span>Kristine D.<small>Take from pay</small></span><span>$16.50</span></li>
-        <li style="--i:1"><i><svg aria-hidden="true"><use href="#cr-tick" /></svg></i><span>Marco A.<small>Take from pay</small></span><span>$27.50</span></li>
-        <li style="--i:2"><i><svg aria-hidden="true"><use href="#cr-tick" /></svg></i><span>Joy R.<small>Take from pay</small></span><span>$16.50</span></li>
-      </ul>
-      <p class="cr-sheet-sum">Send to Moodeng <b>$60.50</b></p>
-    </article>
   </div>
 </section>
 
@@ -2767,7 +2684,6 @@
         <div>
           <h4>The details</h4>
           <a href="/about">Our story</a>
-          <a href="/agencies">For companies</a>
           <a href="/for-lenders">For lenders</a>
           <a href="/privacy-policy">Privacy policy</a>
           <a href="/terms">Terms of service</a>

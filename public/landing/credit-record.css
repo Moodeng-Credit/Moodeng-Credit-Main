@@ -366,3 +366,7 @@
    .cr-biz .cr-sheet-sum { padding-top: 18px; font-size: 1rem; }
    .cr-biz .cr-sheet-sum b { font-size: 2rem; }
 }
+
+/* The short companies section (no steps, no sample list). */
+.cr-biz-in--solo { grid-template-columns: minmax(0, 1fr); }
+.cr-biz-in--solo > div { max-width: 720px; }
