@@ -106,13 +106,21 @@ function NumberNote({
 }
 
 /** The row's one main action: call, else message on their line, else open their account. */
-function MainAction({ row, compact = false }: { row: CallRow; compact?: boolean }) {
+function MainAction({ row, compact = false, helper = false }: { row: CallRow; compact?: boolean; helper?: boolean }) {
    const cls = compact ? `${MAIN_BTN} !min-h-[44px] whitespace-nowrap !text-base` : MAIN_BTN;
    if (row.phone) {
       return (
          <a className={cls} href={`tel:${row.phone}`} data-testid="call-tel">
             <span aria-hidden="true">📞</span> {phoneText(row.phone)}
          </a>
+      );
+   }
+   // The follow-up helper has no admin pages and no Page inbox: her own lists carry the message buttons.
+   if (helper) {
+      return (
+         <p className="text-base font-bold text-[#c9bde0]" data-testid="call-helper-no-number">
+            Message them from your Overdue or Soon list.
+         </p>
       );
    }
    const target = messageTarget(row);
@@ -249,7 +257,8 @@ function ReachedSheet({
    );
 }
 
-export default function CallTodaySection({ preview }: { preview?: CallTodayPreview }) {
+/** helper: mounted on the follow-up helper's own page (/follow-up, "Calls" tab): no links into the admin pages. */
+export default function CallTodaySection({ preview, helper = false }: { preview?: CallTodayPreview; helper?: boolean }) {
    const [state, setState] = useState<CallQueueState | null>(preview ? preview.state : null);
    const [failed, setFailed] = useState(false);
    const [busy, setBusy] = useState<string | null>(null);
@@ -398,7 +407,7 @@ export default function CallTodaySection({ preview }: { preview?: CallTodayPrevi
                            <Facts row={row} today={today} />
                            <NumberNote busy={busy === row.loan_id} onUndo={undoWrong} row={row} undo={row.user_id in undo} />
                         </div>
-                        <MainAction row={row} />
+                        <MainAction helper={helper} row={row} />
                         <Outcomes busy={busy === row.loan_id} onTap={onTap} row={row} />
                         {rowError === row.loan_id ? <p className="text-sm font-bold text-red-300">Could not save. Try again.</p> : null}
                      </li>
@@ -434,7 +443,7 @@ export default function CallTodaySection({ preview }: { preview?: CallTodayPrevi
                                  row={row}
                                  undo={row.user_id in undo}
                               />
-                              <MainAction compact row={row} />
+                              <MainAction compact helper={helper} row={row} />
                            </td>
                            <td className="rounded-r-2xl border-y border-r border-[#2a1453] px-4 py-3">
                               <Outcomes busy={busy === row.loan_id} compact onTap={onTap} row={row} />
