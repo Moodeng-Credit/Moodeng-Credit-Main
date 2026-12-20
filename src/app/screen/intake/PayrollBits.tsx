@@ -2,18 +2,19 @@
 // src/lib/intake/cards.ts (PAYROLL_CARDS) and the pay card's checks in src/lib/intake/payroll.ts (the loan form's
 // "How do you get paid?" checks, the same file on the server). The pay card reuses the loan form card's parts
 // (PayPlacePicker, moneyParts); who sends it is their employer, by the company they named on the job card.
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 
 import { chip, ChoiceChips, Label, NameBox, Peso } from '@/components/aboutYou/moneyParts';
 import { NO_PLACE, type PayPlace, PayPlacePicker, placeAccount, placeBad, placeReady } from '@/components/aboutYou/PayPlacePicker';
 
 import { PAYROLL, UI } from '@/app/screen/intake/copy';
 import { OptionList, PesoBox } from '@/app/screen/intake/IntakeInputs';
-import { famnameOk, type IntakeAnswers, type Lang, MAX_FILES, OPTIONS } from '@/lib/intake/cards';
+import { type AbroadRoute, type AbroadVia, famnameOk, type IntakeAnswers, type Lang, MAX_FILES, OPTIONS, validAbroad } from '@/lib/intake/cards';
 import {
    accountName,
    daysWanted,
    hasLinkText,
+   hasNameLeft,
    isPayerName,
    nameText,
    PAY_BANKS,
@@ -65,7 +66,10 @@ export function JobKindCard({
    const name = nameText(company);
    // Review P9: a link is refused here as the server refuses it (one rule: hasLinkText), with its own line.
    const link = hasLinkText(name);
-   const bad = link || !isPayerName(name) || name.length < 2 || name.length > 60;
+   // Review A8 / B1: something left after the legal-form words ("Inc", "Philippines Inc", "A" are refused; "J&T", "3M",
+   // "Global Services", "株式会社" are names), one rule with the server (hasNameLeft / app_private.intake_name_left_ok).
+   const general = !link && name.length >= 2 && !hasNameLeft(name);
+   const bad = link || general || !isPayerName(name) || name.length < 2 || name.length > 60;
    if (confirm && guess?.v && guess.company) {
       const label = OPTIONS.jobkind.find((o) => o.id === guess.v)?.label ?? { en: guess.v, fil: guess.v };
       const kindWords = guess.v === 'other' ? { en: 'A job', fil: 'Trabaho' } : label; // FIL: NEEDS A NATIVE SPEAKER CHECK
@@ -86,7 +90,7 @@ export function JobKindCard({
          <OptionList lang={lang} onPick={(id) => setKind(id as 'bpo' | 'va' | 'other')} options={OPTIONS.jobkind} value={kind} />
          {kind ? (
             <NameBox
-               bad={tried && bad ? (link ? PAYROLL.companyLink : PAYROLL.companyBad)[lang] : null}
+               bad={tried && bad ? (link ? PAYROLL.companyLink : general && isPayerName(name) ? PAYROLL.companyGeneral : PAYROLL.companyBad)[lang] : null}
                hint={PAYROLL.companyHint[lang]}
                label={PAYROLL.company[lang]}
                maxLength={60}
@@ -120,12 +124,32 @@ export function PayRouteCard({
    value,
    company,
    lang,
-   onCommit
+   onCommit,
+   top,
+   topReady = true,
+   sender,
+   pesos = false,
+   placeAsk,
+   topOk
 }: {
-   value: PayRoute | undefined;
+   value: Pick<PayRoute, 'where' | 'account' | 'when' | 'days' | 'amount'> | undefined;
    company: string;
    lang: Lang;
    onCommit: (v: PayRoute) => void;
+   /** A CLIENT ABROAD: their own questions above the pay card's (how it reaches them, the client), and whether they are done. */
+   top?: ReactNode;
+   topReady?: boolean;
+   /** Who sends it (default: their employer, by the company on the job card). */
+   sender?: Pick<PayRoute, 'who' | 'from'>;
+   /** The amount asked in pesos ("About how much lands each time, in pesos?"). */
+   pesos?: boolean;
+   /** Another question above the places (a client abroad: "Where do you take it out?"). */
+   placeAsk?: { label: string; hint: string };
+   /**
+    * The questions above (`top`) checked first, on this view (review A6): false = stop here, before the month is asked
+    * back, so their own line under the field is seen and the card stays.
+    */
+   topOk?: () => boolean;
 }) {
    const [place, setPlace] = useState<PayPlace>(placeOf(value));
    const [when, setWhen] = useState<PayWhen | null>(value?.when ?? null);
@@ -144,12 +168,13 @@ export function PayRouteCard({
       when: when ?? undefined,
       days,
       amount,
-      who: 'employer',
-      from: company
+      who: sender?.who ?? 'employer',
+      from: sender ? sender.from : company
    };
-   const ready = placeReady(place) && when != null && days.length === want && amount > 0;
+   const ready = topReady && placeReady(place) && when != null && days.length === want && amount > 0;
    const save = () => {
       if (!ready) return;
+      if (topOk && !topOk()) return;
       if (placeBad(place)) return setTried(true);
       if (hasLinkText(route.account)) return setLinkBad(true);
       if (!validPayRoute(route)) return setTried(true);
@@ -178,23 +203,27 @@ export function PayRouteCard({
    }
    return (
       <div className="ph-no-capture contents" data-clarity-mask="true">
-         <PayPlacePicker
-            lang={lang}
-            onChange={(next) => {
-               setPlace(next);
-               setTried(false);
-               setLinkBad(false);
-            }}
-            options={PAY_WHERE}
-            tried={tried}
-            value={place}
-         />
+         {top}
+         {topReady ? (
+            <PayPlacePicker
+               ask={placeAsk}
+               lang={lang}
+               onChange={(next) => {
+                  setPlace(next);
+                  setTried(false);
+                  setLinkBad(false);
+               }}
+               options={PAY_WHERE}
+               tried={tried}
+               value={place}
+            />
+         ) : null}
          {linkBad ? (
             <span className="text-[13px] font-semibold text-[#c2410c]" data-testid="intake-pay-link" role="alert">
                {PAYROLL.nameLink[lang]}
             </span>
          ) : null}
-         {placeReady(place) ? (
+         {topReady && placeReady(place) ? (
             <ChoiceChips
                label={PAYROLL.when[lang]}
                onPick={(w) => {
@@ -239,7 +268,11 @@ export function PayRouteCard({
          {when && days.length === want ? (
             <Peso
                hint={(again ? PAYROLL.amountOne : PAYROLL.amountHint)[lang]}
-               label={(when === 'changes' ? PAYROLL.amountMonth : PAYROLL.amount)[lang]}
+               label={
+                  (when === 'changes' ? (pesos ? PAYROLL.pesosMonth : PAYROLL.amountMonth) : pesos ? PAYROLL.pesosEach : PAYROLL.amount)[
+                     lang
+                  ]
+               }
                onChange={(v) => setAmountText(v === '' ? '' : String(Math.min(Number(v), PAY_MAX_PESOS)))}
                testId="intake-pay-amount"
                value={amountText}
@@ -249,6 +282,84 @@ export function PayRouteCard({
             {UI.next[lang]}
          </PrimaryButton>
       </div>
+   );
+}
+
+/**
+ * A CLIENT ABROAD, "How does your client pay you?" ("Your pay, not your loan."): the service (Wise, PayPal, Payoneer, Upwork, a remittance, a bank
+ * transfer), the client's name (the job card's company to start with; refused like a company's name), then the pay
+ * card's own questions: where they take it out ("Where do you take it out?"), how often, the days and about how much each time in pesos. Kept in the sign-up
+ * answers only (never the profile's pay card).
+ */
+export function AbroadCard({
+   value,
+   company,
+   lang,
+   onCommit
+}: {
+   value: AbroadRoute | undefined;
+   company: string;
+   lang: Lang;
+   onCommit: (v: AbroadRoute) => void;
+}) {
+   const [via, setVia] = useState<AbroadVia | null>(value?.via ?? null);
+   const [client, setClient] = useState(value?.client ?? company);
+   const [tried, setTried] = useState(false);
+   const name = nameText(client);
+   // Review A6: every refusal of the client's name has its own line under the field, and the card stays (as P9).
+   const link = hasLinkText(name);
+   const general = !link && name.length >= 2 && !hasNameLeft(name);
+   const bad = link || general || !isPayerName(name) || name.length < 2 || name.length > 60;
+   const top = (
+      <>
+         <OptionList lang={lang} onPick={(id) => setVia(id as AbroadVia)} options={OPTIONS.abroadvia} value={via} />
+         {via ? (
+            <NameBox
+               bad={tried && bad ? (link ? PAYROLL.clientLink : general && isPayerName(name) ? PAYROLL.clientGeneral : PAYROLL.companyBad)[lang] : null}
+               hint={PAYROLL.clientHint[lang]}
+               label={PAYROLL.client[lang]}
+               maxLength={60}
+               onChange={(v) => {
+                  setClient(v);
+                  setTried(false);
+               }}
+               testId="intake-client"
+               value={client}
+            />
+         ) : null}
+      </>
+   );
+   return (
+      <PayRouteCard
+         company={name}
+         lang={lang}
+         onCommit={(r) => {
+            if (!via) return;
+            if (bad) return setTried(true);
+            const out: AbroadRoute = {
+               via,
+               client: name,
+               where: r.where,
+               account: r.account,
+               when: r.when,
+               days: r.days,
+               amount: r.amount
+            };
+            if (!validAbroad(out)) return setTried(true);
+            onCommit(out);
+         }}
+         pesos
+         placeAsk={{ label: PAYROLL.takeOut[lang], hint: PAYROLL.takeOutHint[lang] }}
+         sender={{ who: 'customers', from: null }}
+         top={top}
+         topOk={() => {
+            if (!bad) return true;
+            setTried(true);
+            return false;
+         }}
+         topReady={via ? name.length >= 2 : false}
+         value={value}
+      />
    );
 }
 

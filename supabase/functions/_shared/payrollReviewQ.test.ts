@@ -57,7 +57,7 @@ const walk = (route: PayRoute, c: Any, sendDay: string | null = null) => {
       a[o.id] = pool[o.id];
    }
    assert(cardById('payroute')!.valid(route, a, saved));
-   const reads = sendDay ? serverReads(a, saved, null, null, sendDay) : saved;
+   const reads = sendDay ? serverReads(a, saved, null, null, undefined, sendDay) : saved;
    const r = evaluateIntake(a, reads);
    // Never refused: every rule here only holds the ✅ (the outcome type has no 'rejected' for this path).
    assert((r.outcome as string) !== 'rejected');

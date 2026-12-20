@@ -35,6 +35,7 @@ import { aiMadeEvidence } from './preScreenLoop.ts';
 import { clipMimeOf, geminiSmallJson } from './prescreenV2.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
+import { companyPairsFor } from './intakeCompanyPairs.ts';
 import { loadPayPrivate, withPayPrivate } from './payPrivate.ts';
 
 const PS_FIELDS = 'id, user_id, token, status, name, team_decision, intake_flow, intake, draft_intake, intake_reads, grade';
@@ -89,7 +90,8 @@ const extraOf = async (svc: SupabaseClient, ps: PsRow): Promise<Partial<Evidence
 
 const load = async (svc: SupabaseClient, ps: PsRow | null): Promise<Loaded | null> => {
    if (!ps) return null;
-   const [{ data: iv }, { data: steps }, { data: user }, extra, pay] = await Promise.all([
+   const stamped = ps.intake_reads?.rules?.payroll === true;
+   const [{ data: iv }, { data: steps }, { data: user }, extra, pay, pairs] = await Promise.all([
       svc.from('intake_interviews').select('state, result, messenger, finished_at, help').eq('pre_screening_id', ps.id).maybeSingle(),
       svc
          .from('intake_interview_steps')
@@ -101,7 +103,10 @@ const load = async (svc: SupabaseClient, ps: PsRow | null): Promise<Loaded | nul
          : Promise.resolve({ data: null }),
       extraOf(svc, ps),
       // SIGN-UP PAYROLL PATH (review R5): the pay check, kept apart; its own query, stamped rows only.
-      loadPayPrivate(svc, ps.id, ps.intake_reads)
+      loadPayPrivate(svc, ps.id, ps.intake_reads),
+      // Review B3: the team's "Same company" pairs (only those made before this sign-up), stamped rows only, so "pay
+      // found next to a payslip: nothing to ask" is decided as the end decides it.
+      stamped ? companyPairsFor(svc, ps.id) : Promise.resolve([])
    ]);
    const u = user as { messenger_psid: string | null; preferred_locale: string | null; market: string | null } | null;
    const urgent = Boolean(ps.grade?.urgency);
@@ -115,7 +120,7 @@ const load = async (svc: SupabaseClient, ps: PsRow | null): Promise<Loaded | nul
          team_decision: ps.team_decision,
          intake_flow: ps.intake_flow === true,
          answers: (ps.status === 'open' ? ps.draft_intake : (ps.intake ?? ps.draft_intake)) ?? {},
-         reads: withPayPrivate(ps.intake_reads, pay)
+         reads: pairs.length ? { ...withPayPrivate(ps.intake_reads, pay), company_pairs: pairs } : withPayPrivate(ps.intake_reads, pay)
       },
       iv:
          (iv as {

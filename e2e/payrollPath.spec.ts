@@ -41,6 +41,7 @@ const mockServer = async (page: Page, gcashReads: GcashRead[]) => {
    const saves: Save[] = [];
    const reads: string[] = [];
    let route: Route | null = null;
+   let abroad = false;
    let proofPaths: string[] = [];
    // The app itself (playwright.config.ts baseURL); every other origin is mocked or refused.
    const origin = new URL(process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000').origin;
@@ -53,6 +54,7 @@ const mockServer = async (page: Page, gcashReads: GcashRead[]) => {
          const b = req.postDataJSON() as { p_card: string; p_value: unknown };
          saves.push({ card: b.p_card, value: b.p_value });
          if (b.p_card === 'payroute' && b.p_value) route = b.p_value as Route;
+         if (b.p_card === 'payer') abroad = b.p_value === 'abroad';
          return json(200, null);
       }
       if (url.includes('/storage/v1/object/pre-screenings/')) return json(200, { Key: 'pre-screenings/walk', Id: 'walk' });
@@ -61,6 +63,11 @@ const mockServer = async (page: Page, gcashReads: GcashRead[]) => {
          if (b.kind !== 'prescreen_intake_read') return json(200, { ok: false });
          reads.push(b.card);
          const base = { path: b.paths[0], status: 'read', readable: true, currency: 'PHP', warnings: [] };
+         // A client abroad (part 2): a contract in dollars, as the reader gives it today (no peso figure).
+         if (b.card === 'proof' && abroad)
+            return json(200, { ok: true, read: { ...base, doc_type: 'other', currency: 'USD', monthly_php: null, period_days: null } });
+         if (b.card === 'gcash' && abroad)
+            return json(200, { ok: true, read: { ...base, doc_type: 'gcash_history', monthly_php: 27_000, period_days: 32 } });
          if (b.card === 'proof') {
             proofPaths = b.paths;
             // The paper check stays on the server (review R5): never on the read the phone gets.
@@ -106,6 +113,8 @@ const toPayCard = async (page: Page, amount: string) => {
    await press(page, 'Yes');
    await onCard(page, 'When did you start this job?');
    await tap(page, 'More than a year');
+   await onCard(page, 'Who pays you?');
+   await tap(page, 'A company here');
    await onCard(page, 'How do you get paid?');
    await tap(page, 'Bank');
    await tap(page, 'BPI');
@@ -250,6 +259,57 @@ test.describe('sign-up payroll path: unnamed pay, the borrower is never stuck', 
       await press(page, 'Continue');
       await onCard(page, 'Show one bill');
       expect(server.reads).toEqual(['proof', 'gcash', 'gcash']);
+   });
+
+   test('walk 5 (part 2): a client abroad: how it reaches them, the contract card, the history, no "Your pay", the bill, to the end', async ({
+      page
+   }) => {
+      const server = await mockServer(page, []);
+      await page.goto('/intake-payroll-walk');
+      await onCard(page, 'What kind of job?');
+      await press(page, 'Yes');
+      await onCard(page, 'When did you start this job?');
+      await tap(page, 'More than a year');
+      await onCard(page, 'Who pays you?');
+      await tap(page, 'A client abroad');
+      await onCard(page, 'How does your client pay you?');
+      await expect(page.getByText('Your pay, not your loan.')).toBeVisible();
+      await expect(page.getByText('Where do you take it out?')).toHaveCount(0);
+      await tap(page, 'Wise');
+      await page.getByTestId('intake-client').locator('input').fill('Brightline Studio LLC');
+      await tap(page, 'GCash');
+      await tap(page, 'Twice a month');
+      const days = page.getByTestId('intake-pay-days');
+      await days.getByRole('button', { name: '15', exact: true }).click();
+      await days.getByRole('button', { name: 'Last day' }).click();
+      await page.getByTestId('intake-pay-amount').locator('input').fill('13500');
+      await press(page, 'Next');
+      const sure = page.getByRole('button', { name: 'Yes, that’s right' });
+      if (await sure.isVisible().catch(() => false)) await sure.click();
+      await onCard(page, 'Any other money coming in?');
+      await tap(page, 'No');
+      await onCard(page, 'Show your contract, invoice or earnings screen');
+      // No payslip pictures (staging's papers guide) on a contract card.
+      await expect(page.getByTestId('guide-strip')).toHaveCount(0);
+      await upload(page, 'contract.jpg');
+      await expect(page.getByText('Got it ✓')).toBeVisible();
+      await press(page, 'Next');
+      await onCard(page, 'Show your GCash history, last 30 days');
+      await upload(page, 'history.jpg');
+      await expect(page.getByText('Got it ✓')).toBeVisible();
+      await press(page, 'Next');
+      await toEnd(page);
+      expect(server.last('payer')).toBe('abroad');
+      expect(server.last('abroad')).toEqual({
+         via: 'wise',
+         client: 'Brightline Studio LLC',
+         where: 'gcash',
+         account: null,
+         when: 'twice',
+         days: [15, 31],
+         amount: 13_500
+      });
+      expect(server.saves.some((x) => x.card === 'payroute' || x.card === 'paymatch' || x.card === 'mismatch')).toBe(false);
    });
 
    test('walk 4: the AI was not back in time → the neutral card straight away, Continue, on to the bill', async ({ page }) => {

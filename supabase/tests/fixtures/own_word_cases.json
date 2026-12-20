@@ -1,0 +1,153 @@
+{
+ "about": "Review A8 (corrected). refuse/accept: what the job card's company and the client-abroad name take: a name is refused only when nothing is left once legal forms, the country, punctuation and single letters are taken out (review B1 / P5: one or two letters joined by '&' or '-' are a word, with the joiner kept ('S-R' is not 'S&R') and spaces around it left out, longer words joined by '-' stay one word, a word of legal forms only ('Corp-Inc') is a legal form; review P9: invisible and control characters out first; letters of any script count, accents left out) (payroll.ts hasNameLeft = app_private.intake_name_left_ok). no_own_word: names the cards ACCEPT that have no word of their own, for the team's checks only (payroll.ts hasOwnWord = app_private.intake_own_word_ok: a 'Same company' pair of them is refused; they never match by their words alone). Read by signup_payroll_abroad.test.sql and src/test/signupPayrollReviewA.test.ts: one list, one rule. Made-up names. tokens: the words each side takes from a name (payroll.ts nameLeft = app_private.intake_company_tokens, for names with no legal form).",
+ "refuse": [
+  "Inc",
+  "Inc.",
+  "Ltd",
+  "Co.",
+  "LLC",
+  "Corp",
+  "Company",
+  "Corporation",
+  "Incorporated",
+  "Co. Ltd",
+  "Phils",
+  "Philippines Inc",
+  "Phil. Corp.",
+  "A",
+  "A Inc",
+  "&",
+  "A&",
+  "Inc. & Co.",
+  "Corp-Inc",
+  "Philippines-Inc",
+  "Corp - Inc",
+  "Inc-Co & Ltd"
+ ],
+ "accept": [
+  "Cebu Pacific",
+  "Global Services",
+  "Customer Care Asia",
+  "A/B Trading",
+  "First Gen",
+  "Pacific",
+  "N. Contact Co.",
+  "BPO Call Center",
+  "Manila",
+  "Digital Solutions Inc",
+  "Northwind Contact Co.",
+  "Brightline LLC",
+  "Concentrix",
+  "Teleperformance Philippines",
+  "Cebu Pacific Air",
+  "Sutherland Global Services",
+  "Tech Mahindra",
+  "SM Retail Inc",
+  "J. Santos Trading Co. Inc.",
+  "OnlineJobs.ph",
+  "VXI Global Solutions",
+  "Mark",
+  "Helix Outsourcing Solutions Inc",
+  "J&T",
+  "P&G",
+  "S&R",
+  "H&M",
+  "A&W",
+  "D&D",
+  "E&E Corp",
+  "J & T Express",
+  "S-R Foods",
+  "株式会社",
+  "Zé",
+  "İK",
+  "HP",
+  "3M",
+  "LG",
+  "SM",
+  "BDO",
+  "PLDT",
+  "EY",
+  "AT&T",
+  "Ōkura Trading",
+  "Чайка",
+  "7-Eleven",
+  "S - R",
+  "J &T",
+  "Co-Op Trading",
+  "J​&‍T"
+ ],
+ "no_own_word": [
+  "Cebu Pacific",
+  "Global Services",
+  "Customer Care Asia",
+  "Pacific",
+  "N. Contact Co.",
+  "BPO Call Center",
+  "Manila",
+  "Digital Solutions Inc",
+  "The Philippine Business Group",
+  "Contact Center Inc."
+ ],
+ "tokens": {
+  "J&T": [
+   "j&t"
+  ],
+  "J & T Express": [
+   "j&t",
+   "express"
+  ],
+  "S-R Foods": [
+   "s-r",
+   "foods"
+  ],
+  "AT&T": [
+   "at&t"
+  ],
+  "P&G": [
+   "p&g"
+  ],
+  "İK": [
+   "ik"
+  ],
+  "Zé": [
+   "ze"
+  ],
+  "株式会社": [
+   "株式会社"
+  ],
+  "Ōkura Trading": [
+   "okura",
+   "trading"
+  ],
+  "A/B Trading": [
+   "trading"
+  ],
+  "A": [],
+  "3M": [
+   "3m"
+  ],
+  "Procter & Gamble": [
+   "procter",
+   "gamble"
+  ],
+  "S - R": [
+   "s-r"
+  ],
+  "J &T": [
+   "j&t"
+  ],
+  "7-Eleven": [
+   "7-eleven"
+  ],
+  "S&R": [
+   "s&r"
+  ],
+  "J​&﻿T‎": [
+   "j&t"
+  ],
+  "Bright­line\u0001 Studio": [
+   "brightline",
+   "studio"
+  ]
+ }
+}

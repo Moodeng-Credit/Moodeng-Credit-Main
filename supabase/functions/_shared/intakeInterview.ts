@@ -15,15 +15,16 @@ import {
    BAND_IDS,
    type BandId,
    bandOfPhp,
+   bandRouteOf,
    BANDS,
    billAsked,
    fullList,
+   halfMonthPay,
    history30,
    type IntakeAnswers,
    type IntakeReads,
    keptPhp,
    lowerBand,
-   halfMonthPay,
    netPayPhp,
    proofIsHistory,
    proofRead,
@@ -31,7 +32,6 @@ import {
    statementIncomeRead,
    statementToPerson
 } from './intakeCards.ts';
-import { payDaysText, validPayRoute } from './intakePayroll.ts';
 import {
    type GapId,
    type HouseholdId,
@@ -66,6 +66,7 @@ import {
    needTodayWording,
    type Story
 } from './intakeInterviewSignals.ts';
+import { payDaysText } from './intakePayroll.ts';
 
 export type ILang = 'en' | 'fil';
 type T = Record<ILang, string>;
@@ -561,8 +562,10 @@ export const seedState = (a: IntakeAnswers = {}, ev: Evidence = NO_EVIDENCE): In
    if (a.work) said(s, 'source', a.work === 'student' ? 'none' : a.work, 'card');
    // SIGN-UP PAYROLL PATH (the pay card is only ever answered on a stamped row): the card's real days, never the payday
    // option worked out for older readers ("once a month on the 5th" is a monthly pay, not "it changes").
-   if (a.work === 'job' && validPayRoute(a.payroute)) {
-      const r = a.payroute;
+   // A client abroad: their own card's days the same way.
+   const route = a.work === 'job' ? bandRouteOf(a) : null;
+   if (route) {
+      const r = route;
       said(s, 'payday', r.when === 'twice' ? 'd1530' : r.when === 'once' ? 'end' : r.when === 'weekly' ? 'week' : 'changes', 'card');
       s.story.payDays = payDaysText(r);
    } else if (a.payday) said(s, 'payday', a.payday, 'card');

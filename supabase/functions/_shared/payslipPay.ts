@@ -29,6 +29,7 @@ import {
    type UnnamedPay,
    unnamedOf
 } from './intakeCards.ts';
+import { companyPairsFor } from './intakeCompanyPairs.ts';
 import { withPayPrivate } from './payPrivate.ts';
 
 export const PAY_AI_KEY = 'payroll_ai_check';
@@ -226,7 +227,8 @@ export async function finishLatePayAi(
       const row = data as Row | null;
       if (!row) return 'failed';
       const answers = answersOf(row);
-      const reads = withPayPrivate(row.intake_reads, row.intake_pay);
+      // Review B3: the team's "Same company" pairs (only those made before this sign-up), as the read itself used them.
+      const reads: IntakeReads = { ...withPayPrivate(row.intake_reads, row.intake_pay), company_pairs: await companyPairsFor(svc, id) };
       const c = reads.gcash?.payroll_check;
       if (!c?.unnamed) return 'stale';
       const after = { ...reads, gcash: { ...reads.gcash!, payroll_check: { ...c, unnamed: { ...c.unnamed, ai } } } };
@@ -318,8 +320,10 @@ export async function refreshPayAi(
       const row = data as Row | null;
       if (error || !row) return null;
       const now = { intake_reads: row.intake_reads ?? null, intake_pay: row.intake_pay };
-      const reads = withPayPrivate(row.intake_reads, row.intake_pay);
-      if (!reads.gcash?.payroll_check?.unnamed || !apiKey) return now;
+      const merged = withPayPrivate(row.intake_reads, row.intake_pay);
+      if (!merged.gcash?.payroll_check?.unnamed || !apiKey) return now;
+      // Review B3: the team's "Same company" pairs (only those made before this sign-up), as at read time.
+      const reads: IntakeReads = { ...merged, company_pairs: await companyPairsFor(svc, id) };
       const r = await refreshUnnamed(svc, id, {
          answers,
          reads,

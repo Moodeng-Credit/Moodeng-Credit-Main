@@ -541,6 +541,23 @@ export const answerValue = (card: string, v: unknown, a: IntakeAnswers, appCard:
             const into = x.where === 'bank' ? (str(x.account) ? (x.account as string) : 'a bank') : x.where === 'gcash' ? 'GCash' : x.where === 'maya' ? 'Maya' : 'cash';
             return `${num(x.amount) != null ? peso(num(x.amount) as number) : '—'} ${plain(x.when)}${days ? ` (${days})` : ''} into ${into} · from ${str(x.from) ? (x.from as string) : '—'}${str(x.was) ? ` · named ${x.was as string} first` : ''}`;
          }
+         // "Who pays you?" and a client abroad's own card.
+         case 'payer':
+            return optionLabel(OPTIONS.payer, v);
+         case 'abroad': {
+            const days = Array.isArray(x.days) ? (x.days as number[]).map((d) => (d === 31 ? 'last day' : String(d))).join(', ') : '';
+            const into =
+               x.where === 'bank'
+                  ? str(x.account)
+                     ? (x.account as string)
+                     : 'a bank'
+                  : x.where === 'gcash'
+                    ? 'GCash'
+                    : x.where === 'maya'
+                      ? 'Maya'
+                      : 'cash';
+            return `${optionLabel(OPTIONS.abroadvia, x.via)} from ${str(x.client) ? (x.client as string) : '—'} · ${num(x.amount) != null ? peso(num(x.amount) as number) : '—'} ${plain(x.when)}${days ? ` (${days})` : ''}, taken out to ${into}`;
+         }
          case 'paymatch':
             return x.v === 'ok' ? 'Saw their pay found' : x.v === 'anyway' ? 'Pay not seen: went on anyway' : plain(v);
          case 'famsend':
@@ -650,7 +667,7 @@ export const answerLines = (intake: unknown, readsRaw: unknown, appCard: string 
    // PAYROLL PATH: the job, the pay card, "Your pay" and money to family in the order asked.
    const payroll = onPayroll(a, reads);
    const ids: readonly string[] = payroll
-      ? PAYROLL_SAVED_CARD_IDS.flatMap((c) => (c === 'payroute' ? [c, 'payday', 'band'] : [c]))
+      ? PAYROLL_SAVED_CARD_IDS.flatMap((c) => (c === 'abroad' ? [c, 'payday', 'band'] : [c]))
       : onMoneyIn(a, reads)
         ? MONEYIN_SAVED_CARD_IDS
         : fullList(reads)

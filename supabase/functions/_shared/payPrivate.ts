@@ -2,17 +2,21 @@
 // returns them: the column pre_screenings.intake_pay (migration 20261220180000 section 8, written only by the service-role
 // function intake_pay_put and the two narrow saves). intake_reads, which the anon start functions return whole
 // (pre_screening_start, pre_screening_interview_start), keeps only what the phone shows: the history's pay_view (the "Your
-// pay" card's view and whether the AI chat is skipped) and pay_key. The server puts the two back together before any
+// pay" card's view and whether the AI chat is skipped), pay_key and abroad_key (which files). A client abroad's history
+// lines (abroad_check) are kept there too (review P6). The server puts the two back together before any
 // rule runs (withPayPrivate); a reader that does not gets no check at all, so the pay waits for a person (not_read),
 // never the ✅.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { type IntakeRead, type IntakeReads, payrollPath, type PayrollCheck } from './intakeCards.ts';
+import { type AbroadCheck, type IntakeRead, type IntakeReads, payrollPath, type PayrollCheck } from './intakeCards.ts';
 
 export type SlipCheck = { ok: boolean; why: string[] };
 export type PayPrivate = {
-   /** The history card's check, for the read whose first file is path and whose files are files_key. */
-   gcash?: { path: string; files_key?: string | null; check: PayrollCheck };
+   /**
+    * The history card's check, for the read whose first file is path and whose files are files_key; for a client abroad
+    * (review P6) the history lines near the days they said (abroad), for the read whose abroad_key is files_key.
+    */
+   gcash?: { path: string; files_key?: string | null; check?: PayrollCheck; abroad?: AbroadCheck };
    /** The payslip card's paper check, for the read whose first file is path. */
    proof?: { path: string; slip_check: SlipCheck };
    /** Review P12 / R10: "add the history that shows …" was asked on this row: never asked again, whatever comes in between. */
@@ -35,6 +39,10 @@ export const withPayPrivate = (reads: IntakeReads | null | undefined, pay: unkno
    if (g && p.gcash?.check && p.gcash.path === g.path && g.pay_key != null && g.pay_key === p.gcash.files_key)
       out.gcash = { ...g, payroll_check: p.asked ? { ...p.gcash.check, asked: true } : p.gcash.check };
    else if (g?.payroll_check && p.asked) out.gcash = { ...g, payroll_check: { ...g.payroll_check, asked: true } };
+   // A CLIENT ABROAD (review P6): the lines near their days, for that very read too (first file and files).
+   const g2 = out.gcash;
+   if (g2 && p.gcash?.abroad && p.gcash.path === g2.path && g2.abroad_key != null && g2.abroad_key === p.gcash.files_key)
+      out.gcash = { ...g2, abroad_check: p.gcash.abroad };
    const pr = out.proof;
    if (pr && p.proof?.slip_check && p.proof.path === pr.path) out.proof = { ...pr, slip_check: p.proof.slip_check };
    return out;
@@ -55,9 +63,12 @@ export async function loadPayPrivate(svc: Pick<SupabaseClient, 'from'>, id: stri
    }
 }
 
-/** A read as it may be saved in intake_reads and sent to the phone: never the pay check, never the paper check. Pure. */
+/**
+ * A read as it may be saved in intake_reads and sent to the phone: never the pay check, never the paper check, never a
+ * client abroad's history lines (review P6). Pure.
+ */
 export const publicRead = <R extends IntakeRead>(read: R): R => {
-   const { payroll_check: _c, slip_check: _s, ...rest } = read;
+   const { payroll_check: _c, slip_check: _s, abroad_check: _a, ...rest } = read;
    return rest as R;
 };
 

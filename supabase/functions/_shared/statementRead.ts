@@ -48,6 +48,8 @@ import { passwordCandidates, providerOf, typedMatchesSurname } from './statement
 import { scanFacts } from './scanFacts.ts';
 import { checkDocOf, payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
 import { filesKey, type IntakeAnswers, type IntakeReads, type PayrollCheck, payViewOf } from './intakeCards.ts';
+import { abroadRouteOf, intakeAbroadCheck } from './intakeAbroadCheck.ts';
+import { companyPairsFor } from './intakeCompanyPairs.ts';
 import { askPayAi, finishLatePayAi, payAiOn, regradeLate, withAsked, withPayslipPay } from './payslipPay.ts';
 import { loadPayPrivate, payPrivateOf, savePayPart, withPayPrivate } from './payPrivate.ts';
 
@@ -462,7 +464,14 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       }
       // Review R5: the check goes to intake_pay; the read keeps only which files it is and what the phone shows.
       const view = pay && onCard ? payViewOf(onCard, { ...((signup?.reads ?? {}) as IntakeReads), gcash: { ...plain, pay_key: fileKey, payroll_check: pay } }) : null;
-      const read = pay ? { ...plain, pay_key: fileKey, ...(view ? { pay_view: view } : {}) } : plain;
+      const read0 = pay ? { ...plain, pay_key: fileKey, ...(view ? { pay_view: view } : {}) } : plain;
+      // A CLIENT ABROAD (review B4): the money in near the days they said, as the GCash card's own read does
+      // (intakeRead.ts), for the person deciding. Information only, never a hold of its own. Anyone else: nothing.
+      const abroad = signup && doc ? abroadRouteOf(signup.answers, signup.reads) : null;
+      // Review P6: kept with the pay check (intake_pay), never on the read the phone gets in this reply or from the start
+      // functions; the read keeps only which files it is (abroad_key).
+      const abroadCheck = abroad && doc ? intakeAbroadCheck(abroad, doc, { idName: account.names[0] ?? null }) : null;
+      const read = abroadCheck ? { ...read0, abroad_key: fileKey } : read0;
       intakeRead = read;
       // EVIDENCE read-then-ask: the GCash card's questions, from the merged rows of every file so far (built here, once
       // per save of the whole read, never per file): the same ask ids (gcash:s0…) the phone, the answer and the team
@@ -480,7 +489,10 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          intakeRead = withoutAsks(intakeRead as typeof read);
          saved = await deps.saveIntakeRead(row.pre_screening_id, intakeRead).catch(() => false);
       }
-      if (saved !== false && pay && deps.savePay) await deps.savePay(row.pre_screening_id, firstPath, { path: firstPath, files_key: fileKey, check: pay }, view?.view === 'ask_period').catch(() => false);
+      if (saved !== false && (pay || abroadCheck) && deps.savePay)
+         await deps
+            .savePay(row.pre_screening_id, firstPath, { path: firstPath, files_key: fileKey, ...(pay ? { check: pay } : {}), ...(abroadCheck ? { abroad: abroadCheck } : {}) }, view?.view === 'ask_period')
+            .catch(() => false);
       if (saved !== false) after?.();
    }
    const worst = PRIORITY.find((p) => results.some((x) => x.out.problem === p)) ?? null;
@@ -646,7 +658,8 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
       let late: { p: Promise<{ verdict: import('./intakeCards.ts').PayAiVerdict; why: string | null }>; key: string } | null = null;
       const check = await withPayslipPay(pay, {
          answers: (row.answers ?? {}) as IntakeAnswers,
-         reads: (row.reads ?? {}) as IntakeReads,
+         // The team's "Same company" pairs, as every other evaluation of this row (only pairs made before it started).
+         reads: { ...((row.reads ?? {}) as IntakeReads), company_pairs: await companyPairsFor(svc, preScreeningId) },
          today: manilaToday(),
          aiOn: () => payAiOn(svc),
          ai: (facts) => (apiKey ? askPayAi(apiKey, facts) : Promise.reject(new Error('no key'))),
@@ -668,7 +681,10 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
       const row = data as { draft_intake?: unknown; intake_reads?: unknown };
       // The server's own view: the private parts put back (review R5; their own query, stamped rows only).
       const pay = await loadPayPrivate(svc, preScreeningId, row.intake_reads);
-      return { answers: row.draft_intake, reads: withPayPrivate(row.intake_reads as IntakeReads | null, pay), asked: payPrivateOf(pay).asked === true };
+      // Review B3: with the team's "Same company" pairs (only those made before this sign-up), for the view the phone gets.
+      const merged = withPayPrivate(row.intake_reads as IntakeReads | null, pay);
+      const reads = merged.rules?.payroll === true ? { ...merged, company_pairs: await companyPairsFor(svc, preScreeningId) } : merged;
+      return { answers: row.draft_intake, reads, asked: payPrivateOf(pay).asked === true };
    },
    savePay: (preScreeningId, path, value, asked) => savePayPart(svc, preScreeningId, 'gcash', path, value, asked),
    minDays: async () => {

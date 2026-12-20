@@ -41,6 +41,9 @@ export const INTAKE_PICTURES: Record<CardId | 'start', IntakePicture> = {
    // SIGN-UP PAYROLL PATH (switch signup_payroll_path): existing poses, no new art.
    jobkind: { scene: 'earn', pose: 'h-job' },
    payroute: { scene: 'earn', pose: 'h-calendar' },
+   // Part 2 (20261220190000): "Who pays you?" and a client abroad, existing poses.
+   payer: { scene: 'earn', pose: 'h-job' },
+   abroad: { scene: 'earn', pose: 'h-phone' },
    paymatch: { scene: 'steps', pose: 'h-think' },
    famsend: { scene: 'lantern', pose: 'h-frames' },
    famname: { scene: 'lantern', pose: 'h-heart' },

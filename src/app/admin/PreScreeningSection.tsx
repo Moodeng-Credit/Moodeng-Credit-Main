@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
+import { CompanyPairsList, PayrollBox, PayrollCountsBlock } from '@/app/admin/payrollPathBits';
+import type { PayrollRowResult } from '@/app/admin/payrollPathModel';
 import { type HearChecks, hearCheckView, type SecondListen, secondListenView } from '@/app/admin/secondListen';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -116,10 +118,13 @@ type PreScreening = {
    followup_questions: FollowupQuestion[] | null;
    followup_answers: FollowupAnswer[] | null;
    user: { username: string | null; email: string | null } | null;
+   /** Sign-up income questions: the result, and the rules stamped at the start (payroll path: 20261220190000). */
+   intake_result?: PayrollRowResult;
+   intake_rules?: unknown;
 };
 
 const SELECT =
-   'id, name, ref_code, status, video_watched, videos_watched, income_files, questions, answers, grade, second_listen, hear_checks, score, verdict, grade_error, user_id, browser, files_removed_at, created_at, team_decision, team_decided_by, team_reason, followup_questions, followup_answers, user:users(username, email)';
+   'id, name, ref_code, status, video_watched, videos_watched, income_files, questions, answers, grade, second_listen, hear_checks, score, verdict, grade_error, user_id, browser, files_removed_at, created_at, team_decision, team_decided_by, team_reason, followup_questions, followup_answers, intake_result, intake_rules:intake_reads->rules, user:users(username, email)';
 
 const VERDICT: Record<string, { label: string; className: string }> = {
    good: { label: '🟢 Good', className: 'bg-emerald-600 text-white' },
@@ -267,6 +272,8 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                </div>
             </div>
          )}
+         {userId ? null : <PayrollCountsBlock />}
+         {userId ? null : <CompanyPairsList />}
          {error ? <p className="text-sm font-bold text-red-300">{error}</p> : null}
          {!shown.length && !loading ? (
             <p className="text-base font-bold text-[#6f6385]">
@@ -330,6 +337,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                                : '⚠️ did not finish the video'}
                         {row.browser ? ` · ${row.browser}` : ''}
                      </p>
+                     <PayrollBox id={row.id} result={row.intake_result ?? null} rules={row.intake_rules} />
                      {row.grade?.summary ? <p className="mt-2 text-base font-bold text-[#e6def5]">{row.grade.summary}</p> : null}
                      {row.grade?.repay_chance != null ? (
                         <p className="mt-1 text-sm text-[#cfc6dd]">
