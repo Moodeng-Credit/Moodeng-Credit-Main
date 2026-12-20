@@ -105,7 +105,8 @@ export const movesFrom = (v: unknown): Record<string, MoveOffer> | undefined => 
          to: m.to,
          left: m.left,
          owed: Number.isFinite(owed) ? owed : 0,
-         payday: isDay(m.payday) && m.payday >= m.from && m.payday <= m.to ? m.payday : null
+         // Only a payday among the chips shown (the first MOVE_DAY_CHIPS days): never pre-pick a day they can't see.
+         payday: isDay(m.payday) && moveDays({ from: m.from, to: m.to }).includes(m.payday) ? m.payday : null
       };
    }
    return out;

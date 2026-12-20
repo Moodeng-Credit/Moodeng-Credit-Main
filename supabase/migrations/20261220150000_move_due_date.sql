@@ -516,9 +516,12 @@ begin
   if new.answer not in ('more_days', 'call') then return new; end if;
   -- "Move my due date" (switch move_due_date): the chat's reply is the link to move the date themselves. The tap is
   -- kept (so we know they answered) and closed at once: no team card, nothing open on their card, no hand extension on
-  -- top of their own move.
+  -- top of their own move. Only BEFORE the due day: they still reach the call page if they go late and silent. From
+  -- the due day on, an answer takes them off the call page, so the team card stays (it is stamped if they move).
   if new.answer = 'more_days' and new.source in ('messenger', 'whatsapp') and app_private.move_due_date_on(new.user_id)
-     and app_private.due_move_offer(new.user_id, new.loan_id) is not null then
+     and coalesce((select (o ->> 'due_on')::date > (now() at time zone coalesce(nullif(l.due_timezone, ''), 'Asia/Manila'))::date
+                      from public.loans l, app_private.due_move_offer(new.user_id, new.loan_id) o
+                     where l.id = new.loan_id), false) then
     update public.reminder_answers set handled_at = now(), handled_by = 'sent the link to move the date' where id = new.id;
     return new;
   end if;

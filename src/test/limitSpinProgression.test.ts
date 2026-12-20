@@ -504,7 +504,12 @@ const applyLoanProgressionCore = (db: Db, tx: Tables & GraceTables, args: Row): 
       funded < SQL_LADDER5_FROM ? (db.oldRule === 'spin' && funded >= SQL_FIRST_SPIN_FROM ? 'spin' : 'step') : growth ? 'tier' : 'step';
 
    // The tier rule: which case this repayment is. The 7-day floor first.
-   const secondHalf = server.secondHalfStartAt(String(loan.funded_at), loan.due_date as string, loan.due_timezone as string | null);
+   // As app_private.loan_reward_from_at: from the due date before the borrower's own moves ("Move my due date").
+   const secondHalf = server.secondHalfStartAt(
+      String(loan.funded_at),
+      server.rewardDueDate(String(loan.due_date), loan.due_moved_days),
+      loan.due_timezone as string | null
+   );
    const rewardFrom = secondHalf ? secondHalf.getTime() : funded + 48 * 3_600_000;
    // On time is required for the step AND for the spin (and, below, for a 'step' or first-rules 'spin' of
    // anyone who is not a legacy joiner).
@@ -1455,6 +1460,34 @@ const check = (cases: Case[]) =>
 describe('after a repayment, loan funded BEFORE the switch (2026-12-08): first spin ladder (ceiling $35, joined from October), old odds', () =>
    check(LOW_INCOME));
 describe('after a repayment, loan funded BEFORE the switch: everyone else (no spin)', () => check(OTHERS));
+
+// "Move my due date" (M3): the loan above (funded Dec 1, due Dec 31) moved 14 days to Jan 14 and paid on Dec 20.
+// Moved by the borrower: Dec 20 is still in the 2nd half of the loan as agreed, so +$10 as if it had not moved.
+// Extended by the team: exactly today's rule, the halfway day moves, so Dec 20 is too early.
+describe('Move my due date: the growth step judges "too early" from the date before the borrower moved it', () =>
+   check([
+      {
+         name: 'moved 14 days by the borrower, paid Dec 20: +$10 (as unmoved)',
+         ceiling: 60,
+         due: '2027-01-14T00:00:00Z',
+         loan: { due_moved_days: 14 },
+         paidAt: SECOND_HALF,
+         expect: { cs: 25, levelUp: { from: 15, to: 25, spin: false }, row: 'none' }
+      },
+      {
+         name: 'the same 14 days added by the team, paid Dec 20: nothing (too early, as today)',
+         ceiling: 60,
+         due: '2027-01-14T00:00:00Z',
+         paidAt: SECOND_HALF,
+         expect: { cs: 15, levelUp: null, row: 'none' }
+      },
+      {
+         name: 'not moved, paid Dec 20: +$10 (unchanged)',
+         ceiling: 60,
+         paidAt: SECOND_HALF,
+         expect: { cs: 25, levelUp: { from: 15, to: 25, spin: false }, row: 'none' }
+      }
+   ]));
 
 describe('Limit Spin: the saved row is the only draw', () => {
    it('a waiting spin leaves the limit alone and saves what the unlock job needs', async () => {

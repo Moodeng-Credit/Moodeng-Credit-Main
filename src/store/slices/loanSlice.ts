@@ -63,7 +63,7 @@ const mapIdrPeg = (row: IdrPegRow): Pick<Loan, 'repayIdr' | 'repaidIdr' | 'fxRat
         };
 
 // Helper function to map Supabase loan row to frontend Loan type
-const mapSupabaseLoanToLoan = (row: LoanRow): Loan => ({
+export const mapSupabaseLoanToLoan = (row: LoanRow): Loan => ({
    id: row.id,
    trackingId: row.tracking_id,
    borrowerWallet: row.borrower_wallet ?? undefined,

@@ -105,6 +105,12 @@ describe('rules', () => {
          '2026-12-29'
       ]);
    });
+   it('M8 a payday beyond the 7 chips is not pre-picked (the button never moves to a day they cannot see)', () => {
+      const wide = { ...OFFER, from: '2026-12-23', to: '2027-01-05' };
+      expect(movesFrom({ a: { ...wide, payday: '2026-12-31' } })?.a.payday).toBeNull();
+      expect(movesFrom({ a: { ...wide, payday: '2026-12-29' } })?.a.payday).toBe('2026-12-29');
+      expect(movesFrom({ a: { ...wide, payday: '2026-12-26' } })?.a.payday).toBe('2026-12-26');
+   });
    it('M8 Indonesia: the server sends no moves key, so nothing is offered', () => {
       expect(answerStateFrom({ on: true, phone: null, open: [] }).moves).toBeUndefined();
    });

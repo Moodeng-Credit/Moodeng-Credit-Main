@@ -67,7 +67,8 @@ insert into public.users (id, username, display_name, market, is_test) values
   (pg_temp.u(44), 'fay', 'Fay Ko', 'PH', false),        -- a stranger tries her loan
   (pg_temp.u(45), 'gus', 'Gus Ty', 'PH', false),        -- the affiliate rule
   (pg_temp.u(46), 'hal', 'Hal Wu', 'PH', false),        -- credit line loan, no team extension
-  (pg_temp.u(47), 'ivy', 'Ivy Ng', 'PH', false);        -- Los Angeles, not late
+  (pg_temp.u(47), 'ivy', 'Ivy Ng', 'PH', false),       -- Los Angeles, not late
+  (pg_temp.u(48), 'gil', 'Gil Sy', 'PH', false);        -- taps "I need more days" in the chat ON the due day
 insert into public.loans (id, borrower_user_id, loan_status, repayment_status, total_repayment_amount, repaid_amount, due_date, due_timezone, is_test) values
   (pg_temp.l(60), pg_temp.u(30), 'Lent', 'Unpaid', 30, 0, pg_temp.d(0), null, false),
   (pg_temp.l(61), pg_temp.u(31), 'Lent', 'Unpaid', 40, 0, pg_temp.d(1) + interval '16 hours', 'Asia/Manila', false),
@@ -89,6 +90,7 @@ insert into public.loans (id, borrower_user_id, loan_status, repayment_status, t
   (pg_temp.l(76), pg_temp.u(46), 'Lent', 'Unpaid', 30, 0, pg_temp.d(1), null, false),
   (pg_temp.l(77), pg_temp.u(47), 'Lent', 'Unpaid', 30, 0,
      ((now() at time zone 'America/Los_Angeles')::date + 2)::timestamp at time zone 'UTC', 'America/Los_Angeles', false),
+  (pg_temp.l(79), pg_temp.u(48), 'Lent', 'Unpaid', 30, 0, pg_temp.d(0), null, false),
   -- Yan's previous loan: repaid, and he moved its date himself
   (pg_temp.l(78), pg_temp.u(37), 'Lent', 'Paid', 30, 30, pg_temp.d(-20), 'Asia/Manila', false);
 update public.loans set vault_address = '0x0000000000000000000000000000000000000001' where id in (pg_temp.l(63), pg_temp.l(76));
@@ -383,9 +385,8 @@ begin
   return ok;
 end $$;
 select pg_temp.check('M4 ' || k || ' = [' || v || ']: moves refused as off, nothing offered', pg_temp.m4(k, v))
-  from (values ('move_due_date_max_moves', '0'), ('move_due_date_max_moves', 'abc'), ('move_due_date_max_moves', ''), ('move_due_date_max_moves', '-3'),
-               ('move_due_date_max_moves', '1.5'), ('move_due_date_max_days', '0'), ('move_due_date_max_days', 'abc'),
-               ('move_due_date_max_total_days', ' '), ('move_due_date_open_days', '0'), ('move_due_date_open_days', 'five')) t(k, v);
+  from unnest(array['move_due_date_max_moves', 'move_due_date_max_days', 'move_due_date_max_total_days', 'move_due_date_open_days']) k,
+       unnest(array['0', 'abc', '', ' ', '-3', '1.5', 'five']) v;
 delete from telegram_bot_settings where key like 'move_due_date_%';
 select pg_temp.sw('move_due_date_max_moves', ' 1 ');
 select pg_temp.as_user(4);
@@ -463,12 +464,31 @@ select pg_temp.check('M7 chat: nothing open on their card ("Move my due date" st
 select public.answer_reminder_from_chat(pg_temp.u(35), 'call', 'messenger')->>'status' as r \gset
 select pg_temp.check('M7 a "Call me" tap still gets its card', :'r' = 'saved' and exists (select 1 from net.calls where body->>'action' = 'reminder_answer'), :'r');
 update public.reminder_answers set handled_at = now(), handled_by = 'test' where user_id = pg_temp.u(35) and handled_at is null;
+-- Four days pass without a move: Wes's tap came the day before his due day, so he is "late, no reply" on day 3.
+update public.loans set due_date = due_date - interval '4 days' where id = pg_temp.l(65);
+update public.reminder_answers set created_at = created_at - interval '4 days' where user_id = pg_temp.u(35);
+select pg_temp.check('M7 call page: a chat tap before the due day (no card), then late and silent = listed on day 3',
+  exists (select 1 from private.silent_late_borrowers() s where s.loan_id = pg_temp.l(65) and s.days_late = 3));
+update public.loans set due_date = due_date + interval '4 days' where id = pg_temp.l(65);  -- back (two taps at once, later)
 select pg_temp.check('chat: a late loan = no can_move, a card', not (public.answer_reminder_from_chat(pg_temp.u(5), 'more_days', 'messenger') ? 'can_move'));
 select pg_temp.check('chat: nothing in the window = no can_move', not (public.answer_reminder_from_chat(pg_temp.u(32), 'more_days', 'messenger') ? 'can_move'));
 
+-- A chat tap ON the due day (a move is still possible): the link, and the team card as before, because from the due
+-- day on an answer takes them off the call page (the card is then the only safety net).
+delete from net.calls;
+select public.answer_reminder_from_chat(pg_temp.u(48), 'more_days', 'messenger') as r \gset
+select pg_temp.check('M7 chat tap on the due day: the link, and the team card is posted (left open)', (:'r'::jsonb) @> '{"status": "saved", "can_move": true}'
+  and exists (select 1 from net.calls where body->>'action' = 'reminder_answer')
+  and (select handled_at is null from public.reminder_answers where user_id = pg_temp.u(48)), :'r');
+update public.loans set due_date = due_date - interval '3 days' where id = pg_temp.l(79);
+update public.reminder_answers set created_at = created_at - interval '3 days' where user_id = pg_temp.u(48);
+select pg_temp.check('M7 (as #2408) 3 days late after answering on the due day: not on the call page; the open card is the safety net',
+  not exists (select 1 from private.silent_late_borrowers() s where s.loan_id = pg_temp.l(79))
+  and (select handled_at is null from public.reminder_answers where user_id = pg_temp.u(48)));
+
 -- ── Call page: a borrower who moved is "late, no reply" only 3 days after the NEW date; a chat tap before the due
 --    day does not hide them ─────────────────────────────────────────────────────────────────────────────────────────
-select pg_temp.check('Rae taps "I need more days" in the chat (she can move: link, no card)',
+select pg_temp.check('Rae taps "I need more days" in the chat on her due day (she can move: the link)',
   public.answer_reminder_from_chat(pg_temp.u(30), 'more_days', 'messenger') @> '{"status": "saved", "can_move": true}');
 select pg_temp.check('Rae moves 2 days', pg_temp.mv(30, pg_temp.l(60), 2)->>'status' = 'moved');
 -- Four days pass (both dates go back 4 days, and so does her tap): the old date is 4 days ago, the new one 2
@@ -478,7 +498,7 @@ select pg_temp.check('call page: 4 days after the OLD date, 2 after the new = no
   not exists (select 1 from private.silent_late_borrowers() s where s.loan_id = pg_temp.l(60)));
 update public.loans set due_date = due_date - interval '1 day' where id = pg_temp.l(60);
 update public.reminder_answers set created_at = created_at - interval '1 day' where user_id = pg_temp.u(30);
-select pg_temp.check('M7 call page: 3 days after the new date, silent since = listed (her chat tap came before the due day)', exists (select 1 from private.silent_late_borrowers() s
+select pg_temp.check('M7 call page: 3 days after the NEW date, silent since = listed (her tap came before the new due day)', exists (select 1 from private.silent_late_borrowers() s
   where s.loan_id = pg_temp.l(60) and s.days_late = 3));
 
 -- ── M9: the person page (admins only) ─────────────────────────────────────────────────────────────────────────────

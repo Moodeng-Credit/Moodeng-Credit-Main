@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { mapSupabaseLoanToLoan } from '@/store/slices/loanSlice';
+
 import { evaluateCreditProgression, rewardDueDate } from '../../supabase/functions/_shared/creditAndPoints.ts';
 
 const DAY = 86_400_000;
@@ -66,5 +68,20 @@ describe('M3 the growth step passes the date before the borrower moves (static r
       expect(src).toContain('const rewardDue = rewardDueDate(dueDate, loan.due_moved_days);');
       expect(src).toContain('rewardDueDate: rewardDue,');
       expect(src).toContain('fullRaiseFromAt(fundedAt, rewardDue, dueTimezone');
+   });
+});
+
+describe('M3 the app reads due_moved_days and the Repay chip uses the date before the move', () => {
+   const row = (over: Record<string, unknown>) =>
+      mapSupabaseLoanToLoan({ id: 'loan-1', due_date: movedDue, due_timezone: 'Asia/Manila', hash: [], ...over } as never);
+   it('loans.due_moved_days → Loan.dueMovedDays (missing or 0 = none)', () => {
+      expect(row({ due_moved_days: 7 }).dueMovedDays).toBe(7);
+      expect(row({ due_moved_days: 0 }).dueMovedDays).toBeUndefined();
+      expect(row({}).dueMovedDays).toBeUndefined();
+   });
+   it('every halfway read on the Repay screen goes through rewardDueDate (static read of the source)', () => {
+      const repay = readFileSync(join(process.cwd(), 'src/views/repay/Repay.tsx'), 'utf8');
+      expect(repay.match(/rewardDueDate\(selectedLoan\)/g)).toHaveLength(5);
+      expect(repay).not.toMatch(/(countsFromAt|isTooEarlyRepay|getRewardFromAt)\([^)]*selectedLoan\.dueDate/);
    });
 });
