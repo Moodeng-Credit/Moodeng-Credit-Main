@@ -1,7 +1,8 @@
 # Credit record
 
-**Status, 2026-12-20: items 1 to 5 of "What must be built first" are built behind the `credit_record`
-switch, which is off. Nothing is live. See "Built so far" below.** The home page in `public/landing/`
+**Status, 2026-12-20 evening: items 1 to 5 of "What must be built first" are built and on the live
+database behind the `credit_record` switch, which is at `test`: only test accounts see the card, and no
+borrower sees it or can share yet. See "Built so far" below.** The home page in `public/landing/`
 was trimmed the same day so it says only what is true today: it shows a sample record and what goes
 on it, and it does not promise sharing, the payslip path or an agency flow. The parts that were cut
 (the "Take it with you" section, the "Show it to" chips, the "Who can see my record?" answer, the
@@ -111,10 +112,20 @@ Each cut part of the home page comes back when its piece is built:
 When `/agencies` comes back (from commit `f42c577e7`): remove the `noindex` tag, the "Draft, not live" line
 and the three flags, and add its route to `vercel.json` again.
 
-## Built so far (items 1 to 5, switch off)
+## Built so far (items 1 to 5, switch at `test`)
 
 Everything sits behind one switch, `telegram_bot_settings` key `credit_record`: `off` (default), `test`
 (only accounts marked `users.is_test`), `on`. While it is off the app shows nothing, and every function answers nothing.
+
+On live since 20 December 2026: the migration is applied and the switch is at `test`. Checked there:
+a visitor with the public key gets nothing for an unknown code and cannot call the other functions or
+read the table; `/r/<code>` on the live site shows the neutral line and sends the no-index and
+no-referrer headers; a real borrower gets "off"; a test account with a checked ID gets the card. The
+whole sharing path (turn on, open as a visitor, turn off) ran on live inside a block that was undone, for
+a borrower with five repaid loans: the visitor got only the fields of the page, with no user id and no
+username. Across all borrowers the record counts match a count by hand (76 repaid: 72 on time, 4 late).
+Not checked: the card on screen for a signed-in test account, and a real shared page on the live site. No
+test account has both a checked ID and a repaid loan, so none can share.
 
 | Piece | Where |
 | --- | --- |
@@ -144,8 +155,8 @@ open requests and notes that are for sale. Borrower and lender read their own lo
 August change was applied straight to live and was missing from the repo. Migration
 `20261220230000_loans_public_read_unpaid_only.sql` adds it and closes one gap: a paid loan that still
 carried the for-sale flag could be read by anyone (one loan). After it, nobody outside a loan can read the
-day it was paid, so the dates on a shared page cannot be matched to a row in `loans`. Showing only the month
-on each stamp is not needed. Tests: `supabase/tests/loans_public_read.sh`.
+day it was paid from the database. The days are still public another way, through the chain: see the next
+paragraph. Tests: `supabase/tests/loans_public_read.sh`.
 
 **Still public, and George's call before the switch goes on for everyone.** The record prints the first
 name and last initial from the checked ID. The request board and `/user/:username` are public by design: a
@@ -154,9 +165,19 @@ visitor with no account can read every username and display name (`public_user_p
 of the 40 borrowers with a repaid loan the display name starts with the same first name. So a person
 holding a record can often find the same borrower's public profile, see the limit, and see amount and
 reason while a request is open. The landing "Just funded" list also shows initials, amount and time for
-the last six funded loans. None of this comes from the record page; it is what the public pages show today,
-to anyone who knows a borrower's name. Closing it means showing less to signed-out visitors on the board and
-the profile page, a visible product change.
+the last six funded loans.
+
+There is a second way that needs no name. An open request shows a visitor more than its card does: the
+borrower's wallet address, the limit at the time, the salary day and why a request is on hold (on 20
+December, 6 of the 8 open requests carried a wallet address). Repayments are USDC on Base, so with a wallet
+address anyone can see the days that wallet paid, and match them to the stamp days on a record. That leads
+to the user id, the username, and the amount and reason of the request. Showing only the month on each
+stamp makes this match harder, not impossible.
+
+None of this comes from the record page; it is what the public board and profile show today. Closing it
+means giving signed-out visitors only what a request card needs (no wallet address, limit, salary day or
+hold reason), and deciding how much of a name they see. That changes the board and the profile page for
+visitors, so it is George's call.
 
 ## Open decisions (George)
 
