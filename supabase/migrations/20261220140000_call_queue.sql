@@ -263,6 +263,10 @@ begin
   if v_phone is not null and '+' || regexp_replace(v_phone, '\D', '', 'g') = any(app_private.call_wrong_phones(v_uid)) then
     raise exception 'that number is marked wrong' using errcode = '22023';
   end if;
+  -- Their number is marked wrong: every answer must bring a new number (else the mark would end with no number).
+  if v_wrong_phone is not null and v_phone is null then
+    raise exception 'a new number is needed' using errcode = '22023';
+  end if;
   -- Their number is marked wrong: only the number changes, whatever the screen sent.
   if not v_number_only and v_phone is not null and v_wrong_phone is not null then
     v_number_only := true;
