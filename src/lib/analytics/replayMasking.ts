@@ -26,8 +26,11 @@ export const isVideoAnswerUrl = (url: string): boolean =>
 // blocked with `ph-no-capture` too; these are the calls that carry the answer. my_papers names their bank.
 // The notes they write next to a paper (save_paper_note) are for the team only, so they go with them.
 // A `users` row carries it as well: `pay_route` is one of the keys redactBody blanks.
+// The "How do we reach you?" card (@/lib/reach) goes with them: its calls carry their phone number, and `reach` / `reach_at`
+// travel with every `users` row. So does "Can't pay on time?" (@/lib/reminderAnswers): the number we would call, and why.
+// And the team's "Call today" page (@/lib/callQueue): names, numbers and the call notes (p_note).
 export const isPayAnswerUrl = (url: string): boolean =>
-   /\/rest\/v1\/rpc\/(save_pay_route|pay_route_state|my_papers|save_paper_note|my_paper_notes|admin_paper_notes|admin_user_dossier)\b/.test(url);
+   /\/rest\/v1\/rpc\/(save_pay_route|pay_route_state|save_reach|reach_state|admin_user_reach|reminder_answer_state|answer_reminder|my_papers|save_paper_note|my_paper_notes|admin_paper_notes|admin_user_dossier|call_queue_list|call_queue_mark|call_queue_number_right)\b/.test(url);
 
 export const maskReplayInput = (text: string, element?: HTMLElement | null): string =>
    isSensitiveReplayInput(element) ? '*'.repeat(text.length) : text;
@@ -45,7 +48,7 @@ const SENSITIVE_HEADERS = new Set([
 
 // JSON body keys whose values are secrets/PII — redact wherever they appear. pay_route, pay_route_at and
 // pay_route_check travel with every `users` row.
-const SENSITIVE_BODY_KEY = /(password|token|secret|api[-_]?key|refresh_token|access_token|otp|code|private[-_]?key|seed|mnemonic|ssn|email|phone|pay_route)/i;
+const SENSITIVE_BODY_KEY = /(password|token|secret|api[-_]?key|refresh_token|access_token|otp|code|private[-_]?key|seed|mnemonic|ssn|email|phone|pay_route|\breach)/i;
 
 // URL fragments for endpoints whose bodies are all-credential — drop the body wholesale.
 const CREDENTIAL_URL = /\/auth\/v1\/(token|signup|verify|recover|otp|user)|\/functions\/v1\/(withdraw|repay|lend|fund)/i;
@@ -59,8 +62,14 @@ export const redactHeaders = (headers?: Record<string, string>) => {
    return out;
 };
 
+// The team helper's follow-up board and contact log: other borrowers' names, numbers, what they owe and notes.
+// Also her contract and the name she signs it with.
+const FOLLOW_UP_URL =
+   /\/rpc\/(my_followup_board|admin_followup_board|log_followup_contact|save_followup_result|sign_followup_contract)\b/i;
+
 export const redactBody = (body: unknown, url: string): unknown => {
    if (body == null) return body;
+   if (FOLLOW_UP_URL.test(url)) return '[redacted body]';
    if (CREDENTIAL_URL.test(url) || isHealthAnswerUrl(url) || isVideoAnswerUrl(url) || isPayAnswerUrl(url)) return '[redacted body]';
    if (typeof body !== 'string') return body;
    try {

@@ -101,7 +101,10 @@ export const logMessengerContact = async (
 };
 
 // On connect: rows logged while the contact was still a stranger now belong to this borrower.
-export const claimContactRows = async (svc: Svc, userId: string, contactId: string) => {
+// wroteNow (the default): they are confirming Facebook this minute, so "last seen" moves to now. A history
+// sync run by the team passes false: nobody wrote, and moving "last seen" would open Meta's 24-hour window in
+// our own record and lift our stop flag (messenger_contacts.stopped_at holds only until they next write).
+export const claimContactRows = async (svc: Svc, userId: string, contactId: string, opts: { wroteNow?: boolean } = {}) => {
    const { error } = await svc.from('messenger_contact_events').update({ user_id: userId }).eq('contact_id', contactId).is('user_id', null);
    if (error) console.error('messengerContactLog: claim rows failed', error.message);
    // Their saved Messenger photos/files from before they connected (messenger_attachments) are theirs too.
@@ -110,7 +113,7 @@ export const claimContactRows = async (svc: Svc, userId: string, contactId: stri
    const now = new Date().toISOString();
    const { error: contactError } = await svc
       .from('messenger_contacts')
-      .upsert({ contact_id: contactId, user_id: userId, linked_at: now, last_seen_at: now }, { onConflict: 'contact_id' });
+      .upsert({ contact_id: contactId, user_id: userId, linked_at: now, ...(opts.wroteNow === false ? {} : { last_seen_at: now }) }, { onConflict: 'contact_id' });
    if (contactError) console.error('messengerContactLog: link contact failed', contactError.message);
 };
 
@@ -173,7 +176,7 @@ export const syncMessengerHistory = async (svc: Svc, userId: string, contactId: 
    if (!contact) return { userId, found: false, facebookName: null, added: 0, inbound: 0 };
    const facebookName = messengerDisplayName(contact);
    await saveFacebookName(svc, userId, facebookName, storedName);
-   await claimContactRows(svc, userId, contactId);
+   await claimContactRows(svc, userId, contactId, { wroteNow: false });
 
    const messages = await getMessengerChatMessages(contactId);
    if (!messages) return { userId, found: true, facebookName, added: 0, inbound: 0 };
@@ -280,7 +283,7 @@ export const syncMessengerHistoryFromMeta = async (
    if (dryRun) return result;
    // The name from Meta fills an empty name only: a wrong link row must never rename an account.
    if (!storedName?.trim()) await saveFacebookName(svc, userId, convo.name, storedName);
-   await claimContactRows(svc, userId, contactId);
+   await claimContactRows(svc, userId, contactId, { wroteNow: false });
    if (plan.inserts.length) {
       const { error } = await svc.from('messenger_contact_events').insert(
          plan.inserts.map((m) => ({

@@ -27,6 +27,8 @@ import { getSendPulseBalance } from '../_shared/sendpulse.ts';
 import { type AiCostSummary, aiCostLines, buildSignalReport, type SignalRow } from '../_shared/signalReport.ts';
 import { bangkokDay, bangkokWeek, buildTeamLoansDue } from '../_shared/teamLoansDue.ts';
 import { loadTeamDueRows } from '../_shared/teamLoansDueRows.ts';
+import { callTodayText, loadCallToday } from '../_shared/reminderAnswers.ts';
+import { callQueueMorning, callQueueOn, loadCallQueueCount } from '../_shared/callQueue.ts';
 import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
 import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
 import { buildUnsentRequestMessage, UNSENT_ADMIN_URL, UNSENT_IDLE_MINUTES, UNSENT_MAX_AGE_HOURS } from '../_shared/unsentLoanRequests.ts';
@@ -182,9 +184,34 @@ const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = 
    // A long due list leaves no room: then the balances go as their own message right after.
    const fits = withBilling.length <= 4096;
    const text = fits ? withBilling : built.text;
-   if (dry) return { ok: true, dry: true, day: today.key, loans: rows.length, text: fits ? text : `${text}\n\n---\n${billing}` };
+   // "📞 Call today" (switch reminder_answers): late 3+ days with no reply on the lines we can see since the due day
+   // (again after 7 days). Its own message right after the list, so a long list never cuts it, and read only after the
+   // list went out (switch off = no read at all). Marked as listed only after it went out.
+   // While the "Call today" page is on (switch call_queue), the list is the page: one line with the count and its link
+   // (the count unreadable: the line without it, never the old list), and nothing is marked as listed (the page keeps
+   // its own "tried today"). Off = exactly as before.
+   const queueOn = await callQueueOn(supabase);
+   const morning = callQueueMorning(queueOn, queueOn ? await loadCallQueueCount(supabase) : null);
+   if (dry) {
+      const dryCall = morning.oldList ? callTodayText(await loadCallToday(supabase)) : morning.line;
+      return { ok: true, dry: true, day: today.key, loans: rows.length, text: fits ? text : `${text}\n\n---\n${billing}`, call_today: dryCall };
+   }
    await sendTelegramMessage(chatId, text, keyboard.length ? { inlineKeyboard: keyboard } : {});
    if (!fits) await sendTelegramMessage(chatId, billing).catch((err) => console.error('billing line failed', err instanceof Error ? err.message : err));
+   if (morning.line) {
+      await sendTelegramMessage(chatId, morning.line).catch((err) => console.error('call page line failed', err instanceof Error ? err.message : err));
+   }
+   const callRows = morning.oldList ? await loadCallToday(supabase) : [];
+   const callText = callTodayText(callRows);
+   if (callText) {
+      try {
+         await sendTelegramMessage(chatId, callText.length > 4000 ? `${callText.slice(0, 3990)}\n…` : callText);
+         const { error: markError } = await supabase.rpc('call_today_mark', { p_loans: callRows.map((r) => r.loan_id) });
+         if (markError) console.error('call_today_mark failed', markError.message);
+      } catch (err) {
+         console.error('call today list failed', err instanceof Error ? err.message : err);
+      }
+   }
    await supabase.from('telegram_bot_settings').upsert({ key: 'loans_due_last_day', value: today.key }, { onConflict: 'key' });
    // Then, once a week, the "what predicts repayment" report to the same chat. Never breaks the due list.
    let signalReport: boolean | null = null;

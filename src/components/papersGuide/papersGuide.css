@@ -1,0 +1,444 @@
+/* "What to send" guide pictures (@/components/papersGuide). Drawn look-alikes of a payslip / a GCash or bank list,
+   sized in em so one drawing works in a row strip, a sheet and the pair card. Sample data only. Light paper on
+   purple-grey, the same palette as DocExample and ListNotReceipt. Everything sits under .pgx so nothing leaks. */
+
+.pgx-pic {
+   position: relative;
+   margin: 0;
+   min-width: 0;
+}
+.pgx-frame {
+   position: relative;
+   overflow: hidden;
+   border-radius: 12px;
+   border: 2px solid #4aa256;
+   background: #eef6ef;
+   font-size: 10px;
+   line-height: 1.2;
+   color: #3b2f4a;
+}
+.pgx-frame.no {
+   border: 2px dashed #d9b8ab;
+   background: #f8f2ef;
+}
+.pgx-frame.plain {
+   border: 2px solid #e5ddf0;
+   background: #f6f2fb;
+}
+.pgx-pic[data-size='strip'] .pgx-frame {
+   height: 76px;
+   font-size: 9.5px;
+}
+.pgx-pic[data-size='big'] .pgx-frame {
+   aspect-ratio: 16 / 9;
+   font-size: 14px;
+}
+.pgx-pic[data-size='small'] .pgx-frame {
+   aspect-ratio: 4 / 3;
+   font-size: 8px;
+}
+/* the chooser's halves are buttons with their own padding: a little smaller again */
+.pgx-pair button .pgx-pic[data-size='pair'] .pgx-frame {
+   font-size: clamp(8px, 3.05cqw, 9.5px);
+}
+/* two ✗ side by side have more room: bigger words, a little less height */
+.pgx-two .pgx-pic[data-size='small'] .pgx-frame {
+   aspect-ratio: 16 / 10;
+   font-size: 9.5px;
+}
+.pgx-pic[data-size='pair'] .pgx-frame {
+   aspect-ratio: 4 / 3;
+   font-size: 10px;
+   /* the pair card is the container: smaller words on a 320 px phone so "+₱9,300" and its day both fit */
+   font-size: clamp(8.5px, 3.45cqw, 10px);
+}
+.pgx-frame > img {
+   display: block;
+   width: 100%;
+   height: 100%;
+   object-fit: cover;
+}
+.pgx-badge {
+   position: absolute;
+   top: -7px;
+   left: -6px;
+   z-index: 2;
+   display: grid;
+   place-items: center;
+   width: 22px;
+   height: 22px;
+   border-radius: 50%;
+   color: #fff;
+   background: #4aa256;
+   box-shadow: 0 0 0 2px #fff;
+}
+.pgx-badge.no {
+   background: #c0392b;
+}
+
+/* the drawing fills the frame */
+.pgx-draw {
+   position: absolute;
+   inset: 0.5em;
+   display: flex;
+   align-items: stretch;
+   justify-content: center;
+   gap: 0.5em;
+}
+.pgx-draw.mid {
+   align-items: center;
+}
+
+/* a paper (payslip) and a phone list (history) */
+.pgx-paper,
+.pgx-phone {
+   flex: 1 1 0;
+   min-width: 0;
+   display: flex;
+   flex-direction: column;
+   justify-content: center;
+   gap: 0.3em;
+   padding: 0.45em 0.6em;
+   border-radius: 0.6em;
+   background: #fff;
+   border: 1px solid #e2dcee;
+   box-shadow: 0 0.15em 0 #e5ddf0;
+}
+.pgx-phone {
+   justify-content: flex-start;
+   border-radius: 0.8em;
+}
+.pgx-phone.c {
+   justify-content: center;
+}
+.pgx-paper p,
+.pgx-phone p {
+   margin: 0;
+   display: flex;
+   align-items: center;
+   gap: 0.4em;
+   min-width: 0;
+   white-space: nowrap;
+}
+.pgx-h {
+   font-size: 0.8em;
+   font-weight: 800;
+   letter-spacing: 0.06em;
+   text-transform: uppercase;
+   color: #a49cb5;
+}
+.pgx-name {
+   font-weight: 800;
+   color: #3b2f4a;
+   overflow: hidden;
+   text-overflow: ellipsis;
+}
+.pgx-row {
+   justify-content: space-between;
+   color: #594d65;
+}
+.pgx-row > i {
+   font-style: normal;
+   color: #8a7c9c;
+   overflow: hidden;
+   text-overflow: ellipsis;
+}
+.pgx-row > u {
+   flex: 1;
+   height: 0.45em;
+   border-radius: 0.3em;
+   background: #ece6f7;
+}
+.pgx-row > b {
+   font-weight: 800;
+   color: #8d7f9c;
+}
+.pgx-row > b.in {
+   color: #2f7a3a;
+}
+.pgx-bar {
+   display: block;
+   height: 0.45em;
+   border-radius: 0.3em;
+   background: #ece6f7;
+}
+.pgx-faint {
+   opacity: 0.45;
+}
+
+/* the ring: the one thing to look at */
+.pgx-ring {
+   display: inline-block;
+   border: 0.17em solid #6b55f7;
+   border-radius: 999px;
+   padding: 0 0.4em;
+   color: #6b55f7;
+   font-weight: 800;
+   background: #fff;
+}
+.pgx-ring.bad {
+   border-color: #c0392b;
+   color: #c0392b;
+}
+.pgx-chip {
+   align-self: flex-start;
+   border-radius: 0.5em;
+   padding: 0.05em 0.45em;
+   font-size: 0.85em;
+   font-weight: 800;
+   color: #6b55f7;
+   background: #f3ecff;
+}
+.pgx-chip.bad {
+   color: #c0392b;
+   background: #fbe9e7;
+}
+
+/* an empty, dashed slot: the paper that is missing */
+.pgx-missing {
+   flex: 1 1 0;
+   min-width: 0;
+   display: flex;
+   flex-direction: column;
+   align-items: center;
+   justify-content: center;
+   gap: 0.2em;
+   border: 0.15em dashed #c9bfe0;
+   border-radius: 0.6em;
+   color: #a99fb6;
+   font-weight: 800;
+}
+.pgx-missing b {
+   font-size: 1.6em;
+   line-height: 1;
+}
+
+/* a big number in the middle (one receipt, balance only, one day) */
+.pgx-solo {
+   flex: 1 1 0;
+   min-width: 0;
+   display: flex;
+   flex-direction: column;
+   align-items: center;
+   justify-content: center;
+   gap: 0.25em;
+   padding: 0.4em;
+   border-radius: 0.8em;
+   background: #fff;
+   border: 1px solid #e2dcee;
+}
+.pgx-solo em {
+   width: 1.8em;
+   height: 1.8em;
+   border-radius: 50%;
+   background: #ece3df;
+}
+.pgx-solo small {
+   font-size: 0.85em;
+   color: #8a7c9c;
+}
+.pgx-solo strong {
+   font-size: 1.5em;
+   line-height: 1.1;
+   font-weight: 800;
+   color: #8d7f9c;
+}
+.pgx-solo .dots {
+   display: flex;
+   gap: 0.4em;
+}
+.pgx-solo .dots span {
+   width: 1em;
+   height: 1em;
+   border-radius: 0.3em;
+   background: #ece6f7;
+}
+.pgx-solo u {
+   display: block;
+   width: 70%;
+   height: 0.45em;
+   border-radius: 0.3em;
+   background: #ece3df;
+}
+
+/* three screens one after the other, stepping down (scroll, screenshot again) */
+.pgx-stack {
+   flex: 1;
+   display: flex;
+   align-items: stretch;
+   justify-content: center;
+   gap: 0.35em;
+   min-width: 0;
+}
+.pgx-stack .pgx-phone {
+   flex: 1 1 0;
+   overflow: hidden;
+   min-width: 0;
+   padding: 0.4em 0.45em;
+}
+.pgx-stack .pgx-row {
+   gap: 0.25em;
+   font-size: 0.8em;
+}
+.pgx-stack .pgx-row > i {
+   flex: none;
+}
+/* in a row's small strip the screens show only their dates and bars */
+.pgx-pic[data-size='strip'] .pgx-stack .pgx-row > i,
+.pgx-pic[data-size='strip'] .pgx-stack .pgx-row > b {
+   display: none;
+}
+.pgx-stack .pgx-chip {
+   max-width: 100%;
+   overflow: hidden;
+   white-space: nowrap;
+   font-size: 0.75em;
+   padding: 0.05em 0.3em;
+}
+.pgx-stack .pgx-phone:nth-child(2) {
+   margin-top: 0.5em;
+}
+.pgx-stack .pgx-phone:nth-child(3) {
+   margin-top: 1em;
+}
+
+/* paper → phone, joined by an arrow (same account / another account) */
+.pgx-arrow {
+   flex: none;
+   align-self: center;
+   font-size: 1.4em;
+   font-weight: 800;
+   color: #6b55f7;
+}
+.pgx-arrow.bad {
+   color: #c0392b;
+}
+
+/* the pair card: says vs lands */
+.pgx-pair {
+   container-type: inline-size;
+   display: grid;
+   grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr);
+   align-items: start;
+   gap: 4px;
+}
+/* level with the two rings: about 72% down a 4:3 picture half as wide as the card */
+.pgx-join {
+   margin-top: 66px;
+   margin-top: calc((100cqw - 24px) / 2 * 0.75 * 0.72);
+   margin-inline: -4px;
+   border-top: 2.5px dotted #6b55f7;
+}
+
+/* "The whole list" next to "Not one receipt" (ListNotReceipt), for pages outside the statement step's .ivx.
+   A copy of the .ivx .lnr rules in @/components/statement/statement.css. */
+.pgx .lnr {
+   display: grid;
+   grid-template-columns: 1.35fr 1fr;
+   gap: 10px;
+   margin-bottom: 4px;
+}
+.pgx .lnr figure {
+   display: flex;
+   flex-direction: column;
+   gap: 6px;
+   margin: 0;
+   min-width: 0;
+}
+.pgx .lnr .scr {
+   flex: 1;
+   display: flex;
+   flex-direction: column;
+   justify-content: center;
+   gap: 4px;
+   padding: 7px 10px;
+   border-radius: 14px;
+   background: #fff;
+   border: 2px solid #4aa256;
+}
+.pgx .lnr .no .scr {
+   align-items: center;
+   gap: 6px;
+   border: 2px dashed #d9b8ab;
+   background: #fbf7f5;
+}
+.pgx .lnr p {
+   display: flex;
+   align-items: center;
+   gap: 7px;
+   margin: 0;
+   font-size: 12px;
+   line-height: 13px;
+   color: #594d65;
+}
+.pgx .lnr p i {
+   width: 15px;
+   font-style: normal;
+   color: #7b6b8c;
+}
+.pgx .lnr u {
+   flex: 1;
+   height: 5px;
+   border-radius: 3px;
+   background: #e9e3fb;
+}
+.pgx .lnr .no u {
+   flex: none;
+   width: 70%;
+   background: #ece3df;
+}
+.pgx .lnr .no em {
+   width: 18px;
+   height: 18px;
+   border-radius: 50%;
+   background: #ece3df;
+}
+.pgx .lnr .no b {
+   font-size: 15px;
+   line-height: 18px;
+   color: #8d7f9c;
+}
+.pgx .lnr b.in {
+   color: #2f7a3a;
+}
+.pgx .lnr figcaption {
+   display: flex;
+   align-items: center;
+   gap: 6px;
+   font-size: 14px;
+   font-weight: 700;
+   line-height: 1.2;
+   color: #3b2f4a;
+}
+.pgx .lnr figcaption span {
+   flex: none;
+   display: grid;
+   place-items: center;
+   width: 20px;
+   height: 20px;
+   border-radius: 50%;
+   color: #fff;
+   background: #4aa256;
+}
+.pgx .lnr .no figcaption span {
+   background: #b5654a;
+}
+:where(.dark) .pgx .lnr figcaption {
+   color: #f5f0ff;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+   .pgx-sheet {
+      animation: pgx-up 180ms ease-out;
+   }
+}
+@keyframes pgx-up {
+   from {
+      transform: translateY(24px);
+      opacity: 0.4;
+   }
+   to {
+      transform: none;
+      opacity: 1;
+   }
+}

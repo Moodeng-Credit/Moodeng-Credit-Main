@@ -503,7 +503,11 @@ export const relayAgentReply = async (svc: Svc, messageId: string): Promise<{ ok
          ? "It's been more than 7 days since they last wrote, and Discord replies only reach people up to 7 days after their last message."
          : sent.reason === 'send_failed'
            ? 'Messenger refused it.'
-           : `SendPulse said: ${sent.reason}.`;
+           : sent.reason === 'no_psid'
+             ? "We don't hold this person's Facebook id, so our app cannot message them."
+             : sent.reason === 'unsubscribed'
+               ? 'They asked for no more messages, or they are ghosted.'
+               : `The send said: ${sent.reason}.`;
    await alertTeam(
       svc,
       `⚠️ A Discord reply to ${who} was NOT delivered on Messenger. ${why}\nReply from the Page inbox instead.\n> ${message.body.slice(0, 300)}`,

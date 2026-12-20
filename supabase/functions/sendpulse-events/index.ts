@@ -18,6 +18,8 @@ import { handlePreScreeningAnswer, handlePreScreeningPhotos } from '../_shared/p
 import { copyUnlockReply } from '../_shared/lockedPdfAsk.ts';
 import { gatePasswordReply, handleHiddenPasswordReply } from '../_shared/pdfPasswordReply.ts';
 import { handleRewardMessage } from '../_shared/messengerRewardReply.ts';
+import { handleReminderAnswerTap } from '../_shared/reminderAnswers.ts';
+import { logWhatsAppContact, sendPulseWhatsAppInbound } from '../_shared/whatsappContactLog.ts';
 import { handleSpinMessage } from '../_shared/messengerSpinReply.ts';
 import { CONNECTED_BY_TIMING_TEXT } from '../_shared/messengerStatusFollowUp.ts';
 import { isSupportMessage, openMessengerTicket, relayAgentReply } from '../_shared/messengerSupport.ts';
@@ -33,12 +35,15 @@ import {
    TIKTOK_BOT_ID
 } from '../_shared/sendpulse.ts';
 import { archiveEventAttachments } from '../_shared/messengerAttachmentArchive.ts';
-import { metaWebhookChallenge, readMetaSecret, readPageMessage, summarizeMetaWebhook } from '../_shared/metaMessenger.ts';
+import { metaWebhookChallenge, readMetaSecret, readPageMessage, readPageProfileName, summarizeMetaWebhook } from '../_shared/metaMessenger.ts';
 import { handleMetaInbound, metaLinkDeps } from '../_shared/metaLink.ts';
-import { verifyMetaSignature } from '../_shared/metaInbound.ts';
+import { isMetaPsid, verifyMetaSignature } from '../_shared/metaInbound.ts';
+import { botAppIdsFrom, runMetaEchoes } from '../_shared/metaEchoes.ts';
+import { currentNoSendPulseMode, type NoSendPulseMode, ownOnlyCovers } from '../_shared/messengerOwnOnly.ts';
+import { type ReadSaveResult, runMetaReads } from '../_shared/metaReads.ts';
 import { parseSendPulseEvents, type SendPulseEvent } from '../_shared/sendpulseEvents.ts';
 import { type OwnInboundMode, readOwnInboundMode, runOwnInbound, sendPulseMayHandle } from '../_shared/metaInboundRun.ts';
-import { quickReplyAction, runOwnMenu } from '../_shared/metaMenu.ts';
+import { metaTaps, quickReplyAction, runOwnMenu } from '../_shared/metaMenu.ts';
 import { answerMenuTap, ownMenuAnswers, readOwnMenuMode } from '../_shared/metaMenuRun.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { openTikTokTicket } from '../_shared/tiktokSupport.ts';
@@ -109,12 +114,14 @@ const confirmCode = async (code: string, contactId: string, name: string | null)
 };
 
 // A code that reached our own Meta app (not SendPulse): same endpoint, told who Facebook says they are.
-const confirmCodeViaMeta = async (code: string, metaPsid: string, name: string | null): Promise<VerifyResult> => {
+// quiet (the default): a code that does not work gets no reply from us, because SendPulse's flow sees the same
+// message and answers. Not quiet: we tell them ourselves (see confirmOwnCode).
+const confirmCodeViaMeta = async (code: string, metaPsid: string, name: string | null, quiet = true): Promise<VerifyResult> => {
    try {
       const res = await fetch(`${SUPABASE_URL}/functions/v1/sendpulse-messenger-verify`, {
          method: 'POST',
          headers: { 'Content-Type': 'application/json', 'x-sendpulse-secret': VERIFY_SECRET },
-         body: JSON.stringify({ code, via: 'meta', meta_psid: metaPsid, name, quiet: true })
+         body: JSON.stringify({ code, via: 'meta', meta_psid: metaPsid, name, quiet })
       });
       return ((await res.json().catch(() => null)) as VerifyResult | null) ?? { ok: false, error: `http_${res.status}` };
    } catch (err) {
@@ -122,6 +129,37 @@ const confirmCodeViaMeta = async (code: string, metaPsid: string, name: string |
       return { ok: false, error: 'network' };
    }
 };
+
+// Messenger with no SendPulse (switch messenger_no_sendpulse, _shared/messengerOwnOnly.ts): nobody else tells a
+// person "that code didn't work", so our own confirm call does. 'test': only for a code that belongs to a test
+// account, since SendPulse's flow still answers everyone else. One post reaches two of our handlers (the link
+// handler, then the bot route): only the first of them answers out loud. Remembered for half a minute only,
+// so the same wrong code typed again later is answered again.
+const answeredAloud = new Map<string, number>();
+const ALOUD_ONCE_MS = 30_000;
+const confirmOwnCode = async (svc: Svc, code: string, metaPsid: string, name: string | null): Promise<VerifyResult> => {
+   const key = `${metaPsid}:${code}`;
+   let aloud = false;
+   if (Date.now() - (answeredAloud.get(key) ?? 0) > ALOUD_ONCE_MS) {
+      const mode = await currentNoSendPulseMode();
+      if (mode === 'on') aloud = true;
+      else if (mode === 'test') {
+         const { data: rows } = await svc.from('contact_verification_codes').select('user_id').eq('code', code).eq('channel', 'messenger').limit(1);
+         const userId = (rows as Array<{ user_id: string }> | null)?.[0]?.user_id;
+         const { data: owner } = userId ? await svc.from('users').select('is_test').eq('id', userId).maybeSingle() : { data: null };
+         aloud = (owner as { is_test?: boolean | null } | null)?.is_test === true;
+      }
+   }
+   if (aloud) {
+      if (answeredAloud.size > 500) answeredAloud.clear();
+      answeredAloud.set(key, Date.now());
+   }
+   return confirmCodeViaMeta(code, metaPsid, name, !aloud);
+};
+
+// A chat we only know by its Facebook id is confirmed as our own app; any other through SendPulse's contact id.
+const confirmFor = (code: string, contactId: string, name: string | null): Promise<VerifyResult> =>
+   isMetaPsid(contactId) ? confirmCodeViaMeta(code, contactId, name) : confirmCode(code, contactId, name);
 
 const kycChat = async (svc: Svc) => {
    const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();
@@ -136,13 +174,18 @@ type Borrower = {
    user_role: string | null;
    account_status: string | null;
    messenger_verified_at: string | null;
+   is_test?: boolean | null;
 };
+// What the matching needs from an event: when it happened, and the name Meta gave with it (our own route only).
+type MatchEvent = { at: number; contactName?: string | null };
+// testOnly: the switch messenger_no_sendpulse is on 'test', so only test accounts may be connected this way.
+type MatchOpts = { viaMeta?: boolean; testOnly?: boolean };
 type Kyc = { user_id: string; full_name: string | null; first_name: string | null; last_name: string | null };
 type OpenCode = { id: string; code: string; user_id: string; created_at: string; suggested_contact_id: string | null };
 
 // Android: the borrower tapped "Open Messenger" (stamping chat_opened_at) and this chat opened within
 // the minute. Returns true when it connected someone.
-const matchByTiming = async (svc: Svc, event: SendPulseEvent, contactId: string, facebookName: string | null): Promise<boolean> => {
+const matchByTiming = async (svc: Svc, event: MatchEvent, contactId: string, facebookName: string | null, opts: MatchOpts = {}): Promise<boolean> => {
    const since = new Date(event.at - TIMING_WINDOW_MS - 60 * 1000).toISOString();
    const { data: rows } = await svc
       .from('contact_verification_codes')
@@ -156,11 +199,12 @@ const matchByTiming = async (svc: Svc, event: SendPulseEvent, contactId: string,
    // Only borrowers who can still be connected (same rules as name matching).
    const { data: users } = await svc
       .from('users')
-      .select('id, username, display_name, email, user_role, account_status, messenger_verified_at')
+      .select('id, username, display_name, email, user_role, account_status, messenger_verified_at, is_test')
       .in('id', [...new Set(live.map((r) => r.user_id))]);
    const eligible = new Map(
       ((users ?? []) as Borrower[])
          .filter((u) => !u.messenger_verified_at && u.user_role !== 'lender' && (!u.account_status || u.account_status === 'active'))
+         .filter((u) => !opts.testOnly || u.is_test === true)
          .map((u) => [u.id, u])
    );
    const decision = decideTimingMatch(
@@ -174,7 +218,7 @@ const matchByTiming = async (svc: Svc, event: SendPulseEvent, contactId: string,
    if (decision.kind !== 'auto') return false;
 
    const borrower = eligible.get(decision.attempt.user_id)!;
-   const result = await confirmCode(decision.attempt.code, contactId, facebookName);
+   const result = await confirmFor(decision.attempt.code, contactId, facebookName);
    if (!result.ok || result.already) {
       if (!result.ok) console.error('sendpulse-events: timing confirm refused', decision.attempt.code, result.error);
       return Boolean(result.already);
@@ -191,16 +235,20 @@ const matchByTiming = async (svc: Svc, event: SendPulseEvent, contactId: string,
    return true;
 };
 
-const matchByName = async (svc: Svc, event: SendPulseEvent, contactId: string) => {
+const matchByName = async (svc: Svc, event: MatchEvent, contactId: string, opts: MatchOpts = {}) => {
    // Already someone's Messenger line → a known borrower chatting, not a lost confirmation.
    const { data: known } = await svc.from('users').select('id').eq('messenger_psid', contactId).limit(1);
    if (known?.length) return;
 
-   // The name comes from SendPulse's API, so a forged webhook can't pick whose name to match.
+   // The name comes from SendPulse's API, so a forged webhook can't pick whose name to match. On our own route
+   // (a chat known only by its Facebook id) it is the name Meta gave with the message it vouched for, or the
+   // one Meta's profile lookup returns.
    const contact = await getMessengerContact(contactId);
-   const facebookName = messengerDisplayName(contact);
+   const facebookName =
+      messengerDisplayName(contact) ??
+      (opts.viaMeta && isMetaPsid(contactId) ? event.contactName?.trim() || (await readPageProfileName(svc, contactId).catch(() => null)) : null);
 
-   if (await matchByTiming(svc, event, contactId, facebookName)) return;
+   if (await matchByTiming(svc, event, contactId, facebookName, opts)) return;
    if (!facebookName) return;
 
    const since = new Date(event.at - MATCH_WINDOW_MS - 5 * 60 * 1000).toISOString();
@@ -214,7 +262,7 @@ const matchByName = async (svc: Svc, event: SendPulseEvent, contactId: string) =
 
    const ids = (codes as OpenCode[]).map((c) => c.user_id);
    const [{ data: users }, { data: kycs }] = await Promise.all([
-      svc.from('users').select('id, username, display_name, email, user_role, account_status, messenger_verified_at').in('id', ids),
+      svc.from('users').select('id, username, display_name, email, user_role, account_status, messenger_verified_at, is_test').in('id', ids),
       svc.from('kyc_identities').select('user_id, full_name, first_name, last_name').in('user_id', ids)
    ]);
    const userById = new Map(((users ?? []) as Borrower[]).map((u) => [u.id, u]));
@@ -234,6 +282,7 @@ const matchByName = async (svc: Svc, event: SendPulseEvent, contactId: string) =
       const user = userById.get(row.user_id);
       if (!user || user.messenger_verified_at || user.user_role === 'lender') continue;
       if (user.account_status && user.account_status !== 'active') continue;
+      if (opts.testOnly && user.is_test !== true) continue;
       attempts.push({ code: row.code, user_id: row.user_id, created_at: row.created_at, names: namesFor(user), row, user });
    }
 
@@ -244,7 +293,7 @@ const matchByName = async (svc: Svc, event: SendPulseEvent, contactId: string) =
 
    if (decision.kind === 'auto') {
       const attempt = attempts.find((a) => a.code === decision.attempt.code)!;
-      const result = await confirmCode(attempt.code, contactId, facebookName);
+      const result = await confirmFor(attempt.code, contactId, facebookName);
       if (!result.ok || result.already) {
          if (!result.ok) console.error('sendpulse-events: auto-match confirm refused', attempt.code, result.error);
          return;
@@ -286,6 +335,10 @@ const matchByName = async (svc: Svc, event: SendPulseEvent, contactId: string) =
       );
    }
 };
+
+// The whole message, nothing else: someone asking for no more messages.
+const isStopWord = (text: string | null | undefined) => /^\s*\/?(stop|unsubscribe)\s*[.!]?\s*$/i.test(text ?? '');
+const STOPPED_TEXT = 'Okay, no more messages from Moodeng here. Send us any message in this chat to turn them back on.';
 
 const eventsSecret = async (svc: Svc) => {
    if (ENV_EVENTS_SECRET) return ENV_EVENTS_SECRET;
@@ -357,6 +410,15 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
          known?.userId ?? null,
          async () => messengerDisplayName(await getMessengerContact(contactId)) ?? event.contactName
       );
+      // "/stop" (or "stop", "/unsubscribe"): no more Messenger messages until they next write to us. SendPulse
+      // kept this flag; with the switch messenger_no_sendpulse covering this person it is ours
+      // (messenger_contacts.stopped_at). Answered once, then the flag is set, so the answer itself still goes out.
+      if (isStopWord(event.text) && !event.hasAttachment && (await ownOnlyCovers(contactId))) {
+         await sendMessengerMessage(contactId, { text: STOPPED_TEXT });
+         const { error: stopError } = await svc.rpc('messenger_stop_set', { p_contact_id: contactId, p_reason: 'typed_stop' });
+         if (stopError) console.error('sendpulse-events: stop flag not saved', stopError.message);
+         return;
+      }
       // The call-booking bot (who it answers: 'messenger_booking_bot', see bookingBotSwitch.ts): a message it
       // answers isn't also a support ticket. "menu" and ☰ / card-button taps belong to the SendPulse menu flow.
       const forMenu = event.isPostback || /^\s*menu\s*$/i.test(event.text ?? '');
@@ -368,6 +430,10 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
          await answerMenuTap(svc, menuAction, contactId);
          return;
       }
+      // A tap under the repay reminder: "I'll pay on time" / "I need more days" / "Call me" (switch reminder_answers;
+      // _shared/reminderAnswers.ts). Recorded, answered in one line; the team card comes from the database. Off, or no
+      // loan of theirs due within 3 days or late → it goes on below as before.
+      if (typed && (await handleReminderAnswerTap(svc, known!.userId, typed, (line) => sendMessengerMessage(contactId, { text: line })))) return;
       // "PROOF" (the "Open our Messenger chat" button when the photo picker won't open): ask for the photo here.
       // First: it's an exact keyword, and an earlier handler waiting for an answer mustn't take it.
       if (typed && (await handleProofKeyword(svc, known!.userId, contactId, typed))) return;
@@ -464,8 +530,13 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
       // (as our app, with the PSID; Meta already vouched for the message). With messenger_own_app on,
       // metaLink.ts has confirmed it already and this is a harmless repeat ("already").
       if (opts.viaMeta) {
-         if (opts.metaPsid) for (const code of event.typedCodes) await confirmCodeViaMeta(code, opts.metaPsid, event.contactName);
-         if (!event.typedCodes.length && !/^\d{5,25}$/.test(event.contactId)) await matchByName(svc, event, event.contactId);
+         if (opts.metaPsid) for (const code of event.typedCodes) await confirmOwnCode(svc, code, opts.metaPsid, event.contactName);
+         if (!event.typedCodes.length) {
+            // A chat SendPulse never named (only its Facebook id): SendPulse's own webhook does the matching for
+            // it while SendPulse is there. With the switch messenger_no_sendpulse we do it here.
+            const own: NoSendPulseMode = isMetaPsid(event.contactId) ? await currentNoSendPulseMode() : 'on';
+            if (own !== 'off') await matchByName(svc, event, event.contactId, { viaMeta: true, testOnly: isMetaPsid(event.contactId) && own === 'test' });
+         }
          return;
       }
       if (event.codes.length) {
@@ -543,6 +614,105 @@ async function runOwnMenuRoute(svc: Svc, metaBody: unknown, rawBody: string, sig
    }
 }
 
+// "They read it" (metaReads.ts): keeps the newest read mark per person we already know. Nothing arrives until the
+// Page subscription includes message_reads. A read is never a message: no handler above sees it. Never throws.
+async function runReadsRoute(svc: Svc, metaBody: unknown, rawBody: string, signatureHeader: string | null): Promise<void> {
+   try {
+      const outcome = await runMetaReads(metaBody, {
+         signature: async () => {
+            const secret = (await readMetaSecret(svc, 'META_APP_SECRET').catch(() => '')) ?? '';
+            if (!secret) return 'none';
+            return (await verifyMetaSignature(rawBody, signatureHeader, secret)) ? 'ok' : 'bad';
+         },
+         save: async (read) => {
+            const { data, error } = await svc.rpc('messenger_read_seen', {
+               p_psid: read.psid,
+               p_watermark: new Date(read.watermark).toISOString(),
+               p_event_at: new Date(read.at).toISOString()
+            });
+            if (error) throw new Error(error.message);
+            return data === 'saved' || data === 'unchanged' ? (data as ReadSaveResult) : 'unknown';
+         }
+      });
+      if (outcome.reads) {
+         console.log(
+            `[meta-reads] reads=${outcome.reads} signature=${outcome.signature} saved=${outcome.saved} unchanged=${outcome.unchanged} unknown=${outcome.unknown}${outcome.notes.length ? ` | ${outcome.notes.join(' | ')}` : ''}`
+         );
+      }
+   } catch (err) {
+      console.error('[meta-reads] failed', err instanceof Error ? err.message : err);
+   }
+}
+
+// A tap (☰ menu, Get Started, a card's button) or our link opened in a chat: not a message, but the person was
+// here. With the switch messenger_no_sendpulse covering them it moves our own "last seen" forward (Meta's
+// 24-hour rule counts from it; SendPulse kept this before), and for someone not linked yet it is the moment
+// Android's "Open Messenger" tap is matched by timing (SendPulse's "subscribe" event did that). Only for a
+// post that carries Meta's signature. Switch off: nothing here runs. Never throws.
+async function runTapsRoute(svc: Svc, metaBody: unknown, rawBody: string, signatureHeader: string | null): Promise<void> {
+   try {
+      const taps = metaTaps(metaBody);
+      if (!taps.length) return;
+      const mode = await currentNoSendPulseMode();
+      if (mode === 'off') return;
+      const secret = (await readMetaSecret(svc, 'META_APP_SECRET').catch(() => '')) ?? '';
+      if (!secret || !(await verifyMetaSignature(rawBody, signatureHeader, secret))) {
+         console.log(`[own-taps] taps=${taps.length} ${secret ? 'signature mismatch' : 'no app secret'}: ignored`);
+         return;
+      }
+      let touched = 0;
+      for (const tap of taps) {
+         const { data } = await svc.rpc('messenger_inbound_route', { p_psid: tap.psid });
+         const row = data as { contact_id?: string; user_id?: string | null; is_test?: boolean } | null;
+         if (!row?.contact_id) continue;
+         // 'test': a linked test account, or (for the matching below) someone not linked to anyone yet.
+         if (mode === 'test' && row.user_id && row.is_test !== true) continue;
+         if (row.user_id) {
+            const { error } = await svc.rpc('messenger_contact_touch', { p_contact_id: row.contact_id, p_at: new Date(tap.at).toISOString() });
+            if (error) console.error('[own-taps] touch failed', error.message);
+            else touched++;
+         } else if (!tap.hasCode) {
+            if (mode === 'on') await svc.rpc('messenger_contact_touch', { p_contact_id: row.contact_id, p_at: new Date(tap.at).toISOString() });
+            await matchByName(svc, { at: tap.at }, row.contact_id, { viaMeta: true, testOnly: mode === 'test' });
+         }
+      }
+      console.log(`[own-taps] mode=${mode} taps=${taps.length} touched=${touched}`);
+   } catch (err) {
+      console.error('[own-taps] failed', err instanceof Error ? err.message : err);
+   }
+}
+
+// "The Page sent them something" (metaEchoes.ts): when we last sent to a person, and when someone on the team
+// last typed to them. Nothing arrives until the Page subscription includes message_echoes. Never throws.
+async function runEchoesRoute(svc: Svc, metaBody: unknown, rawBody: string, signatureHeader: string | null): Promise<void> {
+   try {
+      const outcome = await runMetaEchoes(metaBody, {
+         signature: async () => {
+            const secret = (await readMetaSecret(svc, 'META_APP_SECRET').catch(() => '')) ?? '';
+            if (!secret) return 'none';
+            return (await verifyMetaSignature(rawBody, signatureHeader, secret)) ? 'ok' : 'bad';
+         },
+         save: async (echo) => {
+            const { data, error } = await svc.rpc('messenger_echo_seen', { p_psid: echo.psid, p_at: new Date(echo.at).toISOString(), p_typed: echo.typed });
+            if (error) throw new Error(error.message);
+            return data === 'saved' ? 'saved' : 'unknown';
+         },
+         botAppIds: async () => {
+            const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'messenger_bot_app_ids').maybeSingle();
+            return botAppIdsFrom((data as { value?: string } | null)?.value);
+         }
+      });
+      if (outcome.echoes) {
+         console.log(
+            `[meta-echoes] echoes=${outcome.echoes} signature=${outcome.signature} saved=${outcome.saved} unknown=${outcome.unknown} typed=${outcome.typed}` +
+               `${outcome.otherApps.length ? ` other_apps=${outcome.otherApps.join(',')}` : ''}${outcome.notes.length ? ` | ${outcome.notes.join(' | ')}` : ''}`
+         );
+      }
+   } catch (err) {
+      console.error('[meta-echoes] failed', err instanceof Error ? err.message : err);
+   }
+}
+
 serve(async (req) => {
    // Meta's own Messenger webhook for our app (Moodeng Messaging), so it can be a partner app in the
    // Page's conversation routing and send utility templates itself (_shared/metaMessenger.ts). SendPulse
@@ -568,7 +738,7 @@ serve(async (req) => {
       for (const line of summarizeMetaWebhook(metaBody)) console.log(`[meta-webhook] ${line}`);
       try {
          const metaSvc = createClient(SUPABASE_URL, SERVICE_KEY);
-         const outcome = await handleMetaInbound(rawBody, req.headers.get('x-hub-signature-256'), metaLinkDeps(metaSvc, confirmCodeViaMeta));
+         const outcome = await handleMetaInbound(rawBody, req.headers.get('x-hub-signature-256'), metaLinkDeps(metaSvc, (code, psid, name) => confirmOwnCode(metaSvc, code, psid, name)));
          if (outcome.mode !== 'off' && (outcome.events || outcome.notes.length)) {
             console.log(`[meta-link] mode=${outcome.mode} signature=${outcome.signature} events=${outcome.events} linked=${outcome.linked} | ${outcome.notes.join(' | ')}`);
          }
@@ -579,7 +749,10 @@ serve(async (req) => {
       // first: handlers can run long, and one owner per message makes a retry from Meta harmless.
       const ownInbound = Promise.all([
          runOwnRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256')),
-         runOwnMenuRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256'))
+         runOwnMenuRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256')),
+         runReadsRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256')),
+         runTapsRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256')),
+         runEchoesRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256'))
       ]);
       const metaRt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
       if (metaRt?.waitUntil) metaRt.waitUntil(ownInbound);
@@ -609,6 +782,12 @@ serve(async (req) => {
    if (presented !== expected) return json({ ok: false, error: 'unauthorized' }, 401);
 
    const body = await req.json().catch(() => null);
+
+   // The WhatsApp bot's messages (once its webhook points here): only WHEN they wrote is kept, never what
+   // (whatsapp_contact_events, switch whatsapp_reply_log). Nothing else reads them: parseSendPulseEvents drops them.
+   for (const wa of sendPulseWhatsAppInbound(body).slice(0, MAX_EVENTS)) {
+      await logWhatsAppContact(svc, { contactId: wa.contactId, phone: wa.phone, direction: 'in', kind: wa.kind, at: wa.at });
+   }
 
    const events = parseSendPulseEvents(body).slice(0, MAX_EVENTS);
 

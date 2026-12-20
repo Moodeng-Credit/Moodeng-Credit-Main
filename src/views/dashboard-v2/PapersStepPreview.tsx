@@ -5,7 +5,8 @@ import PapersStep from '@/views/dashboard/components/PapersStep';
 
 /**
  * Dev only: the loan form's papers step (papers_rule) in each state, no account and no calls.
- * ?state=missing|reading|fix|done|pay|account|cash|medical|deel|ask|photo|electric|electricbill|billname|billnoname, &lang=fil for Filipino. Made-up papers, no real person.
+ * ?state=missing|guide|half|seller|wrong|reading|fix|done|pay|account|cash|medical|deel|ask|photo|electric|electricbill|billname|billnoname, &lang=fil for Filipino.
+ * The example sheet opens on the first upload tap (once per load here) or a tap on the ✓ / ✗ strip. Made-up papers, no real person.
  */
 const HISTORY = {
    id: 'papers_history',
@@ -56,6 +57,49 @@ const MEDICAL = {
 } as const;
 
 const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
+   // "What to send" guide: the pair card + strips, nothing sent yet (with the pay row: "Same pay. Same account.").
+   guide: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'missing' },
+         { ...PAYSLIPS, state: 'missing' },
+         { ...PAY_LANDS, state: 'missing', cash: 'offer' }
+      ]
+   },
+   // One half-month payslip sent: the fix line + the two-halves strip; a single receipt sent as the history.
+   half: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'not_enough', code: 'wrong_paper' },
+         { ...PAYSLIPS, state: 'not_enough', code: 'half_month' }
+      ]
+   },
+   // A seller: "Proof of what you earn" (earnings screen on the pair card's left half).
+   seller: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'missing' },
+         {
+            ...PAYSLIPS,
+            label: 'Proof of what you earn',
+            hint: 'Your earnings or payout screen, or your sales records for the month',
+            state: 'missing'
+         }
+      ]
+   },
+   // Wrong papers: a history sent as the payslip; a history with no money coming in; the pay sent from another account.
+   wrong: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'not_enough', code: 'no_money' },
+         { ...PAYSLIPS, state: 'not_enough', code: 'wrong_paper' },
+         { ...PAY_LANDS, state: 'not_enough', code: 'wrong_paper', cash: 'offer' }
+      ]
+   },
    deel: {
       on: true,
       park: true,
@@ -224,7 +268,7 @@ const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
 export default function PapersStepPreview() {
    const [params] = useSearchParams();
    const state = STATES[params.get('state') ?? 'missing'] ?? STATES.missing;
-   const language = params.get('lang') === 'fil' ? 'fil' : 'en';
+   const language = params.get('lang') === 'fil' || params.get('l') === 'fil' ? 'fil' : 'en';
    const noop = () => undefined;
    return (
       <div className="dashboard-v2 flex min-h-screen flex-col bg-[#F3EEFB] py-6">

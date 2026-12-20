@@ -12,7 +12,7 @@
 // TRUST. A tap has no message id to read back from Meta, so it is only acted on when the post carried Meta's
 // signature (META_APP_SECRET in the vault). Without the secret, nothing here runs.
 
-import { isMetaPsid } from './metaInbound.ts';
+import { isMetaPsid, parseMetaWebhook } from './metaInbound.ts';
 import { META_PAGE_ID } from './metaMessenger.ts';
 import type { BotLocale } from './messengerSupport.ts';
 
@@ -96,6 +96,25 @@ export const metaPostbacks = (body: unknown, now = Date.now()): MetaPostback[] =
       }
    }
    return out;
+};
+
+/** One time a person was here without writing: a button tap, or our link opened in a chat they already have. */
+export type MetaTap = { psid: string; at: number; hasCode: boolean };
+
+/**
+ * Every tap in one webhook post, newest per person: button taps (☰ menu, Get Started, a card's button) and
+ * m.me link opens (messaging_referrals). Not messages. Used for our own record of when someone was last here
+ * (Meta's 24-hour rule) once SendPulse no longer keeps it. Pure.
+ */
+export const metaTaps = (body: unknown, now = Date.now()): MetaTap[] => {
+   const byPsid = new Map<string, MetaTap>();
+   const add = (psid: string, at: number, hasCode: boolean) => {
+      const known = byPsid.get(psid);
+      byPsid.set(psid, { psid, at: Math.max(at, known?.at ?? 0), hasCode: hasCode || Boolean(known?.hasCode) });
+   };
+   for (const tap of metaPostbacks(body, now)) add(tap.psid, tap.at, false);
+   for (const ev of parseMetaWebhook(body, now)) if (ev.kind !== 'message') add(ev.psid, ev.at, ev.codes.length > 0);
+   return [...byPsid.values()];
 };
 
 // ---------------------------------------------------------------------------------------------------

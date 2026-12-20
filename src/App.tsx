@@ -60,6 +60,7 @@ import CreatorApplyPage from '@/app/creator/page';
 import CreditLevelingGuidePage from '@/app/credit-leveling-guide/page';
 import DataDeletionPage from '@/app/data-deletion/page';
 import DocumentsPage, { DocumentsPreview } from '@/app/documents/page';
+import FollowUpPage from '@/app/follow-up/page';
 import ForgotPassword from '@/app/forgot-password/page';
 import Guide from '@/app/guide/page';
 import HelpPage from '@/app/help/page';
@@ -135,6 +136,7 @@ import { saveParkedAboutYou } from '@/lib/aboutYou';
 import { clarityEvent, clarityTag, identifyClarity, isClarityEnabled, signupMethodLabel } from '@/lib/analytics/clarity';
 import { describeBrowser, recordSignupContext, recordSignupSource } from '@/lib/attribution';
 import { decideBottomNav } from '@/lib/bottomNavMode';
+import { MY_RECORD_SAMPLES, RECORD_PAGE_SAMPLES } from '@/lib/creditRecordSample';
 import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
 import { trackNewAccount } from '@/lib/metaPixel';
 import { MUST_CONNECT_ROUTES } from '@/lib/mustConnectGate';
@@ -159,6 +161,7 @@ import InfoNeededPreview from '@/views/dashboard-v2/InfoNeededPreview';
 import NextLoanPreview from '@/views/dashboard-v2/NextLoanPreview';
 import PapersStepPreview from '@/views/dashboard-v2/PapersStepPreview';
 import PayRoutePreview from '@/views/dashboard-v2/PayRoutePreview';
+import ReachPreview from '@/views/dashboard-v2/ReachPreview';
 import { PreviewParamsRoute } from '@/views/dashboard-v2/previewParams';
 import VideoAnswersPreview from '@/views/dashboard-v2/VideoAnswersPreview';
 import LoanRequestPreview from '@/views/dashboard/LoanRequestPreview';
@@ -196,6 +199,7 @@ const AdminPanel = lazy(() => import('@/app/admin/page'));
 const UserDossierPage = lazy(() => import('@/app/admin/user/UserDossierPage'));
 const IncomeCheckDetailPage = lazy(() => import('@/app/admin/incomeCheck/IncomeCheckDetailPage'));
 const LessonsPreviewPage = lazy(() => import('@/app/admin/LessonsPreviewPage'));
+const CallTodayPreview = lazy(() => import('@/views/dashboard-v2/CallTodayPreview'));
 
 function Layout({ children }: { children: React.ReactNode }) {
    return (
@@ -260,6 +264,9 @@ const InterviewResumePage = lazy(() => import('@/app/screen/InterviewResumePage'
 const HistoryGuidePage = lazy(() => import('@/app/screen/HistoryGuidePage'));
 // "3 things to know before your call" on its own page (the call messages' link): its own chunk.
 const BeforeYourCallPage = lazy(() => import('@/app/before-your-call/page'));
+// Credit record (switch 'credit_record', off by default): the shared page and her own "See all" page.
+const CreditRecordPage = lazy(() => import('@/app/r/page'));
+const MyRecordPage = lazy(() => import('@/app/record/page'));
 
 export default function App() {
    const location = useLocation();
@@ -577,6 +584,17 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/info-needed-preview" element={<InfoNeededPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/papers-step-preview" element={<PapersStepPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/pay-route-preview" element={<PayRoutePreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/reach-preview" element={<ReachPreview />} /> : null}
+            {import.meta.env.DEV ? (
+               <Route
+                  path="/call-today-preview"
+                  element={
+                     <Suspense fallback={null}>
+                        <CallTodayPreview />
+                     </Suspense>
+                  }
+               />
+            ) : null}
             {import.meta.env.DEV ? <Route path="/history-preview" element={<TransactionDetail />} /> : null}
 
             {/* Verification */}
@@ -656,6 +674,16 @@ export default function App() {
                }
             />
             {import.meta.env.DEV ? <Route path="/affiliate-preview" element={<AffiliateDashboardPage sample />} /> : null}
+            {/* Team helper's follow-up page: overdue, due soon and new borrowers with contacts (app_private.followup_helpers). */}
+            <Route
+               path="/follow-up"
+               element={
+                  <ProtectedRoute>
+                     <FollowUpPage />
+                  </ProtectedRoute>
+               }
+            />
+            {import.meta.env.DEV ? <Route path="/follow-up-preview" element={<FollowUpPage sample />} /> : null}
             {import.meta.env.DEV ? <Route path="/today-preview" element={<TodayPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/documents-preview" element={<DocumentsPreview />} /> : null}
             <Route
@@ -739,6 +767,50 @@ export default function App() {
                     <Route element={<SendPage key={name} preview={sample} />} key={name} path={`/send-preview/${name}`} />
                  ))
                : null}
+            {/* Public: a worker's shared credit record (moodeng.app/r/CODE). An unknown or turned-off code, and the
+                switch being off, all show one neutral line. It never links to /user/:username. */}
+            <Route
+               path="/r/:code"
+               element={
+                  <Suspense fallback={null}>
+                     <CreditRecordPage />
+                  </Suspense>
+               }
+            />
+            {showPreviewRoutes
+               ? Object.entries(RECORD_PAGE_SAMPLES).map(([name, sample]) => (
+                    <Route
+                       element={
+                          <Suspense fallback={null}>
+                             <CreditRecordPage key={name} preview={sample} />
+                          </Suspense>
+                       }
+                       key={name}
+                       path={`/r-preview/${name}`}
+                    />
+                 ))
+               : null}
+            {showPreviewRoutes ? (
+               <Route
+                  path="/record-preview"
+                  element={
+                     <Suspense fallback={null}>
+                        <MyRecordPage preview={MY_RECORD_SAMPLES.shared} />
+                     </Suspense>
+                  }
+               />
+            ) : null}
+            {/* Her own record as others see it ("See all" on the home card). */}
+            <Route
+               path="/record"
+               element={
+                  <ProtectedRoute>
+                     <Suspense fallback={null}>
+                        <MyRecordPage />
+                     </Suspense>
+                  </ProtectedRoute>
+               }
+            />
             {/* Public: the proof link the team sends a new applicant after their call (moodeng.app/proof/TOKEN). */}
             <Route path="/proof/:token" element={<ProofRequestPage />} />
             {showPreviewRoutes ? <Route path="/proof-preview" element={<ProofRequestPage preview={PROOF_PAGE_SAMPLE} />} /> : null}

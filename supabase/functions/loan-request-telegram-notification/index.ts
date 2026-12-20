@@ -7,6 +7,7 @@ import { capStatus } from '../_shared/loanCap.ts';
 import { fundingLinksNote, loadFundingLinks } from '../_shared/fundingLinks.ts';
 import { householdRequestLines, loadHousehold } from '../_shared/householdLinks.ts';
 import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
+import { postReminderAnswerCard } from '../_shared/reminderAnswers.ts';
 import { sickFollowUp } from '../_shared/sickReason.ts';
 import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
 import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: statement step
@@ -174,6 +175,19 @@ serve(async (req) => {
          const result = await sickFollowUp(supabase, loanId, {
             send: (chatId, text, replyTo) => sendTelegramMessage(chatId, text, replyTo ? { replyToMessageId: replyTo } : {})
          });
+         return new Response(JSON.stringify(result), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      // "Can't pay on time?" — a new "I need more days" / "Call me" (the reminder_answers trigger, migration
+      // 20261220130000): one short card to the admins' channel with ✅ Done. dryRun returns the text only.
+      if (action === 'reminder_answer') {
+         const answerId = typeof body.answerId === 'string' ? body.answerId : '';
+         const result = await postReminderAnswerCard(
+            supabase,
+            answerId,
+            (chatId, text, keyboard) => sendTelegramMessage(chatId, text, { inlineKeyboard: keyboard }),
+            dryRun
+         );
          return new Response(JSON.stringify(result), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       }
 

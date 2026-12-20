@@ -38,6 +38,7 @@ import {
    shortId
 } from '../_shared/loanAccess.ts';
 import { handleBlockCallback } from '../_shared/blockForGood.ts';
+import { handleReminderAnswerDone } from '../_shared/reminderAnswers.ts';
 import { markMessengerVerified, messengerVerifiedStamp, parseMessengerVerifyCallback } from '../_shared/messengerStuckAlert.ts';
 import { payoutWalletStatus } from '../_shared/idPayoutWallet.ts';
 import { findIdUserByTelegram, handleIdBotCallback, handleIdMenuMessage, handleIdWaltAddressMessage } from '../_shared/idBot.ts';
@@ -1454,6 +1455,10 @@ serve(async (req) => {
          // 🚫 Block for good under a "linked to bad accounts" note (bk:).
          if (await handleBlockCallback(supabase, update.callback_query, [teamChatId, kycChatId, prescreenChatId].filter(Boolean).map(String))) {
             return jsonResponse({ message: 'Block for good handled' });
+         }
+         // ✅ Done under a "Can't pay on time?" card (ra:): the borrower got their answer.
+         if (await handleReminderAnswerDone(supabase, update.callback_query, [teamChatId, kycChatId].filter(Boolean).map(String))) {
+            return jsonResponse({ message: 'Reminder answer done' });
          }
          // Pre-screening card: 💬 Ask more and its draft (pq:).
          if (await handlePreScreeningAskCallback(supabase, update.callback_query, [teamChatId, kycChatId, prescreenChatId].filter(Boolean).map(String))) {
