@@ -84,9 +84,10 @@ Four screens (see the picture):
 - PDF: the same page with the QR code and the date.
 - Consent: she turns sharing on herself, on the sharing screen, after reading what shows.
 
-Why its own function: `public.loans` can be read by anyone today (policy "Anyone can read loans",
-migration `20260416000000`), and `/user/:username` (`src/App.tsx`, public route) shows amounts,
-reasons and lender names. The record page must never lead there.
+Why its own function: a funded loan can be read only by its borrower, its lender and admins (see "Who can
+read loans" below), so a visitor's page needs a function that returns the counts and nothing else.
+`/user/:username` (`src/App.tsx`, public route) shows a username, a limit and any open request. The record
+page must never lead there.
 
 ## What must be built first
 
@@ -117,7 +118,7 @@ Everything sits behind one switch, `telegram_bot_settings` key `credit_record`: 
 
 | Piece | Where |
 | --- | --- |
-| Table, counting, share link, the five functions | `supabase/migrations/20261220220000_credit_record.sql` |
+| Table, counting, share link, the five functions | `supabase/migrations/20261220240000_credit_record.sql` |
 | The only counting rule | `app_private.credit_record_loans` / `credit_record_numbers` (uses `is_loan_repaid_on_time`) |
 | The page, no sign-in | `/r/:code` → `src/app/r/page.tsx`, `src/components/creditRecord/RecordDocument.tsx` |
 | Home card, sharing sheet, "See all" | `MyRecordCard.tsx`, `ShareRecordSheet.tsx` in `src/views/dashboard-v2/components/`, `/record` |
@@ -137,12 +138,25 @@ How it behaves:
   counts under "Not paid". Paid later: a Late stamp with the real number of days. The link keeps working.
 - A blocked-for-good account, or an ID that is no longer active: the page shows the neutral line.
 
-**Before the switch goes on, one thing must be settled.** `public.loans` can be read by anyone, so the
-dates of the stamps on a shared page can be matched to rows in `loans`, and from there to the username
-and `/user/:username`, which shows amounts, reasons and lender names. The page itself never links there,
-but the dates are enough to find it. The real fix is to close the public read of `loans`. Showing only the
-month on each stamp makes the match harder, but with few borrowers the counts alone ("6 repaid, 1 late,
-since September") can still point to one person. This is George's call.
+**Who can read loans.** An earlier version of this page said anyone can read `public.loans`. That was
+wrong for live. Since 17 August 2026 a visitor, or a signed-in person who is not part of a loan, reads only
+open requests and notes that are for sale. Borrower and lender read their own loans; admins read all. The
+August change was applied straight to live and was missing from the repo. Migration
+`20261220230000_loans_public_read_unpaid_only.sql` adds it and closes one gap: a paid loan that still
+carried the for-sale flag could be read by anyone (one loan). After it, nobody outside a loan can read the
+day it was paid, so the dates on a shared page cannot be matched to a row in `loans`. Showing only the month
+on each stamp is not needed. Tests: `supabase/tests/loans_public_read.sh`.
+
+**Still public, and George's call before the switch goes on for everyone.** The record prints the first
+name and last initial from the checked ID. The request board and `/user/:username` are public by design: a
+visitor with no account can read every username and display name (`public_user_profiles`), anyone's limit
+(`get_public_credit_limit`), and the amount and reason of every open request. On 20 December 2026, for 21
+of the 40 borrowers with a repaid loan the display name starts with the same first name. So a person
+holding a record can often find the same borrower's public profile, see the limit, and see amount and
+reason while a request is open. The landing "Just funded" list also shows initials, amount and time for
+the last six funded loans. None of this comes from the record page; it is what the public pages show today,
+to anyone who knows a borrower's name. Closing it means showing less to signed-out visitors on the board and
+the profile page, a visible product change.
 
 ## Open decisions (George)
 
