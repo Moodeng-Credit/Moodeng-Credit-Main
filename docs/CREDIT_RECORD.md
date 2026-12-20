@@ -155,8 +155,8 @@ open requests and notes that are for sale. Borrower and lender read their own lo
 August change was applied straight to live and was missing from the repo. Migration
 `20261220230000_loans_public_read_unpaid_only.sql` adds it and closes one gap: a paid loan that still
 carried the for-sale flag could be read by anyone (one loan). After it, nobody outside a loan can read the
-day it was paid, so the dates on a shared page cannot be matched to a row in `loans`. Showing only the month
-on each stamp is not needed. Tests: `supabase/tests/loans_public_read.sh`.
+day it was paid from the database. The days are still public another way, through the chain: see the next
+paragraph. Tests: `supabase/tests/loans_public_read.sh`.
 
 **Still public, and George's call before the switch goes on for everyone.** The record prints the first
 name and last initial from the checked ID. The request board and `/user/:username` are public by design: a
@@ -165,9 +165,19 @@ visitor with no account can read every username and display name (`public_user_p
 of the 40 borrowers with a repaid loan the display name starts with the same first name. So a person
 holding a record can often find the same borrower's public profile, see the limit, and see amount and
 reason while a request is open. The landing "Just funded" list also shows initials, amount and time for
-the last six funded loans. None of this comes from the record page; it is what the public pages show today,
-to anyone who knows a borrower's name. Closing it means showing less to signed-out visitors on the board and
-the profile page, a visible product change.
+the last six funded loans.
+
+There is a second way that needs no name. An open request shows a visitor more than its card does: the
+borrower's wallet address, the limit at the time, the salary day and why a request is on hold (on 20
+December, 6 of the 8 open requests carried a wallet address). Repayments are USDC on Base, so with a wallet
+address anyone can see the days that wallet paid, and match them to the stamp days on a record. That leads
+to the user id, the username, and the amount and reason of the request. Showing only the month on each
+stamp makes this match harder, not impossible.
+
+None of this comes from the record page; it is what the public board and profile show today. Closing it
+means giving signed-out visitors only what a request card needs (no wallet address, limit, salary day or
+hold reason), and deciding how much of a name they see. That changes the board and the profile page for
+visitors, so it is George's call.
 
 ## Open decisions (George)
 
