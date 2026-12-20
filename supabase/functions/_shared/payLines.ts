@@ -81,6 +81,8 @@ const personLike = (s: string) => {
  * and channel words only: "Instapay transfer", "Received from BPI", a bare payroll credit). shown = what the team may
  * see: a masked name ("JO*** RA***"), "a phone number", another company's cleaned name, or null.
  */
+const wordsOf = (s: string) => s.toUpperCase().split(/[^\p{L}]+/u).filter((w) => w.length >= 2);
+const ownWords = (own: string) => wordsOf(own);
 export const senderKind = (
    t: Pick<ExtractedTransaction, 'description' | 'source_text'>,
    company: string | null,
@@ -94,6 +96,8 @@ export const senderKind = (
    const s = (raw ?? '').replace(EMAIL, ' ').replace(PHONE, ' ').replace(/\d+/g, ' ').replace(/\s+/g, ' ').trim();
    const letters = s.replace(/[^\p{L} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
    if (!letters) return PHONE.test(raw ?? text) ? { kind: 'phone', shown: 'a phone number' } : { kind: 'none', shown: null };
+   // Their own name after words payRoute.ts underOwnName does not read ("Cash in from RIZA MAKABAYAN"): their own money.
+   if (own && ownWords(own).length >= 2 && ownWords(own).every((w) => wordsOf(letters).includes(w))) return { kind: 'own', shown: null };
    if (NO_SENDER.test(letters) || bankOf(letters)) return { kind: 'none', shown: null };
    if (personLike(letters)) return { kind: 'person', shown: maskName(letters) };
    return { kind: 'other_company', shown: cleanCompanyName(letters) || null };

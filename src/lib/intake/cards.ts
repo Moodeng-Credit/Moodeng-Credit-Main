@@ -272,6 +272,12 @@ export type IntakeRead = {
     */
    slip?: PayslipFacts;
    /**
+    * PAYROLL PATH (review P3): the paper checks for fake or edited papers, done on the payslip when it was read (the
+    * file's own tags, the paper's math, what the reader saw, the name and age: paperChecks.ts). ok = none of them failed.
+    * Absent = not checked: unnamed pay is never counted by such a payslip.
+    */
+   slip_check?: { ok: boolean; why: string[] };
+   /**
     * PAYROLL PATH: this history against their "How do you get paid?" answer (supabase/functions/_shared/payRoute.ts
     * payRouteCheck), worked out by the server when it read the history card on a stamped row. Tied to this read (a new
     * history is checked again) and to the answer it was checked against (route: payrollRouteKey).
@@ -303,7 +309,8 @@ export type UnnamedPay = {
    cover: { from: string; to: string } | null;
    /** The one "add the history that shows …" ask was already made for this history (asked once, never again). */
    asked?: boolean;
-   ai?: { verdict: PayAiVerdict; why: string | null };
+   /** key = payAiKey of the facts it judged (review P5): another key = no verdict (asked again). */
+   ai?: { verdict: PayAiVerdict; why: string | null; key?: string };
 };
 export type PayrollCheck = {
    status: 'matched' | 'mismatch' | 'not_found' | 'no_history' | 'cash';
@@ -332,6 +339,10 @@ export type PayrollCheck = {
    ends_before?: string | null;
    /** The days the history shows (first to last printed day or money line). */
    span?: { from: string; to: string } | null;
+   /** Review P5: which files this history read is (filesKey of every path, not only the first). */
+   files_key?: string;
+   /** Review P12: the "add the history that shows …" ask was made on this row once (never again, whatever history comes). */
+   asked?: boolean;
    /** Review P7: the pay candidates (about the amount they said), newest first; kind = who sent it (payLines.ts). */
    lines?: PayLine[];
    /** Review P2: the money lines around the candidates as tokens only (never the words as printed), for the AI. */
@@ -893,7 +904,9 @@ export type PayCheckWhy =
    | 'ai_wait'
    | 'missed'
    | 'from_person'
-   | 'ends_early';
+   | 'ends_early'
+   | 'slip_unchecked'
+   | 'slip_flagged';
 /** A company name as the pay card and the job card both hold it: case, spaces at the ends and in between left out. */
 const sameText = (x: string | null | undefined, y: string | null | undefined) => {
    const norm = (t: string | null | undefined) => (t ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -924,12 +937,21 @@ export const payCheckState = (a: IntakeAnswers, reads: IntakeReads): { hold: 'pa
    if (c.status === 'matched') {
       if (c.sender_ok === true) return { hold: null, why: 'matched' };
       // UNNAMED PAY: it counts only as the payslip's take-home pay on its payday, for the company they typed (checked
-      // again here against the row as it is now), and only when the AI read it as wages. The AI can only say no.
-      const u = c.unnamed;
-      if (!u || u.ai?.verdict === 'off') return { hold: 'paycheck', why: 'no_sender' };
-      if (unnamedPayState(u, a, reads, u.cover) !== 'payslip_ok') return { hold: 'paymatch', why: 'unnamed_off' };
-      if (u.ai?.verdict === 'salary' && c.by === 'payslip') return { hold: null, why: 'by_payslip' };
-      if (u.ai?.verdict === 'not_salary') return { hold: 'paymatch', why: 'ai_no' };
+      // again here against the row as it is now: any line with no sender printed in the payslip's window, review P7),
+      // on a payslip that passed the paper checks (P3), and only when the AI read THESE facts as wages (P5: its key).
+      // The rules come before the switch (P10): a line failing them is paymatch whatever the AI switch says.
+      const u = unnamedOf(c, a, reads);
+      if (!u) return { hold: 'paycheck', why: 'no_sender' };
+      if (u.state !== 'payslip_ok') return { hold: 'paymatch', why: 'unnamed_off' };
+      const check = readFor(a, reads, 'proof')?.slip_check;
+      if (!check) return { hold: 'paycheck', why: 'slip_unchecked' };
+      if (!check.ok) return { hold: 'paycheck', why: 'slip_flagged' };
+      const ai = c.unnamed?.ai;
+      // Not the facts it judged (another history, line, payslip or pay answer): as if it never answered.
+      if (!ai || ai.key !== payAiKey(c, a, reads, u.line)) return { hold: 'paycheck', why: 'ai_wait' };
+      if (ai.verdict === 'off') return { hold: 'paycheck', why: 'no_sender' };
+      if (ai.verdict === 'salary') return { hold: null, why: 'by_payslip' };
+      if (ai.verdict === 'not_salary') return { hold: 'paymatch', why: 'ai_no' };
       return { hold: 'paycheck', why: 'ai_wait' };
    }
    if (c.status === 'mismatch' || c.status === 'not_found') return { hold: 'paymatch', why: c.status };
@@ -975,7 +997,9 @@ export const PAY_CHECK_WHY: Record<PayCheckWhy, string> = {
    ai_wait: 'Not checked by the AI yet',
    missed: 'Pay seen, but not on every payday the history shows',
    from_person: 'Pay came from a person’s account: a person looks',
-   ends_early: 'The history stops before their last payday'
+   ends_early: 'The history stops before their last payday',
+   slip_unchecked: 'The payslip has not been checked for edits yet',
+   slip_flagged: 'The payslip failed a paper check'
 };
 /** The flag for a pay check state: "Pay check: not checked by the AI yet". */
 export const payCheckFlag = (why: PayCheckWhy) => `Pay check: ${PAY_CHECK_WHY[why].charAt(0).toLowerCase()}${PAY_CHECK_WHY[why].slice(1)}`;
@@ -1013,6 +1037,42 @@ export const unnamedPayState = (
    return netMatches(line.amount, net) ? 'payslip_ok' : 'amount_off';
 };
 /**
+ * PAYROLL PATH, review P7: unnamed pay against the payslip, over EVERY candidate line with no sender printed (not only
+ * the newest): payslip_ok when one of them, inside the payslip's own window, is its take-home pay. The other unnamed
+ * lines on the other paydays count as the same pay by the normal tolerances (the history check already placed them).
+ * Not payslip_ok: the state of the line in the window, else of the newest. A read from before (no lines): its first
+ * row. Null = nothing unnamed to check. Pure.
+ */
+export const unnamedOf = (c: PayrollCheck, a: IntakeAnswers, reads: IntakeReads): { line: { date: string; amount: number }; state: UnnamedState } | null => {
+   if (c.status !== 'matched' || c.sender_ok === true || c.from_self || c.person_line) return null;
+   // A read from before the candidate lines: only when it was checked against a payslip then (its first row).
+   const lines = c.lines ? c.lines.filter((l) => l.kind === 'none') : c.unnamed && c.rows[0] ? [c.rows[0]] : [];
+   if (!lines.length) return null;
+   const cover = c.span ?? c.unnamed?.cover ?? null;
+   const all = lines.map((l) => ({ line: { date: l.date, amount: l.amount }, state: unnamedPayState(l, a, reads, cover) }));
+   const win = payslipWindow(readFor(a, reads, 'proof')?.slip);
+   const inWin = (d: string) => Boolean(win && d >= win.from && d <= win.to);
+   return all.find((x) => x.state === 'payslip_ok') ?? all.find((x) => inWin(x.line.date)) ?? all[0];
+};
+/** A short, steady name for a list of files (FNV-1a), so a history with a page added is another history. Pure. */
+export const filesKey = (paths: readonly string[]): string => {
+   let h = 0x811c9dc5;
+   for (const ch of paths.join('|')) {
+      h ^= ch.charCodeAt(0);
+      h = Math.imul(h, 0x01000193) >>> 0;
+   }
+   return `${paths.length}-${h.toString(16)}`;
+};
+/**
+ * Review P5: the facts the AI judged, as one key: the history's files, the line's day and amount, the payslip's file,
+ * its take-home pay and period, and the pay answer. A verdict counts only while the row still has these. Pure.
+ */
+export const payAiKey = (c: PayrollCheck, a: IntakeAnswers, reads: IntakeReads, line: { date: string; amount: number }): string => {
+   const proof = readFor(a, reads, 'proof');
+   const slip = proof?.slip;
+   return [c.files_key ?? reads.gcash?.path ?? '', line.date, line.amount, proof?.path ?? '', slip?.net ?? '', slip?.start ?? '', slip?.end ?? '', validPayRoute(a.payroute) ? payrollRouteKey(a.payroute) : ''].join('|');
+};
+/**
  * PAYROLL PATH, the "Your pay" card the borrower sees for the history on the card now. found = their pay was found
  * (named, or the payslip's pay that the AI read as wages); not_seen = nothing like it on the day ("We can't see your pay
  * here", as built); ask_period = the payslip's payday is not on the history: one ask for it, once; neutral = anything
@@ -1027,7 +1087,7 @@ export const payMatchView = (a: IntakeAnswers, reads: IntakeReads): 'found' | 'n
    if (c.missed?.length || c.person_line || c.ends_before) return 'neutral';
    if (c.sender_ok === true) return 'found';
    if (payCheckState(a, reads)?.why === 'by_payslip') return 'found';
-   return c.unnamed?.state === 'other_period' && !c.unnamed.asked ? 'ask_period' : 'neutral';
+   return unnamedOf(c, a, reads)?.state === 'other_period' && !c.asked && !c.unnamed?.asked ? 'ask_period' : 'neutral';
 };
 /** Everyone the money questions go on for: working (a job, selling, family money), not "Not yet", a band picked. */
 const moneyAsked = (a: IntakeAnswers) => working(a) && !notYetReason(a) && Boolean(a.band);

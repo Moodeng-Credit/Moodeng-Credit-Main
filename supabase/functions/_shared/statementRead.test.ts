@@ -74,6 +74,8 @@ const world = (opts: {
    photoGambling?: StatementDeps['photoGambling'];
    /** SIGN-UP PAYROLL PATH: the payCheckRow dep (absent = the dep is absent, as before this change). */
    payCheckRow?: StatementDeps['payCheckRow'];
+   /** Review P8: the payUnnamed dep (absent = as before). */
+   payUnnamed?: StatementDeps['payUnnamed'];
 }) => {
    const state = {
       row: { id: SID, user_id: UID, status: 'open', context: 'loan_request', pre_screening_id: null, source_app: null, files: [], ...(opts.row ?? {}) } as StatementRowLite,
@@ -125,7 +127,8 @@ const world = (opts: {
       },
       ...(opts.asksOn ? { asksOn: opts.asksOn } : {}),
       ...(opts.photoGambling ? { photoGambling: opts.photoGambling } : {}),
-      ...(opts.payCheckRow ? { payCheckRow: opts.payCheckRow } : {})
+      ...(opts.payCheckRow ? { payCheckRow: opts.payCheckRow } : {}),
+      ...(opts.payUnnamed ? { payUnnamed: opts.payUnnamed } : {})
    };
    return { deps, state };
 };
@@ -925,6 +928,35 @@ Deno.test('SIGN-UP PAYROLL PATH: the statement step\'s read carries the pay chec
       await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path], payroll: true });
       assertEquals('payroll_check' in (w.state.intake[0].read as object), false);
    }
+});
+
+Deno.test('review P8: the statement step runs the same unnamed-pay step; its late AI answer is handed on only after the save', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   const rows = [...days(1, 30, (d) => [tx(d, 100, 'Cash in')]), tx('2026-11-14', 9000, 'INSTAPAY TRANSFER')];
+   const route = { where: 'gcash', when: 'twice', days: [15, 31], amount: 9000, who: 'employer', from: 'Northwind Contact Co.' } as never;
+   const order: string[] = [];
+   let got: { status: string; files_key?: string; lines?: unknown[] } | null = null;
+   const w = world({
+      files: { [path]: img('PAY') },
+      reads: { PAY: doc({ transactions: rows }) },
+      row: { context: 'registration', pre_screening_id: 'ps-1' },
+      payCheckRow: async () => ({ answers: { work: 'job', payroute: route }, reads: { rules: { payroll: true } } }),
+      payUnnamed: async (_id, pay) => {
+         got = pay as never;
+         order.push('step');
+         return { check: { ...pay, unnamed: { date: '2026-11-14', amount: 9000, state: 'payslip_ok', net: 9000, pay_date: null, period: null, cover: null, ai: { verdict: 'wait', why: null, key: 'k' } } }, after: () => order.push('after') };
+      }
+   });
+   const save = w.deps.saveIntakeRead;
+   w.deps.saveIntakeRead = async (id, read) => {
+      order.push('save');
+      return save(id, read);
+   };
+   await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path], payroll: true });
+   assertEquals(order, ['step', 'save', 'after']);
+   assert(got && (got as { files_key?: string }).files_key, 'the files are named on the check');
+   const saved = (w.state.intake[0].read as { payroll_check?: { unnamed?: { ai?: { verdict: string } } } }).payroll_check;
+   assertEquals(saved?.unnamed?.ai?.verdict, 'wait');
 });
 
 Deno.test('SIGN-UP PAYROLL PATH: switch off costs no query: without the phone\'s payroll hint the sign-up row is never read', async () => {

@@ -469,3 +469,67 @@ REVOKE ALL ON FUNCTION private.loan_checkin_for_team(uuid) FROM PUBLIC, anon, au
 insert into public.telegram_bot_settings (key, value)
 values ('signup_payroll_path', 'off')
 on conflict (key) do nothing;
+
+-- ── 8. unnamed pay: the AI's answer and the payslip's recheck, saved narrowly (review P4 / P5 / P6) ────────
+-- public.intake_save_read REPLACES a read and deletes the borrower's answers about it (borrower_evidence income:sender:…,
+-- income:cash_in:…, debts:deduction:…): fine for a new paper, wrong for an AI answer arriving 6–40 s later while they
+-- answer those very questions. These two touch ONLY the unnamed-pay part of the history's pay check, delete nothing, and
+-- are for the server only (service role).
+--
+-- The AI's late answer: compare-and-set on its key (cards.ts payAiKey: the history's files, the line, the payslip, the
+-- pay answer). Saved only while the check still waits for THAT question; sets the verdict and "by": 'payslip' together.
+create or replace function public.intake_pay_ai_save(p_id uuid, p_key text, p_ai jsonb)
+returns boolean
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_check jsonb;
+begin
+  if p_key is null or length(p_key) > 600 or jsonb_typeof(p_ai) <> 'object' or length(p_ai::text) > 1000
+     or p_ai->>'key' is distinct from p_key
+     or coalesce(p_ai->>'verdict', '') not in ('salary', 'not_salary', 'unsure', 'failed') then
+    raise exception 'bad_ai';
+  end if;
+  select intake_reads->'gcash'->'payroll_check' into v_check from public.pre_screenings where id = p_id for update;
+  if v_check is null or jsonb_typeof(v_check->'unnamed') <> 'object'
+     or v_check->'unnamed'->'ai'->>'key' is distinct from p_key or v_check->'unnamed'->'ai'->>'verdict' <> 'wait' then
+    return false;
+  end if;
+  v_check := jsonb_set(v_check - 'by', '{unnamed,ai}', p_ai)
+          || case when p_ai->>'verdict' = 'salary' then '{"by": "payslip"}'::jsonb else '{}'::jsonb end;
+  update public.pre_screenings set intake_reads = jsonb_set(intake_reads, '{gcash,payroll_check}', v_check) where id = p_id;
+  return found;
+end;
+$function$;
+revoke all on function public.intake_pay_ai_save(uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function public.intake_pay_ai_save(uuid, text, jsonb) to service_role;
+
+-- A payslip read after the history: the history's unnamed-pay part again, while the card still holds that history
+-- (its first file) and the check is for the same pay answer. "by" follows the verdict (only 'salary' counts).
+create or replace function public.intake_pay_unnamed_save(p_id uuid, p_path text, p_route text, p_unnamed jsonb)
+returns boolean
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_check jsonb;
+begin
+  if p_path is null or p_route is null or (p_unnamed is not null and jsonb_typeof(p_unnamed) <> 'object' and jsonb_typeof(p_unnamed) <> 'null')
+     or length(coalesce(p_unnamed, 'null'::jsonb)::text) > 2000 then
+    raise exception 'bad_unnamed';
+  end if;
+  select intake_reads->'gcash'->'payroll_check' into v_check from public.pre_screenings
+   where id = p_id and intake_reads->'gcash'->>'path' = p_path for update;
+  if v_check is null or v_check->>'route' is distinct from p_route then return false; end if;
+  v_check := v_check - 'by' - 'unnamed'
+          || case when jsonb_typeof(p_unnamed) = 'object' then jsonb_build_object('unnamed', p_unnamed) else '{}'::jsonb end
+          || case when p_unnamed->'ai'->>'verdict' = 'salary' then '{"by": "payslip"}'::jsonb else '{}'::jsonb end;
+  update public.pre_screenings set intake_reads = jsonb_set(intake_reads, '{gcash,payroll_check}', v_check) where id = p_id;
+  return found;
+end;
+$function$;
+revoke all on function public.intake_pay_unnamed_save(uuid, text, text, jsonb) from public, anon, authenticated;
+grant execute on function public.intake_pay_unnamed_save(uuid, text, text, jsonb) to service_role;

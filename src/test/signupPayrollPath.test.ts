@@ -34,7 +34,8 @@ import {
    type UnnamedPay,
    unnamedPayState,
    visibleAnswers,
-   visibleCards
+   visibleCards,
+   payAiKey
 } from '@/lib/intake/cards';
 import { evaluateIntake, G1_MONTH_PHP, HOLD_LABEL, onlyProofHolds, payrollBetPhp, sameCompany } from '@/lib/intake/evaluate';
 import { PAY_MAX_PESOS, payDaysText, payPhrase, type PayRoute } from '@/lib/intake/payroll';
@@ -845,11 +846,13 @@ describe('payroll path: unnamed pay counts when it is the payslip’s pay and th
          unnamed: { ...line, state: 'payslip_ok', net: 9_000, pay_date: '2026-12-15', period: { start: '2026-12-01', end: '2026-12-15' }, cover: COVER, ...(ai ? { ai } : {}), ...over },
          ...(ai?.verdict === 'salary' ? { by: 'payslip' as const } : {})
       });
-   const rs = (c: PayrollCheck, slip: Partial<PayslipFacts> = {}, px: Partial<IntakeRead> = {}): IntakeReads => ({
-      ...ON,
-      proof: payslip({ slip: { ...SLIP, ...slip }, ...px }),
-      gcash: history(c)
-   });
+   // The payslip passed its paper checks (review P3); a saved AI answer is for these very facts (its key, review P5).
+   const rs = (c: PayrollCheck, slip: Partial<PayslipFacts> = {}, px: Partial<IntakeRead> = {}): IntakeReads => {
+      const r: IntakeReads = { ...ON, proof: payslip({ slip: { ...SLIP, ...slip }, slip_check: { ok: true, why: [] }, ...px }), gcash: history(c) };
+      const u = c.unnamed;
+      if (!u?.ai || u.ai.key) return r;
+      return { ...r, gcash: history({ ...c, unnamed: { ...u, ai: { ...u.ai, key: payAiKey(c, FULL, r, { date: u.date, amount: u.amount }) } } }) };
+   };
    const views = (a: IntakeAnswers, r: IntakeReads) => [payMatchView(a, r), srvCards.payMatchView(a, r)];
 
    it('net equal, on the pay date, the company is the employer, AI "salary" → result, no holds; found; the chat is NOT skipped', () => {
@@ -942,6 +945,22 @@ describe('payroll path: unnamed pay counts when it is the payslip’s pay and th
          expect(res.payroll?.why).toBe('no_sender');
       }
       expect(views(FULL, r)).toEqual(['neutral', 'neutral']);
+   });
+
+   it('review P3 / P5 / P10: payslip not checked or failed → paycheck; an answer for other facts → waits; a line failing the rules is paymatch with the switch off', () => {
+      const ok = unnamed({ verdict: 'salary', why: 'x' });
+      const unchecked = rs(ok, {}, { slip_check: undefined });
+      const flagged = rs(ok, {}, { slip_check: { ok: false, why: ['edited'] } });
+      for (const [r, why] of [[unchecked, 'slip_unchecked'], [flagged, 'slip_flagged']] as const) {
+         for (const res of both(FULL, r)) {
+            expect(res.holds).toEqual(['paycheck']);
+            expect(res.payroll?.why).toBe(why);
+         }
+      }
+      const stale = rs(unnamed({ verdict: 'salary', why: 'x', key: 'facts-of-another-history' }));
+      for (const res of both(FULL, stale)) expect(res.payroll?.why).toBe('ai_wait');
+      const off = rs(unnamed({ verdict: 'off', why: null }, {}, { date: '2026-12-15', amount: 9_101 }));
+      for (const res of both(FULL, off)) expect([res.holds, res.payroll?.why]).toEqual([['paymatch'], 'unnamed_off']);
    });
 
    it('the phone got no answer in time (a "timeout" read, no check yet) → the neutral card, never stuck', () => {

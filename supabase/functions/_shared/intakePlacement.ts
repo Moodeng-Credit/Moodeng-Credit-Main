@@ -356,8 +356,11 @@ export const unnamedPayLine = (c: PayrollCheck, why: string | null, employer: st
    const u = c.unnamed;
    if (!u || c.status !== 'matched' || c.sender_ok === true) return null;
    const line = `${peso(u.amount)} on ${shortDay(u.date)}, no sender printed`;
-   const net = u.net != null ? peso(u.net) : null;
+   // Review P4: never "null" in a team line.
+   const net = u.net != null ? peso(u.net) : 'not read';
    const ai = u.ai?.why ? ` AI: ${u.ai.why}` : '';
+   if (why === 'slip_unchecked') return `${line} = payslip net ${net}; the payslip is not checked for edits yet ⏳`;
+   if (why === 'slip_flagged') return `Not counted: ${line}; the payslip failed a paper check. ❌`;
    if (why === 'by_payslip') return `Found by payslip: ${line} = payslip net ${net} for ${periodText(u.period)}.${ai} ✅`;
    if (why === 'ai_no') return `Not counted: ${line}.${ai || ' AI: does not read like wages.'} ❌`;
    if (why === 'ai_wait') return `AI not sure: ${line} = payslip net ${net}.${u.ai?.verdict === 'wait' ? ' AI not checked yet.' : u.ai?.verdict === 'failed' ? ' The AI could not be reached.' : ai} ⏳`;

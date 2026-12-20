@@ -18,8 +18,8 @@ import { walletNotable } from './businessWallet.ts';
 import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, type Metrics, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, slipsOf } from './incomeDocs.ts';
 import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intakeBusiness.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
-import { type IntakeAnswers, type IntakeRead, type IntakeReads, payrollPath, type PayslipFacts } from './intakeCards.ts';
-import { askPayAi, finishLatePayAi, payAiOn, regradeLate, withPayslipPay } from './payslipPay.ts';
+import { filesKey, type IntakeAnswers, type PayAiVerdict, type IntakeRead, type IntakeReads, payrollPath, type PayslipFacts } from './intakeCards.ts';
+import { askPayAi, finishLatePayAi, fitRead, payAiOn, recheckAfterPayslip, regradeLate, slipCheckOf, withAsked, withPayslipPay } from './payslipPay.ts';
 import { familySenderOf, payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
 import { payMonth } from './payslipMonth.ts';
 import { paydayPayAll } from './paydayPay.ts';
@@ -332,6 +332,10 @@ export const payslipFactsOf = (doc: Pick<Extracted, 'doc_type' | 'currency' | 'p
 };
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
+/** Work that may finish after the answer: kept alive on the edge runtime. */
+const defer = (p: Promise<unknown>) => {
+   if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(p);
+};
 
 /** What the interview can ask for after Send. */
 const LATE_CARDS = new Set(['proof', 'bill', 'gcash', 'extra']);
@@ -378,6 +382,8 @@ export async function readIntakeUpload(
    if (isBizPhotoCard(card)) return readBusinessUpload(svc, userId, row.id, card, path, apiKey);
    if (isAppsCard(card)) return readAppsUpload(svc, userId, row.id, card, list);
    let read: IntakeRead;
+   // SIGN-UP PAYROLL PATH: the AI's answer still coming for the history's unnamed pay (saved after this read's save).
+   let late: { p: Promise<{ verdict: PayAiVerdict; why: string | null }>; key: string } | null = null;
    // EVIDENCE (switch evidence_signup): a start date printed on the paper, written to the record once the read is saved.
    let paper: { date: string; doc_type: string | null } | null = null;
    if (!apiKey) read = failed(path, 'failed');
@@ -391,7 +397,12 @@ export async function readIntakeUpload(
       const evidence = settings.then((s) => (paperQuestionsOn(s, userId) ? notIndonesia(svc, userId) : false));
       // Setting on only: the borrower's real name for the copy (own cash-ins), waited for by the background save alone.
       // EVIDENCE: also when the switch is on (their own money in is not asked about as someone else's).
-      const holder = settings.then(async (s) => (s.scans || (await evidence) ? loadHolderName(svc, userId, row.id) : null));
+      // SIGN-UP PAYROLL PATH (review P2): always when this read makes a pay check (their own money is never their pay,
+      // and their name never reaches the AI) or is a payslip on a stamped row (its paper checks).
+      const willCheck =
+         (card === 'gcash' && Boolean(payrollRouteOf(row.draft_intake, row.intake_reads) || familySenderOf(row.draft_intake, row.intake_reads))) ||
+         (card === 'proof' && Boolean(payrollRouteOf(row.draft_intake, row.intake_reads)));
+      const holder = willCheck ? loadHolderName(svc, userId, row.id) : settings.then(async (s) => (s.scans || (await evidence) ? loadHolderName(svc, userId, row.id) : null));
       const files = await Promise.all(
          list.map(async (p) => {
             const file = await svc.storage.from(BUCKET).download(p);
@@ -434,30 +445,30 @@ export async function readIntakeUpload(
          // The history against the pay card (a job) or the sender's name (family money); nothing for anyone else.
          // Their own name is only waited for when this row has a check to make (switch off: no wait, nothing changes).
          const checks = card === 'gcash' && doc && read.readable && read.doc_type !== 'payslip' && (payrollRouteOf(row.draft_intake, row.intake_reads) || familySenderOf(row.draft_intake, row.intake_reads));
-         const pay = checks && doc ? signupPayCheck(row.draft_intake, row.intake_reads, doc, { today: manilaToday(), sentAt: new Date().toISOString(), idName: await holder }) : null;
+         const checked0 = checks && doc ? signupPayCheck(row.draft_intake, row.intake_reads, doc, { today: manilaToday(), sentAt: new Date().toISOString(), idName: await holder }) : null;
+         // Which files this read is (review P5), and "asked once" carried from any history before it on this row (P12).
+         const pay = checked0 && payrollRouteOf(row.draft_intake, row.intake_reads)
+            ? withAsked({ ...checked0, files_key: filesKey(list) }, ((row.intake_reads ?? {}) as IntakeReads).gcash?.payroll_check)
+            : checked0;
          if (pay) read = { ...read, payroll_check: pay };
          // UNNAMED PAY on a job's history (payslipPay.ts): against the payslip, then the AI's sense check (6 s at most;
-         // a later answer is saved and the row re-decided). Anyone else, and named pay: nothing more.
+         // a later answer is saved AFTER this read's own save, below: P6). Anyone else, and named pay: nothing more.
          if (pay && doc && payrollRouteOf(row.draft_intake, row.intake_reads)) {
             const reads = (row.intake_reads ?? {}) as IntakeReads;
-            const route = pay.route;
             const checked = await withPayslipPay(pay, {
                answers: (row.draft_intake ?? {}) as IntakeAnswers,
                reads,
-               doc,
-               prev: reads.gcash,
-               path,
                today: manilaToday(),
-               ownName: (await holder) ?? doc.holder_name ?? null,
                aiOn: () => payAiOn(svc),
                ai: (facts) => askPayAi(apiKey, facts),
-               onLate: (late) => {
-                  const done = late.then((v) => finishLatePayAi(svc, row.id, path, route, v, regradeLate));
-                  if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(done);
-               }
+               onLate: (p, key) => (late = { p, key })
             });
             read = { ...read, payroll_check: checked };
          }
+         // SIGN-UP PAYROLL PATH (review P3): a payslip on a stamped row gets the paper checks for fake or edited papers
+         // now (the file's own tags, its math, what the reader saw, the name, its age), for unnamed pay to lean on.
+         if (card === 'proof' && doc && read.readable && read.doc_type === 'payslip' && payrollRouteOf(row.draft_intake, row.intake_reads))
+            read = { ...read, slip_check: slipCheckOf(doc, all.map((f) => f.bytes), await holder, Date.now()) };
          // EVIDENCE (read-then-ask): the lines this read cannot explain, worked out in code from this read's own rows
          // (scanFacts, never the document_scans table), kept trimmed on the saved read for the borrower's tap
          // questions (intakeFollowups.ts). And a start date printed on it, for the record. Switch off: nothing.
@@ -470,6 +481,8 @@ export async function readIntakeUpload(
          }
       }
    }
+   // The read must fit the save (8,000 characters): the pay check's AI lines go first, then its candidates.
+   read = fitRead(read);
    let { error } = await svc.rpc('intake_save_read', { p_id: row.id, p_card: card, p_read: read });
    // EVIDENCE: the asks never fail a save: refused with them, the read is saved again without them.
    if (error && 'asks' in read) {
@@ -478,6 +491,23 @@ export async function readIntakeUpload(
    }
    if (error) console.warn('intake read: save failed', error.message);
    else if (paper) await keepPaperDate(svc, userId, row.id, card, path, paper);
+   // Review P6: the AI's late answer is saved only after this read's own save (never overwritten by it).
+   const l = late as { p: Promise<{ verdict: PayAiVerdict; why: string | null }>; key: string } | null;
+   if (!error && l) defer(l.p.then((v) => finishLatePayAi(svc, row.id, l.key, v, regradeLate)));
+   // Review P4: a payslip read after the history: the unnamed-pay step again on the history's check, with this payslip.
+   if (!error && card === 'proof' && read.readable && apiKey && payrollRouteOf(row.draft_intake, row.intake_reads)) {
+      const answers = (row.draft_intake ?? {}) as IntakeAnswers;
+      const onCard = { ...answers, proof: { ...(answers.proof ?? {}), files: list.map((p) => ({ path: p, name: p.split('/').pop() ?? 'file', mime: 'image/jpeg', size: 1 })) } } as IntakeAnswers;
+      await recheckAfterPayslip(svc, row.id, {
+         answers: onCard,
+         reads: { ...((row.intake_reads ?? {}) as IntakeReads), proof: read },
+         today: manilaToday(),
+         aiOn: () => payAiOn(svc),
+         ai: (facts) => askPayAi(apiKey, facts),
+         regrade: regradeLate,
+         defer
+      });
+   }
    return { ok: true, read };
 }
 

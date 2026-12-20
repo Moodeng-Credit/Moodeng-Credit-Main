@@ -35,6 +35,13 @@ begin
   end;
   return r->>'status';
 end $$;
+create or replace function pg_temp.try(p_sql text) returns text language plpgsql as $$
+begin
+  execute p_sql;
+  return 'ok';
+exception when others then
+  return sqlerrm;
+end $$;
 create or replace function pg_temp.route(p_extra text default '{}') returns text language sql as $$
   select ('{"where":"bank","account":"BPI","when":"twice","days":[15,31],"amount":9000,"who":"employer","from":"Northwind Contact Co."}'::jsonb
           || p_extra::jsonb)::text $$;
@@ -203,6 +210,44 @@ select pg_temp.check('nobody outside calls the pay card check', not has_function
 select pg_temp.check('intake_place is for the server only', not has_function_privilege('authenticated', 'public.intake_place(uuid, jsonb, jsonb)', 'execute')
   and not has_function_privilege('anon', 'public.intake_place(uuid, jsonb, jsonb)', 'execute'));
 
+-- ════ unnamed pay: the AI's late answer and the payslip's recheck, saved narrowly (review P4 / P5 / P6) ════
+update public.pre_screenings set intake_reads = coalesce(intake_reads, '{}'::jsonb) || jsonb_build_object('gcash', jsonb_build_object(
+  'path', 'h/intake-gcash-1.jpg', 'status', 'read', 'readable', true, 'asks', '[{"id":"gcash:s0"}]'::jsonb,
+  'payroll_check', jsonb_build_object('status', 'matched', 'route', 'R1', 'rows', '[]'::jsonb,
+    'unnamed', jsonb_build_object('date', '2026-12-15', 'amount', 9000, 'state', 'payslip_ok', 'ai', jsonb_build_object('verdict', 'wait', 'why', null, 'key', 'K1')))))
+ where id = (pg_temp.row_of(306)).id;
+insert into public.borrower_evidence (user_id, key, value) values
+  (pg_temp.u(306), 'income:sender:gcash:1', '{"a": "their answer"}'), (pg_temp.u(306), 'debts:deduction:gcash:1', '{"a": "their answer"}');
+select pg_temp.check('late AI answer: another key is not saved',
+  public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K2', '{"verdict": "salary", "why": "x", "key": "K2"}') = false
+  and (select intake_reads->'gcash'->'payroll_check'->'unnamed'->'ai'->>'verdict' = 'wait' from pg_temp.row_of(306)));
+select pg_temp.check('late AI answer: saved on its key, "by" with it; the borrower''s answers about that history stay; the rest of the read too',
+  public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K1', '{"verdict": "salary", "why": "Payroll on payday.", "key": "K1"}')
+  and (select intake_reads->'gcash'->'payroll_check'->>'by' = 'payslip' and intake_reads->'gcash'->'payroll_check'->'unnamed'->'ai'->>'verdict' = 'salary'
+         and intake_reads->'gcash'->'asks' = '[{"id":"gcash:s0"}]'::jsonb and intake_reads->'gcash'->'payroll_check'->'unnamed'->>'state' = 'payslip_ok' from pg_temp.row_of(306))
+  and (select count(*) = 2 from public.borrower_evidence where user_id = pg_temp.u(306) and key like '%:gcash:%'));
+select pg_temp.check('late AI answer: a second answer for the same question is not saved (no longer waiting)',
+  public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K1', '{"verdict": "not_salary", "why": "x", "key": "K1"}') = false
+  and (select intake_reads->'gcash'->'payroll_check'->>'by' = 'payslip' from pg_temp.row_of(306)));
+select pg_temp.check('late AI answer: a verdict that is not one of the answers, or a key that differs, is refused',
+  (select pg_temp.try($q$select public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K1', '{"verdict": "wait", "key": "K1"}')$q$)) like '%bad_ai%'
+  and (select pg_temp.try($q$select public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K1', '{"verdict": "salary", "key": "K9"}')$q$)) like '%bad_ai%');
+select pg_temp.check('payslip recheck: another history on the card or another pay answer: not saved',
+  public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, 'h/intake-gcash-2.jpg', 'R1', '{"date": "2026-12-15", "amount": 9000, "state": "amount_off"}') = false
+  and public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, 'h/intake-gcash-1.jpg', 'R2', '{"date": "2026-12-15", "amount": 9000, "state": "amount_off"}') = false);
+select pg_temp.check('payslip recheck: the unnamed part replaced, "by" dropped unless the verdict is salary; answers stay',
+  public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, 'h/intake-gcash-1.jpg', 'R1', '{"date": "2026-12-15", "amount": 9000, "state": "amount_off"}')
+  and (select not (intake_reads->'gcash'->'payroll_check' ? 'by') and intake_reads->'gcash'->'payroll_check'->'unnamed'->>'state' = 'amount_off'
+         and intake_reads->'gcash'->'payroll_check'->>'status' = 'matched' from pg_temp.row_of(306))
+  and public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, 'h/intake-gcash-1.jpg', 'R1', '{"date": "2026-12-15", "amount": 9000, "state": "payslip_ok", "ai": {"verdict": "salary", "why": null, "key": "K3"}}')
+  and (select intake_reads->'gcash'->'payroll_check'->>'by' = 'payslip' from pg_temp.row_of(306))
+  and (select count(*) = 2 from public.borrower_evidence where user_id = pg_temp.u(306) and key like '%:gcash:%'));
+select pg_temp.check('the two narrow saves are for the server only',
+  not has_function_privilege('authenticated', 'public.intake_pay_ai_save(uuid, text, jsonb)', 'execute')
+  and not has_function_privilege('anon', 'public.intake_pay_ai_save(uuid, text, jsonb)', 'execute')
+  and not has_function_privilege('authenticated', 'public.intake_pay_unnamed_save(uuid, text, text, jsonb)', 'execute')
+  and not has_function_privilege('anon', 'public.intake_pay_unnamed_save(uuid, text, text, jsonb)', 'execute'));
+
 select name || ': ' || case when ok then 'ok' else 'FAIL ' || coalesce(detail, '') end from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
 \else
@@ -221,5 +266,7 @@ create or replace function app_private.late_paper_read(p_answers jsonb, p_reads 
 -- 20261216130000 (as live): the loan form's pay card switch; 20261215250000: "I'm paid in cash".
 create or replace function app_private.pay_route_card_on() returns boolean language sql stable security definer set search_path = '' as $$
   select coalesce((select lower(btrim(s.value)) from public.telegram_bot_settings s where s.key = 'pay_route_card'), 'off') = 'on' $$;
+-- The borrower's answers about a paper (evidence): the narrow saves must leave them alone.
+create table if not exists public.borrower_evidence (user_id uuid, key text, value jsonb);
 create table if not exists public.paid_in_cash_says (user_id uuid primary key references public.users(id) on delete cascade, said_at timestamptz not null default now());
 \endif
