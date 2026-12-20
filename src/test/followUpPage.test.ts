@@ -30,22 +30,34 @@ const click = async (el: HTMLElement) => {
    });
 };
 
+const renderAt = async (address: string) => {
+   const client = new QueryClient();
+   await act(async () => {
+      root.render(
+         createElement(
+            QueryClientProvider,
+            { client },
+            createElement(MemoryRouter, { initialEntries: [address] }, createElement(FollowUpPage, { sample: true }))
+         )
+      );
+   });
+};
+
+/** Types into a React-controlled input. */
+const typeInto = async (input: HTMLInputElement, value: string) => {
+   await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+   });
+};
+
 describe('follow-up page (sample)', () => {
    beforeEach(async () => {
       (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
       container = document.createElement('div');
       document.body.appendChild(container);
       root = createRoot(container);
-      const client = new QueryClient();
-      await act(async () => {
-         root.render(
-            createElement(
-               QueryClientProvider,
-               { client },
-               createElement(MemoryRouter, { initialEntries: ['/follow-up-preview'] }, createElement(FollowUpPage, { sample: true }))
-            )
-         );
-      });
+      await renderAt('/follow-up-preview');
    });
 
    afterEach(() => {
@@ -53,7 +65,7 @@ describe('follow-up page (sample)', () => {
       container.remove();
    });
 
-   it('shows the pay box, the four tabs and the card sections', () => {
+   it('shows the pay box, the tabs and the card sections', () => {
       // The pay card: this month's amount on one ticket, the most she can earn on the other.
       const pay = container.querySelector('[aria-label="Your pay"]')!;
       expect(pay.textContent).toContain('My Pay');
@@ -66,8 +78,8 @@ describe('follow-up page (sample)', () => {
       expect(testa.textContent).toContain('Was due Dec 17');
       expect(text()).toContain('Repaid after your contact: 6 × $0.75 = $4.50');
       const tabs = Array.from(container.querySelectorAll('[role="tab"]')).map((t) => t.textContent);
-      // Counts on the first three (whole list), none on Log.
-      expect(tabs).toEqual(['Overdue5', 'Soon3', 'New1', 'Log']);
+      // Counts on the first three (whole list), none on Log or Contract.
+      expect(tabs).toEqual(['Overdue5', 'Soon3', 'New1', 'Log', 'Contract']);
       expect(text()).toContain('Tried 3 times · last: no answer (yesterday)');
       expect(text()).toContain('No answer 3 days. Try Facebook, or tell the team.');
       expect(text()).toMatch(/Said [A-Z][a-z]{2} \d+, not paid yet/);
@@ -157,5 +169,86 @@ describe('follow-up page (sample)', () => {
       wa.addEventListener('click', (e) => e.preventDefault());
       await click(wa);
       expect(card.textContent).toContain('What happened?');
+   });
+   it('Contract tab: who signed and when, the text, and Copy', async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      await click(button('Contract'));
+      const panel = container.querySelector('[aria-label="Your contract"]')!;
+      expect(panel.textContent).toContain('Signed by Hana Sample Helper');
+      expect(panel.textContent).toMatch(/\d+ [A-Z][a-z]{2} \d{4}, \d+:\d{2} [AP]M \(Philippine time\)/);
+      expect(panel.textContent).toContain('Work and confidentiality agreement');
+      expect(panel.querySelector('h3')!.textContent).toBe('Part A: The work');
+      expect(panel.querySelector('h4')!.textContent).toBe('1. What you do');
+      expect(Array.from(panel.querySelectorAll('li')).map((li) => li.textContent)).toContain('Fixed pay: US$ 40 a month.');
+      expect(panel.textContent).toContain('For Moodeng: Sam Sample, Director, Sample Company LLC');
+      // No sign form once signed, and no borrower cards on this tab.
+      expect(panel.querySelector('form')).toBeNull();
+      expect(text()).not.toContain('Testa Sampleton');
+      await click(button('Copy'));
+      const copiedText = (writeText.mock.calls[0] as unknown as [string])[0];
+      expect(copiedText).toContain('# Part A: The work');
+      expect(copiedText).toContain('Signed by Hana Sample Helper on ');
+      expect(rpc).not.toHaveBeenCalled();
+   });
+});
+
+describe('follow-up page (sample, contract not signed yet)', () => {
+   beforeEach(async () => {
+      (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      await renderAt('/follow-up-preview?contract=sign');
+   });
+
+   afterEach(() => {
+      act(() => root.unmount());
+      container.remove();
+   });
+
+   const nameInput = () => container.querySelector<HTMLInputElement>('#follow-up-sign-name')!;
+   const tick = () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+
+   it('shows only the contract: no pay box, no tabs, no people', () => {
+      expect(text()).toContain('Before you start');
+      expect(text()).toContain('Work and confidentiality agreement');
+      expect(text()).toContain('Part A: The work');
+      expect(text()).toContain('I have read this contract and I agree to it.');
+      expect(container.querySelector('[aria-label="Your pay"]')).toBeNull();
+      expect(container.querySelectorAll('[role="tab"]').length).toBe(0);
+      expect(text()).not.toContain('Testa Sampleton');
+      expect(text()).not.toContain('Signed by');
+   });
+
+   it('does not sign without the tick or with a name that is not a full name', async () => {
+      await click(button('Sign and start'));
+      expect(container.querySelector('[role="alert"]')!.textContent).toBe('Tick the box first');
+      await click(tick());
+      await click(button('Sign and start'));
+      expect(container.querySelector('[role="alert"]')!.textContent).toBe('Type your full name');
+      await typeInto(nameInput(), 'Hana');
+      await click(button('Sign and start'));
+      expect(container.querySelector('[role="alert"]')!.textContent).toBe('Type your first name and last name');
+      await typeInto(nameInput(), 'Hana Helper 2');
+      await click(button('Sign and start'));
+      expect(container.querySelector('[role="alert"]')!.textContent).toBe('Use letters only, no numbers or symbols');
+      // Still the sign screen.
+      expect(container.querySelectorAll('[role="tab"]').length).toBe(0);
+   });
+
+   it('tick + full name signs: the lists appear and the Contract tab shows the signature', async () => {
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+      await click(tick());
+      await typeInto(nameInput(), '  Hana   Maria Helper ');
+      await click(button('Sign and start'));
+      expect(text()).not.toContain('Before you start');
+      expect(container.querySelector('[aria-label="Your pay"]')).not.toBeNull();
+      expect(text()).toContain('Testa Sampleton');
+      await click(button('Contract'));
+      expect(container.querySelector('[aria-label="Your contract"]')!.textContent).toContain('Signed by Hana Maria Helper');
+      expect(scrollTo).toHaveBeenCalledWith(0, 0);
+      scrollTo.mockRestore();
+      expect(rpc).not.toHaveBeenCalled();
    });
 });

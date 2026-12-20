@@ -4,10 +4,12 @@ import {
    addDays,
    applyLocalContact,
    applyLocalResult,
+   applyLocalSignature,
    callLines,
    callLink,
    cardSection,
    contactLine,
+   contractBlocks,
    doneCountsLine,
    FOLLOW_UP_SAMPLE,
    followUpMessage,
@@ -21,12 +23,17 @@ import {
    NOT_ALLOWED,
    numberIsSafe,
    parseFollowUpBoard,
+   parseFollowUpContract,
    payLines,
    prettyPhone,
    rowFact,
    rowParts,
+   signedWhen,
+   signErrorKind,
+   signNameProblem,
    splitRows,
    summaryLines,
+   tidyName,
    whatsAppLink
 } from '@/lib/followUpBoard';
 
@@ -742,5 +749,136 @@ describe('prettyPhone', () => {
       expect(prettyPhone('639170000011')).toBe('+63 917 000 0011');
       expect(prettyPhone('6281234567890')).toBe('+6281234567890');
       expect(prettyPhone('12345678')).toBe('+12345678');
+   });
+});
+
+describe('contract', () => {
+   const unsigned = {
+      enabled: true,
+      signed: false,
+      version: 2,
+      title: 'Agreement',
+      body: '# Part A\n\nHello.',
+      sha256: 'abc',
+      company_signer: 'Sam Sample, Director'
+   };
+
+   it('no contract: off, junk or no text gives none, and the board is as before', () => {
+      for (const bad of [
+         null,
+         undefined,
+         'x',
+         [],
+         {},
+         { enabled: false },
+         { enabled: true, version: 1, body: '  ' },
+         { enabled: true, body: 'x' }
+      ]) {
+         expect(parseFollowUpContract(bad)).toBeNull();
+      }
+      const b = parseFollowUpBoard({ allowed: true, contract: { enabled: false } });
+      expect(b.contract).toBeNull();
+      expect(b.contract_needed).toBe(false);
+      expect(parseFollowUpBoard({ allowed: true }).contract_needed).toBe(false);
+   });
+
+   it('a waiting contract: needed, with the hash to sign', () => {
+      const b = parseFollowUpBoard({ allowed: true, contract_needed: true, contract: unsigned });
+      expect(b.contract_needed).toBe(true);
+      expect(b.contract).toEqual({ ...unsigned, enabled: undefined, signed_name: null, signed_at: null });
+      expect(b.overdue).toEqual([]);
+   });
+
+   it('needed stays needed when the server said so, even if the text did not parse or the flag is missing', () => {
+      expect(parseFollowUpBoard({ allowed: true, contract_needed: true, contract: null }).contract_needed).toBe(true);
+      expect(parseFollowUpBoard({ allowed: true, contract: unsigned }).contract_needed).toBe(true);
+   });
+
+   it('signed needs the name and the time; otherwise it still asks', () => {
+      const signed = parseFollowUpContract({ ...unsigned, signed: true, signed_name: ' Hana Helper ', signed_at: '2026-12-20T10:24:00Z' })!;
+      expect(signed.signed).toBe(true);
+      expect(signed.signed_name).toBe('Hana Helper');
+      expect(
+         parseFollowUpBoard({
+            allowed: true,
+            contract: { ...unsigned, signed: true, signed_name: 'Hana Helper', signed_at: '2026-12-20T10:24:00Z' }
+         }).contract_needed
+      ).toBe(false);
+      for (const half of [
+         { signed: true },
+         { signed: true, signed_name: 'Hana Helper' },
+         { signed: true, signed_at: '2026-12-20T10:24:00Z' },
+         { signed: 'true', signed_name: 'Hana Helper', signed_at: '2026-12-20T10:24:00Z' }
+      ]) {
+         expect(parseFollowUpContract({ ...unsigned, ...half })!.signed).toBe(false);
+      }
+   });
+
+   it('an admin viewing a helper who has not signed is not asked to sign', () => {
+      const b = parseFollowUpBoard({ allowed: true, viewing: 'hana', contract: unsigned });
+      expect(b.contract_needed).toBe(false);
+      expect(b.contract!.signed).toBe(false);
+   });
+
+   it('the name rule matches the server', () => {
+      for (const ok of ['Hana Helper', "Ma. Niña O'Brien-Peñaflor Jr.", '  Hana   Maria  de la Cruz-Helper ', 'Li Na']) {
+         expect(signNameProblem(ok)).toBeNull();
+      }
+      for (const bad of [
+         '',
+         '   ',
+         'Hana',
+         'H H',
+         'a b c',
+         'Hana 123',
+         'Hana <b>',
+         '-Hana Helper',
+         'Hana Helper-',
+         'Hana_Helper Cruz',
+         'Hana Helper!',
+         'Dr. J. P.',
+         '.. --',
+         'Hana Helper '.repeat(8)
+      ]) {
+         expect(signNameProblem(bad)).not.toBeNull();
+      }
+      expect(tidyName('  Hana   Maria  Helper ')).toBe('Hana Maria Helper');
+   });
+
+   it('reads the text into parts, sections, paragraphs and lists, and never as HTML', () => {
+      expect(
+         contractBlocks(
+            'Intro line one\nstill the intro.\n\n# Part A\n## 1. Pay\n- one\n- two\n\n- three\nAfter <b>bold</b>\r\n\r\n#NotATitle'
+         )
+      ).toEqual([
+         { kind: 'text', text: 'Intro line one still the intro.' },
+         { kind: 'part', text: 'Part A' },
+         { kind: 'section', text: '1. Pay' },
+         { kind: 'list', items: ['one', 'two', 'three'] },
+         { kind: 'text', text: 'After <b>bold</b>' },
+         { kind: 'text', text: '#NotATitle' }
+      ]);
+      expect(contractBlocks('')).toEqual([]);
+   });
+
+   it('signing errors and the signed time (Philippine time)', () => {
+      expect(signErrorKind({ code: 'P0002' })).toBe('changed');
+      expect(signErrorKind({ code: '22023' })).toBe('name');
+      expect(signErrorKind(new Error('offline'))).toBe('other');
+      expect(signedWhen('2026-12-20T10:24:00Z')).toBe('20 Dec 2026, 6:24 PM');
+      expect(signedWhen('2026-12-20T17:05:00Z')).toBe('21 Dec 2026, 1:05 AM');
+      expect(signedWhen('junk')).toBe('');
+   });
+
+   it('sample: signing marks the contract signed with the tidied name', () => {
+      const waiting = {
+         ...FOLLOW_UP_SAMPLE,
+         contract_needed: true,
+         contract: { ...FOLLOW_UP_SAMPLE.contract!, signed: false, signed_name: null, signed_at: null }
+      };
+      const after = applyLocalSignature(waiting, ' Hana   Helper ', new Date('2026-12-20T10:24:00Z'));
+      expect(after.contract_needed).toBe(false);
+      expect(after.contract).toMatchObject({ signed: true, signed_name: 'Hana Helper', signed_at: '2026-12-20T10:24:00.000Z' });
+      expect(applyLocalSignature({ ...FOLLOW_UP_SAMPLE, contract: null }, 'Hana Helper').contract).toBeNull();
    });
 });
