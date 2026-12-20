@@ -40,7 +40,7 @@ const mockServer = async (page: Page, gcashReads: GcashRead[]) => {
          if (b.kind !== 'prescreen_intake_read') return json(200, { ok: false });
          reads.push(b.card);
          const base = { path: b.paths[0], status: 'read', readable: true, currency: 'PHP', warnings: [] };
-         if (b.card === 'proof') return json(200, { ok: true, read: { ...base, doc_type: 'payslip', monthly_php: 18_000, net_monthly_php: 18_000, period_days: 30, employer: 'NORTHWIND CONTACT CO INC' } });
+         if (b.card === 'proof') return json(200, { ok: true, read: { ...base, doc_type: 'payslip', monthly_php: 18_000, net_monthly_php: 18_000, period_days: 30, employer: 'NORTHWIND CONTACT CO INC', slip: { net: 9000, gross: 11_000, deductions: 2000, start: '2026-12-01', end: '2026-12-15', pay_date: '2026-12-15' }, slip_check: { ok: true, why: [] } } });
          if (b.card === 'gcash') {
             const next = gcashReads.shift() ?? 'not_found';
             const found = next === 'found';
@@ -192,7 +192,7 @@ test.describe('sign-up payroll path: the whole walk in a browser', () => {
 /** UNNAMED PAY: a line on the payday for the amount, no sender printed (the server's payslip and AI check, made up). */
 const unnamedRead = (unnamed: Record<string, unknown>) => (r: Route) => ({
    status: 'matched',
-   rows: [{ date: '2026-12-15', amount: r.amount, sender: null }],
+   rows: [{ date: String(unnamed.date ?? '2026-12-15'), amount: r.amount, sender: null }],
    from_self: false,
    route: routeKey(r),
    payday: '2026-12-15',
@@ -206,7 +206,9 @@ test.describe('sign-up payroll path: unnamed pay, the borrower is never stuck', 
    test.use({ viewport: { width: 390, height: 844 } });
 
    test('walk 3: the payslip’s payday is not on the history → one ask; after it, the neutral card (no ask again), then on', async ({ page }) => {
-      const server = await mockServer(page, [unnamedRead({ state: 'other_period' }), unnamedRead({ state: 'other_period', asked: true })]);
+      // The history shows Dec 21–31 (a line on Dec 30), the payslip is for Dec 1–15, paid Dec 15: another pay period.
+      const other = { state: 'other_period', date: '2026-12-30', cover: { from: '2026-12-21', to: '2026-12-31' } };
+      const server = await mockServer(page, [unnamedRead(other), unnamedRead({ ...other, asked: true })]);
       await page.goto('/intake-payroll-walk', { waitUntil: 'domcontentloaded' });
       await toPayCard(page, '9000');
       await toHistory(page);
