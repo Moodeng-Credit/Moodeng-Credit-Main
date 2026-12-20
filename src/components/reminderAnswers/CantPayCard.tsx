@@ -115,12 +115,12 @@ export default function CantPayCard({
       setSheet('move');
    };
    const move = async () => {
-      if (busy || !pickDay || !reason) return;
+      if (busy || !pickDay || !reason || !offer) return;
       setBusy(true);
       setError(false);
       const r: MoveResult = preview
          ? { status: 'moved', dueOn: pickDay, movesLeft: (offer?.left ?? 1) - 1, owed: offer?.owed }
-         : await moveDueDate(loanId, pickDay, reason);
+         : await moveDueDate(loanId, pickDay, reason, offer.dueOn);
       setBusy(false);
       if (r.status === 'moved' || r.status === 'already') {
          // Only that it happened goes to analytics: never the day, the reason or the amount.
@@ -285,7 +285,9 @@ export default function CantPayCard({
                      <>
                         <div className="flex items-center gap-3" role="status">
                            <CheckCircle2 aria-hidden="true" className="size-8 shrink-0 text-[#2f9e44]" />
-                           <p className="text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{t.moved}</p>
+                           <p className="text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]" data-testid="moved-title">
+                              {moved.status === 'already' ? t.alreadyMoved : t.moved}
+                           </p>
                         </div>
                         <div className="ph-no-capture" data-clarity-mask="true" data-testid="moved-date">
                            {moved.owed != null ? (

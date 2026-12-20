@@ -26,6 +26,7 @@ import { countsFromAt, fullRaiseFromAt, growthRuleFor, isEarlyRuleForAll, ladder
 import type { GrowthRule } from './creditAndPoints.ts';
 import { borrowerOwes, type FeeDiscountLoan } from './feeDiscountAmount.ts';
 import { nextDayStartAt } from './loanDeadline.ts';
+import { rewardDueDate } from './rewardDueDate.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
 import { isIdTrackUser } from './idTrack.ts';
@@ -71,6 +72,8 @@ export type OpenLoan = {
    funded_at: string | null;
    due_date: string | null;
    due_timezone: string | null;
+   /** "Move my due date": days the borrower moved it themselves (loans.due_moved_days); the reward day leaves them out. */
+   due_moved_days?: number | null;
    owed: number;
    /** This loan's growth rule (loanRuleFor). Missing = 'step': pay in the 2nd half. */
    rule?: GrowthRule;
@@ -86,22 +89,27 @@ export const fmtDate = (iso: string, tz: string | null, locale: Locale) =>
  * monthly budget that is the day from which paying earns the full raise for the month (they may pay sooner).
  * On the first spin ladder: right away. Pure.
  */
-export const payFromAt = (loan: Pick<OpenLoan, 'funded_at' | 'due_date' | 'due_timezone' | 'rule' | 'group'> | null, now: number = Date.now()): Date | null => {
+export const payFromAt = (
+   loan: Pick<OpenLoan, 'funded_at' | 'due_date' | 'due_timezone' | 'due_moved_days' | 'rule' | 'group'> | null,
+   now: number = Date.now()
+): Date | null => {
    if (!loan?.due_date) return null;
+   // "Move my due date": the 2nd half counts from the date before the borrower's own moves.
+   const rewardDue = rewardDueDate(loan.due_date, loan.due_moved_days, loan.due_timezone);
    // Early repay = play to grow (20261202080000): paid from the cutover, nothing counts before 7 days after
    // funding. That moment has a time of day, and the replies print a date alone: the day after it, then.
    const day7 = (at: Date) => (isEarlyRuleForAll(now) ? new Date(nextDayStartAt(at.getTime(), loan.due_timezone)) : at);
    if (loan.rule === 'old_spin') {
-      const from = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { lowIncome: true, at: now });
+      const from = countsFromAt(loan.funded_at, rewardDue, loan.due_timezone, { lowIncome: true, at: now });
       if (from) return day7(from);
    }
    // Tiers 4 and 5 on "the last four days" (20261215100000): the full raise starts 4 days before the due day.
    const halfAt =
       loan.rule === 'budget'
-         ? fullRaiseFromAt(loan.funded_at, loan.due_date, loan.due_timezone, loan.group ?? null)
-         : secondHalfStartAt(loan.funded_at, loan.due_date, loan.due_timezone);
-   const half = halfAt ?? new Date(Date.parse(loan.due_date) - REPAY_WINDOW_DAYS * DAY);
-   const counts = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { at: now });
+         ? fullRaiseFromAt(loan.funded_at, rewardDue, loan.due_timezone, loan.group ?? null)
+         : secondHalfStartAt(loan.funded_at, rewardDue, loan.due_timezone);
+   const half = halfAt ?? new Date(Date.parse(rewardDue) - REPAY_WINDOW_DAYS * DAY);
+   const counts = countsFromAt(loan.funded_at, rewardDue, loan.due_timezone, { at: now });
    return isEarlyRuleForAll(now) && counts && counts.getTime() > half.getTime() ? day7(counts) : half;
 };
 
@@ -114,7 +122,8 @@ export const isEarly = (loan: OpenLoan | null, now: number) => {
    if (!loan?.due_date) return false;
    // The tier rule ('budget', the five tiers of 2026-11-30) grows the limit for sure only in the 2nd half,
    // like the step rule: the bot gives the same advice for both. Only the first spin ladder paid any time.
-   const from = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { lowIncome: loan.rule === 'old_spin', at: now });
+   const rewardDue = rewardDueDate(loan.due_date, loan.due_moved_days, loan.due_timezone);
+   const from = countsFromAt(loan.funded_at, rewardDue, loan.due_timezone, { lowIncome: loan.rule === 'old_spin', at: now });
    return from !== null && now < from.getTime();
 };
 
@@ -327,7 +336,7 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
             .order('created_at', { ascending: false })
             .limit(6)
       ]);
-      type L = { repayment_schedule?: unknown; funded_at: string | null; due_date: string | null; due_timezone: string | null; total_repayment_amount: number | string | null; repaid_amount: number | string | null; repayment_status: string | null; loan_status: string | null; repaid_at: string | null };
+      type L = { repayment_schedule?: unknown; funded_at: string | null; due_date: string | null; due_timezone: string | null; due_moved_days?: number | null; total_repayment_amount: number | string | null; repaid_amount: number | string | null; repayment_status: string | null; loan_status: string | null; repaid_at: string | null };
       const rows = await withFeeDiscounts(svc, (loans ?? []) as L[]);
       const openRows = rows.filter((l) => l.loan_status === 'Lent' && l.repayment_status !== 'Paid');
       const openRow = openRows[0];
@@ -363,6 +372,7 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
               funded_at: openRow.funded_at,
               due_date: openRow.due_date,
               due_timezone: openRow.due_timezone,
+              due_moved_days: openRow.due_moved_days ?? 0,
               owed: openLoanOwed(openRow),
               rule,
               group: timing?.group ?? null

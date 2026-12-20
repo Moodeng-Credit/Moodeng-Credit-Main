@@ -24,6 +24,7 @@ import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 import * as stagingTiers from '@/config/creditTiersStaging';
 import { getIncomeNextLimit, getNextCreditTier, LADDER5_FROM } from '@/config/creditTiers';
 import { countsFromAt } from '@/lib/creditLeveling';
+import { loanRewardDueDate } from '@/lib/rewardDueDate';
 import type { ClaimableVoucher } from '@/lib/friendReferrals';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { BORROWER_GUIDED_TOUR_ID, markGuidedTourCompleted, shouldShowGuidedTour } from '@/lib/guidedTourStorage';
@@ -239,7 +240,7 @@ export default function DashboardV2() {
       : rule === 'step'
         ? Math.max(
              Date.now(),
-             countsFromAt(openFullLimitLoan.fundedAt, openFullLimitLoan.dueDate, openFullLimitLoan.dueTimezone)?.getTime() ?? 0
+             countsFromAt(openFullLimitLoan.fundedAt, loanRewardDueDate(openFullLimitLoan), openFullLimitLoan.dueTimezone)?.getTime() ?? 0
           )
         : Date.now();
    const oldRuleCap = rule === 'budget' ? null : oldRuleRaiseCap(ladder, oldRuleWrittenAt);

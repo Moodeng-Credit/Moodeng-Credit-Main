@@ -23,6 +23,7 @@
 //      off / not asked = not evaluated, so every verdict is exactly as before)
 // Pure: no Supabase, no Deno, so vitest (src/test/repeatAutoEligible.test.ts) runs it too.
 import { isRepaidOnTime, isTooEarlyRepay } from './creditAndPoints.ts';
+import { rewardDueDate } from './rewardDueDate.ts';
 import { quickAnswerLine } from './quickQuestions.ts';
 import { type StatementElig, statementReasons } from './statementTeam.ts';
 
@@ -48,6 +49,8 @@ export type EligLoan = {
    funded_at: string | null;
    due_date: string | null;
    due_timezone?: string | null;
+   /** "Move my due date": days the borrower moved it themselves (loans.due_moved_days); the reward day leaves them out. */
+   due_moved_days?: number | null;
    repaid_at?: string | null;
    updated_at?: string | null;
    refunded_at?: string | null;
@@ -98,10 +101,13 @@ const isRealRepaid = (l: EligLoan) =>
 export const lastRepaidLoan = (loans: EligLoan[]): EligLoan | null =>
    loans.filter(isRealRepaid).sort((a, b) => t(paidAtOf(b)) - t(paidAtOf(a)))[0] ?? null;
 
-/** Paid a day or more before its due date (the "early repayment" the 24h rule is about). Pure. */
+/**
+ * Paid a day or more before its due date (the "early repayment" the 24h rule is about). "Move my due date": the due
+ * date before the borrower's own moves (a borrower who moved it and paid by the old date did not pay early). Pure.
+ */
 export const isEarlyRepayment = (l: EligLoan) => {
    const paid = t(paidAtOf(l));
-   const due = t(l.due_date);
+   const due = t(rewardDueDate(l.due_date, l.due_moved_days, l.due_timezone));
    return Number.isFinite(paid) && Number.isFinite(due) && paid < due - DAY;
 };
 
@@ -140,7 +146,9 @@ export const repeatAutoEligible = (input: EligInput): EligResult => {
 
    // 2. Last loan: on time, in its 2nd half.
    if (!last.due_date || !isRepaidOnTime(paidAt, last.due_date, last.due_timezone)) reasons.push('last loan was paid late');
-   else if (isTooEarlyRepay(last.funded_at, paidAt, last.due_date, last.due_timezone)) reasons.push('last loan repaid before its 2nd half');
+   // "Move my due date": the 2nd half counts from the date before the borrower's own moves; on time keeps the real one.
+   else if (isTooEarlyRepay(last.funded_at, paidAt, rewardDueDate(last.due_date, last.due_moved_days, last.due_timezone), last.due_timezone))
+      reasons.push('last loan repaid before its 2nd half');
 
    // 9. Asked within 24h of an early repayment.
    const asked = t(input.request.created_at) || input.now;

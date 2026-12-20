@@ -130,23 +130,19 @@ export const moveDays = (offer: Pick<MoveOffer, 'from' | 'to'>): string[] => {
 export type MoveStatus = 'moved' | 'already' | 'off' | 'closed' | 'late' | 'used_up' | 'too_far' | 'too_early' | 'error';
 export type MoveResult = { status: MoveStatus; dueOn?: string; movesLeft?: number; owed?: number };
 
-/**
- * The due date the reward windows use (the halfway day, the "pay from" chip): the date before the borrower's own
- * moves (loans.due_moved_days), as app_private.loan_reward_from_at does. On time still uses dueDate. Pure.
- */
-export const rewardDueDate = (loan: { dueDate: string; dueMovedDays?: number | null }): string => {
-   const days = Number(loan.dueMovedDays ?? 0);
-   const due = Date.parse(loan.dueDate);
-   if (!Number.isInteger(days) || days <= 0 || !Number.isFinite(due)) return loan.dueDate;
-   return new Date(due - days * 86_400_000).toISOString();
-};
+/** The due date the reward windows use (the halfway day, the "pay from" chip): src/lib/rewardDueDate.ts. */
+export { loanRewardDueDate as rewardDueDate } from '@/lib/rewardDueDate';
 
-/** Moves the due date (move_my_due_date: the server checks every rule again). Never throws. */
-export async function moveDueDate(loanId: string, day: string, reason: AnswerReason): Promise<MoveResult> {
+/**
+ * Moves the due date (move_my_due_date: the server checks every rule again). `seenDue` is the due day the sheet showed
+ * (the offer's due_on): when the loan's due day is no longer that one (a second tap, another phone), the server moves
+ * nothing and answers 'already' with the day it is now. Never throws.
+ */
+export async function moveDueDate(loanId: string, day: string, reason: AnswerReason, seenDue: string): Promise<MoveResult> {
    try {
       const { data, error } = await getSupabaseBrowserClient().rpc(
          'move_my_due_date' as never,
-         { p_loan: loanId, p_new_due: day, p_reason: reason } as never
+         { p_loan: loanId, p_new_due: day, p_reason: reason, p_seen_due: seenDue } as never
       );
       if (error) return { status: 'error' };
       const o = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
@@ -234,6 +230,8 @@ type Copy = {
    payday: string;
    moveTo: (day: string) => string;
    moved: string;
+   /** The server moved nothing: it was already moved (a second tap, another phone). Shown with the day it is now. */
+   alreadyMoved: string;
    payBy: (amount: string) => string;
    movesLeft: (n: number) => string;
    ok: string;
@@ -267,6 +265,7 @@ export const ANSWER_COPY: Record<'en' | 'fil', Copy> = {
       payday: 'payday',
       moveTo: (d) => `Move to ${d}`,
       moved: 'Moved',
+      alreadyMoved: 'Already moved',
       payBy: (a) => `Pay ${a} by`,
       movesLeft: (n) => (n === 1 ? 'You can move it 1 more time.' : `You can move it ${n} more times.`),
       ok: 'OK',
@@ -303,6 +302,7 @@ export const ANSWER_COPY: Record<'en' | 'fil', Copy> = {
       payday: 'sahod',
       moveTo: (d) => `Ilipat sa ${d}`,
       moved: 'Nailipat na',
+      alreadyMoved: 'Nailipat mo na ito', // FIL: NEEDS A NATIVE SPEAKER CHECK
       payBy: (a) => `Bayaran ang ${a} hanggang`,
       movesLeft: (n) => `Puwede mo pa itong ilipat nang ${n} beses.`,
       ok: 'OK',

@@ -1,5 +1,6 @@
 // "Move my due date" (switch move_due_date): the card's states and the rules it reads. Off or not offered = the card
 // exactly as before. Only that a move happened reaches analytics. Made-up loan and numbers only.
+import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 
 import { createRoot, type Root } from 'react-dom/client';
@@ -51,6 +52,7 @@ vi.mock('@/lib/reminderAnswers', async (real) => ({
    }
 }));
 
+const read = (path: string) => readFileSync(path, 'utf8');
 const OFFER = { due_on: '2026-12-22', from: '2026-12-23', to: '2026-12-29', left: 2, owed: 60, payday: '2026-12-26' };
 
 describe('rules', () => {
@@ -124,9 +126,9 @@ describe('rules', () => {
    it('M2d the server\'s "too_early" is understood (not an error)', async () => {
       const real = await vi.importActual<typeof ReminderAnswersModule>('@/lib/reminderAnswers');
       fake.rpcData = { status: 'too_early' };
-      expect(await real.moveDueDate('loan-1', '2026-12-26', 'pay_late')).toEqual({ status: 'too_early' });
+      expect(await real.moveDueDate('loan-1', '2026-12-26', 'pay_late', '2026-12-22')).toEqual({ status: 'too_early' });
       fake.rpcData = { status: 'something new' };
-      expect((await real.moveDueDate('loan-1', '2026-12-26', 'pay_late')).status).toBe('error');
+      expect((await real.moveDueDate('loan-1', '2026-12-26', 'pay_late', '2026-12-22')).status).toBe('error');
       fake.rpcData = null;
    });
    it('preview: move and moved sheets on a made-up loan; plain card has no move', () => {
@@ -265,9 +267,10 @@ describe('the card', () => {
       await click(q('cant-pay-move'));
       await click(byText('Pay is late'));
       await click(q('move-send'));
-      expect(fake.moves).toEqual([['loan-1', '2026-12-26', 'pay_late']]);
+      expect(fake.moves).toEqual([['loan-1', '2026-12-26', 'pay_late', '2026-12-22']]); // V4: the due day the sheet showed
       const done = q('cant-pay-moved');
       expect(done?.textContent).toContain('Moved');
+      expect(q('moved-title')?.textContent).toBe('Moved');
       expect(q('moved-date')?.textContent).toBe('Pay $60 bySat 26 Dec');
       expect(q('moved-date')?.className).toContain('ph-no-capture');
       expect(q('moves-left')?.textContent).toBe('You can move it 1 more time.');
@@ -306,6 +309,28 @@ describe('the card', () => {
       expect(q('moves-left')).toBe(null);
       await click(byText('OK'));
       expect(links()).toEqual(['I need more days', 'Call me']);
+   });
+   it('V4 already moved (a second tap, another phone): "Already moved" with the day it is now; nothing is sent again', async () => {
+      fake.result = { status: 'already', dueOn: '2026-12-25', movesLeft: 1 };
+      fake.after = withMove(1);
+      await render();
+      await click(q('cant-pay-move'));
+      await click(byText('Pay is late'));
+      await click(q('move-send'));
+      expect(fake.moves).toEqual([['loan-1', '2026-12-26', 'pay_late', '2026-12-22']]);
+      expect(q('moved-title')?.textContent).toBe('Already moved');
+      expect(q('moved-date')?.textContent).toBe('Pay $121 byFri 25 Dec'); // the offer's amount (the server sends none with already)
+      expect(q('moves-left')?.textContent).toBe('You can move it 1 more time.');
+      await click(byText('OK'));
+      expect(movedCalls).toBe(1);
+   });
+   it('V4 the call sends the seen due day as p_seen_due', async () => {
+      const real = await vi.importActual<typeof ReminderAnswersModule>('@/lib/reminderAnswers');
+      expect(real.moveDueDate.length).toBe(4);
+      fake.rpcData = { status: 'already', due_on: '2026-12-25', moves_left: 1 };
+      expect(await real.moveDueDate('loan-1', '2026-12-26', 'pay_late', '2026-12-22')).toEqual({ status: 'already', dueOn: '2026-12-25', movesLeft: 1 });
+      fake.rpcData = null;
+      expect(read('src/lib/reminderAnswers.ts')).toContain('{ p_loan: loanId, p_new_due: day, p_reason: reason, p_seen_due: seenDue }');
    });
    it('the server says no (late by now): says so, nothing moved, the card reads the state again on close', async () => {
       fake.result = { status: 'late' };

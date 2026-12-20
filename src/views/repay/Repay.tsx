@@ -82,7 +82,8 @@ import { isRepaidBeforeSecondHalf, shouldAskRepaySource } from '@/lib/repaySourc
 import { formatIdr, remainingIdr } from '@/lib/loanMarket';
 import { borrowerDueNow, borrowerPaidTotal, borrowerRemaining, borrowerTotal } from '@/lib/feeDiscount';
 import { currentDueDate, currentMilestone } from '@/lib/repaymentSchedule';
-import { cantPayPreviewFrom, daysToDueDay, rewardDueDate } from '@/lib/reminderAnswers';
+import { cantPayPreviewFrom, daysToDueDay } from '@/lib/reminderAnswers';
+import { loanRewardDueDate } from '@/lib/rewardDueDate';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
 import { openSupportChat } from '@/lib/support/liveChat';
 import { useUsdcRate } from '@/lib/useUsdcRate';
@@ -1744,7 +1745,7 @@ export default function Repay() {
                fastRepayLimit:
                   ceilingKnown &&
                   !serverLevelUp &&
-                  isTooEarlyRepay(selectedLoan.fundedAt ?? null, new Date().toISOString(), rewardDueDate(selectedLoan), selectedLoan.dueTimezone, {
+                  isTooEarlyRepay(selectedLoan.fundedAt ?? null, new Date().toISOString(), loanRewardDueDate(selectedLoan), selectedLoan.dueTimezone, {
                      lowIncome: ruleOf(selectedLoan.fundedAt) !== 'step'
                   })
                      ? user.cs || STARTING_CREDIT_LIMIT
@@ -1770,6 +1771,7 @@ export default function Repay() {
                   early: isRepaidBeforeSecondHalf({
                      fundedAt: selectedLoan.fundedAt ?? null,
                      dueDate: selectedLoan.dueDate,
+                     dueMovedDays: selectedLoan.dueMovedDays,
                      dueTimezone: selectedLoan.dueTimezone,
                      paidAt: Date.now()
                   }),
@@ -2879,6 +2881,7 @@ export default function Repay() {
          loanAmount: toNumber(selectedLoan.loanAmount),
          dueDate: selectedLoan.dueDate,
          dueTimezone: selectedLoan.dueTimezone,
+         rewardDueDate: loanRewardDueDate(selectedLoan),
          paidAt: new Date().toISOString(),
          fundedAt: selectedLoan.fundedAt ?? null,
          joinedAt: user.createdAt ?? null,
@@ -2895,7 +2898,7 @@ export default function Repay() {
       const ownRuleLoan = loanRule === 'budget';
       const loanTz = getLoanTimezone(selectedLoan);
       // "Move my due date": the reward windows count from the date before the borrower's own moves.
-      const secondHalfFrom = countsFromAt(selectedLoan.fundedAt, rewardDueDate(selectedLoan), selectedLoan.dueTimezone);
+      const secondHalfFrom = countsFromAt(selectedLoan.fundedAt, loanRewardDueDate(selectedLoan), selectedLoan.dueTimezone);
       const earnsFromMs = ownRuleLoan ? tierEarnsFrom(selectedLoan.fundedAt, limitCeilingRow?.earlyDays) : Number.NaN;
       const growsFromMs = ownRuleLoan && secondHalfFrom ? Math.max(secondHalfFrom.getTime(), earnsFromMs) : Number.NaN;
       const tierPhase = ownRuleLoan
@@ -2913,6 +2916,7 @@ export default function Repay() {
                  loanAmount: toNumber(selectedLoan.loanAmount),
                  dueDate: selectedLoan.dueDate,
                  dueTimezone: selectedLoan.dueTimezone,
+                 rewardDueDate: loanRewardDueDate(selectedLoan),
                  paidAt: new Date(growsFromMs).toISOString(),
                  fundedAt: selectedLoan.fundedAt ?? null,
                  joinedAt: user.createdAt ?? null,
@@ -2961,10 +2965,10 @@ export default function Repay() {
       // Not when this month's growth is used up: no date would raise it (and the server's answer may still be loading).
       const monthGone = oldRuleCap !== null && limitCeilingRow?.budgetLeft != null && limitCeilingRow.budgetLeft < 1;
       const fastCountsFrom =
-         !monthGone && ceilingKnown && clearsLoan && !ownRuleLoan && isTooEarlyRepay(selectedLoan.fundedAt ?? null, nowIso, rewardDueDate(selectedLoan), selectedLoan.dueTimezone, {
+         !monthGone && ceilingKnown && clearsLoan && !ownRuleLoan && isTooEarlyRepay(selectedLoan.fundedAt ?? null, nowIso, loanRewardDueDate(selectedLoan), selectedLoan.dueTimezone, {
                      lowIncome: loanRule !== 'step'
                   })
-            ? countsFromAt(selectedLoan.fundedAt, rewardDueDate(selectedLoan), selectedLoan.dueTimezone, {
+            ? countsFromAt(selectedLoan.fundedAt, loanRewardDueDate(selectedLoan), selectedLoan.dueTimezone, {
                  lowIncome: loanRule !== 'step'
               })
             : null;
@@ -3136,7 +3140,7 @@ export default function Repay() {
       const rewardWindow =
          clearsLoan && selectedLoan.fundedAt
             ? getRewardWindow({
-                 rewardFrom: getRewardFromAt(selectedLoan.fundedAt, rewardDueDate(selectedLoan), loanZone)?.toISOString() ?? null,
+                 rewardFrom: getRewardFromAt(selectedLoan.fundedAt, loanRewardDueDate(selectedLoan), loanZone)?.toISOString() ?? null,
                  deadline: getDueDayEnd(selectedLoan.dueDate, loanZone).toISOString(),
                  zone: loanZone
               })

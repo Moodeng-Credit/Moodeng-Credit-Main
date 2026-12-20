@@ -71,7 +71,7 @@ const defaultLinkedBad = async (svc: Svc, userId: string): Promise<number | null
 const loadLoans = async (svc: Svc, uid: string): Promise<EligLoan[]> => {
    const { data, error } = await svc
       .from('loans')
-      .select('id, loan_amount, loan_status, repayment_status, created_at, funded_at, due_date, due_timezone, repaid_at, updated_at, refunded_at, is_test')
+      .select('id, loan_amount, loan_status, repayment_status, created_at, funded_at, due_date, due_timezone, due_moved_days, repaid_at, updated_at, refunded_at, is_test')
       .eq('borrower_user_id', uid);
    if (error) throw new Error(error.message);
    return (data ?? []) as EligLoan[];

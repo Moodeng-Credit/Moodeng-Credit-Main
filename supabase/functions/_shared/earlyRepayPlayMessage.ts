@@ -35,7 +35,7 @@ export async function sendEarlyRepayPlay(svc: Svc, loanId: string, deps: EarlyPl
       const { data: loan } = await svc
          .from('loans')
          .select(
-            'id, borrower_user_id, repayment_status, funded_at, repaid_at, updated_at, due_date, due_timezone, refunded_at, is_test, market'
+            'id, borrower_user_id, repayment_status, funded_at, repaid_at, updated_at, due_date, due_timezone, due_moved_days, refunded_at, is_test, market'
          )
          .eq('id', loanId)
          .maybeSingle();

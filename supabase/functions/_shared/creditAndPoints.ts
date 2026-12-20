@@ -533,17 +533,9 @@ export const isTooEarlyRepay = (
    return from !== null && Number.isFinite(paid) && paid < from.getTime();
 };
 
-/**
- * The due date the reward windows use: `loans.due_date` minus the days the borrower added themselves
- * (`loans.due_moved_days`, "Move my due date"), as app_private.loan_reward_from_at does. Team extensions stay in.
- * Pure.
- */
-export const rewardDueDate = (dueDate: string, dueMovedDays: unknown): string => {
-   const days = Number(dueMovedDays);
-   const due = Date.parse(dueDate);
-   if (!Number.isInteger(days) || days <= 0 || !Number.isFinite(due)) return dueDate;
-   return new Date(due - days * 86_400_000).toISOString();
-};
+// "Move my due date": the due date the reward windows use (due_date minus the borrower's own days). One helper, mirrored
+// in the app (src/lib/rewardDueDate.ts).
+export { rewardDueDate } from './rewardDueDate.ts';
 
 export const evaluateCreditProgression = ({
    currentLimit,

@@ -137,6 +137,20 @@ export const parseDoneCallback = (data: string | undefined): string | null => {
    return m ? m[1] : null;
 };
 
+/**
+ * The team answered an "I need more days" card (✅ Done): it can no longer be stamped "moved the due date themselves",
+ * so its saved place (admin_message_refs, kind 'reminder_answer', kept only while "Move my due date" is on) goes.
+ * Never throws.
+ */
+export const forgetReminderAnswerCard = async (svc: Svc, id: string): Promise<void> => {
+   try {
+      const { error } = await svc.from('admin_message_refs').delete().eq('kind', 'reminder_answer').eq('ref_id', id);
+      if (error) console.error('reminder answer card ref not removed', error.message);
+   } catch (err) {
+      console.error('reminder answer card ref not removed', err instanceof Error ? err.message : err);
+   }
+};
+
 /** ✅ Done under a card (telegram-webhook). Admin chats only. Returns false when the tap is not ours. */
 export const handleReminderAnswerDone = async (svc: Svc, query: DoneQuery, adminChatIds: string[]): Promise<boolean> => {
    const id = parseDoneCallback(query.data);
@@ -155,6 +169,7 @@ export const handleReminderAnswerDone = async (svc: Svc, query: DoneQuery, admin
       return true;
    }
    await Promise.all([
+      forgetReminderAnswerCard(svc, id),
       answer(data === true ? '✅ Done' : 'Already done.'),
       stampCard(msg.chat.id, msg.message_id, msg.text ?? '', linkRows(msg.reply_markup?.inline_keyboard), {
          header: '✅ DONE — the borrower got their answer',

@@ -507,7 +507,7 @@ const applyLoanProgressionCore = (db: Db, tx: Tables & GraceTables, args: Row): 
    // As app_private.loan_reward_from_at: from the due date before the borrower's own moves ("Move my due date").
    const secondHalf = server.secondHalfStartAt(
       String(loan.funded_at),
-      server.rewardDueDate(String(loan.due_date), loan.due_moved_days),
+      server.rewardDueDate(String(loan.due_date), loan.due_moved_days, loan.due_timezone as string | null),
       loan.due_timezone as string | null
    );
    const rewardFrom = secondHalf ? secondHalf.getTime() : funded + 48 * 3_600_000;

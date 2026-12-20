@@ -246,8 +246,8 @@ export const applyCreditProgression = async (
    const paidAtIso = String(loan.repaid_at ?? loan.updated_at ?? new Date(now()).toISOString());
    const dueDate = String(loan.due_date);
    // "Move my due date": the reward windows count from the date before the borrower's own moves (as the database does).
-   const rewardDue = rewardDueDate(dueDate, loan.due_moved_days);
    const dueTimezone = (loan.due_timezone as string | null | undefined) ?? null;
+   const rewardDue = rewardDueDate(dueDate, loan.due_moved_days, dueTimezone);
 
    // Drawn once for this repayment; a retry after 'changed' keeps the same draw. (Only the first spin ladder
    // is drawn here; a tier spin is drawn by the database.)

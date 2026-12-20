@@ -53,7 +53,7 @@ export async function sendRepayCheckIn(svc: Svc, loanId: string, deps: CheckInDe
       const [{ data: loans }, { data: last }, { data: user }] = await Promise.all([
          svc
             .from('loans')
-            .select('id, repayment_status, funded_at, due_date, due_timezone, repaid_at, updated_at, refunded_at, is_test')
+            .select('id, repayment_status, funded_at, due_date, due_timezone, due_moved_days, repaid_at, updated_at, refunded_at, is_test')
             .eq('borrower_user_id', uid),
          svc
             .from('repay_check_ins')

@@ -214,7 +214,15 @@ export const runWalletArrivals = async (
       if (first?.funded_at && first.due_date && !first.repayment_schedule) {
          const timing = await loanTimingFor(svc, u.id, first.funded_at, now);
          const open = timing
-            ? { funded_at: first.funded_at, due_date: first.due_date, due_timezone: first.due_timezone, owed: payNow, rule: timing.rule, group: timing.group }
+            ? {
+                 funded_at: first.funded_at,
+                 due_date: first.due_date,
+                 due_timezone: first.due_timezone,
+                 due_moved_days: (first as { due_moved_days?: number | null }).due_moved_days ?? 0,
+                 owed: payNow,
+                 rule: timing.rule,
+                 group: timing.group
+              }
             : null;
          const from = open && isEarly(open, now) ? payFromAt(open) : null;
          bestDay = from ? fmtDate(from.toISOString(), first.due_timezone, lang) : null;

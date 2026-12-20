@@ -120,6 +120,7 @@ type LoanRow = {
    funded_at?: string | null;
    due_date: string | null;
    due_timezone: string | null;
+   due_moved_days?: number | null;
    total_repayment_amount: number | string | null;
    repaid_amount: number | string | null;
    repayment_status: string | null;
@@ -145,7 +146,14 @@ const loadLoan = async (svc: Svc, userId: string, locale: Locale): Promise<AckLo
    const timing = await loanTimingFor(svc, userId, loan.funded_at ?? null);
    const rule = timing?.rule ?? null;
    if (!rule || !timing) return null;
-   const from = payFromAt({ funded_at: loan.funded_at ?? null, due_date: loan.due_date, due_timezone: loan.due_timezone, rule, group: timing.group });
+   const from = payFromAt({
+      funded_at: loan.funded_at ?? null,
+      due_date: loan.due_date,
+      due_timezone: loan.due_timezone,
+      due_moved_days: loan.due_moved_days ?? 0,
+      rule,
+      group: timing.group
+   });
    return {
       owed,
       due: fmtDate(loan.due_date!, loan.due_timezone, locale),

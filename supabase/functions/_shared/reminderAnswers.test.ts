@@ -1,5 +1,6 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
+   forgetReminderAnswerCard,
    CANT_PAY_LINE,
    callTodayText,
    clearSettingCache,
@@ -368,4 +369,25 @@ Deno.test('M7 an "I need more days" card is remembered (to be stamped later) onl
    await postReminderAnswerCard(svc('call', true), ID, send);
    await postReminderAnswerCard(svc('more_days', true), ID, send, true);
    assertEquals(inserted.length, 1);
+});
+
+Deno.test('V5 ✅ Done forgets the remembered card (kind reminder_answer, that answer only); never throws', async () => {
+   const calls: unknown[][] = [];
+   const chain = {
+      delete: () => {
+         calls.push(['delete']);
+         return chain;
+      },
+      eq: (k: string, v: string) => {
+         calls.push(['eq', k, v]);
+         return calls.filter((c) => c[0] === 'eq').length === 2 ? Promise.resolve({ error: null }) : chain;
+      }
+   };
+   const svc = { from: (t: string) => (calls.push(['from', t]), chain) };
+   await forgetReminderAnswerCard(svc, 'a1');
+   assertEquals(calls, [['from', 'admin_message_refs'], ['delete'], ['eq', 'kind', 'reminder_answer'], ['eq', 'ref_id', 'a1']]);
+   await forgetReminderAnswerCard({ from: () => { throw new Error('down'); } }, 'a1');
+   const src = await Deno.readTextFile(new URL('./reminderAnswers.ts', import.meta.url));
+   const done = src.slice(src.indexOf('export const handleReminderAnswerDone'));
+   assert(done.indexOf('forgetReminderAnswerCard(svc, id)') > done.indexOf("svc.rpc('reminder_answer_done'"), 'Done forgets the card after saving');
 });

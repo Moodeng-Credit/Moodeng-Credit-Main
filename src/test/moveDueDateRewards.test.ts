@@ -65,7 +65,7 @@ describe('M3 reward windows after a move', () => {
 describe('M3 the growth step passes the date before the borrower moves (static read of the source)', () => {
    const src = readFileSync(join(process.cwd(), 'supabase/functions/_shared/creditProgression.ts'), 'utf8');
    it('reads loans.due_moved_days and hands the reward date to the too-early rule and the team-alert reading', () => {
-      expect(src).toContain('const rewardDue = rewardDueDate(dueDate, loan.due_moved_days);');
+      expect(src).toContain('const rewardDue = rewardDueDate(dueDate, loan.due_moved_days, dueTimezone);');
       expect(src).toContain('rewardDueDate: rewardDue,');
       expect(src).toContain('fullRaiseFromAt(fundedAt, rewardDue, dueTimezone');
    });
@@ -81,7 +81,7 @@ describe('M3 the app reads due_moved_days and the Repay chip uses the date befor
    });
    it('every halfway read on the Repay screen goes through rewardDueDate (static read of the source)', () => {
       const repay = readFileSync(join(process.cwd(), 'src/views/repay/Repay.tsx'), 'utf8');
-      expect(repay.match(/rewardDueDate\(selectedLoan\)/g)).toHaveLength(5);
+      expect(repay.match(/loanRewardDueDate\(selectedLoan\)/g)).toHaveLength(7);
       expect(repay).not.toMatch(/(countsFromAt|isTooEarlyRepay|getRewardFromAt)\([^)]*selectedLoan\.dueDate/);
    });
 });
