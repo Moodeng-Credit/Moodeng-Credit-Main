@@ -9,8 +9,8 @@
 --   new_funded → borrowers funded in the last 14 days who have not cashed out yet (newest first)
 --   done       → loans fully repaid since she started, this month and last month (Manila), on time vs late,
 --                and how many of those she can claim (contacted_on_time / contacted_late, rule below).
---   log        → her 30 latest contacts (names only), with "repaid after" when a loan of that person was
---                fully repaid within 10 days after the contact.
+--   log        → her 30 latest contacts (names only), with "repaid after" when that contact counts for pay
+--                (same rule as below).
 --   pay        → her pay this month (so far) and last month, from her settings below.
 --
 -- Lists are computed live, so a row closes by itself. A repaid loan leaves overdue / due soon; a cash-out
@@ -31,17 +31,24 @@
 -- We cannot prove a call happened, so pay follows results:
 --   A repaid loan is hers ("credited") when she logged a contact with that borrower from the Overdue or Due
 --   soon list, before the loan was fully repaid, at most 10 days before it, and after the loan was funded
---   (app_private.followup_credited). New-list contacts (cash-out help) never earn pay.
+--   (app_private.followup_credited). A contact with someone who is ONLY on New (cash-out help) never earns
+--   pay. Someone on New who is also due within 10 days is on Due soon too, and counts as that.
+--   On trust, not closed by code: logging contacts that never happened, contacts with her own relatives, and a
+--   payment the team records late (repaid_at is when we mark it Paid). Set cap_usd, and spot-check.
 --
 -- Pay (all settings default 0 = that part is off; months are calendar months in Asia/Manila):
 --   fixed_usd          → paid every month from her start (this month: the full amount, not prorated)
 --   per_loan_usd       → per credited repaid loan in that month
---   on_time_bonus_usd  → when at least on_time_bonus_pct % of loans whose last due day fell in that month (from
---                        her start, already past) were fully repaid on time
---   backlog_pct        → % of the total of loans that were ALREADY overdue when she started and were fully
---                        repaid that month, credited to her. (There is no per-payment ledger with amounts for
---                        every repay path, so only fully repaid loans count.)
+--   on_time_bonus_usd  → when at least on_time_bonus_pct % of loans whose due day fell in that month (from
+--                        her start, already past) were fully repaid on time. Added to the total only when
+--                        the month is over. A due day moved after it passed stays a miss in its own month.
+--   backlog_pct        → % of what was still owed, at her first contact, on loans that were ALREADY overdue
+--                        when she started and were fully repaid that month, credited to her. (There is no
+--                        per-payment ledger with amounts for every repay path, so only fully repaid loans
+--                        count.) Such a loan also earns the per-loan amount.
 --   cap_usd            → most she can earn in a month (0 = no cap)
+--   Nothing is stored per month: "last month" is worked out again on every load, so read it and pay in the
+--   first days of the new month, before changing her settings.
 --
 --   app_private.followup_helpers        → who may open the page + her pay settings (added by hand)
 --   app_private.followup_contacts       → her logged contacts (only through the two functions below)
@@ -98,6 +105,9 @@ create table if not exists app_private.followup_contacts (
   created_at timestamptz not null default now(),
   result_at timestamptz
 );
+-- What that person still owed in all when she logged the contact. Pay for old overdue loans is a share of
+-- this, so money paid back before her first contact never earns her anything.
+alter table app_private.followup_contacts add column if not exists left_then numeric;
 create index if not exists followup_contacts_helper_borrower_idx
   on app_private.followup_contacts (helper_user_id, borrower_user_id, created_at desc);
 revoke all on app_private.followup_contacts from public, anon, authenticated;
@@ -243,12 +253,14 @@ declare
   v_recovered numeric := 0;
   v_backlog numeric := 0;
   v_total numeric := 0;
+  -- The bonus is added to the total only once the month is over; before that it is shown as "on track".
+  v_month_over boolean := p_end <= now();
 begin
   select * into h from app_private.followup_helpers where user_id = v_me;
   if not found then
     return jsonb_build_object(
       'fixed', 0, 'per_loan_rate', 0, 'loans', 0, 'per_loan_total', 0, 'on_time_pct', null, 'on_time_target', 0,
-      'bonus_rate', 0, 'bonus_on_track', false, 'bonus', 0, 'backlog_pct', 0, 'backlog_recovered', 0,
+      'bonus_rate', 0, 'bonus_on_track', false, 'bonus_counted', false, 'bonus', 0, 'backlog_pct', 0, 'backlog_recovered', 0,
       'backlog_total', 0, 'total', 0, 'cap', 0, 'payable', 0);
   end if;
 
@@ -256,7 +268,9 @@ begin
   v_fixed := case when p_end <= h.since then 0 else round(coalesce(h.fixed_usd, 0), 2) end;
   v_per_loan := round(coalesce(p_loans, 0) * coalesce(h.per_loan_usd, 0), 2);
 
-  -- On time: loans whose last due day ended inside this month, after her start and already past.
+  -- On time: loans whose due day ended inside this month, after her start and already past.
+  -- A loan whose due day was moved AFTER it had passed stays in the month of the day it missed and counts as
+  -- not on time, so a late extension can never take a missed loan out of the month or lift the percentage.
   select count(*), count(*) filter (where x.on_time)
     into v_due, v_ok
   from (
@@ -265,15 +279,17 @@ begin
        and l.repaid_at is not null
        and l.repaid_at < d.deadline
        and l.repayment_schedule_late_at is null
-       and not exists (
-         select 1 from public.loan_extensions e
-         where e.loan_id = l.id
-           and e.created_at >= app_private.loan_day_end((e.previous_due_date at time zone 'UTC')::date, l.due_timezone)
-       )) as on_time
+       and m.missed_at is null) as on_time
     from public.loans l
     join public.users u on u.id = l.borrower_user_id
     cross join lateral (
-      select app_private.loan_day_end((l.due_date at time zone 'UTC')::date, l.due_timezone) as deadline
+      select min(app_private.loan_day_end((e.previous_due_date at time zone 'UTC')::date, l.due_timezone)) as missed_at
+      from public.loan_extensions e
+      where e.loan_id = l.id
+        and e.created_at >= app_private.loan_day_end((e.previous_due_date at time zone 'UTC')::date, l.due_timezone)
+    ) m
+    cross join lateral (
+      select coalesce(m.missed_at, app_private.loan_day_end((l.due_date at time zone 'UTC')::date, l.due_timezone)) as deadline
     ) d
     where l.borrower_user_id <> v_me
       and l.loan_status = 'Lent'
@@ -292,14 +308,26 @@ begin
   end if;
   -- Decided on the rounded number the page shows, so "95.0%" never reads "not yet".
   v_on_track := v_pct is not null and v_pct >= coalesce(h.on_time_bonus_pct, 95);
-  v_bonus := case when v_on_track then round(coalesce(h.on_time_bonus_usd, 0), 2) else 0 end;
+  v_bonus := case when v_on_track and v_month_over then round(coalesce(h.on_time_bonus_usd, 0), 2) else 0 end;
 
   -- Old overdue loans: already past their last due day and not fully repaid when she started, fully repaid
-  -- this month and credited to her.
-  select coalesce(sum(coalesce(l.total_repayment_amount, 0)), 0)
+  -- this month and credited to her. What counts is what the person still owed at her FIRST contact for that
+  -- loan (never more than the loan's total), so money paid back before she called earns nothing.
+  select coalesce(sum(least(coalesce(l.total_repayment_amount, 0),
+                            coalesce(fc.left_then, l.total_repayment_amount, 0))), 0)
     into v_recovered
   from public.loans l
   join public.users u on u.id = l.borrower_user_id
+  left join lateral (
+    select c.left_then
+    from app_private.followup_contacts c
+    where c.helper_user_id = v_me
+      and c.borrower_user_id = l.borrower_user_id
+      and c.created_at < l.repaid_at
+      and c.created_at >= coalesce(l.funded_at, l.created_at)
+    order by c.created_at asc, c.id asc
+    limit 1
+  ) fc on true
   where l.borrower_user_id <> v_me
     and l.loan_status = 'Lent'
     and l.refunded_at is null
@@ -326,6 +354,7 @@ begin
     'on_time_target', coalesce(h.on_time_bonus_pct, 95),
     'bonus_rate', round(coalesce(h.on_time_bonus_usd, 0), 2),
     'bonus_on_track', v_on_track,
+    'bonus_counted', v_month_over,
     'bonus', v_bonus,
     'backlog_pct', coalesce(h.backlog_pct, 0),
     'backlog_recovered', v_recovered,
@@ -554,11 +583,16 @@ as $$
           'promise_date', c.promise_date,
           'note', c.note,
           'created_at', c.created_at,
-          'repaid_after', exists (
+          -- Same rule as her pay: an Overdue / Due soon contact, a real (not test, not refunded) loan funded
+          -- before it and fully repaid within 10 days after it.
+          'repaid_after', c.list in ('overdue', 'soon') and exists (
             select 1 from public.loans l
             where l.borrower_user_id = c.borrower_user_id
               and l.repayment_status::text = 'Paid'
               and l.refunded_at is null
+              and not coalesce(l.is_test, false)
+              and l.market is distinct from 'ID'
+              and coalesce(l.funded_at, l.created_at) <= c.created_at
               and l.repaid_at > c.created_at
               and l.repaid_at <= c.created_at + interval '10 days')
         ) as j
@@ -667,6 +701,7 @@ declare
   v_soon boolean;
   v_new boolean;
   v_list text;
+  v_left numeric;
   v_id bigint;
 begin
   if v_me is null
@@ -681,8 +716,8 @@ begin
     raise exception 'bad list' using errcode = '22023';
   end if;
 
-  select o.user_id, bool_or(o.is_overdue), bool_or(o.is_soon), bool_or(o.is_new)
-    into v_borrower, v_overdue, v_soon, v_new
+  select o.user_id, bool_or(o.is_overdue), bool_or(o.is_soon), bool_or(o.is_new), round(sum(o.total_left)::numeric, 2)
+    into v_borrower, v_overdue, v_soon, v_new, v_left
   from app_private.followup_open_loans(v_me) o
   where (o.is_overdue or o.is_soon or o.is_new)
     and md5(o.user_id::text || 'followup') = p_key
@@ -709,8 +744,8 @@ begin
   order by c.created_at desc, c.id desc
   limit 1;
   if v_id is null then
-    insert into app_private.followup_contacts (helper_user_id, borrower_user_id, channel, list)
-    values (v_me, v_borrower, p_channel, v_list)
+    insert into app_private.followup_contacts (helper_user_id, borrower_user_id, channel, list, left_then)
+    values (v_me, v_borrower, p_channel, v_list, v_left)
     returning id into v_id;
   end if;
   return jsonb_build_object('id', v_id);

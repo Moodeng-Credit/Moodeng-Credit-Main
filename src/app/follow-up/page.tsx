@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
@@ -18,6 +18,7 @@ import {
    FOLLOW_UP_SAMPLE,
    type FollowUpBoard,
    type FollowUpChannel,
+   followUpErrorKind,
    type FollowUpKind,
    type FollowUpLogEntry,
    type FollowUpPayMonth,
@@ -180,6 +181,8 @@ function ContactButtons({ row, kind, actions }: { row: FollowUpRow; kind: Follow
    );
 }
 
+const NOT_SAVED = 'This contact is not saved yet. Check your internet, then tap Save. Or close without saving.';
+
 function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions }) {
    const today = manilaDay();
    const [result, setResult] = useState<FollowUpResult | null>(null);
@@ -187,8 +190,37 @@ function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions })
    const [note, setNote] = useState('');
    const [saving, setSaving] = useState(false);
    const [error, setError] = useState<string | null>(null);
+   // Whether the tap itself reached the server: 'gone' = they are no longer on her lists, 'failed' = not saved.
+   const [logged, setLogged] = useState<'wait' | 'ok' | 'gone' | 'failed'>('wait');
+
+   // The phone app or WhatsApp can put this page in the background before the tap is saved. Try again when
+   // she comes back, and tell her if it still is not saved, so a contact is never lost without a word.
+   useEffect(() => {
+      let alive = true;
+      const tryLog = () => {
+         picker
+            .getId()
+            .then(() => alive && setLogged('ok'))
+            .catch((e: unknown) => alive && setLogged(followUpErrorKind(e) === 'gone' ? 'gone' : 'failed'));
+      };
+      tryLog();
+      const onVisible = () => {
+         if (document.visibilityState === 'visible') tryLog();
+      };
+      document.addEventListener('visibilitychange', onVisible);
+      return () => {
+         alive = false;
+         document.removeEventListener('visibilitychange', onVisible);
+      };
+   }, [picker]);
+
+   const GONE = 'They are not on your list any more. They may have paid. Tap Skip.';
 
    const save = async () => {
+      if (logged === 'gone') {
+         setError(GONE);
+         return;
+      }
       if (!result) {
          setError('Pick what happened first.');
          return;
@@ -202,9 +234,33 @@ function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions })
       try {
          const id = await picker.getId();
          await actions.onSave(id, result, result === 'will_pay' && day ? day : null, note);
-      } catch {
-         setError('Could not save. Check your internet and try again.');
+         setLogged('ok');
+      } catch (e) {
+         if (followUpErrorKind(e) === 'gone') {
+            setLogged('gone');
+            setError(GONE);
+         } else setError('Could not save. Check your internet and try again.');
          setSaving(false);
+      }
+   };
+
+   // Skip must not drop the contact: try once more to save the tap, and say so when it cannot be saved.
+   const skip = async () => {
+      if (logged === 'ok' || logged === 'gone' || error === NOT_SAVED) {
+         actions.onClose();
+         return;
+      }
+      setSaving(true);
+      try {
+         await picker.getId();
+         actions.onClose();
+      } catch (e) {
+         if (followUpErrorKind(e) === 'gone') actions.onClose();
+         else {
+            setLogged('failed');
+            setError(NOT_SAVED);
+            setSaving(false);
+         }
       }
    };
 
@@ -252,7 +308,13 @@ function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions })
                className="mt-1 block w-full rounded-[10px] border border-[#d8cfe6] bg-transparent px-3 py-2 text-[16px] dark:border-[#4a3f5a]"
             />
          </label>
-         {error ? <p className={clsx('mt-2 text-[14px]', WARN)}>{error}</p> : null}
+         {error ? (
+            <p className={clsx('mt-2 text-[14px]', WARN)}>{error}</p>
+         ) : logged === 'gone' ? (
+            <p className={clsx('mt-2 text-[14px]', WARN)}>{GONE}</p>
+         ) : logged === 'failed' ? (
+            <p className={clsx('mt-2 text-[14px]', WARN)}>This contact is not saved yet. Check your internet, then tap Save.</p>
+         ) : null}
          <div className="mt-3 flex gap-2">
             <button
                type="button"
@@ -264,11 +326,11 @@ function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions })
             </button>
             <button
                type="button"
-               onClick={actions.onClose}
+               onClick={() => void skip()}
                disabled={saving}
                className="min-h-[44px] flex-1 rounded-[12px] border border-[#d8cfe6] px-4 text-[15px] font-semibold text-[#594d65] dark:border-[#4a3f5a] dark:text-[#d9cfe6]"
             >
-               Skip
+               {error === NOT_SAVED ? 'Close without saving' : 'Skip'}
             </button>
          </div>
       </div>

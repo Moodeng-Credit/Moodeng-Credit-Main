@@ -91,6 +91,8 @@ export interface FollowUpPayMonth {
    on_time_target: number;
    bonus_rate: number;
    bonus_on_track: boolean;
+   /** The bonus is added to the total only when the month is over. */
+   bonus_counted: boolean;
    bonus: number;
    backlog_pct: number;
    backlog_recovered: number;
@@ -223,6 +225,7 @@ function parsePayMonth(v: unknown): FollowUpPayMonth | null {
       on_time_target: num(o.on_time_target),
       bonus_rate: money(o.bonus_rate),
       bonus_on_track: o.bonus_on_track === true,
+      bonus_counted: o.bonus_counted === true,
       bonus: money(o.bonus),
       backlog_pct: num(o.backlog_pct),
       backlog_recovered: money(o.backlog_recovered),
@@ -312,6 +315,15 @@ export async function logFollowUpContact(key: string, channel: FollowUpChannel, 
    const id = idOrNull((data as Record<string, unknown> | null)?.id);
    if (id === null) throw new Error('No contact id');
    return id;
+}
+
+/**
+ * Why a contact could not be logged. 'gone' = the person is no longer on her lists (they paid, or the page was
+ * old); 'other' = anything else, usually no internet.
+ */
+export function followUpErrorKind(error: unknown): 'gone' | 'other' {
+   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : null;
+   return code === 'P0002' ? 'gone' : 'other';
 }
 
 /** "What happened?" for one of her contacts. */
@@ -530,7 +542,8 @@ export function payLines(m: FollowUpPayMonth, finished = false): { headline: str
    if (m.bonus_rate > 0) {
       let state: string;
       if (m.on_time_pct === null) state = finished ? 'no loans were due' : 'no loans due yet';
-      else if (m.bonus_on_track) state = `${finished ? 'earned' : 'on track'} (${pctText(m.on_time_pct)})`;
+      else if (m.bonus_on_track)
+         state = finished ? `earned (${pctText(m.on_time_pct)})` : `on track (${pctText(m.on_time_pct)}), added when the month ends`;
       else
          state = `${finished ? 'missed' : 'not yet'} (${pctText(m.on_time_pct)}, ${finished ? 'needed' : 'needs'} ${pctText(m.on_time_target)})`;
       lines.push(`On-time bonus ${usd(m.bonus_rate)}: ${state}`);
@@ -862,6 +875,7 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          on_time_target: 95,
          bonus_rate: 15,
          bonus_on_track: false,
+         bonus_counted: false,
          bonus: 0,
          backlog_pct: 10,
          backlog_recovered: 120,
@@ -879,6 +893,7 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          on_time_target: 95,
          bonus_rate: 15,
          bonus_on_track: true,
+         bonus_counted: true,
          bonus: 15,
          backlog_pct: 10,
          backlog_recovered: 215,

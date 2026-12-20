@@ -228,6 +228,7 @@ const payMonth = (m: Partial<FollowUpPayMonth>): FollowUpPayMonth => ({
    on_time_target: 95,
    bonus_rate: 15,
    bonus_on_track: true,
+   bonus_counted: true,
    bonus: 15,
    backlog_pct: 10,
    backlog_recovered: 120,
@@ -429,7 +430,7 @@ describe('payLines', () => {
          lines: [
             'Fixed: $40.00',
             'Repaid after your contact: 12 × $0.75 = $9.00',
-            'On-time bonus $15.00: on track (96%)',
+            'On-time bonus $15.00: on track (96%), added when the month ends',
             'Old overdue loans: 10% of $120.00 = $12.00'
          ]
       });

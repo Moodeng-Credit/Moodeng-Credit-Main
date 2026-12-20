@@ -302,6 +302,8 @@ update app_private.followup_contacts set created_at = now() - interval '31 minut
 insert into ids select 'a4', (public.log_followup_contact(pg_temp.key(111), 'whatsapp', 'overdue')->>'id')::bigint;
 select pg_temp.check('after 30 minutes the same channel is a new contact',
   (select id from ids where name = 'a4') <> (select id from ids where name = 'a1'));
+select pg_temp.check('a logged contact keeps what the person still owed then',
+  (select left_then from app_private.followup_contacts where id = (select id from ids where name = 'a1')) = 16.5);
 insert into ids select 'd1', (public.log_followup_contact(pg_temp.key(114), 'call', 'overdue')->>'id')::bigint;
 select pg_temp.check('a claimed list the person is not on is stored as the list they are on (New only → new)',
   (select list from app_private.followup_contacts where id = (select id from ids where name = 'd1')) = 'new');
@@ -464,6 +466,29 @@ select pg_temp.check('the cap bites: total 120.75, payable 100.00',
      and (p->>'total')::numeric = 120.75 and (p->>'payable')::numeric = 100
    from (select pg_temp.board(101)->'pay'->'last_month' as p) x),
   (pg_temp.board(101)->'pay'->'last_month')::text);
+-- Old overdue loan of $100 with only $5 still owed when she first called: 10% of $5, not of $100.
+select pg_temp.person(237, 'Pay Almostpaid'); select pg_temp.loan_at(237, (select l0 from t) - interval '6 days', (select l0 from t) + interval '9 days', 100);
+select pg_temp.contact(101, 237, 'overdue', (select l0 from t) + interval '8 days');
+update app_private.followup_contacts set left_then = 5 where borrower_user_id = pg_temp.u(237);
+select pg_temp.check('old overdue pay counts only what was still owed at her first contact (5 of 100)',
+  (pg_temp.board(101)->'pay'->'last_month'->>'backlog_recovered')::numeric = 655,
+  (pg_temp.board(101)->'pay'->'last_month')::text);
+update public.loans set is_test = true where borrower_user_id = pg_temp.u(237);
+-- A loan that missed its due day last month and was then moved into this month: still a miss of last month.
+create temp table pct0 as select (pg_temp.board(101)->'pay'->'last_month'->>'on_time_pct')::numeric as v;
+select pg_temp.person(238, 'Pay Movedlate');  select pg_temp.loan_at(238, now() + interval '5 days', null);
+insert into public.loan_extensions (loan_id, previous_due_date, new_due_date, created_at)
+  select id, (select due from dd), now() + interval '5 days', (select deadline from dd) + interval '1 day'
+  from public.loans where borrower_user_id = pg_temp.u(238);
+select pg_temp.check('a due day moved after it passed stays a miss in its own month (19 of 22 = 86.4%)',
+  (pg_temp.board(101)->'pay'->'last_month'->>'on_time_pct')::numeric = 86.4 and (select v from pct0) = 90.5,
+  (pg_temp.board(101)->'pay'->'last_month')::text);
+update public.loans set is_test = true where borrower_user_id = pg_temp.u(238);
+select pg_temp.check('the bonus is counted for a finished month only',
+  (pg_temp.board(101)->'pay'->'last_month'->'bonus_counted')::boolean
+  and not (pg_temp.board(101)->'pay'->'this_month'->'bonus_counted')::boolean
+  and (pg_temp.board(101)->'pay'->'this_month'->>'bonus')::numeric = 0,
+  (pg_temp.board(101)->'pay')::text);
 update public.loans set is_test = false where borrower_user_id in (pg_temp.u(111), pg_temp.u(112), pg_temp.u(113), pg_temp.u(114));
 select pg_temp.check('the log shows "repaid after" for a contact followed by a full repay within 10 days',
   (select bool_or(e->>'name' = 'Pay Late' and (e->>'repaid_after')::boolean)
