@@ -289,6 +289,8 @@ test.describe('sign-up payroll path: unnamed pay, the borrower is never stuck', 
       await onCard(page, 'Any other money coming in?');
       await tap(page, 'No');
       await onCard(page, 'Show your contract, invoice or earnings screen');
+      // No payslip pictures (staging's papers guide) on a contract card.
+      await expect(page.getByTestId('guide-strip')).toHaveCount(0);
       await upload(page, 'contract.jpg');
       await expect(page.getByText('Got it ✓')).toBeVisible();
       await press(page, 'Next');

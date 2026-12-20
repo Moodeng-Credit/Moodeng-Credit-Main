@@ -271,10 +271,8 @@ export default function IntakeCard({
          | 'sell'
          | 'family';
       // A CLIENT ABROAD: their contract, an invoice or the earnings screen (its own three lines and button: review A11).
-      const proof =
-         reads?.rules?.payroll === true && answers.work === 'job' && isAbroad(answers)
-            ? { ...PROOF_COPY.job, needs: PAYROLL.abroadProofNeeds, cta: PAYROLL.abroadProofCta }
-            : PROOF_COPY[which];
+      const abroadPaper = reads?.rules?.payroll === true && answers.work === 'job' && isAbroad(answers);
+      const proof = abroadPaper ? { ...PROOF_COPY.job, needs: PAYROLL.abroadProofNeeds, cta: PAYROLL.abroadProofCta } : PROOF_COPY[which];
       const value = answers[card] as UploadValue | undefined;
       const busy = uploadState === 'uploading' || uploadState === 'checking';
       // Files already sent stay on the card, also right after one more that did not go through (never the skip link then).
@@ -292,7 +290,8 @@ export default function IntakeCard({
       const halfLine = Boolean(card === 'proof' && evidence?.half && need && halves?.got.length && onAddMore);
       // The papers guide (same pictures as the loan form): what to send, ✓ / ✗, before anything was sent. Not on the
       // old GCash card: that is statement_required's switched-off markup (pinned), the step itself shows the photos.
-      const guide = card === 'proof' ? signupProofGuide(which, answers.payday) : null;
+      // A client abroad sends a contract or an invoice, never payslips: no payslip pictures on their paper card.
+      const guide = card === 'proof' && !abroadPaper ? signupProofGuide(which, answers.payday) : null;
       return (
          <>
             {exact && !have && !busy ? (

@@ -266,7 +266,10 @@ describe('A5: no file names the old migration version', () => {
    };
    it('the version before the rename is nowhere in src, supabase or e2e (the file is 20261220190000)', () => {
       const old = ['20261220', '140000'].join('');
-      const hits = ['src', 'supabase', 'e2e'].flatMap((d) => walk(join(ROOT, d))).filter((p) => readFileSync(p, 'utf8').includes(old));
+      // Only this file's old number: staging's call queue (20261220200000) used the same number before its own rename and says so.
+      const hits = ['src', 'supabase', 'e2e']
+         .flatMap((d) => walk(join(ROOT, d)))
+         .filter((p) => !p.endsWith('_call_queue.sql') && readFileSync(p, 'utf8').includes(old));
       expect(hits).toEqual([]);
    });
 });
@@ -454,11 +457,15 @@ describe('A11: the client-abroad paper card has its own three lines', () => {
             onUpload: vi.fn(),
             uploadState: 'idle'
          } as unknown as Parameters<typeof IntakeCard>[0]);
-      await act(async () => root.render(card({ ...JOB, payer: 'abroad', abroad: ABROAD } as IntakeAnswers)));
+      // Paid twice a month (as staging's payslip pictures are shown for): still no payslip pictures on a contract card.
+      await act(async () => root.render(card({ ...JOB, payer: 'abroad', abroad: ABROAD, payday: 'd1530' } as IntakeAnswers)));
       for (const l of PAYROLL.abroadProofNeeds) expect(container.textContent).toContain(l.en);
       expect(container.textContent).not.toContain('From this month or last month');
+      expect(container.querySelector('[data-testid="guide-strip"]')).toBeNull();
       // A company here keeps the payslip's lines.
-      await act(async () => root.render(card({ ...JOB, payer: 'here', payroute: ROUTE } as IntakeAnswers)));
+      await act(async () => root.render(card({ ...JOB, payer: 'here', payroute: ROUTE, payday: 'd1530' } as IntakeAnswers)));
       for (const l of PROOF_COPY.job.needs) expect(container.textContent).toContain(l.en);
+      // …and staging's payslip pictures (papers guide), both halves of the month.
+      expect(container.querySelector('[data-testid="guide-strip"]')).not.toBeNull();
    });
 });
