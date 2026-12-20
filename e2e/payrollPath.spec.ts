@@ -120,7 +120,7 @@ const toPayCard = async (page: Page, amount: string) => {
 const toHistory = async (page: Page) => {
    await onCard(page, 'Any other money coming in?');
    await tap(page, 'No');
-   await onCard(page, 'Show one payslip');
+   await onCard(page, 'Show your payslips');
    await upload(page, 'payslip.jpg');
    await expect(page.getByText('Got it ✓')).toBeVisible();
    await press(page, 'Next');
@@ -187,7 +187,7 @@ test.describe('sign-up payroll path: the whole walk in a browser', () => {
       await toHistory(page);
       await onCard(page, 'We can’t see your pay here.');
       // Back to "How do you get paid?" (history, payslip, other money) and a new amount.
-      for (const title of ['Show your BPI history, last 30 days', 'Show one payslip', 'Any other money coming in?', 'How do you get paid?']) {
+      for (const title of ['Show your BPI history, last 30 days', 'Show your payslips', 'Any other money coming in?', 'How do you get paid?']) {
          await press(page, 'Back');
          await onCard(page, title);
       }
@@ -200,7 +200,7 @@ test.describe('sign-up payroll path: the whole walk in a browser', () => {
       expect(server.saves.some((s) => s.card === 'paymatch' && s.value === null)).toBe(true);
       await onCard(page, 'Any other money coming in?');
       await tap(page, 'No');
-      await onCard(page, 'Show one payslip');
+      await onCard(page, 'Show your payslips');
       await press(page, 'Next');
       // Sent back to the history card, empty.
       await onCard(page, 'Show your BPI history, last 30 days');
