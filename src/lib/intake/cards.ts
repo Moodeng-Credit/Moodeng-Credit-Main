@@ -6,7 +6,7 @@
 // The server keeps a copy (supabase/functions/_shared/intakeCards.ts) that must stay identical apart from
 // the import lines; src/test/intakeSync.test.ts checks both the text and the results.
 import { BIZ_PHOTO_CARDS, BIZ_TYPE_IDS, BIZ_TYPES, bizAnswerOk, bizAskFor, bizPhotoFor, type BizSlotCard, type BizType, PERMIT_OPTIONS } from '@/lib/intake/business';
-import { hasLinkText, isPayerName, type PayRoute, payRouteMonth, sameCompany, validPayRoute } from '@/lib/intake/payroll';
+import { companyReadable, hasLinkText, isPayerName, type PayRoute, payRouteMonth, sameCompany, validPayRoute } from '@/lib/intake/payroll';
 
 export type BandId = 'u10' | 'b10' | 'b14' | 'b20' | 'b25';
 export type WorkId = 'job' | 'sell' | 'family' | 'student' | 'none';
@@ -828,6 +828,18 @@ export const payCheckState = (a: IntakeAnswers, reads: IntakeReads): { hold: 'pa
    if (c.status === 'mismatch' || c.status === 'not_found') return { hold: 'paymatch', why: c.status };
    return { hold: 'paycheck', why: c.status === 'cash' ? 'cash' : 'no_history' };
 };
+/**
+ * PAYROLL PATH: a readable payslip names its employer, and it is not the company they typed. A friend's name typed as
+ * the company would match that friend's transfers in the history; the payslip says who really pays them. A person looks
+ * (the paycheck hold), never a reject. No payslip read, or no readable employer on it: nothing (as before). Pure.
+ */
+export const payslipEmployerOff = (a: IntakeAnswers, reads: IntakeReads): boolean => {
+   if (!onPayroll(a, reads)) return false;
+   const proof = readFor(a, reads, 'proof');
+   if (!usable(proof) || proof?.doc_type !== 'payslip' || !companyReadable(proof.employer)) return false;
+   return !sameCompany(a.jobkind?.company, proof.employer);
+};
+export const PAYSLIP_EMPLOYER_OFF = 'Pay check: the company they typed is not the employer on the payslip';
 /** PAYROLL PATH: the pay check's state in the team's words (the hold's reason on the card). */
 export const PAY_CHECK_WHY: Record<PayCheckWhy, string> = {
    matched: 'Pay seen in the history as they said',

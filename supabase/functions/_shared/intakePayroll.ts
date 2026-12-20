@@ -116,6 +116,8 @@ const companyWords = (s: string | null | undefined) =>
       .replace(/[^a-z0-9]+/g, ' ')
       .split(' ')
       .filter((w) => w.length >= 3 && !COMPANY_COMMON.has(w));
+/** A company name with at least one word of its own (not only "Inc.", "Services", "Philippines"…): it can be compared. Pure. */
+export const companyReadable = (s: string | null | undefined): boolean => companyWords(s).length > 0;
 /** The company they named shares a word with this name (case-insensitive, common words left out). Pure. */
 export const sameCompany = (said: string | null | undefined, seen: string | null | undefined): boolean => {
    const a = companyWords(said);

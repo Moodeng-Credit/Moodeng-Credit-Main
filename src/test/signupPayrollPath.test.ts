@@ -414,6 +414,40 @@ describe('payroll path review: the pay hold cannot be walked around', () => {
          expect(res.holds).not.toContain('incomplete');
       }
    });
+   it('a friend’s name as the company, the friend’s transfers matched, a payslip from another employer: paycheck', () => {
+      const friend: PayRoute = { ...ROUTE, from: 'Juan Dela Cruz' };
+      const a: IntakeAnswers = { ...FULL, jobkind: { v: 'bpo', company: 'Juan Dela Cruz' }, payroute: friend };
+      const r: IntakeReads = {
+         ...ON,
+         proof: payslip({ employer: 'Bayside Foods Inc' }),
+         gcash: history(check('matched', { sender_ok: true, rows: [{ date: '2026-12-15', amount: 9_000, sender: 'JUAN DELA CRUZ' }] }, friend))
+      };
+      for (const res of both(a, r)) {
+         expect(res.holds).toContain('paycheck');
+         expect(res.outcome).toBe('held');
+         expect(res.flags).toContain('Pay check: the company they typed is not the employer on the payslip');
+      }
+   });
+   it.each(['NORTHWIND CONTACT CO INC', 'Northwind Contact Philippines Corp', 'Northwind Contact Center, Inc.', 'NORTHWIND PHILS. CORPORATION'])(
+      'the same company spelled differently on the payslip (%s): not held by this rule',
+      (employer) => {
+         for (const res of both(FULL, { ...reads(check('matched', { sender_ok: true })), proof: payslip({ employer }) })) {
+            expect(res.holds).not.toContain('paycheck');
+            expect(res.flags).not.toContain('Pay check: the company they typed is not the employer on the payslip');
+         }
+      }
+   );
+   it('no payslip read, or no readable employer on it: unchanged (the history check decides)', () => {
+      const friend: PayRoute = { ...ROUTE, from: 'Juan Dela Cruz' };
+      const a: IntakeAnswers = { ...FULL, jobkind: { v: 'bpo', company: 'Juan Dela Cruz' }, payroute: friend };
+      const gcash = history(check('matched', { sender_ok: true }, friend));
+      for (const proof of [undefined, payslip({ employer: null }), payslip({ employer: 'Inc.' }), payslip({ readable: false }), payslip({ doc_type: 'bank_statement' })]) {
+         for (const res of both(a, { ...ON, ...(proof ? { proof } : {}), gcash })) {
+            expect(res.holds).not.toContain('paycheck');
+            expect(res.flags).not.toContain('Pay check: the company they typed is not the employer on the payslip');
+         }
+      }
+   });
    it('each hold has a short team label, and neither is ever a reject', () => {
       expect(HOLD_LABEL.paymatch).toBe('Pay seen in their history, but not as they said');
       expect(HOLD_LABEL.paycheck).toBe('Pay not checked against their history');

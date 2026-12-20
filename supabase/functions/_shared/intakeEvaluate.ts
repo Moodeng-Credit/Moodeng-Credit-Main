@@ -31,6 +31,8 @@ import {
    onPayroll,
    PAY_CHECK_WHY,
    payCheckState,
+   PAYSLIP_EMPLOYER_OFF,
+   payslipEmployerOff,
    type PayCheckWhy,
    type PayrollCheck,
    payrollCheckOf,
@@ -339,6 +341,8 @@ const holdsOf = (a: IntakeAnswers, reads: IntakeReads, open: boolean): HoldCode[
    // unreadable, or the pay answer changed after the read): paycheck. Never a reject: a person decides.
    const pay = payCheckState(a, reads);
    if (pay?.hold) out.push(pay.hold);
+   // A payslip from another employer than the company they typed: a person looks, even when the history matched.
+   if (payslipEmployerOff(a, reads) && !out.includes('paycheck')) out.push('paycheck');
    return [...new Set(out)];
 };
 
@@ -393,6 +397,7 @@ const flagsOf = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[]): strin
    const payroll = payrollOf(a, reads);
    if (payroll && a.payroute) {
       if (payroll.why && payroll.why !== 'matched') out.push(`Pay check: ${PAY_CHECK_WHY[payroll.why]}`);
+      if (payslipEmployerOff(a, reads)) out.push(PAYSLIP_EMPLOYER_OFF);
       const sender = payroll.check?.rows[0]?.sender ?? null;
       if (payroll.company && (payroll.employer || sender) && !sameCompany(payroll.company, payroll.employer) && !sameCompany(payroll.company, sender))
          out.push(`Company said: ${payroll.company} · payslip: ${payroll.employer ?? '—'} · bank sender: ${sender ?? '—'}`);
