@@ -1,3 +1,13 @@
+-- Needs 20261220110000_reach_card.sql first (reads users.reach, redefines admin_user_reach). Run alone, stop here.
+do $$
+begin
+  if not exists (select 1 from information_schema.columns
+                  where table_schema = 'public' and table_name = 'users' and column_name = 'reach')
+     or to_regprocedure('public.reach_state()') is null then
+    raise exception 'Apply 20261220110000_reach_card.sql first';
+  end if;
+end $$;
+
 -- Reminders people can answer (George 2026-12-20: "people are ghosting us"). A reminder only offers "pay now"; someone
 -- who can't pay has no easy answer, so they go silent. This gives them two: "I need more days" and "Call me", on the
 -- Repay page, the dashboard's loan card and (inside Messenger's 24 h window) as taps under the reminder. The team hears
@@ -13,6 +23,7 @@
 --   private.reminder_answer_notify (trigger)  posts the team card through loan-request-telegram-notification (pg_net)
 --   reminder_answer_card() / reminder_answer_done()   the card's facts + its ✅ Done (service role)
 --   messenger_reminder_candidates()           night shift: their Messenger reminder waits until 17:00 Manila
+--   private.messenger_reminder_night_check()  21:15 Manila: night-shift Messenger reminders that never went out → team
 --   whatsapp_contact_events + log_whatsapp_contact()  WhatsApp in/out times, NO text (switch whatsapp_reply_log)
 --   admin_user_reach()                        + whatsapp_last_in for the team's Reach block
 --   private.silent_late_borrowers() + call_today_list() / call_today_mark()   the morning call list (again after 7 days)
@@ -30,7 +41,9 @@
 --     public.log_whatsapp_contact(text, text, text, text, timestamptz), public.call_today_list(), public.call_today_mark(uuid[]),
 --     private.silent_late_borrowers(), private.reminder_answer_notify(), app_private.record_reminder_answer(uuid, uuid, text, int, text, text),
 --     app_private.reminder_answers_on(uuid), app_private.loan_next_due_on(uuid), app_private.reminder_name(uuid),
---     app_private.whatsapp_reply_log_stamp(), app_private.whatsapp_reply_log_since();
+--     app_private.whatsapp_reply_log_stamp(), app_private.whatsapp_reply_log_since(),
+--     private.messenger_reminder_night_check(timestamptz);
+--   select cron.unschedule('messenger-reminder-night-check');
 --   drop table if exists public.reminder_answers, public.whatsapp_contact_events, public.call_today_listed;
 
 -- ── The switch ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -391,6 +404,88 @@ as $$
                        and extract(hour from now() at time zone 'Asia/Manila') < 17
                        and app_private.reminder_answers_on(u.id), false);
 $$;
+
+-- ── Night shift: the evening check (21:15 Manila) ───────────────────────────────────────────────────────────────────
+-- The 12:00 watchdog (private.messenger_reminder_watchdog, unchanged) cannot see a reminder held until 17:00. This runs
+-- after the 08:00–20:59 claim window has closed and hands the team, once, only the night-shift people's reminders that
+-- never went out. Same memory as the watchdog: status 'manual' = already handed to the team, 'sent' = it went, so
+-- nothing the noon run reported (or anything sent) is reported again, and a second run the same day finds nothing.
+-- Switch reminder_answers off or missing: one read, then return (no other query, no post). Like the watchdog it also
+-- needs messenger_relay_enabled = 'true'. p_at only moves the "after 21:00" check (tests).
+create or replace function private.messenger_reminder_night_check(p_at timestamptz default now())
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_text text; v_n int;
+begin
+   if coalesce((select lower(btrim(s.value)) from public.telegram_bot_settings s where s.key = 'reminder_answers'), 'off') not in ('on', 'test') then
+      return 0;
+   end if;
+   if coalesce((select s.value from public.telegram_bot_settings s where s.key = 'messenger_relay_enabled'), '') <> 'true' then
+      return 0;
+   end if;
+   -- Before 21:00 a held reminder may still be claimed and sent; marking it 'manual' then would stop that send.
+   if extract(hour from p_at at time zone 'Asia/Manila') < 21 then
+      return 0;
+   end if;
+
+   insert into public.messenger_reminder_sends (loan_id, user_id, due_on, kind, contact_id, status, attempts)
+   select c.loan_id, c.user_id, c.due_on, c.kind, c.contact_id, 'failed', 0
+     from private.messenger_reminder_candidates() c
+     join public.users u on u.id = c.user_id
+    where u.reach ->> 'awake' = 'night' and app_private.reminder_answers_on(u.id)
+   on conflict (loan_id, due_on, kind) do nothing;
+
+   with c as (
+      select c.* from private.messenger_reminder_candidates() c
+        join public.users u on u.id = c.user_id
+       where u.reach ->> 'awake' = 'night' and app_private.reminder_answers_on(u.id)
+   ),
+   handed as (
+      update public.messenger_reminder_sends s set status = 'manual'
+        from c
+       where s.loan_id = c.loan_id and s.due_on = c.due_on and s.kind = c.kind
+         and (s.status = 'failed' or (s.status = 'sending' and s.claimed_at < now() - interval '15 minutes'))
+      returning c.*
+   ),
+   msg as (
+      select h.*, regexp_replace(h.amount_text, '\$\s*([0-9][0-9.,]*)', '\1 USDC', 'g') as amount_usdc
+        from handed h
+   )
+   select count(*), string_agg(
+            '• ' || m.first_name || coalesce(' (👤 ' || m.facebook_name || ')', '') || ' @' || coalesce(m.username, '?')
+            || case m.kind when 'due_2d' then ', due in 2 days' when 'due_today' then ', due TODAY' else ', OVERDUE' end
+            || E'\n' || '"Hi ' || m.first_name || ', this is Moodeng Credit. Your loan payment of ' || m.amount_usdc
+            || case m.kind
+                 when 'due_2d' then ' is due on ' || m.due_text || '.'
+                 when 'due_today' then ' is due today (' || m.due_text || ').'
+                 else ' was due on ' || m.due_text || ' and is now late. Please pay today to keep your credit level.'
+               end
+            || ' Pay here: https://moodeng.app/repay"',
+            E'\n\n')
+     into v_n, v_text
+     from msg m;
+   if coalesce(v_n, 0) = 0 then return 0; end if;
+   perform private.viber_team_post(
+      '🌙 Night-shift Messenger reminders that did not go out tonight (' || v_n || ')' || E'\n'
+      || 'They are awake now. Open the Page inbox, search each name, paste their message:' || E'\n'
+      || 'https://business.facebook.com/latest/inbox/messenger?asset_id=1148756028310286&business_id=1338534870504694'
+      || E'\n\n' || v_text);
+   return v_n;
+end;
+$$;
+revoke all on function private.messenger_reminder_night_check(timestamptz) from public, anon, authenticated;
+
+-- 13:15 UTC = 21:15 Manila. Its own daily pg_cron job, like messenger-reminder-watchdog (04:00 UTC): the one-a-minute
+-- dispatcher (20261202130000_cron_dispatch.sql) is for the frequent jobs. Re-running this file re-schedules by name.
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('messenger-reminder-night-check', '15 13 * * *', $job$select private.messenger_reminder_night_check()$job$);
+  end if;
+end $$;
 
 -- ── WhatsApp: when they wrote, never what ───────────────────────────────────────────────────────────────────────────
 create table if not exists public.whatsapp_contact_events (

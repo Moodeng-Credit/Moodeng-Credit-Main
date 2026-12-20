@@ -130,6 +130,9 @@ select pg_temp.check('log: a bad direction is not written', not public.log_whats
 select public.log_whatsapp_contact('wa-c4', null, 'out', 'template', now() + interval '2 days') as r \gset
 select pg_temp.check('log: a time in the future is cut to now', :'r'::boolean and (select occurred_at <= now() and direction = 'out' from public.whatsapp_contact_events order by id desc limit 1));
 select pg_temp.as_user(7);
+select pg_temp.check('admin Reach block: the whatsapp_last_in key is there (null when nothing came in)',
+  public.admin_user_reach(pg_temp.u(1)) ? 'whatsapp_last_in' and public.admin_user_reach(pg_temp.u(1))->>'whatsapp_last_in' is null,
+  public.admin_user_reach(pg_temp.u(1))::text);
 select pg_temp.check('admin Reach block: last WhatsApp in', (public.admin_user_reach(pg_temp.u(4))->>'whatsapp_last_in')::timestamptz > now() - interval '1 minute',
   public.admin_user_reach(pg_temp.u(4))::text);
 
@@ -181,6 +184,77 @@ select pg_temp.check('service-only calls', not has_function_privilege('authentic
 select pg_temp.check('helpers are not callable from outside', not has_function_privilege('authenticated', 'app_private.reminder_answers_on(uuid)', 'execute')
   and not has_function_privilege('authenticated', 'app_private.record_reminder_answer(uuid, uuid, text, int, text, text)', 'execute'));
 
+-- Evening check (21:15 Manila) for night-shift Messenger reminders. The candidates are stubbed here so the test does not
+-- depend on the hour it runs at; the 17:00 hold itself is tested above with the real function.
+create table public.stub_candidates (loan_id uuid, user_id uuid, due_on date, kind text, contact_id text, first_name text,
+  facebook_name text, username text, amount_text text, due_text text);
+create or replace function private.messenger_reminder_candidates()
+returns table(loan_id uuid, user_id uuid, due_on date, kind text, contact_id text, first_name text, facebook_name text, username text, amount_text text, due_text text)
+language sql stable as $$ select * from public.stub_candidates $$;
+insert into public.stub_candidates
+select pg_temp.l(n), pg_temp.u(n), (now() at time zone 'Asia/Manila')::date + d, k, 'psid-' || n, f, null, lower(f), '$' || a, 'Mon 1 Jan'
+  from (values (1, 2, 'due_2d', 'Ana', 60), (14, 0, 'due_today', 'Kim', 30), (15, -1, 'overdue_1', 'Lia', 20), (4, 0, 'due_today', 'Cara', 40)) v(n, d, k, f, a);
+-- Kim's went out; Lia's was already handed to the team; Ana's and Cara's were never claimed
+insert into public.messenger_reminder_sends (loan_id, user_id, due_on, kind, contact_id, status, attempts)
+select loan_id, user_id, due_on, kind, contact_id, case user_id when pg_temp.u(14) then 'sent' else 'manual' end, 1
+  from public.stub_candidates where user_id in (pg_temp.u(14), pg_temp.u(15));
+create or replace function pg_temp.evening() returns timestamptz language sql as $$
+  select ((now() at time zone 'Asia/Manila')::date + time '21:15') at time zone 'Asia/Manila' $$;
+create or replace function pg_temp.posts() returns bigint language sql as $$ select count(*) from net.calls where url = 'telegram:team' $$;
+select pg_temp.sw('messenger_relay_enabled', 'true');
+
+-- Off: one read and out. With the tables it would touch renamed away, it still returns 0 without an error.
+select pg_temp.sw('reminder_answers', 'off');
+alter table public.messenger_reminder_sends rename to messenger_reminder_sends_gone;
+alter table public.stub_candidates rename to stub_candidates_gone;
+alter table public.users rename to users_gone;
+select private.messenger_reminder_night_check(pg_temp.evening()) as r \gset
+alter table public.messenger_reminder_sends_gone rename to messenger_reminder_sends;
+alter table public.stub_candidates_gone rename to stub_candidates;
+alter table public.users_gone rename to users;
+select pg_temp.check('evening, switch off: nothing read past the switch, nothing posted', :'r' = '0' and pg_temp.posts() = 0);
+delete from public.telegram_bot_settings where key = 'reminder_answers';
+select private.messenger_reminder_night_check(pg_temp.evening()) as r \gset
+select pg_temp.check('evening, switch missing: nothing', :'r' = '0'
+  and pg_temp.posts() = 0 and (select count(*) from public.messenger_reminder_sends) = 2);
+select pg_temp.sw('reminder_answers', 'on');
+select pg_temp.sw('messenger_relay_enabled', 'false');
+select private.messenger_reminder_night_check(pg_temp.evening()) as r \gset
+select pg_temp.check('evening, Messenger by-hand list off (as the noon watchdog): nothing', :'r' = '0'
+  and pg_temp.posts() = 0 and (select count(*) from public.messenger_reminder_sends) = 2);
+select pg_temp.sw('messenger_relay_enabled', 'true');
+select private.messenger_reminder_night_check(pg_temp.evening() - interval '6 hours') as r \gset
+select pg_temp.check('before 21:00 Manila: nothing (it could still go out)', :'r' = '0'
+  and pg_temp.posts() = 0 and (select count(*) from public.messenger_reminder_sends) = 2);
+
+-- On: only night-shift reminders that did not go out, once
+select private.messenger_reminder_night_check(pg_temp.evening()) as r \gset
+select pg_temp.check('evening: one report, only Ana (night, never went out)', :'r' = '1' and pg_temp.posts() = 1
+  and (select body->>'text' like '🌙 Night-shift Messenger reminders that did not go out tonight (1)%' and body->>'text' like '%• Ana @ana%'
+          and body->>'text' not like '%Kim%' and body->>'text' not like '%Lia%' and body->>'text' not like '%Cara%'
+          and body->>'text' like '%Your loan payment of 60 USDC is due on Mon 1 Jan.%'
+         from net.calls where url = 'telegram:team'),
+  (select string_agg(body->>'text', ' | ') from net.calls where url = 'telegram:team'));
+select pg_temp.check('evening: Ana is remembered as handed to the team; Kim stays sent; Cara (day) untouched',
+  (select status from public.messenger_reminder_sends where user_id = pg_temp.u(1)) = 'manual'
+  and (select status from public.messenger_reminder_sends where user_id = pg_temp.u(14)) = 'sent'
+  and not exists (select 1 from public.messenger_reminder_sends where user_id = pg_temp.u(4)));
+select private.messenger_reminder_night_check(pg_temp.evening()) as r \gset
+select pg_temp.check('evening, run again the same day: nothing more', :'r' = '0' and pg_temp.posts() = 1);
+-- A send that got stuck ("sending" for 15+ minutes) counts as not gone out
+update public.messenger_reminder_sends set status = 'sending', claimed_at = now() - interval '40 minutes' where user_id = pg_temp.u(14);
+select private.messenger_reminder_night_check(pg_temp.evening()) as r \gset
+select pg_temp.check('evening: a stuck send is reported', :'r' = '1' and pg_temp.posts() = 2
+  and (select body->>'text' like '%• Kim @kim, due TODAY%' from net.calls where url = 'telegram:team' and body->>'text' like '%Kim%'));
+-- test mode: only test accounts are held, so a normal night-shift account is not this check's business
+select pg_temp.sw('reminder_answers', 'test');
+update public.messenger_reminder_sends set status = 'failed' where user_id = pg_temp.u(14);
+select private.messenger_reminder_night_check(pg_temp.evening()) as r \gset
+select pg_temp.check('evening, test mode: a normal account is not reported', :'r' = '0' and pg_temp.posts() = 2);
+select pg_temp.sw('reminder_answers', 'on');
+select pg_temp.check('evening check: not callable from outside', not has_function_privilege('authenticated', 'private.messenger_reminder_night_check(timestamptz)', 'execute')
+  and not has_function_privilege('anon', 'private.messenger_reminder_night_check(timestamptz)', 'execute'));
+
 select name, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
 \else
@@ -208,6 +282,11 @@ create table public.loan_fee_discounts (loan_id uuid, amount numeric, state text
 create table public.widget_conversations (id uuid primary key, visitor_email text, messenger_contact_id text, channel text);
 create table public.widget_messages (id bigint generated always as identity, conversation_id uuid, sender text, created_at timestamptz);
 create table public.support_sessions (id bigint generated always as identity, customer_chat_id bigint, created_at timestamptz);
+create table public.messenger_reminder_sends (id bigserial primary key, loan_id uuid not null, user_id uuid not null, due_on date not null,
+  kind text not null, contact_id text not null, status text not null default 'sending', attempts int not null default 0, detail text,
+  claimed_at timestamptz, sent_at timestamptz, created_at timestamptz not null default now(), unique (loan_id, due_on, kind));
+create function private.viber_team_post(p_text text) returns boolean language plpgsql as $$
+begin insert into net.calls values ('telegram:team', jsonb_build_object('text', p_text)); return true; end $$;
 create function pg_temp.day(n int) returns timestamptz language sql as $$ select (((now() at time zone 'Asia/Manila')::date + n)::timestamp at time zone 'UTC') $$;
 insert into public.users (id, username, display_name, facebook_name, market, is_test, messenger_verified_at, messenger_psid, whatsapp_number, whatsapp_contact_id) values
   ('00000000-0000-0000-0000-000000000001', 'ana_r', 'Ana Maria Reyes', null, 'PH', false, now(), 'psid-1', '639170000001', null),
@@ -224,7 +303,11 @@ insert into public.users (id, username, display_name, facebook_name, market, is_
   ('00000000-0000-0000-0000-000000000010', 'ida', 'Ida Sari', null, 'ID', false, null, null, null, null),
   ('00000000-0000-0000-0000-000000000011', 'hana', 'Hana Uy', null, 'PH', false, null, null, null, null),
   ('00000000-0000-0000-0000-000000000012', 'ivan', 'Ivan Go', null, 'PH', false, null, null, null, null),
-  ('00000000-0000-0000-0000-000000000013', 'jo', 'Jo Lee', null, 'PH', false, null, null, '639170000013', 'wa-c13');
+  ('00000000-0000-0000-0000-000000000013', 'jo', 'Jo Lee', null, 'PH', false, null, null, '639170000013', 'wa-c13'),
+  -- evening check: Kim and Lia work nights too (no loans here; their reminders come from the stubbed candidates)
+  ('00000000-0000-0000-0000-000000000014', 'kim', 'Kim Ong', null, 'PH', false, now(), 'psid-14', null, null),
+  ('00000000-0000-0000-0000-000000000015', 'lia', 'Lia Dee', null, 'PH', false, now(), 'psid-15', null, null);
+update public.users set reach = '{"awake": "night"}' where id in ('00000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000015');
 update public.users set email = 'Hana@Example.test' where id = '00000000-0000-0000-0000-000000000011';
 update public.users set email = 'jo@example.test' where id = '00000000-0000-0000-0000-000000000013';
 update public.users set chat_id = 777 where id = '00000000-0000-0000-0000-000000000012';
