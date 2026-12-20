@@ -1105,6 +1105,7 @@ export const docCoachSystem = (
 Flag it ("ok": false) only when:
 - it is not the document asked for (a selfie, a random photo, a different document), or
 - the key parts can't be read (blurry, cut off so the name or the end date isn't visible), or
+- it is a money history (GCash, Maya, bank) with the amount, debit, credit or balance columns cut off or hidden, so how much each row was can't be seen, or
 - the description of a good document says it must be valid or recent and it is expired, or ends within 2 months of today, or is older than allowed.
 Otherwise "ok": true. When unsure, "ok": true.
 
