@@ -11,7 +11,8 @@ import {
    type SetRow,
    teamCardText,
    toClipRead,
-   type VideoDeps
+   type VideoDeps,
+   HEAR_WAV_MAX
 } from './videoAnswers.ts';
 import { fairFit } from './videoQuestions.ts';
 
@@ -352,4 +353,45 @@ Deno.test('the model reply is checked: junk is no read, no answer is never "diff
    assertEquals(ok?.fit, 'differs');
    assertEquals(ok?.why.length, 240);
    assertEquals(toClipRead({ ...READ, fit: 'approve' })?.fit, 'cant_tell');
+});
+
+Deno.test('the sound check before an answer is sent: only for the question they are on, never saved, "skip" when we cannot say', async () => {
+   const heard: Array<[number, number | null]> = [];
+   let on = true;
+   let says: 'ok' | 'none' | 'hard' | null = 'none';
+   const w = world({
+      hearOn: () => Promise.resolve(on),
+      hear: (wav, seconds) => {
+         heard.push([wav.length, seconds]);
+         return Promise.resolve(says ? { verdict: says, why: 'x', words: '' } : null);
+      }
+   });
+   const wav = btoa('RIFF'.padEnd(300, 'x'));
+   assertEquals((await w.call('video_q_start', { context: 'loan' })).hear, true);
+   // Not shown yet: refused. Shown: listened to.
+   assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav }), { ok: false, error: 'not_this_one' });
+   await w.call('video_q_show', { set: SET, n: 1 });
+   assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav, seconds: 12 }), { ok: true, heard: 'none' });
+   assertEquals(heard, [[300, 12]]);
+   assertEquals(w.rows[0].saved_at ?? null, null);
+   says = 'hard';
+   assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav }), { ok: true, heard: 'hard' });
+   // The speech AI is down, the file is no sound file, too big, or the switch went off: "skip", the video is sent as before.
+   says = null;
+   assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav }), { ok: true, heard: 'skip' });
+   says = 'none';
+   assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav: '***not base64***'.repeat(10) }), { ok: true, heard: 'skip' });
+   assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav: 'A'.repeat(HEAR_WAV_MAX + 1) }), { ok: true, heard: 'skip' });
+   on = false;
+   assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav }), { ok: true, heard: 'skip' });
+   on = true;
+   // Someone else, or an answer that is already in: refused.
+   assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav }, 'someone-else'), { ok: false, error: 'not_open' });
+   await w.answer(1);
+   assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav }), { ok: false, error: 'not_this_one' });
+   // No check wired in (as before this change): the start reply says nothing, the call skips.
+   const plain = world();
+   assertEquals(await plain.call('video_q_start', { context: 'loan' }), { ok: true, on: true, set: SET, total: 3, next: 1 });
+   await plain.call('video_q_show', { set: SET, n: 1 });
+   assertEquals(await plain.call('video_q_hear', { set: SET, n: 1, wav }), { ok: true, heard: 'skip' });
 });

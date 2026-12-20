@@ -5,13 +5,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as VideoQuestionsModule from '@/lib/videoQuestions';
-import { clipTypeOf, heardNothing, parseMyVideoQuestions, videosDue } from '@/lib/videoQuestions';
+import { afterHeard, clipTypeOf, heardNothing, parseMyVideoQuestions, videosDue } from '@/lib/videoQuestions';
 
 const server = vi.hoisted(() => ({
    start: vi.fn(),
    show: vi.fn(),
    send: vi.fn(),
-   typed: vi.fn()
+   typed: vi.fn(),
+   hear: vi.fn()
 }));
 const cam = vi.hoisted(() => ({
    can: true,
@@ -24,7 +25,8 @@ vi.mock('@/lib/videoQuestions', async (original) => ({
    startVideoQuestions: server.start,
    showVideoQuestion: server.show,
    sendVideoAnswer: server.send,
-   sendTypedAnswer: server.typed
+   sendTypedAnswer: server.typed,
+   hearVideoAnswer: server.hear
 }));
 vi.mock('@/app/screen/intake/interviewCards/useClip', async () => {
    const React = await import('react');
@@ -152,6 +154,70 @@ describe('the surprise video questions on the phone', () => {
       await speak();
       await tap(/^Done$/);
       expect(button(/Record again/)).toBeDefined();
+   });
+
+   it('the sound check: a clip with no words is not sent; record again, then it goes', async () => {
+      server.start.mockResolvedValue({ set: 's', total: 3, next: 1, hear: true });
+      server.hear.mockResolvedValueOnce('none').mockResolvedValueOnce('ok');
+      server.send.mockResolvedValue({ ok: true, done: false, next: 2 });
+      await open();
+      await tap(/Start recording/);
+      await speak();
+      await tap(/^Done$/);
+      await tap(/^Send$/);
+      expect(text()).toContain('could not hear you');
+      expect(server.send).not.toHaveBeenCalled();
+      // Asked by us: their one "record again" is still there afterwards.
+      await tap(/Record again/);
+      await speak();
+      await tap(/^Done$/);
+      expect(button(/Record again/)).toBeDefined();
+      await tap(/^Send$/);
+      expect(server.send).toHaveBeenCalledTimes(1);
+   });
+
+   it('the sound check: words that can not be made out are asked for once, the second clip is sent', async () => {
+      server.start.mockResolvedValue({ set: 's', total: 3, next: 1, hear: true });
+      server.hear.mockResolvedValue('hard');
+      server.send.mockResolvedValue({ ok: true, done: false, next: 2 });
+      await open();
+      await tap(/Start recording/);
+      await speak();
+      await tap(/^Done$/);
+      await tap(/^Send$/);
+      expect(text()).toContain('but not clearly');
+      await tap(/Record again/);
+      await speak();
+      await tap(/^Done$/);
+      await tap(/^Send$/);
+      expect(server.send).toHaveBeenCalledTimes(1);
+   });
+
+   it('the sound check is off (or the server is older): nothing is listened to, the clip is sent as before', async () => {
+      server.send.mockResolvedValue({ ok: true, done: false, next: 2 });
+      await open();
+      await tap(/Start recording/);
+      await speak();
+      await tap(/^Done$/);
+      await tap(/^Send$/);
+      expect(server.hear).not.toHaveBeenCalled();
+      expect(server.send).toHaveBeenCalledTimes(1);
+   });
+
+   it('what the sound check leads to', () => {
+      const fresh = { none: 0, hard: 0 };
+      expect([afterHeard('ok', fresh), afterHeard('skip', fresh)]).toEqual(['send', 'send']);
+      expect([afterHeard('none', fresh), afterHeard('none', { none: 1, hard: 0 }), afterHeard('none', { none: 2, hard: 0 })]).toEqual([
+         'none',
+         'none',
+         'send'
+      ]);
+      // Unclear is asked once, and never after any other "record again" on this question.
+      expect([afterHeard('hard', fresh), afterHeard('hard', { none: 0, hard: 1 }), afterHeard('hard', { none: 1, hard: 0 })]).toEqual([
+         'hard',
+         'send',
+         'send'
+      ]);
    });
 
    it('no signal while the camera runs: says so, and they try again', async () => {
