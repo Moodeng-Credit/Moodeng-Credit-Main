@@ -338,7 +338,7 @@ export const payrollLine = (r: IntakeResult | null): string | null => {
           ? ' · history: not that account, or too short'
           : `${seen ? ` · history: ${peso(seen.amount)} on ${shortDay(seen.date)}${seen.sender ? ` from ${seen.sender}` : ''}` : ' · history: no pay like that seen'}${
                c.from_self ? ' (under their own name: not their pay)' : ''
-            }${c.day_ok === false ? ' (another day)' : ''}${c.amount_ok === false ? ' (another amount)' : ''}${c.sender_ok === false ? ' (another sender)' : ''}${c.status === 'matched' && c.sender_ok !== true && !c.from_self ? ' (no sender printed)' : ''} ${p.why === 'matched' ? '✅' : '❌'}`;
+            }${c.status === 'matched' && c.missed?.length ? ` · nothing seen on ${c.missed.map(shortDay).join(', ')}` : ''}${c.status === 'not_found' && c.payday ? ` on ${shortDay(c.payday)}${c.last_seen ? ` (last seen ${shortDay(c.last_seen.date)}, ${peso(c.last_seen.amount)})` : ''}` : ''}${c.day_ok === false ? ' (another day)' : ''}${c.amount_ok === false ? ' (another amount)' : ''}${c.sender_ok === false ? ' (another sender)' : ''}${c.status === 'matched' && c.sender_ok !== true && !c.from_self ? ' (no sender printed)' : ''} ${p.why === 'matched' ? '✅' : '❌'}`;
    return `${job}${said}${net}${check}`.slice(0, 500);
 };
 
@@ -383,13 +383,17 @@ export const payrollCardFacts = (r: IntakeResult | null): Array<{ label: string;
       const route = p.route;
       const job = `${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${p.company}` : ''}`;
       const pay = route ? ` · ${payPhrase(route)} into ${accountName(route) ?? 'cash'}` : '';
-      const rows = p.check && (p.why === 'matched' || p.why === 'no_sender') ? p.check.rows.slice(0, 2) : [];
+      const rows = p.check && (p.why === 'matched' || p.why === 'no_sender' || p.why === 'missed') ? p.check.rows.slice(0, 2) : [];
       const seen = rows.map((x) => `${peso(x.amount)} on ${shortDay(x.date)}${x.sender ? ` from ${x.sender}` : ''}`).join('; ');
       const unnamed = p.check ? unnamedPayLine(p.check, p.why, p.employer) : null;
       const history = unnamed
          ? unnamed
          : p.why === 'matched'
            ? `Found: ${seen || 'the pay'} ✅`
+           : p.why === 'missed' && p.check?.missed?.length
+             ? `Found: ${seen || 'the pay'} · nothing seen on ${p.check.missed.map(shortDay).join(', ')} ❌`
+             : p.why === 'not_found' && p.check?.payday
+               ? `No pay on ${shortDay(p.check.payday)}${p.check.last_seen ? ` (last seen ${shortDay(p.check.last_seen.date)}, ${peso(p.check.last_seen.amount)})` : ''} ❌`
            : p.why === 'no_sender' && seen
              ? `${seen}: ${PAY_CHECK_WHY.no_sender.toLowerCase()} ❌`
              : p.why

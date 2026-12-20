@@ -47,9 +47,9 @@ Deno.test('the pay on its paydays: found, with the line as printed', () => {
    assert(/NORTHWIND/.test(c.rows[0].sender ?? ''), String(c.rows[0].sender));
 });
 
-Deno.test('a payday the history shows with no pay on it: not as they said', () => {
+Deno.test('a payday the history shows with no pay on it: matched on the newest, the older day missed (review P1: the paymatch hold)', () => {
    const c = intakePayrollCheck(route, doc([tx('2026-11-30', 9_000, 'Received from NORTHWIND CONTACT CO'), tx('2026-12-15', 9_000, 'Received from NORTHWIND CONTACT CO')]), at);
-   assertEquals(c.status, 'mismatch');
+   assertEquals([c.status, c.payday, c.missed], ['matched', '2026-12-15', ['2026-11-15']]);
 });
 
 Deno.test('the history covers payday and the pay is not there: not found', () => {

@@ -322,6 +322,10 @@ export type PayrollCheck = {
    by?: 'payslip';
    /** PAYROLL PATH: unnamed pay, checked against the payslip (absent: a named sender, or a read from before). */
    unnamed?: UnnamedPay;
+   /** Review P1: older paydays the history covers with no pay on them, while the newest has it (the paymatch hold). */
+   missed?: string[];
+   /** Not found: the last pay seen on a covered payday before the one with nothing ("Last seen"). */
+   last_seen?: { date: string; amount: number } | null;
 };
 /** extra = the other account sent on the "help us understand" card. */
 /**
@@ -872,7 +876,8 @@ export type PayCheckWhy =
    | 'by_payslip'
    | 'unnamed_off'
    | 'ai_no'
-   | 'ai_wait';
+   | 'ai_wait'
+   | 'missed';
 /** A company name as the pay card and the job card both hold it: case, spaces at the ends and in between left out. */
 const sameText = (x: string | null | undefined, y: string | null | undefined) => {
    const norm = (t: string | null | undefined) => (t ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -892,6 +897,8 @@ export const payCheckState = (a: IntakeAnswers, reads: IntakeReads): { hold: 'pa
    if (!c) return { hold: 'paycheck', why: 'not_read' };
    if (c.route !== payrollRouteKey(a.payroute)) return { hold: 'paycheck', why: 'stale' };
    if (c.from_self) return { hold: 'paymatch', why: 'from_self' };
+   // Review P1: every payday the history covers must show the pay; an older one with nothing is looked at by a person.
+   if (c.status === 'matched' && c.missed?.length) return { hold: 'paymatch', why: 'missed' };
    // Found on the day and the amount, but no name printed (a number, a masked name, "Instapay transfer"): they chose
    // the amount and the days, so any unnamed money could fit. A person looks.
    if (c.status === 'matched') {
@@ -945,7 +952,8 @@ export const PAY_CHECK_WHY: Record<PayCheckWhy, string> = {
    by_payslip: 'Found by the payslip: no sender printed, the payslip’s take-home pay on its payday',
    unnamed_off: 'Pay seen on the day with no sender printed, and it is not the payslip’s take-home pay on its payday',
    ai_no: 'Pay seen on the day with no sender printed, and the AI says it does not read like wages',
-   ai_wait: 'Not checked by the AI yet'
+   ai_wait: 'Not checked by the AI yet',
+   missed: 'Pay seen, but not on every payday the history shows'
 };
 /** The flag for a pay check state: "Pay check: not checked by the AI yet". */
 export const payCheckFlag = (why: PayCheckWhy) => `Pay check: ${PAY_CHECK_WHY[why].charAt(0).toLowerCase()}${PAY_CHECK_WHY[why].slice(1)}`;
