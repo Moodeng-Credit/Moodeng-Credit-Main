@@ -78,6 +78,7 @@ describe('what a recording may carry of a request', () => {
       const list = JSON.stringify({ rows: [{ name: 'Ana R.', phone: '+639170000011' }] });
       for (const [fn, body] of [
          ['call_queue_list', list],
+         ['followup_call_list', list],
          ['call_queue_mark', tap],
          ['call_queue_number_right', JSON.stringify({ p_user: 'u1' })]
       ])

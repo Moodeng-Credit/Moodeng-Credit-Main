@@ -97,10 +97,13 @@ export const callQueueStateFrom = (v: unknown): CallQueueState => {
    return { allowed: true, on: true, rows, over30: Math.max(0, Math.trunc(num(o.over_30) ?? 0)) };
 };
 
-/** Never throws: any failure = closed (the page says it could not load). */
-export async function loadCallQueue(): Promise<CallQueueState | null> {
+/**
+ * Never throws: any failure = closed (the page says it could not load). helper: the follow-up helper's "Calls" tab reads
+ * followup_call_list() (the same list without the people the team took off her lists, 20261220250000).
+ */
+export async function loadCallQueue(helper = false): Promise<CallQueueState | null> {
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc('call_queue_list' as never);
+      const { data, error } = await getSupabaseBrowserClient().rpc((helper ? 'followup_call_list' : 'call_queue_list') as never);
       return error ? null : callQueueStateFrom(data);
    } catch {
       return null;

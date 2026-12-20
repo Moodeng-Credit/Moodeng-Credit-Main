@@ -274,10 +274,10 @@ export default function CallTodaySection({ preview, helper = false }: { preview?
 
    const load = useCallback(async () => {
       if (preview) return;
-      const s = await loadCallQueue();
+      const s = await loadCallQueue(helper);
       setFailed(s == null);
       if (s) setState(s);
-   }, [preview]);
+   }, [preview, helper]);
    useEffect(() => {
       void load();
    }, [load]);

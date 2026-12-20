@@ -628,6 +628,14 @@ function RowCard({
                </span>
             </div>
          </div>
+         {row.team_note ? (
+            <p
+               className="mt-2 break-words rounded-[10px] bg-amber-50 px-3 py-2 text-[13px] leading-[18px] text-amber-900 dark:bg-amber-900/20 dark:text-amber-200"
+               data-testid="follow-up-team-note"
+            >
+               <span className="font-semibold">Team note:</span> {row.team_note}
+            </p>
+         ) : null}
          <div className="mt-1.5">
             {under ? <p className={clsx('break-words text-[13px] leading-[18px]', MUTED)}>{under}</p> : null}
             {summaryLines(row, kind).map((l) => (
