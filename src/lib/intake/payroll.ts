@@ -2,7 +2,7 @@
 // loan form's card (src/lib/payRoute.ts, which re-exports these) and the sign-up PAYROLL PATH (switch
 // signup_payroll_path, George 2026-12-20: src/lib/intake/cards.ts) check the same answer the same way. The server
 // keeps a copy (supabase/functions/_shared/intakePayroll.ts) that must stay byte-for-byte identical; the database's
-// twins are public.save_pay_route + app_private.pay_route_name_ok (20261216130000) and app_private.intake_payroute_ok (20261220120000).
+// twins are public.save_pay_route + app_private.pay_route_name_ok (20261216130000) and app_private.intake_payroute_ok (20261220180000).
 
 export const PAY_WHERE = ['gcash', 'maya', 'bank', 'cash'] as const;
 export type PayWhere = (typeof PAY_WHERE)[number];
@@ -100,7 +100,7 @@ export const payRouteMonth = (r: Pick<PayRoute, 'when' | 'amount'>): number =>
 /**
  * Any space (tab, line break, no-break space, the thin, wide and zero-width ones) as one plain space, ends trimmed: how
  * the sign-up's typed names are measured and compared on the phone AND in the database (its twin:
- * app_private.intake_name_text, 20261220120000; review P9, one rule both sides). Pure.
+ * app_private.intake_name_text, 20261220180000; review P9, one rule both sides). Pure.
  */
 export const nameText = (text: string | null | undefined): string =>
    (text ?? '').replace(/[\t\n\v\f\r \u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+/g, ' ').replace(/^ | $/g, '');
@@ -111,7 +111,7 @@ export const nameText = (text: string | null | undefined): string =>
  * with a dot are names: "OnlineJobs.ph", "Booking.com", "J.CO Donuts", "Support.com", "Amazon.com Services" (the team
  * card prints them so Telegram does not turn them into links: intakePlacement.ts noAutoLink).
  * The sign-up's names (the company, the pay card's sender, the family sender's first name, the bank) refuse it; the
- * database's twin is app_private.intake_no_link (20261220120000), the same pattern after the same nameText. Pure.
+ * database's twin is app_private.intake_no_link (20261220180000), the same pattern after the same nameText. Pure.
  */
 export const LINK_PATTERN = '(://|\\]\\(|www\\.|[a-z0-9-]\\.[a-z]{2,}/|(^|[^a-z0-9.-])(t\\.me|bit\\.ly|wa\\.me|m\\.me|fb\\.me|tinyurl\\.com|goo\\.gl|cutt\\.ly)($|[^a-z0-9-]))';
 export const hasLinkText = (text: string | null | undefined): boolean => new RegExp(LINK_PATTERN).test(nameText(text).toLowerCase());
@@ -139,12 +139,19 @@ const COMMON_LEAD = new Set(
       ' '
    )
 );
+// Letters of any script count, accents left out ("Zé" = "ZE"); letters joined by "&" stay one word ("J&T", "P&G",
+// "AT&T"), so a short name is never empty. A lone letter is not a word.
 const companyTokens = (s: string | null | undefined) =>
    (s ?? '')
+      .normalize('NFKD')
+      .replace(/\p{M}+/gu, '')
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, ' ')
+      // "J & T" as printed on some papers = "J&T" (one or two letters each side only: "Procter & Gamble" stays two words).
+      .replace(/(^|[^\p{L}\p{N}])(\p{L}{1,2})\s+&\s+(\p{L}{1,2})(?=$|[^\p{L}\p{N}])/gu, '$1$2&$3')
+      .replace(/[^\p{L}\p{N}&]+/gu, ' ')
       .split(' ')
-      .filter((w) => w.length >= 2);
+      .map((w) => w.replace(/^&+|&+$/g, ''))
+      .filter((w) => [...w].length >= 2);
 /** The words of a company's own: legal endings, common company words and big city names left out. */
 const ownWords = (s: string | null | undefined) => companyTokens(s).filter((w) => !GENERIC.has(w));
 /** The whole name without its legal endings ("Cebu Pacific Air Inc" → cebu pacific air). */

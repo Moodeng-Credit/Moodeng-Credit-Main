@@ -47,8 +47,9 @@ import { noteLockedPdfsLater } from './lockedPdfs.ts';
 import { passwordCandidates, providerOf, typedMatchesSurname } from './statementPasswords.ts';
 import { scanFacts } from './scanFacts.ts';
 import { payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
-import { filesKey, type IntakeAnswers, type IntakeReads, type PayrollCheck } from './intakeCards.ts';
-import { askPayAi, finishLatePayAi, fitRead, payAiOn, regradeLate, withAsked, withPayslipPay } from './payslipPay.ts';
+import { filesKey, type IntakeAnswers, type IntakeReads, type PayrollCheck, payViewOf } from './intakeCards.ts';
+import { askPayAi, finishLatePayAi, payAiOn, regradeLate, withAsked, withPayslipPay } from './payslipPay.ts';
+import { payPrivateOf, savePayPart, withPayPrivate } from './payPrivate.ts';
 
 export const STATEMENT_KINDS = new Set(['statement_read']);
 export const STATEMENT_MAX_FILES = 20;
@@ -132,10 +133,12 @@ export type StatementDeps = {
     */
    asksOn?: (userId: string, preScreeningId: string) => Promise<boolean>;
    /**
-    * SIGN-UP PAYROLL PATH (migration 20261220120000): this pre-screening's saved answers and reads, for the path's check
+    * SIGN-UP PAYROLL PATH (migration 20261220180000): this pre-screening's saved answers and reads, for the path's check
     * of the history (intakePayrollCheck.ts signupPayCheck: nothing off the path). Absent = never (the read is unchanged).
     */
-   payCheckRow?: (preScreeningId: string) => Promise<{ answers: unknown; reads: unknown } | null>;
+   payCheckRow?: (preScreeningId: string) => Promise<{ answers: unknown; reads: unknown; asked?: boolean } | null>;
+   /** Review R5: the history's check, kept apart from the read (pre_screenings.intake_pay), after the read is saved. */
+   savePay?: (preScreeningId: string, path: string, value: Record<string, unknown>, asked: boolean) => Promise<boolean>;
    /**
     * SIGN-UP PAYROLL PATH, review P8: the unnamed-pay step the GCash card's own read runs (payslipPay.ts withPayslipPay),
     * here too. after() is called once the read is saved: the AI's late answer is saved after it (P6). Absent = never.
@@ -437,18 +440,25 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       // out gets no check, and a job then waits for a person (evaluate's pay hold), never the other way round.
       const signup = doc && plain.readable && body.payroll === true && deps.payCheckRow ? await deps.payCheckRow(row.pre_screening_id).catch(() => null) : null;
       const checked0 = signup && doc ? signupPayCheck(signup.answers, signup.reads, doc, { today, sentAt: new Date().toISOString(), idName: account.names[0] ?? null }) : null;
-      // A job's history: which files it is (P5), "asked once" from any history before it (P12), then unnamed pay (P8).
-      let pay = checked0;
+      // A job's history: which files it is (P5), "asked once" from the row or the history before it (P12 / R10), then
+      // unnamed pay (P8), with these files on the history card (the phone puts them there next).
+      const fileKey = filesKey(files.map((f) => f.path));
+      const onCard = signup
+         ? ({ ...((signup.answers ?? {}) as IntakeAnswers), gcash: { files: files.slice(0, 6).map((f) => ({ path: f.path, name: f.path.split('/').pop() ?? 'file', mime: 'image/jpeg', size: 1 })) } } as IntakeAnswers)
+         : null;
+      let pay: PayrollCheck | null = checked0 ? { ...checked0, files_key: fileKey } : null;
       let after: (() => void) | null = null;
-      if (checked0 && signup && payrollRouteOf(signup.answers, signup.reads)) {
-         pay = withAsked({ ...checked0, files_key: filesKey(files.map((f) => f.path)) }, ((signup.reads ?? {}) as IntakeReads).gcash?.payroll_check);
-         const step = deps.payUnnamed ? await deps.payUnnamed(row.pre_screening_id, pay, signup).catch(() => null) : null;
+      if (pay && signup && onCard && payrollRouteOf(signup.answers, signup.reads)) {
+         pay = withAsked(pay, ((signup.reads ?? {}) as IntakeReads).gcash?.payroll_check, signup.asked === true);
+         const step = deps.payUnnamed ? await deps.payUnnamed(row.pre_screening_id, pay, { answers: onCard, reads: signup.reads }).catch(() => null) : null;
          if (step) {
             pay = step.check;
             after = step.after;
          }
       }
-      const read = pay ? fitRead({ ...plain, payroll_check: pay }) : plain;
+      // Review R5: the check goes to intake_pay; the read keeps only which files it is and what the phone shows.
+      const view = pay && onCard ? payViewOf(onCard, { ...((signup?.reads ?? {}) as IntakeReads), gcash: { ...plain, pay_key: fileKey, payroll_check: pay } }) : null;
+      const read = pay ? { ...plain, pay_key: fileKey, ...(view ? { pay_view: view } : {}) } : plain;
       intakeRead = read;
       // EVIDENCE read-then-ask: the GCash card's questions, from the merged rows of every file so far (built here, once
       // per save of the whole read, never per file): the same ask ids (gcash:s0…) the phone, the answer and the team
@@ -466,6 +476,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          intakeRead = withoutAsks(intakeRead as typeof read);
          saved = await deps.saveIntakeRead(row.pre_screening_id, intakeRead).catch(() => false);
       }
+      if (saved !== false && pay && deps.savePay) await deps.savePay(row.pre_screening_id, firstPath, { path: firstPath, files_key: fileKey, check: pay }, view?.view === 'ask_period').catch(() => false);
       if (saved !== false) after?.();
    }
    const worst = PRIORITY.find((p) => results.some((x) => x.out.problem === p)) ?? null;
@@ -648,11 +659,13 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
       };
    },
    payCheckRow: async (preScreeningId) => {
-      const { data, error } = await svc.from('pre_screenings').select('draft_intake, intake_reads').eq('id', preScreeningId).maybeSingle();
+      const { data, error } = await svc.from('pre_screenings').select('draft_intake, intake_reads, intake_pay').eq('id', preScreeningId).maybeSingle();
       if (error || !data) return null;
-      const row = data as { draft_intake?: unknown; intake_reads?: unknown };
-      return { answers: row.draft_intake, reads: row.intake_reads };
+      const row = data as { draft_intake?: unknown; intake_reads?: unknown; intake_pay?: unknown };
+      // The server's own view: the private parts put back (review R5).
+      return { answers: row.draft_intake, reads: withPayPrivate(row.intake_reads as IntakeReads | null, row.intake_pay), asked: payPrivateOf(row.intake_pay).asked === true };
    },
+   savePay: (preScreeningId, path, value, asked) => savePayPart(svc, preScreeningId, 'gcash', path, value, asked),
    minDays: async () => {
       const n = Number((await settingsOf(svc)).statement_min_days_covered);
       return Number.isInteger(n) && n >= 1 && n <= 30 ? n : MIN_DAYS_DEFAULT;

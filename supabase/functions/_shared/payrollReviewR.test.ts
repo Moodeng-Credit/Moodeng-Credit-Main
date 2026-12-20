@@ -2,12 +2,14 @@
 // SIGN-UP PAYROLL PATH, second independent review (R1–R14): the reviewer's probes, made-up people, companies and amounts.
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
-import { payCheckState } from './intakeCards.ts';
+import { filesKey, type IntakeReads, payAiKey, payCheckState, payMatchView, payrollSkipsInterview, payViewOf, unnamedOf } from './intakeCards.ts';
 import { historySpan, intakePayrollCheck } from './intakePayrollCheck.ts';
 import type { PayRoute } from './intakePayroll.ts';
 import { sameCompany } from './intakePayroll.ts';
 import { bankWords, payWordOf, senderKind, senderToken, typeWords } from './payLines.ts';
-import { slipCheckOf } from './payslipPay.ts';
+import { noAutoLink, unnamedPayLine } from './intakePlacement.ts';
+import { publicRead, withPayPrivate } from './payPrivate.ts';
+import { refreshPayAi, slipCheckOf, withAsked } from './payslipPay.ts';
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -162,4 +164,142 @@ Deno.test('R11: a one-word name is the payslip employer when their own words are
       ['Sun', 'SUN LIFE GREPA']
    ])
       assert(!sameCompany(a, b) && !sameCompany(b, a), `${a} ≠ ${b}`);
+});
+
+Deno.test('R11 / short names: "J&T"-style and other-script names compare as names, never as nothing', () => {
+   for (const [a, b] of [
+      ['J&T', 'J&T EXPRESS INC'],
+      ['J&T', 'J & T Express'],
+      ['P&G', 'P&G PHILIPPINES INC'],
+      ['S&R', 'S&R MEMBERSHIP SHOPPING'],
+      ['H&M', 'H&M HENNES'],
+      ['A&W', 'A&W RESTAURANTS'],
+      ['D&D', 'D&D CORP'],
+      ['E&E Corp', 'E&E CORPORATION'],
+      ['AT&T', 'AT&T INC'],
+      ['株式会社', '株式会社'],
+      ['Zé', 'ZE TRADING'],
+      ['7-Eleven', '7-ELEVEN PHILIPPINES'],
+      ['HP', 'HP INC'],
+      ['3M', '3M PHILIPPINES'],
+      ['BDO', 'BDO UNIBANK INC'],
+      ['PLDT', 'PLDT INC']
+   ])
+      assert(sameCompany(a, b) && sameCompany(b, a), `${a} = ${b}`);
+   for (const [a, b] of [
+      ['J&T', 'P&G'],
+      ['H&M', 'A&W'],
+      ['A', 'A INC'],
+      ['Inc', 'Corp'],
+      ['Procter & Gamble', 'P&G']
+   ])
+      assert(!sameCompany(a, b) && !sameCompany(b, a), `${a} ≠ ${b}`);
+});
+
+Deno.test('R12: names in the team post never become live links: x.com, @handle, /command, #tag, $tag', () => {
+   for (const n of ['OnlineJobs.ph', '@northwind', '/start', '#hiring', '$PAY', 'J&T'])
+      assert(!/\.\p{L}|[@/#$][\p{L}\p{N}_]/u.test(noAutoLink(n)), noAutoLink(n));
+   assertEquals(noAutoLink('J&T Express').replace(/\u200b/g, ''), 'J&T Express');
+});
+
+Deno.test('R13: a missed payday or a history that stops early with unnamed pay: never "Not counted", the day is the line', () => {
+   const c: Any = { status: 'matched', sender_ok: null, rows: [], route: 'r', unnamed: { date: '2026-11-30', amount: 9_000, state: 'amount_off', net: 9_500, pay_date: null, period: null, cover: null } };
+   for (const why of ['missed', 'ends_early', 'from_person']) assertEquals(unnamedPayLine(c, why, null), null);
+   assert(unnamedPayLine(c, 'unnamed_off', null)?.startsWith('Not counted'));
+});
+
+// ── R5: the pay check is kept apart; the server puts it back only on the very read it is for ──────────────────
+const T = 'e'.repeat(32);
+const H = `${T}/intake-gcash-1.png`;
+const PR = `${T}/intake-proof-1.png`;
+const up = (p: string) => ({ files: [{ path: p, name: 'x.png', mime: 'image/png', size: 1 }] });
+const answers: Any = { work: 'job', jobkind: { v: 'bpo', company: 'Northwind Contact Co.' }, jobstart: 'gt12', payroute: twice, gcash: up(H), proof: up(PR) };
+const matched = { ...check(twice, hist('2026-11-20', '2026-12-19', [tx('2026-11-30', 9_000, 'NORTHWIND CONTACT CO'), tx('2026-12-15', 9_000, 'NORTHWIND CONTACT CO')]), '2026-12-20'), files_key: filesKey([H]) };
+const gRead: Any = { path: H, status: 'read', readable: true, doc_type: 'bank_statement', currency: 'PHP', warnings: [], pay_key: filesKey([H]) };
+const pRead: Any = { path: PR, status: 'read', readable: true, doc_type: 'payslip', currency: 'PHP', warnings: [], employer: 'NORTHWIND CONTACT CO INC', monthly_php: 18_000 };
+
+Deno.test('R5: the server puts the check back only on its own read; another read or none → no check (a person looks)', () => {
+   const pay = { gcash: { path: H, files_key: filesKey([H]), check: matched }, proof: { path: PR, slip_check: { ok: true, why: [] } } };
+   const reads: IntakeReads = withPayPrivate({ rules: { payroll: true }, gcash: gRead, proof: pRead }, pay);
+   assertEquals(reads.gcash?.payroll_check?.status, 'matched');
+   assertEquals(reads.proof?.slip_check, { ok: true, why: [] });
+   assertEquals(payCheckState(answers, reads)?.hold, null);
+   // A newer history on the card (another first file, or the same first file with more pages): the old check is not used.
+   const other = withPayPrivate({ rules: { payroll: true }, gcash: { ...gRead, path: `${T}/intake-gcash-2.png` }, proof: pRead }, pay);
+   assertEquals(other.gcash?.payroll_check, undefined);
+   const more = withPayPrivate({ rules: { payroll: true }, gcash: { ...gRead, pay_key: filesKey([H, `${T}/intake-gcash-3.png`]) }, proof: pRead }, pay);
+   assertEquals(more.gcash?.payroll_check, undefined);
+   assertEquals(payCheckState(answers, { rules: { payroll: true }, gcash: gRead, proof: pRead })?.hold, 'paycheck');
+   // What may be saved in intake_reads (and so reach the borrower) never carries either check.
+   assertEquals(Object.keys(publicRead({ ...reads.gcash!, ...reads.proof! })).filter((k) => k === 'payroll_check' || k === 'slip_check'), []);
+});
+
+Deno.test('R5: the phone shows the server\'s view only for the answers it was worked out with', () => {
+   const server = withPayPrivate({ rules: { payroll: true }, gcash: gRead, proof: pRead }, { gcash: { path: H, files_key: filesKey([H]), check: matched }, proof: { path: PR, slip_check: { ok: true, why: [] } } });
+   const view = payViewOf(answers, server)!;
+   assertEquals([view.view, view.skip], [payMatchView(answers, server), payrollSkipsInterview(answers, server)]);
+   assertEquals([view.view, view.skip], ['found', true]);
+   const phone: IntakeReads = { rules: { payroll: true }, gcash: { ...gRead, pay_view: view }, proof: pRead };
+   assertEquals([payMatchView(answers, phone), payrollSkipsInterview(answers, phone)], ['found', true]);
+   // Another pay answer, another history, or another payslip since: not "found" and the chat is not skipped.
+   const amount = { ...answers, payroute: { ...twice, amount: 12_000 } };
+   assertEquals([payMatchView(amount, phone), payrollSkipsInterview(amount, phone)], [null, false]);
+   const hist2 = { ...answers, gcash: up(`${T}/intake-gcash-9.png`) };
+   assertEquals([payMatchView(hist2, phone), payrollSkipsInterview(hist2, phone)], [null, false]);
+   const slip2 = { ...answers, proof: up(`${T}/intake-proof-9.png`) };
+   assertEquals([payMatchView(slip2, phone), payrollSkipsInterview(slip2, phone)], ['neutral', false]);
+});
+
+Deno.test('R10: "asked" is the row\'s: an unreadable history in between does not lose it', () => {
+   const fresh: Any = { ...matched, status: 'not_found' };
+   assertEquals(withAsked(fresh, undefined).asked, undefined);
+   assertEquals(withAsked(fresh, undefined, true).asked, true);
+   const merged = withPayPrivate({ rules: { payroll: true }, gcash: { ...gRead, path: `${T}/intake-gcash-unreadable.png` } }, { asked: true, gcash: { path: H, files_key: filesKey([H]), check: matched } });
+   assertEquals(merged.gcash?.payroll_check, undefined);
+});
+
+Deno.test('R8: at grade time the AI is asked again when it has no answer for these facts; an answer for them is kept', async () => {
+   const unnamed = { date: '2026-12-15', amount: 9_000, state: 'payslip_ok', net: 9_000, pay_date: '2026-12-15', period: { start: '2026-12-01', end: '2026-12-15' }, cover: null };
+   const base = check(twice, hist('2026-11-20', '2026-12-19', [tx('2026-11-30', 9_000, 'INSTAPAY TRANSFER'), tx('2026-12-15', 9_000, 'INSTAPAY TRANSFER')]), '2026-12-20');
+   const slipRead = { ...pRead, slip: { net: 9_000, gross: 11_000, deductions: 2_000, start: '2026-12-01', end: '2026-12-15', pay_date: '2026-12-15' } };
+   const run = async (ai: Any) => {
+      const rpcs: Any[] = [];
+      const row = {
+         intake_reads: { rules: { payroll: true }, gcash: gRead, proof: slipRead },
+         intake_pay: { gcash: { path: H, files_key: filesKey([H]), check: { ...base, files_key: filesKey([H]), unnamed: { ...unnamed, ai } } }, proof: { path: PR, slip_check: { ok: true, why: [] } } }
+      };
+      const svc: Any = {
+         from: (t: string) => {
+            const c: Any = {};
+            for (const m of ['select', 'eq']) c[m] = () => c;
+            c.maybeSingle = () => Promise.resolve({ data: t === 'pre_screenings' ? row : { value: 'on' }, error: null });
+            return c;
+         },
+         rpc: (fn: string, args: Any) => (rpcs.push([fn, args]), Promise.resolve({ data: true, error: null }))
+      };
+      const real = globalThis.fetch;
+      let asked = 0;
+      globalThis.fetch = (async () => {
+         asked++;
+         return new Response(JSON.stringify({ choices: [{ message: { content: '{"verdict":"salary","why":"Wages on payday."}' }, finish_reason: 'stop' }] }), { status: 200 });
+      }) as typeof fetch;
+      try {
+         await refreshPayAi(svc, 'row-1', answers, 'test-key', '2026-12-20');
+      } finally {
+         globalThis.fetch = real;
+      }
+      return { rpcs, asked };
+   };
+   for (const ai of [{ verdict: 'failed', why: null, key: 'x' }, { verdict: 'off', why: null, key: 'x' }, { verdict: 'wait', why: null, key: 'x' }, { verdict: 'salary', why: 'old', key: 'facts-before' }]) {
+      const r = await run(ai);
+      assertEquals(r.asked, 1, ai.verdict);
+      assertEquals(r.rpcs.map((x: Any) => x[0]), ['intake_pay_unnamed_save'], ai.verdict);
+      assertEquals(r.rpcs[0][1].p_unnamed.ai.verdict, 'salary');
+   }
+   // An answer for these very facts: kept, not asked again, nothing saved.
+   const reads = withPayPrivate({ rules: { payroll: true }, gcash: gRead, proof: slipRead } as Any, { gcash: { path: H, files_key: filesKey([H]), check: { ...base, files_key: filesKey([H]) } }, proof: { path: PR, slip_check: { ok: true, why: [] } } });
+   const u = unnamedOf(reads.gcash!.payroll_check!, answers, reads)!;
+   const key = payAiKey(reads.gcash!.payroll_check!, answers, reads, u.line, u.also);
+   const kept = await run({ verdict: 'salary', why: 'Wages.', key });
+   assertEquals([kept.asked, kept.rpcs.length], [0, 0]);
 });

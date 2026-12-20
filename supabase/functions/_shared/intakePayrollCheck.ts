@@ -1,4 +1,4 @@
-// SIGN-UP PAYROLL PATH (switch signup_payroll_path, migration 20261220120000): the history they sent on the sign-up
+// SIGN-UP PAYROLL PATH (switch signup_payroll_path, migration 20261220180000): the history they sent on the sign-up
 // against their own "How do you get paid?" answer, with the same compare the loan form's card uses
 // (payRoute.ts payRouteCheck). Only on a pre-screening stamped with rules.payroll, for someone with a job, and only
 // when their pay card answer is whole. Pure: the reader (intakeRead.ts) gives it the rows it already has in memory.
@@ -6,9 +6,9 @@ import type { Extracted, ExtractedTransaction } from './incomeDocs.ts';
 import type { IntakeAnswers, IntakeReads, PaidLine, PayCtxLine, PayLine, PayrollCheck } from './intakeCards.ts';
 import { familyRouteKey, famnameOk, onMoneyIn, onPayroll, payrollRouteKey } from './intakeCards.ts';
 import { type PayRoute, validPayRoute } from './intakePayroll.ts';
-import { historiesOf } from './payLanding.ts';
+import { bankOf, historiesOf } from './payLanding.ts';
 import { paydaysBack, payRouteCheck, senderMatches, underOwnName } from './payRoute.ts';
-import type { PayRouteCheck } from './payRouteLine.ts';
+import { type PayRouteCheck, where } from './payRouteLine.ts';
 import { notPayLines, payWordOf, type SenderKind, senderKind, senderToken, typeWords } from './payLines.ts';
 import { senderOf } from './scanFacts.ts';
 
@@ -190,9 +190,12 @@ export const intakePayrollCheck = (route: PayRoute, doc: Extracted, o: { today: 
    const onDay = first.payday ? payOn(first.payday) : null;
    const personOnDay = first.status === 'mismatch' && first.day_ok === true && first.amount_ok !== false && first.sender_ok === false && onDay !== null && PERSONISH.has(kindOf(onDay.t));
    const fromSelf = OWN_MONEY.test(first.detail ?? '');
+   // A history printed with another bank than the pay card's: not their pay account (payRouteCheck's no_history stands).
+   const [mineBank, printed] = [bankOf(where(route)), bankOf(doc.institution)];
+   const otherAccount = Boolean(mineBank && printed && mineBank !== printed);
    let c: C;
    let at: Day | null = null;
-   if (first.status === 'cash' || !monthly || fromSelf) c = first;
+   if (first.status === 'cash' || !monthly || fromSelf || otherAccount) c = first;
    else if (first.status === 'mismatch' && !onlyMissing && !personOnDay) c = first;
    else if (mine) {
       c = mine.c;

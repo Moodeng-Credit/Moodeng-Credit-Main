@@ -5,6 +5,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 
 import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
 import { readIncomeDoc } from './incomeDocs.ts';
+import { filesKey } from './intakeCards.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
 import { classifyRead, docKindOf, docWordOf, openPdfWithUnpdf, undatedList, readStatementFiles, type StatementDeps, statementDeps, type StatementRowLite } from './statementRead.ts';
 
@@ -82,6 +83,8 @@ const world = (opts: {
       draft: [] as Tx[],
       saved: [] as Array<{ files: unknown; summary: Record<string, unknown> }>,
       intake: [] as Array<{ id: string; read: unknown }>,
+      /** Review R5: what savePay kept apart (pre_screenings.intake_pay). */
+      pay: [] as Array<{ id: string; path: string; value: unknown; asked: boolean }>,
       /** EVIDENCE: follow-up answers by row key; a 'gcash' read saved clears the gcash ones (as intake_save_read does). */
       answers: {} as Record<string, string>,
       passwordsSeen: [] as Array<string | null>
@@ -128,7 +131,15 @@ const world = (opts: {
       ...(opts.asksOn ? { asksOn: opts.asksOn } : {}),
       ...(opts.photoGambling ? { photoGambling: opts.photoGambling } : {}),
       ...(opts.payCheckRow ? { payCheckRow: opts.payCheckRow } : {}),
-      ...(opts.payUnnamed ? { payUnnamed: opts.payUnnamed } : {})
+      ...(opts.payUnnamed ? { payUnnamed: opts.payUnnamed } : {}),
+      ...(opts.payCheckRow
+         ? {
+              savePay: async (id: string, path: string, value: unknown, asked: boolean) => {
+                 state.pay.push({ id, path, value, asked });
+                 return true;
+              }
+           }
+         : {})
    };
    return { deps, state };
 };
@@ -920,13 +931,16 @@ Deno.test('SIGN-UP PAYROLL PATH: the statement step\'s read carries the pay chec
    const row = (answers: Record<string, unknown>, rules: Record<string, unknown> = { payroll: true }) => async (id: string) => (id === 'ps-1' ? { answers, reads: { rules } } : null);
    const on = mk(row({ work: 'job', payroute: route }));
    await readStatementFiles(on.deps, UID, { statement_id: SID, paths: [path], payroll: true });
-   const check = (on.state.intake[0].read as { payroll_check?: { status: string } }).payroll_check;
-   assert(check, 'payroll_check saved');
-   assertEquals(check.status, 'matched');
-   // No dep, no row, the rule not stamped, or a seller (no check for them): the read as before.
+   // Review R5: the check goes to intake_pay (after the read's save), never on the read; the read carries the view.
+   const read = on.state.intake[0].read as Record<string, unknown>;
+   assertEquals([read.payroll_check, (read.pay_view as { view: string }).view, read.pay_key], [undefined, 'found', filesKey([path])]);
+   assertEquals(on.state.pay.length, 1);
+   assertEquals([on.state.pay[0].path, (on.state.pay[0].value as { check: { status: string } }).check.status], [path, 'matched']);
+   // No dep, no row, the rule not stamped, or a seller (no check for them): the read as before, nothing kept apart.
    for (const w of [mk(), mk(async () => null), mk(row({ work: 'job', payroute: route }, {})), mk(row({ work: 'sell', lands: 'gcash' }))]) {
       await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path], payroll: true });
-      assertEquals('payroll_check' in (w.state.intake[0].read as object), false);
+      const r = w.state.intake[0].read as object;
+      assertEquals(['payroll_check' in r, 'pay_view' in r, 'pay_key' in r, w.state.pay.length], [false, false, false, 0]);
    }
 });
 
@@ -955,8 +969,9 @@ Deno.test('review P8: the statement step runs the same unnamed-pay step; its lat
    await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path], payroll: true });
    assertEquals(order, ['step', 'save', 'after']);
    assert(got && (got as { files_key?: string }).files_key, 'the files are named on the check');
-   const saved = (w.state.intake[0].read as { payroll_check?: { unnamed?: { ai?: { verdict: string } } } }).payroll_check;
+   const saved = (w.state.pay[0].value as { check: { unnamed?: { ai?: { verdict: string } } } }).check;
    assertEquals(saved?.unnamed?.ai?.verdict, 'wait');
+   assertEquals('payroll_check' in (w.state.intake[0].read as object), false);
 });
 
 Deno.test('SIGN-UP PAYROLL PATH: switch off costs no query: without the phone\'s payroll hint the sign-up row is never read', async () => {
@@ -992,8 +1007,9 @@ Deno.test('SIGN-UP PAYROLL PATH, family money: the statement step\'s read says w
       });
    const seen = mk('Rosa');
    await readStatementFiles(seen.deps, UID, { statement_id: SID, paths: [path], payroll: true });
-   assertEquals((seen.state.intake[0].read as { payroll_check?: { status: string } }).payroll_check?.status, 'matched');
+   const status = (w: { state: { pay: Array<{ value: unknown }> } }) => (w.state.pay[0]?.value as { check?: { status: string } } | undefined)?.check?.status;
+   assertEquals(status(seen), 'matched');
    const other = mk('Lorna');
    await readStatementFiles(other.deps, UID, { statement_id: SID, paths: [path], payroll: true });
-   assertEquals((other.state.intake[0].read as { payroll_check?: { status: string } }).payroll_check?.status, 'not_found');
+   assertEquals(status(other), 'not_found');
 });

@@ -34,8 +34,9 @@ import { aiMadeEvidence } from './preScreenLoop.ts';
 import { clipMimeOf, geminiSmallJson } from './prescreenV2.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
+import { withPayPrivate } from './payPrivate.ts';
 
-const PS_FIELDS = 'id, user_id, token, status, name, team_decision, intake_flow, intake, draft_intake, intake_reads, grade';
+const PS_FIELDS = 'id, user_id, token, status, name, team_decision, intake_flow, intake, draft_intake, intake_reads, intake_pay, grade';
 type PsRow = {
    id: string;
    user_id: string | null;
@@ -47,6 +48,8 @@ type PsRow = {
    intake: IntakeAnswers | null;
    draft_intake: IntakeAnswers | null;
    intake_reads: IntakeReads | null;
+   /** SIGN-UP PAYROLL PATH (review R5): the pay check, kept apart; put back on the reads here (payPrivate.ts). */
+   intake_pay?: unknown;
    grade: {
       income?: { read?: Record<string, unknown> | null } | null;
       urgency?: { urgent: string | null; caps: boolean } | null;
@@ -111,7 +114,7 @@ const load = async (svc: SupabaseClient, ps: PsRow | null): Promise<Loaded | nul
          team_decision: ps.team_decision,
          intake_flow: ps.intake_flow === true,
          answers: (ps.status === 'open' ? ps.draft_intake : (ps.intake ?? ps.draft_intake)) ?? {},
-         reads: ps.intake_reads ?? {}
+         reads: withPayPrivate(ps.intake_reads, ps.intake_pay)
       },
       iv:
          (iv as {

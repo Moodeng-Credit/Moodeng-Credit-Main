@@ -1,0 +1,68 @@
+// SIGN-UP PAYROLL PATH, review R5: the pay check's details and the AI's notes are kept where no borrower-callable function
+// returns them: the column pre_screenings.intake_pay (migration 20261220180000 section 8, written only by the service-role
+// function intake_pay_put and the two narrow saves). intake_reads, which the anon start functions return whole
+// (pre_screening_start, pre_screening_interview_start), keeps only what the phone shows: the history's pay_view (the "Your
+// pay" card's view and whether the AI chat is skipped) and pay_key. The server puts the two back together before any
+// rule runs (withPayPrivate); a reader that does not gets no check at all, so the pay waits for a person (not_read),
+// never the ✅.
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+import type { IntakeRead, IntakeReads, PayrollCheck } from './intakeCards.ts';
+
+export type SlipCheck = { ok: boolean; why: string[] };
+export type PayPrivate = {
+   /** The history card's check, for the read whose first file is path and whose files are files_key. */
+   gcash?: { path: string; files_key?: string | null; check: PayrollCheck };
+   /** The payslip card's paper check, for the read whose first file is path. */
+   proof?: { path: string; slip_check: SlipCheck };
+   /** Review P12 / R10: "add the history that shows …" was asked on this row: never asked again, whatever comes in between. */
+   asked?: boolean;
+};
+
+export const payPrivateOf = (v: unknown): PayPrivate => (v && typeof v === 'object' && !Array.isArray(v) ? (v as PayPrivate) : {});
+
+/**
+ * The reads with the private parts put back, for the server only: the history's check on the history card when it is
+ * for that very read (its first file and its files), the payslip's paper check on the payslip card when it is for that
+ * read. "Asked" is the row's. A check saved in intake_reads before this change stays as it is. Pure.
+ */
+export const withPayPrivate = (reads: IntakeReads | null | undefined, pay: unknown): IntakeReads => {
+   const p = payPrivateOf(pay);
+   const out: IntakeReads = { ...(reads ?? {}) };
+   const g = out.gcash;
+   if (g && p.gcash?.check && p.gcash.path === g.path && (g.pay_key == null || p.gcash.files_key == null || g.pay_key === p.gcash.files_key))
+      out.gcash = { ...g, payroll_check: p.asked ? { ...p.gcash.check, asked: true } : p.gcash.check };
+   else if (g?.payroll_check && p.asked) out.gcash = { ...g, payroll_check: { ...g.payroll_check, asked: true } };
+   const pr = out.proof;
+   if (pr && p.proof?.slip_check && p.proof.path === pr.path) out.proof = { ...pr, slip_check: p.proof.slip_check };
+   return out;
+};
+
+/** A read as it may be saved in intake_reads and sent to the phone: never the pay check, never the paper check. Pure. */
+export const publicRead = <R extends IntakeRead>(read: R): R => {
+   const { payroll_check: _c, slip_check: _s, ...rest } = read;
+   return rest as R;
+};
+
+/**
+ * Saves one card's private part (intake_pay_put): only while the card still holds the read with that first file (the
+ * read is saved first). asked = the view sent with it is the one "add the history" ask (kept on the row for good).
+ * false = not saved (the check then waits for a person). Never throws.
+ */
+export async function savePayPart(
+   svc: Pick<SupabaseClient, 'rpc'>,
+   id: string,
+   card: 'gcash' | 'proof',
+   path: string,
+   value: Record<string, unknown> | null,
+   asked = false
+): Promise<boolean> {
+   try {
+      const { data, error } = await svc.rpc('intake_pay_put', { p_id: id, p_card: card, p_path: path, p_value: value, p_asked: asked });
+      if (error) console.warn('intake pay: save failed', error.message);
+      return !error && data === true;
+   } catch (err) {
+      console.warn('intake pay: save failed', err instanceof Error ? err.message : err);
+      return false;
+   }
+}

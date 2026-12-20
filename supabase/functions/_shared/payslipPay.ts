@@ -23,10 +23,13 @@ import {
    payAiKey,
    payCheckState,
    type PayrollCheck,
+   type PayView,
+   payViewOf,
    readFor,
    type UnnamedPay,
    unnamedOf
 } from './intakeCards.ts';
+import { withPayPrivate } from './payPrivate.ts';
 
 export const PAY_AI_KEY = 'payroll_ai_check';
 /** The longest the AI may hold up the history read (the borrower's spinner). */
@@ -44,11 +47,22 @@ const KIND_WORD: Record<string, string> = { gcash: 'GCash', maya: 'Maya', bank: 
  * name, an email or 4+ digits). Never a picture, an ID, their name, phone or account number, nor any text they typed.
  * Pure.
  */
-export const payAiFacts = (o: { today: string; answers: IntakeAnswers; proof: IntakeRead | undefined; check: PayrollCheck; line: { date: string; amount: number } }) => {
+export const payAiFacts = (o: {
+   today: string;
+   answers: IntakeAnswers;
+   proof: IntakeRead | undefined;
+   check: PayrollCheck;
+   line: { date: string; amount: number };
+   also?: ReadonlyArray<{ date: string; amount: number }>;
+}) => {
    const r = o.answers.payroute;
    const slip = o.proof?.slip ?? null;
    const ctx = o.check.ctx ?? [];
    const pick = ctx.find((t) => t.date === o.line.date && t.amount === o.line.amount);
+   const tokenOf = (l: { date: string; amount: number }) => {
+      const t = (o.check.paid ?? []).find((x) => x.date === l.date && x.amount === l.amount) ?? ctx.find((x) => x.date === l.date && x.amount === l.amount);
+      return { sender: t?.sender ?? '[no sender printed]', type: t?.words ?? [] };
+   };
    return {
       today: o.today,
       job: { kind: o.answers.jobkind?.v ?? null, payslip_employer_is_the_company_they_named: true },
@@ -57,6 +71,8 @@ export const payAiFacts = (o: { today: string; answers: IntakeAnswers; proof: In
          ? { period: slip.start || slip.end ? `${slip.start ?? '?'} to ${slip.end ?? '?'}` : null, pay_date: slip.pay_date, gross: slip.gross, deductions_total: slip.deductions, net: slip.net }
          : null,
       line: { date: o.line.date, amount: o.line.amount, sender: pick?.sender ?? '[no sender printed]', type: pick?.words ?? [] },
+      // Review R3: the newer paydays' pay with no sender printed, counted as the same pay only if this reads like wages too.
+      newer_paydays: (o.also ?? []).map((l) => ({ date: l.date, amount: l.amount, ...tokenOf(l) })),
       around: ctx
          .filter((t) => t !== pick && near(t.date, o.line.date, 3))
          .slice(0, 20)
@@ -66,6 +82,8 @@ export const payAiFacts = (o: { today: string; answers: IntakeAnswers; proof: In
 export type PayAiFacts = ReturnType<typeof payAiFacts>;
 
 export const PAY_AI_PROMPT = `You check one line of money in on a borrower's bank or e-wallet history, for a small lender in the Philippines. The line came in on the payday on their payslip, for the payslip's take-home pay, but the history prints no sender name. Say whether it reads like their wages landing.
+
+The lines on newer paydays with no sender printed (newer_paydays), if any, would count as the same pay: say salary only if they read like wages too.
 
 Each line is given as its date, its amount, who sent it as a token ("[no sender printed]", "[a person's name]", "[a masked name]", "[a phone number]", "[an account number]", "[their own account]", "[the company they named]", "[another company]", "[a betting site]", "[a shop]") and the bank's own transaction-type words for it.
 
@@ -91,16 +109,6 @@ export const slipCheckOf = (doc: Extracted, bytes: readonly Uint8Array[], idName
    if ((doc.visual_anomalies ?? []).length) why.push('looks_edited');
    return { ok: why.length === 0, why: [...new Set(why)] };
 };
-/** The saved read must fit intake_save_read (8,000 characters): the AI's lines go first, then the candidates. Pure. */
-export const fitRead = <R extends { payroll_check?: PayrollCheck }>(read: R, max = 7800): R => {
-   if (JSON.stringify(read).length <= max || !read.payroll_check) return read;
-   const { ctx: _c, ...noCtx } = read.payroll_check;
-   const a = { ...read, payroll_check: noCtx };
-   if (JSON.stringify(a).length <= max) return a;
-   const { lines: _l, ...bare } = noCtx;
-   return { ...read, payroll_check: bare };
-};
-
 /** The AI's answer, strictly: exactly one of the three verdicts, else unsure. Pure. */
 export const payAiVerdict = (raw: unknown): { verdict: 'salary' | 'not_salary' | 'unsure'; why: string | null } => {
    const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
@@ -132,11 +140,11 @@ type Verdict = { verdict: PayAiVerdict; why: string | null };
 const ANSWERED = new Set<PayAiVerdict>(['salary', 'not_salary', 'unsure']);
 
 /**
- * Review P12: "add the history that shows …" is asked once per ROW: whatever history comes next keeps that it was asked
- * (the one before it was asked, or showed the ask). Pure.
+ * Review P12 / R10: "add the history that shows …" is asked once per ROW: whatever history comes next keeps that it was
+ * asked (the row's own mark in intake_pay, kept through an unreadable history in between; or the check before it). Pure.
  */
-export const withAsked = (pay: PayrollCheck, prev: PayrollCheck | undefined): PayrollCheck =>
-   prev && (prev.asked || prev.unnamed?.asked || prev.unnamed?.state === 'other_period') ? { ...pay, asked: true } : pay;
+export const withAsked = (pay: PayrollCheck, prev: PayrollCheck | undefined, rowAsked = false): PayrollCheck =>
+   rowAsked || (prev && (prev.asked || prev.unnamed?.asked || prev.unnamed?.state === 'other_period')) ? { ...pay, asked: true } : pay;
 
 /**
  * THE unnamed-pay step, the same from every place that can change its facts (review P4 / P8): the history card's read,
@@ -174,11 +182,11 @@ export async function withPayslipPay(
       ...(was?.asked ? { asked: true } : {})
    };
    if (u.state !== 'payslip_ok' || !proof?.slip_check?.ok) return { ...rest, unnamed };
-   const key = payAiKey(pay, o.answers, o.reads, u.line);
+   const key = payAiKey(pay, o.answers, o.reads, u.line, u.also);
    // An answer for these very facts: kept, never asked twice.
    if (was?.ai && was.ai.key === key && ANSWERED.has(was.ai.verdict)) return { ...rest, unnamed: { ...unnamed, ai: was.ai }, ...(was.ai.verdict === 'salary' ? { by: 'payslip' as const } : {}) };
    if (!(await o.aiOn().catch(() => true))) return { ...rest, unnamed: { ...unnamed, ai: { verdict: 'off', why: null, key } } };
-   const facts = payAiFacts({ today: o.today, answers: o.answers, proof, check: pay, line: u.line });
+   const facts = payAiFacts({ today: o.today, answers: o.answers, proof, check: pay, line: u.line, also: u.also });
    const call: Promise<Verdict> = o.ai(facts).catch((err) => {
       console.warn('payroll AI check failed', err instanceof Error ? err.message : err);
       return { verdict: 'failed' as const, why: null };
@@ -194,12 +202,16 @@ export async function withPayslipPay(
    return { ...rest, unnamed: { ...unnamed, ai }, ...(ai.verdict === 'salary' ? { by: 'payslip' as const } : {}) };
 }
 
-type Row = { status?: string; team_decision?: string | null; intake?: unknown; draft_intake?: unknown; intake_reads?: IntakeReads | null };
+type Row = { status?: string; team_decision?: string | null; intake?: unknown; draft_intake?: unknown; intake_reads?: IntakeReads | null; intake_pay?: unknown };
+const ROW = 'status, team_decision, intake, draft_intake, intake_reads, intake_pay';
+const answersOf = (row: Row) => (row.intake ?? row.draft_intake ?? {}) as IntakeAnswers;
+
 /**
  * The AI's answer came after the read was saved (and only then: the caller chains this after its save, P6). Saved with
- * its own narrow function (intake_pay_ai_save: compare-and-set on the key, only the AI fields of the history's check,
- * nothing deleted), and the row is re-decided the way a late paper re-decides it only when the answer changes its hold
- * (P11) and it is graded and not decided by the team. Never throws.
+ * its own narrow function (intake_pay_ai_save: compare-and-set on the key, while the check still waits for that very
+ * question; only the AI's part of the private check and the history's pay_view, nothing deleted), and the row is
+ * re-decided the way a late paper re-decides it only when the answer changes its hold (P11) and it is graded and not
+ * decided by the team. Still being graded: the grade asks again itself (refreshPayAi, review R8). Never throws.
  */
 export async function finishLatePayAi(
    svc: SupabaseClient,
@@ -210,19 +222,21 @@ export async function finishLatePayAi(
 ): Promise<'stale' | 'saved' | 'regraded' | 'failed'> {
    try {
       const ai = { verdict: v.verdict, why: v.why, key };
-      const { data: saved, error } = await svc.rpc('intake_pay_ai_save', { p_id: id, p_key: key, p_ai: ai });
+      const { data } = await svc.from('pre_screenings').select(ROW).eq('id', id).maybeSingle();
+      const row = data as Row | null;
+      if (!row) return 'failed';
+      const answers = answersOf(row);
+      const reads = withPayPrivate(row.intake_reads, row.intake_pay);
+      const c = reads.gcash?.payroll_check;
+      if (!c?.unnamed) return 'stale';
+      const after = { ...reads, gcash: { ...reads.gcash!, payroll_check: { ...c, unnamed: { ...c.unnamed, ai } } } };
+      const view = payViewOf(answers, after);
+      const { data: saved, error } = await svc.rpc('intake_pay_ai_save', { p_id: id, p_key: key, p_ai: ai, p_view: view, p_asked: view?.view === 'ask_period' });
       if (error) return 'failed';
       if (saved !== true) return 'stale';
-      const { data } = await svc.from('pre_screenings').select('status, team_decision, intake, draft_intake, intake_reads').eq('id', id).maybeSingle();
-      const row = data as Row | null;
-      if (!row || row.status !== 'graded' || row.team_decision) return 'saved';
-      const answers = (row.intake ?? row.draft_intake ?? {}) as IntakeAnswers;
-      const reads = (row.intake_reads ?? {}) as IntakeReads;
-      const c = reads.gcash?.payroll_check;
-      if (!c?.unnamed) return 'saved';
+      if (row.status !== 'graded' || row.team_decision) return 'saved';
       const before = payCheckState(answers, { ...reads, gcash: { ...reads.gcash!, payroll_check: { ...c, unnamed: { ...c.unnamed, ai: { verdict: 'wait', why: null, key } } } } });
-      const after = payCheckState(answers, reads);
-      if (before?.hold === after?.hold) return 'saved';
+      if (before?.hold === payCheckState(answers, after)?.hold) return 'saved';
       await regrade(svc, id);
       return 'regraded';
    } catch (err) {
@@ -232,31 +246,99 @@ export async function finishLatePayAi(
 }
 
 /**
- * A payslip read on a row whose history is already checked (review P4): the unnamed step again with the new payslip,
- * saved on the history's check with its own narrow function (intake_pay_unnamed_save: only that check's unnamed part,
- * while the card still holds that history and that pay answer; nothing deleted). Never throws.
+ * THE unnamed step again on the history's stored check, with the row as it is now (review P4 / R7 / R8): after a payslip
+ * is read (the payslip card), and at grade time when the AI has no answer for these facts (failed, off, still waiting,
+ * or for other facts). Saved with its own narrow function (intake_pay_unnamed_save: compare-and-set on the check's files,
+ * its pay answer and the unnamed part it was worked out from; only that part and the history's pay_view, nothing
+ * deleted). Returns the history's pay_view as saved (for the payslip upload's reply). Never throws.
  */
-export async function recheckAfterPayslip(
+export async function refreshUnnamed(
    svc: SupabaseClient,
    id: string,
-   o: Omit<Parameters<typeof withPayslipPay>[1], 'onLate'> & { regrade: (svc: SupabaseClient, id: string) => Promise<unknown>; defer?: (p: Promise<unknown>) => void }
-): Promise<'none' | 'saved' | 'stale' | 'failed'> {
+   o: Omit<Parameters<typeof withPayslipPay>[1], 'onLate' | 'reads'> & {
+      reads: IntakeReads;
+      regrade: (svc: SupabaseClient, id: string) => Promise<unknown>;
+      defer?: (p: Promise<unknown>) => void;
+      /** Only when the AI has no answer for these facts (grade time): otherwise nothing is done. */
+      onlyIfUnanswered?: boolean;
+   }
+): Promise<{ status: 'none' | 'saved' | 'stale' | 'failed'; view: PayView | null; reads: IntakeReads }> {
+   const same = { status: 'none' as const, view: payViewOf(o.answers, o.reads), reads: o.reads };
    try {
       const gcash = readFor(o.answers, o.reads, 'gcash');
       const c = gcash?.payroll_check;
-      if (!gcash || !c) return 'none';
+      if (!gcash || !c) return same;
+      if (o.onlyIfUnanswered) {
+         const u = unnamedOf(c, o.answers, o.reads);
+         if (!u || u.state !== 'payslip_ok' || !readFor(o.answers, o.reads, 'proof')?.slip_check?.ok) return same;
+         const ai = c.unnamed?.ai;
+         if (ai && ANSWERED.has(ai.verdict) && ai.key === payAiKey(c, o.answers, o.reads, u.line, u.also)) return same;
+      }
       let late: { p: Promise<Verdict>; key: string } | null = null;
       const next = await withPayslipPay(c, { ...o, onLate: (p, key) => (late = { p, key }) });
-      if (JSON.stringify(next.unnamed ?? null) === JSON.stringify(c.unnamed ?? null) && next.by === c.by) return 'none';
-      const { data, error } = await svc.rpc('intake_pay_unnamed_save', { p_id: id, p_path: gcash.path, p_route: c.route, p_unnamed: next.unnamed ?? null });
-      if (error) return 'failed';
-      if (data !== true) return 'stale';
+      const reads = { ...o.reads, gcash: { ...gcash, payroll_check: next } };
+      const view = payViewOf(o.answers, reads);
+      if (JSON.stringify(next.unnamed ?? null) === JSON.stringify(c.unnamed ?? null) && next.by === c.by && JSON.stringify(view) === JSON.stringify(gcash.pay_view ?? null)) return same;
+      const { data, error } = await svc.rpc('intake_pay_unnamed_save', {
+         p_id: id,
+         p_files_key: c.files_key ?? null,
+         p_route: c.route,
+         p_was: c.unnamed ?? null,
+         p_unnamed: next.unnamed ?? null,
+         p_view: view,
+         p_asked: view?.view === 'ask_period'
+      });
+      if (error) return { ...same, status: 'failed' };
+      if (data !== true) return { ...same, status: 'stale' };
       const l = late as { p: Promise<Verdict>; key: string } | null;
       if (l) o.defer?.(l.p.then((v) => finishLatePayAi(svc, id, l.key, v, o.regrade)));
-      return 'saved';
+      return { status: 'saved', view, reads };
    } catch (err) {
       console.error('payroll unnamed recheck failed', err instanceof Error ? err.message : err);
-      return 'failed';
+      return { ...same, status: 'failed' };
+   }
+}
+
+/**
+ * Review R8, at grade time, after the row is marked graded: the row's reads and private parts as they are NOW (an AI
+ * answer that landed while the grade ran is in them; one landing later finds the row graded and re-decides it), and the
+ * AI asked again (20 s at most) when it has no answer for these facts (failed, off, still waiting, or for other facts).
+ * Null = the row could not be read (the caller keeps what it has). Never throws.
+ */
+export async function refreshPayAi(
+   svc: SupabaseClient,
+   id: string,
+   answers: IntakeAnswers,
+   apiKey: string | undefined,
+   today: string,
+   defer?: (p: Promise<unknown>) => void
+): Promise<{ intake_reads: IntakeReads | null; intake_pay: unknown } | null> {
+   try {
+      const { data, error } = await svc.from('pre_screenings').select('intake_reads, intake_pay').eq('id', id).maybeSingle();
+      const row = data as Row | null;
+      if (error || !row) return null;
+      const now = { intake_reads: row.intake_reads ?? null, intake_pay: row.intake_pay };
+      const reads = withPayPrivate(row.intake_reads, row.intake_pay);
+      if (!reads.gcash?.payroll_check?.unnamed || !apiKey) return now;
+      const r = await refreshUnnamed(svc, id, {
+         answers,
+         reads,
+         today,
+         aiOn: () => payAiOn(svc),
+         ai: (facts) => askPayAi(apiKey, facts),
+         waitMs: 20_000,
+         regrade: regradeLate,
+         defer,
+         onlyIfUnanswered: true
+      });
+      if (r.status === 'none') return now;
+      // Saved or not (another save got there first): the row as it is now.
+      const { data: again } = await svc.from('pre_screenings').select('intake_reads, intake_pay').eq('id', id).maybeSingle();
+      const a = again as Row | null;
+      return a ? { intake_reads: a.intake_reads ?? null, intake_pay: a.intake_pay } : now;
+   } catch (err) {
+      console.error('payroll AI grade-time ask failed', err instanceof Error ? err.message : err);
+      return null;
    }
 }
 

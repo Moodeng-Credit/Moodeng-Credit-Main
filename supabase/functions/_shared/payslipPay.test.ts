@@ -7,7 +7,8 @@ import { evaluateIntake } from './intakeEvaluate.ts';
 import { payrollRouteOf } from './intakePayrollCheck.ts';
 import { payrollCardFacts, unnamedPayLine } from './intakePlacement.ts';
 import { payslipFactsOf, withPayslipEmployer } from './intakeRead.ts';
-import { finishLatePayAi, fitRead, PAY_AI_PROMPT, payAiFacts, payAiVerdict, recheckAfterPayslip, slipCheckOf, withAsked, withPayslipPay } from './payslipPay.ts';
+import { finishLatePayAi, PAY_AI_PROMPT, payAiFacts, payAiVerdict, refreshUnnamed, slipCheckOf, withAsked, withPayslipPay } from './payslipPay.ts';
+import { publicRead, withPayPrivate } from './payPrivate.ts';
 import { intakePayrollCheck } from './intakePayrollCheck.ts';
 import { filesKey, payAiKey, payCheckState, unnamedOf } from './intakeCards.ts';
 import type { PayRoute } from './intakePayroll.ts';
@@ -163,13 +164,13 @@ Deno.test('P6 / P11: AI too slow → "wait"; the late answer is handed on with i
    const v = await l.p;
    const calls: Any[] = [];
    let regraded = 0;
-   let row: Any = null;
+   // The row as saved: the check kept apart (review R5), the read with only its view.
+   const row = { status: 'graded', team_decision: null, draft_intake: ANSWERS, intake_reads: { ...READS(), gcash: publicRead(gcashRead(c)) }, intake_pay: { gcash: { path: `${T}/intake-gcash-1.jpg`, files_key: c.files_key, check: c } } };
    const svc = (savedOk: boolean) =>
       ({
          from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: row }) }) }) }),
          rpc: (name: string, args: Any) => {
             calls.push([name, args]);
-            if (savedOk) row = { status: 'graded', team_decision: null, draft_intake: ANSWERS, intake_reads: { ...READS(), gcash: gcashRead({ ...c, by: args.p_ai.verdict === 'salary' ? 'payslip' : undefined, unnamed: { ...c.unnamed!, ai: args.p_ai } }) } };
             return Promise.resolve({ data: savedOk, error: null });
          }
       }) as Any;
@@ -177,6 +178,9 @@ Deno.test('P6 / P11: AI too slow → "wait"; the late answer is handed on with i
    assertEquals(calls[0][0], 'intake_pay_ai_save');
    assertEquals(calls[0][1].p_key, l.key);
    assertEquals(calls[0][1].p_ai, { verdict: 'salary', why: 'Payroll transfer on payday.', key: l.key });
+   // The phone's view goes with it: "found" (the chat still runs: no sender printed); never the AI's words.
+   assertEquals([calls[0][1].p_view.view, calls[0][1].p_view.skip], ['found', false]);
+   assert(!JSON.stringify(calls[0][1].p_view).includes('Payroll transfer'));
    assertEquals(regraded, 1);
    // "unsure" late: the hold stays paycheck → saved, NOT regraded (P11).
    assertEquals(await finishLatePayAi(svc(true), 'row-1', l.key, { verdict: 'unsure', why: 'x' }, () => Promise.resolve(regraded++)), 'saved');
@@ -190,8 +194,14 @@ Deno.test('P5: a verdict counts only for the facts it judged: a page added (same
    const c = await withPayslipPay(UNNAMED, opts().o);
    assertEquals(end(c).holds, []);
    // "Add another screenshot": same first path, another file list → no verdict for these facts → waits (asked again).
+   // Review R9: the key is the files on the answer NOW (the check's own files_key is not enough).
    const more: PayrollCheck = { ...c, files_key: filesKey([`${T}/intake-gcash-1.jpg`, `${T}/intake-gcash-2.jpg`]) };
-   assertEquals(payCheckState(ANSWERS, { ...READS(), gcash: gcashRead(more) }), { hold: 'paycheck', why: 'ai_wait' });
+   const two = { ...ANSWERS, gcash: { files: [...file('intake-gcash-1.jpg').files, ...file('intake-gcash-2.jpg').files] } };
+   assertEquals(payCheckState(two, { ...READS(), gcash: gcashRead(more) }), { hold: 'paycheck', why: 'ai_wait' });
+   assertEquals(payCheckState(two, { ...READS(), gcash: gcashRead(c) }), { hold: 'paycheck', why: 'ai_wait' });
+   // The payslip's pay date or its paper check changed since: asked again too.
+   const redated = proofRead({ ...PAYSLIP_DOC, payslip: { ...PAYSLIP_DOC.payslip, pay_date: '2026-12-14' } } as Any);
+   assertEquals(payCheckState(ANSWERS, { ...READS(redated), gcash: gcashRead(c) })?.why, 'ai_wait');
    // Another payslip on the card (same figures, another file).
    const other = { ...proofRead(), path: `${T}/intake-proof-2.jpg` };
    const a2 = { ...ANSWERS, proof: file('intake-proof-2.jpg') };
@@ -220,8 +230,27 @@ Deno.test('P7: payslip Nov 16–30 paid Nov 30; unnamed ₱9,000 on Nov 30 and D
    assertEquals(chk.lines?.map((l) => l.date), ['2026-12-15', '2026-11-30']);
    assertEquals(unnamedOf(chk, ANSWERS, READS(nov))?.state, 'payslip_ok');
    assertEquals(unnamedOf(chk, ANSWERS, READS(nov))?.line.date, '2026-11-30');
-   const c = await withPayslipPay(chk, opts({ reads: READS(nov) }).o);
+   // Review R3: the newer payday's line (Dec 15) has the same sender token, type words and amount: it goes to the AI
+   // with the matched one (in its facts and in its key).
+   assertEquals(unnamedOf(chk, ANSWERS, READS(nov))?.also, [{ date: '2026-12-15', amount: 9_000 }]);
+   const { o, calls } = opts({ reads: READS(nov) });
+   const c = await withPayslipPay(chk, o);
    assertEquals(end(c, READS(nov)).holds, []);
+   assertEquals((calls[0] as Any).newer_paydays.map((l: Any) => [l.date, l.amount, l.sender]), [['2026-12-15', 9_000, '[no sender printed]']]);
+   assert(c.unnamed?.ai?.key !== payAiKey(chk, ANSWERS, READS(nov), { date: '2026-11-30', amount: 9_000 }), 'the newer line is in the key');
+   // Not like the matched line: other type words, or another amount band → it waits for a person (no AI asked).
+   // (₱10,800 is inside the pay card's 25% but outside the 15% band of the matched line.)
+   const otherWords = { ...doc, transactions: doc.transactions.map((t: Any) => (t.date === '2026-12-15' && t.amount === 9_000 ? { ...t, description: 'PESONET TRANSFER' } : t)) } as Any as Extracted;
+   const otherAmount = { ...doc, transactions: doc.transactions.map((t: Any) => (t.date === '2026-12-15' && t.amount === 9_000 ? { ...t, amount: 10_800 } : t)) } as Any as Extracted;
+   for (const d of [otherWords, otherAmount]) {
+      const x = checkOf(d);
+      assertEquals(x.paid?.map((l) => l.date), ['2026-12-15', '2026-11-30']);
+      assertEquals(unnamedOf(x, ANSWERS, READS(nov))?.state, 'newer_off');
+      const n = opts({ reads: READS(nov) });
+      const cx = await withPayslipPay(x, n.o);
+      assertEquals(n.calls.length, 0);
+      assertEquals(payCheckState(ANSWERS, { ...READS(nov), gcash: gcashRead(cx) }), { hold: 'paycheck', why: 'unnamed_newer' });
+   }
 });
 
 Deno.test('₱101 off a ₱9,000 net → not counted, no AI asked; the team sees the payslip net', async () => {
@@ -301,7 +330,7 @@ Deno.test('P4: a payslip AFTER the history: the step runs from the payslip read,
    const saved: Any[] = [];
    const svc = { rpc: (name: string, args: Any) => (saved.push([name, args]), Promise.resolve({ data: true, error: null })) } as Any;
    const calls: unknown[] = [];
-   const r = await recheckAfterPayslip(svc, 'row-1', {
+   const r = await refreshUnnamed(svc, 'row-1', {
       answers: ANSWERS,
       reads: { ...READS(), gcash: gcashRead(first) },
       today: '2026-12-20',
@@ -310,12 +339,25 @@ Deno.test('P4: a payslip AFTER the history: the step runs from the payslip read,
       waitMs: 50,
       regrade: () => Promise.resolve()
    });
-   assertEquals(r, 'saved');
+   assertEquals(r.status, 'saved');
    assertEquals(calls.length, 1);
    assertEquals(saved[0][0], 'intake_pay_unnamed_save');
-   assertEquals([saved[0][1].p_path, saved[0][1].p_route, saved[0][1].p_unnamed.state, saved[0][1].p_unnamed.ai.verdict], [`${T}/intake-gcash-1.jpg`, UNNAMED.route, 'payslip_ok', 'salary']);
-   const after: PayrollCheck = { ...first, unnamed: saved[0][1].p_unnamed, by: 'payslip' };
+   // Review R7: compare-and-set on the check it was worked out from (its files, its pay answer, its unnamed part).
+   const a = saved[0][1];
+   assertEquals([a.p_files_key, a.p_route, a.p_was.state, a.p_unnamed.state, a.p_unnamed.ai.verdict], [first.files_key, UNNAMED.route, 'no_payslip', 'payslip_ok', 'salary']);
+   assertEquals([a.p_view.view, a.p_view.skip, r.view?.view], ['found', false, 'found']);
+   const after: PayrollCheck = { ...first, unnamed: a.p_unnamed, by: 'payslip' };
    assertEquals(end(after).holds, []);
+   // Nothing new to save (same unnamed part, same view): no call.
+   const again = await refreshUnnamed(svc, 'row-1', {
+      answers: ANSWERS,
+      reads: { ...READS(), gcash: { ...gcashRead(after), pay_view: a.p_view } },
+      today: '2026-12-20',
+      aiOn: () => Promise.resolve(true),
+      ai: (f) => (calls.push(f), Promise.resolve({ verdict: 'salary' as const, why: 'x' })),
+      regrade: () => Promise.resolve()
+   });
+   assertEquals([again.status, saved.length, calls.length], ['none', 1, 1]);
 });
 
 Deno.test('named pay and anyone not on the path: never looked at here (no AI); the saved read fits', async () => {
@@ -327,10 +369,7 @@ Deno.test('named pay and anyone not on the path: never looked at here (no AI); t
    assertEquals(payrollRouteOf(ANSWERS, { rules: { full_list: true } }), null);
    assert(payrollRouteOf(ANSWERS, ON));
    assertEquals(unnamedPayLine(named, 'matched', null), null);
-   // A read too big for the save loses the AI lines first, then the candidates.
-   const big = { ...gcashRead({ ...UNNAMED, ctx: Array.from({ length: 200 }, () => ({ date: '2026-12-15', amount: 1, sender: '[no sender printed]', words: ['instapay'] })) }) };
-   const fit = fitRead(big);
-   assert(JSON.stringify(fit).length <= 7800);
-   assertEquals(fit.payroll_check?.ctx, undefined);
-   assert(fit.payroll_check?.lines?.length);
+   // Review R5: what is saved in intake_reads and sent to the phone never carries the check or the paper check.
+   const pub = publicRead({ ...gcashRead(UNNAMED), slip_check: { ok: false, why: ['math'] } });
+   assertEquals([pub.payroll_check, pub.slip_check], [undefined, undefined]);
 });

@@ -844,7 +844,7 @@ describe('payroll path review 2: the holes the second review found', () => {
       // The pay card's sender equals the company across a no-break space, a tab and case.
       expect(payCheckState({ ...POOL, jobkind: { v: 'va', company: 'OnlineJobs.ph' }, payroute: { ...ROUTE, from: '\u00a0onlinejobs.PH\t' } }, reads())?.why).not.toBe('from_other');
       // The database's function carries the phone's pattern character for character.
-      const sql = readFileSync('supabase/migrations/20261220120000_signup_payroll_path.sql', 'utf8');
+      const sql = readFileSync('supabase/migrations/20261220180000_signup_payroll_path.sql', 'utf8');
       expect(sql).toContain(`!~ '${LINK_PATTERN}'`);
    });
 

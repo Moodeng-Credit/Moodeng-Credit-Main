@@ -14,7 +14,8 @@
 // same way /documents reads it (incomeDocs.readIncomeProof), and one last AI pass looks at the answers
 // and the document together (does the job/income they said match what the document shows, does the
 // name match). The grade is advice only — nothing in onboarding checks it.
-import { gapsForPreScreening } from './proofGaps.ts';
+import { gapsForPreScreening, manilaToday } from './proofGaps.ts';
+import { refreshPayAi } from './payslipPay.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { postDiscord } from './discord.ts';
@@ -833,6 +834,8 @@ async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: read
    }
 }
 
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
+
 export async function gradePreScreening(
    svc: SupabaseClient,
    id: string,
@@ -1331,7 +1334,15 @@ export async function gradePreScreening(
    // Income questions (only rows that asked them): the server's own end, from the saved answers and reads.
    // Fallback for a proof card whose own read failed (readFromGrade needs that card, so history-only rows get none).
    // late: their proven income can change the end and the first limit; what they filled in on their profile since stays.
-   const intakeResult = await placeIntake(svc, row as unknown as Parameters<typeof placeIntake>[1], grade.income?.read ?? null, late ? ['monthly_income'] : undefined);
+   // SIGN-UP PAYROLL PATH (review R8): after the row is marked graded, the pay check as it is now, and the AI asked again
+   // when it has no answer for these facts (an answer landing after this finds the row graded and re-decides it).
+   const fresh = (row as unknown as { intake_flow?: boolean }).intake_flow
+      ? await refreshPayAi(svc, id, ((row as unknown as { intake?: IntakeAnswers | null }).intake ?? {}) as IntakeAnswers, apiKey, manilaToday(), (p) => {
+           if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(p);
+        })
+      : null;
+   const placeRow = fresh ? { ...row, intake_reads: fresh.intake_reads, intake_pay: fresh.intake_pay } : row;
+   const intakeResult = await placeIntake(svc, placeRow as unknown as Parameters<typeof placeIntake>[1], grade.income?.read ?? null, late ? ['monthly_income'] : undefined);
 
    if (!opts.quiet) {
       const wallet = intakeWallet(

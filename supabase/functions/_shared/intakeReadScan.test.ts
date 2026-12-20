@@ -82,8 +82,10 @@ const run = async (setting: string | null, names: { kyc?: string | null; typed?:
    }) as typeof fetch;
    try {
       const reply = await readIntakeUpload(svc as never, USER, TOKEN, 'proof', [`${TOKEN}/intake-proof-1.png`], 'test-key');
-      // Let the background save finish.
+      // Let the background save finish. Review R14: with the setting on, wait for the save itself (up to 5 s), not a
+      // fixed 20 ms: next to other test files the background hashing and save can take longer, and the test failed once.
       await new Promise((r) => setTimeout(r, 20));
+      for (let i = 0; setting === 'on' && i < 250 && !rpcs.some((x) => x.fn === 'document_scan_save'); i++) await new Promise((r) => setTimeout(r, 20));
       return { systems, rpcs, reply, tables };
    } finally {
       globalThis.fetch = realFetch;

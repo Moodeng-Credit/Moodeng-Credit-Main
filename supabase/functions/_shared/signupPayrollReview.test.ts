@@ -58,17 +58,18 @@ Deno.test('review other.ts: another account is no_history; a history that covers
       doc_type: 'bank_statement', institution: inst, holder_name: 'MARIA SANTOS', currency: 'PHP', period_start: from, period_end: '2026-12-19',
       transactions: rows.filter((r) => r.date >= from)
    });
-   const cases: Array<[string | null, string, string]> = [
-      ['GCash', '2026-11-20', 'no_history'],
-      ['BPI', '2026-11-20', 'not_found'],
-      ['BPI', '2026-12-15', 'not_found'],
-      [null, '2026-12-10', 'not_found']
+   // Review R1: sent Dec 20, within 5 days of the Dec 15 payday: Nov 30 decides when the history shows it (a history
+   // that starts after Nov 30 keeps payRouteCheck's own answer, a hold).
+   const cases: Array<[string | null, string, string, string]> = [
+      ['GCash', '2026-11-20', 'no_history', '2026-12-15'],
+      ['BPI', '2026-11-20', 'not_found', '2026-11-30'],
+      ['BPI', '2026-12-15', 'not_found', '2026-12-15'],
+      [null, '2026-12-10', 'not_found', '2026-12-15']
    ];
-   for (const [inst, from, status] of cases) {
+   for (const [inst, from, status, payday] of cases) {
       const c = intakePayrollCheck(ROUTE, doc(inst, from), at);
-      assertEquals(c.status, status, `${inst} ${from}`);
+      assertEquals([c.status, c.payday], [status, payday], `${inst} ${from}`);
       assertEquals(c.route, payrollRouteKey(ROUTE));
-      assertEquals(c.payday, '2026-12-15');
    }
 });
 
@@ -193,8 +194,12 @@ Deno.test('1A: the loan form\'s payRouteCheck is unchanged for the same history 
 Deno.test('1A: shapes that stay "a person looks"', () => {
    // Once a month on the 26th: ₱4,150 on the 22nd of the month before, nothing on the newest payday.
    const once26: Any = { where: 'bank', account: 'BPI', when: 'once', days: [26], amount: 4000, who: 'employer', from: 'Northwind Contact Co.' };
+   // Review R1: sent on Dec 31, within 5 days of the Dec 26 payday: that payday is not due yet, so Nov 26 decides
+   // (₱4,150 on the 22nd). Sent a day later, Dec 26 is due and missing: not_found.
    const c1 = intakePayrollCheck(once26, r3doc('2026-11-15', '2026-12-31', [r3tx('2026-11-22', 4150, 'Instapay transfer')]), { today: '2026-12-31', sentAt: '2026-12-31T03:00:00Z' });
-   assertEquals([c1.status, c1.payday], ['not_found', '2026-12-26']);
+   assertEquals([c1.status, c1.payday], ['matched', '2026-11-26']);
+   const c1b = intakePayrollCheck(once26, r3doc('2026-11-15', '2027-01-01', [r3tx('2026-11-22', 4150, 'Instapay transfer')]), { today: '2027-01-01', sentAt: '2027-01-01T03:00:00Z' });
+   assertEquals([c1b.status, c1b.payday], ['not_found', '2026-12-26']);
    // The history covers both paydays and nothing like the pay is in it.
    assertEquals(intakePayrollCheck(twice722, r3doc('2026-11-26', '2026-12-28', []), at28).status, 'not_found');
    // Nothing uploaded: the paycheck hold.

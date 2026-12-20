@@ -86,7 +86,9 @@ const chain = (result: unknown) => {
    c.then = (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => Promise.resolve(result).then(ok, bad);
    return c;
 };
-const fakeSvc = (row: Record<string, unknown>) => {
+const fakeSvc = (row0: Record<string, unknown>) => {
+   // The row as the narrow functions leave it (intake_save_read, intake_pay_put), so later reads see the saves.
+   const row: Record<string, unknown> = { ...row0, intake_reads: { ...((row0.intake_reads as object) ?? {}) }, intake_pay: row0.intake_pay ?? null };
    const log: string[] = [];
    const rpcs: Array<{ fn: string; args: Record<string, unknown> }> = [];
    const tables: string[] = [];
@@ -111,6 +113,9 @@ const fakeSvc = (row: Record<string, unknown>) => {
       rpc: (fn: string, args: Record<string, unknown>) => {
          log.push(fn);
          rpcs.push({ fn, args });
+         if (fn === 'intake_save_read') row.intake_reads = { ...(row.intake_reads as object), [String(args.p_card)]: args.p_read };
+         if (fn === 'intake_pay_put')
+            row.intake_pay = { ...((row.intake_pay as object) ?? {}), [String(args.p_card)]: args.p_value, ...(args.p_asked ? { asked: true } : {}) };
          return Promise.resolve({ data: true, error: null });
       }
    };
@@ -166,19 +171,24 @@ Deno.test(
          assert(Date.now() - t0 < 6300 + 2000, 'the read did not wait for the late answer');
          assert(reply.ok);
          assert(f.tables.includes('kyc_identities'), 'their name was loaded with document_scans and evidence off');
-         const saved = f.rpcs.find((r) => r.fn === 'intake_save_read')?.args.p_read as {
-            payroll_check?: { unnamed?: { ai?: { verdict: string; key: string } } };
-         };
-         assertEquals(saved.payroll_check?.unnamed?.ai?.verdict, 'wait');
-      // What the phone gets back: no money lines around the pay, no AI words (the saved read keeps them for the team).
-      const back = (reply as { read?: { payroll_check?: Record<string, unknown> } }).read?.payroll_check;
-      assert(back && !('ctx' in back), 'no ctx in the reply');
-      assert('ctx' in (saved.payroll_check as Record<string, unknown>), 'ctx saved');
+         // Review R5: the saved read and the reply carry no pay check: only which files it is and the phone's view.
+         const saved = f.rpcs.find((r) => r.fn === 'intake_save_read')?.args.p_read as Record<string, unknown>;
+         assertEquals([saved.payroll_check, saved.pay_key], [undefined, filesKey([`${TOKEN}/intake-gcash-1.png`])]);
+         // Still waiting for the AI: "got it" (neutral), never "found" before it answers.
+         assertEquals((saved.pay_view as { view: string }).view, 'neutral');
+         const back = (reply as { read?: Record<string, unknown> }).read ?? {};
+         assertEquals([back.payroll_check, back.slip_check], [undefined, undefined]);
+         assert(!JSON.stringify(reply).includes('ctx') && !JSON.stringify(reply).includes('[no sender printed]'), JSON.stringify(reply));
+         // The check itself goes to intake_pay, for that read, after the read's own save.
+         const put = f.rpcs.find((r) => r.fn === 'intake_pay_put')?.args as { p_card: string; p_path: string; p_value: { check: { ctx?: unknown; unnamed?: { ai?: { verdict: string; key: string } } } } };
+         assertEquals([put.p_card, put.p_path], ['gcash', `${TOKEN}/intake-gcash-1.png`]);
+         assertEquals(put.p_value.check.unnamed?.ai?.verdict, 'wait');
+         assert(put.p_value.check.ctx, 'ctx kept for the team');
          // The late answer arrives after the save, through the narrow function, on its key.
          await new Promise((r) => setTimeout(r, 700));
-         assertEquals(f.log, ['intake_save_read', 'intake_pay_ai_save']);
-         const late = f.rpcs[1].args as { p_key: string; p_ai: { verdict: string; key: string } };
-         assertEquals([late.p_ai.verdict, late.p_key], ['salary', saved.payroll_check?.unnamed?.ai?.key]);
+         assertEquals(f.log, ['intake_save_read', 'intake_pay_put', 'intake_pay_ai_save']);
+         const late = f.rpcs[2].args as { p_key: string; p_ai: { verdict: string; key: string }; p_view: { view: string } };
+         assertEquals([late.p_ai.verdict, late.p_key, late.p_view.view], ['salary', put.p_value.check.unnamed?.ai?.key, 'found']);
          // The reviewer's probe: holder known or not, the prompt never carries the name, the email or the digits.
          assertEquals(ai.length, 1);
          for (const bad of ['RIZA', 'MAKABAYAN', 'riza', '@', '1234567890', '0917', 'JO***', 'Northwind', 'BPI'])
@@ -217,12 +227,18 @@ Deno.test(
       await withFetch(PAYSLIP, 5, async (ai) => {
          const reply = await readIntakeUpload(f.svc as never, USER, TOKEN, 'proof', [`${TOKEN}/intake-proof-1.png`], 'test-key');
          assert(reply.ok);
-         const saved = f.rpcs.find((r) => r.fn === 'intake_save_read')?.args.p_read as { slip_check?: { ok: boolean; why: string[] } };
-         assertEquals(saved.slip_check, { ok: true, why: [] });
-         assertEquals(f.log, ['intake_save_read', 'intake_pay_unnamed_save']);
-         const u = f.rpcs[1].args as { p_path: string; p_unnamed: { state: string; ai: { verdict: string } } };
-         assertEquals([u.p_path, u.p_unnamed.state, u.p_unnamed.ai.verdict], [`${TOKEN}/intake-gcash-1.png`, 'payslip_ok', 'salary']);
+         // Review R5: the paper check is kept apart (intake_pay), never on the saved read or the reply.
+         const saved = f.rpcs.find((r) => r.fn === 'intake_save_read')?.args.p_read as { slip_check?: unknown };
+         assertEquals(saved.slip_check, undefined);
+         assertEquals(f.log, ['intake_save_read', 'intake_pay_put', 'intake_pay_unnamed_save']);
+         assertEquals(f.rpcs[1].args.p_value, { path: `${TOKEN}/intake-proof-1.png`, slip_check: { ok: true, why: [] } });
+         const u = f.rpcs[2].args as { p_files_key: string; p_was: { state: string }; p_unnamed: { state: string; ai: { verdict: string } } };
+         assertEquals([u.p_files_key, u.p_was.state, u.p_unnamed.state, u.p_unnamed.ai.verdict], [filesKey([`${TOKEN}/intake-gcash-1.png`]), 'no_payslip', 'payslip_ok', 'salary']);
          assertEquals(ai.length, 1);
+         // The reply carries the history card's new view with it, and nothing else of the check.
+         const back = (reply as { read?: Record<string, unknown> }).read ?? {};
+         assertEquals((back.gcash_view as { view: string }).view, 'found');
+         assertEquals([back.slip_check, back.payroll_check], [undefined, undefined]);
       });
    }
 );
