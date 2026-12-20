@@ -9,7 +9,7 @@ import { useLocalization } from '@/i18n/LocalizationProvider';
 import { checkPhPhone, formatPhPhone, phNetwork, SMS_CODE_LENGTH } from '@/lib/phoneAuth';
 import {
    confirmReachCode,
-   REACH_DEAL,
+   dealLines,
    type ReachAwake,
    reachLang,
    reachLines,
@@ -211,9 +211,10 @@ export default function ReachStep({ onDone, preview }: { onDone: () => void; pre
    const { locale } = useLocalization();
    const lang = reachLang(preview?.lang ?? locale);
    const copy: Copy = COPY[lang];
-   const deal = REACH_DEAL[lang];
    const open = preview?.open;
    const [known, setKnown] = useState<ReachState | null>(preview?.state ?? null);
+   // The 4th row ("we call you") only while someone makes the calls (reach_state().call_promise).
+   const deal = dealLines(lang, known?.callPromise);
    const [step, setStep] = useState(open === 'line' || open === 'smart' ? 1 : open === 'deal' ? 2 : 0);
    const [typed, setTyped] = useState(open && open !== 'number' ? '0917 123 4567' : '');
    /** The number the code went to (+63…); null = still typing it. */
@@ -389,7 +390,7 @@ export default function ReachStep({ onDone, preview }: { onDone: () => void; pre
          <>
             <ConnectHero image={CONNECT_HIPPOS.codeCopied} subtitle={`3/3 · ${copy.steps[2]}`} title={copy.titleDeal} />
             <ul className="flex flex-col gap-3" data-testid="reach-deal">
-               {[MessageCircle, Reply, CalendarClock, PhoneCall].map((Icon, i) => (
+               {[MessageCircle, Reply, CalendarClock, PhoneCall].slice(0, deal.length).map((Icon, i) => (
                   <PerkRow icon={<Icon aria-hidden="true" size={18} />} key={deal[i]}>
                      {deal[i]}
                   </PerkRow>

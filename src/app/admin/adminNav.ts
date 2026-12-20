@@ -13,6 +13,7 @@ export type AdminTab =
    | 'borrower-profile'
    | 'post-links'
    | 'calls'
+   | 'call-today'
    | 'waiting-to-book'
    | 'rejected'
    | 'fillout'
@@ -89,6 +90,7 @@ export const navGroups: NavGroup[] = [
          { id: 'requests', label: 'Requests', section: 'Loans' },
          { id: 'coming-due', label: 'Coming due', section: 'Loans' },
          { id: 'defaults', label: 'Overdue', section: 'Loans' },
+         { id: 'call-today', label: 'Call today', section: 'Loans' },
          { id: 'extensions', label: 'Extensions', section: 'Loans' },
          { id: 'refunds', label: 'Refunds', section: 'Loans' },
          { id: 'credit-line', label: 'Credit line', section: 'We owe' },
@@ -161,6 +163,7 @@ export const ALL_ADMIN_TABS: readonly AdminTab[] = [
    'credit-line-cost',
    'marketing',
    'calls',
+   'call-today',
    'waiting-to-book',
    'rejected',
    'fillout',

@@ -40,6 +40,8 @@ export interface User {
    displayName?: string;
    /** Their Facebook name, stored when they connect Messenger (server-written, read-only here). */
    facebookName?: string;
+   /** users.is_test: a team test account (switches in 'test' mode turn things on for these only). */
+   isTest?: boolean;
    googleId?: string;
    walletAddress?: string;
    walletChainId?: number;

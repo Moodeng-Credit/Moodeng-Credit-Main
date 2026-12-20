@@ -36,17 +36,23 @@ export default function CantPayCard({
    loanId,
    daysToDue,
    preview,
+   testAccount = false,
    className = ''
 }: {
    loanId: string;
    /** Whole days to the due day: 0 = today, negative = late. */
    daysToDue: number | null;
+   /** users.is_test. Only a test account asks the server outside the 3-day window (test mode: any open loan). */
+   testAccount?: boolean;
    preview?: CantPayPreview;
    className?: string;
 }) {
    const { locale } = useLocalization();
    const t = ANSWER_COPY[answerLang(locale)];
-   const show = inAnswerWindow(daysToDue);
+   const inWindow = inAnswerWindow(daysToDue);
+   // Everyone else asks only inside the window, exactly as before; a test account asks on any open loan and shows the card
+   // there only when the server says test mode (anyDay).
+   const ask = inWindow || testAccount;
    const [state, setState] = useState<ReminderAnswerState>(preview?.state ?? ANSWERS_OFF);
    const [sheet, setSheet] = useState<Sheet>(preview?.sheet ?? null);
    const [days, setDays] = useState<AnswerDays | null>(preview?.days ?? null);
@@ -55,7 +61,7 @@ export default function CantPayCard({
    const [error, setError] = useState(false);
 
    useEffect(() => {
-      if (preview || !show) return;
+      if (preview || !ask) return;
       let live = true;
       void loadReminderAnswerState().then((s) => {
          if (live) setState(s);
@@ -63,9 +69,9 @@ export default function CantPayCard({
       return () => {
          live = false;
       };
-   }, [preview, show, loanId]);
+   }, [preview, ask, loanId]);
 
-   if (!show || !state.on) return null;
+   if (!state.on || !(inWindow || state.anyDay === true)) return null;
    const open = openFor(state, loanId);
    const asked = (a: AppAnswer) => state.open.some((o) => o.loan_id === loanId && o.answer === a);
 

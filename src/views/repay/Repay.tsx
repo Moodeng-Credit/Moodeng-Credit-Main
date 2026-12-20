@@ -2490,6 +2490,7 @@ export default function Repay() {
             loanId={selectedLoan.id}
             daysToDue={daysToDueDay(currentDueDate(selectedLoan), new Date(), getLoanTimezone(selectedLoan))}
             preview={usePreviewLoans ? cantPayPreviewFrom(location.search, selectedLoan.id) : undefined}
+            testAccount={user?.isTest === true}
          />
       ) : null;
    // Dev preview only: /repay-preview?gate=1 shows the in-app-browser screen below.

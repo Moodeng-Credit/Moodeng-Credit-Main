@@ -79,7 +79,7 @@ const toLine = async () => {
 
 describe('the "How do we reach you?" card', () => {
    it('shows the confirmed lines, confirms the number by code, and saves what they chose', async () => {
-      fake.state = { show: true, messenger: true, whatsapp: true, phone: null };
+      fake.state = { show: true, messenger: true, whatsapp: true, phone: null, callPromise: true };
       await render();
       expect(box.querySelector('[data-testid="reach-messenger"]')?.textContent).toContain('Confirmed');
       expect(box.querySelector('[data-testid="reach-whatsapp"]')?.textContent).toContain('Confirmed');
@@ -98,6 +98,24 @@ describe('the "How do we reach you?" card', () => {
       expect(JSON.stringify(fake.tracked)).not.toContain('917');
    });
 
+   it('the deal: 4 rows while the call page is on, 3 without the call promise', async () => {
+      fake.state = { show: true, messenger: true, whatsapp: true, phone: null, callPromise: false };
+      await render();
+      await toLine();
+      for (const t of ['WhatsApp', 'Daytime', 'Continue']) await tap(t);
+      const rows = () => box.querySelectorAll('[data-testid="reach-deal"] li');
+      expect(rows()).toHaveLength(3);
+      expect(box.textContent).toContain('We message you 2 days before payday');
+      expect(box.textContent).not.toContain('we call you');
+      await act(async () => root.unmount());
+      box.remove();
+      fake.state = { show: true, messenger: true, whatsapp: true, phone: null, callPromise: true };
+      await render();
+      await toLine();
+      for (const t of ['WhatsApp', 'Daytime', 'Continue']) await tap(t);
+      expect(rows()).toHaveLength(4);
+      expect(box.textContent).toContain('3 days of silence: we call you');
+   });
    it('only the lines that exist are offered', async () => {
       await toLineWith({ show: true, messenger: false, whatsapp: true, phone: null });
       expect(has('WhatsApp')).toBe(true);

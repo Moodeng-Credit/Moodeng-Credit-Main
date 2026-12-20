@@ -27,6 +27,7 @@ const fake = vi.hoisted(() => ({
    state: { on: true, phone: '+639170000000', open: [] } as ReminderAnswerState,
    status: 'saved' as AnswerStatus,
    sent: [] as unknown[][],
+   asked: 0,
    tracked: [] as Array<[string, Record<string, unknown>]>
 }));
 const db = vi.hoisted(() => ({ rpc: (() => Promise.resolve({ data: null, error: null })) as (...a: unknown[]) => Promise<unknown> }));
@@ -35,7 +36,10 @@ vi.mock('posthog-js', () => ({ default: { capture: (e: string, p: Record<string,
 vi.mock('@/i18n', async (orig) => ({ ...(await orig<object>()), useLocalization: () => ({ locale: 'en' }) }));
 vi.mock('@/lib/reminderAnswers', async (real) => ({
    ...(await real<typeof ReminderAnswersModule>()),
-   loadReminderAnswerState: () => Promise.resolve(fake.state),
+   loadReminderAnswerState: () => {
+      fake.asked += 1;
+      return Promise.resolve(fake.state);
+   },
    answerReminder: (...args: unknown[]) => {
       fake.sent.push(args);
       return Promise.resolve(fake.status);
@@ -135,10 +139,12 @@ describe('rules', () => {
 
 let box: HTMLDivElement;
 let root: Root;
-const render = async (props: { loanId?: string; daysToDue: number | null }) => {
+const render = async (props: { loanId?: string; daysToDue: number | null; testAccount?: boolean }) => {
    box = document.body.appendChild(document.createElement('div'));
    root = createRoot(box);
-   await act(async () => root.render(createElement(CantPayCard, { loanId: props.loanId ?? 'loan-1', daysToDue: props.daysToDue })));
+   await act(async () =>
+      root.render(createElement(CantPayCard, { loanId: props.loanId ?? 'loan-1', daysToDue: props.daysToDue, testAccount: props.testAccount }))
+   );
 };
 const q = (testId: string) => document.querySelector(`[data-testid="${testId}"]`);
 const click = async (el: Element | null | undefined) => {
@@ -216,6 +222,28 @@ describe('the card', () => {
       fake.state = { on: true, phone: '+639170000000', open: [{ loan_id: 'loan-1', answer: 'call', days: null, reason: null, created_at: 'x' }] };
       await render({ daysToDue: 1 });
       expect(q('cant-pay-state')?.textContent).toBe('You asked for a call. We call you today.');
+   });
+   it('test mode: a test account sees the card on a loan due in 10 days; others ask nothing outside the window', async () => {
+      const real = await vi.importActual<typeof ReminderAnswersModule>('@/lib/reminderAnswers');
+      // anyDay comes only from the server (test mode + users.is_test).
+      fake.state = { on: true, phone: '+639170000000', open: [], anyDay: true };
+      fake.asked = 0;
+      await render({ daysToDue: 10 });
+      expect(q('cant-pay-card')).toBe(null);
+      expect(fake.asked).toBe(0);
+      act(() => root.unmount());
+      box.remove();
+      await render({ daysToDue: 10, testAccount: true });
+      expect(fake.asked).toBe(1);
+      expect(q('cant-pay-card')).toBeTruthy();
+      act(() => root.unmount());
+      box.remove();
+      // A test account while the switch is 'on' (no anyDay): still only in the window.
+      fake.state = { on: true, phone: '+639170000000', open: [] };
+      await render({ daysToDue: 10, testAccount: true });
+      expect(q('cant-pay-card')).toBe(null);
+      expect(real.answerStateFrom({ on: true, phone: null, open: [], any_day: true })).toEqual({ on: true, phone: null, open: [], anyDay: true });
+      expect(real.answerStateFrom({ on: true, phone: null, open: [] })).toEqual({ on: true, phone: null, open: [] });
    });
    it('3 a day: says so; a failed send says try again', async () => {
       fake.status = 'limit';

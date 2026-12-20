@@ -17,6 +17,8 @@ export type ReachAwake = (typeof REACH_AWAKE)[number];
 /**
  * "Our deal": the four rows the borrower agrees to, in every language the card carries. George changes the wording
  * here and only here. Same order in every language: payday message, answer in a day, tell us early, silence = a call.
+ * The 4th row ("we call you") shows only while someone makes the calls (switch call_queue; reach_state().call_promise):
+ * see dealLines.
  */
 export const REACH_DEAL: Record<'en' | 'fil' | 'id' | 'th' | 'vi', readonly [string, string, string, string]> = {
    en: [
@@ -75,8 +77,14 @@ export type ReachState = {
    whatsapp: boolean;
    /** Their confirmed sign-in phone (+63…), or null. */
    phone: string | null;
+   /** The deal's 4th row ("3 days of silence: we call you") may show: the "Call today" page is on (call_queue). */
+   callPromise?: boolean;
 };
-const HIDDEN: ReachState = { show: false, messenger: false, whatsapp: false, phone: null };
+const HIDDEN: ReachState = { show: false, messenger: false, whatsapp: false, phone: null, callPromise: false };
+
+/** The deal rows to show: three, or four while someone makes the calls. Pure. */
+export const dealLines = (lang: keyof typeof REACH_DEAL, callPromise: boolean | undefined): readonly string[] =>
+   callPromise === true ? REACH_DEAL[lang] : REACH_DEAL[lang].slice(0, 3);
 
 /** The lines they can pick as "the one I check most": only the ones that exist for them. Pure. */
 export const reachLines = (s: Pick<ReachState, 'messenger' | 'whatsapp'>, hasPhone: boolean): ReachPrefer[] =>
@@ -115,7 +123,8 @@ export async function reachState(): Promise<ReachState> {
          show: o.show === true,
          messenger: o.messenger === true,
          whatsapp: o.whatsapp === true,
-         phone: phone?.kind === 'ok' ? phone.e164 : null
+         phone: phone?.kind === 'ok' ? phone.e164 : null,
+         callPromise: o.call_promise === true
       };
    } catch {
       return HIDDEN;
@@ -186,6 +195,8 @@ export type ReachAdmin = {
    whatsapp_verified_at: string | null;
    /** When they last wrote on WhatsApp (whatsapp_contact_events, switch whatsapp_reply_log); missing on older servers. */
    whatsapp_last_in?: string | null;
+   /** When a caller on the "Call today" page marked their number wrong (migration 20261220140000); null = not wrong. */
+   phone_wrong_at?: string | null;
    sign_in_phone: boolean;
 };
 export type ReachTone = 'good' | 'warn' | 'bad' | 'default';
@@ -227,7 +238,9 @@ export function reachTeamView(a: ReachAdmin, now: number): { checks: string | nu
    // Our SMS sender sends sign-in codes only: the phone is for calls, never for reminder texts.
    const callOnly = ' · call only, we can’t text reminders';
    lines.push(
-      r?.phone_taken
+      a.phone_wrong_at
+         ? { label: 'Phone', text: `number is wrong (marked ${manilaDay(a.phone_wrong_at)}) · ask for a new one on Messenger`, tone: 'bad' }
+         : r?.phone_taken
          ? { label: 'Phone', text: `on another account${callOnly}`, tone: 'bad' }
          : r?.phone && r.phone_verified
            ? { label: 'Phone', text: `number confirmed by code${callOnly}`, tone: 'good' }

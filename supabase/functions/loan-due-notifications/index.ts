@@ -20,6 +20,7 @@ import {
 } from '../_shared/loanNotifications.ts';
 import { loadPushSubscriptions } from '../_shared/pushDelivery.ts';
 import { reminderRowCounts, reminderView, type ScheduleView } from '../_shared/repaymentSchedule.ts';
+import { maybeCallNudge } from '../_shared/callQueue.ts';
 import { loadReminderAnswerPeople, sendFromHour } from '../_shared/reminderAnswerWords.ts';
 import { parseRepayRewardPreview, type RepayRewardPreview } from '../_shared/repayReward.ts';
 import { postUpcomingDueDigest } from '../_shared/teamLoanFeed.ts';
@@ -582,8 +583,19 @@ serve(async (req) => {
    // #loans: once a day, everything coming due in the next 3 days.
    const digestLoans = await postUpcomingDueDigest(supabase, referenceDate);
 
+   // 📞 "Call today" page (switch call_queue): from 15:00 Manila, once a day, the calls still not made. Outside 15:00–17:59
+   // nothing is read; switch off = one cached setting read.
+   const callNudge = await maybeCallNudge(supabase, referenceDate);
+
    return new Response(
-      JSON.stringify({ message: 'Notifications processed', sent: sentCount, failed: failedCount, teamAnnounced: announced, digestLoans }),
+      JSON.stringify({
+         message: 'Notifications processed',
+         sent: sentCount,
+         failed: failedCount,
+         teamAnnounced: announced,
+         digestLoans,
+         ...(callNudge == null ? {} : { callNudge })
+      }),
       {
          status: 200,
          headers: corsHeaders

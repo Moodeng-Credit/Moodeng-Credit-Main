@@ -13,7 +13,8 @@ export type AnswerReason = (typeof ANSWER_REASONS)[number];
 export type AppAnswer = 'more_days' | 'call';
 
 export type OpenAnswer = { loan_id: string; answer: AppAnswer; days: number | null; reason: AnswerReason | null; created_at: string };
-export type ReminderAnswerState = { on: boolean; phone: string | null; open: OpenAnswer[] };
+/** anyDay: test mode (reminder_answers = 'test') on a test account: the card shows on any open loan, whatever its due day. */
+export type ReminderAnswerState = { on: boolean; phone: string | null; open: OpenAnswer[]; anyDay?: boolean };
 export const ANSWERS_OFF: ReminderAnswerState = { on: false, phone: null, open: [] };
 
 /** What answer_reminder said: saved / the same was already open / 3 today already / not this loan now / switch off. */
@@ -59,7 +60,8 @@ export const answerStateFrom = (v: unknown): ReminderAnswerState => {
               : []
         )
       : [];
-   return { on: true, phone: typeof o.phone === 'string' && /^\+[0-9]{8,15}$/.test(o.phone) ? o.phone : null, open };
+   const phone = typeof o.phone === 'string' && /^\+[0-9]{8,15}$/.test(o.phone) ? o.phone : null;
+   return o.any_day === true ? { on: true, phone, open, anyDay: true } : { on: true, phone, open };
 };
 
 /**
