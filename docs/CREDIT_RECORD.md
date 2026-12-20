@@ -1,7 +1,8 @@
 # Credit record
 
-**Status, 2026-12-20: items 1 to 5 of "What must be built first" are built behind the `credit_record`
-switch, which is off. Nothing is live. See "Built so far" below.** The home page in `public/landing/`
+**Status, 2026-12-20 evening: items 1 to 5 of "What must be built first" are built and on the live
+database behind the `credit_record` switch, which is at `test`: only test accounts see the card, and no
+borrower sees it or can share yet. See "Built so far" below.** The home page in `public/landing/`
 was trimmed the same day so it says only what is true today: it shows a sample record and what goes
 on it, and it does not promise sharing, the payslip path or an agency flow. The parts that were cut
 (the "Take it with you" section, the "Show it to" chips, the "Who can see my record?" answer, the
@@ -111,10 +112,20 @@ Each cut part of the home page comes back when its piece is built:
 When `/agencies` comes back (from commit `f42c577e7`): remove the `noindex` tag, the "Draft, not live" line
 and the three flags, and add its route to `vercel.json` again.
 
-## Built so far (items 1 to 5, switch off)
+## Built so far (items 1 to 5, switch at `test`)
 
 Everything sits behind one switch, `telegram_bot_settings` key `credit_record`: `off` (default), `test`
 (only accounts marked `users.is_test`), `on`. While it is off the app shows nothing, and every function answers nothing.
+
+On live since 20 December 2026: the migration is applied and the switch is at `test`. Checked there:
+a visitor with the public key gets nothing for an unknown code and cannot call the other functions or
+read the table; `/r/<code>` on the live site shows the neutral line and sends the no-index and
+no-referrer headers; a real borrower gets "off"; a test account with a checked ID gets the card. The
+whole sharing path (turn on, open as a visitor, turn off) ran on live inside a block that was undone, for
+a borrower with five repaid loans: the visitor got only the fields of the page, with no user id and no
+username. Across all borrowers the record counts match a count by hand (76 repaid: 72 on time, 4 late).
+Not checked: the card on screen for a signed-in test account, and a real shared page on the live site. No
+test account has both a checked ID and a repaid loan, so none can share.
 
 | Piece | Where |
 | --- | --- |
