@@ -386,7 +386,9 @@ describe('strict: the same card changes in place', () => {
       await click($('[data-main]'));
       expect(line()).toBe('Everyone with GCash has this. It’s in Transactions.');
       expect(pose()).toContain('h-sad');
-      expect(byText('Add your pages')).toBeTruthy();
+      // Back on GCash's steps: the file first (2026-12-21), the swap to screenshots still one tap away.
+      expect(byText('Add the file')).toBeTruthy();
+      expect(byText('My app can’t make a file')).toBeTruthy();
       expect($('.cm-why')?.textContent).toBe('No proof added: your chances went down.');
       expect(api.markStatement).not.toHaveBeenCalledWith('st-1', 'no_statement');
       expect(onDone).not.toHaveBeenCalled();

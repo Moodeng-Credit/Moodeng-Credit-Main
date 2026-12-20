@@ -4,6 +4,7 @@
 //   - What the upload card's buttons are (Add more pages / Send n pages / That is all I have).
 // The server decides for real: statement_submit refuses "not enough" unless they said "That is all I have",
 // chose other proof, or said they can't (a person decides).
+import type { HowToRoute } from '@/lib/statement/howto';
 import type { CoverageView, Range } from '@/lib/statement/words';
 
 export type StatementState = {
@@ -216,3 +217,26 @@ export const noShotOptionIds = (strict: boolean, hasFileRoute: boolean): string[
    'web',
    strict ? 'send' : 'other'
 ];
+
+// ── The file first (George 2026-12-21) ──────────────────────────────────────────────────────────────────
+// Over 30 days on live: files covered the whole month in 14 of 18, screenshots in 8 of 31 (most about 14 days), and
+// screenshots let them choose what we see (columns cropped off, a few clean days). So the how-to leads with the
+// app's own statement file; screenshots only after "My app can't make a file", or for an app with no file.
+export type HowToShow = {
+   /** The steps on the card. */
+   route: HowToRoute;
+   /** This app makes a file (howto.ts has a PDF / emailed-file route). */
+   fileLead: boolean;
+   /** The card shows screenshot steps (and what screenshots must show). */
+   shots: boolean;
+   /** The quiet link that swaps the steps: "My app can't make a file" ('shots') or "Get the file instead" ('file'). */
+   switchTo: 'shots' | 'file' | null;
+};
+/** Which steps the how-to shows: the file when the app has one, unless they said it can't make one. Pure. */
+export const howToShow = (routes: readonly HowToRoute[], wantShots: boolean): HowToShow => {
+   const file = routes.find((r) => r.output !== 'screenshots') ?? null;
+   const shots = routes.find((r) => r.output === 'screenshots') ?? null;
+   if (!file) return { route: shots ?? routes[0], fileLead: false, shots: true, switchTo: null };
+   if (wantShots && shots) return { route: shots, fileLead: true, shots: true, switchTo: 'file' };
+   return { route: file, fileLead: true, shots: false, switchTo: shots ? 'shots' : null };
+};
