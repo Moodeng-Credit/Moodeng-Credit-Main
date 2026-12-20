@@ -117,7 +117,7 @@ Everything sits behind one switch, `telegram_bot_settings` key `credit_record`: 
 
 | Piece | Where |
 | --- | --- |
-| Table, counting, share link, the five functions | `supabase/migrations/20261220170000_credit_record.sql` |
+| Table, counting, share link, the five functions | `supabase/migrations/20261220220000_credit_record.sql` |
 | The only counting rule | `app_private.credit_record_loans` / `credit_record_numbers` (uses `is_loan_repaid_on_time`) |
 | The page, no sign-in | `/r/:code` → `src/app/r/page.tsx`, `src/components/creditRecord/RecordDocument.tsx` |
 | Home card, sharing sheet, "See all" | `MyRecordCard.tsx`, `ShareRecordSheet.tsx` in `src/views/dashboard-v2/components/`, `/record` |

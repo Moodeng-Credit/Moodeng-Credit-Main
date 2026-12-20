@@ -36,7 +36,7 @@ import { MY_RECORD_SAMPLES, RECORD_PAGE_SAMPLES } from '@/lib/creditRecordSample
 // ever adding a field, the fixed words around the numbers, the share link, and the PDF wrapper.
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
-const MIGRATION = read('supabase/migrations/20261220170000_credit_record.sql');
+const MIGRATION = read('supabase/migrations/20261220220000_credit_record.sql');
 
 /** What public.credit_record_by_code() answers for the design's sample person. */
 const SERVER_PAGE = {

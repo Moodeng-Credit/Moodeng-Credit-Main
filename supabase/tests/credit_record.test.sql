@@ -1,7 +1,7 @@
--- Tests for 20261220170000_credit_record.sql (the shared credit record). Run on a throwaway local Postgres
+-- Tests for 20261220220000_credit_record.sql (the shared credit record). Run on a throwaway local Postgres
 -- with supabase/tests/credit_record.sh:
 --   1. this file (stand-ins, the \else block)
---   2. 20261220170000_credit_record.sql TWICE (it must be safe to re-run)
+--   2. 20261220220000_credit_record.sql TWICE (it must be safe to re-run)
 --   3. this file with -v run_tests=1. Expected last line "N/N passed".
 -- Everyone here is made up.
 --
