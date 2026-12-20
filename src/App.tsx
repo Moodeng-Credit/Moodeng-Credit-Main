@@ -60,6 +60,7 @@ import CreatorApplyPage from '@/app/creator/page';
 import CreditLevelingGuidePage from '@/app/credit-leveling-guide/page';
 import DataDeletionPage from '@/app/data-deletion/page';
 import DocumentsPage, { DocumentsPreview } from '@/app/documents/page';
+import FollowUpPage from '@/app/follow-up/page';
 import ForgotPassword from '@/app/forgot-password/page';
 import Guide from '@/app/guide/page';
 import HelpPage from '@/app/help/page';
@@ -654,6 +655,16 @@ export default function App() {
                }
             />
             {import.meta.env.DEV ? <Route path="/affiliate-preview" element={<AffiliateDashboardPage sample />} /> : null}
+            {/* Team helper's follow-up page: overdue, due soon and new borrowers with contacts (app_private.followup_helpers). */}
+            <Route
+               path="/follow-up"
+               element={
+                  <ProtectedRoute>
+                     <FollowUpPage />
+                  </ProtectedRoute>
+               }
+            />
+            {import.meta.env.DEV ? <Route path="/follow-up-preview" element={<FollowUpPage sample />} /> : null}
             {import.meta.env.DEV ? <Route path="/today-preview" element={<TodayPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/documents-preview" element={<DocumentsPreview />} /> : null}
             <Route

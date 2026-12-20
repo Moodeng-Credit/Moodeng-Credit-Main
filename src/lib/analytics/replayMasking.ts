@@ -61,8 +61,12 @@ export const redactHeaders = (headers?: Record<string, string>) => {
    return out;
 };
 
+// The team helper's follow-up board and contact log: other borrowers' names, numbers, what they owe and notes.
+const FOLLOW_UP_URL = /\/rpc\/(my_followup_board|admin_followup_board|log_followup_contact|save_followup_result)\b/i;
+
 export const redactBody = (body: unknown, url: string): unknown => {
    if (body == null) return body;
+   if (FOLLOW_UP_URL.test(url)) return '[redacted body]';
    if (CREDENTIAL_URL.test(url) || isHealthAnswerUrl(url) || isVideoAnswerUrl(url) || isPayAnswerUrl(url)) return '[redacted body]';
    if (typeof body !== 'string') return body;
    try {

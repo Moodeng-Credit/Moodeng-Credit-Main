@@ -222,7 +222,10 @@ const connectByTiming = async (svc: Svc, contactId: string, at: number): Promise
    const res = await fetch(`${SUPABASE_URL}/functions/v1/sendpulse-messenger-verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-sendpulse-secret': SECRET },
-      body: JSON.stringify({ code: decision.attempt.code, contact_id: contactId, quiet: true })
+      // A chat known only by its Facebook id is confirmed as our own app (nothing is asked of SendPulse).
+      body: JSON.stringify(
+         isMetaPsid(contactId) ? { code: decision.attempt.code, via: 'meta', meta_psid: contactId, quiet: true } : { code: decision.attempt.code, contact_id: contactId, quiet: true }
+      )
    });
    const result = ((await res.json().catch(() => null)) as { ok?: boolean; already?: boolean; error?: string } | null) ?? {};
    // Refused (Messenger already on another account): that call told them, so no "not yet" reply on top.
@@ -552,15 +555,21 @@ serve(async (req) => {
    const raw = String(body.code ?? body.ref ?? body.message ?? '').trim();
    const psid = body.psid ? String(body.psid) : null;
    const svc = createClient(SUPABASE_URL, SERVICE_KEY);
-   const replyTo = body.quiet ? null : ((body.contact_id ? String(body.contact_id) : null) ?? psid);
+   const metaPsid = body.via === 'meta' && isMetaPsid(body.meta_psid) ? body.meta_psid : null;
+   if (body.via === 'meta' && !metaPsid) return json({ ok: false, error: 'bad_request' }, 400);
+   // Who hears "that code didn't work". Through our own app (not quiet only when SendPulse's flow is not there
+   // to say it): the id we hold for that Facebook, else the Facebook id itself.
+   let replyTo = body.quiet ? null : ((body.contact_id ? String(body.contact_id) : null) ?? psid);
+   if (!body.quiet && metaPsid) {
+      const { data: known } = await svc.rpc('messenger_contact_for_psid', { p_psid: metaPsid });
+      replyTo = pickStoredMessengerId(typeof known === 'string' ? known : null, metaPsid);
+   }
    if (!raw) {
       replyNotYet(svc, replyTo, 'no_code');
       return json({ ok: false, error: 'no_code' });
    }
 
    const nowIso = new Date().toISOString();
-   const metaPsid = body.via === 'meta' && isMetaPsid(body.meta_psid) ? body.meta_psid : null;
-   if (body.via === 'meta' && !metaPsid) return json({ ok: false, error: 'bad_request' }, 400);
    // What SendPulse's flow calls this person: the Confirm Facebook flow posts it as "psid":"{{contact_id}}".
    const flowContactId = metaPsid ? null : body.contact_id ? String(body.contact_id) : psid;
    const recentCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
@@ -664,8 +673,9 @@ serve(async (req) => {
             ...(facebookName ? { facebook_name: facebookName } : {})
          })
          .eq('id', pending.user_id);
-      // (A bare PSID is not a SendPulse contact: nothing of theirs is logged under it.)
-      if (contactId && !isMetaPsid(contactId)) await claimContactRows(svc, pending.user_id, contactId);
+      // What they wrote before confirming is theirs now. (Our own route files a person SendPulse never named
+      // under their Facebook id, so those rows are claimed too.)
+      if (contactId) await claimContactRows(svc, pending.user_id, contactId);
       await saveMetaPsid(
          svc,
          pending.user_id,

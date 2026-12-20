@@ -3,6 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, FileText, Loader2, Lock, MessageCircle, Plus, X } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
+import '@/components/papersGuide/papersGuide.css';
+import ListNotReceipt from '@/components/statement/ListNotReceipt';
+
 import { fetchIncomeDocFacts, useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
 
 import { type ClosedAccount, fetchClosedAccount } from '@/app/documents/closedAccount';
@@ -75,8 +78,7 @@ const RESEND_FIX: Record<string, string> = {
    scanned_pdf: 'We couldn’t read your PDF. Please send screenshots of your history instead.',
    unsupported_file: 'We couldn’t open that photo type. Please send a screenshot or a JPG/PNG photo instead.',
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',
-   not_financial:
-      'This doesn’t look like proof of income. Please send one of the examples shown: a payslip, your earnings screen, or your GCash or Maya history.',
+   not_financial: 'This isn’t a money paper. Send your payslip, or your GCash or bank history.',
    old_document: 'This is more than 2 months old. Please send your latest one.',
    short_history: 'This shows less than 2 months. Please send your last 2–3 months of history.',
    no_income: 'We couldn’t see money coming in. Please send a history or statement that shows the money you receive.'
@@ -523,7 +525,11 @@ export default function DocumentsPage({
 
             {phase === 'pick' && earn && !kind ? (
                <div className="flex flex-col gap-3 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
-                  <ConnectHero image={CONNECT_HIPPOS.cashout} title="What can you send?" subtitle="Any one of these works." />
+                  <ConnectHero
+                     image={CONNECT_HIPPOS.cashout}
+                     title="What can you send?"
+                     subtitle="Send your pay paper and your money history."
+                  />
                   {kinds.map((k, i) => (
                      <ChoiceRow
                         key={k.id}
@@ -531,6 +537,7 @@ export default function DocumentsPage({
                         emoji={k.emoji}
                         title={k.title}
                         hint={k.hint}
+                        job={k.job ? JOB_TAG[k.job](earn.id) : undefined}
                         onClick={() => setKindId(k.id)}
                      />
                   ))}
@@ -541,6 +548,11 @@ export default function DocumentsPage({
             {phase === 'pick' && earn && kind ? (
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                   <ConnectHero image={CONNECT_HIPPOS.cashout} title={kind.title} subtitle={askFor(kind, monthsNeeded)} />
+                  {kind.id === 'wallet_history' ? (
+                     <div className="pgx">
+                        <ListNotReceipt lang="en" />
+                     </div>
+                  ) : null}
                   <DocExample spec={kind.example} mustShow={kind.mustShow} />
 
                   <ul className="grid grid-cols-3 gap-2">
@@ -1097,17 +1109,26 @@ export function DocumentsPreview() {
    );
 }
 
+// The same words as the loan form's "Says vs lands" card (@/lib/papersGuide): which job each document does.
+const JOB_TAG: Record<'says' | 'lands', (earn: string) => string> = {
+   says: (earn) => (earn === 'job' ? 'Says your pay' : 'Says what you earn'),
+   lands: () => 'Shows it land'
+};
+
 function ChoiceRow({
    emoji,
    title,
    hint,
    badge,
+   job,
    onClick
 }: {
    emoji: string;
    title: string;
    hint?: string;
    badge?: string;
+   /** "Says your pay" / "Shows it land". */
+   job?: string;
    onClick: () => void;
 }) {
    return (
@@ -1130,6 +1151,11 @@ function ChoiceRow({
                ) : null}
             </span>
             {hint ? <span className="text-[14px] leading-[18px] text-[#7b6b8c] dark:text-[#b9abcc]">{hint}</span> : null}
+            {job ? (
+               <span className="mt-1 self-start rounded-[8px] bg-[#f3ecff] px-[7px] py-0.5 text-[12px] font-bold leading-[16px] text-[#6b55f7] dark:bg-[#2a1740] dark:text-[#b4a6ff]">
+                  {job}
+               </span>
+            ) : null}
          </span>
          <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-[#a49cb5]" strokeWidth={2.5} />
       </button>

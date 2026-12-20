@@ -94,8 +94,12 @@ export const buildWhatsAppVerifyLink = (code: string) =>
 export const MESSENGER_PAGE_ID = import.meta.env.VITE_MESSENGER_PAGE_ID || '1148756028310286';
 export const SENDPULSE_CONFIRM_FB_FLOW_ID = import.meta.env.VITE_SENDPULSE_CONFIRM_FB_FLOW_ID || '3598d58c-7ade-4b7c-9f12-7ed39350fe41';
 
-export const buildMessengerVerifyLink = (code: string) =>
-   `https://m.me/${MESSENGER_PAGE_ID}?ref=${SENDPULSE_CONFIRM_FB_FLOW_ID}__mdng_code=${code}`;
+// 'own' (switch messenger_no_sendpulse, asked at run time: src/lib/messengerLinkStyle.ts): no SendPulse flow
+// id, the ref is the code itself and our own Meta app reads it from Meta's webhook. Our app reads the code
+// out of the old form too, so a link made before the switch still works after it.
+export type MessengerLinkStyle = 'sendpulse' | 'own';
+export const buildMessengerVerifyLink = (code: string, style: MessengerLinkStyle = 'sendpulse') =>
+   style === 'own' ? `https://m.me/${MESSENGER_PAGE_ID}?ref=${code}` : `https://m.me/${MESSENGER_PAGE_ID}?ref=${SENDPULSE_CONFIRM_FB_FLOW_ID}__mdng_code=${code}`;
 
 // Android: m.me links never reach the Messenger app from Chrome. A test on George's Android phone
 // (moodeng.app/messenger-test.html, 2026-10-10) tried m.me in the same tab, in a new tab, and as an

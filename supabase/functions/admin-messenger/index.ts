@@ -33,13 +33,16 @@ import {
    subscribePageEvents
 } from '../_shared/metaMessenger.ts';
 import { messengerProfileBody } from '../_shared/metaMenu.ts';
+import { PAGE_EVENT_FIELDS } from '../_shared/metaReads.ts';
 import { isMetaPsid } from '../_shared/metaInbound.ts';
-import { decidePsidFill } from '../_shared/psidFill.ts';
+import { currentNoSendPulseMode } from '../_shared/messengerOwnOnly.ts';
+import { decidePsidFill, missingPsidUserIds, stopReasonFor } from '../_shared/psidFill.ts';
 import {
    createWhatsAppTemplate,
    findMessengerContactIdByCode,
    FOLLOW_UP_TEMPLATE,
    getMessengerContact,
+   getSendPulseMessengerContact,
    isInsideMessagingWindow,
    isSendPulseConfigured,
    listAllWhatsAppTemplates,
@@ -304,7 +307,8 @@ serve(async (req) => {
       return json({ files: rows.map((r) => ({ ...r, url: r.path ? (urlOf.get(r.path) ?? null) : null })) });
    }
 
-   if (!isSendPulseConfigured()) return json({ error: 'sendpulse_not_configured' }, 503);
+   // With the switch messenger_no_sendpulse on (or on test) Messenger does not need SendPulse's keys.
+   if (!isSendPulseConfigured() && (await currentNoSendPulseMode()) === 'off') return json({ error: 'sendpulse_not_configured' }, 503);
 
    if (body.action === 'profiles') {
       const ids = (Array.isArray(body.userIds) ? body.userIds : []).filter((id: unknown) => typeof id === 'string').slice(0, MAX_PROFILES);
@@ -387,8 +391,23 @@ serve(async (req) => {
    // SendPulse contact (gone there: by exact name at Meta, slow, so few at a time), checks it against Meta's copy of the chat, and saves it only with confirm: true.
    // Body { userIds, confirm? }. Returns the checks, never the ids. An id already on file is only checked
    // (same: does SendPulse agree with it?), never changed. Sends nothing.
+   // Body { missing: true, confirm? }: picks the people itself, everyone with Facebook confirmed and no
+   // Facebook id held in a link row or as the id on file (up to 30 a call; `missingTotal` says how many there
+   // are). Run it BEFORE SendPulse is removed: afterwards only the slow search by name at Meta is left.
    if (body.action === 'psid_fill') {
-      const ids = (Array.isArray(body.userIds) ? body.userIds : []).filter((id: unknown) => typeof id === 'string').slice(0, 30);
+      let ids = (Array.isArray(body.userIds) ? body.userIds : []).filter((id: unknown) => typeof id === 'string').slice(0, 30);
+      let missingTotal: number | undefined;
+      if (body.missing === true) {
+         const [{ data: linkedUsers, error: usersError }, { data: linkRows, error: linksError }] = await Promise.all([
+            svc.from('users').select('id, messenger_psid').not('messenger_verified_at', 'is', null).not('messenger_psid', 'is', null).order('id').limit(10000),
+            svc.from('messenger_meta_links').select('user_id').limit(10000)
+         ]);
+         if (usersError || linksError) return json({ ok: false, reason: (usersError ?? linksError)?.message ?? 'lookup_failed' }, 500);
+         const all = missingPsidUserIds((linkedUsers ?? []) as Array<{ id: string; messenger_psid: string | null }>, ((linkRows ?? []) as Array<{ user_id: string }>).map((l) => l.user_id));
+         missingTotal = all.length;
+         ids = all.slice(0, 30);
+         if (!ids.length) return json({ ok: true, dryRun: body.confirm !== true, missingTotal: 0, results: [] });
+      }
       if (!ids.length) return json({ ok: false, reason: 'missing_fields' }, 400);
       const { data: users, error } = await svc.from('users').select('id, messenger_psid, facebook_name').in('id', ids).not('messenger_verified_at', 'is', null);
       if (error) return json({ ok: false, reason: error.message }, 500);
@@ -399,7 +418,9 @@ serve(async (req) => {
             results.push({ userId: u.id, outcome: u.messenger_psid ? 'already_psid' : 'no_contact' });
             continue;
          }
-         const contact = await getMessengerContact(u.messenger_psid);
+         // SendPulse itself, never our own record standing in for it (getMessengerContact does that once the
+         // switch messenger_no_sendpulse covers them): only SendPulse's contact carries an id we do not have.
+         const contact = isSendPulseConfigured() ? await getSendPulseMessengerContact(u.messenger_psid) : null;
          const raw = String((contact as { channel_data?: { id?: unknown } } | null)?.channel_data?.id ?? '').trim();
          const known = await psidForUser(svc, u.id, u.messenger_psid);
          if (known) {
@@ -442,7 +463,46 @@ serve(async (req) => {
          }
          results.push({ userId: u.id, ...decision, from, contactRead: Boolean(contact), messagesAtMeta: convo?.messages.length ?? 0, saved });
       }
-      return json({ ok: true, dryRun: body.confirm !== true, results });
+      return json({ ok: true, dryRun: body.confirm !== true, ...(missingTotal === undefined ? {} : { missingTotal }), results });
+   }
+
+   // Before SendPulse is removed: copy who it holds as unsubscribed or disabled into our own stop flag
+   // (messenger_contacts.stopped_at), so those people stay unmessaged when sends no longer ask SendPulse.
+   // Body { offset?, limit?, confirm? }. Goes through people with Facebook confirmed, `limit` at a time (40 by
+   // default, 80 at most: one SendPulse read each); call again with `nextOffset` until it is null. Without
+   // confirm: true nothing is written. Returns counts and account ids, never names. Sends nothing.
+   if (body.action === 'stop_import') {
+      if (!isSendPulseConfigured()) return json({ ok: false, reason: 'sendpulse_not_configured' }, 503);
+      const offset = Math.max(0, Math.floor(Number(body.offset) || 0));
+      const limit = Math.min(80, Math.max(1, Math.floor(Number(body.limit) || 40)));
+      const { data: users, error } = await svc
+         .from('users')
+         .select('id, messenger_psid')
+         .not('messenger_verified_at', 'is', null)
+         .not('messenger_psid', 'is', null)
+         .order('id')
+         .range(offset, offset + limit - 1);
+      if (error) return json({ ok: false, reason: error.message }, 500);
+      const rows = (users ?? []) as Array<{ id: string; messenger_psid: string }>;
+      const out = { checked: 0, notInSendPulse: 0, unsubscribed: [] as string[], disabled: [] as string[], saved: 0 };
+      for (const u of rows) {
+         // A Facebook id on file: SendPulse never had this person.
+         if (isMetaPsid(u.messenger_psid)) continue;
+         out.checked++;
+         const contact = await getSendPulseMessengerContact(u.messenger_psid);
+         if (!contact) {
+            out.notInSendPulse++;
+            continue;
+         }
+         const reason = stopReasonFor(contact.status);
+         if (!reason) continue;
+         (reason === 'sendpulse_unsubscribed' ? out.unsubscribed : out.disabled).push(u.id);
+         if (body.confirm !== true) continue;
+         const { error: stopError } = await svc.rpc('messenger_stop_set', { p_contact_id: u.messenger_psid, p_reason: reason });
+         if (stopError) console.error('[admin-messenger] stop_import save failed', stopError.message);
+         else out.saved++;
+      }
+      return json({ ok: true, dryRun: body.confirm !== true, offset, nextOffset: rows.length === limit ? offset + limit : null, ...out });
    }
 
    // Test only: one Messenger utility template straight through Meta (our app, not SendPulse) to one
@@ -476,7 +536,7 @@ serve(async (req) => {
    //   menu_read       what the Page shows today and which events each connected app is sent. Changes nothing.
    //   menu_register   registers our Get Started button and ☰ menu on the Page, replacing SendPulse's. Only
    //                   with confirm: true; without it, returns what would be registered.
-   //   menu_subscribe  sets the events Meta sends our app (adds button taps and link taps). Only with
+   //   menu_subscribe  sets the events Meta sends our app (button taps, link taps, read marks). Only with
    //                   confirm: true.
    if (body.action === 'menu_read') {
       const [profile, apps] = await Promise.all([readMessengerProfile(svc), readSubscribedApps(svc)]);
@@ -492,8 +552,12 @@ serve(async (req) => {
       return json({ ...(await setMessengerProfile(svc, profile)), profile });
    }
    if (body.action === 'menu_subscribe') {
-      // Meta replaces the whole list: the four our app has today (read 2026-12-14) plus button taps and link taps.
-      const fields = ['messages', 'messaging_handovers', 'standby', 'message_template_status_update', 'messaging_postbacks', 'messaging_referrals'];
+      // Meta replaces the whole list: the four our app had on 2026-12-14, button taps and link taps, (added
+      // 2026-12-20, metaReads.ts) message_reads, so we can see who read our last message, and message_echoes
+      // (metaEchoes.ts): what the Page itself sends, which is how we know the team typed to someone once
+      // SendPulse's chat log is gone. Run menu_read first and compare: anything Meta lists for our app that is
+      // not here would be dropped.
+      const fields = [...PAGE_EVENT_FIELDS];
       if (body.confirm !== true) return json({ ok: true, dryRun: true, fields });
       return json({ ...(await subscribePageEvents(svc, fields)), fields });
    }

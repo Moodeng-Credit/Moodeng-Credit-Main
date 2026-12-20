@@ -60,3 +60,22 @@ export const decidePsidFill = (f: PsidFillFacts): PsidFillDecision => {
    const proven = timesMatched > 0 || (f.from === 'contact' && nameMatches);
    return { outcome: proven ? 'save' : 'not_proven', nameMatches, timesMatched };
 };
+
+/**
+ * People with Facebook confirmed for whom we hold no Facebook id: the id on file is SendPulse's, and there is
+ * no link row. (Some of them still resolve through the event log; psid_fill reports those as already known.)
+ * Pure.
+ */
+export const missingPsidUserIds = (users: Array<{ id: string; messenger_psid: string | null }>, linkedUserIds: string[]): string[] => {
+   const linked = new Set(linkedUserIds);
+   return users.filter((u) => Boolean(u.messenger_psid) && !isMetaPsid(u.messenger_psid) && !linked.has(u.id)).map((u) => u.id);
+};
+
+/**
+ * SendPulse's contact status → our own stop flag's reason (admin-messenger, action stop_import). 2 = they
+ * unsubscribed, 3 = disabled. Anything else (1 active, unknown) is not stopped. Pure.
+ */
+export const stopReasonFor = (status: unknown): 'sendpulse_unsubscribed' | 'sendpulse_disabled' | null => {
+   const n = status === null || status === undefined || status === '' ? NaN : Number(status);
+   return n === 2 ? 'sendpulse_unsubscribed' : n === 3 ? 'sendpulse_disabled' : null;
+};

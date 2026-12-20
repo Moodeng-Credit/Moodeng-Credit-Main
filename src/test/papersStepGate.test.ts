@@ -367,6 +367,46 @@ describe('papers step: switched on', () => {
       expect(container.querySelectorAll('[data-testid=papers-step] [data-testid^=paper-input-]')).toHaveLength(2);
       expect(container.textContent).toContain('I can’t get this');
    });
+   it('"What to send": the first upload tap shows the example over the form; its button opens the picker; Escape closes only the example', async () => {
+      window.localStorage.removeItem('papers_guide_seen:papers_history');
+      supa.state.papers = {
+         on: true,
+         park: true,
+         papers: [
+            { ...HISTORY, done: false, state: 'missing' },
+            { ...PAYSLIPS, done: false, state: 'missing' }
+         ]
+      };
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect(container.querySelector('[data-testid=says-vs-lands]')).not.toBeNull();
+      const input = container.querySelector('[data-testid=paper-input-papers_history]') as HTMLInputElement;
+      const clicks = vi.spyOn(input, 'click').mockImplementation(() => undefined);
+      const upload = () =>
+         Array.from(container.querySelectorAll('[data-testid=paper-papers_history] button')).find((b) =>
+            /Add photo or PDF/.test(b.textContent ?? '')
+         ) as HTMLButtonElement;
+      await act(async () => upload().click());
+      expect(document.querySelector('[data-testid=guide-sheet]')).not.toBeNull();
+      await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+      expect(document.querySelector('[data-testid=guide-sheet]')).toBeNull();
+      expect(props.onClose).not.toHaveBeenCalled();
+      expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      // Seen once: the next tap goes straight to the picker.
+      await act(async () => upload().click());
+      expect(document.querySelector('[data-testid=guide-sheet]')).toBeNull();
+      expect(clicks).toHaveBeenCalledTimes(1);
+      // The pictures open it again any time; its one button is the picker.
+      await act(async () =>
+         (container.querySelector('[data-testid=paper-papers_history] [data-testid=guide-strip]') as HTMLButtonElement).click()
+      );
+      await act(async () => (document.querySelector('[data-testid=guide-sheet-pick]') as HTMLButtonElement).click());
+      expect(document.querySelector('[data-testid=guide-sheet]')).toBeNull();
+      expect(clicks).toHaveBeenCalledTimes(2);
+      expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      window.localStorage.removeItem('papers_guide_seen:papers_history');
+   });
    it('real case: a returning borrower, 91-day wallet history on file, no pay paper, $60, says "Okay", no file: not sendable', async () => {
       supa.state.papers = {
          on: true,

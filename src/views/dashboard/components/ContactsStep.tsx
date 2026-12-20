@@ -25,6 +25,7 @@ import MenuGuide from '@/components/MenuGuide';
 import MessengerSwitchGuide from '@/components/MessengerSwitchGuide';
 import { detectInAppBrowser, metaIosHost, setInAppNoticeHidden } from '@/lib/inAppBrowser';
 import { buildArmedUrl, copyTextFromTap, stripFbCode } from '@/lib/inAppHandoff';
+import { loadMessengerLinkStyle } from '@/lib/messengerLinkStyle';
 import { getLastPushFailure, type PushFailure } from '@/lib/push/webPushClient';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { playSuccess } from '@/lib/uiSounds';
@@ -559,9 +560,9 @@ export default function ContactsStep({
             return;
          }
          if (!iosMessenger) return;
-         const { data: code, error } = await requestMessengerCode();
+         const [{ data: code, error }, linkStyle] = await Promise.all([requestMessengerCode(), loadMessengerLinkStyle()]);
          if (cancelled || error || !code) return;
-         setPreparedMessenger({ code: String(code), link: buildMessengerVerifyLink(String(code)), at: Date.now() });
+         setPreparedMessenger({ code: String(code), link: buildMessengerVerifyLink(String(code), linkStyle), at: Date.now() });
       })();
       return () => {
          cancelled = true;
@@ -971,7 +972,7 @@ export default function ContactsStep({
             channel === 'whatsapp' ? await getSupabaseBrowserClient().rpc('start_whatsapp_verification') : await requestMessengerCode();
          if (error || !code) throw error ?? new Error('No code returned');
 
-         const link = channel === 'whatsapp' ? buildWhatsAppVerifyLink(code) : buildMessengerVerifyLink(String(code));
+         const link = channel === 'whatsapp' ? buildWhatsAppVerifyLink(code) : buildMessengerVerifyLink(String(code), await loadMessengerLinkStyle());
          if (channel === 'messenger' && iosMessenger) {
             // iOS without a prepared code (it failed or went stale): opening now, from script, would land
             // in a new tab. Make the card the real link instead and ask for one more tap.

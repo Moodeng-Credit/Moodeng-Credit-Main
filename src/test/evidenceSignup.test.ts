@@ -222,8 +222,8 @@ describe('the proof card names one exact thing', () => {
       const a: IntakeAnswers = { work: 'job', band: 'b14', lands: 'gcash' };
       expect(cardTitle('proof', a, 'en', ON({}), { kind: 'gcash', month: 10 })).toBe('Send your **GCash history** for **November**.');
       expect(cardTitle('proof', a, 'fil', ON({}), { kind: 'gcash', month: 10 })).toBe('I-send ang **GCash history** mo para sa **Nobyembre**.');
-      expect(cardTitle('proof', a, 'en', {}, { kind: 'gcash', month: 10 })).toBe('Show one payslip');
-      expect(cardTitle('proof', a, 'en', ON({}))).toBe('Show one payslip');
+      expect(cardTitle('proof', a, 'en', {}, { kind: 'gcash', month: 10 })).toBe('Show your payslips');
+      expect(cardTitle('proof', a, 'en', ON({}))).toBe('Show your payslips');
       expect(cardTitle('jobstart', { work: 'sell' }, 'en')).toBe('How long have you **run** it?');
       expect(cardTitle('jobstart', { work: 'job' }, 'en')).toBe('When did you **start** this job?');
    });
@@ -357,7 +357,7 @@ describe('the cards draw (switch on)', () => {
    });
    it('the proof card without the evidence parts is today’s card', () => {
       const html = card('proof', { work: 'job', band: 'b14', lands: 'gcash' });
-      expect(html).toContain('Add your payslip');
+      expect(html).toContain('Add your payslips');
       expect(html).not.toContain('evidence-');
    });
    it('S-GSCORE: send screenshot, and "I can’t"', () => {
