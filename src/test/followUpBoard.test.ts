@@ -361,6 +361,19 @@ describe('contactLine', () => {
             NOW
          )?.text
       ).toBe('Tried 2 times · last: no answer (yesterday)');
+      // The month in a promise day keeps its capital letter.
+      expect(
+         contactLine(
+            contacted({
+               tries: 2,
+               last_result: 'will_pay',
+               last_promise_date: '2026-12-24',
+               last_contact_at: '2026-12-19T02:00:00Z',
+               contacted_today: false
+            }),
+            NOW
+         )?.text
+      ).toBe('Tried 2 times · last: will pay Dec 24 (yesterday)');
    });
 
    it('3+ days of no answer: a hint, with Facebook only when there is one', () => {

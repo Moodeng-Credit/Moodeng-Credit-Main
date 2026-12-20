@@ -469,7 +469,9 @@ export function contactLine(row: FollowUpRow, now: Date = new Date()): FollowUpC
    }
    let text: string;
    if (row.tries >= 2) {
-      const last = result ? resultWords(result, row.last_promise_date).toLowerCase() : channelVerb(row.last_channel).toLowerCase();
+      // Only the first letter goes down ("Will pay Dec 24" → "will pay Dec 24"): the month keeps its capital.
+      const words = result ? resultWords(result, row.last_promise_date) : channelVerb(row.last_channel);
+      const last = words.charAt(0).toLowerCase() + words.slice(1);
       text = `Tried ${row.tries} times · last: ${last} (${when})`;
    } else {
       text = `${channelVerb(row.last_channel)} ${when}${result ? ` · ${resultWords(result, row.last_promise_date)}` : ''}`;

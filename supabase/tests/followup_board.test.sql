@@ -305,6 +305,14 @@ select pg_temp.check('after 30 minutes the same channel is a new contact',
 insert into ids select 'd1', (public.log_followup_contact(pg_temp.key(114), 'call', 'overdue')->>'id')::bigint;
 select pg_temp.check('a claimed list the person is not on is stored as the list they are on (New only → new)',
   (select list from app_private.followup_contacts where id = (select id from ids where name = 'd1')) = 'new');
+-- Someone on New and on Due soon at once: tapped from the New tab, the contact still counts as soon.
+-- (Their loan becomes a test loan right after, so nothing below sees this person.)
+select pg_temp.person(115, 'Eli Soonnew', '639170000115');  select pg_temp.loan(115, interval '5 days', 16.5, 0, 'Unpaid', false, interval '3 days');
+insert into ids select 'd2', (public.log_followup_contact(pg_temp.key(115), 'call', 'new')->>'id')::bigint;
+select pg_temp.check('someone on New and Due soon is stored as soon, whichever tab was tapped',
+  (select list from app_private.followup_contacts where id = (select id from ids where name = 'd2')) = 'soon');
+delete from app_private.followup_contacts where id = (select id from ids where name = 'd2');
+update public.loans set is_test = true where borrower_user_id = pg_temp.u(115);
 
 -- Results.
 create temp table sv as select public.save_followup_result((select id from ids where name = 'a4'), 'no_answer', null, '  rang twice  ') as r;

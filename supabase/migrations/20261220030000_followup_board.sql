@@ -649,9 +649,9 @@ revoke all on function public.admin_followup_board(text) from public, anon;
 grant execute on function public.admin_followup_board(text) to authenticated;
 
 -- She tapped WhatsApp / Call / Facebook (or "Log a call") on a card. p_key is the card's key; the person is
--- found again among the people on her lists right now. p_list is what her page showed; when that person is no
--- longer on that list (a page left open), the list they are on now is stored instead (overdue, soon, new),
--- so a contact can never claim the Overdue / Due soon lists for someone who is only New.
+-- found again among the people on her lists right now. p_list is what her page showed and is only checked
+-- for shape: the list stored is the one the person is on now (overdue, else soon, else new), so a contact
+-- can never claim the Overdue / Due soon lists for someone who is only New.
 -- The same channel for the same person within 30 minutes is one contact (its id comes back).
 create or replace function public.log_followup_contact(p_key text, p_channel text, p_list text)
 returns jsonb
@@ -692,10 +692,9 @@ begin
     raise exception 'not on your lists' using errcode = 'P0002';
   end if;
 
+  -- Someone who is on Overdue or Due soon counts as that, whichever tab she tapped from (a person can be on
+  -- New and Due soon at once, and her pay must not depend on the tab).
   v_list := case
-    when p_list = 'overdue' and v_overdue then 'overdue'
-    when p_list = 'soon' and v_soon then 'soon'
-    when p_list = 'new' and v_new then 'new'
     when v_overdue then 'overdue'
     when v_soon then 'soon'
     else 'new'
