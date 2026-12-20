@@ -1777,8 +1777,9 @@ const ALL_CARDS_FULL: readonly CardDef[] = (() => {
 })();
 // ── PAYROLL PATH cards (switch signup_payroll_path; rules.payroll) ───────────────────────────────────────────────
 /** A company's name: 2–60 characters and a real name (the pay card's isPayerName: not "ok", "company", "n/a"). */
-// The company on the job card and the client abroad's name: also at least one word of its own (review A8: "Inc" or
-// "Global Services" say nothing about who pays); the database's twin is app_private.intake_own_word_ok.
+// The company on the job card and the client abroad's name: also more than a legal form (review A8, corrected: "Inc",
+// "Philippines Inc" refused; "Global Services", "Cebu Pacific" are names); the database's twin is
+// app_private.intake_name_left_ok.
 const companyOk = (v: unknown) => typeof v === 'string' && nameText(v).length >= 2 && v.length <= 60 && isPayerName(v) && !hasLinkText(v) && hasNameLeft(v);
 /**
  * PAYROLL PATH, the job asked once: what they typed at "What is your job?" before the cards (the job question's text,
