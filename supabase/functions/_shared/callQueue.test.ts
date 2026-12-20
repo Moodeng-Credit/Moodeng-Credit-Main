@@ -1,6 +1,15 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 
-import { CALL_PAGE_URL, callQueueLine, callQueueOnValue, loadCallQueueCount, manilaHour, maybeCallNudge } from './callQueue.ts';
+import {
+   CALL_PAGE_URL,
+   CALL_QUEUE_FALLBACK_LINE,
+   callQueueLine,
+   callQueueMorning,
+   callQueueOnValue,
+   loadCallQueueCount,
+   manilaHour,
+   maybeCallNudge
+} from './callQueue.ts';
 import { clearSettingCache } from './reminderAnswerWords.ts';
 
 // A fake service client that records every RPC and every settings read.
@@ -76,7 +85,7 @@ Deno.test('nudge: on at 15:05 asks the database once with the time; the database
    clearSettingCache();
    const svc = fakeSvc({ call_queue: 'on' }, 2);
    assertEquals(await maybeCallNudge(svc, at1505), 2);
-   assertEquals(svc.rpcs, [{ name: 'call_queue_nudge', args: { p_at: at1505.toISOString() } }]);
+   assertEquals(svc.rpcs, [{ name: 'call_queue_nudge', args: { p_at: at1505.toISOString(), p_dry: false } }]);
    clearSettingCache();
    const done = fakeSvc({ call_queue: 'on' }, null);
    assertEquals(await maybeCallNudge(done, at1505), null);
@@ -85,7 +94,22 @@ Deno.test('nudge: on at 15:05 asks the database once with the time; the database
    assertEquals(await maybeCallNudge(broken, at1505), null);
 });
 
-Deno.test('morning count: a number, else null (then the old list goes)', async () => {
+Deno.test('nudge: a run with a referenceDate asks for a dry count (no day recorded, nothing posted)', async () => {
+   clearSettingCache();
+   const svc = fakeSvc({ call_queue: 'on' }, 3);
+   assertEquals(await maybeCallNudge(svc, at1505, true), 3);
+   assertEquals(svc.rpcs, [{ name: 'call_queue_nudge', args: { p_at: at1505.toISOString(), p_dry: true } }]);
+});
+
+Deno.test('morning: off = the old list; on = one line, the fallback line when the count failed, never the old list', () => {
+   assertEquals(callQueueMorning(false, null), { line: null, oldList: true });
+   assertEquals(callQueueMorning(true, 3), { line: callQueueLine(3), oldList: false });
+   assertEquals(callQueueMorning(true, 0), { line: null, oldList: false });
+   assertEquals(callQueueMorning(true, null), { line: CALL_QUEUE_FALLBACK_LINE, oldList: false });
+   assertEquals(CALL_QUEUE_FALLBACK_LINE, '📞 Call today: open the page: https://moodeng.app/admin/call-today');
+});
+
+Deno.test('morning count: a number, else null (then the fallback line goes)', async () => {
    assertEquals(await loadCallQueueCount(fakeSvc({}, 5)), 5);
    assertEquals(await loadCallQueueCount(fakeSvc({}, null)), null);
    assertEquals(await loadCallQueueCount(fakeSvc({}, 5, { message: 'no such function' })), null);

@@ -112,7 +112,7 @@ export default function CantPayCard({
             <h3 className="text-[16px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{t.title}</h3>
             {open ? (
                <p className="mt-1 text-[15px] font-semibold text-[#5b4f6b] dark:text-[#c9bedb]" data-testid="cant-pay-state">
-                  {open.answer === 'more_days' ? t.askedDays(open.days) : t.askedCall}
+                  {open.answer === 'more_days' ? t.askedDays(open.days) : state.numberWrong ? t.askedMessage : t.askedCall}
                </p>
             ) : null}
             <div className="mt-0.5 flex flex-wrap items-center gap-x-5">
@@ -163,8 +163,11 @@ export default function CantPayCard({
                      </>
                   ) : sheet === 'call' ? (
                      <>
-                        <h3 className="text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{t.callThis}</h3>
-                        {state.phone ? (
+                        {/* Their number is marked wrong: no number to confirm; the team writes to them instead. */}
+                        <h3 className="text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">
+                           {state.numberWrong ? t.callMe : t.callThis}
+                        </h3>
+                        {state.numberWrong ? null : state.phone ? (
                            <p
                               className="ph-no-capture text-[24px] font-extrabold tabular-nums text-[#3b2f4a] dark:text-[#f5f0ff]"
                               data-clarity-mask="true"
@@ -185,7 +188,13 @@ export default function CantPayCard({
                         <div className="flex items-center gap-3" role="status">
                            <CheckCircle2 aria-hidden="true" className="size-8 shrink-0 text-[#2f9e44]" />
                            <p className="text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">
-                              {sheet === 'sent_days' ? t.sentDays : sheet === 'sent_call' ? t.sentCall : t.limit}
+                              {sheet === 'sent_days'
+                                 ? t.sentDays
+                                 : sheet === 'sent_call'
+                                   ? state.numberWrong
+                                      ? t.sentMessage
+                                      : t.sentCall
+                                   : t.limit}
                            </p>
                         </div>
                         <GhostButton onClick={close}>{t.close}</GhostButton>

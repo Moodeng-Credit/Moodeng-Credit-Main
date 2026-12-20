@@ -66,6 +66,9 @@ export type ReachAnswer = {
    phone_taken: boolean;
    /** 'smart' = a Smart / TNT / Sun number by its prefix: no code was sent (UniSMS can't reach it). Else null. */
    network: 'smart' | null;
+   /** The deal showed its 4th line ("we call you"). Stored as sent (true/false); answers saved before it have none and
+    * were shown all 4 lines. */
+   call_promise?: boolean;
 };
 /** The saved answer, as the team reads it. */
 export type Reach = ReachAnswer & { deal_at: string };
@@ -146,6 +149,24 @@ export async function saveReach(answer: ReachAnswer): Promise<boolean> {
    if (!validReach(answer)) return false;
    try {
       const reply = await within<Reply>(getSupabaseBrowserClient().rpc('save_reach' as never, { p: answer } as never), 15_000);
+      return reply != null && !reply.error && reply.data === true;
+   } catch {
+      return false;
+   }
+}
+
+/** A new number only (a caller marked theirs wrong): the server keeps their line, when they are awake and the deal date. */
+export type ReachNumber = Pick<ReachAnswer, 'phone_verified' | 'phone_taken' | 'network'> & { phone: string };
+
+/** Never throws: false when it didn't save. */
+export async function saveReachNumber(answer: ReachNumber): Promise<boolean> {
+   const c = checkPhPhone(answer.phone);
+   if (c.kind !== 'ok' || c.e164 !== answer.phone) return false;
+   try {
+      const reply = await within<Reply>(
+         getSupabaseBrowserClient().rpc('save_reach' as never, { p: { number_only: true, ...answer } } as never),
+         15_000
+      );
       return reply != null && !reply.error && reply.data === true;
    } catch {
       return false;
@@ -241,16 +262,16 @@ export function reachTeamView(a: ReachAdmin, now: number): { checks: string | nu
       a.phone_wrong_at
          ? { label: 'Phone', text: `number is wrong (marked ${manilaDay(a.phone_wrong_at)}) · ask for a new one on Messenger`, tone: 'bad' }
          : r?.phone_taken
-         ? { label: 'Phone', text: `on another account${callOnly}`, tone: 'bad' }
-         : r?.phone && r.phone_verified
-           ? { label: 'Phone', text: `number confirmed by code${callOnly}`, tone: 'good' }
-           : r?.phone && r.network === 'smart'
-             ? { label: 'Phone', text: `typed only (Smart)${callOnly}`, tone: 'warn' }
-             : r?.phone
-               ? { label: 'Phone', text: `typed only${callOnly}`, tone: 'warn' }
-               : a.sign_in_phone
-                 ? { label: 'Phone', text: `sign-in phone confirmed${callOnly}`, tone: 'good' }
-                 : { label: 'Phone', text: 'none', tone: 'default' }
+           ? { label: 'Phone', text: `on another account${callOnly}`, tone: 'bad' }
+           : r?.phone && r.phone_verified
+             ? { label: 'Phone', text: `number confirmed by code${callOnly}`, tone: 'good' }
+             : r?.phone && r.network === 'smart'
+               ? { label: 'Phone', text: `typed only (Smart)${callOnly}`, tone: 'warn' }
+               : r?.phone
+                 ? { label: 'Phone', text: `typed only${callOnly}`, tone: 'warn' }
+                 : a.sign_in_phone
+                   ? { label: 'Phone', text: `sign-in phone confirmed${callOnly}`, tone: 'good' }
+                   : { label: 'Phone', text: 'none', tone: 'default' }
    );
    return {
       checks: r ? `Checks most: ${LINE_NAME[r.prefer]} · ${r.awake === 'night' ? 'night shift' : 'daytime'}` : null,

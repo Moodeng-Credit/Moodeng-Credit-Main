@@ -66,6 +66,17 @@ describe('what a recording may carry of a request', () => {
       expect(redactBody('{"ok":true}', 'https://example.test/functions/v1/check-loan-input')).toBe('[redacted body]');
    });
 
+   it('the "Call today" page: names, numbers and call notes never reach a recording', () => {
+      const tap = JSON.stringify({ p_loan: 'l1', p_outcome: 'reached', p_promised_on: '2026-12-22', p_note: 'payday is Friday' });
+      const list = JSON.stringify({ rows: [{ name: 'Ana R.', phone: '+639170000011' }] });
+      for (const [fn, body] of [
+         ['call_queue_list', list],
+         ['call_queue_mark', tap],
+         ['call_queue_number_right', JSON.stringify({ p_user: 'u1' })]
+      ])
+         expect(redactBody(body, `${rest}rpc/${fn}`)).toBe('[redacted body]');
+   });
+
    it('secrets stay out, the rest stays readable', () => {
       expect(redactBody('{"password":"x","note":"hi"}', `${rest}loans`)).toBe('{"password":"[redacted]","note":"hi"}');
       expect(redactBody(null, rest)).toBeNull();

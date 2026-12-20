@@ -28,8 +28,9 @@ export const isVideoAnswerUrl = (url: string): boolean =>
 // A `users` row carries it as well: `pay_route` is one of the keys redactBody blanks.
 // The "How do we reach you?" card (@/lib/reach) goes with them: its calls carry their phone number, and `reach` / `reach_at`
 // travel with every `users` row. So does "Can't pay on time?" (@/lib/reminderAnswers): the number we would call, and why.
+// And the team's "Call today" page (@/lib/callQueue): names, numbers and the call notes (p_note).
 export const isPayAnswerUrl = (url: string): boolean =>
-   /\/rest\/v1\/rpc\/(save_pay_route|pay_route_state|save_reach|reach_state|admin_user_reach|reminder_answer_state|answer_reminder|my_papers|save_paper_note|my_paper_notes|admin_paper_notes|admin_user_dossier)\b/.test(url);
+   /\/rest\/v1\/rpc\/(save_pay_route|pay_route_state|save_reach|reach_state|admin_user_reach|reminder_answer_state|answer_reminder|my_papers|save_paper_note|my_paper_notes|admin_paper_notes|admin_user_dossier|call_queue_list|call_queue_mark|call_queue_number_right)\b/.test(url);
 
 export const maskReplayInput = (text: string, element?: HTMLElement | null): string =>
    isSensitiveReplayInput(element) ? '*'.repeat(text.length) : text;

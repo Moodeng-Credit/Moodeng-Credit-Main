@@ -42,6 +42,8 @@ export interface User {
    facebookName?: string;
    /** users.is_test: a team test account (switches in 'test' mode turn things on for these only). */
    isTest?: boolean;
+   /** users.reach_at is set: they answered "How do we reach you?" before (the card back = their number was marked wrong). */
+   reachGiven?: boolean;
    googleId?: string;
    walletAddress?: string;
    walletChainId?: number;

@@ -289,6 +289,7 @@ const mapSupabaseRowToUser = (row: UserRow, avatarUrl?: string, displayName?: st
    ),
    whatsappVerified: Boolean((row as UserRow & { whatsapp_verified_at?: string | null }).whatsapp_verified_at),
    isTest: (row as UserRow & { is_test?: boolean | null }).is_test === true,
+   reachGiven: Boolean((row as UserRow & { reach_at?: string | null }).reach_at),
    incomeType: (row as UserRow & { income_type?: string | null }).income_type ?? undefined,
    paydayType: (row as UserRow & { payday_type?: string | null }).payday_type ?? undefined,
    paydayStart: (row as UserRow & { payday_start?: number | null }).payday_start ?? undefined,

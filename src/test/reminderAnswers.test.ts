@@ -212,6 +212,23 @@ describe('the card', () => {
       expect(fake.sent).toEqual([['loan-1', 'call', undefined, undefined]]);
       expect(q('cant-pay-sent_call')?.textContent).toContain('We call you today.');
    });
+   it('number marked wrong by a caller: "Call me" shows no number and never says "We call you today."', async () => {
+      fake.state = { on: true, phone: '+639170000000', open: [], numberWrong: true };
+      await render({ daysToDue: -2 });
+      await click(byText('Call me'));
+      expect(q('cant-pay-phone')).toBe(null);
+      expect(document.body.textContent).not.toContain('+639170000000');
+      await click(byText('Yes, call me'));
+      expect(fake.sent).toEqual([['loan-1', 'call', undefined, undefined]]);
+      expect(q('cant-pay-sent_call')?.textContent).toContain('We’ll message you today.');
+      expect(document.body.textContent).not.toContain('We call you today.');
+      await click(byText('Close'));
+      act(() => root.unmount());
+      box.remove();
+      fake.state = { on: true, phone: '+639170000000', open: [{ loan_id: 'loan-1', answer: 'call', days: null, reason: null, created_at: 'x' }], numberWrong: true };
+      await render({ daysToDue: 1 });
+      expect(q('cant-pay-state')?.textContent).toBe('You asked for a call. We’ll message you today.');
+   });
    it('no number on file: no "Call me"', async () => {
       fake.state = { on: true, phone: null, open: [] };
       await render({ daysToDue: 0 });
@@ -244,6 +261,7 @@ describe('the card', () => {
       expect(q('cant-pay-card')).toBe(null);
       expect(real.answerStateFrom({ on: true, phone: null, open: [], any_day: true })).toEqual({ on: true, phone: null, open: [], anyDay: true });
       expect(real.answerStateFrom({ on: true, phone: null, open: [] })).toEqual({ on: true, phone: null, open: [] });
+      expect(real.answerStateFrom({ on: true, phone: null, open: [], number_wrong: true })).toEqual({ on: true, phone: null, open: [], numberWrong: true });
    });
    it('3 a day: says so; a failed send says try again', async () => {
       fake.status = 'limit';

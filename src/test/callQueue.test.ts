@@ -14,6 +14,7 @@ import {
    manilaToday,
    messageTarget,
    MESSENGER_INBOX_URL,
+   over30Text,
    phoneText,
    previewCallRows,
    promiseDay,
@@ -63,8 +64,35 @@ describe('call page: reading the server', () => {
          ]
       });
       expect(s.rows.map((r) => r.loan_id)).toEqual(['l1', 'l3']);
-      expect(s.rows[0]).toMatchObject({ owed: 30, tried: 2, prefer: null, phone: '+639170000055' });
+      expect(s.rows[0]).toMatchObject({ owed: 30, tried: 2, prefer: null, phone: '+639170000055', phone_wrong: false });
       expect(s.rows[1].phone).toBeNull();
+      expect(s.over30).toBe(0);
+   });
+   it('a number marked wrong: no number on the row, whatever the server sent', () => {
+      const s = callQueueStateFrom({
+         allowed: true,
+         on: true,
+         over_30: 3,
+         rows: [{ kind: 'silent', loan_id: 'l1', user_id: 'u1', phone: '+639170000055', phone_wrong: true, days_late: -2 }]
+      });
+      expect(s.rows[0]).toMatchObject({ phone: null, phone_wrong: true, days_late: 0 });
+      expect(s.over30).toBe(3);
+   });
+   it("what is due now = the repay screen's figure: the part due on a two-payment loan, less an attached fee discount", () => {
+      const base = { kind: 'promised', loan_id: 'l1', user_id: 'u1', owed: 70 };
+      const two = [
+         { due: '2026-12-18', amount: 50 },
+         { due: '2027-01-05', amount: 50 }
+      ];
+      const due = (r: Record<string, unknown>) => callQueueStateFrom({ allowed: true, on: true, rows: [{ ...base, ...r }] }).rows[0].owed;
+      // two payments, 30 paid: 20 left of the first part (not the 70 left in all)
+      expect(due({ total: 100, repaid: 30, schedule: two })).toBe(20);
+      // one payment with a $5 discount attached: 70 left, 65 to pay
+      expect(due({ total: 100, repaid: 30, discount_amount: 5, discount_state: 'attached' })).toBe(65);
+      // a discount not attached is not taken off
+      expect(due({ total: 100, repaid: 30, discount_amount: 5, discount_state: 'sent' })).toBe(70);
+      // an older server without total: the owed it sent
+      expect(due({})).toBe(70);
    });
 });
 
@@ -73,12 +101,20 @@ describe('call page: words', () => {
       expect(rowTag(row({ kind: 'asked' }))).toBe('asked for a call');
       expect(rowTag(row({ kind: 'promised', promised_on: '2026-12-19' }))).toBe('promised 19 Dec');
       expect(rowTag(row({ kind: 'silent' }))).toBe('late, no reply');
-      expect([lateText(5), lateText(1), lateText(0), lateText(-1), lateText(-2)]).toEqual([
-         '5 days late',
-         '1 day late',
-         'due today',
-         'due in 1 day',
-         'due in 2 days'
+      const t = '2026-12-21';
+      expect([
+         lateText({ days_late: 5, due_on: '2026-12-16' }, t),
+         lateText({ days_late: 1, due_on: '2026-12-20' }, t),
+         lateText({ days_late: 0, due_on: t }, t),
+         lateText({ days_late: 0, due_on: '2026-12-22' }, t),
+         lateText({ days_late: 0, due_on: '2026-12-23' }, t),
+         lateText({ days_late: 0, due_on: null }, t)
+      ]).toEqual(['5 days late', '1 day late', 'due today', 'due in 1 day', 'due in 2 days', 'due today']);
+      expect([over30Text(0), over30Text(undefined), over30Text(1), over30Text(4)]).toEqual([
+         null,
+         null,
+         '1 loan over 30 days late is not on this list.',
+         '4 loans over 30 days late are not on this list.'
       ]);
       expect([triedText(0), triedText(1), triedText(3)]).toEqual(['not tried yet', 'tried 1 time', 'tried 3 times']);
       expect(phoneText('+639170000055')).toBe('+63 917 000 0055');
@@ -155,9 +191,45 @@ describe('call page', () => {
       expect(ana.querySelector('a[href^="tel:"]')?.getAttribute('href')).toBe('tel:+639170000011');
       expect(dan.textContent).toContain('promised');
       expect(dan.textContent).toContain('tried 1 time');
-      expect(jo.textContent).toContain('No number');
+      expect(jo.textContent).toContain('Number is wrong');
       expect(jo.querySelector('a[href^="tel:"]')).toBeNull();
       expect(jo.querySelector('[data-testid="call-message"]')?.textContent).toBe('Message on Messenger');
+      expect([...jo.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Reached', 'No answer']);
+      expect(ana.textContent).toMatch(/due in \d+ days?/); // not late yet: never a negative count
+   });
+   it('never recorded: the whole section is masked for PostHog and Clarity', async () => {
+      await render();
+      const section = box.querySelector('[data-testid="call-today"]')!;
+      expect(section.classList.contains('ph-no-capture')).toBe(true);
+      expect(section.getAttribute('data-clarity-mask')).toBe('true');
+      // the numbers, names and the note box are inside it
+      expect(section.querySelector('a[href^="tel:"]')).not.toBeNull();
+      await tap(button('Reached', cards()[0]));
+      expect(section.querySelector('#reached-note')).not.toBeNull();
+   });
+   it('over 30 days: one quiet line at the end, not rows', async () => {
+      db.list = { allowed: true, on: true, rows: previewCallRows(NOW), over_30: 2 };
+      await render();
+      expect(box.querySelector('[data-testid="call-over-30"]')?.textContent).toBe('2 loans over 30 days late are not on this list.');
+      expect(cards()).toHaveLength(4);
+   });
+   it('Wrong number: the row stays with "Marked wrong · Undo" and their chat line; Undo puts the number back', async () => {
+      await render();
+      await tap(button('Wrong number', cards()[2]));
+      expect(db.calls.at(-1)).toEqual(['call_queue_mark', { p_loan: 'p-3', p_outcome: 'wrong_number', p_promised_on: null, p_note: null }]);
+      expect(cards()).toHaveLength(4);
+      const ben = cards()[2];
+      expect(ben.querySelector('[data-testid="call-undo"]')?.textContent).toBe('Marked wrong · Undo');
+      expect(ben.querySelector('a[href^="tel:"]')).toBeNull();
+      expect(ben.querySelector('[data-testid="call-message"]')?.textContent).toBe('Message on WhatsApp');
+      expect(box.textContent).toContain('Ben T.: number marked wrong. The team chat was told.');
+      db.mark = 'saved';
+      await tap(button('Undo', cards()[2]));
+      expect(db.calls.find(([n]) => n === 'call_queue_number_right')).toEqual(['call_queue_number_right', { p_user: 'u-3' }]);
+      // the page reads the list again: the number is back
+      expect(db.calls.at(-1)?.[0]).toBe('call_queue_list');
+      expect(cards()[2].querySelector('a[href^="tel:"]')?.getAttribute('href')).toBe('tel:+639170000055');
+      expect(cards()[2].querySelector('[data-testid="call-undo"]')).toBeNull();
    });
    it('No answer: saved, the row leaves', async () => {
       await render();
@@ -187,7 +259,7 @@ describe('call page', () => {
    it('a failed save keeps the row and says so', async () => {
       db.mark = null;
       await render();
-      await tap(button('Wrong number', cards()[1]));
+      await tap(button('No answer', cards()[1]));
       expect(cards()).toHaveLength(4);
       expect(cards()[1].textContent).toContain('Could not save. Try again.');
    });

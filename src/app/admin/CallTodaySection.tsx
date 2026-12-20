@@ -12,7 +12,9 @@ import {
    loadCallQueue,
    manilaToday,
    markCall,
+   markNumberRight,
    messageTarget,
+   over30Text,
    phoneText,
    type PromiseChoice,
    promiseDay,
@@ -25,8 +27,11 @@ import {
 // Money → Call today (/admin/call-today; switch call_queue). Phone-first: the person calling holds the phone. One row
 // per borrower: the number is the row's one big button (tap to call); after the call one tap says what happened.
 // Cards on a phone, a table from 900 px. Dark classes only: the light admin look remaps them.
+// Never recorded: numbers, names and call notes (ph-no-capture: PostHog, data-clarity-mask: Clarity; the RPC bodies are
+// dropped from replays in src/lib/analytics/replayMasking.ts).
 
-export type CallTodayPreview = { state: CallQueueState | null; reachedFor?: string; now?: Date };
+/** undoFor: user_id of a row just marked "wrong number" (the screenshot of the Undo state). */
+export type CallTodayPreview = { state: CallQueueState | null; reachedFor?: string; undoFor?: string; now?: Date };
 
 const TAG_TONE: Record<CallRow['kind'], string> = {
    asked: 'bg-[#8336f0] text-white',
@@ -46,17 +51,57 @@ function Tag({ row }: { row: CallRow }) {
    );
 }
 
-function Facts({ row }: { row: CallRow }) {
+function Facts({ row, today }: { row: CallRow; today: string }) {
    const line = lineText(row);
    return (
       <>
          <p className={`text-sm font-bold ${row.days_late >= 3 ? 'text-amber-300' : 'text-[#c9bde0]'}`}>
-            {lateText(row.days_late)}
+            {lateText(row, today)}
             {line ? <span className="font-semibold text-[#a89bb8]"> · {line}</span> : null}
          </p>
          {row.night ? <p className="text-sm font-black text-amber-300">🌙 Night shift: call after 5 pm</p> : null}
          <p className="text-sm text-[#a89bb8]">{triedText(row.tried)}</p>
       </>
+   );
+}
+
+/** "No number" / "Number is wrong", and right after the tap "Marked wrong · Undo". Nothing for a row with a number. */
+function NumberNote({
+   row,
+   undo,
+   busy,
+   onUndo,
+   className = ''
+}: {
+   row: CallRow;
+   undo: boolean;
+   busy: boolean;
+   onUndo: (row: CallRow) => void;
+   className?: string;
+}) {
+   if (row.phone) return null;
+   if (row.phone_wrong && undo) {
+      return (
+         <p className={`text-sm font-black text-[#c9bde0] ${className}`} data-testid="call-undo">
+            Marked wrong ·{' '}
+            <button
+               className="min-h-[44px] px-1 font-black text-[#b794f6] underline disabled:opacity-50"
+               disabled={busy}
+               onClick={() => onUndo(row)}
+               type="button"
+            >
+               Undo
+            </button>
+         </p>
+      );
+   }
+   return (
+      <p
+         className={`text-sm font-black ${row.phone_wrong ? 'text-amber-300' : 'text-[#c9bde0]'} ${className}`}
+         data-testid="call-no-number"
+      >
+         {row.phone_wrong ? 'Number is wrong' : 'No number'}
+      </p>
    );
 }
 
@@ -107,9 +152,11 @@ function Outcomes({
          <button className={btn} disabled={busy} onClick={() => onTap(row, 'no_answer')} type="button">
             No answer
          </button>
-         <button className={btn} disabled={busy} onClick={() => onTap(row, 'wrong_number')} type="button">
-            Wrong number
-         </button>
+         {row.phone ? (
+            <button className={btn} disabled={busy} onClick={() => onTap(row, 'wrong_number')} type="button">
+               Wrong number
+            </button>
+         ) : null}
       </div>
    );
 }
@@ -212,6 +259,8 @@ export default function CallTodaySection({ preview }: { preview?: CallTodayPrevi
    );
    const [sheetFailed, setSheetFailed] = useState(false);
    const [done, setDone] = useState<string | null>(null);
+   /** Rows marked wrong on this visit: they show "Marked wrong · Undo" (until reload), with the number to put back. */
+   const [undo, setUndo] = useState<Record<string, string | null>>(preview?.undoFor ? { [preview.undoFor]: null } : {});
    const today = manilaToday(preview?.now ?? new Date());
 
    const load = useCallback(async () => {
@@ -234,7 +283,14 @@ export default function CallTodaySection({ preview }: { preview?: CallTodayPrevi
       setSheetFailed(false);
       const status = preview ? 'saved' : await markCall(row.loan_id, outcome, day ?? null, note ?? null);
       setBusy(null);
-      if (status === 'saved' || status === 'closed') {
+      if (status === 'saved' && outcome === 'wrong_number') {
+         // The row stays: no number now, their chat line instead; "Undo" right here.
+         setUndo((u) => ({ ...u, [row.user_id]: row.phone }));
+         setState((s) =>
+            s ? { ...s, rows: s.rows.map((r) => (r.user_id === row.user_id ? { ...r, phone: null, phone_wrong: true } : r)) } : s
+         );
+         setDone(`${row.name}: number marked wrong. The team chat was told.`);
+      } else if (status === 'saved' || status === 'closed') {
          setReached(null);
          drop(
             row,
@@ -242,9 +298,7 @@ export default function CallTodaySection({ preview }: { preview?: CallTodayPrevi
                ? `${row.name}: already paid.`
                : outcome === 'reached'
                  ? `${row.name}: off the list until ${shortDay(day ?? today)}.`
-                 : outcome === 'no_answer'
-                   ? `${row.name}: back tomorrow.`
-                   : `${row.name}: number marked wrong. The team chat was told.`
+                 : `${row.name}: back tomorrow.`
          );
       } else if (status === 'off') {
          setReached(null);
@@ -255,6 +309,25 @@ export default function CallTodaySection({ preview }: { preview?: CallTodayPrevi
          setRowError(row.loan_id);
       }
    };
+   const undoWrong = async (row: CallRow) => {
+      setBusy(row.loan_id);
+      setRowError(null);
+      const status = preview ? 'saved' : await markNumberRight(row.user_id);
+      setBusy(null);
+      if (status === 'error') return setRowError(row.loan_id);
+      const phone = undo[row.user_id] ?? null;
+      setUndo((u) => {
+         const next = { ...u };
+         delete next[row.user_id];
+         return next;
+      });
+      setDone(`${row.name}: number back.`);
+      if (preview) {
+         setState((s) =>
+            s ? { ...s, rows: s.rows.map((r) => (r.user_id === row.user_id ? { ...r, phone, phone_wrong: false } : r)) } : s
+         );
+      } else void load();
+   };
    const onTap = (row: CallRow, outcome: CallOutcome) => {
       if (outcome === 'reached') {
          setSheetFailed(false);
@@ -264,7 +337,7 @@ export default function CallTodaySection({ preview }: { preview?: CallTodayPrevi
 
    const rows = state?.rows ?? [];
    return (
-      <section className="mx-auto max-w-[1100px] space-y-4" data-testid="call-today">
+      <section className="ph-no-capture mx-auto max-w-[1100px] space-y-4" data-clarity-mask="true" data-testid="call-today">
          <div>
             <h2 className="text-2xl font-black text-white sm:text-3xl">
                Call today {state?.on && rows.length ? <span className="text-[#a89bb8]">{rows.length}</span> : null}
@@ -322,8 +395,8 @@ export default function CallTodaySection({ preview }: { preview?: CallTodayPrevi
                            <p className="shrink-0 text-xl font-black text-white">{usd(row.owed)}</p>
                         </div>
                         <div className="space-y-0.5">
-                           <Facts row={row} />
-                           {!row.phone ? <p className="text-sm font-black text-[#c9bde0]">No number</p> : null}
+                           <Facts row={row} today={today} />
+                           <NumberNote busy={busy === row.loan_id} onUndo={undoWrong} row={row} undo={row.user_id in undo} />
                         </div>
                         <MainAction row={row} />
                         <Outcomes busy={busy === row.loan_id} onTap={onTap} row={row} />
@@ -336,7 +409,7 @@ export default function CallTodaySection({ preview }: { preview?: CallTodayPrevi
                   <thead>
                      <tr className="text-left text-xs font-black uppercase tracking-wide text-[#a89bb8]">
                         <th className="px-4 py-1">Who</th>
-                        <th className="px-4 py-1">Owes</th>
+                        <th className="px-4 py-1">Due now</th>
                         <th className="px-4 py-1">When</th>
                         <th className="w-[230px] px-4 py-1">Call</th>
                         <th className="w-[370px] px-4 py-1">After the call</th>
@@ -351,10 +424,16 @@ export default function CallTodaySection({ preview }: { preview?: CallTodayPrevi
                            </td>
                            <td className="border-y border-[#2a1453] px-4 py-3 text-lg font-black text-white">{usd(row.owed)}</td>
                            <td className="border-y border-[#2a1453] px-4 py-3">
-                              <Facts row={row} />
+                              <Facts row={row} today={today} />
                            </td>
                            <td className="border-y border-[#2a1453] px-4 py-3">
-                              {!row.phone ? <p className="mb-1 text-sm font-black text-[#c9bde0]">No number</p> : null}
+                              <NumberNote
+                                 busy={busy === row.loan_id}
+                                 className="mb-1"
+                                 onUndo={undoWrong}
+                                 row={row}
+                                 undo={row.user_id in undo}
+                              />
                               <MainAction compact row={row} />
                            </td>
                            <td className="rounded-r-2xl border-y border-r border-[#2a1453] px-4 py-3">
@@ -368,6 +447,11 @@ export default function CallTodaySection({ preview }: { preview?: CallTodayPrevi
                   </tbody>
                </table>
             </>
+         ) : null}
+         {state?.on && over30Text(state.over30) ? (
+            <p className="text-sm text-[#a89bb8]" data-testid="call-over-30">
+               {over30Text(state.over30)}
+            </p>
          ) : null}
          {reached ? (
             <ReachedSheet

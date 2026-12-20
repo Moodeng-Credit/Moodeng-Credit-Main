@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ReachStep, { NO_CODE_AFTER_S } from '@/components/aboutYou/ReachStep';
 
-import type { CodeSend, ReachAnswer, ReachState } from '@/lib/reach';
+import type { CodeSend, ReachAnswer, ReachNumber, ReachState } from '@/lib/reach';
 
 const fake = vi.hoisted(() => ({
    state: { show: true, messenger: true, whatsapp: false, phone: null } as ReachState,
@@ -15,6 +15,7 @@ const fake = vi.hoisted(() => ({
    confirm: (): Promise<boolean> => Promise.resolve(true),
    save: (): Promise<boolean> => Promise.resolve(true),
    saved: [] as ReachAnswer[],
+   numbers: [] as ReachNumber[],
    tracked: [] as Record<string, unknown>[]
 }));
 vi.mock('posthog-js', () => ({ default: { capture: (_: string, p: Record<string, unknown>) => fake.tracked.push(p) } }));
@@ -27,16 +28,20 @@ vi.mock('@/lib/reach', async (real) => ({
    saveReach: (a: ReachAnswer) => {
       fake.saved.push(a);
       return fake.save();
+   },
+   saveReachNumber: (a: ReachNumber) => {
+      fake.numbers.push(a);
+      return fake.save();
    }
 }));
 
 let box: HTMLDivElement;
 let root: Root;
 const done = vi.fn();
-const render = async () => {
+const render = async (numberOnly = false) => {
    box = document.body.appendChild(document.createElement('div'));
    root = createRoot(box);
-   await act(async () => root.render(createElement(ReachStep, { onDone: done })));
+   await act(async () => root.render(createElement(ReachStep, { onDone: done, numberOnly })));
 };
 
 beforeEach(() => {
@@ -47,6 +52,7 @@ beforeEach(() => {
       confirm: () => Promise.resolve(true),
       save: () => Promise.resolve(true),
       saved: [],
+      numbers: [],
       tracked: []
    });
    done.mockClear();
@@ -91,7 +97,15 @@ describe('the "How do we reach you?" card', () => {
       expect(box.textContent).toContain('3 days of silence: we call you');
       await tap('I agree');
       expect(fake.saved).toEqual([
-         { prefer: 'whatsapp', awake: 'night', phone: '+639170000001', phone_verified: true, phone_taken: false, network: null }
+         {
+            prefer: 'whatsapp',
+            awake: 'night',
+            phone: '+639170000001',
+            phone_verified: true,
+            phone_taken: false,
+            network: null,
+            call_promise: true
+         }
       ]);
       expect(done).toHaveBeenCalledTimes(1);
       // The number never goes to analytics.
@@ -116,6 +130,27 @@ describe('the "How do we reach you?" card', () => {
       expect(rows()).toHaveLength(4);
       expect(box.textContent).toContain('3 days of silence: we call you');
    });
+   it('the answer stores what the screen showed: 3 lines = call_promise false, 4 = true', async () => {
+      fake.state = { show: true, messenger: true, whatsapp: true, phone: null, callPromise: false };
+      await render();
+      await toLine();
+      for (const t of ['WhatsApp', 'Daytime', 'Continue', 'I agree']) await tap(t);
+      expect(fake.saved.at(-1)?.call_promise).toBe(false);
+   });
+   it('number marked wrong: the number screen only; the new number is saved alone and the card closes', async () => {
+      fake.state = { show: true, messenger: true, whatsapp: true, phone: '+639170000002', callPromise: true };
+      await render(true);
+      expect(box.textContent).toContain('We couldn’t reach your number');
+      expect(box.textContent).toContain('Add a new one.');
+      // no "confirmed" rows and no shortcut with the old sign-in phone: a new number is typed
+      expect(box.querySelector('[data-testid="reach-phone"]')).toBeNull();
+      await toLine();
+      expect(fake.numbers).toEqual([{ phone: '+639170000001', phone_verified: true, phone_taken: false, network: null }]);
+      expect(fake.saved).toEqual([]);
+      expect(done).toHaveBeenCalledTimes(1);
+      expect(box.textContent).not.toContain('Which one do you check most?');
+      expect(JSON.stringify(fake.tracked)).not.toContain('917');
+   });
    it('only the lines that exist are offered', async () => {
       await toLineWith({ show: true, messenger: false, whatsapp: true, phone: null });
       expect(has('WhatsApp')).toBe(true);
@@ -133,7 +168,15 @@ describe('the "How do we reach you?" card', () => {
       await tap('Continue without a code');
       for (const t of ['Phone call', 'Daytime', 'Continue', 'I agree']) await tap(t);
       expect(fake.saved).toEqual([
-         { prefer: 'call', awake: 'day', phone: '+639170000001', phone_verified: false, phone_taken: false, network: null }
+         {
+            prefer: 'call',
+            awake: 'day',
+            phone: '+639170000001',
+            phone_verified: false,
+            phone_taken: false,
+            network: null,
+            call_promise: false
+         }
       ]);
    });
 
@@ -148,7 +191,15 @@ describe('the "How do we reach you?" card', () => {
       expect(box.querySelector('[data-testid="reach-smart"]')?.textContent).toBe('Saved. We can’t text Smart numbers yet.');
       for (const t of ['Phone call', 'Night shift', 'Continue', 'I agree']) await tap(t);
       expect(fake.saved).toEqual([
-         { prefer: 'call', awake: 'night', phone: '+639180000001', phone_verified: false, phone_taken: false, network: 'smart' }
+         {
+            prefer: 'call',
+            awake: 'night',
+            phone: '+639180000001',
+            phone_verified: false,
+            phone_taken: false,
+            network: 'smart',
+            call_promise: false
+         }
       ]);
    });
 
@@ -196,7 +247,15 @@ describe('the "How do we reach you?" card', () => {
       expect(has('Phone call')).toBe(false);
       for (const t of ['Daytime', 'Continue', 'I agree']) await tap(t);
       expect(fake.saved).toEqual([
-         { prefer: 'call', awake: 'day', phone: '+639170000002', phone_verified: true, phone_taken: false, network: null }
+         {
+            prefer: 'call',
+            awake: 'day',
+            phone: '+639170000002',
+            phone_verified: true,
+            phone_taken: false,
+            network: null,
+            call_promise: false
+         }
       ]);
    });
 

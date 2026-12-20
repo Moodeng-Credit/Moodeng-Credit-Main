@@ -1,6 +1,36 @@
-import { describe, expect, it } from 'vitest';
+import { act, createElement } from 'react';
 
+import { createRoot } from 'react-dom/client';
+import { describe, expect, it, vi } from 'vitest';
+
+import { ReachBlock, ReachBlockView } from '@/app/admin/user/ReachBlock';
 import { dealLines, REACH_DEAL, reachFrom, reachLines, reachTeamView, validReach } from '@/lib/reach';
+
+const rpc = vi.hoisted(() => ({ calls: [] as Array<[string, unknown]>, wrongAt: '2026-12-20T07:00:00Z' as string | null }));
+vi.mock('@/lib/supabase/client', () => ({
+   getSupabaseBrowserClient: () => ({
+      rpc: (name: string, args?: unknown) => {
+         rpc.calls.push([name, args]);
+         if (name === 'call_queue_number_right') {
+            rpc.wrongAt = null;
+            return Promise.resolve({ data: 'saved', error: null });
+         }
+         return Promise.resolve({
+            data: {
+               on: false,
+               reach: null,
+               reach_at: null,
+               messenger_verified_at: null,
+               messenger_last_seen: null,
+               whatsapp_verified_at: '2026-11-01T00:00:00Z',
+               sign_in_phone: false,
+               phone_wrong_at: rpc.wrongAt
+            },
+            error: null
+         });
+      }
+   })
+}));
 
 const NOW = Date.parse('2026-12-20T06:00:00Z');
 const H = 3_600_000;
@@ -111,6 +141,26 @@ describe('the team Reach block', () => {
       expect(wrong.tone).toBe('bad');
       expect(wrong.text).toMatch(/^number is wrong \(marked .+\) · ask for a new one on Messenger$/);
       expect(reachTeamView({ ...base, reach: answer, phone_wrong_at: null }, NOW).lines[2].text).not.toContain('wrong');
+   });
+   it('"Number is right" only while a number is marked wrong; it takes the mark off and the block reads again', async () => {
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      const box = document.body.appendChild(document.createElement('div'));
+      const root = createRoot(box);
+      await act(async () =>
+         root.render(createElement(ReachBlockView, { data: { ...base, reach: answer }, now: NOW, onNumberRight: () => undefined }))
+      );
+      expect(box.querySelector('[data-testid="reach-number-right"]')).toBeNull();
+      // marked wrong, never answered the card, card switch off: the block still shows, with the button
+      await act(async () => root.render(createElement(ReachBlock, { userId: 'u-13' })));
+      const btn = box.querySelector<HTMLButtonElement>('[data-testid="reach-number-right"]');
+      expect(btn?.textContent).toBe('Number is right');
+      expect(box.textContent).toContain('number is wrong');
+      await act(async () => btn!.click());
+      expect(rpc.calls).toContainEqual(['call_queue_number_right', { p_user: 'u-13' }]);
+      expect(box.querySelector('[data-testid="reach-number-right"]')).toBeNull();
+      expect(box.textContent).not.toContain('number is wrong');
+      await act(async () => root.unmount());
+      box.remove();
    });
    it('not asked yet; typed only; Smart; on another account; none', () => {
       const only = ' · call only, we can’t text reminders';

@@ -95,6 +95,7 @@ export default function ReachPreview() {
                   phone_wrong_at: params.get('wrong') === '1' ? '2026-12-20T07:00:00Z' : null
                }}
                now={now}
+               onNumberRight={() => undefined}
             />
          </div>
       );
@@ -103,6 +104,8 @@ export default function ReachPreview() {
    const open = (OPEN as readonly string[]).includes(params.get('open') ?? '') ? (params.get('open') as Preview['open']) : undefined;
    return (
       <ReachStep
+         // ?new=1: the card back after a caller marked the number wrong (the number screen only).
+         numberOnly={params.get('new') === '1'}
          onDone={() => setDone(true)}
          preview={{
             state: {

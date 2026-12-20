@@ -1,8 +1,10 @@
 // "Call today" page (/admin/call-today; switch telegram_bot_settings.call_queue = off | on, default off; George
 // 2026-12-20: a Telegram list is easy to ignore). One row per borrower to call today, the number as one big tap-to-call
 // button, and after the call one tap: Reached (with "will pay on" + a note) · No answer · Wrong number. Server:
-// call_queue_list() / call_queue_mark() (migration 20261220140000_call_queue.sql), which checks who may use it and
-// everything else again. Nothing here messages a borrower or moves a due date.
+// call_queue_list() / call_queue_mark() / call_queue_number_right() (migration 20261220140000_call_queue.sql), which
+// checks who may use it and everything else again. Nothing here messages a borrower or moves a due date.
+import { borrowerDueNow } from '@/lib/feeDiscount';
+import { parseRepaymentSchedule } from '@/lib/repaymentSchedule';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export type CallKind = 'asked' | 'promised' | 'silent';
@@ -16,11 +18,17 @@ export type CallRow = {
    /** First name + last initial ("Ana R."). */
    name: string;
    username: string | null;
+   /** What they have to pay now: the part due next on a two-payment loan, less a fee discount (borrowerDueNow, the
+    * repay screen's own figure). */
    owed: number;
-   /** Negative before the due day ("asked for a call" can come before it). */
+   /** Days since the oldest unpaid part's due day (Manila); 0 when not late yet. */
    days_late: number;
-   /** +63…, or null = "No number". */
+   /** That due day (yyyy-mm-dd). */
+   due_on: string | null;
+   /** +63…, or null = "No number" / "Number is wrong". */
    phone: string | null;
+   /** Their number was marked wrong: no number shown, write to them instead. */
+   phone_wrong: boolean;
    night: boolean;
    /** The line they check most (the reach card), or null. */
    prefer: CallLine | null;
@@ -30,7 +38,8 @@ export type CallRow = {
    /** "promised" rows: the day they promised on the earlier call. */
    promised_on: string | null;
 };
-export type CallQueueState = { allowed: boolean; on: boolean; rows: CallRow[] };
+/** over30: loans late and silent for more than 30 days: not rows, only counted at the end of the page. */
+export type CallQueueState = { allowed: boolean; on: boolean; rows: CallRow[]; over30?: number };
 export const CALL_QUEUE_CLOSED: CallQueueState = { allowed: false, on: false, rows: [] };
 
 const KINDS: readonly CallKind[] = ['asked', 'promised', 'silent'];
@@ -50,6 +59,19 @@ export const callQueueStateFrom = (v: unknown): CallQueueState => {
            const user = str(r?.user_id);
            const kind = (KINDS as readonly unknown[]).includes(r?.kind) ? (r.kind as CallKind) : null;
            if (!loan || !user || !kind) return [];
+           const total = num(r.total);
+           const owed =
+              total == null
+                 ? (num(r.owed) ?? 0)
+                 : borrowerDueNow({
+                      totalRepaymentAmount: total,
+                      repaidAmount: num(r.repaid) ?? 0,
+                      repaymentStatus: 'Unpaid',
+                      feeDiscountAmount: num(r.discount_amount),
+                      feeDiscountState: str(r.discount_state),
+                      repaymentSchedule: parseRepaymentSchedule(r.schedule)
+                   });
+           const wrong = r.phone_wrong === true;
            return [
               {
                  kind,
@@ -57,9 +79,11 @@ export const callQueueStateFrom = (v: unknown): CallQueueState => {
                  user_id: user,
                  name: str(r.name) ?? 'Someone',
                  username: str(r.username),
-                 owed: num(r.owed) ?? 0,
-                 days_late: num(r.days_late) ?? 0,
-                 phone: typeof r.phone === 'string' && /^\+[0-9]{8,15}$/.test(r.phone) ? r.phone : null,
+                 owed,
+                 days_late: Math.max(0, num(r.days_late) ?? 0),
+                 due_on: typeof r.due_on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.due_on) ? r.due_on : null,
+                 phone: !wrong && typeof r.phone === 'string' && /^\+[0-9]{8,15}$/.test(r.phone) ? r.phone : null,
+                 phone_wrong: wrong,
                  night: r.night === true,
                  prefer: (LINES as readonly unknown[]).includes(r.prefer) ? (r.prefer as CallLine) : null,
                  messenger: r.messenger === true,
@@ -70,7 +94,7 @@ export const callQueueStateFrom = (v: unknown): CallQueueState => {
            ];
         })
       : [];
-   return { allowed: true, on: true, rows };
+   return { allowed: true, on: true, rows, over30: Math.max(0, Math.trunc(num(o.over_30) ?? 0)) };
 };
 
 /** Never throws: any failure = closed (the page says it could not load). */
@@ -109,6 +133,18 @@ export async function markCall(
    }
 }
 
+export type NumberRightStatus = 'saved' | 'none' | 'error';
+/** Take a wrong-number mark off (the page's Undo, the Reach block's "Number is right"). Never throws. */
+export async function markNumberRight(userId: string): Promise<NumberRightStatus> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('call_queue_number_right' as never, { p_user: userId } as never);
+      if (error) return 'error';
+      return data === 'saved' || data === 'none' ? data : 'error';
+   } catch {
+      return 'error';
+   }
+}
+
 // ---- Pure helpers for the page ----
 
 const LINE_NAME: Record<CallLine, string> = { messenger: 'Messenger', whatsapp: 'WhatsApp', call: 'Phone' };
@@ -130,9 +166,17 @@ export const rowTag = (r: CallRow): string =>
         ? `promised ${shortDay(r.promised_on)}`
         : 'late, no reply';
 
-/** "5 days late" / "due today" / "due in 2 days". Pure. */
-export const lateText = (days: number): string =>
-   days > 0 ? `${days} day${days === 1 ? '' : 's'} late` : days === 0 ? 'due today' : `due in ${-days} day${days === -1 ? '' : 's'}`;
+/** "5 days late" / "due today" / "due in 2 days" (today = Manila yyyy-mm-dd). Pure. */
+export const lateText = (r: Pick<CallRow, 'days_late' | 'due_on'>, today: string): string => {
+   if (r.days_late > 0) return `${r.days_late} day${r.days_late === 1 ? '' : 's'} late`;
+   const ahead =
+      r.due_on && r.due_on > today ? Math.round((Date.parse(`${r.due_on}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) : 0;
+   return ahead > 0 ? `due in ${ahead} day${ahead === 1 ? '' : 's'}` : 'due today';
+};
+
+/** The quiet last line: loans over 30 days late are not rows. Null when there are none. Pure. */
+export const over30Text = (n: number | undefined): string | null =>
+   n && n > 0 ? (n === 1 ? '1 loan over 30 days late is not on this list.' : `${n} loans over 30 days late are not on this list.`) : null;
 
 /** "Checks WhatsApp most", or null when we don't know. Pure. */
 export const lineText = (r: CallRow): string | null => (r.prefer ? `checks ${LINE_NAME[r.prefer]} most` : null);
@@ -193,9 +237,11 @@ export const previewCallRows = (now: Date): CallRow[] => [
       user_id: 'u-1',
       name: 'Ana R.',
       username: 'ana_r',
-      owed: 60,
-      days_late: -1,
+      owed: 30,
+      days_late: 0,
+      due_on: DAY(1, now),
       phone: '+639170000011',
+      phone_wrong: false,
       night: true,
       prefer: 'whatsapp',
       messenger: true,
@@ -211,7 +257,9 @@ export const previewCallRows = (now: Date): CallRow[] => [
       username: 'dan',
       owed: 45,
       days_late: 6,
+      due_on: DAY(-6, now),
       phone: '+639180000022',
+      phone_wrong: false,
       night: false,
       prefer: 'messenger',
       messenger: true,
@@ -227,7 +275,9 @@ export const previewCallRows = (now: Date): CallRow[] => [
       username: 'ben',
       owed: 30,
       days_late: 5,
+      due_on: DAY(-5, now),
       phone: '+639170000055',
+      phone_wrong: false,
       night: false,
       prefer: 'call',
       messenger: false,
@@ -243,7 +293,9 @@ export const previewCallRows = (now: Date): CallRow[] => [
       username: 'jo',
       owed: 12.5,
       days_late: 4,
+      due_on: DAY(-4, now),
       phone: null,
+      phone_wrong: true,
       night: false,
       prefer: 'messenger',
       messenger: true,

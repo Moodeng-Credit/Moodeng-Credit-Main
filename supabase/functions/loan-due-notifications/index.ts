@@ -584,8 +584,8 @@ serve(async (req) => {
    const digestLoans = await postUpcomingDueDigest(supabase, referenceDate);
 
    // 📞 "Call today" page (switch call_queue): from 15:00 Manila, once a day, the calls still not made. Outside 15:00–17:59
-   // nothing is read; switch off = one cached setting read.
-   const callNudge = await maybeCallNudge(supabase, referenceDate);
+   // nothing is read; switch off = one cached setting read. A run with a referenceDate (by hand, dry run) only counts.
+   const callNudge = await maybeCallNudge(supabase, referenceDate, Boolean(body.referenceDate));
 
    return new Response(
       JSON.stringify({

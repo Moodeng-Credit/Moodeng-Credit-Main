@@ -28,7 +28,7 @@ import { type AiCostSummary, aiCostLines, buildSignalReport, type SignalRow } fr
 import { bangkokDay, bangkokWeek, buildTeamLoansDue } from '../_shared/teamLoansDue.ts';
 import { loadTeamDueRows } from '../_shared/teamLoansDueRows.ts';
 import { callTodayText, loadCallToday } from '../_shared/reminderAnswers.ts';
-import { callQueueLine, callQueueOn, loadCallQueueCount } from '../_shared/callQueue.ts';
+import { callQueueMorning, callQueueOn, loadCallQueueCount } from '../_shared/callQueue.ts';
 import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
 import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
 import { buildUnsentRequestMessage, UNSENT_ADMIN_URL, UNSENT_IDLE_MINUTES, UNSENT_MAX_AGE_HOURS } from '../_shared/unsentLoanRequests.ts';
@@ -187,21 +187,21 @@ const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = 
    // "📞 Call today" (switch reminder_answers): late 3+ days with no reply on the lines we can see since the due day
    // (again after 7 days). Its own message right after the list, so a long list never cuts it, and read only after the
    // list went out (switch off = no read at all). Marked as listed only after it went out.
-   // While the "Call today" page is on (switch call_queue), the list is the page: one line with the count and its link,
-   // and nothing is marked as listed (the page keeps its own "tried today"). Off = exactly as before.
+   // While the "Call today" page is on (switch call_queue), the list is the page: one line with the count and its link
+   // (the count unreadable: the line without it, never the old list), and nothing is marked as listed (the page keeps
+   // its own "tried today"). Off = exactly as before.
    const queueOn = await callQueueOn(supabase);
-   const queueCount = queueOn ? await loadCallQueueCount(supabase) : null;
+   const morning = callQueueMorning(queueOn, queueOn ? await loadCallQueueCount(supabase) : null);
    if (dry) {
-      const dryCall = queueCount != null ? callQueueLine(queueCount) : callTodayText(await loadCallToday(supabase));
+      const dryCall = morning.oldList ? callTodayText(await loadCallToday(supabase)) : morning.line;
       return { ok: true, dry: true, day: today.key, loans: rows.length, text: fits ? text : `${text}\n\n---\n${billing}`, call_today: dryCall };
    }
    await sendTelegramMessage(chatId, text, keyboard.length ? { inlineKeyboard: keyboard } : {});
    if (!fits) await sendTelegramMessage(chatId, billing).catch((err) => console.error('billing line failed', err instanceof Error ? err.message : err));
-   const queueLine = queueCount != null ? callQueueLine(queueCount) : null;
-   if (queueLine) {
-      await sendTelegramMessage(chatId, queueLine).catch((err) => console.error('call page line failed', err instanceof Error ? err.message : err));
+   if (morning.line) {
+      await sendTelegramMessage(chatId, morning.line).catch((err) => console.error('call page line failed', err instanceof Error ? err.message : err));
    }
-   const callRows = queueCount != null ? [] : await loadCallToday(supabase);
+   const callRows = morning.oldList ? await loadCallToday(supabase) : [];
    const callText = callTodayText(callRows);
    if (callText) {
       try {
