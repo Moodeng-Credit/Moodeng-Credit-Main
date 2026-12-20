@@ -321,10 +321,11 @@ export type ReachPreview = {
  * marked wrong refused; their line, when they are awake and the deal date are kept (save_reach number_only). Never
  * someone who signed up with a phone: their sign-in phone is not offered as "confirmed" here, and never changed.
  * onClose: opened by them from a row (NewNumberRow), not by the loan form: a close button, nothing saved.
- * onSkip: the loan form's way past a card they cannot finish (never a trap): a plain "Not now" whenever it cannot be
- * completed: on the number-only screen (their number was marked wrong: they may have no other one) and once a number
- * was refused as the one we couldn't reach. Nothing is saved; the mark stays (the team still sees them); the card
- * comes back next time.
+ * onSkip: the loan form's way past a card they cannot finish (never a trap): a plain "Not now" on every screen that
+ * needs a working Philippine mobile (the number and the code; not the confirmed-phone, line or deal screens): someone
+ * with a foreign SIM, no phone to give, or only the number we couldn't reach. It stays tappable while a send or save
+ * is in flight (one that never answers cannot trap them). Nothing is saved by it; the wrong-number mark stays (the
+ * team still sees them); the card comes back on the next page load.
  */
 export default function ReachStep({
    onDone,
@@ -371,6 +372,11 @@ export default function ReachStep({
    /** A number was refused as the one we couldn't reach: they may have no other one. */
    const [refusedWrong, setRefusedWrong] = useState(false);
    const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+   /** "Not now" was tapped: an answer that comes back later does not close the card a second time. */
+   const skipped = useRef(false);
+   const finish = () => {
+      if (!skipped.current) onDone();
+   };
 
    useEffect(() => {
       track('shown');
@@ -406,13 +412,13 @@ export default function ReachStep({
       setBusy(false);
       if (!ok) {
          track('save_failed', { number_only: true });
-         if (failedOnce) return onDone();
+         if (failedOnce) return finish();
          setFailedOnce(true);
          setCanSkip(true);
          return setError(copy.error);
       }
       track('new_number', { verified: p.verified, taken: p.taken, smart: Boolean(p.smart) });
-      onDone();
+      finish();
    };
 
    const sendCode = async () => {
@@ -426,7 +432,12 @@ export default function ReachStep({
       }
       // A new number while they sign in with a phone: no code, because a code would change the phone they sign in
       // with (Supabase phone change). Saved as typed; the team sees "typed only".
-      if (signInPhone) return numberChosen({ e164: check.e164, verified: false, taken: false });
+      if (signInPhone) {
+         // Kept for the save (the whole card goes on to their line: without it the number was lost and saved as null).
+         const typedOnly = { e164: check.e164, verified: false, taken: false };
+         setPhone(typedOnly);
+         return numberChosen(typedOnly);
+      }
       // Smart / TNT / Sun: our SMS sender can't reach them, so no code is sent and nothing is wrong. Saved as typed.
       if (phNetwork(check.e164) === 'smart') {
          track('smart_no_code');
@@ -517,7 +528,7 @@ export default function ReachStep({
       setBusy(false);
       if (!ok) {
          track('save_failed');
-         if (failedOnce) return onDone();
+         if (failedOnce) return finish();
          setFailedOnce(true);
          return setError(copy.error);
       }
@@ -529,7 +540,7 @@ export default function ReachStep({
          taken: saved?.taken ?? false,
          smart: Boolean(phone?.smart)
       });
-      onDone();
+      finish();
    };
 
    const shell = (children: ReactNode) => (
@@ -576,12 +587,24 @@ export default function ReachStep({
    );
    const spin = <Loader2 aria-hidden="true" className="mx-auto size-5 animate-spin" />;
    const skip = () => {
-      track('not_now', { number_only: numberMode, refused_wrong: refusedWrong });
+      track('not_now', { number_only: numberMode, refused_wrong: refusedWrong, busy });
       clearTimeout(timer.current);
+      skipped.current = true;
       onSkip?.();
    };
-   // Not the purple button: a plain link under it, only where the card cannot always be finished.
-   const notNow = onSkip && !onClose && (numberMode || refusedWrong) ? link(copy.notNow, skip, 'reach-not-now') : null;
+   // Not the purple button: a plain link under it, on the number and code screens only (they need a PH mobile). Never
+   // disabled, not even while busy.
+   const notNow =
+      onSkip && !onClose ? (
+         <button
+            className="-mt-2 min-h-[44px] text-center text-[14px] font-bold text-[#7b6b8c] dark:text-[#b9abcc]"
+            data-testid="reach-not-now"
+            onClick={skip}
+            type="button"
+         >
+            {copy.notNow}
+         </button>
+      ) : null;
 
    if (step === 2) {
       return shell(

@@ -15,6 +15,7 @@ import { repaidBeforeSecondHalf } from '../../supabase/functions/_shared/repayCh
 import { type EligInput, type EligLoan, isEarlyRepayment, repeatAutoEligible } from '../../supabase/functions/_shared/repeatAutoEligible';
 import { rewardDueDate as edgeRewardDueDate } from '../../supabase/functions/_shared/rewardDueDate';
 import { fullRaiseFromAt } from '../../supabase/functions/_shared/creditAndPoints';
+import { evaluateCreditProgression as evaluateEdgeStaging } from '../../supabase/functions/_shared/creditAndPointsStaging';
 
 // V2 (review of #2412): every reader of the reward windows uses the due date before the borrower's own moves, through
 // ONE helper on each side (src/lib/rewardDueDate.ts, supabase/functions/_shared/rewardDueDate.ts). Made-up loans only.
@@ -161,6 +162,32 @@ describe('V2 web readers: a moved loan reads like the unmoved one; nothing moved
       expect(notice(loan({ dueDate: MOVED_30, dueMovedDays: 0 }))).toEqual(notice(loan({ dueDate: MOVED_30 })));
       // Repay hands the live copy's input (with rewardDueDate) to the staging copy as is.
       expect(read('src/views/repay/Repay.tsx')).toContain('gateClosed ? stagingLeveling.evaluateCreditProgression(input) : evaluateCreditProgressionLive(input)');
+   });
+
+   it('X5 the edge frozen copies (creditProgressionStaging / creditAndPointsStaging) read the reward date too', () => {
+      const evaluate = (rewardDue?: string | null, dueDate = MOVED_30, paidAt = PAID_31_DEC) =>
+         evaluateEdgeStaging({
+            currentLimit: 15,
+            isVerified: true,
+            repaidAmount: 16.5,
+            totalRepaymentAmount: 16.5,
+            loanAmount: 15,
+            dueDate,
+            dueTimezone: ZONE,
+            ...(rewardDue === undefined ? {} : { rewardDueDate: rewardDue }),
+            paidAt,
+            fundedAt: FUNDED,
+            joinedAt: '2026-11-20T00:00:00Z'
+         });
+      expect(evaluate(edgeRewardDueDate(MOVED_30, 7, ZONE)).shouldLevelUp).toBe(true);
+      expect(evaluate(ORIGINAL_30, ORIGINAL_30).shouldLevelUp).toBe(true);
+      expect(evaluate().shouldLevelUp).toBe(false); // the moved date alone: "too early"
+      expect(evaluate(edgeRewardDueDate(MOVED_30, 0, ZONE))).toEqual(evaluate());
+      expect(evaluate(null)).toEqual(evaluate());
+      expect(evaluate(ORIGINAL_30, MOVED_30, '2027-01-16T03:00:00Z').isLate).toBe(false); // late reads the moved date
+      expect(read('supabase/functions/_shared/creditProgressionStaging.ts')).toContain(
+         'rewardDueDate: rewardDueDate(String(loan.due_date), loan.due_moved_days,'
+      );
    });
 
    it('every web reader goes through the helper (static read of the sources)', () => {

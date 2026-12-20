@@ -9,6 +9,38 @@ begin
   end if;
 end $$;
 
+-- The six live functions this file replaces must be the ones it was written against (live read 2026-12-20, equal to
+-- their files: 20261220200000 for reminder_answer_state, 20261220130000 for the other three reminder functions,
+-- 20261118170000 / 20261119170000 for the two reward functions), or this file's own versions (a second run). Anything
+-- else means live carries a change this file would overwrite: it stops, nothing is changed. md5 of pg_proc.prosrc.
+do $$
+declare
+  v_bad text;
+begin
+  select string_agg(x.fn, ', ' order by x.fn) into v_bad
+    from (values
+      ('public.reminder_answer_state()',                        'e4c6dabc948fe711177588411506327c', '052463620383597c4716028d5557b245'),
+      ('public.answer_reminder_from_chat(uuid, text, text)',    'e486a920fb92f36d64fdf5ea2d7ae863', 'b47fd4e599f329009cf481f00aa4b35c'),
+      ('private.reminder_answer_notify()',                      'ac1c4948eb7d8cb6eaa911df874b12de', 'a8caaa90ccb8b2e9c6740c468677037b'),
+      ('public.reminder_answer_card(uuid)',                     '80458cb9b38c993cfb35783be2bccbe8', 'ca8880a05d84ba9ff9d006e26789d5a9'),
+      ('app_private.loan_reward_from_at(public.loans)',         'e8dd2fef698e7a2ce6c20cde758a072a', '99bcc236cabaaab985927765821f0ad2'),
+      ('app_private.loan_counts_for_affiliate(public.loans)',   'f0beb3138b98e13b307d493cd3474d37', '933facf3217ddff21b95750cd2ce11fb')
+    ) as x (fn, was, ours)
+   where coalesce((select md5(p.prosrc) from pg_proc p where p.oid = to_regprocedure(x.fn)), '-') not in (x.was, x.ours);
+  if v_bad is not null then
+    raise exception 'Live differs from what 20261220210000 was written against: %. Diff it first.', v_bad;
+  end if;
+end $$;
+
+-- Apply safety (live: loans ~170 rows, loan_extensions ~20, 2026-12-20). The column, check and trigger statements
+-- below take ACCESS EXCLUSIVE on public.loans and public.loan_extensions, and the new loan_due_moves foreign key takes
+-- SHARE ROW EXCLUSIVE on public.users; in one transaction they are held until it commits (the whole file runs in about
+-- 15 ms on a copy; the two checks scan tables of a few hundred rows). The danger is waiting: an ALTER queued behind a
+-- long reader makes every later query on loans queue behind it. So a lock not granted in 3 s stops the file instead
+-- (it changes nothing then; run it again). Session-level, not SET LOCAL: SET LOCAL does nothing when the file is run
+-- statement by statement. No statement_timeout: it could cut the file's own work. Reset at the end.
+set lock_timeout = '3s';
+
 -- "Move my due date" (George 2026-12-20, after Skyro Flexi): asked BEFORE the loan is late, a borrower moves their own
 -- due date at once, instead of "I need more days" only sending the team a request. One payment loans in the
 -- Philippines only; free; the amount to pay does not change. The server decides everything: the app sends the loan,
@@ -741,3 +773,5 @@ $f$;
     execute 'revoke all on function app_private.loan_full_from_at(public.loans) from public, anon, authenticated';
   end if;
 end $do$;
+
+reset lock_timeout;

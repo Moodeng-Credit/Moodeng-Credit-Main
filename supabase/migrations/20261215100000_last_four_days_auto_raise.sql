@@ -925,4 +925,36 @@ $function$;
 revoke all on function public.my_limit_growth(uuid) from public, anon;
 grant execute on function public.my_limit_growth(uuid) to authenticated, service_role;
 
+
+-- "Move my due date" (20261220210000, PR #2412): where that file is already applied (app_private.loan_reward_due_date
+-- exists), the last four days count from the due date BEFORE the borrower's own moves, as every reward window does.
+-- loan_full_from_at above reads due_date as written; this re-creates it exactly as 20261220210000 does, so either
+-- order of the two files gives the same function. Without 20261220210000 nothing happens here.
+do $guard$
+begin
+  if to_regprocedure('app_private.loan_reward_due_date(public.loans)') is not null
+     and to_regprocedure('app_private.loan_full_from_at(public.loans)') is not null then
+    execute $f$
+create or replace function app_private.loan_full_from_at(l public.loans)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select case
+    when app_private.loan_on_last4(l) then
+      greatest(
+        coalesce(app_private.loan_reward_from_at(l), l.funded_at + interval '48 hours'),
+        -- loan_day_end(day) is 00:00 of the day after: the day before the first counted day ends at its start.
+        -- "Move my due date": the due date before the borrower's own moves (team extensions stay in it).
+        app_private.loan_day_end((app_private.loan_reward_due_date(l) at time zone 'UTC')::date - (app_private.last4_days() + 1), l.due_timezone))
+    else coalesce(app_private.loan_reward_from_at(l), l.funded_at + interval '48 hours')
+  end;
+$function$;
+$f$;
+    execute 'revoke all on function app_private.loan_full_from_at(public.loans) from public, anon, authenticated';
+  end if;
+end $guard$;
+
 notify pgrst, 'reload schema';
