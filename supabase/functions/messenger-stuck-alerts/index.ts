@@ -25,7 +25,7 @@ import {
 } from '../_shared/messengerStuckAlert.ts';
 import { sendDuePosters } from '../_shared/messengerBorrowPoster.ts';
 import { handleRemindersStuck, REMINDERS_CORS } from '../_shared/remindersStuckHandler.ts';
-import { buildMessengerVerifyLink, MESSENGER_PAGE_URL } from '../_shared/sendpulse.ts';
+import { buildMessengerVerifyLink, MESSENGER_PAGE_URL, messengerLinkStyleFor } from '../_shared/sendpulse.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from '../_shared/telegram.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { loadOnboardingTimeline, signupLines, timelineLines } from '../_shared/onboardingTimeline.ts';
@@ -146,7 +146,8 @@ serve(async (req) => {
          email = 'failed';
          if (!extendError) {
             const { subject, text, html } = buildStuckEmail(borrower, code.code, {
-               messenger: buildMessengerVerifyLink(code.code),
+               // Test accounts are never chased here, so the link changes only when the switch is fully on.
+               messenger: buildMessengerVerifyLink(code.code, await messengerLinkStyleFor(false)),
                apply: APPLY_URL,
                page: MESSENGER_PAGE_URL
             });

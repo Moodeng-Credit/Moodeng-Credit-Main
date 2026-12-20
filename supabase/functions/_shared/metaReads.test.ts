@@ -165,7 +165,10 @@ Deno.test('run: one failing save is noted and the next read still goes on', asyn
    assertEquals([outcome.saved, outcome.notes.length], [1, 1]);
 });
 
-Deno.test('subscribe list: the six our app already has, plus message_reads, nothing twice', () => {
-   assertEquals([...PAGE_EVENT_FIELDS], ['messages', 'messaging_handovers', 'standby', 'message_template_status_update', 'messaging_postbacks', 'messaging_referrals', 'message_reads']);
+Deno.test('subscribe list: the six our app already has, plus message_reads and message_echoes, nothing twice', () => {
+   assertEquals(
+      [...PAGE_EVENT_FIELDS],
+      ['messages', 'messaging_handovers', 'standby', 'message_template_status_update', 'messaging_postbacks', 'messaging_referrals', 'message_reads', 'message_echoes']
+   );
    assertEquals(new Set(PAGE_EVENT_FIELDS).size, PAGE_EVENT_FIELDS.length);
 });
