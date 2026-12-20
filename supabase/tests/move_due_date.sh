@@ -51,3 +51,21 @@ if [ "$first_status" = "moved" ] && [ "$second" = "already" ] && [ "$rows" = "1"
 else
   echo "FAIL two at once: first [$first_status] second [$second] rows [$rows] due [$due] wanted [$day]"
 fi
+
+# M6: a stranger's call never takes or waits for a lock on someone else's loan. Fay's own move holds her loan for
+# 1.5 s; meanwhile Cara calls a move on Fay's loan with lock_timeout 500 ms: she must be refused at once (42501), not
+# wait for the row (55P03 = she tried to lock it).
+fay=00000000-0000-0000-0000-000000000044
+floan=10000000-0000-0000-0000-000000000074
+fday=$(psql -qXAt -d "$db" -c "select ((due_date at time zone 'Asia/Manila')::date + 2) from public.loans where id = '$floan'")
+psql -qXAt -d "$db" -c "begin; select set_config('request.jwt.claim.sub', '$fay', true); select public.move_my_due_date('$floan', '$fday', 'other')->>'status'; select pg_sleep(1.5); commit;" >/dev/null 2>&1 &
+sleep 0.5
+stranger=$(printf '%s\n' "set lock_timeout = '500ms';" "\\set VERBOSITY verbose" \
+  "select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false) \\g /dev/null" \
+  "select public.move_my_due_date('$floan', '$fday', 'other');" | psql -qXAt -d "$db" -f - 2>&1 | grep -o 'ERROR:  [0-9A-Z]*' | head -1)
+wait
+if [ "$stranger" = "ERROR:  42501" ]; then
+  echo "stranger: 1/1 refused at once while Fay's own move held her loan (no wait, no lock)"
+else
+  echo "FAIL stranger: [$stranger]"
+fi

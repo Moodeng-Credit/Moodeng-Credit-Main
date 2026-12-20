@@ -5,7 +5,7 @@ alter table public.loans
   add column market text, add column refunded_at timestamptz, add column offplatform_settled_at timestamptz,
   add column repayment_plan_note text, add column repaid_at timestamptz, add column updated_at timestamptz,
   add column repayment_schedule_late_at timestamptz, add column vault_address text, add column tracking_id text,
-  add column lender_user_id uuid, add column funded_at timestamptz;
+  add column lender_user_id uuid, add column funded_at timestamptz, add column created_at timestamptz not null default now();
 alter table public.users add column payday_days smallint[];
 create table public.pre_screenings (user_id uuid, intake jsonb, created_at timestamptz default now());
 create table public.loan_notifications (loan_id uuid, notification_type text);
@@ -231,4 +231,38 @@ AS $function$
     ),
     jsonb_build_object('show', false)
   );
+$function$;
+
+-- The reward windows, as live (pg_get_functiondef, 2026-12-20). loan_counts_for_rewards is a stand-in: always true.
+create or replace function app_private.loan_counts_for_rewards(p_loan public.loans) returns boolean language sql stable as $$ select true $$;
+
+CREATE OR REPLACE FUNCTION app_private.loan_reward_from_at(p_loan loans)
+ RETURNS timestamp with time zone
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  with z as (
+    select case when app_private.is_usable_timezone(p_loan.due_timezone) then p_loan.due_timezone else 'Asia/Manila' end as zone,
+      coalesce(p_loan.funded_at, p_loan.created_at) as funded,
+      app_private.loan_day_end((p_loan.due_date at time zone 'UTC')::date, p_loan.due_timezone) as final_due
+  ),
+  h as (
+    select z.*, z.funded + (z.final_due - z.funded) / 2 as halfway from z
+  )
+  select greatest(((h.halfway at time zone h.zone)::date)::timestamp at time zone h.zone, h.funded + interval '48 hours') from h;
+$function$;
+
+CREATE OR REPLACE FUNCTION app_private.loan_counts_for_affiliate(p_loan loans)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select app_private.loan_counts_for_rewards(p_loan)
+    and (
+      p_loan.due_date is null
+      or coalesce(p_loan.repaid_at, p_loan.updated_at)
+         >= app_private.loan_day_end((p_loan.due_date at time zone 'UTC')::date, p_loan.due_timezone) - interval '15 days'
+    );
 $function$;

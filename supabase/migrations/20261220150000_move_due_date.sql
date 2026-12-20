@@ -16,55 +16,84 @@ end $$;
 --
 -- Switch (telegram_bot_settings key/value; missing or anything unexpected = off). Not inserted here.
 --   move_due_date                  off | test | on      test = users.is_test only
---   move_due_date_max_moves        default 2            moves by the borrower per loan (0..10)
---   move_due_date_max_days         default 7            days one move may add (1..30)
---   move_due_date_max_total_days   default 14           days all of their moves may add on one loan (1..60)
--- A number above its range = the default, below it = the lowest.
+--   move_due_date_max_moves        default 2   (at most 10)   moves by the borrower per loan
+--   move_due_date_max_days         default 7   (at most 30)   days one move may add
+--   move_due_date_max_total_days   default 14  (at most 60)   days ALL extensions of one loan may add (the team's too)
+--   move_due_date_open_days        default 5   (at most 30)   a move can be asked from this many days before the due day
+-- A MISSING number setting = its default. A number setting that is present but empty, not a whole number, 0 or below =
+-- moves are refused ('off') for everyone: never a silent default. Above its ceiling = the ceiling.
 --
--- A move is allowed when ALL hold (app_private.due_move_offer):
+-- A move is allowed when ALL hold (app_private.due_move_check; else the status in brackets):
 --   their own loan, Lent, Unpaid/Partial, something left to pay, not refunded or settled off the platform, not
---   Indonesia (loan or person), one payment (no repayment_schedule) and no hand-set plan (repayment_plan_note);
---   not late: now is before the end of the due day on the borrower's clock (app_private.loan_past_due_at);
---   their moves on this loan < max_moves, and the days they added < max_total_days;
---   the new day is 1..least(max_days, max_total_days - days already added) after the current due day.
--- The due day is the UTC date of loans.due_date, as loan_past_due_at reads it; a move adds whole days to due_date, so
--- the time of day (and due_timezone) the loan already has stays.
+--   Indonesia (loan or person), one payment (no repayment_schedule), no hand-set plan (repayment_plan_note), and no
+--   team rescue: no team extension with the one-time warning card, and none made after the end of the due day it
+--   moved (on either calendar below)                                                                       [closed]
+--   not late: the due day is not over on EITHER calendar: app_private.loan_past_due_at (the UTC date of due_date,
+--   ended in the loan's zone: "late" for money) and the reminders' (the date of due_date in the loan's zone,
+--   loan_next_due_on; the day after it is "overdue")                                                          [late]
+--   at most open_days days before the due day (the reminders' calendar)                                  [too_early]
+--   their moves on this loan < max_moves, and all days added to it (team + borrower) < max_total_days      [used_up]
+--   the new day is 1..least(max_days, max_total_days - days added) after the due day                      [too_far]
+-- Days are counted, and shown, on the reminders' calendar: the day on the picker, the Moved screen and the team line
+-- is the day the reminders name for the new date. A move adds whole days to due_date, so its time of day and
+-- due_timezone stay, and both calendars move by the same days.
 --
 -- The write is admin_extend_loan's: one loan_extensions row (now with source = 'borrower') and loans.due_date, under
--- a row lock. The live trigger trg_reset_due_reminders_on_extension then clears the "due soon / due today / overdue"
--- reminders sent for the old date, and Messenger reminders are keyed by (loan, due day, kind), so they go again for
--- the new day. Open "I need more days" requests on that loan are closed (the date moved).
+-- a row lock on the caller's own loan. The live trigger trg_reset_due_reminders_on_extension then clears the "due
+-- soon / due today / overdue" reminders sent for the old date, and Messenger reminders are keyed by (loan, due day,
+-- kind), so they go again for the new day. Open "I need more days" requests on that loan are closed (the date moved)
+-- and their team cards are stamped "moved the due date themselves" (loan-request-telegram-notification, due_moved).
 -- The reason goes to loan_due_moves, team only: a person lender can read loan_extensions rows of their loans.
 -- The credit line (vault) keeps the due date it was given on chain: nothing on chain is called.
 --
+-- Rewards: a borrower's own move changes nothing about them. loans.due_moved_days counts the days the borrower moved;
+-- app_private.loan_reward_from_at (the "2nd half": the limit step, the early rule, the jar, vouchers…) and
+-- app_private.loan_counts_for_affiliate (paid at most 14 days before the due day) read due_date minus those days.
+-- Team extensions keep today's behaviour exactly (their days stay in due_date). "On time" and "late" still read the
+-- moved date (the point of a move): see the PR.
+--
 -- Pieces:
 --   loan_extensions.source (table column)       'team' (every row before this file) | 'borrower'
+--   loans.due_moved_days (table column)         days the borrower moved the due date (0 = never)
 --   loan_due_moves (table)                      a borrower's move: reason, days. Team only (RLS on, no policy)
 --   app_private.move_due_date_on(uuid)          the switch for one person
---   app_private.move_due_date_rule(...)         one number setting
---   app_private.due_move_offer(uuid, uuid)      can they move this loan now: {loan_id, due_on, from, to, left, owed,
---                                               payday} or null
+--   app_private.move_due_date_rule(...)         one number setting, fail closed (null = refuse)
+--   app_private.move_due_rules()                all four numbers, or null when any is unusable
+--   app_private.due_move_check(uuid, uuid)      {status: ok|off|closed|late|too_early|used_up, offer…}; null = not theirs
+--   app_private.due_move_offer(uuid, uuid)      the offer {loan_id, due_on, from, to, left, owed, payday} or null
 --   move_my_due_date(uuid, date, text)          the app's move: {status, due_on, days, moves_left, owed}
 --   due_move_card(uuid)                         service role: the team line's facts
+--   admin_loan_due_moves(uuid)                  admins: a person's moves, for their page
 --   private.due_move_notify (trigger)           the team line through loan-request-telegram-notification (pg_net)
---   reminder_answer_state()                     + moves: {loan_id: offer} while the switch is on for them
+--   reminder_answer_state()                     + moves: {loan_id: offer} while the switch is on for them (not Indonesia)
 --   answer_reminder_from_chat()                 + can_move: true when the chat's loan can be moved
---   my_extension_warning()                      a team "one-time warning" card stops once the borrower moved the date
+--   private.reminder_answer_notify()            a chat "I need more days" on a loan they can move: saved and closed at
+--                                               once ("sent the link to move the date"), no team card
+--   reminder_answer_card()                      + move_on: the card is remembered, so a later move can stamp it
+--   app_private.loan_reward_from_at(loans)      due_date minus due_moved_days
+--   app_private.loan_counts_for_affiliate(loans) due_date minus due_moved_days
 --
 -- Re-created here, each copied from its current definition with only the changes listed above:
 --   reminder_answer_state       from 20261220140000_call_queue.sql
 --   answer_reminder_from_chat   from 20261220130000_reminder_answers.sql
---   my_extension_warning        from 20261130190000_loan_extension_warning_card.sql
+--   reminder_answer_notify      from 20261220130000_reminder_answers.sql
+--   reminder_answer_card        from 20261220130000_reminder_answers.sql
+--   loan_reward_from_at         from the live project (pg_get_functiondef, 2026-12-20; last file 20261118170000)
+--   loan_counts_for_affiliate   from the live project (pg_get_functiondef, 2026-12-20; last file 20261119170000)
 -- Running one of those files again later puts the old definition back: run this one again after it.
--- With the switch off or missing every re-created function returns exactly what it returned before.
+-- With the switch off or missing every re-created function returns exactly what it returned before, and while no one
+-- has moved a date (due_moved_days = 0 everywhere) the two reward functions do too.
 --
--- Safe to run twice. ROLLBACK (then re-run the three definitions above from their files):
+-- Safe to run twice. ROLLBACK (then re-run the six definitions above from their files / the live copies):
 --   drop trigger if exists trg_due_move_notify on public.loan_due_moves;
 --   drop function if exists public.move_my_due_date(uuid, date, text), public.due_move_card(uuid),
---     private.due_move_notify(), app_private.due_move_offer(uuid, uuid), app_private.move_due_date_rule(text, int, int, int),
+--     public.admin_loan_due_moves(uuid), private.due_move_notify(), app_private.due_move_offer(uuid, uuid),
+--     app_private.due_move_check(uuid, uuid), app_private.move_due_rules(), app_private.move_due_date_rule(text, int, int),
 --     app_private.move_due_date_on(uuid);
 --   drop table if exists public.loan_due_moves;
 --   alter table public.loan_extensions drop column if exists source;
+--   alter table public.loans drop column if exists due_moved_days;   (after loan_reward_from_at and
+--     loan_counts_for_affiliate are back: they read it)
 
 -- ── What moved ──────────────────────────────────────────────────────────────────────────────────────────────────────
 alter table public.loan_extensions add column if not exists source text not null default 'team';
@@ -73,6 +102,15 @@ begin
   alter table public.loan_extensions add constraint loan_extensions_source_check check (source in ('team', 'borrower'));
 exception when duplicate_object then null;
 end $$;
+
+alter table public.loans add column if not exists due_moved_days int not null default 0;
+do $$
+begin
+  alter table public.loans add constraint loans_due_moved_days_check check (due_moved_days >= 0);
+exception when duplicate_object then null;
+end $$;
+comment on column public.loans.due_moved_days is
+  'Days the borrower moved the due date themselves (Move my due date). Reward windows read due_date minus these.';
 
 create table if not exists public.loan_due_moves (
   extension_id uuid primary key references public.loan_extensions (id) on delete cascade,
@@ -102,20 +140,110 @@ as $$
 $$;
 revoke all on function app_private.move_due_date_on(uuid) from public, anon, authenticated;
 
-create or replace function app_private.move_due_date_rule(p_key text, p_default int, p_min int, p_max int)
+-- One number setting. Missing = p_default; a whole number from 1 = itself, at most p_max; anything else (empty, text,
+-- 0, below 0, a fraction) = null, which refuses every move.
+drop function if exists app_private.move_due_date_rule(text, int, int, int);
+create or replace function app_private.move_due_date_rule(p_key text, p_default int, p_max int)
 returns int
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select app_private.rule_int((select s.value from public.telegram_bot_settings s where s.key = p_key), p_default, p_min, p_max);
+  select case
+           when s.v is null then p_default
+           when s.v ~ '^[0-9]{1,6}$' and s.v::int >= 1 then least(s.v::int, p_max)
+         end
+    from (select (select coalesce(btrim(x.value), '') from public.telegram_bot_settings x where x.key = p_key) v) s;
 $$;
-revoke all on function app_private.move_due_date_rule(text, int, int, int) from public, anon, authenticated;
+revoke all on function app_private.move_due_date_rule(text, int, int) from public, anon, authenticated;
+
+-- All the numbers, or null when any is unusable (moves are then refused as 'off').
+create or replace function app_private.move_due_rules()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case when r.max_moves is null or r.max_days is null or r.max_total is null or r.open_days is null then null
+              else jsonb_build_object('max_moves', r.max_moves, 'max_days', r.max_days, 'max_total', r.max_total, 'open_days', r.open_days) end
+    from (select app_private.move_due_date_rule('move_due_date_max_moves', 2, 10) max_moves,
+                 app_private.move_due_date_rule('move_due_date_max_days', 7, 30) max_days,
+                 app_private.move_due_date_rule('move_due_date_max_total_days', 14, 60) max_total,
+                 app_private.move_due_date_rule('move_due_date_open_days', 5, 30) open_days) r;
+$$;
+revoke all on function app_private.move_due_rules() from public, anon, authenticated;
 
 -- ── Can they move it now ────────────────────────────────────────────────────────────────────────────────────────────
--- Null = no (any rule above fails). Does not read the switch: callers check app_private.move_due_date_on first.
+-- Null = not their loan. Else {status} or, when they can, {status: 'ok', loan_id, due_on, from, to, left, owed,
+-- payday}. Does not read the switch: callers check app_private.move_due_date_on first.
 -- payday = the first day in from..to that is one of their paydays (app_private.payday_days; 31 = the month's last day).
+create or replace function app_private.due_move_check(p_user uuid, p_loan uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  l public.loans%rowtype;
+  v_rules jsonb := app_private.move_due_rules();
+  v_tz text;
+  v_due date;
+  v_today date;
+  v_moves int;
+  v_added int;
+  v_left int;
+  v_span int;
+  v_owed numeric;
+begin
+  select * into l from public.loans x where x.id = p_loan and x.borrower_user_id = p_user;
+  if not found then return null; end if;
+  if v_rules is null then return jsonb_build_object('status', 'off'); end if;
+  -- The reminders' zone (loan_next_due_on, the Meta reminders, the chat tap).
+  v_tz := coalesce(nullif(l.due_timezone, ''), 'Asia/Manila');
+  if l.loan_status::text <> 'Lent' or l.repayment_status::text not in ('Unpaid', 'Partial')
+     or coalesce(l.total_repayment_amount, 0) <= coalesce(l.repaid_amount, 0)
+     or l.due_date is null or l.refunded_at is not null or l.offplatform_settled_at is not null
+     or l.market is not distinct from 'ID'
+     or not exists (select 1 from public.users u where u.id = p_user and u.market is distinct from 'ID')
+     or not (l.repayment_schedule is null or jsonb_typeof(l.repayment_schedule) <> 'array' or jsonb_array_length(l.repayment_schedule) = 0)
+     or nullif(btrim(coalesce(l.repayment_plan_note, '')), '') is not null
+     -- The team already rescued this loan: its one-time warning card, or an extension made once the day it moved was
+     -- over (on either calendar).
+     or exists (select 1 from public.loan_extensions e
+                 where e.loan_id = l.id and e.source = 'team'
+                   and (e.borrower_warning
+                        or e.created_at >= least(app_private.loan_day_end((e.previous_due_date at time zone 'UTC')::date, l.due_timezone),
+                                                 (((e.previous_due_date at time zone v_tz)::date + 1)::timestamp at time zone v_tz)))) then
+    return jsonb_build_object('status', 'closed');
+  end if;
+  v_due := (l.due_date at time zone v_tz)::date;
+  v_today := (now() at time zone v_tz)::date;
+  if now() >= app_private.loan_past_due_at(l) or v_today > v_due then return jsonb_build_object('status', 'late'); end if;
+  if v_due - v_today > (v_rules ->> 'open_days')::int then return jsonb_build_object('status', 'too_early'); end if;
+  select count(*) filter (where e.source = 'borrower')::int, coalesce(sum(e.days_extended), 0)::int
+    into v_moves, v_added
+    from public.loan_extensions e where e.loan_id = l.id;
+  v_left := (v_rules ->> 'max_moves')::int - v_moves;
+  v_span := least((v_rules ->> 'max_days')::int, (v_rules ->> 'max_total')::int - v_added);
+  if v_left < 1 or v_span < 1 then return jsonb_build_object('status', 'used_up'); end if;
+  v_owed := greatest(coalesce(l.total_repayment_amount, 0) - coalesce(l.repaid_amount, 0)
+                     - coalesce((select d.amount from public.loan_fee_discounts d where d.loan_id = l.id and d.state = 'attached'), 0), 0);
+  return jsonb_build_object(
+    'status', 'ok', 'loan_id', l.id, 'due_on', v_due, 'from', v_due + 1, 'to', v_due + v_span, 'left', v_left,
+    'owed', round(v_owed, 2),
+    'payday', (select min(g.d)::date
+                 from generate_series(v_due + 1, v_due + v_span, interval '1 day') g(d)
+                where exists (select 1 from unnest(app_private.payday_days(p_user)) p
+                               where least(p, extract(day from date_trunc('month', g.d) + interval '1 month - 1 day')::int)
+                                     = extract(day from g.d)::int)));
+end;
+$$;
+revoke all on function app_private.due_move_check(uuid, uuid) from public, anon, authenticated;
+
+-- The offer (the check without its status), or null when they can't move it now.
 create or replace function app_private.due_move_offer(p_user uuid, p_loan uuid)
 returns jsonb
 language sql
@@ -123,57 +251,21 @@ stable
 security definer
 set search_path = ''
 as $$
-  with l as (
-    select l.id, (l.due_date at time zone 'UTC')::date due_on,
-           greatest(coalesce(l.total_repayment_amount, 0) - coalesce(l.repaid_amount, 0)
-                    - coalesce((select d.amount from public.loan_fee_discounts d where d.loan_id = l.id and d.state = 'attached'), 0), 0) owed
-      from public.loans l
-      join public.users u on u.id = l.borrower_user_id
-     where l.id = p_loan and l.borrower_user_id = p_user
-       and l.loan_status::text = 'Lent' and l.repayment_status::text in ('Unpaid', 'Partial')
-       and coalesce(l.total_repayment_amount, 0) > coalesce(l.repaid_amount, 0)
-       and l.due_date is not null and l.refunded_at is null and l.offplatform_settled_at is null
-       and l.market is distinct from 'ID' and u.market is distinct from 'ID'
-       and (l.repayment_schedule is null or jsonb_typeof(l.repayment_schedule) <> 'array' or jsonb_array_length(l.repayment_schedule) = 0)
-       and nullif(btrim(coalesce(l.repayment_plan_note, '')), '') is null
-       and now() < app_private.loan_past_due_at(l)
-  ),
-  used as (
-    select count(*)::int n, coalesce(sum(e.days_extended), 0)::int days
-      from public.loan_extensions e where e.loan_id = p_loan and e.source = 'borrower'
-  ),
-  r as (
-    select app_private.move_due_date_rule('move_due_date_max_moves', 2, 0, 10) max_moves,
-           app_private.move_due_date_rule('move_due_date_max_days', 7, 1, 30) max_days,
-           app_private.move_due_date_rule('move_due_date_max_total_days', 14, 1, 60) max_total
-  ),
-  o as (
-    select l.id, l.due_on, l.owed, r.max_moves - used.n moves_left, least(r.max_days, r.max_total - used.days) span
-      from l, used, r
-  )
-  select jsonb_build_object(
-           'loan_id', o.id, 'due_on', o.due_on, 'from', o.due_on + 1, 'to', o.due_on + o.span, 'left', o.moves_left,
-           'owed', round(o.owed, 2),
-           'payday', (select min(g.d)::date
-                        from generate_series(o.due_on + 1, o.due_on + o.span, interval '1 day') g(d)
-                       where exists (select 1 from unnest(app_private.payday_days(p_user)) p
-                                      where least(p, extract(day from date_trunc('month', g.d) + interval '1 month - 1 day')::int)
-                                            = extract(day from g.d)::int)))
-    from o
-   where o.moves_left > 0 and o.span >= 1;
+  select case when c ->> 'status' = 'ok' then c - 'status' end from (select app_private.due_move_check(p_user, p_loan) c) x;
 $$;
 revoke all on function app_private.due_move_offer(uuid, uuid) from public, anon, authenticated;
 
 -- ── The move ────────────────────────────────────────────────────────────────────────────────────────────────────────
 -- {status, ...}:
---   moved    {due_on, days, moves_left, owed}
---   already  the same day was just picked (a second tap, or two at once): nothing new, {due_on, moves_left}
---   off      the switch is off for them
---   late     the due day is over (from here on only "I need more days" / "Call me")
---   used_up  no moves or days left on this loan
---   too_far  the day is outside {from, to}
---   closed   anything else (paid, two payments, a hand-set plan, refunded, Indonesia)
--- Raises 42501 signed out or on someone else's loan, 22023 on a bad day or reason.
+--   moved      {due_on, days, moves_left, owed}; due_on = the day the reminders now name (loan_next_due_on)
+--   already    the same day was just picked (a second tap, or two at once): nothing new, {due_on, moves_left}
+--   off        the switch is off for them, or a number setting is unusable
+--   closed     paid, two payments, a hand-set plan, refunded, Indonesia, or already rescued by the team
+--   late       the due day is over on either calendar (from here on only "I need more days" / "Call me")
+--   too_early  more than open_days days before the due day
+--   used_up    no moves or days left on this loan
+--   too_far    the day is outside {from, to}
+-- Raises 42501 signed out or on someone else's loan (no row is locked then), 22023 on a bad day or reason.
 create or replace function public.move_my_due_date(p_loan uuid, p_new_due date, p_reason text)
 returns jsonb
 language plpgsql
@@ -183,7 +275,8 @@ as $$
 declare
   v_uid uuid := auth.uid();
   v_loan public.loans%rowtype;
-  v_offer jsonb;
+  v_tz text;
+  v_check jsonb;
   v_days int;
   v_new timestamptz;
   v_ext uuid;
@@ -192,62 +285,52 @@ begin
   if p_new_due is null or p_reason is null or p_reason not in ('pay_late', 'emergency', 'lost_job', 'other') then
     raise exception 'bad answer' using errcode = '22023';
   end if;
-  -- One move at a time per loan: a second call waits here and then sees the first one's date.
-  select * into v_loan from public.loans l where l.id = p_loan for update;
-  if not found or v_loan.borrower_user_id is distinct from v_uid then
-    raise exception 'not your loan' using errcode = '42501';
-  end if;
+  -- One move at a time per loan: a second call waits here and then sees the first one's date. Only their own loan is
+  -- ever locked.
+  select * into v_loan from public.loans l where l.id = p_loan and l.borrower_user_id = v_uid for update;
+  if not found then raise exception 'not your loan' using errcode = '42501'; end if;
   if not app_private.move_due_date_on(v_uid) then return jsonb_build_object('status', 'off'); end if;
-  if (v_loan.due_date at time zone 'UTC')::date = p_new_due
+  v_tz := coalesce(nullif(v_loan.due_timezone, ''), 'Asia/Manila');
+  if (v_loan.due_date at time zone v_tz)::date = p_new_due
      and exists (select 1 from public.loan_extensions e
                   where e.loan_id = p_loan and e.source = 'borrower' and e.created_at > now() - interval '10 minutes'
-                    and (e.new_due_date at time zone 'UTC')::date = p_new_due) then
+                    and (e.new_due_date at time zone v_tz)::date = p_new_due) then
     return jsonb_build_object('status', 'already', 'due_on', p_new_due,
       'moves_left', coalesce((app_private.due_move_offer(v_uid, p_loan) ->> 'left')::int, 0));
   end if;
-  v_offer := app_private.due_move_offer(v_uid, p_loan);
-  if v_offer is null then
-    -- Why not: the loan itself (closed), the day (late), or else this loan's moves or days are used up.
-    return jsonb_build_object('status',
-      case when v_loan.loan_status::text <> 'Lent' or v_loan.repayment_status::text not in ('Unpaid', 'Partial')
-                or coalesce(v_loan.total_repayment_amount, 0) <= coalesce(v_loan.repaid_amount, 0)
-                or v_loan.due_date is null or v_loan.refunded_at is not null or v_loan.offplatform_settled_at is not null
-                or v_loan.market is not distinct from 'ID'
-                or exists (select 1 from public.users u where u.id = v_uid and u.market is not distinct from 'ID')
-                or not (v_loan.repayment_schedule is null or jsonb_typeof(v_loan.repayment_schedule) <> 'array'
-                        or jsonb_array_length(v_loan.repayment_schedule) = 0)
-                or nullif(btrim(coalesce(v_loan.repayment_plan_note, '')), '') is not null then 'closed'
-           when now() >= app_private.loan_past_due_at(v_loan) then 'late'
-           else 'used_up' end);
+  v_check := app_private.due_move_check(v_uid, p_loan);
+  if v_check ->> 'status' is distinct from 'ok' then return jsonb_build_object('status', coalesce(v_check ->> 'status', 'closed')); end if;
+  if p_new_due < (v_check ->> 'from')::date or p_new_due > (v_check ->> 'to')::date then
+    return jsonb_build_object('status', 'too_far', 'from', v_check -> 'from', 'to', v_check -> 'to');
   end if;
-  if p_new_due < (v_offer ->> 'from')::date or p_new_due > (v_offer ->> 'to')::date then
-    return jsonb_build_object('status', 'too_far', 'from', v_offer -> 'from', 'to', v_offer -> 'to');
-  end if;
-  v_days := p_new_due - (v_offer ->> 'due_on')::date;
+  v_days := p_new_due - (v_check ->> 'due_on')::date;
   v_new := v_loan.due_date + make_interval(days => v_days);
 
-  -- admin_extend_loan's write: the extension row, then the loan's due date.
+  -- admin_extend_loan's write: the extension row, then the loan's due date (and the days rewards leave out).
   insert into public.loan_extensions (loan_id, extended_by, previous_due_date, new_due_date, days_extended, reason, source)
   values (p_loan, v_uid, v_loan.due_date, v_new, v_days, null, 'borrower')
   returning id into v_ext;
   insert into public.loan_due_moves (extension_id, loan_id, user_id, reason_code, days)
   values (v_ext, p_loan, v_uid, p_reason, v_days);
-  update public.loans set due_date = v_new where id = p_loan;
-  -- Their open "I need more days" request on this loan is answered: the date moved.
+  update public.loans set due_date = v_new, due_moved_days = due_moved_days + v_days where id = p_loan;
+  -- Their open "I need more days" request on this loan is answered: the date moved (its team card is stamped by the
+  -- team line, due_move_card.closed_answers).
   update public.reminder_answers
      set handled_at = now(), handled_by = 'the borrower moved the date'
    where loan_id = p_loan and answer = 'more_days' and handled_at is null;
 
   return jsonb_build_object('status', 'moved', 'due_on', p_new_due, 'days', v_days,
-    'moves_left', (v_offer ->> 'left')::int - 1, 'owed', v_offer -> 'owed');
+    'moves_left', (v_check ->> 'left')::int - 1, 'owed', v_check -> 'owed');
 end;
 $$;
 revoke all on function public.move_my_due_date(uuid, date, text) from public, anon;
 grant execute on function public.move_my_due_date(uuid, date, text) to authenticated;
 
 -- ── The team hears it (one line, not a request) ─────────────────────────────────────────────────────────────────────
--- The facts for _shared/dueMove.ts (dueMovedLine). chain_due_on: a credit-line loan's due date on chain, which is the
--- one it was funded with (moves never change it): the earliest previous due date of any extension.
+-- The facts for _shared/dueMove.ts (dueMovedLine). from / to: the days the reminders named and now name.
+-- chain_due_on: a credit-line loan's due date on chain, which is the one it was funded with (moves never change it):
+-- the earliest previous due date of any extension. moved_last_loan: they also moved the date of their previous loan.
+-- closed_answers: their "I need more days" requests this move closed (their cards get stamped).
 create or replace function public.due_move_card(p_id uuid)
 returns jsonb
 language sql
@@ -258,22 +341,59 @@ as $$
   select jsonb_build_object(
     'id', m.extension_id, 'user_id', m.user_id, 'loan_id', m.loan_id,
     'name', app_private.reminder_name(m.user_id),
-    'from', (e.previous_due_date at time zone 'UTC')::date,
-    'to', (e.new_due_date at time zone 'UTC')::date,
+    'from', (e.previous_due_date at time zone z.tz)::date,
+    'to', (e.new_due_date at time zone z.tz)::date,
     'days', e.days_extended,
     'reason', m.reason_code,
     'move_no', (select count(*) from public.loan_extensions x where x.loan_id = m.loan_id and x.source = 'borrower' and x.created_at <= e.created_at),
-    'max_moves', app_private.move_due_date_rule('move_due_date_max_moves', 2, 0, 10),
+    'max_moves', (app_private.move_due_rules() ->> 'max_moves')::int,
     'credit_line', l.vault_address is not null,
     'chain_due_on', case when l.vault_address is not null
-                         then (select (min(x.previous_due_date) at time zone 'UTC')::date from public.loan_extensions x where x.loan_id = m.loan_id) end)
+                         then (select (min(x.previous_due_date) at time zone 'UTC')::date from public.loan_extensions x where x.loan_id = m.loan_id) end,
+    'moved_last_loan', exists (select 1 from public.loan_extensions x
+                                where x.source = 'borrower'
+                                  and x.loan_id = (select p.id from public.loans p
+                                                    where p.borrower_user_id = m.user_id and p.id <> m.loan_id and p.loan_status::text = 'Lent'
+                                                      and p.funded_at < coalesce(l.funded_at, e.created_at)
+                                                    order by p.funded_at desc limit 1)),
+    'closed_answers', coalesce((select jsonb_agg(a.id order by a.created_at) from public.reminder_answers a
+                                 where a.loan_id = m.loan_id and a.answer = 'more_days'
+                                   and a.handled_by = 'the borrower moved the date' and a.handled_at = e.created_at), '[]'::jsonb))
     from public.loan_due_moves m
     join public.loan_extensions e on e.id = m.extension_id
     join public.loans l on l.id = m.loan_id
+    cross join lateral (select coalesce(nullif(l.due_timezone, ''), 'Asia/Manila') tz) z
    where m.extension_id = p_id;
 $$;
 revoke all on function public.due_move_card(uuid) from public, anon, authenticated;
 grant execute on function public.due_move_card(uuid) to service_role;
+
+-- A person's moves, for their page (admins only): one entry per move, oldest first.
+create or replace function public.admin_loan_due_moves(p_user uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not app_private.is_moodeng_admin() then raise exception 'admins only' using errcode = '42501'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'loan_id', m.loan_id, 'days', m.days, 'reason', m.reason_code,
+             'to', (e.new_due_date at time zone coalesce(nullif(l.due_timezone, ''), 'Asia/Manila'))::date,
+             'move_no', (select count(*) from public.loan_extensions x where x.loan_id = m.loan_id and x.source = 'borrower' and x.created_at <= e.created_at),
+             'max_moves', (app_private.move_due_rules() ->> 'max_moves')::int,
+             'created_at', m.created_at)
+           order by m.created_at)
+      from public.loan_due_moves m
+      join public.loan_extensions e on e.id = m.extension_id
+      join public.loans l on l.id = m.loan_id
+     where m.user_id = p_user), '[]'::jsonb);
+end;
+$$;
+revoke all on function public.admin_loan_due_moves(uuid) from public, anon;
+grant execute on function public.admin_loan_due_moves(uuid) to authenticated;
 
 -- After a move: pg_net to loan-request-telegram-notification (action 'due_moved'), which posts to the same chat as the
 -- "Can't pay on time?" cards (kyc_alert_chat_id). Asynchronous; any failure is swallowed, the move never waits on it.
@@ -331,8 +451,9 @@ as $$
                           from public.reminder_answers a where a.user_id = u.id and a.handled_at is null and a.answer <> 'will_pay'), '[]'::jsonb))
       || case when s.v = 'test' and coalesce(u.is_test, false) and u.market is distinct from 'ID' then jsonb_build_object('any_day', true) else '{}'::jsonb end
       || case when s.v in ('on', 'test') and app_private.call_number_wrong_at(u.id) is not null then jsonb_build_object('number_wrong', true) else '{}'::jsonb end
-      -- "Move my due date" (switch move_due_date): the loans they can move now, by loan id. Absent while off.
-      || case when app_private.move_due_date_on(u.id)
+      -- "Move my due date" (switch move_due_date): the loans they can move now, by loan id. Absent while off, and for
+      -- Indonesia.
+      || case when app_private.move_due_date_on(u.id) and u.market is distinct from 'ID'
               then jsonb_build_object('moves', coalesce((select jsonb_object_agg(x.id::text, x.o)
                                                            from (select l.id, app_private.due_move_offer(u.id, l.id) o from public.loans l
                                                                   where l.borrower_user_id = u.id and l.loan_status::text = 'Lent'
@@ -381,35 +502,105 @@ begin
 end;
 $$;
 
--- ── my_extension_warning: not after the borrower moved the date (everything else as in 20261130190000) ────────────
-create or replace function public.my_extension_warning()
+-- ── reminder_answer_notify: no card for a chat "I need more days" they can do themselves (as in 20261220130000) ───
+create or replace function private.reminder_answer_notify()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  project_url text;
+  service_key text;
+begin
+  if new.answer not in ('more_days', 'call') then return new; end if;
+  -- "Move my due date" (switch move_due_date): the chat's reply is the link to move the date themselves. The tap is
+  -- kept (so we know they answered) and closed at once: no team card, nothing open on their card, no hand extension on
+  -- top of their own move.
+  if new.answer = 'more_days' and new.source in ('messenger', 'whatsapp') and app_private.move_due_date_on(new.user_id)
+     and app_private.due_move_offer(new.user_id, new.loan_id) is not null then
+    update public.reminder_answers set handled_at = now(), handled_by = 'sent the link to move the date' where id = new.id;
+    return new;
+  end if;
+  begin
+    select s.decrypted_secret into project_url from vault.decrypted_secrets s where s.name = 'SUPABASE_PROJECT_URL' limit 1;
+    select s.decrypted_secret into service_key from vault.decrypted_secrets s where s.name = 'SUPABASE_SECRET_KEY' limit 1;
+    if project_url is null or service_key is null then
+      raise warning 'Reminder answer card skipped: Supabase project URL or secret key missing from vault.';
+      return new;
+    end if;
+    perform net.http_post(
+      url := project_url || '/functions/v1/loan-request-telegram-notification',
+      headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || service_key),
+      body := jsonb_build_object('action', 'reminder_answer', 'answerId', new.id),
+      timeout_milliseconds := 20000
+    );
+  exception when others then
+    raise warning 'Reminder answer card skipped: %', sqlerrm;
+  end;
+  return new;
+end;
+$$;
+
+-- ── reminder_answer_card: + move_on (everything else as in 20261220130000_reminder_answers.sql) ──────────────────
+create or replace function public.reminder_answer_card(p_id uuid)
 returns jsonb
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(
-    (
-      select jsonb_build_object(
-        'show', true,
-        'days', e.days_extended,
-        -- due_date is the borrower's calendar day at midnight UTC.
-        'due_date', to_char(l.due_date at time zone 'UTC', 'YYYY-MM-DD')
-      )
-      from public.loan_extensions e
-      join public.loans l on l.id = e.loan_id
-      where l.borrower_user_id = auth.uid()
-        and e.borrower_warning
-        and l.loan_status = 'Lent'
-        and l.repayment_status is distinct from 'Paid'
-        and l.repaid_at is null
-        and l.refunded_at is null
-        and l.offplatform_settled_at is null
-        and not exists (select 1 from public.loan_extensions b where b.loan_id = e.loan_id and b.source = 'borrower' and b.created_at > e.created_at)
-      order by e.created_at desc
-      limit 1
-    ),
-    jsonb_build_object('show', false)
-  );
+  select jsonb_build_object(
+    'id', a.id, 'user_id', a.user_id, 'loan_id', a.loan_id, 'answer', a.answer, 'days', a.days, 'reason', a.reason,
+    'source', a.source, 'created_at', a.created_at, 'handled_at', a.handled_at, 'handled_by', a.handled_by,
+    'name', app_private.reminder_name(a.user_id),
+    'owed', greatest(coalesce(l.total_repayment_amount, 0) - coalesce(l.repaid_amount, 0), 0),
+    'due_on', app_private.loan_next_due_on(a.loan_id),
+    'today', (now() at time zone coalesce(nullif(l.due_timezone, ''), 'Asia/Manila'))::date,
+    'awake', u.reach ->> 'awake',
+    'phone', coalesce(nullif(u.reach ->> 'phone', ''),
+                      case when regexp_replace(coalesce(u.whatsapp_number, ''), '\D', '', 'g') ~ '^[0-9]{8,15}$'
+                           then '+' || regexp_replace(u.whatsapp_number, '\D', '', 'g') end),
+    'repaid_before', (select count(*) from public.loans p where p.borrower_user_id = a.user_id and p.repayment_status = 'Paid'
+                        and p.loan_status = 'Lent' and coalesce(p.is_test, false) = false and p.id <> a.loan_id))
+    -- "Move my due date" (switch move_due_date): the card is remembered, so a later move can stamp it. Absent while off.
+    || case when app_private.move_due_date_on(a.user_id) then jsonb_build_object('move_on', true) else '{}'::jsonb end
+    from public.reminder_answers a
+    join public.loans l on l.id = a.loan_id
+    join public.users u on u.id = a.user_id
+   where a.id = p_id;
 $$;
+
+-- ── Rewards: the borrower's own moves are left out (live definitions; only the due date read changes) ─────────────
+CREATE OR REPLACE FUNCTION app_private.loan_reward_from_at(p_loan loans)
+ RETURNS timestamp with time zone
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  with z as (
+    select case when app_private.is_usable_timezone(p_loan.due_timezone) then p_loan.due_timezone else 'Asia/Manila' end as zone,
+      coalesce(p_loan.funded_at, p_loan.created_at) as funded,
+      -- "Move my due date": the due date before the borrower's own moves (team extensions stay in it).
+      app_private.loan_day_end(((p_loan.due_date - make_interval(days => p_loan.due_moved_days)) at time zone 'UTC')::date, p_loan.due_timezone) as final_due
+  ),
+  h as (
+    select z.*, z.funded + (z.final_due - z.funded) / 2 as halfway from z
+  )
+  select greatest(((h.halfway at time zone h.zone)::date)::timestamp at time zone h.zone, h.funded + interval '48 hours') from h;
+$function$;
+
+CREATE OR REPLACE FUNCTION app_private.loan_counts_for_affiliate(p_loan loans)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select app_private.loan_counts_for_rewards(p_loan)
+    and (
+      p_loan.due_date is null
+      or coalesce(p_loan.repaid_at, p_loan.updated_at)
+         -- "Move my due date": the due date before the borrower's own moves (team extensions stay in it).
+         >= app_private.loan_day_end(((p_loan.due_date - make_interval(days => p_loan.due_moved_days)) at time zone 'UTC')::date, p_loan.due_timezone) - interval '15 days'
+    );
+$function$;
