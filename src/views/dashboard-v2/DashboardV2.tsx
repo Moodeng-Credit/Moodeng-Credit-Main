@@ -530,7 +530,6 @@ export default function DashboardV2() {
                         staging={gateClosed ? { lowIncome: stagingLowIncome } : null}
                         growth={limitGrowth}
                         testAccount={authUser?.isTest === true}
-                        reachGiven={authUser?.reachGiven === true}
                      />
                   ) : null}
                   {/* "A few questions about your money" (switch returning_card_home, off by default): under anything about a

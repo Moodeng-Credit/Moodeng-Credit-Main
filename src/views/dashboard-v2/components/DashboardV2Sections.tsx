@@ -413,8 +413,7 @@ export function UpcomingDuesSection({
    proofUntil = null,
    staging = null,
    growth = null,
-   testAccount = false,
-   reachGiven = false
+   testAccount = false
 }: {
    model: DashboardV2Model;
    limit?: number;
@@ -438,8 +437,6 @@ export function UpcomingDuesSection({
    growth?: LimitGrowth | null;
    /** users.is_test: "Can't pay on time?" may ask the server outside its window (test mode only). */
    testAccount?: boolean;
-   /** users.reach_at is set: the card's "Add a new number" opens the number screen only. */
-   reachGiven?: boolean;
 }) {
    const hideAmount = useRaiseAmountHidden();
    const nextDueId = [...model.dues].filter((due) => !due.isOverdue).sort((a, b) => a.daysRemaining - b.daysRemaining)[0]?.id;
@@ -512,7 +509,6 @@ export function UpcomingDuesSection({
                daysToDue={cantPayDue.daysRemaining}
                loanId={cantPayDue.id}
                preview={devCantPayPreview(cantPayDue.id)}
-               reachGiven={reachGiven}
                testAccount={testAccount}
             /> : null}
       </section>

@@ -84,6 +84,8 @@ export type ReachState = {
    callPromise?: boolean;
    /** A caller marked their number wrong (and the card is on): the "Add a new number" row (NewNumberRow). */
    numberWrong?: boolean;
+   /** Their numbers marked wrong (+63…): never saved again as their number. */
+   wrongPhones?: string[];
 };
 const HIDDEN: ReachState = { show: false, messenger: false, whatsapp: false, phone: null, callPromise: false };
 
@@ -124,13 +126,17 @@ export async function reachState(): Promise<ReachState> {
       if (error) return HIDDEN;
       const o = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
       const phone = typeof o.phone === 'string' ? checkPhPhone(o.phone) : null;
+      const wrongPhones = (Array.isArray(o.wrong_phones) ? o.wrong_phones : [])
+         .map((x) => (typeof x === 'string' ? checkPhPhone(x) : null))
+         .flatMap((c) => (c?.kind === 'ok' ? [c.e164] : []));
       return {
          show: o.show === true,
          messenger: o.messenger === true,
          whatsapp: o.whatsapp === true,
          phone: phone?.kind === 'ok' ? phone.e164 : null,
          callPromise: o.call_promise === true,
-         numberWrong: o.number_wrong === true
+         numberWrong: o.number_wrong === true,
+         ...(wrongPhones.length > 0 ? { wrongPhones } : {})
       };
    } catch {
       return HIDDEN;

@@ -2492,7 +2492,6 @@ export default function Repay() {
             loanId={selectedLoan.id}
             daysToDue={daysToDueDay(currentDueDate(selectedLoan), new Date(), getLoanTimezone(selectedLoan))}
             preview={usePreviewLoans ? cantPayPreviewFrom(location.search, selectedLoan.id) : undefined}
-            reachGiven={user?.reachGiven === true}
             testAccount={user?.isTest === true}
          />
       ) : null;

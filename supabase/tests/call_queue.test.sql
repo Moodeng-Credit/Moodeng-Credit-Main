@@ -208,6 +208,15 @@ select pg_temp.check('J1 after undo: no row', public.reach_state()->>'number_wro
 select pg_temp.as_user(7);
 select public.call_queue_mark(pg_temp.l(16), 'wrong_number') as r \gset
 select pg_temp.check('F2 marked again (a tap today on his loan is allowed)', :'r' = 'saved' and pg_temp.row_of(13)->>'phone_wrong' = 'true');
+-- M1: typing the number that is marked wrong is refused and the mark stays (only a different number ends it)
+select pg_temp.as_user(13);
+select pg_temp.check('M1 the app is told which number is marked wrong', public.reach_state()->'wrong_phones' = '["+639170000013"]'::jsonb, public.reach_state()::text);
+select pg_temp.check('M1 the marked number again (number only): refused', pg_temp.raises(
+  'select public.save_reach(''{"number_only": true, "phone": "+63 917 000 0013"}''::jsonb)', '22023'));
+select pg_temp.check('M1 the marked number again (whole card): refused', pg_temp.raises(
+  'select public.save_reach(''{"prefer": "call", "awake": "day", "phone": "+639170000013"}''::jsonb)', '22023'));
+select pg_temp.check('M1 refused: still marked wrong, nothing changed', public.reach_state()->>'number_wrong' = 'true'
+  and (select reach->>'phone' = '+639170000013' from public.users where id = pg_temp.u(13)));
 -- Jo gives a new number on the reach card: number step only, his other answers and the deal date are kept, the mark ends
 select pg_temp.as_user(13);
 select public.save_reach('{"number_only": true, "phone": "+63 917 000 0099", "phone_verified": false, "phone_taken": false, "network": null}'::jsonb) as r \gset
@@ -219,6 +228,39 @@ select pg_temp.check('F2 the mark ended by itself; the card does not show again'
 select pg_temp.check('J1 a new number saved: the row goes', public.reach_state()->>'number_wrong' = 'false');
 select pg_temp.check('F2 number only without a number: refused', pg_temp.raises(
   'select public.save_reach(''{"number_only": true, "phone": null}''::jsonb)', '22023'));
+-- M1: Pia signed up with her phone and never answered the reach card; a caller marked that number wrong
+insert into public.users (id, username, display_name, market, is_test) values (pg_temp.u(18), 'pia', 'Pia Sy', 'PH', false);
+insert into auth.users (id, phone, phone_confirmed_at) values (pg_temp.u(18), '639170000018', now() - interval '30 days');
+insert into public.loans (id, borrower_user_id, loan_status, repayment_status, total_repayment_amount, repaid_amount, due_date, repayment_schedule, is_test)
+values (pg_temp.l(53), pg_temp.u(18), 'Lent', 'Unpaid', 30, 0, pg_temp.d(-4), null, false);
+insert into public.call_outcomes (loan_id, user_id, called_by, outcome, phone)
+values (pg_temp.l(53), pg_temp.u(18), pg_temp.u(7), 'wrong_number', '+639170000018');
+select pg_temp.as_user(18);
+select pg_temp.check('M1 phone-only: marked wrong, told which number (the app never offers it as "confirmed")',
+  public.reach_state() @> '{"number_wrong": true, "wrong_phones": ["+639170000018"], "show": true, "phone": "+639170000018"}'::jsonb,
+  public.reach_state()::text);
+select pg_temp.check('M1 phone-only: her sign-in number as the new number is refused', pg_temp.raises(
+  'select public.save_reach(''{"number_only": true, "phone": "+639170000018", "phone_verified": true}''::jsonb)', '22023'));
+select pg_temp.check('M1 phone-only: refused = still marked, nothing stored', public.reach_state()->>'number_wrong' = 'true'
+  and (select reach is null and reach_at is null from public.users where id = pg_temp.u(18)));
+select public.save_reach('{"number_only": true, "phone": "+639170000098", "phone_verified": false, "phone_taken": false, "network": null}'::jsonb) as r \gset
+select pg_temp.check('M1 phone-only: a different number is saved (number only, no line or awake time invented)', :'r'::boolean
+  and (select reach = '{"phone": "+639170000098", "phone_verified": false, "phone_taken": false, "network": null}'::jsonb
+         from public.users where id = pg_temp.u(18)), (select reach::text from public.users where id = pg_temp.u(18)));
+select pg_temp.check('M1 phone-only: the mark ended; the number to call is the new one', public.reach_state()->>'number_wrong' = 'false'
+  and app_private.call_phone(pg_temp.u(18)) = '+639170000098');
+select pg_temp.check('M1 phone-only: her sign-in phone is unchanged, and the card is still hers to answer',
+  (select phone = '639170000018' from auth.users where id = pg_temp.u(18))
+  and (select reach_at is null from public.users where id = pg_temp.u(18)) and public.reach_state()->>'show' = 'true');
+select pg_temp.check('M1 phone-only: the whole card later can''t put the marked number back (her sign-in phone)', pg_temp.raises(
+  'select public.save_reach(''{"prefer": "call", "awake": "night", "phone": "+639170000018", "phone_verified": true}''::jsonb)', '22023')
+  and (select reach->>'phone' = '+639170000098' from public.users where id = pg_temp.u(18)));
+select public.save_reach('{"prefer": "call", "awake": "night", "phone": "+639170000098", "phone_verified": false, "phone_taken": false, "network": null}'::jsonb) as r \gset
+select pg_temp.check('M1 phone-only: the whole card with the new number saves; the card is done', :'r'::boolean
+  and public.reach_state()->>'show' = 'false' and public.reach_state()->>'number_wrong' = 'false');
+select pg_temp.as_user(4);
+select pg_temp.check('M1 number only for someone never marked and never answered: refused', pg_temp.raises(
+  'select public.save_reach(''{"number_only": true, "phone": "+639170000097"}''::jsonb)', '22023'));
 select pg_temp.as_user(7);
 select pg_temp.check('F2 the page has his new number', pg_temp.row_of(13)->>'phone' = '+639170000099' and pg_temp.row_of(13)->>'phone_wrong' = 'false', pg_temp.row_of(13)::text);
 select public.call_queue_mark(pg_temp.l(16), 'wrong_number') as r \gset
@@ -261,11 +303,14 @@ select pg_temp.check('F6 every row tried: 0, no line, the day stays open', :'r' 
   and (select count(*) from public.call_queue_nudges) = 0, pg_temp.names());
 
 -- The deal's 4th line: reach_state is the base definition plus the call_promise line and the one show condition
-select pg_temp.check('reach_state = the base definition + the call_promise and number_wrong lines + the wrong-number show condition, nothing else',
+select pg_temp.check('reach_state = the base definition + the call_promise, number_wrong and wrong_phones lines + the wrong-number show condition, nothing else',
   replace(replace(replace(pg_get_functiondef('public.reach_state()'::regprocedure), E'      ''call_promise'', app_private.call_queue_on(),\n', ''),
     E'      -- Their number to call is marked wrong (reach card on, not Indonesia): the app''s "Add a new number" row.\n'
     || E'      ''number_wrong'', app_private.reach_card_on(u.id) and u.market is distinct from ''ID''\n'
-    || E'                      and app_private.call_number_wrong_at(u.id) is not null,\n', ''),
+    || E'                      and app_private.call_number_wrong_at(u.id) is not null,\n'
+    || E'      -- Their numbers marked wrong: the app refuses them as the new number.\n'
+    || E'      ''wrong_phones'', case when app_private.reach_card_on(u.id) and u.market is distinct from ''ID''\n'
+    || E'                           then to_jsonb(app_private.call_wrong_phones(u.id)) else ''[]''::jsonb end,\n', ''),
     '(u.reach_at is null or app_private.call_number_wrong_at(u.id) is not null)', 'u.reach_at is null')
     = (select d from public.base_defs where f = 'reach_state'));
 select pg_temp.check('silent_late_borrowers = the base definition with only the pause condition changed',
