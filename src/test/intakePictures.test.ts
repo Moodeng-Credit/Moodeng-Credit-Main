@@ -2,6 +2,8 @@
 // missing — every income card renders EXACTLY the markup origin/staging rendered. The fixtures in
 // src/test/fixtures/intake-pictures-off/ were captured from the untouched cards (INTAKE_PICTURES_CAPTURE=1, before
 // any edit) and must never be re-captured.
+// One deliberate exception (2026-12-20, papers guide): proof.html re-captured once for the ✓ / ✗ pictures and the
+// both-halves payslip words, checked word by word against the old one; nothing else changed.
 import { act, createElement as h } from 'react';
 
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';

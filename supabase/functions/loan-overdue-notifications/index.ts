@@ -18,6 +18,7 @@ import { sumRemainingIdr } from '../_shared/fxRates.ts';
 import { dueDayBounds, loanTimezone, localHour, QUIET_HOURS_END, resolveTimezone } from '../_shared/loanDeadline.ts';
 import { loadBorrowerTimezones, postDueTeamFeed } from '../_shared/loanDueTeamFeed.ts';
 import { loadPushSubscriptions } from '../_shared/pushDelivery.ts';
+import { loadReminderAnswerPeople, sendFromHour } from '../_shared/reminderAnswerWords.ts';
 import {
    calculateTrustPointRewardDelta,
    markLoansRepaid
@@ -356,6 +357,8 @@ serve(async (req) => {
    }
 
    let sentCount = 0;
+   // Switch reminder_answers (off = empty): who gets "Can't pay on time?", and who works nights.
+   const answerPeople = await loadReminderAnswerPeople(supabase, Array.from(borrowerBuckets.keys()));
 
    for (const [borrowerId, borrowerLoans] of borrowerBuckets.entries()) {
       // One borrower's failed send must not stop the run for everyone after them (or the team post).
@@ -365,8 +368,10 @@ serve(async (req) => {
             continue;
          }
 
-         // Hold until the borrower's local morning; nothing is recorded, so the next run retries.
-         if (localHour(referenceDate, zoneFor(borrowerId)) < QUIET_HOURS_END) {
+         // Hold until the borrower's local morning; nothing is recorded, so the next run retries. Night shift (the
+         // reach card, switch reminder_answers): until 17:00 their time.
+         const answers = answerPeople.get(borrowerId);
+         if (localHour(referenceDate, zoneFor(borrowerId)) < sendFromHour(QUIET_HOURS_END, answers?.night === true)) {
             continue;
          }
 
@@ -423,7 +428,8 @@ serve(async (req) => {
             {
                telegramEnabled,
                notifEnabled: borrower.notif_transaction_activity !== false,
-               push: { supabase, userId: borrower.id }
+               push: { supabase, userId: borrower.id },
+               reminderAnswers: answers?.on === true
             }
          );
 

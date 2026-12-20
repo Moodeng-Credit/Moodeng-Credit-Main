@@ -39,6 +39,7 @@ import LimitHistoryPanel from '@/app/admin/user/LimitHistoryPanel';
 import { MoneyHistoryRow } from '@/app/admin/user/MoneyHistoryRow';
 import MoveMessengerButton from '@/app/admin/user/MoveMessengerButton';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
+import { ReachBlock } from '@/app/admin/user/ReachBlock';
 import PaceRow from '@/app/admin/user/PaceRow';
 import { BUTTON, CARD, Card, Empty, LINK, Pill, Row } from '@/app/admin/user/pageParts';
 import {
@@ -1255,6 +1256,7 @@ function DossierBody({ userId }: { userId: string }) {
                <TruthFunnel dossier={d} userId={userId} />
                <CallBriefCard userId={userId} auto={false} newestDataAt={newestDataAt(d)} />
                <OtherAccountsRow userId={userId} />
+               <ReachBlock userId={userId} />
                <MoneyHistoryRow userId={userId} />
             </div>
          </div>

@@ -136,3 +136,33 @@ Deno.test('a code that came by link needs the signature (there is no message to 
    assertEquals(outcome.linked, 1);
    assertEquals(signed.calls.confirm, [['MDNG-0A1B2C', PSID, null]]);
 });
+
+// ---- the link with no SendPulse flow id (switch messenger_no_sendpulse) ----
+Deno.test('the new link (ref = the code alone) confirms through our app, on an open chat and on Get Started', async () => {
+   const referral = post([{ sender: { id: PSID }, timestamp: 1, referral: { ref: 'MDNG-0A1B2C', source: 'SHORTLINK', type: 'OPEN_THREAD' } }], 'messaging');
+   const open = world({ mode: 'full', secret: 's3cret', pending: ['MDNG-0A1B2C'] });
+   const first = await noNetwork(async () => handleMetaInbound(referral, await sign(referral, 's3cret'), open.deps));
+   assertEquals([first.linked, open.calls.confirm, open.calls.reply], [1, [['MDNG-0A1B2C', PSID, null]], [[PSID, OWN_APP_CONNECTED_TEXT]]]);
+   // Someone new to the Page: Facebook shows Get Started, and the ref rides on that tap.
+   const started = post([{ sender: { id: PSID }, timestamp: 1, postback: { title: 'Get Started', payload: 'x', referral: { ref: 'MDNG-0A1B2C', source: 'SHORTLINK', type: 'OPEN_THREAD' } } }], 'messaging');
+   const fresh = world({ mode: 'full', secret: 's3cret', pending: ['MDNG-0A1B2C'] });
+   const second = await noNetwork(async () => handleMetaInbound(started, await sign(started, 's3cret'), fresh.deps));
+   assertEquals([second.linked, fresh.calls.confirm], [1, [['MDNG-0A1B2C', PSID, null]]]);
+});
+
+Deno.test('a link made before the switch (with the flow id) still confirms after it: same code, same call', async () => {
+   const old = post([{ sender: { id: PSID }, timestamp: 1, referral: { ref: '3598d58c-7ade-4b7c-9f12-7ed39350fe41__mdng_code=MDNG-0A1B2C' } }], 'messaging');
+   const w = world({ mode: 'full', secret: 's3cret', pending: ['MDNG-0A1B2C'] });
+   const outcome = await noNetwork(async () => handleMetaInbound(old, await sign(old, 's3cret'), w.deps));
+   assertEquals([outcome.linked, w.calls.confirm], [1, [['MDNG-0A1B2C', PSID, null]]]);
+});
+
+Deno.test('the new link is never trusted unsigned or with a wrong signature, and a used code is not a second link', async () => {
+   const referral = post([{ sender: { id: PSID }, timestamp: 1, referral: { ref: 'MDNG-0A1B2C' } }], 'messaging');
+   const bad = world({ mode: 'full', secret: 's3cret', pending: ['MDNG-0A1B2C'] });
+   const forged = await noNetwork(async () => handleMetaInbound(referral, await sign(referral, 'another-secret'), bad.deps));
+   assertEquals([forged.signature, forged.linked, bad.calls.confirm.length, bad.calls.reply.length], ['bad', 0, 0, 0]);
+   const used = world({ mode: 'full', secret: 's3cret', pending: [] });
+   const again = await noNetwork(async () => handleMetaInbound(referral, await sign(referral, 's3cret'), used.deps));
+   assertEquals([again.linked, used.calls.confirm.length, used.calls.reply.length], [0, 1, 0]);
+});

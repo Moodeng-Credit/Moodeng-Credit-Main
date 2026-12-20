@@ -127,6 +127,8 @@ export type VideoRead = {
    answers: boolean;
    /** false = our AI made out no words at all (muffled, a loud TV, nobody talking). Set by the server; missing = not checked. */
    heard?: boolean;
+   /** With heard false: 'hard' = a voice, but the words could not be made out (the sound check, hearGate.ts). */
+   why?: 'none' | 'hard';
    lang: string;
    seconds: number;
    transcript: string;

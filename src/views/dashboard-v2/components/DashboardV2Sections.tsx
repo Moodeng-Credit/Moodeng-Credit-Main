@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useFloatingParticles, useReplayClass } from '@/components/motion/TapDelight';
+import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 
 import { formatCurrency } from '@/utils/decimalHelpers';
 
@@ -11,6 +12,7 @@ import { type LocaleCode, useLocalization } from '@/i18n';
 import type { ClaimableVoucher, RepayStreak } from '@/lib/friendReferrals';
 import type { LimitGrowth } from '@/lib/limitGrowth';
 import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
+import { devCantPayPreview } from '@/lib/reminderAnswers';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import { TabbedCard } from '@/views/dashboard-v2/components/DashboardV2Graphics';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
@@ -410,7 +412,8 @@ export function UpcomingDuesSection({
    rulesKnown = true,
    proofUntil = null,
    staging = null,
-   growth = null
+   growth = null,
+   testAccount = false
 }: {
    model: DashboardV2Model;
    limit?: number;
@@ -432,9 +435,12 @@ export function UpcomingDuesSection({
    staging?: { lowIncome: boolean } | null;
    /** +$1 rule (useLimitGrowth): the month bar and the server's numbers in "Your next loan". Null = as before. */
    growth?: LimitGrowth | null;
+   /** users.is_test: "Can't pay on time?" may ask the server outside its window (test mode only). */
+   testAccount?: boolean;
 }) {
    const hideAmount = useRaiseAmountHidden();
    const nextDueId = [...model.dues].filter((due) => !due.isOverdue).sort((a, b) => a.daysRemaining - b.daysRemaining)[0]?.id;
+   const cantPayDue = [...model.dues].sort((a, b) => a.daysRemaining - b.daysRemaining)[0] ?? null;
    return (
       <section className="mx-5 rounded-[20px] bg-dv2-card px-3.5 pb-4 pt-5 shadow-[var(--dv2-shadow)]" aria-labelledby="dv2-dues-title">
          <div className="flex items-center justify-between">
@@ -496,6 +502,15 @@ export function UpcomingDuesSection({
                </Fragment>
             ))
          )}
+         {/* "Can't pay on time?" (switch reminder_answers): once, for the loan due soonest, when it is due within 3 days or
+             late. Hidden otherwise, and with the switch off. */}
+         {cantPayDue ? <CantPayCard
+               className="mt-3"
+               daysToDue={cantPayDue.daysRemaining}
+               loanId={cantPayDue.id}
+               preview={devCantPayPreview(cantPayDue.id)}
+               testAccount={testAccount}
+            /> : null}
       </section>
    );
 }

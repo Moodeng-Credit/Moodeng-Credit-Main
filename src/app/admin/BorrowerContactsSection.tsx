@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { byNewestRead, isReadNoReply, messengerReadLine } from '@/app/admin/messengerReadModel';
 import { AdminLiveRow, useAdminLiveReload } from '@/app/admin/useAdminLive';
 
 import { CONTACT_STEP_EXEMPT_USER_IDS } from '../../config/contactVerification';
@@ -18,7 +19,7 @@ import {
 // Every way to reach each borrower in one list — so the team can message a late payer, check who
 // still hasn't added Facebook, or export the lot. Borrowers only; lenders never appear here.
 
-type Filter = 'all' | 'no-facebook' | 'late' | 'no-reminders';
+type Filter = 'all' | 'no-facebook' | 'late' | 'no-reminders' | 'read-no-reply';
 
 // Messenger only delivers free-form messages within 24h of the borrower's last message to the Page.
 // Outside it, the team replies from the Page inbox (Meta Business Suite) instead.
@@ -144,6 +145,22 @@ export function ReminderChips({ reach }: { reach: NonNullable<BorrowerContactRow
    );
 }
 
+// "Read, no reply · We wrote … · They read …": did they open our last Messenger message (messengerReadModel.ts).
+function MessengerReadLine({ read }: { read: BorrowerContactRow['messengerRead'] }) {
+   const line = messengerReadLine(read);
+   if (!line) return null;
+   return (
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#d8cce8]">
+         <Chip tone={line.tone}>{line.label}</Chip>
+         {line.parts.map((part) => (
+            <span className="break-words" key={part.label}>
+               {part.label} {shortDateTime(part.at)}
+            </span>
+         ))}
+      </div>
+   );
+}
+
 export default function BorrowerContactsSection() {
    const [rows, setRows] = useState<BorrowerContactRow[]>([]);
    const [loading, setLoading] = useState(false);
@@ -188,7 +205,8 @@ export default function BorrowerContactsSection() {
 
    const visible = useMemo(() => {
       const q = search.trim().toLowerCase();
-      return rows.filter((r) => {
+      const kept = rows.filter((r) => {
+         if (filter === 'read-no-reply' && !isReadNoReply(r.messengerRead)) return false;
          if (filter === 'no-facebook' && (hasFacebook(r) || CONTACT_STEP_EXEMPT_USER_IDS.has(r.id))) return false;
          if (filter === 'late' && !isLatePayer(r)) return false;
          if (filter === 'no-reminders' && (!r.reminders || canRemind(r.reminders))) return false;
@@ -197,6 +215,8 @@ export default function BorrowerContactsSection() {
             .filter(Boolean)
             .some((v) => String(v).toLowerCase().includes(q));
       });
+      // Whoever read most recently is the one to write to first.
+      return filter === 'read-no-reply' ? byNewestRead(kept) : kept;
    }, [rows, filter, search, fbNames]);
 
    const send = async (row: BorrowerContactRow) => {
@@ -224,7 +244,8 @@ export default function BorrowerContactsSection() {
          all: rows.length,
          'no-facebook': rows.filter((r) => !hasFacebook(r) && !CONTACT_STEP_EXEMPT_USER_IDS.has(r.id)).length,
          late: rows.filter(isLatePayer).length,
-         'no-reminders': rows.filter((r) => r.reminders && !canRemind(r.reminders)).length
+         'no-reminders': rows.filter((r) => r.reminders && !canRemind(r.reminders)).length,
+         'read-no-reply': rows.filter((r) => isReadNoReply(r.messengerRead)).length
       }),
       [rows]
    );
@@ -233,7 +254,8 @@ export default function BorrowerContactsSection() {
       { id: 'all', label: 'All borrowers' },
       { id: 'no-facebook', label: 'Missing Facebook' },
       { id: 'late', label: 'Late / overdue' },
-      { id: 'no-reminders', label: 'No reminders' }
+      { id: 'no-reminders', label: 'No reminders' },
+      { id: 'read-no-reply', label: 'Read, no reply' }
    ];
 
    return (
@@ -273,6 +295,14 @@ export default function BorrowerContactsSection() {
             </button>
          </div>
 
+         {filter === 'read-no-reply' ? (
+            <p className="break-words rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-4 text-base text-[#d8cce8]">
+               These people opened our Messenger chat after our last message and have not written back. Newest read first. It
+               only counts from the day read marks were turned on, and only messages we have a time for: a message typed by hand
+               in the Page inbox is not counted. Someone who hides when they read never shows here.
+            </p>
+         ) : null}
+
          {error ? <div className="rounded-2xl border border-red-900 bg-red-950/40 p-4 text-lg font-bold text-red-300">{error}</div> : null}
 
          {!loading && !visible.length && !error ? <p className="text-lg text-[#a89bb8]">No borrowers match.</p> : null}
@@ -296,6 +326,8 @@ export default function BorrowerContactsSection() {
                         {CONTACT_STEP_EXEMPT_USER_IDS.has(r.id) ? <Chip tone="good">Facebook not required</Chip> : null}
                      </div>
                   </div>
+
+                  <MessengerReadLine read={r.messengerRead} />
 
                   <div className="mt-3 flex flex-wrap gap-2">
                      {r.messengerVerifiedAt ? (

@@ -371,12 +371,48 @@ export const videoStep = async (
    userId: string,
    token: string,
    seq: number,
-   hears = false
+   hears = false,
+   gate: SoundCheck | null = null
 ): Promise<{ ok: boolean; error?: string; read?: VideoRead | null }> => {
    const l = await store.ownOpen(userId, token);
    if (!mine(l)) return { ok: false, error: 'not_found' };
-   return readVideoOf(store, deps, l, seq, {}, hears);
+   return readVideoOf(store, deps, l, seq, {}, hears, gate);
 };
+/** What the sound check (hearGate.ts) says about one sound file; null = it can't say. Given in by the caller: this file runs on the page's tests too. */
+export type SoundHeard = { verdict: 'ok' | 'none' | 'hard'; why: string; words: string };
+export type SoundCheck = (soundPath: string) => Promise<SoundHeard | null>;
+/** The sound file the phone keeps next to a recorded answer: the same name, ending .wav. Pure. */
+export const interviewSoundPath = (videoPath: string): string => videoPath.replace(/\.[a-z0-9]+$/i, '.wav');
+/**
+ * What the sound check alone can say when our video AI gave nothing: enough for "record again", nothing else in it.
+ * `english` is the team's line under the video.
+ */
+export const soundOnlyRead = (why: 'none' | 'hard'): VideoRead => ({
+   answers: false,
+   heard: false,
+   why,
+   lang: '',
+   seconds: 0,
+   transcript: '',
+   english: why === 'none' ? 'Sound check: no words heard.' : 'Sound check: a voice, but the words could not be made out.',
+   amounts: [],
+   months: null,
+   work: null,
+   role: null,
+   pattern: null,
+   people: null,
+   tenure_months: null,
+   pick: null,
+   auth: { reading: false, prompted: false, lying_down: false, person_visible: null },
+   show: null
+});
+/**
+ * The sound check's say on one recorded answer (George, 2026-12-20). No words = record again, as when the video AI
+ * heard none. Words that can't be made out = asked ONCE per question: after any "record again" there, the clip is
+ * kept (two of those send every later question to typing, which is for a phone we cannot hear at all). Pure.
+ */
+export const soundAsk = (heard: SoundHeard | null, askedBefore: number): 'none' | 'hard' | null =>
+   heard?.verdict === 'none' ? 'none' : heard?.verdict === 'hard' && !askedBefore ? 'hard' : null;
 /** The read of one saved recorded answer (from the phone, or a video sent on Messenger): `server` in full, `pub` for the phone. */
 const readVideoOf = async (
    store: Store,
@@ -384,7 +420,8 @@ const readVideoOf = async (
    l: Loaded,
    seq: number,
    note: Record<string, unknown> = {},
-   hears = false
+   hears = false,
+   gate: SoundCheck | null = null
 ): Promise<{ ok: boolean; error?: string; read?: VideoRead | null }> => {
    const token = l.ps.token;
    const step = l.steps.find((s) => s.channel === 'app' && s.seq === seq);
@@ -399,6 +436,9 @@ const readVideoOf = async (
       await store.stepServer(l.ps.id, 'app', seq, { read: null, refused: 'retake_limit', ...note }, { read: null });
       return { ok: true, read: null };
    }
+   // The speech AI listens to the sound file meanwhile (never the show-me video: there they show, not talk).
+   const spoken = hears && q.kind === 'video' && q.video && q.video !== 'v_show';
+   const listening = gate && spoken ? gate(interviewSoundPath(step.video_path)).catch(() => null) : Promise.resolve(null);
    const got: VideoTry = (await store.takeAi(l.ps.id, 'video'))
       ? await deps
            .readVideo(step.video_path, {
@@ -410,9 +450,24 @@ const readVideoOf = async (
            .catch((): VideoTry => ({ read: null, fail: 'down' }))
       : { read: null, fail: 'limit' };
    const settled = got.read ? settleVideoPick(q, got.read) : null;
-   const read = settled && hears && q.kind === 'video' && noWords(settled) ? { ...settled, heard: false } : settled;
+   const heard = await listening;
+   const ask = soundAsk(heard, (q.video && r.state.vids[q.video]?.unheard) || 0);
+   const read: VideoRead | null = ask
+      ? settled
+         ? { ...settled, heard: false, why: ask }
+         : soundOnlyRead(ask)
+      : settled && hears && q.kind === 'video' && noWords(settled)
+        ? { ...settled, heard: false, why: 'none' }
+        : settled;
+   const sound = heard ? { sound: { verdict: heard.verdict, why: heard.why, words: heard.words.slice(0, 700) } } : {};
    // Not read: why is kept, and videoRetry.ts tries it again later (the phone goes on with "Type instead").
-   await store.stepServer(l.ps.id, 'app', seq, { read, ...(read ? {} : { fail: got.fail ?? 'down' }), ...note }, { read: publicRead(read) });
+   await store.stepServer(
+      l.ps.id,
+      'app',
+      seq,
+      { read, ...(read && settled ? {} : { fail: got.fail ?? 'down' }), ...sound, ...note },
+      { read: publicRead(read) }
+   );
    return { ok: true, read: publicRead(read) };
 };
 

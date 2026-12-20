@@ -21,6 +21,7 @@ import FamilyStep, { useFamilyCard } from '@/components/aboutYou/FamilyStep';
 import MoneyNowStep, { useMoneyNowCard } from '@/components/aboutYou/MoneyNowStep';
 import PayRouteStep, { usePayRouteCard } from '@/components/aboutYou/PayRouteStep';
 import PayStep, { usePayCard } from '@/components/aboutYou/PayStep';
+import ReachStep, { useReachCard } from '@/components/aboutYou/ReachStep';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import FilterSidebar from '@/components/filters/FilterSidebar';
 import GuidedTourPreview, { type TourRoleOption } from '@/components/GuidedTourPreview';
@@ -1636,6 +1637,8 @@ function RequestBoard$() {
    // "How do you get paid?" card (switch pay_route_card, default off): where the pay arrives, which day and how much, who
    // sends it, then that account's history. Once, right after the pay card.
    const payRouteCard = usePayRouteCard(Boolean(user?.id) && isBorrower);
+   // "How do we reach you?" card (switch reach_card, default off): a number we can text, the line they check, our deal. Once.
+   const reachCard = useReachCard(Boolean(user?.id) && isBorrower);
    // "Your money now" card (switch returning_card, default off): work, home costs, extra income, what they owe and
    // how they'll repay, for a returning borrower; in full once, then "Still the same?" after each new loan. After the
    // pay card; the loan form follows.
@@ -1646,9 +1649,10 @@ function RequestBoard$() {
       familyCard.show === true ? 'family' : null,
       payCard.show === true ? 'pay' : null,
       payRouteCard.show === true ? 'route' : null,
+      reachCard.show === true ? 'reach' : null,
       moneyNow.mode === 'full' || moneyNow.mode === 'recheck' ? 'money' : null
-   ].filter((c): c is 'family' | 'pay' | 'route' | 'money' => c !== null);
-   const [cardOnScreen, setCardOnScreen] = useState<'family' | 'pay' | 'route' | 'money' | null>(null);
+   ].filter((c): c is 'family' | 'pay' | 'route' | 'reach' | 'money' => c !== null);
+   const [cardOnScreen, setCardOnScreen] = useState<'family' | 'pay' | 'route' | 'reach' | 'money' | null>(null);
    const card = cardTurn(cardOnScreen, isAuthenticated && isBorrower ? cardsWanted : []);
    const nowOnScreen = formOpen ? card : null;
    if (nowOnScreen !== cardOnScreen) setCardOnScreen(nowOnScreen);
@@ -3003,6 +3007,7 @@ function RequestBoard$() {
          ) : null}
          {formOpen && card === 'pay' && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayStep onDone={payCard.done} /> : null}
          {formOpen && card === 'route' && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayRouteStep onDone={payRouteCard.done} /> : null}
+         {formOpen && card === 'reach' && !idNeedsOnboarding && !isIdOnboardingLoading ? <ReachStep numberOnly={user?.reachGiven === true} onDone={reachCard.done} /> : null}
          {formOpen && card === 'money' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             <MoneyNowStep known={moneyNow.known} mode={moneyNow.mode === 'recheck' ? 'recheck' : 'full'} onDone={moneyNow.done} />
          ) : null}

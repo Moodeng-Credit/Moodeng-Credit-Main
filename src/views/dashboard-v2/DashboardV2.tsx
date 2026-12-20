@@ -529,6 +529,7 @@ export default function DashboardV2() {
                         proofUntil={liveCeiling?.proofUntil ?? null}
                         staging={gateClosed ? { lowIncome: stagingLowIncome } : null}
                         growth={limitGrowth}
+                        testAccount={authUser?.isTest === true}
                      />
                   ) : null}
                   {/* "A few questions about your money" (switch returning_card_home, off by default): under anything about a
@@ -557,6 +558,7 @@ export default function DashboardV2() {
                         proofUntil={liveCeiling?.proofUntil ?? null}
                         staging={gateClosed ? { lowIncome: stagingLowIncome } : null}
                         growth={limitGrowth}
+                        testAccount={authUser?.isTest === true}
                      />
                   ) : null}
                   {/* Play entry: last, below the limit/spin cards and every loan section (null when games + hub are off). */}

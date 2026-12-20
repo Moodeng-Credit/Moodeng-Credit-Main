@@ -11,6 +11,13 @@
    try {
       if (!/(?:^|;\s*)sb-[a-z0-9]+-auth-token(?:\.0)?=/i.test(document.cookie)) return;
       var allSet = /(?:^|;\s*)md_landing=signout(?:;|$)/.test(document.cookie);
+      // The header and menu button: "Get a loan" on most pages, "Start your record" on the home page
+      // (2026-12-20). The big sign-up buttons in the page (a[data-start]) are never this one.
+      var isMainButton = function (link) {
+         if (link.hasAttribute('data-start')) return false;
+         var words = link.textContent.trim();
+         return words === 'Get a loan' || words === 'Start your record';
+      };
       var relabel = function (label, href) {
          document.querySelectorAll('a[href="/sign-in"], a[href="https://moodeng.app/sign-in"]').forEach(function (link) {
             link.setAttribute('href', href);
@@ -56,7 +63,7 @@
                document
                   .querySelectorAll('a[href="/request-board"], a[href="https://moodeng.app/request-board"]')
                   .forEach(function (link) {
-                     if (link.textContent.trim() === 'Get a loan') link.textContent = 'Fund loans';
+                     if (isMainButton(link)) link.textContent = 'Fund loans';
                   });
             }
             quietSignOut();
@@ -68,7 +75,7 @@
          document
             .querySelectorAll('a[href="/request-board"], a[href="https://moodeng.app/request-board"]')
             .forEach(function (link) {
-               if (link.textContent.trim() !== 'Get a loan') return;
+               if (!isMainButton(link)) return;
                // Phone header: this one swaps in for Continue on scroll, so it stays Continue; Sign out
                // is in the menu (below).
                if (link.classList.contains('head-cta')) {
