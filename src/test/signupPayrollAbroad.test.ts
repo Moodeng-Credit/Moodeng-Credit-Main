@@ -436,6 +436,11 @@ describe('counts block fixtures: real evaluateIntake output', () => {
       expect(by['AI not back yet (other)'].payroll?.why).toBe('ai_wait');
       for (const x of rows.filter((y) => !y.expect.startsWith('found') && y.expect !== 'not_counted')) expect(x.intake_result.outcome, x.label).toBe('held');
       // Review A2: the betting row is found by name AND held, for betting only (no pay hold).
+      // Review A4: the names the "Same company" tap pairs are on the real result (never only on a hand-made row).
+      expect([by['another employer on the payslip'].payroll?.company, by['another employer on the payslip'].payroll?.employer]).toEqual([
+         'Northwind Contact Co.',
+         'HELIX OUTSOURCING SOLUTIONS INC'
+      ]);
       const bet = by['found by name, held for betting'];
       expect(bet.payroll?.why).toBe('matched');
       expect(bet.holds).toContain('bet');

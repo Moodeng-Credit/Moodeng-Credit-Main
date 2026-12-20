@@ -114,6 +114,10 @@ describe('A3: a changed "Who pays you?" asks the history again, both ways', () =
       delete left.gcash;
       expect(payCheckState(after, left)?.why).not.toBe('not_read');
       expect(visibleCards(after, left).some((c) => c.id === 'gcash')).toBe(true);
+      // On a reload the server still holds the old read (as after a changed pay answer): with no history answer it is
+      // never used: the card is open and nothing is checked from it.
+      expect(visibleCards(after, reads).some((c) => c.id === 'gcash') && after.gcash === undefined).toBe(true);
+      expect(payCheckState(after, reads)?.why).not.toBe('not_read');
       // Before the fix the history answer stayed: "not_read" for good, and the card was never asked again.
       const before = { ...after, gcash: prev.gcash };
       expect(payCheckState(before, reads)?.why).toBe('not_read');
@@ -138,7 +142,7 @@ describe('A4: "Same company": the box names both; the pairs list with Remove', (
    it('the confirm box: "Same company? {typed} = {on payslip}" from the saved result (the names the RPC pairs)', () => {
       const ask = sameCompanyAsk(held);
       expect('confirm' in ask && ask.confirm.split('\n')[0]).toBe('Same company? Northwind Contact Co. = HELIX OUTSOURCING SOLUTIONS INC');
-      expect('confirm' in ask && ask.confirm).toContain('sign-ups started after today');
+      expect('confirm' in ask && ask.confirm).toContain('sign-ups started after this tap. This person and anyone already signed up are not changed');
    });
    it('A9: names with no word of their own are not offered: "These names are too general to pair"', () => {
       expect(sameCompanyAsk({ ...held, payroll: { company: 'N. Contact Co.', employer: 'NORTHWIND CONTACT CO INC' } })).toEqual({

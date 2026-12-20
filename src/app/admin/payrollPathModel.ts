@@ -49,7 +49,7 @@ export const sameCompanyAsk = (result: PayrollRowResult): { confirm: string } | 
    if (!said || !seen) return { refused: 'No names to pair on this row' };
    if (!hasOwnWord(said) || !hasOwnWord(seen)) return { refused: `${PAIR_TOO_GENERAL}: ${said} / ${seen}` };
    return {
-      confirm: `Same company? ${said} = ${seen}\n\nFrom now on these two names count as one company for sign-ups started after today. This person is not changed: decide them yourself.`
+      confirm: `Same company? ${said} = ${seen}\n\nFrom now on these two names count as one company for sign-ups started after this tap. This person and anyone already signed up are not changed: decide them yourself.`
    };
 };
 

@@ -272,8 +272,8 @@ export default function PayrollPreview() {
             </div>
             <CompanyPairsList
                pairs={[
-                  { id: 2, said: 'Northwind Contact Co.', seen: 'HELIX OUTSOURCING SOLUTIONS INC', made_by_name: 'Emma', made_at: '2026-12-20T05:00:00Z', source_id: null },
-                  { id: 1, said: 'Bluepeak Support', seen: 'BLUEPEAK GLOBAL SOLUTIONS CORP', made_by_name: 'George', made_at: '2026-12-18T09:30:00Z', source_id: null }
+                  { id: 2, said: 'Northwind Contact Co.', seen: 'HELIX OUTSOURCING SOLUTIONS INC', made_by_name: 'Team member A', made_at: '2026-12-20T05:00:00Z', source_id: null },
+                  { id: 1, said: 'Bluepeak Support', seen: 'BLUEPEAK GLOBAL SOLUTIONS CORP', made_by_name: 'Team member B', made_at: '2026-12-18T09:30:00Z', source_id: null }
                ]}
             />
          </div>
