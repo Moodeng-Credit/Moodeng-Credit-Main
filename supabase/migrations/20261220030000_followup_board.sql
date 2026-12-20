@@ -489,12 +489,17 @@ as $$
   ),
   -- A short summary of each person on her lists: their earlier fully repaid loans (how many late, same rule as
   -- "done"), and HER newest note about them (never another helper's).
+  -- "Before" = repaid before their oldest open loan was funded (two loans at once do not count each other).
+  first_open as (
+    select o.user_id, min(o.funded_at) as funded_at from open_loans o group by o.user_id
+  ),
   history as (
     select l.borrower_user_id as user_id, count(*)::integer as loans_repaid,
            count(*) filter (where app_private.followup_repaid_late(l))::integer as loans_repaid_late
     from public.loans l
     join public.users u on u.id = l.borrower_user_id
-    where l.borrower_user_id in (select o.user_id from open_loans o)
+    join first_open fo on fo.user_id = l.borrower_user_id
+    where (l.repaid_at is null or l.repaid_at <= fo.funded_at)
       and l.loan_status = 'Lent'
       and l.repayment_status::text = 'Paid'
       and l.refunded_at is null
@@ -511,16 +516,27 @@ as $$
       and nullif(trim(coalesce(c.note, '')), '') is not null
     order by c.borrower_user_id, c.created_at desc, c.id desc
   ),
+  -- A helper (any helper) marked this number as not theirs, and the person has not confirmed a number since.
+  -- It stays true after her later contacts, so nothing that names the debt is offered for that number again.
+  wrong as (
+    select distinct c.borrower_user_id as user_id
+    from app_private.followup_contacts c
+    join public.users u on u.id = c.borrower_user_id
+    where c.result = 'wrong_number'
+      and (u.whatsapp_verified_at is null or c.created_at > u.whatsapp_verified_at)
+  ),
   summary as (
     select o.user_id, jsonb_build_object(
       'loans_repaid', coalesce(h.loans_repaid, 0),
       'loans_repaid_late', coalesce(h.loans_repaid_late, 0),
       'my_last_note', n.note,
-      'my_last_note_at', n.created_at
+      'my_last_note_at', n.created_at,
+      'wrong_number', (w.user_id is not null)
     ) as j
     from (select distinct user_id from open_loans) o
     left join history h on h.user_id = o.user_id
     left join my_notes n on n.user_id = o.user_id
+    left join wrong w on w.user_id = o.user_id
   ),
   no_contact as (
     select jsonb_build_object(

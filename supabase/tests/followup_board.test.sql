@@ -119,7 +119,7 @@ select pg_temp.check('only allowed fields (no email, wallet, ids)',
       'whatsapp_verified', 'due_date', 'days_late', 'days_left', 'funded_date', 'amount', 'owed', 'total_left', 'loans',
       'phone', 'last_contact_at', 'last_channel', 'last_result', 'last_promise_date', 'last_contact_id', 'contacts',
       'tries', 'contacted_today', 'loans_repaid', 'loans_repaid_late', 'borrowed_date', 'borrowed_amount', 'paid_so_far',
-      'extensions', 'my_last_note', 'my_last_note_at')) from jsonb_object_keys(e) k))
+      'extensions', 'my_last_note', 'my_last_note_at', 'wrong_number')) from jsonb_object_keys(e) k))
    from b, jsonb_array_elements((j->'overdue') || (j->'due_soon') || (j->'new_funded')) e));
 select pg_temp.check('the row key is not the user id',
   (select bool_and(e->>'key' ~ '^[0-9a-f]{32}$' and e->>'key' <> pg_temp.u(11)::text and position('0000-0000' in e->>'key') = 0)
@@ -388,7 +388,7 @@ select pg_temp.check('rows still carry only allowed fields after contacts (no em
       'whatsapp_verified', 'due_date', 'days_late', 'days_left', 'funded_date', 'amount', 'owed', 'total_left', 'loans',
       'phone', 'last_contact_at', 'last_channel', 'last_result', 'last_promise_date', 'last_contact_id', 'contacts',
       'tries', 'contacted_today', 'loans_repaid', 'loans_repaid_late', 'borrowed_date', 'borrowed_amount', 'paid_so_far',
-      'extensions', 'my_last_note', 'my_last_note_at')) from jsonb_object_keys(e) k))
+      'extensions', 'my_last_note', 'my_last_note_at', 'wrong_number')) from jsonb_object_keys(e) k))
      and bool_and(position(pg_temp.u(111)::text in e::text) = 0 and position('@example.com' in e::text) = 0 and position('0xabc' in e::text) = 0)
    from jsonb_array_elements((pg_temp.board(101)->'overdue') || (pg_temp.board(101)->'due_soon') || (pg_temp.board(101)->'new_funded')) e));
 
@@ -615,12 +615,43 @@ select pg_temp.check('summary rows still carry only allowed fields (no email, wa
       'whatsapp_verified', 'due_date', 'days_late', 'days_left', 'funded_date', 'amount', 'owed', 'total_left', 'loans',
       'phone', 'last_contact_at', 'last_channel', 'last_result', 'last_promise_date', 'last_contact_id', 'contacts',
       'tries', 'contacted_today', 'loans_repaid', 'loans_repaid_late', 'borrowed_date', 'borrowed_amount', 'paid_so_far',
-      'extensions', 'my_last_note', 'my_last_note_at')) from jsonb_object_keys(e) k))
+      'extensions', 'my_last_note', 'my_last_note_at', 'wrong_number')) from jsonb_object_keys(e) k))
      and bool_and(position(pg_temp.u(301)::text in e::text) = 0 and position('@example.com' in e::text) = 0 and position('0xabc' in e::text) = 0)
    from jsonb_array_elements((pg_temp.board(101)->'overdue') || (pg_temp.board(101)->'due_soon') || (pg_temp.board(101)->'new_funded')) e));
 select pg_temp.check('the late rule lives in one function, closed to signed-in users',
   not has_function_privilege('authenticated', 'app_private.followup_repaid_late(public.loans)', 'execute')
   and not has_function_privilege('anon', 'app_private.followup_repaid_late(public.loans)', 'execute'));
+
+-- Wrong number stays in force: Wes confirmed his number 40 days ago; helper 101 found it wrong 2 days ago, then
+-- logged another contact (no result) an hour ago. Her LATEST result is empty again, the mark must not wear off.
+select pg_temp.person(304, 'Wes Wrongnumber', '639170000304');  select pg_temp.loan(304, - interval '4 days');
+update public.users set whatsapp_verified_at = now() - interval '40 days' where id = pg_temp.u(304);
+create temp table wn as select pg_temp.contact(101, 304, 'overdue', now() - interval '2 days') as c;
+update app_private.followup_contacts set result = 'wrong_number', result_at = now() - interval '2 days'
+  where id = (select c from wn);
+select pg_temp.contact(101, 304, 'overdue', now() - interval '1 hour', 'logged');
+select pg_temp.check('wrong number: still marked after her later contact (latest result is empty again)',
+  (select (r->>'wrong_number')::boolean and r->'last_result' = 'null'::jsonb and (r->>'whatsapp_verified')::boolean
+   from (select pg_temp.row_of(pg_temp.board(101), 'Wes Wrongnumber') as r) x),
+  pg_temp.row_of(pg_temp.board(101), 'Wes Wrongnumber')::text);
+select pg_temp.check('wrong number: every helper and the admin see the mark, others are not marked',
+  (select (r->>'wrong_number')::boolean from (select pg_temp.row_of(pg_temp.board(102), 'Wes Wrongnumber') as r) x)
+  and (select (r->>'wrong_number')::boolean from (select pg_temp.row_of(pg_temp.board(90), 'Wes Wrongnumber') as r) x)
+  and (select not (r->>'wrong_number')::boolean from (select pg_temp.row_of(pg_temp.board(101), 'Sue Summary') as r) x)
+  and (select not (r->>'wrong_number')::boolean from (select pg_temp.row_of(pg_temp.board(101), 'Fay Firstloan') as r) x));
+update public.users set whatsapp_verified_at = now() where id = pg_temp.u(304);
+select pg_temp.check('wrong number: cleared once the person confirms a number again',
+  (select not (r->>'wrong_number')::boolean from (select pg_temp.row_of(pg_temp.board(101), 'Wes Wrongnumber') as r) x),
+  pg_temp.row_of(pg_temp.board(101), 'Wes Wrongnumber')::text);
+-- "Before": Ovi has an open loan funded 20 days ago, one loan repaid 40 days ago, and one repaid 2 days ago
+-- (two loans at once). Only the first was repaid before the open loan.
+select pg_temp.person(305, 'Ovi Overlap', '639170000305');  select pg_temp.loan(305, interval '3 days');
+select pg_temp.paid(305, now() - interval '41 days', now() - interval '40 days');
+select pg_temp.paid(305, now() - interval '1 day', now() - interval '2 days');
+select pg_temp.check('summary: a loan repaid after the open loan was funded is not "before" (1, late)',
+  (select (r->>'loans_repaid')::int = 1 and (r->>'loans_repaid_late')::int = 1
+   from (select pg_temp.row_of(pg_temp.board(101), 'Ovi Overlap') as r) x),
+  pg_temp.row_of(pg_temp.board(101), 'Ovi Overlap')::text);
 
 select * from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;

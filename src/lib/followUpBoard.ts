@@ -86,6 +86,8 @@ export interface FollowUpRow {
    my_last_note: string | null;
    /** When she logged the contact with that note (ISO time), or null. */
    my_last_note_at: string | null;
+   /** A helper marked this number as not theirs and it was not confirmed again since. Stays true after later contacts. */
+   wrong_number: boolean;
 }
 
 export interface FollowUpDoneCounts {
@@ -220,7 +222,8 @@ function parseRows(data: unknown): FollowUpRow[] {
             paid_so_far: Math.max(0, num(r.paid_so_far)),
             extensions: count(r.extensions),
             my_last_note: str(r.my_last_note),
-            my_last_note_at: isoOrNull(r.my_last_note_at)
+            my_last_note_at: isoOrNull(r.my_last_note_at),
+            wrong_number: r.wrong_number === true
          };
       });
 }
@@ -391,8 +394,8 @@ export interface FollowUpMessageOption {
 /**
  * The number may not be theirs: not confirmed, or she found it was wrong. Then nothing may name a loan or money.
  */
-export function numberIsSafe(row: Pick<FollowUpRow, 'whatsapp_verified' | 'last_result'>): boolean {
-   return row.whatsapp_verified && row.last_result !== 'wrong_number';
+export function numberIsSafe(row: Pick<FollowUpRow, 'whatsapp_verified' | 'last_result' | 'wrong_number'>): boolean {
+   return row.whatsapp_verified && !row.wrong_number && row.last_result !== 'wrong_number';
 }
 
 /** "today" / "tomorrow" / "in 3 days" from days_left. */
@@ -522,21 +525,26 @@ const NOTE_MAX = 120;
  */
 export function summaryLines(row: FollowUpRow, kind: FollowUpKind): string[] {
    const parts: string[] = [];
-   if (row.loans_repaid <= 0) parts.push('First loan');
-   else {
+   // With several open loans at once, "First loan" and one "Borrowed" amount would not match the card.
+   const one = row.loans <= 1;
+   if (row.loans_repaid <= 0) {
+      if (one) parts.push('First loan');
+   } else {
       const n = row.loans_repaid;
       const late = row.loans_repaid_late > 0 ? `, ${row.loans_repaid_late} late` : '';
       parts.push(`Repaid ${n} ${n === 1 ? 'loan' : 'loans'} before${late}`);
    }
-   if (kind !== 'new' && row.borrowed_date && row.borrowed_amount > 0) {
+   if (one && kind !== 'new' && row.borrowed_date && row.borrowed_amount > 0) {
       parts.push(`Borrowed ${usd(row.borrowed_amount)} on ${shortDay(row.borrowed_date)}`);
    }
    if (row.paid_so_far > 0.005) parts.push(`Paid ${usd(row.paid_so_far)} so far`);
    if (row.extensions > 0) parts.push(row.extensions === 1 ? 'Due day moved once' : `Due day moved ${row.extensions} times`);
-   const lines = [parts.join(' · ')];
+   const lines = parts.length ? [parts.join(' · ')] : [];
    const note = row.my_last_note?.replace(/\s+/g, ' ').trim();
    if (note) {
-      const cut = note.length > NOTE_MAX ? `${note.slice(0, NOTE_MAX).trimEnd()}…` : note;
+      // Cut by whole characters, so an emoji is never split in half.
+      const chars = Array.from(note);
+      const cut = chars.length > NOTE_MAX ? `${chars.slice(0, NOTE_MAX).join('').trimEnd()}…` : note;
       const day = row.my_last_note_at ? ` (${shortDay(manilaDay(new Date(row.my_last_note_at)))})` : '';
       lines.push(`Your note${day}: ${cut}`);
    }
@@ -633,7 +641,7 @@ export function contactLine(row: FollowUpRow, now: Date = new Date()): FollowUpC
    const today = manilaDay(now);
    const when = contactAgo(row.last_contact_at, now);
    const result = row.last_result;
-   if (result === 'wrong_number') {
+   if (result === 'wrong_number' || row.wrong_number) {
       return { text: 'Wrong number: tell the team', warn: true, needsResult: false, canAddResult: false, hint: null };
    }
    if (result === 'will_pay' && row.last_promise_date && row.last_promise_date < today) {
@@ -800,7 +808,7 @@ export function applyLocalResult(
    const kept = note?.trim() || null;
    const touch = (r: FollowUpRow): FollowUpRow => {
       if (r.last_contact_id !== id) return r;
-      const next = { ...r, last_result: result, last_promise_date: promise };
+      const next = { ...r, last_result: result, last_promise_date: promise, wrong_number: r.wrong_number || result === 'wrong_number' };
       return kept ? { ...next, my_last_note: kept, my_last_note_at: r.last_contact_at ?? now.toISOString() } : next;
    };
    return {
@@ -810,6 +818,15 @@ export function applyLocalResult(
       new_funded: board.new_funded.map(touch),
       log: board.log.map((e) => (e.id === id ? { ...e, result, promise_date: promise, note: note?.trim() || null } : e))
    };
+}
+
+/**
+ * Live mode, right after she saves "Wrong number": mark the card at once, before the fresh list arrives, so the
+ * open Messages panel stops offering texts that name the debt.
+ */
+export function markWrongNumber(board: FollowUpBoard, key: string): FollowUpBoard {
+   const touch = (r: FollowUpRow): FollowUpRow => (r.key === key ? { ...r, wrong_number: true, last_result: 'wrong_number' } : r);
+   return { ...board, overdue: board.overdue.map(touch), due_soon: board.due_soon.map(touch), new_funded: board.new_funded.map(touch) };
 }
 
 /** Made-up people for /follow-up-preview (dev only). Nobody here is real. */
@@ -845,6 +862,7 @@ const sampleRow = (r: Partial<FollowUpRow> & Pick<FollowUpRow, 'key' | 'first_na
    extensions: 0,
    my_last_note: null,
    my_last_note_at: null,
+   wrong_number: false,
    ...r
 });
 

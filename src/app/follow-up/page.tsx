@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { ChevronDown, ChevronLeft, Facebook, MessageCircle, Phone, RefreshCw } from 'lucide-react';
 import { useSelector } from 'react-redux';
@@ -30,6 +30,7 @@ import {
    logFollowUpContact,
    logWhen,
    manilaDay,
+   markWrongNumber,
    payLines,
    prettyPhone,
    resultWords,
@@ -132,15 +133,8 @@ const TEXT_BUTTON =
  * Copies text: the clipboard API first, then a hidden textarea (in-app browsers such as Messenger often block the
  * API). False when both fail.
  */
-async function copyText(text: string): Promise<boolean> {
-   try {
-      if (navigator.clipboard?.writeText) {
-         await navigator.clipboard.writeText(text);
-         return true;
-      }
-   } catch {
-      // Fall through to the textarea.
-   }
+/** The old way to copy (a hidden text box). It must run inside the tap itself, so it is tried first. */
+function copyWithTextBox(text: string): boolean {
    try {
       const area = document.createElement('textarea');
       area.value = text;
@@ -152,13 +146,31 @@ async function copyText(text: string): Promise<boolean> {
       area.style.top = '-1000px';
       area.style.opacity = '0';
       document.body.appendChild(area);
+      area.focus();
       area.select();
+      // iOS often selects nothing with select() alone.
+      area.setSelectionRange(0, text.length);
       const ok = typeof document.execCommand === 'function' && document.execCommand('copy');
       area.remove();
       return ok;
    } catch {
       return false;
    }
+}
+
+async function copyText(text: string): Promise<boolean> {
+   // In-app browsers (Messenger, Facebook) often refuse the clipboard API, and by the time it refuses the tap
+   // no longer counts. So the text-box way goes first, while the tap is still live.
+   if (copyWithTextBox(text)) return true;
+   try {
+      if (navigator.clipboard?.writeText) {
+         await navigator.clipboard.writeText(text);
+         return true;
+      }
+   } catch {
+      // Both ways failed: the caller tells her to press and hold the text.
+   }
+   return false;
 }
 
 function CopyButton({ copied, onCopy }: { copied: boolean; onCopy: () => void }) {
@@ -177,10 +189,13 @@ function CopyButton({ copied, onCopy }: { copied: boolean; onCopy: () => void })
 function MessagesPanel({
    row,
    kind,
+   readOnly,
    onWhatsApp
 }: {
    row: FollowUpRow;
    kind: FollowUpKind;
+   /** The admin's read-only view has no "Log a contact" button, so it gets no hint to tap it. */
+   readOnly: boolean;
    /** A WhatsApp tap inside the panel: logs like the main WhatsApp button (never in the read-only view). */
    onWhatsApp: () => void;
 }) {
@@ -240,7 +255,7 @@ function MessagesPanel({
                </div>
             );
          })}
-         {copiedMessage ? (
+         {copiedMessage && !readOnly ? (
             <p className={clsx('text-[13px] leading-[18px]', MUTED)}>After you send it, tap &quot;Log a contact&quot;.</p>
          ) : null}
          {lines ? (
@@ -330,7 +345,7 @@ function ContactButtons({ row, kind, actions }: { row: FollowUpRow; kind: Follow
          </div>
          {showMessages ? (
             <div className="min-w-0 basis-full">
-               <MessagesPanel row={row} kind={kind} onWhatsApp={tap('whatsapp')} />
+               <MessagesPanel row={row} kind={kind} readOnly={actions.readOnly} onWhatsApp={tap('whatsapp')} />
             </div>
          ) : null}
       </div>
@@ -621,9 +636,11 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const [picker, setPicker] = useState<Picker | null>(null);
    const [localBoard, setLocalBoard] = useState<FollowUpBoard>(FOLLOW_UP_SAMPLE);
    const localId = useRef(10_000);
+   const queryClient = useQueryClient();
+   // Per account (and per viewed helper), so the next person to sign in on this phone never sees a cached board.
+   const queryKey = ['follow-up-board', userId ?? 'none', who ?? ''];
    const query = useQuery({
-      // Per account (and per viewed helper), so the next person to sign in on this phone never sees a cached board.
-      queryKey: ['follow-up-board', userId ?? 'none', who ?? ''],
+      queryKey,
       queryFn: () => fetchFollowUpBoard(who),
       staleTime: 30_000,
       enabled: !sample,
@@ -678,6 +695,11 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
             setLocalBoard((b) => applyLocalResult(apply ? apply(b) : b, id, result, promiseDate, note));
          } else {
             await saveFollowUpResult(id, result, promiseDate, note);
+            // A wrong number takes effect on the card at once, not only when the fresh list arrives.
+            const key = picker?.key;
+            if (result === 'wrong_number' && key) {
+               queryClient.setQueryData<FollowUpBoard>(queryKey, (b) => (b ? markWrongNumber(b, key) : b));
+            }
             void query.refetch();
          }
          setPicker(null);

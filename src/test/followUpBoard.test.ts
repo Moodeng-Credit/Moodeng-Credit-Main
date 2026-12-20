@@ -17,7 +17,9 @@ import {
    fundedAgo,
    leftInAll,
    manilaDay,
+   markWrongNumber,
    NOT_ALLOWED,
+   numberIsSafe,
    parseFollowUpBoard,
    payLines,
    prettyPhone,
@@ -60,7 +62,8 @@ const row: FollowUpRow = {
    paid_so_far: 0,
    extensions: 0,
    my_last_note: null,
-   my_last_note_at: null
+   my_last_note_at: null,
+   wrong_number: false
 };
 
 describe('parseFollowUpBoard', () => {
@@ -584,6 +587,48 @@ describe('followUpMessages', () => {
    });
 });
 
+describe('a wrong number stays wrong', () => {
+   // She marked the number wrong, then logged another contact: her latest result is empty again.
+   const later: FollowUpRow = { ...row, wrong_number: true, last_result: null, last_contact_at: '2026-12-20T01:00:00Z', contacts: 2 };
+
+   it('only the neutral hello, no call lines, after a later contact', () => {
+      expect(numberIsSafe(later)).toBe(false);
+      for (const kind of ['overdue', 'soon', 'new'] as const) {
+         const all = followUpMessages(later, kind);
+         expect(all.map((m) => m.id)).toEqual(['hello']);
+         expect(all[0].text).not.toMatch(/\$|due|pay|loan/i);
+         expect(callLines(later, kind)).toBeNull();
+      }
+      expect(followUpMessage(later, 'overdue')).not.toContain('$');
+   });
+
+   it('the card keeps saying "Wrong number: tell the team"', () => {
+      expect(contactLine(later, new Date('2026-12-20T02:00:00Z'))?.text).toBe('Wrong number: tell the team');
+   });
+
+   it('the parser reads the mark; missing means not marked', () => {
+      const b = parseFollowUpBoard({
+         allowed: true,
+         overdue: [
+            { key: 'a', first_name: 'A', wrong_number: true },
+            { key: 'b', first_name: 'B' }
+         ]
+      });
+      expect(b.overdue.map((r) => r.wrong_number)).toEqual([true, false]);
+   });
+
+   it('saving "Wrong number" marks the card at once (sample and live)', () => {
+      const withContact = applyLocalContact(FOLLOW_UP_SAMPLE, FOLLOW_UP_SAMPLE.overdue[1].key, 'call', 'overdue', 777);
+      const saved = applyLocalResult(withContact, 777, 'wrong_number', null, null);
+      expect(saved.overdue.find((r) => r.key === FOLLOW_UP_SAMPLE.overdue[1].key)?.wrong_number).toBe(true);
+      const live = markWrongNumber(FOLLOW_UP_SAMPLE, FOLLOW_UP_SAMPLE.due_soon[0].key);
+      const marked = live.due_soon[0];
+      expect(marked.wrong_number).toBe(true);
+      expect(followUpMessages(marked, 'soon').map((m) => m.id)).toEqual(['hello']);
+      expect(live.overdue.every((r, i) => r === FOLLOW_UP_SAMPLE.overdue[i])).toBe(true);
+   });
+});
+
 describe('callLines', () => {
    it('what to say on a call, per tab', () => {
       expect(callLines(row, 'overdue')).toEqual([
@@ -627,6 +672,20 @@ describe('summaryLines', () => {
       expect(summaryLines(r, 'overdue')).toEqual(['First loan', 'Your note (Dec 19): Pay day is Friday']);
       const long = summaryLines({ ...r, my_last_note: 'x'.repeat(200) }, 'overdue')[1];
       expect(long).toBe(`Your note (Dec 19): ${'x'.repeat(120)}…`);
+   });
+
+   it('several open loans at once: no "First loan" and no single "Borrowed" amount', () => {
+      const two = { ...row, loans: 2, borrowed_date: '2026-11-20', borrowed_amount: 10, paid_so_far: 5 };
+      expect(summaryLines(two, 'overdue')).toEqual(['Paid $5.00 so far']);
+      expect(summaryLines({ ...two, loans_repaid: 2 }, 'overdue')).toEqual(['Repaid 2 loans before · Paid $5.00 so far']);
+      // Nothing to say: no empty line.
+      expect(summaryLines({ ...two, paid_so_far: 0 }, 'overdue')).toEqual([]);
+   });
+
+   it('a long note is cut by whole characters, never through an emoji', () => {
+      const note = `${'x'.repeat(119)}😀😀`;
+      const line = summaryLines({ ...row, my_last_note: note, my_last_note_at: null }, 'overdue')[1];
+      expect(line).toBe(`Your note: ${'x'.repeat(119)}😀…`);
    });
 
    it('the parser reads the summary fields', () => {
