@@ -242,7 +242,7 @@ export type ReachAdmin = {
    whatsapp_verified_at: string | null;
    /** When they last wrote on WhatsApp (whatsapp_contact_events, switch whatsapp_reply_log); missing on older servers. */
    whatsapp_last_in?: string | null;
-   /** When a caller on the "Call today" page marked their number wrong (migration 20261220140000); null = not wrong. */
+   /** When a caller on the "Call today" page marked their number wrong (migration 20261220200000); null = not wrong. */
    phone_wrong_at?: string | null;
    sign_in_phone: boolean;
 };

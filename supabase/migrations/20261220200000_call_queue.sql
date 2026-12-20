@@ -62,7 +62,10 @@ end $$;
 --   reach_state, save_reach                      from 20261220110000_reach_card.sql
 --   admin_user_reach, reminder_answer_state, record_reminder_answer, silent_late_borrowers
 --                                                from 20261220130000_reminder_answers.sql
--- Running either of those files again later puts the old definitions back: run this one again after it.
+-- Running either of those files again later puts the old definitions back: run this one again after it. Both are
+-- applied on live: never re-run 20261220110000 or 20261220130000 after this file (and after 20261220210000_move_due_date).
+-- File number: 20261220200000 (was 20261220140000; renamed so it sorts after staging's 20261220150000_followup_contract
+-- and before 20261220210000_move_due_date; 170000-190000 belong to other open PRs).
 --
 -- Safe to run twice. ROLLBACK (then re-run the six definitions above from their files):
 --   drop function if exists public.call_queue_list(), public.call_queue_mark(uuid, text, date, text),

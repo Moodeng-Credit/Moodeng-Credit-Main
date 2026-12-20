@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs call_queue.test.sql on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it). Uses the stand-ins of
 # reminder_answers.test.sql, then 20261220110000_reach_card.sql, 20261220130000_reminder_answers.sql, a copy of the
-# base definitions, then 20261220140000_call_queue.sql twice.
+# base definitions, then 20261220200000_call_queue.sql twice.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 db=call_queue_$$
@@ -19,7 +19,7 @@ order_n=0
 order_check() { # name, database
   local out msg made
   order_n=$((order_n + 1))
-  if out=$(psql -qX -v ON_ERROR_STOP=1 -d "$2" -f supabase/migrations/20261220140000_call_queue.sql 2>&1); then
+  if out=$(psql -qX -v ON_ERROR_STOP=1 -d "$2" -f supabase/migrations/20261220200000_call_queue.sql 2>&1); then
     echo "FAIL $1: it ran"
     return
   fi
@@ -43,6 +43,6 @@ run "$db" supabase/migrations/20261220130000_reminder_answers.sql 2>/dev/null
 psql -qX -v ON_ERROR_STOP=1 -d "$db" -c "create table public.base_defs as
   select 'reach_state' f, pg_get_functiondef('public.reach_state()'::regprocedure) d
   union all select 'silent', pg_get_functiondef('private.silent_late_borrowers()'::regprocedure)"
-run "$db" supabase/migrations/20261220140000_call_queue.sql 2>/dev/null
-run "$db" supabase/migrations/20261220140000_call_queue.sql 2>/dev/null
+run "$db" supabase/migrations/20261220200000_call_queue.sql 2>/dev/null
+run "$db" supabase/migrations/20261220200000_call_queue.sql 2>/dev/null
 psql -qXAt -d "$db" -v run_tests=1 -f supabase/tests/call_queue.test.sql 2>&1 | grep -v '^|*$' | grep -v 'NOTICE' | tail -40

@@ -435,9 +435,9 @@ describe('no fixed ladder and no sure growth, in static pages, messages and the 
       // only findings allowed, by file and text; anything else (or any other line) still fails.
       // 2026-12-06: the phone page's "Start tiny, stress-free — your first loan is $15." went with the deal card
       // (George: too much text on the landing page), so it is off this list.
+      // 2026-12-20: the home page now leads with the credit record. Its "$15 person-to-person loan" description
+      // and its closing "Your first loan is $15." heading are gone, so both are off this list.
       const ownerKept = [
-         'public/landing/index.html:10 [en start at $15] content="Start with a $15 person-to-person loan.',
-         'public/landing/index.html:961 [en first loan $15] <h2 id="final-heading">Your first loan is $15.</h2>',
          'public/landing/old-mobile.html:2595 [en start at $15] <summary>Why does it start at only $15?</summary>',
          // staging's own How it works page (#1905/#1906, merged 2026-11-30): its text is staging's, kept as it is
          'public/landing/how-it-works.html:201 [en first loan $15] <details><summary>How much does it cost?</summary><p>Your first loan is $15'

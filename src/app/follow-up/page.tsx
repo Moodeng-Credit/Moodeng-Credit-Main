@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ChevronDown, ChevronLeft, Copy, Facebook, MessageCircle, Phone, RefreshCw } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, Copy, Facebook, MessageCircle, Phone, RefreshCw } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -10,15 +10,20 @@ import {
    addDays,
    applyLocalContact,
    applyLocalResult,
+   applyLocalSignature,
    callLines,
    callLink,
    contactLine,
+   type ContractBlock,
+   contractBlocks,
    doneCountsLine,
    fetchFollowUpBoard,
    FOLLOW_UP_RESULTS,
    FOLLOW_UP_SAMPLE,
+   FOLLOW_UP_SAMPLE_CONTRACT,
    type FollowUpBoard,
    type FollowUpChannel,
+   type FollowUpContract,
    followUpErrorKind,
    type FollowUpKind,
    type FollowUpLogEntry,
@@ -36,8 +41,13 @@ import {
    resultWords,
    rowParts,
    saveFollowUpResult,
+   signedWhen,
+   signErrorKind,
+   signFollowUpContract,
+   signNameProblem,
    splitRows,
    summaryLines,
+   tidyName,
    whatsAppLink,
    whatsAppTextLink
 } from '@/lib/followUpBoard';
@@ -48,20 +58,24 @@ import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
  * /follow-up: one phone-first page for a team helper (not an admin) who follows up with borrowers by phone,
  * WhatsApp and Facebook. Tabs Overdue / Soon / New with contacts, and Log with her own contacts. Tapping a contact
  * button logs a contact (without holding the link back) and asks "What happened?" on the card.
+ * When a contract is published, she signs it first (tick + typed full name) and the server sends no lists until
+ * then; afterwards it stays readable in the Contract tab. /follow-up-preview?contract=sign shows that first screen.
  * /follow-up?as=<username> (admins): a helper's board, read-only. /follow-up-preview (dev only): made-up people,
  * taps change local state only.
  */
 
-type Tab = FollowUpKind | 'log';
+type Tab = FollowUpKind | 'log' | 'contract';
 
 const TABS: { kind: Tab; label: string; title: string; empty: string }[] = [
    { kind: 'overdue', label: 'Overdue', title: 'Overdue', empty: 'Nobody is overdue' },
    { kind: 'soon', label: 'Soon', title: 'Due in the next 10 days', empty: 'Nobody is due in the next 10 days' },
    { kind: 'new', label: 'New', title: 'New, not cashed out yet', empty: 'No new borrowers waiting to cash out' },
-   { kind: 'log', label: 'Log', title: 'Your contacts', empty: 'No contacts yet' }
+   { kind: 'log', label: 'Log', title: 'Your contacts', empty: 'No contacts yet' },
+   // Only shown when there is a contract for this person.
+   { kind: 'contract', label: 'Contract', title: 'Your contract', empty: '' }
 ];
 
-const isTab = (v: string | null): v is Tab => v === 'overdue' || v === 'soon' || v === 'new' || v === 'log';
+const isTab = (v: string | null): v is Tab => v === 'overdue' || v === 'soon' || v === 'new' || v === 'log' || v === 'contract';
 
 const MUTED = 'text-[#7b6b8c] dark:text-[#a99cba]';
 const WARN = 'text-[#c2410c] dark:text-[#fb923c]';
@@ -774,14 +788,233 @@ function LogList({ log }: { log: FollowUpLogEntry[] }) {
    );
 }
 
+/** The contract text. Part titles, section titles, paragraphs and lists; never HTML from the text. */
+function ContractText({ contract }: { contract: FollowUpContract }) {
+   const blocks: { id: string; block: ContractBlock }[] = [];
+   for (const block of contractBlocks(contract.body)) blocks.push({ id: `b${blocks.length}`, block });
+   return (
+      <div className="text-[15px] leading-[23px] text-[#3d3347] dark:text-[#e6def2]">
+         {blocks.map(({ id, block }) => {
+            if (block.kind === 'part') {
+               return (
+                  <h3 key={id} className="mt-6 text-[19px] font-extrabold italic leading-6 text-[#6b55f7] dark:text-[#b3a6ff]">
+                     {block.text}
+                  </h3>
+               );
+            }
+            if (block.kind === 'section') {
+               return (
+                  <h4 key={id} className="mt-5 text-[16px] font-extrabold leading-[22px] text-[#2f2540] dark:text-white">
+                     {block.text}
+                  </h4>
+               );
+            }
+            if (block.kind === 'list') {
+               const items: { id: string; text: string }[] = [];
+               for (const text of block.items) items.push({ id: `${id}-${items.length}`, text });
+               return (
+                  <ul key={id} className="mt-2 list-disc space-y-2 pl-5">
+                     {items.map((item) => (
+                        <li key={item.id}>{item.text}</li>
+                     ))}
+                  </ul>
+               );
+            }
+            return (
+               <p key={id} className="mt-3">
+                  {block.text}
+               </p>
+            );
+         })}
+      </div>
+   );
+}
+
+const SIGN_FAILED = {
+   changed: 'The contract changed. Read it again, then sign.',
+   name: 'Type your first name and last name',
+   other: 'Not saved. Check your internet and try again.'
+} as const;
+
+/**
+ * First visit: the whole contract, then "I agree" + her typed full name. Nothing else on the page until she
+ * signs (the server sends no lists before that).
+ */
+function ContractGate({
+   contract,
+   onSign,
+   onChanged
+}: {
+   contract: FollowUpContract;
+   onSign: (name: string) => Promise<void>;
+   onChanged: () => void;
+}) {
+   const [agree, setAgree] = useState(false);
+   const [name, setName] = useState('');
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+
+   const submit = async () => {
+      if (busy) return;
+      if (!agree) {
+         setError('Tick the box first');
+         return;
+      }
+      const problem = signNameProblem(name);
+      if (problem) {
+         setError(problem);
+         return;
+      }
+      setBusy(true);
+      setError(null);
+      try {
+         await onSign(tidyName(name));
+      } catch (e) {
+         const kind = signErrorKind(e);
+         setError(SIGN_FAILED[kind]);
+         if (kind === 'changed') {
+            setAgree(false);
+            onChanged();
+         }
+      } finally {
+         setBusy(false);
+      }
+   };
+
+   return (
+      <section className="rounded-[18px] bg-dv2-card p-5 shadow-[0_8px_24px_rgba(107,85,247,0.12)]" aria-label="Your contract">
+         <span className={TAG}>Before you start</span>
+         <h2 className="mt-2 text-[24px] font-black italic leading-7 text-[#2f2540] dark:text-white">{contract.title}</h2>
+         <p className={clsx('mt-1 text-[15px] leading-[21px]', MUTED)}>Read it all. Then sign at the bottom.</p>
+         <ContractText contract={contract} />
+         {contract.company_signer ? (
+            <p className={clsx('mt-6 text-[14px] leading-5', MUTED)}>For Moodeng: {contract.company_signer}</p>
+         ) : null}
+         <form
+            className={clsx(SOFT_PANEL, 'mt-5 p-4')}
+            onSubmit={(e) => {
+               e.preventDefault();
+               void submit();
+            }}
+         >
+            <h3 className="text-[18px] font-extrabold italic leading-6 text-[#2f2540] dark:text-white">Sign</h3>
+            <label className="mt-3 flex min-h-[44px] cursor-pointer items-start gap-3 text-[15px] font-semibold leading-[21px] text-[#3d3347] dark:text-[#e6def2]">
+               <input
+                  type="checkbox"
+                  checked={agree}
+                  onChange={(e) => {
+                     setAgree(e.target.checked);
+                     setError(null);
+                  }}
+                  className="mt-0.5 h-6 w-6 shrink-0 accent-[#6b55f7]"
+               />
+               <span>I have read this contract and I agree to it.</span>
+            </label>
+            <label className="mt-4 block text-[14px] font-bold text-[#594d65] dark:text-[#d9cfe6]" htmlFor="follow-up-sign-name">
+               Type your full name to sign
+            </label>
+            <input
+               id="follow-up-sign-name"
+               type="text"
+               value={name}
+               onChange={(e) => {
+                  setName(e.target.value);
+                  setError(null);
+               }}
+               maxLength={80}
+               autoComplete="name"
+               autoCapitalize="words"
+               spellCheck={false}
+               placeholder="First name and last name"
+               className="mt-1.5 block min-h-[50px] w-full rounded-[12px] border border-[#d9d2ee] bg-white px-3.5 text-[18px] font-semibold italic text-[#2f2540] placeholder:font-normal placeholder:not-italic placeholder:text-[#a79bb8] focus:border-[#6b55f7] focus:outline-none dark:border-[#3a3150] dark:bg-[#1b1626] dark:text-white"
+            />
+            {error ? (
+               <p role="alert" className={clsx('mt-2 text-[14px] font-semibold leading-5', WARN)}>
+                  {error}
+               </p>
+            ) : null}
+            <button
+               type="submit"
+               disabled={busy}
+               className={clsx(BUTTON, BUTTON_MAIN, 'mt-4 w-full disabled:opacity-60')}
+               style={{ backgroundImage: PURPLE_GRADIENT }}
+            >
+               {busy ? 'Signing…' : 'Sign and start'}
+            </button>
+            <p className={clsx('mt-3 text-[13px] leading-[18px]', MUTED)}>
+               We save your name, the date and this text. You can read it any time in the Contract tab.
+            </p>
+         </form>
+      </section>
+   );
+}
+
+/** The Contract tab: who signed and when, then the text she signed. */
+function ContractPanel({ contract }: { contract: FollowUpContract }) {
+   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
+   const signedLine =
+      contract.signed && contract.signed_name && contract.signed_at
+         ? `Signed by ${contract.signed_name} on ${signedWhen(contract.signed_at)} (Philippine time)`
+         : null;
+   const onCopy = () => {
+      const parts = [contract.title, contract.body];
+      if (contract.company_signer) parts.push(`For Moodeng: ${contract.company_signer}`);
+      if (signedLine) parts.push(signedLine);
+      void copyText(parts.join('\n\n')).then((ok) => setCopied(ok ? 'yes' : 'failed'));
+   };
+   return (
+      <section className="mt-5 rounded-[18px] bg-dv2-card p-5" aria-label="Your contract">
+         {signedLine ? (
+            <div className={clsx(SOFT_PANEL, 'flex items-start gap-2.5')}>
+               <span
+                  className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white"
+                  style={{ backgroundImage: PURPLE_GRADIENT }}
+                  aria-hidden
+               >
+                  <Check className="h-4 w-4" strokeWidth={3} />
+               </span>
+               <p className="text-[15px] font-semibold leading-[21px] text-[#3d3347] dark:text-[#e6def2]">
+                  Signed by <span className="italic">{contract.signed_name}</span>
+                  <span className={clsx('block text-[13px] font-normal', MUTED)}>
+                     {signedWhen(contract.signed_at ?? '')} (Philippine time)
+                  </span>
+               </p>
+            </div>
+         ) : (
+            <p className={clsx(SOFT_PANEL, 'text-[15px] font-semibold', WARN)}>Not signed yet</p>
+         )}
+         <h2 className="mt-4 text-[22px] font-black italic leading-7 text-[#2f2540] dark:text-white">{contract.title}</h2>
+         <ContractText contract={contract} />
+         {contract.company_signer ? (
+            <p className={clsx('mt-6 text-[14px] leading-5', MUTED)}>For Moodeng: {contract.company_signer}</p>
+         ) : null}
+         <div className="mt-4 flex items-center gap-3">
+            <CopyButton copied={copied === 'yes'} onCopy={onCopy} />
+            {copied === 'failed' ? (
+               <p className={clsx('text-[13px] leading-[18px]', MUTED)}>Could not copy. Press and hold the text.</p>
+            ) : null}
+         </div>
+      </section>
+   );
+}
+
+/** /follow-up-preview?contract=sign: the made-up contract, not signed yet. */
+const SAMPLE_TO_SIGN: FollowUpBoard = {
+   ...FOLLOW_UP_SAMPLE,
+   contract_needed: true,
+   contract: { ...FOLLOW_UP_SAMPLE_CONTRACT, signed: false, signed_name: null, signed_at: null }
+};
+
 export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const [searchParams, setSearchParams] = useSearchParams();
    const tabParam = searchParams.get('tab');
-   const tab: Tab = isTab(tabParam) ? tabParam : 'overdue';
+   const askedTab: Tab = isTab(tabParam) ? tabParam : 'overdue';
    const who = sample ? null : searchParams.get('as')?.trim() || null;
    const userId = useSelector((state: RootState) => state.auth?.user?.id);
    const [picker, setPicker] = useState<Picker | null>(null);
-   const [localBoard, setLocalBoard] = useState<FollowUpBoard>(FOLLOW_UP_SAMPLE);
+   const [localBoard, setLocalBoard] = useState<FollowUpBoard>(() =>
+      sample && searchParams.get('contract') === 'sign' ? SAMPLE_TO_SIGN : FOLLOW_UP_SAMPLE
+   );
    const localId = useRef(10_000);
    const queryClient = useQueryClient();
    // Per account (and per viewed helper), so the next person to sign in on this phone never sees a cached board.
@@ -796,6 +1029,8 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    });
    const board: FollowUpBoard | undefined = sample ? localBoard : query.data;
    const readOnly = !!board?.viewing;
+   // The Contract tab exists only when there is a contract; an old link to it falls back to Overdue.
+   const tab: Tab = askedTab === 'contract' && !board?.contract ? 'overdue' : askedTab;
 
    const setTab = (kind: Tab) => {
       const next = new URLSearchParams(searchParams);
@@ -904,9 +1139,58 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
       );
    }
 
-   const current = TABS.find((t) => t.kind === tab) ?? TABS[0];
-   const split = tab === 'log' ? null : splitRows(rowsOf(board, tab));
-   const isEmpty = tab === 'log' ? board.log.length === 0 : rowsOf(board, tab).length === 0;
+   if (board.contract_needed && !readOnly) {
+      const contract = board.contract;
+      // The server says a contract is waiting but its text did not arrive whole: never guess, ask to reload.
+      if (!contract || contract.signed || !contract.sha256) {
+         return (
+            <Shell onRefresh={sample ? undefined : () => void query.refetch()} refreshing={sample ? false : query.isFetching}>
+               <div className="mt-8 rounded-[14px] bg-dv2-card p-5 text-center">
+                  <p className="text-[17px] font-semibold text-[#594d65] dark:text-[#e6def2]">Could not load your contract</p>
+                  {sample ? null : (
+                     <button
+                        type="button"
+                        onClick={() => void query.refetch()}
+                        className="mt-4 min-h-[44px] rounded-[12px] bg-[#6b55f7] px-5 text-[15px] font-semibold text-white"
+                     >
+                        Try again
+                     </button>
+                  )}
+               </div>
+            </Shell>
+         );
+      }
+      return (
+         <Shell>
+            <ContractGate
+               // A changed text starts the form again (the tick is for the text she read).
+               key={`${contract.version}-${contract.sha256}`}
+               contract={contract}
+               onSign={async (name) => {
+                  if (sample) {
+                     setLocalBoard((b) => applyLocalSignature(b, name));
+                  } else {
+                     await signFollowUpContract(contract, name);
+                     // The lists come only now: load them before the sign screen goes away.
+                     const fresh = await query.refetch();
+                     if (fresh.error) throw fresh.error;
+                  }
+                  // She signed at the bottom of a long text: start the lists from the top.
+                  window.scrollTo(0, 0);
+               }}
+               onChanged={() => {
+                  if (!sample) void query.refetch();
+               }}
+            />
+         </Shell>
+      );
+   }
+
+   const tabs = board.contract ? TABS : TABS.filter((t) => t.kind !== 'contract');
+   const current = tabs.find((t) => t.kind === tab) ?? tabs[0];
+   const listTab: FollowUpKind | null = tab === 'log' || tab === 'contract' ? null : tab;
+   const split = listTab ? splitRows(rowsOf(board, listTab)) : null;
+   const isEmpty = tab === 'contract' ? false : listTab ? rowsOf(board, listTab).length === 0 : board.log.length === 0;
 
    return (
       <Shell
@@ -922,9 +1206,12 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
          <div
             role="tablist"
             aria-label="Follow-up lists"
-            className="mt-5 grid grid-cols-4 gap-1 rounded-full bg-dv2-card p-1 shadow-[0_4px_14px_rgba(107,85,247,0.10)]"
+            className={clsx(
+               'mt-5 grid gap-1 rounded-full bg-dv2-card p-1 shadow-[0_4px_14px_rgba(107,85,247,0.10)]',
+               tabs.length === 5 ? 'grid-cols-5' : 'grid-cols-4'
+            )}
          >
-            {TABS.map((t) => {
+            {tabs.map((t) => {
                const active = t.kind === tab;
                return (
                   <button
@@ -934,13 +1221,15 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                      aria-selected={active}
                      onClick={() => setTab(t.kind)}
                      className={clsx(
-                        'flex min-h-[46px] min-w-0 flex-col items-center justify-center rounded-full px-0.5 text-[14px] font-bold leading-4',
+                        'flex min-h-[46px] min-w-0 flex-col items-center justify-center rounded-full px-0.5 font-bold leading-4',
+                        // Five tabs on a small phone: a little smaller so "Contract" and "Overdue" fit whole.
+                        tabs.length === 5 ? 'text-[13px]' : 'text-[14px]',
                         active ? 'text-white' : 'text-[#594d65] dark:text-[#d9cfe6]'
                      )}
                      style={active ? { backgroundImage: PURPLE_GRADIENT } : undefined}
                   >
                      <span className="max-w-full truncate">{t.label}</span>
-                     {t.kind !== 'log' ? (
+                     {t.kind !== 'log' && t.kind !== 'contract' ? (
                         <span className={clsx('text-[12px] font-semibold tabular-nums', active ? 'text-white/85' : MUTED)}>
                            {rowsOf(board, t.kind).length}
                         </span>
@@ -950,17 +1239,19 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
             })}
          </div>
          <div role="tabpanel" aria-label={current.label}>
-            {isEmpty ? (
+            {tab === 'contract' && board.contract ? (
+               <ContractPanel contract={board.contract} />
+            ) : isEmpty ? (
                <p className="mt-6 rounded-[14px] bg-dv2-card p-5 text-center text-[16px] text-[#594d65] dark:text-[#d9cfe6]">
                   {current.empty}
                </p>
             ) : tab === 'log' ? (
                <LogList log={board.log} />
-            ) : split ? (
+            ) : split && listTab ? (
                <>
-                  <Group title={current.title} rows={split.top} kind={tab} actions={actions} />
-                  <Group title="Waiting for their pay day" rows={split.waiting} kind={tab} actions={actions} />
-                  <Group title="Done today" rows={split.doneToday} kind={tab} actions={actions} done />
+                  <Group title={current.title} rows={split.top} kind={listTab} actions={actions} />
+                  <Group title="Waiting for their pay day" rows={split.waiting} kind={listTab} actions={actions} />
+                  <Group title="Done today" rows={split.doneToday} kind={listTab} actions={actions} done />
                </>
             ) : null}
          </div>

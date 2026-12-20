@@ -1,7 +1,7 @@
 // "Call today" page (/admin/call-today; switch telegram_bot_settings.call_queue = off | on, default off; George
 // 2026-12-20: a Telegram list is easy to ignore). One row per borrower to call today, the number as one big tap-to-call
 // button, and after the call one tap: Reached (with "will pay on" + a note) · No answer · Wrong number. Server:
-// call_queue_list() / call_queue_mark() / call_queue_number_right() (migration 20261220140000_call_queue.sql), which
+// call_queue_list() / call_queue_mark() / call_queue_number_right() (migration 20261220200000_call_queue.sql), which
 // checks who may use it and everything else again. Nothing here messages a borrower or moves a due date.
 import { borrowerDueNow } from '@/lib/feeDiscount';
 import { parseRepaymentSchedule } from '@/lib/repaymentSchedule';

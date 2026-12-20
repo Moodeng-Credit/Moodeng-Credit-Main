@@ -140,8 +140,27 @@ export interface FollowUpLogEntry {
    repaid_after: boolean;
 }
 
+/** The helper's contract, shown in /follow-up. `signed` false = she still has to sign this text. */
+export interface FollowUpContract {
+   version: number;
+   title: string;
+   /** Plain text with "# " part titles, "## " section titles and "- " list items (see contractBlocks). */
+   body: string;
+   /** Hash of the unsigned text; sent back when she signs so she can only sign what she read. */
+   sha256: string | null;
+   /** Who signs for the company, as written under the text. */
+   company_signer: string;
+   signed: boolean;
+   signed_name: string | null;
+   signed_at: string | null;
+}
+
 export interface FollowUpBoard {
    allowed: boolean;
+   /** True when she must sign the contract first: the server then sends no lists, pay or log. */
+   contract_needed: boolean;
+   /** Null when there is no contract for this person (none published, or an admin's own board). */
+   contract: FollowUpContract | null;
    overdue: FollowUpRow[];
    due_soon: FollowUpRow[];
    new_funded: FollowUpRow[];
@@ -157,6 +176,8 @@ export interface FollowUpBoard {
 
 export const NOT_ALLOWED: FollowUpBoard = {
    allowed: false,
+   contract_needed: false,
+   contract: null,
    overdue: [],
    due_soon: [],
    new_funded: [],
@@ -297,6 +318,29 @@ function parseLog(v: unknown): FollowUpLogEntry[] {
    return out;
 }
 
+/** Null unless the server sent a contract that is switched on and has a text. */
+export function parseFollowUpContract(v: unknown): FollowUpContract | null {
+   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+   const o = v as Record<string, unknown>;
+   const version = idOrNull(o.version);
+   const body = typeof o.body === 'string' ? o.body : '';
+   if (o.enabled !== true || version === null || !body.trim()) return null;
+   const signedName = str(o.signed_name);
+   const signedAt = isoOrNull(o.signed_at);
+   // Signed only when the server says so AND sent the name and time: anything less still asks her to sign.
+   const signed = o.signed === true && signedName !== null && signedAt !== null;
+   return {
+      version,
+      title: str(o.title) ?? 'Agreement',
+      body,
+      sha256: str(o.sha256),
+      company_signer: str(o.company_signer) ?? '',
+      signed,
+      signed_name: signed ? signedName : null,
+      signed_at: signed ? signedAt : null
+   };
+}
+
 /** Tolerant: anything that isn't an allowed board comes back as NOT_ALLOWED (no lists). */
 export function parseFollowUpBoard(data: unknown): FollowUpBoard {
    if (!data || typeof data !== 'object' || Array.isArray(data)) return NOT_ALLOWED;
@@ -305,8 +349,13 @@ export function parseFollowUpBoard(data: unknown): FollowUpBoard {
    const d = o.done && typeof o.done === 'object' ? (o.done as Record<string, unknown>) : null;
    const thisMonth = d ? parseCounts(d.this_month) : null;
    const lastMonth = d ? parseCounts(d.last_month) : null;
+   const contract = parseFollowUpContract(o.contract);
    return {
       allowed: true,
+      // The server decides. A contract it marks as waiting stays waiting even if its text did not parse:
+      // the page then says it could not load, and never shows lists by mistake (the server sent none anyway).
+      contract_needed: o.contract_needed === true || (contract !== null && !contract.signed && !str(o.viewing)),
+      contract,
       overdue: parseRows(o.overdue),
       due_soon: parseRows(o.due_soon),
       new_funded: parseRows(o.new_funded),
@@ -371,6 +420,109 @@ export async function saveFollowUpResult(
 }
 
 /** tel:+<digits> for the Call button, or null without a number. */
+/** She signs the contract she just read. Returns the signed contract. */
+export async function signFollowUpContract(contract: FollowUpContract, name: string): Promise<FollowUpContract> {
+   const supabase = getSupabaseBrowserClient();
+   const { data, error } = await supabase.rpc('sign_followup_contract', {
+      p_version: contract.version,
+      p_sha256: contract.sha256 ?? '',
+      p_name: name,
+      p_user_agent: typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 400) : null
+   });
+   if (error) throw error;
+   const signed = parseFollowUpContract(data);
+   if (!signed?.signed) throw new Error('Not signed');
+   return signed;
+}
+
+/**
+ * Why signing failed. 'changed' = the text changed since she opened it (read it again); 'name' = the server did
+ * not take the name as a full name; 'other' = anything else, usually no internet.
+ */
+export function signErrorKind(error: unknown): 'changed' | 'name' | 'other' {
+   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : null;
+   if (code === 'P0002') return 'changed';
+   if (code === '22023') return 'name';
+   return 'other';
+}
+
+/** The typed name with single spaces, as it is saved. */
+export const tidyName = (name: string): string => name.trim().replace(/\s+/g, ' ');
+
+/**
+ * What is wrong with a typed signature name, or null when it is fine. The same rule as the server: 5 to 80
+ * characters, at least two words of two letters or more, no digits or symbols (. ' - are fine inside).
+ */
+export function signNameProblem(name: string): string | null {
+   const n = tidyName(name);
+   if (!n) return 'Type your full name';
+   if (/[0-9<>@#$%^&*()_+=[\]{}|\\/:;",?!~`]/.test(n)) return 'Use letters only, no numbers or symbols';
+   const words = n.split(' ').filter((w) => w.replace(/[.'-]/g, '').length >= 2);
+   if (n.length < 5 || words.length < 2 || /^[.'-]/.test(n) || /['-]$/.test(n)) return 'Type your first name and last name';
+   if (n.length > 80) return 'That name is too long';
+   return null;
+}
+
+export type ContractBlock =
+   | { kind: 'part'; text: string }
+   | { kind: 'section'; text: string }
+   | { kind: 'text'; text: string }
+   | { kind: 'list'; items: string[] };
+
+/**
+ * The contract text as blocks to draw: "# " a part title, "## " a section title, "- " list items (lines in a row
+ * make one list), anything else a paragraph; a blank line ends a paragraph. Nothing in the text is ever treated
+ * as HTML.
+ */
+export function contractBlocks(body: string): ContractBlock[] {
+   const blocks: ContractBlock[] = [];
+   let para: string[] = [];
+   const endPara = () => {
+      if (para.length) blocks.push({ kind: 'text', text: para.join(' ') });
+      para = [];
+   };
+   for (const raw of body.replace(/\r/g, '').split('\n')) {
+      const line = raw.trim();
+      if (!line) {
+         endPara();
+      } else if (line.startsWith('## ')) {
+         endPara();
+         blocks.push({ kind: 'section', text: line.slice(3).trim() });
+      } else if (line.startsWith('# ')) {
+         endPara();
+         blocks.push({ kind: 'part', text: line.slice(2).trim() });
+      } else if (line.startsWith('- ')) {
+         endPara();
+         const last = blocks[blocks.length - 1];
+         if (last?.kind === 'list') last.items.push(line.slice(2).trim());
+         else blocks.push({ kind: 'list', items: [line.slice(2).trim()] });
+      } else {
+         para.push(line);
+      }
+   }
+   endPara();
+   return blocks;
+}
+
+/** "20 Dec 2026, 6:24 PM" in Philippine time, for "Signed on …". */
+export function signedWhen(iso: string): string {
+   const at = new Date(iso);
+   if (Number.isNaN(at.getTime())) return '';
+   const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', day: 'numeric', month: 'short', year: 'numeric' }).format(at);
+   const time = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }).format(at);
+   return `${day}, ${time}`;
+}
+
+/** Sample mode: the board after she signed (taps change local state only). */
+export function applyLocalSignature(board: FollowUpBoard, name: string, now: Date = new Date()): FollowUpBoard {
+   if (!board.contract) return board;
+   return {
+      ...board,
+      contract_needed: false,
+      contract: { ...board.contract, signed: true, signed_name: tidyName(name), signed_at: now.toISOString(), sha256: null }
+   };
+}
+
 export function callLink(row: Pick<FollowUpRow, 'phone' | 'whatsapp'>): string | null {
    const digits = (row.phone ?? row.whatsapp ?? '').replace(/\D/g, '');
    return digits.length >= 8 ? `tel:+${digits}` : null;
@@ -888,8 +1040,37 @@ const sampleRow = (r: Partial<FollowUpRow> & Pick<FollowUpRow, 'key' | 'first_na
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 const sampleToday = manilaDay();
 
+/** A made-up agreement for /follow-up-preview. The real text lives in the database, not here. */
+export const FOLLOW_UP_SAMPLE_CONTRACT: FollowUpContract = {
+   version: 1,
+   title: 'Work and confidentiality agreement',
+   body: [
+      'This agreement is between Sample Company LLC ("we") and you, the person who signs below with the account @sample.helper. It starts on 1 January 2030.',
+      '# Part A: The work',
+      '## 1. What you do',
+      'You help borrowers pay on time. You use the Follow-ups page, which shows three lists:',
+      '- Overdue: people whose payment day has passed.',
+      '- Due soon: people whose payment is due in the next 10 days.',
+      '- New: people who were just funded and have not cashed out yet.',
+      '## 2. Pay',
+      'Your pay for a month is made of the parts below. Together they are never more than US$ 100 in one month.',
+      '- Fixed pay: US$ 40 a month.',
+      '- Per repaid loan: US$ 0.75.',
+      '# Part B: Confidentiality',
+      '## 3. What is confidential',
+      'Everything you see or learn through this work that is not public.'
+   ].join('\n\n'),
+   sha256: 'sample',
+   company_signer: 'Sam Sample, Director, Sample Company LLC',
+   signed: true,
+   signed_name: 'Hana Sample Helper',
+   signed_at: hoursAgo(26)
+};
+
 export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
    allowed: true,
+   contract_needed: false,
+   contract: FOLLOW_UP_SAMPLE_CONTRACT,
    overdue: [
       sampleRow({
          key: 's-o1',

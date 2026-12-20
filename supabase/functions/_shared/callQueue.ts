@@ -1,5 +1,5 @@
 // "Call today" page (switch telegram_bot_settings.call_queue = off | on, default off; migration
-// 20261220140000_call_queue.sql). The functions only touch it in two places:
+// 20261220200000_call_queue.sql). The functions only touch it in two places:
 //   - the morning team list (loan-weekly-digest team_due): while on, the long "📞 Call today" list becomes one line with
 //     the count and the page link (count unreadable: the line without a count; never the old list, which has no 7-day
 //     pause while the page is on);
