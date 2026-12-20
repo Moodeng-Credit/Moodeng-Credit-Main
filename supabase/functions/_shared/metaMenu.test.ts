@@ -1,6 +1,6 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 
-import { languageContent, menuActionFor, menuContent, menuPayload, messengerProfileBody, metaPostbacks, type OwnMenuDeps, ownMenuMode, quickReplyAction, runOwnMenu } from './metaMenu.ts';
+import { languageContent, menuActionFor, menuContent, menuPayload, messengerProfileBody, metaPostbacks, metaTaps, type OwnMenuDeps, ownMenuMode, quickReplyAction, runOwnMenu } from './metaMenu.ts';
 
 const PAGE = '1148756028310286';
 const PSID = '36467993596124868';
@@ -121,4 +121,32 @@ Deno.test('one failing answer does not stop the others', async () => {
       deps({ answer: (action) => (action === 'verify' ? Promise.reject(new Error('send failed')) : (answered.push(action), Promise.resolve())) }, answered)
    );
    assertEquals([answered, outcome.answered, outcome.notes.length], [['borrow'], 1, 2]);
+});
+
+// ---- "they were here" without writing (our own last-seen record once SendPulse no longer keeps it) ----
+Deno.test('taps and link opens count as being here, newest per person; a message or an echo does not', () => {
+   const at = 1765700000000;
+   const body = {
+      object: 'page',
+      entry: [
+         {
+            id: PAGE,
+            messaging: [
+               { sender: { id: PSID }, recipient: { id: PAGE }, timestamp: at, postback: { title: 'Get Started', payload: menuPayload('get_started') } },
+               { sender: { id: PSID }, recipient: { id: PAGE }, timestamp: at + 5000, postback: { title: 'A card button we do not know' } },
+               { sender: { id: '22222222222222222' }, recipient: { id: PAGE }, timestamp: at + 1000, referral: { ref: 'MDNG-0A1B2C', source: 'SHORTLINK', type: 'OPEN_THREAD' } },
+               { sender: { id: '33333333333333333' }, recipient: { id: PAGE }, timestamp: at, message: { mid: 'm_1', text: 'hello' } },
+               { sender: { id: PAGE }, recipient: { id: '44444444444444444' }, timestamp: at, message: { is_echo: true, mid: 'm_2', text: 'hi' } }
+            ]
+         }
+      ]
+   };
+   assertEquals(metaTaps(body, at + 60_000), [
+      { psid: PSID, at: at + 5000, hasCode: false },
+      { psid: '22222222222222222', at: at + 1000, hasCode: true }
+   ]);
+   // Get Started that carried our link's code: one tap, and it has a code (the link handler confirms it).
+   const started = post({ title: 'Get Started', payload: 'x', referral: { ref: 'MDNG-0A1B2C' } });
+   assertEquals(metaTaps(started, at + 60_000), [{ psid: PSID, at, hasCode: true }]);
+   assertEquals(metaTaps({ object: 'page', entry: [{ id: '999', messaging: [{ sender: { id: PSID }, postback: { title: 'x' } }] }] }), []);
 });

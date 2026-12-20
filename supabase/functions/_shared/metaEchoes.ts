@@ -1,0 +1,103 @@
+// "The Page sent them something": Meta's echoes on our own app's webhook (sendpulse-events?meta=1).
+//
+// WHY. Two things were read from SendPulse's chat log and have no other source once SendPulse is gone:
+//   - did someone on the team type to this person in the Page inbox? The booking bot and the proof-of-income
+//     bot step aside when they did (2026-11-15: the bot talked over George while he booked someone by hand);
+//   - was this person answered in the last half hour? Then the "we're offline" auto-reply stays quiet.
+// Meta tells every subscribed app when the Page sends a message, whoever sent it (message_echoes):
+//   { sender: { id: <Page> }, recipient: { id: <PSID> }, timestamp, message: { is_echo: true, app_id, mid } }
+// app_id is the app that sent it: ours for our own sends, another (Meta's own inbox) when a person typed it.
+// It only arrives once the Page subscription includes `message_echoes` (admin-messenger, action
+// menu_subscribe). Until the first one arrives nothing here runs, and "did the team type?" stays "can't tell".
+//
+// AN ECHO IS NOT A MESSAGE FROM A PERSON. parseMetaWebhook, metaMessages and metaPostbacks all skip echoes;
+// this file is the only one that reads them. It keeps two times per person and never the text.
+//
+// HOW A POST IS TRUSTED. Like a read mark (metaReads.ts): kept only when the post carries Meta's signature and
+// the app secret is in the vault to check it. A forged echo could otherwise silence the bots for anyone.
+
+import { isMetaPsid } from './metaInbound.ts';
+import { META_APP_ID, META_PAGE_ID } from './metaMessenger.ts';
+
+type Json = Record<string, unknown>;
+const obj = (v: unknown): Json | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : null);
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : null);
+
+/** The newest message the Page sent one person in a webhook post. Times are milliseconds. */
+export type MetaEcho = {
+   lane: 'messaging' | 'standby';
+   /** Who it was sent to. */
+   psid: string;
+   at: number;
+   /** Not sent by our own app: a person typed it (Page inbox, Business Suite). */
+   typed: boolean;
+};
+
+const MAX_ECHOES = 50;
+const toMs = (v: unknown): number | null => {
+   const n = Number(v);
+   if (!Number.isFinite(n) || n <= 0) return null;
+   return n < 100_000_000_000 ? Math.round(n * 1000) : Math.round(n);
+};
+
+/**
+ * The echoes in one webhook post, both lanes: per person, the newest one, and separately the newest typed one
+ * (so a typed message is not hidden by a bot message sent right after it). Pure.
+ */
+export const parseMetaEchoes = (body: unknown, now = Date.now(), ownAppId = META_APP_ID): MetaEcho[] => {
+   const newest = new Map<string, MetaEcho>();
+   const root = obj(body);
+   if (root?.object !== 'page') return [];
+   for (const rawEntry of Array.isArray(root.entry) ? root.entry : []) {
+      const entry = obj(rawEntry);
+      if (!entry || (str(entry.id) && str(entry.id) !== META_PAGE_ID)) continue;
+      for (const lane of ['messaging', 'standby'] as const) {
+         for (const rawEvent of Array.isArray(entry[lane]) ? (entry[lane] as unknown[]) : []) {
+            const ev = obj(rawEvent);
+            const message = obj(ev?.message);
+            const psid = str(obj(ev?.recipient)?.id);
+            // Only the Page's own messages: is_echo, sent BY the Page TO a person.
+            if (!ev || !message || message.is_echo !== true || str(obj(ev.sender)?.id) !== META_PAGE_ID || !isMetaPsid(psid) || psid === META_PAGE_ID) continue;
+            const at = Math.min(toMs(ev.timestamp) ?? now, now);
+            const typed = str(message.app_id) !== ownAppId;
+            const key = `${psid}:${typed ? 'typed' : 'app'}`;
+            const known = newest.get(key);
+            if (known ? at > known.at : newest.size < MAX_ECHOES) newest.set(key, { lane, psid, at, typed });
+         }
+      }
+   }
+   return [...newest.values()];
+};
+
+export type EchoSaveResult = 'saved' | 'unknown';
+
+export type MetaEchoesDeps = {
+   /** The post's signature against the app secret: 'none' when the secret is not in the vault. */
+   signature: () => Promise<'ok' | 'bad' | 'none'>;
+   /** public.messenger_echo_seen */
+   save: (echo: MetaEcho) => Promise<EchoSaveResult>;
+};
+
+export type MetaEchoesOutcome = { echoes: number; signature: 'ok' | 'bad' | 'none' | 'not_checked'; saved: number; unknown: number; typed: number; notes: string[] };
+
+/** Keep the echoes in one webhook post. Never throws for one bad echo: it is noted and the rest go on. */
+export const runMetaEchoes = async (body: unknown, deps: MetaEchoesDeps): Promise<MetaEchoesOutcome> => {
+   const outcome: MetaEchoesOutcome = { echoes: 0, signature: 'not_checked', saved: 0, unknown: 0, typed: 0, notes: [] };
+   const echoes = parseMetaEchoes(body);
+   if (!echoes.length) return outcome;
+   outcome.echoes = echoes.length;
+   outcome.signature = await deps.signature();
+   if (outcome.signature !== 'ok') {
+      outcome.notes.push(outcome.signature === 'bad' ? 'signature mismatch: nothing saved' : 'post is unsigned for us (no META_APP_SECRET in the vault): nothing saved');
+      return outcome;
+   }
+   for (const echo of echoes) {
+      try {
+         outcome[await deps.save(echo)]++;
+         if (echo.typed) outcome.typed++;
+      } catch (err) {
+         outcome.notes.push(`${echo.lane} echo to=${echo.psid.slice(0, 4)}…: failed (${err instanceof Error ? err.message : String(err)})`);
+      }
+   }
+   return outcome;
+};

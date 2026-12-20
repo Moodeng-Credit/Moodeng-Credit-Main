@@ -111,7 +111,8 @@ export const runMetaReads = async (body: unknown, deps: MetaReadsDeps): Promise<
 };
 
 // The events our app asks Meta for on the Page (admin-messenger, action menu_subscribe). Meta replaces the
-// whole list, so the six it had on 2026-12-14 stay and `message_reads` is added. Changing this list changes
+// whole list, so the six it had on 2026-12-14 stay and `message_reads` is added. `message_echoes` (what the
+// Page itself sends, metaEchoes.ts) is what replaces SendPulse's chat log. Changing this list changes
 // nothing at Meta until someone runs that action with confirm: true.
 export const PAGE_EVENT_FIELDS = [
    'messages',
@@ -120,5 +121,6 @@ export const PAGE_EVENT_FIELDS = [
    'message_template_status_update',
    'messaging_postbacks',
    'messaging_referrals',
-   'message_reads'
+   'message_reads',
+   'message_echoes'
 ] as const;

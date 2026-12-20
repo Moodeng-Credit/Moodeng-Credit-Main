@@ -12,6 +12,7 @@ import {
 } from '@/config/contactVerification';
 import { idTrackErrorText, MOODENG_FACEBOOK_PAGE_URL } from '@/lib/idTrack';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
+import { useMessengerLinkStyle } from '@/lib/messengerLinkStyle';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectKit';
 import { inputClass, pick, reportIdStep } from '@/views/indonesia/idFlow';
@@ -126,6 +127,7 @@ function Part({ n, title, done, children }: { n: number; title: string; done: bo
 }
 
 export default function FacebookStep({ data, user, lang, refresh, onDone }: IdStepProps) {
+   const linkStyle = useMessengerLinkStyle();
    const t = pick(lang, COPY);
    const [code, setCode] = useState<string | null>(() => readSavedCode(user.id));
    const [codeBusy, setCodeBusy] = useState(false);
@@ -228,7 +230,7 @@ export default function FacebookStep({ data, user, lang, refresh, onDone }: IdSt
    const messengerHref = !code
       ? undefined
       : device.iosSafari
-        ? buildMessengerVerifyLink(code)
+        ? buildMessengerVerifyLink(code, linkStyle)
         : device.androidChrome
           ? buildMessengerIntentLink(noMessengerReturnUrl())
           : device.desktop

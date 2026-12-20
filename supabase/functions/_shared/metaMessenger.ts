@@ -13,6 +13,9 @@
 import { graphNextPath, type PageConversation, pageMessagesFromGraph, participantName } from './metaConversation.ts';
 
 export const META_PAGE_ID = '1148756028310286';
+// Our own app (Moodeng Messaging). An echo of a message the Page sent carries the id of the app that sent it:
+// this one for our own sends, another (Meta's Page inbox, Business Suite) when a person typed it.
+export const META_APP_ID = '2672948996473335';
 const GRAPH = 'https://graph.facebook.com/v21.0';
 
 // deno-lint-ignore no-explicit-any
@@ -174,6 +177,29 @@ export const readPageMessage = async (svc: Svc, mid: string): Promise<{ fromId: 
 };
 
 /**
+ * Their Facebook name as Meta gives it for a Page-scoped id (User Profile API), for someone we hold no name
+ * for: a new chatter our own app saw first. Null when Meta can't be asked or gives none. Never throws.
+ */
+export const readPageProfileName = async (svc: Svc, psid: string): Promise<string | null> => {
+   if (!/^\d{5,25}$/.test(psid)) return null;
+   const token = await readMetaSecret(svc, 'META_PAGE_MESSAGING_TOKEN');
+   if (!token) return null;
+   const r = await graph(token, 'GET', `${psid}?fields=name,first_name,last_name`);
+   if (!r.ok) {
+      console.error(`[meta] profile name read failed: ${errText(r)}`);
+      return null;
+   }
+   return pageProfileName(r.json);
+};
+
+/** The name in a User Profile answer: `name`, else first + last. Pure. */
+export const pageProfileName = (json: unknown): string | null => {
+   const p = (json ?? {}) as { name?: unknown; first_name?: unknown; last_name?: unknown };
+   const one = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+   return one(p.name) || [one(p.first_name), one(p.last_name)].filter(Boolean).join(' ') || null;
+};
+
+/**
  * One person's whole Messenger thread with the Page, read as our own app: their name and the messages,
  * newest first. Stops after `maxMessages` (complete: false then). Null when Meta can't be asked or has
  * no thread for this PSID. Never throws.
@@ -261,8 +287,9 @@ export const findPsidByName = async (svc: Svc, name: string, maxPages = 8): Prom
             if (p.id && p.id !== META_PAGE_ID && (p.name ?? '').trim().toLowerCase().replace(/\s+/g, ' ') === want) found.add(p.id);
          }
       }
-      const next: string | undefined = r.json?.paging?.next;
-      path = next ? next.replace(/^https:\/\/graph\.facebook\.com\/v[\d.]+\//, '').replace(/[?&]access_token=[^&]*/, '') : null;
+      // graphNextPath, not a regex: Meta puts access_token first in paging.next, and cutting it by hand left a
+      // broken path, so only the first 100 conversations were ever read.
+      path = graphNextPath(r.json?.paging?.next);
    }
    return found.size === 1 ? [...found][0] : null;
 };

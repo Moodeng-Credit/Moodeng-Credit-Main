@@ -55,6 +55,23 @@ describe('MessengerHandoff', () => {
       expect(link?.getAttribute('href')).toContain('mdng_code=MDNG-ABC123');
    });
 
+   it('iPhone, switch messenger_no_sendpulse on: the link carries the code alone, no SendPulse flow id', async () => {
+      const { resetMessengerLinkStyle } = await import('@/lib/messengerLinkStyle');
+      resetMessengerLinkStyle();
+      rpc.mockImplementation(async (fn: string) => ({ data: fn === 'messenger_link_style' ? 'own' : null, error: null }));
+      try {
+         await renderAt('/fb/MDNG-ABC123', IPHONE_UA);
+         await act(async () => {
+            await Promise.resolve();
+         });
+         const link = Array.from(container.querySelectorAll('a')).find((a) => a.textContent?.includes('Open Messenger'));
+         expect(link?.getAttribute('href')).toMatch(/^https:\/\/m\.me\/\d+\?ref=MDNG-ABC123$/);
+      } finally {
+         rpc.mockImplementation(async () => ({ data: null, error: null }));
+         resetMessengerLinkStyle();
+      }
+   });
+
    it('Android: opens our chat and stamps the tap by code for the timing match, code as backup', async () => {
       await renderAt('/fb/mdng-abc123', ANDROID_UA);
       expect(container.textContent).toContain('MDNG-ABC123');
