@@ -88,6 +88,8 @@ export interface FollowUpRow {
    my_last_note_at: string | null;
    /** A helper marked this number as not theirs and it was not confirmed again since. Stays true after later contacts. */
    wrong_number: boolean;
+   /** A short note the team set on this person (shown on the card), or null. Never sent to the borrower. */
+   team_note?: string | null;
 }
 
 export interface FollowUpDoneCounts {
@@ -244,7 +246,8 @@ function parseRows(data: unknown): FollowUpRow[] {
             extensions: count(r.extensions),
             my_last_note: str(r.my_last_note),
             my_last_note_at: isoOrNull(r.my_last_note_at),
-            wrong_number: r.wrong_number === true
+            wrong_number: r.wrong_number === true,
+            team_note: str(r.team_note)
          };
       });
 }
@@ -1122,7 +1125,8 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          borrowed_date: '2026-11-10',
          borrowed_amount: 35,
          paid_so_far: 5,
-         extensions: 1
+         extensions: 1,
+         team_note: 'Asked for more days until the 22nd, no reply since.'
       }),
       sampleRow({
          key: 's-o4',

@@ -124,6 +124,12 @@ describe('follow-up page (sample)', () => {
       expect(mocky.textContent).toContain('First loan');
    });
 
+   it("a team note shows on that person's card only", () => {
+      const notes = Array.from(container.querySelectorAll('[data-testid="follow-up-team-note"]'));
+      expect(notes.map((n) => n.textContent)).toEqual(['Team note: Asked for more days until the 22nd, no reply since.']);
+      expect(notes[0].closest('li')!.textContent).toContain('Nemo Nocontact');
+   });
+
    it('Messages: three ready messages, what to say on a call, the number; Copy says Copied and logs nothing', async () => {
       const writeText = vi.fn(() => Promise.resolve());
       Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -269,5 +275,56 @@ describe('follow-up page (sample, contract not signed yet)', () => {
       expect(scrollTo).toHaveBeenCalledWith(0, 0);
       scrollTo.mockRestore();
       expect(rpc).not.toHaveBeenCalled();
+   });
+});
+
+describe('follow-up page (admin, read-only view of a helper)', () => {
+   beforeEach(() => {
+      (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      rpc.mockImplementation(((name: string) =>
+         Promise.resolve({
+            data:
+               name === 'admin_followup_board'
+                  ? {
+                       allowed: true,
+                       viewing: 'sample.helper',
+                       overdue: [
+                          { key: 'a', first_name: 'Ana', full_name: 'Ana Sample', owed: 10, days_late: 2, team_note: ' Refuses to pay. ' },
+                          { key: 'b', first_name: 'Ben', full_name: 'Ben Sample', owed: 12, days_late: 1, team_note: '' }
+                       ]
+                    }
+                  : null,
+            error: null
+         })) as never);
+   });
+
+   afterEach(() => {
+      act(() => root.unmount());
+      container.remove();
+      rpc.mockReset();
+      rpc.mockImplementation(() => {
+         throw new Error('sample mode must not call the server');
+      });
+   });
+
+   it('shows the team note there too', async () => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      await act(async () => {
+         root.render(
+            createElement(
+               QueryClientProvider,
+               { client },
+               createElement(MemoryRouter, { initialEntries: ['/follow-up?as=sample.helper'] }, createElement(FollowUpPage))
+            )
+         );
+      });
+      for (let i = 0; i < 5 && !text().includes('Ana Sample'); i++) await act(() => new Promise((r) => setTimeout(r, 0)));
+      expect(rpc).toHaveBeenCalledWith('admin_followup_board', { p_who: 'sample.helper' });
+      const notes = Array.from(container.querySelectorAll('[data-testid="follow-up-team-note"]'));
+      expect(notes.map((n) => n.textContent)).toEqual(['Team note: Refuses to pay.']);
+      expect(notes[0].closest('li')!.textContent).toContain('Ana Sample');
    });
 });

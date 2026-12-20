@@ -11,6 +11,7 @@ import {
    callQueueStateFrom,
    type CallRow,
    lateText,
+   loadCallQueue,
    manilaToday,
    messageTarget,
    MESSENGER_INBOX_URL,
@@ -31,7 +32,7 @@ vi.mock('@/lib/supabase/client', () => ({
    getSupabaseBrowserClient: () => ({
       rpc: (name: string, args?: unknown) => {
          db.calls.push([name, args]);
-         return Promise.resolve({ data: name === 'call_queue_list' ? db.list : db.mark, error: null });
+         return Promise.resolve({ data: name === 'call_queue_list' || name === 'followup_call_list' ? db.list : db.mark, error: null });
       }
    })
 }));
@@ -146,10 +147,10 @@ describe('call page: words', () => {
 
 let box: HTMLDivElement;
 let root: Root;
-const render = async () => {
+const render = async (props: { helper?: boolean } = {}) => {
    box = document.body.appendChild(document.createElement('div'));
    root = createRoot(box);
-   await act(async () => root.render(createElement(CallTodaySection)));
+   await act(async () => root.render(createElement(CallTodaySection, props)));
 };
 const button = (text: string, within: ParentNode = box) => {
    const b = [...within.querySelectorAll('button')].find((x) => x.textContent === text);
@@ -171,6 +172,19 @@ describe('call page', () => {
       box.remove();
    });
 
+   it('the team reads call_queue_list; the follow-up helper reads followup_call_list (hidden people left out)', async () => {
+      expect(await loadCallQueue()).toMatchObject({ allowed: true, on: true });
+      expect(db.calls.at(-1)?.[0]).toBe('call_queue_list');
+      expect((await loadCallQueue(true))?.rows).toHaveLength(4);
+      expect(db.calls.at(-1)?.[0]).toBe('followup_call_list');
+      await render();
+      expect(db.calls.at(-1)?.[0]).toBe('call_queue_list');
+      await act(async () => root.unmount());
+      box.remove();
+      await render({ helper: true });
+      expect(db.calls.at(-1)?.[0]).toBe('followup_call_list');
+      expect(cards()).toHaveLength(4);
+   });
    it('switch off: says so, no rows', async () => {
       db.list = { allowed: true, on: false, rows: [] };
       await render();

@@ -119,7 +119,7 @@ select pg_temp.check('only allowed fields (no email, wallet, ids)',
       'whatsapp_verified', 'due_date', 'days_late', 'days_left', 'funded_date', 'amount', 'owed', 'total_left', 'loans',
       'phone', 'last_contact_at', 'last_channel', 'last_result', 'last_promise_date', 'last_contact_id', 'contacts',
       'tries', 'contacted_today', 'loans_repaid', 'loans_repaid_late', 'borrowed_date', 'borrowed_amount', 'paid_so_far',
-      'extensions', 'my_last_note', 'my_last_note_at', 'wrong_number')) from jsonb_object_keys(e) k))
+      'extensions', 'my_last_note', 'my_last_note_at', 'wrong_number', 'team_note')) from jsonb_object_keys(e) k))
    from b, jsonb_array_elements((j->'overdue') || (j->'due_soon') || (j->'new_funded')) e));
 select pg_temp.check('the row key is not the user id',
   (select bool_and(e->>'key' ~ '^[0-9a-f]{32}$' and e->>'key' <> pg_temp.u(11)::text and position('0000-0000' in e->>'key') = 0)
@@ -388,7 +388,7 @@ select pg_temp.check('rows still carry only allowed fields after contacts (no em
       'whatsapp_verified', 'due_date', 'days_late', 'days_left', 'funded_date', 'amount', 'owed', 'total_left', 'loans',
       'phone', 'last_contact_at', 'last_channel', 'last_result', 'last_promise_date', 'last_contact_id', 'contacts',
       'tries', 'contacted_today', 'loans_repaid', 'loans_repaid_late', 'borrowed_date', 'borrowed_amount', 'paid_so_far',
-      'extensions', 'my_last_note', 'my_last_note_at', 'wrong_number')) from jsonb_object_keys(e) k))
+      'extensions', 'my_last_note', 'my_last_note_at', 'wrong_number', 'team_note')) from jsonb_object_keys(e) k))
      and bool_and(position(pg_temp.u(111)::text in e::text) = 0 and position('@example.com' in e::text) = 0 and position('0xabc' in e::text) = 0)
    from jsonb_array_elements((pg_temp.board(101)->'overdue') || (pg_temp.board(101)->'due_soon') || (pg_temp.board(101)->'new_funded')) e));
 
@@ -615,7 +615,7 @@ select pg_temp.check('summary rows still carry only allowed fields (no email, wa
       'whatsapp_verified', 'due_date', 'days_late', 'days_left', 'funded_date', 'amount', 'owed', 'total_left', 'loans',
       'phone', 'last_contact_at', 'last_channel', 'last_result', 'last_promise_date', 'last_contact_id', 'contacts',
       'tries', 'contacted_today', 'loans_repaid', 'loans_repaid_late', 'borrowed_date', 'borrowed_amount', 'paid_so_far',
-      'extensions', 'my_last_note', 'my_last_note_at', 'wrong_number')) from jsonb_object_keys(e) k))
+      'extensions', 'my_last_note', 'my_last_note_at', 'wrong_number', 'team_note')) from jsonb_object_keys(e) k))
      and bool_and(position(pg_temp.u(301)::text in e::text) = 0 and position('@example.com' in e::text) = 0 and position('0xabc' in e::text) = 0)
    from jsonb_array_elements((pg_temp.board(101)->'overdue') || (pg_temp.board(101)->'due_soon') || (pg_temp.board(101)->'new_funded')) e));
 select pg_temp.check('the late rule lives in one function, closed to signed-in users',

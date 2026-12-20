@@ -125,6 +125,19 @@ describe('parseFollowUpBoard', () => {
       });
    });
 
+   it('team_note: trimmed text, anything else null', () => {
+      const b = parseFollowUpBoard({
+         allowed: true,
+         overdue: [
+            { key: 'a', team_note: '  Refuses to pay.  ' },
+            { key: 'b', team_note: '   ' },
+            { key: 'c', team_note: 42 },
+            { key: 'd' }
+         ]
+      });
+      expect(b.overdue.map((r) => r.team_note)).toEqual(['Refuses to pay.', null, null, null]);
+   });
+
    it('drops a half-sent done block', () => {
       expect(parseFollowUpBoard({ allowed: true, done: { this_month: { on_time: 1, late: 0 } } }).done).toBeNull();
    });
