@@ -1,6 +1,6 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 
-import { type MetaEcho, parseMetaEchoes, runMetaEchoes } from './metaEchoes.ts';
+import { botAppIdsFrom, type MetaEcho, parseMetaEchoes, runMetaEchoes } from './metaEchoes.ts';
 import { parseMetaWebhook } from './metaInbound.ts';
 import { metaPostbacks } from './metaMenu.ts';
 import { META_APP_ID } from './metaMessenger.ts';
@@ -22,8 +22,8 @@ const echo = (to: string, at: number, appId: string | number | null = META_APP_I
 const page = (lane: 'messaging' | 'standby', events: unknown[], id = PAGE) => ({ object: 'page', entry: [{ id, time: 1, [lane]: events }] });
 
 Deno.test('an echo from our own app is a send; from any other app (or none) a person typed it', () => {
-   assertEquals(parseMetaEchoes(page('messaging', [echo(ANA, T)]), now), [{ lane: 'messaging', psid: ANA, at: T, typed: false }]);
-   assertEquals(parseMetaEchoes(page('standby', [echo(ANA, T, INBOX_APP)]), now), [{ lane: 'standby', psid: ANA, at: T, typed: true }]);
+   assertEquals(parseMetaEchoes(page('messaging', [echo(ANA, T)]), now), [{ lane: 'messaging', psid: ANA, at: T, typed: false, otherApp: null }]);
+   assertEquals(parseMetaEchoes(page('standby', [echo(ANA, T, INBOX_APP)]), now), [{ lane: 'standby', psid: ANA, at: T, typed: true, otherApp: INBOX_APP }]);
    assertEquals(parseMetaEchoes(page('messaging', [echo(ANA, T, null)]), now)[0].typed, true);
    // Meta sends app_id as a number.
    assertEquals(parseMetaEchoes(page('messaging', [echo(ANA, T, Number(META_APP_ID))]), now)[0].typed, false);
@@ -82,4 +82,30 @@ Deno.test('a post with no echo checks nothing; one failing save does not stop th
       save: (e) => (e.psid === ANA ? Promise.reject(new Error('database is down')) : Promise.resolve('saved'))
    });
    assertEquals([outcome.saved, outcome.notes.length], [1, 1]);
+});
+
+Deno.test('another bot on the Page (its app id is in the setting) is not a person typing', async () => {
+   const OTHER_BOT = '555555555555555';
+   const body = page('messaging', [echo(ANA, T, OTHER_BOT), echo(BEN, T, INBOX_APP)]);
+   // Not listed: counted as typed, and its id is in the outcome so the log shows it.
+   const unlisted = await runMetaEchoes(body, { signature: () => Promise.resolve('ok'), save: () => Promise.resolve('saved') });
+   assertEquals([unlisted.typed, unlisted.otherApps.sort()], [2, [INBOX_APP, OTHER_BOT].sort()]);
+   // Listed: only the inbox one is "the team typed".
+   const seen: MetaEcho[] = [];
+   const listed = await runMetaEchoes(body, {
+      signature: () => Promise.resolve('ok'),
+      save: (e) => (seen.push(e), Promise.resolve('saved')),
+      botAppIds: () => Promise.resolve([OTHER_BOT])
+   });
+   assertEquals([listed.typed, seen.find((e) => e.psid === ANA)?.typed, seen.find((e) => e.psid === BEN)?.typed], [1, false, true]);
+   // The setting cannot be read: nothing is lost, the careful side (typed) is taken.
+   const unreadable = await runMetaEchoes(body, { signature: () => Promise.resolve('ok'), save: () => Promise.resolve('saved'), botAppIds: () => Promise.reject(new Error('down')) });
+   assertEquals(unreadable.typed, 2);
+});
+
+Deno.test('the bot-apps setting: ids only, however they were typed in', () => {
+   assertEquals(botAppIdsFrom('555555555555555, 666666666666666'), ['555555555555555', '666666666666666']);
+   assertEquals(botAppIdsFrom('"555555555555555"'), ['555555555555555']);
+   assertEquals(botAppIdsFrom('["555555555555555","666666666666666"]'), ['555555555555555', '666666666666666']);
+   assertEquals([botAppIdsFrom(null), botAppIdsFrom(''), botAppIdsFrom('sendpulse')], [[], [], []]);
 });

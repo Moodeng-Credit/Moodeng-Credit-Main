@@ -36,7 +36,7 @@ import { archiveEventAttachments } from '../_shared/messengerAttachmentArchive.t
 import { metaWebhookChallenge, readMetaSecret, readPageMessage, readPageProfileName, summarizeMetaWebhook } from '../_shared/metaMessenger.ts';
 import { handleMetaInbound, metaLinkDeps } from '../_shared/metaLink.ts';
 import { isMetaPsid, verifyMetaSignature } from '../_shared/metaInbound.ts';
-import { runMetaEchoes } from '../_shared/metaEchoes.ts';
+import { botAppIdsFrom, runMetaEchoes } from '../_shared/metaEchoes.ts';
 import { currentNoSendPulseMode, type NoSendPulseMode, ownOnlyCovers } from '../_shared/messengerOwnOnly.ts';
 import { type ReadSaveResult, runMetaReads } from '../_shared/metaReads.ts';
 import { parseSendPulseEvents, type SendPulseEvent } from '../_shared/sendpulseEvents.ts';
@@ -131,12 +131,14 @@ const confirmCodeViaMeta = async (code: string, metaPsid: string, name: string |
 // Messenger with no SendPulse (switch messenger_no_sendpulse, _shared/messengerOwnOnly.ts): nobody else tells a
 // person "that code didn't work", so our own confirm call does. 'test': only for a code that belongs to a test
 // account, since SendPulse's flow still answers everyone else. One post reaches two of our handlers (the link
-// handler, then the bot route): only the first of them answers out loud.
-const answeredAloud = new Set<string>();
+// handler, then the bot route): only the first of them answers out loud. Remembered for half a minute only,
+// so the same wrong code typed again later is answered again.
+const answeredAloud = new Map<string, number>();
+const ALOUD_ONCE_MS = 30_000;
 const confirmOwnCode = async (svc: Svc, code: string, metaPsid: string, name: string | null): Promise<VerifyResult> => {
    const key = `${metaPsid}:${code}`;
    let aloud = false;
-   if (!answeredAloud.has(key)) {
+   if (Date.now() - (answeredAloud.get(key) ?? 0) > ALOUD_ONCE_MS) {
       const mode = await currentNoSendPulseMode();
       if (mode === 'on') aloud = true;
       else if (mode === 'test') {
@@ -148,7 +150,7 @@ const confirmOwnCode = async (svc: Svc, code: string, metaPsid: string, name: st
    }
    if (aloud) {
       if (answeredAloud.size > 500) answeredAloud.clear();
-      answeredAloud.add(key);
+      answeredAloud.set(key, Date.now());
    }
    return confirmCodeViaMeta(code, metaPsid, name, !aloud);
 };
@@ -688,10 +690,17 @@ async function runEchoesRoute(svc: Svc, metaBody: unknown, rawBody: string, sign
             const { data, error } = await svc.rpc('messenger_echo_seen', { p_psid: echo.psid, p_at: new Date(echo.at).toISOString(), p_typed: echo.typed });
             if (error) throw new Error(error.message);
             return data === 'saved' ? 'saved' : 'unknown';
+         },
+         botAppIds: async () => {
+            const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'messenger_bot_app_ids').maybeSingle();
+            return botAppIdsFrom((data as { value?: string } | null)?.value);
          }
       });
       if (outcome.echoes) {
-         console.log(`[meta-echoes] echoes=${outcome.echoes} signature=${outcome.signature} saved=${outcome.saved} unknown=${outcome.unknown}${outcome.notes.length ? ` | ${outcome.notes.join(' | ')}` : ''}`);
+         console.log(
+            `[meta-echoes] echoes=${outcome.echoes} signature=${outcome.signature} saved=${outcome.saved} unknown=${outcome.unknown} typed=${outcome.typed}` +
+               `${outcome.otherApps.length ? ` other_apps=${outcome.otherApps.join(',')}` : ''}${outcome.notes.length ? ` | ${outcome.notes.join(' | ')}` : ''}`
+         );
       }
    } catch (err) {
       console.error('[meta-echoes] failed', err instanceof Error ? err.message : err);

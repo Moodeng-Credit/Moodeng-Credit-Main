@@ -7,6 +7,9 @@
 // Meta tells every subscribed app when the Page sends a message, whoever sent it (message_echoes):
 //   { sender: { id: <Page> }, recipient: { id: <PSID> }, timestamp, message: { is_echo: true, app_id, mid } }
 // app_id is the app that sent it: ours for our own sends, another (Meta's own inbox) when a person typed it.
+// Another BOT on the Page (SendPulse, while it is still connected) also sends under its own app id, and that is
+// not a person either: such ids go in telegram_bot_settings.messenger_bot_app_ids (comma-separated), and the
+// log line lists every other app id seen, so a new one is easy to spot.
 // It only arrives once the Page subscription includes `message_echoes` (admin-messenger, action
 // menu_subscribe). Until the first one arrives nothing here runs, and "did the team type?" stays "can't tell".
 //
@@ -29,8 +32,10 @@ export type MetaEcho = {
    /** Who it was sent to. */
    psid: string;
    at: number;
-   /** Not sent by our own app: a person typed it (Page inbox, Business Suite). */
+   /** Not sent by our own app or another bot: a person typed it (Page inbox, Business Suite). */
    typed: boolean;
+   /** The app that sent it, when it is not our own (null: Meta gave none). For the log, never saved. */
+   otherApp: string | null;
 };
 
 const MAX_ECHOES = 50;
@@ -44,7 +49,8 @@ const toMs = (v: unknown): number | null => {
  * The echoes in one webhook post, both lanes: per person, the newest one, and separately the newest typed one
  * (so a typed message is not hidden by a bot message sent right after it). Pure.
  */
-export const parseMetaEchoes = (body: unknown, now = Date.now(), ownAppId = META_APP_ID): MetaEcho[] => {
+export const parseMetaEchoes = (body: unknown, now = Date.now(), botAppIds: string[] = []): MetaEcho[] => {
+   const bots = new Set([META_APP_ID, ...botAppIds]);
    const newest = new Map<string, MetaEcho>();
    const root = obj(body);
    if (root?.object !== 'page') return [];
@@ -59,10 +65,11 @@ export const parseMetaEchoes = (body: unknown, now = Date.now(), ownAppId = META
             // Only the Page's own messages: is_echo, sent BY the Page TO a person.
             if (!ev || !message || message.is_echo !== true || str(obj(ev.sender)?.id) !== META_PAGE_ID || !isMetaPsid(psid) || psid === META_PAGE_ID) continue;
             const at = Math.min(toMs(ev.timestamp) ?? now, now);
-            const typed = str(message.app_id) !== ownAppId;
+            const appId = str(message.app_id);
+            const typed = !appId || !bots.has(appId);
             const key = `${psid}:${typed ? 'typed' : 'app'}`;
             const known = newest.get(key);
-            if (known ? at > known.at : newest.size < MAX_ECHOES) newest.set(key, { lane, psid, at, typed });
+            if (known ? at > known.at : newest.size < MAX_ECHOES) newest.set(key, { lane, psid, at, typed, otherApp: appId === META_APP_ID ? null : appId });
          }
       }
    }
@@ -76,15 +83,35 @@ export type MetaEchoesDeps = {
    signature: () => Promise<'ok' | 'bad' | 'none'>;
    /** public.messenger_echo_seen */
    save: (echo: MetaEcho) => Promise<EchoSaveResult>;
+   /** telegram_bot_settings.messenger_bot_app_ids: other bots on the Page, whose sends are not "the team typed". */
+   botAppIds?: () => Promise<string[]>;
 };
 
-export type MetaEchoesOutcome = { echoes: number; signature: 'ok' | 'bad' | 'none' | 'not_checked'; saved: number; unknown: number; typed: number; notes: string[] };
+/** The setting as stored: app ids, comma- or space-separated, plain or JSON-quoted. Pure. */
+export const botAppIdsFrom = (value: unknown): string[] =>
+   String(value ?? '')
+      .replace(/["\[\]]/g, ' ')
+      .split(/[\s,]+/)
+      .filter((id) => /^\d{5,25}$/.test(id));
+
+export type MetaEchoesOutcome = {
+   echoes: number;
+   signature: 'ok' | 'bad' | 'none' | 'not_checked';
+   saved: number;
+   unknown: number;
+   typed: number;
+   /** App ids, other than our own, that sent something in this post (for the log). */
+   otherApps: string[];
+   notes: string[];
+};
 
 /** Keep the echoes in one webhook post. Never throws for one bad echo: it is noted and the rest go on. */
 export const runMetaEchoes = async (body: unknown, deps: MetaEchoesDeps): Promise<MetaEchoesOutcome> => {
-   const outcome: MetaEchoesOutcome = { echoes: 0, signature: 'not_checked', saved: 0, unknown: 0, typed: 0, notes: [] };
-   const echoes = parseMetaEchoes(body);
-   if (!echoes.length) return outcome;
+   const outcome: MetaEchoesOutcome = { echoes: 0, signature: 'not_checked', saved: 0, unknown: 0, typed: 0, otherApps: [], notes: [] };
+   // Cheap first look: most posts carry no echo, and then no setting is read.
+   if (!parseMetaEchoes(body).length) return outcome;
+   const echoes = parseMetaEchoes(body, Date.now(), deps.botAppIds ? await deps.botAppIds().catch(() => []) : []);
+   outcome.otherApps = [...new Set(echoes.map((e) => e.otherApp).filter((id): id is string => Boolean(id)))];
    outcome.echoes = echoes.length;
    outcome.signature = await deps.signature();
    if (outcome.signature !== 'ok') {
