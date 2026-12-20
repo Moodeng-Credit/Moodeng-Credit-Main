@@ -53,10 +53,23 @@ export type GuideSlot =
    | 'earnings-orders';
 
 /**
- * The slots that have a real photo in public/papers-guide/. Empty until the owner says yes to the photos
- * (team's own screens, solid boxes not blur, retyped to the sample name and amount, no metadata).
+ * The slots that have a real photo in public/papers-guide/: borrowers' own screens with every name, number, ID and
+ * company covered (statement columns pixelated), payslips cut to the header and retyped to the sample names
+ * (Juan Dela Cruz, Maria Santos) with no pay lines, no metadata.
+ * The other slots stay drawings: the pair card and the account pictures need the same ₱9,300 on both sides.
  */
-export const GUIDE_PHOTOS: ReadonlySet<string> = new Set<string>();
+export const GUIDE_PHOTOS: ReadonlySet<string> = new Set<GuideSlot>([
+   'payslip-halves',
+   'payslip-one-half',
+   'payslip-old',
+   'payslip-other-name',
+   'history-scroll',
+   'history-one-screen',
+   'history-one-receipt',
+   'history-balance-only',
+   'earnings-month',
+   'earnings-one-day'
+]);
 
 /** The photo's address, or null: draw it. Pure. */
 export const guidePhotoSrc = (slot: GuideSlot, photos: ReadonlySet<string> = GUIDE_PHOTOS): string | null =>
