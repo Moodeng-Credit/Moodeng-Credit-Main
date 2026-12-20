@@ -9,7 +9,7 @@ import { NO_PLACE, type PayPlace, PayPlacePicker, placeAccount, placeBad, placeR
 
 import { PAYROLL, UI } from '@/app/screen/intake/copy';
 import { OptionList, PesoBox } from '@/app/screen/intake/IntakeInputs';
-import { famnameOk, type IntakeAnswers, type Lang, MAX_FILES, OPTIONS, type PayrollCheck } from '@/lib/intake/cards';
+import { famnameOk, type IntakeAnswers, type Lang, MAX_FILES, OPTIONS } from '@/lib/intake/cards';
 import {
    accountName,
    daysWanted,
@@ -245,7 +245,7 @@ export function PayRouteCard({
  * lands in (then that account's history is asked), or go on anyway (the team then checks it by hand).
  */
 export function PayMatchCard({
-   check,
+   view,
    route,
    path,
    lang,
@@ -255,7 +255,8 @@ export function PayMatchCard({
    onChangeAccount,
    onAddShot
 }: {
-   check: PayrollCheck;
+   /** cards.ts payMatchView: found / not_seen / ask_period / neutral. */
+   view: 'found' | 'not_seen' | 'ask_period' | 'neutral';
    route: PayRoute;
    path: string;
    lang: Lang;
@@ -298,8 +299,10 @@ export function PayMatchCard({
             <GhostButton onClick={() => setChanging(false)}>{UI.back[lang]}</GhostButton>
          </div>
       );
-   if (check.status === 'matched' && !check.from_self)
+   // Found, or anything that waits for a person: Continue, and nothing said about it.
+   if (view === 'found' || view === 'neutral')
       return <PrimaryButton onClick={() => onCommit({ v: 'ok', path })}>{PAYROLL.continue[lang]}</PrimaryButton>;
+   // The payslip's payday is not on the history: one ask for it (asked once), or go on.
    const link = 'min-h-[44px] text-center text-[14px] font-semibold text-[#7661f9] underline disabled:opacity-50';
    return (
       <div className="ph-no-capture contents" data-clarity-mask="true">
@@ -321,12 +324,14 @@ export function PayMatchCard({
             <PrimaryButton disabled={busy || !onAddShot} onClick={() => fileRef.current?.click()}>
                {busy ? UI.checking[lang] : PAYROLL.addShot[lang]}
             </PrimaryButton>
-            <p className="text-center text-[14px] text-[#594d65] dark:text-[#d9cfe8]">{PAYROLL.addShotSub[lang]}</p>
+            {view === 'not_seen' ? <p className="text-center text-[14px] text-[#594d65] dark:text-[#d9cfe8]">{PAYROLL.addShotSub[lang]}</p> : null}
          </div>
          <div className="flex flex-col">
-            <button className={link} disabled={busy} onClick={() => setChanging(true)} type="button">
-               {PAYROLL.notAccount(account)[lang]}
-            </button>
+            {view === 'not_seen' ? (
+               <button className={link} disabled={busy} onClick={() => setChanging(true)} type="button">
+                  {PAYROLL.notAccount(account)[lang]}
+               </button>
+            ) : null}
             <button className={link} disabled={busy} onClick={() => onCommit({ v: 'anyway', path })} type="button">
                {PAYROLL.anyway[lang]}
             </button>

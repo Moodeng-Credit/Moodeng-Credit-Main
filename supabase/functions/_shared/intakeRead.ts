@@ -18,7 +18,8 @@ import { walletNotable } from './businessWallet.ts';
 import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, type Metrics, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, slipsOf } from './incomeDocs.ts';
 import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intakeBusiness.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
-import { type IntakeRead, type IntakeReads, payrollPath } from './intakeCards.ts';
+import { type IntakeAnswers, type IntakeRead, type IntakeReads, payrollPath, type PayslipFacts } from './intakeCards.ts';
+import { askPayAi, finishLatePayAi, payAiOn, regradeLate, withPayslipPay } from './payslipPay.ts';
 import { familySenderOf, payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
 import { payMonth } from './payslipMonth.ts';
 import { paydayPayAll } from './paydayPay.ts';
@@ -302,8 +303,35 @@ export const takesPapers = (r: PapersRow): boolean =>
 export const withPayslipEmployer = (card: string, read: IntakeRead, doc: Extracted | null | undefined, intakeReads: unknown): IntakeRead => {
    if (card !== 'proof' || !doc || !read.readable || !payrollPath(intakeReads as IntakeReads | null)) return read;
    const employer = (doc.payslip?.employer ?? (doc.doc_type === 'payslip' ? doc.institution : null))?.trim().slice(0, 80);
-   return employer ? { ...read, employer } : read;
+   const slip = payslipFactsOf(doc);
+   return { ...read, ...(employer ? { employer } : {}), ...(slip ? { slip } : {}) };
 };
+/**
+ * UNNAMED PAY (payslipPay.ts): the newest payslip on a read, as printed: its take-home pay for that period (never made
+ * monthly), gross, all deductions, the period and the pay date (only when printed; never the period end). Peso payslips
+ * only; null otherwise. Pure.
+ */
+export const payslipFactsOf = (doc: Pick<Extracted, 'doc_type' | 'currency' | 'period_start' | 'period_end' | 'payslip' | 'slips'>): PayslipFacts | null => {
+   if (doc.doc_type !== 'payslip' || (doc.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
+   const slips = slipsOf(doc);
+   if (!slips.length) return null;
+   const newest = [...slips].sort((x, y) => String(x.period_end ?? '').localeCompare(String(y.period_end ?? ''))).pop() as (typeof slips)[number];
+   const p = doc.payslip;
+   // The single payslip's own fields belong to the newest one only when it is that payslip.
+   const same = slips.length === 1 || (p?.net_pay != null && p.net_pay === newest.net_pay);
+   const num = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null);
+   const day = (d: unknown) => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
+   return {
+      net: num(newest.net_pay),
+      gross: num(newest.gross_pay),
+      deductions: same ? num(p?.total_deductions) : null,
+      start: day(newest.period_start),
+      end: day(newest.period_end),
+      pay_date: same ? day(p?.pay_date) : null
+   };
+};
+
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
 /** What the interview can ask for after Send. */
 const LATE_CARDS = new Set(['proof', 'bill', 'gcash', 'extra']);
@@ -408,6 +436,28 @@ export async function readIntakeUpload(
          const checks = card === 'gcash' && doc && read.readable && read.doc_type !== 'payslip' && (payrollRouteOf(row.draft_intake, row.intake_reads) || familySenderOf(row.draft_intake, row.intake_reads));
          const pay = checks && doc ? signupPayCheck(row.draft_intake, row.intake_reads, doc, { today: manilaToday(), sentAt: new Date().toISOString(), idName: await holder }) : null;
          if (pay) read = { ...read, payroll_check: pay };
+         // UNNAMED PAY on a job's history (payslipPay.ts): against the payslip, then the AI's sense check (6 s at most;
+         // a later answer is saved and the row re-decided). Anyone else, and named pay: nothing more.
+         if (pay && doc && payrollRouteOf(row.draft_intake, row.intake_reads)) {
+            const reads = (row.intake_reads ?? {}) as IntakeReads;
+            const route = pay.route;
+            const checked = await withPayslipPay(pay, {
+               answers: (row.draft_intake ?? {}) as IntakeAnswers,
+               reads,
+               doc,
+               prev: reads.gcash,
+               path,
+               today: manilaToday(),
+               ownName: (await holder) ?? doc.holder_name ?? null,
+               aiOn: () => payAiOn(svc),
+               ai: (facts) => askPayAi(apiKey, facts),
+               onLate: (late) => {
+                  const done = late.then((v) => finishLatePayAi(svc, row.id, path, route, v, regradeLate));
+                  if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(done);
+               }
+            });
+            read = { ...read, payroll_check: checked };
+         }
          // EVIDENCE (read-then-ask): the lines this read cannot explain, worked out in code from this read's own rows
          // (scanFacts, never the document_scans table), kept trimmed on the saved read for the borrower's tap
          // questions (intakeFollowups.ts). And a start date printed on it, for the record. Switch off: nothing.

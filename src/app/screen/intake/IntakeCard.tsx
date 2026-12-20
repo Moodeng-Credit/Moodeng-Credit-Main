@@ -31,7 +31,7 @@ import {
    MAX_FILES,
    OPTIONS,
    paybackOptions,
-   payrollCheckOf,
+   payMatchView,
    readFor,
    richAppCard,
    type UploadValue
@@ -423,13 +423,13 @@ export default function IntakeCard({
       case 'payroute':
          return <PayRouteCard company={answers.jobkind?.company ?? ''} lang={lang} onCommit={(v) => onCommit(v, false)} value={answers.payroute} />;
       case 'paymatch': {
-         const check = payrollCheckOf(answers, reads ?? {});
+         const view = payMatchView(answers, reads ?? {});
          const path = readFor(answers, reads ?? {}, 'gcash')?.path;
-         if (!check || !path || !answers.payroute) return null;
+         if (!view || !path || !answers.payroute) return null;
          return (
             <PayMatchCard
                busy={uploadState === 'uploading' || uploadState === 'checking'}
-               check={check}
+               view={view}
                error={uploadError}
                lang={lang}
                onAddShot={onAddPayShot}

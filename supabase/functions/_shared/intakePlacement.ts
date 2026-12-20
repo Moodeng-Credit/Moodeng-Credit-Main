@@ -10,7 +10,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { walletAsk, walletCheck, type WalletCheck, walletLines, walletNotable, type WalletRead } from './businessWallet.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
-import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, jobkindGuess, OPTIONS, PAY_CHECK_WHY, readFor, TYPED_JOB_SELLER } from './intakeCards.ts';
+import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, jobkindGuess, OPTIONS, PAY_CHECK_WHY, payCheckFlag, type PayrollCheck, readFor, TYPED_JOB_SELLER } from './intakeCards.ts';
 import { accountName, payPhrase } from './intakePayroll.ts';
 import type { GroupId } from './intakeCards.ts';
 import { evaluateIntake, HOLD_LABEL, type HoldCode, type IntakeMismatch, type IntakeResult, TIER1_AI_BAR } from './intakeEvaluate.ts';
@@ -327,7 +327,10 @@ export const payrollLine = (r: IntakeResult | null): string | null => {
    const net = p.netPhp != null ? ` · payslip net ${peso(p.netPhp)} a month` : '';
    const c = p.check;
    const seen = c?.rows[0];
-   const check = !c
+   const unnamed = c ? unnamedPayLine(c, p.why, p.employer) : null;
+   const check = unnamed
+      ? ` · history: ${unnamed}`
+      : !c
       ? ' · history: not checked yet'
       : c.status === 'cash'
         ? ' · paid in cash: a person checks'
@@ -335,8 +338,38 @@ export const payrollLine = (r: IntakeResult | null): string | null => {
           ? ' · history: not that account, or too short'
           : `${seen ? ` · history: ${peso(seen.amount)} on ${seen.date}${seen.sender ? ` from ${seen.sender}` : ''}` : ' · history: no pay like that seen'}${
                c.from_self ? ' (under their own name: not their pay)' : ''
-            }${c.day_ok === false ? ' (another day)' : ''}${c.amount_ok === false ? ' (another amount)' : ''}${c.sender_ok === false ? ' (another sender)' : ''} ${c.status === 'matched' && !c.from_self ? '✅' : '❌'}`;
+            }${c.day_ok === false ? ' (another day)' : ''}${c.amount_ok === false ? ' (another amount)' : ''}${c.sender_ok === false ? ' (another sender)' : ''}${c.status === 'matched' && c.sender_ok !== true && !c.from_self ? ' (no sender printed)' : ''} ${p.why === 'matched' ? '✅' : '❌'}`;
    return `${job}${said}${net}${check}`.slice(0, 500);
+};
+
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "2026-12-15" → "Dec 15". */
+const shortDay = (d: string | null | undefined) => (d && /^\d{4}-\d{2}-\d{2}/.test(d) ? `${MONTH[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}` : (d ?? '?'));
+const periodText = (p: { start: string | null; end: string | null } | null | undefined) =>
+   p?.start && p.end && p.start.slice(0, 7) === p.end.slice(0, 7) ? `${shortDay(p.start)}–${Number(p.end.slice(8, 10))}` : p ? `${shortDay(p.start)}–${shortDay(p.end)}` : 'its period';
+/**
+ * UNNAMED PAY for the team (payslipPay.ts), which kind it was: "Found by payslip: ₱9,000 on Dec 15, no sender printed =
+ * payslip net ₱9,000 for Dec 1–15. AI: reads like wages landing." / "Not counted: …; payslip net is ₱11,240." / "AI not
+ * sure: …". Null when the line had a sender (or the read is from before). Pure.
+ */
+export const unnamedPayLine = (c: PayrollCheck, why: string | null, employer: string | null): string | null => {
+   const u = c.unnamed;
+   if (!u || c.status !== 'matched' || c.sender_ok === true) return null;
+   const line = `${peso(u.amount)} on ${shortDay(u.date)}, no sender printed`;
+   const net = u.net != null ? peso(u.net) : null;
+   const ai = u.ai?.why ? ` AI: ${u.ai.why}` : '';
+   if (why === 'by_payslip') return `Found by payslip: ${line} = payslip net ${net} for ${periodText(u.period)}.${ai} ✅`;
+   if (why === 'ai_no') return `Not counted: ${line}.${ai || ' AI: does not read like wages.'} ❌`;
+   if (why === 'ai_wait') return `AI not sure: ${line} = payslip net ${net}.${u.ai?.verdict === 'wait' ? ' AI not checked yet.' : u.ai?.verdict === 'failed' ? ' The AI could not be reached.' : ai} ❌`;
+   if (why === 'no_sender') return `${line}: waits for a person (AI check off) ❌`;
+   const off: Record<string, string> = {
+      no_payslip: 'no payslip with a take-home pay and a period read',
+      company_off: `the payslip's employer is ${employer ?? 'another company'}, not the company they typed`,
+      amount_off: `payslip net is ${net}`,
+      day_off: `the payslip's pay${u.pay_date ? ` date is ${shortDay(u.pay_date)}` : ` period ends ${shortDay(u.period?.end)}`}`,
+      other_period: `the payslip is for ${periodText(u.period)}, which the history does not show`
+   };
+   return `Not counted: ${line}; ${off[u.state] ?? 'not the payslip’s pay'}. ❌`;
 };
 
 /**
@@ -352,14 +385,16 @@ export const payrollCardFacts = (r: IntakeResult | null): Array<{ label: string;
       const pay = route ? ` · ${payPhrase(route)} into ${accountName(route) ?? 'cash'}` : '';
       const rows = p.check && (p.why === 'matched' || p.why === 'no_sender') ? p.check.rows.slice(0, 2) : [];
       const seen = rows.map((x) => `${peso(x.amount)} on ${x.date}${x.sender ? ` from ${x.sender}` : ''}`).join('; ');
-      const history =
-         p.why === 'matched'
-            ? `Found: ${seen || 'the pay'} ✅`
-            : p.why === 'no_sender' && seen
-              ? `${seen}: ${PAY_CHECK_WHY.no_sender.toLowerCase()} ❌`
-              : p.why
-                ? `${PAY_CHECK_WHY[p.why]} ❌`
-                : 'Not checked yet';
+      const unnamed = p.check ? unnamedPayLine(p.check, p.why, p.employer) : null;
+      const history = unnamed
+         ? unnamed
+         : p.why === 'matched'
+           ? `Found: ${seen || 'the pay'} ✅`
+           : p.why === 'no_sender' && seen
+             ? `${seen}: ${PAY_CHECK_WHY.no_sender.toLowerCase()} ❌`
+             : p.why
+               ? `${PAY_CHECK_WHY[p.why]} ❌`
+               : 'Not checked yet';
       return [
          { label: 'Job + pay', value: `${job}${pay}`.slice(0, 220) },
          { label: 'Pay in history', value: history.slice(0, 220) }
@@ -374,7 +409,7 @@ export const payrollCardFacts = (r: IntakeResult | null): Array<{ label: string;
  */
 export const payrollCardChecks = (r: IntakeResult | null): string[] => {
    if (!r || !(r.payroll || r.moneyIn || r.flags.includes(TYPED_JOB_SELLER))) return [];
-   const same = r.payroll?.why ? `Pay check: ${PAY_CHECK_WHY[r.payroll.why]}` : null;
+   const same = r.payroll?.why ? payCheckFlag(r.payroll.why) : null;
    return r.flags.filter((f) => /^(Pay check: |Company said: |No money from )/.test(f) && f !== same);
 };
 

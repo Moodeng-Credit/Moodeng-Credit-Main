@@ -266,6 +266,12 @@ export type IntakeRead = {
     */
    employer?: string | null;
    /**
+    * PAYROLL PATH: the newest payslip on this read, as printed (written only on a stamped row, by the server's reader):
+    * its take-home pay for that pay period (never made monthly), gross, all deductions, the period and the pay date when
+    * printed. Only unnamed pay is checked against it (unnamedPayState).
+    */
+   slip?: PayslipFacts;
+   /**
     * PAYROLL PATH: this history against their "How do you get paid?" answer (supabase/functions/_shared/payRoute.ts
     * payRouteCheck), worked out by the server when it read the history card on a stamped row. Tied to this read (a new
     * history is checked again) and to the answer it was checked against (route: payrollRouteKey).
@@ -273,6 +279,32 @@ export type IntakeRead = {
    payroll_check?: PayrollCheck;
 };
 /** PAYROLL PATH: what the history showed against the pay card. Facts only: the words are the team's (intakePlacement.ts). */
+/** PAYROLL PATH: one payslip's figures as printed (see IntakeRead.slip). */
+export type PayslipFacts = { net: number | null; gross: number | null; deductions: number | null; start: string | null; end: string | null; pay_date: string | null };
+/**
+ * PAYROLL PATH, unnamed pay (a line on the day and the amount they said with no usable sender printed: a number, a
+ * masked name, "Instapay transfer"): how it stands against the payslip read on the row. payslip_ok = the line is the
+ * payslip's take-home pay (within ₱100 or 1%) on its pay date (3 days before to 5 after; no pay date printed: the
+ * period's end to 7 days after) and the company they typed is the payslip's employer. other_period = the history does
+ * not reach the payslip's payday, so it cannot be told.
+ */
+export type UnnamedState = 'payslip_ok' | 'no_payslip' | 'company_off' | 'amount_off' | 'day_off' | 'other_period';
+/** The AI's sense check of unnamed pay: wait = not back in time; failed = down or out of credit; off = switch off. */
+export type PayAiVerdict = 'salary' | 'not_salary' | 'unsure' | 'wait' | 'failed' | 'off';
+export type UnnamedPay = {
+   date: string;
+   amount: number;
+   /** What the server saw when it checked (the evaluation checks again against the payslip on the row now). */
+   state: UnnamedState;
+   net: number | null;
+   pay_date: string | null;
+   period: { start: string | null; end: string | null } | null;
+   /** The days the history covers (first and last money line). */
+   cover: { from: string; to: string } | null;
+   /** The one "add the history that shows …" ask was already made for this history (asked once, never again). */
+   asked?: boolean;
+   ai?: { verdict: PayAiVerdict; why: string | null };
+};
 export type PayrollCheck = {
    status: 'matched' | 'mismatch' | 'not_found' | 'no_history' | 'cash';
    /** The pay seen, as printed: at most 2 lines (day, pesos, the sender's name as the history shows it). */
@@ -286,6 +318,10 @@ export type PayrollCheck = {
    day_ok?: boolean | null;
    amount_ok?: boolean | null;
    sender_ok?: boolean | null;
+   /** PAYROLL PATH: matched by the payslip (unnamed pay that is the payslip's take-home and the AI read as wages). */
+   by?: 'payslip';
+   /** PAYROLL PATH: unnamed pay, checked against the payslip (absent: a named sender, or a read from before). */
+   unnamed?: UnnamedPay;
 };
 /** extra = the other account sent on the "help us understand" card. */
 /**
@@ -792,10 +828,7 @@ export const payrollCheckOf = (a: IntakeAnswers, reads: IntakeReads): PayrollChe
    return c && validPayRoute(a.payroute) && c.route === payrollRouteKey(a.payroute) ? c : null;
 };
 /** PAYROLL PATH: "We found your pay" / "We can't see your pay here" is shown for these (no history or cash: no card). */
-export const paymatchShown = (a: IntakeAnswers, reads: IntakeReads): boolean => {
-   const s = payrollCheckOf(a, reads)?.status;
-   return s === 'matched' || s === 'mismatch' || s === 'not_found';
-};
+export const paymatchShown = (a: IntakeAnswers, reads: IntakeReads): boolean => payMatchView(a, reads) !== null;
 /**
  * PAYROLL PATH: the AI chat after the cards adds nothing only when the pay is proven on paper: their pay was found in
  * the history as they said (this pay answer's check), under the sender's own name (never "Instapay transfer" with the
@@ -835,7 +868,11 @@ export type PayCheckWhy =
    | 'not_read'
    | 'no_answer'
    | 'from_other'
-   | 'no_sender';
+   | 'no_sender'
+   | 'by_payslip'
+   | 'unnamed_off'
+   | 'ai_no'
+   | 'ai_wait';
 /** A company name as the pay card and the job card both hold it: case, spaces at the ends and in between left out. */
 const sameText = (x: string | null | undefined, y: string | null | undefined) => {
    const norm = (t: string | null | undefined) => (t ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -857,7 +894,17 @@ export const payCheckState = (a: IntakeAnswers, reads: IntakeReads): { hold: 'pa
    if (c.from_self) return { hold: 'paymatch', why: 'from_self' };
    // Found on the day and the amount, but no name printed (a number, a masked name, "Instapay transfer"): they chose
    // the amount and the days, so any unnamed money could fit. A person looks.
-   if (c.status === 'matched') return c.sender_ok === true ? { hold: null, why: 'matched' } : { hold: 'paycheck', why: 'no_sender' };
+   if (c.status === 'matched') {
+      if (c.sender_ok === true) return { hold: null, why: 'matched' };
+      // UNNAMED PAY: it counts only as the payslip's take-home pay on its payday, for the company they typed (checked
+      // again here against the row as it is now), and only when the AI read it as wages. The AI can only say no.
+      const u = c.unnamed;
+      if (!u || u.ai?.verdict === 'off') return { hold: 'paycheck', why: 'no_sender' };
+      if (unnamedPayState(u, a, reads, u.cover) !== 'payslip_ok') return { hold: 'paymatch', why: 'unnamed_off' };
+      if (u.ai?.verdict === 'salary' && c.by === 'payslip') return { hold: null, why: 'by_payslip' };
+      if (u.ai?.verdict === 'not_salary') return { hold: 'paymatch', why: 'ai_no' };
+      return { hold: 'paycheck', why: 'ai_wait' };
+   }
    if (c.status === 'mismatch' || c.status === 'not_found') return { hold: 'paymatch', why: c.status };
    return { hold: 'paycheck', why: c.status === 'cash' ? 'cash' : 'no_history' };
 };
@@ -894,7 +941,61 @@ export const PAY_CHECK_WHY: Record<PayCheckWhy, string> = {
    not_read: 'The history could not be read',
    no_answer: 'No pay answer',
    from_other: 'The pay card names someone other than the company on the job card',
-   no_sender: 'Pay seen on the day, but the history does not say who sent it'
+   no_sender: 'Pay seen on the day, but the history does not say who sent it',
+   by_payslip: 'Found by the payslip: no sender printed, the payslip’s take-home pay on its payday',
+   unnamed_off: 'Pay seen on the day with no sender printed, and it is not the payslip’s take-home pay on its payday',
+   ai_no: 'Pay seen on the day with no sender printed, and the AI says it does not read like wages',
+   ai_wait: 'Not checked by the AI yet'
+};
+/** The flag for a pay check state: "Pay check: not checked by the AI yet". */
+export const payCheckFlag = (why: PayCheckWhy) => `Pay check: ${PAY_CHECK_WHY[why].charAt(0).toLowerCase()}${PAY_CHECK_WHY[why].slice(1)}`;
+const DAY_MS_ = 86_400_000;
+const isoDay = (d: string | null | undefined) => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : null);
+const plusDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY_MS_).toISOString().slice(0, 10);
+/** The days the payslip's pay lands in: its pay date (3 days before to 5 after), else its period end to 7 days after. Pure. */
+export const payslipWindow = (slip: Pick<PayslipFacts, 'pay_date' | 'end'> | null | undefined): { from: string; to: string } | null => {
+   const pay = isoDay(slip?.pay_date);
+   if (pay) return { from: plusDays(pay, -3), to: plusDays(pay, 5) };
+   const end = isoDay(slip?.end);
+   return end ? { from: end, to: plusDays(end, 7) } : null;
+};
+/** The payslip's take-home pay and a line agree: within ₱100 or 1%, whichever is larger (what lands is the net). Pure. */
+export const netMatches = (amount: number, net: number) => Math.abs(amount - net) <= Math.max(100, net * 0.01);
+/**
+ * UNNAMED PAY against the payslip on the row now (see UnnamedState). cover = the days the history shows. The company
+ * check is the stricter sameCompany. Pure.
+ */
+export const unnamedPayState = (
+   line: { date: string; amount: number },
+   a: IntakeAnswers,
+   reads: IntakeReads,
+   cover: { from: string; to: string } | null | undefined
+): UnnamedState => {
+   const proof = readFor(a, reads, 'proof');
+   const net = proof?.slip?.net;
+   const win = payslipWindow(proof?.slip);
+   if (!usable(proof) || proof?.doc_type !== 'payslip' || !(typeof net === 'number' && net > 0) || !win) return 'no_payslip';
+   if (!sameCompany(a.jobkind?.company, proof.employer)) return 'company_off';
+   const day = isoDay(line.date);
+   // Not on the payslip's payday: the history shows that payday (so the pay is not there), or it does not reach it.
+   const anchor = isoDay(proof.slip?.pay_date) ?? isoDay(proof.slip?.end) ?? win.from;
+   if (!day || day < win.from || day > win.to) return cover && cover.from <= anchor && cover.to >= anchor ? 'day_off' : 'other_period';
+   return netMatches(line.amount, net) ? 'payslip_ok' : 'amount_off';
+};
+/**
+ * PAYROLL PATH, the "Your pay" card the borrower sees for the history on the card now. found = their pay was found
+ * (named, or the payslip's pay that the AI read as wages); not_seen = nothing like it on the day ("We can't see your pay
+ * here", as built); ask_period = the payslip's payday is not on the history: one ask for it, once; neutral = anything
+ * that waits for a person (they are told nothing is wrong and asked nothing). Pure.
+ */
+export const payMatchView = (a: IntakeAnswers, reads: IntakeReads): 'found' | 'not_seen' | 'ask_period' | 'neutral' | null => {
+   if (!onPayroll(a, reads)) return null;
+   const c = payrollCheckOf(a, reads);
+   if (!c) return readFor(a, reads, 'gcash')?.status === 'timeout' && validPayRoute(a.payroute) ? 'neutral' : null;
+   if (c.status !== 'matched' || c.from_self) return c.status === 'mismatch' || c.status === 'not_found' || c.from_self ? 'not_seen' : null;
+   if (c.sender_ok === true) return 'found';
+   if (payCheckState(a, reads)?.why === 'by_payslip') return 'found';
+   return c.unnamed?.state === 'other_period' && !c.unnamed.asked ? 'ask_period' : 'neutral';
 };
 /** Everyone the money questions go on for: working (a job, selling, family money), not "Not yet", a band picked. */
 const moneyAsked = (a: IntakeAnswers) => working(a) && !notYetReason(a) && Boolean(a.band);

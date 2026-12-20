@@ -16,7 +16,8 @@ const routeKey = (r: Route) => [r.where, r.account ?? '', r.when, r.days.join('+
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
 
 /** Mocks the server. gcashReads: what each history read finds, in order ('found' / 'not_found'). */
-const mockServer = async (page: Page, gcashReads: Array<'found' | 'not_found'>) => {
+type GcashRead = 'found' | 'not_found' | ((route: Route) => Record<string, unknown>);
+const mockServer = async (page: Page, gcashReads: GcashRead[]) => {
    const saves: Save[] = [];
    const reads: string[] = [];
    let route: Route | null = null;
@@ -41,9 +42,10 @@ const mockServer = async (page: Page, gcashReads: Array<'found' | 'not_found'>) 
          const base = { path: b.paths[0], status: 'read', readable: true, currency: 'PHP', warnings: [] };
          if (b.card === 'proof') return json(200, { ok: true, read: { ...base, doc_type: 'payslip', monthly_php: 18_000, net_monthly_php: 18_000, period_days: 30, employer: 'NORTHWIND CONTACT CO INC' } });
          if (b.card === 'gcash') {
-            const found = (gcashReads.shift() ?? 'not_found') === 'found';
+            const next = gcashReads.shift() ?? 'not_found';
+            const found = next === 'found';
             const r0 = route as Route;
-            const payroll_check = {
+            const payroll_check = typeof next === 'function' ? next(r0) : {
                status: found ? 'matched' : 'not_found',
                rows: found ? [{ date: '2026-12-15', amount: r0.amount, sender: 'NORTHWIND CONTACT CO' }] : [],
                from_self: false,
@@ -183,6 +185,53 @@ test.describe('sign-up payroll path: the whole walk in a browser', () => {
       await onCard(page, 'We found your pay');
       await press(page, 'Continue');
       expect(server.reads).toEqual(['proof', 'gcash', 'gcash']);
+      await onCard(page, 'Show one bill');
+   });
+});
+
+/** UNNAMED PAY: a line on the payday for the amount, no sender printed (the server's payslip and AI check, made up). */
+const unnamedRead = (unnamed: Record<string, unknown>) => (r: Route) => ({
+   status: 'matched',
+   rows: [{ date: '2026-12-15', amount: r.amount, sender: null }],
+   from_self: false,
+   route: routeKey(r),
+   payday: '2026-12-15',
+   day_ok: true,
+   amount_ok: true,
+   sender_ok: null,
+   unnamed: { date: '2026-12-15', amount: r.amount, net: 9000, pay_date: '2026-12-15', period: { start: '2026-12-01', end: '2026-12-15' }, cover: { from: '2026-12-16', to: '2026-12-19' }, ...unnamed }
+});
+
+test.describe('sign-up payroll path: unnamed pay, the borrower is never stuck', () => {
+   test.use({ viewport: { width: 390, height: 844 } });
+
+   test('walk 3: the payslip’s payday is not on the history → one ask; after it, the neutral card (no ask again), then on', async ({ page }) => {
+      const server = await mockServer(page, [unnamedRead({ state: 'other_period' }), unnamedRead({ state: 'other_period', asked: true })]);
+      await page.goto('/intake-payroll-walk', { waitUntil: 'domcontentloaded' });
+      await toPayCard(page, '9000');
+      await toHistory(page);
+      await onCard(page, 'Add the history that shows Dec 15');
+      await expect(page.getByRole('button', { name: 'Add another screenshot' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Continue anyway' })).toBeVisible();
+      await expect(page.getByText(/Not BPI\?/)).toHaveCount(0);
+      if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/unnamed-one-ask.png` });
+      await upload(page, 'history-2.jpg');
+      await onCard(page, 'Got it. Thank you.');
+      await expect(page.getByText('We can’t see your pay here.')).toHaveCount(0);
+      if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/unnamed-neutral.png` });
+      await press(page, 'Continue');
+      await onCard(page, 'Show one bill');
+      expect(server.reads).toEqual(['proof', 'gcash', 'gcash']);
+   });
+
+   test('walk 4: the AI was not back in time → the neutral card straight away, Continue, on to the bill', async ({ page }) => {
+      await mockServer(page, [unnamedRead({ state: 'payslip_ok', cover: { from: '2026-11-20', to: '2026-12-19' }, ai: { verdict: 'wait', why: null } })]);
+      await page.goto('/intake-payroll-walk', { waitUntil: 'domcontentloaded' });
+      await toPayCard(page, '9000');
+      await toHistory(page);
+      await onCard(page, 'Got it. Thank you.');
+      await expect(page.getByRole('button', { name: 'Add another screenshot' })).toHaveCount(0);
+      await press(page, 'Continue');
       await onCard(page, 'Show one bill');
    });
 });

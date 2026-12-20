@@ -29,9 +29,9 @@ import {
    onMoneyIn,
    onMoneyPath,
    onPayroll,
-   PAY_CHECK_WHY,
    payCheckState,
    PAYSLIP_EMPLOYER_OFF,
+   payCheckFlag,
    payslipEmployerOff,
    TYPED_JOB_SELLER,
    typedJobThenSeller,
@@ -401,7 +401,7 @@ const flagsOf = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[]): strin
    const payroll = payrollOf(a, reads);
    if (typedJobThenSeller(a, reads)) out.push(TYPED_JOB_SELLER);
    if (payroll) {
-      if (payroll.why && payroll.why !== 'matched') out.push(`Pay check: ${PAY_CHECK_WHY[payroll.why]}`);
+      if (payroll.why && payroll.why !== 'matched' && payroll.why !== 'by_payslip') out.push(payCheckFlag(payroll.why));
       if (payslipEmployerOff(a, reads)) out.push(PAYSLIP_EMPLOYER_OFF);
       const sender = payroll.check?.rows[0]?.sender ?? null;
       if (payroll.company && (payroll.employer || sender) && !sameCompany(payroll.company, payroll.employer) && !sameCompany(payroll.company, sender))

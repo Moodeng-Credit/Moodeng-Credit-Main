@@ -18,15 +18,21 @@ import {
    type IntakeReads,
    isCardId,
    onPayroll,
-   PAY_CHECK_WHY,
+   payCheckFlag,
    payCheckState,
+   paymatchShown,
+   payMatchView,
    type PayrollCheck,
    payrollAnswers,
    payrollDerived,
    payrollPayday,
    payrollRouteKey,
    payrollSkipsInterview,
+   type PayslipFacts,
    payslipGrossRatio,
+   payslipWindow,
+   type UnnamedPay,
+   unnamedPayState,
    visibleAnswers,
    visibleCards
 } from '@/lib/intake/cards';
@@ -317,7 +323,7 @@ describe('payroll path: the end', () => {
       expect(res.holds).not.toContain('paymatch');
       expect(res.holds).toContain('paycheck');
       expect(res.outcome).toBe('held');
-      expect(res.flags).toContain('Pay check: The history could not be read');
+      expect(res.flags).toContain('Pay check: the history could not be read');
    });
    it('the company that is on neither paper is flagged, with all three names', () => {
       const r: IntakeReads = { ...ON, proof: payslip({ employer: 'Bayside Foods Inc' }), gcash: history(check('matched', { rows: [{ date: '2026-12-15', amount: 9_000, sender: 'BAYSIDE FOODS' }] })) };
@@ -374,7 +380,7 @@ describe('payroll path review: the pay hold cannot be walked around', () => {
       for (const res of both(a, reads(check('not_found')))) {
          expect(res.holds).toContain('paycheck');
          expect(res.outcome).toBe('held');
-         expect(res.flags).toContain(`Pay check: ${PAY_CHECK_WHY.stale}`);
+         expect(res.flags).toContain(payCheckFlag('stale'));
       }
       expect(payCheckState(a, reads(check('matched')))).toEqual({ hold: 'paycheck', why: 'stale' });
    });
@@ -397,7 +403,7 @@ describe('payroll path review: the pay hold cannot be walked around', () => {
       delete a.paymatch;
       for (const res of both(a, { ...ON, proof: payslip() })) {
          expect(res.holds).toContain('paycheck');
-         expect(res.flags).toContain(`Pay check: ${PAY_CHECK_WHY.no_upload}`);
+         expect(res.flags).toContain(payCheckFlag('no_upload'));
       }
    });
    it('mismatch and their own name: paymatch; found and current: no pay hold', () => {
@@ -717,7 +723,7 @@ describe('payroll path review 2: the holes the second review found', () => {
          expect(res.outcome).toBe('held');
          expect(res.holds).toContain('paycheck');
          expect(res.payroll?.why).toBe('from_other');
-         expect(res.flags).toContain('Pay check: The pay card names someone other than the company on the job card');
+         expect(res.flags).toContain('Pay check: the pay card names someone other than the company on the job card');
       }
       expect(payrollSkipsInterview(a, r)).toBe(false);
       expect(srvCards.payrollSkipsInterview(a, r)).toBe(false);
@@ -734,7 +740,7 @@ describe('payroll path review 2: the holes the second review found', () => {
          expect(res.outcome).toBe('held');
          expect(res.holds).toContain('paycheck');
          expect(res.payroll?.why).toBe('no_sender');
-         expect(res.flags).toContain('Pay check: Pay seen on the day, but the history does not say who sent it');
+         expect(res.flags).toContain('Pay check: pay seen on the day, but the history does not say who sent it');
       }
       expect(payrollSkipsInterview(FULL, r)).toBe(false);
       // Named and the company: no pay hold (the only way to the automatic ✅).
@@ -815,5 +821,129 @@ describe('payroll path review 2: the holes the second review found', () => {
       expect(payrollDerived(ROUTE)?.band).toBe('b14');
       expect(payrollDerived(ROUTE, payslipGrossRatio(FULL, r))?.band).toBe(payrollAnswers(FULL, r).band);
       expect(payrollAnswers(FULL, r).band).toBe('b20');
+   });
+});
+
+describe('payroll path: unnamed pay counts when it is the payslip’s pay and the AI reads it as wages (owner decision, R2 replaced)', () => {
+   const FULL: IntakeAnswers = { ...POOL, famsend: { has: 'no', amount: null }, debts: { has: 'no', who: [], monthly: null, late: null } };
+   const both = (a: IntakeAnswers, r: IntakeReads) => [evaluateIntake(a, r), srvEval.evaluateIntake(a, r)];
+   const SLIP: PayslipFacts = { net: 9_000, gross: 11_000, deductions: 2_000, start: '2026-12-01', end: '2026-12-15', pay_date: '2026-12-15' };
+   const COVER = { from: '2026-11-20', to: '2026-12-19' };
+   const unnamed = (ai: UnnamedPay['ai'] | null, over: Partial<UnnamedPay> = {}, line = { date: '2026-12-15', amount: 9_000 }): PayrollCheck =>
+      check('matched', {
+         sender_ok: null,
+         rows: [{ ...line, sender: null }],
+         unnamed: { ...line, state: 'payslip_ok', net: 9_000, pay_date: '2026-12-15', period: { start: '2026-12-01', end: '2026-12-15' }, cover: COVER, ...(ai ? { ai } : {}), ...over },
+         ...(ai?.verdict === 'salary' ? { by: 'payslip' as const } : {})
+      });
+   const rs = (c: PayrollCheck, slip: Partial<PayslipFacts> = {}, px: Partial<IntakeRead> = {}): IntakeReads => ({
+      ...ON,
+      proof: payslip({ slip: { ...SLIP, ...slip }, ...px }),
+      gcash: history(c)
+   });
+   const views = (a: IntakeAnswers, r: IntakeReads) => [payMatchView(a, r), srvCards.payMatchView(a, r)];
+
+   it('net equal, on the pay date, the company is the employer, AI "salary" → result, no holds; found; the chat is NOT skipped', () => {
+      const r = rs(unnamed({ verdict: 'salary', why: 'Reads like wages landing.' }));
+      for (const res of both(FULL, r)) {
+         expect(res.outcome).toBe('result');
+         expect(res.holds).toEqual([]);
+         expect(res.payroll?.why).toBe('by_payslip');
+         expect(res.flags.filter((f) => f.startsWith('Pay check:'))).toEqual([]);
+      }
+      expect(views(FULL, r)).toEqual(['found', 'found']);
+      expect(payrollSkipsInterview(FULL, r)).toBe(false);
+      expect(srvCards.payrollSkipsInterview(FULL, r)).toBe(false);
+   });
+
+   it('AI "not_salary" → held paymatch; the borrower card is the neutral one', () => {
+      const r = rs(unnamed({ verdict: 'not_salary', why: 'Reads like a loan payout.' }));
+      for (const res of both(FULL, r)) {
+         expect(res.outcome).toBe('held');
+         expect(res.holds).toContain('paymatch');
+         expect(res.payroll?.why).toBe('ai_no');
+      }
+      expect(views(FULL, r)).toEqual(['neutral', 'neutral']);
+   });
+
+   it('AI "unsure", too slow, down → held paycheck "Pay check: not checked by the AI yet"; neutral card', () => {
+      for (const ai of [{ verdict: 'unsure', why: null }, { verdict: 'wait', why: null }, { verdict: 'failed', why: null }] as const) {
+         const r = rs(unnamed(ai));
+         for (const res of both(FULL, r)) {
+            expect(res.holds).toContain('paycheck');
+            expect(res.holds).not.toContain('paymatch');
+            expect(res.flags).toContain('Pay check: not checked by the AI yet');
+         }
+         expect(views(FULL, r)).toEqual(['neutral', 'neutral']);
+      }
+   });
+
+   it('the AI answer arriving late as "salary" re-decides the row to no hold', () => {
+      const before = rs(unnamed({ verdict: 'wait', why: null }));
+      expect(evaluateIntake(FULL, before).holds).toContain('paycheck');
+      const after = rs(unnamed({ verdict: 'salary', why: 'Payroll transfer on payday.' }));
+      expect(evaluateIntake(FULL, after).holds).toEqual([]);
+   });
+
+   it('₱101 off a ₱9,000 net → not counted (₱100 or 1%); ₱100 off counts', () => {
+      const line = (amount: number) => ({ date: '2026-12-15', amount });
+      expect(unnamedPayState(line(9_101), FULL, rs(unnamed(null)), COVER)).toBe('amount_off');
+      expect(unnamedPayState(line(9_100), FULL, rs(unnamed(null)), COVER)).toBe('payslip_ok');
+      // 1% of a ₱20,000 net is ₱200.
+      expect(unnamedPayState(line(19_801), FULL, rs(unnamed(null), { net: 20_000 }), COVER)).toBe('payslip_ok');
+      // A saved "salary" does not survive the evaluation's own check.
+      const r = rs(unnamed({ verdict: 'salary', why: 'x' }, {}, line(9_101)));
+      for (const res of both(FULL, r)) {
+         expect(res.holds).toContain('paymatch');
+         expect(res.payroll?.why).toBe('unnamed_off');
+      }
+   });
+
+   it('the day: 3 days before the pay date to 5 after; no pay date printed → the period end to 7 days after', () => {
+      expect(payslipWindow({ pay_date: '2026-12-15', end: '2026-12-15' })).toEqual({ from: '2026-12-12', to: '2026-12-20' });
+      expect(payslipWindow({ pay_date: null, end: '2026-12-15' })).toEqual({ from: '2026-12-15', to: '2026-12-22' });
+      const r = rs(unnamed(null));
+      expect(unnamedPayState({ date: '2026-12-11', amount: 9_000 }, FULL, r, COVER)).toBe('day_off');
+      expect(unnamedPayState({ date: '2026-12-20', amount: 9_000 }, FULL, r, COVER)).toBe('payslip_ok');
+   });
+
+   it('a payslip for another pay period than the history shows → the one ask, then never again', () => {
+      const other = { net: 9_000, start: '2026-11-16', end: '2026-11-30', pay_date: '2026-11-30' };
+      const cover = { from: '2026-12-05', to: '2026-12-19' };
+      expect(unnamedPayState({ date: '2026-12-15', amount: 9_000 }, FULL, rs(unnamed(null), other), cover)).toBe('other_period');
+      const first = rs(unnamed(null, { state: 'other_period', cover }), other);
+      expect(views(FULL, first)).toEqual(['ask_period', 'ask_period']);
+      for (const res of both(FULL, first)) expect(res.holds).toContain('paymatch');
+      const again = rs(unnamed(null, { state: 'other_period', cover, asked: true }), other);
+      expect(views(FULL, again)).toEqual(['neutral', 'neutral']);
+   });
+
+   it('the company they typed is not the payslip’s employer → held whatever the AI says', () => {
+      const r = rs(unnamed({ verdict: 'salary', why: 'x' }), {}, { employer: 'HARBOR LOGISTICS INC' });
+      for (const res of both(FULL, r)) {
+         expect(res.outcome).toBe('held');
+         expect(res.payroll?.why).toBe('unnamed_off');
+      }
+   });
+
+   it('switch payroll_ai_check off → held paycheck (no AI was asked: verdict "off")', () => {
+      const r = rs(unnamed({ verdict: 'off', why: null }));
+      for (const res of both(FULL, r)) {
+         expect(res.holds).toContain('paycheck');
+         expect(res.payroll?.why).toBe('no_sender');
+      }
+      expect(views(FULL, r)).toEqual(['neutral', 'neutral']);
+   });
+
+   it('the phone got no answer in time (a "timeout" read, no check yet) → the neutral card, never stuck', () => {
+      const r: IntakeReads = { ...ON, proof: payslip(), gcash: { ...history(null), status: 'timeout', readable: false } };
+      expect(views(FULL, r)).toEqual(['neutral', 'neutral']);
+      expect(paymatchShown(FULL, r)).toBe(true);
+   });
+
+   it('named pay and nothing on the day are as built', () => {
+      expect(views(FULL, reads(check('matched')))).toEqual(['found', 'found']);
+      expect(views(FULL, reads(check('not_found')))).toEqual(['not_seen', 'not_seen']);
+      expect(views(FULL, reads(check('mismatch')))).toEqual(['not_seen', 'not_seen']);
    });
 });

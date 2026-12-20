@@ -232,7 +232,7 @@ Deno.test('R5: what they typed for the job comes from the row’s own questions,
 
 Deno.test('R8: the team card says the pay check once: the "Pay in history" line, not the same words again as a check', () => {
    const not = stampedCard({ status: 'not_found', rows: [] }, { paymatch: { v: 'anyway', path: `${T}/intake-gcash-1.jpg` } });
-   assert(not.r.flags.includes('Pay check: No pay like that in the history'), 'the flag stays in the data');
+   assert(not.r.flags.includes('Pay check: no pay like that in the history'), 'the flag stays in the data');
    assertEquals(not.text.split('No pay like that in the history').length - 1, 1, not.text);
    // Another pay check flag (not the line's own words) is still listed.
    const off = stampedCard({ status: 'matched', rows: [{ date: '2026-12-15', amount: 9000, sender: 'NORTHWIND CONTACT CO' }], sender_ok: true }, { jobkind: { v: 'bpo', company: 'Northwind Contact Co.' } });

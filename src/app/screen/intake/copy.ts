@@ -12,6 +12,7 @@ import {
    type Lang,
    onMoneyIn,
    onPayroll,
+   payMatchView,
    proofOnlyPhp,
    proofRead,
    readFor,
@@ -22,6 +23,14 @@ import { accountName } from '@/lib/intake/payroll';
 import type { HowToStep } from '@/lib/statement/howto';
 
 const t = (en: string, fil: string): Text => ({ en, fil });
+const MONTHS: Record<Lang, string[]> = {
+   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+   // FIL: NEEDS A NATIVE SPEAKER CHECK
+   fil: ['Ene', 'Peb', 'Mar', 'Abr', 'May', 'Hun', 'Hul', 'Ago', 'Set', 'Okt', 'Nob', 'Dis']
+};
+/** "2026-12-15" → "Dec 15" (the payslip's payday on the one ask); unknown → "your last payday". */
+const monthDay = (d: string | null, lang: Lang) =>
+   d && /^\d{4}-\d{2}-\d{2}/.test(d) ? `${MONTHS[lang][Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}` : lang === 'fil' ? 'huling sahod mo' : 'your last payday';
 
 export const langOf = (locale: string): Lang => (locale === 'fil' ? 'fil' : 'en');
 
@@ -707,6 +716,9 @@ export const PAYROLL = {
    found: t('We found your pay', 'Nakita namin ang sahod mo'),
    foundThanks: t('Thank you.', 'Salamat.'),
    notSeen: t('We can’t see your pay here.', 'Hindi namin makita ang sahod mo dito.'),
+   // Unnamed pay: the payslip's payday is not on the history (asked once), or it waits for a person (nothing said).
+   showDay: (day: string) => t(`Add the history that shows ${day}`, `Idagdag ang history na may ${day}`), // FIL: NEEDS A NATIVE SPEAKER CHECK
+   gotIt: t('Got it. Thank you.', 'Natanggap na. Salamat.'), // FIL: NEEDS A NATIVE SPEAKER CHECK
    addShot: t('Add another screenshot', 'Magdagdag ng isa pang screenshot'), // FIL: NEEDS A NATIVE SPEAKER CHECK
    addShotSub: t('Make sure your last payday is on it.', 'Siguraduhing nandoon ang huling sahod mo.'), // FIL: NEEDS A NATIVE SPEAKER CHECK
    notAccount: (account: string) => t(`Not ${account}? Change it`, `Hindi ${account}? Palitan`),
@@ -845,8 +857,13 @@ export const cardTitle = (
       return PAYROLL.historyIn(account)[lang];
    }
    if (card === 'paymatch' && onPayroll(answers, reads)) {
-      const c = readFor(answers, reads, 'gcash')?.payroll_check;
-      if (c && (c.status !== 'matched' || c.from_self)) return PAYROLL.notSeen[lang];
+      const view = payMatchView(answers, reads);
+      if (view === 'not_seen') return PAYROLL.notSeen[lang];
+      if (view === 'neutral') return PAYROLL.gotIt[lang];
+      if (view === 'ask_period') {
+         const u = readFor(answers, reads, 'gcash')?.payroll_check?.unnamed;
+         return PAYROLL.showDay(monthDay(u?.pay_date ?? u?.period?.end ?? null, lang))[lang];
+      }
    }
    // Spec 3.8: sellers give sales first; the band card asks what they keep.
    if (card === 'band' && answers.work === 'sell') return UI.keptTitle[lang];
@@ -869,10 +886,7 @@ export const cardSub = (card: CardId, lang: Lang, answers?: IntakeAnswers, reads
    if (answers && reads && onPayroll(answers, reads)) {
       if (card === 'proof') return PAYROLL.proofLook[lang];
       if (card === 'gcash' && payrollAccount(answers, reads)) return PAYROLL.historyLook[lang];
-      if (card === 'paymatch') {
-         const c = readFor(answers, reads, 'gcash')?.payroll_check;
-         return c?.status === 'matched' && !c.from_self ? PAYROLL.foundThanks[lang] : undefined;
-      }
+      if (card === 'paymatch') return payMatchView(answers, reads) === 'found' ? PAYROLL.foundThanks[lang] : undefined;
    }
    if (answers && reads && onMoneyIn(answers, reads) && card === 'gcash' && answers.lands && answers.lands !== 'cash') {
       if (answers.work === 'sell') return PAYROLL.lookCustomers[lang];
