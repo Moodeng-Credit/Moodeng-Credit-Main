@@ -151,7 +151,22 @@ select pg_temp.check('15 a wallet message on Messenger counts', (select last_out
 insert into public.widget_messages (conversation_id, sender, channel_delivered_at) values (pg_temp.u(915), 'agent', now() - interval '3 days');
 select pg_temp.check('15 a team reply from the ticket counts', (select last_out_at = now() - interval '3 days' from app_private.messenger_read_state(pg_temp.u(15))));
 insert into public.widget_messages (conversation_id, sender, channel_delivered_at) values (pg_temp.u(915), 'system', now() - interval '2 days');
-select pg_temp.check('15 the automatic first reply counts; the newest of all wins', (select last_out_at = now() - interval '2 days' from app_private.messenger_read_state(pg_temp.u(15))));
+select pg_temp.check('15 the automatic first reply does not count: still the team reply', (select last_out_at = now() - interval '3 days' from app_private.messenger_read_state(pg_temp.u(15))));
+
+-- They write to us, the automatic first reply goes out seconds later, they see it. They are waiting on US.
+select pg_temp.person(18); select pg_temp.reminder(18, interval '3 days'); select pg_temp.read(18, interval '2 days');
+select pg_temp.check('18 read our reminder, wrote nothing: read_no_reply', pg_temp.state(18) = 'read_no_reply');
+select pg_temp.wrote_us(18, interval '1 hour');
+insert into public.widget_conversations (id, channel, messenger_contact_id) values (pg_temp.u(917), 'messenger', 'sp-18');
+insert into public.widget_messages (conversation_id, sender, channel_delivered_at) values (pg_temp.u(917), 'system', now() - interval '59 minutes');
+select pg_temp.read(18, interval '58 minutes');
+select pg_temp.check('18 they wrote, got the automatic reply and read it: replied, never read_no_reply', pg_temp.state(18) = 'replied', pg_temp.state(18));
+select pg_temp.check('18 … and our last message is still the reminder', (select last_out_at = now() - interval '3 days' from app_private.messenger_read_state(pg_temp.u(18))));
+select pg_temp.person(19); select pg_temp.wrote_us(19, interval '1 hour');
+insert into public.widget_conversations (id, channel, messenger_contact_id) values (pg_temp.u(918), 'messenger', 'sp-19');
+insert into public.widget_messages (conversation_id, sender, channel_delivered_at) values (pg_temp.u(918), 'system', now() - interval '59 minutes');
+select pg_temp.read(19, interval '58 minutes');
+select pg_temp.check('19 first ever message + automatic reply + read: unknown, never read_no_reply', pg_temp.state(19) = 'unknown', pg_temp.state(19));
 
 -- every other table that says "sent on Messenger": each counts, and its neighbour that does not say so is left out
 create or replace function pg_temp.out_ago(n int) returns interval language sql stable as $$

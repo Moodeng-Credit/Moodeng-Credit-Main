@@ -162,8 +162,10 @@ revoke all on function app_private.messenger_read_state_of(timestamptz, timestam
 --   wrong_network_funds        "we found the money you sent on the wrong network"
 --   admin_campaign_sends, admin_automation_sends   campaigns and automations, channel 'messenger', status 'sent'
 --   admin_audit_logs           a message a team member typed with "Message on Messenger" in Admin
---   widget_messages            the team's replies from the Discord ticket and the automatic first reply, on a
---                              Messenger ticket, stamped channel_delivered_at when Messenger took them
+--   widget_messages            the team's replies from the Discord ticket on a Messenger ticket, stamped
+--                              channel_delivered_at when Messenger took them. NOT the automatic first reply
+--                              ('system'): it goes out seconds after THEIR message, so counting it would list
+--                              people who wrote to us and are waiting on us as "read, no reply".
 -- Times are ours, not Meta's: some rows are stamped just before the send, some just after it returned.
 create or replace function app_private.messenger_last_out(p_user_ids uuid[] default null)
 returns table (user_id uuid, last_out_at timestamptz)
@@ -246,7 +248,7 @@ as $$
           join public.widget_conversations w on w.id = m.conversation_id
           join public.users u on u.messenger_psid = w.messenger_contact_id
          where w.channel = 'messenger'
-           and m.sender in ('agent', 'system')
+           and m.sender = 'agent'
            and m.channel_error is null
      ) o
     where o.user_id is not null
