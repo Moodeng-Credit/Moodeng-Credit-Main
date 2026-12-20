@@ -1,5 +1,5 @@
--- Behaviour tests for 20261220160000_signup_payroll_abroad (part 2 of the sign-up payroll path, switch signup_payroll_path),
--- on ONE throwaway database built by signup_payroll_abroad.sh: signup_payroll_path.sh's chain with 20261220120000, this
+-- Behaviour tests for 20261220190000_signup_payroll_abroad (part 2 of the sign-up payroll path, switch signup_payroll_path),
+-- on ONE throwaway database built by signup_payroll_abroad.sh: signup_payroll_path.sh's chain with 20261220180000, this
 -- file's part 1, the new migration twice, then this file with -v run_tests=1 and -v fx=<the counts fixture>. Expected
 -- last line "N/N passed". Everyone here is made up (numbered); the counts rows are evaluateIntake's own output
 -- (fixtures/signup_payroll_counts.json, checked against the code by src/test/signupPayrollAbroad.test.ts).
@@ -151,6 +151,14 @@ select pg_temp.check('A8: every "accept" name is a name',
   (select bool_and(app_private.intake_name_left_ok(x)) from jsonb_array_elements_text((:'own_cases')::jsonb->'accept') x));
 select pg_temp.check('A8: every "no_own_word" name is accepted by the cards and has no word of its own (team checks)',
   (select bool_and(app_private.intake_name_left_ok(x) and not app_private.intake_own_word_ok(x)) from jsonb_array_elements_text((:'own_cases')::jsonb->'no_own_word') x));
+select pg_temp.check('B1: the words of each name are the phone''s (payroll.ts nameLeft)',
+  (select bool_and(app_private.intake_company_tokens(k) = array(select jsonb_array_elements_text(v))) from jsonb_each((:'own_cases')::jsonb->'tokens') t(k, v)),
+  (select string_agg(k || '=' || app_private.intake_company_tokens(k)::text, ' ') from jsonb_each((:'own_cases')::jsonb->'tokens') t(k, v) where app_private.intake_company_tokens(k) <> array(select jsonb_array_elements_text(v))));
+select pg_temp.check('B1: client "J&T" saves', pg_temp.save(403, 'payer', '"abroad"') = 'saved' and pg_temp.save(403, 'abroad', pg_temp.abroad('{"client":"J&T"}')) = 'saved');
+select pg_temp.check('B1: company "P&G" saves', pg_temp.save(403, 'jobkind', '{"v":"other","company":"P&G"}') = 'saved');
+select pg_temp.check('B1: company "株式会社" saves', pg_temp.save(403, 'jobkind', '{"v":"other","company":"株式会社"}') = 'saved');
+select pg_temp.check('B1: company "A" refused', pg_temp.save(403, 'jobkind', '{"v":"other","company":"A"}') = 'bad_value');
+select pg_temp.check('B1: "J&T" has a word of its own (a Same company pair of it is allowed)', app_private.intake_own_word_ok('J&T') and app_private.intake_own_word_ok('E&E Corp'));
 select pg_temp.check('A8: client "Inc" refused', pg_temp.save(403, 'payer', '"abroad"') = 'saved' and pg_temp.save(403, 'abroad', pg_temp.abroad('{"client":"Inc"}')) = 'bad_value');
 select pg_temp.check('A8: client "Philippines Inc" refused', pg_temp.save(403, 'abroad', pg_temp.abroad('{"client":"Philippines Inc"}')) = 'bad_value');
 select pg_temp.check('A8: client "Global Services" saves', pg_temp.save(403, 'abroad', pg_temp.abroad('{"client":"Global Services"}')) = 'saved');
@@ -163,9 +171,11 @@ select pg_temp.check('A8: company "Customer Care Asia" saves', pg_temp.save(403,
 select pg_temp.check('A8: company "Cebu Pacific Air" saves', pg_temp.save(403, 'jobkind', '{"v":"other","company":"Cebu Pacific Air"}') = 'saved');
 select pg_temp.check('A8: nobody outside calls either name check',
   not has_function_privilege('authenticated', 'app_private.intake_own_word_ok(text)', 'execute') and not has_function_privilege('anon', 'app_private.intake_own_word_ok(text)', 'execute')
+  and not has_function_privilege('anon', 'app_private.intake_company_tokens(text)', 'execute') and not has_function_privilege('authenticated', 'app_private.intake_company_tokens(text)', 'execute')
   and not has_function_privilege('authenticated', 'app_private.intake_name_left_ok(text)', 'execute') and not has_function_privilege('anon', 'app_private.intake_name_left_ok(text)', 'execute'));
 select pg_temp.check('intake_place unchanged by this file (no users.pay_route for a client abroad: it only takes who = employer)',
-  (select md5(prosrc) = 'e2df2601aaa0743ea3e3d801b5a1a2cb' from pg_proc where oid = 'public.intake_place(uuid, jsonb, jsonb)'::regprocedure));
+  (select md5(prosrc) = 'bfa34cb3fe93c4e8b80ef16cdff5d21f' from pg_proc where oid = 'public.intake_place(uuid, jsonb, jsonb)'::regprocedure),
+  (select md5(prosrc) from pg_proc where oid = 'public.intake_place(uuid, jsonb, jsonb)'::regprocedure));
 
 -- ════ Same company: team only ═══════════════════════════════════════════════════════════════════════════
 select pg_temp.check('the pairs table: row security on', (select relrowsecurity from pg_class where oid = 'public.intake_company_pairs'::regclass));

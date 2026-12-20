@@ -128,8 +128,13 @@ export const SURE_SAVE_MS = 8_000;
 export const saveIntakeCardSure = async (token: string, card: CardId, value: unknown): Promise<boolean> => {
    const send = async (): Promise<'saved' | 'refused' | 'failed'> => {
       try {
+         // Review R12: 'busy' = the flood guard skipped the save (nothing written): tried again, never "saved".
          const call = Promise.resolve(getSupabaseBrowserClient().rpc('pre_screening_intake_save', { p_token: token, p_card: card, p_value: value ?? null })).then(
-            ({ error }) => (error ? (/bad_value|bad_card/.test(String(error.message)) ? 'refused' : 'failed') : 'saved') as 'saved' | 'refused' | 'failed'
+            ({ data, error }) =>
+               (error ? (/bad_value|bad_card/.test(String(error.message)) ? 'refused' : 'failed') : (data as { status?: string } | null)?.status === 'busy' ? 'failed' : 'saved') as
+                  | 'saved'
+                  | 'refused'
+                  | 'failed'
          );
          // A save with no answer in 8 s counts as failed: the card never waits forever on a bad connection.
          const late = new Promise<'failed'>((resolve) => window.setTimeout(() => resolve('failed'), SURE_SAVE_MS));

@@ -3,6 +3,7 @@
 // a native speaker before launch.
 import { BIZ_PHOTO_CARDS, bizAskFor, bizPhotoFor, CASH_PHOTO, PERMIT_PHOTO, PERMIT_TITLE, Q_BIZ_TITLE } from '@/lib/intake/business';
 import {
+   askPeriodDay,
    BANDS,
    bandRouteOf,
    type CardId,
@@ -17,7 +18,6 @@ import {
    payMatchView,
    proofOnlyPhp,
    proofRead,
-   readFor,
    richAppCard,
    type Text
 } from '@/lib/intake/cards';
@@ -805,6 +805,7 @@ export const UI = {
    uploadFailed: t('Couldn’t send. Check your connection and try again.', 'Hindi naipadala. Tingnan ang internet mo at subukan ulit.'),
    // FIL: NEEDS A NATIVE SPEAKER CHECK
    saveFailed: t('That didn’t save. Try again.', 'Hindi na-save. Subukan ulit.'),
+   saving: t('Saving…', 'Sine-save…'),
    badFile: t('Please send a photo (JPG or PNG) or a PDF.', 'Magpadala ng photo (JPG o PNG) o PDF.'),
    bigFile: t('That file is too big. Send a screenshot instead.', 'Masyadong malaki ang file. Screenshot na lang.'),
    daysAWeek: t('Days a week', 'Ilang araw kada linggo'),
@@ -900,8 +901,7 @@ export const cardTitle = (
       if (view === 'not_seen') return PAYROLL.notSeen[lang];
       if (view === 'neutral') return PAYROLL.gotIt[lang];
       if (view === 'ask_period') {
-         const u = readFor(answers, reads, 'gcash')?.payroll_check?.unnamed;
-         return PAYROLL.showDay(monthDay(u?.pay_date ?? u?.period?.end ?? null, lang))[lang];
+         return PAYROLL.showDay(monthDay(askPeriodDay(answers, reads), lang))[lang];
       }
    }
    // Spec 3.8: sellers give sales first; the band card asks what they keep.

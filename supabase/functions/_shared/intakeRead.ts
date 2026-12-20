@@ -18,10 +18,11 @@ import { walletNotable } from './businessWallet.ts';
 import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, type Metrics, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, slipsOf } from './incomeDocs.ts';
 import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intakeBusiness.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
-import { filesKey, type IntakeAnswers, type IntakeRead, type IntakeReads, type PayAiVerdict, payrollPath, type PayslipFacts } from './intakeCards.ts';
+import { filesKey, type IntakeAnswers, type IntakeRead, type IntakeReads, type PayAiVerdict, payrollPath, type PayslipFacts, type PayView, payViewOf } from './intakeCards.ts';
 import { abroadRouteOf, intakeAbroadCheck } from './intakeAbroadCheck.ts';
 import { companyPairsFor } from './intakeCompanyPairs.ts';
-import { askPayAi, finishLatePayAi, fitRead, payAiOn, recheckAfterPayslip, regradeLate, slipCheckOf, withAsked, withPayslipPay } from './payslipPay.ts';
+import { askPayAi, finishLatePayAi, payAiOn, refreshUnnamed, regradeLate, slipCheckOf, withAsked, withPayslipPay } from './payslipPay.ts';
+import { loadPayPrivate, payPrivateOf, publicRead, savePayPart, type PayPrivate, withPayPrivate } from './payPrivate.ts';
 import { familySenderOf, payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
 import { payMonth } from './payslipMonth.ts';
 import { paydayPayAll } from './paydayPay.ts';
@@ -386,6 +387,16 @@ export async function readIntakeUpload(
    let read: IntakeRead;
    // SIGN-UP PAYROLL PATH: the AI's answer still coming for the history's unnamed pay (saved after this read's save).
    let late: { p: Promise<{ verdict: PayAiVerdict; why: string | null }>; key: string } | null = null;
+   // Review R5: the pay check and the payslip's paper check, kept apart from the read (pre_screenings.intake_pay).
+   let privateG: PayPrivate['gcash'] | null = null;
+   let privateP: PayPrivate['proof'] | null = null;
+   let gView: PayView | null = null;
+   // The row's reads with the private parts put back (the server's own view), and the answers with THESE files on the card.
+   // Its own query, only on a stamped row (rows off the path: exactly the queries of before).
+   const intakePay = await loadPayPrivate(svc, row.id, row.intake_reads);
+   const rowReads = withPayPrivate(row.intake_reads as IntakeReads | null, intakePay);
+   const answers0 = (row.draft_intake ?? {}) as IntakeAnswers;
+   const onCard = { ...answers0, [card]: { ...((answers0 as Record<string, unknown>)[card] ?? {}), files: list.map((p) => ({ path: p, name: p.split('/').pop() ?? 'file', mime: 'image/jpeg', size: 1 })) } } as IntakeAnswers;
    // EVIDENCE (switch evidence_signup): a start date printed on the paper, written to the record once the read is saved.
    let paper: { date: string; doc_type: string | null } | null = null;
    if (!apiKey) read = failed(path, 'failed');
@@ -448,33 +459,39 @@ export async function readIntakeUpload(
          // Their own name is only waited for when this row has a check to make (switch off: no wait, nothing changes).
          const checks = card === 'gcash' && doc && read.readable && read.doc_type !== 'payslip' && (payrollRouteOf(row.draft_intake, row.intake_reads) || familySenderOf(row.draft_intake, row.intake_reads));
          const checked0 = checks && doc ? signupPayCheck(row.draft_intake, row.intake_reads, doc, { today: manilaToday(), sentAt: new Date().toISOString(), idName: await holder }) : null;
-         // Which files this read is (review P5), and "asked once" carried from any history before it on this row (P12).
-         const pay = checked0 && payrollRouteOf(row.draft_intake, row.intake_reads)
-            ? withAsked({ ...checked0, files_key: filesKey(list) }, ((row.intake_reads ?? {}) as IntakeReads).gcash?.payroll_check)
-            : checked0;
-         if (pay) read = { ...read, payroll_check: pay };
+         // Which files this read is (review P5), and "asked once" from the row (P12 / R10) or the history before it.
+         const fileKey = filesKey(list);
+         let pay = checked0
+            ? payrollRouteOf(row.draft_intake, row.intake_reads)
+               ? withAsked({ ...checked0, files_key: fileKey }, rowReads.gcash?.payroll_check, payPrivateOf(intakePay).asked === true)
+               : { ...checked0, files_key: fileKey }
+            : null;
          // UNNAMED PAY on a job's history (payslipPay.ts): against the payslip, then the AI's sense check (6 s at most;
          // a later answer is saved AFTER this read's own save, below: P6). Anyone else, and named pay: nothing more.
          if (pay && doc && payrollRouteOf(row.draft_intake, row.intake_reads)) {
             // The pairs the team marked "Same company" count here too (only pairs made before this sign-up row).
-            const reads = { ...((row.intake_reads ?? {}) as IntakeReads), company_pairs: await companyPairsFor(svc, row.id) };
-            const checked = await withPayslipPay(pay, {
-               answers: (row.draft_intake ?? {}) as IntakeAnswers,
-               reads,
+            pay = await withPayslipPay(pay, {
+               answers: onCard,
+               reads: { ...rowReads, company_pairs: await companyPairsFor(svc, row.id) },
                today: manilaToday(),
                aiOn: () => payAiOn(svc),
                ai: (facts) => askPayAi(apiKey, facts),
                onLate: (p, key) => (late = { p, key })
             });
-            read = { ...read, payroll_check: checked };
+         }
+         // Review R5: the check goes to intake_pay; the read keeps only which files it is and what the phone shows.
+         if (pay) {
+            privateG = { path, files_key: fileKey, check: pay };
+            gView = payViewOf(onCard, { ...rowReads, gcash: { ...read, pay_key: fileKey, payroll_check: pay } });
+            read = { ...read, pay_key: fileKey, ...(gView ? { pay_view: gView } : {}) };
          }
          // SIGN-UP PAYROLL PATH (review P3): a payslip on a stamped row gets the paper checks for fake or edited papers
          // now (the file's own tags, its math, what the reader saw, the name, its age), for unnamed pay to lean on.
          if (card === 'proof' && doc && read.readable && read.doc_type === 'payslip' && payrollRouteOf(row.draft_intake, row.intake_reads)) {
-            // Only pass / fail is kept on the read: the phone gets the reads back (this reply, and the link's own reads
-            // when it opens), and which check failed must never reach it. The team sees the paper checks themselves.
+            // Kept apart from the read (review R5): the phone gets the reads back (this reply, and the link's own reads
+            // when it opens), and whether a paper check failed must never reach it. The team sees the reasons.
             const chk = slipCheckOf(doc, all.map((f) => f.bytes), await holder, Date.now());
-            read = { ...read, slip_check: { ok: chk.ok, why: [] } };
+            privateP = { path, slip_check: { ok: chk.ok, why: chk.why } };
          }
          // A CLIENT ABROAD: the money in near the days they said, for the person deciding (never a rule, never a hold
          // of its own: this route always waits for a person). Anyone else: nothing.
@@ -495,8 +512,8 @@ export async function readIntakeUpload(
          }
       }
    }
-   // The read must fit the save (8,000 characters): the pay check's AI lines go first, then its candidates.
-   read = fitRead(read);
+   // Never the pay check or the paper check in intake_reads (review R5).
+   read = publicRead(read);
    let { error } = await svc.rpc('intake_save_read', { p_id: row.id, p_card: card, p_read: read });
    // EVIDENCE: the asks never fail a save: refused with them, the read is saved again without them.
    if (error && 'asks' in read) {
@@ -505,37 +522,36 @@ export async function readIntakeUpload(
    }
    if (error) console.warn('intake read: save failed', error.message);
    else if (paper) await keepPaperDate(svc, userId, row.id, card, path, paper);
+   // Review R5: the private parts, after the read (only while the card still holds it). Not saved: no check, a person looks.
+   if (!error && privateG) await savePayPart(svc, row.id, 'gcash', path, privateG, gView?.view === 'ask_period');
+   if (!error && privateP) await savePayPart(svc, row.id, 'proof', path, privateP);
    // Review P6: the AI's late answer is saved only after this read's own save (never overwritten by it).
    const l = late as { p: Promise<{ verdict: PayAiVerdict; why: string | null }>; key: string } | null;
    if (!error && l) defer(l.p.then((v) => finishLatePayAi(svc, row.id, l.key, v, regradeLate)));
-   // Review P4: a payslip read after the history: the unnamed-pay step again on the history's check, with this payslip.
+   // Review P4: a payslip read after the history: the unnamed-pay step again on the history's check, with this payslip;
+   // the reply carries the history card's view with it (R5: the phone never works it out itself).
+   let gcashView: PayView | null = null;
    if (!error && card === 'proof' && read.readable && apiKey && payrollRouteOf(row.draft_intake, row.intake_reads)) {
-      const answers = (row.draft_intake ?? {}) as IntakeAnswers;
-      const onCard = { ...answers, proof: { ...(answers.proof ?? {}), files: list.map((p) => ({ path: p, name: p.split('/').pop() ?? 'file', mime: 'image/jpeg', size: 1 })) } } as IntakeAnswers;
-      await recheckAfterPayslip(svc, row.id, {
+      const pay = payPrivateOf(intakePay);
+      const r = await refreshUnnamed(svc, row.id, {
          answers: onCard,
-         reads: { ...((row.intake_reads ?? {}) as IntakeReads), proof: read, company_pairs: await companyPairsFor(svc, row.id) },
+         reads: withPayPrivate({ ...((row.intake_reads ?? {}) as IntakeReads), proof: read, company_pairs: await companyPairsFor(svc, row.id) }, { ...pay, ...(privateP ? { proof: privateP } : {}) }),
          today: manilaToday(),
          aiOn: () => payAiOn(svc),
          ai: (facts) => askPayAi(apiKey, facts),
          regrade: regradeLate,
          defer
       });
+      gcashView = r.view;
    }
-   return { ok: true, read: phoneRead(read) };
+   return { ok: true, read: phoneRead(read, gcashView) };
 }
 
 /**
- * What the phone gets back of a read on the payroll path: the pay check without the AI's own words and without the
- * money lines around the pay (the team sees those). Any other read: exactly as saved. Pure.
+ * What the phone gets back of a read (review R5): never the pay check or the paper check (publicRead), and after a
+ * payslip the history card's view with it. Pure.
  */
-export const phoneRead = (read: IntakeRead): IntakeRead => {
-   const c = read.payroll_check;
-   if (!c) return read;
-   const { ctx: _ctx, ...rest } = c;
-   const ai = rest.unnamed?.ai;
-   return { ...read, payroll_check: { ...rest, ...(rest.unnamed && ai ? { unnamed: { ...rest.unnamed, ai: { ...ai, why: null } } } : {}) } };
-};
+export const phoneRead = (read: IntakeRead, gcashView: PayView | null = null): IntakeRead => ({ ...publicRead(read), ...(gcashView ? { gcash_view: gcashView } : {}) });
 
 /** EVIDENCE: not on the Indonesia track (users.market). Unreadable = no (nothing new for them). Never throws. */
 async function notIndonesia(svc: SupabaseClient, userId: string): Promise<boolean> {

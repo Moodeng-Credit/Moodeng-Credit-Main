@@ -136,7 +136,7 @@
       "ai": {
        "verdict": "salary",
        "why": "A payroll transfer on payday.",
-       "key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/intake-gcash-1.jpg|2026-12-15|9000|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/intake-proof-1.jpg|9000|2026-12-01|2026-12-15|bank|BPI|twice|15+31|9000|northwind contact co."
+       "key": "10-26c40e2e"
       }
      },
      "by": "payslip"
@@ -697,7 +697,7 @@
       "ai": {
        "verdict": "wait",
        "why": null,
-       "key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/intake-gcash-1.jpg|2026-12-15|9000|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/intake-proof-1.jpg|9000|2026-12-01|2026-12-15|bank|BPI|twice|15+31|9000|northwind contact co."
+       "key": "10-26c40e2e"
       }
      }
     },

@@ -16,6 +16,7 @@ import type { CompanyPair, GroupId } from './intakeCards.ts';
 import { companyPairsFor } from './intakeCompanyPairs.ts';
 import { evaluateIntake, HOLD_LABEL, type HoldCode, type IntakeMismatch, type IntakeResult, TIER1_AI_BAR } from './intakeEvaluate.ts';
 import { intakeMonthlyPhp } from './intakeRead.ts';
+import { loadPayPrivate, withPayPrivate } from './payPrivate.ts';
 
 /**
  * The team's names for the tiers, for the team card only. Never sent to the borrower, and not in the file
@@ -64,7 +65,7 @@ export const intakeProfile = (all: IntakeAnswers, result: IntakeResult): Record<
       out.monthly_expenses = usd < 50 ? 'under_50' : usd < 150 ? '50_150' : usd < 300 ? '150_300' : '300_plus';
    }
    // SIGN-UP PAYROLL PATH (result.payroll only there): "How do you get paid?" and the kind of job, for the profile. The
-   // database (intake_place, migration 20261220120000) writes each only on a payroll row and only when the person has none
+   // database (intake_place, migration 20261220180000) writes each only on a payroll row and only when the person has none
    // yet. The profession is ONLY the kind ("Call center / BPO", "Virtual assistant"): users.profession reaches lenders
    // (public_user_profiles, the loan request's bio), the company never does. "Another job" writes nothing.
    if (result.payroll) {
@@ -86,6 +87,8 @@ type IntakeRow = {
    intake_flow?: boolean | null;
    intake?: IntakeAnswers | null;
    intake_reads?: IntakeReads | null;
+   /** SIGN-UP PAYROLL PATH (review R5): the pay check and the paper check, kept apart (payPrivate.ts). */
+   intake_pay?: unknown;
    /** The pre-screening's own questions (the job question carries what they typed: prescreenV2.ts insertPlan). */
    questions?: unknown;
 };
@@ -187,7 +190,8 @@ export async function intakeEndView(
       }
       const answers = row.intake ?? row.draft_intake ?? {};
       const pairs = row.intake_reads?.rules?.payroll === true ? await companyPairsFor(svc, row.id) : [];
-      return { ok: true, ...intakeEndViewOf(evaluateIntake(answers, serverReads(answers, row.intake_reads, null, row.questions, pairs))) };
+      const pay = await loadPayPrivate(svc, row.id, row.intake_reads);
+      return { ok: true, ...intakeEndViewOf(evaluateIntake(answers, serverReads(answers, withPayPrivate(row.intake_reads, pay), null, row.questions, pairs))) };
    } catch (err) {
       console.error('intake end view failed', err instanceof Error ? err.message : err);
       return { ok: false, error: 'failed' };
@@ -208,7 +212,9 @@ export async function placeIntake(
       const answers = row.intake ?? {};
       // The team's "Same company" pairs, for a stamped row only (never the pair made from this row).
       const pairs = row.intake_reads?.rules?.payroll === true ? await companyPairsFor(svc, row.id) : [];
-      const result = evaluateIntake(answers, serverReads(answers, row.intake_reads, gradeRead, row.questions, pairs));
+      // The private part as the caller loaded it, else its own query (stamped rows only).
+      const pay = row.intake_pay !== undefined ? row.intake_pay : await loadPayPrivate(svc, row.id, row.intake_reads);
+      const result = evaluateIntake(answers, serverReads(answers, withPayPrivate(row.intake_reads, pay), gradeRead, row.questions, pairs));
       const all = intakeProfile(answers, result);
       const profile = only ? Object.fromEntries(Object.entries(all).filter(([k]) => only.includes(k))) : all;
       const { data, error } = await svc.rpc('intake_place', { p_id: row.id, p_result: result, p_profile: profile });
@@ -331,7 +337,9 @@ const WHEN_SAID: Record<string, string> = { once: 'once a month', twice: 'twice 
  * bare "OnlineJobs.ph" or "Booking.com" in plain text; a zero-width space after each dot that a letter follows keeps
  * the name as it reads and breaks the link ("J.CO" too). Real links never get this far (hasLinkText refuses them). Pure.
  */
-export const noAutoLink = (name: string): string => name.replace(/\.(?=\p{L})/gu, '.\u200b');
+export const noAutoLink = (name: string): string =>
+   // Review R12: "x.com", and @handle, /command, #tag and $tag, which Telegram also turns into live links.
+   name.replace(/\.(?=\p{L})/gu, '.\u200b').replace(/([@/#$])(?=[\p{L}\p{N}_])/gu, '$1\u200b');
 
 /**
  * PAYROLL PATH: the job and the pay check for the team, facts only: "👔 Call center / BPO at Northwind Contact Co. ·
@@ -377,9 +385,13 @@ const periodText = (p: { start: string | null; end: string | null } | null | und
  * payslip net ₱9,000 for Dec 1–15. AI: reads like wages landing." / "Not counted: …; payslip net is ₱11,240." / "AI not
  * sure: …". Null when the line had a sender (or the read is from before). Pure.
  */
+/** The pay check's reasons that are about pay with no sender printed (the only ones unnamedPayLine words). */
+const UNNAMED_WHY = new Set(['by_payslip', 'ai_no', 'ai_wait', 'no_sender', 'unnamed_off', 'unnamed_newer', 'slip_unchecked', 'slip_flagged']);
 export const unnamedPayLine = (c: PayrollCheck, why: string | null, employer: string | null): string | null => {
    const u = c.unnamed;
-   if (!u || c.status !== 'matched' || c.sender_ok === true) return null;
+   // Review R13: a payday missed, a history that stops early, a person's line: their own line names the day (never
+   // "Not counted" for the unnamed part, which was never checked).
+   if (!u || c.status !== 'matched' || c.sender_ok === true || !UNNAMED_WHY.has(why ?? '')) return null;
    const line = `${peso(u.amount)} on ${shortDay(u.date)}, no sender printed`;
    // Review P4: never "null" in a team line.
    const net = u.net != null ? peso(u.net) : 'not read';
@@ -395,7 +407,8 @@ export const unnamedPayLine = (c: PayrollCheck, why: string | null, employer: st
       company_off: `the payslip's employer is ${employer ? noAutoLink(employer) : 'another company'}, not the company they typed`,
       amount_off: `payslip net is ${net}`,
       day_off: `the payslip's pay${u.pay_date ? ` date is ${shortDay(u.pay_date)}` : ` period ends ${shortDay(u.period?.end)}`}`,
-      other_period: `the payslip is for ${periodText(u.period)}, which the history does not show`
+      other_period: `the payslip is for ${periodText(u.period)}, which the history does not show`,
+      newer_off: 'pay on a newer payday is not like the line the payslip matched (another sender, other words or another amount)'
    };
    return `Not counted: ${line}; ${off[u.state] ?? 'not the payslip’s pay'}. ❌`;
 };

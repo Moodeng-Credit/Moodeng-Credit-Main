@@ -1,5 +1,5 @@
--- SIGN-UP PAYROLL PATH, part 2 (stacked on 20261220120000_signup_payroll_path; behind the same switch, which is off).
--- NOT applied by the PR that adds it: the team applies it, AFTER 20261220120000 (the guard below stops otherwise).
+-- SIGN-UP PAYROLL PATH, part 2 (stacked on 20261220180000_signup_payroll_path; behind the same switch, which is off).
+-- NOT applied by the PR that adds it: the team applies it, AFTER 20261220180000 (the guard below stops otherwise).
 -- Only rows stamped rules.payroll are touched by anything here; every other row works exactly as today.
 --
 --   1. "Who pays you?" (card payer: here | abroad) and a client abroad's own card (card abroad: how it reaches them,
@@ -16,9 +16,9 @@
 --      server's (payroll.ts companyKey).
 --   3. public.intake_payroll_counts(): the counts block on the admin pre-screening page (admins only, last 30 days).
 --
--- Replaces two functions of 20261220120000 (pre_screening_intake_save, app_private.intake_full_value_ok). The guard
--- compares them with 20261220120000's own: md5 of the body together with security definer, the settings (search_path)
--- and the volatility, the same hash 20261220120000's guard uses. If 20261220120000 changes later, the "was" hashes below
+-- Replaces two functions of 20261220180000 (pre_screening_intake_save, app_private.intake_full_value_ok). The guard
+-- compares them with 20261220180000's own: md5 of the body together with security definer, the settings (search_path)
+-- and the volatility, the same hash 20261220180000's guard uses. If 20261220180000 changes later, the "was" hashes below
 -- must be worked out again from it. The guard protects only when the file runs as one transaction that stops on the
 -- first error (supabase db push, the MCP's apply_migration, psql -1 -v ON_ERROR_STOP=1); plain psql -f goes on.
 
@@ -30,27 +30,56 @@ declare
 begin
    -- Part 1 first: without it the payroll path's own checks are not there.
    if to_regprocedure('app_private.intake_payroute_ok(jsonb)') is null or to_regprocedure('app_private.signup_payroll_path_on(uuid)') is null
-      or to_regprocedure('app_private.intake_name_text(text)') is null then
-      raise exception 'apply 20261220120000_signup_payroll_path first';
+      or to_regprocedure('app_private.intake_name_text(text)') is null
+      or to_regprocedure('public.intake_pay_put(uuid, text, text, jsonb, boolean)') is null then
+      raise exception 'apply 20261220180000_signup_payroll_path first';
    end if;
    for f in
       select * from (values
-         ('public.pre_screening_intake_save(text, text, jsonb)', '2f485089025c9a0fea7917aeae9ac336', 'd666fe261f57ae7dc0f955f0c799f27f'),
-         ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '4ef4aeffad4868e8da43c7468535638a', 'b228766b12f02619d2b696b101419c17')
+         ('public.pre_screening_intake_save(text, text, jsonb)', 'f9dcdcfd3b11db78d2fdbbc2a1f9ea16', '6e309952ca0122dc2fb182d8b62416fb'),
+         ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '281b7e864cd2844912220e0391927ffb', 'ad6f822ec285fe05e6a9bca6dc6f408a')
       ) as t(fn, was, mine)
    loop
       select md5(p.prosrc || '|' || p.prosecdef::text || '|' || coalesce(array_to_string(p.proconfig, ','), '') || '|' || p.provolatile::text)
         into h from pg_proc p where p.oid = to_regprocedure(f.fn);
       if h is distinct from f.was and h is distinct from f.mine then
-         raise exception '% is not the version of 20261220120000: apply that first, or compare before applying', f.fn
-            using detail = format('Expected 20261220120000''s version (hash %s) or this file''s own (hash %s); found hash %s.', f.was, f.mine, coalesce(h, 'none'));
+         raise exception '% is not the version of 20261220180000: apply that first, or compare before applying', f.fn
+            using detail = format('Expected 20261220180000''s version (hash %s) or this file''s own (hash %s); found hash %s.', f.was, f.mine, coalesce(h, 'none'));
       end if;
    end loop;
 end
 $guard$;
 
 -- ── 1. a client abroad ─────────────────────────────────────────────────────────────────────────────────
--- A name with at least one word of its own: words of 2+ letters or digits, lower case, minus the generic list. For the
+-- The words of a typed company or client name (review B1), the twin of payroll.ts companyTokens: accents taken out
+-- (the same COMBINING marks), lower case, one or two letters joined by "&" or "-" kept as one word ("J&T", "P&G", "S-R"),
+-- anything that is not a letter, a digit or "&" a space, "&" at a word's ends dropped, words of 2+ characters. Letters
+-- of any script count ([[:alpha:]] with the database's ICU locale = \p{L}; [[:digit:]] = \p{Nd}). "A" has none.
+create or replace function app_private.intake_company_tokens(p text)
+returns text[]
+language sql
+immutable
+set search_path to ''
+as $function$
+  select coalesce(array_agg(w order by n), '{}'::text[])
+    from (
+      select regexp_replace(t.w, '^&+|&+$', '', 'g') w, t.n
+        from regexp_split_to_table(
+               regexp_replace(
+                 regexp_replace(
+                   regexp_replace(lower(regexp_replace(normalize(coalesce(p, ''), NFKD), '[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a]', '', 'g')),
+                     '[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a]', '', 'g'),
+                   '(^|[^[:alpha:][:digit:]])([[:alpha:]]{1,2})[[:space:]]*[-&][[:space:]]*([[:alpha:]]{1,2})(?=$|[^[:alpha:][:digit:]])', '\1\2&\3', 'g'),
+                 '[^[:alpha:][:digit:]&]+', ' ', 'g'),
+               ' ') with ordinality as t(w, n)
+    ) x
+   where length(x.w) >= 2;
+$function$;
+comment on function app_private.intake_company_tokens(text) is
+  'Sign-up payroll path: the words of a typed company or client name. Twin of payroll.ts companyTokens.';
+revoke all on function app_private.intake_company_tokens(text) from public, anon, authenticated;
+
+-- A name with at least one word of its own: its words (intake_company_tokens), minus the generic list. For the
 -- TEAM's decisions only: a "Same company" pair of such names is refused (review A9). Never used to refuse what a
 -- borrower types (that is intake_name_left_ok below). The phone's twin is payroll.ts hasOwnWord; this list is its
 -- GENERIC_WORDS exactly (a test keeps them the same). "Global Services", "N. Contact Co." have none.
@@ -62,9 +91,8 @@ set search_path to ''
 as $function$
   select exists (
     select 1
-      from regexp_split_to_table(regexp_replace(lower(coalesce(p, '')), '[^a-z0-9]+', ' ', 'g'), ' ') w
-     where length(w) >= 2
-       and not (w = any (array[
+      from unnest(app_private.intake_company_tokens(p)) w
+     where not (w = any (array[
       'agency','alabang','and','asia','asian','at','bacolod','baguio','bgc','bpo','business','businesses','call','calls','care','cavite','cebu','center','centers','centre','centres','city','clark','co','company','consultancy','consultants','consulting','contact','contacts','corp','corporate','corporation','cos','customer','davao','de','development','digital','enterprise','enterprises','filipino','for','global','gmbh','group','groups','holding','holdings','iloilo','inc','incorporated','industries','industry','international','intl','laguna','limited','llc','llp','ltd','makati','management','mandaluyong','manila','manpower','marketing','metro','muntinlupa','national','network','networks','ng','of','office','offices','opc','operations','ortigas','outsource','outsourcing','pacific','paranaque','partner','partners','pasay','pasig','ph','phil','philippine','philippines','phils','pilipinas','plc','pte','pty','quezon','resource','resources','sa','service','services','shared','solution','solutions','staffing','support','system','systems','taguig','tech','technologies','technology','the','trading','venture','ventures','world','worldwide'
        ]::text[])));
 $function$;
@@ -74,7 +102,8 @@ revoke all on function app_private.intake_own_word_ok(text) from public, anon, a
 
 -- The company (job card) or client (client abroad) typed is a name (review A8, corrected): something is left once legal
 -- forms, the country, punctuation and single letters are taken out. Refused only "Inc", "Co.", "LLC", "Phils",
--- "Philippines Inc", "A"; "Cebu Pacific", "Global Services", "Customer Care Asia", "A/B Trading" are names. The phone's
+-- "Philippines Inc", "A"; "Cebu Pacific", "Global Services", "Customer Care Asia", "A/B Trading" are names, and so are
+-- short names joined by "&" or "-" and names in any script ("J&T", "P&G", "E&E Corp", "株式会社", "Zé", review B1). The phone's
 -- twin is payroll.ts hasNameLeft; this list is its LEGAL_FORM_WORDS exactly (a test keeps them the same).
 create or replace function app_private.intake_name_left_ok(p text)
 returns boolean
@@ -84,9 +113,8 @@ set search_path to ''
 as $function$
   select exists (
     select 1
-      from regexp_split_to_table(regexp_replace(lower(coalesce(p, '')), '[^a-z0-9]+', ' ', 'g'), ' ') w
-     where length(w) >= 2
-       and not (w = any (array[
+      from unnest(app_private.intake_company_tokens(p)) w
+     where not (w = any (array[
       'co','company','corp','corporation','cos','gmbh','inc','incorporated','limited','llc','llp','ltd','opc','ph','phil','philippine','philippines','phils','plc','pte','pty','sa'
        ]::text[])));
 $function$;
@@ -115,7 +143,7 @@ comment on function app_private.intake_abroad_ok(jsonb) is
   'Sign-up payroll path, a client abroad: the card''s answer (via, client, where, account, when, days, amount). Sign-up answers only: never users.pay_route.';
 revoke all on function app_private.intake_abroad_ok(jsonb) from public, anon, authenticated;
 
--- The full list's check (20261220120000), with "Who pays you?" and the client-abroad card.
+-- The full list's check (20261220180000), with "Who pays you?" and the client-abroad card.
 create or replace function app_private.intake_full_value_ok(p_card text, v jsonb, p_token text, p_full boolean)
 returns boolean
 language plpgsql
@@ -150,7 +178,7 @@ begin
       return v->>'used' = 'yes' and jsonb_typeof(v->'why') = 'string'
         and v->>'why' in ('limit', 'interest', 'no', 'late', 'options', 'rather')
         and v ? 'gscore' and app_private.intake_gscore_ok(v->'gscore');
-    -- PAYROLL PATH (20261220120000).
+    -- PAYROLL PATH (20261220180000).
     when 'jobkind' then
       return app_private.intake_keys_ok(v, array['v', 'company']) and v->>'v' in ('bpo', 'va', 'other')
         and jsonb_typeof(v->'company') = 'string' and length(app_private.intake_name_text(v->>'company')) >= 2 and length(v->>'company') <= 60
@@ -178,7 +206,7 @@ begin
       return s in ('gcash', 'maya', 'bank', 'cash');
     when 'famname' then
       return s is not null and length(app_private.intake_name_text(s)) >= 2 and length(s) <= 40 and app_private.pay_route_name_ok(s) and app_private.intake_no_link(s);
-    -- PAYROLL PATH, part 2 (20261220160000): "Who pays you?" and a client abroad.
+    -- PAYROLL PATH, part 2 (20261220190000): "Who pays you?" and a client abroad.
     when 'payer' then
       return s in ('here', 'abroad');
     when 'abroad' then
@@ -192,7 +220,7 @@ comment on function app_private.intake_full_value_ok(text, jsonb, text, boolean)
   'Income questions: the check for one answer. p_full (rules.full_list or rules.payroll stamped) adds hours, GScore, jobstart, apphist and the payroll path''s jobkind, payroute, paymatch, famsend, lands, famname, payer, abroad; otherwise exactly intake_value_ok.';
 revoke all on function app_private.intake_full_value_ok(text, jsonb, text, boolean) from public, anon, authenticated;
 
--- One card, saved as they go (20261220120000), with "Who pays you?" and the client-abroad card: picking abroad drops
+-- One card, saved as they go (20261220180000), with "Who pays you?" and the client-abroad card: picking abroad drops
 -- "How do you get paid?" and "Your pay"; picking here (or clearing the answer) drops the client-abroad answer; changing
 -- it drops the history and "Your pay" (asked again); each card only fits its own pick.
 CREATE OR REPLACE FUNCTION public.pre_screening_intake_save(p_token text, p_card text, p_value jsonb DEFAULT NULL::jsonb)
@@ -209,10 +237,11 @@ declare
   v_now jsonb;
   v_docs jsonb;
   v_read jsonb;
+  v_drop boolean := false;
 begin
   select * into s from public.pre_screenings where token = p_token for update;
   if s.id is null then raise exception 'bad_link'; end if;
-  -- Sign-up payroll path (20261220120000): stamped at the start only; read from the row, never from the switch now. It
+  -- Sign-up payroll path (20261220180000): stamped at the start only; read from the row, never from the switch now. It
   -- implies the full list.
   v_payroll := coalesce(s.intake_reads->'rules'->'payroll' = 'true'::jsonb, false);
   if s.status <> 'open' then
@@ -271,7 +300,7 @@ begin
     if p_card = 'payer' then v_draft := v_draft - 'abroad'; end if;
   else
     if not coalesce(app_private.intake_full_value_ok(p_card, p_value, s.token, v_full), false) then raise exception 'bad_value' using detail = p_card; end if;
-    -- A client abroad (20261220160000): "How do you get paid?" and "Your pay" only for a company here, the client-abroad
+    -- A client abroad (20261220190000): "How do you get paid?" and "Your pay" only for a company here, the client-abroad
     -- card only for a client abroad (sign-up answers only: never users.pay_route).
     if (p_card in ('payroute', 'paymatch') and s.draft_intake->>'payer' = 'abroad')
        or (p_card = 'abroad' and s.draft_intake->>'payer' is distinct from 'abroad') then
@@ -288,11 +317,21 @@ begin
   end if;
   -- "Who pays you?" changed (no answer = a company here): the history and "Your pay" go, so the history card is asked
   -- again and the next one is checked for the answer they give now, as a changed pay answer does (review A3).
+  -- Review B2: the dropped history's read and its private pay check go in the same save (the team card, the proof gaps,
+  -- the placement and the limit ceiling read intake_reads.gcash as it is).
   if p_card = 'payer' and coalesce(s.draft_intake->>'payer', 'here') is distinct from coalesce(v_draft->>'payer', 'here') then
     v_draft := v_draft - 'gcash' - 'paymatch';
+    v_drop := v_payroll;
   end if;
   if length(v_draft::text) > 20000 then raise exception 'too_big'; end if;
-  update public.pre_screenings set draft_intake = v_draft, draft_at = now() where id = s.id;
+  update public.pre_screenings
+     set draft_intake = v_draft, draft_at = now(),
+         intake_reads = case when v_drop then intake_reads - 'gcash' else intake_reads end,
+         intake_pay = case when v_drop then intake_pay - 'gcash' else intake_pay end
+   where id = s.id;
+  -- Review R12: the flood guard's trigger can skip the update (0 rows). On a payroll row that is said ('busy': the phone
+  -- tries again), never "saved"; every other row gets exactly the old reply.
+  if not found and v_payroll then return jsonb_build_object('status', 'busy'); end if;
   return jsonb_build_object('status', 'saved');
 end;
 $function$;

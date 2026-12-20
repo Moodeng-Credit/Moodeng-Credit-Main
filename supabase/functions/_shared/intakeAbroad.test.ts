@@ -1,5 +1,5 @@
 // cd supabase/functions && deno test --no-check --allow-env --allow-read _shared/intakeAbroad.test.ts
-// SIGN-UP PAYROLL PATH, part 2 (migration 20261220160000): a client abroad's history lines, the team's "Same company"
+// SIGN-UP PAYROLL PATH, part 2 (migration 20261220190000): a client abroad's history lines, the team's "Same company"
 // pairs on the server, and what the team reads. Made-up people, companies and amounts only.
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 

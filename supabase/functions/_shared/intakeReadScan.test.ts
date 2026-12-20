@@ -55,7 +55,12 @@ const fakeSvc = (setting: string | null, names: { kyc?: string | null; typed?: s
    const svc = {
       from: (table: string) => {
          tables.push(table);
-         if (table === 'pre_screenings') return chain({ data: { id: PS_ID, status: 'open', intake_flow: true, name: names.typed ?? null }, error: null });
+         if (table === 'pre_screenings') {
+            // Rows off the payroll path never name intake_pay: on a database without that column yet the select fails.
+            const c = chain({ data: { id: PS_ID, status: 'open', intake_flow: true, name: names.typed ?? null }, error: null });
+            c.select = (cols: string) => (String(cols).includes('intake_pay') ? chain({ data: null, error: { message: 'column pre_screenings.intake_pay does not exist' } }) : c);
+            return c;
+         }
          if (table === 'telegram_bot_settings') return chain({ data: setting === null ? [] : [{ key: 'document_scans', value: setting }], error: null });
          if (table === 'kyc_identities') return chain({ data: names.kyc ? { full_name: names.kyc } : null, error: null });
          if (table === 'document_scans' || table === 'income_documents') return chain({ data: [], error: null });
@@ -82,8 +87,10 @@ const run = async (setting: string | null, names: { kyc?: string | null; typed?:
    }) as typeof fetch;
    try {
       const reply = await readIntakeUpload(svc as never, USER, TOKEN, 'proof', [`${TOKEN}/intake-proof-1.png`], 'test-key');
-      // Let the background save finish.
+      // Let the background save finish. Review R14: with the setting on, wait for the save itself (up to 5 s), not a
+      // fixed 20 ms: next to other test files the background hashing and save can take longer, and the test failed once.
       await new Promise((r) => setTimeout(r, 20));
+      for (let i = 0; setting === 'on' && i < 250 && !rpcs.some((x) => x.fn === 'document_scan_save'); i++) await new Promise((r) => setTimeout(r, 20));
       return { systems, rpcs, reply, tables };
    } finally {
       globalThis.fetch = realFetch;

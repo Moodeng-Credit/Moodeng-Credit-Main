@@ -1,4 +1,4 @@
-// SIGN-UP PAYROLL PATH on the admin pre-screening page (migration 20261220160000): the counts block's words and what one
+// SIGN-UP PAYROLL PATH on the admin pre-screening page (migration 20261220190000): the counts block's words and what one
 // stamped row's box shows. Pure; the parts that draw them are in payrollPathBits.tsx.
 import { PAYSLIP_EMPLOYER_OFF } from '@/lib/intake/cards';
 import { hasOwnWord } from '@/lib/intake/payroll';

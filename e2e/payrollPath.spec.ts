@@ -14,6 +14,26 @@ type Save = { card: string; value: unknown };
 /** The key the server's check carries (src/lib/intake/cards.ts payrollRouteKey). */
 const routeKey = (r: Route) => [r.where, r.account ?? '', r.when, r.days.join('+'), r.amount, (r.from ?? '').trim().toLowerCase()].join('|');
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+/** The files key the server's view carries (src/lib/intake/cards.ts filesKey). */
+const filesKey = (paths: readonly string[]) => {
+   let h = 0x811c9dc5;
+   for (const ch of paths.join('|')) {
+      h ^= ch.charCodeAt(0);
+      h = Math.imul(h, 0x01000193) >>> 0;
+   }
+   return `${paths.length}-${h.toString(16)}`;
+};
+/**
+ * Review R5: the phone never gets the pay check, only the server's view of it (pay_view: what "Your pay" shows and
+ * whether the chat is skipped, for this pay answer, this history and this payslip). Worked out here as the server does
+ * for these made-up cases (found from the company: skipped; not seen; unnamed pay on another period: the one ask; the
+ * AI not back yet or asked already: the neutral card).
+ */
+const viewOf = (check: Record<string, unknown>) => {
+   const u = check.unnamed as { state?: string; asked?: boolean; pay_date?: string } | undefined;
+   if (u) return u.state === 'other_period' && !u.asked ? { view: 'ask_period', day: u.pay_date ?? null, skip: false } : { view: 'neutral', skip: false };
+   return check.status === 'matched' ? { view: 'found', skip: check.sender_ok === true } : { view: 'not_seen', skip: false };
+};
 
 /** Mocks the server. gcashReads: what each history read finds, in order ('found' / 'not_found'). */
 type GcashRead = 'found' | 'not_found' | ((route: Route) => Record<string, unknown>);
@@ -22,6 +42,7 @@ const mockServer = async (page: Page, gcashReads: GcashRead[]) => {
    const reads: string[] = [];
    let route: Route | null = null;
    let abroad = false;
+   let proofPaths: string[] = [];
    // The app itself (playwright.config.ts baseURL); every other origin is mocked or refused.
    const origin = new URL(process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000').origin;
    await page.route('**/*', async (r) => {
@@ -47,20 +68,11 @@ const mockServer = async (page: Page, gcashReads: GcashRead[]) => {
             return json(200, { ok: true, read: { ...base, doc_type: 'other', currency: 'USD', monthly_php: null, period_days: null } });
          if (b.card === 'gcash' && abroad)
             return json(200, { ok: true, read: { ...base, doc_type: 'gcash_history', monthly_php: 27_000, period_days: 32 } });
-         if (b.card === 'proof')
-            return json(200, {
-               ok: true,
-               read: {
-                  ...base,
-                  doc_type: 'payslip',
-                  monthly_php: 18_000,
-                  net_monthly_php: 18_000,
-                  period_days: 30,
-                  employer: 'NORTHWIND CONTACT CO INC',
-                  slip: { net: 9000, gross: 11_000, deductions: 2000, start: '2026-12-01', end: '2026-12-15', pay_date: '2026-12-15' },
-                  slip_check: { ok: true, why: [] }
-               }
-            });
+         if (b.card === 'proof') {
+            proofPaths = b.paths;
+            // The paper check stays on the server (review R5): never on the read the phone gets.
+            return json(200, { ok: true, read: { ...base, doc_type: 'payslip', monthly_php: 18_000, net_monthly_php: 18_000, period_days: 30, employer: 'NORTHWIND CONTACT CO INC', slip: { net: 9000, gross: 11_000, deductions: 2000, start: '2026-12-01', end: '2026-12-15', pay_date: '2026-12-15' } } });
+         }
          if (b.card === 'gcash') {
             const next = gcashReads.shift() ?? 'not_found';
             const found = next === 'found';
@@ -75,7 +87,8 @@ const mockServer = async (page: Page, gcashReads: GcashRead[]) => {
                amount_ok: found,
                sender_ok: found
             };
-            return json(200, { ok: true, read: { ...base, doc_type: 'bank_statement', monthly_php: 18_000, period_days: 32, payroll_check } });
+            const pay_view = { route: routeKey(r0), files: filesKey(b.paths), proof: filesKey(proofPaths), ...viewOf(payroll_check) };
+            return json(200, { ok: true, read: { ...base, doc_type: 'bank_statement', monthly_php: 18_000, period_days: 32, pay_key: filesKey(b.paths), pay_view } });
          }
          return json(200, { ok: true, read: { ...base, doc_type: 'bill', monthly_php: null, period_days: null } });
       }

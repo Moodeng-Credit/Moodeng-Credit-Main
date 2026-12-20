@@ -1,15 +1,15 @@
-// SIGN-UP PAYROLL PATH (switch signup_payroll_path, migration 20261220120000): the history they sent on the sign-up
+// SIGN-UP PAYROLL PATH (switch signup_payroll_path, migration 20261220180000): the history they sent on the sign-up
 // against their own "How do you get paid?" answer, with the same compare the loan form's card uses
 // (payRoute.ts payRouteCheck). Only on a pre-screening stamped with rules.payroll, for someone with a job, and only
 // when their pay card answer is whole. Pure: the reader (intakeRead.ts) gives it the rows it already has in memory.
 import type { Extracted, ExtractedTransaction } from './incomeDocs.ts';
-import type { IntakeAnswers, IntakeReads, PayCtxLine, PayLine, PayrollCheck } from './intakeCards.ts';
+import type { IntakeAnswers, IntakeReads, PaidLine, PayCtxLine, PayLine, PayrollCheck } from './intakeCards.ts';
 import { familyRouteKey, famnameOk, isAbroad, onMoneyIn, onPayroll, payrollRouteKey } from './intakeCards.ts';
 import { type PayRoute, validPayRoute } from './intakePayroll.ts';
-import { historiesOf } from './payLanding.ts';
+import { bankOf, historiesOf } from './payLanding.ts';
 import { paydaysBack, payRouteCheck, senderMatches, underOwnName } from './payRoute.ts';
-import type { PayRouteCheck } from './payRouteLine.ts';
-import { notPayLines, type SenderKind, senderKind, senderToken, typeWords } from './payLines.ts';
+import { type PayRouteCheck, where } from './payRouteLine.ts';
+import { notPayLines, payWordOf, type SenderKind, senderKind, senderToken, typeWords } from './payLines.ts';
 import { senderOf } from './scanFacts.ts';
 
 /** Their answers and rules, when this pre-screening is on the payroll path with a whole pay card answer; else null. Pure. */
@@ -26,52 +26,82 @@ export const payrollRouteOf = (answers: unknown, reads: unknown): PayRoute | nul
 const OWN_MONEY = /\b(under their own name|from their own number)\b/;
 const DAY_MS = 86_400_000;
 const shiftDay = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+const gapDays = (a: string, b: string) => (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}/;
+const isoOf = (v: unknown) => (ISO_DAY.test(String(v ?? '')) ? String(v).slice(0, 10) : null);
 /** Pay comes up to 4 days early and 5 days late (payRoute.ts EARLY / LATE). */
 const EARLY = 4;
 const LATE = 5;
-/** A payday in the last 3 days of a history is not yet covered: pay can land late around a weekend. */
-const NOT_YET = 3;
+/** A first money line this many days before the next one, in a history with no printed period, is stray (a misread date). */
+const STRAY_DAYS = 20;
 
-/** The days a history shows: from its first printed day or money line to its last (the printed period when wider). Pure. */
-export const historySpan = (doc: Pick<Extracted, 'transactions' | 'period_start' | 'period_end'>): { from: string; to: string } | null => {
-   const days = [
-      ...(doc.transactions ?? []).map((t) => String(t.date ?? '')),
-      String(doc.period_start ?? ''),
-      String(doc.period_end ?? '')
-   ]
-      .filter((d) => ISO_DAY.test(d))
-      .map((d) => d.slice(0, 10))
-      .sort();
-   return days.length ? { from: days[0], to: days[days.length - 1] } : null;
-};
 /**
- * SIGN-UP PAYROLL PATH (review P1): the paydays a history covers, newest first. Covered = the payday's window (4 days
- * early) starts inside the history and the payday is not in its last 3 days. Once or twice a month only. Pure.
+ * The days a history shows (review R1 / R4). Its printed period when it has one (a stray line dated outside it does not
+ * stretch it); else its first to last money line, a stray first line far before the rest left out. Never past today: a
+ * misread date in the future never makes a payday the history "shows". Pure.
  */
-export const coveredPaydays = (route: Pick<PayRoute, 'when' | 'days'>, span: { from: string; to: string } | null): string[] => {
-   if (!span || (route.when !== 'once' && route.when !== 'twice')) return [];
-   return paydaysBack(route.days, span.to, 400).filter((d) => shiftDay(d, -EARLY) >= span.from && d <= shiftDay(span.to, -NOT_YET));
+export const historySpan = (doc: Pick<Extracted, 'transactions' | 'period_start' | 'period_end'>, today?: string | null): { from: string; to: string } | null => {
+   const lines = (doc.transactions ?? [])
+      .map((t) => isoOf(t.date))
+      .filter((d): d is string => d !== null)
+      .sort();
+   const ps = isoOf(doc.period_start);
+   const pe = isoOf(doc.period_end);
+   let from: string;
+   let to: string;
+   if (ps && pe && ps <= pe) {
+      from = ps;
+      // Money lines after the printed end (a period misread short) still show those days.
+      to = lines.length && lines[lines.length - 1] > pe ? lines[lines.length - 1] : pe;
+   } else {
+      const days = [...lines, ...[ps, pe].filter((d): d is string => d !== null)].sort();
+      if (!days.length) return null;
+      let i = 0;
+      while (i < days.length - 2 && gapDays(days[i], days[i + 1]) > STRAY_DAYS) i += 1;
+      from = days[i];
+      to = days[days.length - 1];
+   }
+   if (today && to > today) to = today;
+   return from <= to ? { from, to } : null;
+};
+
+/**
+ * One payday of a history, as the sign-up check sees it (review R1). paid = the pay is in its window (4 days early to
+ * 5 late); not_due = it was sent no later than 5 days after the payday (the pay can still come); missing = due, and the
+ * history shows its whole window with nothing in it; uncovered = due, but the history stops before the window ends
+ * (ends_early: a newer history is asked for, never a reject); partial = the window starts before the history (not looked at).
+ */
+export type PaydayState = 'paid' | 'not_due' | 'missing' | 'uncovered' | 'partial';
+export const paydayState = (d: string, paid: boolean, span: { from: string; to: string }, sentDay: string): PaydayState => {
+   if (paid) return 'paid';
+   if (sentDay <= shiftDay(d, LATE)) return 'not_due';
+   if (shiftDay(d, -EARLY) < span.from) return 'partial';
+   return span.to >= shiftDay(d, LATE) ? 'missing' : 'uncovered';
 };
 
 const dayOf = (t: { date?: unknown }) => String(t.date ?? '').slice(0, 10);
-const PAYABLE = new Set<SenderKind>(['company', 'none', 'person', 'masked', 'phone']);
-const RANK: Record<string, number> = { company: 0, none: 1, masked: 2, phone: 2, person: 2 };
+const PAYABLE = new Set<SenderKind>(['company', 'none', 'person', 'masked', 'phone', 'number']);
+const PERSONISH = new Set<SenderKind>(['person', 'masked', 'phone', 'number']);
+const RANK: Partial<Record<SenderKind, number>> = { company: 0, none: 1, masked: 2, phone: 2, number: 2, person: 2 };
 /** Lines kept for the AI around each candidate (sanitized: tokens only) and candidates kept, at most. */
 const CTX_MAX = 30;
 const LINES_MAX = 10;
 
 /**
- * The check for one history read (all its pages merged). today = Manila's day; sentAt = when it was sent (now); idName
- * = their own name when known (else the name on the history). Pure.
+ * The check for one history read (all its pages merged). today = Manila's day it was sent (the read is made when it is
+ * sent: the "sending day" of review R1); idName = their own name when known (else the name on the history). Pure.
  *
- * EVERY payday the history covers must show the pay (review P1; no "as if it were an earlier day" re-run: a person whose
- * pay stopped is never matched on the payday before). The newest covered payday without the pay: not_found, naming the
- * day, with the last pay seen before it. An older covered payday without it while a newer one has it: matched stays, the
- * day is kept in missed (the paymatch hold, "nothing seen on {day}" for the team). A payday after the history's last day
- * that was due 3+ days before it was sent: ends_before (a person looks). Pay from a person's name, a masked name or a
- * phone number (review P3): person_line (a person looks). The loan form's payRouteCheck is unchanged; this only
- * re-decides its answer for the sign-up.
+ * Once or twice a month, every payday whose window the history reaches is looked at, newest first (review P1 / R1):
+ * a payday is "not due yet" ONLY while the sending day is no later than 5 days after it. The newest payday that is due
+ * or paid decides: paid → matched (older due paydays the history shows whole with nothing on them: missed, the paymatch
+ * hold); due and shown whole with nothing → not_found ("last seen" = the pay before it); due but the history stops before
+ * its window ends → ends_before (ends_early, a person looks; the pay before it, when seen, is matched). Never "covered"
+ * from the history's last day alone. The pay on a payday (review R4, payRouteCheck's own rules): the amount they said
+ * (15% / 25%), a bigger pay up to 3× from the company or with a payroll word in the bank's own words (a 13th month), pay
+ * in parts on one day, and in a history in another currency the company or a payroll word (amount not compared). Pay
+ * from a person's name, a masked name, a phone or account number (review P3 / R2): person_line (a person looks). The
+ * loan form's payRouteCheck is unchanged: weekly and "it changes" keep its answer, and its own mismatch (another
+ * account, another sender, their own money) stands.
  */
 export const intakePayrollCheck = (route: PayRoute, doc: Extracted, o: { today: string; sentAt: string; idName?: string | null }): PayrollCheck => {
    const histories = historiesOf([{ source: 'intake', group: 'gcash', extracted: doc, created_at: o.sentAt }]);
@@ -79,78 +109,132 @@ export const intakePayrollCheck = (route: PayRoute, doc: Extracted, o: { today: 
    const asked = { ...route, was: route.was ?? null };
    const first = payRouteCheck(asked, histories, o.today, null, o.idName ?? null);
    const own = o.idName ?? doc.holder_name ?? null;
-   const tol = Math.max(500, route.amount * (route.when === 'once' ? 0.15 : 0.25));
+   const said = route.amount;
+   const tol = Math.max(500, said * (route.when === 'once' ? 0.15 : 0.25));
    const php = (doc.currency ?? 'PHP').toUpperCase() === 'PHP';
    const all = (doc.transactions ?? []).filter((t) => ISO_DAY.test(dayOf(t)));
    const notPay = notPayLines(doc.transactions ?? []);
    const kinds = new Map(all.map((t) => [t, senderKind(t, route.from, own)] as const));
-   const ins = php ? all.filter((t) => t.amount > 0 && !notPay.has(t)) : [];
-   /** The pay candidates: about the amount, from the company, no one, or a person (never their own money or another company). */
-   const cands = ins
-      .filter((t) => Math.abs(t.amount - route.amount) <= tol && PAYABLE.has(kinds.get(t)!.kind))
-      .sort((a, b) => dayOf(b).localeCompare(dayOf(a)));
-   /** The line that is this payday's pay: in its window; the company first, then no sender, then a person. */
-   const lineOn = (d: string) =>
-      cands
-         .filter((t) => dayOf(t) >= shiftDay(d, -EARLY) && dayOf(t) <= shiftDay(d, LATE))
-         .sort((a, b) => RANK[kinds.get(a)!.kind] - RANK[kinds.get(b)!.kind] || Math.abs(a.amount - route.amount) - Math.abs(b.amount - route.amount))[0] ?? null;
-   const span = historySpan(doc);
-   const covered = coveredPaydays(route, span);
-   // payRouteCheck's own "some paydays show no pay" (only that, the pay itself as they said): matched, with the days
-   // missed worked out below (every covered payday, the paymatch hold). Its words are pinned in a test.
-   const onlyMissing = first.status === 'mismatch' && first.day_ok === true && first.amount_ok !== false && first.sender_ok !== false && /^Not as they said: the pay shows on \d+ of \d+ paydays\.$/.test(first.detail ?? '');
+   const kindOf = (t: ExtractedTransaction) => kinds.get(t)!.kind;
+   const ins = all.filter((t) => t.amount > 0 && !notPay.has(t) && PAYABLE.has(kindOf(t)));
+   /** Plainly the pay: from the company, or a payroll word in the bank's own words for it. */
+   const strong = (t: ExtractedTransaction) => kindOf(t) === 'company' || payWordOf(t);
+   const rank = (list: ExtractedTransaction[], amount: number) =>
+      [...list].sort((a, b) => (RANK[kindOf(a)] ?? 9) - (RANK[kindOf(b)] ?? 9) || Math.abs(a.amount - amount) - Math.abs(b.amount - amount));
+   /** The pay candidates kept for the AI and the team: about the amount, from the company, no one, or a person. */
+   const cands = php ? ins.filter((t) => Math.abs(t.amount - said) <= tol).sort((a, b) => dayOf(b).localeCompare(dayOf(a))) : [];
+   type Pay = { t: ExtractedTransaction; amount: number };
+   const inWin = (t: ExtractedTransaction, d: string) => dayOf(t) >= shiftDay(d, -EARLY) && dayOf(t) <= shiftDay(d, LATE);
+   /** This payday's pay: the company first, then no sender, then a person; the amount as payRouteCheck allows it. */
+   const payOn = (d: string): Pay | null => {
+      const w = ins.filter((t) => inWin(t, d));
+      if (!php) {
+         const t = rank(w.filter(strong), said)[0];
+         return t ? { t, amount: t.amount } : null;
+      }
+      const fits = w.filter((t) => Math.abs(t.amount - said) <= tol || (strong(t) && t.amount > said && t.amount <= said * 3));
+      if (fits.length) {
+         const t = rank(fits, said)[0];
+         return { t, amount: t.amount };
+      }
+      // Sent in two parts on one day: the pay is both.
+      const parts = w.filter(strong);
+      for (const t of parts) {
+         const group = parts.filter((y) => Math.abs(gapDays(dayOf(t), dayOf(y))) <= 1);
+         const sum = group.reduce((n, y) => n + y.amount, 0);
+         if (group.length > 1 && sum >= said - tol && sum <= said * 3) return { t: rank(group, said)[0], amount: sum };
+      }
+      return null;
+   };
    type C = Pick<PayRouteCheck, 'status' | 'payday' | 'day_ok' | 'amount_ok' | 'sender_ok' | 'seen_on' | 'seen_amount' | 'seen_currency' | 'seen_sender' | 'detail'>;
-   const matchedAt = (d: string, t: ExtractedTransaction): C => ({ status: 'matched', payday: d, day_ok: true, amount_ok: true, sender_ok: kinds.get(t)!.kind === 'company' ? true : null, seen_on: dayOf(t), seen_amount: t.amount, seen_currency: 'PHP', seen_sender: senderOf(t), detail: '' });
-   const notFoundAt = (d: string): C => ({ status: 'not_found', payday: d, day_ok: null, amount_ok: null, sender_ok: null, seen_on: null, seen_amount: null, seen_currency: null, seen_sender: null, detail: '' });
-   let c: C = onlyMissing ? { ...first, status: 'matched' } : first;
-   // Another sender on the day and the amount, and that sender is a person, a masked name or a number: matched, and a
-   // person looks at who sent it (P3), rather than "another sender".
-   if (c.status === 'mismatch' && c.day_ok === true && c.amount_ok !== false && c.sender_ok === false && c.payday) {
-      const t = lineOn(c.payday);
-      if (t && ['person', 'masked', 'phone'].includes(kinds.get(t)!.kind)) c = matchedAt(c.payday, t);
+   const matchedAt = (d: string, p: Pay): C => ({
+      status: 'matched', payday: d, day_ok: true, amount_ok: php ? true : null, sender_ok: kindOf(p.t) === 'company' ? true : null,
+      seen_on: dayOf(p.t), seen_amount: p.amount, seen_currency: php ? 'PHP' : (doc.currency ?? 'PHP').toUpperCase(), seen_sender: senderOf(p.t), detail: ''
+   });
+   const bare = (status: 'not_found' | 'no_history', d: string | null): C => ({ status, payday: d, day_ok: null, amount_ok: null, sender_ok: null, seen_on: null, seen_amount: null, seen_currency: null, seen_sender: null, detail: '' });
+
+   const span = historySpan(doc, o.today);
+   const monthly = route.when === 'once' || route.when === 'twice';
+   type Day = { d: string; pay: Pay | null; state: PaydayState };
+   const days: Day[] =
+      monthly && span
+         ? paydaysBack(route.days, shiftDay(o.today, EARLY), 400)
+              // Every payday from the history's start on, those after its end too (due ones are "uncovered").
+              .filter((d) => shiftDay(d, LATE) >= span.from)
+              .map((d) => {
+                 const pay = payOn(d);
+                 return { d, pay, state: paydayState(d, Boolean(pay), span, o.today) };
+              })
+         : [];
+   // The paydays that say something, newest first.
+   const rel = days.filter((x) => x.state === 'paid' || x.state === 'missing' || x.state === 'uncovered');
+   let mine: { c: C; at: Day | null; missed: string[]; ends: string | null; last: Day | null } | null = null;
+   const from = (i: number, ends: string | null) => {
+      const x = rel[i];
+      if (!x) return null;
+      if (x.state === 'paid') return { c: matchedAt(x.d, x.pay!), at: x, missed: rel.slice(i + 1).filter((y) => y.state === 'missing').map((y) => y.d), ends, last: null };
+      if (x.state === 'missing') return { c: bare('not_found', x.d), at: null, missed: [], ends, last: rel.slice(i + 1).find((y) => y.state === 'paid') ?? null };
+      return null;
+   };
+   if (rel.length) {
+      // Due paydays the history stops before: the newest is named (ends_early); the newest payday it does show decides.
+      const k = rel.findIndex((x) => x.state !== 'uncovered');
+      const ends = k === 0 ? null : rel[0].d;
+      mine = (k >= 0 ? from(k, ends) : null) ?? { c: bare('no_history', rel[0].d), at: null, missed: [], ends, last: null };
    }
-   const newest = covered[0];
-   const missedNewest: string[] = [];
-   // A payday after the history's last day is not looked at again here: payRouteCheck's answer stands. One in the
-   // history's last 3 days is not yet covered.
-   const pastEnd = Boolean(c.payday && span && c.payday > span.to);
-   if (newest && !pastEnd && c.status !== 'cash' && c.status !== 'mismatch' && c.payday !== newest && !(c.status === 'no_history' && !c.payday)) {
-      // payRouteCheck looked at another payday than the newest one the history covers: decide that one. Pay found on a
-      // newer payday (in the history's last 3 days) stands; the newest covered one without it is then a day missed.
-      const t = lineOn(newest);
-      const newer = c.status === 'matched' && Boolean(c.payday && c.payday > newest);
-      if (newer && !t) missedNewest.push(newest);
-      else if (!newer) c = t ? matchedAt(newest, t) : notFoundAt(newest);
-   }
-   const fromSelf = OWN_MONEY.test(c.detail ?? '');
+
+   // payRouteCheck's own "some paydays show no pay" (only that, the pay itself as they said): the paydays above decide.
+   // Its words are pinned in a test.
+   const onlyMissing = first.status === 'mismatch' && first.day_ok === true && first.amount_ok !== false && first.sender_ok !== false && /^Not as they said: the pay shows on \d+ of \d+ paydays\.$/.test(first.detail ?? '');
+   // Another sender on the day and the amount, and that sender is a person, a masked name or a number: the paydays
+   // decide (matched, and a person looks at who sent it, P3), rather than "another sender".
+   const onDay = first.payday ? payOn(first.payday) : null;
+   const personOnDay = first.status === 'mismatch' && first.day_ok === true && first.amount_ok !== false && first.sender_ok === false && onDay !== null && PERSONISH.has(kindOf(onDay.t));
+   const fromSelf = OWN_MONEY.test(first.detail ?? '');
+   // A history printed with another bank than the pay card's: not their pay account (payRouteCheck's no_history stands).
+   const [mineBank, printed] = [bankOf(where(route)), bankOf(doc.institution)];
+   const otherAccount = Boolean(mineBank && printed && mineBank !== printed);
+   let c: C;
+   let at: Day | null = null;
+   if (first.status === 'cash' || !monthly || fromSelf || otherAccount) c = first;
+   else if (first.status === 'mismatch' && !onlyMissing && !personOnDay) c = first;
+   else if (mine) {
+      c = mine.c;
+      at = mine.at;
+   } else c = first.status === 'mismatch' ? bare('no_history', null) : first;
+   const ours = Boolean(mine && c === mine.c);
+
    // The line seen on the payday looked at, as the classifier reads it (a person's name is never shown whole).
-   const seenLine = c.seen_on ? (all.find((t) => dayOf(t) === c.seen_on && t.amount === c.seen_amount) ?? null) : null;
+   const seenLine = at?.pay?.t ?? (c.seen_on ? (all.find((t) => dayOf(t) === c.seen_on && t.amount === c.seen_amount) ?? null) : null);
    const seenKind = seenLine ? kinds.get(seenLine)! : null;
    const shownOf = (t: ExtractedTransaction) => {
       const k = kinds.get(t)!;
       return k.kind === 'company' ? senderOf(t) : k.shown;
    };
    const seen = c.seen_on && c.seen_amount != null && (c.seen_currency ?? 'PHP') === 'PHP' ? [{ date: c.seen_on, amount: c.seen_amount, sender: seenLine ? shownOf(seenLine) : c.seen_sender }] : [];
-   // Matched: one more pay like it on another day, when the history shows one (at most 2 lines, as the card says).
+   // The pay on each payday that has it (review R3: what unnamed pay is checked on), newest first.
+   const paidDays = ours && c.status === 'matched' ? days.filter((x) => x.state === 'paid' && x.d <= (c.payday as string)) : [];
+   // Matched: one more pay like it on another payday, when the history shows one (at most 2 lines, as the card says).
    if (seen.length && !fromSelf && c.status === 'matched') {
-      const other = cands.find((t) => dayOf(t) !== seen[0].date && (c.sender_ok === true ? kinds.get(t)!.kind === 'company' : true));
+      const other = paidDays.find((x) => dayOf(x.pay!.t) !== seen[0].date)?.pay?.t ?? cands.find((t) => dayOf(t) !== seen[0].date && (c.sender_ok === true ? kindOf(t) === 'company' : true));
       if (other) seen.push({ date: dayOf(other), amount: other.amount, sender: shownOf(other) });
    }
-   // Every older covered payday must show the pay too.
-   const older = c.payday ? covered.filter((d) => d < (c.payday as string)) : [];
-   const missed = c.status === 'matched' && !fromSelf ? [...missedNewest, ...older.filter((d) => d !== missedNewest[0] && !lineOn(d))].sort().reverse() : [];
-   // Not found: the last pay seen on a covered payday before it ("Last seen").
-   const lastDay = c.status === 'not_found' ? older.find((d) => lineOn(d)) : undefined;
-   const lastLine = lastDay ? lineOn(lastDay) : null;
-   // P3: pay on a payday from a person's name, a masked name or a phone number.
-   const paidLines = c.status === 'matched' && c.payday ? [c.payday, ...older].map(lineOn).filter((t): t is ExtractedTransaction => Boolean(t)) : [];
-   const personT = [seenLine, ...paidLines].find((t) => t && ['person', 'masked', 'phone'].includes(kinds.get(t)!.kind)) ?? null;
-   // A payday after the history's last line, already paid 3+ days before it was sent: the history stops before it.
-   const due = paydaysBack(route.days, shiftDay(o.today, -NOT_YET), 40).filter((d) => route.when === 'once' || route.when === 'twice');
-   const endsBefore = span && due[0] && due[0] > span.to ? due[0] : null;
+   const missed = ours && c.status === 'matched' ? mine!.missed : [];
+   const lastLine = ours && c.status === 'not_found' ? (mine!.last?.pay ?? null) : null;
+   // P3 / R2: pay on a payday from a person's name, a masked name, a phone or account number: a person looks.
+   const personT = [seenLine, ...paidDays.map((x) => x.pay!.t)].find((t) => t && PERSONISH.has(kindOf(t))) ?? null;
+   const endsBefore = ours ? mine!.ends : null;
    // The candidates and the lines around them, as tokens (P2: no text as written), for the unnamed-pay check and its AI.
-   const lines: PayLine[] = cands.slice(0, LINES_MAX).map((t) => ({ date: dayOf(t), amount: t.amount, kind: kinds.get(t)!.kind as PayLine['kind'] }));
-   const near = (t: ExtractedTransaction) => lines.some((l) => Math.abs(Date.parse(`${dayOf(t)}T00:00:00Z`) - Date.parse(`${l.date}T00:00:00Z`)) <= 3 * DAY_MS);
+   const lineOf = (t: ExtractedTransaction, amount = t.amount): PayLine => ({
+      date: dayOf(t),
+      amount,
+      kind: kindOf(t) as PayLine['kind'],
+      sender: senderToken(kinds.get(t)!),
+      words: typeWords(t)
+   });
+   const lines: PayLine[] = cands.slice(0, LINES_MAX).map((t) => lineOf(t));
+   const paid: PaidLine[] = php ? paidDays.slice(0, LINES_MAX).map((x) => ({ payday: x.d, ...lineOf(x.pay!.t, x.pay!.amount) })) : [];
+   const near = (t: ExtractedTransaction) => [...lines, ...paid].some((l) => Math.abs(gapDays(dayOf(t), l.date)) <= 3);
    const ctx: PayCtxLine[] = php ? all.filter(near).slice(0, CTX_MAX).map((t) => ({ date: dayOf(t), amount: t.amount, sender: senderToken(kinds.get(t)!), words: typeWords(t) })) : [];
    return {
       // Their own money is never their pay.
@@ -163,11 +247,12 @@ export const intakePayrollCheck = (route: PayRoute, doc: Extracted, o: { today: 
       amount_ok: c.amount_ok,
       sender_ok: seenKind && seenKind.kind !== 'company' && c.sender_ok === true ? null : c.sender_ok,
       ...(missed.length ? { missed } : {}),
-      ...(lastLine ? { last_seen: { date: dayOf(lastLine), amount: lastLine.amount } } : {}),
+      ...(lastLine ? { last_seen: { date: dayOf(lastLine.t), amount: lastLine.amount } } : {}),
       ...(personT && c.status === 'matched' && !fromSelf ? { person_line: { date: dayOf(personT), amount: personT.amount, shown: kinds.get(personT)!.shown ?? 'a person' } } : {}),
-      ...(endsBefore && c.status === 'matched' ? { ends_before: endsBefore } : {}),
+      ...(endsBefore && (c.status === 'matched' || c.status === 'no_history') ? { ends_before: endsBefore } : {}),
       ...(span ? { span } : {}),
       lines,
+      ...(paid.length ? { paid } : {}),
       ctx
    };
 };

@@ -15,7 +15,7 @@ import { PAYSLIP_EMPLOYER_OFF } from '@/lib/intake/cards';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /**
- * SIGN-UP PAYROLL PATH on the admin pre-screening page (migration 20261220160000), team only: the counts block, and per
+ * SIGN-UP PAYROLL PATH on the admin pre-screening page (migration 20261220190000), team only: the counts block, and per
  * stamped row the pay check lines with the "Same company" button. Rows not stamped rules.payroll show nothing new.
  */
 

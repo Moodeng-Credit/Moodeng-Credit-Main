@@ -1,4 +1,4 @@
-// Sign-up payroll path, part 2 (migration 20261220160000, behind signup_payroll_path, off): "Who pays you?" and a client
+// Sign-up payroll path, part 2 (migration 20261220190000, behind signup_payroll_path, off): "Who pays you?" and a client
 // abroad (always a person looks, never a reject, never users.pay_route), the team's "Same company" pairs (server only),
 // and the counts block's fixtures (real evaluateIntake output, read by the local Postgres test). Made-up people and
 // companies only.

@@ -1,4 +1,4 @@
-// SIGN-UP PAYROLL PATH, A CLIENT ABROAD (migration 20261220160000): the history they sent, looked at for the person
+// SIGN-UP PAYROLL PATH, A CLIENT ABROAD (migration 20261220190000): the history they sent, looked at for the person
 // deciding. Up to 2 money-in lines near the days they said, as printed, each marked when it names the service they
 // picked, is in a foreign currency, or names the client. Information only, never a rule: this route always waits for a
 // person (cards.ts payCheckState 'abroad'). Pure: the reader (intakeRead.ts) gives it the rows it already has in memory.

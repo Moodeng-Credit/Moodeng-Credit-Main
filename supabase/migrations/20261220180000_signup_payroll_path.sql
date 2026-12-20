@@ -30,6 +30,8 @@
 --      partial one would be refused by its own readers. The team reads it from the sign-up answers.
 --   6. private.loan_checkin_for_team (the scorecard's copy of the sign-up answers) also passes jobkind, payroute,
 --      famsend, lands and famname. Only the team reads it.
+--   8. public.pre_screenings.intake_pay (new column) and its three service-role writers: the history's pay check and the
+--      payslip's paper check, kept out of intake_reads, which the borrower's own start functions return (review R5).
 --
 -- Idempotent: create or replace, drop trigger if exists, settings row only if missing (off).
 
@@ -46,9 +48,9 @@ declare
 begin
    for f in
       select * from (values
-         ('public.pre_screening_intake_save(text, text, jsonb)', '687808b586aedd8274099fc07a20a805', '2f485089025c9a0fea7917aeae9ac336', '20261217020000_sign_up_uploads'),
-         ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '085634981e24755e916c9c61863a9889', '4ef4aeffad4868e8da43c7468535638a', '20261215210000_signup_missing_questions'),
-         ('public.intake_place(uuid, jsonb, jsonb)', '7f2ed0272a883dd59f97ef21a978a2f3', 'cb7c01e9bc1a36c640332208e11a750e', '20261129200000_income_intake'),
+         ('public.pre_screening_intake_save(text, text, jsonb)', '687808b586aedd8274099fc07a20a805', 'f9dcdcfd3b11db78d2fdbbc2a1f9ea16', '20261217020000_sign_up_uploads'),
+         ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '085634981e24755e916c9c61863a9889', '281b7e864cd2844912220e0391927ffb', '20261215210000_signup_missing_questions'),
+         ('public.intake_place(uuid, jsonb, jsonb)', '7f2ed0272a883dd59f97ef21a978a2f3', 'a659abed9ab89089a3a7d31fb1d59ba9', '20261129200000_income_intake'),
          ('private.loan_checkin_for_team(uuid)', '1152be447c833bef7e7f44eaf2fd4038', '87ad59399f03dde9659a50a493c680fb', '20261215205000_returning_card')
       ) as t(fn, was, mine, came_from)
    loop
@@ -225,7 +227,7 @@ begin
       return v->>'used' = 'yes' and jsonb_typeof(v->'why') = 'string'
         and v->>'why' in ('limit', 'interest', 'no', 'late', 'options', 'rather')
         and v ? 'gscore' and app_private.intake_gscore_ok(v->'gscore');
-    -- PAYROLL PATH (20261220120000).
+    -- PAYROLL PATH (20261220180000).
     when 'jobkind' then
       return app_private.intake_keys_ok(v, array['v', 'company']) and v->>'v' in ('bpo', 'va', 'other')
         and jsonb_typeof(v->'company') = 'string' and length(app_private.intake_name_text(v->>'company')) >= 2 and length(v->>'company') <= 60
@@ -279,7 +281,7 @@ declare
 begin
   select * into s from public.pre_screenings where token = p_token for update;
   if s.id is null then raise exception 'bad_link'; end if;
-  -- Sign-up payroll path (20261220120000): stamped at the start only; read from the row, never from the switch now. It
+  -- Sign-up payroll path (20261220180000): stamped at the start only; read from the row, never from the switch now. It
   -- implies the full list.
   v_payroll := coalesce(s.intake_reads->'rules'->'payroll' = 'true'::jsonb, false);
   if s.status <> 'open' then
@@ -344,6 +346,9 @@ begin
   end if;
   if length(v_draft::text) > 20000 then raise exception 'too_big'; end if;
   update public.pre_screenings set draft_intake = v_draft, draft_at = now() where id = s.id;
+  -- Review R12: the flood guard's trigger can skip the update (0 rows). On a payroll row that is said ('busy': the phone
+  -- tries again), never "saved"; every other row gets exactly the old reply.
+  if not found and v_payroll then return jsonb_build_object('status', 'busy'); end if;
   return jsonb_build_object('status', 'saved');
 end;
 $function$;
@@ -387,7 +392,7 @@ begin
        or (k in ('payday_start', 'payday_end') and (v = 'null'::jsonb or (jsonb_typeof(v) = 'number' and (v #>> '{}') ~ '^\d{1,2}$' and (v #>> '{}')::int between 1 and 31)))
        or (k = 'monthly_expenses' and v #>> '{}' in ('under_50', '50_150', '150_300', '300_plus'))
        or (k = 'other_income' and jsonb_typeof(v) = 'string' and length(v #>> '{}') between 1 and 200)
-       -- PAYROLL PATH (20261220120000): only from a payroll row, and the same checks as the card.
+       -- PAYROLL PATH (20261220180000): only from a payroll row, and the same checks as the card.
        or (k = 'pay_route' and coalesce(s.intake_reads->'rules'->'payroll' = 'true'::jsonb, false) and app_private.intake_payroute_ok(v))
        -- The kind of job ONLY: users.profession reaches lenders (public_user_profiles), the company never does.
        or (k = 'profession' and coalesce(s.intake_reads->'rules'->'payroll' = 'true'::jsonb, false)
@@ -483,66 +488,160 @@ insert into public.telegram_bot_settings (key, value)
 values ('signup_payroll_path', 'off')
 on conflict (key) do nothing;
 
--- ── 8. unnamed pay: the AI's answer and the payslip's recheck, saved narrowly (review P4 / P5 / P6) ────────
--- public.intake_save_read REPLACES a read and deletes the borrower's answers about it (borrower_evidence income:sender:…,
--- income:cash_in:…, debts:deduction:…): fine for a new paper, wrong for an AI answer arriving 6–40 s later while they
--- answer those very questions. These two touch ONLY the unnamed-pay part of the history's pay check, delete nothing, and
--- are for the server only (service role).
---
--- The AI's late answer: compare-and-set on its key (cards.ts payAiKey: the history's files, the line, the payslip, the
--- pay answer). Saved only while the check still waits for THAT question; sets the verdict and "by": 'payslip' together.
-create or replace function public.intake_pay_ai_save(p_id uuid, p_key text, p_ai jsonb)
+-- ── 8. the pay check, kept where no borrower can fetch it (review R5), and saved narrowly (P4 / P5 / P6 / R7) ─
+-- The anon start functions return intake_reads whole to the borrower's own page (pre_screening_start_base: 'reads';
+-- pre_screening_interview_start: 'reads'). So the history's pay check (its lines, which part failed, the AI's notes) and
+-- the payslip's paper check are kept in their own column, which no borrower-callable function returns, and which only
+-- the functions below write (service role). Shape, per row:
+--   {"gcash": {"path", "files_key", "check": <PayrollCheck>}, "proof": {"path", "slip_check": {ok, why}}, "asked": true}
+-- intake_reads keeps only what the phone shows: the history read's pay_view (the "Your pay" card's view, whether the AI
+-- chat is skipped, and the answers it was worked out with) and pay_key (its files). The server puts the two together by
+-- path and files (payPrivate.ts withPayPrivate); a part for another read is never used.
+-- Rows off the path never get anything here: every write needs the row stamped with rules.payroll.
+alter table public.pre_screenings add column if not exists intake_pay jsonb;
+comment on column public.pre_screenings.intake_pay is
+  'SIGN-UP PAYROLL PATH (review R5): the history''s pay check and the payslip''s paper check, for the server and the team only (never returned by a borrower-callable function). Written by intake_pay_put / intake_pay_ai_save / intake_pay_unnamed_save.';
+
+-- One card's part, after its read is saved: only while that card still holds the read with that first file.
+-- p_asked: the view saved with it is the one "add the history that shows …" ask, kept on the row for good (review R10).
+create or replace function public.intake_pay_put(p_id uuid, p_card text, p_path text, p_value jsonb, p_asked boolean default false)
 returns boolean
 language plpgsql
 security definer
 set search_path to ''
 as $function$
 declare
+  s record;
+begin
+  if p_card not in ('gcash', 'proof') or p_path is null
+     or (p_value is not null and (jsonb_typeof(p_value) <> 'object' or p_value->>'path' is distinct from p_path))
+     or length(coalesce(p_value, 'null'::jsonb)::text) > 60000 then
+    raise exception 'bad_pay';
+  end if;
+  select id, intake_reads, intake_pay into s from public.pre_screenings where id = p_id for update;
+  if s.id is null or not coalesce(s.intake_reads->'rules'->'payroll' = 'true'::jsonb, false)
+     or s.intake_reads->p_card->>'path' is distinct from p_path then
+    return false;
+  end if;
+  update public.pre_screenings
+     set intake_pay = (coalesce(intake_pay, '{}'::jsonb) - p_card)
+                   || case when p_value is null then '{}'::jsonb else jsonb_build_object(p_card, p_value) end
+                   || case when p_asked then '{"asked": true}'::jsonb else '{}'::jsonb end
+   where id = p_id;
+  return found;
+end;
+$function$;
+revoke all on function public.intake_pay_put(uuid, text, text, jsonb, boolean) from public, anon, authenticated;
+grant execute on function public.intake_pay_put(uuid, text, text, jsonb, boolean) to service_role;
+
+-- The history read's pay_view: only what the phone shows (checked here, so nothing else rides along).
+create or replace function app_private.intake_pay_view_ok(v jsonb)
+returns boolean
+language sql
+immutable
+set search_path to ''
+as $function$
+  select v is null or jsonb_typeof(v) = 'null' or (
+    jsonb_typeof(v) = 'object'
+    and (select count(*) from jsonb_object_keys(v) k where k not in ('route', 'files', 'proof', 'view', 'day', 'skip')) = 0
+    and (v->'day' is null or jsonb_typeof(v->'day') = 'null' or (v->>'day') ~ '^\d{4}-\d{2}-\d{2}$')
+    and jsonb_typeof(v->'route') = 'string' and jsonb_typeof(v->'files') = 'string' and jsonb_typeof(v->'proof') = 'string'
+    and jsonb_typeof(v->'skip') = 'boolean'
+    and (jsonb_typeof(v->'view') = 'null' or v->>'view' in ('found', 'not_seen', 'ask_period', 'neutral'))
+    and length(v::text) <= 400);
+$function$;
+
+-- Sets the history read's pay_view next to its private check (same read only). Inside the saves below.
+create or replace function app_private.intake_pay_set_view(p_reads jsonb, p_path text, p_view jsonb)
+returns jsonb
+language sql
+immutable
+set search_path to ''
+as $function$
+  select case
+    when p_reads->'gcash'->>'path' is distinct from p_path then p_reads
+    when p_view is null or jsonb_typeof(p_view) = 'null' then p_reads #- '{gcash,pay_view}'
+    else jsonb_set(p_reads, '{gcash,pay_view}', p_view) end;
+$function$;
+
+-- public.intake_save_read REPLACES a read and deletes the borrower's answers about it (borrower_evidence income:sender:…,
+-- income:cash_in:…, debts:deduction:…): fine for a new paper, wrong for an AI answer arriving 6–40 s later while they
+-- answer those very questions. These two touch ONLY the unnamed-pay part of the history's private check and its
+-- pay_view, delete nothing, and are for the server only (service role).
+--
+-- The AI's late answer: compare-and-set on its key (cards.ts payAiKey: the history's files, the lines, the payslip's
+-- files, pay date and paper check, the pay answer). Saved only while the check still waits for THAT question.
+create or replace function public.intake_pay_ai_save(p_id uuid, p_key text, p_ai jsonb, p_view jsonb default null, p_asked boolean default false)
+returns boolean
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  s record;
   v_check jsonb;
 begin
   if p_key is null or length(p_key) > 600 or jsonb_typeof(p_ai) <> 'object' or length(p_ai::text) > 1000
      or p_ai->>'key' is distinct from p_key
-     or coalesce(p_ai->>'verdict', '') not in ('salary', 'not_salary', 'unsure', 'failed') then
+     or coalesce(p_ai->>'verdict', '') not in ('salary', 'not_salary', 'unsure', 'failed')
+     or not app_private.intake_pay_view_ok(p_view) then
     raise exception 'bad_ai';
   end if;
-  select intake_reads->'gcash'->'payroll_check' into v_check from public.pre_screenings where id = p_id for update;
+  select id, intake_reads, intake_pay into s from public.pre_screenings where id = p_id for update;
+  v_check := s.intake_pay->'gcash'->'check';
   if v_check is null or jsonb_typeof(v_check->'unnamed') <> 'object'
      or v_check->'unnamed'->'ai'->>'key' is distinct from p_key or v_check->'unnamed'->'ai'->>'verdict' <> 'wait' then
     return false;
   end if;
   v_check := jsonb_set(v_check - 'by', '{unnamed,ai}', p_ai)
           || case when p_ai->>'verdict' = 'salary' then '{"by": "payslip"}'::jsonb else '{}'::jsonb end;
-  update public.pre_screenings set intake_reads = jsonb_set(intake_reads, '{gcash,payroll_check}', v_check) where id = p_id;
+  update public.pre_screenings
+     set intake_pay = jsonb_set(intake_pay, '{gcash,check}', v_check)
+                   || case when p_asked then '{"asked": true}'::jsonb else '{}'::jsonb end,
+         intake_reads = app_private.intake_pay_set_view(intake_reads, s.intake_pay->'gcash'->>'path', p_view)
+   where id = p_id;
   return found;
 end;
 $function$;
-revoke all on function public.intake_pay_ai_save(uuid, text, jsonb) from public, anon, authenticated;
-grant execute on function public.intake_pay_ai_save(uuid, text, jsonb) to service_role;
+revoke all on function public.intake_pay_ai_save(uuid, text, jsonb, jsonb, boolean) from public, anon, authenticated;
+grant execute on function public.intake_pay_ai_save(uuid, text, jsonb, jsonb, boolean) to service_role;
 
--- A payslip read after the history: the history's unnamed-pay part again, while the card still holds that history
--- (its first file) and the check is for the same pay answer. "by" follows the verdict (only 'salary' counts).
-create or replace function public.intake_pay_unnamed_save(p_id uuid, p_path text, p_route text, p_unnamed jsonb)
+-- The unnamed-pay part again (a payslip read after the history; the grade's own ask, review R8): compare-and-set on the
+-- check it was worked out from (review R7): the same history files, the same pay answer and the same unnamed part as
+-- before, and the card still holding that history. "by" follows the verdict (only 'salary' counts).
+create or replace function public.intake_pay_unnamed_save(
+  p_id uuid, p_files_key text, p_route text, p_was jsonb, p_unnamed jsonb, p_view jsonb default null, p_asked boolean default false)
 returns boolean
 language plpgsql
 security definer
 set search_path to ''
 as $function$
 declare
+  s record;
   v_check jsonb;
 begin
-  if p_path is null or p_route is null or (p_unnamed is not null and jsonb_typeof(p_unnamed) <> 'object' and jsonb_typeof(p_unnamed) <> 'null')
-     or length(coalesce(p_unnamed, 'null'::jsonb)::text) > 2000 then
+  if p_route is null or (p_unnamed is not null and jsonb_typeof(p_unnamed) not in ('object', 'null'))
+     or length(coalesce(p_unnamed, 'null'::jsonb)::text) > 4000 or not app_private.intake_pay_view_ok(p_view) then
     raise exception 'bad_unnamed';
   end if;
-  select intake_reads->'gcash'->'payroll_check' into v_check from public.pre_screenings
-   where id = p_id and intake_reads->'gcash'->>'path' = p_path for update;
-  if v_check is null or v_check->>'route' is distinct from p_route then return false; end if;
+  select id, intake_reads, intake_pay into s from public.pre_screenings where id = p_id for update;
+  v_check := s.intake_pay->'gcash'->'check';
+  if v_check is null or v_check->>'route' is distinct from p_route
+     or v_check->>'files_key' is distinct from p_files_key
+     or coalesce(v_check->'unnamed', 'null'::jsonb) is distinct from coalesce(p_was, 'null'::jsonb)
+     or s.intake_reads->'gcash'->>'path' is distinct from s.intake_pay->'gcash'->>'path' then
+    return false;
+  end if;
   v_check := v_check - 'by' - 'unnamed'
           || case when jsonb_typeof(p_unnamed) = 'object' then jsonb_build_object('unnamed', p_unnamed) else '{}'::jsonb end
           || case when p_unnamed->'ai'->>'verdict' = 'salary' then '{"by": "payslip"}'::jsonb else '{}'::jsonb end;
-  update public.pre_screenings set intake_reads = jsonb_set(intake_reads, '{gcash,payroll_check}', v_check) where id = p_id;
+  update public.pre_screenings
+     set intake_pay = jsonb_set(intake_pay, '{gcash,check}', v_check)
+                   || case when p_asked then '{"asked": true}'::jsonb else '{}'::jsonb end,
+         intake_reads = app_private.intake_pay_set_view(intake_reads, s.intake_pay->'gcash'->>'path', p_view)
+   where id = p_id;
   return found;
 end;
 $function$;
-revoke all on function public.intake_pay_unnamed_save(uuid, text, text, jsonb) from public, anon, authenticated;
-grant execute on function public.intake_pay_unnamed_save(uuid, text, text, jsonb) to service_role;
+revoke all on function public.intake_pay_unnamed_save(uuid, text, text, jsonb, jsonb, jsonb, boolean) from public, anon, authenticated;
+grant execute on function public.intake_pay_unnamed_save(uuid, text, text, jsonb, jsonb, jsonb, boolean) to service_role;

@@ -1,5 +1,5 @@
 // SIGN-UP PAYROLL PATH: the company pairs the team marked "Same company" on the pre-screening page (admin-only RPC
-// public.intake_same_company, team-only table public.intake_company_pairs, migration 20261220160000). A pair counts
+// public.intake_same_company, team-only table public.intake_company_pairs, migration 20261220190000). A pair counts
 // only for sign-ups STARTED after it was made (review A1: made_at < pre_screenings.created_at), so it never re-decides
 // a row that was already held when the team tapped, including the tapped one; a removed pair never counts. Never on
 // the phone: the server's result wins.

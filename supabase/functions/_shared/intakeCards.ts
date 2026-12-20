@@ -305,6 +305,27 @@ export type IntakeRead = {
     * Information only, never a rule: this route always waits for a person.
     */
    abroad_check?: AbroadCheck;
+   /**
+    * PAYROLL PATH, review R5: what the phone may know of the pay check, worked out by the server: the "Your pay" card's
+    * view and whether the AI chat is skipped, for the answers it was worked out with (their pay answer, the history's
+    * files and the payslip's files). The check itself (lines, the AI's notes, which part failed) and the payslip's
+    * paper check are kept in pre_screenings.intake_pay, which no borrower-callable function returns.
+    */
+   pay_view?: PayView;
+   /** In the reply to a payslip upload only: the history card's pay_view again, with this payslip (never saved). */
+   gcash_view?: PayView;
+   /** Review R5: filesKey of this read's files, so its private pay check is put back only on this very read. */
+   pay_key?: string;
+};
+/** PAYROLL PATH, review R5: the pay check as the phone sees it (see IntakeRead.pay_view). */
+export type PayView = {
+   route: string;
+   files: string;
+   proof: string;
+   view: 'found' | 'not_seen' | 'ask_period' | 'neutral' | null;
+   /** ask_period only: the payday to show the history of (the payslip's pay date, else its period's end). */
+   day?: string | null;
+   skip: boolean;
 };
 /** A CLIENT ABROAD: how the money reaches them. */
 export type AbroadVia = 'wise' | 'paypal' | 'payoneer' | 'upwork' | 'remit' | 'bank';
@@ -337,7 +358,7 @@ export type PayslipFacts = {
  * period's end to 7 days after) and the company they typed is the payslip's employer. other_period = the history does
  * not reach the payslip's payday, so it cannot be told.
  */
-export type UnnamedState = 'payslip_ok' | 'no_payslip' | 'company_off' | 'amount_off' | 'day_off' | 'other_period';
+export type UnnamedState = 'payslip_ok' | 'no_payslip' | 'company_off' | 'amount_off' | 'day_off' | 'other_period' | 'newer_off';
 /** The AI's sense check of unnamed pay: wait = not back in time; failed = down or out of credit; off = switch off. */
 export type PayAiVerdict = 'salary' | 'not_salary' | 'unsure' | 'wait' | 'failed' | 'off';
 export type UnnamedPay = {
@@ -388,11 +409,22 @@ export type PayrollCheck = {
    asked?: boolean;
    /** Review P7: the pay candidates (about the amount they said), newest first; kind = who sent it (payLines.ts). */
    lines?: PayLine[];
+   /** Review R3: the pay on each payday that has it (newest first), the payday the check matched and older. */
+   paid?: PaidLine[];
    /** Review P2: the money lines around the candidates as tokens only (never the words as printed), for the AI. */
    ctx?: PayCtxLine[];
 };
 /** PAYROLL PATH: a pay candidate line of a history (payLines.ts senderKind). */
-export type PayLine = { date: string; amount: number; kind: 'company' | 'none' | 'person' | 'masked' | 'phone' };
+export type PayLine = {
+   date: string;
+   amount: number;
+   kind: 'company' | 'none' | 'person' | 'masked' | 'phone' | 'number';
+   /** Review R3: the sender token and the bank's own type words (payLines.ts), to compare unnamed lines with each other. */
+   sender?: string;
+   words?: string[];
+};
+/** Review R3: the pay on one payday of the history (the line, or the parts' total), as the check placed it. */
+export type PaidLine = PayLine & { payday: string };
 /** PAYROLL PATH: one money line for the AI: a sender token ("[no sender printed]") and fixed type words, nothing else. */
 export type PayCtxLine = { date: string; amount: number; sender: string; words: string[] };
 /** extra = the other account sent on the "help us understand" card. */
@@ -420,7 +452,7 @@ export type IntakeRules = {
    /** EVIDENCE apps recording: evidence_apps_recording is on too (set ONLY on the phone, with `evidence`). */
    apps?: boolean;
    /**
-    * PAYROLL PATH (switch signup_payroll_path, migration 20261220120000): stamped at the start like full_list. For a job:
+    * PAYROLL PATH (switch signup_payroll_path, migration 20261220180000): stamped at the start like full_list. For a job:
     * job kind + company, "How do you get paid?" (payday and band worked out from it), the payslip, that account's history
     * checked against the pay, a bill from everyone, money sent to family. It implies the full list (fullList).
     */
@@ -920,7 +952,7 @@ export const isAbroad = (a: IntakeAnswers): boolean => a.payer === 'abroad';
  * "Who pays you?" answered on a stamped row: a client abroad has no "How do you get paid?" nor "Your pay"; a company here
  * has no client-abroad answer. Changed (no answer = a company here), the history and "Your pay" go too, as for a changed
  * pay answer: the history card is asked again and the next history is checked for this answer (review A3; the save
- * drops the same on the server, pre_screening_intake_save 20261220160000). Other rows: as given. Pure.
+ * drops the same on the server, pre_screening_intake_save 20261220190000). Other rows: as given. Pure.
  */
 export const afterPayerAnswer = (prev: IntakeAnswers, next: IntakeAnswers, reads: IntakeReads): { next: IntakeAnswers; dropHistory: boolean } => {
    if (!payrollPath(reads)) return { next, dropHistory: false };
@@ -1009,6 +1041,8 @@ export const paymatchShown = (a: IntakeAnswers, reads: IntakeReads): boolean => 
 export const payrollSkipsInterview = (a: IntakeAnswers, reads: IntakeReads): boolean => {
    if (!onPayroll(a, reads)) return false;
    const c = payrollCheckOf(a, reads);
+   // The phone (review R5): only the server's answer, for these very answers.
+   if (!c) return payViewFor(a, reads)?.skip === true;
    const proof = readFor(a, reads, 'proof');
    return (
       c?.status === 'matched' &&
@@ -1049,6 +1083,7 @@ export type PayCheckWhy =
    | 'ends_early'
    | 'slip_unchecked'
    | 'slip_flagged'
+   | 'unnamed_newer'
    | 'abroad';
 /** A company name as the pay card and the job card both hold it: case, spaces at the ends and in between left out. */
 const sameText = (x: string | null | undefined, y: string | null | undefined) => {
@@ -1088,13 +1123,15 @@ export const payCheckState = (a: IntakeAnswers, reads: IntakeReads): { hold: 'pa
       // The rules come before the switch (P10): a line failing them is paymatch whatever the AI switch says.
       const u = unnamedOf(c, a, reads);
       if (!u) return { hold: 'paycheck', why: 'no_sender' };
+      // Review R3: a newer payday's unnamed line unlike the one the payslip matched: a person looks.
+      if (u.state === 'newer_off') return { hold: 'paycheck', why: 'unnamed_newer' };
       if (u.state !== 'payslip_ok') return { hold: 'paymatch', why: 'unnamed_off' };
       const check = readFor(a, reads, 'proof')?.slip_check;
       if (!check) return { hold: 'paycheck', why: 'slip_unchecked' };
       if (!check.ok) return { hold: 'paycheck', why: 'slip_flagged' };
       const ai = c.unnamed?.ai;
       // Not the facts it judged (another history, line, payslip or pay answer): as if it never answered.
-      if (!ai || ai.key !== payAiKey(c, a, reads, u.line)) return { hold: 'paycheck', why: 'ai_wait' };
+      if (!ai || ai.key !== payAiKey(c, a, reads, u.line, u.also)) return { hold: 'paycheck', why: 'ai_wait' };
       if (ai.verdict === 'off') return { hold: 'paycheck', why: 'no_sender' };
       if (ai.verdict === 'salary') return { hold: null, why: 'by_payslip' };
       if (ai.verdict === 'not_salary') return { hold: 'paymatch', why: 'ai_no' };
@@ -1146,6 +1183,7 @@ export const PAY_CHECK_WHY: Record<PayCheckWhy, string> = {
    ends_early: 'The history stops before their last payday',
    slip_unchecked: 'The payslip has not been checked for edits yet',
    slip_flagged: 'The payslip failed a paper check',
+   unnamed_newer: 'Pay with no sender printed on a newer payday is not like the line the payslip matched',
    abroad: 'Paid by a client abroad: a person looks'
 };
 /** A CLIENT ABROAD: the history lines for the answer on the card now; null when none were made (or they are stale). Pure. */
@@ -1245,22 +1283,45 @@ export const unnamedPayState = (
    return netMatches(line.amount, net) ? 'payslip_ok' : 'amount_off';
 };
 /**
- * PAYROLL PATH, review P7: unnamed pay against the payslip, over EVERY candidate line with no sender printed (not only
- * the newest): payslip_ok when one of them, inside the payslip's own window, is its take-home pay. The other unnamed
- * lines on the other paydays count as the same pay by the normal tolerances (the history check already placed them).
- * Not payslip_ok: the state of the line in the window, else of the newest. A read from before (no lines): its first
- * row. Null = nothing unnamed to check. Pure.
+ * PAYROLL PATH, review P7 / R3: unnamed pay against the payslip, over the pay with no sender printed on EVERY payday the
+ * check placed (its `paid` lines; a read from before: its candidate lines): payslip_ok when one of them, inside the
+ * payslip's own window, is its take-home pay. An unnamed line on a NEWER payday than that one counts only when it has the
+ * same sender token, the same type words and the same amount band (15%, at least ₱500) as the line the payslip matched,
+ * and then it goes to the AI with it (`also`, and in the AI's key); else newer_off (a person looks). Not payslip_ok: the
+ * state of the line in the window, else of the newest. Missed paydays, a history that stops early, a person's line: null
+ * (their own hold comes first, and the AI is never asked, review R13). Null = nothing unnamed to check. Pure.
  */
-export const unnamedOf = (c: PayrollCheck, a: IntakeAnswers, reads: IntakeReads): { line: { date: string; amount: number }; state: UnnamedState } | null => {
-   if (c.status !== 'matched' || c.sender_ok === true || c.from_self || c.person_line) return null;
+export const unnamedOf = (
+   c: PayrollCheck,
+   a: IntakeAnswers,
+   reads: IntakeReads
+): { line: { date: string; amount: number }; state: UnnamedState; also?: Array<{ date: string; amount: number }> } | null => {
+   if (c.status !== 'matched' || c.sender_ok === true || c.from_self || c.person_line || c.missed?.length || c.ends_before) return null;
    // A read from before the candidate lines: only when it was checked against a payslip then (its first row).
-   const lines = c.lines ? c.lines.filter((l) => l.kind === 'none') : c.unnamed && c.rows[0] ? [c.rows[0]] : [];
+   const lines: Array<{ date: string; amount: number; sender?: string | null; words?: string[] }> = c.paid
+      ? c.paid.filter((l) => l.kind === 'none')
+      : c.lines
+        ? c.lines.filter((l) => l.kind === 'none')
+        : c.unnamed && c.rows[0]
+          ? [c.rows[0]]
+          : [];
    if (!lines.length) return null;
    const cover = c.span ?? c.unnamed?.cover ?? null;
-   const all = lines.map((l) => ({ line: { date: l.date, amount: l.amount }, state: unnamedPayState(l, a, reads, cover) }));
+   const all = lines.map((l) => ({ src: l, line: { date: l.date, amount: l.amount }, state: unnamedPayState(l, a, reads, cover) }));
+   const ok = all.find((x) => x.state === 'payslip_ok');
+   if (ok) {
+      const newer = all.filter((x) => x.line.date > ok.line.date);
+      const words = (w: string[] | undefined) => [...(w ?? [])].sort().join(',');
+      const alike = (x: (typeof all)[number]) =>
+         (x.src.sender ?? '') === (ok.src.sender ?? '') && words(x.src.words) === words(ok.src.words) && Math.abs(x.line.amount - ok.line.amount) <= Math.max(500, ok.line.amount * 0.15);
+      const off = newer.find((x) => !alike(x));
+      if (off) return { line: off.line, state: 'newer_off' };
+      return newer.length ? { line: ok.line, state: 'payslip_ok', also: newer.map((x) => x.line) } : { line: ok.line, state: 'payslip_ok' };
+   }
    const win = payslipWindow(readFor(a, reads, 'proof')?.slip);
    const inWin = (d: string) => Boolean(win && d >= win.from && d <= win.to);
-   return all.find((x) => x.state === 'payslip_ok') ?? all.find((x) => inWin(x.line.date)) ?? all[0];
+   const pick = all.find((x) => inWin(x.line.date)) ?? all[0];
+   return { line: pick.line, state: pick.state };
 };
 /** A short, steady name for a list of files (FNV-1a), so a history with a page added is another history. Pure. */
 export const filesKey = (paths: readonly string[]): string => {
@@ -1272,13 +1333,61 @@ export const filesKey = (paths: readonly string[]): string => {
    return `${paths.length}-${h.toString(16)}`;
 };
 /**
- * Review P5: the facts the AI judged, as one key: the history's files, the line's day and amount, the payslip's file,
- * its take-home pay and period, and the pay answer. A verdict counts only while the row still has these. Pure.
+ * Review P5 / R9: the facts the AI judged, as one key: the history's files ON THE ANSWER NOW, the line's day and amount
+ * (and the newer paydays' lines it judged with it, R3), the payslip's files on the answer now, its take-home pay, period
+ * and pay date, whether it passed the paper checks, and the pay answer. A verdict counts only while the row still has
+ * these. Hashed (filesKey), so it never outgrows the save. Pure.
  */
-export const payAiKey = (c: PayrollCheck, a: IntakeAnswers, reads: IntakeReads, line: { date: string; amount: number }): string => {
+export const payAiKey = (
+   c: PayrollCheck,
+   a: IntakeAnswers,
+   reads: IntakeReads,
+   line: { date: string; amount: number },
+   also: ReadonlyArray<{ date: string; amount: number }> = []
+): string => {
    const proof = readFor(a, reads, 'proof');
    const slip = proof?.slip;
-   return [c.files_key ?? reads.gcash?.path ?? '', line.date, line.amount, proof?.path ?? '', slip?.net ?? '', slip?.start ?? '', slip?.end ?? '', validPayRoute(a.payroute) ? payrollRouteKey(a.payroute) : ''].join('|');
+   return filesKey([
+      filesOf(a.gcash) || (c.files_key ?? reads.gcash?.path ?? ''),
+      `${line.date}:${line.amount}`,
+      also.map((l) => `${l.date}:${l.amount}`).join('+'),
+      filesOf(a.proof) || (proof?.path ?? ''),
+      String(slip?.net ?? ''),
+      String(slip?.start ?? ''),
+      String(slip?.end ?? ''),
+      String(slip?.pay_date ?? ''),
+      proof?.slip_check ? String(proof.slip_check.ok) : '',
+      validPayRoute(a.payroute) ? payrollRouteKey(a.payroute) : ''
+   ]);
+};
+/** filesKey of an upload answer's files ('' = none). Pure. */
+export const filesOf = (v: unknown): string => {
+   const files = (v as { files?: unknown } | null | undefined)?.files;
+   const paths = Array.isArray(files) ? files.map((f) => String((f as { path?: unknown } | null)?.path ?? '')).filter(Boolean) : [];
+   return paths.length ? filesKey(paths) : '';
+};
+/**
+ * PAYROLL PATH, review R5: the server's pay_view for the history card now, when it was worked out for this pay answer
+ * and these history files (and, unless anyProof, this payslip). Null otherwise. Pure.
+ */
+export const payViewFor = (a: IntakeAnswers, reads: IntakeReads, anyProof = false): PayView | null => {
+   const v = readFor(a, reads, 'gcash')?.pay_view;
+   if (!v || !validPayRoute(a.payroute) || v.route !== payrollRouteKey(a.payroute) || v.files !== filesOf(a.gcash)) return null;
+   return anyProof || v.proof === filesOf(a.proof) ? v : null;
+};
+/** PAYROLL PATH: the payday the "show us that day" ask names: from the check (server) or the server's view (phone). Pure. */
+export const askPeriodDay = (a: IntakeAnswers, reads: IntakeReads): string | null => {
+   const u = payrollCheckOf(a, reads)?.unnamed;
+   if (u) return u.pay_date ?? u.period?.end ?? null;
+   return payViewFor(a, reads, true)?.day ?? null;
+};
+/** PAYROLL PATH, review R5: the server's pay_view, from the whole check (null off the path or with no check). Pure. */
+export const payViewOf = (a: IntakeAnswers, reads: IntakeReads): PayView | null => {
+   if (!onPayroll(a, reads) || !validPayRoute(a.payroute) || !payrollCheckOf(a, reads)) return null;
+   const view = payMatchView(a, reads);
+   const u = view === 'ask_period' ? payrollCheckOf(a, reads)?.unnamed : null;
+   const day = u ? (u.pay_date ?? u.period?.end ?? null) : null;
+   return { route: payrollRouteKey(a.payroute), files: filesOf(a.gcash), proof: filesOf(a.proof), view, ...(day ? { day } : {}), skip: payrollSkipsInterview(a, reads) };
 };
 /**
  * PAYROLL PATH, the "Your pay" card the borrower sees for the history on the card now. found = their pay was found
@@ -1290,7 +1399,13 @@ export const payMatchView = (a: IntakeAnswers, reads: IntakeReads): 'found' | 'n
    // A CLIENT ABROAD: no "Your pay" card (nothing is checked; a person looks).
    if (!onPayroll(a, reads) || isAbroad(a)) return null;
    const c = payrollCheckOf(a, reads);
-   if (!c) return readFor(a, reads, 'gcash')?.status === 'timeout' && validPayRoute(a.payroute) ? 'neutral' : null;
+   if (!c) {
+      // The phone (review R5): the server's view for this pay answer and this history; with another payslip since,
+      // anything but "not seen" waits for a person.
+      const v = payViewFor(a, reads, true);
+      if (v) return v.proof === filesOf(a.proof) || v.view === 'not_seen' || v.view === null ? v.view : 'neutral';
+      return readFor(a, reads, 'gcash')?.status === 'timeout' && validPayRoute(a.payroute) ? 'neutral' : null;
+   }
    if (c.status !== 'matched' || c.from_self) return c.status === 'mismatch' || c.status === 'not_found' || c.from_self ? 'not_seen' : null;
    // Review P1: a covered payday with nothing on it: a person looks (never "found").
    if (c.missed?.length || c.person_line || c.ends_before) return 'neutral';

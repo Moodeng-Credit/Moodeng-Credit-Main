@@ -2,7 +2,7 @@
 // loan form's card (src/lib/payRoute.ts, which re-exports these) and the sign-up PAYROLL PATH (switch
 // signup_payroll_path, George 2026-12-20: src/lib/intake/cards.ts) check the same answer the same way. The server
 // keeps a copy (supabase/functions/_shared/intakePayroll.ts) that must stay byte-for-byte identical; the database's
-// twins are public.save_pay_route + app_private.pay_route_name_ok (20261216130000) and app_private.intake_payroute_ok (20261220120000).
+// twins are public.save_pay_route + app_private.pay_route_name_ok (20261216130000) and app_private.intake_payroute_ok (20261220180000).
 
 export const PAY_WHERE = ['gcash', 'maya', 'bank', 'cash'] as const;
 export type PayWhere = (typeof PAY_WHERE)[number];
@@ -100,7 +100,7 @@ export const payRouteMonth = (r: Pick<PayRoute, 'when' | 'amount'>): number =>
 /**
  * Any space (tab, line break, no-break space, the thin, wide and zero-width ones) as one plain space, ends trimmed: how
  * the sign-up's typed names are measured and compared on the phone AND in the database (its twin:
- * app_private.intake_name_text, 20261220120000; review P9, one rule both sides). Pure.
+ * app_private.intake_name_text, 20261220180000; review P9, one rule both sides). Pure.
  */
 export const nameText = (text: string | null | undefined): string =>
    (text ?? '').replace(/[\t\n\v\f\r \u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+/g, ' ').replace(/^ | $/g, '');
@@ -111,7 +111,7 @@ export const nameText = (text: string | null | undefined): string =>
  * with a dot are names: "OnlineJobs.ph", "Booking.com", "J.CO Donuts", "Support.com", "Amazon.com Services" (the team
  * card prints them so Telegram does not turn them into links: intakePlacement.ts noAutoLink).
  * The sign-up's names (the company, the pay card's sender, the family sender's first name, the bank) refuse it; the
- * database's twin is app_private.intake_no_link (20261220120000), the same pattern after the same nameText. Pure.
+ * database's twin is app_private.intake_no_link (20261220180000), the same pattern after the same nameText. Pure.
  */
 export const LINK_PATTERN = '(://|\\]\\(|www\\.|[a-z0-9-]\\.[a-z]{2,}/|(^|[^a-z0-9.-])(t\\.me|bit\\.ly|wa\\.me|m\\.me|fb\\.me|tinyurl\\.com|goo\\.gl|cutt\\.ly)($|[^a-z0-9-]))';
 export const hasLinkText = (text: string | null | undefined): boolean => new RegExp(LINK_PATTERN).test(nameText(text).toLowerCase());
@@ -139,18 +139,29 @@ const COMMON_LEAD = new Set(
       ' '
    )
 );
+// Letters of any script count, accents left out ("Zé" = "ZE", "İK" = "IK"); one or two letters joined by "&" or "-"
+// stay one word ("J&T", "P&G", "J & T", "S-R"), so a short name is never empty. A lone letter is not a word. One rule with
+// the database (app_private.intake_company_tokens, 20261220190000): the same accent marks taken out (COMBINING), letters
+// = \p{L}, digits = \p{Nd} (Postgres [[:alpha:]] / [[:digit:]] with the database's ICU locale), the same joins.
+const COMBINING = /[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a]/gu;
 const companyTokens = (s: string | null | undefined) =>
    (s ?? '')
+      .normalize('NFKD')
+      .replace(COMBINING, '')
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, ' ')
+      .replace(COMBINING, '')
+      // "J & T" / "S-R" as printed on some papers = "J&T" (one or two letters each side only: "Procter & Gamble" stays two words).
+      .replace(/(^|[^\p{L}\p{Nd}])(\p{L}{1,2})\s*[&-]\s*(\p{L}{1,2})(?=$|[^\p{L}\p{Nd}])/gu, '$1$2&$3')
+      .replace(/[^\p{L}\p{Nd}&]+/gu, ' ')
       .split(' ')
-      .filter((w) => w.length >= 2);
+      .map((w) => w.replace(/^&+|&+$/g, ''))
+      .filter((w) => [...w].length >= 2);
 /** The words of a company's own: legal endings, common company words and big city names left out. Pure. */
 export const ownWords = (s: string | null | undefined): string[] => companyTokens(s).filter((w) => !GENERIC.has(w));
 /**
  * A name with at least one word of its own: not only legal endings, common company words or city names ("Global
  * Services", "N. Contact Co." have none). For the TEAM's decisions only (review A8, corrected): a "Same company" pair of
- * such names is refused (A9; its database twin app_private.intake_own_word_ok, 20261220160000, holds GENERIC_WORDS
+ * such names is refused (A9; its database twin app_private.intake_own_word_ok, 20261220190000, holds GENERIC_WORDS
  * exactly), and such a name never matches by its words alone (sameCompany, the "names the client" mark). Never a reason
  * to refuse what a borrower types: that is hasNameLeft. Pure.
  */
@@ -166,7 +177,7 @@ export const nameLeft = (s: string | null | undefined): string[] => companyToken
  * legal forms, the country, punctuation and single letters are taken out. Refused: "Inc", "Co.", "LLC", "Phils",
  * "Philippines Inc", "A". Accepted: everything else, "Cebu Pacific", "Global Services", "Customer Care Asia", "A/B
  * Trading", "First Gen", "Pacific" included (the team's checks decide what such a name proves, never the card). One
- * rule with the database (its twin: app_private.intake_name_left_ok, 20261220160000, holding LEGAL_FORM_WORDS exactly;
+ * rule with the database (its twin: app_private.intake_name_left_ok, 20261220190000, holding LEGAL_FORM_WORDS exactly;
  * shared cases: supabase/tests/fixtures/own_word_cases.json). Pure.
  */
 export const hasNameLeft = (s: string | null | undefined): boolean => nameLeft(s).length > 0;
@@ -191,8 +202,9 @@ export const sameCompany = (said: string | null | undefined, seen: string | null
    const y = plainWords(seen);
    if (a.length && b.length) {
       const [few, many] = a.length <= b.length ? [a, new Set(b)] : [b, new Set(a)];
-      // One very common word is all the shorter one has ("First Pacific" ≠ "First Gen"): only the same whole name.
-      if (few.length === 1 && COMMON_LEAD.has(few[0])) return x.join(' ') === y.join(' ');
+      // One very common word is all the shorter one has ("First Pacific" ≠ "First Gen"): only the same own words
+      // ("Alpha" = "ALPHA BPO SOLUTIONS INC", review R11) or the same whole name.
+      if (few.length === 1 && COMMON_LEAD.has(few[0])) return a.join(' ') === b.join(' ') || x.join(' ') === y.join(' ');
       return a[0] === b[0] && few.every((w) => many.has(w));
    }
    // Neither has a word of its own ("Customer Care Inc" / "Customer Care Asia"): only the same whole name.

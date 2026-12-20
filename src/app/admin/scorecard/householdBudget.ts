@@ -64,7 +64,7 @@ export type HomeCosts = {
    billsWithNet?: boolean;
    /**
     * SIGN-UP PAYROLL PATH only (absent for everyone else): the job they named and money they send family each month,
-    * from their sign-up answers (private.loan_checkin_for_team, migration 20261220120000).
+    * from their sign-up answers (private.loan_checkin_for_team, migration 20261220180000).
     */
    job?: { kind: 'bpo' | 'va' | 'other'; company: string };
    /** SIGN-UP PAYROLL PATH, sellers and family money (absent for everyone else): the sum says "money in", not "pay". */

@@ -1,4 +1,4 @@
--- Behaviour tests for 20261220120000_signup_payroll_path (switch signup_payroll_path), on ONE throwaway database built
+-- Behaviour tests for 20261220180000_signup_payroll_path (switch signup_payroll_path), on ONE throwaway database built
 -- by signup_payroll_path.sh: the signup_full_list chain (income_intake.test.sql part 1, 20261128190100, 20261129100000,
 -- 20261129200000, income_interview.test.sql part 1, 20261130100000, 20261215210000), then this file's part 1 (the
 -- pieces of 20261213190000, 20261216130000 and 20261217020000 the new migration calls), the migration twice, and this
@@ -229,44 +229,96 @@ select pg_temp.check('nobody outside calls the pay card check', not has_function
 select pg_temp.check('intake_place is for the server only', not has_function_privilege('authenticated', 'public.intake_place(uuid, jsonb, jsonb)', 'execute')
   and not has_function_privilege('anon', 'public.intake_place(uuid, jsonb, jsonb)', 'execute'));
 
--- ════ unnamed pay: the AI's late answer and the payslip's recheck, saved narrowly (review P4 / P5 / P6) ════
+-- ════ the pay check kept apart (review R5) and saved narrowly (P4 / P5 / P6 / R7 / R10) ════
 update public.pre_screenings set intake_reads = coalesce(intake_reads, '{}'::jsonb) || jsonb_build_object('gcash', jsonb_build_object(
-  'path', 'h/intake-gcash-1.jpg', 'status', 'read', 'readable', true, 'asks', '[{"id":"gcash:s0"}]'::jsonb,
-  'payroll_check', jsonb_build_object('status', 'matched', 'route', 'R1', 'rows', '[]'::jsonb,
-    'unnamed', jsonb_build_object('date', '2026-12-15', 'amount', 9000, 'state', 'payslip_ok', 'ai', jsonb_build_object('verdict', 'wait', 'why', null, 'key', 'K1')))))
+  'path', 'h/intake-gcash-1.jpg', 'status', 'read', 'readable', true, 'asks', '[{"id":"gcash:s0"}]'::jsonb, 'pay_key', '1-aa'))
  where id = (pg_temp.row_of(306)).id;
 insert into public.borrower_evidence (user_id, key, value) values
   (pg_temp.u(306), 'income:sender:gcash:1', '{"a": "their answer"}'), (pg_temp.u(306), 'debts:deduction:gcash:1', '{"a": "their answer"}');
+select pg_temp.check('intake_pay: a row off the path, or a card that no longer holds that read: nothing kept',
+  public.intake_pay_put((pg_temp.row_of(301)).id, 'gcash', 'h/intake-gcash-1.jpg', '{"path": "h/intake-gcash-1.jpg", "check": {}}') = false
+  and public.intake_pay_put((pg_temp.row_of(306)).id, 'gcash', 'h/intake-gcash-2.jpg', '{"path": "h/intake-gcash-2.jpg", "check": {}}') = false
+  and (select intake_pay is null from pg_temp.row_of(306)));
+select pg_temp.check('intake_pay: a part for another read, or another card, is refused',
+  (select pg_temp.try($q$select public.intake_pay_put((pg_temp.row_of(306)).id, 'gcash', 'h/intake-gcash-1.jpg', '{"path": "h/other.jpg"}')$q$)) like '%bad_pay%'
+  and (select pg_temp.try($q$select public.intake_pay_put((pg_temp.row_of(306)).id, 'bill', 'h/intake-gcash-1.jpg', null)$q$)) like '%bad_pay%');
+select pg_temp.check('intake_pay: the history''s check kept for its read; the read itself untouched',
+  public.intake_pay_put((pg_temp.row_of(306)).id, 'gcash', 'h/intake-gcash-1.jpg', jsonb_build_object('path', 'h/intake-gcash-1.jpg', 'files_key', '1-aa',
+    'check', jsonb_build_object('status', 'matched', 'route', 'R1', 'files_key', '1-aa', 'rows', '[]'::jsonb,
+      'unnamed', jsonb_build_object('date', '2026-12-15', 'amount', 9000, 'state', 'payslip_ok', 'ai', jsonb_build_object('verdict', 'wait', 'why', null, 'key', 'K1')))))
+  and (select intake_pay->'gcash'->'check'->>'status' = 'matched' and not (intake_reads->'gcash' ? 'payroll_check') and intake_pay->'asked' is null from pg_temp.row_of(306)));
 select pg_temp.check('late AI answer: another key is not saved',
   public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K2', '{"verdict": "salary", "why": "x", "key": "K2"}') = false
-  and (select intake_reads->'gcash'->'payroll_check'->'unnamed'->'ai'->>'verdict' = 'wait' from pg_temp.row_of(306)));
-select pg_temp.check('late AI answer: saved on its key, "by" with it; the borrower''s answers about that history stay; the rest of the read too',
-  public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K1', '{"verdict": "salary", "why": "Payroll on payday.", "key": "K1"}')
-  and (select intake_reads->'gcash'->'payroll_check'->>'by' = 'payslip' and intake_reads->'gcash'->'payroll_check'->'unnamed'->'ai'->>'verdict' = 'salary'
-         and intake_reads->'gcash'->'asks' = '[{"id":"gcash:s0"}]'::jsonb and intake_reads->'gcash'->'payroll_check'->'unnamed'->>'state' = 'payslip_ok' from pg_temp.row_of(306))
+  and (select intake_pay->'gcash'->'check'->'unnamed'->'ai'->>'verdict' = 'wait' from pg_temp.row_of(306)));
+select pg_temp.check('late AI answer: a view with anything but what the phone shows is refused',
+  (select pg_temp.try($q$select public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K1', '{"verdict": "salary", "why": "x", "key": "K1"}',
+     '{"route": "R1", "files": "1-aa", "proof": "", "view": "found", "skip": false, "why": "the AI said"}')$q$)) like '%bad_ai%'
+  and (select pg_temp.try($q$select public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K1', '{"verdict": "salary", "why": "x", "key": "K1"}',
+     '{"route": "R1", "files": "1-aa", "proof": "", "view": "shown", "skip": false}')$q$)) like '%bad_ai%');
+select pg_temp.check('late AI answer: saved on its key, "by" with it, the phone''s view on the read; the borrower''s answers about that history stay',
+  public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K1', '{"verdict": "salary", "why": "Payroll on payday.", "key": "K1"}',
+    '{"route": "R1", "files": "1-aa", "proof": "", "view": "found", "skip": false}')
+  and (select intake_pay->'gcash'->'check'->>'by' = 'payslip' and intake_pay->'gcash'->'check'->'unnamed'->'ai'->>'verdict' = 'salary'
+         and intake_reads->'gcash'->'asks' = '[{"id":"gcash:s0"}]'::jsonb and intake_reads->'gcash'->'pay_view'->>'view' = 'found'
+         and not (intake_reads->'gcash' ? 'payroll_check') from pg_temp.row_of(306))
   and (select count(*) = 2 from public.borrower_evidence where user_id = pg_temp.u(306) and key like '%:gcash:%'));
 select pg_temp.check('late AI answer: a second answer for the same question is not saved (no longer waiting)',
   public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K1', '{"verdict": "not_salary", "why": "x", "key": "K1"}') = false
-  and (select intake_reads->'gcash'->'payroll_check'->>'by' = 'payslip' from pg_temp.row_of(306)));
+  and (select intake_pay->'gcash'->'check'->>'by' = 'payslip' from pg_temp.row_of(306)));
 select pg_temp.check('late AI answer: a verdict that is not one of the answers, or a key that differs, is refused',
   (select pg_temp.try($q$select public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K1', '{"verdict": "wait", "key": "K1"}')$q$)) like '%bad_ai%'
   and (select pg_temp.try($q$select public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K1', '{"verdict": "salary", "key": "K9"}')$q$)) like '%bad_ai%');
-select pg_temp.check('payslip recheck: another history on the card or another pay answer: not saved',
-  public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, 'h/intake-gcash-2.jpg', 'R1', '{"date": "2026-12-15", "amount": 9000, "state": "amount_off"}') = false
-  and public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, 'h/intake-gcash-1.jpg', 'R2', '{"date": "2026-12-15", "amount": 9000, "state": "amount_off"}') = false);
-select pg_temp.check('payslip recheck: the unnamed part replaced, "by" dropped unless the verdict is salary; answers stay',
-  public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, 'h/intake-gcash-1.jpg', 'R1', '{"date": "2026-12-15", "amount": 9000, "state": "amount_off"}')
-  and (select not (intake_reads->'gcash'->'payroll_check' ? 'by') and intake_reads->'gcash'->'payroll_check'->'unnamed'->>'state' = 'amount_off'
-         and intake_reads->'gcash'->'payroll_check'->>'status' = 'matched' from pg_temp.row_of(306))
-  and public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, 'h/intake-gcash-1.jpg', 'R1', '{"date": "2026-12-15", "amount": 9000, "state": "payslip_ok", "ai": {"verdict": "salary", "why": null, "key": "K3"}}')
-  and (select intake_reads->'gcash'->'payroll_check'->>'by' = 'payslip' from pg_temp.row_of(306))
+select pg_temp.check('recheck (R7): another history''s files, another pay answer, or an unnamed part changed since: not saved',
+  public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, '2-bb', 'R1', (select intake_pay->'gcash'->'check'->'unnamed' from pg_temp.row_of(306)), '{"date": "2026-12-15", "amount": 9000, "state": "amount_off"}') = false
+  and public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, '1-aa', 'R2', (select intake_pay->'gcash'->'check'->'unnamed' from pg_temp.row_of(306)), '{"date": "2026-12-15", "amount": 9000, "state": "amount_off"}') = false
+  and public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, '1-aa', 'R1', '{"date": "2026-12-15", "amount": 9000, "state": "no_payslip"}', '{"date": "2026-12-15", "amount": 9000, "state": "amount_off"}') = false
+  and (select intake_pay->'gcash'->'check'->'unnamed'->>'state' = 'payslip_ok' from pg_temp.row_of(306)));
+select pg_temp.check('recheck: the unnamed part replaced on the part it was worked out from, "by" dropped unless the verdict is salary; answers stay',
+  public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, '1-aa', 'R1', (select intake_pay->'gcash'->'check'->'unnamed' from pg_temp.row_of(306)), '{"date": "2026-12-15", "amount": 9000, "state": "amount_off"}',
+    '{"route": "R1", "files": "1-aa", "proof": "", "view": "not_seen", "skip": false}')
+  and (select not (intake_pay->'gcash'->'check' ? 'by') and intake_pay->'gcash'->'check'->'unnamed'->>'state' = 'amount_off'
+         and intake_pay->'gcash'->'check'->>'status' = 'matched' and intake_reads->'gcash'->'pay_view'->>'view' = 'not_seen' from pg_temp.row_of(306))
+  and public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, '1-aa', 'R1', '{"date": "2026-12-15", "amount": 9000, "state": "amount_off"}',
+    '{"date": "2026-12-15", "amount": 9000, "state": "payslip_ok", "ai": {"verdict": "salary", "why": null, "key": "K3"}}', null, true)
+  and (select intake_pay->'gcash'->'check'->>'by' = 'payslip' and intake_pay->'asked' = 'true'::jsonb and not (intake_reads->'gcash' ? 'pay_view') from pg_temp.row_of(306))
   and (select count(*) = 2 from public.borrower_evidence where user_id = pg_temp.u(306) and key like '%:gcash:%'));
-select pg_temp.check('the two narrow saves are for the server only',
-  not has_function_privilege('authenticated', 'public.intake_pay_ai_save(uuid, text, jsonb)', 'execute')
-  and not has_function_privilege('anon', 'public.intake_pay_ai_save(uuid, text, jsonb)', 'execute')
-  and not has_function_privilege('authenticated', 'public.intake_pay_unnamed_save(uuid, text, text, jsonb)', 'execute')
-  and not has_function_privilege('anon', 'public.intake_pay_unnamed_save(uuid, text, text, jsonb)', 'execute'));
+select pg_temp.check('R10: "asked" stays on the row when another history replaces the part',
+  public.intake_pay_put((pg_temp.row_of(306)).id, 'gcash', 'h/intake-gcash-1.jpg', '{"path": "h/intake-gcash-1.jpg", "files_key": "1-aa", "check": {"status": "no_history", "route": "R1"}}')
+  and (select intake_pay->'asked' = 'true'::jsonb from pg_temp.row_of(306)));
+select pg_temp.check('the pay check''s saves are for the server only',
+  not has_function_privilege('authenticated', 'public.intake_pay_ai_save(uuid, text, jsonb, jsonb, boolean)', 'execute')
+  and not has_function_privilege('anon', 'public.intake_pay_ai_save(uuid, text, jsonb, jsonb, boolean)', 'execute')
+  and not has_function_privilege('authenticated', 'public.intake_pay_unnamed_save(uuid, text, text, jsonb, jsonb, jsonb, boolean)', 'execute')
+  and not has_function_privilege('anon', 'public.intake_pay_unnamed_save(uuid, text, text, jsonb, jsonb, jsonb, boolean)', 'execute')
+  and not has_function_privilege('authenticated', 'public.intake_pay_put(uuid, text, text, jsonb, boolean)', 'execute')
+  and not has_function_privilege('anon', 'public.intake_pay_put(uuid, text, text, jsonb, boolean)', 'execute'));
 
+-- R5: what the borrower's own page can fetch. A private part with a marker in every field, then both start functions
+-- called the way the phone calls them (as anon, with the borrower's own id as the token's user).
+update public.pre_screenings set intake_pay = jsonb_build_object(
+    'gcash', jsonb_build_object('path', 'h/intake-gcash-1.jpg', 'files_key', 'SENTINEL-FILES', 'check', jsonb_build_object('status', 'matched', 'route', 'SENTINEL-ROUTE',
+      'lines', '[{"sender": "SENTINEL-LINE"}]'::jsonb, 'unnamed', jsonb_build_object('ai', jsonb_build_object('verdict', 'salary', 'why', 'SENTINEL-AI', 'key', 'SENTINEL-KEY')))),
+    'proof', jsonb_build_object('path', 'h/p.jpg', 'slip_check', jsonb_build_object('ok', false, 'why', '["SENTINEL-SLIP"]'::jsonb)), 'asked', true),
+  -- The server's end keeps the whole check too (evaluateIntake → intake_place): never fetched by the borrower either.
+  intake_result = jsonb_build_object('outcome', 'held', 'payroll', jsonb_build_object('why', 'matched', 'check',
+    jsonb_build_object('status', 'matched', 'lines', '[{"sender": "SENTINEL-RESULT"}]'::jsonb)))
+ where id = (pg_temp.row_of(306)).id;
+select (pg_temp.row_of(306)).token as tok306 \gset
+select set_config('request.jwt.claim.sub', pg_temp.u(306)::text, false) as claim306 \gset
+set role anon;
+select public.pre_screening_start('Test 306', null, null, array['v2', 'intake'])::text as start306 \gset
+reset role;
+-- After Send, the interview page gets the reads too: the same row sent, with its interview started.
+update public.pre_screenings set status = 'sent' where id = (pg_temp.row_of(306)).id;
+insert into public.intake_interviews (pre_screening_id, user_id) select id, user_id from pg_temp.row_of(306) on conflict do nothing;
+set role anon;
+select public.pre_screening_interview_start(:'tok306')::text as interview306 \gset
+reset role;
+update public.pre_screenings set status = 'open' where id = (pg_temp.row_of(306)).id;
+select pg_temp.check('R5: pre_screening_start (anon, their own row) returns the reads, never the pay check, the AI''s notes, the paper check or the end''s copy',
+  position('h/intake-gcash-1.jpg' in :'start306') > 0 and position('SENTINEL' in :'start306') = 0 and position('intake_pay' in :'start306') = 0, left(:'start306', 300));
+select pg_temp.check('R5: pre_screening_interview_start (anon, after Send) returns the reads, never the pay check, the AI''s notes, the paper check or the end''s copy',
+  position('h/intake-gcash-1.jpg' in :'interview306') > 0 and position('SENTINEL' in :'interview306') = 0, left(:'interview306', 300));
 select name || ': ' || case when ok then 'ok' else 'FAIL ' || coalesce(detail, '') end from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
 \else

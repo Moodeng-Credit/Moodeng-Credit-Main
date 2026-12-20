@@ -338,6 +338,8 @@ export default function IntakeFlow({
    const [upload, setUpload] = useState<{ state: UploadState; error: string | null }>({ state: 'idle', error: null });
    // SIGN-UP PAYROLL PATH (review P9): the server did not keep this card's answer: stay, say so.
    const [saveFailed, setSaveFailed] = useState(false);
+   // Review R12: a careful save can take up to ~35 s on a bad line: say it is saving meanwhile.
+   const [saving, setSaving] = useState(false);
    const saveSeq = useRef(0);
    const busy = useRef(false);
    const timer = useRef<number | null>(null);
@@ -504,6 +506,7 @@ export default function IntakeFlow({
          busy.current = false;
          saveSeq.current++;
          setSaveFailed(false);
+         setSaving(false);
          setPartDone(null);
          if (latest.current.nav.trail.length > 1 || latest.current.nav.done) {
             dispatch({ type: 'back' });
@@ -564,7 +567,7 @@ export default function IntakeFlow({
          const oldRoute = latest.current.answers.payroute;
          let reads2: IntakeReads | null = null;
          // "Who pays you?": a client abroad has no "How do you get paid?" (nor "Your pay"); a company here has no
-         // client-abroad answer. The save drops the same on the server (pre_screening_intake_save, 20261220160000).
+         // client-abroad answer. The save drops the same on the server (pre_screening_intake_save, 20261220190000).
          if (id === 'payer') {
             // Review A3: a changed "Who pays you?" also sends them back to the history card (cards.ts afterPayerAnswer).
             const done = afterPayerAnswer(latest.current.answers, next, latest.current.reads);
@@ -664,12 +667,14 @@ export default function IntakeFlow({
             // them on the card with "That didn't save. Try again." (never dropped silently, never a card skipped).
             busy.current = true;
             setSaveFailed(false);
+            setSaving(true);
             // Back (or any other move) while the save is out: its answer no longer moves or marks this card.
             const mine = ++saveSeq.current;
             void (async () => {
                const ok = (await saveIntakeCardSure(token, id, value)) && (!followRoute || (await saveIntakeCardSure(token, 'payroute', followRoute)));
                if (mine !== saveSeq.current) return;
                busy.current = false;
+               setSaving(false);
                if (!ok) return setSaveFailed(true);
                go();
             })();
@@ -737,12 +742,19 @@ export default function IntakeFlow({
       setAnswers((prev) => ({ ...prev, [id]: value }));
       saveIntakeCard(token, id, value);
       setUpload({ state: 'checking', error: null });
-      const read = await readIntakeCard(token, id, sent);
+      const got = await readIntakeCard(token, id, sent);
+      // PAYROLL PATH (review R5): after a payslip the server sends the history card's view again with it (the phone
+      // never sees the pay check itself); it goes on the history's read, never on the payslip's.
+      const { gcash_view: gcashView, ...read } = got;
+      const withView = (prev: IntakeReads): IntakeReads => {
+         const next = { ...prev, [id]: read };
+         return gcashView && prev.gcash ? { ...next, gcash: { ...prev.gcash, pay_view: gcashView } } : next;
+      };
       // EVIDENCE: a new read of this card: the follow-up answers about the old one are gone (the server clears its rows).
       forgetFollowups(id);
-      setReads((prev) => ({ ...prev, [id]: read }));
+      setReads(withView);
       // What the next step reads before React draws again (onAddPayShot resumes from it).
-      latest.current = { ...latest.current, answers: { ...latest.current.answers, [id]: value }, reads: { ...latest.current.reads, [id]: read } };
+      latest.current = { ...latest.current, answers: { ...latest.current.answers, [id]: value }, reads: withView(latest.current.reads) };
       // SIGN-UP PAYROLL PATH: a payslip read can change the band (what they said, scaled by the payslip's counted pay
       // over its take-home): the saved band is the one the end is worked out from.
       if (id === 'proof' && onPayroll(latest.current.answers, latest.current.reads)) {
@@ -1392,12 +1404,17 @@ export default function IntakeFlow({
             <p className="text-center text-[14px] font-semibold text-[#c2410c]" data-testid="intake-save-failed" role="alert">
                {UI.saveFailed[lang]}
             </p>
+         ) : saving && SURE_SAVE.has(current) ? (
+            <p className="text-center text-[14px] text-[#6b7280]" data-testid="intake-saving" role="status">
+               {UI.saving[lang]}
+            </p>
          ) : null}
          <GhostButton
             onClick={() => {
                if (timer.current) window.clearTimeout(timer.current);
                busy.current = false;
                setSaveFailed(false);
+               setSaving(false);
                saveSeq.current++;
                if (nav.trail.length > 1) dispatch({ type: 'back' });
                else onExitBack();

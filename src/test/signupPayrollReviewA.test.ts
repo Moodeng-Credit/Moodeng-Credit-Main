@@ -28,7 +28,7 @@ import {
    validAbroad,
    visibleCards
 } from '@/lib/intake/cards';
-import { GENERIC_WORDS, hasNameLeft, hasOwnWord, LEGAL_FORM_WORDS, type PayRoute, sameCompany } from '@/lib/intake/payroll';
+import { GENERIC_WORDS, hasNameLeft, hasOwnWord, LEGAL_FORM_WORDS, nameLeft, type PayRoute, sameCompany } from '@/lib/intake/payroll';
 
 import * as srvPayroll from '../../supabase/functions/_shared/intakePayroll';
 
@@ -229,7 +229,7 @@ describe('A5: no file names the old migration version', () => {
       }
       return out;
    };
-   it('the version before the rename is nowhere in src, supabase or e2e (the file is 20261220160000)', () => {
+   it('the version before the rename is nowhere in src, supabase or e2e (the file is 20261220190000)', () => {
       const old = ['20261220', '140000'].join('');
       const hits = ['src', 'supabase', 'e2e'].flatMap((d) => walk(join(ROOT, d))).filter((p) => readFileSync(p, 'utf8').includes(old));
       expect(hits).toEqual([]);
@@ -241,8 +241,9 @@ describe('A8 (corrected): the cards refuse only a legal form; the own-word list 
       refuse: string[];
       accept: string[];
       no_own_word: string[];
+      tokens: Record<string, string[]>;
    };
-   const sql = readFileSync(join(ROOT, 'supabase/migrations/20261220160000_signup_payroll_abroad.sql'), 'utf8');
+   const sql = readFileSync(join(ROOT, 'supabase/migrations/20261220190000_signup_payroll_abroad.sql'), 'utf8');
    const sqlList = (fn: string) => {
       const body = sql.slice(sql.indexOf(`create or replace function app_private.${fn}`));
       return [...body.slice(body.indexOf('array[') + 6, body.indexOf(']::text[]')).matchAll(/'([^']+)'/g)].map((m) => m[1]);
@@ -251,6 +252,11 @@ describe('A8 (corrected): the cards refuse only a legal form; the own-word list 
       for (const n of cases.refuse) expect([hasNameLeft(n), srvPayroll.hasNameLeft(n)], n).toEqual([false, false]);
       for (const n of cases.accept) expect([hasNameLeft(n), srvPayroll.hasNameLeft(n)], n).toEqual([true, true]);
       for (const n of cases.no_own_word) expect([hasNameLeft(n), hasOwnWord(n), srvPayroll.hasOwnWord(n)], n).toEqual([true, false, false]);
+      // Review B1: the words each side takes from a name (the SQL test checks app_private.intake_company_tokens).
+      for (const [n, words] of Object.entries(cases.tokens)) expect([nameLeft(n), srvPayroll.nameLeft(n)], n).toEqual([words, words]);
+      for (const n of ['J&T', 'P&G', 'S&R', 'H&M', 'A&W', 'D&D', 'E&E Corp', '株式会社', 'Zé', 'HP', '3M', 'LG', 'SM', 'BDO', 'PLDT', 'EY', 'AT&T'])
+         expect(cases.accept, n).toContain(n);
+      for (const n of ['Inc', 'Corp', 'Philippines Inc', 'A']) expect(cases.refuse, n).toContain(n);
       // The owner's examples are all accepted.
       for (const n of ['Cebu Pacific', 'Global Services', 'Customer Care Asia', 'A/B Trading', 'First Gen', 'Pacific'])
          expect(cases.accept, n).toContain(n);
