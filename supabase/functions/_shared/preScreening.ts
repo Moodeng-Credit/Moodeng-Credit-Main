@@ -24,7 +24,7 @@ import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
-import { intakeWallet, intakeWalletLines, notYetLabel, placeIntake } from './intakePlacement.ts';
+import { intakeWallet, intakeWalletLines, notYetLabel, payrollCardChecks, payrollCardFacts, placeIntake } from './intakePlacement.ts';
 import { walletLines } from './businessWallet.ts';
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { statementForPreScreening } from './statementTeam.ts'; // HOOK: statement step
@@ -1356,6 +1356,8 @@ export async function gradePreScreening(
          // What exactly is missing from their proof (proofGaps.ts).
          missing: await missingLines(svc, row, grade),
          paperAnswers: await paperAnswers,
+         // SIGN-UP PAYROLL PATH (stamped rows only; nothing for anyone else): the job and pay, what the history showed.
+         ...(intakeResult && (intakeResult.payroll || intakeResult.moneyIn) ? { pay: payrollCardFacts(intakeResult), payChecks: payrollCardChecks(intakeResult) } : {}),
          // HOOK statement step: the 30-day history line (switch off or none given → nothing).
          statement: await statementForPreScreening(svc, id),
          buttons

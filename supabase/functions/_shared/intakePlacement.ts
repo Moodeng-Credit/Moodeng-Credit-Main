@@ -10,7 +10,8 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { walletAsk, walletCheck, type WalletCheck, walletLines, walletNotable, type WalletRead } from './businessWallet.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
-import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, OPTIONS, readFor } from './intakeCards.ts';
+import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, OPTIONS, PAY_CHECK_WHY, readFor } from './intakeCards.ts';
+import { accountName, payPhrase } from './intakePayroll.ts';
 import type { GroupId } from './intakeCards.ts';
 import { evaluateIntake, HOLD_LABEL, type HoldCode, type IntakeMismatch, type IntakeResult, TIER1_AI_BAR } from './intakeEvaluate.ts';
 import { intakeMonthlyPhp } from './intakeRead.ts';
@@ -61,11 +62,17 @@ export const intakeProfile = (all: IntakeAnswers, result: IntakeResult): Record<
       const usd = costs / PER_USD_PHP;
       out.monthly_expenses = usd < 50 ? 'under_50' : usd < 150 ? '50_150' : usd < 300 ? '150_300' : '300_plus';
    }
-   // SIGN-UP PAYROLL PATH (result.payroll only there): "How do you get paid?" and the job, for the profile. The database
-   // (intake_place, migration 20261220120000) writes each only on a payroll row and only when the person has none yet.
+   // SIGN-UP PAYROLL PATH (result.payroll only there): "How do you get paid?" and the kind of job, for the profile. The
+   // database (intake_place, migration 20261220120000) writes each only on a payroll row and only when the person has none
+   // yet. The profession is ONLY the kind ("Call center / BPO", "Virtual assistant"): users.profession reaches lenders
+   // (public_user_profiles, the loan request's bio), the company never does. "Another job" writes nothing.
    if (result.payroll) {
-      if (a.payroute) out.pay_route = a.payroute;
-      if (result.payroll.company) out.profession = `${JOB_KIND[result.payroll.kind ?? 'other']} — ${result.payroll.company}`.slice(0, 120);
+      if (a.payroute) {
+         const { was: _was, ...route } = a.payroute;
+         out.pay_route = route;
+      }
+      const kind = result.payroll.kind;
+      if (kind === 'bpo' || kind === 'va') out.profession = JOB_KIND[kind];
    }
    return out;
 };
@@ -310,6 +317,32 @@ export const payrollLine = (r: IntakeResult | null): string | null => {
             }${c.day_ok === false ? ' (another day)' : ''}${c.amount_ok === false ? ' (another amount)' : ''}${c.sender_ok === false ? ' (another sender)' : ''} ${c.status === 'matched' && !c.from_self ? '✅' : '❌'}`;
    return `${job}${said}${net}${check}`.slice(0, 500);
 };
+
+/**
+ * PAYROLL PATH, the Telegram pre-screen card: at most two facts, the job and the pay answer, then what the history showed
+ * ("₱9,000 on 2026-12-15 from NORTHWIND CONTACT CO", the sender's name as printed), or why it was not checked. Sellers
+ * and family money: the one moneyInLine. Empty for anyone else (an unstamped row's card is unchanged). Pure.
+ */
+export const payrollCardFacts = (r: IntakeResult | null): Array<{ label: string; value: string }> => {
+   const p = r?.payroll;
+   if (p) {
+      const route = p.route;
+      const job = `${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${p.company}` : ''}`;
+      const pay = route ? ` · ${payPhrase(route)} into ${accountName(route) ?? 'cash'}` : '';
+      const rows = p.check && p.why === 'matched' ? p.check.rows.slice(0, 2) : [];
+      const seen = rows.map((x) => `${peso(x.amount)} on ${x.date}${x.sender ? ` from ${x.sender}` : ''}`).join('; ');
+      const history = p.why === 'matched' ? `Found: ${seen || 'the pay'} ✅` : p.why ? `${PAY_CHECK_WHY[p.why]} ❌` : 'Not checked yet';
+      return [
+         { label: 'Job + pay', value: `${job}${pay}`.slice(0, 220) },
+         { label: 'Pay in history', value: history.slice(0, 220) }
+      ];
+   }
+   const m = moneyInLine(r ?? null);
+   return m ? [{ label: 'Money in', value: m.replace(/^\S+\s/u, '').slice(0, 220) }] : [];
+};
+/** PAYROLL PATH: the evaluate flags this path adds (the card's checks list shows them; the rest stay where they were). */
+export const payrollCardChecks = (r: IntakeResult | null): string[] =>
+   r && (r.payroll || r.moneyIn) ? r.flags.filter((f) => /^(Pay check: |Company said: |No money from )/.test(f)) : [];
 
 const LANDS_NAME: Record<string, string> = { gcash: 'GCash', maya: 'Maya', bank: 'a bank', cash: 'cash' };
 /**

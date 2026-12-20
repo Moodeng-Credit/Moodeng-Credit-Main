@@ -75,6 +75,12 @@ export type PreScreenCardInput = {
    statement?: string | null;
    /** What they said about lines on their own papers (paperAnswers.ts). */
    paperAnswers?: string[];
+   /**
+    * SIGN-UP PAYROLL PATH (a stamped row only; absent = the card as before): the job and pay answer, and what the history
+    * showed (intakePlacement payrollCardFacts, two at most), and the path's own checks (payrollCardChecks).
+    */
+   pay?: Array<{ label: string; value: string }>;
+   payChecks?: string[];
    buttons: TeamCard['buttons'];
 };
 
@@ -316,6 +322,7 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
       lenders.length && row.intake?.debts?.has === 'no' ? `Says they owe nobody, but the history shows payments to ${lenders.join(', ')}` : null,
       history && history.span_days < 20 ? `The history covers only ${history.span_days} days` : null,
       ...(input.holds ?? []).filter((h) => !PROOF_ONLY_HOLDS.has(h as HoldCode)).map((h) => HOLD_LABEL[h as HoldCode] ?? null),
+      ...(input.payChecks ?? []).map((c) => short(c, 170)),
       ...codeFlags(flags),
       g?.urgency?.urgent ? `Says it is urgent (“${short(g.urgency.urgent, 60)}”)` : null,
       g?.urgency?.caps ? 'Typed in CAPS' : null,
@@ -327,6 +334,7 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
    const facts = [
       { label: 'Account', value: input.account ?? 'none yet' },
       { label: 'Job', value: jobFact(row) },
+      ...(input.pay ?? []).slice(0, 2),
       { label: 'Says they earn', value: earnsFact(row.intake) },
       ...paperFacts(row).map((value, i) => ({ label: i ? 'Also' : 'Proof', value })),
       { label: 'Locked PDF', value: g?.pdf_unlock_line ? bare(g.pdf_unlock_line) : null },

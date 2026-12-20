@@ -425,7 +425,10 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       // The days the files really show, not first date to last (an old photo next to a new one is not a year of history).
       const plain = { ...base, statement: true as const, shown_days: coverage.days, ...(thin ? { thin } : {}) };
       // SIGN-UP PAYROLL PATH: the history against their pay card, as the GCash card's own read does (intakeRead.ts).
-      const signup = doc && plain.readable && deps.payCheckRow ? await deps.payCheckRow(row.pre_screening_id).catch(() => null) : null;
+      // Only when the phone says this sign-up is on the path (body.payroll, from the row's own stamp): switch off, no
+      // query. The hint only opens the lookup; the row's own rules still decide (signupPayCheck). A phone that leaves it
+      // out gets no check, and a job then waits for a person (evaluate's pay hold), never the other way round.
+      const signup = doc && plain.readable && body.payroll === true && deps.payCheckRow ? await deps.payCheckRow(row.pre_screening_id).catch(() => null) : null;
       const pay = signup && doc ? signupPayCheck(signup.answers, signup.reads, doc, { today, sentAt: new Date().toISOString(), idName: account.names[0] ?? null }) : null;
       const read = pay ? { ...plain, payroll_check: pay } : plain;
       intakeRead = read;

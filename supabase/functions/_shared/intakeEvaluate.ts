@@ -29,6 +29,9 @@ import {
    onMoneyIn,
    onMoneyPath,
    onPayroll,
+   PAY_CHECK_WHY,
+   payCheckState,
+   type PayCheckWhy,
    type PayrollCheck,
    payrollCheckOf,
    proofRead,
@@ -46,6 +49,9 @@ import {
    visibleAnswers,
    visibleCards
 } from './intakeCards.ts';
+import { payPhrase, sameCompany } from './intakePayroll.ts';
+
+export { sameCompany };
 
 /** Whether money from children or a partner, regular and shown, is placed without a person (spec 3.4). */
 export const REMITTANCE_AUTO = false;
@@ -68,7 +74,8 @@ export type HoldCode =
    | 'no_history'
    | 'tier1_pass'
    | 'tier1_not_now'
-   | 'paymatch';
+   | 'paymatch'
+   | 'paycheck';
 
 /** Team-only wording for each hold (never shown to the borrower). */
 export const HOLD_LABEL: Record<HoldCode, string> = {
@@ -89,7 +96,8 @@ export const HOLD_LABEL: Record<HoldCode, string> = {
    no_history: 'No 30-day bank / e-wallet history (the statement rule is on): a person decides',
    tier1_pass: 'Tier 1 (under ₱10,000 proven): the harsh check found nothing against them — a person confirms every pass',
    tier1_not_now: 'Tier 1 (under ₱10,000 proven): the harsh check says not now',
-   paymatch: 'Pay not seen in their history as they said (another day, amount or sender, not there, or sent from their own name)'
+   paymatch: 'Pay seen in their history, but not as they said',
+   paycheck: 'Pay not checked against their history'
 };
 
 /**
@@ -168,6 +176,8 @@ export type IntakeResult = {
       route: IntakeAnswers['payroute'] | null;
       check: PayrollCheck | null;
       netPhp: number | null;
+      /** Where the pay check stands (cards.ts payCheckState): only 'matched' lets the automatic ✅ through. */
+      why: PayCheckWhy | null;
    };
    /**
     * SIGN-UP PAYROLL PATH for sellers and family money (absent otherwise), for the team: where the money comes in, the
@@ -231,8 +241,9 @@ export const payrollBetPhp = (a: IntakeAnswers, reads: IntakeReads): number => {
    const bet = bettingRead(a, reads);
    if (!bet) return 0;
    const r = readFor(a, reads, 'gcash');
-   if (usable(r) && r?.betting && r.betting.total_php > 0) return r.betting.total_php;
-   return a.g1 ? G1_MONTH_PHP[a.g1] : bet.total_php;
+   const seen = usable(r) && r?.betting && r.betting.total_php > 0 ? r.betting.total_php : bet.total_php;
+   // The larger of what the history shows and the middle of what they said: neither one hides the other.
+   return Math.max(seen, a.g1 ? G1_MONTH_PHP[a.g1] : 0);
 };
 /**
  * What the costs come off: with the full list the take-home pay a payslip shows, else incomeFor (as before). Null while
@@ -276,28 +287,10 @@ const payrollOf = (a: IntakeAnswers, reads: IntakeReads): IntakeResult['payroll'
       employer: (usable(proof) && proof?.employer?.trim()) || null,
       route: a.payroute ?? null,
       check: payrollCheckOf(a, reads),
-      netPhp: netPayPhp(a, reads)
+      netPhp: netPayPhp(a, reads),
+      why: payCheckState(a, reads)?.why ?? null
    };
 };
-// Words in many companies' names: never what makes two names the same.
-const COMPANY_COMMON = new Set(
-   'the and of inc incorporated corp corporation co company ltd llc opc services service solutions group holdings philippines phils phil international intl global outsourcing bpo contact center centre'.split(
-      ' '
-   )
-);
-const companyWords = (s: string | null | undefined) =>
-   (s ?? '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, ' ')
-      .split(' ')
-      .filter((w) => w.length >= 3 && !COMPANY_COMMON.has(w));
-/** PAYROLL PATH: the company they named shares a word with this name (case-insensitive, common words left out). Pure. */
-export const sameCompany = (said: string | null | undefined, seen: string | null | undefined): boolean => {
-   const a = companyWords(said);
-   const b = new Set(companyWords(seen));
-   return a.some((w) => b.has(w));
-};
-
 const famRegular = (a: IntakeAnswers, reads: IntakeReads) => {
    const r = readFor(a, reads, 'proof');
    return (a.famoften === 'month' || a.famoften === 'weeks') && r?.regular !== false;
@@ -341,10 +334,11 @@ const holdsOf = (a: IntakeAnswers, reads: IntakeReads, open: boolean): HoldCode[
       const left = leftOverOf(a, reads);
       if (left != null && left <= 0) out.push('costs');
    }
-   // PAYROLL PATH: their pay was not seen in the history as they said, or the money came from their own name. Never a
-   // reject: it only stops the automatic ✅ (no history read: a flag, below).
-   const check = onPayroll(a, reads) ? payrollCheckOf(a, reads) : null;
-   if (check && (check.status === 'mismatch' || check.status === 'not_found' || check.from_self)) out.push('paymatch');
+   // PAYROLL PATH (a job): the automatic ✅ only when this pay answer's check found the pay as they said. Pay seen but not
+   // as they said (or under their own name): paymatch. Not checked (cash, no history, the wrong account or too short,
+   // unreadable, or the pay answer changed after the read): paycheck. Never a reject: a person decides.
+   const pay = payCheckState(a, reads);
+   if (pay?.hold) out.push(pay.hold);
    return [...new Set(out)];
 };
 
@@ -398,9 +392,7 @@ const flagsOf = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[]): strin
    // PAYROLL PATH: the pay check that could not be done, and the company that is not on their papers.
    const payroll = payrollOf(a, reads);
    if (payroll && a.payroute) {
-      const status = payroll.check?.status ?? 'no_history';
-      if (status === 'no_history') out.push('Pay not checked: no history of their pay account was read yet');
-      if (status === 'cash') out.push('Paid in cash: no history to check the pay against — a person checks');
+      if (payroll.why && payroll.why !== 'matched') out.push(`Pay check: ${PAY_CHECK_WHY[payroll.why]}`);
       const sender = payroll.check?.rows[0]?.sender ?? null;
       if (payroll.company && (payroll.employer || sender) && !sameCompany(payroll.company, payroll.employer) && !sameCompany(payroll.company, sender))
          out.push(`Company said: ${payroll.company} · payslip: ${payroll.employer ?? '—'} · bank sender: ${sender ?? '—'}`);
@@ -488,10 +480,8 @@ const callLinesOf = (a: IntakeAnswers, reads: IntakeReads): string[] => {
    if (onPayroll(a, reads) && a.payroute) {
       // PAYROLL PATH: their own words on the pay card, not the payday option worked out from it.
       const r = a.payroute;
-      const day = (d: number) => (d === 31 ? 'the last day' : `the ${d}${d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'}`);
-      const when = r.when === 'weekly' ? 'every week' : r.when === 'changes' ? 'on days that change' : `on ${r.days.map(day).join(' and ')}`;
       const into = r.where === 'gcash' ? 'GCash' : r.where === 'maya' ? 'Maya' : r.where === 'bank' ? (r.account ?? 'your bank') : 'cash';
-      out.push(`${r.from ?? 'Your employer'} pays you ${peso(r.amount)} ${when}, into ${into} — right?`);
+      out.push(`${r.from ?? 'Your employer'} pays you ${payPhrase(r)}, into ${into} — right?`);
    } else if (a.payday) {
       out.push(
          `${{ d1530: 'Payday is the 15th and 30th', end: 'Payday is at the end of the month', week: 'You’re paid every week', day: 'You’re paid every day', changes: 'Your payday changes' }[a.payday]} — right?`
@@ -557,7 +547,9 @@ export const evaluateIntake = (all: IntakeAnswers, reads: IntakeReads = {}): Int
    }
    // EVIDENCE cards (switch evidence_signup) never count: an unanswered one is not "incomplete" (record only).
    // FULL LIST: "How long in this job?" is a saved answer and counts (evidenceOnly).
-   const open = visibleCards(a, reads).some((c) => !evidenceOnly(c.id, reads) && !isAnswered(c, a, reads));
+   // PAYROLL PATH: "Your pay" is the history's result, never a missing answer (a history read after Send opens it with
+   // nobody there to tap; the pay hold already says where the check stands).
+   const open = visibleCards(a, reads).some((c) => !evidenceOnly(c.id, reads) && c.id !== 'paymatch' && !isAnswered(c, a, reads));
    const routed = isFamily(a) ? (said ? 'u10' : null) : tierOf(a, reads);
    // No proof, nobody above the second band (spec 1d: unproven income never lifts a tier).
    const tier: BandId | null = routed && !shownPhp ? lowerBand(routed, 'b10') : routed;

@@ -96,3 +96,51 @@ export const accountName = (r: Pick<PayRoute, 'where' | 'account'>): string | nu
 /** Their pay for a month, from what they said. Pure. */
 export const payRouteMonth = (r: Pick<PayRoute, 'when' | 'amount'>): number =>
    Math.round(r.when === 'twice' ? r.amount * 2 : r.when === 'weekly' ? (r.amount * 52) / 12 : r.amount);
+
+/**
+ * Typed text that could become a link where the team reads it (Discord, Telegram render markdown): "://" or "](".
+ * The sign-up's names (the company, the pay card's sender, the family sender's first name, the bank) refuse it; the
+ * database's twin is app_private.intake_no_link (20261220120000). Pure.
+ */
+export const hasLinkText = (text: string | null | undefined): boolean => /:\/\/|\]\(/.test(text ?? '');
+
+// Words in many companies' names: never what makes two names the same.
+const COMPANY_COMMON = new Set(
+   'the and of inc incorporated corp corporation co company ltd llc opc services service solutions group holdings philippines phils phil international intl global outsourcing bpo contact center centre'.split(
+      ' '
+   )
+);
+const companyWords = (s: string | null | undefined) =>
+   (s ?? '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .split(' ')
+      .filter((w) => w.length >= 3 && !COMPANY_COMMON.has(w));
+/** The company they named shares a word with this name (case-insensitive, common words left out). Pure. */
+export const sameCompany = (said: string | null | undefined, seen: string | null | undefined): boolean => {
+   const a = companyWords(said);
+   const b = new Set(companyWords(seen));
+   return a.some((w) => b.has(w));
+};
+
+const ordinal = (d: number) => `${d}${d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'}`;
+/**
+ * Their paydays in words, from the pay card's own days: "on the 5th", "on the 15th and the last day", "every week",
+ * "on days that change". Every sentence on the sign-up path says this, never the payday option worked out for old
+ * readers. Pure.
+ */
+export const payDaysText = (r: Pick<PayRoute, 'when' | 'days'>): string =>
+   r.when === 'weekly'
+      ? 'every week'
+      : r.when === 'changes'
+        ? 'on days that change'
+        : `on ${r.days.map((d) => (d === 31 ? 'the last day' : `the ${ordinal(d)}`)).join(' and ')}`;
+/**
+ * Their pay in one phrase, the amount said the way they said it: "₱9,000 on the 15th and the last day", "₱4,000 every
+ * week", "about ₱18,000 a month, on days that change" (for "it changes" the amount is a normal month, never one pay).
+ * Pure.
+ */
+export const payPhrase = (r: Pick<PayRoute, 'when' | 'days' | 'amount'>): string => {
+   const php = `₱${Math.round(r.amount).toLocaleString('en-US')}`;
+   return r.when === 'changes' ? `about ${php} a month, on days that change` : `${php} ${payDaysText(r)}`;
+};

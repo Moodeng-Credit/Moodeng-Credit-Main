@@ -40,8 +40,10 @@ Deno.test('only on a stamped row, for a job, with a whole answer sent by the emp
 Deno.test('the pay on its paydays: found, with the line as printed', () => {
    const c = intakePayrollCheck(route, doc([tx('2026-11-14', 9_000, 'Received from NORTHWIND CONTACT CO'), tx('2026-11-30', 9_000, 'Received from NORTHWIND CONTACT CO'), tx('2026-12-15', 9_000, 'Received from NORTHWIND CONTACT CO')]), at);
    assertEquals([c.status, c.from_self, c.route, c.day_ok], ['matched', false, payrollRouteKey(route), true]);
-   assertEquals(c.rows.length, 1);
+   // The payday looked at first, then one more pay line from the same sender (2 at most, review item K).
+   assertEquals(c.rows.length, 2);
    assertEquals([c.rows[0].date, c.rows[0].amount], ['2026-12-15', 9_000]);
+   assertEquals(c.rows[1].amount, 9_000);
    assert(/NORTHWIND/.test(c.rows[0].sender ?? ''), String(c.rows[0].sender));
 });
 
@@ -118,7 +120,8 @@ Deno.test('the profile gets the pay card and the job; off the path it never does
    const r = evaluateIntake(answers, reads);
    const p = intakeProfile(answers, r);
    assertEquals(p.pay_route, answers.payroute);
-   assertEquals(p.profession, 'Call center / BPO — Northwind Contact Co.');
+   // The kind of job only: users.profession reaches lenders (public_user_profiles); the company never does.
+   assertEquals(p.profession, 'Call center / BPO');
    const off = evaluateIntake(answers, { ...reads, rules: {} });
    assertEquals('pay_route' in intakeProfile(answers, off), false);
    assertEquals('profession' in intakeProfile(answers, off), false);

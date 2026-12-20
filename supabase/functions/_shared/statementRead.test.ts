@@ -916,15 +916,36 @@ Deno.test('SIGN-UP PAYROLL PATH: the statement step\'s read carries the pay chec
       world({ files: { [path]: img('PAY') }, reads: { PAY: doc({ transactions: rows }) }, row: { context: 'registration', pre_screening_id: 'ps-1' }, payCheckRow });
    const row = (answers: Record<string, unknown>, rules: Record<string, unknown> = { payroll: true }) => async (id: string) => (id === 'ps-1' ? { answers, reads: { rules } } : null);
    const on = mk(row({ work: 'job', payroute: route }));
-   await readStatementFiles(on.deps, UID, { statement_id: SID, paths: [path] });
+   await readStatementFiles(on.deps, UID, { statement_id: SID, paths: [path], payroll: true });
    const check = (on.state.intake[0].read as { payroll_check?: { status: string } }).payroll_check;
    assert(check, 'payroll_check saved');
    assertEquals(check.status, 'matched');
    // No dep, no row, the rule not stamped, or a seller (no check for them): the read as before.
    for (const w of [mk(), mk(async () => null), mk(row({ work: 'job', payroute: route }, {})), mk(row({ work: 'sell', lands: 'gcash' }))]) {
-      await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path] });
+      await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path], payroll: true });
       assertEquals('payroll_check' in (w.state.intake[0].read as object), false);
    }
+});
+
+Deno.test('SIGN-UP PAYROLL PATH: switch off costs no query: without the phone\'s payroll hint the sign-up row is never read', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   const rows = [...days(1, 30, (d) => [tx(d, 100, 'Cash in')]), tx('2026-11-14', 9000, 'Received from NORTHWIND CONTACT CO')];
+   let asked = 0;
+   const w = world({
+      files: { [path]: img('PAY') },
+      reads: { PAY: doc({ transactions: rows }) },
+      row: { context: 'registration', pre_screening_id: 'ps-1' },
+      payCheckRow: async () => {
+         asked++;
+         return null;
+      }
+   });
+   for (const hint of [undefined, false, 'true', 1]) {
+      await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path], ...(hint === undefined ? {} : { payroll: hint }) });
+   }
+   assertEquals(asked, 0);
+   await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path], payroll: true });
+   assertEquals(asked, 1);
 });
 
 Deno.test('SIGN-UP PAYROLL PATH, family money: the statement step\'s read says whether money from the name they typed came in', async () => {
@@ -938,9 +959,9 @@ Deno.test('SIGN-UP PAYROLL PATH, family money: the statement step\'s read says w
          payCheckRow: async () => ({ answers: { work: 'family', famname, lands: 'gcash' }, reads: { rules: { payroll: true } } })
       });
    const seen = mk('Rosa');
-   await readStatementFiles(seen.deps, UID, { statement_id: SID, paths: [path] });
+   await readStatementFiles(seen.deps, UID, { statement_id: SID, paths: [path], payroll: true });
    assertEquals((seen.state.intake[0].read as { payroll_check?: { status: string } }).payroll_check?.status, 'matched');
    const other = mk('Lorna');
-   await readStatementFiles(other.deps, UID, { statement_id: SID, paths: [path] });
+   await readStatementFiles(other.deps, UID, { statement_id: SID, paths: [path], payroll: true });
    assertEquals((other.state.intake[0].read as { payroll_check?: { status: string } }).payroll_check?.status, 'not_found');
 });

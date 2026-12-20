@@ -28,7 +28,9 @@ describe('income interview: phone and server copies', () => {
             './intakeInterviewParse.ts',
             './intakeInterviewSignals.ts',
             './intakeInterview.ts',
-            './intakeInterviewDecide.ts'
+            './intakeInterviewDecide.ts',
+            // SIGN-UP PAYROLL PATH: the pay card's own checks and words (the same file on both sides, signupPayrollPath.test.ts).
+            './intakePayroll.ts'
          ];
          // The tier comes from the ladder's own rule (one source of truth), so only the decision imports it.
          if (server.endsWith('intakeInterviewDecide.ts')) allowed.push('./creditAndPoints.ts');

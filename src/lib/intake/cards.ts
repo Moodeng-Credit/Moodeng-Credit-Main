@@ -6,7 +6,7 @@
 // The server keeps a copy (supabase/functions/_shared/intakeCards.ts) that must stay identical apart from
 // the import lines; src/test/intakeSync.test.ts checks both the text and the results.
 import { BIZ_PHOTO_CARDS, BIZ_TYPE_IDS, BIZ_TYPES, bizAnswerOk, bizAskFor, bizPhotoFor, type BizSlotCard, type BizType, PERMIT_OPTIONS } from '@/lib/intake/business';
-import { isPayerName, type PayRoute, payRouteMonth, validPayRoute } from '@/lib/intake/payroll';
+import { hasLinkText, isPayerName, type PayRoute, payRouteMonth, sameCompany, validPayRoute } from '@/lib/intake/payroll';
 
 export type BandId = 'u10' | 'b10' | 'b14' | 'b20' | 'b25';
 export type WorkId = 'job' | 'sell' | 'family' | 'student' | 'none';
@@ -598,7 +598,9 @@ export const statementThin = (a: IntakeAnswers, reads: IntakeReads): { why: 'sho
  */
 export const statementShownPhp = (a: IntakeAnswers, r: IntakeRead): number | null => {
    const own = typeof r.monthly_php === 'number' && r.monthly_php > 0 ? r.monthly_php : null;
-   const payday = a.work === 'job' && (a.payday === 'd1530' || a.payday === 'end') ? (r.payday_php?.[a.payday] ?? null) : null;
+   // PAYROLL PATH: the pay card's own days decide (payday_php only knows the 15th/30th and the month's end).
+   const key = a.work === 'job' && validPayRoute(a.payroute) ? payrollPaydayKey(a.payroute) : a.work === 'job' && (a.payday === 'd1530' || a.payday === 'end') ? a.payday : null;
+   const payday = key ? (r.payday_php?.[key] ?? null) : null;
    if (payday == null || payday <= 0) return own;
    return r.pay_source === 'pay_line' && own != null ? Math.max(own, payday) : payday;
 };
@@ -721,7 +723,7 @@ export const onMoneyIn = (a: IntakeAnswers, reads: IntakeReads | null | undefine
 /** A job, selling or family money on a stamped pre-screening: the path's shared parts (bill, left over, team lines). */
 export const onMoneyPath = (a: IntakeAnswers, reads: IntakeReads | null | undefined) => onPayroll(a, reads) || onMoneyIn(a, reads);
 /** FAMILY MONEY: the name they typed, 2–40 characters and a real name (the pay card's check: not "mama", "family", "ok"). */
-export const famnameOk = (v: unknown): v is string => typeof v === 'string' && v.trim().length >= 2 && v.length <= 40 && isPayerName(v);
+export const famnameOk = (v: unknown): v is string => typeof v === 'string' && v.trim().length >= 2 && v.length <= 40 && isPayerName(v) && !hasLinkText(v);
 /** FAMILY MONEY: which answer a history was checked against (another name or account makes it stale). Pure. */
 export const familyRouteKey = (name: string, lands: string | null | undefined) => `fam:${name.trim().toLowerCase().replace(/\s+/g, ' ')}:${lands ?? ''}`;
 /** FAMILY MONEY: the check of their history for money from the name they typed, when it is of the answers now. Pure. */
@@ -730,15 +732,39 @@ export const familyCheckOf = (a: IntakeAnswers, reads: IntakeReads | null | unde
    const c = readFor(a, reads ?? {}, 'gcash')?.payroll_check;
    return c && c.route === familyRouteKey(a.famname, a.lands) ? c : null;
 };
-/** PAYROLL PATH: the payday card's answer for each "How often?" (once a month: the month's end from the 25th, else "it changes"). */
+/**
+ * PAYROLL PATH: the payday_php key the pay card's real days are (the 15th and the last day: d1530; once a month from the
+ * 28th: end); null for any other days (then the read's own figure). Pure.
+ */
+export const payrollPaydayKey = (r: Pick<PayRoute, 'when' | 'days'>): 'd1530' | 'end' | null =>
+   r.when === 'twice' && r.days[0] === 15 && (r.days[1] ?? 0) >= 30 ? 'd1530' : r.when === 'once' && (r.days[0] ?? 0) >= 28 ? 'end' : null;
+/** PAYROLL PATH: the payday card's answer for each "How often?" (once a month: the month's end from the 25th, else "it changes"). For older readers only. */
 export const payrollPayday = (r: Pick<PayRoute, 'when' | 'days'>): NonNullable<IntakeAnswers['payday']> =>
    r.when === 'twice' ? 'd1530' : r.when === 'weekly' ? 'week' : r.when === 'once' && (r.days[0] ?? 0) >= 25 ? 'end' : 'changes';
 /**
- * PAYROLL PATH: the payday and band cards' answers, worked out from "How do you get paid?" (its month: payRouteMonth, the
- * take-home pay they said). Null without a whole answer. Pure.
+ * PAYROLL PATH: the payslip's gross pay over its take-home pay (1–2), when a readable payslip shows both a month; null
+ * otherwise. The pay card asks what they receive; the bands and the tiers are on gross pay (what the payslip's figure
+ * is), so what they said is scaled by this before it is set against the payslip. Pure.
  */
-export const payrollDerived = (v: unknown): { payday: NonNullable<IntakeAnswers['payday']>; band: BandId } | null =>
-   validPayRoute(v as Partial<PayRoute> | null) ? { payday: payrollPayday(v as PayRoute), band: bandOfPhp(payRouteMonth(v as PayRoute)) } : null;
+export const payslipGrossRatio = (a: IntakeAnswers, reads: IntakeReads | null | undefined): number | null => {
+   const p = reads ? readFor(a, reads, 'proof') : undefined;
+   if (!p || !usable(p) || p.doc_type !== 'payslip') return null;
+   const gross = p.monthly_php;
+   const net = p.net_monthly_php;
+   if (typeof gross !== 'number' || typeof net !== 'number' || !(gross > 0) || !(net > 0) || net > gross) return null;
+   const k = gross / net;
+   return k <= 2 ? k : null;
+};
+/**
+ * PAYROLL PATH: the payday and band cards' answers, worked out from "How do you get paid?" (its month: payRouteMonth, the
+ * take-home pay they said; with a payslip that shows gross and take-home, that month as gross: payslipGrossRatio). The
+ * payday is only for older readers: every sentence on the path uses the card's own days (payroll.ts payDaysText). Null
+ * without a whole answer. Pure.
+ */
+export const payrollDerived = (v: unknown, ratio: number | null = null): { payday: NonNullable<IntakeAnswers['payday']>; band: BandId } | null =>
+   validPayRoute(v as Partial<PayRoute> | null)
+      ? { payday: payrollPayday(v as PayRoute), band: bandOfPhp(Math.round(payRouteMonth(v as PayRoute) * (ratio ?? 1))) }
+      : null;
 /**
  * The answers the cards are worked out from: on the payroll path the payday and band are the ones payrollDerived gives
  * (none until the pay card is answered); anywhere else the answers as they are. Pure.
@@ -748,7 +774,7 @@ export const payrollAnswers = (a: IntakeAnswers, reads: IntakeReads | null | und
    const out: IntakeAnswers = { ...a };
    delete out.payday;
    delete out.band;
-   const d = payrollDerived(a.payroute);
+   const d = payrollDerived(a.payroute, payslipGrossRatio(a, reads));
    return d ? { ...out, ...d } : out;
 };
 /** The pay card's answer as the check keeps it: another account, day, amount or company makes an old check stale. Pure. */
@@ -765,12 +791,54 @@ export const paymatchShown = (a: IntakeAnswers, reads: IntakeReads): boolean => 
    return s === 'matched' || s === 'mismatch' || s === 'not_found';
 };
 /**
- * PAYROLL PATH: the AI chat after the cards adds nothing when the pay is proven on paper: their pay was found in the
- * history as they said, and a payslip was read. Pure (the phone and the server ask the same).
+ * PAYROLL PATH: the AI chat after the cards adds nothing only when the pay is proven on paper: their pay was found in
+ * the history as they said (this pay answer's check), under the sender's own name (never "Instapay transfer" with the
+ * name unknown), next to a readable payslip whose employer is the company they named (a friend's name typed as the
+ * company never matches a payslip). Anything less: the chat runs as before. Pure (the phone and the server ask the same).
  */
 export const payrollSkipsInterview = (a: IntakeAnswers, reads: IntakeReads): boolean => {
+   if (!onPayroll(a, reads)) return false;
+   const c = payrollCheckOf(a, reads);
    const proof = readFor(a, reads, 'proof');
-   return onPayroll(a, reads) && payrollCheckOf(a, reads)?.status === 'matched' && usable(proof) && proof?.doc_type === 'payslip';
+   return (
+      c?.status === 'matched' &&
+      !c.from_self &&
+      c.sender_ok === true &&
+      usable(proof) &&
+      proof?.doc_type === 'payslip' &&
+      sameCompany(a.jobkind?.company, proof.employer)
+   );
+};
+/**
+ * PAYROLL PATH: where the pay check stands, for the hold and the team (null off the path or before a whole pay answer).
+ * The automatic ✅ is possible ONLY at 'matched' (this pay answer's check found the pay, not under their own name).
+ * paymatch = the pay was looked for and is not as they said; paycheck = it could not be checked. Never a reject. Pure.
+ */
+export type PayCheckWhy = 'matched' | 'mismatch' | 'not_found' | 'from_self' | 'cash' | 'stale' | 'no_history' | 'no_upload' | 'not_read';
+export const payCheckState = (a: IntakeAnswers, reads: IntakeReads): { hold: 'paymatch' | 'paycheck' | null; why: PayCheckWhy } | null => {
+   if (!onPayroll(a, reads) || !validPayRoute(a.payroute)) return null;
+   if (a.payroute.where === 'cash') return { hold: 'paycheck', why: 'cash' };
+   const read = readFor(a, reads, 'gcash');
+   if (!read) return { hold: 'paycheck', why: 'no_upload' };
+   const c = read.payroll_check;
+   if (!c) return { hold: 'paycheck', why: 'not_read' };
+   if (c.route !== payrollRouteKey(a.payroute)) return { hold: 'paycheck', why: 'stale' };
+   if (c.from_self) return { hold: 'paymatch', why: 'from_self' };
+   if (c.status === 'matched') return { hold: null, why: 'matched' };
+   if (c.status === 'mismatch' || c.status === 'not_found') return { hold: 'paymatch', why: c.status };
+   return { hold: 'paycheck', why: c.status === 'cash' ? 'cash' : 'no_history' };
+};
+/** PAYROLL PATH: the pay check's state in the team's words (the hold's reason on the card). */
+export const PAY_CHECK_WHY: Record<PayCheckWhy, string> = {
+   matched: 'Pay seen in the history as they said',
+   mismatch: 'Pay seen in the history, but on another day, another amount or from another sender',
+   not_found: 'No pay like that in the history',
+   from_self: 'The money came under their own name or number: not their pay',
+   cash: 'Paid in cash: no history to check the pay against',
+   stale: 'They changed the pay answer after the history was read',
+   no_history: 'The history is another account, too short, or shows no money in',
+   no_upload: 'No history of the pay account was sent',
+   not_read: 'The history could not be read'
 };
 /** Everyone the money questions go on for: working (a job, selling, family money), not "Not yet", a band picked. */
 const moneyAsked = (a: IntakeAnswers) => working(a) && !notYetReason(a) && Boolean(a.band);
@@ -1247,7 +1315,7 @@ const ALL_CARDS_FULL: readonly CardDef[] = (() => {
 })();
 // ── PAYROLL PATH cards (switch signup_payroll_path; rules.payroll) ───────────────────────────────────────────────
 /** A company's name: 2–60 characters and a real name (the pay card's isPayerName: not "ok", "company", "n/a"). */
-const companyOk = (v: unknown) => typeof v === 'string' && v.trim().length >= 2 && v.length <= 60 && isPayerName(v);
+const companyOk = (v: unknown) => typeof v === 'string' && v.trim().length >= 2 && v.length <= 60 && isPayerName(v) && !hasLinkText(v);
 /**
  * PAYROLL PATH, the job asked once: what they typed at "What is your job?" before the cards (the job question's text,
  * the category our reader gave it, and their answers to its follow-ups), read for the job card. Their own words only.
@@ -1302,7 +1370,10 @@ export const PAYROLL_CARDS: readonly CardDef[] = [
             validPayRoute(x) &&
             x.who === 'employer' &&
             Object.keys(x).every((k) => PAYROUTE_KEYS.includes(k)) &&
-            (x.was == null || (typeof x.was === 'string' && x.was.length <= 40))
+            // Never from the phone: the team's "named first" is not typed text that reaches the loan message.
+            x.was == null &&
+            !hasLinkText(x.from) &&
+            !hasLinkText(x.account)
          );
       }
    },

@@ -32,6 +32,20 @@ export const intakePayrollCheck = (route: PayRoute, doc: Extracted, o: { today: 
    const c = payRouteCheck({ ...route, was: route.was ?? null }, histories, o.today, null, o.idName ?? null);
    const fromSelf = OWN_MONEY.test(c.detail ?? '');
    const seen = c.seen_on && c.seen_amount != null && (c.seen_currency ?? 'PHP') === 'PHP' ? [{ date: c.seen_on, amount: c.seen_amount, sender: c.seen_sender }] : [];
+   // Matched: one more pay like it on another day, when the history shows one (at most 2 lines, as the card says).
+   if (seen.length && !fromSelf && c.status === 'matched') {
+      const own = o.idName ?? doc.holder_name ?? null;
+      const tol = Math.max(500, route.amount * (route.when === 'once' ? 0.15 : 0.25));
+      const other = (doc.transactions ?? []).find(
+         (t) =>
+            t.amount > 0 &&
+            String(t.date).slice(0, 10) !== seen[0].date &&
+            Math.abs(t.amount - route.amount) <= tol &&
+            !underOwnName(t, own) &&
+            (c.sender_ok === true ? senderMatches(route.from, t) === true : senderMatches(route.from, t) !== false)
+      );
+      if (other) seen.push({ date: String(other.date).slice(0, 10), amount: other.amount, sender: senderOf(other) });
+   }
    return {
       // Their own money is never their pay.
       status: fromSelf && c.status === 'matched' ? 'mismatch' : c.status,
