@@ -1,0 +1,201 @@
+// The "How do we reach you?" card, rendered: SMS never traps anyone, a number on another account is a clear message,
+// and what is saved is what they chose. Made-up numbers only.
+import { act, createElement } from 'react';
+
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import ReachStep, { NO_CODE_AFTER_S } from '@/components/aboutYou/ReachStep';
+
+import type { CodeSend, ReachAnswer, ReachState } from '@/lib/reach';
+
+const fake = vi.hoisted(() => ({
+   state: { show: true, messenger: true, whatsapp: false, phone: null } as ReachState,
+   send: (): Promise<CodeSend> => Promise.resolve({ ok: true }),
+   confirm: (): Promise<boolean> => Promise.resolve(true),
+   save: (): Promise<boolean> => Promise.resolve(true),
+   saved: [] as ReachAnswer[],
+   tracked: [] as Record<string, unknown>[]
+}));
+vi.mock('posthog-js', () => ({ default: { capture: (_: string, p: Record<string, unknown>) => fake.tracked.push(p) } }));
+vi.mock('@/i18n/LocalizationProvider', () => ({ useLocalization: () => ({ locale: 'en' }) }));
+vi.mock('@/lib/reach', async (real) => ({
+   ...(await real<typeof import('@/lib/reach')>()),
+   reachState: () => Promise.resolve(fake.state),
+   sendReachCode: () => fake.send(),
+   confirmReachCode: () => fake.confirm(),
+   saveReach: (a: ReachAnswer) => {
+      fake.saved.push(a);
+      return fake.save();
+   }
+}));
+
+let box: HTMLDivElement;
+let root: Root;
+const done = vi.fn();
+const render = async () => {
+   box = document.body.appendChild(document.createElement('div'));
+   root = createRoot(box);
+   await act(async () => root.render(createElement(ReachStep, { onDone: done })));
+};
+
+beforeEach(() => {
+   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+   Object.assign(fake, {
+      state: { show: true, messenger: true, whatsapp: false, phone: null },
+      send: () => Promise.resolve({ ok: true }),
+      confirm: () => Promise.resolve(true),
+      save: () => Promise.resolve(true),
+      saved: [],
+      tracked: []
+   });
+   done.mockClear();
+});
+afterEach(async () => {
+   await act(async () => root.unmount());
+   box.remove();
+   vi.useRealTimers();
+});
+
+const button = (text: string) => {
+   const b = [...box.querySelectorAll('button')].find((x) => x.textContent === text);
+   if (!b) throw new Error(`no "${text}" button in: ${box.textContent}`);
+   return b;
+};
+const has = (text: string) => [...box.querySelectorAll('button')].some((x) => x.textContent === text);
+const tap = (text: string) => act(async () => button(text).click());
+const type = (id: string, text: string) =>
+   act(async () => {
+      const input = box.querySelector<HTMLInputElement>(`[data-testid="${id}"]`)!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+   });
+const toLine = async () => {
+   await type('reach-phone-input', '0917 000 0001');
+   await tap('Send code');
+   await type('reach-code', '123456');
+   await tap('Confirm');
+};
+
+describe('the "How do we reach you?" card', () => {
+   it('shows the confirmed lines, confirms the number by code, and saves what they chose', async () => {
+      fake.state = { show: true, messenger: true, whatsapp: true, phone: null };
+      await render();
+      expect(box.querySelector('[data-testid="reach-messenger"]')?.textContent).toContain('Confirmed');
+      expect(box.querySelector('[data-testid="reach-whatsapp"]')?.textContent).toContain('Confirmed');
+      expect(button('Send code').disabled).toBe(true);
+      await toLine();
+      expect(box.textContent).toContain('Which one do you check most?');
+      for (const t of ['WhatsApp', 'Night shift', 'Continue']) await tap(t);
+      expect(box.textContent).toContain('We message you 2 days before payday');
+      expect(box.textContent).toContain('3 days of silence: we call you');
+      await tap('I agree');
+      expect(fake.saved).toEqual([
+         { prefer: 'whatsapp', awake: 'night', phone: '+639170000001', phone_verified: true, phone_taken: false, network: null }
+      ]);
+      expect(done).toHaveBeenCalledTimes(1);
+      // The number never goes to analytics.
+      expect(JSON.stringify(fake.tracked)).not.toContain('917');
+   });
+
+   it('only the lines that exist are offered', async () => {
+      await toLineWith({ show: true, messenger: false, whatsapp: true, phone: null });
+      expect(has('WhatsApp')).toBe(true);
+      expect(has('Phone call')).toBe(true);
+      expect(has('Text message')).toBe(false);
+      expect(has('Messenger')).toBe(false);
+   });
+
+   it('a failed send shows "Continue without a code" at once; the number is saved as typed', async () => {
+      fake.send = () => Promise.resolve({ ok: false, taken: false, message: 'Text codes don’t reach Smart' });
+      await render();
+      await type('reach-phone-input', '0917 000 0001');
+      await tap('Send code');
+      expect(box.querySelector('[role="alert"]')?.textContent).toContain('We couldn’t text a code.');
+      await tap('Continue without a code');
+      for (const t of ['Phone call', 'Daytime', 'Continue', 'I agree']) await tap(t);
+      expect(fake.saved).toEqual([
+         { prefer: 'call', awake: 'day', phone: '+639170000001', phone_verified: false, phone_taken: false, network: null }
+      ]);
+   });
+
+   it('a Smart number: no code is sent, no error, saved as typed with network smart', async () => {
+      const sent = vi.fn(() => Promise.resolve({ ok: true } as CodeSend));
+      fake.send = sent;
+      await render();
+      await type('reach-phone-input', '0918 000 0001');
+      await tap('Send code');
+      expect(sent).not.toHaveBeenCalled();
+      expect(box.querySelector('[role="alert"]')).toBeNull();
+      expect(box.querySelector('[data-testid="reach-smart"]')?.textContent).toBe('Saved. We can’t text Smart numbers yet.');
+      for (const t of ['Phone call', 'Night shift', 'Continue', 'I agree']) await tap(t);
+      expect(fake.saved).toEqual([
+         { prefer: 'call', awake: 'night', phone: '+639180000001', phone_verified: false, phone_taken: false, network: 'smart' }
+      ]);
+   });
+
+   it('a code that never comes: after 60 s they can go on without it', async () => {
+      vi.useFakeTimers();
+      await render();
+      await type('reach-phone-input', '0917 000 0001');
+      await tap('Send code');
+      expect(has('Continue without a code')).toBe(false);
+      expect(has('Change number')).toBe(true);
+      await act(async () => vi.advanceTimersByTime(NO_CODE_AFTER_S * 1000));
+      await tap('Continue without a code');
+      expect(box.textContent).toContain('When are you awake?');
+   });
+
+   it('a number on another account is a clear message, not a crash, and is saved for the team', async () => {
+      fake.send = () => Promise.resolve({ ok: false, taken: true, message: '' });
+      await render();
+      await type('reach-phone-input', '0917 000 0001');
+      await tap('Send code');
+      expect(box.querySelector('[role="alert"]')?.textContent).toContain('That number is on another account.');
+      await tap('Continue without a code');
+      for (const t of ['Messenger', 'Daytime', 'Continue', 'I agree']) await tap(t);
+      expect(fake.saved[0]).toMatchObject({ phone: '+639170000001', phone_verified: false, phone_taken: true });
+   });
+
+   it('a wrong code says so and stays on the code', async () => {
+      fake.confirm = () => Promise.resolve(false);
+      await render();
+      await type('reach-phone-input', '0917 000 0001');
+      await tap('Send code');
+      await type('reach-code', '000000');
+      await tap('Confirm');
+      expect(box.querySelector('[role="alert"]')?.textContent).toBe('That code didn’t work. Check the latest text.');
+      expect(box.querySelector('[data-testid="reach-code"]')).not.toBeNull();
+   });
+
+   it('already signed in with a phone: shown with a tick, no code asked', async () => {
+      fake.state = { show: true, messenger: false, whatsapp: false, phone: '+639170000002' };
+      await render();
+      expect(box.querySelector('[data-testid="reach-phone"]')?.textContent).toContain('+63 917 000 0002');
+      expect(box.querySelector('[data-testid="reach-phone-input"]')).toBeNull();
+      await tap('Continue');
+      // One line: nothing to choose.
+      expect(has('Phone call')).toBe(false);
+      for (const t of ['Daytime', 'Continue', 'I agree']) await tap(t);
+      expect(fake.saved).toEqual([
+         { prefer: 'call', awake: 'day', phone: '+639170000002', phone_verified: true, phone_taken: false, network: null }
+      ]);
+   });
+
+   it('a save that fails twice lets them go on to the form', async () => {
+      fake.save = () => Promise.resolve(false);
+      await render();
+      await toLine();
+      for (const t of ['Messenger', 'Daytime', 'Continue', 'I agree']) await tap(t);
+      expect(box.querySelector('[role="alert"]')?.textContent).toBe('Couldn’t save. Try again.');
+      expect(done).not.toHaveBeenCalled();
+      await tap('I agree');
+      expect(done).toHaveBeenCalledTimes(1);
+   });
+});
+
+async function toLineWith(state: ReachState) {
+   fake.state = state;
+   await render();
+   await toLine();
+}
