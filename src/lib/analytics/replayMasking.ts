@@ -59,8 +59,8 @@ export const redactHeaders = (headers?: Record<string, string>) => {
    return out;
 };
 
-// The team helper's follow-up board: other borrowers' names, WhatsApp numbers and what they owe.
-const FOLLOW_UP_URL = /\/rpc\/my_followup_board/i;
+// The team helper's follow-up board and contact log: other borrowers' names, numbers, what they owe and notes.
+const FOLLOW_UP_URL = /\/rpc\/(my_followup_board|admin_followup_board|log_followup_contact|save_followup_result)\b/i;
 
 export const redactBody = (body: unknown, url: string): unknown => {
    if (body == null) return body;

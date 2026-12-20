@@ -1,14 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+   addDays,
+   applyLocalContact,
+   applyLocalResult,
+   callLink,
+   cardSection,
+   contactLine,
+   doneCountsLine,
    FOLLOW_UP_SAMPLE,
    followUpMessage,
+   type FollowUpPayMonth,
    type FollowUpRow,
    fundedAgo,
    leftInAll,
+   manilaDay,
    NOT_ALLOWED,
    parseFollowUpBoard,
+   payLines,
    rowFact,
+   splitRows,
    whatsAppLink
 } from '@/lib/followUpBoard';
 
@@ -28,7 +39,16 @@ const row: FollowUpRow = {
    days_late: 3,
    days_left: 2,
    funded_date: '2026-12-19',
-   amount: 20
+   amount: 20,
+   phone: '639170000001',
+   last_contact_at: null,
+   last_channel: null,
+   last_result: null,
+   last_promise_date: null,
+   last_contact_id: null,
+   contacts: 0,
+   tries: 0,
+   contacted_today: false
 };
 
 describe('parseFollowUpBoard', () => {
@@ -76,7 +96,10 @@ describe('parseFollowUpBoard', () => {
       expect(b.due_soon[0].facebook_url).toBe('https://www.facebook.com/example');
       expect(b.new_funded[0].amount).toBe(20);
       expect(b.new_funded[0].due_date).toBe('');
-      expect(b.done).toEqual({ this_month: { on_time: 5, late: 2 }, last_month: { on_time: 8, late: 1 } });
+      expect(b.done).toEqual({
+         this_month: { on_time: 5, late: 2, contacted_on_time: 0, contacted_late: 0 },
+         last_month: { on_time: 8, late: 1, contacted_on_time: 0, contacted_late: 0 }
+      });
    });
 
    it('drops a half-sent done block', () => {
@@ -180,5 +203,282 @@ describe('a number nobody confirmed', () => {
       // The parser only trusts an explicit true from the server.
       const board = parseFollowUpBoard({ allowed: true, overdue: [{ key: 'a', first_name: 'A', whatsapp: '639170000001' }] });
       expect(board.overdue[0].whatsapp_verified).toBe(false);
+   });
+});
+
+// 2026-12-20 12:00 in Manila (04:00 UTC).
+const NOW = new Date('2026-12-20T04:00:00Z');
+const contacted = (r: Partial<FollowUpRow>): FollowUpRow => ({
+   ...row,
+   last_contact_at: '2026-12-20T02:00:00Z',
+   last_channel: 'call',
+   last_contact_id: 7,
+   contacts: 1,
+   tries: 1,
+   contacted_today: true,
+   ...r
+});
+
+const payMonth = (m: Partial<FollowUpPayMonth>): FollowUpPayMonth => ({
+   fixed: 40,
+   per_loan_rate: 0.75,
+   loans: 12,
+   per_loan_total: 9,
+   on_time_pct: 96,
+   on_time_target: 95,
+   bonus_rate: 15,
+   bonus_on_track: true,
+   bonus: 15,
+   backlog_pct: 10,
+   backlog_recovered: 120,
+   backlog_total: 12,
+   total: 76,
+   cap: 100,
+   payable: 76,
+   ...m
+});
+
+describe('parser: contacts, log, pay, viewing', () => {
+   it('reads contact fields, the log and pay', () => {
+      const b = parseFollowUpBoard({
+         allowed: true,
+         viewing: 'hana',
+         overdue: [
+            {
+               ...row,
+               phone: '+63 917 000 0001',
+               last_contact_at: '2026-12-20T02:00:00+00:00',
+               last_channel: 'call',
+               last_result: 'will_pay',
+               last_promise_date: '2026-12-24',
+               last_contact_id: 12,
+               contacts: '3',
+               tries: 2,
+               contacted_today: true
+            }
+         ],
+         due_soon: [{ ...row, key: 'k2', last_channel: 'pigeon', last_result: 'maybe', last_contact_id: 'x', contacted_today: 'yes' }],
+         log: [
+            {
+               id: 5,
+               name: 'Ana',
+               channel: 'whatsapp',
+               list: 'soon',
+               result: 'no_answer',
+               note: ' hi ',
+               created_at: '2026-12-19T10:00:00Z',
+               repaid_after: true
+            },
+            { id: 'bad', channel: 'call', created_at: '2026-12-19T10:00:00Z' },
+            { id: 6, channel: 'call', created_at: 'never' }
+         ],
+         pay: { enabled: true, this_month: { ...payMonth({}), on_time_pct: null, total: '76.004' }, last_month: payMonth({}) }
+      });
+      expect(b.viewing).toBe('hana');
+      const o = b.overdue[0];
+      expect(o.phone).toBe('639170000001');
+      expect(o.last_channel).toBe('call');
+      expect(o.last_result).toBe('will_pay');
+      expect(o.last_promise_date).toBe('2026-12-24');
+      expect(o.last_contact_id).toBe(12);
+      expect(o.contacts).toBe(3);
+      expect(o.tries).toBe(2);
+      expect(o.contacted_today).toBe(true);
+      const d = b.due_soon[0];
+      expect([d.last_channel, d.last_result, d.last_contact_id, d.contacted_today]).toEqual([null, null, null, false]);
+      expect(b.log).toEqual([
+         {
+            id: 5,
+            name: 'Ana',
+            channel: 'whatsapp',
+            list: 'soon',
+            result: 'no_answer',
+            promise_date: null,
+            note: 'hi',
+            created_at: '2026-12-19T10:00:00Z',
+            repaid_after: true
+         }
+      ]);
+      expect(b.pay?.enabled).toBe(true);
+      expect(b.pay?.this_month.on_time_pct).toBeNull();
+      expect(b.pay?.this_month.total).toBe(76);
+      expect(b.pay?.last_month.on_time_pct).toBe(96);
+   });
+
+   it('missing parts are safe', () => {
+      const b = parseFollowUpBoard({ allowed: true, overdue: [{ key: 'a', first_name: 'A' }], pay: { enabled: true, this_month: {} } });
+      expect(b.log).toEqual([]);
+      expect(b.pay).toBeNull();
+      expect(b.viewing).toBeNull();
+      expect(b.overdue[0]).toMatchObject({ phone: null, last_contact_at: null, contacts: 0, tries: 0, contacted_today: false });
+   });
+});
+
+describe('callLink', () => {
+   it('dials +digits, or nothing without a number', () => {
+      expect(callLink(row)).toBe('tel:+639170000001');
+      expect(callLink({ phone: null, whatsapp: '63 917 000 0002' })).toBe('tel:+639170000002');
+      expect(callLink({ phone: null, whatsapp: null })).toBeNull();
+      expect(callLink({ phone: '1234', whatsapp: null })).toBeNull();
+   });
+});
+
+describe('contactLine', () => {
+   it('is empty when she never contacted them', () => {
+      expect(contactLine(row, NOW)).toBeNull();
+   });
+
+   it('one try: how and when, then the result', () => {
+      expect(contactLine(contacted({ last_result: 'will_pay', last_promise_date: '2026-12-24' }), NOW)?.text).toBe(
+         'Called today · Will pay Dec 24'
+      );
+      expect(
+         contactLine(
+            contacted({
+               last_channel: 'whatsapp',
+               last_contact_at: '2026-12-18T02:00:00Z',
+               last_result: 'no_answer',
+               contacted_today: false
+            }),
+            NOW
+         )?.text
+      ).toBe('Messaged 2 days ago · No answer');
+      expect(contactLine(contacted({ last_channel: 'logged' }), NOW)?.text).toBe('Called today');
+   });
+
+   it('no result yet: asks for it', () => {
+      const l = contactLine(contacted({ last_contact_at: '2026-12-19T02:00:00Z', contacted_today: false }), NOW);
+      expect(l).toEqual({ text: 'Called yesterday', warn: false, needsResult: true, hint: null });
+      expect(contactLine(contacted({ last_result: 'talked' }), NOW)?.needsResult).toBe(false);
+   });
+
+   it('counts tries from the second day', () => {
+      expect(
+         contactLine(
+            contacted({ tries: 2, last_result: 'no_answer', last_contact_at: '2026-12-19T02:00:00Z', contacted_today: false }),
+            NOW
+         )?.text
+      ).toBe('Tried 2 times · last: no answer (yesterday)');
+   });
+
+   it('3+ days of no answer: a hint, with Facebook only when there is one', () => {
+      const base = contacted({ tries: 3, last_result: 'no_answer' });
+      expect(contactLine(base, NOW)?.hint).toBe('No answer 3 days. Tell the team.');
+      expect(contactLine({ ...base, facebook_name: 'Testa S' }, NOW)?.hint).toBe('No answer 3 days. Try Facebook, or tell the team.');
+      expect(contactLine({ ...base, tries: 4, facebook_url: 'https://www.facebook.com/x' }, NOW)?.hint).toBe(
+         'No answer 4 days. Try Facebook, or tell the team.'
+      );
+      expect(contactLine({ ...base, tries: 2 }, NOW)?.hint).toBeNull();
+      expect(contactLine({ ...base, last_result: 'talked' }, NOW)?.hint).toBeNull();
+   });
+
+   it('a promise day that passed', () => {
+      const l = contactLine(contacted({ last_result: 'will_pay', last_promise_date: '2026-12-19', contacted_today: false }), NOW);
+      expect(l).toEqual({ text: 'Said Dec 19, not paid yet', warn: true, needsResult: false, hint: null });
+   });
+
+   it('a wrong number: tell the team, and the message never names the loan', () => {
+      const r = contacted({ last_result: 'wrong_number' });
+      expect(contactLine(r, NOW)?.text).toBe('Wrong number: tell the team');
+      expect(followUpMessage(r, 'overdue')).toBe('Hi Testa, this is the Moodeng team. Can we talk about your Moodeng account?');
+   });
+});
+
+describe('card order', () => {
+   it('not contacted today first, then waiting on a pay day, then done today; order kept', () => {
+      const a = { ...row, key: 'a' };
+      const b = contacted({ key: 'b' });
+      const c = contacted({ key: 'c', last_result: 'will_pay', last_promise_date: '2026-12-20' });
+      const d = { ...row, key: 'd' };
+      const e = contacted({ key: 'e', contacted_today: false, last_result: 'will_pay', last_promise_date: '2026-12-25' });
+      const f = contacted({ key: 'f', contacted_today: false, last_result: 'will_pay', last_promise_date: '2026-12-19' });
+      const g = contacted({ key: 'g', last_result: 'no_answer' });
+      const s = splitRows([a, b, c, d, e, f, g], NOW);
+      expect(s.top.map((r) => r.key)).toEqual(['a', 'd', 'f']);
+      expect(s.waiting.map((r) => r.key)).toEqual(['c', 'e']);
+      expect(s.doneToday.map((r) => r.key)).toEqual(['b', 'g']);
+      expect(cardSection(f, NOW)).toBe('top');
+      expect(cardSection(c, NOW)).toBe('waiting');
+   });
+
+   it('Manila days', () => {
+      expect(manilaDay(new Date('2026-12-20T16:30:00Z'))).toBe('2026-12-21');
+      expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+   });
+});
+
+describe('payLines', () => {
+   it('this month, bonus on track, under the cap', () => {
+      expect(payLines(payMonth({}))).toEqual({
+         headline: 'This month so far: $76.00 of $100.00',
+         lines: [
+            'Fixed: $40.00',
+            'Repaid after your contact: 12 × $0.75 = $9.00',
+            'On-time bonus $15.00: on track (96%)',
+            'Old overdue loans: 10% of $120.00 = $12.00'
+         ]
+      });
+   });
+
+   it('bonus missed, and no loans due yet', () => {
+      expect(payLines(payMonth({ on_time_pct: 90.5, bonus_on_track: false, bonus: 0 })).lines[2]).toBe(
+         'On-time bonus $15.00: not yet (90.5%, needs 95%)'
+      );
+      expect(payLines(payMonth({ on_time_pct: null, bonus_on_track: false, bonus: 0 })).lines[2]).toBe(
+         'On-time bonus $15.00: no loans due yet'
+      );
+      expect(payLines(payMonth({ on_time_pct: 90.5, bonus_on_track: false }), true).lines[2]).toBe(
+         'On-time bonus $15.00: missed (90.5%, needed 95%)'
+      );
+   });
+
+   it('the cap bites', () => {
+      const p = payLines(payMonth({ backlog_recovered: 650, backlog_total: 65, total: 129, payable: 100 }));
+      expect(p.headline).toBe('This month so far: $100.00 of $100.00');
+      expect(p.lines.at(-1)).toBe('Capped at $100.00');
+   });
+
+   it('last month, no cap, only the parts that are on', () => {
+      const p = payLines(
+         payMonth({ cap: 0, per_loan_rate: 0, per_loan_total: 0, bonus_rate: 0, backlog_pct: 0, total: 40, payable: 40 }),
+         true
+      );
+      expect(p).toEqual({ headline: 'Last month: $40.00', lines: ['Fixed: $40.00'] });
+   });
+
+   it('all zero: no lines, and the counts line instead', () => {
+      expect(payLines(payMonth({ fixed: 0, per_loan_rate: 0, bonus_rate: 0, backlog_pct: 0, cap: 0, total: 0, payable: 0 })).lines).toEqual(
+         []
+      );
+      expect(doneCountsLine({ on_time: 14, late: 3, contacted_on_time: 10, contacted_late: 2 })).toBe(
+         'Repaid after your contact this month: 12 (10 on time, 2 late)'
+      );
+   });
+});
+
+describe('sample mode', () => {
+   it('has the states the reviewer needs, all made up', () => {
+      const rows = [...FOLLOW_UP_SAMPLE.overdue, ...FOLLOW_UP_SAMPLE.due_soon, ...FOLLOW_UP_SAMPLE.new_funded];
+      const now = new Date();
+      expect(rows.some((r) => r.tries >= 3 && r.last_result === 'no_answer')).toBe(true);
+      expect(rows.some((r) => cardSection(r, now) === 'done_today')).toBe(true);
+      expect(rows.some((r) => cardSection(r, now) === 'waiting')).toBe(true);
+      expect(rows.some((r) => contactLine(r, now)?.text.startsWith('Said '))).toBe(true);
+      expect(rows.some((r) => r.last_result === 'wrong_number')).toBe(true);
+      expect(FOLLOW_UP_SAMPLE.pay?.enabled).toBe(true);
+      expect(FOLLOW_UP_SAMPLE.log.length).toBeGreaterThan(0);
+   });
+
+   it('a tap and a save change only the local board', () => {
+      const after = applyLocalContact(FOLLOW_UP_SAMPLE, 's-o3', 'call', 'overdue', 501, NOW);
+      const nemo = after.overdue.find((r) => r.key === 's-o3')!;
+      expect(nemo).toMatchObject({ last_contact_id: 501, last_channel: 'call', tries: 1, contacted_today: true, last_result: null });
+      expect(after.log[0]).toMatchObject({ id: 501, name: 'Nemo Nocontact', list: 'overdue' });
+      const saved = applyLocalResult(after, 501, 'will_pay', '2026-12-24', ' soon ');
+      expect(saved.overdue.find((r) => r.key === 's-o3')).toMatchObject({ last_result: 'will_pay', last_promise_date: '2026-12-24' });
+      expect(saved.log[0]).toMatchObject({ result: 'will_pay', note: 'soon' });
+      // A second tap the same day is the same try.
+      expect(applyLocalContact(saved, 's-o3', 'whatsapp', 'overdue', 502, NOW).overdue.find((r) => r.key === 's-o3')!.tries).toBe(1);
+      expect(FOLLOW_UP_SAMPLE.overdue.find((r) => r.key === 's-o3')!.last_contact_id).toBeNull();
    });
 });

@@ -1,15 +1,30 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /**
- * Follow-up page (/follow-up) for a team helper: who to message, with their contacts.
+ * Follow-up page (/follow-up) for a team helper: who to contact, with their contacts, what she logged and her pay.
  * From public.my_followup_board() (migration 20261220030000_followup_board). Only people with a row in
  * app_private.followup_helpers (added by hand) and admins get `allowed: true`; everyone else gets nothing.
+ * Admins can view a helper's board read-only with public.admin_followup_board(who).
  *
  * Lists are computed live on the server, so rows close by themselves: a repaid loan leaves Overdue / Due soon,
- * a cash-out (or a repayment) leaves New.
+ * a cash-out (or a repayment) leaves New. Contact fields on a row are HER OWN contacts only.
  */
 
 export type FollowUpKind = 'overdue' | 'soon' | 'new';
+export type FollowUpChannel = 'whatsapp' | 'call' | 'facebook' | 'logged';
+export type FollowUpResult = 'no_answer' | 'will_pay' | 'cant_pay' | 'wrong_number' | 'talked';
+
+export const FOLLOW_UP_RESULTS: { value: FollowUpResult; label: string }[] = [
+   { value: 'no_answer', label: 'No answer' },
+   { value: 'will_pay', label: 'Will pay' },
+   { value: 'cant_pay', label: "Can't pay" },
+   { value: 'wrong_number', label: 'Wrong number' },
+   { value: 'talked', label: 'Talked' }
+];
+
+const CHANNELS: readonly FollowUpChannel[] = ['whatsapp', 'call', 'facebook', 'logged'];
+const RESULTS: readonly FollowUpResult[] = ['no_answer', 'will_pay', 'cant_pay', 'wrong_number', 'talked'];
+const KINDS: readonly FollowUpKind[] = ['overdue', 'soon', 'new'];
 
 export interface FollowUpRow {
    /** Opaque, stable per person (not their user id): only for React keys. */
@@ -38,11 +53,71 @@ export interface FollowUpRow {
    funded_date: string;
    /** New only: what was lent, USD. */
    amount: number;
+   /** The number she dials (same digits as `whatsapp`), or null. */
+   phone: string | null;
+   /** Her latest contact with this person (ISO time), or null when she never contacted them. */
+   last_contact_at: string | null;
+   last_channel: FollowUpChannel | null;
+   /** What happened on that contact, or null when she has not said yet. */
+   last_result: FollowUpResult | null;
+   /** Will pay: the day they said (YYYY-MM-DD), else null. */
+   last_promise_date: string | null;
+   /** The id of that contact, so a result can be added later. */
+   last_contact_id: number | null;
+   /** Her contacts with this person in the last 30 days. */
+   contacts: number;
+   /** Manila days on which she contacted this person in the last 30 days (two calls on one day = one try). */
+   tries: number;
+   /** She contacted this person today (Manila). */
+   contacted_today: boolean;
 }
 
 export interface FollowUpDoneCounts {
    on_time: number;
    late: number;
+   /** Of those, repaid after her contact (the ones her pay counts). */
+   contacted_on_time: number;
+   contacted_late: number;
+}
+
+/** Her pay for one Manila month (USD). this_month is "so far". */
+export interface FollowUpPayMonth {
+   fixed: number;
+   per_loan_rate: number;
+   loans: number;
+   per_loan_total: number;
+   /** 0-100, null when no loan fell due yet. */
+   on_time_pct: number | null;
+   on_time_target: number;
+   bonus_rate: number;
+   bonus_on_track: boolean;
+   bonus: number;
+   backlog_pct: number;
+   backlog_recovered: number;
+   backlog_total: number;
+   total: number;
+   /** 0 = no cap. */
+   cap: number;
+   payable: number;
+}
+
+export interface FollowUpPay {
+   enabled: boolean;
+   this_month: FollowUpPayMonth;
+   last_month: FollowUpPayMonth;
+}
+
+export interface FollowUpLogEntry {
+   id: number;
+   name: string;
+   channel: FollowUpChannel;
+   list: FollowUpKind;
+   result: FollowUpResult | null;
+   promise_date: string | null;
+   note: string | null;
+   created_at: string;
+   /** A loan of that person was fully repaid within 10 days after this contact. */
+   repaid_after: boolean;
 }
 
 export interface FollowUpBoard {
@@ -52,9 +127,24 @@ export interface FollowUpBoard {
    new_funded: FollowUpRow[];
    /** Loans repaid since the helper started, by month (Manila). Null when the server sent none. */
    done: { this_month: FollowUpDoneCounts; last_month: FollowUpDoneCounts } | null;
+   /** Her 30 latest contacts, newest first. */
+   log: FollowUpLogEntry[];
+   /** Her pay. Null when the server sent none. */
+   pay: FollowUpPay | null;
+   /** Set when an admin views someone else's board (read-only): their username. */
+   viewing: string | null;
 }
 
-export const NOT_ALLOWED: FollowUpBoard = { allowed: false, overdue: [], due_soon: [], new_funded: [], done: null };
+export const NOT_ALLOWED: FollowUpBoard = {
+   allowed: false,
+   overdue: [],
+   due_soon: [],
+   new_funded: [],
+   done: null,
+   log: [],
+   pay: null,
+   viewing: null
+};
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const num = (v: unknown): number => {
@@ -62,6 +152,16 @@ const num = (v: unknown): number => {
    return Number.isFinite(n) ? n : 0;
 };
 const ymd = (v: unknown): string => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
+const ymdOrNull = (v: unknown): string | null => ymd(v) || null;
+const isoOrNull = (v: unknown): string | null => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : null);
+const oneOf = <T extends string>(v: unknown, allowed: readonly T[]): T | null =>
+   typeof v === 'string' && (allowed as readonly string[]).includes(v) ? (v as T) : null;
+const idOrNull = (v: unknown): number | null => {
+   const n = Number(v);
+   return v !== null && v !== '' && Number.isInteger(n) && n > 0 ? n : null;
+};
+const count = (v: unknown): number => Math.max(0, Math.floor(num(v)));
+const money = (v: unknown): number => Math.round(num(v) * 100) / 100;
 
 function parseRows(data: unknown): FollowUpRow[] {
    if (!Array.isArray(data)) return [];
@@ -85,7 +185,16 @@ function parseRows(data: unknown): FollowUpRow[] {
             days_late: Math.max(1, Math.floor(num(r.days_late)) || 1),
             days_left: Math.max(0, Math.floor(num(r.days_left))),
             funded_date: ymd(r.funded_date),
-            amount: Math.max(0, num(r.amount))
+            amount: Math.max(0, num(r.amount)),
+            phone: digits.length >= 8 ? digits : null,
+            last_contact_at: isoOrNull(r.last_contact_at),
+            last_channel: oneOf(r.last_channel, CHANNELS),
+            last_result: oneOf(r.last_result, RESULTS),
+            last_promise_date: ymdOrNull(r.last_promise_date),
+            last_contact_id: idOrNull(r.last_contact_id),
+            contacts: count(r.contacts),
+            tries: count(r.tries),
+            contacted_today: r.contacted_today === true
          };
       });
 }
@@ -93,7 +202,69 @@ function parseRows(data: unknown): FollowUpRow[] {
 function parseCounts(v: unknown): FollowUpDoneCounts | null {
    if (!v || typeof v !== 'object') return null;
    const o = v as Record<string, unknown>;
-   return { on_time: Math.max(0, Math.floor(num(o.on_time))), late: Math.max(0, Math.floor(num(o.late))) };
+   return {
+      on_time: count(o.on_time),
+      late: count(o.late),
+      contacted_on_time: count(o.contacted_on_time),
+      contacted_late: count(o.contacted_late)
+   };
+}
+
+function parsePayMonth(v: unknown): FollowUpPayMonth | null {
+   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+   const o = v as Record<string, unknown>;
+   const pct = o.on_time_pct === null || o.on_time_pct === undefined || o.on_time_pct === '' ? null : Number(o.on_time_pct);
+   return {
+      fixed: money(o.fixed),
+      per_loan_rate: money(o.per_loan_rate),
+      loans: count(o.loans),
+      per_loan_total: money(o.per_loan_total),
+      on_time_pct: pct !== null && Number.isFinite(pct) ? pct : null,
+      on_time_target: num(o.on_time_target),
+      bonus_rate: money(o.bonus_rate),
+      bonus_on_track: o.bonus_on_track === true,
+      bonus: money(o.bonus),
+      backlog_pct: num(o.backlog_pct),
+      backlog_recovered: money(o.backlog_recovered),
+      backlog_total: money(o.backlog_total),
+      total: money(o.total),
+      cap: money(o.cap),
+      payable: money(o.payable)
+   };
+}
+
+function parsePay(v: unknown): FollowUpPay | null {
+   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+   const o = v as Record<string, unknown>;
+   const thisMonth = parsePayMonth(o.this_month);
+   const lastMonth = parsePayMonth(o.last_month);
+   if (!thisMonth || !lastMonth) return null;
+   return { enabled: o.enabled === true, this_month: thisMonth, last_month: lastMonth };
+}
+
+function parseLog(v: unknown): FollowUpLogEntry[] {
+   if (!Array.isArray(v)) return [];
+   const out: FollowUpLogEntry[] = [];
+   for (const r of v) {
+      if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
+      const o = r as Record<string, unknown>;
+      const id = idOrNull(o.id);
+      const created = isoOrNull(o.created_at);
+      const channel = oneOf(o.channel, CHANNELS);
+      if (id === null || !created || !channel) continue;
+      out.push({
+         id,
+         name: str(o.name) ?? 'Friend',
+         channel,
+         list: oneOf(o.list, KINDS) ?? 'overdue',
+         result: oneOf(o.result, RESULTS),
+         promise_date: ymdOrNull(o.promise_date),
+         note: str(o.note),
+         created_at: created,
+         repaid_after: o.repaid_after === true
+      });
+   }
+   return out;
 }
 
 /** Tolerant: anything that isn't an allowed board comes back as NOT_ALLOWED (no lists). */
@@ -109,15 +280,61 @@ export function parseFollowUpBoard(data: unknown): FollowUpBoard {
       overdue: parseRows(o.overdue),
       due_soon: parseRows(o.due_soon),
       new_funded: parseRows(o.new_funded),
-      done: thisMonth && lastMonth ? { this_month: thisMonth, last_month: lastMonth } : null
+      done: thisMonth && lastMonth ? { this_month: thisMonth, last_month: lastMonth } : null,
+      log: parseLog(o.log),
+      pay: parsePay(o.pay),
+      viewing: str(o.viewing)
    };
 }
 
-export async function fetchFollowUpBoard(): Promise<FollowUpBoard> {
+/**
+ * Her own board, or (`who` given, admins only) that helper's board, read-only. A non-admin who adds ?as= to the
+ * address just gets her own board.
+ */
+export async function fetchFollowUpBoard(who?: string | null): Promise<FollowUpBoard> {
    const supabase = getSupabaseBrowserClient();
+   const target = who?.trim();
+   if (target) {
+      const { data, error } = await supabase.rpc('admin_followup_board', { p_who: target });
+      if (!error) return parseFollowUpBoard(data);
+      if (error.code !== '42501') throw error;
+   }
    const { data, error } = await supabase.rpc('my_followup_board');
    if (error) throw error;
    return parseFollowUpBoard(data);
+}
+
+/** She tapped WhatsApp / Call / Facebook or "Log a call" on a card. Returns the contact id. */
+export async function logFollowUpContact(key: string, channel: FollowUpChannel, list: FollowUpKind): Promise<number> {
+   const supabase = getSupabaseBrowserClient();
+   const { data, error } = await supabase.rpc('log_followup_contact', { p_key: key, p_channel: channel, p_list: list });
+   if (error) throw error;
+   const id = idOrNull((data as Record<string, unknown> | null)?.id);
+   if (id === null) throw new Error('No contact id');
+   return id;
+}
+
+/** "What happened?" for one of her contacts. */
+export async function saveFollowUpResult(
+   contactId: number,
+   result: FollowUpResult,
+   promiseDate: string | null = null,
+   note: string | null = null
+): Promise<void> {
+   const supabase = getSupabaseBrowserClient();
+   const { error } = await supabase.rpc('save_followup_result', {
+      p_contact_id: contactId,
+      p_result: result,
+      p_promise_date: result === 'will_pay' && promiseDate ? promiseDate : null,
+      p_note: note?.trim() ? note.trim().slice(0, 500) : null
+   });
+   if (error) throw error;
+}
+
+/** tel:+<digits> for the Call button, or null without a number. */
+export function callLink(row: Pick<FollowUpRow, 'phone' | 'whatsapp'>): string | null {
+   const digits = (row.phone ?? row.whatsapp ?? '').replace(/\D/g, '');
+   return digits.length >= 8 ? `tel:+${digits}` : null;
 }
 
 /** $22.00 */
@@ -132,8 +349,10 @@ export function shortDay(day: string): string {
 /** The prefilled WhatsApp message for each tab. Plain: never a limit, a raise or a threat. */
 export function followUpMessage(row: FollowUpRow, kind: FollowUpKind): string {
    const name = row.first_name || 'there';
-   // A number nobody confirmed could belong to someone else: say nothing about a loan or money.
-   if (!row.whatsapp_verified) return `Hi ${name}, this is the Moodeng team. Can we talk about your Moodeng account?`;
+   // A number nobody confirmed (or one she found was wrong) could belong to someone else: say nothing about
+   // a loan or money.
+   if (!row.whatsapp_verified || row.last_result === 'wrong_number')
+      return `Hi ${name}, this is the Moodeng team. Can we talk about your Moodeng account?`;
    if (kind === 'overdue') {
       return `Hi ${name}, this is the Moodeng team. Your payment of ${usd(row.owed)} was due on ${shortDay(row.due_date)}. Can you pay today? You can pay at moodeng.app`;
    }
@@ -177,6 +396,226 @@ export function fundedAgo(day: string, now: Date = new Date()): string {
    return days === 1 ? '1 day ago' : `${days} days ago`;
 }
 
+/** Today in Manila, YYYY-MM-DD (the server counts days, tries and promise days in Manila). */
+export function manilaDay(at: Date = new Date()): string {
+   return at.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+}
+
+/** YYYY-MM-DD plus n calendar days. */
+export function addDays(day: string, n: number): string {
+   const t = Date.parse(`${day}T00:00:00Z`);
+   if (Number.isNaN(t)) return '';
+   return new Date(t + n * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Calendar days from `from` to `to` (both YYYY-MM-DD). */
+function dayDiff(from: string, to: string): number {
+   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/** "today" / "yesterday" / "3 days ago" for an ISO time, in Manila days. */
+export function contactAgo(iso: string, now: Date = new Date()): string {
+   const days = Math.max(0, dayDiff(manilaDay(new Date(iso)), manilaDay(now)));
+   if (days === 0) return 'today';
+   return days === 1 ? 'yesterday' : `${days} days ago`;
+}
+
+const RESULT_WORDS: Record<FollowUpResult, string> = {
+   no_answer: 'No answer',
+   will_pay: 'Will pay',
+   cant_pay: "Can't pay",
+   wrong_number: 'Wrong number',
+   talked: 'Talked'
+};
+
+/** "Will pay Dec 24", "No answer", ... */
+export function resultWords(result: FollowUpResult, promiseDate: string | null = null): string {
+   if (result === 'will_pay' && promiseDate) return `Will pay ${shortDay(promiseDate)}`;
+   return RESULT_WORDS[result];
+}
+
+const channelVerb = (c: FollowUpChannel | null): string => (c === 'whatsapp' || c === 'facebook' ? 'Messaged' : 'Called');
+
+export interface FollowUpContactLine {
+   /** The main line, e.g. "Called today · Will pay Dec 24". */
+   text: string;
+   /** Overdue colour: they said a day that has passed and are still on the list, or the number is wrong. */
+   warn: boolean;
+   /** She has not said what happened yet: show "Add what happened". */
+   needsResult: boolean;
+   /** A second small line (several days with no answer), or null. */
+   hint: string | null;
+}
+
+/** What the card says about her contacts with this person; null when she never contacted them. */
+export function contactLine(row: FollowUpRow, now: Date = new Date()): FollowUpContactLine | null {
+   if (!row.last_contact_at) return null;
+   const today = manilaDay(now);
+   const when = contactAgo(row.last_contact_at, now);
+   const result = row.last_result;
+   if (result === 'wrong_number') {
+      return { text: 'Wrong number: tell the team', warn: true, needsResult: false, hint: null };
+   }
+   if (result === 'will_pay' && row.last_promise_date && row.last_promise_date < today) {
+      return { text: `Said ${shortDay(row.last_promise_date)}, not paid yet`, warn: true, needsResult: false, hint: null };
+   }
+   let text: string;
+   if (row.tries >= 2) {
+      const last = result ? resultWords(result, row.last_promise_date).toLowerCase() : channelVerb(row.last_channel).toLowerCase();
+      text = `Tried ${row.tries} times · last: ${last} (${when})`;
+   } else {
+      text = `${channelVerb(row.last_channel)} ${when}${result ? ` · ${resultWords(result, row.last_promise_date)}` : ''}`;
+   }
+   let hint: string | null = null;
+   if (result === 'no_answer' && row.tries >= 3) {
+      const hasFacebook = !!(row.facebook_url || row.facebook_name);
+      hint = `No answer ${row.tries} days. ${hasFacebook ? 'Try Facebook, or tell the team.' : 'Tell the team.'}`;
+   }
+   return { text, warn: false, needsResult: !result, hint };
+}
+
+export type FollowUpSection = 'top' | 'waiting' | 'done_today';
+
+/**
+ * Where a card sits in its tab: not contacted today first; "Waiting for their pay day" while a promise day is
+ * today or ahead; "Done today" when she contacted them today. Recomputed on every load, nothing is stored.
+ */
+export function cardSection(row: FollowUpRow, now: Date = new Date()): FollowUpSection {
+   const today = manilaDay(now);
+   if (row.last_result === 'will_pay' && row.last_promise_date && row.last_promise_date >= today) return 'waiting';
+   if (row.contacted_today) return 'done_today';
+   return 'top';
+}
+
+/** The tab's rows split into the three parts, each keeping the server's order. */
+export function splitRows(
+   rows: FollowUpRow[],
+   now: Date = new Date()
+): { top: FollowUpRow[]; waiting: FollowUpRow[]; doneToday: FollowUpRow[] } {
+   const out = { top: [] as FollowUpRow[], waiting: [] as FollowUpRow[], doneToday: [] as FollowUpRow[] };
+   for (const r of rows) {
+      const s = cardSection(r, now);
+      if (s === 'waiting') out.waiting.push(r);
+      else if (s === 'done_today') out.doneToday.push(r);
+      else out.top.push(r);
+   }
+   return out;
+}
+
+/** 95 → "95%", 90.5 → "90.5%". */
+const pctText = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
+
+/** The pay box for one month: a headline and the small lines (each only when that part is on). */
+export function payLines(m: FollowUpPayMonth, finished = false): { headline: string; lines: string[] } {
+   const headline = finished
+      ? `Last month: ${usd(m.payable)}`
+      : `This month so far: ${usd(m.payable)}${m.cap > 0 ? ` of ${usd(m.cap)}` : ''}`;
+   const lines: string[] = [];
+   if (m.fixed > 0) lines.push(`Fixed: ${usd(m.fixed)}`);
+   if (m.per_loan_rate > 0) {
+      lines.push(`Repaid after your contact: ${m.loans} × ${usd(m.per_loan_rate)} = ${usd(m.per_loan_total)}`);
+   }
+   if (m.bonus_rate > 0) {
+      let state: string;
+      if (m.on_time_pct === null) state = finished ? 'no loans were due' : 'no loans due yet';
+      else if (m.bonus_on_track) state = `${finished ? 'earned' : 'on track'} (${pctText(m.on_time_pct)})`;
+      else
+         state = `${finished ? 'missed' : 'not yet'} (${pctText(m.on_time_pct)}, ${finished ? 'needed' : 'needs'} ${pctText(m.on_time_target)})`;
+      lines.push(`On-time bonus ${usd(m.bonus_rate)}: ${state}`);
+   }
+   if (m.backlog_pct > 0) {
+      lines.push(`Old overdue loans: ${pctText(m.backlog_pct)} of ${usd(m.backlog_recovered)} = ${usd(m.backlog_total)}`);
+   }
+   if (m.cap > 0 && m.total > m.cap + 0.005) lines.push(`Capped at ${usd(m.cap)}`);
+   return { headline, lines };
+}
+
+/** When pay is off: only counts. */
+export function doneCountsLine(c: FollowUpDoneCounts): string {
+   const n = c.contacted_on_time + c.contacted_late;
+   return `Repaid after your contact this month: ${n} (${c.contacted_on_time} on time, ${c.contacted_late} late)`;
+}
+
+/** "Called · Dec 20, 3:15 PM" for the Log tab (Manila time). */
+export function logWhen(e: FollowUpLogEntry): string {
+   const at = new Date(e.created_at).toLocaleString('en-US', {
+      timeZone: 'Asia/Manila',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+   });
+   return `${channelVerb(e.channel)} · ${at}`;
+}
+
+/* Sample mode (/follow-up-preview): taps and Save change local state only. */
+
+/** A contact logged on the page, applied to the local board (sample mode). */
+export function applyLocalContact(
+   board: FollowUpBoard,
+   key: string,
+   channel: FollowUpChannel,
+   list: FollowUpKind,
+   id: number,
+   now: Date = new Date()
+): FollowUpBoard {
+   const iso = now.toISOString();
+   let name = 'Friend';
+   const touch = (r: FollowUpRow): FollowUpRow => {
+      if (r.key !== key) return r;
+      name = r.full_name || r.first_name;
+      return {
+         ...r,
+         last_contact_at: iso,
+         last_channel: channel,
+         last_result: null,
+         last_promise_date: null,
+         last_contact_id: id,
+         contacts: r.contacts + 1,
+         tries: r.contacted_today ? r.tries : r.tries + 1,
+         contacted_today: true
+      };
+   };
+   const next = {
+      ...board,
+      overdue: board.overdue.map(touch),
+      due_soon: board.due_soon.map(touch),
+      new_funded: board.new_funded.map(touch)
+   };
+   const entry: FollowUpLogEntry = {
+      id,
+      name,
+      channel,
+      list,
+      result: null,
+      promise_date: null,
+      note: null,
+      created_at: iso,
+      repaid_after: false
+   };
+   return { ...next, log: [entry, ...board.log].slice(0, 30) };
+}
+
+/** A result saved on the page, applied to the local board (sample mode). */
+export function applyLocalResult(
+   board: FollowUpBoard,
+   id: number,
+   result: FollowUpResult,
+   promiseDate: string | null,
+   note: string | null
+): FollowUpBoard {
+   const promise = result === 'will_pay' ? promiseDate : null;
+   const touch = (r: FollowUpRow): FollowUpRow =>
+      r.last_contact_id === id ? { ...r, last_result: result, last_promise_date: promise } : r;
+   return {
+      ...board,
+      overdue: board.overdue.map(touch),
+      due_soon: board.due_soon.map(touch),
+      new_funded: board.new_funded.map(touch),
+      log: board.log.map((e) => (e.id === id ? { ...e, result, promise_date: promise, note: note?.trim() || null } : e))
+   };
+}
+
 /** Made-up people for /follow-up-preview (dev only). Nobody here is real. */
 const sampleRow = (r: Partial<FollowUpRow> & Pick<FollowUpRow, 'key' | 'first_name'>): FollowUpRow => ({
    full_name: null,
@@ -193,8 +632,20 @@ const sampleRow = (r: Partial<FollowUpRow> & Pick<FollowUpRow, 'key' | 'first_na
    days_left: 0,
    funded_date: '',
    amount: 0,
+   phone: r.whatsapp ?? null,
+   last_contact_at: null,
+   last_channel: null,
+   last_result: null,
+   last_promise_date: null,
+   last_contact_id: null,
+   contacts: 0,
+   tries: 0,
+   contacted_today: false,
    ...r
 });
+
+const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+const sampleToday = manilaDay();
 
 export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
    allowed: true,
@@ -210,7 +661,14 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          whatsapp_verified: true,
          owed: 22,
          due_date: '2026-12-17',
-         days_late: 3
+         days_late: 3,
+         // Tried 3 days, no answer.
+         last_contact_at: hoursAgo(24),
+         last_channel: 'call',
+         last_result: 'no_answer',
+         last_contact_id: 9001,
+         contacts: 4,
+         tries: 3
       }),
       sampleRow({
          key: 's-o2',
@@ -230,6 +688,40 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          owed: 33,
          due_date: '2026-12-10',
          days_late: 10
+      }),
+      sampleRow({
+         key: 's-o4',
+         first_name: 'Promisa',
+         full_name: 'Promisa Pastday',
+         whatsapp: '639170000006',
+         whatsapp_verified: true,
+         owed: 16.5,
+         due_date: '2026-12-15',
+         days_late: 5,
+         // Said a day that has passed.
+         last_contact_at: hoursAgo(72),
+         last_channel: 'call',
+         last_result: 'will_pay',
+         last_promise_date: addDays(sampleToday, -1),
+         last_contact_id: 9002,
+         contacts: 1,
+         tries: 1
+      }),
+      sampleRow({
+         key: 's-o5',
+         first_name: 'Wronga',
+         full_name: 'Wronga Numberly',
+         whatsapp: '639170000007',
+         whatsapp_verified: true,
+         owed: 22,
+         due_date: '2026-12-16',
+         days_late: 4,
+         last_contact_at: hoursAgo(48),
+         last_channel: 'call',
+         last_result: 'wrong_number',
+         last_contact_id: 9003,
+         contacts: 1,
+         tries: 1
       })
    ],
    due_soon: [
@@ -242,7 +734,14 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          whatsapp_verified: true,
          owed: 17,
          due_date: '2026-12-22',
-         days_left: 2
+         days_left: 2,
+         // Contacted today, no result yet.
+         last_contact_at: hoursAgo(0.5),
+         last_channel: 'whatsapp',
+         last_contact_id: 9004,
+         contacts: 1,
+         tries: 1,
+         contacted_today: true
       }),
       sampleRow({
          key: 's-s2',
@@ -252,7 +751,15 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          whatsapp: '639170000003',
          owed: 16.5,
          due_date: '2026-12-21',
-         days_left: 1
+         days_left: 1,
+         // Waiting for their pay day.
+         last_contact_at: hoursAgo(26),
+         last_channel: 'call',
+         last_result: 'will_pay',
+         last_promise_date: addDays(sampleToday, 2),
+         last_contact_id: 9005,
+         contacts: 1,
+         tries: 1
       }),
       sampleRow({
          key: 's-s3',
@@ -282,5 +789,92 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          days_left: 29
       })
    ],
-   done: { this_month: { on_time: 5, late: 2 }, last_month: { on_time: 8, late: 1 } }
+   done: {
+      this_month: { on_time: 5, late: 2, contacted_on_time: 4, contacted_late: 2 },
+      last_month: { on_time: 8, late: 1, contacted_on_time: 7, contacted_late: 1 }
+   },
+   log: [
+      {
+         id: 9004,
+         name: 'Fakey McExample',
+         channel: 'whatsapp',
+         list: 'soon',
+         result: null,
+         promise_date: null,
+         note: null,
+         created_at: hoursAgo(0.5),
+         repaid_after: false
+      },
+      {
+         id: 9001,
+         name: 'Testa Sampleton',
+         channel: 'call',
+         list: 'overdue',
+         result: 'no_answer',
+         promise_date: null,
+         note: 'Rang twice',
+         created_at: hoursAgo(24),
+         repaid_after: false
+      },
+      {
+         id: 9005,
+         name: 'Dummy Demo',
+         channel: 'call',
+         list: 'soon',
+         result: 'will_pay',
+         promise_date: addDays(sampleToday, 2),
+         note: 'Pay day is Friday',
+         created_at: hoursAgo(26),
+         repaid_after: false
+      },
+      {
+         id: 9000,
+         name: 'Sample Repaidperson',
+         channel: 'call',
+         list: 'overdue',
+         result: 'will_pay',
+         promise_date: null,
+         note: null,
+         created_at: hoursAgo(120),
+         repaid_after: true
+      }
+   ],
+   pay: {
+      enabled: true,
+      this_month: {
+         fixed: 40,
+         per_loan_rate: 0.75,
+         loans: 6,
+         per_loan_total: 4.5,
+         on_time_pct: 92.3,
+         on_time_target: 95,
+         bonus_rate: 15,
+         bonus_on_track: false,
+         bonus: 0,
+         backlog_pct: 10,
+         backlog_recovered: 120,
+         backlog_total: 12,
+         total: 56.5,
+         cap: 100,
+         payable: 56.5
+      },
+      last_month: {
+         fixed: 40,
+         per_loan_rate: 0.75,
+         loans: 8,
+         per_loan_total: 6,
+         on_time_pct: 96,
+         on_time_target: 95,
+         bonus_rate: 15,
+         bonus_on_track: true,
+         bonus: 15,
+         backlog_pct: 10,
+         backlog_recovered: 215,
+         backlog_total: 21.5,
+         total: 82.5,
+         cap: 100,
+         payable: 82.5
+      }
+   },
+   viewing: null
 };
