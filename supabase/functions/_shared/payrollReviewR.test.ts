@@ -29,17 +29,21 @@ const stateOf = (r: PayRoute, c: Any) =>
       { rules: { payroll: true }, gcash: { path: 't/h.jpg', status: 'read', readable: true, doc_type: 'bank_statement', currency: 'PHP', warnings: [], payroll_check: c } } as Any
    );
 
-Deno.test('R1: pay stopped on Dec 15, history cropped to Dec 17, sent Dec 27 → ends early (a person looks), never the ✅', () => {
+Deno.test('R1 / P1: pay stopped on Dec 15, history cropped to Dec 17, sent Dec 27 → not seen yet (a person looks), never the ✅', () => {
    const doc = hist('2026-11-10', '2026-12-17', [tx('2026-11-14', 9000, P), tx('2026-11-30', 9000, P)]);
    const c = check(twice, doc, '2026-12-27');
-   assertEquals([c.status, c.payday, c.ends_before], ['matched', '2026-11-30', '2026-12-15']);
-   assertEquals(stateOf(twice, c), { hold: 'paycheck', why: 'ends_early' });
-   // Cropped to Dec 18 (payday + 3), sent Jan 2: the same.
+   // Review P1: the history shows Dec 15 but stops inside its landing window: "pay for Dec 15 not seen yet".
+   assertEquals([c.status, c.payday, c.not_yet, c.ends_before], ['matched', '2026-11-30', { payday: '2026-12-15', ends: '2026-12-17' }, undefined]);
+   assertEquals(stateOf(twice, c), { hold: 'paycheck', why: 'not_yet' });
+   // Cropped to Dec 18 (payday + 3), sent Jan 2: the same (Dec 15 shown, Dec 31 after the history: not seen yet first).
    const c2 = check(twice, hist('2026-11-10', '2026-12-18', [tx('2026-11-14', 9000, P), tx('2026-11-30', 9000, P)]), '2027-01-02');
-   assertEquals(stateOf(twice, c2)?.why, 'ends_early');
+   assertEquals(stateOf(twice, c2)?.why, 'not_yet');
    // Once a month on the 15th, the same crop.
    const c3 = check(once, hist('2026-11-08', '2026-12-17', [tx('2026-11-14', 18000, P)]), '2026-12-27');
-   assertEquals([c3.status, c3.ends_before, stateOf(once, c3)?.why], ['matched', '2026-12-15', 'ends_early']);
+   assertEquals([c3.status, c3.not_yet?.payday, stateOf(once, c3)?.why], ['matched', '2026-12-15', 'not_yet']);
+   // Cropped to Dec 14 (before the payday): ends early.
+   const c3b = check(twice, hist('2026-11-10', '2026-12-14', [tx('2026-11-14', 9000, P), tx('2026-11-30', 9000, P)]), '2026-12-27');
+   assertEquals([c3b.status, c3b.ends_before, stateOf(twice, c3b)?.why], ['matched', '2026-12-15', 'ends_early']);
    // Shown whole (to Dec 21) and sent Dec 21: not found on Dec 15, "last seen Nov 30".
    const c4 = check(twice, hist('2026-11-10', '2026-12-21', [tx('2026-11-14', 9000, P), tx('2026-11-30', 9000, P)]), '2026-12-21');
    assertEquals([c4.status, c4.payday, c4.last_seen], ['not_found', '2026-12-15', { date: '2026-11-30', amount: 9000 }]);
@@ -48,10 +52,13 @@ Deno.test('R1: pay stopped on Dec 15, history cropped to Dec 17, sent Dec 27 →
    assertEquals([c5.status, c5.ends_before, stateOf(once, c5)?.hold], ['no_history', '2026-12-15', 'paycheck']);
 });
 
-Deno.test('R1: sent within 5 days of a payday, that payday is not due yet: the one before decides (A2 / A7, the rule as written)', () => {
-   // History to Dec 20, sent Dec 20, nothing on Dec 15: Dec 15 is not due yet (Dec 20 ≤ Dec 15 + 5) → matched Nov 30.
+Deno.test('P1 (replaces R1\'s 5 days): a payday before the sending day is due; an older payday never decides instead', () => {
+   // History to Dec 20, sent Dec 20, nothing on Dec 15: Dec 15 is due and shown with its landing window → not found.
    const a2 = check(twice, hist('2026-11-10', '2026-12-20', [tx('2026-11-14', 9000, P), tx('2026-11-30', 9000, P)]), '2026-12-20');
-   assertEquals([a2.status, a2.payday, a2.ends_before], ['matched', '2026-11-30', undefined]);
+   assertEquals([a2.status, a2.payday, a2.last_seen?.date], ['not_found', '2026-12-15', '2026-11-30']);
+   // Sent on the payday itself: not due yet, Nov 30 decides.
+   const same = check(twice, hist('2026-11-10', '2026-12-15', [tx('2026-11-14', 9000, P), tx('2026-11-30', 9000, P)]), '2026-12-15');
+   assertEquals([same.status, same.payday, same.not_yet, stateOf(twice, same)?.why], ['matched', '2026-11-30', undefined, 'matched']);
    // Sent Dec 21: due, and the history shows its whole window → not found.
    const late = check(twice, hist('2026-11-10', '2026-12-21', [tx('2026-11-14', 9000, P), tx('2026-11-30', 9000, P)]), '2026-12-21');
    assertEquals(late.status, 'not_found');
@@ -171,18 +178,14 @@ Deno.test('R11 / short names: "J&T"-style and other-script names compare as name
       ['J&T', 'J&T EXPRESS INC'],
       ['J&T', 'J & T Express'],
       ['P&G', 'P&G PHILIPPINES INC'],
-      ['S&R', 'S&R MEMBERSHIP SHOPPING'],
-      ['H&M', 'H&M HENNES'],
-      ['A&W', 'A&W RESTAURANTS'],
       ['D&D', 'D&D CORP'],
       ['E&E Corp', 'E&E CORPORATION'],
       ['AT&T', 'AT&T INC'],
       ['株式会社', '株式会社'],
-      ['Zé', 'ZE TRADING'],
+      ['Zé', 'ZE INC'],
       ['7-Eleven', '7-ELEVEN PHILIPPINES'],
       ['HP', 'HP INC'],
       ['3M', '3M PHILIPPINES'],
-      ['BDO', 'BDO UNIBANK INC'],
       ['PLDT', 'PLDT INC']
    ])
       assert(sameCompany(a, b) && sameCompany(b, a), `${a} = ${b}`);
@@ -191,7 +194,13 @@ Deno.test('R11 / short names: "J&T"-style and other-script names compare as name
       ['H&M', 'A&W'],
       ['A', 'A INC'],
       ['Inc', 'Corp'],
-      ['Procter & Gamble', 'P&G']
+      ['Procter & Gamble', 'P&G'],
+      // Review P5: the other side adds a word that is not one of the descriptive words: two companies (a person looks).
+      ['S&R', 'S&R MEMBERSHIP SHOPPING'],
+      ['H&M', 'H&M HENNES'],
+      ['A&W', 'A&W RESTAURANTS'],
+      ['Zé', 'ZE TRADING'],
+      ['BDO', 'BDO UNIBANK INC']
    ])
       assert(!sameCompany(a, b) && !sameCompany(b, a), `${a} ≠ ${b}`);
 });

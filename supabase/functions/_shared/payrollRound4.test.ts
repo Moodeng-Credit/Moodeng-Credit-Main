@@ -35,14 +35,18 @@ Deno.test('P1 probe: pay STOPPED (Nov 16 and Nov 30 from the company, nothing on
    assertEquals(payrollCardFacts(res)[1].value, 'No pay on Dec 15 (last seen Nov 30, ₱9,000) ❌');
 });
 
-Deno.test('P1 / R1: a payday is not due only while it was sent within 5 days of it; due and not shown whole = uncovered', () => {
+Deno.test('P1: a payday is not due only on or after the sending day; before it, the history must answer it', () => {
    const span = historySpan(hist('2026-11-10', '2026-12-21', []));
    assertEquals(span, { from: '2026-11-10', to: '2026-12-21' });
-   // Sent Dec 20 (Dec 15 + 5): not due, whatever the history shows. Sent Dec 21: due.
-   assertEquals(paydayState('2026-12-15', false, span!, '2026-12-20'), 'not_due');
-   assertEquals(paydayState('2026-12-15', false, span!, '2026-12-21'), 'missing');
-   // The history stops on Dec 17 (before Dec 15 + 5) and it was sent Dec 27: uncovered (ends early), never "covered".
-   assertEquals(paydayState('2026-12-15', false, { from: '2026-11-10', to: '2026-12-17' }, '2026-12-27'), 'uncovered');
+   // Sent on the payday or before: not due. Sent the day after: due, and the history shows the whole window → missing.
+   assertEquals(paydayState('2026-12-15', false, span!, '2026-12-15'), 'not_due');
+   assertEquals(paydayState('2026-12-15', false, span!, '2026-12-16'), 'missing');
+   assertEquals(paydayState('2026-12-15', false, span!, '2026-12-20'), 'missing');
+   // The history stops on Dec 17 (inside Dec 15's landing window), sent Dec 27: pending (pay not seen yet).
+   assertEquals(paydayState('2026-12-15', false, { from: '2026-11-10', to: '2026-12-17' }, '2026-12-27'), 'pending');
+   assertEquals(paydayState('2026-12-15', false, { from: '2026-11-10', to: '2026-12-15' }, '2026-12-16'), 'pending');
+   // It stops before the payday: uncovered (ends early), never "covered".
+   assertEquals(paydayState('2026-12-15', false, { from: '2026-11-10', to: '2026-12-14' }, '2026-12-27'), 'uncovered');
    // The window starts before the history: not looked at.
    assertEquals(paydayState('2026-11-15', false, { from: '2026-11-12', to: '2026-12-21' }, '2026-12-21'), 'partial');
    // Paid is paid, due or not.
@@ -80,8 +84,10 @@ Deno.test('P1: a history whose money lines stop before the missed payday but who
    assertEquals(payCheckState(answers, reads), { hold: 'paycheck', why: 'ends_early' });
    assertEquals(payMatchView(answers, reads), 'neutral');
    assert(evaluateIntake(answers, reads).holds.includes('paycheck'));
-   // Sent Dec 17 (Dec 15 not yet 3 days old): nothing.
-   assertEquals(intakePayrollCheck(twice, crop, { today: '2026-12-17', sentAt: '2026-12-17T03:00:00Z' }).ends_before, undefined);
+   // Review P1: sent Dec 17, Dec 15 is due all the same (before the sending day): ends early.
+   assertEquals(intakePayrollCheck(twice, crop, { today: '2026-12-17', sentAt: '2026-12-17T03:00:00Z' }).ends_before, '2026-12-15');
+   // Sent on Dec 15 itself: not due yet, nothing.
+   assertEquals(intakePayrollCheck(twice, crop, { today: '2026-12-15', sentAt: '2026-12-15T03:00:00Z' }).ends_before, undefined);
 });
 
 Deno.test('P1: pay on a payday in the history\'s last 3 days, the newest COVERED payday empty → matched, that day missed', () => {

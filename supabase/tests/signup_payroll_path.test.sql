@@ -293,6 +293,47 @@ select pg_temp.check('the pay check''s saves are for the server only',
   and not has_function_privilege('authenticated', 'public.intake_pay_put(uuid, text, text, jsonb, boolean)', 'execute')
   and not has_function_privilege('anon', 'public.intake_pay_put(uuid, text, text, jsonb, boolean)', 'execute'));
 
+-- ════ review P7: a changed pay answer or company drops the history, its read and its pay check in ONE save ════
+select pg_temp.sw('signup_payroll_path', 'on');
+do $$ begin perform pg_temp.start(321); end $$;
+select pg_temp.sw('signup_payroll_path', 'off');
+\set route_cases `cat fixtures/route_change_cases.json`
+create or replace function pg_temp.p7_reset(p_route jsonb) returns void language sql as $$
+  update public.pre_screenings set
+    draft_intake = jsonb_build_object('work', 'job', 'jobkind', jsonb_build_object('v', 'bpo', 'company', p_route->>'from'), 'payroute', p_route,
+      'gcash', jsonb_build_object('files', jsonb_build_array(jsonb_build_object('path', token || '/intake-gcash-1.jpg', 'name', 'a.jpg', 'mime', 'image/jpeg', 'size', 1))),
+      'paymatch', jsonb_build_object('v', 'ok', 'path', token || '/intake-gcash-1.jpg')),
+    intake_reads = coalesce(intake_reads, '{}'::jsonb) || jsonb_build_object('gcash', jsonb_build_object('path', token || '/intake-gcash-1.jpg', 'status', 'read', 'readable', true, 'pay_key', '1-aa')),
+    intake_pay = jsonb_build_object('gcash', jsonb_build_object('path', token || '/intake-gcash-1.jpg', 'check', jsonb_build_object('status', 'matched')), 'asked', true)
+  where id = (pg_temp.row_of(321)).id $$;
+create or replace function pg_temp.p7_run(c jsonb, base jsonb) returns text language plpgsql as $$
+declare
+  r text;
+  s public.pre_screenings;
+  gone boolean;
+  kept boolean;
+begin
+  perform pg_temp.p7_reset(base);
+  r := pg_temp.save(321, c->>'card', case when c->>'card' = 'jobkind' then jsonb_build_object('v', 'bpo', 'company', c->'value'->>'company') else base || (c->'value') end::text);
+  if r <> 'saved' then return 'save: ' || r; end if;
+  s := pg_temp.row_of(321);
+  gone := not (s.draft_intake ? 'gcash') and not (s.draft_intake ? 'paymatch') and not (s.intake_reads ? 'gcash') and not (coalesce(s.intake_pay, '{}'::jsonb) ? 'gcash');
+  kept := (s.draft_intake ? 'gcash') and (s.draft_intake ? 'paymatch') and (s.intake_reads ? 'gcash') and (s.intake_pay ? 'gcash');
+  if s.intake_reads->'rules'->'payroll' is distinct from 'true'::jsonb or s.intake_pay->'asked' is distinct from 'true'::jsonb then return 'rules or asked lost'; end if;
+  return case when (c->'drops')::boolean and gone then 'ok' when not (c->'drops')::boolean and kept then 'ok' else format('drops=%s gone=%s kept=%s', c->'drops', gone, kept) end;
+end $$;
+select pg_temp.check('P7: ' || (c->>'why') || case when (c->'drops')::boolean then ' → dropped in the same save' else ' → kept' end,
+                     r = 'ok', r)
+  from (select c, pg_temp.p7_run(c, (:'route_cases')::jsonb->'base') r from jsonb_array_elements((:'route_cases')::jsonb->'cases') c) x;
+select pg_temp.check('P7: the database key is the phone''s payrollRouteKey (base: bank|BPI|twice|15+31|9000|northwind contact co.)',
+  app_private.intake_route_key((:'route_cases')::jsonb->'base') = 'bank|BPI|twice|15+31|9000|northwind contact co.'
+  and app_private.intake_route_key('{"where":"gcash","account":null,"when":"weekly","days":[],"amount":4000.0,"from":"\u00a0X\t"}') = 'gcash||weekly||4000|x');
+select pg_temp.check('P7: the first pay answer on a row (no answer before) drops nothing',
+  (select pg_temp.p7_reset((:'route_cases')::jsonb->'base')) is null
+  and (select pg_temp.try($q$update public.pre_screenings set draft_intake = draft_intake - 'payroute' where id = (pg_temp.row_of(321)).id$q$)) = 'ok'
+  and pg_temp.save(321, 'payroute', ((:'route_cases')::jsonb->'base')::text) = 'saved'
+  and (select (intake_reads ? 'gcash') and (intake_pay ? 'gcash') and (draft_intake ? 'gcash') from pg_temp.row_of(321)));
+
 -- R5: what the borrower's own page can fetch. A private part with a marker in every field, then both start functions
 -- called the way the phone calls them (as anon, with the borrower's own id as the token's user).
 update public.pre_screenings set intake_pay = jsonb_build_object(

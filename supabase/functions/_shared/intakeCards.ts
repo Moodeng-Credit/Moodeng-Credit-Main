@@ -399,8 +399,14 @@ export type PayrollCheck = {
    last_seen?: { date: string; amount: number } | null;
    /** Review P3: pay on a payday from a person's name, a masked name or a phone number (shown masked: "JO*** RA***"). */
    person_line?: { date: string; amount: number; shown: string } | null;
-   /** A payday after the history's last day that was due 3+ days before it was sent: the history stops before it. */
+   /** A payday before the day it was sent, after the history's last day: the history stops before it (ends_early). */
    ends_before?: string | null;
+   /** Review P1: a payday before the day it was sent that the history shows, but it stops before the pay could land. */
+   not_yet?: { payday: string; ends: string } | null;
+   /** Review P2: weekly pay, the rhythm the pay lines show (7 or 14 days); null = no steady rhythm. */
+   every_days?: 7 | 14 | null;
+   /** Review P2: weekly pay with lines like it, but no rhythm to check the last paydays by (paycheck). */
+   weekly_unchecked?: boolean;
    /** The days the history shows (first to last printed day or money line). */
    span?: { from: string; to: string } | null;
    /** Review P5: which files this history read is (filesKey of every path, not only the first). */
@@ -1081,6 +1087,8 @@ export type PayCheckWhy =
    | 'missed'
    | 'from_person'
    | 'ends_early'
+   | 'not_yet'
+   | 'weekly_unchecked'
    | 'slip_unchecked'
    | 'slip_flagged'
    | 'unnamed_newer'
@@ -1109,6 +1117,10 @@ export const payCheckState = (a: IntakeAnswers, reads: IntakeReads): { hold: 'pa
    if (c.from_self) return { hold: 'paymatch', why: 'from_self' };
    // Review P1: every payday the history covers must show the pay; an older one with nothing is looked at by a person.
    if (c.status === 'matched' && c.missed?.length) return { hold: 'paymatch', why: 'missed' };
+   // Review P1: a payday before the day it was sent that the history shows, but stops before the pay could land, with
+   // nothing yet: a person looks (never an older payday instead). Review P2: weekly pay with no rhythm to check by.
+   if ((c.status === 'matched' || c.status === 'no_history') && c.not_yet) return { hold: 'paycheck', why: 'not_yet' };
+   if (c.weekly_unchecked) return { hold: 'paycheck', why: 'weekly_unchecked' };
    // Review P3: pay from a person's name, a masked name or a phone number never counts by itself: a person looks.
    if (c.status === 'matched' && c.person_line) return { hold: 'paycheck', why: 'from_person' };
    // The history stops before a payday that was due when it was sent: a person looks.
@@ -1181,6 +1193,8 @@ export const PAY_CHECK_WHY: Record<PayCheckWhy, string> = {
    missed: 'Pay seen, but not on every payday the history shows',
    from_person: 'Pay came from a person’s account: a person looks',
    ends_early: 'The history stops before their last payday',
+   not_yet: 'Pay for their last payday not seen yet: the history ends before it could land',
+   weekly_unchecked: 'Weekly pay: could not check the last paydays',
    slip_unchecked: 'The payslip has not been checked for edits yet',
    slip_flagged: 'The payslip failed a paper check',
    unnamed_newer: 'Pay with no sender printed on a newer payday is not like the line the payslip matched',
@@ -1300,7 +1314,7 @@ export const unnamedOf = (
    a: IntakeAnswers,
    reads: IntakeReads
 ): { line: { date: string; amount: number }; state: UnnamedState; also?: Array<{ date: string; amount: number }> } | null => {
-   if (c.status !== 'matched' || c.sender_ok === true || c.from_self || c.person_line || c.missed?.length || c.ends_before) return null;
+   if (c.status !== 'matched' || c.sender_ok === true || c.from_self || c.person_line || c.missed?.length || c.ends_before || c.not_yet || c.weekly_unchecked) return null;
    // A read from before the candidate lines: only when it was checked against a payslip then (its first row).
    const lines: Array<{ date: string; amount: number; sender?: string | null; words?: string[] }> = c.paid
       ? c.paid.filter((l) => l.kind === 'none')
@@ -1412,7 +1426,7 @@ export const payMatchView = (a: IntakeAnswers, reads: IntakeReads): 'found' | 'n
    }
    if (c.status !== 'matched' || c.from_self) return c.status === 'mismatch' || c.status === 'not_found' || c.from_self ? 'not_seen' : null;
    // Review P1: a covered payday with nothing on it: a person looks (never "found").
-   if (c.missed?.length || c.person_line || c.ends_before) return 'neutral';
+   if (c.missed?.length || c.person_line || c.ends_before || c.not_yet || c.weekly_unchecked) return 'neutral';
    if (c.sender_ok === true) return 'found';
    if (payCheckState(a, reads)?.why === 'by_payslip') return 'found';
    return unnamedOf(c, a, reads)?.state === 'other_period' && !c.asked && !c.unnamed?.asked ? 'ask_period' : 'neutral';

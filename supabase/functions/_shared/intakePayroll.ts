@@ -133,30 +133,47 @@ const GENERIC = new Set(
       )
    ]
 );
-// Very common first words of company names ("First Pacific" / "First Gen"): alone they never make two names the same.
-const COMMON_LEAD = new Set(
-   'first new united golden gold royal prime premier grand great star sun one true best top super mega east west north south blue green red silver alpha omega universal general standard'.split(
-      ' '
-   )
-);
-// Letters of any script count, accents left out ("Zé" = "ZE", "İK" = "IK"); one or two letters joined by "&" or "-"
-// stay one word ("J&T", "P&G", "J & T", "S-R"), so a short name is never empty. A lone letter is not a word. One rule with
-// the database (app_private.intake_company_tokens, 20261220190000): the same accent marks taken out (COMBINING), letters
-// = \p{L}, digits = \p{Nd} (Postgres [[:alpha:]] / [[:digit:]] with the database's ICU locale), the same joins.
-// The class holds combining marks on purpose (taken off after NFKD, as the database twin does).
+// Review P5: words a company adds to its name that say what it does or where it works ("Alpha" = "ALPHA BPO SOLUTIONS
+// INC", "Northwind Contact" = "Northwind Contact Center"). One side of two names may add only these; anything else
+// (above all money and trade words: Lending, Loans, Financing, Credit, Pawnshop, Trading, Remittance, Foods,
+// Construction) makes them two companies ("HP" ≠ "HP Lending"). The pay check's "nothing else on the line" uses the
+// same list (payLines.ts, review P3).
+export const DESCRIPTIVE_WORDS: readonly string[] = [
+   ...'bpo solutions solution services service express logistics global group holdings holding international intl'.split(' '),
+   ...'technologies technology tech asia pacific contact contacts center centre centers call outsourcing business process systems system'.split(' ')
+].sort();
+const DESCRIPTIVE = new Set(DESCRIPTIVE_WORDS);
+// The country: never part of a name for comparing ("Northwind Contact Philippines Corp" = "Northwind Contact Co.").
+const COUNTRY = new Set('philippine philippines phils phil ph pilipinas'.split(' '));
+/**
+ * Review P9: characters that show nothing (soft hyphen, zero-width spaces and joiners, bidi marks, the byte-order mark)
+ * and control characters are taken out, and the line and tab breaks (NEL included) become a space, before anything
+ * else. The database's twin: app_private.intake_plain_chars (20261220190000), the same two lists.
+ */
+export const plainChars = (s: string | null | undefined): string =>
+   (s ?? '')
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u0008\u000e-\u001f\u007f-\u0084\u0086-\u009f\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '')
+      .replace(/[\t\n\v\f\r\u0085\u2028\u2029]/g, ' ');
+// Accent marks taken off after NFKD (the database twin takes off exactly these). The class holds combining marks on
+// purpose.
 // eslint-disable-next-line no-misleading-character-class
 const COMBINING = /[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a]/gu;
+// Letters of any script count, accents left out ("Zé" = "ZE"); one or two letters joined by "&" or "-" stay one word,
+// with the joiner kept and spaces around it left out ("J & T" = "J&T", "S - R" = "S-R", never "S&R"), and so do longer
+// words joined by "-" ("7-Eleven": never "Eleven"). A lone letter is not a word. One rule with the database
+// (app_private.intake_company_tokens, 20261220190000): letters = \p{L}, digits = \p{Nd} (Postgres [[:alpha:]] /
+// [[:digit:]] with the database's ICU locale), the same joins.
 const companyTokens = (s: string | null | undefined) =>
-   (s ?? '')
+   plainChars(s)
       .normalize('NFKD')
       .replace(COMBINING, '')
       .toLowerCase()
       .replace(COMBINING, '')
-      // "J & T" / "S-R" as printed on some papers = "J&T" (one or two letters each side only: "Procter & Gamble" stays two words).
-      .replace(/(^|[^\p{L}\p{Nd}])(\p{L}{1,2})\s*[&-]\s*(\p{L}{1,2})(?=$|[^\p{L}\p{Nd}])/gu, '$1$2&$3')
-      .replace(/[^\p{L}\p{Nd}&]+/gu, ' ')
+      .replace(/(^|[^\p{L}\p{Nd}])(\p{L}{1,2})\s*([&-])\s*(\p{L}{1,2})(?=$|[^\p{L}\p{Nd}])/gu, '$1$2$3$4')
+      .replace(/[^\p{L}\p{Nd}&-]+/gu, ' ')
       .split(' ')
-      .map((w) => w.replace(/^&+|&+$/g, ''))
+      .map((w) => w.replace(/^[&-]+|[&-]+$/g, ''))
       .filter((w) => [...w].length >= 2);
 /** The words of a company's own: legal endings, common company words and big city names left out. Pure. */
 export const ownWords = (s: string | null | undefined): string[] => companyTokens(s).filter((w) => !GENERIC.has(w));
@@ -191,30 +208,29 @@ export const LEGAL_FORM_WORDS: readonly string[] = [...LEGAL_FORM].sort();
 const plainWords = (s: string | null | undefined) => companyTokens(s).filter((w) => !LEGAL.has(w));
 /** A company name with something to compare (not only "Inc." or "Limited"): it can be compared. Pure. */
 export const companyReadable = (s: string | null | undefined): boolean => plainWords(s).length > 0;
+/** The words that name a company: no legal endings, no country. */
+const keyWords = (s: string | null | undefined) => plainWords(s).filter((w) => !COUNTRY.has(w));
 /**
- * The company they named is this name (case, punctuation, legal endings left out). Both have words of their own (not
- * "Services", "Philippines", "Contact", "Manila"…): same only when the FIRST is the same word and every own word of
- * the name with fewer is in the other ("Northwind Contact Co." = "NORTHWIND PHILS. CORPORATION"; "Maria Santos" ≠
- * "Santos Trading"). One has none ("Cebu Pacific", "Global Services"): same only when one whole name starts the other
- * and is at least two words ("Cebu Pacific" = "Cebu Pacific Air Inc"). A wrong "different" only makes a person look,
- * so it leans that way. Pure.
+ * The company they named is this name (review P5, stricter): case, punctuation, legal endings and the country left out,
+ * the words left are the same; or one side only ADDS words from DESCRIPTIVE_WORDS, the rest the same and in order
+ * ("Northwind Contact Co." = "NORTHWIND PHILS. CORPORATION" = "Northwind Contact Center, Inc."; "J&T" = "J & T" =
+ * "J&T EXPRESS INC"). Never when the other side adds any other word ("HP" ≠ "HP Lending", "7-Eleven" ≠ "Eleven
+ * Trading", "Cebu Pacific" ≠ "Cebu Pacific Air Inc"), and joiners matter ("S&R" ≠ "S-R Trading", "P&G" ≠ "P-G Foods").
+ * A name of only common words ("Customer Care", "Global Services") is the same only as the same whole name (review P14).
+ * A wrong "different" only makes a person look, so it leans that way. Pure.
  */
 export const sameCompany = (said: string | null | undefined, seen: string | null | undefined): boolean => {
-   const a = ownWords(said);
-   const b = ownWords(seen);
-   const x = plainWords(said);
-   const y = plainWords(seen);
-   if (a.length && b.length) {
-      const [few, many] = a.length <= b.length ? [a, new Set(b)] : [b, new Set(a)];
-      // One very common word is all the shorter one has ("First Pacific" ≠ "First Gen"): only the same own words
-      // ("Alpha" = "ALPHA BPO SOLUTIONS INC", review R11) or the same whole name.
-      if (few.length === 1 && COMMON_LEAD.has(few[0])) return a.join(' ') === b.join(' ') || x.join(' ') === y.join(' ');
-      return a[0] === b[0] && few.every((w) => many.has(w));
-   }
-   // Neither has a word of its own ("Customer Care Inc" / "Customer Care Asia"): only the same whole name.
-   if (!a.length && !b.length) return x.length > 0 && x.join(' ') === y.join(' ');
+   const x = keyWords(said);
+   const y = keyWords(seen);
+   if (!x.length || !y.length) return false;
+   if (x.join(' ') === y.join(' ')) return true;
    const [short, long] = x.length <= y.length ? [x, y] : [y, x];
-   return short.length >= 2 && short.every((w, i) => long[i] === w);
+   let i = 0;
+   for (const w of long) {
+      if (i < short.length && w === short[i]) i += 1;
+      else if (!DESCRIPTIVE.has(w)) return false;
+   }
+   return i === short.length && short.some((w) => !GENERIC.has(w));
 };
 /**
  * A company name as a key: the whole name, lower case, without punctuation and legal endings ("Northwind Contact Co." →

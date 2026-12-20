@@ -21,7 +21,10 @@
 --        lands     'gcash' | 'maya' | 'bank' | 'cash' (sellers, family money: a saved answer on this path only)
 --        famname   the first name of who sends family money: 2–40 characters, a real name (pay_route_name_ok)
 --   4. public.pre_screening_intake_save: the live version (20261217020000) with the payroll cards on its list for a
---      stamped row, and the full list's cards (jobstart, apphist) for a payroll row too. Nothing else changes.
+--      stamped row, and the full list's cards (jobstart, apphist) for a payroll row too. On a payroll row only (review
+--      P7): a changed pay answer, or another company on the job card, drops the history, "Your pay", intake_reads.gcash
+--      and intake_pay.gcash in the same save (the phone's compare: app_private.intake_route_key = cards.ts
+--      payrollRouteKey). Nothing else changes.
 --   5. public.intake_place: the version of 20261129200000 (the newest) with three more profile fields, each written
 --      ONLY when the person has none yet: users.pay_route (+ pay_route_at, payday_days and paid_in_cash_says, exactly
 --      as save_pay_route writes them, with its switch and Indonesia rule; never `was`), users.profession (the kind of
@@ -48,7 +51,7 @@ declare
 begin
    for f in
       select * from (values
-         ('public.pre_screening_intake_save(text, text, jsonb)', '687808b586aedd8274099fc07a20a805', 'f9dcdcfd3b11db78d2fdbbc2a1f9ea16', '20261217020000_sign_up_uploads'),
+         ('public.pre_screening_intake_save(text, text, jsonb)', '687808b586aedd8274099fc07a20a805', '6d343109227e09d45ec9c48e4408f712', '20261217020000_sign_up_uploads'),
          ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '085634981e24755e916c9c61863a9889', '281b7e864cd2844912220e0391927ffb', '20261215210000_signup_missing_questions'),
          ('public.intake_place(uuid, jsonb, jsonb)', '7f2ed0272a883dd59f97ef21a978a2f3', 'a659abed9ab89089a3a7d31fb1d59ba9', '20261129200000_income_intake'),
          ('private.loan_checkin_for_team(uuid)', '1152be447c833bef7e7f44eaf2fd4038', '87ad59399f03dde9659a50a493c680fb', '20261215205000_returning_card')
@@ -137,6 +140,47 @@ as $function$
   select regexp_replace(regexp_replace(coalesce(p, ''), '[\t\n\v\f\r \u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+', ' ', 'g'), '^ | $', '', 'g');
 $function$;
 revoke all on function app_private.intake_name_text(text) from public, anon, authenticated;
+
+-- Review P7: the pay answer's key, exactly as the phone's payrollRouteKey (src/lib/intake/cards.ts) writes it: where |
+-- account | when | days joined by "+" | amount | the sender with the ends trimmed (JavaScript's trim) in lower case. A save
+-- that changes it drops the history's read and its pay check (pre_screening_intake_save). Shared cases:
+-- supabase/tests/fixtures/route_change_cases.json (phone and database).
+create or replace function app_private.intake_js_trim(p text)
+returns text
+language sql
+immutable
+set search_path to ''
+as $function$
+  select regexp_replace(coalesce(p, ''), '^[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$', '', 'g');
+$function$;
+revoke all on function app_private.intake_js_trim(text) from public, anon, authenticated;
+
+create or replace function app_private.intake_key_text(p text)
+returns text
+language sql
+immutable
+set search_path to ''
+as $function$
+  select lower(app_private.intake_js_trim(p));
+$function$;
+revoke all on function app_private.intake_key_text(text) from public, anon, authenticated;
+
+create or replace function app_private.intake_route_key(v jsonb)
+returns text
+language sql
+immutable
+set search_path to ''
+as $function$
+  select concat_ws('|',
+    coalesce(v->>'where', ''),
+    coalesce(v->>'account', ''),
+    coalesce(v->>'when', ''),
+    coalesce((select string_agg(d.x, '+' order by d.n)
+                from jsonb_array_elements_text(case when jsonb_typeof(v->'days') = 'array' then v->'days' else '[]'::jsonb end) with ordinality d(x, n)), ''),
+    coalesce(case when jsonb_typeof(v->'amount') = 'number' then trim_scale((v->>'amount')::numeric)::text else v->>'amount' end, ''),
+    app_private.intake_key_text(v->>'from'));
+$function$;
+revoke all on function app_private.intake_route_key(jsonb) from public, anon, authenticated;
 
 create or replace function app_private.intake_no_link(p text)
 returns boolean
@@ -278,6 +322,8 @@ declare
   v_now jsonb;
   v_docs jsonb;
   v_read jsonb;
+  v_drop boolean := false;
+  v_follow jsonb;
 begin
   select * into s from public.pre_screenings where token = p_token for update;
   if s.id is null then raise exception 'bad_link'; end if;
@@ -343,9 +389,28 @@ begin
       return jsonb_build_object('status', 'saved');
     end if;
     v_draft := coalesce(s.draft_intake, '{}'::jsonb) || jsonb_build_object(p_card, p_value);
+    -- Review P7: a changed pay answer (account, days, amount, sender) or another company on the job card (the pay card's
+    -- sender follows it on the phone) drops the history, "Your pay", the history's read and its private pay check in THIS
+    -- save, on a payroll row only: the team card, the proof gaps, the interview, the placement and the limit ceiling read
+    -- intake_reads.gcash as it is. The phone clears the same on the same compare (IntakeFlow.tsx, payrollRouteKey).
+    -- Exactly the phone's compare: both answers whole (validPayRoute = intake_payroute_ok); on the job card, the pay
+    -- answer with the company as its sender, followed only when that is a whole answer too.
+    if v_payroll and p_card in ('payroute', 'jobkind') and app_private.intake_payroute_ok(s.draft_intake->'payroute') then
+      v_follow := case when p_card = 'payroute' then p_value
+                       else (s.draft_intake->'payroute') || jsonb_build_object('from', app_private.intake_js_trim(p_value->>'company')) end;
+      v_drop := coalesce(app_private.intake_payroute_ok(v_follow)
+                and app_private.intake_route_key(s.draft_intake->'payroute') is distinct from app_private.intake_route_key(v_follow), false);
+    end if;
+    if v_drop then
+      v_draft := v_draft - 'gcash' - 'paymatch';
+    end if;
   end if;
   if length(v_draft::text) > 20000 then raise exception 'too_big'; end if;
-  update public.pre_screenings set draft_intake = v_draft, draft_at = now() where id = s.id;
+  update public.pre_screenings
+     set draft_intake = v_draft, draft_at = now(),
+         intake_reads = case when v_drop then intake_reads - 'gcash' else intake_reads end,
+         intake_pay = case when v_drop then intake_pay - 'gcash' else intake_pay end
+   where id = s.id;
   -- Review R12: the flood guard's trigger can skip the update (0 rows). On a payroll row that is said ('busy': the phone
   -- tries again), never "saved"; every other row gets exactly the old reply.
   if not found and v_payroll then return jsonb_build_object('status', 'busy'); end if;

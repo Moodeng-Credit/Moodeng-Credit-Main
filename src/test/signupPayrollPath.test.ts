@@ -784,7 +784,17 @@ describe('payroll path review 2: the holes the second review found', () => {
       // Short names joined by "&" are names of their own (review B1, also on this path): never one another.
       ['J&T', 'P&G'],
       ['S&R', 'H&M'],
-      ['A&W', 'AT&T']
+      ['A&W', 'AT&T'],
+      // Review P5 (stricter): one side adds a word that is not a descriptive one ("Air", "Retail"): two companies, a
+      // person looks at the payslip (the paycheck hold only; the borrower goes on).
+      ['Cebu Pacific', 'Cebu Pacific Air Inc'],
+      ['SM', 'SM Retail Inc'],
+      ['HP', 'HP Lending'],
+      ['S&R', 'S-R Trading'],
+      ['P&G', 'P-G Foods'],
+      ['A&W', 'A-W Trading Inc'],
+      ['E&E Corp', 'E-E Construction'],
+      ['7-Eleven', 'Eleven Trading']
    ])('R4: "%s" is not "%s" (either way round, phone and server)', (x, y) => {
       for (const same of [sameCompany, srvEval.sameCompany]) {
          expect(same(x, y)).toBe(false);
@@ -796,8 +806,6 @@ describe('payroll path review 2: the holes the second review found', () => {
       ['Northwind Contact Co.', 'Northwind Contact Philippines Corp'],
       ['Northwind Contact Co.', 'Northwind Contact Center, Inc.'],
       ['Northwind Contact Co.', 'NORTHWIND PHILS. CORPORATION'],
-      ['Cebu Pacific', 'Cebu Pacific Air Inc'],
-      ['SM', 'SM Retail Inc'],
       // Review P14: the same whole name stays the same.
       ['First Gen', 'FIRST GEN CORPORATION'],
       ['Customer Care Inc', 'CUSTOMER CARE INCORPORATED'],
