@@ -1,6 +1,6 @@
 import { withToday } from './aiToday.ts';
 import { type AiPart, askBackup, BACKUP_MODEL, BACKUP_NAME, backupKey, backupUnusable, errorStatus } from './backupReader.ts';
-import { GEMINI_MODEL } from './geminiModel.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords, withoutPasswords } from './pdfPasswordShape.ts';
 import { billNotes, checksForAi, COPY_PROMPT, type CopiedPapers, MAYBE_UNREAD, type PayHistory, paydayChecks, payslipOff, type ProofCheck, sumChecks, toCopiedPapers } from './proofChecks.ts';
@@ -181,9 +181,9 @@ const askGemini = async (svc: SupabaseClient, system: string, parts: AiPart[], t
       generationConfig: { responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: maxTokens, thinkingConfig: { thinkingLevel: 'low' } }
    });
    const ask = () =>
-      fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+      geminiFetch(key, {
          method: 'POST',
-         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+         headers: { 'Content-Type': 'application/json' },
          signal: AbortSignal.timeout(Math.max(1, Math.min(timeoutMs, until - Date.now()))),
          body
       });

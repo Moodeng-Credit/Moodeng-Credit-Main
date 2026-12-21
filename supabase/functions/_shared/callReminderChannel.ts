@@ -9,7 +9,7 @@
 // Anything else, or the AI unsure → false, and the message goes on to support as before. The reply is ours,
 // never the AI's: it only picks messenger / other.
 import { withToday } from './aiToday.ts';
-import { GEMINI_MODEL } from './geminiModel.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { lastTeamMessageAt } from './messengerBookingBot.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { formatCallTime } from './videoCall.ts';
@@ -51,9 +51,9 @@ async function askGemini(svc: Svc, text: string): Promise<'messenger' | 'other' 
    try {
       const { data: key } = await svc.rpc('gemini_api_key');
       if (typeof key !== 'string' || !key) return null;
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+      const res = await geminiFetch(key, {
          method: 'POST',
-         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+         headers: { 'Content-Type': 'application/json' },
          signal: AbortSignal.timeout(8000),
          body: JSON.stringify({
             systemInstruction: { parts: [{ text: withToday(channelPrompt(), Date.now()) }] },

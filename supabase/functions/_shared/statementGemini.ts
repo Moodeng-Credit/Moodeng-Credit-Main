@@ -10,11 +10,10 @@
 // If Gemini refuses either, its error text is returned as the arm's error; there is no fallback.
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
-import { GEMINI_MODEL } from './geminiModel.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { readerSystem } from './incomeDocs.ts';
 import type { TryResult } from './statementCalls.ts';
 
-const API = 'https://generativelanguage.googleapis.com';
 export const READER_TEST_FEATURE = 'reader_test';
 // About 65 rows per screenshot with their printed text is ~8k tokens, plus thinking; the live DeepSeek reader allows 16k.
 export const STATEMENT_MAX_OUTPUT_TOKENS = 20_000;
@@ -81,12 +80,12 @@ export const geminiTry = async (
    fetchImpl: typeof fetch = fetch,
    model: string = GEMINI_MODEL
 ): Promise<TryResult> => {
-   const res = await fetchImpl(`${API}/v1beta/models/${model}:generateContent`, {
+   const res = await geminiFetch(key, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      headers: { 'Content-Type': 'application/json' },
       signal,
       body: JSON.stringify(body)
-   });
+   }, model, fetchImpl);
    const fail = { status: res.status, raw: null, input: 0, output: 0, finish: null, cutOff: false };
    if (!res.ok) return { ...fail, error: `gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 400)}` };
    const json = (await res.json()) as {

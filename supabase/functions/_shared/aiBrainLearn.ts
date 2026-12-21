@@ -2,7 +2,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
-import { GEMINI_MODEL } from './geminiModel.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { aiCalibration, type SignalRow, signalStats } from './signalReport.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
@@ -154,9 +154,9 @@ export const learnMessage = (
 const askGemini = async (svc: SupabaseClient, data: unknown): Promise<unknown> => {
    const { data: key } = await svc.rpc('gemini_api_key');
    if (typeof key !== 'string' || !key) throw new Error('no Gemini key');
-   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+   const res = await geminiFetch(key, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(60_000),
       body: JSON.stringify({
          systemInstruction: { parts: [{ text: withToday(LEARN_SYSTEM) }] },

@@ -14,7 +14,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
-import { GEMINI_MODEL } from './geminiModel.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { type GateDeps, type Heard, hearSound, soundPathOf } from './hearGate.ts';
 
 export type V2Question = {
@@ -662,9 +662,9 @@ export async function geminiSmallJson(
    file?: { mime: string; data: string },
    opts: { lowMedia?: boolean; feature?: string } = {}
 ): Promise<unknown> {
-   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+   const res = await geminiFetch(key, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
          systemInstruction: { parts: [{ text: system }] },

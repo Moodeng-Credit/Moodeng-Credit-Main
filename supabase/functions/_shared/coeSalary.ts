@@ -14,10 +14,9 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { withToday } from './aiToday.ts';
 import { loadIncomeDefinitions, readerKeepsItsPrompt } from './incomeDefinitions.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
-import { GEMINI_MODEL } from './geminiModel.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { isLockedPdf } from './lockedPdfAsk.ts';
 
-const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const BUCKET = 'pre-screenings';
 const COE_READS = 3;
 const MAX_BYTES = 14 * 1024 * 1024;
@@ -219,9 +218,9 @@ const toBase64 = (bytes: Uint8Array) => {
 export const coeSystem = (definitions = false): string => readerKeepsItsPrompt(SYSTEM, definitions === true);
 
 async function readOnce(key: string, name: string, file: { mime: string; bytes: Uint8Array }, definitions = false): Promise<unknown> {
-   const res = await fetch(`${URL_BASE}/${GEMINI_MODEL}:generateContent`, {
+   const res = await geminiFetch(key, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(45_000),
       body: JSON.stringify({
          systemInstruction: { parts: [{ text: withToday(coeSystem(definitions)) }] },
