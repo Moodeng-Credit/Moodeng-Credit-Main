@@ -62,7 +62,18 @@ function CopyLine({ label, value, show }: { label: string; value: string; show?:
 }
 
 /** Their loan wallet and what to send. Loaded on tap (each load is logged), so the list never carries addresses. */
-export function RepayForThem({ rowKey, sample, startOpen = false }: { rowKey: string; sample?: boolean; startOpen?: boolean }) {
+export function RepayForThem({
+   rowKey,
+   sample,
+   startOpen = false,
+   amountUsd
+}: {
+   rowKey: string;
+   sample?: boolean;
+   startOpen?: boolean;
+   /** From "Pesos in": what their pesos buy. Otherwise what they owe now. */
+   amountUsd?: number;
+}) {
    const [target, setTarget] = useState<RepayTarget | null>(sample && startOpen ? PESO_SAMPLE_TARGET : null);
    const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle');
 
@@ -96,20 +107,21 @@ export function RepayForThem({ rowKey, sample, startOpen = false }: { rowKey: st
          </div>
       );
    }
+   const send = amountUsd ?? target.owed;
    return (
       <div className={clsx('basis-full', SOFT_PANEL, 'flex flex-col gap-3')} aria-label="Repay for them">
          <p className="text-[15px] font-bold leading-5 text-[#2f2540] dark:text-white">
-            Send ${target.owed.toFixed(2)} USDC on Base to their loan wallet
+            Send ${send.toFixed(2)} USDC on Base to their loan wallet
          </p>
          <CopyLine label="Their wallet (Base)" value={target.wallet} />
-         <CopyLine label="Amount (USDC)" value={target.owed.toFixed(2)} />
-         {target.total_left > target.owed + 0.005 ? (
+         <CopyLine label="Amount (USDC)" value={send.toFixed(2)} />
+         {target.total_left > send + 0.005 ? (
             <p className={clsx('text-[13px]', MUTED)}>All they owe: ${target.total_left.toFixed(2)}.</p>
          ) : null}
          <p className={clsx('text-[14px] font-semibold leading-5', target.auto_pay ? 'text-emerald-700 dark:text-emerald-300' : WARN)}>
             {target.auto_pay
-               ? 'Auto-pay is on: the USDC pays their loan by itself.'
-               : 'Auto-pay is off: after it lands, they must open Moodeng and tap Repay. Tell them.'}
+               ? 'Auto-pay is on: the USDC should pay their loan by itself. Check it shows paid.'
+               : 'Auto-pay is off: after it lands, they must open Moodeng and tap Repay. Tell them, and check it.'}
          </p>
          <p className={clsx('text-[13px] leading-[18px]', MUTED)}>
             Only the Base network. Check the first and last 4 letters before you send.
@@ -148,8 +160,8 @@ function PesoRow({ row, sample, onChanged }: { row: PesoRepayRow; sample?: boole
             <div className="min-w-0">
                <p className="break-words text-[17px] font-medium leading-5 text-[#2f2540] dark:text-[#e6def2]">{row.name}</p>
                <p className={clsx('text-[13px] leading-[18px]', MUTED)}>
-                  <span className="font-bold text-[#2f2540] dark:text-white">{formatPesos(row.amount_php)}</span> for $
-                  {row.owed_usd.toFixed(2)} · {hours < 1 ? 'just now' : `${hours} h ago`}
+                  <span className="font-bold text-[#2f2540] dark:text-white">{formatPesos(row.amount_php)}</span> for ${row.usd.toFixed(2)}{' '}
+                  · {hours < 1 ? 'just now' : `${hours} h ago`}
                </p>
                {row.reference ? <p className={clsx('text-[13px] leading-[18px]', MUTED)}>Ref: {row.reference}</p> : null}
             </div>
@@ -178,7 +190,7 @@ function PesoRow({ row, sample, onChanged }: { row: PesoRepayRow; sample?: boole
          ) : null}
          {row.status === 'received' ? (
             <div className="mt-2 flex flex-col gap-2">
-               <RepayForThem rowKey={row.key} sample={sample} startOpen={sample} />
+               <RepayForThem rowKey={row.key} sample={sample} startOpen={sample} amountUsd={row.usd} />
                <label className="block text-[14px] text-[#45556c] dark:text-[#b9adc9]">
                   After you send, paste the transfer hash
                   <input

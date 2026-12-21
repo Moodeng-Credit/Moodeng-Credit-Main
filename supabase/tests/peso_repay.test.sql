@@ -5,6 +5,8 @@
 --   psql -d peso -f supabase/tests/peso_repay.test.sql                          -- the extra stand-ins
 --   psql -d peso -f supabase/migrations/20261220030000_followup_board.sql
 --   psql -d peso -f supabase/migrations/20261220150000_followup_contract.sql
+--   (then, as live has them: followup_call_today.test.sql stand_ins + 20261220220000, followup_hidden.test.sql
+--    stand_ins + 20261220250000, which redefines followup_open_loans)
 --   psql -d peso -f supabase/migrations/20261222020000_peso_repay.sql           -- twice
 --   psql -d peso -v run_tests=1 -f supabase/tests/peso_repay.test.sql
 --
@@ -49,7 +51,7 @@ values
   (pg_temp.u(514), pg_temp.u(14), 'Lent', 'Paid', 15, 16.5, 16.5, now() - interval '3 days', 'Asia/Manila', now() - interval '33 days', '0x' || repeat('d', 40), false),
   (pg_temp.u(515), pg_temp.u(15), 'Lent', 'Unpaid', 15, 16.5, 0, now() - interval '3 days', 'Asia/Manila', now() - interval '33 days', '0x' || repeat('e', 40), false);
 insert into public.auto_repay_grants (loan_id, status, valid_until) values (pg_temp.u(512), 'active', now() + interval '30 days');
-insert into public.telegram_bot_settings (key, value) values ('peso_repay_rate', '58.5');
+insert into public.telegram_bot_settings (key, value) values ('peso_repay_rate', '58.5'), ('auto_repay', 'on');
 
 -- Off (no row) → nothing for anyone.
 select pg_temp.as_user(11);
@@ -80,8 +82,8 @@ select pg_temp.ok('a paid loan: refused', pg_temp.fails(14, $q$select public.pes
 select pg_temp.ok('more than double the amount: refused', pg_temp.fails(11, $q$select public.peso_repay_sent(pg_temp.u(511), 2000)$q$));
 select pg_temp.ok('sent: saved', not pg_temp.fails(11, $q$select public.peso_repay_sent(pg_temp.u(511), 966, 'ref 123')$q$));
 select pg_temp.ok('a second one while waiting: refused', pg_temp.fails(11, $q$select public.peso_repay_sent(pg_temp.u(511), 966)$q$));
-select pg_temp.ok('the row: amount, owed, rate, status sent',
-  (select amount_php = 966 and owed_usd = 16.5 and rate = 58.5 and status = 'sent' and reference = 'ref 123'
+select pg_temp.ok('the row: amount, owed, rate, USDC to send, status sent',
+  (select amount_php = 966 and owed_usd = 16.5 and rate = 58.5 and usd = 16.5 and status = 'sent' and reference = 'ref 123'
    from app_private.peso_repays where loan_id = pg_temp.u(511)));
 select pg_temp.ok('the loan is untouched',
   (select repaid_amount = 0 and repayment_status = 'Unpaid' and due_date < now() from public.loans where id = pg_temp.u(511)));
@@ -107,7 +109,9 @@ select pg_temp.ok('usdc_sent with the hash',
   not pg_temp.fails(1, $q$select public.mark_peso_repay((select id from app_private.peso_repays limit 1), 'usdc_sent', '0x' || repeat('A', 64))$q$));
 select pg_temp.ok('still not paid: only the vault payment pays it',
   (select repaid_amount = 0 and repayment_status = 'Unpaid' from public.loans where id = pg_temp.u(511)));
-select pg_temp.ok('after usdc_sent they can send again', not pg_temp.fails(11, $q$select public.peso_repay_sent(pg_temp.u(511), 966)$q$));
+select pg_temp.ok('after usdc_sent they can send again (₱300 of it)', not pg_temp.fails(11, $q$select public.peso_repay_sent(pg_temp.u(511), 300)$q$));
+select pg_temp.ok('a part payment sends part of the USDC',
+  (select usd = 5.13 from app_private.peso_repays where id = (select max(id) from app_private.peso_repays)));
 select pg_temp.ok('not there', not pg_temp.fails(1, $q$select public.mark_peso_repay((select max(id) from app_private.peso_repays), 'not_received')$q$));
 select pg_temp.ok('came late after all: back to received',
   not pg_temp.fails(1, $q$select public.mark_peso_repay((select max(id) from app_private.peso_repays), 'received')$q$));
@@ -120,9 +124,14 @@ select pg_temp.ok('the wallet, what is owed and auto-pay for someone due soon',
   (select j->>'wallet' = '0x' || repeat('b', 40) and (j->>'owed')::numeric = 17 and j->>'auto_pay' = 'true' from t));
 select pg_temp.ok('late with no auto-pay',
   (select j->>'auto_pay' = 'false' and (j->>'owed')::numeric = 16.5 from (select public.followup_repay_target(md5(pg_temp.u(11)::text || 'followup')) j) x));
+update public.telegram_bot_settings set value = 'off' where key = 'auto_repay';
+select pg_temp.as_user(1);
+select pg_temp.ok('auto-pay switched off: never says it pays by itself',
+  (select j->>'auto_pay' = 'false' from (select public.followup_repay_target(md5(pg_temp.u(12)::text || 'followup')) j) x));
+update public.telegram_bot_settings set value = 'on' where key = 'auto_repay';
 select pg_temp.ok('someone on no list: refused', pg_temp.fails(1, $q$select public.followup_repay_target(md5(pg_temp.u(13)::text || 'followup'))$q$));
-insert into app_private.peso_repays (loan_id, borrower_user_id, payee_id, amount_php, owed_usd, rate)
-  select pg_temp.u(513), pg_temp.u(13), id, 966, 16.5, 58.5 from app_private.peso_repay_payees limit 1;
+insert into app_private.peso_repays (loan_id, borrower_user_id, payee_id, amount_php, owed_usd, rate, usd)
+  select pg_temp.u(513), pg_temp.u(13), id, 966, 16.5, 58.5, 16.5 from app_private.peso_repay_payees limit 1;
 select pg_temp.as_user(1);
 select pg_temp.ok('not on her lists but waiting on her pesos: the wallet',
   (select j->>'wallet' = '0x' || repeat('c', 40) and (j->>'owed')::numeric = 16.5
@@ -130,7 +139,7 @@ select pg_temp.ok('not on her lists but waiting on her pesos: the wallet',
 select pg_temp.ok('another helper: still refused', pg_temp.fails(2, $q$select public.followup_repay_target(md5(pg_temp.u(13)::text || 'followup'))$q$));
 select pg_temp.ok('a made-up key: refused', pg_temp.fails(1, $q$select public.followup_repay_target('nope')$q$));
 select pg_temp.ok('a borrower cannot ask', pg_temp.fails(11, $q$select public.followup_repay_target(md5(pg_temp.u(12)::text || 'followup'))$q$));
-select pg_temp.ok('every address shown is logged', (select count(*) = 3 from app_private.peso_repay_reveals where helper_user_id = pg_temp.u(1)));
+select pg_temp.ok('every address shown is logged', (select count(*) = 4 from app_private.peso_repay_reveals where helper_user_id = pg_temp.u(1)));
 
 -- A contract waiting to be signed stops the helper part.
 insert into app_private.followup_contract_versions (title, body, company_signer) values ('Contract', repeat('Text. ', 50), 'Moodeng');

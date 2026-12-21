@@ -33,6 +33,8 @@ export interface PesoRepayRow {
    name: string;
    amount_php: number;
    owed_usd: number;
+   /** The USDC to send for it: the pesos at the rate, never more than they owed. */
+   usd: number;
    rate: number;
    reference: string | null;
    status: PesoRepayStatus;
@@ -109,6 +111,7 @@ export function parseMyPesoRepays(data: unknown): MyPesoRepays {
             name: str(x.name) ?? 'Borrower',
             amount_php: num(x.amount_php),
             owed_usd: num(x.owed_usd),
+            usd: num(x.usd),
             rate: num(x.rate),
             reference: str(x.reference),
             status: status(x.status),
@@ -196,6 +199,7 @@ export const pesoSampleRows = (now = Date.now()): PesoRepayRow[] => [
       name: 'Ana Reyes',
       amount_php: 966,
       owed_usd: 16.5,
+      usd: 16.5,
       rate: 58.5,
       reference: '1029 3847 5561',
       status: 'sent',
@@ -209,6 +213,7 @@ export const pesoSampleRows = (now = Date.now()): PesoRepayRow[] => [
       name: 'Ben Cruz',
       amount_php: 1287,
       owed_usd: 22,
+      usd: 22,
       rate: 58.5,
       reference: null,
       status: 'received',

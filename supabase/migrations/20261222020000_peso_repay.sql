@@ -57,6 +57,8 @@ create table if not exists app_private.peso_repays (
   -- What they owed and the rate when they said they sent it.
   owed_usd numeric(12, 6) not null,
   rate numeric(10, 4) not null,
+  -- The USDC she sends for it: the pesos at that rate, never more than they owed (a part payment sends part).
+  usd numeric(12, 2) not null check (usd > 0),
   reference text check (reference is null or char_length(reference) <= 80),
   status text not null default 'sent' check (status in ('sent', 'received', 'not_received', 'usdc_sent')),
   sent_at timestamptz not null default now(),
@@ -147,8 +149,8 @@ $$;
 revoke all on function public.peso_repay_options() from public, anon;
 grant execute on function public.peso_repay_options() to authenticated;
 
--- Borrower: "I've sent it". Their own open loan only; the amount must be at least what they owe now in pesos less ₱1
--- (they may round up, never more than double). Returns the row id.
+-- Borrower: "I've sent it". Their own open loan only; at least ₱1 and never more than double what they owe in pesos
+-- (a part payment is fine: the USDC she sends is the pesos at the rate, capped at what they owe). Returns the row id.
 create or replace function public.peso_repay_sent(p_loan_id uuid, p_amount_php numeric, p_reference text default null)
 returns bigint
 language plpgsql
@@ -184,8 +186,9 @@ begin
   select p.id into v_payee from app_private.peso_repay_payees p
   where p.active and p.approved_by is not null and p.helper_user_id <> v_me
   order by p.approved_at desc, p.id desc limit 1;
-  insert into app_private.peso_repays (loan_id, borrower_user_id, payee_id, amount_php, owed_usd, rate, reference)
+  insert into app_private.peso_repays (loan_id, borrower_user_id, payee_id, amount_php, owed_usd, rate, usd, reference)
   values (p_loan_id, v_me, v_payee, round(p_amount_php, 2), v_owed, v_rate,
+          greatest(round(least(p_amount_php / v_rate, v_owed), 2), 0.01),
           nullif(left(btrim(coalesce(p_reference, '')), 80), ''))
   returning id into v_id;
   return v_id;
@@ -243,7 +246,7 @@ begin
     select jsonb_agg(jsonb_build_object(
              'id', r.id, 'key', md5(r.borrower_user_id::text || 'followup'),
              'name', coalesce(nullif(trim(u.display_name), ''), nullif(trim(u.username), ''), 'Borrower'),
-             'amount_php', r.amount_php, 'owed_usd', round(r.owed_usd, 2), 'rate', r.rate, 'reference', r.reference,
+             'amount_php', r.amount_php, 'owed_usd', round(r.owed_usd, 2), 'usd', r.usd, 'rate', r.rate, 'reference', r.reference,
              'status', r.status, 'sent_at', r.sent_at, 'checked_at', r.checked_at, 'usdc_tx', r.usdc_tx)
            order by (r.status in ('sent', 'received')) desc, r.sent_at)
     from app_private.peso_repays r
@@ -257,8 +260,8 @@ revoke all on function public.my_peso_repays() from public, anon;
 grant execute on function public.my_peso_repays() to authenticated;
 
 -- Helper: "Repay for them" on a card. Only for someone on her lists now, or waiting on pesos they sent her. Logs every call.
---   {wallet, owed, total_left, auto_pay}  auto_pay = this loan's auto-pay is set up, so USDC sent to the wallet is paid
---   in by itself; otherwise the borrower has to tap Repay.
+--   {wallet, owed, total_left, auto_pay}  auto_pay = auto-pay is on and set up for this loan, so USDC sent to the wallet
+--   should be paid in by itself; otherwise the borrower has to tap Repay (and could cash it out instead).
 create or replace function public.followup_repay_target(p_key text)
 returns jsonb
 language plpgsql
@@ -312,7 +315,9 @@ begin
     'wallet', v_loan.borrower_wallet,
     'owed', coalesce(v_owed, v_left),
     'total_left', v_left,
-    'auto_pay', exists (
+    'auto_pay', coalesce((select lower(btrim(replace(s.value, '"', ''))) = 'on' from public.telegram_bot_settings s
+                          where s.key = 'auto_repay'), false)
+                and exists (
       select 1 from public.auto_repay_grants g
       where g.loan_id = v_loan.id and g.status = 'active' and g.valid_until > now() + interval '1 day'));
 end;
