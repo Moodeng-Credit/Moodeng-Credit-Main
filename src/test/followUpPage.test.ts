@@ -337,3 +337,120 @@ describe('follow-up page (admin, read-only view of a helper)', () => {
       expect(notes[0].closest('li')!.textContent).toContain('Ana Sample');
    });
 });
+
+describe("follow-up page (admin's own page: everyone's updates)", () => {
+   const when = new Date().toISOString();
+   const row = { owed: 10, days_late: 2, last_contact_at: null };
+   let team: { data: unknown; error: unknown };
+   let own: Record<string, unknown>;
+
+   beforeEach(() => {
+      (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      own = {
+         allowed: true,
+         overdue: [
+            { ...row, key: 'a', first_name: 'Ana', full_name: 'Ana Sample' },
+            { ...row, key: 'b', first_name: 'Ben', full_name: 'Ben Sample' },
+            { ...row, key: 'c', first_name: 'Cy', full_name: 'Cy Sample' }
+         ]
+      };
+      const contact = { last_contact_at: when, last_channel: 'call', tries: 1, contacts: 1, contacted_today: true };
+      team = {
+         data: {
+            allowed: true,
+            people: {
+               a: {
+                  ...contact,
+                  last_result: 'no_answer',
+                  last_contact_id: 5,
+                  last_by: 'Hana',
+                  last_mine: false,
+                  note: 'Rang twice',
+                  note_at: when,
+                  note_by: 'Hana',
+                  note_mine: false
+               },
+               b: { ...contact, last_result: null, last_contact_id: 6, last_by: 'boss', last_mine: true },
+               c: { ...contact, last_result: null, last_contact_id: 7, last_by: 'Hana', last_mine: false }
+            },
+            log: [
+               { id: 6, name: 'Ben Sample', by: 'boss', mine: true, channel: 'call', list: 'overdue', created_at: when },
+               {
+                  id: 5,
+                  name: 'Ana Sample',
+                  by: 'Hana',
+                  mine: false,
+                  channel: 'call',
+                  list: 'overdue',
+                  result: 'no_answer',
+                  created_at: when
+               }
+            ]
+         },
+         error: null
+      };
+      rpc.mockReset();
+      rpc.mockImplementation(((name: string) =>
+         Promise.resolve(name === 'team_followup_updates' ? team : { data: own, error: null })) as never);
+   });
+
+   afterEach(() => {
+      act(() => root.unmount());
+      container.remove();
+   });
+
+   const open = async (address: string) => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      await act(async () => {
+         root.render(
+            createElement(
+               QueryClientProvider,
+               { client },
+               createElement(MemoryRouter, { initialEntries: [address] }, createElement(FollowUpPage))
+            )
+         );
+      });
+      for (let i = 0; i < 10 && container.querySelector('[aria-busy]'); i++) await act(() => new Promise((r) => setTimeout(r, 0)));
+   };
+   const card = (name: string) => Array.from(container.querySelectorAll('li')).find((li) => li.textContent?.includes(name))!;
+
+   it('cards say who made the contact and whose note it is', async () => {
+      await open('/follow-up');
+      expect(card('Ana Sample').textContent).toContain('Called today · No answer · by Hana');
+      expect(card('Ana Sample').textContent).toMatch(/Hana's note \([^)]+\): Rang twice/);
+      expect(card('Ben Sample').textContent).toContain('Called today · by you');
+      expect(text()).toContain('Done today');
+   });
+
+   it('"Add what happened" only on your own contact', async () => {
+      await open('/follow-up');
+      expect(card('Ben Sample').textContent).toContain('Add what happened');
+      expect(card('Cy Sample').textContent).toContain('by Hana');
+      expect(card('Cy Sample').textContent).not.toContain('Add what happened');
+   });
+
+   it("the Log is everyone's, with names", async () => {
+      await open('/follow-up?tab=log');
+      expect(text()).toContain("Everyone's contacts");
+      expect(card('Ana Sample').textContent).toContain('Hana · Called');
+      expect(card('Ben Sample').textContent).toContain('You · Called');
+   });
+
+   it("says so when the team's updates could not load", async () => {
+      team = { data: null, error: { code: '500' } };
+      await open('/follow-up');
+      expect(text()).toContain("Could not load the team's updates");
+      expect(text()).toContain('Ana Sample');
+   });
+
+   it('a helper is never shown, or asked for, the team updates', async () => {
+      const month = { fixed: 40, total: 40, payable: 40 };
+      own = { ...own, pay: { enabled: true, this_month: month, last_month: month } };
+      await open('/follow-up?tab=log');
+      expect(rpc).not.toHaveBeenCalledWith('team_followup_updates');
+      expect(text()).not.toContain("Everyone's contacts");
+   });
+});
