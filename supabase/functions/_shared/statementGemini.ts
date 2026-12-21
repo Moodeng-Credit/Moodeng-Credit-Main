@@ -1,6 +1,6 @@
-// TEST ONLY (Admin → Test lab → "Statement photo reader", statementPhotoRead.ts): one Gemini read of statement
-// photos, for comparing readers. The prompt is the live reader's own (incomeDocs readerSystem: SYSTEM with its example
-// shape) plus STATEMENT_NOTE below; nothing live sends this prompt or calls this file.
+// One Gemini read of statement photos: Admin → Test lab → "Statement photo reader" (statementPhotoRead.ts), and live
+// when the statement_photo_reader switch is on (photoReader.ts). The prompt is the live reader's own (incomeDocs
+// readerSystem: SYSTEM with its example shape) plus STATEMENT_NOTE below.
 //
 // Media resolution (https://ai.google.dev/gemini-api/docs/generate-content/media-resolution, v1beta):
 //   whole / strips   generationConfig.mediaResolution = "MEDIA_RESOLUTION_HIGH" (the global setting, as prescreenV2.ts
@@ -54,9 +54,10 @@ export const statementRequest = (
    parts: GeminiPart[],
    resolution: Resolution,
    now = Date.now(),
-   maxOutputTokens = STATEMENT_MAX_OUTPUT_TOKENS
+   maxOutputTokens = STATEMENT_MAX_OUTPUT_TOKENS,
+   system = statementSystem()
 ) => ({
-   systemInstruction: { parts: [{ text: withToday(statementSystem(), now) }] },
+   systemInstruction: { parts: [{ text: withToday(system, now) }] },
    contents: [{ role: 'user', parts }],
    generationConfig: {
       responseMimeType: 'application/json',
@@ -72,14 +73,15 @@ export type GeminiRead = { raw: Record<string, unknown>; input: number; output: 
 /**
  * One try, never thrown on a model answer: an HTTP error, no answer, a cut-off answer (finishReason MAX_TOKENS: rows
  * not parsed) or non-json comes back as `error` with the status, the finish reason and any billed tokens. Logs usage
- * as reader_test. Throws only when fetch itself does (timeout, network).
+ * under `feature`. Throws only when fetch itself does (timeout, network).
  */
 export const geminiTry = async (
    key: string,
    body: ReturnType<typeof statementRequest>,
    signal: AbortSignal,
    fetchImpl: typeof fetch = fetch,
-   model: string = GEMINI_MODEL
+   model: string = GEMINI_MODEL,
+   feature: string = READER_TEST_FEATURE
 ): Promise<TryResult> => {
    const res = await fetchImpl(`${API}/v1beta/models/${model}:generateContent`, {
       method: 'POST',
@@ -94,7 +96,7 @@ export const geminiTry = async (
       promptFeedback?: { blockReason?: string };
    };
    const tokens = geminiTokens(json);
-   logAiUsage(READER_TEST_FEATURE, model, tokens);
+   logAiUsage(feature, model, tokens);
    const billed = { ...fail, input: tokens?.input ?? 0, output: tokens?.output ?? 0 };
    const candidate = json.candidates?.[0];
    if (!candidate)

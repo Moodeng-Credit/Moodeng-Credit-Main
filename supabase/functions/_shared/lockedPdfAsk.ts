@@ -16,6 +16,7 @@
 // Since 2026-12-16 the screenshots go through their website link (sendLink.ts), not the chat; `url` null = old words.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { openLockedPdf, readIncomeProof, readPdfInfo } from './incomeDocs.ts';
+import { photoReaderFor } from './photoReader.ts';
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
 import { type Lang, langOf } from './messengerIncomeDocReply.ts';
 import { looksLikePasswordReply } from './pdfPasswordShape.ts';
@@ -352,7 +353,7 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
    const read = await readIncomeProof(
       Deno.env.get('DEEPSEEK_API_KEY') ?? '',
       got.map((f) => (pwOf.has(f.name) ? { ...f, password: pwOf.get(f.name) } : f)),
-      (await definitions) ? { definitions: true } : {}
+      { ...((await definitions) ? { definitions: true } : {}), ...(await photoReaderFor(svc)) }
    ).catch((err) => {
       console.error('locked pdf: read after unlock failed', err instanceof Error ? err.message : err);
       return null;

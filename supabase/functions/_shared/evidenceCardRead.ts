@@ -39,6 +39,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { keepDocumentScan, realHolderName } from './documentScans.ts';
 import { GSCORE_IMAGE_TYPES, GSCORE_SYSTEM, gscoreEvidenceValue, normalizeGscore } from './gscoreRead.ts';
 import { type ChatPart, deepseekJson, type Extracted, type IncomeProofRead, READER_MODEL, readIncomeDoc } from './incomeDocs.ts';
+import { photoReaderIf } from './photoReader.ts';
 import { loadIntakeSettings } from './intakeRead.ts';
 import { whoseName } from './notAddingUp.ts';
 import { nameWords } from './ownName.ts';
@@ -452,7 +453,7 @@ export function evidenceCardDeps(svc: SupabaseClient, apiKey: string | undefined
       readBill: async (userId, path, file, opts) => {
          if (!apiKey) return null;
          // The same settings the sign-up bill read uses (document_scans, income_definitions).
-         const { scans: scansOn, definitions } = await loadIntakeSettings(svc);
+         const { scans: scansOn, definitions, photos } = await loadIntakeSettings(svc);
          // The optional rent row keeps no copy: whatever is sent there (a GCash page, a payslip) would otherwise be read
          // as their money history (payLanding.ts, app_private.pay_lands_from) and could hold a request. A rent paper's
          // own facts are kept as bills:rent_paper.
@@ -464,7 +465,8 @@ export function evidenceCardDeps(svc: SupabaseClient, apiKey: string | undefined
                  ? { note: MEDICAL_PAPER_NOTE, feature: 'loan_paper_read' }
                  : { bill: true, feature: 'bill_read_dashboard' }),
             ...(scans ? { scan: true } : {}),
-            ...(definitions ? { definitions: true } : {})
+            ...(definitions ? { definitions: true } : {}),
+            ...photoReaderIf(photos === true, svc)
          }).catch(() => null);
          // The AI was down or gave nothing usable: ours, never "a bad photo".
          if (out?.failed) return null;
