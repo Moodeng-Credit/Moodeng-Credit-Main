@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs paid_extension.test.sql on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it): the stand-ins of
 # reminder_answers.test.sql + move_due_date_base.sql (+ loans.loan_amount), 20261220110000, 130000, 200000, 210000, the
-# made-up people + what every re-created function returns before, then 20261221180000 twice. Then: two taps at once,
+# made-up people + what every re-created function returns before, then 20261221220000 twice. Then: two taps at once,
 # the wrong order, the live guard, and the whole move suite again with this file applied (the move is unchanged).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -17,7 +17,7 @@ base() {
   psql -qX -d "$1" -c "alter table public.loans add column loan_amount numeric" >/dev/null
   for f in 20261220110000_reach_card 20261220130000_reminder_answers 20261220200000_call_queue; do run "$1" supabase/migrations/$f.sql 2>/dev/null; done
 }
-M=supabase/migrations/20261221180000_paid_extension.sql
+M=supabase/migrations/20261221220000_paid_extension.sql
 
 # Wrong order: alone, it stops at its first statement with one plain message and creates nothing.
 if out=$(psql -qX -v ON_ERROR_STOP=1 -d "$db_alone" -f $M 2>&1); then echo "FAIL wrong order: it ran"; else
@@ -55,7 +55,7 @@ psql -qX -d "$db" -c "drop function public.paid_extension_card(uuid)" >/dev/null
 if out=$(psql -qX -v ON_ERROR_STOP=1 -d "$db" -f $M 2>&1); then echo "FAIL live guard: it ran over a hand-edited function"; else
   msg=$(printf '%s\n' "$out" | sed -n 's/^.*ERROR:  //p' | head -1)
   back=$(psql -qXAt -d "$db" -c "select to_regprocedure('public.paid_extension_card(uuid)') is not null")
-  [ "$msg" = "Live differs from what 20261221180000 was written against: public.admin_loan_due_moves(uuid). Diff it first." ] && [ "$back" = "f" ] \
+  [ "$msg" = "Live differs from what 20261221220000 was written against: public.admin_loan_due_moves(uuid). Diff it first." ] && [ "$back" = "f" ] \
     && echo "live guard: 1/1 stopped, named the function, changed nothing" || echo "FAIL live guard: [$msg] re-created: $back"
 fi
 
@@ -66,5 +66,5 @@ base "$db_move"
 psql -qX -v ON_ERROR_STOP=1 -v capture=1 -d "$db_move" -f supabase/tests/move_due_date.test.sql >/dev/null
 for f in supabase/migrations/20261220210000_move_due_date.sql supabase/migrations/20261220210000_move_due_date.sql $M $M; do run "$db_move" $f 2>/dev/null; done
 mout=$(psql -qXAt -v ON_ERROR_STOP=1 -d "$db_move" -f supabase/tests/move_due_date.test.sql 2>&1)
-printf '%s\n' "$mout" | grep -E '^[a-zA-Z][^|]*\|' | cut -d'|' -f1 | sed 's/^/move suite with 180000, not passed: /'
-printf '%s\n' "$mout" | tail -1 | sed 's/^/move suite with 180000: /'
+printf '%s\n' "$mout" | grep -E '^[a-zA-Z][^|]*\|' | cut -d'|' -f1 | sed 's/^/move suite with 220000, not passed: /'
+printf '%s\n' "$mout" | tail -1 | sed 's/^/move suite with 220000: /'

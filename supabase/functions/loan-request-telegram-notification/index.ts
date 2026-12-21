@@ -208,7 +208,7 @@ serve(async (req) => {
       }
 
       // "Paid extension" — a due date pushed a month for a fee (the loan_paid_extensions trigger, migration
-      // 20261221180000): one line to the admins' channel. dryRun returns the text only.
+      // 20261221220000): one line to the admins' channel. dryRun returns the text only.
       if (action === 'paid_extended') {
          const extensionId = typeof body.extensionId === 'string' ? body.extensionId : '';
          const result = await postPaidExtendedLine(

@@ -1,4 +1,4 @@
-// "Paid extension" (switch telegram_bot_settings.paid_extension, migration 20261221180000_paid_extension.sql): a loan's
+// "Paid extension" (switch telegram_bot_settings.paid_extension, migration 20261221220000_paid_extension.sql): a loan's
 // due date was pushed one month for a fee, by the borrower in the app or by the team in admin. The team hears it in one
 // line, in the same chat as the move's line (kyc_alert_chat_id). News, not a request.
 // Imported by loan-request-telegram-notification only (action 'paid_extended').

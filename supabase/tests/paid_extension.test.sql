@@ -1,7 +1,7 @@
--- Tests for 20261221180000_paid_extension.sql ("Paid extension"). Run with supabase/tests/paid_extension.sh:
+-- Tests for 20261221220000_paid_extension.sql ("Paid extension"). Run with supabase/tests/paid_extension.sh:
 --   1. reminder_answers.test.sql + move_due_date_base.sql (stand-ins), 20261220110000, 130000, 200000, 210000
 --   2. this file with -v capture=1: the made-up people below, and what every re-created function returns BEFORE
---   3. 20261221180000 twice, then this file: the checks. Expected last line "N/N passed".
+--   3. 20261221220000 twice, then this file: the checks. Expected last line "N/N passed".
 -- Made-up people and numbers only. Dates are relative to today in Manila.
 \set ON_ERROR_STOP 1
 create or replace function pg_temp.u(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;

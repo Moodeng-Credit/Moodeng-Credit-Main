@@ -24,7 +24,7 @@ begin
     ) as x (fn, was, ours)
    where coalesce((select md5(p.prosrc) from pg_proc p where p.oid = to_regprocedure(x.fn)), '-') not in (x.was, x.ours);
   if v_bad is not null then
-    raise exception 'Live differs from what 20261221180000 was written against: %. Diff it first.', v_bad;
+    raise exception 'Live differs from what 20261221220000 was written against: %. Diff it first.', v_bad;
   end if;
 end $$;
 
@@ -87,7 +87,7 @@ set lock_timeout = '3s';
 -- Re-created here, each copied from its current definition with only the changes listed above:
 --   reminder_answer_state, keep_borrower_extensions, admin_loan_due_moves   from 20261220210000_move_due_date.sql
 -- Running 20261220210000 again later puts them back without the paid parts: run this file again after it.
--- File number: 20261221180000 (asked for as 20261221140000, which staging's 20261221140000_followup_calls_due.sql uses).
+-- File number: 20261221220000 (asked for as 20261221140000, which live already uses for another feature; 180000 was the first free try).
 -- With the switch off or missing every re-created function returns exactly what it returned before (admin_loan_due_moves
 -- too while no paid extension exists), and the move behaves exactly as before.
 --
