@@ -7,7 +7,7 @@ import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import CallTodaySection from '@/app/admin/CallTodaySection';
-import { previewCallRows } from '@/lib/callQueue';
+import { previewHelperCallRows } from '@/lib/callQueue';
 import {
    addDays,
    applyLocalContact,
@@ -1263,7 +1263,9 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                   <CallTodaySection
                      helper
                      preview={
-                        sample ? { state: { allowed: true, on: true, rows: previewCallRows(new Date()) }, now: new Date() } : undefined
+                        sample
+                           ? { state: { allowed: true, on: true, rows: previewHelperCallRows(new Date()) }, now: new Date() }
+                           : undefined
                      }
                   />
                </div>
@@ -1275,7 +1277,24 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                <LogList log={board.log} />
             ) : split && listTab ? (
                <>
-                  <Group title={current.title} rows={split.top} kind={listTab} actions={actions} />
+                  {listTab === 'soon' ? (
+                     <>
+                        <Group
+                           title="Due today and in the next 2 days"
+                           rows={split.top.filter((r) => r.days_left <= 2)}
+                           kind={listTab}
+                           actions={actions}
+                        />
+                        <Group
+                           title="Due in 3 to 10 days"
+                           rows={split.top.filter((r) => r.days_left > 2)}
+                           kind={listTab}
+                           actions={actions}
+                        />
+                     </>
+                  ) : (
+                     <Group title={current.title} rows={split.top} kind={listTab} actions={actions} />
+                  )}
                   <Group title="Waiting for their pay day" rows={split.waiting} kind={listTab} actions={actions} />
                   <Group title="Done today" rows={split.doneToday} kind={listTab} actions={actions} done />
                </>
