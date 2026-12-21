@@ -158,6 +158,11 @@ function GoalCheckBox({ check }: { check: GoalCheck | null | undefined }) {
       <div className="mt-3 rounded-2xl bg-[#241044] p-3 text-sm text-[#e6def5]">
          <p className="font-black">What we know</p>
          {view.oneAi ? <p className="text-[#a89bb8]">The second AI was down, so the first AI looked for problems itself.</p> : null}
+         {view.notes.map((n) => (
+            <p className="text-[#a89bb8]" key={n}>
+               {n}
+            </p>
+         ))}
          <ul className="mt-1 space-y-1">
             {view.goals.map((g) => (
                <li key={g.key}>{g.line}</li>

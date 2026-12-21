@@ -1058,7 +1058,13 @@ export async function gradePreScreening(
          // is started for the copy alone (copyGeminiGraded). Background: the grade never waits for it or uses it.
          const goals = await byGoals;
          let gotSecond: (r: IncomeProofRead | null) => void = () => {};
-         const secondPaperRead = goals && scans && !showOnly && apiKey && openFiles.length ? new Promise<IncomeProofRead | null>((r) => (gotSecond = r)) : null;
+         // The second read of the papers is the one made for the copy. No copy this time (scans off, trying it out): its own.
+         const secondPaperRead: Promise<IncomeProofRead | null> | null =
+            !goals || !apiKey || !openFiles.length
+               ? null
+               : scans && !showOnly
+                 ? new Promise((r) => (gotSecond = r))
+                 : readIncomeDoc(apiKey, openFiles).then((out) => out.read, () => null);
          copyGeminiGraded(
             { scans: scans && !showOnly, apiKey, files: openFiles },
             !goals

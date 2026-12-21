@@ -336,6 +336,7 @@ export async function gradeByGoals(key: string, input: GoalInput): Promise<Gemin
          problems: found,
          dropped,
          challenger,
+         ...(papers.length ? { papers_read_twice: secondPaper?.readable === true } : {}),
          looked_again: [...clipsSent.map((c) => `video:${c.q.id}`), ...(papersAgain ? ['paper'] : [])],
          ...(Object.keys(heardFirst).length ? { heard_first: heardFirst } : {}),
          ms: Date.now() - started

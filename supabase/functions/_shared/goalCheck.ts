@@ -39,7 +39,10 @@ export type GoalCheck = {
    problems: RuledProblem[];
    /** What the second AI claimed and the code threw out, and why: kept so its habits can be counted later. */
    dropped: string[];
+   /** 'gemini' = DeepSeek was down, so the AI that wrote the evidence down also looked for problems in it. */
    challenger: 'deepseek' | 'gemini';
+   /** Did a second AI read the same papers? Absent without papers. */
+   papers_read_twice?: boolean;
    /** Clips and papers the judge opened again. */
    looked_again: string[];
    /** What was heard the first time in a clip the judge wrote down differently. */
@@ -104,6 +107,7 @@ HOW IT IS DONE THIS TIME. The clips and papers were already gone through by a wi
 - "upheld": you found both sides yourself and no ordinary explanation fits.
 - "not_upheld": it fits after all, or one side was misheard or misread.
 - "cant_tell": the evidence does not settle it. Give "ask": one short, friendly question to the person that would settle it, without saying what we suspect.
+When "other" is from "paper, second reading", two readers of ours read the same paper differently: read it yourself, put the right numbers in "income.read", and never put it in "flags" or lower a score for it.
 Only "upheld" may lower a score or "repay_chance" or go in "flags". Never rule "upheld" because it is on the list.
 "goals" are the questions this check must answer. For each: "proven" only when something other than their own word shows it, else "not_proven"; "because" says what shows it, or what is missing, in at most 15 words.
 
@@ -166,13 +170,16 @@ export const provenProblems = (raw: unknown, sources: Sources): { kept: Problem[
    return { kept, dropped: dropped.slice(0, 10) };
 };
 
+const SECOND = 'paper, second reading';
+/** Our two readings of one paper differ: the team looks, the borrower is never asked and never flagged for it. */
+export const ourMisread = (p: Pick<Problem, 'other'>): boolean => p.other.where === SECOND;
 const MISREAD = 'One of the two readings may be wrong.';
 /** Two AIs read the same papers: where their numbers or dates are not the same. */
 export const paperDifferences = (a: IncomeProofRead | null, b: IncomeProofRead | null): Problem[] => {
    if (!a?.readable || !b?.readable) return [];
    const out: Problem[] = [];
    const add = (what: string, x: string, y: string) =>
-      out.push({ id: `p${out.length + 1}`, goal: 'income', one: { where: 'paper', says: `${what} ${x}` }, other: { where: 'paper, second reading', says: `${what} ${y}` }, could_be: MISREAD });
+      out.push({ id: `p${out.length + 1}`, goal: 'income', one: { where: 'paper', says: `${what} ${x}` }, other: { where: SECOND, says: `${what} ${y}` }, could_be: MISREAD });
    const money = (n: number) => Math.round(n).toLocaleString('en-US');
    const number = (what: string, x: number | null | undefined, y: number | null | undefined, by: number) => {
       if (x != null && y != null && Math.max(x, y) > 0 && !near(x, y, by)) add(what, money(x), money(y));
@@ -198,7 +205,7 @@ export const ruled = (problems: Problem[], raw: unknown): RuledProblem[] => {
    return problems.map((p) => {
       const r = list.find((x) => x?.id === p.id);
       const ruling: Ruling = r?.ruling === 'upheld' || r?.ruling === 'not_upheld' ? r.ruling : 'cant_tell';
-      return { ...p, ruling, why: str(r?.why, 200), ask: ruling === 'cant_tell' ? str(r?.ask, 200) || null : null };
+      return { ...p, ruling, why: str(r?.why, 200), ask: ruling === 'cant_tell' && !ourMisread(p) ? str(r?.ask, 200) || null : null };
    });
 };
 
@@ -208,9 +215,9 @@ export const goalResults = (problems: RuledProblem[], judged: unknown, missing: 
    const gaps = (Array.isArray(missing) ? missing : []) as Array<Record<string, unknown> | null>;
    return GOALS.map(({ id }) => {
       const mine = problems.filter((p) => p.goal === id);
-      const bad = mine.find((p) => p.ruling === 'upheld');
+      const bad = mine.find((p) => p.ruling === 'upheld' && !ourMisread(p));
       if (bad) return { goal: id, result: 'contradicted', because: bothSides(bad) };
-      const open = mine.find((p) => p.ruling === 'cant_tell');
+      const open = mine.find((p) => p.ruling !== 'not_upheld');
       if (open) return { goal: id, result: 'unclear', because: bothSides(open) };
       const j = list.find((x) => x?.goal === id);
       const because = str(j?.because, 160);
@@ -228,16 +235,17 @@ export const goalCardLines = (c: GoalCheck | GoalCheckFailed | null | undefined)
    const [proven, missing] = [words('proven'), words('missing')];
    return {
       checks: [
-         ...c.problems.filter((p) => p.ruling === 'upheld').map((p) => `Does not fit: ${bothSides(p)}`),
-         ...c.problems.filter((p) => p.ruling === 'cant_tell').map((p) => `Not clear: ${bothSides(p)}`)
+         ...c.problems.filter((p) => ourMisread(p) && p.ruling !== 'not_upheld').map((p) => `Two readings of the paper differ: ${bothSides(p)}. Look yourself`),
+         ...c.problems.filter((p) => p.ruling === 'upheld' && !ourMisread(p)).map((p) => `Does not fit: ${bothSides(p)}`),
+         ...c.problems.filter((p) => p.ruling === 'cant_tell' && !ourMisread(p)).map((p) => `Not clear: ${bothSides(p)}`)
       ].slice(0, 3),
       fact: [proven ? `Proven: ${proven}` : null, missing ? `Not shown yet: ${missing}` : null].filter(Boolean).join('. ') || null,
-      footer: null
+      footer: c.challenger === 'gemini' ? 'second AI was down, only one AI checked this' : null
    };
 };
 
 const placeWords = (where: string): string => {
-   if (where === 'paper, second reading') return 'on the paper, read a second time';
+   if (where === SECOND) return 'on the paper, read a second time';
    const kind = where.split(':')[0];
    return { typed: 'typed', video: 'in the video', camera: 'on camera', photo: 'in the photo', paper: 'on the paper', account: 'on their account' }[kind] ?? where;
 };
@@ -255,7 +263,7 @@ export const isCheckFlag = (f: string): boolean => f.startsWith(FITS) || f.start
  */
 export const checkFlags = (flags: unknown, problems: RuledProblem[]): string[] => {
    const own = (Array.isArray(flags) ? flags : []).filter((f): f is string => typeof f === 'string' && !!f.trim()).map((f) => f.trim());
-   const upheld = problems.filter((p) => p.ruling === 'upheld');
+   const upheld = problems.filter((p) => p.ruling === 'upheld' && !ourMisread(p));
    const ask = problems.find((p) => p.ruling === 'cant_tell' && p.ask)?.ask;
    return [...(upheld.length && !own.length ? upheld.slice(0, 2).map((p) => `${FITS}${bothSides(p)}`) : own.slice(0, 5)), ...(ask ? [`${OPEN}${ask}`] : [])];
 };
