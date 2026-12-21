@@ -1,6 +1,7 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-
 import { sendTelegramMessage } from './telegram.ts';
+
+// The website's type check also reads this file and does not know Deno.
+declare const Deno: { env: { get(name: string): string | undefined } };
 
 // Telegram alert for when the Gemini API stops answering for a reason only a person can fix (out of credits, a
 // bad key, the quota used up). Without it the pre-screening quietly falls back to the backup grader, which cannot
@@ -29,8 +30,8 @@ const statusHint = (status: number): string => {
 
 /** The alert's text. Pure. */
 export const geminiAlertText = (source: string, status: number): string =>
-   `🤖⚠️ <b>Gemini API is failing</b>: pre-screenings are graded by the backup AI.\n` +
-   `Job photos and videos are NOT looked at, and the gambling check reads NO screenshots. Open them yourself until this is fixed.\n\n` +
+   `🤖⚠️ <b>Gemini is failing</b>: sign-ups, papers and photos are not being read.\n` +
+   `New ones wait and are read by themselves once it works again. Need one now? Open it yourself.\n\n` +
    `Source: ${source}\n` +
    `HTTP ${status} (${statusHint(status)})\n\n` +
    `Top up / check: https://aistudio.google.com/`;
@@ -49,9 +50,12 @@ export const alertGeminiFailure = async (source: string, status: number): Promis
       const url = Deno.env.get('SUPABASE_URL') ?? '';
       const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
       if (!url || !key) return;
-      const supabase = createClient(url, key);
-      const { data: setting } = await supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();
-      const chatId = (setting as { value?: string } | null)?.value?.trim();
+      const res = await fetch(`${url}/rest/v1/telegram_bot_settings?key=eq.kyc_alert_chat_id&select=value`, {
+         headers: { apikey: key, Authorization: `Bearer ${key}` },
+         signal: AbortSignal.timeout(4_000)
+      });
+      const rows = res.ok ? ((await res.json()) as Array<{ value?: string | null }>) : [];
+      const chatId = rows[0]?.value?.trim();
       if (!chatId) {
          console.error('geminiAlert: kyc_alert_chat_id not set, cannot alert');
          return;

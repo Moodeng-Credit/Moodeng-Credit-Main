@@ -62,7 +62,10 @@ import { walletLines, walletNotable, walletParty, type WalletRead, walletRead } 
 // docAccounts.ts imports this file too: its names are only used inside functions here, never at load time.
 import { type AccountRead, ACCOUNTS_NOTE, accountLabel, accountsLine, allRows, otherAccounts, type PageAccount, pageGroups, pagesInSend, type ReadPart, splitAccounts } from './docAccounts.ts';
 import { datesOf, photoGaps, unseenDays } from './photoGaps.ts';
+import { type PagePhoto, PHOTO_NOTE, PHOTO_READER_KEY, type PhotoReader, photoReaderFor, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import type { Range } from './statementCoverage.ts';
+import { aiName, chatFetch, geminiOnly } from './mainAi.ts';
+import { GEMINI_MODEL } from './geminiModel.ts';
 
 // Proof of income sent from moodeng.app/documents (see the income_documents migration).
 //   0. ping     Telegram admin chat + Discord #kyc right away: who sent what, open it in Admin
@@ -86,7 +89,6 @@ export const READER_MODEL = MODEL;
 // Writes the lending opinion from the document + the borrower's history. Text only, so the bigger
 // model with thinking on is cheap (one call per send).
 export const OPINION_MODEL = 'deepseek-v4-pro';
-const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
 const TOO_LONG = 'document too long to read in one pass';
 // Rough rates for the affordability checks only; close enough to compare sizes.
 // The Gulf currencies and the Hong Kong dollar are pegged: many borrowers work there and are paid in them. A currency
@@ -149,6 +151,8 @@ export type Extracted = {
    page_accounts?: PageAccount[];
    /** The name was read a second time (secondName.ts): what the first read said, and what came of it. */
    name_read?: NameRead;
+   /** The model that read the photos, when it was not the usual reader (photoReader.ts). Absent = READER_MODEL. */
+   read_by?: string;
 };
 
 export type Flag = { code: string; severity: 'red' | 'orange' | 'info'; detail: string };
@@ -1626,6 +1630,8 @@ export type PdfOpen = {
    onPagesFailed?: (pages: number) => void;
    /** Two or more files: each bank or wallet account is read on its own (docAccounts.ts). Absent = exactly as before. */
    splitAccounts?: boolean;
+   /** Picture pages are read with this instead of the usual reader (photoReader.ts). Absent = exactly as before. */
+   photoReader?: PhotoReader;
 };
 
 export type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'high' } };
@@ -1639,7 +1645,7 @@ export const deepseekJson = async <T>(
    opts: { model?: string; thinking?: boolean; timeoutMs?: number; feature?: string } = {}
 ): Promise<T> => {
    for (let attempt = 0; attempt < 2; attempt++) {
-      const res = await fetch(DEEPSEEK_URL, {
+      const res = await chatFetch({
          method: 'POST',
          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
          ...(opts.timeoutMs ? { signal: AbortSignal.timeout(opts.timeoutMs) } : {}),
@@ -1654,7 +1660,7 @@ export const deepseekJson = async <T>(
             ]
          })
       });
-      if (!res.ok) throw new Error(`DeepSeek ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      if (!res.ok) throw new Error(`${aiName(res)} ${res.status}: ${(await res.text()).slice(0, 200)}`);
       const body = (await res.json()) as { choices?: Array<{ message?: { content?: string }; finish_reason?: string }> };
       logAiUsage(opts.feature ?? 'income_doc', opts.model ?? MODEL, chatTokens(body));
       const choice = body.choices?.[0];
@@ -2038,6 +2044,39 @@ export const withUnseen = (doc: Extracted, dates?: ReadonlyMap<number, Range>): 
    return main.accounts?.length ? { ...main, accounts: main.accounts.map(mark) } : main;
 };
 
+/** The picture on a page, or null for a page of PDF text. Pure. */
+const photoOn = (page: ChatPart[], name: string): PagePhoto | null => {
+   const url = page.flatMap((p) => (p.type === 'image_url' ? [p.image_url.url] : []))[0];
+   const m = url?.match(/^data:([^;]+);base64,/);
+   return url && m ? { name, mime: m[1], data: url.slice(m[0].length) } : null;
+};
+/** A picture read alone is one page of the send, whatever number the model gave it. Pure. */
+const onPage = (doc: Extracted, page: number): Extracted => ({
+   ...doc,
+   transactions: doc.transactions.map((t) => ({ ...t, page })),
+   fields: doc.fields.map((f) => ({ ...f, page }))
+});
+/** A payslip whose other half may be on the next photo. */
+const halfPayslip = (doc: Extracted): boolean => !!doc.payslip && (doc.payslip.gross_pay == null || doc.payslip.net_pay == null);
+
+/**
+ * Neighbouring picture pages, read by the photo reader: each picture alone, as tested. A payslip can run over two
+ * photos, so when one comes back half (or doesn't add up: the recheck) up to three are read together. Any picture not
+ * read = the whole read throws; half a history is never handed on.
+ */
+const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number, extraSystem: string, open: PdfOpen): Promise<Extracted[]> => {
+   const opts = { system: readerSystem(extraSystem + PHOTO_NOTE, open.definitions), feature: open.feature ?? 'income_read' };
+   const norm = (raw: Record<string, unknown>): Extracted => {
+      const { page_accounts: _alone, ...doc } = normalizeExtracted(raw, { scan: extraSystem.includes(SCAN_NOTE) });
+      return doc;
+   };
+   const few = photos.length > 1 && photos.length <= 3;
+   const together = async () => [pagesInSend(norm((await reader.read(photos, { ...opts, together: true }))[0]), from, photos.length)];
+   if (few && extraSystem.includes(PAYSLIP_RECHECK_NOTE)) return together();
+   const alone = (await reader.read(photos, opts)).map((raw, i) => onPage(norm(raw), from + i + 1));
+   return few && alone.some(halfPayslip) ? together() : alone;
+};
+
 const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
    // One entry per page (a screenshot, a PDF page's text, a scanned page's photo), each already
    // labelled with its page number across the whole send.
@@ -2107,7 +2146,14 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    // Up to 3 pages: one read, so the model sees them together. More (a long history, many screenshots
    // full of rows) can run past one answer's length (Nov 11: 5 GoTyme screenshots), so read 2 pages
    // at a time, all at once, splitting a batch that is still too long; then merge the rows.
+   const nameOn = (page: number) => files[pages[page].file].name;
+   const photosOf = (from: number, run: ChatPart[][]) => run.map((parts, i) => (open.photoReader ? photoOn(parts, nameOn(from + i)) : null));
    const readRun = async (from: number, run: ChatPart[][], system: string): Promise<{ docs: Extracted[]; whole: boolean }> => {
+      const photos = photosOf(from, run).filter((p): p is PagePhoto => p !== null);
+      if (open.photoReader && photos.length === run.length) {
+         const docs = await readPhotos(open.photoReader, photos, from, system, open);
+         return { docs, whole: docs.length === 1 };
+      }
       if (run.length <= 3) {
          try {
             const alone = run.length === pages.length;
@@ -2122,17 +2168,30 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
       return { docs: (await Promise.all(batches)).flat(), whole: false };
    };
 
+   const photoPages = photosOf(0, pages.map((p) => p.parts)).map((p) => p !== null);
+   /** The send with the photo reader's name on it, when it read any of it. */
+   const gemini = await geminiOnly();
+   const signed = (doc: Extracted): Extracted =>
+      gemini ? { ...doc, read_by: GEMINI_MODEL } : open.photoReader && photoPages.some(Boolean) ? { ...doc, read_by: open.photoReader.model } : doc;
+   /** Pictures and PDF text in one send have different readers: each stretch of neighbours goes to its own. */
+   const readAll = async (): Promise<{ docs: Extracted[]; whole: boolean }> => {
+      const starts = photoPages.flatMap((photo, i) => (i === 0 || photo !== photoPages[i - 1] ? [i] : []));
+      const runs = await Promise.all(starts.map((at, i) => readRun(at, pages.slice(at, starts[i + 1]).map((p) => p.parts), extraSystem)));
+      return runs.length === 1 ? runs[0] : { docs: runs.flatMap((r) => r.docs), whole: false };
+   };
+
    if (!open.splitAccounts || files.length < 2) {
-      const { docs, whole } = await readRun(0, pages.map((p) => p.parts), extraSystem);
+      const { docs, whole } = await readAll();
       if (!docs.length) throw new Error('no page could be read in time');
       const doc = whole ? docs[0] : mergeExtracted(docs);
       // Read together with a PDF, the PDF's own dates are not known apart: nothing is taken off.
-      return pages.some((p) => p.pdf) ? doc : withUnseen(doc);
+      return signed(pages.some((p) => p.pdf) ? doc : withUnseen(doc));
    }
    // Two accounts in one send must never be read as one history (docAccounts.ts): every PDF on its own, the photos
    // together in runs of neighbouring pages (the reader says which account each photo shows).
    const numbered = pages.map((p, i) => ({ ...p, at: i }));
-   const photoNote = numbered.filter((p) => !p.pdf).length > 1 ? ACCOUNTS_NOTE : '';
+   // The photo reader reads each photo alone, so its answers are one account each already.
+   const photoNote = !open.photoReader && numbered.filter((p) => !p.pdf).length > 1 ? ACCOUNTS_NOTE : '';
    // The dates of every page read as a file of its own: a PDF, or a photo with no photo next to it.
    const dates = new Map<number, Range>();
    const reads = await Promise.all(
@@ -2155,13 +2214,15 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    );
    const parts = reads.flat();
    if (!parts.length) throw new Error('no page could be read in time');
-   return withUnseen(
-      splitAccounts(
-         parts,
-         (docs) => dropInterestTable(mergeExtracted(docs)),
-         (d) => monthlyIncomeUsd(d, computeMetrics(d))
-      ),
-      dates
+   return signed(
+      withUnseen(
+         splitAccounts(
+            parts,
+            (docs) => dropInterestTable(mergeExtracted(docs)),
+            (d) => monthlyIncomeUsd(d, computeMetrics(d))
+         ),
+         dates
+      )
    );
 };
 
@@ -2202,8 +2263,14 @@ export type IncomeProofRead = {
 export const readIncomeProof = async (
    apiKey: string,
    files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string }>,
-   opts: { definitions?: boolean } = {}
-): Promise<IncomeProofRead> => (await readIncomeDoc(apiKey, files, opts.definitions === true ? { definitions: true } : {})).read;
+   opts: { definitions?: boolean; photoReader?: PhotoReader } = {}
+): Promise<IncomeProofRead> =>
+   (
+      await readIncomeDoc(apiKey, files, {
+         ...(opts.definitions === true ? { definitions: true } : {}),
+         ...(opts.photoReader ? { photoReader: opts.photoReader } : {})
+      })
+   ).read;
 
 /**
  * readIncomeProof plus the rows it read (the income questions work out betting and senders from them). `failed`: the read
@@ -2261,6 +2328,7 @@ export const readIncomeDoc = async (
          ...(opts.batchTimeoutMs ? { batchTimeoutMs: opts.batchTimeoutMs } : {}),
          ...(opts.onPagesFailed ? { onPagesFailed: opts.onPagesFailed } : {}),
          ...(opts.splitAccounts ? { splitAccounts: true } : {}),
+         ...(opts.photoReader ? { photoReader: opts.photoReader } : {}),
          ...(opts.definitions === true ? { definitions: true } : {})
       });
    } catch (err) {
@@ -2589,7 +2657,7 @@ export const payslipMonthDry = async (supabase: SupabaseClient, id: string, apiK
       loaded.push({ name: f.name ?? f.path, mime, bytes });
    }
    if (!loaded.length) return { ok: false, error: 'no file the AI can open' };
-   const doc = await extract(apiKey, loaded, PAYSLIP_LIST_NOTE, (await definitions) ? { definitions: true } : {});
+   const doc = await extract(apiKey, loaded, PAYSLIP_LIST_NOTE, { ...((await definitions) ? { definitions: true } : {}), ...(await photoReaderFor(supabase)) });
    const saved = row.extracted as Extracted | null;
    const { employer: _e, ...pay } = doc.payslip ?? { employer: null };
    return {
@@ -3360,7 +3428,7 @@ export const analyseIncomeDocument = async (
          .maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
@@ -3377,6 +3445,7 @@ export const analyseIncomeDocument = async (
    const retry = opts.retry ?? 0;
    // document_scans on: the reader also gets SCAN_NOTE and its whole output is kept as a copy (keepCopy below).
    const scans = scansFromRows(chatRows);
+   const photosOn = photoReaderOnValue(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PHOTO_READER_KEY)?.value);
    // The team's gambling list (else the seed), as pre-screening uses it.
    const merchants = gamblingMerchantsFrom(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === 'gambling_merchants')?.value);
 
@@ -3832,6 +3901,7 @@ export const analyseIncomeDocument = async (
       full = await extract(apiKey, loaded, readerNote({ note: payslipMonthOn ? PAYSLIP_LIST_NOTE : '', scan: scans }), {
          passwords,
          splitAccounts: true,
+         ...photoReaderIf(photosOn, supabase),
          ...(definitions ? { definitions: true } : {})
       });
       // Everything below (the stored read, checks, opinion, decision) sees the read without the scan-only keys, so
@@ -3906,7 +3976,7 @@ export const analyseIncomeDocument = async (
             }
          }
          const result = await finish(
-            { ...alone, tier: step, file_hashes: hashes, row_keys: [], id_hashes: idHashes, model: MODEL, questions: questions.length ? questions : null },
+            { ...alone, tier: step, file_hashes: hashes, row_keys: [], id_hashes: idHashes, model: doc.read_by ?? MODEL, questions: questions.length ? questions : null },
             `${VERDICT_LINE.needs_review}: ${alone.memo}${questions.length ? '\n❓ Asked them for a money history (GCash, Maya or bank).' : ''}`.slice(0, 3900)
          );
          if (questions.length) await askOnMessengerIfWaiting(supabase, id);
@@ -3919,7 +3989,12 @@ export const analyseIncomeDocument = async (
       const salesMs = papersBudgetMs(Date.now() - startedAt);
       if (!sales && sells === true && salesMs && loaded.length) {
          const again = await Promise.race([
-            extract(apiKey, loaded, SALES_NOTE, { passwords, batchTimeoutMs: salesMs, feature: 'sales_record_read' }).catch(() => null),
+            extract(apiKey, loaded, SALES_NOTE, {
+               passwords,
+               batchTimeoutMs: salesMs,
+               feature: 'sales_record_read',
+               ...photoReaderIf(photosOn, supabase, { budgetMs: salesMs })
+            }).catch(() => null),
             new Promise<null>((resolve) => setTimeout(() => resolve(null), salesMs))
          ]);
          if (again) sales = salesRecordPatch({ ...withoutScanExtras(again), doc_type: 'other', id_numbers: [] }, true);
@@ -3930,7 +4005,7 @@ export const analyseIncomeDocument = async (
          if (others?.length) sales = salesRecordPatch(sales.extracted as Extracted, true, others.length) ?? sales;
          keepCopy();
          return finish(
-            { ...sales, tier: step, file_hashes: hashes, row_keys: [], id_hashes: idHashes, model: MODEL },
+            { ...sales, tier: step, file_hashes: hashes, row_keys: [], id_hashes: idHashes, model: doc.read_by ?? MODEL },
             `${VERDICT_LINE.needs_review}: ${sales.memo}`.slice(0, 3900)
          );
       }
@@ -3943,7 +4018,7 @@ export const analyseIncomeDocument = async (
          return await dropNotProof(doc.unreadable_reason ?? 'not a financial document', doc.institution ?? null);
       }
       keepCopy();
-      const patch = unreadablePatch(note, { doc_type: doc.doc_type, extracted: doc, model: MODEL });
+      const patch = unreadablePatch(note, { doc_type: doc.doc_type, extracted: doc, model: doc.read_by ?? MODEL });
       // Not a financial document: ask for a real one (AI tags are still listed for the team).
       if (doc.doc_type === 'other') return askResend(patch, 'not_financial', fileWarnings ? `${note}\n${fileWarnings}` : note);
       if (fileWarnings) return finish({ ...patch, verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: ${note}\n${fileWarnings}`);
@@ -4199,7 +4274,7 @@ export const analyseIncomeDocument = async (
       repay_chance: aiNote?.repayChance ?? null,
       repay_reasons: aiNote?.reasons.length ? aiNote.reasons : null,
       doc_checks: docChecks,
-      model: MODEL
+      model: doc.read_by ?? MODEL
    };
    const checkLine = checkLines(checks);
    // A resend ask still shows the team everything that was read: checks, what the document is, income, flags.

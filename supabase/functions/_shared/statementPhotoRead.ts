@@ -61,6 +61,7 @@ import {
    type Resolution,
    statementRequest
 } from './statementGemini.ts';
+import { makePhotoReader, PHOTO_READER_BUDGET_MS } from './photoReader.ts';
 import { OCR_MODEL, OCR_TIMEOUT_MS, OCR_USD_PER_PAGE, type OcrPurpose, ocrText, ocrTry } from './statementOcr.ts';
 
 export const READER_TEST_ACTION = 'statement_reader_test';
@@ -68,6 +69,7 @@ export const ARMS = {
    current: { label: 'Live reader (DeepSeek)', model: READER_MODEL },
    deepseek_single: { label: 'DeepSeek, one photo at a time', model: READER_MODEL },
    gemini_whole: { label: 'Gemini, whole photo', model: GEMINI_MODEL },
+   gemini_live: { label: 'Gemini, as the forms would use it', model: GEMINI_MODEL },
    gemini_ultra: { label: 'Gemini, whole photo, sharpest setting', model: GEMINI_MODEL },
    gemini_bands: { label: 'Gemini, cut in strips', model: GEMINI_MODEL },
    gemini_bands_2x: { label: 'Gemini, cut in strips and enlarged', model: GEMINI_MODEL },
@@ -343,7 +345,7 @@ export const photoParts = async (
 };
 
 type OcrArm = 'deepseek_ocr' | 'deepseek_ocr_layout';
-type GeminiArm = Exclude<ArmId, 'current' | 'deepseek_single' | OcrArm>;
+type GeminiArm = Exclude<ArmId, 'current' | 'deepseek_single' | 'gemini_live' | OcrArm>;
 
 const geminiArm = async (arm: GeminiArm, files: TestFile[], deps: ArmDeps, p: Read, deadline: number): Promise<void> => {
    const mode = arm === 'gemini_bands' ? 'bands' : arm === 'gemini_bands_2x' ? 'bands_2x' : 'whole';
@@ -429,6 +431,27 @@ const geminiArm = async (arm: GeminiArm, files: TestFile[], deps: ArmDeps, p: Re
    if (error) throw new Error(error);
 };
 
+/** The live path itself with the photo reader on, whatever the switch says: what a borrower's photos would get. */
+const liveGeminiArm = async (files: TestFile[], deps: ArmDeps, p: Read, budgetMs: number): Promise<void> => {
+   const photoReader = makePhotoReader({
+      key: deps.geminiKey,
+      fetchImpl: deps.fetchImpl,
+      budgetMs,
+      calls: deps.calls,
+      alert: () => Promise.resolve(),
+      onUsage: (u) => {
+         p.calls++;
+         p.tries += u.tries;
+         p.input += u.input;
+         p.output += u.output;
+      }
+   });
+   const out = await readIncomeDoc(deps.deepseekKey ?? '', files, { ...liveReadOptions(deps.settings), splitAccounts: true, photoReader });
+   if (!out.doc) throw new Error(out.read.problem ?? 'could not read it');
+   p.extracted = out.doc;
+   p.rows = out.doc.transactions.map((t) => toReaderRow(t));
+};
+
 const ocrArm = async (arm: OcrArm, files: TestFile[], deps: ArmDeps, p: Read, deadline: number): Promise<void> => {
    if (!deps.deepseekKey) throw new Error('DeepSeek key not set on the server');
    const key = deps.deepseekKey;
@@ -460,6 +483,7 @@ export const runArm = async (arm: ArmId, files: TestFile[], deps: ArmDeps): Prom
    let error: string | null = null;
    try {
       if (arm === 'current' || arm === 'deepseek_single') await deepseekArm(arm, files, deps, read);
+      else if (arm === 'gemini_live') await liveGeminiArm(files, deps, read, Math.min(PHOTO_READER_BUDGET_MS, deps.budgetMs ?? ARM_BUDGET_MS));
       else if (arm === 'deepseek_ocr' || arm === 'deepseek_ocr_layout') await ocrArm(arm, files, deps, read, deadline);
       else await geminiArm(arm, files, deps, read, deadline);
    } catch (err) {

@@ -11,7 +11,7 @@
 // Every line goes through the team's merchant list (telegram_bot_settings.gambling_merchants, matchGambling);
 // a line the AI marks as betting counts too (new sites aren't on the list yet).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { GEMINI_MODEL } from './geminiModel.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { pdfJpegs, pdfText } from './incomeDocs.ts';
 import { GAMBLING_GENERIC, GAMBLING_SEED, matchGambling } from './intakeInterviewSignals.ts';
@@ -259,9 +259,9 @@ export async function readHistoryLines(key: string, images: readonly GamblingFil
       parts.push({ text: `Screenshot ${i + 1}:` });
       parts.push({ inlineData: { mimeType: f.mime || 'image/jpeg', data: toBase64(f.bytes) } });
    });
-   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+   const res = await geminiFetch(key, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
          systemInstruction: { parts: [{ text: withToday(LINES_PROMPT) }] },

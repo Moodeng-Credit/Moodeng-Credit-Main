@@ -4,6 +4,10 @@
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { analyseIncomeDocument, type Extracted, normalizeExtracted, SALES_NOTE, salesRecordPatch, verdictOf } from './incomeDocs.ts';
+import { setMainAi } from './mainAi.ts';
+
+// Another test file may have set SUPABASE_URL: the switch is never looked up here.
+setMainAi({ gemini: false, key: null });
 
 const USER = '00000000-0000-4000-8000-0000000000e1';
 const line = (date: string, amount: number) => ({

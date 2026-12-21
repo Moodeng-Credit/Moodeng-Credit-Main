@@ -33,6 +33,10 @@ import { nextLoanSystem } from './repayNextLoanRead.ts';
 import { RISK_SYSTEM, riskSettings, riskSystem } from './riskVerdict.ts';
 import { REVIEW_SYSTEM, reviewSystem } from './borrowerAiReview.ts';
 import { STATEMENT_NOTE, statementDeps } from './statementRead.ts';
+import { setMainAi } from './mainAi.ts';
+
+// Another test file may have set SUPABASE_URL: the switch is never looked up here.
+setMainAi({ gemini: false, key: null });
 
 const HEAD = 'DEFINITIONS (use these words the same way every time)';
 const on = (s: string) => `${s}\n\n${INCOME_DEFINITIONS}`;

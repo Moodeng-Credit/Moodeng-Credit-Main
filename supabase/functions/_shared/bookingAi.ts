@@ -1,4 +1,5 @@
 import { withToday } from './aiToday.ts';
+import { aiName, chatFetch } from './mainAi.ts';
 // The two AI steps of the Messenger call-booking bot, on DeepSeek v4-flash (no thinking, JSON mode):
 //   readCallTime: "bukas after 6pm" → the time windows the borrower means, in their own zone
 //   writePrepNote: the "get to know you" answers → a short prep note for the call host
@@ -15,7 +16,7 @@ const ask = async (system: string, user: string, maxTokens: number): Promise<{ d
    const ctrl = new AbortController();
    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
    try {
-      const res = await fetch('https://api.deepseek.com/chat/completions', {
+      const res = await chatFetch({
          method: 'POST',
          signal: ctrl.signal,
          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -31,7 +32,7 @@ const ask = async (system: string, user: string, maxTokens: number): Promise<{ d
             ]
          })
       });
-      if (!res.ok) return { data: null, ms: Date.now() - t0, error: `DeepSeek ${res.status}` };
+      if (!res.ok) return { data: null, ms: Date.now() - t0, error: `${aiName(res)} ${res.status}` };
       const reply = await res.json();
       return { data: JSON.parse(reply?.choices?.[0]?.message?.content ?? '{}'), ms: Date.now() - t0 };
    } catch (err) {

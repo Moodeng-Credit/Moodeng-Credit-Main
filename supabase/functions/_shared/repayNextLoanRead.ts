@@ -4,6 +4,7 @@ import { alertDeepSeekFailure } from './deepseekAlert.ts';
 import { withToday } from './aiToday.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
+import { chatFetch } from './mainAi.ts';
 
 // "Ready for a bigger loan?" read, posted as a reply under each "✅ Loan repaid" card in the team
 // Telegram group. DeepSeek gets the borrower's call sheet (+ the Zoom summary if there is one), their
@@ -196,7 +197,7 @@ const askDeepSeek = async (apiKey: string, userContent: string, definitions = fa
    const ctrl = new AbortController();
    const timer = setTimeout(() => ctrl.abort(), 60_000);
    try {
-      const res = await fetch('https://api.deepseek.com/chat/completions', {
+      const res = await chatFetch({
          method: 'POST',
          signal: ctrl.signal,
          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },

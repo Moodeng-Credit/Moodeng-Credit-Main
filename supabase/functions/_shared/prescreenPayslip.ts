@@ -14,6 +14,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { otherHalfQuestion, PAYSLIP_LIST_NOTE, readIncomeDoc, slipsOf } from './incomeDocs.ts';
+import { photoReaderFor } from './photoReader.ts';
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
 import { langOf } from './messengerIncomeDocReply.ts';
 import { payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
@@ -130,7 +131,7 @@ export async function readPrescreenPayslips(
          )
       ).filter((f): f is { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> } => !!f);
       if (!files.length) return { id, skipped: 'no files' };
-      const { read, doc } = await readIncomeDoc(apiKey, files, { note: PAYSLIP_LIST_NOTE, ...((await definitions) ? { definitions: true } : {}) });
+      const { read, doc } = await readIncomeDoc(apiKey, files, { note: PAYSLIP_LIST_NOTE, ...((await definitions) ? { definitions: true } : {}), ...(await photoReaderFor(svc)) });
       if (!doc || !read.readable) return { id, skipped: read.problem ?? 'could not read it' };
       const slips = doc.slips?.length ? doc.slips : slipsOf(doc);
       if (!slips.length) return { id, skipped: 'no payslip in it' };

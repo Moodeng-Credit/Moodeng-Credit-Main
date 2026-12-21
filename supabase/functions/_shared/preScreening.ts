@@ -22,6 +22,7 @@ import { readCoeFor } from './coeSalary.ts';
 import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiAnswer, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, MAX_INLINE_BYTES, settingCut } from './geminiPreScreen.ts';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
+import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { intakeWallet, intakeWalletLines, notYetLabel, placeIntake } from './intakePlacement.ts';
@@ -66,6 +67,8 @@ import { noteLockedPdfsLater } from './lockedPdfs.ts';
 import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
 import { applyUrgency, urgencyCheck } from './preScreenUrgency.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
+import { aiName, chatFetch, geminiOnly } from './mainAi.ts';
+import { MAX_TRIES } from './preScreenCatchUp.ts';
 
 // The team's decision buttons (handled in telegram-webhook via preScreeningDecision.ts).
 export const preScreeningDecisionRow = (id: string): TelegramInlineKeyboard[number] => [
@@ -118,7 +121,6 @@ export const preScreeningConfirmRows = (id: string): TelegramInlineKeyboard => [
 ];
 
 const ASR_URL = 'https://api.deepseek.com/v1/tools/asr';
-const CHAT_URL = 'https://api.deepseek.com/chat/completions';
 const MODEL = 'deepseek-flash';
 // The final review: DeepSeek's bigger model, read 3 times and averaged (same idea as the income-doc
 // opinion). Flash is the fallback when none of the 3 comes back.
@@ -272,6 +274,8 @@ type Row = {
    income_files: PreScreenIncomeFile[] | null;
    videos_watched: number | null;
    grade: PreScreenGrade | null;
+   /** Times the sweep graded it again (preScreenCatchUp.ts). */
+   ai_retries?: number | null;
    score: number | null;
    verdict: PreScreenVerdict | null;
    user_id: string | null;
@@ -547,7 +551,7 @@ export const combineReads = (reads: ModelRead[]): ModelRead | null => {
 export const backupGradeSystem = (definitions = false): string => withScoringIncomeDefinitions(SYSTEM, definitions === true);
 
 async function gradeOnce(apiKey: string, model: string, user: string, definitions = false): Promise<ModelRead> {
-   const res = await fetch(CHAT_URL, {
+   const res = await chatFetch({
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       signal: AbortSignal.timeout(50_000),
@@ -564,7 +568,7 @@ async function gradeOnce(apiKey: string, model: string, user: string, definition
          ]
       })
    });
-   if (!res.ok) throw new Error(`grading ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
+   if (!res.ok) throw new Error(`${aiName(res)} grading ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
    const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
    logAiUsage('prescreen_grade_backup', model, chatTokens(json));
    return JSON.parse(json.choices?.[0]?.message?.content ?? '{}') as ModelRead;
@@ -819,17 +823,18 @@ async function missingLines(svc: SupabaseClient, row: Row, grade: PreScreenGrade
  * the document_scans setting (documentScans.ts) and the income_definitions setting (incomeDefinitions.ts). Never
  * throws: unreadable = the seed, scans off and definitions off.
  */
-async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: readonly string[]; scans: boolean; definitions: boolean }> {
+async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: readonly string[]; scans: boolean; definitions: boolean; photos: boolean }> {
    try {
-      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY]);
+      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY]);
       const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
       return {
          merchants: gamblingMerchantsFrom(rows.find((r) => r.key === 'gambling_merchants')?.value),
          scans: scansOnValue(rows.find((r) => r.key === DOCUMENT_SCANS_KEY)?.value),
-         definitions: incomeDefinitionsFromRows(rows)
+         definitions: incomeDefinitionsFromRows(rows),
+         photos: photoReaderOnValue(rows.find((r) => r.key === PHOTO_READER_KEY)?.value)
       };
    } catch {
-      return { merchants: GAMBLING_SEED, scans: false, definitions: false };
+      return { merchants: GAMBLING_SEED, scans: false, definitions: false, photos: false };
    }
 }
 
@@ -1013,13 +1018,14 @@ export async function gradePreScreening(
          const openFiles = files.filter((f) => !isLockedPdf(f));
          const openedFiles = unlocked ? files.filter((f) => unlocked.passwords[f.name]) : [];
          // An opened PDF is read first, so Gemini grades the answers knowing what it shows (it never gets the file).
-         const { scans, definitions } = await settings;
+         const { scans, definitions, photos } = await settings;
          const pdfRead =
             openedFiles.length && apiKey
                ? await readIncomeDoc(apiKey, openedFiles, {
                     passwords: unlocked!.passwords,
                     ...(scans ? { scan: true } : {}),
-                    ...(definitions ? { definitions: true } : {})
+                    ...(definitions ? { definitions: true } : {}),
+                    ...photoReaderIf(photos, svc)
                  }).then(
                     (r) => {
                        if (scans) keepScan(r.doc, incomeFiles.filter((_, i) => openedFiles.includes(files[i])).map((f) => f.path), openedFiles.map((f) => f.bytes));
@@ -1084,6 +1090,14 @@ export async function gradePreScreening(
       }
    }
    if (!gemini && opts.mainOnly) return { ok: false, error: 'main AI failed', problems };
+   // Gemini is the only AI (mainAi.ts): no backup score. Nothing is saved, so the sign-up stays as it was and the
+   // 30-min sweep grades it again (preScreenCatchUp.ts). Out of tries = it goes to the team as failed, to open by hand.
+   const onlyGemini = !gemini && (await geminiOnly());
+   if (onlyGemini && !geminiKey) problems.push('gemini: no key');
+   if (onlyGemini && (row.ai_retries ?? 0) < MAX_TRIES) {
+      console.warn(`pre-screening ${id} waits for Gemini: ${problems.join(' | ').slice(0, 300)}`);
+      return { ok: false, error: 'waiting for Gemini', problems };
+   }
    // Never say a paper is in the score when it is not, and never swap a good read of their papers for a failed one.
    if (late) {
       if (notRead.length) return { ok: false, error: 'the papers are too big to read together', problems };
@@ -1092,6 +1106,8 @@ export async function gradePreScreening(
    }
    if (gemini) {
       // Graded by Gemini above.
+   } else if (onlyGemini) {
+      // No score: saved as failed below.
    } else if (!apiKey) problems.push('DEEPSEEK_API_KEY not set');
    else {
       // The document, read alongside the speech-to-text (one after another could run past the
@@ -1126,8 +1142,8 @@ export async function gradePreScreening(
                     merchants: await merchants,
                     ownNames: [row.name, ...otherNames]
                  }).catch(() => null);
-                 const { scans, definitions } = await settings;
-                 const defs = definitions ? { definitions: true } : {};
+                 const { scans, definitions, photos } = await settings;
+                 const defs = { ...(definitions ? { definitions: true } : {}), ...photoReaderIf(photos, svc) };
                  if (scans) {
                     const out = await readIncomeDoc(apiKey, loaded, { ...(unlocked ? { passwords: unlocked.passwords } : {}), scan: true, ...defs });
                     keepScan(out.doc, incomeFiles.map((f) => f.path), loaded.map((f) => f.bytes));
@@ -1233,7 +1249,7 @@ export async function gradePreScreening(
       ...jobRedFlags(row.questions as Parameters<typeof jobRedFlags>[0]).map((f) => `💼 ${f}`),
       ...(medicalRedFlag(medical) ? [`🩺 ${medicalRedFlag(medical)}`] : []),
       ...photoFlags,
-      ...(!gemini && fileQuestions.some(sentFile) ? ['📸 Job photos / certificate not checked by the AI (backup grader) — open them'] : [])
+      ...(!gemini && fileQuestions.some(sentFile) ? ['📸 Job photos / certificate not checked by the AI — open them'] : [])
    ];
    // Emma's rule (2026-11-21): an OFW without a valid work permit stays under 50 (no auto ✅).
    // George 2026-11-22: how they recorded nudges the score (at most SETTING_CUT_MAX); not the at-work clip.
@@ -1281,7 +1297,7 @@ export async function gradePreScreening(
          ...(built.flags ?? []),
          ...earlierNotes
       ].slice(0, 12),
-      graded_by: gemini ? GEMINI_MODEL : 'deepseek',
+      graded_by: gemini || onlyGemini ? GEMINI_MODEL : 'deepseek',
       ...(gemini ? { setting_cut: cut.points ? cut : null, lying_down: lying } : {}),
       urgency: urgency ? { urgent: urgency.urgent, caps: urgency.caps } : null,
       ...(medQ ? { medical } : {}),

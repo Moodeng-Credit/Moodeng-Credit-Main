@@ -1,6 +1,7 @@
 import { withToday } from './aiToday.ts';
 import { loadIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
+import { aiName, chatFetch, modelUsed } from './mainAi.ts';
 // Call brief: everything we already know about a borrower, boiled down for the host to read back in the
 // first minute of the call ("So you're an admin assistant, paid end of month — right?")
 // instead of reading the whole profile. Made once per person on demand and saved (call_briefs); the
@@ -228,7 +229,7 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
    const timer = setTimeout(() => ctrl.abort(), 60_000);
    let res: Response;
    try {
-      res = await fetch('https://api.deepseek.com/chat/completions', {
+      res = await chatFetch({
          method: 'POST',
          signal: ctrl.signal,
          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -247,7 +248,7 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
    } finally {
       clearTimeout(timer);
    }
-   if (!res.ok) throw new Error(`DeepSeek ${res.status}`);
+   if (!res.ok) throw new Error(`${aiName(res)} ${res.status}`);
    const body = await res.json();
    const parsed = JSON.parse(body?.choices?.[0]?.message?.content ?? '{}') as Record<string, unknown>;
    const brief: CallBrief = {
@@ -258,7 +259,7 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
    };
    if (!brief.say_back.length && !brief.ask.length) throw new Error('The AI returned an empty brief');
    const createdAt = new Date().toISOString();
-   const { error } = await svc.from('call_briefs').upsert({ user_id: userId, brief, model: MODEL, created_at: createdAt });
+   const { error } = await svc.from('call_briefs').upsert({ user_id: userId, brief, model: modelUsed(body, MODEL), created_at: createdAt });
    if (error) throw new Error(`saving brief: ${error.message}`);
    return { brief, createdAt };
 };

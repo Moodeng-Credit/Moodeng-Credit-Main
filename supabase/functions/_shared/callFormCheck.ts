@@ -13,6 +13,7 @@
 import { postDiscord } from './discord.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 import { withToday } from './aiToday.ts';
+import { aiName, chatFetch } from './mainAi.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -185,7 +186,7 @@ export const checkCallForm = async (svc: SupabaseClient, transcriptId: string): 
       const timer = setTimeout(() => ctrl.abort(), 90_000);
       let res: Response;
       try {
-         res = await fetch('https://api.deepseek.com/chat/completions', {
+         res = await chatFetch({
             method: 'POST',
             signal: ctrl.signal,
             headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -207,7 +208,7 @@ export const checkCallForm = async (svc: SupabaseClient, transcriptId: string): 
       } finally {
          clearTimeout(timer);
       }
-      if (!res.ok) return await fail(`DeepSeek ${res.status}`);
+      if (!res.ok) return await fail(`${aiName(res)} ${res.status}`);
       const body = await res.json();
       const check = buildFormCheck(JSON.parse(body?.choices?.[0]?.message?.content ?? '{}'), hostAnswers);
       const { error } = await svc

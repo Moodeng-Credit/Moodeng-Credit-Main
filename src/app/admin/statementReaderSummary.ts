@@ -5,6 +5,7 @@ export const STATEMENT_READERS = [
    { id: 'current', label: 'Live reader (DeepSeek)' },
    { id: 'deepseek_single', label: 'DeepSeek, one photo at a time' },
    { id: 'gemini_whole', label: 'Gemini, whole photo' },
+   { id: 'gemini_live', label: 'Gemini, as the forms would use it' },
    { id: 'gemini_ultra', label: 'Gemini, whole photo, sharpest setting' },
    { id: 'gemini_bands', label: 'Gemini, cut in strips' },
    { id: 'gemini_bands_2x', label: 'Gemini, cut in strips and enlarged' },

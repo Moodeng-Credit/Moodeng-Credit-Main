@@ -13,6 +13,10 @@ import {
    statementReaderTest,
    type TestFile
 } from './statementPhotoRead.ts';
+import { setMainAi } from './mainAi.ts';
+
+// Another test file may have set SUPABASE_URL: the switch is never looked up here.
+setMainAi({ gemini: false, key: null });
 
 // One fetch for the whole file; each test sets `handler`. A run wraps it while it lasts and puts it back after.
 type Call = { url: string; body: Record<string, unknown> };
@@ -201,6 +205,15 @@ Deno.test('gemini_whole: one call per photo, high resolution, rows de-duplicated
    assertEquals([out.stats.ai_calls, out.stats.input_tokens, out.stats.output_tokens], [2, 4000, 1000]);
    assertEquals(out.stats.cost_usd, costUsd('gemini-3.8-flash', 4000, 1000));
    assertEquals(out.stats.error, null);
+});
+
+Deno.test('gemini_live: the forms\' own path with the photo reader on; DeepSeek is not called; calls and cost show', async () => {
+   geminiFake();
+   const out = await runArm('gemini_live', [await shot(1), await shot(2)], deps());
+   assertEquals(calls.length, 2);
+   assert(calls.every((c) => c.url.includes('generativelanguage')));
+   assertEquals(out.rows.length, 3);
+   assertEquals([out.stats.error, out.stats.ai_calls, out.stats.input_tokens, out.stats.output_tokens], [null, 2, 4000, 1000]);
 });
 
 Deno.test('gemini_ultra: per-picture ultra-high setting, no global one', async () => {

@@ -28,7 +28,7 @@ import { borrowerOwes, type FeeDiscountLoan } from './feeDiscountAmount.ts';
 import { nextDayStartAt } from './loanDeadline.ts';
 import { rewardDueDate } from './rewardDueDate.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
-import { GEMINI_MODEL } from './geminiPreScreen.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { isIdTrackUser } from './idTrack.ts';
 import { getAdminChatId } from './loanAccess.ts';
 import { sendLinkFor } from './sendLink.ts';
@@ -281,9 +281,9 @@ async function askGemini(svc: Svc, text: string): Promise<TimingIntent | null> {
    try {
       const { data: key } = await svc.rpc('gemini_api_key');
       if (typeof key !== 'string' || !key) return null;
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+      const res = await geminiFetch(key, {
          method: 'POST',
-         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+         headers: { 'Content-Type': 'application/json' },
          signal: AbortSignal.timeout(8000),
          body: JSON.stringify({
             systemInstruction: {

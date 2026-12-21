@@ -4,7 +4,7 @@
 // all. Read GEMINI_READS times and averaged (combineReads), like the DeepSeek review was. Key: DB vault
 // GEMINI_API_KEY via public.gemini_api_key() (service_role only). Any failure throws, and
 // gradePreScreening falls back to the DeepSeek path.
-import { GEMINI_MODEL } from './geminiModel.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
 import { MEDICAL_PROMPT, type MedicalRead, MONEY_GRADE_PROMPT, PHOTO_PROMPT, STORY_CHECK_PROMPT, type PhotoCheck, toMedical, toPhotoCheck, worstMedical } from './prescreenV2.ts';
@@ -14,7 +14,6 @@ import { paperAnswersForAi } from './paperAnswers.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 
 export { GEMINI_MODEL };
-const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const GEMINI_READS = 3;
 // Inline request limit is 20 MB (base64 grows files by a third).
 export const MAX_INLINE_BYTES = 14 * 1024 * 1024;
@@ -281,9 +280,9 @@ async function readOnce(key: string, parts: unknown[], system: string): Promise<
 }
 
 async function readOnceRaw(key: string, parts: unknown[], system: string): Promise<RawRead> {
-   const res = await fetch(`${URL_BASE}/${GEMINI_MODEL}:generateContent`, {
+   const res = await geminiFetch(key, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(75_000),
       body: JSON.stringify({
          systemInstruction: { parts: [{ text: withToday(system) }] },

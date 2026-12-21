@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { sendTelegramMessage } from './telegram.ts';
+import { geminiOnly } from './mainAi.ts';
 
 // Telegram alert for when the DeepSeek API starts failing (out of credits, bad
 // key, outage). Without this the AI features degrade silently: Mecha hands every
@@ -58,6 +59,8 @@ const statusHint = (status: number): string => {
  */
 export const alertDeepSeekFailure = async (source: string, status: number): Promise<void> => {
    try {
+      // Gemini is the main AI (mainAi.ts): chatFetch has told the team already.
+      if (await geminiOnly()) return;
       const now = Date.now();
       if (now - lastAlertAt < ALERT_WINDOW_MS) return;
       lastAlertAt = now;

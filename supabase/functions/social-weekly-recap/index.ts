@@ -25,6 +25,7 @@ import { scrapeTikTok } from '../_shared/tiktokApify.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { aiName, chatFetch } from '../_shared/mainAi.ts';
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
 const DAY_MS = 86_400_000;
@@ -131,7 +132,7 @@ const growthIdeas = async (recap: string, totals: string): Promise<string[]> => 
    const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
    if (!apiKey) return [];
    try {
-      const res = await fetch('https://api.deepseek.com/chat/completions', {
+      const res = await chatFetch({
          method: 'POST',
          signal: AbortSignal.timeout(60_000),
          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -147,7 +148,7 @@ const growthIdeas = async (recap: string, totals: string): Promise<string[]> => 
             ]
          })
       });
-      if (!res.ok) throw new Error(`DeepSeek ${res.status}`);
+      if (!res.ok) throw new Error(`${aiName(res)} ${res.status}`);
       const body = await res.json();
       const ideas = JSON.parse(body.choices?.[0]?.message?.content ?? '{}').ideas;
       return Array.isArray(ideas) ? ideas.filter((i: unknown) => typeof i === 'string' && i.trim()).slice(0, 4) : [];
