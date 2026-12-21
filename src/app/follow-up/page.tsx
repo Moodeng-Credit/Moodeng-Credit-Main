@@ -34,6 +34,7 @@ import {
    type FollowUpPayMonth,
    type FollowUpResult,
    type FollowUpRow,
+   isEveningCallTime,
    leftInAll,
    logFollowUpContact,
    logWhen,
@@ -680,9 +681,12 @@ function Group({
    rows,
    kind,
    actions,
-   done
+   done,
+   hint
 }: {
    title: string;
+   /** A small line under the title. */
+   hint?: string;
    rows: FollowUpRow[];
    kind: FollowUpKind;
    actions: Actions;
@@ -692,6 +696,7 @@ function Group({
    return (
       <section className="mt-6">
          <h2 className={SECTION_TITLE}>{title}</h2>
+         {hint ? <p className={clsx('mt-1 text-[14px] leading-[18px]', MUTED)}>{hint}</p> : null}
          <ul className="mt-3 overflow-hidden rounded-[14px] bg-dv2-card">
             {rows.map((row, i) => (
                <RowCard key={row.key} row={row} kind={kind} actions={actions} index={i} done={done} />
@@ -1229,6 +1234,18 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const current = tabs.find((t) => t.kind === tab) ?? tabs[0];
    const listTab: FollowUpKind | null = tab === 'log' || tab === 'contract' || tab === 'calls' ? null : tab;
    const split = listTab ? splitRows(rowsOf(board, listTab)) : null;
+   // Missed earlier today. First on the page when it is time to call them (5 to 8 PM), else under the main list.
+   const eveningFirst = isEveningCallTime();
+   const evening =
+      split && listTab ? (
+         <Group
+            title="Call again this evening"
+            hint="No answer earlier. Call once more between 5 and 7 PM, never after 8 PM."
+            rows={split.evening}
+            kind={listTab}
+            actions={actions}
+         />
+      ) : null;
    const isEmpty = tab === 'contract' || tab === 'calls' ? false : listTab ? rowsOf(board, listTab).length === 0 : board.log.length === 0;
 
    return (
@@ -1305,6 +1322,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                <LogList log={board.log} everyone={board.team === 'all'} />
             ) : split && listTab ? (
                <>
+                  {eveningFirst ? evening : null}
                   {listTab === 'soon' ? (
                      <>
                         <Group
@@ -1323,6 +1341,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                   ) : (
                      <Group title={current.title} rows={split.top} kind={listTab} actions={actions} />
                   )}
+                  {eveningFirst ? null : evening}
                   <Group title="Waiting for their pay day" rows={split.waiting} kind={listTab} actions={actions} />
                   <Group title="Done today" rows={split.doneToday} kind={listTab} actions={actions} done />
                </>

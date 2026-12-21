@@ -454,3 +454,75 @@ describe("follow-up page (admin's own page: everyone's updates)", () => {
       expect(text()).not.toContain("Everyone's contacts");
    });
 });
+
+describe('follow-up page: "Call again this evening"', () => {
+   beforeEach(() => {
+      (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      vi.useFakeTimers({ toFake: ['Date'] });
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      const month = { fixed: 40, total: 40, payable: 40 };
+      rpc.mockReset();
+      rpc.mockImplementation((() =>
+         Promise.resolve({
+            data: {
+               allowed: true,
+               pay: { enabled: true, this_month: month, last_month: month },
+               call_again: ['m'],
+               overdue: [
+                  { key: 'n', first_name: 'Nora', full_name: 'Nora Notyet', owed: 10, days_late: 2 },
+                  {
+                     key: 'm',
+                     first_name: 'Mia',
+                     full_name: 'Mia Missed',
+                     owed: 10,
+                     days_late: 2,
+                     last_contact_at: '2026-12-22T02:00:00Z',
+                     last_channel: 'call',
+                     last_result: 'no_answer',
+                     last_contact_id: 4,
+                     contacted_today: true,
+                     tries: 1
+                  }
+               ]
+            },
+            error: null
+         })) as never);
+   });
+
+   afterEach(() => {
+      act(() => root.unmount());
+      container.remove();
+      vi.useRealTimers();
+   });
+
+   const sectionsAt = async (iso: string) => {
+      vi.setSystemTime(new Date(iso));
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      await act(async () => {
+         root.render(
+            createElement(
+               QueryClientProvider,
+               { client },
+               createElement(MemoryRouter, { initialEntries: ['/follow-up'] }, createElement(FollowUpPage))
+            )
+         );
+      });
+      for (let i = 0; i < 10 && container.querySelector('[aria-busy]'); i++) await act(() => new Promise((r) => setTimeout(r, 0)));
+      return Array.from(container.querySelectorAll('h2'))
+         .map((h) => h.textContent)
+         .filter((t) => t !== 'My Pay');
+   };
+
+   it('sits under the list during the day', async () => {
+      expect(await sectionsAt('2026-12-22T11:00:00+08:00')).toEqual(['Overdue', 'Call again this evening']);
+      expect(text()).toContain('Call once more between 5 and 7 PM, never after 8 PM.');
+   });
+   it('comes first at 5 PM', async () => {
+      expect(await sectionsAt('2026-12-22T17:00:00+08:00')).toEqual(['Call again this evening', 'Overdue']);
+   });
+   it('is Done today after 8 PM', async () => {
+      expect(await sectionsAt('2026-12-22T20:00:00+08:00')).toEqual(['Overdue', 'Done today']);
+   });
+});

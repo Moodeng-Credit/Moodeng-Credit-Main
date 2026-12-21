@@ -17,6 +17,7 @@ import {
    type FollowUpPayMonth,
    type FollowUpRow,
    fundedAgo,
+   isEveningCallTime,
    leftInAll,
    manilaDay,
    markWrongNumber,
@@ -465,6 +466,32 @@ describe('card order', () => {
       expect(s.doneToday.map((r) => r.key)).toEqual(['b', 'g']);
       expect(cardSection(f, NOW)).toBe('top');
       expect(cardSection(c, NOW)).toBe('waiting');
+   });
+
+   it('"Call again this evening": missed today, until 8 PM Manila, and gone after the second call', () => {
+      const missed: FollowUpRow = {
+         ...row,
+         contacted_today: true,
+         call_again: true,
+         last_result: 'no_answer',
+         last_promise_date: null,
+         wrong_number: false
+      };
+      const at = (manila: string) => new Date(`2026-12-22T${manila}:00+08:00`);
+      expect(cardSection(missed, at('10:30'))).toBe('evening');
+      expect(cardSection(missed, at('17:30'))).toBe('evening');
+      expect(cardSection(missed, at('20:00'))).toBe('done_today');
+      expect(cardSection({ ...missed, call_again: false }, at('17:30'))).toBe('done_today');
+      expect(cardSection({ ...missed, wrong_number: true }, at('17:30'))).toBe('done_today');
+      expect(splitRows([missed], at('17:30')).evening).toHaveLength(1);
+      expect([at('16:59'), at('17:00'), at('19:59'), at('20:00')].map((d) => isEveningCallTime(d))).toEqual([false, true, true, false]);
+   });
+
+   it('the server marks who to call again by row key', () => {
+      const b = parseFollowUpBoard({ allowed: true, call_again: ['b'], overdue: [{ key: 'a' }, { key: 'b' }], due_soon: [{ key: 'b' }] });
+      expect(b.overdue.map((r) => r.call_again === true)).toEqual([false, true]);
+      expect(b.due_soon[0].call_again).toBe(true);
+      expect(parseFollowUpBoard({ allowed: true, overdue: [{ key: 'a' }] }).overdue[0].call_again).toBeUndefined();
    });
 
    it('Manila days', () => {
