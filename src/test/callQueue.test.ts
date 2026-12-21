@@ -176,8 +176,12 @@ describe('call page', () => {
       db.calls = [];
       db.list = { allowed: true, on: true, rows: previewCallRows(NOW) };
       db.mark = 'saved';
+      // The sample rows are dated from NOW: pin the page's clock to it too, or "due in 2 days" turns late on the day after.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(NOW);
    });
    afterEach(async () => {
+      vi.useRealTimers();
       await act(async () => root.unmount());
       box.remove();
    });
