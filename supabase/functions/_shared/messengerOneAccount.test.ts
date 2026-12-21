@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { messengerTakenAlert, messengerTakenBy, messengerTakenText, takeMessengerNotice } from './messengerOneAccount.ts';
+import { messengerTakenAlert, messengerTakenBy, messengerTakenText, recordMessengerTaken, takeMessengerNotice } from './messengerOneAccount.ts';
 
 const owner = { user_id: 'owner-1234-5678', username: 'firstacct', display_name: 'First', status: 'approved' };
 
@@ -41,4 +41,29 @@ Deno.test('notice limit: false = skip; on error reply still goes, alert waits', 
    const broken = { rpc: () => Promise.resolve({ data: null, error: { message: 'x' } }) };
    assertEquals(await takeMessengerNotice(broken, 'u', 'reply'), true);
    assertEquals(await takeMessengerNotice(broken, 'u', 'alert'), false);
+});
+
+Deno.test('reply names how the other account signs in and links that sign-in, not the stuck account', () => {
+   const phone = messengerTakenText('en', { method: 'phone', phone_last4: '1234' });
+   assert(phone.includes('with your phone number ••••1234'));
+   assert(phone.includes('https://moodeng.app/sign-in?with=phone'));
+   assert(!phone.includes('/continue'));
+   assert(messengerTakenText('fil', { method: 'phone', phone_last4: '1234' }).includes('gamit ang phone number mo ••••1234'));
+   const google = messengerTakenText('en', { method: 'google', phone_last4: null });
+   assert(google.includes('with Google'));
+   assert(google.endsWith('https://moodeng.app/sign-in'));
+});
+
+Deno.test('unknown method or a guest account → the general reply', () => {
+   assertEquals(messengerTakenText('en', { method: null, phone_last4: null }), messengerTakenText('en'));
+   assertEquals(messengerTakenText('en', { method: 'carrier-pigeon', phone_last4: null }), messengerTakenText('en'));
+   assert(!messengerTakenText('en', { method: 'phone', phone_last4: '12' }).includes('••••'));
+});
+
+Deno.test('refusal is recorded for the pair; an error gives the general reply', async () => {
+   const calls: unknown[] = [];
+   const svc = { rpc: (name: string, args: unknown) => (calls.push([name, args]), Promise.resolve({ data: { method: 'phone', phone_last4: '1234' }, error: null })) };
+   assertEquals(await recordMessengerTaken(svc, 'me', 'owner'), { method: 'phone', phone_last4: '1234' });
+   assertEquals(calls, [['messenger_taken_record', { p_user: 'me', p_other: 'owner' }]]);
+   assertEquals(await recordMessengerTaken({ rpc: () => Promise.resolve({ data: null, error: { message: 'x' } }) }, 'a', 'b'), null);
 });
