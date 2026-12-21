@@ -91,6 +91,8 @@ export interface FollowUpRow {
    wrong_number: boolean;
    /** A short note the team set on this person (shown on the card), or null. Never sent to the borrower. */
    team_note?: string | null;
+   /** Missed earlier today: one more call this evening (the server decides, app_private.followup_call_again). */
+   call_again?: boolean;
    /** Admin's own page only: who made the latest contact ("You" or a name). Unset on a helper's page. */
    last_by?: string | null;
    /** Admin's own page only: who wrote `my_last_note` ("You" or a name). */
@@ -366,14 +368,16 @@ export function parseFollowUpBoard(data: unknown): FollowUpBoard {
    const thisMonth = d ? parseCounts(d.this_month) : null;
    const lastMonth = d ? parseCounts(d.last_month) : null;
    const contract = parseFollowUpContract(o.contract);
+   const again = new Set(Array.isArray(o.call_again) ? o.call_again : []);
+   const mark = (rows: FollowUpRow[]) => rows.map((row) => (again.has(row.key) ? { ...row, call_again: true } : row));
    return {
       allowed: true,
       // The server decides. A contract it marks as waiting stays waiting even if its text did not parse:
       // the page then says it could not load, and never shows lists by mistake (the server sent none anyway).
       contract_needed: o.contract_needed === true || (contract !== null && !contract.signed && !str(o.viewing)),
       contract,
-      overdue: parseRows(o.overdue),
-      due_soon: parseRows(o.due_soon),
+      overdue: mark(parseRows(o.overdue)),
+      due_soon: mark(parseRows(o.due_soon)),
       new_funded: parseRows(o.new_funded),
       done: thisMonth && lastMonth ? { this_month: thisMonth, last_month: lastMonth } : null,
       log: parseLog(o.log),
@@ -910,28 +914,42 @@ export function contactBy(row: FollowUpRow): string | null {
    return row.last_by === 'You' ? 'by you' : `by ${row.last_by}`;
 }
 
-export type FollowUpSection = 'top' | 'waiting' | 'done_today';
+/** The second call of the day: from 5 PM, and never after 8 PM (Manila). */
+const EVENING_FROM = 17;
+const EVENING_UNTIL = 20;
+const manilaHour = (at: Date): number => (at.getUTCHours() + 8) % 24;
+
+/** It is evening-call time in Manila, so "Call again this evening" goes first. */
+export function isEveningCallTime(now: Date = new Date()): boolean {
+   const h = manilaHour(now);
+   return h >= EVENING_FROM && h < EVENING_UNTIL;
+}
+
+export type FollowUpSection = 'top' | 'evening' | 'waiting' | 'done_today';
 
 /**
  * Where a card sits in its tab: not contacted today first; "Waiting for their pay day" while a promise day is
- * today or ahead; "Done today" when she contacted them today. Recomputed on every load, nothing is stored.
+ * today or ahead; "Call again this evening" when a call was missed earlier today (until 8 PM); "Done today" when
+ * she contacted them today. Recomputed on every load, nothing is stored.
  */
 export function cardSection(row: FollowUpRow, now: Date = new Date()): FollowUpSection {
    const today = manilaDay(now);
    if (row.last_result === 'will_pay' && row.last_promise_date && row.last_promise_date >= today) return 'waiting';
+   if (row.call_again && row.contacted_today && !row.wrong_number && manilaHour(now) < EVENING_UNTIL) return 'evening';
    if (row.contacted_today) return 'done_today';
    return 'top';
 }
 
-/** The tab's rows split into the three parts, each keeping the server's order. */
+/** The tab's rows split into the four parts, each keeping the server's order. */
 export function splitRows(
    rows: FollowUpRow[],
    now: Date = new Date()
-): { top: FollowUpRow[]; waiting: FollowUpRow[]; doneToday: FollowUpRow[] } {
-   const out = { top: [] as FollowUpRow[], waiting: [] as FollowUpRow[], doneToday: [] as FollowUpRow[] };
+): { top: FollowUpRow[]; evening: FollowUpRow[]; waiting: FollowUpRow[]; doneToday: FollowUpRow[] } {
+   const out = { top: [] as FollowUpRow[], evening: [] as FollowUpRow[], waiting: [] as FollowUpRow[], doneToday: [] as FollowUpRow[] };
    for (const r of rows) {
       const s = cardSection(r, now);
-      if (s === 'waiting') out.waiting.push(r);
+      if (s === 'evening') out.evening.push(r);
+      else if (s === 'waiting') out.waiting.push(r);
       else if (s === 'done_today') out.doneToday.push(r);
       else out.top.push(r);
    }
@@ -1010,7 +1028,8 @@ export function applyLocalContact(
          last_contact_id: id,
          contacts: r.contacts + 1,
          tries: r.contacted_today ? r.tries : r.tries + 1,
-         contacted_today: true
+         contacted_today: true,
+         call_again: r.call_again && channel !== 'call'
       };
    };
    const next = {
