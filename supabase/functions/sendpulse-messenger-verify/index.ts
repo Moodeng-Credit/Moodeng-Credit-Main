@@ -32,7 +32,7 @@ import { bookFromWindow, startWhatsAppBooking } from '../_shared/whatsappBooking
 import { whatsappContactCard } from '../_shared/whatsappContactCard.ts';
 import { facebookStepsDue, sendFacebookConnectedOnWhatsApp, sendFacebookStepsOnWhatsApp, setWhatsAppLocale, whatsappFirstLocale } from '../_shared/whatsappFirst.ts';
 import { alertWhatsAppTaken, WHATSAPP_TAKEN_TEXT, whatsappTakenBy } from '../_shared/whatsappOneAccount.ts';
-import { alertMessengerTaken, messengerTakenBy, messengerTakenText, takeMessengerNotice } from '../_shared/messengerOneAccount.ts';
+import { alertMessengerTaken, messengerTakenBy, messengerTakenText, recordMessengerTaken, takeMessengerNotice } from '../_shared/messengerOneAccount.ts';
 import { bridgeRedirectUrl, handleBridgeInbound } from '../_shared/idWaBridge.ts';
 import { ID_WHATSAPP_CONNECTED_TEXT, ID_WHATSAPP_USE_TELEGRAM_TEXT, isIdTrackUser, isIdWhatsAppContact, notifyIdNextStep } from '../_shared/idTrack.ts';
 
@@ -622,12 +622,13 @@ serve(async (req) => {
       if (takenBy && contactId) {
          const userId = String(pending.user_id);
          const refused = (async () => {
-            const [{ data: me }, replyOk] = await Promise.all([
+            const [{ data: me }, replyOk, signIn] = await Promise.all([
                svc.from('users').select('preferred_locale').eq('id', userId).maybeSingle(),
-               takeMessengerNotice(svc, userId, 'reply')
+               takeMessengerNotice(svc, userId, 'reply'),
+               recordMessengerTaken(svc, userId, takenBy.user_id)
             ]);
             await Promise.all([
-               replyOk ? sendMessengerMessage(contactId, { text: messengerTakenText(me?.preferred_locale) }) : null,
+               replyOk ? sendMessengerMessage(contactId, { text: messengerTakenText(me?.preferred_locale, signIn) }) : null,
                alertMessengerTaken(svc, userId, takenBy, body.name ? String(body.name) : null)
             ]);
          })().catch((err) => console.error('sendpulse-messenger-verify: taken reply failed', err instanceof Error ? err.message : err));

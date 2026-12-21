@@ -7,7 +7,6 @@ import {
    type CallOutcome,
    type CallQueueState,
    type CallRow,
-   lateText,
    lineText,
    loadCallQueue,
    manilaToday,
@@ -21,7 +20,8 @@ import {
    rowTag,
    shortDay,
    triedText,
-   usd
+   usd,
+   whenText
 } from '@/lib/callQueue';
 
 // Money → Call today (/admin/call-today; switch call_queue). Phone-first: the person calling holds the phone. One row
@@ -36,6 +36,7 @@ export type CallTodayPreview = { state: CallQueueState | null; reachedFor?: stri
 const TAG_TONE: Record<CallRow['kind'], string> = {
    asked: 'bg-[#8336f0] text-white',
    promised: 'border border-amber-800 bg-amber-950 text-amber-300',
+   due: 'border border-sky-800 bg-sky-950 text-sky-300',
    silent: 'border border-[#3d1f6e] bg-[#2a1453] text-[#c9bde0]'
 };
 const OUTCOME_BTN =
@@ -56,7 +57,7 @@ function Facts({ row, today }: { row: CallRow; today: string }) {
    return (
       <>
          <p className={`text-sm font-bold ${row.days_late >= 3 ? 'text-amber-300' : 'text-[#c9bde0]'}`}>
-            {lateText(row, today)}
+            {whenText(row, today)}
             {line ? <span className="font-semibold text-[#a89bb8]"> · {line}</span> : null}
          </p>
          {row.night ? <p className="text-sm font-black text-amber-300">🌙 Night shift: call after 5 pm</p> : null}
