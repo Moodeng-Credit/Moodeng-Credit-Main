@@ -19,7 +19,8 @@ import {
    type SentRequest,
    sentRequestCard
 } from '@/lib/requestStatus';
-import { requestStepsRead, requestWords } from '@/lib/requestStatusCopy';
+import { REQUEST_COPY, requestStepsRead, requestWords } from '@/lib/requestStatusCopy';
+import { helpTopicsFor } from '@/views/help/helpTopics';
 
 const draft = (over: Partial<DraftRequest> = {}): DraftRequest => ({
    stage: 'draft',
@@ -290,5 +291,23 @@ describe('the words', () => {
    it('on the board, "Funded" is read as waited for, never as reached', () => {
       expect(requestStepsRead(3, false, 'en')).toBe('Done: Papers, Check, On the board. Waiting for: Funded');
       expect(requestStepsRead(0, true, 'en')).toBe('Step 1 of 4: Papers, needs you');
+   });
+});
+
+describe('help: "Where is my request?"', () => {
+   const id = 'where-is-my-request';
+   it('is there only for someone who has the card', () => {
+      expect(helpTopicsFor(false).some((t) => t.id === id)).toBe(false);
+      expect(helpTopicsFor(true).some((t) => t.id === id)).toBe(true);
+      expect(helpTopicsFor(true).length).toBe(helpTopicsFor(false).length + 1);
+   });
+   it('names the same steps, turn and button as the card', () => {
+      const topic = helpTopicsFor(true).find((t) => t.id === id)!;
+      for (const language of ['en', 'fil'] as const) {
+         expect(topic.steps![language].map((s) => s.split(':')[0])).toEqual([...REQUEST_COPY[language].steps]);
+         expect(topic.steps![language][0]).toContain(`"${REQUEST_COPY[language].you}"`);
+         expect(topic.intro![language]).toContain(`"${REQUEST_COPY[language].name}"`);
+         expect(topic.watchOut![language]).toContain(requestWords({ key: 'ready', now: 2, items: [] }, language).action!.label);
+      }
    });
 });
