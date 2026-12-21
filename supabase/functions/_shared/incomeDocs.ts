@@ -1467,7 +1467,16 @@ export const gamblingCheck = (flag: Flag | null): CheckSection => ({
 //   looks_good    every check passed. The team's call, unless a step or income_doc_ai_auto approves it.
 
 export type Verdict = 'resend' | 'needs_review' | 'looks_good';
-export type ResendReason = 'password_protected' | 'scanned_pdf' | 'unsupported_file' | 'unreadable' | 'not_financial' | 'old_document' | 'short_history' | 'no_income';
+export type ResendReason =
+   | 'password_protected'
+   | 'scanned_pdf'
+   | 'unsupported_file'
+   | 'unreadable'
+   | 'cut_off'
+   | 'not_financial'
+   | 'old_document'
+   | 'short_history'
+   | 'no_income';
 
 /** What the borrower is told to fix, in their words. */
 export const RESEND_TEXT: Record<ResendReason, string> = {
@@ -1476,6 +1485,8 @@ export const RESEND_TEXT: Record<ResendReason, string> = {
    scanned_pdf: 'We couldn’t read your PDF. Please send screenshots of your history instead.',
    unsupported_file: 'We couldn’t open that photo type. Please send a screenshot or a JPG/PNG photo instead.',
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',
+   // A history with the amount / balance columns cut off (moneyCutOff): the photo is clear, the amounts are missing.
+   cut_off: 'The amounts are cut off on this. Please send the whole page, with the amount and balance showing on every line.',
    not_financial: 'This doesn’t look like proof of income. Please send a payslip, your earnings screen, or your GCash or Maya history.',
    old_document: 'This is more than 2 months old. Please send your latest one.',
    short_history: 'This doesn’t show enough history for the amount you’re asking. Please send your last 2–3 months.',
@@ -3931,7 +3942,8 @@ export const analyseIncomeDocument = async (
       // Not a financial document: ask for a real one (AI tags are still listed for the team).
       if (doc.doc_type === 'other') return askResend(patch, 'not_financial', fileWarnings ? `${note}\n${fileWarnings}` : note);
       if (fileWarnings) return finish({ ...patch, verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: ${note}\n${fileWarnings}`);
-      return askResend(patch, 'unreadable', note);
+      // Cut off: its own ask (the photo is clear, the amounts are missing), not "retake it in good light".
+      return askResend(patch, doc.money_cut_off ? 'cut_off' : 'unreadable', note);
    }
    // Unasked: one payment receipt (a repayment screenshot) reads as a 1-row history; keep only what looks like proof.
    if (unasked && unaskedNotProof({ docType: doc.doc_type, rows: doc.transactions?.length ?? 0, fileWarnings: !!fileWarnings })) {

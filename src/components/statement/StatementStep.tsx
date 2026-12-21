@@ -266,6 +266,8 @@ export function useStatementStep({
    const [wrongs, setWrongs] = useState(0);
    const [docKind, setDocKind] = useState<DocKind | null>(null);
    const [thumb, setThumb] = useState<string | null>(null);
+   // The last read's unreadable files had their amounts cut off: the blur card says so (ReadReply.cut).
+   const [cut, setCut] = useState(false);
    const [meterEvent, setMeterEvent] = useState<MeterEvent>(null);
    const [proofIn, setProofIn] = useState(false);
    const [ck, setCk] = useState<null | 'ck_none' | 'ck_bad'>(null);
@@ -376,7 +378,7 @@ export function useStatementStep({
       if (busy) return;
       if (PICK_FROM.has(viewRef.current)) pickFrom.current = viewRef.current;
       const files = picked.filter((f) => DOC_TYPES.has(f.type) && f.size <= MAX_BYTES).slice(0, 6);
-      if (!files.length) return (mark('problem', 'unreadable'), go('blur'));
+      if (!files.length) return (setCut(false), mark('problem', 'unreadable'), go('blur'));
       if (view === 'altdrop') return void addAlternative(files);
       // A blocked screenshot comes out blank: say so before anything is sent.
       const blanks = await Promise.all(files.map((f) => isBlankImageFile(f)));
@@ -454,6 +456,7 @@ export function useStatementStep({
       ).length;
       if (bad) setPages((n) => Math.max(0, n - bad));
       const read = viewAfterRead(r);
+      setCut(read === 'blur' && r.cut === true);
       const next = read === 'name' && saidMine.current ? 'upload' : read;
       if (strict && next === 'wrong') {
          // The same card again: her firmer words, their picture and what it was, the meter down.
@@ -1154,11 +1157,12 @@ export function useStatementStep({
          break;
       }
       case 'blur': {
-         scene = oops([{ text: L('p_blur') }]);
+         scene = oops([{ text: L(cut ? 'p_cut' : 'p_blur') }]);
          // "A screenshot, not a photo of a screen" is left out after they chose the photo-of-a-screen route.
+         // Cut off: the photo was clear, the amounts were missing, so it asks for the whole page.
          card = (
             <Card actions={<Main onClick={pick.open}>{L('p_blur_btn')}</Main>}>
-               <Notes items={routeMark.current === 'photo' ? [L('p_blur_n2')] : [L('p_blur_n1'), L('p_blur_n2')]} />
+               <Notes items={cut ? [L('p_cut_n1'), L('p_cut_n2')] : routeMark.current === 'photo' ? [L('p_blur_n2')] : [L('p_blur_n1'), L('p_blur_n2')]} />
                {pick.el}
             </Card>
          );

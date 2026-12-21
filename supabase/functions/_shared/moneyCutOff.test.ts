@@ -50,5 +50,16 @@ Deno.test('one cut-off page refuses the whole send', () => {
 Deno.test('statement step: a cut-off file is unreadable (asked again), not a wrong paper', () => {
    const doc = normalizeExtracted(gcash({ money_cut_off: true, transactions: cutRows })) as Extracted;
    const read = { readable: false, problem: doc.unreadable_reason, doc_type: doc.doc_type, period_start: doc.period_start, period_end: doc.period_end } as never;
-   assertEquals(classifyRead({ read, doc }, { accountNames: [] }).problem, 'unreadable');
+   const c = classifyRead({ read, doc }, { accountNames: [] });
+   // ...with its own card: the photo is clear, the amounts are missing (ReadReply.cut).
+   assertEquals([c.problem, c.cut], ['unreadable', true]);
+   // A blurry one is not "cut off".
+   const blur = classifyRead({ read: { readable: false, problem: 'too blurry to read' } as never, doc: null }, { accountNames: [] });
+   assertEquals([blur.problem, blur.cut], ['unreadable', undefined]);
+});
+
+Deno.test('the borrower is asked for the whole page, not a clearer photo', async () => {
+   const { RESEND_TEXT } = await import('./incomeDocs.ts');
+   assert(/cut off/.test(RESEND_TEXT.cut_off) && /whole page/.test(RESEND_TEXT.cut_off) && /balance/.test(RESEND_TEXT.cut_off));
+   assert(!/light|clearer|retake/i.test(RESEND_TEXT.cut_off));
 });

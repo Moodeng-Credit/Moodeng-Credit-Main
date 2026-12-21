@@ -177,6 +177,10 @@ export const STATEMENT_STRINGS = {
    p_blur_n1: { en: 'A screenshot, not a photo of a screen', fil: 'Screenshot, hindi photo ng screen' },
    p_blur_n2: { en: 'The whole page, with the dates', fil: 'Buong page, kita ang mga petsa' },
    p_blur_btn: { en: 'Add it again', fil: 'Ilagay ulit' },
+   // FIL: native check (the cut-off card, 2026-12-21)
+   p_cut: { en: 'The amounts are cut off on this one.', fil: 'Putol ang mga halaga dito.' },
+   p_cut_n1: { en: 'The whole page, nothing cut off', fil: 'Buong page, walang putol' },
+   p_cut_n2: { en: 'Amount and balance on every line', fil: 'Kita ang amount at balance sa bawat linya' },
    p_name: {
       en: 'This one has another name on it. I need the one in your name.',
       fil: 'Ibang pangalan ang nandito. ’Yung nasa pangalan mo ang kailangan ko.'

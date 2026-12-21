@@ -116,6 +116,10 @@ const RESEND_FIX: Record<string, { id: string; en: string }> = {
       id: 'Kurang jelas. Foto ulang di tempat terang, angka terlihat.',
       en: 'Not clear enough. Retake it in good light, numbers sharp.'
    },
+   cut_off: {
+      id: 'Jumlah uangnya terpotong. Kirim halaman lengkap, jumlah dan saldo terlihat.', // ID: native check
+      en: 'The amounts are cut off. Send the whole page, amount and balance showing.'
+   },
    not_financial: {
       id: 'Ini bukan riwayat e-wallet, mutasi bank, atau slip gaji.',
       en: 'This isn’t an e-wallet history, bank statement or payslip.'

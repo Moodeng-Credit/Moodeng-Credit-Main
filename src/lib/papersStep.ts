@@ -24,6 +24,7 @@ export type PaperCode =
    | 'old_history'
    | 'half_month'
    | 'unreadable'
+   | 'cut_off'
    | 'wrong_paper'
    | 'locked_pdf'
    | 'no_money'
@@ -33,6 +34,7 @@ const CODES: readonly PaperCode[] = [
    'old_history',
    'half_month',
    'unreadable',
+   'cut_off',
    'wrong_paper',
    'locked_pdf',
    'no_money',
@@ -398,6 +400,10 @@ export function paperFixLine(
             return fil ? 'Hindi ito electric bill. I-send ang electric bill mo.' : 'This isn’t an electric bill. Send your electric bill.';
          if (paper.id === 'papers_bill') return fil ? 'Hindi ito bill. I-send ang bill.' : 'This isn’t a bill. Send the bill.';
          return fil ? 'Hindi ito ang GScore mo. I-send ang screenshot nito.' : 'This isn’t your GScore. Send a screenshot of it.';
+      case 'cut_off':
+         return fil
+            ? 'Putol ang mga halaga. I-send ang buong page, kita ang amount at balance.' // FIL: native check
+            : 'The amounts are cut off. Send the whole page, with the amount and balance.';
       case 'unreadable':
       default:
          return fil ? 'Hindi namin mabasa. Mag-send ng mas malinaw.' : 'We can’t read this. Send a clearer one.';
