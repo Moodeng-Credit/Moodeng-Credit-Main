@@ -1,6 +1,6 @@
 import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { chatPasswords, noteLockedPdfsLater } from './lockedPdfs.ts';
+import { chatPasswords, noteLockedPdfsLater, openPathOf } from './lockedPdfs.ts';
 import { loadPasswordAccount, opensWith, unlockLockedPdfs, unlockTeamLine, withTypedPassword } from './pdfUnlock.ts';
 
 import { postDiscord } from './discord.ts';
@@ -38,6 +38,7 @@ import {
 import { docMonthlyPhp, incomeLadderLine, saidIncome } from './incomeLadder.ts';
 import { nameLevel } from './nameLevel.ts';
 import { loanWords, PAPER_CHECKS_SWITCH, type NameRead, type PaperChecks, paperChecks } from './paperChecks.ts';
+import { DecidedMeanwhile, GAVE_UP_LINE, KILLED_AFTER_MS, PAPER_RETRY_KEY, paperRetryOn, TEAM_ONLY_LINE, WAIT_LINE, waitAfter, waitingError } from './paperWait.ts';
 import { readNameAgain, withSecondName } from './secondName.ts';
 import { namesMatch } from './proofGaps.ts';
 import { otherNameOn } from './notAddingUp.ts';
@@ -3317,7 +3318,13 @@ export const analyseIncomeDocument = async (
    id: string,
    apiKey: string | null | undefined,
    /** `typedPassword`: what they typed on /documents for a locked PDF (incomeDocPassword.ts). This one read only, in memory. */
-   opts: { typedPassword?: string } = {}
+   opts: {
+      typedPassword?: string;
+      /** Read again by itself after our side failed (paperRetry.ts): which try this is. The team has the files already. */
+      retry?: number;
+      /** With retry: they sent another paper after this one, so this late read tells the team and does nothing else. */
+      teamOnly?: boolean;
+   } = {}
 ) => {
    const startedAt = Date.now();
    const { data: row, error: rowError } = await supabase
@@ -3353,7 +3360,7 @@ export const analyseIncomeDocument = async (
          .maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
@@ -3362,8 +3369,12 @@ export const analyseIncomeDocument = async (
    const payslipMonthOn = String(monthSwitchRow?.value ?? '').trim().toLowerCase() === 'on';
    // Rejected or blocked: never approved by itself and never messaged about it (the team decides, see notifyIncomeDecision).
    if (userError) console.error('income doc: user read failed', userError.message);
-   const canAsk = canAskUnlessUnread(user, userError);
+   const teamOnly = opts.teamOnly === true;
+   const canAsk = !teamOnly && canAskUnlessUnread(user, userError);
    const { chat, definitions } = chatAndDefinitions(chatRows);
+   // On: a read that fails on our side waits and is tried again by itself (paperWait.ts).
+   const waits = paperRetryOn(chatRows);
+   const retry = opts.retry ?? 0;
    // document_scans on: the reader also gets SCAN_NOTE and its whole output is kept as a copy (keepCopy below).
    const scans = scansFromRows(chatRows);
    // The team's gambling list (else the seed), as pre-screening uses it.
@@ -3405,8 +3416,9 @@ export const analyseIncomeDocument = async (
    const fromMessenger = isMessengerPhotoNote(row.note);
    const unasked = row.note === MESSENGER_PHOTO_NOTE_UNASKED;
    let pingId: number | undefined;
-   let announced = false;
-   let filesSent = false;
+   // Read again: the ping and the files went out the first time, so the result says whose paper it is instead.
+   let announced = retry > 0;
+   let filesSent = retry > 0;
    const uploads: TelegramUpload[] = [];
    // The files themselves, under the ping, so the team opens them inside Telegram (once, after the ping).
    const sendFiles = async () => {
@@ -3448,8 +3460,9 @@ export const analyseIncomeDocument = async (
       .limit(1)
       .maybeSingle();
    const psCard = psRow?.team_card as { chat?: number | string; msg?: number } | null;
-   const reply = async (text: string, post: TeamCard, waiting = false, decide = waiting) => {
+   const reply = async (body: string, post: TeamCard, waiting = false, decide = waiting) => {
       await announce();
+      const text = retry ? `📄 Proof of income from ${who}, read now (our first read did not work)\n\n${body}`.slice(0, 3900) : body;
       if (psCard?.chat && psCard.msg && String(psCard.chat) !== String(chat?.value)) {
          const head = fromMessenger ? `📄 Proof of income sent on Messenger (${files.length} file${files.length === 1 ? '' : 's'}) — result` : '📄 Proof of income result';
          await sendTelegramMessage(psCard.chat, `${head}\n\n${text}`.slice(0, 3900), { replyToMessageId: psCard.msg, inlineKeyboard: incomeDocKeyboard(id, decide, row.user_id) }).catch((err) =>
@@ -3473,9 +3486,17 @@ export const analyseIncomeDocument = async (
    // How a locked PDF was opened ("🔒 opened with the standard password"), added to the team's reply. No password.
    let unlockLine: string | null = null;
    const finish = async (patch: Record<string, unknown>, replyText?: string, more: { missing?: string[]; onFile?: string | null } = {}) => {
-      await supabase.from('income_documents').update({ ...patch, analyzed_at: new Date().toISOString() }).eq('id', id);
+      if (retry) {
+         const { data: now } = await supabase.from('income_documents').select('decision').eq('id', id).maybeSingle();
+         if (now?.decision) throw new DecidedMeanwhile();
+      }
+      await supabase
+         .from('income_documents')
+         .update({ ...(waits || retry ? { read_retry_at: null } : {}), ...patch, analyzed_at: new Date().toISOString() })
+         .eq('id', id);
       if (replyText && unlockLine) replyText = `${replyText}\n${unlockLine}`;
-      if (replyText && !canAsk) replyText = `${patch.verdict === 'resend' ? `🚫 ${CANNOT_REQUEST_LINE}` : BLOCKED_LINE}\n${replyText}`;
+      if (replyText && teamOnly) replyText = `${TEAM_ONLY_LINE}\n${replyText}`;
+      else if (replyText && !canAsk) replyText = `${patch.verdict === 'resend' ? `🚫 ${CANNOT_REQUEST_LINE}` : BLOCKED_LINE}\n${replyText}`;
       // Not a resend ask and not approved by itself → it waits for the team's Approve / Reject.
       // ... nor one closed by the automatic gambling reject (the borrower was rejected: nothing left to decide).
       const closed = patch.decision === 'approved' || patch.decided_by === GAMBLING_DECIDED_BY;
@@ -3492,7 +3513,7 @@ export const analyseIncomeDocument = async (
                   patch,
                   waiting,
                   gamblingClosed: patch.decided_by === GAMBLING_DECIDED_BY,
-                  blocked: !canAsk,
+                  blocked: !canAsk && !teamOnly,
                   resendText: patch.verdict === 'resend' ? RESEND_TEXT[patch.resend_reason as ResendReason] : null,
                   ...more,
                   onFile: [unlockLine, more.onFile].filter(Boolean).join('\n') || null,
@@ -3504,7 +3525,7 @@ export const analyseIncomeDocument = async (
       }
       // Indonesia track: "✅ Bukti penghasilan selesai — langkah berikutnya: …" on Telegram, unless
       // they're asked to resend it or it approved itself (those get their own message).
-      if (patch.verdict !== 'resend' && !closed) await notifyIdNextStep(supabase, row.user_id, 'income');
+      if (patch.verdict !== 'resend' && !closed && !retry) await notifyIdNextStep(supabase, row.user_id, 'income');
       return { ok: patch.status === 'done', ...patch };
    };
    // A problem the borrower can fix: tell them now (card + push/Messenger/Telegram) and the team in the reply.
@@ -3515,7 +3536,7 @@ export const analyseIncomeDocument = async (
       // Gambling is red but not a fake sign: it's in the team note (memo), not a fraud alert.
       const fraud = ((patch.flags as Flag[] | undefined) ?? []).filter((f) => f.severity === 'red' && f.code !== GAMBLING_FLAG);
       const result = await finish(
-         { ...patch, verdict: 'resend', resend_reason: reason, checks: patch.checks ?? buildSections([], { ok: false, note: teamNote }) },
+         { ...patch, ...(teamOnly ? { verdict: 'needs_review' } : { verdict: 'resend', resend_reason: reason }), checks: patch.checks ?? buildSections([], { ok: false, note: teamNote }) },
          `${fraud.length ? '🚨 Fraud signs · ' : ''}${canAsk ? VERDICT_LINE.resend : '↩️ Would have asked them to resend'}: ${RESEND_TEXT[reason]}\n\n${teamNote}`.slice(0, 3900)
       );
       // A photo picked up from their Messenger chat that isn't a financial document (a selfie, an error
@@ -3523,8 +3544,8 @@ export const analyseIncomeDocument = async (
       // tell them a person will answer — not the robotic "Let's try that again" (2026-11-23: a borrower
       // sent a screenshot of the page they were stuck on and got "doesn't look like proof of income").
       const messengerPhoto = reason === 'not_financial' && fromMessenger;
-      if (messengerPhoto && unasked) {
-         // Nobody asked for it and it's already in their support ticket: nothing to tell them.
+      if (teamOnly || (messengerPhoto && unasked)) {
+         // Nobody asked for it and it's already in their support ticket (or it is an older paper): nothing to tell them.
       } else {
          if (messengerPhoto) await ticketForMessengerPhoto(supabase, row.user_id, `📷 Photo sent on Messenger isn't a financial document (a question? a screenshot?): ${docUrl}`);
          if (messengerPhoto && (await replyPhotoNotProof(supabase, row.user_id))) {
@@ -3578,8 +3599,22 @@ export const analyseIncomeDocument = async (
    const toTeam = (patch: Record<string, unknown>, teamNote: string) =>
       finish({ ...patch, verdict: 'needs_review', checks: buildSections([], { ok: false, note: teamNote }) }, `${VERDICT_LINE.needs_review}: ${teamNote}`);
 
+   // Our side failed on this read: with the switch on it waits for the next try (the team is told once), else it goes to
+   // the team as before.
+   const ourFault = (patch: Record<string, unknown> & { error: string }, teamText: string, warnings = '') => {
+      const wait = waits ? waitAfter({ error: patch.error, tries: retry, createdAt: row.created_at, now: Date.now() }) : null;
+      const base = { ...patch, verdict: 'needs_review' };
+      if (wait) return finish({ ...base, ...wait, error: waitingError(patch.error) }, retry ? undefined : `${WAIT_LINE}${warnings}`);
+      return finish(base, `${VERDICT_LINE.needs_review}: ${retry ? GAVE_UP_LINE : teamText}${warnings}`);
+   };
+
    if (!apiKey) return toTeam({ status: 'skipped', error: 'DEEPSEEK_API_KEY not set' }, 'no AI key — check the files by hand');
-   await supabase.from('income_documents').update({ status: 'processing', loan_id: loan?.id ?? null }).eq('id', id);
+   await supabase.from('income_documents').update({
+      status: 'processing',
+      loan_id: loan?.id ?? null,
+      // A read that gets killed leaves this behind, so it is found and read again.
+      ...(waits ? { read_retry_at: new Date(startedAt + KILLED_AFTER_MS).toISOString() } : {})
+   }).eq('id', id);
 
    // 1. Load the files.
    const loaded: LoadedFile[] = [];
@@ -3596,15 +3631,28 @@ export const analyseIncomeDocument = async (
    const pathOf = new Map<Uint8Array, string>();
    for (const f of files) {
       const { data: blob, error } = await supabase.storage.from('income-docs').download(f.path);
-      if (error || !blob) return toTeam({ status: 'failed', error: `download failed: ${f.path}` }, 'couldn’t open the files');
-      const bytes = new Uint8Array(await blob.arrayBuffer());
+      if (error || !blob)
+         return ourFault(
+            { status: 'failed', error: `download failed: ${f.path}`, checks: buildSections([], { ok: false, note: 'couldn’t open the files' }) },
+            'couldn’t open the files'
+         );
+      let bytes = new Uint8Array(await blob.arrayBuffer());
       pathOf.set(bytes, f.path);
       hashes.push(await sha256(bytes));
       facts.push({ name: f.name ?? `file ${facts.length + 1}`, image: imageInfo(bytes), markers: fileMarkers(bytes) });
       const mime = f.mime && (f.mime === 'application/pdf' || IMAGE_TYPES.has(f.mime)) ? f.mime : blob.type;
       uploads.push({ name: f.name ?? f.path.split('/').pop() ?? 'file', mime: mime || 'application/octet-stream', bytes });
       if (mime === 'application/pdf') {
-         const info = readPdfInfo(bytes);
+         let info = readPdfInfo(bytes);
+         // They typed its password for the first read and we keep no passwords: the open copy saved then is read instead.
+         if (retry && info.encrypted) {
+            const { data: open } = await supabase.storage.from('income-docs').download(openPathOf(f.path));
+            if (open) {
+               bytes = new Uint8Array(await open.arrayBuffer());
+               info = readPdfInfo(bytes);
+               pathOf.set(bytes, f.path);
+            }
+         }
          // Only printing or copying locked: opens with no password, so it is read like any other.
          if (info.encrypted && !(await opensWith(bytes, ''))) {
             lockedFiles.push({ name: f.name ?? f.path, mime, bytes, info });
@@ -3793,7 +3841,7 @@ export const analyseIncomeDocument = async (
       const message = err instanceof Error ? err.message : String(err);
       // A scanned PDF has no text to read — the borrower can fix that with screenshots.
       if (/scanned PDF/.test(message) && !fileWarnings) return askResend(unreadablePatch(message), 'scanned_pdf', message);
-      return finish({ ...unreadablePatch(`read failed: ${message}`), verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: AI couldn’t read it.${fileWarnings ? `\n${fileWarnings}` : ''}`);
+      return ourFault(unreadablePatch(`read failed: ${message}`), 'AI couldn’t read it.', fileWarnings ? `\n${fileWarnings}` : '');
    }
    // document_scans on: keep the reader's whole output as a copy, in the background (never waited for, never
    // fails the check). Not for a Messenger photo dropped as not proof (its row is deleted). ID numbers are emptied
@@ -3891,7 +3939,7 @@ export const analyseIncomeDocument = async (
       // "not income" (wrong kind of screen) vs "unreadable" (right kind, can't read it) — the team line says which.
       const note = `${doc.doc_type === 'other' ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}`;
       // Unasked and unreadable: they didn't send it as proof, so no "let's try again" — it's in their ticket.
-      if (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings)) {
+      if (!teamOnly && (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings))) {
          return await dropNotProof(doc.unreadable_reason ?? 'not a financial document', doc.institution ?? null);
       }
       keepCopy();
@@ -4221,7 +4269,7 @@ export const analyseIncomeDocument = async (
       canAsk && verdict !== 'resend' ? missingPapers.filter((m) => !(m.key === 'other_account' && m.unsure) && !saidBefore(m.key, askedBefore)).map((m) => missingPaperQuestion(m, country)) : [];
    const aiAsks = missingPapers.some((m) => m.key === 'rest_of_pay') ? aiQuestions.filter((q) => !asksForMorePay(q)) : aiQuestions;
    // Nothing at all for someone just rejected for gambling.
-   const questions = rejectedNow
+   const questions = rejectedNow || teamOnly
       ? []
       : [
            ...whosePaper,

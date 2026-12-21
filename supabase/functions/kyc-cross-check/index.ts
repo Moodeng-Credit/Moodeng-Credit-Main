@@ -28,6 +28,7 @@ import { tryChatPassword } from '../_shared/lockedPdfChat.ts';
 import { openStoredPdfs } from '../_shared/lockedPdfs.ts';
 import { idOutsideMarket } from '../_shared/marketCountry.ts';
 import { checkPapersOnFile } from '../_shared/paperChecksRun.ts';
+import { retryPapers } from '../_shared/paperRetry.ts';
 import { payLandingBackfill, refreshPayLandingAfterRead } from '../_shared/payLanding.ts';
 import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
@@ -409,6 +410,7 @@ serve(async (req) => {
       prescreen_weekly?: boolean;
       prescreen_sweep?: boolean;
       video_retry?: boolean;
+      paper_retry?: boolean;
       /** 'run', or one pre-screening id. */
       second_listen?: string;
       hear_gate?: string;
@@ -539,6 +541,11 @@ serve(async (req) => {
    if (body.video_retry === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await videoRetry(svc, { dry: body.dry === true }));
+   }
+   // Papers our AI could not read, read again (_shared/paperRetry.ts; the sweep starts it). {"dry": true} = say what it would do.
+   if (body.paper_retry === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await retryPapers(svc, { dry: body.dry === true }));
    }
    if (typeof body.prescreen_main_retry === 'string') {
       if (!UUID_RE.test(body.prescreen_main_retry)) return jsonResponse({ error: 'bad id' }, 400);

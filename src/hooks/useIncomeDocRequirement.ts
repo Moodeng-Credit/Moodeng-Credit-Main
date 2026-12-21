@@ -42,6 +42,7 @@ export const fetchIncomeDocFacts = async (): Promise<IncomeDocFacts> => {
                  createdAt: Date.parse(String(latest.created_at)),
                  read: latest.read === true,
                  failed: latest.failed === true,
+                 waiting: latest.waiting === true,
                  useful: latest.useful === true
               }
             : null

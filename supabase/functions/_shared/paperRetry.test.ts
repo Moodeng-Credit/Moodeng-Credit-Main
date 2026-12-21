@@ -1,0 +1,247 @@
+// deno test --no-check -A supabase/functions/_shared/paperRetry.test.ts
+// Papers our AI could not read wait and are read again by themselves. Made-up people only.
+import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
+
+import { isOutage, MAX_READ_TRIES, settledError, waitAfter, waitingError } from './paperWait.ts';
+import { makeStatementPdf } from './statementPdf.test-helper.ts';
+import { unreadPapers } from './unreadPapers.ts';
+
+for (const [k, v] of Object.entries({ SUPABASE_URL: 'https://stub.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'k', TELEGRAM_API_TOKEN: 't', SENDPULSE_API_KEY: 'sp' })) Deno.env.set(k, v);
+const { analyseIncomeDocument } = await import('./incomeDocs.ts');
+const { awake, retryPapers, sortPapers } = await import('./paperRetry.ts');
+
+const U = '00000000-0000-4000-8000-000000000001';
+const D1 = '00000000-0000-4000-8000-0000000000d1';
+const D2 = '00000000-0000-4000-8000-0000000000d2';
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7, 7]);
+const LOCKED = makeStatementPdf(['Union Test Bank', 'Payroll 20,000.00'], 'Zq7canary1990');
+const OPEN = makeStatementPdf(['Union Test Bank', 'Payroll 20,000.00']);
+const MIN = 60_000;
+/** Noon in Manila, some day soon: later than anything made in the test. */
+const noon = () => (Math.ceil(Date.now() / 86_400_000) + 1) * 86_400_000 + 4 * 3_600_000;
+// deno-lint-ignore no-explicit-any
+type Any = any;
+
+const fake = (tables: Record<string, Any[]>, files: Record<string, Uint8Array>) => {
+   const from = (table: string) => {
+      const tests: Array<(r: Any) => boolean> = [];
+      let patch: Any = null;
+      let one = false;
+      let sort: string | null = null;
+      const run = () => {
+         const hit = (tables[table] ??= []).filter((r) => tests.every((t) => t(r)));
+         if (sort) hit.sort((a, b) => (a[sort!] < b[sort!] ? -1 : 1));
+         if (patch) for (const r of hit) Object.assign(r, patch);
+         return one ? (hit[0] ? { ...hit[0] } : null) : hit.map((r) => ({ ...r }));
+      };
+      const known: Any = {
+         update: (p: Any) => (patch = p),
+         eq: (k: string, v: unknown) => tests.push((r) => r[k] === v),
+         neq: (k: string, v: unknown) => tests.push((r) => r[k] !== v),
+         in: (k: string, v: unknown[]) => tests.push((r) => v.includes(r[k])),
+         is: (k: string, v: unknown) => tests.push((r) => (r[k] ?? null) === v),
+         lte: (k: string, v: string) => tests.push((r) => r[k] != null && r[k] <= v),
+         contains: (k: string, v: string[]) => tests.push((r) => v.every((x) => (r[k] ?? []).includes(x))),
+         order: (k: string) => (sort = k),
+         maybeSingle: () => (one = true)
+      };
+      const b: Any = new Proxy({}, {
+         get: (_t, prop: string) =>
+            prop === 'then'
+               ? (ok: Any, bad: Any) => Promise.resolve().then(() => ({ data: run(), error: null, count: 0 })).then(ok, bad)
+               : (...args: Any[]) => (known[prop]?.(...args), b)
+      });
+      return b;
+   };
+   return {
+      from,
+      rpc: () => Promise.resolve({ data: null, error: null }),
+      auth: { admin: { getUserById: () => Promise.resolve({ data: { user: null } }) } },
+      storage: {
+         from: () => ({
+            download: (p: string) => Promise.resolve(files[p] ? { data: new Blob([new Uint8Array(files[p])]), error: null } : { data: null, error: { message: 'none' } }),
+            upload: () => Promise.resolve({ error: null }),
+            createSignedUrl: () => Promise.resolve({ data: { signedUrl: 'https://example.test/x' }, error: null })
+         })
+      }
+   } as Any;
+};
+
+const HISTORY = {
+   readable: true, unreadable_reason: null, doc_type: 'gcash_history', holder_name: 'Ana Cruz', institution: 'GCash', currency: 'PHP',
+   period_start: '2026-11-01', period_end: '2026-12-14', opening_balance: null, closing_balance: null, payslip: null, slips: [], fields: [],
+   transactions: [
+      { date: '2026-11-05', description: 'Received from Employer', amount: 9000, balance: null, page: 1, source_text: 'Nov 5 +9,000.00' },
+      { date: '2026-12-05', description: 'Received from Employer', amount: 9000, balance: null, page: 1, source_text: 'Dec 5 +9,000.00' }
+   ],
+   visual_anomalies: [], id_numbers: []
+};
+type Ai = 'up' | 'no credit' | 'garbage';
+/** What went to the team (Telegram) and to the AI while `fn` ran. */
+const withAi = async (ai: Ai, fn: () => Promise<unknown>, history: Any = HISTORY) => {
+   const posts: string[] = [];
+   const told: string[] = [];
+   const reads: string[] = [];
+   const real = globalThis.fetch;
+   globalThis.fetch = ((u: Any, i: Any) => {
+      const url = String(typeof u === 'string' ? u : u.url ?? u);
+      if (url.includes('deepseek')) {
+         const reader = String(i.body).includes('You read proof-of-income documents');
+         if (reader) reads.push(String(i.body));
+         if (ai === 'no credit') return Promise.resolve(new Response('{"error":{"message":"Insufficient Balance"}}', { status: 402 }));
+         if (ai === 'garbage' && reader) return Promise.resolve(new Response(JSON.stringify({ choices: [{ message: { content: 'nope' }, finish_reason: 'stop' }] })));
+         return Promise.resolve(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reader ? history : { verdict: 'maybe', note: 'Money comes in.', ask: [], questions: [], repay_chance: 70, reasons: [], mismatches: [] }) }, finish_reason: 'stop' }] })));
+      }
+      if (/sendpulse|graph\.facebook/.test(url)) told.push(url);
+      if (url.includes('api.telegram')) posts.push(`${url.split('/').pop()} ${typeof i?.body === 'string' ? i.body : 'files'}`);
+      return Promise.resolve(new Response('{"success":true,"ok":true,"data":{"access_token":"x"},"result":{"message_id":1}}'));
+   }) as Any;
+   let out: unknown;
+   try {
+      out = await fn();
+      await new Promise((r) => setTimeout(r, 200));
+   } finally {
+      globalThis.fetch = real;
+   }
+   return { posts, reads, told, out: out as Any };
+};
+const send = (id = D1, more: Any = {}) => ({
+   id, user_id: U, status: 'pending', note: null, decision: null, read_tries: 0, read_retry_at: null, requested_amount: 60, requested_repay: 66, created_at: new Date().toISOString(),
+   files: [{ path: `${U}/a.png`, name: 'a.png', mime: 'image/png' }], ...more
+});
+const setup = (o: { on?: boolean; docs?: Any[]; who?: Any; files?: Record<string, Uint8Array> } = {}) => {
+   const tables: Record<string, Any[]> = {
+      users: [{ id: U, username: 'ana', display_name: 'Ana Cruz', market: 'PH', loan_access_status: 'approved', account_status: 'active', ...o.who }],
+      telegram_bot_settings: [{ key: 'kyc_alert_chat_id', value: '-1' }, { key: 'paper_retry', value: o.on === false ? 'off' : 'on' }],
+      income_documents: o.docs ?? [send()]
+   };
+   return { tables, doc: tables.income_documents[0], svc: fake(tables, o.files ?? { [`${U}/a.png`]: PNG }) };
+};
+const deps = (svc: Any, more: Any = {}) => {
+   const calls = { again: 0 };
+   return { calls, now: noon, up: () => Promise.resolve(true), read: (id: string, tries: number, teamOnly = false) => analyseIncomeDocument(svc, id, 'key', { retry: tries, teamOnly }), again: () => void calls.again++, ...more };
+};
+const t = (name: string, fn: () => Promise<void> | void) => Deno.test({ name, sanitizeOps: false, sanitizeResources: false, fn: async () => await fn() });
+
+t('switch off: a failed read goes to the team exactly as before, and nothing is read again', async () => {
+   const { svc, doc } = setup({ on: false });
+   const { posts } = await withAi('no credit', () => analyseIncomeDocument(svc, D1, 'key'));
+   assertEquals([doc.status, doc.read_retry_at, /^read failed: DeepSeek 402/.test(doc.error)], ['failed', null, true]);
+   assert(posts.some((p) => /AI couldn’t read it/.test(p)));
+   assertEquals(await retryPapers(svc, {}, deps(svc)), { off: true });
+});
+
+t('no credit: it waits, the team is told once, then the result comes without a second ping or the files again', async () => {
+   const { svc, doc } = setup();
+   const first = await withAi('no credit', () => analyseIncomeDocument(svc, D1, 'key'));
+   assertEquals([doc.status, doc.verdict, doc.read_tries], ['failed', 'needs_review', 0]);
+   assert(doc.read_retry_at && first.posts.some((p) => /Not read yet/.test(p)) && !first.posts.some((p) => /couldn’t read/.test(p)));
+   // Still counted as unread everywhere that looks at the error.
+   assertEquals(unreadPapers([], [doc]).length, 1);
+   // Down again during the second read: silent, no try used up.
+   const again = await withAi('no credit', () => retryPapers(svc, {}, deps(svc)));
+   assertEquals([again.out.status, doc.read_tries, doc.status, again.posts.length], ['waits', 0, 'failed', 0]);
+   doc.read_retry_at = new Date(0).toISOString();
+   const ok = await withAi('up', () => retryPapers(svc, {}, deps(svc)));
+   assertEquals([ok.out.status, doc.status, doc.read_retry_at], ['done', 'done', null]);
+   assertEquals(ok.posts.filter((p) => /^send(Document|Photo|MediaGroup)/.test(p)).length, 0);
+   assertEquals(ok.posts.filter((p) => /read now \(our first read did not work/.test(p)).length, 1);
+   assertEquals(ok.posts.filter((p) => /Proof of income from/.test(p)).length, 1);
+});
+
+t('a paper that will not read: three more tries, then the team opens it', async () => {
+   const { svc, doc } = setup();
+   await withAi('garbage', () => analyseIncomeDocument(svc, D1, 'key'));
+   const posts: string[] = [];
+   for (let i = 1; i <= MAX_READ_TRIES; i++) {
+      doc.read_retry_at = new Date(0).toISOString();
+      posts.push(...(await withAi('garbage', () => retryPapers(svc, {}, deps(svc)))).posts);
+      assertEquals(doc.read_tries, i);
+   }
+   assertEquals([doc.status, doc.read_retry_at, doc.error], ['failed', null, 'read failed: model returned no usable json']);
+   assertEquals([posts.length, /open it by hand/.test(posts[0])], [1, true]);
+});
+
+t('our AI is still down, or it is night: nothing is touched', async () => {
+   const { svc, doc } = setup({ docs: [send(D1, { status: 'failed', error: 'read failed: x', read_retry_at: new Date().toISOString() })] });
+   const before = { ...doc };
+   assertEquals((await retryPapers(svc, {}, deps(svc, { up: () => Promise.resolve(false) })) as Any).down, true);
+   assertEquals(await retryPapers(svc, {}, deps(svc, { now: () => noon() + 12 * 3_600_000 })), { night: true });
+   assertEquals((await retryPapers(svc, { dry: true }, deps(svc)) as Any).would_read, [D1.slice(0, 8)]);
+   assertEquals({ ...doc }, before);
+});
+
+t('failed before the switch, decided by the team, turned down, same files sent again: never read', async () => {
+   const at = new Date().toISOString();
+   const never = () => Promise.reject(new Error('read'));
+   const old = setup({ docs: [send(D1, { status: 'failed', error: 'read failed: DeepSeek 402' })] });
+   assertEquals(await retryPapers(old.svc, {}, deps(old.svc, { read: never })), { waiting: 0 });
+   const decided = setup({ docs: [send(D1, { status: 'failed', decision: 'approved', read_retry_at: at })] });
+   assertEquals(await retryPapers(decided.svc, {}, deps(decided.svc, { read: never })), { waiting: 0 });
+   const no = setup({ who: { loan_access_status: 'rejected' }, docs: [send(D1, { status: 'failed', read_retry_at: at })] });
+   assertEquals([(await retryPapers(no.svc, {}, deps(no.svc, { read: never })) as Any).dropped, no.doc.read_retry_at], [[D1.slice(0, 8)], null]);
+   const row = (id: string, day: number, h: string[]) => ({ id, user_id: U, status: 'failed', error: null, file_hashes: h, read_tries: 0, created_at: new Date(noon() - day * 86_400_000).toISOString() });
+   const twice = [row(D1, 2, ['a']), row(D2, 1, ['a'])];
+   const todo = sortPapers(twice, twice, new Set(), noon());
+   assertEquals([todo.drop.map((p) => p.id), todo.read.map((p) => p.id)], [[D1], [D2]]);
+   assertEquals(sortPapers([row(D1, 8, ['a'])], [], new Set(), noon()).giveUp.length, 1);
+});
+
+t('a read that was killed half-way is found and read again', async () => {
+   const { svc, doc } = setup({ docs: [send(D1, { status: 'processing', read_retry_at: new Date().toISOString() })] });
+   await withAi('up', () => retryPapers(svc, {}, deps(svc)));
+   assertEquals([doc.status, doc.read_tries], ['done', 1]);
+});
+
+t('the team decides during the second read: their answer stays, nothing is posted', async () => {
+   const { svc, doc } = setup({ docs: [send(D1, { status: 'failed', error: 'read failed: x', read_retry_at: new Date().toISOString() })] });
+   const d = deps(svc);
+   const { posts, out } = await withAi('up', () => retryPapers(svc, {}, { ...d, read: (id: string, n: number) => (Object.assign(doc, { decision: 'declined' }), d.read(id, n)) }));
+   assertEquals([out.status, doc.decision, doc.read_retry_at, posts.length], ['decided', 'declined', null, 0]);
+});
+
+t('a PDF they typed the password for: the open copy is read, they are not asked again', async () => {
+   const { svc, doc } = setup({
+      docs: [send(D1, { status: 'failed', error: 'read failed: x', read_retry_at: new Date().toISOString(), files: [{ path: `${U}/b.pdf`, name: 'b.pdf', mime: 'application/pdf' }] })],
+      files: { [`${U}/b.pdf`]: LOCKED, [`${U}/b.open.pdf`]: OPEN }
+   });
+   const { reads } = await withAi('up', () => retryPapers(svc, {}, deps(svc)));
+   assertEquals([doc.status, doc.resend_reason ?? null], ['done', null]);
+   assert(reads.join().includes('Payroll 20,000.00'));
+});
+
+t('they sent another paper since: the late read is for the team only', async () => {
+   const at = new Date().toISOString();
+   for (const [what, history] of [['fine', HISTORY], ['not income', { ...HISTORY, doc_type: 'other', transactions: [], unreadable_reason: 'a selfie' }], ['gambling', { ...HISTORY, transactions: [...HISTORY.transactions, ...[1, 2, 3, 4].map((d) => ({ date: `2026-12-0${d}`, description: 'Casino Plus', amount: -500, balance: null, page: 1, source_text: `Dec ${d} Casino Plus -500.00` }))] }]] as const) {
+      const run = async (withNewer: boolean) => {
+         const older = send(D1, { status: 'failed', error: 'read failed: x', read_retry_at: at, created_at: new Date(Date.now() - 60 * MIN).toISOString(), file_hashes: ['x'] });
+         const s = setup({ who: { messenger_psid: 'psid', preferred_locale: 'en' }, docs: withNewer ? [older, send(D2, { status: 'done', verdict: 'looks_good', decision: 'approved', file_hashes: ['y'], files: [] })] : [older] });
+         const got = await withAi('up', () => retryPapers(s.svc, {}, deps(s.svc)), history);
+         return { ...got, doc: s.doc, user: s.tables.users[0] };
+      };
+      const late = await run(true);
+      assertEquals([late.doc.status !== 'pending', late.doc.verdict === 'resend', late.doc.decision, late.doc.questions ?? null, late.told.length, late.user.loan_access_status], [true, false, null, null, 0, 'approved'], what);
+      assert(late.posts.some((p) => /only for you/.test(p)), what);
+      const only = await run(false);
+      assert(!only.posts.some((p) => /only for you/.test(p)), what);
+      // The same paper as their newest does what a first read does.
+      if (what === 'not income') assertEquals(only.doc.verdict, 'resend');
+   }
+});
+
+t('another paper waits too: it calls itself for it', async () => {
+   const at = new Date().toISOString();
+   const { svc } = setup({ docs: [send(D1, { status: 'failed', read_retry_at: at, file_hashes: ['x'] }), send(D2, { status: 'failed', read_retry_at: at, file_hashes: ['y'] })] });
+   const d = deps(svc);
+   await withAi('up', () => retryPapers(svc, {}, d));
+   assertEquals(d.calls.again, 1);
+});
+
+t('words and times', () => {
+   for (const m of ['DeepSeek 402: {"error"', 'photo reader: Gemini 503 busy', 'DeepSeek 429: slow down']) assert(isOutage(`read failed: ${m}`), m);
+   for (const m of ['model returned no usable json', 'no page could be read in time', 'Signal timed out']) assert(!isOutage(`read failed: ${m}`), m);
+   assertEquals(settledError(waitingError('read failed: DeepSeek 402')), 'read failed: DeepSeek 402');
+   const now = Date.now();
+   assertEquals(waitAfter({ error: 'read failed: DeepSeek 402', tries: 9, createdAt: new Date(now - 8 * 1440 * MIN).toISOString(), now }), null);
+   assertEquals([awake(Date.parse('2026-12-21T22:59:00Z')), awake(Date.parse('2026-12-21T23:00:00Z')), awake(Date.parse('2026-12-21T14:00:00Z'))], [false, true, false]);
+});
