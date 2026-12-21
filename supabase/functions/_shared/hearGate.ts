@@ -141,6 +141,16 @@ const judge = async (key: string, words: string): Promise<boolean | null> => {
 };
 
 const HEAR_SYSTEM = `You write down what is said in a short phone recording. Write only the words you really hear, in the language they are said in. Never guess, complete or translate. Sound without words, or words you cannot make out: write nothing for them. Reply with only this JSON: {"words":"..."} ("" when nobody says a word you can make out).`;
+/** One piece of text: without this it can send a list of words, or wrap the answer in a list. */
+const HEAR_SHAPE = { type: 'OBJECT', properties: { words: { type: 'STRING' } }, required: ['words'] };
+/** The words in its answer, in any of the shapes it has been seen to use; null = no answer in it. Pure. */
+export const wordsOfAnswer = (content: string): string | null => {
+   const parsed = JSON.parse(content) as unknown;
+   const first = Array.isArray(parsed) ? parsed[0] : parsed;
+   const words = (first as { words?: unknown } | null | undefined)?.words;
+   if (Array.isArray(words) && words.every((w) => typeof w === 'string')) return words.join(' ').trim();
+   return typeof words === 'string' ? words.trim() : null;
+};
 /** With Gemini as the main AI it listens here too (George 2026-12-22). Only the sound file is sent. Throws when it can't say. */
 export async function geminiHears(key: string | null, wav: Uint8Array, call: typeof fetch = fetch): Promise<string> {
    if (!key) throw new Error('no Gemini key');
@@ -153,7 +163,7 @@ export async function geminiHears(key: string | null, wav: Uint8Array, call: typ
          body: JSON.stringify({
             systemInstruction: { parts: [{ text: HEAR_SYSTEM }] },
             contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/wav', data: toBase64(wav) } }] }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 2_000, thinkingConfig: { thinkingLevel: 'low' } }
+            generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 2_000, thinkingConfig: { thinkingLevel: 'low' }, responseSchema: HEAR_SHAPE }
          })
       },
       GEMINI_MODEL,
@@ -162,9 +172,9 @@ export async function geminiHears(key: string | null, wav: Uint8Array, call: typ
    if (!res.ok) throw new Error(`gemini ${res.status}`);
    const out = fromGemini(await res.json());
    logAiUsage('hear_gate', GEMINI_MODEL, chatTokens(out));
-   const { words } = JSON.parse(out.choices[0].message.content) as { words?: unknown };
-   if (typeof words !== 'string') throw new Error('gemini gave no words');
-   return words.trim();
+   const words = wordsOfAnswer(out.choices[0].message.content);
+   if (words == null) throw new Error('gemini gave no words');
+   return words;
 }
 
 /** What the check needs. No AI to listen = every recording is "we can't say". */
@@ -214,15 +224,26 @@ export async function hearGateTry(svc: SupabaseClient, id: string) {
    } | null;
    if (!row) return { ok: false, error: 'not found' };
    const clips = [];
+   let error: string | null = null;
+   const watched: GateDeps = {
+      ...deps,
+      hear: (wav) =>
+         deps.hear(wav).catch((err) => {
+            error = err instanceof Error ? err.message.slice(0, 200) : 'no answer';
+            throw err;
+         })
+   };
    for (const a of Array.isArray(row.answers) ? row.answers : []) {
       if (!a.audio) continue;
       const started = Date.now();
-      const heard = await hearSound(deps, a.audio, typeof a.seconds === 'number' ? a.seconds : null);
+      error = null;
+      const heard = await hearSound(watched, a.audio, typeof a.seconds === 'number' ? a.seconds : null);
       clips.push({
          q: a.q,
          seconds: a.seconds ?? null,
          ms: Date.now() - started,
          verdict: heard?.verdict ?? null,
+         error,
          why: heard?.why ?? null,
          words: heard?.words.slice(0, 160) ?? null,
          first: row.grade?.answers?.find((g) => g?.q === a.q)?.transcript?.slice(0, 160) ?? null,
