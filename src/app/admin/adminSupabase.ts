@@ -4,7 +4,7 @@ import type { FormCheck } from '@/app/admin/callFormCheck';
 import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
 import { messengerReadByUser, type MessengerReadState } from '@/app/admin/messengerReadModel';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
-import { paidExtensionNotice, type PaidExtensionQuote } from '@/app/admin/paidExtension';
+import { type PaidExtensionKind, paidExtensionNotice, type PaidExtensionQuote } from '@/app/admin/paidExtension';
 import type { PaperCheck } from '@/app/admin/paperCheckLines';
 import type { PipelineFacts } from '@/app/admin/requestPipeline';
 import type { UnsentWhy } from '@/app/admin/unsentWhy';
@@ -1112,23 +1112,25 @@ export async function extendLoan(input: {
 }
 
 export interface ExtendLoanPaidResult extends ExtendLoanResult {
+   kind: PaidExtensionKind;
    fee: number;
    total_before: number;
    total_after: number;
 }
 
-/** What "Paid month" would do now (admin_paid_extension_quote; the numbers come from the paid_extension_* settings). */
+/** What "Paid week" / "Paid month" would do now (admin_paid_extension_quote; the numbers come from the paid_extension_* settings). */
 export async function quotePaidExtension(loanId: string): Promise<PaidExtensionQuote> {
    const supabase = getSupabaseBrowserClient();
    return requireOk<PaidExtensionQuote>(supabase.rpc('admin_paid_extension_quote' as never, { p_loan_id: loanId } as never));
 }
 
 /**
- * "Paid month": one month more for a fee (admin_extend_loan_paid: the due date moves, the fee is added to what they
- * pay). fee null = the percent rule. Then the borrower is told as for any extension, with the fee in the message.
+ * "Paid week" / "Paid month": more time for a fee (admin_extend_loan_paid: the due date moves, the fee is added to what
+ * they pay). fee null = the rule. Then the borrower is told as for any extension, with the fee in the message.
  */
 export async function extendLoanPaid(input: {
    loanId: string;
+   kind: PaidExtensionKind;
    fee: number | null;
    reason?: string | null;
    repaid?: number;
@@ -1137,7 +1139,7 @@ export async function extendLoanPaid(input: {
    const result = await requireOk<ExtendLoanPaidResult>(
       supabase.rpc(
          'admin_extend_loan_paid' as never,
-         { p_loan_id: input.loanId, p_fee: input.fee, p_reason: input.reason ?? null } as never
+         { p_loan_id: input.loanId, p_kind: input.kind, p_fee: input.fee, p_reason: input.reason ?? null } as never
       )
    );
    const notice = paidExtensionNotice(input.reason ?? null, Number(result.fee), Number(result.total_after), input.repaid ?? 0);
@@ -1166,6 +1168,7 @@ export async function extendLoanPaid(input: {
          previous_due_date: result.previous_due_date,
          new_due_date: result.new_due_date,
          days_extended: result.days_extended,
+         kind: result.kind,
          fee: result.fee,
          total_after: result.total_after,
          borrower_email_sent: notify?.borrowerEmailSent ?? false,

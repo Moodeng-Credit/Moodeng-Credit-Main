@@ -15,7 +15,7 @@ import {
    type LoanNotifyResult,
    quotePaidExtension
 } from './adminSupabase';
-import { type PaidExtensionQuote, paidUsd, parsePaidFee } from './paidExtension';
+import { paidCapWarning, type PaidExtensionKind, type PaidExtensionQuote, paidUsd, parsePaidFee } from './paidExtension';
 
 function contactLine(party: ComingDueParty | null): string {
    if (!party) return '—';
@@ -75,8 +75,8 @@ export default function LoanExtensionSection({
    const [reason, setReason] = useState('');
    const [submitting, setSubmitting] = useState(false);
    const [outcome, setOutcome] = useState<Outcome | null>(null);
-   // "Paid month" (admin_extend_loan_paid): one month more for a fee, prefilled from the rule, editable.
-   const [paidMode, setPaidMode] = useState(false);
+   // "Paid week" / "Paid month" (admin_extend_loan_paid): more time for a fee, prefilled from the rule, editable.
+   const [paidMode, setPaidMode] = useState<PaidExtensionKind | null>(null);
    const [quote, setQuote] = useState<PaidExtensionQuote | null>(null);
    const [feeText, setFeeText] = useState('');
 
@@ -110,19 +110,23 @@ export default function LoanExtensionSection({
       if (!selected) setNewDate('');
    }, [selected, newDate]);
 
-   const pickPaid = useCallback(async () => {
-      if (!selected) return;
-      setPaidMode(true);
-      setQuote(null);
-      setError(null);
-      try {
-         const q = await quotePaidExtension(selected.id);
-         setQuote(q);
-         setFeeText(String(Number(q.fee)));
-      } catch (err) {
-         setError(err instanceof Error ? err.message : 'Could not read the paid month rule.');
-      }
-   }, [selected]);
+   const pickPaid = useCallback(
+      async (kind: PaidExtensionKind) => {
+         if (!selected) return;
+         setPaidMode(kind);
+         setQuote(null);
+         setError(null);
+         try {
+            const q = await quotePaidExtension(selected.id);
+            setQuote(q);
+            setFeeText(String(Number(q[kind].fee)));
+         } catch (err) {
+            setError(err instanceof Error ? err.message : 'Could not read the paid extension rule.');
+         }
+      },
+      [selected]
+   );
+   const quoted = paidMode && quote ? quote[paidMode] : null;
    const paidFee = paidMode ? parsePaidFee(feeText, selected?.loan_amount) : null;
 
    const shown = useMemo(() => {
@@ -137,7 +141,7 @@ export default function LoanExtensionSection({
    }, [loans, search]);
 
    const handleSubmitPaid = useCallback(async () => {
-      if (!selected || !quote || paidFee == null) return;
+      if (!selected || !paidMode || !quoted || paidFee == null) return;
       setSubmitting(true);
       setError(null);
       setOutcome(null);
@@ -145,7 +149,8 @@ export default function LoanExtensionSection({
          // The rule's fee is sent as null (the server applies its own percent); a changed fee is sent as typed.
          const result = await extendLoanPaid({
             loanId: selected.id,
-            fee: paidFee === Number(quote.fee) ? null : paidFee,
+            kind: paidMode,
+            fee: paidFee === Number(quoted.fee) ? null : paidFee,
             reason: reason.trim() || null,
             repaid: Number(selected.repaid_amount ?? 0)
          });
@@ -154,7 +159,7 @@ export default function LoanExtensionSection({
             result: { ...result.result, fee: Number(result.result.fee), total_after: Number(result.result.total_after) }
          });
          setReason('');
-         setPaidMode(false);
+         setPaidMode(null);
          setQuote(null);
          await load();
       } catch (err) {
@@ -162,7 +167,7 @@ export default function LoanExtensionSection({
       } finally {
          setSubmitting(false);
       }
-   }, [selected, quote, paidFee, reason, load]);
+   }, [selected, paidMode, quoted, paidFee, reason, load]);
 
    const handleSubmit = useCallback(async () => {
       if (paidMode) return handleSubmitPaid();
@@ -223,7 +228,7 @@ export default function LoanExtensionSection({
                               setSelectedId(l.id);
                               setNewDate('');
                               setOutcome(null);
-                              setPaidMode(false);
+                              setPaidMode(null);
                               setQuote(null);
                            }}
                            className={`w-full rounded-2xl border px-4 py-3 text-left ${active ? 'border-[#8336f0] bg-[#2a1453]' : 'border-[#2a1453] bg-[#150730] hover:border-[#8336f0]'}`}
@@ -278,7 +283,7 @@ export default function LoanExtensionSection({
                                  key={days}
                                  type="button"
                                  onClick={() => {
-                                    setPaidMode(false);
+                                    setPaidMode(null);
                                     setNewDate(value);
                                  }}
                                  className={`rounded-full px-4 py-1.5 text-sm font-black ${active ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
@@ -287,21 +292,24 @@ export default function LoanExtensionSection({
                               </button>
                            );
                         })}
-                        <button
-                           type="button"
-                           onClick={() => void pickPaid()}
-                           className={`rounded-full px-4 py-1.5 text-sm font-black ${paidMode ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
-                        >
-                           Paid month
-                        </button>
+                        {(['week', 'month'] as const).map((k) => (
+                           <button
+                              key={k}
+                              type="button"
+                              onClick={() => void pickPaid(k)}
+                              className={`rounded-full px-4 py-1.5 text-sm font-black ${paidMode === k ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
+                           >
+                              {k === 'week' ? 'Paid week' : 'Paid month'}
+                           </button>
+                        ))}
                      </div>
                      {paidMode ? (
                         <div className="mt-3 space-y-2">
-                           {quote ? (
+                           {quote && quoted ? (
                               <>
                                  <label className="block text-sm font-bold text-[#cfc6dd]">
-                                    +{quote.days} days · fee in USD (rule: {quote.fee_pct}% of {paidUsd(Number(selected.loan_amount))} ={' '}
-                                    {paidUsd(Number(quote.fee))})
+                                    +{quoted.days} days · fee in USD (rule: {quoted.fee_pct}% of {paidUsd(Number(selected.loan_amount))}, at
+                                    least {paidUsd(Number(quoted.min_fee))}, whole dollars = {paidUsd(Number(quoted.fee))})
                                     <input
                                        inputMode="decimal"
                                        value={feeText}
@@ -312,8 +320,13 @@ export default function LoanExtensionSection({
                                  <p className="text-sm font-bold text-[#cfc6dd]">
                                     {paidFee == null
                                        ? `The fee must be between $0 and ${paidUsd(Number(selected.loan_amount))}.`
-                                       : `Moves due date from ${formatAdminDeadline(`${quote.due_on}T00:00:00.000Z`, selected.due_timezone)} to ${formatAdminDeadline(`${quote.new_due_on}T00:00:00.000Z`, selected.due_timezone)}. Total to pay ${paidUsd(Number(quote.total_before))} → ${paidUsd(Math.round((Number(quote.total_before) + paidFee) * 100) / 100)}.`}
+                                       : `Moves due date from ${formatAdminDeadline(`${quote.due_on}T00:00:00.000Z`, selected.due_timezone)} to ${formatAdminDeadline(`${quoted.new_due_on}T00:00:00.000Z`, selected.due_timezone)}. Total to pay ${paidUsd(Number(quote.total_before))} → ${paidUsd(Math.round((Number(quote.total_before) + paidFee) * 100) / 100)}.`}
                                  </p>
+                                 {paidCapWarning(quote, quoted) ? (
+                                    <p className="text-sm font-black text-[#ffb020]" data-testid="paid-cap-warning">
+                                       {paidCapWarning(quote, quoted)}
+                                    </p>
+                                 ) : null}
                               </>
                            ) : (
                               <p className="text-sm font-bold text-[#a89bb8]">Reading the rule…</p>
@@ -357,13 +370,13 @@ export default function LoanExtensionSection({
                   <button
                      type="button"
                      onClick={handleSubmit}
-                     disabled={submitting || (paidMode ? !quote || paidFee == null : !newDate)}
+                     disabled={submitting || (paidMode ? !quoted || paidFee == null : !newDate)}
                      className="w-full rounded-2xl bg-[#8336f0] px-6 py-4 text-lg font-black text-white disabled:opacity-50"
                   >
                      {submitting
                         ? 'Extending…'
                         : paidMode && paidFee != null
-                          ? `Extend 1 month for ${paidUsd(paidFee)} fee & notify both parties`
+                          ? `Extend 1 ${paidMode} for ${paidUsd(paidFee)} fee & notify both parties`
                           : 'Extend loan & notify both parties'}
                   </button>
 

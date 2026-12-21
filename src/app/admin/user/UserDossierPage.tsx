@@ -604,11 +604,11 @@ function Loans({ d }: { d: Dossier }) {
                            </td>
                            <td className="pr-3 text-[#cfc6dd]">
                               {dueDay(l.due_date)}
-                              {(dueMoves[l.id] ?? []).map((m, i) => (
+                              {(dueMoves[l.id] ?? []).map((m) => (
                                  <span
                                     className="block text-xs font-bold text-[#f3c86b]"
                                     data-testid="loan-due-move"
-                                    key={m.paid ? `paid-${i}` : m.moveNo}
+                                    key={m.paid ? `paid-${m.to}-${m.paid.fee}` : m.moveNo}
                                  >
                                     {dueMoveLine(m)}
                                  </span>

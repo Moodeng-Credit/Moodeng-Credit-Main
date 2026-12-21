@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs paid_extension.test.sql on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it): the stand-ins of
 # reminder_answers.test.sql + move_due_date_base.sql (+ loans.loan_amount), 20261220110000, 130000, 200000, 210000, the
-# made-up people + what every re-created function returns before, then 20261221220000 twice. Then: two taps at once,
+# made-up people + what every re-created function returns before, then 20261221220000 twice. Then: a week and a month tapped at once,
 # the wrong order, the live guard, and the whole move suite again with this file applied (the move is unchanged).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -32,22 +32,23 @@ run "$db" $M 2>/dev/null
 run "$db" $M 2>/dev/null
 psql -qXAt -v ON_ERROR_STOP=1 -d "$db" -f supabase/tests/paid_extension.test.sql 2>&1 | grep -v '^|*$' | grep -v 'NOTICE' | tail -40
 
-# Two taps at once (Zia): the first holds the loan for 1.5 s; the second waits, then finds it extended: 'already'.
+# Two taps at once (Zia, $20): a week tap holds the loan for 1.5 s; a month tap with the same day shown waits, then
+# finds the day moved by her own paid week: 'already'. Exactly one applied.
 zia=00000000-0000-0000-0000-000000000070
 loan=10000000-0000-0000-0000-000000000110
 psql -qX -d "$db" -c "insert into public.telegram_bot_settings (key, value) values ('paid_extension', 'on') on conflict (key) do update set value = 'on'" >/dev/null
 seen=$(psql -qXAt -d "$db" -c "select (due_date at time zone 'Asia/Manila')::date from public.loans where id = '$loan'")
 first=$(mktemp "${TMPDIR:-/tmp}/paid_first.XXXXXX")
-psql -qXAt -d "$db" -o "$first" -c "begin; select set_config('request.jwt.claim.sub', '$zia', true); select public.extend_my_loan_paid('$loan', '$seen', 3, 'other')->>'status'; select pg_sleep(1.5); commit;" &
+psql -qXAt -d "$db" -o "$first" -c "begin; select set_config('request.jwt.claim.sub', '$zia', true); select public.extend_my_loan_paid('$loan', 'week', '$seen', 1, 'other')->>'status'; select pg_sleep(1.5); commit;" &
 sleep 0.4
 second=$(printf '%s\n' "select set_config('request.jwt.claim.sub', '$zia', false) \\g /dev/null" \
-  "select public.extend_my_loan_paid('$loan', '$seen', 3, 'other')->>'status';" | psql -qXAt -d "$db" -f -)
+  "select public.extend_my_loan_paid('$loan', 'month', '$seen', 3, 'other')->>'status';" | psql -qXAt -d "$db" -f -)
 wait
 first_status=$(grep -E '^(extended|already|changed|off|closed|late|used_up|too_early)$' "$first" | head -1); rm -f "$first"
-rows=$(psql -qXAt -d "$db" -c "select count(*) || ' ' || (select total_repayment_amount from public.loans where id = '$loan') from public.loan_paid_extensions where loan_id = '$loan'")
-[ "$first_status" = "extended" ] && [ "$second" = "already" ] && [ "$rows" = "1 25.00" ] \
-  && echo "two at once: 1/1 one paid extension (first $first_status, second $second, rows + total $rows)" \
-  || echo "FAIL two at once: first [$first_status] second [$second] rows+total [$rows]"
+rows=$(psql -qXAt -d "$db" -c "select count(*) || ' ' || string_agg(kind, ',') || ' ' || (select total_repayment_amount::numeric(12,2) from public.loans where id = '$loan') from public.loan_paid_extensions where loan_id = '$loan'")
+[ "$first_status" = "extended" ] && [ "$second" = "already" ] && [ "$rows" = "1 week 23.00" ] \
+  && echo "two at once: 1/1 one paid extension (week $first_status, month $second, rows $rows)" \
+  || echo "FAIL two at once: first [$first_status] second [$second] rows [$rows]"
 
 # Live guard: a hand edit to one of the three bodies this file replaces stops it, names it, changes nothing.
 psql -qX -v ON_ERROR_STOP=1 -d "$db" -c "do \$x\$ begin execute replace(pg_get_functiondef('public.admin_loan_due_moves(uuid)'::regprocedure), 'begin', 'begin /* hand edit */'); end \$x\$" >/dev/null

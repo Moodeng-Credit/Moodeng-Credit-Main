@@ -1,18 +1,36 @@
-// "Paid month" in admin (migration 20261221220000_paid_extension.sql): the team pushes a loan's due date one month for a
-// fee (admin_extend_loan_paid). The fee is prefilled from the rule (admin_paid_extension_quote) and can be changed.
+// "Paid week" / "Paid month" in admin (migration 20261221220000_paid_extension.sql): the team pushes a loan's due date a
+// week or a month for a fee (admin_extend_loan_paid). The fee is prefilled from the rule (admin_paid_extension_quote)
+// and can be changed. The team may go past the borrower's 30 days from the first due day; the form warns.
 // Pure helpers; the calls live in adminSupabase.ts.
 
+export type PaidExtensionKind = 'week' | 'month';
+/** One kind in admin_paid_extension_quote. past_days = new due day - the loan's first due day. */
+export type PaidExtensionQuoteKind = {
+   days: number;
+   fee_pct: number;
+   min_fee: number;
+   fee: number;
+   new_due_on: string;
+   total_after: number;
+   past_days: number;
+};
 /** What admin_paid_extension_quote returns. Dates are 'YYYY-MM-DD'. */
 export type PaidExtensionQuote = {
    loan_id: string;
-   days: number;
-   fee_pct: number;
-   fee: number;
    due_on: string;
-   new_due_on: string;
+   first_due_on: string;
+   /** paid_extension_max_total_days (default 30): the borrower's cap. */
+   max_total: number;
    total_before: number;
-   total_after: number;
+   week: PaidExtensionQuoteKind;
+   month: PaidExtensionQuoteKind;
 };
+
+/** The warning line when the new date would be past the borrower's cap from the first due day, else null. Pure. */
+export const paidCapWarning = (q: Pick<PaidExtensionQuote, 'max_total'>, k: Pick<PaidExtensionQuoteKind, 'past_days'>): string | null =>
+   Number(k.past_days) > Number(q.max_total)
+      ? `Warning: the new date is ${Number(k.past_days)} days past the first due day (borrowers can go ${Number(q.max_total)} at most; the credit line writes off 30 days after the first due day).`
+      : null;
 
 /** '$3' / '$2.50'. Pure. */
 export const paidUsd = (v: number): string => `$${Number.isInteger(v) ? v : v.toFixed(2)}`;

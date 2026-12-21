@@ -6,7 +6,9 @@
 // "Move my due date" (switch move_due_date, migration 20261220210000_move_due_date.sql): when the server offers it for
 // this loan (state.moves), the first link moves the date at once instead of asking the team (move_my_due_date()).
 // "Paid extension" (switch paid_extension, migration 20261221220000_paid_extension.sql): when the server offers it
-// (state.paid), the same sheet has one more chip, "1 month · $3 fee" (extend_my_loan_paid()).
+// (state.paid), the same sheet has two more choices, "1 week · $1" and "1 month · $3" (extend_my_loan_paid()). Weeks or
+// the month, never both, and never past 30 days from the first due day: the server decides; a kind it does not offer
+// is not shown.
 import type { LocaleCode } from '@/i18n/translations';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -29,13 +31,27 @@ export type ReminderAnswerState = {
    numberWrong?: boolean;
    /** Switch move_due_date: the loans they can move now, by loan id. Absent while off. */
    moves?: Record<string, MoveOffer>;
-   /** Switch paid_extension: the loans they can extend by a month for a fee now, by loan id. Absent while off. */
+   /** Switch paid_extension: the loans they can extend for a fee now (a week and / or the month), by loan id. Absent while off. */
    paid?: Record<string, PaidOffer>;
 };
 /** One loan they can move now (app_private.due_move_offer). Dates are 'YYYY-MM-DD'. */
 export type MoveOffer = { dueOn: string; from: string; to: string; left: number; owed: number; payday: string | null };
-/** One loan they can extend for a fee now (app_private.paid_extension_offer). Dates are 'YYYY-MM-DD'; money in USD. */
-export type PaidOffer = { dueOn: string; newDueOn: string; days: number; fee: number; owedAfter: number };
+export const PAID_KINDS = ['week', 'month'] as const;
+export type PaidKind = (typeof PAID_KINDS)[number];
+/** One paid choice: days added, the fee (whole dollars), the new due day, what they pay then. */
+export type PaidChoice = { days: number; fee: number; newDueOn: string; owedAfter: number };
+/** One loan they can extend for a fee now (app_private.paid_extension_offer): at least one kind. Dates 'YYYY-MM-DD'; USD. */
+export type PaidOffer = { dueOn: string; week: PaidChoice | null; month: PaidChoice | null };
+
+/**
+ * The fee rule, mirrored from app_private.paid_extension_fee: greatest(min, round(amount * pct / 100)), whole dollars,
+ * half away from zero (Postgres round() on numeric). Week 5% (min $1), month 15% (min $3). Pure.
+ */
+export const paidFee = (amount: number, pct: number, minFee: number): number => {
+   const x = (amount * pct) / 100;
+   const r = Math.sign(x) * Math.round(Math.abs(x) + 1e-9);
+   return Math.max(minFee, r);
+};
 export const ANSWERS_OFF: ReminderAnswerState = { on: false, phone: null, open: [] };
 
 /** What answer_reminder said: saved / the same was already open / 3 today already / not this loan now / switch off. */
@@ -120,18 +136,26 @@ export const movesFrom = (v: unknown): Record<string, MoveOffer> | undefined => 
    return out;
 };
 
-/** Pure: the server's paid object; anything odd is left out. Undefined when there is none. */
+/** Pure: the server's paid object; anything odd is left out (a kind, or a loan with no usable kind). Undefined when none. */
 export const paidFrom = (v: unknown): Record<string, PaidOffer> | undefined => {
    if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
    const out: Record<string, PaidOffer> = {};
    for (const [loanId, raw] of Object.entries(v as Record<string, unknown>)) {
       const m = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
-      if (!m || !isDay(m.due_on) || !isDay(m.new_due_on) || m.new_due_on <= m.due_on) continue;
-      const days = Number(m.days);
-      const fee = Number(m.fee);
-      const owedAfter = Number(m.owed_after);
-      if (!Number.isInteger(days) || days < 1 || !Number.isFinite(fee) || fee < 0 || !Number.isFinite(owedAfter)) continue;
-      out[loanId] = { dueOn: m.due_on, newDueOn: m.new_due_on, days, fee, owedAfter };
+      if (!m || !isDay(m.due_on)) continue;
+      const dueOn = m.due_on;
+      const choice = (c: unknown): PaidChoice | null => {
+         const k = c && typeof c === 'object' ? (c as Record<string, unknown>) : null;
+         if (!k || !isDay(k.new_due_on) || k.new_due_on <= dueOn) return null;
+         const days = Number(k.days);
+         const fee = Number(k.fee);
+         const owedAfter = Number(k.owed_after);
+         if (!Number.isInteger(days) || days < 1 || !Number.isFinite(fee) || fee < 0 || !Number.isFinite(owedAfter)) return null;
+         return { days, fee, newDueOn: k.new_due_on, owedAfter };
+      };
+      const week = choice(m.week);
+      const month = choice(m.month);
+      if (week || month) out[loanId] = { dueOn, week, month };
    }
    return out;
 };
@@ -186,15 +210,21 @@ export async function moveDueDate(loanId: string, day: string, reason: AnswerRea
 }
 
 /**
- * A paid extension (extend_my_loan_paid: the server checks every rule again). `seenDue` / `seenFee` are what the sheet
+ * A paid week or month (extend_my_loan_paid: the server checks every rule again). `seenDue` / `seenFee` are what the sheet
  * showed: when either no longer matches, nothing changes and the answer is 'already' (their own paid extension: a
  * second tap) or 'changed', with the values now. `fee` is set on 'extended' and 'already'. Never throws.
  */
-export async function extendPaid(loanId: string, seenDue: string, seenFee: number, reason: AnswerReason): Promise<MoveResult> {
+export async function extendPaid(
+   loanId: string,
+   kind: PaidKind,
+   seenDue: string,
+   seenFee: number,
+   reason: AnswerReason
+): Promise<MoveResult> {
    try {
       const { data, error } = await getSupabaseBrowserClient().rpc(
          'extend_my_loan_paid' as never,
-         { p_loan: loanId, p_seen_due: seenDue, p_seen_fee: seenFee, p_reason: reason } as never
+         { p_loan: loanId, p_kind: kind, p_seen_due: seenDue, p_seen_fee: seenFee, p_reason: reason } as never
       );
       if (error) return { status: 'error' };
       const o = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
@@ -305,12 +335,13 @@ type Copy = {
    moveRefused: string;
    /** "Paid extension" (switch paid_extension). */
    needLonger: string;
-   paidChip: (fee: string) => string;
+   paidWeek: (fee: string) => string;
+   paidMonth: (fee: string) => string;
    extendTo: (day: string) => string;
    paidLine: (fee: string, owed: string, day: string) => string;
    extended: string;
    includesFee: (fee: string) => string;
-   extendMonth: string;
+   extendDue: string;
 };
 
 export const ANSWER_COPY: Record<'en' | 'fil', Copy> = {
@@ -348,12 +379,13 @@ export const ANSWER_COPY: Record<'en' | 'fil', Copy> = {
       ok: 'OK',
       moveRefused: 'This date can’t be moved now.',
       needLonger: 'Need longer?',
-      paidChip: (f) => `1 month · ${f} fee`,
+      paidWeek: (f) => `1 week · ${f}`,
+      paidMonth: (f) => `1 month · ${f}`,
       extendTo: (d) => `Extend to ${d}`,
       paidLine: (f, o, d) => `Extension fee ${f}. You pay ${o} by ${d}.`,
       extended: 'Extended',
       includesFee: (f) => `Includes a ${f} extension fee.`,
-      extendMonth: 'Extend 1 month'
+      extendDue: 'Extend my due date'
    },
    // FIL: NEEDS A NATIVE SPEAKER CHECK
    fil: {
@@ -395,12 +427,13 @@ export const ANSWER_COPY: Record<'en' | 'fil', Copy> = {
       moveRefused: 'Hindi na mailipat ang petsang ito ngayon.',
       // FIL: NEEDS A NATIVE SPEAKER CHECK (paid_extension words, 2026-12-21)
       needLonger: 'Kailangan ng mas matagal?',
-      paidChip: (f) => `1 buwan · ${f} na fee`,
+      paidWeek: (f) => `1 linggo · ${f}`,
+      paidMonth: (f) => `1 buwan · ${f}`,
       extendTo: (d) => `I-extend hanggang ${d}`,
       paidLine: (f, o, d) => `Extension fee ${f}. Babayaran mo ang ${o} hanggang ${d}.`,
       extended: 'Na-extend na',
       includesFee: (f) => `Kasama ang ${f} na extension fee.`,
-      extendMonth: 'I-extend nang 1 buwan'
+      extendDue: 'I-extend ang due date ko'
    }
 };
 
@@ -418,8 +451,8 @@ export type CantPayPreview = {
    reason?: AnswerReason;
    /** The "Moved" screen: what move_my_due_date answered (or extend_my_loan_paid: "Extended"). */
    moved?: MoveResult;
-   /** The sheet opens with the paid chip picked. */
-   pickPaid?: boolean;
+   /** The sheet opens with this paid choice picked. */
+   pickPaid?: PaidKind;
 };
 
 const PREVIEW_SHEETS = ['days', 'call', 'sent_days', 'sent_call', 'limit', 'move', 'moved'] as const;
@@ -436,15 +469,19 @@ export const PREVIEW_MOVE: MoveOffer = {
    payday: '2026-12-26'
 };
 
-/** Dev preview: the same loan ($110 borrowed) extended a month: fee $16.50, pay $137.50 by Thu 21 Jan. */
-export const PREVIEW_PAID: PaidOffer = { dueOn: '2026-12-22', newDueOn: '2027-01-21', days: 30, fee: 16.5, owedAfter: 137.5 };
+/** Dev preview: the same loan ($110 borrowed, $121 to pay): a week for $6 (pay $127 by 29 Dec) or a month for $17. */
+export const PREVIEW_PAID: PaidOffer = {
+   dueOn: '2026-12-22',
+   week: { days: 7, fee: 6, newDueOn: '2026-12-29', owedAfter: 127 },
+   month: { days: 30, fee: 17, newDueOn: '2027-01-21', owedAfter: 138 }
+};
 
 /**
  * Dev preview (/repay-preview): ?cantpay=off|card|days|call|sent_days|sent_call|asked_days|asked_call|limit|move|moved
  * (off = the page as today), &wrong=1 = their number is marked wrong, &move=1 = the loan can be moved (move and moved
  * imply it; &left=0 = the last move). Paid extension: &paid=1 = also offered (move&paid=1 = the sheet with the paid
- * chip); paid = the card with the paid month only (no free move); extend = that card's sheet, the paid chip picked;
- * extended = the "Extended" screen. A made-up number and loan; nothing is sent. Pure.
+ * choices); paid = the card with the paid choices only (no free move); extend = that card's sheet, the week picked;
+ * extended = the "Extended" screen (the week). A made-up number and loan; nothing is sent. Pure.
  */
 export const cantPayPreviewFrom = (search: string, loanId: string): CantPayPreview => {
    const v = new URLSearchParams(search).get('cantpay') ?? 'card';
@@ -475,10 +512,8 @@ export const cantPayPreviewFrom = (search: string, loanId: string): CantPayPrevi
       sheet,
       ...(v === 'days' ? { days: 5 as const, reason: 'pay_late' as const } : {}),
       ...(v === 'move' || v === 'extend' ? { reason: 'pay_late' as const } : {}),
-      ...(v === 'extend' ? { pickPaid: true } : {}),
-      ...(v === 'extended'
-         ? { moved: { status: 'extended' as const, dueOn: PREVIEW_PAID.newDueOn, owed: PREVIEW_PAID.owedAfter, fee: PREVIEW_PAID.fee } }
-         : {}),
+      ...(v === 'extend' ? { pickPaid: 'week' as const } : {}),
+      ...(v === 'extended' ? { moved: { status: 'extended' as const, dueOn: '2026-12-29', owed: 127, fee: 6 } } : {}),
       ...(v === 'moved'
          ? { moved: { status: 'moved' as const, dueOn: PREVIEW_MOVE.payday ?? PREVIEW_MOVE.to, movesLeft: left, owed: PREVIEW_MOVE.owed } }
          : {})

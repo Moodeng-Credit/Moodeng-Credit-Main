@@ -18,9 +18,9 @@ declare
 begin
   select string_agg(x.fn, ', ' order by x.fn) into v_bad
     from (values
-      ('public.reminder_answer_state()',              '052463620383597c4716028d5557b245', '710c8d369a9fbbf252dc6b13d5c2d49d'),
-      ('app_private.keep_borrower_extensions()',      'b28d1db6911869151e8d2bdac37127d7',  '2bf3c687c8b4a93cc28b4e509a6d1e63'),
-      ('public.admin_loan_due_moves(uuid)',           'e61fb76dc6917a0e15c7ae4fbfc9c5ea', '7e211024486114a68ef45683881a9529')
+      ('public.reminder_answer_state()',              '052463620383597c4716028d5557b245', 'f4e3266e3a468a694a57436f427a9423'),
+      ('app_private.keep_borrower_extensions()',      'b28d1db6911869151e8d2bdac37127d7', '2bf3c687c8b4a93cc28b4e509a6d1e63'),
+      ('public.admin_loan_due_moves(uuid)',           'e61fb76dc6917a0e15c7ae4fbfc9c5ea', '312dc0dac222afd19c0956dacd16e915')
     ) as x (fn, was, ours)
    where coalesce((select md5(p.prosrc) from pg_proc p where p.oid = to_regprocedure(x.fn)), '-') not in (x.was, x.ours);
   if v_bad is not null then
@@ -33,34 +33,51 @@ end $$;
 -- 3 s stops the file (nothing changes; run it again). Reset at the end.
 set lock_timeout = '3s';
 
--- "Paid extension" (George 2026-12-21): one more month for a fee, a penalty-priced choice beside the free short move.
--- For borrowers in the app ("Can't pay on time?" sheet) and for the team in admin. The server decides everything: the
--- app sends the loan, the due day it showed, the fee it showed and a reason.
+-- "Paid extension" (George 2026-12-21): more time for a fee, a penalty-priced choice beside the free short move. Two
+-- kinds, always whole dollars: a paid WEEK or the paid MONTH. For borrowers in the app ("Can't pay on time?" sheet) and
+-- for the team in admin. The server decides everything: the app sends the loan, the kind, the due day it showed, the
+-- fee it showed and a reason. Nothing here assumes free moves exist (they may be switched off and the week replace them).
 --
--- Switch (telegram_bot_settings key/value; missing or anything unexpected = off). Not inserted here.
---   paid_extension            off | test | on      test = users.is_test only. Borrowers only: the team's action works
---                                                  whatever the switch says.
---   paid_extension_days       default 30  (at most 60)   days one paid extension adds
---   paid_extension_fee_pct    default 15  (at most 50)   fee = this percent of loans.loan_amount, rounded to cents
---   paid_extension_max        default 1   (at most 3)    paid extensions per loan (the borrower's and the team's)
+-- Switch and numbers (telegram_bot_settings key/value; missing or anything unexpected = off). Not inserted here.
+--   paid_extension                 off | test | on   test = users.is_test only. Borrowers only: the team's actions work
+--                                                    whatever the switch says.
+--   paid_extension_week_days       default 7   (at most 30)    days a paid week adds
+--   paid_extension_week_fee_pct    default 5   (at most 50)    fee = greatest(min fee, round(loan_amount * pct / 100))
+--   paid_extension_week_min_fee    default 1   (at most 100)   dollars
+--   paid_extension_week_max        default 3   (at most 10)    paid weeks per loan
+--   paid_extension_month_days      default 30  (at most 60)
+--   paid_extension_month_fee_pct   default 15  (at most 50)
+--   paid_extension_month_min_fee   default 3   (at most 100)
+--   paid_extension_month_max       default 1   (at most 3)
+--   paid_extension_max_total_days  default 30  (at most 60)    a borrower's choice never puts the due day more than
+--                                                              this many days past the loan's FIRST due day
 -- A MISSING number = its default; present but empty, not a whole number, 0 or below = refused ('off'); above its ceiling
--- = the ceiling (app_private.move_due_date_rule, as the move's numbers).
+-- = the ceiling (app_private.move_due_date_rule, as the move's numbers). Fees are whole dollars (round() on numeric
+-- rounds half away from zero: 2.5 -> 3, 1.25 -> 1); expected week / month: $10 1/3, $20 1/3, $25 1/4, $30 2/5,
+-- $40 2/6, $50 3/8, $60 3/9, $100 5/15.
 --
--- A borrower may buy it when ALL hold (app_private.paid_extension_check; else the status in brackets):
+-- A borrower may buy one when ALL hold (app_private.paid_extension_check; else the status in brackets):
 --   every "closed" and "late" rule of app_private.due_move_check, and inside its open window (move_due_date_open_days):
 --   that is, due_move_check says 'ok' or 'used_up' (used_up is decided after closed, late and too_early). The free
 --   move's own limits (moves, days) do not matter, nor does the move_due_date switch. A move number setting that is
 --   unusable makes due_move_check say 'off', which refuses this too (fail closed)          [off|closed|late|too_early]
 --   loans.loan_amount is above 0                                                                              [closed]
---   paid extensions on this loan (loan_paid_extensions, team ones too) < paid_extension_max                  [used_up]
+--   weeks OR the month, never both: a week while no month was bought and weeks < week_max; the month while no week
+--   and no month was bought (month_max); the team's paid rows count too;
+--   and (new due day - first due day) <= max_total_days, counting every earlier extension of any kind. First due day =
+--   the earliest loan_extensions.previous_due_date of the loan, else its due date, on the reminders' calendar (as the
+--   move). Why: the credit line (vault) keeps the ORIGINAL due date on chain, and its write-off point is 30 days after
+--   it. So a loan already moved by any day cannot buy the month, and a week that would pass 30 is not offered.
+--   Neither kind left                                                                                        [used_up]
+-- The check runs again inside the write, under the loan's row lock: two taps at once end with exactly one applied.
 --
 -- The write (app_private.paid_extension_write, one transaction, under the row lock the caller took):
 --   one loan_extensions row, source 'borrower_paid' (the app) or 'team_paid' (admin_extend_loan_paid). Its days count
---   in the move's "all days added" total (after a paid month no free move is left) but not as a move;
+--   in the move's "all days added" total but not as a move;
 --   loans.due_date + N whole days on the loan's clock (as a move), loans.total_repayment_amount + fee,
 --   loans.due_moved_days + N (rewards, the "2nd half" and auto-pay timing still read the old date; "late" and "on
 --   time" read the new one, as for a move);
---   one loan_paid_extensions row (team only); open "I need more days" requests on the loan are closed.
+--   one loan_paid_extensions row (team only, with its kind); open "I need more days" requests on the loan are closed.
 --   The app sends the due day AND the fee it showed: when either no longer matches, nothing changes and the answer is
 --   'already' (their own paid extension: a second tap) or 'changed', with the values as they are now.
 -- The credit line (vault) keeps its total and due date on chain: nothing on chain is called. After a paid extension
@@ -70,34 +87,37 @@ set lock_timeout = '3s';
 -- Pieces:
 --   loan_extensions_source_check          + 'borrower_paid', 'team_paid'
 --   app_private.keep_borrower_extensions  re-created: the app cannot write any row that is not 'team' (from 20261220210000)
---   loan_paid_extensions (table)          a paid extension: days, fee, totals, who. Team only (RLS on, no policy)
+--   loan_paid_extensions (table)          a paid extension: kind, days, fee, totals, who. Team only (RLS on, no policy)
 --   app_private.paid_extension_on(uuid)   the switch for one person
---   app_private.paid_extension_rules()    {days, fee_pct, max} or null when any is unusable
+--   app_private.paid_extension_rules()    {week: {days, fee_pct, min_fee, max}, month: {…}, max_total} or null
+--   app_private.paid_extension_fee(numeric, int, int)  greatest(min, round(amount * pct / 100)): whole dollars
 --   app_private.paid_extension_check(uuid, uuid)  {status: ok|off|closed|late|too_early|used_up, offer…}; null = not theirs
---   app_private.paid_extension_offer(uuid, uuid)  {loan_id, due_on, new_due_on, days, fee, owed_after} or null
+--   app_private.paid_extension_offer(uuid, uuid)  {loan_id, due_on, week: {days, fee, new_due_on, owed_after} | null, month}
 --   app_private.paid_extension_write(...) the write, shared by the two callers below
---   extend_my_loan_paid(uuid, date, numeric, text)   the app's: {status, due_on, days, fee, owed}
---   admin_extend_loan_paid(uuid, numeric, text)       admins: the same write, allowed when late, fee = given or the rule
---   admin_paid_extension_quote(uuid)                  admins: what "Paid month" would do now (days, fee, totals)
+--   extend_my_loan_paid(uuid, text, date, numeric, text)  the app's: {status, due_on, days, fee, owed}
+--   admin_extend_loan_paid(uuid, text, numeric, text)     admins: the same write, allowed when late and past the cap,
+--                                                         fee = given (as typed) or the rule
+--   admin_paid_extension_quote(uuid)                      admins: what "Paid week" / "Paid month" would do now
 --   paid_extension_card(uuid)             service role: the team line's facts
 --   private.paid_extension_notify (trg)   the team line through loan-request-telegram-notification ('paid_extended')
 --   reminder_answer_state()               + paid: {loan_id: offer} while the switch is on for them (not Indonesia)
---   admin_loan_due_moves(uuid)            + the person's paid extensions (paid: true, fee, by_team)
+--   admin_loan_due_moves(uuid)            + the person's paid extensions (paid: true, kind, fee, by_team)
 --
 -- Re-created here, each copied from its current definition with only the changes listed above:
 --   reminder_answer_state, keep_borrower_extensions, admin_loan_due_moves   from 20261220210000_move_due_date.sql
 -- Running 20261220210000 again later puts them back without the paid parts: run this file again after it.
--- File number: 20261221220000 (asked for as 20261221140000, which live already uses for another feature; 180000 was the first free try).
+-- File number: 20261221220000 (asked for as 20261221140000, which live already uses for another feature).
 -- With the switch off or missing every re-created function returns exactly what it returned before (admin_loan_due_moves
 -- too while no paid extension exists), and the move behaves exactly as before.
 --
 -- Safe to run twice. ROLLBACK (then re-run the three definitions above from 20261220210000):
 --   drop trigger if exists trg_paid_extension_notify on public.loan_paid_extensions;
---   drop function if exists public.extend_my_loan_paid(uuid, date, numeric, text), public.admin_extend_loan_paid(uuid, numeric, text),
---     public.admin_paid_extension_quote(uuid), public.paid_extension_card(uuid), private.paid_extension_notify(),
---     app_private.paid_extension_write(public.loans, uuid, int, numeric, numeric, boolean, text, text),
+--   drop function if exists public.extend_my_loan_paid(uuid, text, date, numeric, text),
+--     public.admin_extend_loan_paid(uuid, text, numeric, text), public.admin_paid_extension_quote(uuid),
+--     public.paid_extension_card(uuid), private.paid_extension_notify(),
+--     app_private.paid_extension_write(public.loans, uuid, text, int, numeric, numeric, boolean, text, text),
 --     app_private.paid_extension_offer(uuid, uuid), app_private.paid_extension_check(uuid, uuid),
---     app_private.paid_extension_rules(), app_private.paid_extension_on(uuid);
+--     app_private.paid_extension_fee(numeric, int, int), app_private.paid_extension_rules(), app_private.paid_extension_on(uuid);
 --   drop table if exists public.loan_paid_extensions;
 --   (only once no row uses them) alter table public.loan_extensions drop constraint loan_extensions_source_check,
 --     add constraint loan_extensions_source_check check (source in ('team', 'borrower'));
@@ -138,6 +158,7 @@ create table if not exists public.loan_paid_extensions (
   extension_id uuid primary key references public.loan_extensions (id) on delete cascade,
   loan_id uuid not null references public.loans (id) on delete cascade,
   user_id uuid not null references public.users (id) on delete cascade,
+  kind text not null check (kind in ('week', 'month')),
   days int not null check (days between 1 and 60),
   fee numeric(12, 2) not null check (fee >= 0),
   -- The percent rule used; null when the team typed its own fee.
@@ -177,17 +198,37 @@ stable
 security definer
 set search_path = ''
 as $$
-  select case when r.days is null or r.fee_pct is null or r.max is null then null
-              else jsonb_build_object('days', r.days, 'fee_pct', r.fee_pct, 'max', r.max) end
-    from (select app_private.move_due_date_rule('paid_extension_days', 30, 60) days,
-                 app_private.move_due_date_rule('paid_extension_fee_pct', 15, 50) fee_pct,
-                 app_private.move_due_date_rule('paid_extension_max', 1, 3) max) r;
+  select case when num_nulls(r.wd, r.wp, r.wm, r.wx, r.md, r.mp, r.mm, r.mx, r.total) > 0 then null
+              else jsonb_build_object(
+                'week', jsonb_build_object('days', r.wd, 'fee_pct', r.wp, 'min_fee', r.wm, 'max', r.wx),
+                'month', jsonb_build_object('days', r.md, 'fee_pct', r.mp, 'min_fee', r.mm, 'max', r.mx),
+                'max_total', r.total) end
+    from (select app_private.move_due_date_rule('paid_extension_week_days', 7, 30) wd,
+                 app_private.move_due_date_rule('paid_extension_week_fee_pct', 5, 50) wp,
+                 app_private.move_due_date_rule('paid_extension_week_min_fee', 1, 100) wm,
+                 app_private.move_due_date_rule('paid_extension_week_max', 3, 10) wx,
+                 app_private.move_due_date_rule('paid_extension_month_days', 30, 60) md,
+                 app_private.move_due_date_rule('paid_extension_month_fee_pct', 15, 50) mp,
+                 app_private.move_due_date_rule('paid_extension_month_min_fee', 3, 100) mm,
+                 app_private.move_due_date_rule('paid_extension_month_max', 1, 3) mx,
+                 app_private.move_due_date_rule('paid_extension_max_total_days', 30, 60) total) r;
 $$;
 revoke all on function app_private.paid_extension_rules() from public, anon, authenticated;
 
--- ── Can they buy it now ─────────────────────────────────────────────────────────────────────────────────────────────
--- Null = not their loan. Else {status} or {status: 'ok', loan_id, due_on, new_due_on, days, fee, owed_after}. Does not
--- read the switch: callers check app_private.paid_extension_on first.
+-- Whole dollars: greatest(min fee, round(amount * pct / 100)). Mirrored in src/lib/reminderAnswers.ts (paidFee).
+create or replace function app_private.paid_extension_fee(p_amount numeric, p_pct int, p_min int)
+returns numeric
+language sql
+immutable
+set search_path = ''
+as $$
+  select greatest(p_min::numeric, round(coalesce(p_amount, 0) * p_pct / 100));
+$$;
+revoke all on function app_private.paid_extension_fee(numeric, int, int) from public, anon, authenticated;
+
+-- ── Can they buy one now ────────────────────────────────────────────────────────────────────────────────────────────
+-- Null = not their loan. Else {status} or {status: 'ok', loan_id, due_on, week: {days, fee, new_due_on, owed_after} |
+-- null, month: … | null} (at least one of the two). Does not read the switch: callers check paid_extension_on first.
 create or replace function app_private.paid_extension_check(p_user uuid, p_loan uuid)
 returns jsonb
 language plpgsql
@@ -201,9 +242,15 @@ declare
   v_rules jsonb := app_private.paid_extension_rules();
   v_tz text;
   v_due date;
-  v_days int;
-  v_fee numeric;
+  v_first date;
+  v_weeks int;
+  v_months int;
   v_owed numeric;
+  v_out jsonb := '{}'::jsonb;
+  k text;
+  r jsonb;
+  v_fee numeric;
+  v_ok boolean;
 begin
   if v_move is null then return null; end if;
   if v_rules is null then return jsonb_build_object('status', 'off'); end if;
@@ -212,19 +259,32 @@ begin
   if v_move ->> 'status' not in ('ok', 'used_up') then return jsonb_build_object('status', v_move ->> 'status'); end if;
   select * into l from public.loans x where x.id = p_loan and x.borrower_user_id = p_user;
   if coalesce(l.loan_amount, 0) <= 0 then return jsonb_build_object('status', 'closed'); end if;
-  if (select count(*) from public.loan_paid_extensions p where p.loan_id = l.id) >= (v_rules ->> 'max')::int then
-    return jsonb_build_object('status', 'used_up');
-  end if;
   v_tz := case when app_private.is_usable_timezone(l.due_timezone) then l.due_timezone else 'Asia/Manila' end;
   v_due := (l.due_date at time zone v_tz)::date;
-  v_days := (v_rules ->> 'days')::int;
-  v_fee := round(l.loan_amount * (v_rules ->> 'fee_pct')::numeric / 100, 2);
-  -- What the Repay screen asks now (an attached fee discount off), as the move's owed, plus the fee.
+  -- The first due day: before any extension of any kind (team, free move, paid).
+  v_first := coalesce((select (min(e.previous_due_date) at time zone v_tz)::date from public.loan_extensions e where e.loan_id = l.id), v_due);
+  select count(*) filter (where p.kind = 'week')::int, count(*) filter (where p.kind = 'month')::int
+    into v_weeks, v_months
+    from public.loan_paid_extensions p where p.loan_id = l.id;
+  -- What the Repay screen asks now (an attached fee discount off), as the move's owed.
   v_owed := greatest(coalesce(l.total_repayment_amount, 0) - coalesce(l.repaid_amount, 0)
                      - coalesce((select d.amount from public.loan_fee_discounts d where d.loan_id = l.id and d.state = 'attached'), 0), 0);
-  return jsonb_build_object(
-    'status', 'ok', 'loan_id', l.id, 'due_on', v_due, 'new_due_on', v_due + v_days, 'days', v_days,
-    'fee', v_fee, 'owed_after', round(v_owed + v_fee, 2));
+  foreach k in array array['week', 'month'] loop
+    r := v_rules -> k;
+    -- Weeks or the month, never both; and never past max_total days from the first due day.
+    v_ok := case when k = 'week' then v_months = 0 and v_weeks < (r ->> 'max')::int
+                 else v_weeks = 0 and v_months < (r ->> 'max')::int end
+            and (v_due + (r ->> 'days')::int) - v_first <= (v_rules ->> 'max_total')::int;
+    if v_ok then
+      v_fee := app_private.paid_extension_fee(l.loan_amount, (r ->> 'fee_pct')::int, (r ->> 'min_fee')::int);
+      v_out := v_out || jsonb_build_object(k, jsonb_build_object('days', (r ->> 'days')::int, 'fee', v_fee,
+                 'new_due_on', v_due + (r ->> 'days')::int, 'owed_after', round(v_owed + v_fee, 2)));
+    else
+      v_out := v_out || jsonb_build_object(k, null);
+    end if;
+  end loop;
+  if v_out -> 'week' = 'null'::jsonb and v_out -> 'month' = 'null'::jsonb then return jsonb_build_object('status', 'used_up'); end if;
+  return jsonb_build_object('status', 'ok', 'loan_id', l.id, 'due_on', v_due) || v_out;
 end;
 $$;
 revoke all on function app_private.paid_extension_check(uuid, uuid) from public, anon, authenticated;
@@ -242,7 +302,7 @@ revoke all on function app_private.paid_extension_offer(uuid, uuid) from public,
 
 -- ── The write (callers lock the loan row first) ─────────────────────────────────────────────────────────────────────
 create or replace function app_private.paid_extension_write(
-  p_loan public.loans, p_actor uuid, p_days int, p_fee numeric, p_pct numeric, p_by_team boolean, p_reason_code text, p_reason text)
+  p_loan public.loans, p_actor uuid, p_kind text, p_days int, p_fee numeric, p_pct numeric, p_by_team boolean, p_reason_code text, p_reason text)
 returns jsonb
 language plpgsql
 security definer
@@ -264,8 +324,8 @@ begin
      set due_date = v_new, total_repayment_amount = v_after, due_moved_days = due_moved_days + p_days
    where id = p_loan.id;
   -- After the loans update: the team line (its trigger) reads the new total.
-  insert into public.loan_paid_extensions (extension_id, loan_id, user_id, days, fee, fee_pct, total_before, total_after, by_team, reason_code)
-  values (v_ext, p_loan.id, p_loan.borrower_user_id, p_days, p_fee, p_pct, v_before, v_after, p_by_team, p_reason_code);
+  insert into public.loan_paid_extensions (extension_id, loan_id, user_id, kind, days, fee, fee_pct, total_before, total_after, by_team, reason_code)
+  values (v_ext, p_loan.id, p_loan.borrower_user_id, p_kind, p_days, p_fee, p_pct, v_before, v_after, p_by_team, p_reason_code);
   -- Their open "I need more days" request on this loan is answered: the date moved (its team card is stamped by the
   -- team line, paid_extension_card.closed_answers).
   update public.reminder_answers
@@ -275,18 +335,21 @@ begin
                             'total_before', v_before, 'total_after', v_after);
 end;
 $$;
-revoke all on function app_private.paid_extension_write(public.loans, uuid, int, numeric, numeric, boolean, text, text) from public, anon, authenticated;
+revoke all on function app_private.paid_extension_write(public.loans, uuid, text, int, numeric, numeric, boolean, text, text) from public, anon, authenticated;
 
 -- ── The borrower's ──────────────────────────────────────────────────────────────────────────────────────────────────
 -- {status, ...}:
 --   extended   {due_on, days, fee, owed}; owed = what they pay now (the fee included)
 --   already    the due day is no longer the one the app showed and the last change was their own paid extension (a
 --              second tap): nothing new, {due_on, fee: that extension's fee, owed}
---   changed    the due day changed otherwise, or the fee is no longer the one shown: nothing changes, {due_on, and the
---              offer as it is now when there is one: new_due_on, days, fee, owed_after}
---   off | closed | late | too_early | used_up   as in paid_extension_check
--- Raises 42501 signed out or on someone else's loan (no row is locked then), 22023 on a bad day, fee or reason.
-create or replace function public.extend_my_loan_paid(p_loan uuid, p_seen_due date, p_seen_fee numeric, p_reason text)
+--   changed    the due day changed otherwise, or this kind's fee is no longer the one shown: nothing changes, {due_on,
+--              and the offer as it is now when there is one: week, month}
+--   used_up    this kind is not offered now (weeks or the month, the 30 days from the first due day)
+--   off | closed | late | too_early   as in paid_extension_check
+-- The whole check runs here again, under the loan's row lock. Raises 42501 signed out or on someone else's loan (no row
+-- is locked then), 22023 on a bad kind, day, fee or reason.
+drop function if exists public.extend_my_loan_paid(uuid, date, numeric, text);
+create or replace function public.extend_my_loan_paid(p_loan uuid, p_kind text, p_seen_due date, p_seen_fee numeric, p_reason text)
 returns jsonb
 language plpgsql
 security definer
@@ -298,13 +361,14 @@ declare
   v_tz text;
   v_due_now date;
   v_check jsonb;
+  v_pick jsonb;
   v_rules jsonb;
   v_w jsonb;
   v_owed numeric;
 begin
   if v_uid is null then raise exception 'sign in first' using errcode = '42501'; end if;
-  if p_seen_due is null or p_seen_fee is null or p_seen_fee < 0 or p_reason is null
-     or p_reason not in ('pay_late', 'emergency', 'lost_job', 'other') then
+  if p_kind is null or p_kind not in ('week', 'month') or p_seen_due is null or p_seen_fee is null or p_seen_fee < 0
+     or p_reason is null or p_reason not in ('pay_late', 'emergency', 'lost_job', 'other') then
     raise exception 'bad answer' using errcode = '22023';
   end if;
   -- One at a time per loan (moves too): a second call waits here and then sees the first one's date.
@@ -327,22 +391,26 @@ begin
   end if;
   v_check := app_private.paid_extension_check(v_uid, p_loan);
   if v_check ->> 'status' is distinct from 'ok' then return jsonb_build_object('status', coalesce(v_check ->> 'status', 'closed')); end if;
-  if round(p_seen_fee, 2) <> (v_check ->> 'fee')::numeric then
+  v_pick := v_check -> p_kind;
+  if v_pick is null or v_pick = 'null'::jsonb then return jsonb_build_object('status', 'used_up'); end if;
+  if round(p_seen_fee, 2) <> (v_pick ->> 'fee')::numeric then
     return jsonb_build_object('status', 'changed', 'due_on', v_due_now) || (v_check - 'status' - 'loan_id' - 'due_on');
   end if;
   v_rules := app_private.paid_extension_rules();
-  v_w := app_private.paid_extension_write(v_loan, v_uid, (v_check ->> 'days')::int, (v_check ->> 'fee')::numeric,
-                                          (v_rules ->> 'fee_pct')::numeric, false, p_reason, null);
-  return jsonb_build_object('status', 'extended', 'due_on', v_w -> 'due_on', 'days', (v_check ->> 'days')::int,
-    'fee', (v_check ->> 'fee')::numeric, 'owed', (v_check ->> 'owed_after')::numeric);
+  v_w := app_private.paid_extension_write(v_loan, v_uid, p_kind, (v_pick ->> 'days')::int, (v_pick ->> 'fee')::numeric,
+                                          (v_rules -> p_kind ->> 'fee_pct')::numeric, false, p_reason, null);
+  return jsonb_build_object('status', 'extended', 'due_on', v_w -> 'due_on', 'days', (v_pick ->> 'days')::int,
+    'fee', (v_pick ->> 'fee')::numeric, 'owed', (v_pick ->> 'owed_after')::numeric);
 end;
 $$;
-revoke all on function public.extend_my_loan_paid(uuid, date, numeric, text) from public, anon;
-grant execute on function public.extend_my_loan_paid(uuid, date, numeric, text) to authenticated;
+revoke all on function public.extend_my_loan_paid(uuid, text, date, numeric, text) from public, anon;
+grant execute on function public.extend_my_loan_paid(uuid, text, date, numeric, text) to authenticated;
 
 -- ── The team's ──────────────────────────────────────────────────────────────────────────────────────────────────────
--- What "Paid month" would do now: {loan_id, days, fee_pct, fee, due_on, new_due_on, total_before, total_after}. The
--- numbers come from the settings (their defaults when missing) whatever the switch says. Admins only.
+-- What "Paid week" / "Paid month" would do now: {loan_id, due_on, first_due_on, max_total, total_before, week: {days,
+-- fee_pct, min_fee, fee, new_due_on, total_after, past_days}, month: …}. past_days = new due day - first due day: the
+-- form warns above max_total. The numbers come from the settings (their defaults when missing) whatever the switch says
+-- and whatever the borrower's limits. Admins only.
 create or replace function public.admin_paid_extension_quote(p_loan_id uuid)
 returns jsonb
 language plpgsql
@@ -354,6 +422,11 @@ declare
   l public.loans%rowtype;
   v_rules jsonb := app_private.paid_extension_rules();
   v_tz text;
+  v_due date;
+  v_first date;
+  v_out jsonb;
+  k text;
+  r jsonb;
   v_fee numeric;
 begin
   if not app_private.is_moodeng_admin() then raise exception 'admins only' using errcode = '42501'; end if;
@@ -361,20 +434,29 @@ begin
   select * into l from public.loans x where x.id = p_loan_id;
   if not found then raise exception 'loan not found' using errcode = '22023'; end if;
   v_tz := case when app_private.is_usable_timezone(l.due_timezone) then l.due_timezone else 'Asia/Manila' end;
-  v_fee := round(coalesce(l.loan_amount, 0) * (v_rules ->> 'fee_pct')::numeric / 100, 2);
-  return jsonb_build_object('loan_id', l.id, 'days', (v_rules ->> 'days')::int, 'fee_pct', (v_rules ->> 'fee_pct')::int, 'fee', v_fee,
-    'due_on', (l.due_date at time zone v_tz)::date, 'new_due_on', (l.due_date at time zone v_tz)::date + (v_rules ->> 'days')::int,
-    'total_before', coalesce(l.total_repayment_amount, 0), 'total_after', coalesce(l.total_repayment_amount, 0) + v_fee);
+  v_due := (l.due_date at time zone v_tz)::date;
+  v_first := coalesce((select (min(e.previous_due_date) at time zone v_tz)::date from public.loan_extensions e where e.loan_id = l.id), v_due);
+  v_out := jsonb_build_object('loan_id', l.id, 'due_on', v_due, 'first_due_on', v_first, 'max_total', (v_rules ->> 'max_total')::int,
+                              'total_before', coalesce(l.total_repayment_amount, 0));
+  foreach k in array array['week', 'month'] loop
+    r := v_rules -> k;
+    v_fee := app_private.paid_extension_fee(l.loan_amount, (r ->> 'fee_pct')::int, (r ->> 'min_fee')::int);
+    v_out := v_out || jsonb_build_object(k, jsonb_build_object('days', (r ->> 'days')::int, 'fee_pct', (r ->> 'fee_pct')::int,
+               'min_fee', (r ->> 'min_fee')::int, 'fee', v_fee, 'new_due_on', v_due + (r ->> 'days')::int,
+               'total_after', coalesce(l.total_repayment_amount, 0) + v_fee, 'past_days', v_due + (r ->> 'days')::int - v_first));
+  end loop;
+  return v_out;
 end;
 $$;
 revoke all on function public.admin_paid_extension_quote(uuid) from public, anon;
 grant execute on function public.admin_paid_extension_quote(uuid) to authenticated;
 
--- The team's paid month (admins only): the same write with source 'team_paid'. Allowed when late too; the loan must be
--- Lent, not Paid, with a due date (as admin_extend_loan). Fee = p_fee (0..loan_amount, rounded to cents) or the percent
--- rule. Not capped by paid_extension_max (the team decides), but its row counts toward the borrower's max.
--- Returns admin_extend_loan's fields + {fee, total_before, total_after}.
-create or replace function public.admin_extend_loan_paid(p_loan_id uuid, p_fee numeric default null, p_reason text default null)
+-- The team's paid week or month (admins only): the same write with source 'team_paid'. Allowed when late too, past the
+-- borrower's cap and limits (the team decides; the form warns); the loan must be Lent, not Paid, with a due date (as
+-- admin_extend_loan). Fee = p_fee as typed (0..loan_amount, cents allowed) or the rule. Its row counts toward the
+-- borrower's limits. Returns admin_extend_loan's fields + {kind, fee, total_before, total_after}.
+drop function if exists public.admin_extend_loan_paid(uuid, numeric, text);
+create or replace function public.admin_extend_loan_paid(p_loan_id uuid, p_kind text, p_fee numeric default null, p_reason text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -383,11 +465,13 @@ as $$
 declare
   v_loan public.loans%rowtype;
   v_rules jsonb := app_private.paid_extension_rules();
+  r jsonb;
   v_fee numeric;
   v_days int;
   v_w jsonb;
 begin
   if not app_private.is_moodeng_admin() then raise exception 'not authorized' using errcode = '42501'; end if;
+  if p_kind is null or p_kind not in ('week', 'month') then raise exception 'kind must be week or month' using errcode = '22023'; end if;
   if v_rules is null then raise exception 'a paid_extension_* setting is not a whole number above 0' using errcode = '22023'; end if;
   select * into v_loan from public.loans where id = p_loan_id for update;
   if not found then raise exception 'loan not found'; end if;
@@ -397,19 +481,20 @@ begin
   if p_fee is not null and (p_fee < 0 or p_fee > coalesce(v_loan.loan_amount, 0)) then
     raise exception 'the fee must be between 0 and the amount borrowed' using errcode = '22023';
   end if;
-  v_fee := round(coalesce(p_fee, coalesce(v_loan.loan_amount, 0) * (v_rules ->> 'fee_pct')::numeric / 100), 2);
-  v_days := (v_rules ->> 'days')::int;
-  v_w := app_private.paid_extension_write(v_loan, auth.uid(), v_days, v_fee,
-                                          case when p_fee is null then (v_rules ->> 'fee_pct')::numeric end, true, null, p_reason);
+  r := v_rules -> p_kind;
+  v_fee := coalesce(round(p_fee, 2), app_private.paid_extension_fee(v_loan.loan_amount, (r ->> 'fee_pct')::int, (r ->> 'min_fee')::int));
+  v_days := (r ->> 'days')::int;
+  v_w := app_private.paid_extension_write(v_loan, auth.uid(), p_kind, v_days, v_fee,
+                                          case when p_fee is null then (r ->> 'fee_pct')::numeric end, true, null, p_reason);
   return jsonb_build_object(
     'extension_id', v_w -> 'extension_id', 'loan_id', v_loan.id, 'tracking_id', v_loan.tracking_id,
     'borrower_user_id', v_loan.borrower_user_id, 'lender_user_id', v_loan.lender_user_id,
     'previous_due_date', v_loan.due_date, 'new_due_date', v_w -> 'new_due_date', 'days_extended', v_days,
-    'fee', v_fee, 'total_before', v_w -> 'total_before', 'total_after', v_w -> 'total_after');
+    'kind', p_kind, 'fee', v_fee, 'total_before', v_w -> 'total_before', 'total_after', v_w -> 'total_after');
 end;
 $$;
-revoke all on function public.admin_extend_loan_paid(uuid, numeric, text) from public, anon;
-grant execute on function public.admin_extend_loan_paid(uuid, numeric, text) to authenticated;
+revoke all on function public.admin_extend_loan_paid(uuid, text, numeric, text) from public, anon;
+grant execute on function public.admin_extend_loan_paid(uuid, text, numeric, text) to authenticated;
 
 -- ── The team hears it (one line) ────────────────────────────────────────────────────────────────────────────────────
 -- The facts for _shared/paidExtension.ts. from / to: the days the reminders named and now name.
@@ -425,7 +510,7 @@ as $$
     'name', app_private.reminder_name(p.user_id),
     'from', (e.previous_due_date at time zone z.tz)::date,
     'to', (e.new_due_date at time zone z.tz)::date,
-    'days', p.days, 'fee', p.fee, 'total_after', p.total_after,
+    'kind', p.kind, 'days', p.days, 'fee', p.fee, 'total_after', p.total_after,
     'owed', greatest(p.total_after - coalesce(l.repaid_amount, 0), 0),
     'by_team', p.by_team, 'reason', p.reason_code,
     'credit_line', l.vault_address is not null,
@@ -501,10 +586,10 @@ begin
       join public.loan_extensions e on e.id = m.extension_id
       join public.loans l on l.id = m.loan_id
      where m.user_id = p_user), '[]'::jsonb)
-    -- "Paid extension": one entry per paid extension (the borrower's or the team's), after the moves. No move_no.
+    -- "Paid extension": one entry per paid week / month (the borrower's or the team's), after the moves. No move_no.
     || coalesce((
     select jsonb_agg(jsonb_build_object(
-             'loan_id', p.loan_id, 'days', p.days, 'reason', p.reason_code, 'paid', true, 'fee', p.fee, 'by_team', p.by_team,
+             'loan_id', p.loan_id, 'days', p.days, 'reason', p.reason_code, 'paid', true, 'kind', p.kind, 'fee', p.fee, 'by_team', p.by_team,
              'to', (e.new_due_date at time zone case when app_private.is_usable_timezone(l.due_timezone) then l.due_timezone else 'Asia/Manila' end)::date,
              'created_at', p.created_at)
            order by p.created_at)
@@ -543,8 +628,8 @@ as $$
                                                                     and l.repayment_status::text in ('Unpaid', 'Partial')) x
                                                           where x.o is not null), '{}'::jsonb))
               else '{}'::jsonb end
-      -- "Paid extension" (switch paid_extension): the loans they can extend by a month for a fee now. Absent while off,
-      -- and for Indonesia.
+      -- "Paid extension" (switch paid_extension): the loans they can extend by a paid week or month now. Absent while
+      -- off, and for Indonesia.
       || case when app_private.paid_extension_on(u.id) and u.market is distinct from 'ID'
               then jsonb_build_object('paid', coalesce((select jsonb_object_agg(x.id::text, x.o - 'loan_id')
                                                           from (select l.id, app_private.paid_extension_offer(u.id, l.id) o from public.loans l

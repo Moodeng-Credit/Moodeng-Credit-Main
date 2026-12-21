@@ -1,8 +1,8 @@
 // "Move my due date" on the person page: under a loan's due day, one line per move the borrower made themselves
 // ("Due date moved by the borrower: +5 days · pay is late · 20 Dec · move 1 of 2"). Read from loan_due_moves through
 // admin_loan_due_moves (admins only; migration 20261220210000). Nothing is read for anyone else; [] when none.
-// "Paid extension" (migration 20261221220000): the same list also carries each paid month (paid: true, fee, by_team):
-// "Due date extended 1 month by the borrower · fee $3 · emergency · 22 Jan".
+// "Paid extension" (migration 20261221220000): the same list also carries each paid week / month (paid: true, kind,
+// fee, by_team): "Due date extended 1 week by the borrower · fee $1 · emergency · 30 Dec".
 import { useEffect, useState } from 'react';
 
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -16,7 +16,7 @@ export type LoanDueMove = {
    moveNo: number;
    maxMoves: number;
    /** A paid extension: its fee, and whether the team gave it. Absent for a free move. */
-   paid?: { fee: number; byTeam: boolean };
+   paid?: { fee: number; byTeam: boolean; kind: 'week' | 'month' | null };
 };
 
 const REASONS: Record<string, string> = {
@@ -45,7 +45,7 @@ export const dueMovesFrom = (v: unknown): LoanDueMove[] =>
                to: m.to,
                moveNo: 0,
                maxMoves: 0,
-               paid: { fee, byTeam: m.by_team === true }
+               paid: { fee, byTeam: m.by_team === true, kind: m.kind === 'week' || m.kind === 'month' ? m.kind : null }
             }
          ];
       }
@@ -69,7 +69,8 @@ export const dueMoveLine = (m: LoanDueMove): string => {
    const day = new Date(`${m.to}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
    const reason = m.reason ? ` · ${REASONS[m.reason] ?? m.reason}` : '';
    if (m.paid) {
-      const span = m.days === 30 ? '1 month' : `${m.days} days`;
+      const span =
+         m.paid.kind === 'week' && m.days === 7 ? '1 week' : m.paid.kind !== 'week' && m.days === 30 ? '1 month' : `${m.days} days`;
       const fee = `$${Number.isInteger(m.paid.fee) ? m.paid.fee : m.paid.fee.toFixed(2)}`;
       return `Due date extended ${span} by ${m.paid.byTeam ? 'the team' : 'the borrower'} · fee ${fee}${reason} · ${day}`;
    }

@@ -29,7 +29,9 @@ import {
    type MoveResult,
    moveUsd,
    openFor,
+   PAID_KINDS,
    paidDayLabel,
+   type PaidKind,
    type ReminderAnswerState
 } from '@/lib/reminderAnswers';
 import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -78,7 +80,7 @@ export default function CantPayCard({
    const [pickDay, setPickDay] = useState<string | null>(
       preview?.sheet === 'move' ? (preview.state.moves?.[loanId]?.payday ?? null) : null
    );
-   const [pickPaid, setPickPaid] = useState(preview?.pickPaid === true);
+   const [pickPaid, setPickPaid] = useState<PaidKind | null>(preview?.pickPaid ?? null);
    const [moved, setMoved] = useState<MoveResult | null>(preview?.moved ?? null);
    const [refused, setRefused] = useState(false);
 
@@ -100,6 +102,8 @@ export default function CantPayCard({
    const open = openFor(state, loanId);
    const offer = state.moves?.[loanId] ?? null;
    const paidOffer = state.paid?.[loanId] ?? null;
+   // The paid choice picked (only one the server offers now).
+   const paid = pickPaid && paidOffer ? paidOffer[pickPaid] : null;
    const lang = answerLang(locale);
    const asked = (a: AppAnswer) => state.open.some((o) => o.loan_id === loanId && o.answer === a);
 
@@ -116,26 +120,26 @@ export default function CantPayCard({
    };
    const openMove = () => {
       setPickDay(offer?.payday ?? null);
-      setPickPaid(false);
+      setPickPaid(null);
       setReason(null);
       setRefused(false);
       setSheet('move');
    };
-   // No free move left: the same sheet with the paid chip only, already picked.
+   // No free move on offer: the same sheet with the paid choices only, none picked.
    const openPaid = () => {
       setPickDay(null);
-      setPickPaid(true);
+      setPickPaid(null);
       setReason(null);
       setRefused(false);
       setSheet('move');
    };
    const extend = async () => {
-      if (busy || !pickPaid || !reason || !paidOffer) return;
+      if (busy || !pickPaid || !paid || !reason || !paidOffer) return;
       setBusy(true);
       setError(false);
       const r: MoveResult = preview
-         ? { status: 'extended', dueOn: paidOffer.newDueOn, owed: paidOffer.owedAfter, fee: paidOffer.fee }
-         : await extendPaid(loanId, paidOffer.dueOn, paidOffer.fee, reason);
+         ? { status: 'extended', dueOn: paid.newDueOn, owed: paid.owedAfter, fee: paid.fee }
+         : await extendPaid(loanId, pickPaid, paidOffer.dueOn, paid.fee, reason);
       setBusy(false);
       // 'changed' with the due day it showed: only the fee changed (a setting). Nothing happened: a refusal, and the
       // card reads the state again on close.
@@ -232,10 +236,10 @@ export default function CantPayCard({
             </div>
          ) : (
             <div className="mt-0.5 flex flex-wrap items-center gap-x-5">
-               {/* Paid extension offered, no free move: "Extend 1 month" first. Absent otherwise (the card as before). */}
+               {/* Paid extension offered, no free move: "Extend my due date" first. Absent otherwise (the card as before). */}
                {paidOffer ? (
                   <button className={link} data-testid="cant-pay-extend" onClick={openPaid} type="button">
-                     {t.extendMonth}
+                     {t.extendDue}
                   </button>
                ) : null}
                {!asked('more_days') ? (
@@ -280,9 +284,9 @@ export default function CantPayCard({
                      <>
                         <div>
                            <h3 className="text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{t.whenPay}</h3>
-                           {/* "No extra fee." is about the free days only: hidden while the paid chip is picked (its own
-                               fee line shows instead), and with no free move offered. */}
-                           {offer && !pickPaid ? (
+                           {/* "No extra fee." only while a free day is the pick: never with a paid choice picked (its own
+                               fee line shows instead). */}
+                           {offer && pickDay && !pickPaid ? (
                               <p className="text-[15px] font-semibold text-[#5b4f6b] dark:text-[#c9bedb]" data-testid="move-no-fee">
                                  {t.noFee}
                               </p>
@@ -298,7 +302,7 @@ export default function CantPayCard({
                                     key={d}
                                     onClick={() => {
                                        setPickDay(d);
-                                       setPickPaid(false);
+                                       setPickPaid(null);
                                     }}
                                     role="radio"
                                     type="button"
@@ -319,20 +323,36 @@ export default function CantPayCard({
                         ) : null}
                         {paidOffer ? (
                            <div>
-                              <p className="mb-2 text-[15px] font-bold text-[#5b4f6b] dark:text-[#c9bedb]">{t.needLonger}</p>
-                              <button
-                                 aria-checked={pickPaid}
-                                 className={`${chip(pickPaid)} w-full`}
-                                 data-testid="paid-chip"
-                                 onClick={() => {
-                                    setPickPaid(true);
-                                    setPickDay(null);
-                                 }}
-                                 role="radio"
-                                 type="button"
+                              {offer ? (
+                                 <p className="mb-2 text-[15px] font-bold text-[#5b4f6b] dark:text-[#c9bedb]">{t.needLonger}</p>
+                              ) : null}
+                              <div
+                                 aria-label={t.needLonger}
+                                 className="grid grid-cols-2 gap-2"
+                                 data-testid="paid-choices"
+                                 role="radiogroup"
                               >
-                                 {t.paidChip(moveUsd(paidOffer.fee))}
-                              </button>
+                                 {PAID_KINDS.map((k) => {
+                                    const c = paidOffer[k];
+                                    if (!c) return null;
+                                    return (
+                                       <button
+                                          aria-checked={pickPaid === k}
+                                          className={chip(pickPaid === k)}
+                                          data-testid={`paid-${k}`}
+                                          key={k}
+                                          onClick={() => {
+                                             setPickPaid(k);
+                                             setPickDay(null);
+                                          }}
+                                          role="radio"
+                                          type="button"
+                                       >
+                                          {k === 'week' ? t.paidWeek(moveUsd(c.fee)) : t.paidMonth(moveUsd(c.fee))}
+                                       </button>
+                                    );
+                                 })}
+                              </div>
                            </div>
                         ) : null}
                         <ChoiceChips
@@ -344,9 +364,9 @@ export default function CantPayCard({
                         />
                         {refused ? <p className="text-[14px] font-bold text-md-red-600">{t.moveRefused}</p> : null}
                         {error ? <p className="text-[14px] font-bold text-md-red-600">{t.error}</p> : null}
-                        {pickPaid && paidOffer && !refused ? (
+                        {paid && !refused ? (
                            <p className="text-[15px] font-semibold text-[#5b4f6b] dark:text-[#c9bedb]" data-testid="paid-line">
-                              {t.paidLine(moveUsd(paidOffer.fee), moveUsd(paidOffer.owedAfter), paidDayLabel(paidOffer.newDueOn, lang))}
+                              {t.paidLine(moveUsd(paid.fee), moveUsd(paid.owedAfter), paidDayLabel(paid.newDueOn, lang))}
                            </p>
                         ) : null}
                         {refused ? (
@@ -354,13 +374,13 @@ export default function CantPayCard({
                         ) : (
                            <PrimaryButton
                               data-testid="move-send"
-                              disabled={!(pickDay || (pickPaid && paidOffer)) || !reason || busy}
+                              disabled={!(pickDay || paid) || !reason || busy}
                               onClick={() => void move()}
                            >
                               {busy ? (
                                  <Loader2 aria-hidden="true" className="mx-auto size-5 animate-spin" />
-                              ) : pickPaid && paidOffer ? (
-                                 t.extendTo(paidDayLabel(paidOffer.newDueOn, lang))
+                              ) : paid ? (
+                                 t.extendTo(paidDayLabel(paid.newDueOn, lang))
                               ) : pickDay ? (
                                  t.moveTo(moveDayLabel(pickDay, lang))
                               ) : (

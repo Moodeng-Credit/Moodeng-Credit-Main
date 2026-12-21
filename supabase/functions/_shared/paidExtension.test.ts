@@ -1,6 +1,7 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { type PaidExtensionFacts, paidExtendedLine, postPaidExtendedLine } from './paidExtension.ts';
+
 import { paidText } from './autoRepay.ts';
+import { paidExtendedLine, type PaidExtensionFacts, postPaidExtendedLine } from './paidExtension.ts';
 
 // Made-up person and dates.
 const ID = '00000000-0000-4000-8000-000000000011';
@@ -11,6 +12,7 @@ const facts = (over: Partial<PaidExtensionFacts> = {}): PaidExtensionFacts => ({
    name: 'Ana R.',
    from: '2026-12-23',
    to: '2027-01-22',
+   kind: 'month',
    days: 30,
    fee: '3.00',
    total_after: '25.00',
@@ -22,6 +24,10 @@ const facts = (over: Partial<PaidExtensionFacts> = {}): PaidExtensionFacts => ({
 });
 
 Deno.test('paid line: the borrower, the team, other days, credit line', () => {
+   assertEquals(
+      paidExtendedLine(facts({ kind: 'week', days: 7, fee: 1, owed: 23, to: '2026-12-30' })),
+      '📅 Ana R. extended 1 week · fee $1 · pay $23 by 30 Dec (was 23 Dec) · emergency'
+   );
    assertEquals(paidExtendedLine(facts()), '📅 Ana R. extended 1 month · fee $3 · pay $25 by 22 Jan (was 23 Dec) · emergency');
    assertEquals(
       paidExtendedLine(facts({ by_team: true, reason: null, fee: 5, owed: 60 })),
@@ -39,7 +45,9 @@ Deno.test('paid line: posted to kyc_alert_chat_id; bad id, none, no chat', async
    };
    const svc = (data: unknown, chat: string | null) => ({
       rpc: () => Promise.resolve({ data, error: null }),
-      from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: chat == null ? null : { value: chat } }) }) }) })
+      from: () => ({
+         select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: chat == null ? null : { value: chat } }) }) })
+      })
    });
    assertEquals(await postPaidExtendedLine(svc(facts(), '-100'), ID, send), { ok: true });
    assertEquals((await postPaidExtendedLine(svc(facts(), '-100'), ID, send, true)).text?.startsWith('📅 Ana R. extended'), true);
