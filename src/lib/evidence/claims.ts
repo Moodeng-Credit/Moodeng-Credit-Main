@@ -12,6 +12,7 @@
 // Undecided rules (under 4 months in this work, gaming, betting apps on the phone) are team flags only and never
 // change any other claim. Gaming is never betting.
 import { stockNote } from '@/lib/evidence/bizStock';
+import { docMeaningOf } from '@/lib/evidence/docMeaning';
 import { BIZ_TYPES, bizNotes, PERMIT_OPTIONS } from '@/lib/intake/business';
 import {
    BANDS,
@@ -20,6 +21,7 @@ import {
    doesNotAddUp,
    history30,
    HISTORY_MIN_DAYS,
+   historyDays,
    type IntakeAnswers,
    type IntakeRead,
    type IntakeReads,
@@ -33,6 +35,8 @@ import {
    usable
 } from '@/lib/intake/cards';
 import { FOLLOWUP_OPTIONS, SOMETHING_ELSE } from '@/lib/intake/followups';
+
+import { bettingFound, bettingView, type MarkedFile, notCheckedWords } from '../../../supabase/functions/_shared/photoGambling';
 
 export const CLAIM_IDS = [
    'identity',
@@ -76,8 +80,16 @@ export type Claim = {
 
 export type ClaimsIncomeDoc = {
    doc_type: string | null;
+   /** Team wording when it differs from the type's (a pay paper found in a history send: "salary notice"). Shown only. */
+   label?: string | null;
    readable: boolean;
    monthly_php: number | null;
+   /** The pay as printed when it is not a month in pesos ("₱9,000 for 15 days"): shown, never compared with what they said. */
+   pay_text?: string | null;
+   /** Asked to send again, declined by the team, or red-flagged: it never takes the place of a sign-up read. */
+   set_aside?: boolean;
+   /** A history with a line that says payroll or salary. */
+   pay_line?: boolean;
    holder_match: boolean | null;
    created_at: string;
 };
@@ -88,6 +100,8 @@ export type ClaimsStatement = {
    bet_total_php: number | null;
    bet_names: string[];
    holder_match: boolean | null;
+   /** With each photo's gambling mark (photoGambling.ts). Absent = nothing is said about the photos. */
+   files?: Array<MarkedFile & { path: string }>;
 };
 export type ClaimsProofRequest = { status: string; item_ids: string[]; worry: 'none' | 'some' | 'serious' | null };
 export type ClaimsEvidenceRow = { claim: ClaimId; key: string; value: Record<string, unknown>; source: string };
@@ -154,6 +168,10 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 const obj = (v: unknown): Record<string, unknown> =>
    v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const docLabel = (t: string | null | undefined) => (t ? t.replace(/_/g, ' ') : 'document');
+/** Start of the betting claim's line for a name only the AI calls betting; "… checked for gambling" = photos not checked. */
+export const MAYBE_BETTING = 'May be betting';
+export const PHOTOS_NOT_CHECKED = /couldn[’']t be checked for gambling/;
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A statement step that ended with a file read (complete, or partial = fewer days than asked). */
 const statementRead = (s: ClaimsStatement) => s.status === 'complete' || s.status === 'partial';
 const rowSource = (r: ClaimsEvidenceRow): ClaimSource => ({ kind: 'evidence_row', label: r.key, ref: r.source });
@@ -173,6 +191,12 @@ const readSummary = (r: IntakeRead) =>
       .filter(Boolean)
       .join(' · ');
 
+/** The pay an income document states, in words; null = no figure. */
+const docPayText = (d: ClaimsIncomeDoc): string | null =>
+   d.pay_text ?? (d.monthly_php != null && d.monthly_php > 0 ? `${php(d.monthly_php)} a month` : null);
+const newestOf = (docs: ClaimsIncomeDoc[]) =>
+   docs.reduce<ClaimsIncomeDoc | null>((best, d) => (!best || d.created_at > best.created_at ? d : best), null);
+
 // Row keys and shapes written at sign-up by public.evidence_signup_save (migration 20261207120000) and, for a GScore
 // read, by the reader itself (supabase/functions/_shared/gscoreRead.ts).
 export const EVIDENCE_KEYS = {
@@ -186,7 +210,11 @@ export const EVIDENCE_KEYS = {
    /** "This is wrong" on the recap after the statement step (a GCash history): its own row, never the proof's. */
    seenGcash: 'seen:gcash',
    /** A start date printed on a read paper, written by the server (never the phone): {date, months, card, path, doc_type}. */
-   jobStartPaper: 'job_start:paper'
+   jobStartPaper: 'job_start:paper',
+   /** "How do you pay it?" under the rent (public.save_rent_how): {via: 'bank' | 'cash', at}. */
+   rentVia: 'bills:rent_via',
+   /** A rent receipt or agreement the server read (evidenceCardRead.ts card 'rent'): {readable, kind, amount, dated_on, path, …}. */
+   rentPaper: 'bills:rent_paper'
 } as const;
 // The sign-up apps screen recording (migration 20261207180000): apps:recording is written by the server's reader only
 // (supabase/functions/_shared/appsRead.ts: {via, status, quality, banks_wallets, lending, betting, games, other_count,
@@ -337,7 +365,7 @@ export function buildClaims(input: ClaimsInput): Claim[] {
 
    // Income documents (approved borrowers' uploads): the newest readable one (ISO created_at sorts as text).
    const docs = (input.incomeDocs ?? []).filter((d) => d.readable);
-   const newestDoc = docs.reduce<ClaimsIncomeDoc | null>((best, d) => (!best || d.created_at > best.created_at ? d : best), null);
+   const newestDoc = newestOf(docs);
 
    const work = a.work;
    const jobCounts = work !== 'student' && work !== 'none';
@@ -364,9 +392,7 @@ export function buildClaims(input: ClaimsInput): Claim[] {
       jobSources.push({ kind: 'document', label: docLabel(newestDoc.doc_type), ref: newestDoc.created_at });
       jobReads.push({
          by: 'Income document reader',
-         summary: [docLabel(newestDoc.doc_type), newestDoc.monthly_php ? `${php(newestDoc.monthly_php)} a month` : null]
-            .filter(Boolean)
-            .join(' · ')
+         summary: [docLabel(newestDoc.doc_type), docPayText(newestDoc)].filter(Boolean).join(' · ')
       });
    }
    // Proof requests after a call: their item ids are free-form, so they are listed without moving the status. A
@@ -418,20 +444,37 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    // income questions).
    const saidBand = a.band ? BANDS[a.band].label.en : null;
    const seenRow = row(EVIDENCE_KEYS.seenProof);
-   const shownPhp =
-      proof && typeof proof.monthly_php === 'number' && proof.monthly_php > 0
-         ? proof.monthly_php
-         : newestDoc && typeof newestDoc.monthly_php === 'number' && newestDoc.monthly_php > 0
-           ? newestDoc.monthly_php
-           : null;
-   const payReads: ClaimRead[] =
-      shownPhp != null ? [{ by: proof ? 'Income reader' : 'Income document reader', summary: `${php(shownPhp)} a month` }] : [];
-   let payStatus: ClaimStatus = saidBand ? 'said' : 'none';
+   // An income document that states the pay (a payslip, platform earnings) beats a sign-up wallet history, which only
+   // shows money moving. One with a whole month's figure first, then one for part of a month; the newest of each.
+   const sayDocs = docs.filter((d) => !d.set_aside && docMeaningOf(d.doc_type ?? 'other').role === 'says' && docPayText(d) !== null);
+   const payDoc = newestOf(sayDocs.filter((d) => !d.pay_text)) ?? newestOf(sayDocs);
+   // One half-month payslip sent at sign-up is not a month of pay.
+   const halves = proof?.pay_halves && !proof.pay_halves.full ? proof.pay_halves : null;
+   const proofStates = Boolean(proof) && !halves && docMeaningOf(proof?.doc_type ?? 'other').role === 'says';
+   const payProof = proof && (proofStates || !payDoc) ? proof : null;
+   // No sign-up read: the newest document, or the payslip sent in the same file when the document has no pay figure.
+   const sameFile = newestDoc && !docPayText(newestDoc) ? sayDocs.find((d) => d.created_at === newestDoc.created_at) : undefined;
+   const shownDoc = payProof ? null : proof ? payDoc : (sameFile ?? newestDoc);
+   /** A whole month of pay in pesos: the only figure compared with what they said. */
+   const shownPhp = payProof
+      ? halves
+         ? null
+         : (payProof.monthly_php as number)
+      : shownDoc && !shownDoc.pay_text && (shownDoc.monthly_php ?? 0) > 0
+        ? shownDoc.monthly_php
+        : null;
+   const shownText = payProof
+      ? halves
+         ? `${php(payProof.monthly_php ?? 0)} for ${halves.got.join(' and ') || 'one cut-off'}`
+         : `${php(payProof.monthly_php ?? 0)} a month`
+      : shownDoc && docPayText(shownDoc);
+   const payReads: ClaimRead[] = shownText ? [{ by: payProof ? 'Income reader' : 'Income document reader', summary: shownText }] : [];
+   // A figure that is not a peso month is only "shown": it neither fits nor contradicts what they said.
+   let payStatus: ClaimStatus = shownText ? 'shown' : saidBand ? 'said' : 'none';
    // "This is wrong" on the read recap at sign-up: a team flag only.
    const payFlags: string[] = str(seenRow?.value.answer) === 'wrong' ? [SEEN_WRONG_FLAG] : [];
-   if (shownPhp != null) {
-      if (!saidBand) payStatus = 'shown';
-      else if (doesNotAddUp(saidLowPhp(a), shownPhp)) {
+   if (shownPhp != null && saidBand) {
+      if (doesNotAddUp(saidLowPhp(a), shownPhp)) {
          payStatus = 'off';
          payFlags.push(`Said ${saidBand}, papers show ${php(shownPhp)} a month`);
       } else payStatus = 'checked';
@@ -445,8 +488,8 @@ export function buildClaims(input: ClaimsInput): Claim[] {
          ...(saidBand ? [{ kind: 'answer' as const, label: 'Pay answer' }] : []),
          ...payFollowups.map((r) => ({ kind: 'evidence_row' as const, label: followupLine(r), ref: r.key })),
          ...(proof ? [{ kind: 'document' as const, label: docLabel(proof.doc_type), ref: proof.path }] : []),
-         ...(!proof && newestDoc && shownPhp != null
-            ? [{ kind: 'document' as const, label: docLabel(newestDoc.doc_type), ref: newestDoc.created_at }]
+         ...(shownDoc && shownText
+            ? [{ kind: 'document' as const, label: shownDoc.label ?? docLabel(shownDoc.doc_type), ref: shownDoc.created_at }]
             : [])
       ],
       reads: payReads,
@@ -506,7 +549,7 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    const bizSaid = (bizType ? optLabel(BIZ_TYPES, bizType) : null) ?? (work === 'sell' && !bizRow ? optLabel(OPTIONS.work, 'sell') : null);
    // What they said they make a month: sales when they sell, else the side income amount.
    const bizSaidPhp =
-      work === 'sell' && typeof a.sales === 'number' ? a.sales : sideNamed(a) && typeof a.side?.amount === 'number' ? a.side.amount : null;
+      work === 'sell' && typeof a.sales === 'number' ? a.sales : sideNamed(a, reads) && typeof a.side?.amount === 'number' ? a.side.amount : null;
    const bizNoteList = bizType
       ? [
            ...bizNotes({
@@ -585,7 +628,8 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    });
 
    // side_income: informational.
-   const side = sideNamed(a) ? a.side : undefined;
+   // Sign-up full list (rules.full_list): side income is asked in every band.
+   const side = sideNamed(a, reads) ? a.side : undefined;
    const sideSaid = side
       ? [
            (side.from ?? []).map((f) => optLabel(OPTIONS.sidefrom, f) ?? f).join(', ') || null,
@@ -609,13 +653,18 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    const dashBillPath = dashBill ? str(dashBill.path) : null;
    const dashBillAmount = dashBill ? num(dashBill.amount_due) : null;
    const dashBillDue = dashBill ? dayText(dashBill.due_date) : null;
+   // A rent receipt or agreement (bills:rent_paper, server-written): the team can open it; the status stays the bill's.
+   const rentPaperRow = row(EVIDENCE_KEYS.rentPaper);
+   const rentPaper = rentPaperRow && rentPaperRow.value.readable === true ? rentPaperRow.value : null;
+   const rentPaperName = rentPaper?.kind === 'agreement' ? 'rental agreement' : 'rent receipt';
    const bills = claim('bills', true, {
       status: usable(billRead) || dashBill ? 'shown' : a.rent || a.bills ? 'said' : 'none',
       said: billsSaid,
       sources: [
          ...(a.rent || a.bills ? [{ kind: 'answer' as const, label: 'Rent and bills answers' }] : []),
          ...(usable(billRead) && billRead ? [{ kind: 'document' as const, label: docLabel(billRead.doc_type), ref: billRead.path }] : []),
-         ...(dashBill ? [{ kind: 'document' as const, label: 'bill', ref: dashBillPath }] : [])
+         ...(dashBill ? [{ kind: 'document' as const, label: 'bill', ref: dashBillPath }] : []),
+         ...(rentPaper ? [{ kind: 'document' as const, label: rentPaperName, ref: str(rentPaper.path) }] : [])
       ],
       reads: [
          ...(usable(billRead) && billRead && typeof billRead.amount_due === 'number'
@@ -634,6 +683,21 @@ export function buildClaims(input: ClaimsInput): Claim[] {
                        ]
                           .filter(Boolean)
                           .join(' · ') || 'bill read'
+                 }
+              ]
+            : []),
+         ...(rentPaper
+            ? [
+                 {
+                    by: 'Rent paper reader',
+                    summary: [
+                       rentPaperName,
+                       num(rentPaper.amount) ? php(num(rentPaper.amount) as number) : null,
+                       str(rentPaper.name),
+                       dayText(rentPaper.dated_on)
+                    ]
+                       .filter(Boolean)
+                       .join(' · ')
                  }
               ]
             : [])
@@ -705,18 +769,25 @@ export function buildClaims(input: ClaimsInput): Claim[] {
       return usable(main) ? main : usable(gcashRead) ? gcashRead : undefined;
    })();
    // A month = at least HISTORY_MIN_DAYS of dates (the same test as the income questions). Less = shown, not checked.
-   const readIsMonth =
-      Boolean(historyRead) && Math.max(historyRead?.history?.span_days ?? 0, historyRead?.period_days ?? 0) >= HISTORY_MIN_DAYS;
-   const fullStatement = statements.some((s) => s.status === 'complete' && (s.days_covered == null || s.days_covered >= HISTORY_MIN_DAYS));
+   const readIsMonth = historyRead !== undefined && historyDays(historyRead) >= HISTORY_MIN_DAYS;
+   const fullStatement = statements.some((s) => s.status === 'complete' && !bettingView(s).unchecked && (s.days_covered == null || s.days_covered >= HISTORY_MIN_DAYS));
    const found = bettingRead(a, reads);
-   const betStatements = statements.filter((s) => (s.bet_total_php ?? 0) > 0);
+   // A listed name counts without an amount too: it can be printed on a photo whose amount was not read.
+   const betStatements = statements.filter((s) => bettingFound(bettingView(s)));
    const betFlags = [
       ...(found ? [`Betting in money history: ${php(found.total_php)} (${found.count} time${found.count === 1 ? '' : 's'})`] : []),
       ...betStatements.map(
          (s) =>
-            `Betting on ${s.source_app ?? 'a'} statement: ${php(s.bet_total_php as number)}${s.bet_names.length ? ` (${s.bet_names.join(', ')})` : ''}`
+            `Betting on ${s.source_app ?? 'a'} statement: ${s.bet_total_php ? php(s.bet_total_php) : 'amount not read'}${s.bet_names.length ? ` (${s.bet_names.join(', ')})` : ''}`
       )
    ];
+   // Not a finding, but not clean either: names only the AI calls betting, and photos nobody could check for it.
+   const openFlags = statements.flatMap((s) => {
+      const v = bettingView(s);
+      const on = `on ${s.source_app ?? 'a'} statement`;
+      const words = notCheckedWords(v);
+      return [...(v.maybe.length ? [`${MAYBE_BETTING} ${on}, please look: ${v.maybe.slice(0, 3).join(', ')}`] : []), ...(words ? [`${capital(words)} ${on}`] : [])];
+   });
    const anyHistory = Boolean(historyRead) || historyStatements.length > 0;
    const bettingStatus: ClaimStatus = betFlags.length ? 'off' : readIsMonth || fullStatement ? 'checked' : anyHistory ? 'shown' : 'none';
    const betting = claim('betting', true, {
@@ -726,9 +797,9 @@ export function buildClaims(input: ClaimsInput): Claim[] {
          ...historyStatements.map((s) => ({ kind: 'statement' as const, label: `${s.source_app ?? 'unknown app'} statement` }))
       ],
       reads: historyRead?.history
-         ? [{ by: 'History reader', summary: `${historyRead.history.span_days} days, ${historyRead.history.lines} lines` }]
+         ? [{ by: 'History reader', summary: `${historyRead.shown_days ?? historyRead.history.span_days} days, ${historyRead.history.lines} lines` }]
          : [],
-      flags: betFlags
+      flags: [...betFlags, ...openFlags]
    });
 
    // gaming: informational, its own count, from evidence rows only. A row the system wrote (an AI read) = shown.

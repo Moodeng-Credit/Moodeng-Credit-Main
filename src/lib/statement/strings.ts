@@ -18,10 +18,17 @@ export const STATEMENT_STRINGS = {
    k_30: { en: 'Your last 30 days', fil: 'Huling 30 araw mo' },
    a_why: { en: 'This helps us say yes faster. Everyone does this.', fil: 'Para mas mabilis kaming maka-oo. Ginagawa ito ng lahat.' },
    a_q: { en: 'Show me your money in and out, last **30** days.', fil: 'Ipakita ang perang pumasok at lumabas, huling **30** araw.' },
-   a_n1: { en: 'From your bank, GCash, Maya or other pay app', fil: 'Galing sa bangko, GCash, Maya o ibang pay app' },
+   // One line each on a 360 px phone since 2026-12-16: the picture above them needs the room (the links must not end
+   // up under the button). "This month and last month is fine" went: the question already says the last 30 days.
+   a_n1: { en: 'From GCash, Maya, your bank or pay app', fil: 'Mula sa GCash, Maya o bangko' },
    a_n2: { en: 'A statement PDF or screenshots', fil: 'Statement PDF o mga screenshot' },
-   a_n3: { en: 'This month and last month is fine', fil: 'Okay na ang ngayong buwan at last month' },
-   a_how: { en: 'I don’t know how', fil: 'Hindi ko alam kung paano' },
+   // NEW 2026-12-15 (not in the design's STRINGS.md; Taglish needs the native check): a quiet account still helps.
+   a_n4: { en: 'Don’t use it much? It still helps us', fil: 'Bihira gamitin? Makakatulong pa rin' },
+   // NEW 2026-12-16 (Taglish needs the native check): the drawn "this, not that" (ListNotReceipt).
+   eg_list: { en: 'The whole list', fil: 'Buong listahan' },
+   eg_receipt: { en: 'Not one receipt', fil: 'Hindi resibo' },
+   eg_both: { en: 'Send the whole list of payments, not one receipt', fil: 'I-send ang buong listahan ng payments, hindi isang resibo' },
+   a_how: { en: 'I don’t know how', fil: 'Hindi ko alam paano' },
    a_nudge: { en: 'Need help? I can show you how.', fil: 'Kailangan ng tulong? Ituturo ko kung paano.' },
    a_show: { en: 'Show me how', fil: 'Ipakita kung paano' },
    cant_link: { en: 'I can’t do this', fil: 'Hindi ko magawa' },
@@ -105,6 +112,10 @@ export const STATEMENT_STRINGS = {
    u_need2: {
       en: 'I still need **{a}** to **{b}** and **{c}** to **{d}**.',
       fil: 'Kailangan ko pa ang **{a}**–**{b}** at **{c}**–**{d}**.'
+   },
+   u_quiet: {
+      en: 'Nothing after **{a}**? Then tap **That is all I have**.',
+      fil: 'Wala nang transaction pagkatapos ng **{a}**? I-tap ang **Ito lang ang meron ako**.'
    },
    u_old: {
       en: 'This one is from before. I still need **{a}** to **{b}**.',
@@ -197,18 +208,22 @@ export const STATEMENT_STRINGS = {
       en: 'I still can’t check it. Not your fault. A teammate will look at it.',
       fil: 'Hindi ko pa rin ma-check. Hindi mo kasalanan. Titingnan ito ng teammate.'
    },
-   p_block_msgr: { en: 'Send it to Moodeng on Messenger', fil: 'I-send kay Moodeng sa Messenger' },
-   p_block_chrome: { en: 'Open in Chrome', fil: 'Buksan sa Chrome' },
-   m_line: { en: 'Send it in our chat. I’ll wait right here.', fil: 'I-send sa chat natin. Hihintayin kita dito.' },
-   m_lab: { en: 'On Messenger', fil: 'Sa Messenger' },
-   m_msg: { en: 'Send your screenshots here.', fil: 'I-send dito ang mga screenshot mo.' },
-   m_btn: { en: 'Open Messenger', fil: 'Buksan ang Messenger' },
-   m_sent: { en: 'I sent it', fil: 'Na-send ko na' },
-   m_cap: { en: 'Come back to this page after sending.', fil: 'Bumalik sa page na ito pagka-send.' },
-   c_line: { en: 'Let’s open this page in Chrome.', fil: 'Buksan natin ang page na ito sa Chrome.' },
-   c_1: { en: 'Tap the ⋮ or ⋯ at the top', fil: 'I-tap ang ⋮ o ⋯ sa taas' },
-   c_2: { en: 'Tap “Open in Chrome” or “Open in browser”', fil: 'I-tap ang “Open in Chrome” o “Open in browser”' },
-   c_3: { en: 'Add your pages there', fil: 'Doon ilagay ang mga page' },
+   // Not here: their own send page (moodeng.app/send/…) in Chrome / Safari, no sign-in. FIL: native check
+   b_open: { en: 'Open in {b}', fil: 'Buksan sa {b}' },
+   b_here: { en: 'Open my send page', fil: 'Buksan ang send page ko' },
+   b_copy: { en: 'Copy my link', fil: 'Kopyahin ang link ko' },
+   b_copied: { en: 'Link copied ✓', fil: 'Nakopya ang link ✓' },
+   b_line: { en: 'Let’s add it in **{b}**. No sign-in needed.', fil: 'Ilagay natin sa **{b}**. Hindi na kailangang mag-sign in.' },
+   b_line_here: {
+      en: 'You have your own **send page**. Use it here or on another phone. No sign-in needed.',
+      fil: 'May sarili kang **send page**. Gamitin dito o sa ibang phone. Hindi na kailangang mag-sign in.'
+   },
+   b_n1: { en: 'Any proof works: GCash history, payslip, bank', fil: 'Kahit anong proof: GCash history, payslip, bank' },
+   b_n2: { en: 'Then come back here. It goes on by itself.', fil: 'Tapos bumalik dito. Kusa itong tutuloy.' },
+   b_wait: { en: 'I’m waiting for your file. Then we go on.', fil: 'Hinihintay ko ang file mo. Tapos tutuloy tayo.' },
+   b_sent: { en: 'I sent it', fil: 'Na-send ko na' },
+   rd_line: { en: 'I have your files! I’m still reading them.', fil: 'Nasa akin na ang mga file mo! Binabasa ko pa.' },
+   rd_note: { en: 'A few minutes. No need to send them again.', fil: 'Ilang minuto lang. Hindi na kailangang i-send ulit.' },
    ct_line: { en: 'That’s okay. What is the problem?', fil: 'Okay lang ’yan. Ano ang problema?' },
    ct_1: { en: 'My phone won’t let me screenshot', fil: 'Ayaw mag-screenshot ng phone ko' },
    ct_2: { en: 'I don’t have one', fil: 'Wala ako nito' },
@@ -254,6 +269,22 @@ export const STATEMENT_STRINGS = {
    ad_n2: { en: 'Every page you have', fil: 'Lahat ng page na meron ka' },
    ad_btn: { en: 'Add photos', fil: 'Ilagay ang mga photo' },
    ad_got: { en: 'Got it. Thank you!', fil: 'Nakuha ko. Salamat!' },
+   // NEW 2026-12-15: little money in this account → ask once for the one they use most (machine.askSecondAccount).
+   k_quiet: { en: 'One more thing', fil: 'Isa pang bagay' },
+   q_thanks: { en: 'Thank you! This still helps us, even if you don’t use it much.', fil: 'Salamat! Nakakatulong pa rin ito, kahit bihira mo gamitin.' },
+   q_thanks_app: {
+      en: 'Thank you! Your **{app}** still helps us, even if you don’t use it much.',
+      fil: 'Salamat! Nakakatulong pa rin ang **{app}** mo, kahit bihira mo gamitin.'
+   },
+   q_ask: {
+      en: 'I don’t see much money moving here. Show me the one you use most too.',
+      fil: 'Kaunti lang ang galaw ng pera dito. Ipakita rin ang pinakagamit mo.'
+   },
+   q_n1: { en: 'Maya, your bank, or another pay app', fil: 'Maya, bangko mo, o ibang pay app' },
+   q_n2: { en: 'Where your pay or sales come in', fil: 'Kung saan pumapasok ang sweldo o benta mo' },
+   q_add: { en: 'Add another account', fil: 'Magdagdag ng isa pang account' },
+   q_only: { en: 'This is the only one I use', fil: 'Ito lang ang gamit ko' },
+   q_which: { en: 'Which one do you use most?', fil: 'Alin ang pinakagamit mo?' },
    d_all: { en: 'All set. Thank you!', fil: 'Ayos na. Salamat!' },
    d_part: { en: 'Thank you. A teammate may ask for the rest.', fil: 'Salamat. Baka hingin ng teammate ang kulang.' },
    d_person: { en: 'Thank you. A teammate will look at it.', fil: 'Salamat. Titingnan ito ng teammate.' },
@@ -273,12 +304,12 @@ export const STATEMENT_STRINGS = {
    x_skip1: { en: 'Everyone with {app} has this. It’s in **Transactions**.', fil: 'Meron nito ang lahat ng may {app}. Nasa **Transactions** ito.' },
    x_2: { en: 'This is not good. Without proof, your chances drop a lot.', fil: 'Hindi ito maganda. Kapag walang proof, bababa nang malaki ang tsansa mo.' },
    x_3: {
-      en: 'I can’t send your application without income proof (or your GCash history). Add it here, or send it to us on Messenger.',
-      fil: 'Hindi ko ma-send ang application mo nang walang income proof (o GCash history mo). Ilagay dito, o i-send sa amin sa Messenger.'
+      en: 'I can’t send your application without income proof (or your GCash history). Add it here, or send it another way.',
+      fil: 'Hindi ko ma-send ang application mo nang walang income proof (o GCash history mo). Ilagay dito, o i-send sa ibang paraan.'
    },
    x_add: { en: 'Add proof', fil: 'Ilagay ang proof' },
    x_where: { en: 'Show me where in {app}', fil: 'Ituro kung saan sa {app}' },
-   x_msgr: { en: 'Send it on Messenger', fil: 'I-send sa Messenger' },
+   x_send: { en: 'Send it another way', fil: 'I-send sa ibang paraan' },
    x_payslip: { en: 'I’ll send a payslip instead', fil: 'Payslip na lang ang ise-send ko' },
    dk_home: { en: 'This is your {app} home screen. I need Transactions.', fil: 'Home screen ito ng {app} mo. Transactions ang kailangan ko.' },
    dk_receipt: { en: 'This is one receipt. I need the Transactions list.', fil: 'Isang resibo lang ito. Ang listahan sa Transactions ang kailangan ko.' },

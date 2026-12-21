@@ -47,7 +47,7 @@ const fakeSvc = (o: Opts) => {
    ];
    const svc = {
       from: (table: string) => {
-         if (table === 'pre_screenings') return chain({ data: { id: PS_ID, intake_flow: true }, error: null });
+         if (table === 'pre_screenings') return chain({ data: { id: PS_ID, status: 'open', intake_flow: true }, error: null });
          if (table === 'telegram_bot_settings') return chain({ data: settings, error: null });
          if (table === 'users') return chain({ data: { market: o.market ?? null }, error: null });
          if (table === 'borrower_evidence') {

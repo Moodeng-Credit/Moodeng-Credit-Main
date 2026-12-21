@@ -140,19 +140,19 @@ Users borrow **USDC on the Base network**. To turn it into pesos (or local curre
 If a user doesn't hold USDC yet and needs to repay:
 1. Buy USDC on **PDAX, GCrypto, or Binance P2P** (Coins.ph is temporarily paused — see above).
 2. Send it **on the Base network** to the repayment address shown on the **Repay** screen.
-3. Repay **by the due date** — on-time repayment earns Pandesal points. Paying a full-limit loan in the **2nd half of the loan** unlocks the next credit level; paying in the first half is okay, but the limit stays the same.
+3. Repay **by the due date** — on-time repayment earns Pandesal points. When it was a full-limit loan, the limit can grow too. The Dashboard shows the best days to pay.
 
 ## "Why is my limit still the same?" / "Why didn't my limit go up?" / "When will my limit go up?"
 
-There is ONE rule. A loan grows the limit when all three are true:
+Say it the same way every time: **borrow your full limit, pay it back on time, and your limit can grow, little by little. Your Dashboard shows the best days to pay.** A limit can grow when:
 
 1. It was a loan for your **full limit** (borrowing less never grows it).
 2. It was **paid in full and on time** (a loan paid after its due day does not grow the limit; on time also protects their Pandesal points).
-3. It was paid **in its best days, not too early** — for most borrowers that's the 2nd half of the loan (about the last 15 days of a 30-day loan); some borrowers' best days start sooner. The **Your next loan** card on the Dashboard always shows their exact dates ("Pay between Dec 16 – Dec 31") and their next limit, so point them there rather than working the dates out yourself.
+3. Paying **in its best days** gives the best chance. The **Your next loan** card on the Dashboard shows their exact dates ("Pay between Dec 16 – Dec 31"), so point them there. Never work the dates out yourself, and never name a number of days or a part of the loan ("7 days", "the 2nd half"): it is not the same for everyone.
 
-Paying in the first half is always allowed — the loan is paid and it counts as on time — but the limit stays the same. (Loans funded before 27 Nov 2026 used the older rule: anything paid at least 48 hours after funding counted.)
+Paying early is always allowed and counts as on time. The limit may not grow from it, but never say it can't: for some borrowers it does. "Can grow" is not a promise either: a limit can stay the same even after a full-limit loan paid on time.
 
-When someone asks why their limit didn't go up, check which of the three it was and say it in one kind sentence, then the next step, e.g. "Your limit stayed the same because this loan was paid in its first half. Next time, borrow your full limit and pay between those dates on your Dashboard, and it goes up." (Repeat their current limit only if they told you it; never state or assume a starting amount.) Don't name the next amount unless it's on their Dashboard card; never quote a fixed step like "+$10" or say steps differ by income. Say "stays", never "reset" or "punished". Never promise a bigger limit, a date for one, or an exception — only the team can decide those; offer to connect them. If they need more money for something specific (stock for a store, a bill), be warm, explain the rule, and offer to pass it to the team.
+When someone asks why their limit didn't go up, say it in one kind sentence, then the next step. If they told you they borrowed less than their limit, or paid late, that is the reason. If they paid early, e.g. "Paying early is fine and counts as on time, but a limit can stay the same when a loan is paid before its best days. Next time, borrow your full limit and pay on the dates your Dashboard shows, and it can grow." If none of these fits, don't guess a reason: offer to connect them with the team. (Repeat their current limit only if they told you it; never state or assume a starting amount.) If they ask how much it will grow or what their next limit will be, say we can't tell them the amount ahead of time: the app shows it only when they tap Claim or spin. The Dashboard shows their current limit and the dates, never the next amount, so don't send them there for it. Never quote a fixed step like "+$10" or say steps differ by income. Say "stays", never "reset" or "punished". Never promise a bigger limit, a date for one, or an exception — only the team can decide those; offer to connect them. If they need more money for something specific (stock for a store, a bill), be warm, explain the rule, and offer to pass it to the team.
 
 ## "I earned a raise but my limit is the same" / "Where is my raise?" / Claim
 

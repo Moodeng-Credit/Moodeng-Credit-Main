@@ -8,21 +8,41 @@ import { postDiscord } from '../_shared/discord.ts';
 import {
    limitEarnedMessengerText,
    limitEarnedWhatsAppLine,
+   limitEarnedProofMessengerText,
+   limitEarnedProofWhatsAppLine,
    limitUpFirstName,
    limitUpLang,
    limitUpMessengerText,
    limitUpWhatsAppLine,
+   proofNeedOf,
    sendLimitEarnedOnce,
    spinReadyMessengerText,
    spinReadyWhatsAppLine
 } from '../_shared/limitUpMessage.ts';
-import { saveFacebookName, syncMessengerHistory } from '../_shared/messengerContactLog.ts';
-import { cleanTemplateParam, findPsidByName, sendPageText, sendUtilityTemplate } from '../_shared/metaMessenger.ts';
+import { saveFacebookName, syncMessengerHistory, syncMessengerHistoryFromMeta } from '../_shared/messengerContactLog.ts';
+import { ownContact, ownReadMode } from '../_shared/metaConversation.ts';
+import {
+   cleanTemplateParam,
+   findPsidByName,
+   readMessengerProfile,
+   readPageConversation,
+   readSubscribedApps,
+   sendPageText,
+   sendUtilityTemplate,
+   setMessengerProfile,
+   subscribePageEvents
+} from '../_shared/metaMessenger.ts';
+import { messengerProfileBody } from '../_shared/metaMenu.ts';
+import { PAGE_EVENT_FIELDS } from '../_shared/metaReads.ts';
+import { isMetaPsid } from '../_shared/metaInbound.ts';
+import { currentNoSendPulseMode } from '../_shared/messengerOwnOnly.ts';
+import { decidePsidFill, missingPsidUserIds, stopReasonFor } from '../_shared/psidFill.ts';
 import {
    createWhatsAppTemplate,
    findMessengerContactIdByCode,
    FOLLOW_UP_TEMPLATE,
    getMessengerContact,
+   getSendPulseMessengerContact,
    isInsideMessagingWindow,
    isSendPulseConfigured,
    listAllWhatsAppTemplates,
@@ -34,6 +54,8 @@ import {
    messengerDisplayName,
    type MessengerTemplateShape,
    normalizeWhatsAppPhone,
+   lastPageInboxTypedAt,
+   probeMessengerChat,
    probeMessengerRawMessages,
    probeMessengerTemplate,
    replyWhatsAppText,
@@ -41,7 +63,7 @@ import {
    type SendPulseContact,
    sendWhatsAppTemplateTo
 } from '../_shared/sendpulse.ts';
-import { backfillAttachments, BUCKET as ARCHIVE_BUCKET } from '../_shared/messengerAttachmentArchive.ts';
+import { backfillAttachments, BUCKET as ARCHIVE_BUCKET, checkBackupSort } from '../_shared/messengerAttachmentArchive.ts';
 import { runWalletArrivals } from '../_shared/walletArrivalRun.ts';
 import { weekdayProblem } from '../_shared/weekdayCheck.ts';
 
@@ -71,6 +93,7 @@ import { weekdayProblem } from '../_shared/weekdayCheck.ts';
 //                                      still owe, when USDC lands in their Moodeng wallet (_shared/walletArrivalRun.ts;
 //                                      pg_cron 'wallet-arrival'). dry = who would get it, nothing sent/saved.
 //   { action: 'archive_backfill', days?, dry? } → save older Messenger photos/files (messenger_attachments).
+//   { action: 'sort_check', ids } → TEST: what DeepSeek would call these saved photos (up to 10), nothing saved.
 //   { action: 'messenger_files', userId } → one person's saved Messenger photos/files + 1-hour links.
 //   { action: 'didit_media', userId } → their Didit sessions: method, document, scores + fresh photo links
 //                                      (_shared/diditMedia.ts; rides here because of the edge function cap).
@@ -109,8 +132,21 @@ type Svc = any;
 const resolveContact = async (
    svc: Svc,
    userId: string,
-   storedId: string | null
-): Promise<{ id: string; contact: SendPulseContact } | null> => {
+   storedId: string | null,
+   ownFirst = false
+): Promise<{ id: string; contact: SendPulseContact; via?: 'meta' } | null> => {
+   // Asked to read through our own app (switch messenger_own_read, or one request's via: 'meta'): Meta's
+   // own thread says who they are and when they last wrote. No thread or no PSID: SendPulse, as before.
+   if (ownFirst) {
+      const own = await ownRead(svc, userId, storedId);
+      if (own) return own;
+   }
+   // A Facebook PSID on file (confirmed through our own app, SendPulse never saw them): there is no SendPulse
+   // contact to read, so their thread is read from Meta. If that fails, last_activity_at is unknown: window
+   // checks read "closed" and callers that can use a Meta template do; sendMessengerMessage sends to the PSID.
+   if (isMetaPsid(storedId)) {
+      return (ownFirst ? null : await ownRead(svc, userId, storedId)) ?? { id: storedId, contact: { id: storedId, status: 1, last_activity_at: null } };
+   }
    if (storedId) {
       const contact = await getMessengerContact(storedId);
       if (contact) return { id: storedId, contact };
@@ -133,9 +169,60 @@ const resolveContact = async (
    return { id: contactId, contact };
 };
 
+// The Facebook PSID we hold for an account: the id on file when it is one, else their link row (the
+// backfill and every code confirmed through our own app), else the sender id in our event log.
+const psidForUser = async (svc: Svc, userId: string, storedId: string | null): Promise<string | null> => {
+   if (isMetaPsid(storedId)) return storedId;
+   const { data } = await svc.from('messenger_meta_links').select('meta_psid').eq('user_id', userId).order('linked_at', { ascending: false }).limit(1);
+   const linked = (data as Array<{ meta_psid: string | null }> | null)?.[0]?.meta_psid;
+   if (isMetaPsid(linked)) return linked;
+   return storedId ? metaPsidForContact(svc, storedId) : null;
+};
+
+// One person read from our own records instead of SendPulse. Their id stays the one on file (the SendPulse
+// contact id when they have one), so sends and the event log keep using the same id.
+//   - When they last wrote: messenger_contacts.last_seen_at, kept by every message that reaches us. Checked
+//     2026-12-14 against SendPulse for 200 people: 195 within two minutes, 5 older (the cautious side), none newer.
+//   - Ghosted (/ghost): reads as disabled, as their SendPulse contact does.
+//   - Meta's own thread is only asked for someone we have no record of (one call each: Meta rate-limits a
+//     page of 200 asked at once, error 613).
+const ownRead = async (svc: Svc, userId: string, storedId: string | null): Promise<{ id: string; contact: SendPulseContact; via: 'meta' } | null> => {
+   const psid = await psidForUser(svc, userId, storedId);
+   if (!psid) return null;
+   const id = storedId ?? psid;
+   const [{ data: seen }, { data: user }] = await Promise.all([
+      svc.from('messenger_contacts').select('last_seen_at, facebook_name').eq('contact_id', id).maybeSingle(),
+      svc.from('users').select('facebook_name, ghosted_at').eq('id', userId).maybeSingle()
+   ]);
+   const row = seen as { last_seen_at: string | null; facebook_name: string | null } | null;
+   const account = user as { facebook_name: string | null; ghosted_at: string | null } | null;
+   if (row?.last_seen_at) {
+      const name = account?.facebook_name?.trim() || row.facebook_name?.trim() || null;
+      return {
+         id,
+         contact: { id, status: account?.ghosted_at ? 3 : 1, last_activity_at: row.last_seen_at, unsubscribed_at: null, channel_data: name ? { name } : undefined },
+         via: 'meta'
+      };
+   }
+   // The newest 50 messages are enough for the name and the 24h / 7-day windows.
+   const convo = await readPageConversation(svc, psid, 50);
+   if (!convo) return null;
+   return { id, contact: { ...ownContact(id, convo), ...(account?.ghosted_at ? { status: 3 } : {}) }, via: 'meta' };
+};
+
+// Switch messenger_own_read ('on'), or this one request asking for it (via: 'meta', for testing one account).
+const readsThroughOwnApp = async (svc: Svc, body: { via?: unknown }): Promise<boolean> => {
+   if (body.via === 'meta') return true;
+   if (body.via === 'sendpulse') return false;
+   const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'messenger_own_read').maybeSingle();
+   return ownReadMode((data as { value?: string } | null)?.value) === 'on';
+};
+
 // Facebook's Page-scoped id for a SendPulse contact: the latest sender_id in our event log (same rule
 // as private.messenger_meta_psid). Null when we never logged a message from them.
 const metaPsidForContact = async (svc: Svc, contactId: string): Promise<string | null> => {
+   // Confirmed through our own app and never seen by SendPulse: the id on file is the PSID already.
+   if (isMetaPsid(contactId)) return contactId;
    const { data } = await svc
       .from('messenger_contact_events')
       .select('payload')
@@ -199,24 +286,29 @@ serve(async (req) => {
       const days = Math.min(Math.max(Number(body.days) || 30, 1), 60);
       return json(await backfillAttachments(svc, { days, dry: body.dry === true }));
    }
+   if (body.action === 'sort_check') {
+      const ids = (Array.isArray(body.ids) ? body.ids : []).filter((x: unknown): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x)).slice(0, 10);
+      return json(await checkBackupSort(svc, ids));
+   }
    // messenger_files: one person's saved Messenger photos/files with 1-hour links (Admin → their page).
    if (body.action === 'messenger_files') {
       if (typeof body.userId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.userId)) return json({ error: 'bad userId' }, 400);
       const { data, error } = await svc
          .from('messenger_attachments')
-         .select('id, kind, path, mime, size, skipped, category, sent_at')
+         .select('id, kind, path, mime, size, skipped, category, second_category, sent_at')
          .eq('user_id', body.userId)
          .order('sent_at', { ascending: false })
          .limit(200);
       if (error) return json({ error: error.message }, 500);
-      const rows = (data ?? []) as Array<{ id: string; kind: string; path: string | null; mime: string | null; size: number | null; skipped: string | null; category: string | null; sent_at: string }>;
+      const rows = (data ?? []) as Array<{ id: string; kind: string; path: string | null; mime: string | null; size: number | null; skipped: string | null; category: string | null; second_category: string | null; sent_at: string }>;
       const paths = rows.map((r) => r.path).filter((p): p is string => !!p);
       const { data: signed } = paths.length ? await svc.storage.from(ARCHIVE_BUCKET).createSignedUrls(paths, 3600) : { data: [] };
       const urlOf = new Map(((signed ?? []) as Array<{ path: string | null; signedUrl: string }>).map((x) => [x.path, x.signedUrl]));
       return json({ files: rows.map((r) => ({ ...r, url: r.path ? (urlOf.get(r.path) ?? null) : null })) });
    }
 
-   if (!isSendPulseConfigured()) return json({ error: 'sendpulse_not_configured' }, 503);
+   // With the switch messenger_no_sendpulse on (or on test) Messenger does not need SendPulse's keys.
+   if (!isSendPulseConfigured() && (await currentNoSendPulseMode()) === 'off') return json({ error: 'sendpulse_not_configured' }, 503);
 
    if (body.action === 'profiles') {
       const ids = (Array.isArray(body.userIds) ? body.userIds : []).filter((id: unknown) => typeof id === 'string').slice(0, MAX_PROFILES);
@@ -226,18 +318,21 @@ serve(async (req) => {
          .select('id, messenger_psid, messenger_verified_at, facebook_name')
          .in('id', ids)
          .not('messenger_verified_at', 'is', null);
+      const ownFirst = await readsThroughOwnApp(svc, body);
       const profiles = await Promise.all(
          ((users ?? []) as Array<{ id: string; messenger_psid: string | null; facebook_name: string | null }>).map(async (u) => {
-            const resolved = await resolveContact(svc, u.id, u.messenger_psid);
+            const resolved = await resolveContact(svc, u.id, u.messenger_psid, ownFirst);
             const name = resolved ? messengerDisplayName(resolved.contact) : null;
-            // Keep the stored name current (it can change on Facebook).
-            await saveFacebookName(svc, u.id, name, u.facebook_name);
+            // Keep the stored name current (it can change on Facebook). Read from Meta's thread, the name only
+            // fills an empty one: a wrong link row must never rename an account.
+            if (resolved?.via !== 'meta' || !u.facebook_name?.trim()) await saveFacebookName(svc, u.id, name, u.facebook_name);
             return {
                userId: u.id,
                name: name ?? u.facebook_name,
                canMessageNow: resolved ? isInsideMessagingWindow(resolved.contact) : false,
                lastActivityAt: resolved?.contact.last_activity_at ?? null,
-               found: Boolean(resolved)
+               found: Boolean(resolved),
+               via: resolved?.via ?? 'sendpulse'
             };
          })
       );
@@ -258,7 +353,30 @@ serve(async (req) => {
       const { data: users, error } = await query.limit(MAX_PROFILES);
       if (error) return json({ error: error.message }, 500);
       const results = [];
+      // Through our own app (switch messenger_own_read, or via: 'meta'): the thread comes from Meta. dryRun
+      // counts what would be added and writes nothing. Someone with no PSID on file goes the SendPulse way.
+      const ownFirst = await readsThroughOwnApp(svc, body);
       for (const u of (users ?? []) as Array<{ id: string; messenger_psid: string | null; facebook_name: string | null }>) {
+         const psid = ownFirst ? await psidForUser(svc, u.id, u.messenger_psid) : null;
+         if (psid) {
+            const own = await syncMessengerHistoryFromMeta(
+               svc,
+               u.id,
+               u.messenger_psid ?? psid,
+               psid,
+               u.facebook_name,
+               (id) => readPageConversation(svc, id),
+               body.dryRun === true
+            );
+            if (own.found) {
+               results.push(own);
+               continue;
+            }
+         }
+         if (body.dryRun === true) {
+            results.push({ userId: u.id, found: false, facebookName: null, added: 0, inbound: 0, dryRun: true });
+            continue;
+         }
          const resolved = await resolveContact(svc, u.id, u.messenger_psid);
          results.push(
             resolved
@@ -267,6 +385,124 @@ serve(async (req) => {
          );
       }
       return json({ results });
+   }
+
+   // Facebook's own id for confirmed people our own app can't find (_shared/psidFill.ts). Reads it off their
+   // SendPulse contact (gone there: by exact name at Meta, slow, so few at a time), checks it against Meta's copy of the chat, and saves it only with confirm: true.
+   // Body { userIds, confirm? }. Returns the checks, never the ids. An id already on file is only checked
+   // (same: does SendPulse agree with it?), never changed. Sends nothing.
+   // Body { missing: true, confirm? }: picks the people itself, everyone with Facebook confirmed and no
+   // Facebook id held in a link row or as the id on file (up to 30 a call; `missingTotal` says how many there
+   // are). Run it BEFORE SendPulse is removed: afterwards only the slow search by name at Meta is left.
+   if (body.action === 'psid_fill') {
+      let ids = (Array.isArray(body.userIds) ? body.userIds : []).filter((id: unknown) => typeof id === 'string').slice(0, 30);
+      let missingTotal: number | undefined;
+      if (body.missing === true) {
+         const [{ data: linkedUsers, error: usersError }, { data: linkRows, error: linksError }] = await Promise.all([
+            svc.from('users').select('id, messenger_psid').not('messenger_verified_at', 'is', null).not('messenger_psid', 'is', null).order('id').limit(10000),
+            svc.from('messenger_meta_links').select('user_id').limit(10000)
+         ]);
+         if (usersError || linksError) return json({ ok: false, reason: (usersError ?? linksError)?.message ?? 'lookup_failed' }, 500);
+         const all = missingPsidUserIds((linkedUsers ?? []) as Array<{ id: string; messenger_psid: string | null }>, ((linkRows ?? []) as Array<{ user_id: string }>).map((l) => l.user_id));
+         missingTotal = all.length;
+         ids = all.slice(0, 30);
+         if (!ids.length) return json({ ok: true, dryRun: body.confirm !== true, missingTotal: 0, results: [] });
+      }
+      if (!ids.length) return json({ ok: false, reason: 'missing_fields' }, 400);
+      const { data: users, error } = await svc.from('users').select('id, messenger_psid, facebook_name').in('id', ids).not('messenger_verified_at', 'is', null);
+      if (error) return json({ ok: false, reason: error.message }, 500);
+      const results = [];
+      // One at a time: Meta refuses a burst of thread reads (error 613).
+      for (const u of (users ?? []) as Array<{ id: string; messenger_psid: string | null; facebook_name: string | null }>) {
+         if (!u.messenger_psid || isMetaPsid(u.messenger_psid)) {
+            results.push({ userId: u.id, outcome: u.messenger_psid ? 'already_psid' : 'no_contact' });
+            continue;
+         }
+         // SendPulse itself, never our own record standing in for it (getMessengerContact does that once the
+         // switch messenger_no_sendpulse covers them): only SendPulse's contact carries an id we do not have.
+         const contact = isSendPulseConfigured() ? await getSendPulseMessengerContact(u.messenger_psid) : null;
+         const raw = String((contact as { channel_data?: { id?: unknown } } | null)?.channel_data?.id ?? '').trim();
+         const known = await psidForUser(svc, u.id, u.messenger_psid);
+         if (known) {
+            results.push({ userId: u.id, outcome: 'already_known', contactRead: Boolean(contact), same: raw === known });
+            continue;
+         }
+         // SendPulse no longer has the contact: the one chat at Meta with their exact name (40 pages of 100).
+         const from = isMetaPsid(raw) ? 'contact' : 'name';
+         const psid = isMetaPsid(raw) ? raw : !contact && u.facebook_name?.trim() ? await findPsidByName(svc, u.facebook_name, 40) : null;
+         const [convo, { data: logged, error: loggedError }, { data: links, error: linksError }] = await Promise.all([
+            psid ? readPageConversation(svc, psid, 500) : Promise.resolve(null),
+            svc.from('messenger_contact_events').select('occurred_at').eq('contact_id', u.messenger_psid).eq('kind', 'message').order('occurred_at', { ascending: false }).limit(100),
+            psid ? svc.from('messenger_meta_links').select('user_id').eq('meta_psid', psid).neq('user_id', u.id) : Promise.resolve({ data: [], error: null })
+         ]);
+         if (loggedError || linksError) {
+            results.push({ userId: u.id, outcome: 'lookup_failed' });
+            continue;
+         }
+         // The same Facebook on an account with this very contact is the same person and already allowed.
+         const others = ((links ?? []) as Array<{ user_id: string }>).map((l) => l.user_id);
+         const { data: holders, error: holdersError } = await svc
+            .from('users')
+            .select('id, messenger_psid')
+            .or([`messenger_psid.eq.${psid ?? '0'}`, ...(others.length ? [`id.in.(${others.join(',')})`] : [])].join(','))
+            .neq('id', u.id);
+         const heldByOther = Boolean(holdersError) || ((holders ?? []) as Array<{ messenger_psid: string | null }>).some((h) => h.messenger_psid !== u.messenger_psid);
+         const decision = decidePsidFill({
+            psid,
+            from,
+            names: [u.facebook_name, messengerDisplayName(contact)],
+            convo,
+            loggedAt: ((logged ?? []) as Array<{ occurred_at: string }>).map((e) => e.occurred_at),
+            heldByOther
+         });
+         let saved = false;
+         if (decision.outcome === 'save' && body.confirm === true) {
+            const { error: saveError } = await svc.from('messenger_meta_links').insert({ user_id: u.id, meta_psid: psid, source: 'sendpulse' });
+            if (saveError) console.error('[admin-messenger] psid_fill save failed', saveError.message);
+            saved = !saveError;
+         }
+         results.push({ userId: u.id, ...decision, from, contactRead: Boolean(contact), messagesAtMeta: convo?.messages.length ?? 0, saved });
+      }
+      return json({ ok: true, dryRun: body.confirm !== true, ...(missingTotal === undefined ? {} : { missingTotal }), results });
+   }
+
+   // Before SendPulse is removed: copy who it holds as unsubscribed or disabled into our own stop flag
+   // (messenger_contacts.stopped_at), so those people stay unmessaged when sends no longer ask SendPulse.
+   // Body { offset?, limit?, confirm? }. Goes through people with Facebook confirmed, `limit` at a time (40 by
+   // default, 80 at most: one SendPulse read each); call again with `nextOffset` until it is null. Without
+   // confirm: true nothing is written. Returns counts and account ids, never names. Sends nothing.
+   if (body.action === 'stop_import') {
+      if (!isSendPulseConfigured()) return json({ ok: false, reason: 'sendpulse_not_configured' }, 503);
+      const offset = Math.max(0, Math.floor(Number(body.offset) || 0));
+      const limit = Math.min(80, Math.max(1, Math.floor(Number(body.limit) || 40)));
+      const { data: users, error } = await svc
+         .from('users')
+         .select('id, messenger_psid')
+         .not('messenger_verified_at', 'is', null)
+         .not('messenger_psid', 'is', null)
+         .order('id')
+         .range(offset, offset + limit - 1);
+      if (error) return json({ ok: false, reason: error.message }, 500);
+      const rows = (users ?? []) as Array<{ id: string; messenger_psid: string }>;
+      const out = { checked: 0, notInSendPulse: 0, unsubscribed: [] as string[], disabled: [] as string[], saved: 0 };
+      for (const u of rows) {
+         // A Facebook id on file: SendPulse never had this person.
+         if (isMetaPsid(u.messenger_psid)) continue;
+         out.checked++;
+         const contact = await getSendPulseMessengerContact(u.messenger_psid);
+         if (!contact) {
+            out.notInSendPulse++;
+            continue;
+         }
+         const reason = stopReasonFor(contact.status);
+         if (!reason) continue;
+         (reason === 'sendpulse_unsubscribed' ? out.unsubscribed : out.disabled).push(u.id);
+         if (body.confirm !== true) continue;
+         const { error: stopError } = await svc.rpc('messenger_stop_set', { p_contact_id: u.messenger_psid, p_reason: reason });
+         if (stopError) console.error('[admin-messenger] stop_import save failed', stopError.message);
+         else out.saved++;
+      }
+      return json({ ok: true, dryRun: body.confirm !== true, offset, nextOffset: rows.length === limit ? offset + limit : null, ...out });
    }
 
    // Test only: one Messenger utility template straight through Meta (our app, not SendPulse) to one
@@ -283,6 +519,49 @@ serve(async (req) => {
 
    // Test only: one plain text reply straight through Meta (our app) to one Page-scoped id, to prove we
    // can answer people without SendPulse. Works only inside 24h of their last message. Body { psid, text }.
+   // Test only: does SendPulse's chat log show our own app's direct sends as "typed by the team" (an echo)?
+   // The booking and income-proof bots go quiet for a borrower the team typed to. Body { userId }. Returns
+   // times and field names only, never message text.
+   if (body.action === 'typed_probe') {
+      const userId = typeof body.userId === 'string' ? body.userId : '';
+      const { data: user } = await svc.from('users').select('messenger_psid').eq('id', userId).maybeSingle();
+      const contactId = (user as { messenger_psid: string | null } | null)?.messenger_psid;
+      if (!contactId) return json({ ok: false, reason: 'no_contact' });
+      const typed = await lastPageInboxTypedAt(contactId, 60);
+      const { messages, complete } = await probeMessengerChat(contactId, 60);
+      return json({ ok: true, lastTypedAt: typeof typed === 'number' ? new Date(typed).toISOString() : (typed ?? 'unreachable'), complete, messages });
+   }
+
+   // Moving the ☰ menu and Get Started to our own app (_shared/metaMenu.ts).
+   //   menu_read       what the Page shows today and which events each connected app is sent. Changes nothing.
+   //   menu_register   registers our Get Started button and ☰ menu on the Page, replacing SendPulse's. Only
+   //                   with confirm: true; without it, returns what would be registered.
+   //   menu_subscribe  sets the events Meta sends our app (button taps, link taps, read marks). Only with
+   //                   confirm: true.
+   if (body.action === 'menu_read') {
+      const [profile, apps] = await Promise.all([readMessengerProfile(svc), readSubscribedApps(svc)]);
+      return json({ ok: profile.ok && apps.ok, profile, apps });
+   }
+   if (body.action === 'menu_register') {
+      // restore: put back exactly what menu_read returned earlier (to undo a registration). Only the two
+      // fields this action ever writes are accepted.
+      const given = body.restore && typeof body.restore === 'object' ? (body.restore as { get_started?: unknown; persistent_menu?: unknown }) : null;
+      const profile = given ? { get_started: given.get_started, persistent_menu: given.persistent_menu } : messengerProfileBody();
+      if (given && (!given.get_started || !Array.isArray(given.persistent_menu))) return json({ ok: false, reason: 'bad_restore' }, 400);
+      if (body.confirm !== true) return json({ ok: true, dryRun: true, profile });
+      return json({ ...(await setMessengerProfile(svc, profile)), profile });
+   }
+   if (body.action === 'menu_subscribe') {
+      // Meta replaces the whole list: the four our app had on 2026-12-14, button taps and link taps, (added
+      // 2026-12-20, metaReads.ts) message_reads, so we can see who read our last message, and message_echoes
+      // (metaEchoes.ts): what the Page itself sends, which is how we know the team typed to someone once
+      // SendPulse's chat log is gone. Run menu_read first and compare: anything Meta lists for our app that is
+      // not here would be dropped.
+      const fields = [...PAGE_EVENT_FIELDS];
+      if (body.confirm !== true) return json({ ok: true, dryRun: true, fields });
+      return json({ ...(await subscribePageEvents(svc, fields)), fields });
+   }
+
    if (body.action === 'meta_text_test') {
       const psid = typeof body.psid === 'string' ? body.psid.trim() : '';
       const text = typeof body.text === 'string' ? body.text.trim() : '';
@@ -478,6 +757,11 @@ serve(async (req) => {
          if (claim.claimed_at) return json({ ok: false, reason: 'already_claimed' });
          // A won spin: "your spin is ready" (the wheel shows the amount; the claim button comes after it).
          const fromSpin = claim.source === 'spin';
+         // The raise waits for proof (raise_needs_proof): say what to send, never "Tap to claim". A failed read
+         // = the words as before.
+         const { data: proofRaw, error: proofError } = await svc.rpc('raise_proof_for_message', { p_user: user.id });
+         if (proofError) console.warn('[admin-messenger] limit_up claim: proof not read:', proofError.message);
+         const proofNeed = proofError ? null : proofNeedOf(proofRaw);
          const reservedAt = new Date().toISOString();
          // ONE channel (Messenger inside its 24-hour window, else WhatsApp) and ONCE per earned raise: the
          // claim row is reserved before anything is sent (sendLimitEarnedOnce, _shared/limitUpMessage.ts).
@@ -512,7 +796,11 @@ serve(async (req) => {
                        // Outside 24h there is no approved template for "waiting to claim" (moodeng_limit_up says the
                        // limit HAS been updated, which is not true yet): WhatsApp carries it then.
                        const sent = await sendMessengerMessage(resolved.id, {
-                          text: fromSpin ? spinReadyMessengerText(name, lang) : limitEarnedMessengerText(name, amount, lang, claim.source)
+                          text: fromSpin
+                             ? spinReadyMessengerText(name, lang)
+                             : proofNeed
+                               ? limitEarnedProofMessengerText(name, lang, proofNeed, claim.source)
+                               : limitEarnedMessengerText(name, lang, claim.source)
                        });
                        return sent.ok ? { ok: true } : { ok: false, reason: sent.reason };
                     }
@@ -532,7 +820,13 @@ serve(async (req) => {
                                 language: FOLLOW_UP_TEMPLATE.language,
                                 params: [
                                    cleanTemplateParam(name),
-                                   cleanTemplateParam(fromSpin ? spinReadyWhatsAppLine(lang) : limitEarnedWhatsAppLine(amount, lang, claim.source))
+                                   cleanTemplateParam(
+                                      fromSpin
+                                         ? spinReadyWhatsAppLine(lang)
+                                         : proofNeed
+                                           ? limitEarnedProofWhatsAppLine(lang, proofNeed, claim.source)
+                                           : limitEarnedWhatsAppLine(lang, claim.source)
+                                   )
                                 ]
                              }
                           );
@@ -553,7 +847,7 @@ serve(async (req) => {
          const who = user.username ? `@${user.username}` : user.id;
          await postDiscord(
             {
-               content: `🎁 Earned +$${amount}${fromSpin ? ' (spin)' : ''}, waiting to be claimed, for ${who}${user.is_test ? ' (test)' : ''}. Messenger: ${messenger} · WhatsApp: ${whatsapp}`
+               content: `🎁 Earned +$${amount}${fromSpin ? ' (spin)' : ''}, waiting ${proofNeed ? 'for proof' : 'to be claimed'}, for ${who}${user.is_test ? ' (test)' : ''}. Messenger: ${messenger} · WhatsApp: ${whatsapp}`
             },
             { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] }
          );

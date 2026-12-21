@@ -51,3 +51,11 @@ Deno.test('summarizeMetaWebhook: lane, kind, ref prefix, echo app; never message
    assertEquals(lines.join(' ').includes('secret'), false);
    assertEquals(lines.join(' ').includes('ABC123'), false);
 });
+
+Deno.test("a person's name from Meta's profile answer: name, else first + last, else nothing", async () => {
+   const { pageProfileName } = await import('./metaMessenger.ts');
+   assertEquals(pageProfileName({ name: ' Ana Reyes ', first_name: 'Ana' }), 'Ana Reyes');
+   assertEquals(pageProfileName({ first_name: 'Ana', last_name: 'Reyes' }), 'Ana Reyes');
+   assertEquals(pageProfileName({ first_name: 'Ana' }), 'Ana');
+   assertEquals([pageProfileName({}), pageProfileName(null), pageProfileName({ name: 42 })], [null, null, null]);
+});

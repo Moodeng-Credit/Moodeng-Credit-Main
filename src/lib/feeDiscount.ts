@@ -8,6 +8,8 @@
  * With the switch off no loan has feeDiscountState 'attached', and each helper returns today's value.
  * Server twin: supabase/functions/_shared/feeDiscountAmount.ts.
  */
+import { currentMilestone, type RepaymentMilestone } from '@/lib/repaymentSchedule';
+
 export type FeeDiscountLoanLike = {
    totalRepaymentAmount?: number | string | null;
    repaidAmount?: number | string | null;
@@ -36,6 +38,13 @@ export const borrowerRemaining = (loan: FeeDiscountLoanLike): number => {
    const off = feeDiscountLeft(loan);
    return off > 0 ? Math.max(0, cents(left - off)) : left;
 };
+
+/**
+ * What the borrower has to pay now: on a two-payment loan what is left of the payment due next, else what is left in all
+ * (less an attached discount). The repay screen's "next payment" figure; the team's "Call today" page shows the same.
+ */
+export const borrowerDueNow = (loan: FeeDiscountLoanLike & { repaymentSchedule?: RepaymentMilestone[] | null }): number =>
+   currentMilestone(loan)?.amountLeft ?? borrowerRemaining(loan);
 
 /** What the borrower pays in all on this loan (the amount that closes it for them). */
 export const borrowerTotal = (loan: FeeDiscountLoanLike): number => {

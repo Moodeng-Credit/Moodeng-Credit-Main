@@ -16,11 +16,15 @@ import {
    type BandId,
    bandOfPhp,
    BANDS,
+   billAsked,
+   fullList,
    history30,
    type IntakeAnswers,
    type IntakeReads,
    keptPhp,
    lowerBand,
+   halfMonthPay,
+   netPayPhp,
    proofIsHistory,
    proofRead,
    readFor,
@@ -120,6 +124,10 @@ export const SHOW_SECONDS = 30;
 /** What Gemini read from one recorded answer (the server validates the shape; intakeInterviewAi.ts). */
 export type VideoRead = {
    answers: boolean;
+   /** false = our AI made out no words at all (muffled, a loud TV, nobody talking). Set by the server; missing = not checked. */
+   heard?: boolean;
+   /** With heard false: 'hard' = a voice, but the words could not be made out (the sound check, hearGate.ts). */
+   why?: 'none' | 'hard';
    lang: string;
    seconds: number;
    transcript: string;
@@ -153,9 +161,13 @@ export type Evidence = {
    proofAgeMonths: number | null;
    lumpPhp: number | null;
    hasHistory: boolean;
+   /** The statement step read a history that is on file, but the card was closed with no file ("sent another way"): counted as given, never asked for again. */
+   historyOnFile: boolean;
    /** STATEMENT STEP: no statement could be given; it is with a person (the history is never asked again). */
    historyToPerson: boolean;
    hasBill: boolean;
+   /** FULL LIST only (absent otherwise): the sign-up did not ask for a bill (the loan is not for bills or school). */
+   billWaived?: boolean;
    /** The 30-day statement rule is on for this pre-screening (spec "3.11 update"): the history is needed in every band. */
    history30: boolean;
    bet: BettingRead | null;
@@ -167,6 +179,11 @@ export type Evidence = {
    leftOverPhp: number | null;
    /** A late bill from the cards: none / under 2 months / more than 2 months. */
    lateBill: 'none' | 'under2' | 'over2' | null;
+   /**
+    * A business / pass-through wallet in the history (2026-12-13, the server's businessWallet read): the money in and
+    * out over its days, and the most they said on the income cards. Null = an ordinary wallet, or nothing said.
+    */
+   wallet: { inPhp: number; outPhp: number; days: number; saidTop: number } | null;
    desperation: Partial<DesperationInput>;
 };
 export const NO_EVIDENCE: Evidence = {
@@ -179,6 +196,7 @@ export const NO_EVIDENCE: Evidence = {
    proofAgeMonths: null,
    lumpPhp: null,
    hasHistory: false,
+   historyOnFile: false,
    historyToPerson: false,
    hasBill: false,
    history30: false,
@@ -190,6 +208,7 @@ export const NO_EVIDENCE: Evidence = {
    linkedDocument: false,
    leftOverPhp: null,
    lateBill: null,
+   wallet: null,
    desperation: {}
 };
 
@@ -220,7 +239,8 @@ export type StepLog = {
 export type InterviewState = {
    v: 1;
    facts: Record<FactId, FactState>;
-   vids: Partial<Record<VideoId, { tries: number; done: boolean; ok: boolean; failed: boolean }>>;
+   /** unheard: recordings we heard no words in; typeOnly: not recorded again, the answer is typed. */
+   vids: Partial<Record<VideoId, { tries: number; done: boolean; ok: boolean; failed: boolean; unheard?: number; typeOnly?: boolean }>>;
    contras: Partial<Record<ContraId, { tries: number; status: 'open' | 'resolved' | 'unresolved'; line: string; answer: string | null }>>;
    story: {
       saidMonthly: number | null;
@@ -343,9 +363,17 @@ export const evidenceOf = (
    const shown = proofRead(a, reads);
    // STATEMENT STEP: the statement that shows money coming in stands in for the income proof.
    const stmt = statementIncomeRead(a, reads);
-   const gcash = readFor(a, reads, a.work === 'family' ? 'proof' : 'gcash');
+   // A history the statement step read and kept, when the card itself was closed with no file ("sent another way"):
+   // it is their history all the same (given, read for betting and lenders). Never the income proof (that is
+   // statementIncomeRead, which still needs the file on the answer).
+   const onFile =
+      a.gcash?.skipped === true && reads.gcash?.statement === true && reads.gcash.status === 'read' && reads.gcash.readable === true
+         ? reads.gcash
+         : undefined;
+   const gcash = readFor(a, reads, a.work === 'family' ? 'proof' : 'gcash') ?? (a.work === 'family' ? undefined : onFile);
    const bill = readFor(a, reads, 'bill');
    const warnings = proof?.warnings ?? [];
+   const band = a.band ? BANDS[a.band] : null;
    // The history with the most to say: the 30-day history when there is one, else a statement sent as the proof.
    const hist = (gcash?.readable ? gcash.history : null) ?? (proof?.readable ? proof.history : null) ?? null;
    const old = gcash?.readable && gcash.betting && gcash.betting.count > 0 ? gcash.betting : null;
@@ -353,10 +381,18 @@ export const evidenceOf = (
    const bills = a.bills ? (a.bills.none ? 0 : (a.bills.amount ?? 0)) : null;
    const debts = a.debts?.has === 'yes' ? (a.debts.monthly ?? 0) : 0;
    const income = (shown?.monthly_php as number | undefined) ?? (a.band ? BANDS[a.band].mid : null);
+   // FULL LIST (rules.full_list): the costs come off the take-home pay a payslip shows, as on the team card (evaluate.ts).
+   const costsPay = halfMonthPay(a, reads) ? null : (netPayPhp(a, reads) ?? income);
    const apps = a.debts?.has === 'yes' && (a.debts.who ?? []).includes('app');
    const named = nameMatches(proof?.holder_name, extra.accountName);
    const age = proof?.age_months ?? null;
    const lump = (proof?.readable ? proof.history?.largest_in?.[0]?.php : null) ?? hist?.largest_in?.[0]?.php ?? null;
+   // The same "most they said" as the team card's check (intakePlacement.intakeWallet): their sales, else the top of
+   // the band they picked (twice its bottom when it has no top).
+   // (only a read that says the interview may ask: see IntakeRead.wallet.interview)
+   const flagged = [gcash, proof].map((r) => r?.wallet).find((w) => w && w.interview && (w.business || w.passing)) ?? null;
+   const keepTop = band ? (band.hi ?? (band.lo > 0 ? band.lo * 2 : null)) : null;
+   const saidTop = Math.max(a.work === 'sell' && a.sales ? a.sales : 0, keepTop ?? 0);
    const rest: Partial<Evidence> & { accountName?: string | null } = { ...extra };
    const extraPressure = extra.desperation;
    delete rest.accountName;
@@ -373,9 +409,13 @@ export const evidenceOf = (
       lumpPhp: lump,
       // A proof that is itself a month of bank / e-wallet history showing the income counts as the history too.
       hasHistory: Boolean(gcash?.readable) || (a.gcash?.files?.length ?? 0) > 0 || proofIsHistory(a, reads),
+      historyOnFile: Boolean(onFile),
       history30: history30(reads),
       historyToPerson: statementToPerson(reads),
       hasBill: Boolean(bill?.readable) || (a.bill?.files?.length ?? 0) > 0,
+      // FULL LIST: a bill is asked only for a loan for bills or school. Not asked of them = the interview does not ask
+      // for one or list it as missing (limitsOf); it is still not a proof given (no points, not "all proofs").
+      ...(fullList(reads) && !billAsked(a, reads) ? { billWaived: true } : {}),
       bet: hist
          ? hist.bet
          : old
@@ -394,8 +434,9 @@ export const evidenceOf = (
            : null,
       history: hist ? { stopsEarly: hist.stops_early, missing: hist.missing, short: hist.short } : null,
       betSaid: (a.g1 as BetSaid | undefined) ?? null,
-      leftOverPhp: income != null && rent != null && bills != null ? income - rent - bills - debts : null,
+      leftOverPhp: costsPay != null && rent != null && bills != null ? costsPay - rent - bills - debts : null,
       lateBill: a.late ? (a.late.v === 'no' ? 'none' : a.late.v === 'little' ? 'under2' : 'over2') : null,
+      wallet: flagged && saidTop > 0 ? { inPhp: flagged.in_php, outPhp: flagged.out_php, days: flagged.days, saidTop } : null,
       ...rest,
       desperation: {
          lateBills: a.late ? a.late.v !== 'no' : null,
@@ -570,7 +611,8 @@ export const storyOf = (s: InterviewState, ev: Evidence): Story => ({
    proofAgeMonths: ev.proofAgeMonths,
    showVisible: s.story.showVisible,
    showMatches: s.story.showMatches,
-   bet: ev.bet && ev.bet.total > 0 ? { total: ev.bet.total, days: ev.bet.days, top: ev.bet.names[0] ?? null } : null
+   bet: ev.bet && ev.bet.total > 0 ? { total: ev.bet.total, days: ev.bet.days, top: ev.bet.names[0] ?? null } : null,
+   wallet: ev.wallet ?? null
 });
 /** Contradictions still to ask about, most important first. */
 export const openContradictions = (s: InterviewState, ev: Evidence): Contradiction[] =>
@@ -591,7 +633,8 @@ export const limitsOf = (s: InterviewState, ev: Evidence) => {
          base: ['v_work', 'v_pay', 'v_costs'] as VideoId[],
          show: true,
          history: true,
-         bill: true
+         // FULL LIST: no bill asked at sign-up = none asked here either.
+         bill: !ev.billWaived
       };
    if (route === 'middle')
       return { route, total: 10, videoCeiling: 3, base: ['v_workpay'] as VideoId[], show: false, history: true, bill: false };
@@ -863,9 +906,13 @@ const factNeeded = (s: InterviewState, ev: Evidence, f: FactId): boolean => {
    if (f === 'proof_own') return ev.hasProof && ev.readable && !(ev.own === true && ev.recent === true);
    return true;
 };
+/** Two recordings of one answer with no words heard: this phone's microphone does not work here, so typing is offered at once. */
+export const micFails = (s: InterviewState): boolean => Object.values(s.vids).some((st) => (st?.unheard ?? 0) >= MAX_VIDEO_TRIES);
 const videoDue = (s: InterviewState, ev: Evidence, v: VideoId): boolean => {
    const lim = limitsOf(s, ev);
    const st = s.vids[v];
+   // Only typing is left for this one: no recording, so the limits on recordings do not count.
+   if (st?.typeOnly && !st.done) return lim.base.includes(v);
    if (st?.done || (st?.tries ?? 0) >= MAX_VIDEO_TRIES || s.videos >= lim.videoCeiling) return false;
    if (v === 'v_show') return lim.show && !earlyStop(s, ev);
    return lim.base.includes(v);
@@ -886,7 +933,7 @@ const photoDue = (s: InterviewState, ev: Evidence): string | null => {
    const lim = limitsOf(s, ev);
    if (s.contras.said_vs_shown?.answer === 'other_account' && s.facts.gap.via !== 'card' && !s.photoAsked.includes('other_account'))
       return 'other_account';
-   if (lim.history && !ev.hasHistory && !ev.historyToPerson && !s.photoAsked.includes('history')) return 'history';
+   if (lim.history && !ev.hasHistory && !ev.historyOnFile && !ev.historyToPerson && !s.photoAsked.includes('history')) return 'history';
    if (lim.bill && !ev.hasBill && !s.photoAsked.includes('bill')) return 'bill';
    return null;
 };
@@ -975,12 +1022,13 @@ const videoAsk = (s: InterviewState, v: VideoId, lang: ILang): Omit<Ask, 'progre
       photo: null,
       level: Math.min(2, tries + 1) as 1 | 2,
       mode: 'video',
-      text: VIDEO_COPY[v][Math.min(1, tries)][lang],
+      // Not heard: the same question again (the simpler wording is for an answer that missed it).
+      text: VIDEO_COPY[v][Math.min(1, Math.max(0, tries - (st?.unheard ?? 0)))][lang],
       sub: v === 'v_show' ? UI_COPY.show[lang] : UI_COPY.video[lang],
       options: [],
-      // "Type instead" only after a recording that could not be made or processed.
-      allowType: Boolean(st?.failed) && v !== 'v_show',
-      allowVideo: true,
+      // "Type instead" only after a recording that could not be made, processed or heard.
+      allowType: (Boolean(st?.failed) || micFails(s)) && v !== 'v_show',
+      allowVideo: !st?.typeOnly,
       allowPhoto: false,
       maxSeconds: v === 'v_show' ? SHOW_SECONDS : VIDEO_SECONDS,
       last: false,
@@ -1410,6 +1458,25 @@ const resolveContra = (s: InterviewState, ev: Evidence, c: Contradiction, id: st
       if (id === 'other_account') flag(s, 'other_account');
       return done(id);
    }
+   if (c.id === 'wallet_turnover') {
+      // Their own figure and the proof's figure are left as they are (turnover never sets a tier, up or down): the
+      // answer is for the team. "It is all my income" against what they told us stays open for a person.
+      if (id === 'sales') {
+         flag(s, 'business_wallet');
+         return done('business sales; keeps less');
+      }
+      if (id === 'not_pay') {
+         flag(s, 'pass_through');
+         return done('other people’s money passing through');
+      }
+      if (id === 'keep') {
+         flag(s, 'wallet_all_income');
+         st.status = 'unresolved';
+         st.answer = 'it is all their own income';
+         return true;
+      }
+      return false;
+   }
    if (c.id === 'betting_seen') {
       if (!['bet_yes', 'bet_less', 'bet_not_me'].includes(id)) return false;
       if (id !== 'bet_yes') flag(s, id === 'bet_less' ? 'bet_says_less' : 'bet_says_not_them');
@@ -1591,12 +1658,20 @@ export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer,
          log.lang = answer.read.lang;
          log.how = 'video';
          absorb(s, ev, answer.read);
+         if (answer.read.heard === false) {
+            log.parsed = 'not heard';
+            bumpVideo(s, v, false, true, true);
+            return s;
+         }
          log.parsed = answer.read.answers ? 'answers' : 'does not answer';
          bumpVideo(s, v, answer.read.answers, false);
          return s;
       }
-      if (answer.kind === 'text' && state.vids[v]?.failed) {
-         // Typed after a failed recording: read with the parsers, tagged typed.
+      // Not heard, then a recording that did not get here (saved with no words, NOT_RECORDED): nothing was typed yet.
+      const was = state.vids[v];
+      const lost = answer.kind === 'text' && !answer.text.trim() && Boolean(was?.unheard) && !was?.typeOnly;
+      if (answer.kind === 'text' && !lost && (was?.failed || (micFails(state) && v !== 'v_show'))) {
+         // Typed after a failed recording (or on a phone we cannot hear): read with the parsers, tagged typed.
          s.video.typed += 1;
          log.typedFallback = true;
          flag(s, 'typed_instead_of_video');
@@ -1628,6 +1703,8 @@ export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer,
          log.how = got ? 'parser' : 'not_given';
          log.parsed = got ? 'typed' : null;
          bumpVideo(s, v, got, false);
+         // Typed once is enough, also on a phone we cannot hear: what is still open is asked with taps.
+         (s.vids[v] as { done: boolean }).done = true;
          return s;
       }
       // Anything else on a video card (a tap is not offered): counts as a recording that did not work.
@@ -1796,14 +1873,22 @@ export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer,
    return s;
 };
 
-function bumpVideo(s: InterviewState, v: VideoId, ok: boolean, failed: boolean) {
+function bumpVideo(s: InterviewState, v: VideoId, ok: boolean, failed: boolean, unheard = false) {
    const st = s.vids[v] ?? { tries: 0, done: false, ok: false, failed: false };
+   // Asked to type it: whatever came, this question is over (nobody is kept on it).
+   const typed = Boolean(st.typeOnly);
+   const noMic = micFails(s);
    st.tries += 1;
    st.failed = failed;
+   if (unheard) st.unheard = (st.unheard ?? 0) + 1;
    if (ok) {
       st.done = true;
       st.ok = true;
-   } else if (st.tries >= MAX_VIDEO_TRIES) st.done = true;
+   } else if (typed) st.done = true;
+   // The last recording (or the first on a phone we cannot hear) had no words, or the second could not be made or
+   // read after one with no words: they type it. The show-me video has no typed way.
+   else if (failed && st.unheard && v !== 'v_show' && (noMic || st.tries >= MAX_VIDEO_TRIES)) st.typeOnly = true;
+   else if (st.tries >= MAX_VIDEO_TRIES) st.done = true;
    s.vids[v] = st;
    if (v === 'v_show' && ok && s.contras.show_mismatch?.status === 'open')
       s.contras.show_mismatch.status = s.story.showMatches === false ? 'unresolved' : 'resolved';

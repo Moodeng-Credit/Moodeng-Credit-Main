@@ -38,7 +38,7 @@ import { openInAdminButton } from './adminCards.ts';
 import { lastPageInboxTypedAt, sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { buildChangeTimeUrl, buildWaitGameUrl, formatCallTime } from './videoCall.ts';
-import { HOLD_TEXT } from './linkedHoldGate.ts';
+import { holdTextOf } from './linkedHoldGate.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -490,7 +490,7 @@ export const handleBookingMessage = async (svc: Svc, userId: string, contactId: 
          return true;
       }
       if (listed.body.error === 'on_hold') {
-         await say(contactId, [{ text: HOLD_TEXT }], state.lang, cfg.quick);
+         await say(contactId, [{ text: holdTextOf(listed.body.hold) }], state.lang, cfg.quick);
          return true;
       }
       const { data: holds } = await svc

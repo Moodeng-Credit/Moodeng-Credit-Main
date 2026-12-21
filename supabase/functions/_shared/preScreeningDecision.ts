@@ -13,6 +13,7 @@ import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { autoNotFitRows, NOT_FIT_REASONS, preScreeningConfirmRows, preScreeningDecisionRows } from './preScreening.ts';
 import { BOOK_CALL_URL, goodFitMessengerText, sendBookCallWhatsApp } from './bookCallLink.ts';
+import { stampPreScreenPost } from './teamPostStamp.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
 type Decision = 'good' | 'not_fit';
@@ -74,6 +75,9 @@ export const reasonFromConfirm = (text: string | undefined) => {
    return reason ? reason.slice(0, REASON_MAX) : null;
 };
 
+/** pre_screenings.team_decided_by for the automatic gambling turn-down (preScreeningAsk.gamblingNotFit). */
+export const GAMBLING_NOT_FIT_BY = 'auto: gambling in their history';
+
 /** Acts on a saved decision. Safe to run again: a reject that already ran is skipped. */
 export async function applyPreScreeningDecision(
    svc: SupabaseClient,
@@ -83,11 +87,19 @@ export async function applyPreScreeningDecision(
    if (!UUID.test(id)) return { ok: false, summary: 'bad id' };
    const { data } = await svc
       .from('pre_screenings')
-      .select('id, name, user_id, team_decision, team_decided_by, team_rejected_at')
+      .select('id, name, user_id, team_decision, team_decided_by, team_decided_at, team_reason, team_rejected_at')
       .eq('id', id)
       .maybeSingle();
-   const row = data as { user_id: string | null; team_decision: Decision | null; team_decided_by: string | null; team_rejected_at: string | null } | null;
+   const row = data as {
+      user_id: string | null;
+      team_decision: Decision | null;
+      team_decided_by: string | null;
+      team_decided_at: string | null;
+      team_reason: string | null;
+      team_rejected_at: string | null;
+   } | null;
    if (!row?.team_decision) return { ok: false, summary: 'no decision' };
+   await stampPreScreenPost(svc, id, row.team_decision, row.team_decided_by, row.team_decided_at, row.team_reason);
    if (row.team_decision === 'good') {
       if (!row.user_id) return { ok: true, summary: 'Marked good fit — shows on their call card when they sign up.' };
       const told = await tellGoodFit(svc, row.user_id);
@@ -95,7 +107,10 @@ export async function applyPreScreeningDecision(
    }
    if (!row.user_id) return { ok: true, summary: 'Not a fit — no account yet; they’ll be turned down if they sign up.' };
    if (row.team_rejected_at) return { ok: true, summary: 'Already turned down.' };
-   const result = await rejectUser(svc, row.user_id, `${row.team_decided_by ?? 'team'} (pre-screening)`, opts);
+   // Turned down for gambling before they had an account: the plain "application closed" words when they sign up
+   // (not the other-lenders message), and the reason on the user.
+   const strikeReason = opts.strikeReason ?? (row.team_decided_by === GAMBLING_NOT_FIT_BY ? ('gambling' as const) : undefined);
+   const result = await rejectUser(svc, row.user_id, `${row.team_decided_by ?? 'team'} (pre-screening)`, strikeReason ? { strikeReason } : {});
    // Stamped even when nothing changed (e.g. already approved): don't keep retrying on every run.
    await svc.from('pre_screenings').update({ team_rejected_at: new Date().toISOString() }).eq('id', id);
    return result;

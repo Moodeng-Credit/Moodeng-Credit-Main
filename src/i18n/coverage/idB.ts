@@ -1171,8 +1171,8 @@ export const indonesianCoverageB: Record<string, string> = {
    'Start small and grow as you repay':
       'Mulai dari kecil, naik saat kamu melunasi',
    'What is a Credit Level and how do I move up?': 'Apa itu Level Kredit dan bagaimana cara naik level?',
-   'Credit Levels control how much you can borrow at a time. Your first limit is small. It grows when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. Your limit grows a little each time, and your Dashboard always shows your next limit.':
-      'Level Kredit mengatur berapa banyak yang bisa kamu pinjam sekaligus. Limit pertamamu kecil. Limitnya naik saat kamu menyelesaikan Credit-Building Loan — pinjaman sebesar limit penuhmu saat ini, dilunasi penuh dan tepat waktu. Limitmu naik sedikit setiap kali, dan Dashboard selalu menunjukkan limit berikutnya.',
+   'Credit Levels control how much you can borrow at a time. Your first limit is small. It grows when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. Your limit grows a little each time, and your Dashboard always shows your limit.':
+      'Level Kredit mengatur berapa banyak yang bisa kamu pinjam sekaligus. Limit pertamamu kecil. Limitnya naik saat kamu menyelesaikan Credit-Building Loan — pinjaman sebesar limit penuhmu saat ini, dilunasi penuh dan tepat waktu. Limitmu naik sedikit setiap kali, dan Dashboard selalu menunjukkan limitmu.',
    'Grow my credit limit': 'Naikkan limit kreditku',
    'A little each time you pay on time': 'Naik sedikit setiap kali kamu bayar tepat waktu',
    'Repay on time. On-time repayment earns Pandesal points, and repaying a full-limit loan on time moves you up a level.':

@@ -12,8 +12,15 @@
 //   SENDPULSE_API_KEY                        — a static "sp_apikey_…" key, sent as the Bearer token; or
 //   SENDPULSE_API_ID + SENDPULSE_API_SECRET  — OAuth client credentials, exchanged for an hour-long token.
 // Unset → every call is a no-op returning { ok: false, reason: 'not_configured' }. Never throws.
+//
+// MESSENGER WITHOUT SENDPULSE (switch telegram_bot_settings.messenger_no_sendpulse: off | test | on, off by
+// default; _shared/messengerOwnOnly.ts). With it on, the Messenger helpers in this file do not call SendPulse:
+// sendMessengerMessage and getMessengerContact answer from our own tables and send through our own Meta app,
+// and the chat-log helpers answer from Meta's echoes or return "nothing". WhatsApp and TikTok below are not
+// touched by the switch: they stay on SendPulse.
 
 import { alertSendPulseTariff } from './billingAlerts.ts';
+import { isMetaPsid } from './metaInbound.ts';
 
 const API = 'https://api.sendpulse.com';
 // Stay clear of the 24h edge so a slow send never lands just outside it.
@@ -82,10 +89,36 @@ export type SendPulseContact = {
    status?: number; // 1 active, 2 unsubscribed, 3 disabled
    last_activity_at?: string | null;
    unsubscribed_at?: string | null;
-   channel_data?: { name?: string; first_name?: string; last_name?: string | null };
+   // id: Facebook's own id for the person (PSID).
+   channel_data?: { id?: string; name?: string; first_name?: string; last_name?: string | null };
 };
 
+// Messenger with no SendPulse (switch messenger_no_sendpulse, _shared/messengerOwnOnly.ts), loaded only when a
+// Messenger helper runs. A failure to load is "not this way": the SendPulse path goes on.
+const ownOnly = async () => {
+   try {
+      return await import('./messengerOwnOnly.ts');
+   } catch (err) {
+      console.error('[sendpulse] own-only failed to load', err instanceof Error ? err.message : err);
+      return null;
+   }
+};
+// True when the switch is 'on' for everyone: a helper with no single person to ask about must not call SendPulse.
+const messengerOffSendPulse = async () => Boolean(await (await ownOnly())?.sendPulseGone());
+
+/**
+ * One Messenger contact. With the switch messenger_no_sendpulse covering this person it is built from our own
+ * record (same shape: status, last_activity_at, the Facebook name, channel_data.id = their Facebook id) and
+ * SendPulse is not asked. Otherwise SendPulse's contact, as before.
+ */
 export const getMessengerContact = async (contactId: string): Promise<SendPulseContact | null> => {
+   const own = await (await ownOnly())?.ownOnlyContact(contactId);
+   if (own !== undefined) return own as SendPulseContact | null;
+   return getSendPulseMessengerContact(contactId);
+};
+
+/** The contact as SendPulse itself holds it, whatever the switch says. Only for copying things out of SendPulse. */
+export const getSendPulseMessengerContact = async (contactId: string): Promise<SendPulseContact | null> => {
    try {
       const token = await getToken();
       if (!token) return null;
@@ -106,6 +139,8 @@ export const getMessengerContact = async (contactId: string): Promise<SendPulseC
  * status 2/3). Their messages still arrive in the inbox. Used by /ghost and /unghost.
  */
 export const setMessengerContactEnabled = async (contactId: string, enabled: boolean): Promise<SendPulseResult> => {
+   // Off SendPulse: /ghost is users.ghosted_at alone, which every send from our own app already checks.
+   if (await (await ownOnly())?.ownOnlyCovers(contactId)) return { ok: true };
    try {
       const token = await getToken();
       if (!token) return { ok: false, reason: 'auth_failed' };
@@ -134,6 +169,7 @@ const MAX_CHAT_PAGES = 20;
 
 // The contact's whole chat log, oldest first. null when SendPulse can't be reached (vs [] for no messages).
 export const getMessengerChatMessages = async (contactId: string): Promise<SendPulseChatMessage[] | null> => {
+   if (await messengerOffSendPulse()) return null;
    try {
       const token = await getToken();
       if (!token) return null;
@@ -168,7 +204,16 @@ export const SENDPULSE_BOT_ID = Deno.env.get('SENDPULSE_BOT_ID')?.trim() || '81a
 export const MESSENGER_PAGE_ID = Deno.env.get('MESSENGER_PAGE_ID')?.trim() || '1148756028310286';
 const CONFIRM_FB_FLOW_ID = Deno.env.get('SENDPULSE_CONFIRM_FB_FLOW_ID')?.trim() || '3598d58c-7ade-4b7c-9f12-7ed39350fe41';
 export const MESSENGER_PAGE_URL = `https://www.facebook.com/${MESSENGER_PAGE_ID}`;
-export const buildMessengerVerifyLink = (code: string) => `https://m.me/${MESSENGER_PAGE_ID}?ref=${CONFIRM_FB_FLOW_ID}__mdng_code=${code}`;
+// style 'own' (switch messenger_no_sendpulse): no flow id, the ref is the code itself and our own app reads it
+// (metaInbound.ts). Our app reads the code out of the old form too, so both keep working.
+export type MessengerLinkStyle = 'sendpulse' | 'own';
+export const buildMessengerVerifyLink = (code: string, style: MessengerLinkStyle = 'sendpulse') =>
+   style === 'own' ? `https://m.me/${MESSENGER_PAGE_ID}?ref=${code}` : `https://m.me/${MESSENGER_PAGE_ID}?ref=${CONFIRM_FB_FLOW_ID}__mdng_code=${code}`;
+/** Which link to send this person: 'own' when the switch covers them (a test account in 'test'). */
+export const messengerLinkStyleFor = async (isTestAccount: boolean): Promise<MessengerLinkStyle> => {
+   const mode = (await (await ownOnly())?.currentNoSendPulseMode()) ?? 'off';
+   return mode === 'on' || (mode === 'test' && isTestAccount) ? 'own' : 'sendpulse';
+};
 // The person's chat in SendPulse (team side): read the thread and reply as the Page. Takes the
 // SendPulse contact id we keep in users.messenger_psid.
 export const messengerChatUrl = (contactId: string) =>
@@ -178,6 +223,7 @@ export const messengerChatUrl = (contactId: string) =>
 // variable. Looking the contact up by that code gives the SendPulse contact id — the only id the
 // send API accepts (Facebook's numeric PSID is rejected) — whatever the flow's API request sends us.
 export const findMessengerContactIdByCode = async (code: string): Promise<string | null> => {
+   if (await messengerOffSendPulse()) return null;
    try {
       const token = await getToken();
       if (!token || !code) return null;
@@ -313,7 +359,12 @@ const postSend = async (token: string, payload: unknown) => {
  * When anything (bot or a team member typing in SendPulse) was last sent to this Messenger contact,
  * from SendPulse's chat history. Null when unknown. Never throws.
  */
-export const lastOutgoingMessengerAt = (contactId: string) => lastOutgoingAt('messenger', contactId);
+export const lastOutgoingMessengerAt = async (contactId: string): Promise<number | null> => {
+   // Off SendPulse: when the Page last sent them anything, from Meta's echoes (null until those reach us).
+   const own = await (await ownOnly())?.ownOutgoing(contactId);
+   if (own?.covered) return own.lastOutAt;
+   return lastOutgoingAt('messenger', contactId);
+};
 
 const lastOutgoingAt = async (service: 'messenger' | 'tiktok', contactId: string): Promise<number | null> => {
    if (!isSendPulseConfigured()) return null;
@@ -343,6 +394,10 @@ const lastOutgoingAt = async (service: 'messenger' | 'tiktok', contactId: string
  * unreachable. Never throws.
  */
 export const lastPageInboxTypedAt = async (contactId: string, size = 40): Promise<number | null | undefined> => {
+   // Off SendPulse: an echo Meta sent us that did not come from our own app (messenger_contacts.team_typed_at).
+   // Undefined until echoes reach us at all, which callers read as "can't tell" and stay out of the way.
+   const own = await (await ownOnly())?.ownOutgoing(contactId);
+   if (own?.covered) return own.typedAt;
    if (!isSendPulseConfigured()) return undefined;
    try {
       const token = await getToken();
@@ -359,6 +414,40 @@ export const lastPageInboxTypedAt = async (contactId: string, size = 40): Promis
    }
 };
 
+/**
+ * Test only: the newest outgoing messages in a contact's SendPulse chat log, as times and field names (no
+ * text), to see how a message sent by our own Meta app shows up there. Never throws.
+ */
+export const probeMessengerChat = async (
+   contactId: string,
+   size = 40
+): Promise<{ complete: boolean; messages: Array<{ at: string | null; echo: boolean; type: string | null; dataKeys: string[]; appId: string | null; mid: string | null }> }> => {
+   if (await messengerOffSendPulse()) return { complete: false, messages: [] };
+   try {
+      const token = await getToken();
+      if (!token) return { complete: false, messages: [] };
+      const res = await fetch(`${API}/messenger/chats/messages?contact_id=${encodeURIComponent(contactId)}&size=${size}&order=desc`, {
+         headers: { Authorization: `Bearer ${token}` }
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !Array.isArray(body?.data)) return { complete: false, messages: [] };
+      // deno-lint-ignore no-explicit-any
+      const out = (body.data as any[])
+         .filter((m) => m?.direction === 2)
+         .map((m) => ({
+            at: typeof m.created_at === 'string' ? m.created_at : null,
+            echo: m.data?.is_echo === true || m.data?.is_echo === 'true',
+            type: typeof m.type === 'string' || typeof m.type === 'number' ? String(m.type) : null,
+            dataKeys: m.data && typeof m.data === 'object' ? Object.keys(m.data).slice(0, 20) : [],
+            appId: m.data?.app_id === undefined || m.data?.app_id === null ? null : String(m.data.app_id),
+            mid: typeof m.data?.mid === 'string' ? m.data.mid.slice(0, 12) : null
+         }));
+      return { complete: true, messages: out };
+   } catch {
+      return { complete: false, messages: [] };
+   }
+};
+
 /** The newest Page-inbox-typed (echo) outgoing message's time in a chat log, or null. */
 export const lastTypedAt = (
    messages: Array<{ direction?: number; created_at?: string; data?: { is_echo?: unknown } | null }>
@@ -370,15 +459,67 @@ export const lastTypedAt = (
    return times.length ? Math.max(...times) : null;
 };
 
-export const sendMessengerMessage = async (
-   contactId: string | null | undefined,
-   content: { text?: string; card?: MessengerCard; quickReplies?: string[]; humanAgent?: boolean }
-): Promise<SendPulseResult> => {
+type MessengerContent = { text?: string; card?: MessengerCard; quickReplies?: string[]; humanAgent?: boolean };
+
+// Straight to Meta from our own app (_shared/messengerDirect.ts), loaded only when it is needed.
+const sendViaOwnApp = async (psid: string, content: MessengerContent): Promise<SendPulseResult> => {
+   try {
+      const direct = await import('./messengerDirect.ts');
+      const svc = await direct.envServiceClient();
+      if (!svc) return { ok: false, reason: 'not_configured' };
+      // Same answer a ghosted (disabled) SendPulse contact gets.
+      if (await direct.isGhostedPsid(svc, psid)) return { ok: false, reason: 'unsubscribed' };
+      return await direct.sendMessengerDirect(svc, psid, content);
+   } catch (err) {
+      console.error('[sendpulse] own-app send threw', err instanceof Error ? err.message : err);
+      return { ok: false, reason: 'send_failed' };
+   }
+};
+
+// Direct first (messengerDirect.ts, sendDirectFirst), loaded only here. A failure to load is "not this way".
+const directFirst = async (contactId: string, content: MessengerContent) => {
+   try {
+      const direct = await import('./messengerDirect.ts');
+      return await direct.sendDirectFirst(contactId, content);
+   } catch (err) {
+      console.error('[sendpulse] direct first failed to load', err instanceof Error ? err.message : err);
+      return null;
+   }
+};
+
+// SendPulse itself let us down (not set up, sign-in refused, contact unreadable, its send API erroring):
+// with the switch messenger_own_app = 'full', try once through our own app. Never for a person SendPulse
+// reports as unsubscribed/disabled or a send we skipped for the 24h window; those return before this.
+// With SendPulse unreachable an unsubscribe there can't be seen: our own ghost flag and our own record of
+// when they last wrote (directFallbackPsid) are the stops.
+const orOwnApp = async (contactId: string, content: MessengerContent, failed: SendPulseResult): Promise<SendPulseResult> => {
+   try {
+      const direct = await import('./messengerDirect.ts');
+      const svc = await direct.envServiceClient();
+      const psid = svc ? await direct.directFallbackPsid(svc, contactId, Boolean(content.humanAgent)) : null;
+      if (!svc || !psid) return failed;
+      const sent = await direct.sendMessengerDirect(svc, psid, content);
+      console.log(`[sendpulse] ${failed.ok ? '' : failed.reason}: retried through our own app → ${sent.ok ? 'sent' : 'not sent'}`);
+      return sent.ok ? sent : failed;
+   } catch (err) {
+      console.error('[sendpulse] own-app fallback threw', err instanceof Error ? err.message : err);
+      return failed;
+   }
+};
+
+export const sendMessengerMessage = async (contactId: string | null | undefined, content: MessengerContent): Promise<SendPulseResult> => {
    if (!contactId) return { ok: false, reason: 'no_contact' };
-   if (!isSendPulseConfigured()) return { ok: false, reason: 'not_configured' };
+   // Switch messenger_no_sendpulse: the whole send is decided from our own record (stop flag, when they last
+   // wrote, their Facebook id) and goes straight to Meta. SendPulse is not asked anything. Null = the switch
+   // does not cover this person; everything below is the path as it was.
+   const own = await (await ownOnly())?.ownOnlySend(contactId, content);
+   if (own) return own;
+   // An all-digit id is Facebook's own (someone confirmed through our app whom SendPulse never saw).
+   if (isMetaPsid(contactId)) return sendViaOwnApp(contactId, content);
+   if (!isSendPulseConfigured()) return orOwnApp(contactId, content, { ok: false, reason: 'not_configured' });
    try {
       const contact = await getMessengerContact(contactId);
-      if (!contact) return { ok: false, reason: 'contact_not_found' };
+      if (!contact) return orOwnApp(contactId, content, { ok: false, reason: 'contact_not_found' });
       // Unsubscribed or disabled: never message them.
       const status = Number(contact.status);
       if (contact.status !== undefined && contact.status !== null && (status === 2 || status === 3)) {
@@ -407,12 +548,19 @@ export const sendMessengerMessage = async (
          );
       }
 
+      // Switch messenger_own_send: this send goes straight to Meta from our own app. Everything above has
+      // already applied (unsubscribed, disabled, the window). Null = not this way; SendPulse sends it below.
+      const direct = await directFirst(contactId, { ...content, humanAgent: useHumanAgent });
+      if (direct) return direct.ok ? { ok: true } : { ok: false, reason: direct.reason };
+
       const token = await getToken();
-      if (!token) return { ok: false, reason: 'auth_failed' };
+      if (!token) return orOwnApp(contactId, content, { ok: false, reason: 'auth_failed' });
+      // Only the first part falls back: once the text went out through SendPulse, a failed card is not
+      // retried elsewhere (they would get the text twice).
       if (content.text && !(await postSend(token, buildTextPayload(contactId, content.text, content.quickReplies, useHumanAgent))))
-         return { ok: false, reason: 'send_failed' };
+         return orOwnApp(contactId, content, { ok: false, reason: 'send_failed' });
       if (content.card && !(await postSend(token, buildCardPayload(contactId, content.card, useHumanAgent))))
-         return { ok: false, reason: 'send_failed' };
+         return content.text ? { ok: false, reason: 'send_failed' } : orOwnApp(contactId, content, { ok: false, reason: 'send_failed' });
       return { ok: true };
    } catch (err) {
       console.error('[sendpulse] send threw', err instanceof Error ? err.message : err);
@@ -912,6 +1060,7 @@ export type SendPulseMessage = {
 
 /** Recent Messenger chats (contact ids), newest first. Never throws. */
 export const listMessengerChats = async (max = 120): Promise<string[]> => {
+   if (await messengerOffSendPulse()) return [];
    const token = await getToken();
    if (!token) return [];
    const ids: string[] = [];
@@ -932,6 +1081,7 @@ export const listMessengerChats = async (max = 120): Promise<string[]> => {
 
 /** One contact's message history, newest first. Never throws. */
 export const listMessengerMessages = async (contactId: string, size = 200): Promise<SendPulseMessage[]> => {
+   if (await messengerOffSendPulse()) return [];
    const token = await getToken();
    if (!token) return [];
    const res = await fetch(`${API}/messenger/chats/messages?contact_id=${encodeURIComponent(contactId)}&size=${size}&order=desc`, {

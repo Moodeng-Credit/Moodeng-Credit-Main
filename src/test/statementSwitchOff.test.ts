@@ -69,8 +69,7 @@ const api = vi.hoisted(() => ({
    followWording: vi.fn(async () => null),
    finishInterview: vi.fn(async () => undefined),
    helpTurn: vi.fn(),
-   uploadInterviewClip: vi.fn(async () => null),
-   waitMessengerVideo: vi.fn(async () => true)
+   uploadInterviewClip: vi.fn(async () => null)
 }));
 vi.mock('@/lib/intake/interviewApi', () => api);
 vi.mock('@/lib/intake/api', () => ({ uploadIntakeFiles: vi.fn(), readIntakeCard: vi.fn(), saveIntakeCard: vi.fn(), READ_TIMEOUT_MS: 20_000 }));

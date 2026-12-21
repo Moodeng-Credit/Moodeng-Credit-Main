@@ -71,7 +71,7 @@ export default function RiskVerdictPanel({
 
          {verdict.ai?.summary ? <p className="mt-md-2 text-md-b2 text-md-heading">🤖 {verdict.ai.summary}</p> : null}
          {verdict.ai?.error ? (
-            <p className="mt-md-2 text-md-b3 text-md-neutral-1200">The AI read failed. The checks below are still complete.</p>
+            <p className="mt-md-2 text-md-b3 text-md-neutral-1200">No new AI read this time. AI results below are saved ones, with their dates.</p>
          ) : null}
 
          {shown.length ? (

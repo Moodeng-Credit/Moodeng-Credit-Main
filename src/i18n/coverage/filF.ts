@@ -761,6 +761,12 @@ export const filipinoCoverageF: Record<string, string> = {
    'e.g. tutoring, delivery, market trading': 'hal. tutoring, delivery, pagtitinda sa palengke',
    No: 'Hindi',
    Yes: 'Oo',
+   // Proof link, under a bill (app/proof/page.tsx). FIL: native check
+   'Is your name on it?': 'Pangalan mo ba ang nakalagay?',
+   'Whose name, and how are you related?': 'Kaninong pangalan, at kaano-ano mo siya?',
+   'Maria Cruz, my mother': 'Maria Cruz, nanay ko',
+   'That’s okay. Family or landlord is fine.': 'Okay lang. Pwede ang pamilya o may-ari ng bahay.',
+   'Tell us whose name is on it.': 'Sabihin kung kaninong pangalan ang nakalagay.',
    'e.g. tutoring on weekends': 'hal. tutoring tuwing weekend',
    'Save bio info': 'I-save ang bio info',
 

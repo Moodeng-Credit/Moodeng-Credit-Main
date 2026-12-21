@@ -5,21 +5,24 @@ import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
+import '@/test/showRaiseAmounts';
+
 import { growthOn } from '@/hooks/useLimitGrowth';
 
 import type { RepayStreak } from '@/lib/friendReferrals';
-import { growthPaced, type LimitGrowth, parseLimitGrowth } from '@/lib/limitGrowth';
+import { growthPaced, hideWaitingRaise, type LimitGrowth, parseLimitGrowth } from '@/lib/limitGrowth';
 import { previewMonthGrowth, previewPaidGrowth, previewRepayGrowth } from '@/lib/limitGrowthPreview';
 import type { Loan } from '@/types/loanTypes';
 import { PLUS_ONE_SPIN_COPY, plusOneSpinView } from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import { getMonthBarView, MONTH_BAR_COPY, showMonthBar } from '@/views/dashboard-v2/components/MonthGrowthBar';
 import NextLoanCard from '@/views/dashboard-v2/components/NextLoanCard';
 import { getFastRepayNotice, growthChoiceFor } from '@/views/dashboard-v2/fastRepayNotice';
+import type { LadderRuleView } from '@/views/dashboard-v2/limitSpinDisplay';
 import type { DashboardV2Due } from '@/views/dashboard-v2/types';
 import { goalLine } from '@/views/pandesal/TodayCard';
 import { TODAY_STRINGS } from '@/views/pandesal/todayStrings';
 import { getLimitStreakView, PAID_CAROUSEL_COPY, paidCarouselSlides, paidSpinKind } from '@/views/repay/PaidCarousel';
-import { getPaidGrowthView, PAID_GROWTH_COPY, paidGrowthActive } from '@/views/repay/PaidGrowthCard';
+import { getPaidGrowthView, PAID_GROWTH_COPY, paidGrowthActive, PaidThanks, paidThanksOnly } from '@/views/repay/PaidGrowthCard';
 import { getRepayGrowthView, REPAY_GROWTH_COPY, repayGrowthActive } from '@/views/repay/RepayGrowthChoice';
 
 // "+$1 per on-time repayment" (spec design-plus-one): the new screens' pure parts, and the hard rule that with
@@ -90,13 +93,11 @@ describe('§1 Repay card states', () => {
    it('1d full window', () => {
       expect(repay('full')).toEqual({ kind: 'chip', state: 'full', text: '🎁 Pay today: limit +$2 → $17' });
    });
-   it('1e month used: a quiet note with the reset day', () => {
-      expect(repay('used')).toEqual({
-         kind: 'note',
-         state: 'month_used',
-         text: 'Your limit grew $3 this month. It can grow again from Jan 5.',
-         link: null
-      });
+   it('1e month used: nothing about the limit or when it grows again, just let them pay', () => {
+      expect(repay('used')).toBeNull();
+      expect(repay('used', { locale: 'fil' })).toBeNull();
+      // The card still takes the old chip's place ("pay now: your limit grows" would be untrue).
+      expect(repayGrowthActive(previewRepayGrowth('used', LOAN), true, LOAN)).toBe(true);
    });
    it('1f at top: note and the income link', () => {
       const view = repay('top');
@@ -129,13 +130,13 @@ describe('§1 Repay card states', () => {
 
 describe('§2.1 paid screen card', () => {
    it('+$1, the full step, grace, spin', () => {
-      expect(paid('one')).toMatchObject({ kind: 'earned', state: 'plus_one', headline: 'You earned +$1', gold: '+$1', bar: true });
-      expect(paid('full')).toMatchObject({ kind: 'earned', state: 'full', headline: 'You earned +$2' });
-      expect(paid('grace')).toMatchObject({ kind: 'earned', state: 'grace', headline: 'A little late: +$1 this time' });
+      expect(paid('one')).toMatchObject({ kind: 'earned', state: 'plus_one', headline: 'You earned a limit increase', bar: true });
+      expect(paid('full')).toMatchObject({ kind: 'earned', state: 'full', headline: 'You earned a limit increase' });
+      expect(paid('grace')).toMatchObject({ kind: 'earned', state: 'grace', headline: 'A little late, but you earned a limit increase' });
       expect(paid('spin')).toEqual({ kind: 'spin', headline: 'You earned a spin 🎡' });
    });
    it('month used, at top, late', () => {
-      expect(paid('used')).toEqual({ kind: 'month_used', headline: 'Your limit grew $3 this month', bar: true });
+      expect(paid('used')).toEqual({ kind: 'month_used', headline: 'Paid on time. Thank you! 🦛' });
       expect(paid('top')).toMatchObject({ kind: 'at_top', headline: "You're at your top limit, $25", link: { href: '/documents' } });
       expect(paid('late')?.kind).toBe('late');
    });
@@ -145,13 +146,32 @@ describe('§2.1 paid screen card', () => {
    });
 });
 
+describe('found paid (auto-pay, another device), month used up', () => {
+   const used = previewMonthGrowth('3');
+   it('only when the month is used up, the server said nothing about this repayment, and no raise waits', () => {
+      expect(paidThanksOnly(used, null)).toBe(true);
+      expect(paidThanksOnly(used, previewPaidGrowth('used')!.repayGrowth)).toBe(false);
+      expect(paidThanksOnly(hideWaitingRaise(used!, true), null)).toBe(false);
+      expect(paidThanksOnly(previewMonthGrowth('1'), null)).toBe(false);
+      expect(paidThanksOnly(OFF, null)).toBe(false);
+      expect(paidThanksOnly(null, null)).toBe(false);
+   });
+   it('thanks them, says what they can borrow again, and nothing about the limit', () => {
+      const html = renderToStaticMarkup(createElement(PaidThanks, { locale: 'en', borrowAgain: 25 }));
+      expect(html).toContain('Thank you!');
+      expect(html).toContain('You can borrow $25 again.');
+      expect(html).not.toMatch(/limit|month|on time/i);
+      expect(renderToStaticMarkup(createElement(PaidThanks, { locale: 'fil', borrowAgain: null }))).not.toContain('$');
+   });
+});
+
 describe('§2.3 paid carousel', () => {
    it('the every-3rd streak: dots, then the done line', () => {
       const two = getLimitStreakView(previewPaidGrowth('one')!.growth);
-      expect(two).toMatchObject({ title: 'On time: 2 of 3', line: '1 more on time: +$1 extra', done: false, amount: 1 });
+      expect(two).toMatchObject({ title: 'On time: 2 of 3', line: '1 more on time: +$1 extra', done: false, prize: '+$1' });
       expect(two?.dots.map((d) => d.done)).toEqual([true, true, false]);
       const done = getLimitStreakView(previewPaidGrowth('full')!.growth);
-      expect(done).toMatchObject({ title: '3 on time: +$1 extra 🎉', line: null, done: true });
+      expect(done).toMatchObject({ title: '3 on time: you earned extra 🎉', line: null, done: true });
       expect(done?.dots.every((d) => d.done)).toBe(true);
    });
    it('slides only when they have something; spin label goes plain when nothing is left', () => {
@@ -208,6 +228,10 @@ describe('§3 month bar', () => {
       expect(before?.line).toMatch(/for a sure \+\$5$/);
       expect(goalLine(goal, 'en', null)).toEqual(before);
       expect(goalLine(goal, 'en', OFF)).toEqual(before);
+      // The month is used up: no goal about the limit, for this loan or the next one.
+      expect(goalLine(goal, 'en', previewMonthGrowth('3', LOAN))).toBeNull();
+      expect(goalLine({ kind: 'next', amount: 1 }, 'en', previewMonthGrowth('3'))).toBeNull();
+      expect(goalLine({ kind: 'next', amount: 1 }, 'en', previewMonthGrowth('1'))).not.toBeNull();
       const on = goalLine(goal, 'en', previewMonthGrowth('1', LOAN));
       expect(on?.line).toMatch(/^Repay from .+ for \+\$2$/);
       expect(on?.line).not.toMatch(/sure/);
@@ -233,9 +257,9 @@ const due = (): DashboardV2Due =>
       isOverdue: false
    }) as DashboardV2Due;
 const LADDER = { mode: 'budget', prior: 'step', budget: 3, budgetLeft: 3, step: 1, prizes: [1], earlyDays: 7 } as const;
-const card = (growth?: LimitGrowth | null) => {
+const card = (growth?: LimitGrowth | null, ladder: LadderRuleView = LADDER, over: Partial<DashboardV2Due> = {}) => {
    locale.current = 'en';
-   const props = { dues: [due()], limit: 15, nextLimit: 16, ceiling: 25, ladder: LADDER, now: NOW };
+   const props = { dues: [{ ...due(), ...over }], limit: 15, nextLimit: 16, ceiling: 25, ladder, now: NOW };
    return renderToStaticMarkup(createElement(NextLoanCard, growth === undefined ? props : { ...props, growth }));
 };
 
@@ -249,6 +273,30 @@ describe('off = exactly as today (rendered)', () => {
       const html = card(previewMonthGrowth('1', LOAN));
       expect(html).toContain('$18');
       expect(html).toContain('This month: $1 of $3 used');
+   });
+   it('NextLoanCard while a raise waits to be claimed: no month bar, no total that counts it', () => {
+      const html = card(hideWaitingRaise(previewMonthGrowth('1', LOAN)!, true));
+      expect(html).not.toMatch(/This month|of \$3|\$18/);
+      // Their limit now ($15) and one step of theirs: what the next loan adds, nothing about the raise that waits.
+      expect(html).toContain('$16');
+      expect(html).toContain('Now: +$1');
+   });
+   it('NextLoanCard, month used up, a loan out: what to pay and by when, nothing about the limit', () => {
+      const month = previewMonthGrowth('3', LOAN)!;
+      const full = { ...month, openLoan: { ...month.openLoan!, phase: 'full' } as NonNullable<LimitGrowth['openLoan']> };
+      const onRule = { fundedAt: new Date(NOW - 2 * DAY).toISOString() };
+      // A loan from before the switch (the old +$10 rule), one on their rule since, a raise waiting.
+      for (const html of [
+         card(month),
+         card(full),
+         card(month, { ...LADDER, budgetLeft: 0 }, onRule),
+         card(hideWaitingRaise(month, true), { ...LADDER, budgetLeft: 0 }, onRule),
+         card(null, { ...LADDER, budgetLeft: 0 }, onRule)
+      ]) {
+         expect(html).toContain('Pay by');
+         expect(html).toContain('next-loan-dates');
+         expect(html).not.toMatch(/next loan<|Stays the same|limit|this month|again|best days|Best days|next-loan-chip|next-loan-advice|\$1[58]</);
+      }
    });
    it('NextLoanCard: the "Now / From" strip only in the early days with more to come (never +$0, never in grace/late)', () => {
       expect(card(previewMonthGrowth('1', LOAN))).toContain('Now: +$1');
@@ -315,7 +363,7 @@ describe('copy tables', () => {
          const start = lines.findIndex((l) => /^\s+fil: \{$/.test(l));
          expect(start).toBeGreaterThan(-1);
          for (let i = start + 1; i < lines.length && !/^\s+\}/.test(lines[i]); i += 1) {
-            if (/^\s+\w+: /.test(lines[i])) expect(lines[i - 1], `${file}:${i + 1}`).toContain('NEEDS A NATIVE SPEAKER CHECK (2026-12-06)');
+            if (/^\s+\w+: /.test(lines[i])) expect(lines[i - 1], `${file}:${i + 1}`).toMatch(/NEEDS A NATIVE SPEAKER CHECK \(2026-12-\d\d\)/);
          }
       }
    });

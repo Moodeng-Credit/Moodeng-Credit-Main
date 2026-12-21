@@ -17,7 +17,8 @@ import {
 } from '@/lib/evidence/helpCards';
 
 const TODAY = new Date('2026-12-07T03:00:00Z');
-const facts = (over: Partial<HelpFacts> = {}): HelpFacts => ({ ...HELP_FACTS_OFF, on: true, month: '2026-11', ...over });
+// A pay paper is on file unless a case says otherwise (the pay paper card has its own cases).
+const facts = (over: Partial<HelpFacts> = {}): HelpFacts => ({ ...HELP_FACTS_OFF, on: true, month: '2026-11', payPaper: true, ...over });
 const view = (f: HelpFacts, lang: HelpLanguage = 'en', extra: Partial<Parameters<typeof openHelpCards>[0]> = {}) =>
    openHelpCards({ facts: f, lang, today: TODAY, ...extra });
 const openIds = (f: HelpFacts) => {
@@ -38,6 +39,7 @@ describe('parseHelpFacts', () => {
          sent_app: 'paypal',
          history: true,
          payslip: 'weird',
+         pay_paper: 'yes',
          bill: 'yes',
          gscore: true,
          gscore_call: 'yes',
@@ -53,6 +55,7 @@ describe('parseHelpFacts', () => {
          sentApp: null,
          history: true,
          payslip: 'none',
+         payPaper: false,
          bill: false,
          gscore: true,
          gscoreCall: false,
@@ -62,6 +65,43 @@ describe('parseHelpFacts', () => {
          hidden: ['history']
       });
       expect(parseHelpFacts({ on: true, month: '2026-13' }).month).toBeNull();
+   });
+});
+
+describe('the pay paper card', () => {
+   it('reads pay_paper only when it is true', () => {
+      expect(parseHelpFacts({ on: true, pay_paper: true }).payPaper).toBe(true);
+      expect(parseHelpFacts({ on: true }).payPaper).toBe(false);
+   });
+   it('history on file, no pay paper: the payslip card, then the bill', () => {
+      const v = view(facts({ history: true, payPaper: false, payLands: 'bank' }));
+      expect(v.kind).toBe('cards');
+      if (v.kind !== 'cards') return;
+      expect(v.open.map((c) => [c.id, c.title, c.button, c.to, c.send])).toEqual([
+         ['pay_paper', 'Send your **payslip**', 'Send payslip', '/documents?again=1&send=payslip', null],
+         ['bill', 'Take a photo of your **electric bill**', 'Take photo', null, 'bill']
+      ]);
+      // A COE or contract sent alone is kept as a pay paper (2026-12-14): the card says it works too.
+      expect(v.open[0].why).toBe('A payslip shows what your job pays. No payslip? A COE or client contract works too.');
+      expect(v.done).toEqual([{ id: 'history', label: 'A month of history' }]);
+   });
+   it('nothing on file: history first, then the payslip', () => {
+      expect(openIds(facts({ payPaper: false }))).toEqual(['history', 'pay_paper']);
+   });
+   it('a pay paper on file: a "Got it" row, never asked', () => {
+      const v = view(facts({ history: true, payPaper: true }));
+      expect(v.kind === 'cards' && v.open.map((c) => c.id)).toEqual(['bill']);
+      expect(v.kind === 'cards' && v.done).toContainEqual({ id: 'pay_paper', label: 'A paper that shows your pay' });
+   });
+   it('a payslip for the month: the other-half card takes over (no payslip card, no second row)', () => {
+      const v = view(facts({ history: true, payslip: 'half', payPaper: true }));
+      expect(v.kind === 'cards' && v.open.map((c) => c.id)).toEqual(['other_half', 'bill']);
+      expect(v.kind === 'cards' && v.done.map((d) => d.id)).toEqual(['history']);
+   });
+   it('"Not now" hides it; Filipino words', () => {
+      expect(openIds(facts({ history: true, payPaper: false, hidden: ['pay_paper'] }))).toEqual(['bill']);
+      const v = view(facts({ history: true, payPaper: false }), 'fil');
+      expect(v.kind === 'cards' && v.open[0].title).toBe('I-send ang **payslip** mo');
    });
 });
 
@@ -99,7 +139,10 @@ describe('openHelpCards', () => {
          why: 'A full month of history helps Moodeng raise your limit sooner.'
       });
       expect(v.open[0].sheet.length).toBeLessThanOrEqual(3);
-      expect(v.done).toEqual([{ id: 'bill', label: 'One bill' }]);
+      expect(v.done).toEqual([
+         { id: 'pay_paper', label: 'A paper that shows your pay' },
+         { id: 'bill', label: 'One bill' }
+      ]);
    });
 
    it('the app: where pay lands, else what they sent, else GCash (cash has no app)', () => {
@@ -186,9 +229,9 @@ describe('openHelpCards', () => {
       expect(v).toEqual({ kind: 'none' });
       const other = view(facts({ payLands: 'gcash', bill: true, gscoreCall: true }));
       expect(other.kind === 'cards' && other.open.map((c) => c.id)).toEqual(['history']);
-      expect(other.kind === 'cards' && other.done.map((d) => d.id)).toEqual(['bill']);
+      expect(other.kind === 'cards' && other.done.map((d) => d.id)).toEqual(['pay_paper', 'bill']);
       const read = view(facts({ history: true, payLands: 'gcash', gscore: true, gscoreCall: true }));
-      expect(read.kind === 'cards' && read.done.map((d) => d.id)).toEqual(['history', 'gscore']);
+      expect(read.kind === 'cards' && read.done.map((d) => d.id)).toEqual(['history', 'pay_paper', 'gscore']);
    });
 
    it('sent and read just now: a "Got it" row at once (doneNow), before the server answers', () => {
@@ -196,6 +239,7 @@ describe('openHelpCards', () => {
       expect(v.kind === 'cards' && v.open.map((c) => c.id)).toEqual(['gscore']);
       expect(v.kind === 'cards' && v.done.map((d) => [d.id, d.label])).toEqual([
          ['history', 'A month of history'],
+         ['pay_paper', 'A paper that shows your pay'],
          ['bill', 'One bill']
       ]);
    });

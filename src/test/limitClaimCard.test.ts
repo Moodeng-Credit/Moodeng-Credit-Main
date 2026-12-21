@@ -4,8 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import LimitClaimCard, { afterClaimAnswer, getLimitClaimCardView } from '@/views/dashboard-v2/components/LimitClaimCard';
+import { parseClaimResult, parseLimitClaims } from '@/views/dashboard-v2/limitSpinDisplay';
 
-// "You earned +$X" with ONE purple button "Claim +$X" (spec 6p, 2026-11-30): an earned raise waits until the
+// "You earned a limit increase" with ONE purple button "Claim" (spec 6p, 2026-11-30), never how much: an earned raise waits until the
 // borrower taps it. Shown on the dashboard and on the "paid" screen. Nothing waiting (or claims switched off
 // on the server, or a failed read): nothing is rendered. Made-up numbers.
 
@@ -56,34 +57,34 @@ describe('the claim card: shows only when something is waiting', () => {
       state.known = false;
       expect(html()).toBe('');
    });
-   it('+$1 waiting: one sentence and ONE button with the amount', () => {
+   it('+$1 waiting: one sentence and ONE button, no amount', () => {
       state.claims = { total: 1, sureWaiting: false };
       const markup = html();
-      expect(words(markup)).toBe('You earned +$1 Claim +$1');
+      expect(words(markup)).toBe('You earned a limit increase Claim');
       expect((markup.match(/<button/g) ?? []).length).toBe(1);
       expect(markup).toContain('data-testid="limit-claim-button"');
    });
-   it("the amount is the server's total of everything waiting", () => {
+   it("more waiting: the same words, never how much", () => {
       state.claims = { total: 3, sureWaiting: true };
-      expect(words(html())).toBe('You earned +$3 Claim +$3');
+      expect(words(html())).toBe('You earned a limit increase Claim');
    });
    it('in Filipino', () => {
       state.locale = 'fil';
       state.claims = { total: 2, sureWaiting: false };
-      expect(words(html())).toBe('Nakuha mo ang +$2 Kunin ang +$2');
+      expect(words(html())).toBe('May dagdag ka sa credit limit Kunin');
    });
    it('while the tap is on its way the button waits (no second tap)', () => {
       state.claims = { total: 1, sureWaiting: false };
       state.pending = true;
       const markup = html();
       expect(markup).toMatch(/<button[^>]*disabled/);
-      expect(words(markup)).toBe('You earned +$1 One moment…');
+      expect(words(markup)).toBe('You earned a limit increase One moment…');
    });
    it('a failed tap says so and keeps the button', () => {
       state.claims = { total: 1, sureWaiting: false };
       state.failed = true;
       const markup = html();
-      expect(words(markup)).toBe('You earned +$1 Claim +$1 That did not work. Tap again.');
+      expect(words(markup)).toBe('You earned a limit increase Claim That did not work. Tap again.');
       expect((markup.match(/<button/g) ?? []).length).toBe(1);
    });
    it('not enabled (previews): the read is not made', () => {
@@ -110,7 +111,7 @@ describe('the claim card, as data: before and after the tap', () => {
       expect(view({ total: -1 })).toEqual({ kind: 'none' });
    });
    it('waiting: the sentence and the button', () => {
-      expect(view({ total: 2 })).toEqual({ kind: 'claim', title: 'You earned +$2', button: 'Claim +$2', busy: false, error: null });
+      expect(view({ total: 2 })).toEqual({ kind: 'claim', title: 'You earned a limit increase', button: 'Claim', busy: false, error: null });
       expect(view({ total: 2, busy: true })).toMatchObject({ kind: 'claim', button: 'One moment…', busy: true });
       expect(view({ total: 2, failed: true })).toMatchObject({ kind: 'claim', error: 'That did not work. Tap again.' });
    });
@@ -119,7 +120,7 @@ describe('the claim card, as data: before and after the tap', () => {
       expect(view({ claimedLimit: 17, locale: 'fil' })).toEqual({ kind: 'claimed', line: 'Bagong limit: $17', rest: null });
    });
    it('something new was earned after a claim: the button is back for it', () => {
-      expect(view({ total: 1, claimedLimit: 17 })).toMatchObject({ kind: 'claim', button: 'Claim +$1' });
+      expect(view({ total: 1, claimedLimit: 17 })).toMatchObject({ kind: 'claim', button: 'Claim' });
    });
    it('a claim that claimed nothing (already claimed elsewhere) celebrates nothing', () => {
       expect(view({ claimedLimit: null })).toEqual({ kind: 'none' });
@@ -138,17 +139,17 @@ describe('the claim card when the server says "not now"', () => {
    it('a loan is overdue: the raise stays, with one line that it waits until the loan is repaid', () => {
       const memory = said({ claimed: 0, newLimit: null, remaining: 2, waiting: 'overdue' });
       expect(memory).toEqual({ claimedLimit: null, wait: { reason: 'overdue', remaining: 2 } });
-      expect(view(memory)).toEqual({ kind: 'waiting', title: 'You earned +$2', line: 'Your raise waits until your loan is repaid.' });
+      expect(view(memory)).toEqual({ kind: 'waiting', title: 'You earned a limit increase', line: 'Your raise waits until your loan is repaid.' });
       expect(view({ ...memory, locale: 'fil' })).toEqual({
          kind: 'waiting',
-         title: 'Nakuha mo ang +$2',
+         title: 'May dagdag ka sa credit limit',
          line: 'Maghihintay ang dagdag mo hanggang mabayaran ang loan mo.'
       });
    });
    it('a hold: a neutral line and NO reason', () => {
       const memory = said({ claimed: 0, newLimit: null, remaining: 2, waiting: 'hold' });
       const en = view(memory);
-      expect(en).toEqual({ kind: 'waiting', title: 'You earned +$2', line: 'It is waiting for you.' });
+      expect(en).toEqual({ kind: 'waiting', title: 'You earned a limit increase', line: 'It is waiting for you.' });
       expect(view({ ...memory, locale: 'fil' })).toMatchObject({ line: 'Naghihintay ito para sa iyo.' });
       expect(JSON.stringify(en)).not.toMatch(/paus|approv|block|review|because|hold|not allowed|tier|income/i);
    });
@@ -158,16 +159,16 @@ describe('the claim card when the server says "not now"', () => {
       expect(view({ ...memory, total: 5 })).toEqual({
          kind: 'claimed',
          line: 'New limit: $25',
-         rest: 'The rest (+$5) is waiting for you.'
+         rest: 'The rest is waiting for you.'
       });
       expect(view({ ...memory, total: 5, locale: 'fil' })).toEqual({
          kind: 'claimed',
          line: 'Bagong limit: $25',
-         rest: 'Naghihintay pa para sa iyo ang natitira (+$5).'
+         rest: 'Naghihintay pa para sa iyo ang natitira.'
       });
       // Nothing fitted at all: neutral, like a hold (no word about a top or a cap).
       const none = said({ claimed: 0, newLimit: null, remaining: 3, waiting: 'ceiling' });
-      expect(view({ ...none, total: 3 })).toEqual({ kind: 'waiting', title: 'You earned +$3', line: 'It is waiting for you.' });
+      expect(view({ ...none, total: 3 })).toEqual({ kind: 'waiting', title: 'You earned a limit increase', line: 'It is waiting for you.' });
    });
    it('never an error line and never an empty card while something waits', () => {
       for (const reason of ['overdue', 'hold', 'ceiling'] as const) {
@@ -178,7 +179,7 @@ describe('the claim card when the server says "not now"', () => {
    });
    it('the "not now" stands only for exactly what it left: something new earned brings the button back', () => {
       const memory = said({ claimed: 0, newLimit: null, remaining: 2, waiting: 'overdue' });
-      expect(view({ ...memory, total: 3 })).toMatchObject({ kind: 'claim', button: 'Claim +$3' });
+      expect(view({ ...memory, total: 3 })).toMatchObject({ kind: 'claim', button: 'Claim' });
       // Everything was claimed elsewhere in the meantime: nothing left to show.
       expect(view({ ...memory, total: 0 })).toEqual({ kind: 'none' });
    });
@@ -199,5 +200,59 @@ describe('the claim card when the server says "not now"', () => {
          )
       );
       expect(all.join(' ')).not.toMatch(/\btier\b|STARTER|CORE|GROWTH|PRIME|NO LOAN|ceiling|cap\b|maximum|others|₱/i);
+   });
+});
+
+// raise_needs_proof (migration 20261214130000): no income proof on file = the raise waits, with ONE button to /documents.
+describe('limit claim card: income proof first', () => {
+   const view = (over: Partial<Parameters<typeof getLimitClaimCardView>[0]> = {}) =>
+      getLimitClaimCardView({ total: 2, claimedLimit: null, busy: false, failed: false, ...over });
+
+   it('proof to send: never the claim button, one button to /documents', () => {
+      expect(view({ proof: 'send' })).toEqual({
+         kind: 'proof',
+         title: 'You earned a limit increase',
+         line: 'Send your income proof to get it.',
+         button: 'Send income proof',
+         href: '/documents'
+      });
+      expect(view({ proof: 'send', locale: 'fil' })).toMatchObject({ kind: 'proof', href: '/documents' });
+   });
+
+   it('a document being read: waiting, no button', () => {
+      expect(view({ proof: 'checking' })).toEqual({
+         kind: 'waiting',
+         title: 'You earned a limit increase',
+         line: 'We are reading your income proof. Your raise is waiting.'
+      });
+   });
+
+   it('no word on proof (or nothing waiting): as before', () => {
+      expect(view({ proof: null }).kind).toBe('claim');
+      expect(view().kind).toBe('claim');
+      expect(view({ total: 0, proof: 'send' }).kind).toBe('none');
+   });
+
+   it('an older server only says it after the tap: the same card', () => {
+      expect(view({ wait: { reason: 'proof', remaining: 2 } }).kind).toBe('proof');
+      expect(afterClaimAnswer({ claimedLimit: null, wait: null }, parseClaimResult({ claimed: 0, new_limit: 15, remaining: 2, waiting: true, reason: 'proof' }))).toEqual({
+         claimedLimit: null,
+         wait: { reason: 'proof', remaining: 2 }
+      });
+   });
+
+   it('reads the server answers', () => {
+      expect(parseLimitClaims({ total: 2, items: [], proof: 'send' })).toEqual({ total: 2, sureWaiting: false, proof: 'send' });
+      expect(parseLimitClaims({ total: 2, items: [], proof: 'checking' }).proof).toBe('checking');
+      for (const none of ['ok', null, undefined, true, 'x']) expect(parseLimitClaims({ total: 2, items: [], proof: none })).toEqual({ total: 2, sureWaiting: false });
+      expect(parseClaimResult({ claimed: 0, new_limit: 15, remaining: 2, waiting: true, reason: 'proof', proof: 'checking' })).toEqual({
+         claimed: 0,
+         newLimit: null,
+         remaining: 2,
+         waiting: 'proof',
+         proof: 'checking'
+      });
+      expect(parseClaimResult({ claimed: 0, new_limit: 15, remaining: 2, waiting: true, reason: 'proof' })?.proof).toBe('send');
+      expect(parseClaimResult({ claimed: 0, new_limit: 15, remaining: 2, waiting: true, reason: 'overdue' })).not.toHaveProperty('proof');
    });
 });

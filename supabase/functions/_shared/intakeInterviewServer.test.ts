@@ -1,8 +1,10 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 
+import { hearSound } from './hearGate.ts';
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { type AiRead, type InterviewState, type VideoRead } from './intakeInterview.ts';
-import { type Decision, DEFAULT_BARS } from './intakeInterviewDecide.ts';
+import { noWords } from './intakeInterviewAi.ts';
+import { COULDNT_RECORD, type Decision, DEFAULT_BARS } from './intakeInterviewDecide.ts';
 import {
    classifyStep,
    type Deps,
@@ -11,23 +13,28 @@ import {
    followWording,
    handleMessage,
    interviewGate,
+   interviewSoundPath,
    type Loaded,
    messengerQuestion,
    type MessengerState,
+   NOT_HEARD_VIDEO,
    placeInterview,
    publicRead,
    replay,
    RESUME_GAP_MS,
+   soundAsk,
    startFollowup,
    type StepRow,
    type Store,
    videoAttempts,
-   videoStep
+   videoStep,
+   aiMissed
 } from './intakeInterviewServer.ts';
 import { MESSENGER_VIDEO_WAIT_MS, messengerVideo, messengerVideoStrings, waitVideo } from './intakeInterviewServer.ts';
 // ── help rounds, end to end through the server turn ─────────────────────────────────────────────────
 import { helpNudge as nudge, helpTurn as turn } from './intakeInterviewServer.ts';
 import { hasBannedWord } from './intakeInterviewSignals.ts';
+import { hearCheckOn } from './intakeInterviewWire.ts';
 
 const T0 = Date.UTC(2026, 10, 30, 3);
 const TOKEN = 'a'.repeat(32);
@@ -165,7 +172,7 @@ const deps = (w: World): Deps => ({
          source: 'ai' as const,
          why: null
       }),
-   readVideo: () => Promise.resolve(w.video),
+   readVideo: () => Promise.resolve({ read: w.video, fail: w.video ? null : 'down' }),
    sendMessenger: (psid, content) => {
       if (w.sendOk) w.sent.push({ psid, ...content });
       return Promise.resolve({ ok: w.sendOk, reason: w.sendOk ? undefined : 'window_closed' });
@@ -177,6 +184,7 @@ const deps = (w: World): Deps => ({
    teamStepIn: () => Promise.resolve(w.stepIn),
    videoUrl: (path) => Promise.resolve(`https://example.test/${path}`),
    resumeUrl: (token) => `https://example.test/screen-interview/${token}`,
+   guideUrl: (token, lang) => `https://example.test/guide/history/${token}${lang === 'fil' ? '?lang=fil' : ''}`,
    windowOpen: () => Promise.resolve(w.windowOpen),
    fetchVideo: (url) =>
       Promise.resolve(w.fetched === false || !url.startsWith('https://') ? null : { bytes: new Uint8Array(2048), mime: 'video/mp4' }),
@@ -393,6 +401,69 @@ Deno.test('a photo sent in the interview counts as evidence only through the sav
    assertEquals([r2.ev.hasHistory, r2.ev.bet?.total], [true, 3_200]);
 });
 
+Deno.test('video step: the sound check (speech AI on the sound file) asks to record again, also when the video AI is down', async () => {
+   const mk = () => world({}, { ...ANSWERS, band: 'b10', gcash: file('gcash'), bill: file('bill') }, { proof: read('proof', 12_000) });
+   const gate =
+      (words: string, seen: string[] = [], wav: Uint8Array | null = new Uint8Array([1])) =>
+      (path: string) => (
+         seen.push(path),
+         hearSound({ sound: () => Promise.resolve(wav), hear: () => Promise.resolve(words), reads: () => Promise.resolve(null) }, path, null)
+      );
+   const CLEAR = 'Cashier po ako sa isang grocery, sahod ko every 15 and 30.';
+   assertEquals(interviewSoundPath(`${TOKEN}/interview-v_work-1.mp4`), `${TOKEN}/interview-v_work-1.wav`);
+   assertEquals([soundAsk(null, 0), soundAsk({ verdict: 'ok', why: 'speech', words: 'a' }, 0)], [null, null]);
+   assertEquals(
+      [soundAsk({ verdict: 'hard', why: 'few_words', words: 'a' }, 0), soundAsk({ verdict: 'hard', why: 'few_words', words: 'a' }, 1)],
+      ['hard', null]
+   );
+   assertEquals(soundAsk({ verdict: 'none', why: 'no_words', words: '' }, 1), 'none');
+
+   // The video AI is down (as since 2026-12-17) and the sound file has no words: "record again", not "type instead".
+   const down = mk();
+   const seen: string[] = [];
+   appStep(down, 1, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4` });
+   const first = await videoStep(store(down), deps(down), 'u1', TOKEN, 1, true, gate('', seen));
+   assertEquals([first.read?.heard, first.read?.why, first.read?.answers], [false, 'none', false]);
+   assertEquals(seen, [`${TOKEN}/interview-v_work-1.wav`]);
+   const kept = down.l.steps[0].server as { read: VideoRead; fail?: string; sound?: { verdict: string } };
+   assertEquals([kept.read.english, kept.fail, kept.sound?.verdict], ['Sound check: no words heard.', 'down', 'none']);
+   assertEquals(replay(down.l).state.vids.v_work?.unheard, 1);
+
+   // They record again, clearly, and the video AI is still down: not read. The engine then asks them to type; the
+   // page words that as "type your answer too" (never "I still can't hear you"), and the retry job reads it later.
+   appStep(down, 2, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-2.mp4` });
+   assertEquals(await videoStep(store(down), deps(down), 'u1', TOKEN, 2, true, gate(CLEAR)), { ok: true, read: null });
+   const again = down.l.steps[1].server as { read: null; fail?: string; sound?: { verdict: string } };
+   assertEquals([again.read, again.fail, again.sound?.verdict, aiMissed(down.l.steps[1]), aiMissed(down.l.steps[0])], [null, 'down', 'ok', true, false]);
+   assertEquals([replay(down.l).state.vids.v_work?.typeOnly, replay(down.l).state.vids.v_work?.unheard], [true, 1]);
+
+   // The video AI wrote words down, the speech AI could not make any out: asked once ("not clearly").
+   const hard = mk();
+   appStep(hard, 1, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4` });
+   hard.video = VIDEO;
+   const h = await videoStep(store(hard), deps(hard), 'u1', TOKEN, 1, true, gate('Cain reaganas, meigis asers o, sersers dot o no.'));
+   assertEquals([h.read?.heard, h.read?.why], [false, 'hard']);
+   // The second recording there is unclear again: kept, as the video AI read it.
+   appStep(hard, 2, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-2.mp4` });
+   const h2 = await videoStep(store(hard), deps(hard), 'u1', TOKEN, 2, true, gate('Cain reaganas, meigis asers o, sersers dot o no.'));
+   assertEquals([h2.read?.heard, h2.read?.work], [undefined, 'cashier']);
+   assertEquals((hard.l.steps[1].server as { sound?: { verdict: string } }).sound?.verdict, 'hard');
+
+   // Clear words: nothing changes. No sound file, an old page (no `hears`), or no check: nothing changes either.
+   for (const [hears, g] of [
+      [true, gate(CLEAR)],
+      [true, gate('', [], null)],
+      [false, gate('')],
+      [true, null]
+   ] as const) {
+      const w = mk();
+      appStep(w, 1, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4` });
+      w.video = VIDEO;
+      const out = await videoStep(store(w), deps(w), 'u1', TOKEN, 1, hears, g);
+      assertEquals([out.read?.heard, out.read?.work], [undefined, 'cashier']);
+   }
+});
+
 Deno.test('a recorded answer to a follow-up: the pick is settled on the server, so phone and server agree', async () => {
    const w = world({}, { ...ANSWERS, work: 'sell', band: 'b20', sales: 22_000, gcash: file('gcash'), bill: file('bill') }, {});
    const first = replay(w.l);
@@ -558,10 +629,15 @@ Deno.test(
          `Tell us about a normal work day: what you do and who pays you.\n\nThis one is a short video answer. Tap to record it in the app: https://example.test/screen-interview/${TOKEN}`
       );
       assertEquals(w.sent[0].quickReplies, undefined);
-      // Typing in the chat does not answer it and does not use a question: the link comes again.
+      // Typing in the chat does not answer it and does not use a question: the ask is NOT repeated, the link comes
+      // with "reply here and our team will help".
       await handleMessage(store(w), deps(w), 'u1', 'psid1', 'kahera po ako sa grocery');
       assertEquals([w.l.steps.length, w.sent.length, replay(w.l).state.asked], [0, 2, 0]);
-      assert(w.sent[1].text.includes('/screen-interview/'));
+      assert(w.sent[1].text.startsWith('Tap this link to do it in the app 👉 https://example.test/screen-interview/'), w.sent[1].text);
+      assert(!w.sent[1].text.includes('Tell us about a normal work day'));
+      // The message after that goes on to the team (a ticket).
+      assertEquals(await handleMessage(store(w), deps(w), 'u1', 'psid1', 'hindi ko ma-send sa app'), false);
+      assertEquals(w.sent.length, 2);
       // They record it in the app (a step saved there, read by the server): the chat moves on to the next question.
       appStep(w, 1, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4`, server: { read: VIDEO } });
       await handleMessage(store(w), deps(w), 'u1', 'psid1', 'done na po');
@@ -572,6 +648,25 @@ Deno.test(
       await startFollowup(store(p), deps(p), 'ps1', CARD);
       assert(p.sent[0].text.startsWith('Send screenshots of your GCash or bank history for the last 30 days.'));
       assert(p.sent[0].text.includes('Tap to add it in the app: https://example.test/screen-interview/'));
+      // Asked once; a message after it gets the step-by-step guide, not the ask again; the next one is the team's.
+      assertEquals(await handleMessage(store(p), deps(p), 'u1', 'psid1', 'I cant send gcash transactions'), true);
+      assertEquals(
+         p.sent[1].text,
+         `Not sure how? Here is a step-by-step guide 👉 https://example.test/guide/history/${TOKEN}\n\nStill stuck? Reply here and our team will help.`
+      );
+      assertEquals(await handleMessage(store(p), deps(p), 'u1', 'psid1', 'still cant'), false);
+      assertEquals(p.sent.length, 2);
+      // A history the statement step already read (the card closed with no file, "sent another way") is not asked for again.
+      const had = world(
+         { status: 'graded' },
+         { ...ANSWERS, band: 'b10', people: 'few', gcash: { files: [], skipped: true } },
+         { proof: read('proof', 12_000), gcash: { ...read('gcash', 12_000), statement: true } }
+      );
+      had.l.extra = { own: true, recent: true };
+      await startFollowup(store(had), deps(had), 'ps1', CARD);
+      assert(!had.sent.some((x) => x.text.startsWith('Send screenshots of your GCash')), had.sent[0]?.text);
+      // ...and it counts as given (the team card no longer lists the history as missing).
+      assertEquals([replay(had.l).ev.hasHistory, replay(p.l).ev.hasHistory], [true, false]);
    }
 );
 
@@ -721,7 +816,10 @@ Deno.test('help rounds: one ask, an alternative when they cannot, re-scored from
    assert(first.ok && !first.done);
    if (!first.ok || first.done) return;
    assertEquals([first.item, first.alt, first.card, first.multiple, first.round], ['history', null, 'gcash', true, 1]);
-   assertEquals(first.text, 'One more thing would help: screenshots of your GCash history for the whole last month (scroll down and send every screen, not just 1 or 2).');
+   assertEquals(
+      first.text,
+      'One more thing would help: screenshots of your GCash history for the whole last month (scroll down and send every screen, not just 1 or 2).'
+   );
    assert(!/score|bar|\d+\s*\/\s*\d+/i.test(JSON.stringify(first)));
    const alt = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'history', result: 'cant' });
    assert(alt.ok && !alt.done && alt.alt === 'passbook' && alt.text.startsWith('No e-wallet history? That’s okay.'));
@@ -984,3 +1082,98 @@ Deno.test(
       for (const t of messengerVideoStrings()) assertEquals(hasBannedWord(t), null);
    }
 );
+
+// ── "I couldn't hear you, record again" (2026-12-16) ──
+const LOW_ANSWERS: IntakeAnswers = { ...ANSWERS, band: 'b10', gcash: file('gcash'), bill: file('bill') };
+const lowWorld = () => world({}, LOW_ANSWERS, { proof: read('proof', 12_000) });
+const SILENT: VideoRead = {
+   ...VIDEO,
+   answers: false,
+   transcript: '',
+   english: 'No speech can be heard.',
+   seconds: 0,
+   work: null,
+   pattern: null
+};
+const clip = (w: World, seq: number, qid = 'video:v_work', x: Partial<StepRow> = {}) =>
+   appStep(w, seq, qid, { kind: qid.split(':')[0], video_path: `${TOKEN}/interview-${qid.split(':')[1]}-${seq}.mp4`, retakes: 0, ...x });
+
+Deno.test('no words heard: marks are not words, digits are, and an answered question was heard', () => {
+   const no = (transcript: string, answers = false) => noWords({ transcript, answers });
+   for (const t of ['', '  ', '...', '[unclear]', '[unclear] (TV in the background) …', '(silence)']) assertEquals([t, no(t)], [t, true]);
+   for (const t of ['oo', 'po.', '15, 30. 16,000.', '[unclear] sari-sari store', 'ñ']) assertEquals([t, no(t)], [t, false]);
+   // A real answer whose transcript came back empty: the AI says it answered, so it was heard.
+   assertEquals(no('', true), false);
+});
+
+Deno.test('a recording with no words is marked only for a phone that asks again, and only on a video question', async () => {
+   const w = lowWorld();
+   clip(w, 1);
+   w.video = SILENT;
+   const out = await videoStep(store(w), deps(w), 'u1', TOKEN, 1, true);
+   assertEquals([out.ok, out.read?.heard, out.read?.transcript, out.read?.english], [true, false, '', '']);
+   assertEquals((w.l.steps[0].server as { read: VideoRead }).read.heard, false);
+   // Asked again for the same one: the saved read, not another call.
+   assertEquals((await videoStep(store(w), deps(w), 'u1', TOKEN, 1, true)).read?.heard, false);
+   assertEquals(w.budgets.video, 13);
+   // A page opened before this change (or the switch off): taken as before, no mark.
+   const old = lowWorld();
+   clip(old, 1);
+   old.video = SILENT;
+   assertEquals((await videoStep(store(old), deps(old), 'u1', TOKEN, 1)).read?.heard, undefined);
+   // Words that miss the question: heard.
+   const off = lowWorld();
+   clip(off, 1);
+   off.video = { ...SILENT, transcript: 'Hello po, good morning.' };
+   assertEquals((await videoStep(store(off), deps(off), 'u1', TOKEN, 1, true)).read?.heard, undefined);
+   // A follow-up answered by video has its own tap answers: no mark.
+   const f = world({}, { ...ANSWERS, work: 'sell', band: 'b20', sales: 22_000, gcash: file('gcash'), bill: file('bill') }, {});
+   clip(f, 1, 'follow:sales_vs_keep');
+   f.video = SILENT;
+   assertEquals((await videoStep(store(f), deps(f), 'u1', TOKEN, 1, true)).read?.heard, undefined);
+});
+
+Deno.test('not heard twice, then typed: server and phone agree, the team is told to listen, nothing says "couldn’t record"', async () => {
+   const w = lowWorld();
+   w.video = SILENT;
+   clip(w, 1);
+   await videoStep(store(w), deps(w), 'u1', TOKEN, 1, true);
+   clip(w, 2);
+   assertEquals((await videoStep(store(w), deps(w), 'u1', TOKEN, 2, true)).read?.heard, false);
+   // A recording past those two is not read; only typing is asked.
+   const third = structuredClone(w.l);
+   clip(w, 3);
+   assertEquals(await videoStep(store(w), deps(w), 'u1', TOKEN, 3, true), { ok: false, error: 'not_asked' });
+   w.l.steps = third.steps;
+   appStep(w, 3, 'video:v_work', { kind: 'video', raw: 'cashier sa grocery, sahod kinsenas' });
+   // The next one typed at once (this phone's microphone does not work here).
+   appStep(w, 4, 'video:v_pay', { kind: 'video', raw: 'sahod tuwing kinsenas, 6000 kada sahod' });
+   const server = replay(w.l);
+   const phone = replay({
+      ...w.l,
+      steps: w.l.steps.map((s) => ({ ...s, server: s.server ? { read: publicRead((s.server as { read: VideoRead }).read) } : null }))
+   });
+   assertEquals([server.skipped, phone.skipped], [0, 0]);
+   assertEquals(phone.state.vids, server.state.vids);
+   assertEquals(server.state.vids.v_work?.done, true);
+   const d = (await placeInterview(store(w), 'ps1'))!.decision;
+   assertEquals([d.route, d.personWhy.includes(NOT_HEARD_VIDEO), d.personWhy.includes(COULDNT_RECORD)], ['person', true, false]);
+   assert(d.flags.includes('not_heard_video') && !d.flags.includes('couldnt_record'));
+});
+
+Deno.test('the switch: on unless video_hear_check says off', async () => {
+   const svc = (value: string | null) =>
+      ({
+         from: () => ({
+            select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: value === null ? null : { value } }) }) })
+         })
+      }) as unknown as Parameters<typeof hearCheckOn>[0];
+   assertEquals(await Promise.all([null, 'on', '"on"', 'off', '"off"', ' OFF '].map((v) => hearCheckOn(svc(v)))), [
+      true,
+      true,
+      true,
+      false,
+      false,
+      false
+   ]);
+});

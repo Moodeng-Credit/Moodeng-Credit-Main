@@ -69,7 +69,7 @@ export const audioContextCtor = (): AudioContextCtor | null =>
       : (window.AudioContext ?? (window as unknown as { webkitAudioContext?: AudioContextCtor }).webkitAudioContext ?? null);
 
 /** The sound of a video file the phone's camera made (the fallback when live recording isn't allowed). Null if it can't be read. */
-export async function wavFromMediaFile(file: Blob): Promise<{ wav: Blob; seconds: number } | null> {
+export async function wavFromMediaFile(file: Blob, maxSeconds?: number): Promise<{ wav: Blob; seconds: number } | null> {
    const Ctor = audioContextCtor();
    if (!Ctor) return null;
    const ctx = new Ctor();
@@ -80,7 +80,7 @@ export async function wavFromMediaFile(file: Blob): Promise<{ wav: Blob; seconds
          const maybe = ctx.decodeAudioData(bytes, resolve, reject);
          if (maybe && typeof maybe.then === 'function') maybe.then(resolve, reject);
       });
-      return { wav: wavBlob(decoded.getChannelData(0), decoded.sampleRate), seconds: decoded.duration };
+      return { wav: wavBlob(decoded.getChannelData(0), decoded.sampleRate, maxSeconds), seconds: decoded.duration };
    } catch {
       return null;
    } finally {

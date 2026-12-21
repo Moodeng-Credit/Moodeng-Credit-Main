@@ -1,23 +1,56 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+import { tryMissing } from '../_shared/borrowerPapers.ts';
+import { refreshChecks } from '../_shared/checkRefresh.ts';
+import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
 import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { postDiscord } from '../_shared/discord.ts';
-import { postStatementCard } from '../_shared/statementCard.ts';
-import { ackUnaskedProof, analyseIncomeDocument, backfillBorrowerQuestions, notifyIncomeDecision, payslipMonthDry, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
-import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
-import { gapsForPreScreening } from '../_shared/proofGaps.ts';
-import { readPrescreenPayslips } from '../_shared/prescreenPayslip.ts';
-import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
-import { gamblingBench } from '../_shared/statementGambling.ts';
 import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
+import { gamblingBenchText } from '../_shared/gamblingBenchText.ts';
+import { backupGamblingPhotos, retryGamblingPhotos } from '../_shared/gamblingRetry.ts';
+import { hearGateTry } from '../_shared/hearGate.ts';
+import { payPapersFor } from '../_shared/incomeDocPapers.ts';
+import {
+   ackUnaskedProof,
+   analyseIncomeDocument,
+   askWhosePaper,
+   backfillBorrowerQuestions,
+   notifyIncomeDecision,
+   payslipMonthDry,
+   recheckIncomeNamesAfterId,
+   reviewWithAnswers
+} from '../_shared/incomeDocs.ts';
+import { readLatePapers } from '../_shared/latePapersRead.ts';
 import { linkedSweep } from '../_shared/linkedAccounts.ts';
+import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
+import { tryChatPassword } from '../_shared/lockedPdfChat.ts';
+import { openStoredPdfs } from '../_shared/lockedPdfs.ts';
 import { idOutsideMarket } from '../_shared/marketCountry.ts';
-import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.ts';
+import { checkPapersOnFile } from '../_shared/paperChecksRun.ts';
+import { payLandingBackfill, refreshPayLandingAfterRead } from '../_shared/payLanding.ts';
 import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
+import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
+import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.ts';
 import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
-import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
-import { pingProofRequest, sendProofRequest } from '../_shared/proofRequests.ts';
+import { readPrescreenPayslips } from '../_shared/prescreenPayslip.ts';
+import { gapsForPreScreening } from '../_shared/proofGaps.ts';
+import { postBackOnBoard, postFundAnyway, postPapersWaiting, runProofGuard } from '../_shared/proofGuard.ts';
+import {
+   pingProofRequest,
+   readProofAnswers,
+   recheckProof,
+   rereadProof,
+   sendProofRequest,
+   tryProofQuestions
+} from '../_shared/proofRequests.ts';
+import { tellAboutQuestions } from '../_shared/questionsNudge.ts';
+import { secondListenOne, secondListenRun } from '../_shared/secondListener.ts';
+import { postStatementCard } from '../_shared/statementCard.ts';
+import { gamblingBench } from '../_shared/statementGambling.ts';
+import { statementBench } from '../_shared/statementRead.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { regradeWithMain, videoRetry } from '../_shared/videoRetry.ts';
 import { streetKey } from './address.ts';
 
 // KYC cross-check. Pulls every Didit KYC session (declined attempts too), stores the identity Didit
@@ -48,6 +81,8 @@ const corsHeaders = {
 
 const jsonResponse = (body: Record<string, unknown>, status = 200) =>
    new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SAME_ADDRESS_M = 50;
@@ -109,7 +144,12 @@ const SIMILAR_STREET = 0.55;
 const SAME_STREET = 0.72;
 const compactStreet = (address: string | null) => norm(address?.split(',')[0]).replace(/ /g, '');
 const rtRwOf = (address: string | null) =>
-   address?.split(',').slice(1, 3).map((p) => p.trim()).find((p) => /^\d{1,3}\s*\/\s*\d{1,3}$/.test(p))?.replace(/\s/g, '') ?? null;
+   address
+      ?.split(',')
+      .slice(1, 3)
+      .map((p) => p.trim())
+      .find((p) => /^\d{1,3}\s*\/\s*\d{1,3}$/.test(p))
+      ?.replace(/\s/g, '') ?? null;
 const streetSimilarity = (a: string, b: string) => {
    if (a.length < 8 || b.length < 8) return 0;
    const grams = (t: string) => {
@@ -142,7 +182,7 @@ const collectWarnings = (decision: any): string[] => {
       for (const item of list) {
          // deno-lint-ignore no-explicit-any
          for (const w of (item?.warnings ?? []) as any[]) {
-            const code = typeof w === 'string' ? w : w?.risk ?? w?.code;
+            const code = typeof w === 'string' ? w : (w?.risk ?? w?.code);
             if (typeof code === 'string') codes.add(code);
          }
       }
@@ -253,10 +293,22 @@ const findMatches = (identities: Identity[]): Finding[] => {
          }
 
          if (a.document_number && a.document_number === b.document_number) {
-            findings.push({ ...base, kind: 'same_document', severity: 'red', detail: `Same ID number (${a.full_name ?? '?'})`, distance_m: null });
+            findings.push({
+               ...base,
+               kind: 'same_document',
+               severity: 'red',
+               detail: `Same ID number (${a.full_name ?? '?'})`,
+               distance_m: null
+            });
          }
          if (a.full_name && a.date_of_birth && norm(a.full_name) === norm(b.full_name) && a.date_of_birth === b.date_of_birth) {
-            findings.push({ ...base, kind: 'same_person', severity: 'red', detail: `Same name + date of birth: ${a.full_name}, ${a.date_of_birth}`, distance_m: null });
+            findings.push({
+               ...base,
+               kind: 'same_person',
+               severity: 'red',
+               detail: `Same name + date of birth: ${a.full_name}, ${a.date_of_birth}`,
+               distance_m: null
+            });
          }
 
          const precise = PRECISE_GEO.has(a.geo_precision ?? '') && PRECISE_GEO.has(b.geo_precision ?? '');
@@ -331,26 +383,58 @@ serve(async (req) => {
       income_decision?: string;
       income_answers?: string;
       income_questions?: string;
+      income_whose_paper?: string;
+      paper_checks?: { user?: unknown; ids?: unknown; before?: unknown; limit?: unknown; days?: unknown };
       income_card?: { chat?: string; message?: number };
       proof_request?: string;
       proof_request_send?: string;
+      proof_answers?: string;
+      proof_questions_try?: string;
+      asks?: unknown;
+      proof_guard?: boolean;
+      paper_questions_tell?: boolean;
+      more_asks_try?: number;
+      proof_recheck?: string;
+      /** With proof_recheck: skip Gemini, to test the backup AI. */
+      backup?: boolean;
+      refresh_checks?: boolean;
+      proof_fund_anyway?: string;
+      proof_back_on_board?: string;
+      papers_waiting?: string;
+      pay_landing_backfill?: boolean;
+      after?: string;
       prescreen?: string;
       prescreen_claimed?: string;
       prescreen_decided?: string;
       prescreen_weekly?: boolean;
       prescreen_sweep?: boolean;
+      video_retry?: boolean;
+      /** 'run', or one pre-screening id. */
+      second_listen?: string;
+      hear_gate?: string;
+      prescreen_main_retry?: string;
+      prescreen_late?: string;
+      prescreen_gambling_retry?: string;
+      /** With prescreen_gambling_retry: read by the backup reader instead of Gemini. */
+      backup_reader?: boolean;
       proof_gaps?: string;
       prescreen_daily?: boolean;
       prescreen_followup_read?: string;
       pdf_password_try?: string;
+      pdf_password_user?: string;
+      pdf_open_stored?: string;
       text?: string;
       linked_sweep?: boolean;
       dup_account?: number | string;
       quiet?: boolean;
       coe_read?: string;
+      income_doc_papers?: string;
       force?: boolean;
       limit?: number;
       gambling_bench?: boolean;
+      /** With gambling_bench: read the photos with DeepSeek's text reader instead (gamblingBenchText.ts). Test only. */
+      reader?: string;
+      statement_bench?: { bucket?: unknown; path?: unknown; max_pages?: unknown; timeout_ms?: unknown };
       ids?: string[];
    };
 
@@ -358,9 +442,16 @@ serve(async (req) => {
    // {"prescreen_claimed": id} = that person signed up. See _shared/preScreening.ts.
    // Monday cron: how often the AI agreed with the team's ✅ / ❌ last week.
    // The gambling check run again over past applicants (telegram_bot_settings.gambling_benchmark). Writes nothing.
+   // How long the statement reader takes on one stored file at a given page limit. Writes nothing.
+   if (body.statement_bench && typeof body.statement_bench === 'object') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await statementBench(svc, Deno.env.get('DEEPSEEK_API_KEY'), body.statement_bench));
+   }
    if (body.gambling_bench === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       const ids = Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === 'string' && UUID_RE.test(x)) : null;
+      if (typeof body.reader === 'string')
+         return jsonResponse(await gamblingBenchText(svc, Deno.env.get('DEEPSEEK_API_KEY'), body.reader, ids));
       return jsonResponse(await gamblingBench(svc, ids));
    }
    if (body.prescreen_weekly === true) {
@@ -399,19 +490,96 @@ serve(async (req) => {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await tryPdfPassword(svc, body.pdf_password_try, String(body.text ?? '')));
    }
+   // A password typed in the chat, asked or not, tried on every locked PDF of theirs that waits (lockedPdfChat.ts).
+   if (typeof body.pdf_password_user === 'string') {
+      if (!UUID_RE.test(body.pdf_password_user)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(
+         await tryChatPassword(
+            svc,
+            body.pdf_password_user,
+            String(body.text ?? ''),
+            { reread: (id) => rereadProof(svc, id) },
+            body.quiet === true
+         )
+      );
+   }
+   // One person's PDFs sent before lockedPdfs.ts existed: {"pdf_open_stored": "<user id>"}. Opens what the published
+   // rule or a password from their chat opens, saves the copies, reads an opened proof link again. Messages no borrower.
+   if (typeof body.pdf_open_stored === 'string') {
+      if (!UUID_RE.test(body.pdf_open_stored)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const done = await openStoredPdfs(svc, body.pdf_open_stored);
+      for (const id of done.proofs) await rereadProof(svc, id);
+      return jsonResponse({ ...done });
+   }
    // What exactly is missing from one pre-screening's proof (proofGaps.ts), read-only: {"proof_gaps": "<id>"}.
    if (typeof body.proof_gaps === 'string') {
       if (!UUID_RE.test(body.proof_gaps)) return jsonResponse({ error: 'bad id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      const { data } = await svc.from('pre_screenings').select('name, user_id, intake_reads, grade').eq('id', body.proof_gaps).maybeSingle();
+      const { data } = await svc
+         .from('pre_screenings')
+         .select('name, user_id, intake_reads, grade')
+         .eq('id', body.proof_gaps)
+         .maybeSingle();
       if (!data) return jsonResponse({ error: 'not found' }, 404);
       const row = data as { name: string; user_id: string | null; intake_reads: Record<string, never> | null; grade: never };
-      const market = row.user_id ? ((await svc.from('users').select('market').eq('id', row.user_id).maybeSingle()).data as { market?: string } | null)?.market ?? null : null;
+      const market = row.user_id
+         ? (((await svc.from('users').select('market').eq('id', row.user_id).maybeSingle()).data as { market?: string } | null)?.market ??
+           null)
+         : null;
       return jsonResponse({ gaps: gapsForPreScreening(row, { market }) });
    }
    if (body.prescreen_sweep === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await preScreeningSweep(svc, { dry: body.dry === true }));
+   }
+   // Videos our AI could not read, tried again (_shared/videoRetry.ts; the sweep above starts it). {"dry": true} = say
+   // what it would do. "prescreen_main_retry": one pre-screening the backup AI graded, read by the main AI.
+   if (body.video_retry === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await videoRetry(svc, { dry: body.dry === true }));
+   }
+   if (typeof body.prescreen_main_retry === 'string') {
+      if (!UUID_RE.test(body.prescreen_main_retry)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await regradeWithMain(svc, body.prescreen_main_retry));
+   }
+   // The sound check tried on one person's saved recordings (_shared/hearGate.ts). Says what it would say; saves nothing.
+   if (typeof body.hear_gate === 'string') {
+      if (!UUID_RE.test(body.hear_gate)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await hearGateTry(svc, body.hear_gate));
+   }
+   // A second AI listens to the recorded answers, for the team only (_shared/secondListener.ts; the sweep starts it).
+   // "run" = who was graded lately, or one id. {"dry": true} = show it, save nothing.
+   if (typeof body.second_listen === 'string') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const dry = body.dry === true;
+      if (body.second_listen === 'run') return jsonResponse(await secondListenRun(svc, { dry }));
+      if (!UUID_RE.test(body.second_listen)) return jsonResponse({ error: 'bad id' }, 400);
+      return jsonResponse(await secondListenOne(svc, body.second_listen, { dry }));
+   }
+   // Papers one person sent after applying: the gambling check and the score (_shared/latePapersRead.ts; the sweep
+   // starts it). Nobody is turned down or approved. {"dry": true} = work it out and say it; nothing is saved or posted.
+   if (typeof body.prescreen_late === 'string') {
+      if (!UUID_RE.test(body.prescreen_late)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const read = await readLatePapers(svc, body.prescreen_late, { dry: body.dry === true });
+      if (read.saved) void refreshPayLandingAfterRead(svc, 'pre_screenings', body.prescreen_late);
+      return jsonResponse(read);
+   }
+   // One person's photos the gambling check could not read, read again (_shared/gamblingRetry.ts; the sweep starts it).
+   // Nobody is turned down or approved, the score stays. {"dry": true} = read and say it; nothing is saved or posted.
+   // {"backup_reader": true} = by the backup reader (_shared/gamblingBackup.ts), for what Gemini could not read.
+   if (typeof body.prescreen_gambling_retry === 'string') {
+      if (!UUID_RE.test(body.prescreen_gambling_retry)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(
+         await (body.backup_reader === true ? backupGamblingPhotos : retryGamblingPhotos)(svc, body.prescreen_gambling_retry, {
+            dry: body.dry === true
+         })
+      );
    }
    // The salary on a COE the grader scored 9+, for the credit ladder (_shared/coeSalary.ts):
    // {"coe_read": "<pre-screening id>"} or {"coe_read": "all", "limit": 20}. DRY unless "dry": false
@@ -431,6 +599,14 @@ serve(async (req) => {
             : await readCoeFor(svc, body.coe_read, key, { dry, force: body.force === true })
       );
    }
+   // A pay paper sent with a money history (_shared/incomeDocPapers.ts): {"income_doc_papers": "<income document id>"}
+   // reads the unused pages of that saved send against its STORED read and returns what it found. DRY unless
+   // "dry": false, which writes ONLY metrics.pay_papers on that row: no status, re-grade, message or card.
+   if (typeof body.income_doc_papers === 'string') {
+      if (!UUID_RE.test(body.income_doc_papers)) return jsonResponse({ error: 'bad income_doc_papers id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await payPapersFor(svc, body.income_doc_papers, { dry: body.dry !== false }));
+   }
    if (body.prescreen || body.prescreen_claimed || body.prescreen_decided) {
       const id = body.prescreen ?? body.prescreen_claimed ?? body.prescreen_decided ?? '';
       if (!UUID_RE.test(id)) return jsonResponse({ error: 'bad prescreen id' }, 400);
@@ -443,7 +619,10 @@ serve(async (req) => {
          const applied = await applyPreScreeningDecision(svc, id);
          return jsonResponse({ ...told, decision: applied.summary });
       }
-      return jsonResponse(await gradePreScreening(svc, id, Deno.env.get('DEEPSEEK_API_KEY'), { quiet: body.quiet === true }));
+      const graded = await gradePreScreening(svc, id, Deno.env.get('DEEPSEEK_API_KEY'), { quiet: body.quiet === true });
+      // Their papers were just read: does the pay land? In the background; the reply is unchanged.
+      void refreshPayLandingAfterRead(svc, 'pre_screenings', id);
+      return jsonResponse(graded);
    }
 
    // Proof of income rides on this function (edge function cap): submit_income_document() sends
@@ -453,6 +632,20 @@ serve(async (req) => {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await notifyIncomeDecision(svc, body.income_decision, body.income_card));
    }
+   // Does the pay land (_shared/payLanding.ts): {"pay_landing_backfill": true} works it out for everyone with a payslip or
+   // a history from the last 120 days, "limit" people a run (default 300; "after" = the last run's "next"). DRY unless
+   // "dry": false, which writes ONLY public.pay_landings:
+   // nothing is re-graded, approved or sent.
+   if (body.pay_landing_backfill === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(
+         await payLandingBackfill(svc, {
+            dry: body.dry !== false,
+            limit: typeof body.limit === 'number' ? body.limit : undefined,
+            after: typeof body.after === 'string' ? body.after : undefined
+         })
+      );
+   }
    // Proof requests ride here too: {"proof_request": id} = tell the team it came in,
    // {"proof_request_send": id} = send the link to the applicant. See _shared/proofRequests.ts.
    if (body.proof_request || body.proof_request_send) {
@@ -460,6 +653,63 @@ serve(async (req) => {
       if (!UUID_RE.test(id)) return jsonResponse({ error: 'bad proof request id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(body.proof_request ? await pingProofRequest(svc, id) : await sendProofRequest(svc, id));
+   }
+   // Every 15 min: remind the borrower and the team about info that was asked for and never came, then remove the
+   // request ({"dry": true} only shows it). {"proof_fund_anyway": id} = someone funds without it. See _shared/proofGuard.ts.
+   // {"proof_answers": id} = they answered the AI's questions about what they sent on a proof link (answer_proof_question).
+   if (typeof body.proof_answers === 'string') {
+      if (!UUID_RE.test(body.proof_answers)) return jsonResponse({ error: 'bad proof request id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await readProofAnswers(svc, body.proof_answers));
+   }
+   // {"proof_questions_try": id, "asks"?: [ready questions]} = what we would ask about this link. Writes nothing.
+   if (typeof body.proof_questions_try === 'string') {
+      if (!UUID_RE.test(body.proof_questions_try)) return jsonResponse({ error: 'bad proof request id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(
+         await tryProofQuestions(svc, body.proof_questions_try, Array.isArray(body.asks) ? body.asks.map(String).slice(0, 4) : [])
+      );
+   }
+   // Quiet: {"proof_recheck": id} reads a request's files again with the sum and payday checks; dry unless "dry": false
+   // (then only the read on the admin page changes). Nobody is messaged. {"refresh_checks": true} = checkRefresh.ts.
+   if (typeof body.proof_recheck === 'string') {
+      if (!UUID_RE.test(body.proof_recheck)) return jsonResponse({ error: 'bad proof request id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await recheckProof(svc, body.proof_recheck, { dry: body.dry !== false, backupOnly: body.backup === true }));
+   }
+   if (body.refresh_checks === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const ids = Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === 'string' && UUID_RE.test(x)) : [];
+      return jsonResponse(await refreshChecks(svc, { dry: body.dry !== false, users: ids }));
+   }
+   if (body.proof_guard === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const guard = await runProofGuard(svc, { dry: body.dry === true });
+      // Same 15-minute job: one message when our questions about a paper wait for them (questionsNudge.ts, switch off = nothing).
+      const questions = body.dry === true ? undefined : await tellAboutQuestions(svc);
+      return jsonResponse({ ...guard, questions });
+   }
+   // {"more_asks_try": 30} = who with a paper from the last 30 days is missing their other wallet or part of their pay. Reads only.
+   if (typeof body.more_asks_try === 'number') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await tryMissing(svc, Math.min(90, Math.max(1, body.more_asks_try))));
+   }
+   // {"paper_questions_tell": true} = who would get that message now, and the exact words. Sends and saves nothing.
+   if (body.paper_questions_tell === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await tellAboutQuestions(svc, { dry: true }));
+   }
+   if (body.proof_fund_anyway || body.proof_back_on_board) {
+      const id = body.proof_fund_anyway ?? body.proof_back_on_board ?? '';
+      if (!UUID_RE.test(id)) return jsonResponse({ error: 'bad proof request id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(body.proof_fund_anyway ? await postFundAnyway(svc, id) : await postBackOnBoard(svc, id));
+   }
+   // {"papers_waiting": id}: papers they sent wait for a person to look (called by app_private.papers_ask).
+   if (body.papers_waiting) {
+      if (!UUID_RE.test(body.papers_waiting)) return jsonResponse({ error: 'bad proof request id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await postPapersWaiting(svc, body.papers_waiting));
    }
    // Every AI question answered (save_income_doc_answer): the opinion again with the answers.
    if (body.income_answers) {
@@ -471,7 +721,32 @@ serve(async (req) => {
    if (body.income_questions) {
       if (!UUID_RE.test(body.income_questions)) return jsonResponse({ error: 'bad income_questions id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      return jsonResponse(await backfillBorrowerQuestions(svc, body.income_questions, Deno.env.get('DEEPSEEK_API_KEY'), body.dry !== false));
+      return jsonResponse(
+         await backfillBorrowerQuestions(svc, body.income_questions, Deno.env.get('DEEPSEEK_API_KEY'), body.dry !== false)
+      );
+   }
+   // "Whose paper is this?" for a send read before the question existed: {"income_whose_paper": id, "dry": false} saves it
+   // (dry by default). Nobody is messaged.
+   if (body.income_whose_paper) {
+      if (!UUID_RE.test(body.income_whose_paper)) return jsonResponse({ error: 'bad income_whose_paper id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await askWhosePaper(svc, body.income_whose_paper, body.dry !== false));
+   }
+   // The paper checks (_shared/paperChecks.ts) for papers already on file: {"paper_checks": {"user": id}, "dry": false} saves
+   // them (dry by default; a second look at a name is paid for either way). Nobody is messaged.
+   if (body.paper_checks && typeof body.paper_checks === 'object') {
+      const o = body.paper_checks;
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(
+         await checkPapersOnFile(svc, {
+            userId: typeof o.user === 'string' && UUID_RE.test(o.user) ? o.user : null,
+            ids: Array.isArray(o.ids) ? o.ids.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)) : null,
+            before: typeof o.before === 'string' ? o.before : null,
+            ...(typeof o.limit === 'number' ? { limit: o.limit } : {}),
+            ...(typeof o.days === 'number' ? { days: o.days } : {}),
+            dry: body.dry !== false
+         })
+      );
    }
    // Pre-screening payslips added up to a month (_shared/prescreenPayslip.ts). DRY unless "dry": false. "photos" =
    // follow-up photos to add; "keep" = an older row's doubled half stays as it is until the other half comes.
@@ -497,7 +772,9 @@ serve(async (req) => {
    if (body.statement_card) {
       if (!UUID_RE.test(body.statement_card)) return jsonResponse({ error: 'bad statement_card id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      return jsonResponse(await postStatementCard(svc, body.statement_card));
+      const posted = await postStatementCard(svc, body.statement_card);
+      void refreshPayLandingAfterRead(svc, 'borrower_statements', body.statement_card);
+      return jsonResponse(posted);
    }
    if (body.income_doc) {
       if (!UUID_RE.test(body.income_doc)) return jsonResponse({ error: 'bad income_doc id' }, 400);
@@ -505,6 +782,7 @@ serve(async (req) => {
       const result = await analyseIncomeDocument(svc, body.income_doc, Deno.env.get('DEEPSEEK_API_KEY'));
       // Photos sent on Messenger without being asked: "got your proof" only once the read kept them as proof.
       await ackUnaskedProof(svc, body.income_doc);
+      void refreshPayLandingAfterRead(svc, 'income_documents', body.income_doc);
       return jsonResponse(result);
    }
 
@@ -516,6 +794,15 @@ serve(async (req) => {
    const diditHeaders = { 'x-api-key': apiKey, Accept: 'application/json' };
 
    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+
+   // Once a day: notes that a later paper or a fixed check proved wrong are put right (checkRefresh.ts).
+   if (dailyReport && !body.dry) {
+      const work = refreshChecks(supabase, { dry: false, users: [] }).catch((err) =>
+         console.error('refresh checks failed', err instanceof Error ? err.message : err)
+      );
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
+      else await work;
+   }
 
    // ---- 1. Every KYC session Didit has --------------------------------------------------------------
    const sessions: { session_id: string; status: string }[] = [];
@@ -531,9 +818,7 @@ serve(async (req) => {
    // ---- 2. Fetch decisions we don't have yet (or whose status changed) -------------------------------
    const { data: stored } = await supabase.from('kyc_identities').select('session_id, session_status');
    const storedStatus = new Map((stored ?? []).map((r) => [r.session_id, r.session_status]));
-   const toFetch = sessions.filter(
-      (s) => !SKIP_STATUSES.has(s.status) && (body.refetch || storedStatus.get(s.session_id) !== s.status)
-   );
+   const toFetch = sessions.filter((s) => !SKIP_STATUSES.has(s.status) && (body.refetch || storedStatus.get(s.session_id) !== s.status));
 
    const { data: userRows } = await supabase.from('users').select('id, username');
    const usernames = new Map((userRows ?? []).map((u) => [u.id, u.username as string]));
@@ -554,16 +839,24 @@ serve(async (req) => {
       );
    }
    if (fetched.length) {
-      const { error } = await supabase
-         .from('kyc_identities')
-         .upsert(fetched.map((f) => ({ ...f, fetched_at: new Date().toISOString() })), { onConflict: 'session_id' });
+      const { error } = await supabase.from('kyc_identities').upsert(
+         fetched.map((f) => ({ ...f, fetched_at: new Date().toISOString() })),
+         { onConflict: 'session_id' }
+      );
       if (error) return jsonResponse({ error: `store identities: ${error.message}` }, 500);
       // Proof of income sent before Didit: compare its name now (never blocks; a mismatch pings the team).
       for (const f of fetched) {
          const uid = (f as { user_id?: string | null }).user_id;
          const name = (f as { full_name?: string | null }).full_name;
          if (!uid || !name?.trim() || body.dry) continue;
-         await recheckIncomeNamesAfterId(supabase, uid, name).catch((err) => console.error('income name recheck failed', err instanceof Error ? err.message : err));
+         // The checks on every paper they already sent: until now there was no ID name to compare with. First, so a name we
+         // misread is put right before anyone is told about it.
+         await checkPapersOnFile(supabase, { userId: uid, dry: false, ms: 35_000 }).catch((err) =>
+            console.error('paper checks after the ID failed', err instanceof Error ? err.message : err)
+         );
+         await recheckIncomeNamesAfterId(supabase, uid, name).catch((err) =>
+            console.error('income name recheck failed', err instanceof Error ? err.message : err)
+         );
       }
    }
 
@@ -571,12 +864,10 @@ serve(async (req) => {
    const { data: all } = await supabase.from('kyc_identities').select('*');
    const findings = findMatches((all ?? []) as Identity[]);
    if (findings.length) {
-      const { error } = await supabase
-         .from('kyc_identity_matches')
-         .upsert(
-            findings.map((f) => ({ ...f, pair_key: `${f.kind}:${f.session_a}:${f.session_b ?? '-'}` })),
-            { onConflict: 'pair_key', ignoreDuplicates: true }
-         );
+      const { error } = await supabase.from('kyc_identity_matches').upsert(
+         findings.map((f) => ({ ...f, pair_key: `${f.kind}:${f.session_a}:${f.session_b ?? '-'}` })),
+         { onConflict: 'pair_key', ignoreDuplicates: true }
+      );
       if (error) return jsonResponse({ error: `store matches: ${error.message}` }, 500);
    }
    // Claim unreported findings before posting: runs now fire on every KYC result, so two can overlap,
@@ -590,13 +881,13 @@ serve(async (req) => {
            .update({ reported_at: new Date().toISOString() })
            .is('reported_at', null)
            .select(findingColumns);
-   const newFindings = (unreported ?? []).sort(
-      (a, b) => (a.severity === b.severity ? a.created_at.localeCompare(b.created_at) : a.severity === 'red' ? -1 : 1)
+   const newFindings = (unreported ?? []).sort((a, b) =>
+      a.severity === b.severity ? a.created_at.localeCompare(b.created_at) : a.severity === 'red' ? -1 : 1
    );
 
    // ---- 4. Report --------------------------------------------------------------------------------------
    const who = (id: string | null, session: string | null) =>
-      id ? usernames.get(id) ?? id.slice(0, 8) : session ? `session ${session.slice(0, 8)} (no account)` : '—';
+      id ? (usernames.get(id) ?? id.slice(0, 8)) : session ? `session ${session.slice(0, 8)} (no account)` : '—';
    // Several KYC attempts per account would repeat a finding once per session pair — collapse to one
    // line per kind per pair of accounts.
    const grouped = new Map<string, { line: string; count: number }>();
@@ -609,7 +900,9 @@ serve(async (req) => {
          continue;
       }
       const icon = f.severity === 'red' ? '🔴' : '🟠';
-      const pair = f.session_b ? `**${who(f.user_a, f.session_a)}** ↔ **${who(f.user_b, f.session_b)}**` : `**${who(f.user_a, f.session_a)}**`;
+      const pair = f.session_b
+         ? `**${who(f.user_a, f.session_a)}** ↔ **${who(f.user_b, f.session_b)}**`
+         : `**${who(f.user_a, f.session_a)}**`;
       grouped.set(key, { line: `${icon} ${pair} — ${f.detail}`, count: 1 });
    }
    const lines = [...grouped.values()].map((g) => (g.count > 1 ? `${g.line} (×${g.count} attempts)` : g.line));
@@ -618,7 +911,9 @@ serve(async (req) => {
    const withDocs = (all ?? []).filter((i) => i.document_number).length;
    const summary =
       `Scanned ${sessions.length} Didit sessions (${fetched.length} new/updated, ${withDocs} with an ID). ` +
-      (newFindings.length ? `**${newFindings.length} new finding${newFindings.length === 1 ? '' : 's'}** — ${red} 🔴, ${orange} 🟠.` : 'No new findings.');
+      (newFindings.length
+         ? `**${newFindings.length} new finding${newFindings.length === 1 ? '' : 's'}** — ${red} 🔴, ${orange} 🟠.`
+         : 'No new findings.');
 
    // dry: store and compare, but post nothing and leave findings unreported (for previewing a run).
    if (!body.dry && (newFindings.length || dailyReport)) {
@@ -652,7 +947,10 @@ serve(async (req) => {
       if (newFindings.length) {
          const { data: chat } = await supabase.from('telegram_bot_settings').select('value').eq('key', 'fraud_alert_chat_id').maybeSingle();
          if (chat?.value) {
-            const plain = [`🛡️ KYC cross-check: ${newFindings.length} new (${red} red, ${orange} orange)`, ...lines.slice(0, 25).map((l) => l.replace(/\*\*/g, ''))];
+            const plain = [
+               `🛡️ KYC cross-check: ${newFindings.length} new (${red} red, ${orange} orange)`,
+               ...lines.slice(0, 25).map((l) => l.replace(/\*\*/g, ''))
+            ];
             if (lines.length > 25) plain.push(`…and ${lines.length - 25} more in Discord #kyc`);
             try {
                await sendTelegramMessage(chat.value, plain.join('\n'));

@@ -6,28 +6,26 @@ import { Link } from 'react-router-dom';
 import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { useLoanData } from '@/hooks/useLoanData';
 
-import { useLadderLive } from '@/lib/ladderGate';
 import type { RootState } from '@/store/store';
 import '@/views/academy/AcademyGuide.css';
 import '@/views/creditLevelingGuide/CreditLevelingGuide.css';
 import NeedMoreHelp from '@/views/support/components/NeedMoreHelp';
 import { getTimingRule, TIMING_COPY, type TimingCopy, timingNeedsLoans } from '@/views/support/creditLevelsTiming';
 import '@/views/support/HowCreditLevelsWork.css';
-import HowCreditLevelsWorkStaging from '@/views/support/HowCreditLevelsWorkStaging';
 
 /** Where this guide is rendered from. `public` is the crawlable marketing route. */
 export type CreditLevelsVariant = 'support' | 'public';
 
 const PAGE_TITLE = 'How Credit Levels Work on Moodeng Credit';
 const PAGE_DESCRIPTION =
-   'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small. Pay on time, at least 7 days after you get the loan, and it can grow little by little. Learn what a Credit-Building Loan is.';
+   'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small. Pay on time and it can grow, little by little. Learn what a Credit-Building Loan is.';
 // The public marketing route is the canonical home for this content so search
 // engines index one URL even though it also renders inside the in-app support area.
 const CANONICAL_PATH = '/learn/how-credit-levels-work';
 
 // The first steps, with no dollar amounts (spec 2026-11-29): the first limit and the size of each step
 // depend on the borrower's own rule, and this page is public, so it never shows one fixed ladder.
-// A signed-in borrower's own next limit is on their Dashboard.
+// A signed-in borrower's own limit is on their Dashboard.
 const levels = [0, 1, 2, 3].map((i) => ({
    level: i === 0 ? 'First limit' : i === 1 ? 'Next limit' : i === 2 ? 'After that' : 'Later',
    limit: i === 0 ? 'Small' : 'A bit more',
@@ -49,14 +47,14 @@ const pillars = [
       eyebrow: 'How you grow',
       title: 'Repay your full limit',
       lead: 'A full-limit loan repaid on time can raise your limit.',
-      detail: 'Pay at least 7 days after you get the loan. Nothing else moves you up.',
+      detail: 'Your Dashboard shows the best days to pay.',
       shot: 'apply' as const
    },
    {
       icon: 'stairs',
       eyebrow: 'The pace',
       title: 'One level at a time',
-      lead: 'Your first limit is small. Pay on time and it can grow, little by little. Your Dashboard shows your next one.',
+      lead: 'Your first limit is small. Pay on time and it can grow, little by little. Your Dashboard shows it.',
       detail: 'No skipping or buying ahead — each level is earned from the one before.',
       shot: 'levelup' as const
    }
@@ -467,7 +465,7 @@ function PillarShot({ kind }: { kind: 'limit' | 'apply' | 'levelup' }): JSX.Elem
             <div className="hclw-shot__track">
                <i style={{ width: '25%' }} />
             </div>
-            <div className="hclw-shot__hint">Your next limit is on your Dashboard</div>
+            <div className="hclw-shot__hint">Your limit is on your Dashboard</div>
          </Link>
       );
    }
@@ -482,9 +480,9 @@ function PillarShot({ kind }: { kind: 'limit' | 'apply' | 'levelup' }): JSX.Elem
                <strong>$15</strong>
             </div>
             <div className="hclw-shot__chips">
+               <i>$5</i>
                <i>$10</i>
                <i className="on">$15</i>
-               <i>$25</i>
             </div>
             <div className="hclw-shot__cta">Apply for loan</div>
          </Link>
@@ -510,16 +508,7 @@ interface HowCreditLevelsWorkProps {
    variant?: CreditLevelsVariant;
 }
 
-/**
- * The ladder gate (src/lib/ladderGate.ts): while it is CLOSED (and for signed-out readers) today's page, word for
- * word (HowCreditLevelsWorkStaging: "$15 start", the 2nd half); once open, the rewritten page below.
- */
-export default function HowCreditLevelsWork(props: HowCreditLevelsWorkProps): JSX.Element {
-   const ladderLive = useLadderLive();
-   return ladderLive ? <HowCreditLevelsWorkLadder {...props} /> : <HowCreditLevelsWorkStaging {...props} />;
-}
-
-function HowCreditLevelsWorkLadder({ variant = 'support' }: HowCreditLevelsWorkProps): JSX.Element {
+export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLevelsWorkProps): JSX.Element {
    const [readingProgress, setReadingProgress] = useState(0);
 
    useGuideSeo(variant);
@@ -688,7 +677,7 @@ function HowCreditLevelsWorkLadder({ variant = 'support' }: HowCreditLevelsWorkP
                   </article>
                ))}
             </div>
-            <p className="credit-leveling-ladder__more">…and a bit more for each level after that. Your Dashboard shows your next limit.</p>
+            <p className="credit-leveling-ladder__more">…and a bit more for each level after that. Your Dashboard shows your limit.</p>
 
             <figure className="hclw-scene">
                <p className="hclw-scene__lead">Repay on time, and your limit can grow.</p>

@@ -1,6 +1,28 @@
 // Filipino (simple Taglish) for the step-by-step Repay and exchange Cash out (Nov 2026), keyed by the
 // exact English text. Loaded on demand with the rest of this locale's coverage (see ./index.ts).
 export const filipinoCoverageH: Record<string, string> = {
+   // Repay step 3: its title, and the pesos to put in. One amount teaches the rest (number templates in
+   // phraseTranslation.ts). Dec 2026. NEEDS A NATIVE CHECK.
+   'Get USDC in GCash': 'Kuha ng USDC sa GCash',
+   'Get USDC in PDAX': 'Kuha ng USDC sa PDAX',
+   'Get USDC in Binance': 'Kuha ng USDC sa Binance',
+   'Get USDC in Coins.ph': 'Kuha ng USDC sa Coins.ph',
+   'Get USDC in Moneybees': 'Kuha ng USDC sa Moneybees',
+   'Get USDC in Reku': 'Kuha ng USDC sa Reku',
+   'Get USDC in Tokocrypto': 'Kuha ng USDC sa Tokocrypto',
+   'Get USDC in Indodax': 'Kuha ng USDC sa Indodax',
+   'Get USDC in Pintu': 'Kuha ng USDC sa Pintu',
+   'Top up at least ₱1,120': 'Mag-top up ng at least ₱1,120',
+   'Send at least ₱1,120': 'Magpadala ng at least ₱1,120',
+   // Repay guide inside Messenger and other in-app browsers: open the app yourself (Dec 2026). NEEDS A NATIVE CHECK.
+   'Open the GCash app on your phone, then come back here.':
+      'Buksan ang GCash app sa phone mo, tapos bumalik dito.',
+   'Open the PDAX app on your phone, then come back here.':
+      'Buksan ang PDAX app sa phone mo, tapos bumalik dito.',
+   'Open the Binance app on your phone, then come back here.':
+      'Buksan ang Binance app sa phone mo, tapos bumalik dito.',
+   'Open the Coins.ph app on your phone, then come back here.':
+      'Buksan ang Coins.ph app sa phone mo, tapos bumalik dito.',
    // Auto-pay wait + slower-exchange note (Dec 2026). NEEDS A NATIVE CHECK.
    'Auto-pay is paying it…': 'Binabayaran na ito ng auto-pay…',
    'About 1 minute. No need to tap.': 'Mga 1 minuto. Hindi mo na kailangang mag-tap.',
@@ -25,7 +47,6 @@ export const filipinoCoverageH: Record<string, string> = {
    'Borrow again right after': 'Puwede ka ulit humiram agad',
    'USDC in your wallet': 'USDC sa wallet mo',
    'Stuck? Chat with us': 'Na-stuck? I-chat kami',
-   'Watch how': 'Panoorin kung paano',
    '← Back': '← Bumalik',
    'Waiting for your USDC': 'Hinihintay ang USDC mo',
    'Shows here by itself.': 'Kusang lalabas dito.',
@@ -151,5 +172,82 @@ export const filipinoCoverageH: Record<string, string> = {
    'This post’s lucky try has ended.': 'Tapos na ang lucky try ng post na ito.',
    // "3 things to know before your call" (switch call_lesson, src/views/onboarding/CallLessonStep.tsx). NEEDS A NATIVE CHECK.
    // ('Skip for now' and 'Close' already have Filipino.)
-   'Before your call': 'Bago ang call mo'
+   'Before your call': 'Bago ang call mo',
+   // Papers go through the website, never the Messenger chat (SendInBrowser, /send/<token>, 2026-12-16). NEEDS A NATIVE CHECK.
+   // ('Open in Chrome' and 'Skip for now' already have Filipino.)
+   'Photos don’t open here 🙈': 'Hindi bumubukas ang photos dito 🙈',
+   'Can’t add it here?': 'Hindi mailagay dito?',
+   'Add them in Chrome. No sign-in needed.': 'Ilagay sa Chrome. Hindi na kailangang mag-sign in.',
+   'Add them in Safari. No sign-in needed.': 'Ilagay sa Safari. Hindi na kailangang mag-sign in.',
+   'Open this page in Chrome.': 'Buksan ang page na ito sa Chrome.',
+   'Open this page in Safari.': 'Buksan ang page na ito sa Safari.',
+   'Use your own send page, here or on another phone. No sign-in needed.':
+      'Gamitin ang sarili mong send page, dito o sa ibang phone. Hindi na kailangang mag-sign in.',
+   'Open in Safari': 'Buksan sa Safari',
+   'Open my send page': 'Buksan ang send page ko',
+   'Copy my link': 'Kopyahin ang link ko',
+   'Link copied ✓': 'Nakopya ang link ✓',
+   '⏳ Waiting for your file. Then this page goes on by itself.': '⏳ Hinihintay ang file mo. Tapos kusang tutuloy ang page na ito.',
+   '📷 Or take a photo of it': '📷 O kunan ito ng litrato',
+   'One moment…': 'Sandali lang…',
+   'I can’t open this page': 'Hindi ko mabuksan ang page na ito',
+   'Check your internet, then try again.': 'I-check ang internet mo, tapos subukan ulit.',
+   'This link is closed': 'Sarado na ang link na ito',
+   'This link doesn’t work': 'Hindi gumagana ang link na ito',
+   'Open Moodeng to go on.': 'Buksan ang Moodeng para magpatuloy.',
+   'Open Moodeng': 'Buksan ang Moodeng',
+   'Add your papers here 📄': 'Ilagay ang mga papel mo dito 📄',
+   'A photo, screenshot or PDF. Like your payslip or GCash history.': 'Litrato, screenshot o PDF. Tulad ng payslip o GCash history mo.',
+   'Choose photos or files': 'Pumili ng photos o files',
+   'Add another one': 'Magdagdag pa ng isa',
+   'Add another paper': 'Magdagdag ng ibang papel',
+   'Got it! I’m reading it now 👀': 'Nakuha ko! Binabasa ko na 👀',
+   'Got it, thank you! 💜': 'Nakuha ko, salamat! 💜',
+   'You can close this page and go back.': 'Pwede mo nang isara ito at bumalik.',
+   'I can’t read this one 🥺': 'Hindi ko ito mabasa 🥺',
+   'Add a clearer photo, or a different paper.': 'Maglagay ng mas malinaw na litrato, o ibang papel.',
+   'This PDF has a password 🔒': 'May password ang PDF na ito 🔒',
+   'Open it on your phone and add screenshots of the pages.': 'Buksan ito sa phone mo at maglagay ng screenshots ng mga page.',
+   'That didn’t go through. Check your internet and tap Send again.': 'Hindi na-send. I-check ang internet mo at i-tap ulit ang Send.',
+   'That’s 10, the most at one time. Send these first, then add the rest.': '10 na iyan, ang pinakamarami sa isang beses. I-send muna ang mga ito, tapos i-add ang iba.',
+   'That’s a lot for one day! Please add the rest tomorrow.': 'Marami na iyan para sa isang araw! Bukas na ang iba.',
+   '🔒 Only the Moodeng team sees your papers. Never type a PIN or password here.':
+      '🔒 Ang Moodeng team lang ang nakakakita ng mga papel mo. Huwag mag-type ng PIN o password dito.',
+   // Repay, the GCash and PDAX steps (Dec 2026). NEEDS A NATIVE CHECK.
+   'Copy this amount': 'Kopyahin ang amount na ito',
+   'In GCrypto, paste it in the bottom box': 'Sa GCrypto, i-paste sa kahon sa ibaba',
+   'All paid': 'Bayad na lahat',
+   'You have nothing to pay right now. Thank you!': 'Wala kang babayaran ngayon. Salamat!',
+   'Stuck? Ask us': 'Naguluhan? Tanong lang',
+   '· step': '· step',
+   'steps done': 'steps na tapos',
+   'Show': 'Ipakita',
+   'How much USDC to buy': 'Ilang USDC ang bibilhin',
+   'Already in your wallet': 'Nasa wallet mo na',
+   'GCrypto send fee': 'Bayad sa pag-send ng GCrypto',
+   'Send fee + 1 USDC minimum': 'Bayad sa pag-send + minimum na 1 USDC',
+   'Tap Trade, then Buy, then USDC (Base).': 'I-tap ang Trade, tapos Buy, tapos USDC (Base).',
+   'Copy amount': 'Kopyahin',
+   'Type this in pesos, then Buy': 'I-type ito sa pesos, tapos Buy',
+   'Send on Base only': 'Sa Base lang mag-send',
+   'it looks like this:': 'ganito ang itsura:',
+   'Wrong network = money lost. We can\'t get it back.': 'Maling network = wala na ang pera. Hindi na namin mababawi.',
+   'arrived': 'dumating na',
+   'Pay $': 'Magbayad ng $',
+   // Your own request card: the yellow box and the Pay back label (Dec 2026). NEEDS A NATIVE CHECK.
+   "Pay back USDC": "Babayarang USDC",
+   "Our team is checking your info": "Tinitingnan na ng team namin ang info mo",
+   "Our team is checking this amount": "Tinitingnan ng team namin ang halagang ito",
+   "We'll message you soon.": "Magme-message kami sa'yo agad.",
+   "Your request is paused": "Naka-pause ang request mo",
+   "We need 1 thing from you": "May 1 bagay kaming kailangan sa iyo",
+   "We need 2 things from you": "May 2 bagay kaming kailangan sa iyo",
+   "Moo-lenders can't see this request until you send it.": "Hindi makikita ng moo-lenders ang request na ito hangga't hindi mo ito naise-send.",
+   "Moo-lenders can't see this request until you send them.": "Hindi makikita ng moo-lenders ang request na ito hangga't hindi mo naise-send ang mga ito.",
+   "Waiting for your video call": "Hinihintay ang video call mo",
+   "Moo-lenders will see this request after your short video call with us. Haven't booked yet, or need a new time?": "Makikita ng moo-lenders ang request na ito pagkatapos ng maikling video call mo sa amin. Hindi ka pa nakapag-book, o kailangan mo ng ibang oras?",
+   "On hold: book a new call to put it back": "Naka-hold: mag-book ng bagong call para ibalik ito",
+   "We missed you on your video call, so moo-lenders can't see this request for now. It goes straight back on the board once you've booked.": "Hindi ka namin naabutan sa video call mo, kaya hindi muna makikita ng moo-lenders ang request na ito. Babalik agad ito sa board kapag nakapag-book ka na.",
+   "Book or change your call": "Mag-book o palitan ang call mo",
+   "Book a new call": "Mag-book ng bagong call"
 };

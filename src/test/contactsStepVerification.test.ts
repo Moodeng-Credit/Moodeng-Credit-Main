@@ -825,20 +825,29 @@ describe('ContactsStep — WhatsApp OR Messenger verified line', () => {
             expect(container.textContent).toContain('Turn on WhatsApp reminders to continue.');
          });
 
-         it('onboarding (connect): WhatsApp is required for everyone, with no "I don’t have WhatsApp" way out', async () => {
+         // Sign-up asks for Facebook only (2026-12-13): WhatsApp comes after approval, at the loan request.
+         it('onboarding (connect): no WhatsApp step at all, Facebook alone lets them continue', async () => {
             remindersOn();
             supa.state.usersRow.messenger_verified_at = '2026-09-25T00:00:00Z';
             await render('user-1', undefined, false, 'connect');
-            expect(continueButton(container).disabled).toBe(true);
-            expect(channelCard(container, 'Get reminders on WhatsApp')?.textContent).toContain('Required');
+            expect(channelCard(container, 'Get reminders on WhatsApp')).toBeFalsy();
+            expect(container.textContent).not.toContain('WhatsApp');
             expect(buttonByText(container, "I don't have WhatsApp")).toBeFalsy();
+            expect(continueButton(container).disabled).toBe(false);
+            expect(supa.rpc).not.toHaveBeenCalledWith('start_whatsapp_verification');
          });
 
-         it('onboarding (connect): WhatsApp connected lets them continue', async () => {
-            remindersOn();
+         it('onboarding (connect): notifications blocked still shows no WhatsApp, Telegram or Viber card', async () => {
+            supa.rpc.mockImplementation(async (name: string) =>
+               name === 'get_whatsapp_reminders_enabled' || name === 'get_viber_reminders_enabled' ? { data: true, error: null } : supa.state.rpcResult
+            );
+            push.state.isSupported = true;
+            push.state.permission = 'denied';
             supa.state.usersRow.messenger_verified_at = '2026-09-25T00:00:00Z';
-            supa.state.usersRow.whatsapp_verified_at = '2026-11-15T00:00:00Z';
             await render('user-1', undefined, false, 'connect');
+            expect(container.textContent).not.toContain('WhatsApp');
+            expect(container.textContent).not.toContain('Telegram reminders');
+            expect(container.textContent).not.toContain('Viber reminders');
             expect(continueButton(container).disabled).toBe(false);
          });
 
@@ -921,11 +930,10 @@ describe('ContactsStep — WhatsApp OR Messenger verified line', () => {
             supa.state.usersRow.messenger_verified_at = '2026-09-25T00:00:00Z';
             supa.state.usersRow.viber_verified_at = '2026-10-19T00:00:00Z';
             await render('user-1', undefined, false, 'connect');
-            // Onboarding: the bell is a bonus where notifications work; WhatsApp is still required.
+            // Onboarding: the bell where notifications work, and nothing about WhatsApp.
             expect(channelCard(container, 'Turn on reminders')).toBeTruthy();
             expect(container.textContent).not.toContain('Viber reminders');
-            expect(channelCard(container, 'Get reminders on WhatsApp')?.textContent).toContain('Required');
-            expect(continueButton(container).disabled).toBe(true);
+            expect(channelCard(container, 'Get reminders on WhatsApp')).toBeFalsy();
          });
 
          it('"I don’t have WhatsApp" lets them through', async () => {
@@ -1036,5 +1044,11 @@ describe('contact verification link builders', () => {
       const link = buildMessengerVerifyLink('MDNG-ABC123');
       // SendPulse's format: ref={flow_id}__{variable}={value}, unencoded.
       expect(link).toMatch(/^https:\/\/m\.me\/\d+\?ref=[0-9a-f-]{36}__mdng_code=MDNG-ABC123$/);
+   });
+
+   it('keeps the SendPulse link unless told otherwise, and builds the link with no flow id for our own app', () => {
+      expect(buildMessengerVerifyLink('MDNG-ABC123', 'sendpulse')).toBe(buildMessengerVerifyLink('MDNG-ABC123'));
+      // Switch messenger_no_sendpulse: the ref is the code alone; our own Meta app reads it.
+      expect(buildMessengerVerifyLink('MDNG-ABC123', 'own')).toMatch(/^https:\/\/m\.me\/\d+\?ref=MDNG-ABC123$/);
    });
 });

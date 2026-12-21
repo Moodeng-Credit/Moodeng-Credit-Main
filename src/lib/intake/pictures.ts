@@ -44,6 +44,8 @@ export const INTAKE_PICTURES: Record<CardId | 'start', IntakePicture> = {
    purpose: { scene: 'hill', pose: 'h-list' },
    payback: { scene: 'hill', pose: 'h-step' },
    backup: { scene: 'dusk', pose: 'h-note' },
+   // FULL LIST (rules.full_list): lending apps used before, the lending-app card's own picture.
+   apphist: { scene: 'dusk', pose: 'h-apps' },
    // EVIDENCE cards (switch evidence_signup): existing poses only.
    jobstart: { scene: 'earn', pose: 'h-calendar' },
    lands: { scene: 'earn', pose: 'h-phone' },

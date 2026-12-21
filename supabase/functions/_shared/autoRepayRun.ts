@@ -25,6 +25,7 @@ import {
    nudgeText,
    ownMoney,
    paidText,
+   screenSaysFunded,
    toMicros,
    usd,
    waitText,
@@ -35,7 +36,7 @@ import { checkinFirstName, isCheckinSendHour } from './cashoutCheckin.ts';
 import type { MetaPsidForContact, ResolveMessengerContact } from './cashoutCheckinRun.ts';
 import { pickNextRepay } from './cashoutRepayReminder.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
-import { isEarly, loanRuleFor, openLoanOwed, payFromAt } from './messengerLoanTiming.ts';
+import { isEarly, loanTimingFor, openLoanOwed, payFromAt } from './messengerLoanTiming.ts';
 import { cleanTemplateParam, sendUtilityTemplate } from './metaMessenger.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { prepareGas } from './selfGas.ts';
@@ -235,7 +236,12 @@ export const runAutoRepayProbe = async (svc: Svc, userId: string) => {
 /** Is this payment already recorded on this loan? (record_loan_payment saves the hash and the loan together.) */
 const isRecorded = async (svc: Svc, loanId: string, hash: string): Promise<boolean> => {
    try {
-      const { data } = await svc.from('used_payment_hashes').select('hash').eq('hash', hash.toLowerCase()).eq('loan_id', loanId).maybeSingle();
+      const { data } = await svc
+         .from('used_payment_hashes')
+         .select('hash')
+         .eq('hash', hash.toLowerCase())
+         .eq('loan_id', loanId)
+         .maybeSingle();
       return Boolean(data);
    } catch {
       return false; // unknown: the next look (or reconcilePaid) decides
@@ -740,6 +746,10 @@ export const runAutoRepay = async (
    let signer: Awaited<ReturnType<typeof getSessionAccount>> = null;
    const lines: Line[] = [];
    let paid = 0;
+   // Loans whose wallet looks funded on the Repay screen but that we are NOT paying now (their own money is
+   // short, it's too early, no fresh deposit, the payment failed). The Repay screen reads these
+   // (rpc auto_repay_not_paying) and shows the Pay button instead of "Auto-pay is paying it…".
+   const notPaying: Array<{ loan_id: string; user_id: string; balance: number; reason: string; seen_at: string }> = [];
 
    for (const loan of mine) {
       const u = users.get(loan.borrower_user_id)!;
@@ -760,13 +770,14 @@ export const runAutoRepay = async (
       const vaultLeft = isVault ? await vaultDueLeft(loan.id).catch(() => null) : null;
       const owed = vaultLeft !== null && vaultLeft < owedDb ? vaultLeft : owedDb;
       const next = pickNextRepay([loan as never]);
-      const rule = await loanRuleFor(svc, u.id, loan.funded_at).catch(() => null);
+      const ruleAndTier = await loanTimingFor(svc, u.id, loan.funded_at).catch(() => null);
       const timing = {
          funded_at: loan.funded_at,
          due_date: loan.due_date,
          due_timezone: loan.due_timezone,
          owed: fromMicros(owed),
-         rule: rule ?? undefined
+         rule: ruleAndTier?.rule ?? undefined,
+         group: ruleAndTier?.group ?? null
       };
       const early = isEarly(timing, Date.now());
       // Only money THEY sent in since funding (minus what's been repaid) can pay: never the loan money
@@ -776,6 +787,22 @@ export const runAutoRepay = async (
       const own = ownMoney(inbound, { fundedAt: loan.funded_at, ours, repaid: Number(loan.repaid_amount ?? 0) });
       const usable = own < balance ? own : balance;
       const decision = decidePay({ balance: usable, owed, partLeft: next ? toMicros(next.amount) : null, early });
+      const skip = (reason: string) => {
+         if (!screenSaysFunded(balance, owed)) return;
+         notPaying.push({
+            loan_id: loan.id,
+            user_id: u.id,
+            balance: fromMicros(balance),
+            reason: reason.slice(0, 200),
+            seen_at: new Date().toISOString()
+         });
+         if (dry)
+            lines.push({
+               loan: loan.id,
+               who,
+               note: `not paying, wallet looks funded (balance ${usd(fromMicros(balance))}, their own ${usd(fromMicros(usable))}, owed ${usd(fromMicros(owed))}): ${reason}`
+            });
+      };
 
       // A deposit we already said we'd pay on its day.
       let deposit: Inbound | null = null;
@@ -790,6 +817,7 @@ export const runAutoRepay = async (
                      .eq('id', waiting.id);
                lines.push({ loan: loan.id, who, note: `waiting row closed: ${decision.kind}` });
             }
+            skip(decision.kind === 'wait' ? 'too early, waiting for their day' : `their own money: ${decision.kind}`);
             continue;
          }
          deposit = { hash: waiting.deposit_hash, from: '', amount: Number(waiting.deposit_amount ?? 0), at: '' };
@@ -797,7 +825,10 @@ export const runAutoRepay = async (
       } else {
          const handled = new Set(done.filter((d) => d.loan_id === loan.id).map((d) => d.deposit_hash.toLowerCase()));
          deposit = freshDeposit(inbound, { fundedAt: loan.funded_at, ours, handled });
-         if (!deposit || decision.kind === 'short' || decision.kind === 'settled') continue;
+         if (!deposit || decision.kind === 'short' || decision.kind === 'settled') {
+            skip(decision.kind === 'short' ? 'their own money is short (the rest is loan money or ours)' : 'no fresh deposit of their own');
+            continue;
+         }
       }
 
       const lang = autoRepayLang(u.preferred_locale);
@@ -828,7 +859,10 @@ export const runAutoRepay = async (
          continue;
       }
       // Not ours to pay (no grant / allowance / vault loan): the wallet-arrival job says "tap Repay".
-      if (action === 'nudge') continue;
+      if (action === 'nudge') {
+         skip(why || 'not ours to pay');
+         continue;
+      }
 
       // One payment per loan at a time: the cron and the Alchemy push can run side by side, and a second
       // deposit must not start a payment while the first one is still going out (fresh read, not the start-of-run list).
@@ -885,10 +919,12 @@ export const runAutoRepay = async (
             `⏳ Auto-pay waiting: ${who} put ${usd(deposit.amount)} in their wallet early; we pay ${usd(fromMicros(amount))} on ${payFrom?.toISOString().slice(0, 10) ?? '?'} (2nd half of the loan).`
          );
          lines.push({ loan: loan.id, who, note: `waiting until ${payFrom?.toISOString()}` });
+         skip('too early, waiting for their day');
          continue;
       }
 
-      // Pay.
+      // Pay. The screen goes back to "Auto-pay is paying it…" (a tap now would send the money twice).
+      await svc.from('auto_repay_not_paying').delete().eq('loan_id', loan.id);
       const stage = { submitted: false };
       try {
          secret ??= await openfortSecret(svc);
@@ -977,6 +1013,8 @@ export const runAutoRepay = async (
                : `⚠️ Auto-pay failed for ${who} (${usd(fromMicros(amount))}): ${reason}\nTold them to tap Repay${told.channel ? ` on ${told.channel}` : ''}.`
          );
          lines.push({ loan: loan.id, who, note: `failed: ${reason}` });
+         // Nothing went out: the Pay button is theirs again. A signed send stays on the wait (never pay twice).
+         if (!stage.submitted) skip(`failed: ${reason}`);
       }
    }
 
@@ -986,6 +1024,28 @@ export const runAutoRepay = async (
          [...balances.entries()].map(([wallet, b]) => ({ wallet, balance: fromMicros(b), seen_at: now })),
          { onConflict: 'wallet' }
       );
+   }
+   if (!dry && notPaying.length) {
+      // Never while a payment is (or may be) going out: another run can be sending this loan's money right
+      // now (cron + Alchemy push side by side), or a send was signed with an unclear result. A Pay button
+      // then would send the money twice. Fresh read, not the start-of-run list.
+      const { data: live } = await svc
+         .from('auto_repays')
+         .select('loan_id, status, detail')
+         .in(
+            'loan_id',
+            notPaying.map((n) => n.loan_id)
+         )
+         .in('status', ['paying', 'failed'])
+         .gt('updated_at', new Date(Date.now() - 86_400_000).toISOString());
+      const busy = new Set(
+         ((live ?? []) as Array<{ loan_id: string; status: string; detail: string | null }>)
+            .filter((r) => r.status === 'paying' || (r.detail ?? '').startsWith('[submitted]'))
+            .map((r) => r.loan_id)
+      );
+      const rows = notPaying.filter((n) => !busy.has(n.loan_id));
+      const { error } = rows.length ? await svc.from('auto_repay_not_paying').upsert(rows, { onConflict: 'loan_id' }) : { error: null };
+      if (error) console.error('[auto-repay] not-paying save failed', error.message);
    }
 
    return { ok: true, dry, mode, quiet, checked: mine.length, withMoney: [...balances.values()].filter((b) => b > 0n).length, paid, lines };

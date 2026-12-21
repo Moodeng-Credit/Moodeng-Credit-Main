@@ -14,7 +14,10 @@
 //                              them. Skipped (⚠️ to the team instead) when they or an account on the same Facebook has
 //                              a funded loan. Setting linked_auto_block: block (default) | observe | off.
 //   holdIfLinkedToNew          linked to a borrower who is still NEW (has a loan, no strong record) → on hold,
-//                              no call booking, until that record is strong (linkedHold.ts, 2026-12-02).
+//                              no call booking, until that record is strong (linkedHold.ts, 2026-12-02). Also held:
+//                              linked to someone turned down for sending no papers, until the team decides.
+//   tellHousehold              lives with, or named, anyone else on Moodeng → 🏠 once to the admin chat. Informs only
+//                              (householdLinks.ts, 2026-12-15).
 //
 // Strong = a person-level link (same Facebook, same Facebook profile, same wallet, ID check: same person /
 // same document), OR a household link (WhatsApp, home internet, device, payout address, address) AND the
@@ -28,23 +31,29 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { blockForGood, blockRows } from './blockForGood.ts';
 import { REJECT_LABEL } from './callStrikes.ts';
+import { tellHousehold } from './householdLinks.ts';
 import { getAdminChatId, rejectUser } from './loanAccess.ts';
 import { holdIfLinkedToNew, type HoldResult, releaseLinkedHolds } from './linkedHold.ts';
+import {
+   type LinkedAccount,
+   loadCountedLinks,
+   loadLinkedAccounts,
+   type NamedLink,
+   nameParts,
+   PERSON_VIA,
+   sameHandset,
+   samePersonLinks
+} from './linkedRead.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
-export type LinkedAccount = { user_id: string; username: string | null; status: string | null; via: string[]; bad: boolean; why: string };
-
-export const loadLinkedAccounts = async (svc: SupabaseClient, userId: string): Promise<LinkedAccount[]> => {
-   const { data, error } = await svc.rpc('linked_accounts', { p_user: userId });
-   if (error) throw new Error(error.message);
-   return (Array.isArray(data) ? data : []) as LinkedAccount[];
-};
+// The links themselves, and which ones count, are read in linkedRead.ts; everything that used them from here still can.
+export * from './linkedRead.ts';
 
 /** "@x (rejected) — same phone/device, same WhatsApp number". Pure. */
 export const linkedLine = (a: LinkedAccount) =>
    `${a.username ? `@${a.username}` : a.user_id.slice(0, 8)}${a.why ? ` (${a.why})` : ''} — ${a.via.join(', ')}`;
 
-/** Red flag text for pre-screening, or null. Pure. */
+/** Red flag text for pre-screening, or null. Give it loadCountedLinks (linkedRead.ts), not the raw list. Pure. */
 export const linkedRedFlag = (links: LinkedAccount[]): string | null => {
    const bad = links.filter((a) => a.bad);
    return bad.length
@@ -53,81 +62,6 @@ export const linkedRedFlag = (links: LinkedAccount[]): string | null => {
 };
 
 // ---- Same person → automatic reject ------------------------------------------------------------
-
-// The link itself says it's the same person.
-const PERSON_VIA = new Set(['same Facebook', 'same Facebook profile', 'same wallet', 'ID check: same person', 'ID check: same document']);
-
-/** Same handset AND same WhatsApp number: one person, whatever the names say. Pure. */
-export const sameHandset = (via: string[]) => via.includes('same phone/device') && via.includes('same WhatsApp number');
-// Name parts too common to tell two people apart (shared by siblings, cousins, half the country).
-const COMMON_NAME_PARTS = new Set([
-   'mae',
-   'ann',
-   'anne',
-   'marie',
-   'maria',
-   'mary',
-   'jane',
-   'joy',
-   'grace',
-   'rose',
-   'john',
-   'jay',
-   'dela',
-   'del',
-   'los'
-]);
-
-export type NameParts = { parts: Set<string>; firsts: Set<string> };
-
-const splitName = (n: string | null | undefined) =>
-   (n ?? '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .split(/[^a-z]+/)
-      .filter((p) => p.length >= 3 && !COMMON_NAME_PARTS.has(p));
-
-/** Name parts for matching (lowercase letters only, 3+ letters, not too common) and each name's first part. Pure. */
-export const nameParts = (...names: Array<string | null | undefined>): NameParts => {
-   const parts = new Set<string>();
-   const firsts = new Set<string>();
-   for (const n of names) {
-      const split = splitName(n);
-      split.forEach((p) => parts.add(p));
-      if (split[0]) firsts.add(split[0]);
-   }
-   return { parts, firsts };
-};
-
-/**
- * Same first name and surname, in any order: two shared name parts, one of them the first part of a
- * name. Siblings share a middle name (the mother's surname) and a surname, so that alone isn't enough. Pure.
- */
-export const sameName = (a: NameParts, b: NameParts) => {
-   const shared = [...a.parts].filter((p) => b.parts.has(p));
-   return shared.length >= 2 && shared.some((p) => a.firsts.has(p) || b.firsts.has(p));
-};
-
-export type NamedLink = LinkedAccount & { names: NameParts; rejectReason?: string | null };
-
-/**
- * The links that show it's the same person (see the top of the file): bad accounts, plus any account on the
- * same phone and WhatsApp. An account that is bad only because THIS rule rejected it is not evidence (no
- * chains of automatic rejects; of two new accounts on one phone, the first one checked is rejected and the
- * other stays). Pure.
- */
-export const samePersonLinks = (myNames: NameParts, links: NamedLink[]): NamedLink[] =>
-   links.filter((a) => {
-      const handset = sameHandset(a.via);
-      if (!a.bad && !handset) return false;
-      if (a.rejectReason === 'linked_account' && a.why === 'rejected') return false;
-      // "Not yet" (income questions: no income of their own yet) is not a bad account: a returning person or
-      // someone in the same home is never turned down because of it.
-      if (a.rejectReason === 'no_income' && a.why === 'rejected') return false;
-      if (handset || a.via.some((v) => PERSON_VIA.has(v))) return true;
-      return sameName(myNames, a.names);
-   });
 
 const loadRejectMode = async (svc: SupabaseClient): Promise<'reject' | 'observe' | 'off'> => {
    const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'linked_auto_reject').maybeSingle();
@@ -250,7 +184,7 @@ type OtherAccount = { id: string; loan_access_reject_reason: string | null; ghos
  * The bad links that count for an automatic block. Left out, so one automatic decision never chains
  * into the next (a neighbour on the same Wi-Fi as someone we blocked automatically): accounts blocked or
  * rejected automatically (ghosted_by "auto: …", or rejected as the same person), and "Not yet" rejects
- * (no income of their own yet — not a bad account). Pure.
+ * (no income of their own yet — not a bad account), gambling lines and "sent no papers". Pure.
  */
 export const blockEvidence = (links: LinkedAccount[], others: OtherAccount[]): LinkedAccount[] => {
    const byId = new Map(others.map((o) => [o.id, o]));
@@ -259,6 +193,14 @@ export const blockEvidence = (links: LinkedAccount[], others: OtherAccount[]): L
       const o = byId.get(a.user_id);
       if (o?.ghosted_by?.startsWith('auto:')) return false;
       if (a.why === 'rejected' && (o?.loan_access_reject_reason === 'linked_account' || o?.loan_access_reject_reason === 'no_income')) return false;
+      // Rejected automatically for gambling lines in their proof of income (incomeDocGambling.ts): nobody on the
+      // team decided it, so it never blocks the people they live with by itself. (The same person coming back on
+      // another account is still turned down: samePersonLinks.)
+      if (a.why === 'rejected' && o?.loan_access_reject_reason === 'gambling') return false;
+      // Turned down automatically because they sent no papers (signupNoPapers.ts): says nothing about the people they
+      // live with: they go on hold instead (linkedHold.ts), never blocked for good. (The same person coming
+      // back on another account is still turned down: samePersonLinks.)
+      if (a.why === 'rejected' && o?.loan_access_reject_reason === 'no_papers') return false;
       return true;
    });
 };
@@ -291,13 +233,15 @@ export async function autoBlockLinked(svc: SupabaseClient, userId: string, opts:
 
       const bad = (await loadLinkedAccounts(svc, userId)).filter((a) => a.bad);
       if (!bad.length) return null;
-      const { data: others } = await svc
+      const { data: others, error: othersError } = await svc
          .from('users')
          .select('id, loan_access_reject_reason, ghosted_by')
          .in(
             'id',
             bad.map((a) => a.user_id)
          );
+      // Without the reasons we cannot tell who was turned down automatically: never block for good on a guess.
+      if (othersError) throw new Error(othersError.message);
       const evidenceLinks = blockEvidence(bad, (others ?? []) as OtherAccount[]);
       if (!evidenceLinks.length) return null;
 
@@ -332,6 +276,33 @@ export async function autoBlockLinked(svc: SupabaseClient, userId: string, opts:
 
 const NEW_ACCOUNT_DAYS = 3;
 
+/**
+ * Everyone linked to a person turned down for sending no papers in the last 3 days. That turn-down comes on day 7 or
+ * later, so the people at home who signed up with them are no longer new accounts and the sweep would miss them.
+ * Every sweep looks again, so a run that died or a failed read loses nobody. Never throws.
+ */
+const housematesOfNoPapers = async (svc: SupabaseClient, since: string): Promise<string[]> => {
+   const out = new Set<string>();
+   try {
+      const { data: steps, error } = await svc.from('signup_no_papers_steps').select('user_id').eq('step', 'reject').gte('claimed_at', since).limit(200);
+      if (error) throw new Error(error.message);
+      const ids = [...new Set(((steps ?? []) as Array<{ user_id: string }>).map((s) => s.user_id))];
+      if (!ids.length) return [];
+      // Still turned down for it: after a /reopen there is nothing to wait for.
+      const { data: people, error: peopleError } = await svc.from('users').select('id, loan_access_status, loan_access_reject_reason').in('id', ids);
+      if (peopleError) throw new Error(peopleError.message);
+      for (const p of (people ?? []) as Array<{ id: string; loan_access_status: string | null; loan_access_reject_reason: string | null }>) {
+         if (p.loan_access_status !== 'rejected' || p.loan_access_reject_reason !== 'no_papers') continue;
+         const { data, error: linksError } = await svc.rpc('linked_accounts', { p_user: p.id });
+         if (linksError) console.error('linked sweep: housemates not read, tried again next time', p.id, linksError.message);
+         for (const a of (Array.isArray(data) ? data : []) as LinkedAccount[]) if (a.status !== 'approved' && a.status !== 'rejected') out.add(a.user_id);
+      }
+   } catch (err) {
+      console.error('linked sweep: no-papers turn-downs not read', err instanceof Error ? err.message : err);
+   }
+   return [...out];
+};
+
 export async function linkedSweep(svc: SupabaseClient, opts: { dry?: boolean } = {}) {
    const since = new Date(Date.now() - NEW_ACCOUNT_DAYS * 86_400_000).toISOString();
    const { data: fresh, error } = await svc
@@ -355,6 +326,7 @@ export async function linkedSweep(svc: SupabaseClient, opts: { dry?: boolean } =
    const rejected: LinkedRejectResult[] = [];
    const held: HoldResult[] = [];
    const blocked: LinkedBlockResult[] = [];
+   const household: Array<{ user: string; lines: string[] }> = [];
    for (const u of (fresh ?? []) as Array<{ id: string; username: string | null; display_name: string | null }>) {
       // Same person as a bad account → rejected. Checked every time (a WhatsApp or Facebook added after
       // the ⚠️ can make the evidence strong later); autoRejectLinked itself never acts twice.
@@ -375,13 +347,20 @@ export async function linkedSweep(svc: SupabaseClient, opts: { dry?: boolean } =
       if (already.has(u.id)) continue;
       let links: LinkedAccount[] = [];
       try {
-         links = await loadLinkedAccounts(svc, u.id);
+         links = await loadCountedLinks(svc, u.id);
       } catch (err) {
          console.error('linked sweep: lookup failed', u.id, err instanceof Error ? err.message : err);
          continue;
       }
       const bad = links.filter((a) => a.bad);
-      if (!bad.length) continue;
+      if (!bad.length) {
+         // Nothing wrong with the link: the team still hears who they live with, once (householdLinks.ts).
+         if (!hold && (opts.dry || chat)) {
+            const home = await tellHousehold(svc, u, { dry: opts.dry, send: (text) => sendTelegramMessage(chat as string, text, { aboutUserIds: [u.id] }) });
+            if (home) household.push(home);
+         }
+         continue;
+      }
       const who = u.username ? `@${u.username}` : (u.display_name ?? u.id.slice(0, 8));
       found.push({ user: who, links: bad.map(linkedLine) });
       if (opts.dry) continue;
@@ -399,9 +378,26 @@ export async function linkedSweep(svc: SupabaseClient, opts: { dry?: boolean } =
          );
       await svc.from('linked_account_alerts').upsert({ user_id: u.id, detail: bad });
    }
+   // The same three checks, in the same order, for people at home with someone just turned down for no papers.
+   const seen = new Set(((fresh ?? []) as Array<{ id: string }>).map((u) => u.id));
+   for (const id of await housematesOfNoPapers(svc, since)) {
+      if (seen.has(id)) continue;
+      const auto = await autoRejectLinked(svc, id, opts);
+      if (auto) {
+         rejected.push(auto);
+         if (auto.done !== 'observed') continue;
+      }
+      const block = await autoBlockLinked(svc, id, opts);
+      if (block) {
+         blocked.push(block);
+         if (block.done === 'blocked' || block.done === 'would_block') continue;
+      }
+      const hold = await holdIfLinkedToNew(svc, id, opts);
+      if (hold) held.push(hold);
+   }
    const autoBlocked = await alertAutoBlocked(svc, since, opts.dry ? null : chat, !!opts.dry);
    const holdsLifted = await releaseLinkedHolds(svc, opts);
-   return { ok: true, checked: (fresh ?? []).length, rejected, blocked, held, holdsLifted, flagged: found, autoBlocked };
+   return { ok: true, checked: (fresh ?? []).length, rejected, blocked, held, holdsLifted, flagged: found, household, autoBlocked };
 }
 
 /**

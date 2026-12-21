@@ -1,0 +1,330 @@
+// The scorecard's income picture: a payslip's gross split by kind of deduction, the pay seen landing, the history
+// held and what is missing. Every person, employer, lender and amount here is invented.
+import { describe, expect, it } from 'vitest';
+
+import { buildIncomePicture, deductionType, moneyText, type PictureDoc } from '@/app/admin/scorecard/incomePicture';
+import type { ScanRow } from '@/lib/evidence/teamView';
+
+const payslipDoc = (payslip: Record<string, unknown>, over: Partial<PictureDoc> = {}): PictureDoc => ({
+   created_at: '2026-12-01T03:00:00.000Z',
+   doc_type: 'payslip',
+   verdict: 'looks_good',
+   extracted: { currency: 'PHP', period_start: '2026-11-01', period_end: '2026-11-15', payslip },
+   ...over
+});
+
+const history = (
+   transactions: Array<Record<string, unknown>>,
+   over: Partial<PictureDoc> = {},
+   period: [string, string] = ['2026-11-16', '2026-11-19']
+): PictureDoc => ({
+   created_at: '2026-12-02T03:00:00.000Z',
+   doc_type: 'bank_statement',
+   verdict: 'needs_review',
+   extracted: { currency: 'PHP', period_start: period[0], period_end: period[1], transactions },
+   metrics: { regular_deposits: [], months_covered: 0.25 },
+   ...over
+});
+
+const scan = (facts: Record<string, unknown>, at = '2026-12-03T03:00:00.000Z'): ScanRow => ({
+   id: 's1',
+   origin: 'income_doc',
+   slot: null,
+   paths: ['u/test.jpg'],
+   doc_type: 'payslip',
+   readable: true,
+   facts,
+   model: 'test',
+   created_at: at
+});
+
+const part = (pic: ReturnType<typeof buildIncomePicture>, key: string) => pic?.payslip?.bar.find((b) => b.key === key);
+
+describe('deductionType', () => {
+   it('sorts a label by kind, loans first', () => {
+      expect(deductionType('SSS Contribution')).toBe('government');
+      expect(deductionType('SSS Loan')).toBe('loans');
+      expect(deductionType('Pag-IBIG Loan')).toBe('loans');
+      expect(deductionType('Shoplater loan amortization')).toBe('loans');
+      expect(deductionType('Cash Advance')).toBe('loans');
+      expect(deductionType('LATE/UNDERTIME')).toBe('attendance');
+      expect(deductionType('Holiday LOP_TEAM_Oct')).toBe('attendance');
+      expect(deductionType('Cooperative Share')).toBe('company');
+      expect(deductionType('Provident Fund')).toBe('company');
+      expect(deductionType('Meals')).toBe('company');
+      expect(deductionType('Uniform')).toBe('company');
+      expect(deductionType('Other Deductions')).toBe('unexplained');
+      // A label we do not know may be a lender: never filed as harmless.
+      expect(deductionType('QuickPeso Inc.')).toBe('unexplained');
+   });
+
+   it('a printed total, or pay read as a deduction, is not a line', () => {
+      expect(deductionType('Total Deductions')).toBeNull();
+      expect(deductionType('Deductions')).toBeNull();
+      expect(deductionType('Deduction (page 1, Oct 16-31)')).toBeNull();
+      expect(deductionType('De Minimis')).toBeNull();
+      expect(deductionType('Allowance')).toBeNull();
+   });
+});
+
+describe('payslip split', () => {
+   it('lines by kind, shares of gross that add up to the whole', () => {
+      const pic = buildIncomePicture({
+         docs: [],
+         scans: [
+            scan({
+               payslip: {
+                  employer: 'Test Works Inc.',
+                  gross_pay: 20000,
+                  net_pay: 14000,
+                  total_deductions: 6000,
+                  deductions: [
+                     { label: 'SSS', amount: 900, kind: 'tax_contribution' },
+                     { label: 'PhilHealth', amount: 500, kind: 'tax_contribution' },
+                     { label: 'Withholding Tax', amount: 600, kind: 'tax_contribution' },
+                     { label: 'Coop Loan', amount: 2500, kind: 'loan_advance' },
+                     { label: 'Pag-IBIG Loan', amount: 1000, kind: 'loan_advance' },
+                     { label: 'Meals', amount: 300, kind: 'other' },
+                     { label: 'Cooperative Share', amount: 200, kind: 'other' }
+                  ]
+               }
+            })
+         ]
+      });
+      expect(pic?.payslip?.detail).toBe('lines');
+      expect(pic?.payslip?.bar.map((b) => b.key)).toEqual(['government', 'loans', 'company', 'left']);
+      expect(part(pic, 'government')?.php).toBe(2000);
+      expect(part(pic, 'loans')?.share).toBeCloseTo(0.175);
+      expect(part(pic, 'left')?.php).toBe(14000);
+      expect(pic?.payslip?.lenders).toEqual(['Coop Loan', 'Pag-IBIG Loan']);
+      expect(pic?.payslip?.bar.reduce((n, b) => n + b.share, 0)).toBeCloseTo(1);
+      expect(pic?.missing.map((m) => m.key)).toEqual(['history']);
+   });
+
+   it('lines that do not reach the total leave a "not explained" part and a missing item', () => {
+      const pic = buildIncomePicture({
+         docs: [
+            payslipDoc({
+               employer: 'Test Clinic',
+               gross_pay: 12000,
+               net_pay: 6000,
+               total_deductions: 6000,
+               deduction_sections: [
+                  { label: 'SSS Cont.', amount: 600 },
+                  { label: 'Pag-ibig Cont.', amount: 200 },
+                  { label: 'Total Deduction', amount: 6000 }
+               ]
+            })
+         ],
+         scans: []
+      });
+      expect(part(pic, 'government')?.php).toBe(800);
+      expect(part(pic, 'unexplained')?.php).toBe(5200);
+      expect(pic?.missing.find((m) => m.key === 'unexplained')?.text).toBe('What ₱5,200 of deductions is for');
+   });
+
+   it('one total only: everything taken is "not explained", and a heavy one is worth asking about', () => {
+      const pic = buildIncomePicture({
+         docs: [
+            payslipDoc({
+               employer: 'Test School',
+               gross_pay: 30000,
+               net_pay: 6000,
+               total_deductions: 24000,
+               deduction_sections: [{ label: 'Deductions', amount: 24000 }]
+            })
+         ],
+         scans: []
+      });
+      expect(pic?.payslip?.detail).toBe('total');
+      expect(pic?.payslip?.bar.map((b) => b.key)).toEqual(['unexplained', 'left']);
+      expect(pic?.payslip?.taken).toBeCloseTo(0.8);
+      expect(pic?.missing.find((m) => m.key === 'deduction_lines')?.why).toBe(
+         '80% of gross is taken and only the total was read: worth asking'
+      );
+   });
+
+   it('the same payslip read twice is drawn once: the read with lines wins over a newer total-only read', () => {
+      const slip = { employer: 'Test Works Inc.', gross_pay: 10000, net_pay: 9000, total_deductions: 1000 };
+      const pic = buildIncomePicture({
+         docs: [
+            payslipDoc({ ...slip, deduction_sections: [{ label: 'Deductions', amount: 1000 }] }, { created_at: '2026-12-10T00:00:00.000Z' })
+         ],
+         scans: [
+            scan(
+               { payslip: { ...slip, deductions: [{ label: 'SSS', amount: 1000, kind: 'tax_contribution' }] } },
+               '2026-12-01T00:00:00.000Z'
+            )
+         ]
+      });
+      expect(pic?.payslip?.detail).toBe('lines');
+      expect(pic?.payslip?.gross).toBe(10000);
+   });
+
+   it('a read that does not add up is not drawn (net above gross)', () => {
+      const pic = buildIncomePicture({
+         docs: [payslipDoc({ employer: 'Test Co', gross_pay: 70000, net_pay: 160000, total_deductions: 20000 })],
+         scans: []
+      });
+      expect(pic?.payslip).toBeNull();
+      expect(pic?.payslipUnreadable).toBe(true);
+      expect(pic?.missing.map((m) => m.key)).toContain('payslip_clear');
+   });
+
+   it('lines that come to more than was taken are not trusted', () => {
+      const pic = buildIncomePicture({
+         docs: [
+            payslipDoc({
+               gross_pay: 10000,
+               net_pay: 9000,
+               total_deductions: 1000,
+               deduction_lines: [
+                  { label: 'SSS', amount: 1000 },
+                  { label: 'Tax', amount: 1000 }
+               ]
+            })
+         ],
+         scans: []
+      });
+      expect(pic?.payslip?.detail).toBe('total');
+   });
+
+   it('a paper asked to be sent again is left out', () => {
+      const pic = buildIncomePicture({
+         docs: [payslipDoc({ gross_pay: 10000, net_pay: 9000, total_deductions: 1000 }, { verdict: 'resend' })],
+         scans: []
+      });
+      expect(pic?.payslip).toBeNull();
+      expect(pic?.payslipUnreadable).toBe(false);
+   });
+});
+
+describe('no payslip: a payroll line in a short history', () => {
+   const docs = [
+      history(
+         [
+            { date: '2026-11-16', amount: -2000, description: 'ATM WDL' },
+            { date: '2026-11-19', amount: 18500, description: 'TEST PAYROLL CM' },
+            { date: '2026-11-19', amount: -9000, description: 'ATM WDL' }
+         ],
+         { questions: [{ id: 'q1', team: 'Can you send your November payslip?', kind: 'file' }], answers: [] }
+      )
+   ];
+
+   it('the payroll line is the pay seen landing, even with four days of history', () => {
+      const pic = buildIncomePicture({ docs, scans: [] });
+      expect(pic?.payslip).toBeNull();
+      expect(pic?.landing).toEqual({ php: 18500, date: '2026-11-19', text: 'TEST PAYROLL CM', paper: 'Bank statement', named: true });
+      expect(pic?.history).toEqual({ days: 4, paper: 'Bank statement' });
+      expect(pic?.missing.map((m) => m.key)).toEqual(['payslip', 'history_long']);
+      expect(pic?.missing[0].why).toBe('A question for it was written, no answer yet');
+   });
+
+   it('the 30-day statement counts as the history held', () => {
+      const pic = buildIncomePicture({ docs, scans: [], statements: [{ days_covered: 30, source_app: 'gcash' }] });
+      expect(pic?.history).toEqual({ days: 30, paper: '30-day money history' });
+      expect(pic?.missing.map((m) => m.key)).toEqual(['payslip']);
+   });
+
+   it('the days between two photos that no photo shows are not history held', () => {
+      const gap = history([], {}, ['2026-11-10', '2026-12-10']);
+      (gap.extracted as Record<string, unknown>).unseen = [{ from: '2026-11-12', to: '2026-12-06' }];
+      const pic = buildIncomePicture({ docs: [gap], scans: [] });
+      expect(pic?.history).toEqual({ days: 6, paper: 'Bank statement' });
+      expect(pic?.missing.map((m) => m.key)).toContain('history_long');
+   });
+
+   it('a window from a misread year is not believed', () => {
+      const pic = buildIncomePicture({ docs: [history([], {}, ['2025-11-28', '2026-12-02'])], scans: [] });
+      expect(pic?.history).toBeNull();
+   });
+
+   it('never asked reads as never asked; a history with no pay in it is missing "their pay arriving"', () => {
+      const pic = buildIncomePicture({ docs: [history([{ date: '2026-11-17', amount: 500, description: 'Send Money' }])], scans: [] });
+      expect(pic?.landing).toBeNull();
+      expect(pic?.missing.map((m) => m.key)).toEqual(['payslip', 'history_long', 'landing']);
+      expect(pic?.missing[0].why).toBe('No ask for one on their papers');
+   });
+});
+
+describe('edges', () => {
+   it('nothing loaded = no picture; loaded and empty = everything missing', () => {
+      expect(buildIncomePicture({ docs: null, scans: null })).toBeNull();
+      expect(buildIncomePicture({ docs: [], scans: [] })?.missing.map((m) => m.key)).toEqual(['payslip', 'history']);
+   });
+
+   it('a repeating deposit nobody names as pay is shown, and still listed as missing', () => {
+      const pic = buildIncomePicture({
+         docs: [
+            history([], { metrics: { regular_deposits: [{ amount: 4700, description: 'From a person' }], months_covered: 1 } }, [
+               '2026-11-01',
+               '2026-11-30'
+            ])
+         ],
+         scans: []
+      });
+      expect(pic?.landing).toMatchObject({ php: 4700, named: false });
+      expect(pic?.missing.map((m) => m.key)).toEqual(['payslip', 'landing_named']);
+   });
+
+   it('the payslip net landing in the history agrees', () => {
+      const pic = buildIncomePicture({
+         docs: [
+            payslipDoc({ gross_pay: 20000, net_pay: 18500, total_deductions: 1500 }),
+            history([{ date: '2026-11-19', amount: 18500, description: 'TEST PAYROLL CM' }])
+         ],
+         scans: []
+      });
+      expect(pic?.agree).toBe(true);
+   });
+
+   it('a "salary loan" deposit is not pay; a payslip known only from scan facts takes the market currency', () => {
+      const loan = buildIncomePicture({
+         docs: [history([{ date: '2026-11-19', amount: 9000, description: 'SALARY LOAN PROCEEDS' }])],
+         scans: []
+      });
+      expect(loan?.landing).toBeNull();
+      const idr = buildIncomePicture({
+         docs: [],
+         scans: [scan({ payslip: { gross_pay: 5000000, net_pay: 4500000, total_deductions: 500000, deductions: [] } })],
+         currency: 'IDR'
+      });
+      expect(idr?.currency).toBe('IDR');
+   });
+
+   it('money: pesos, or the code for another currency', () => {
+      expect(moneyText('PHP', 18500)).toBe('₱18,500');
+      expect(moneyText('IDR', 2500000)).toBe('IDR 2,500,000');
+   });
+});
+
+describe('pay landing in a history sent at sign-up', () => {
+   const read = (text: string, over: Record<string, unknown> = {}) => ({
+      proof: {
+         readable: true,
+         status: 'read',
+         doc_type: 'gcash_history',
+         currency: 'PHP',
+         history: { largest_in: [{ php: 9_000, date: '2026-11-15', text }] },
+         ...over
+      }
+   });
+   const landing = (intakeReads: unknown, scans: ScanRow[] = []) => buildIncomePicture({ docs: [], scans, intakeReads })?.landing;
+   it('a payroll line counts; a salary loan, another currency or a payslip does not', () => {
+      expect(landing(read('TEST PAYROLL'))).toEqual({
+         php: 9_000,
+         date: '2026-11-15',
+         text: 'TEST PAYROLL',
+         paper: 'GCash history',
+         named: true
+      });
+      expect(landing(read('SALARY LOAN'))).toBeNull();
+      expect(landing(read('TEST PAYROLL', { currency: 'IDR' }))).toBeNull();
+      expect(landing(read('TEST PAYROLL', { doc_type: 'payslip' }))).toBeNull();
+      expect(landing(undefined)).toBeNull();
+   });
+   it('the same from the scan of a history', () => {
+      const facts = { top_in: [{ php: 9_500, date: '2026-11-30', sender: null, text: 'SALARY NOV' }] };
+      expect(landing(undefined, [{ ...scan(facts), doc_type: 'bank_statement' }])).toMatchObject({ php: 9_500, named: true });
+   });
+});

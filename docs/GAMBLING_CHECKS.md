@@ -1,0 +1,224 @@
+# Gambling checks
+
+Rule (George, 2026-12-13): **if a borrower has any of these names in their money history, reject.**
+No gambling is one of the three borrower musts.
+
+## Names to look for
+
+From George, 2026-12-13:
+
+- NuStar
+- ArionPlay
+- Solaire Online
+- Game Zone
+- Bingo Plus
+- OK Bet
+- Gamemaster
+- Play Zone
+- PT Gaming
+- Playtime
+- Playmate
+
+Anything like these counts too: a casino, betting, e-sabong, bingo, lotto, slots, color game or e-games site,
+or the company behind one. Spelling and spacing don't matter ("BINGO PLUS", "bingoplus", "GameZone").
+
+The full list the checks use is longer. It is made of two parts, added together:
+
+- the team's list: `telegram_bot_settings.gambling_merchants` (a JSON list; a change is live at once, no deploy)
+- the built-in list: `GAMBLING_SEED` in `supabase/functions/_shared/intakeInterviewSignals.ts` and its copy
+  `src/lib/intake/interviewSignals.ts` (the two copies must be the same; a change needs a deploy)
+
+## Where the names are checked
+
+| Where                 | What is read                                                                        | File                                                  |
+| --------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Pre-screening         | every line of the e-wallet / bank history (PDF text, and an AI read of screenshots) | `_shared/statementGambling.ts`                        |
+| Photos left out       | photos sent during the sign-up questions and then replaced or left out              | `_shared/leftOutRead.ts`, `_shared/leftOutPhotos.ts`  |
+| Papers sent later     | papers sent for the pre-screening after it was sent                                 | `_shared/latePapersRead.ts`, `_shared/latePapers.ts`  |
+| Photos that failed    | the three above again, when our AI could not read a photo the first time            | `_shared/gamblingRetry.ts`                            |
+| Backup reader         | every photo on this list that Gemini can't read                                     | `_shared/gamblingBackup.ts`, `gamblingBackupRead.ts`  |
+| Proof of income       | every row of the document, and an AI read of every photo of a money history         | `_shared/incomeDocs.ts`, `_shared/incomeDocPhotos.ts` |
+| 30-day money history  | every row, and an AI read of every photo                                            | `_shared/statementRead.ts`                            |
+| Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                                 |
+| Income interview      | the history lines the borrower sends                                                | `_shared/intakeInterviewSignals.ts` (`bettingRead`)   |
+| Free-time questions   | what they say they do and earn from                                                 | `_shared/freetimeGambling.ts`                         |
+
+## What a find does
+
+A listed name in a history they send with pre-screening, as proof of income, or as the 30-day money history
+before a loan request turns them down automatically
+(George, 2026-12-13). One line is enough.
+
+| Who                                 | What happens                                                                                                    |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| New person (not approved, no loan)  | Rejected. Told the application is closed, not why.                                                              |
+| Approved, or already has a loan     | No new loans. Told we can't offer a new loan, not why. An open loan is not touched: they are asked to repay it. |
+| Let back in by the team (`/reopen`) | Nothing automatic. The team's card gets a ⚠️ line.                                                              |
+| Already rejected or blocked         | Nothing.                                                                                                        |
+
+- Undo: `/reopen @user`.
+- Switch: `telegram_bot_settings.income_doc_gambling_reject` = `reject` (default), `observe` or `off`.
+- Only a find made now counts. Nobody already in is looked at again by this rule.
+
+## Photos
+
+Screenshots, photos of a screen and scanned PDFs are read twice, side by side: once for the amounts (DeepSeek) and once
+line by line for betting (Gemini, `checkPhotosForGambling` in `_shared/statementGambling.ts`). The amount read alone is
+not enough: on 2026-12-13 it saved "betting ₱0" for screenshots that showed a listed site on 11 lines.
+
+- "Betting: ₱0" and "No gambling ✅" are only said when every photo was read line by line.
+- If that read fails (Gemini down or out of credit, an empty answer), the team reads "couldn't be checked for gambling"
+  on the card and on the person page, and the proof does not approve itself. The borrower is told nothing and is not
+  asked to send the photo again. The backup reader then reads the photo (see below), also only for the team.
+- A listed name on a photo follows the rule above. A name only the AI calls betting, or a general word alone
+  ("casino"), is for the team: no automatic reject, no automatic approval.
+- A payslip photo is not held up by a failed check. If betting lines are seen on one, the team is asked to look.
+- Photos sent before 2026-12-16 were not read this way, so old photo statements say "couldn't be checked".
+- What it costs: about 1 to 2 US cents a photo. In `ai_usage` it is `statement_gambling` and `income_gambling`
+  (pre-screening is `prescreen_gambling`, photos left out are `leftout_gambling`, papers sent later are
+  `late_gambling`, history photos read again are `retry_gambling`).
+
+## Photos they sent and then left out
+
+During the sign-up questions a photo can be replaced, or its card skipped afterwards. Only the last answer goes into the
+final send, so until 2026-12-16 the earlier photo was never checked. Now the pre-screening grade also reads it, line by line.
+
+- A find is a 🎰 line for the team and no automatic ✅. **It is never an automatic turn-down**, also for a listed name:
+  the photo may be somebody else's account, sent by mistake. A person opens it and decides.
+- A photo that can't be read says "couldn't be checked for gambling", and there is no automatic ✅.
+- The photo is in "Files they sent" on the person page, marked "They sent this during sign-up, then left it out".
+- The borrower is told nothing, and the line is never turned into a question to them.
+- Not read: bills, a second copy of a photo they did send, a PDF with a password (they were asked for another copy), and
+  photos of someone who never pressed send (nobody decides on them). The newest 8 are read; more than that is said.
+- The result is saved apart from the main find: `pre_screenings.grade.left_out_photos`.
+
+## Papers they send after applying
+
+Since 2026-12-17 papers sent after the pre-screening was sent are kept until somebody decides. The grade ran before they
+came in, so the 30-minute sweep (`prescreen_sweep`) reads them, ten minutes after the last one.
+
+- Each paper is read line by line for gambling. A find is a 🎰 line for the team and no automatic ✅. **It is never an
+  automatic turn-down**, also for a listed name. It is saved apart from the main find: `pre_screenings.grade.late_papers`.
+- Their proof of income is graded again with all their papers, and the 0-100 score follows. Their answers keep their
+  points. The medical read and the 2-hour medical clock (`graded_at`) do not change. Nobody is approved, turned down or
+  messaged. The team gets one reply under the card.
+- While questions are out on Messenger only the gambling check runs. The score waits until they are done.
+- Until it is read there is no automatic ✅. After three tries that did not work the team is asked to open the papers.
+- By hand: `kyc-cross-check {"prescreen_late": "<id>", "dry": true}` works it out and changes nothing.
+
+## Photos our AI could not read
+
+When Google is busy or out of credit the score can come through while the line-by-line read of the photos does not. Since
+2026-12-17 the 30-minute sweep (`prescreen_sweep`) reads those photos again by itself, for people in pre-screening nobody
+has decided on yet, up to 7 days after their grade. It covers the history, photos left out and papers sent later.
+
+- Only the gambling read is done again. The score, the answers, the medical read and the 2-hour medical clock
+  (`graded_at`) do not change.
+- **It never turns anyone down, approves anyone or messages them**, also for a listed name: the automatic turn-down above
+  runs only right after a full grade. The team gets one reply under the card: gambling found (with the names), nothing
+  found, or no money history on the photo.
+- The "couldn't read every screenshot" line goes only when the photos were really read. A read that
+  saw not one line counts only when the grade said the paper is no history (a payslip, for example).
+- It waits while questions are out on Messenger, and leaves people alone whom the main AI is about to grade again.
+- Our AI being down or too busy uses up no try. Otherwise there are 6 tries, after 0, 1, 2, 4, 8 and 16 hours. Then the team
+  is asked once to open the photos. What stopped a read is in the function's log and in the dry answer (`why`). The count is in `pre_screenings.gambling_tries` / `gambling_tried_at`; a new grade starts at 0.
+- Not covered: the 30-day money history and proofs of income. Those say "couldn't be checked" and wait for the team. Nor
+  what can never be read: a PDF with a password, a file that is too big, a scan with too many pages.
+- By hand: `kyc-cross-check {"prescreen_gambling_retry": "<id>", "dry": true}` reads them, says it and changes nothing.
+
+## The backup reader
+
+Since 2026-12-17 a photo Gemini can't read is read by DeepSeek's text reader (George: "Yes, build it"). Gemini always goes
+first. The backup reader comes in right after a new try that did not work, and while Google is down the 30-minute sweep
+sends it everyone who waits, also people whose whole grade waits for Gemini.
+
+- It only copies the words off the photo. Code then looks for the names on the team's list. It **can't see a site that is
+  not on the list**, and it can drop or misread a word, so no amounts and no counts are shown.
+- A name it saw is a 🎰 line for the team ("Our backup reader saw ...") and one reply under the card. **It is never an
+  automatic turn-down**, no automatic ✅, and never a question to the borrower. The admin scorecard shows it as 50 ("ask").
+- "Saw no name from our betting list" is not "no gambling": there is still no automatic ✅, and Gemini reads the photos
+  again when it can (its 6 tries do not change). When Gemini has read them, its answer replaces that line. A name the
+  backup reader saw stays on the grade until somebody decides.
+- What it can't read either still says "couldn't be checked". It starts on a photo at most 3 times.
+- It reads one photo at a time, because the key is shared with the income reads, and stops after about two minutes: what it
+  did not reach is unread, never clean.
+- Where it is saved: `pre_screenings.grade.gambling_backup`, apart from `grade.gambling`, the only part the automatic
+  turn-down reads.
+- Cost: $0.000225 a photo (twice that when it needs the second way of reading). Not in `ai_usage`, whose prices are per
+  token: the function's log has a `gambling_backup` line with the photos, the cost and the time.
+- Off: `telegram_bot_settings.gambling_backup_reader` = `off` (no row or anything else = on).
+- The 30-day money history and proofs of income have it too, since the same day (George: "Yes, add it"). There a listed
+  name does turn people down by itself, so this reader's answer is kept away from that name list (`photoBackup`,
+  `backupOnly`). It runs once, right after Gemini could not read a photo of the upload, one photo at a time, and only in
+  the time the photo check already had (72 seconds), so nobody waits longer for an upload:
+   - money history: a name it saw is on the photo's mark under `ai`, shown as "🎰 May be betting, please look: ...". It is
+     never in `bet_names`, the list the turn-down reads;
+   - proof of income: "Our backup reader saw ... on the photos" is a `gambling_maybe` flag, never the red one. No automatic
+     approval, no points off. Sent again later and Gemini finds nothing: the name stays for the team;
+   - on both the photo still says "couldn't be checked", whatever this reader saw;
+   - the AI that thinks of questions for the borrower is not told (`flagsForOpinion`);
+   - not covered: a photo in a payslip send (its answer isn't used: the employer's name is printed on it), and a scanned
+     money history longer than 6 pages (its own rule is below).
+- By hand (pre-screening): `kyc-cross-check {"prescreen_gambling_retry": "<id>", "backup_reader": true, "dry": true}`.
+
+## What stays with the team
+
+These stay a 🎰 flag for the team (no automatic ✅, no automatic reject):
+
+- a line only the AI called betting (a site not on the list)
+- the free-time answers ("I play casino games")
+- a history that couldn't be checked
+- any gambling on a photo they sent during sign-up and then left out, also a listed name
+- any gambling on a paper they sent after applying, also a listed name
+- anything the backup reader saw, also a listed name (pre-screening, money history and proof of income)
+- betting apps in the apps screen recording
+- a money history with another person's name on it, or with only a generic word ("bet", "casino")
+- the income interview's betting total (it holds them above one fifth of proven income or on 8+ days in 30)
+
+## Long statements
+
+The AI reads up to 100 pages of a PDF (amounts, totals). A longer PDF, or one with pages the AI could not read in
+time, also has the text of every page checked for the listed names, with no AI and no page limit.
+
+## Scanned PDFs
+
+A scanned PDF is photos of pages: it has no text to search. The AI reads its page photos for the listed names
+instead (up to 40 pages).
+
+- Pre-screening: the page photos are read like screenshots. If they can't be taken out of the file, or the scan is
+  longer than the limit, the card says "A scanned PDF couldn't be fully checked for gambling" and there is no
+  automatic ✅.
+- Proof of income: the same since 2026-12-16 (before that only the rows the amount reader copied were checked).
+- Money history: the amount reader sees the first 6 page photos only. A longer scan has every page photo read for
+  the listed names. If some pages can't be read and no listed name was found, the file counts as unreadable and
+  the borrower is asked to send it again.
+
+## Known side effects
+
+- Names match whatever the spacing, so "Game Master" or "Play Mate" as two words count too.
+- A find turns people down automatically, so check what a name is before adding it.
+
+## Not gambling
+
+Game top-ups (Mobile Legends, Codashop, Steam, Garena) are gaming, not gambling. They are counted apart and
+are not a reason to reject.
+
+## Not on the list
+
+- PINDUODUO: a shopping app, not gambling. Taken off on 2026-12-13.
+
+## Testing the check
+
+`kyc-cross-check {"gambling_bench": true, "ids": ["<id>"]}` runs today's check again on past applicants whose answer
+the team knows (`telegram_bot_settings.gambling_benchmark`). It writes nothing. One id per call.
+
+Add `"reader": "deepseek_ocr"` or `"deepseek_ocr_layout"` to read the photos with DeepSeek's text reader instead of
+Gemini (`_shared/gamblingBenchText.ts`). It is the backup reader's own code, so run it after a change there. A photo
+whose read breaks is read once more in the other mode. DeepSeek allows about 15 reads at the same time: send a
+few people at a time.
+
+## Adding a name
+
+1. Add it to `gambling_merchants` in `telegram_bot_settings` (live at once).
+2. Add it to `GAMBLING_SEED` in both files above, with a test line, so a reset list still has it.
+3. Add the name to this page.

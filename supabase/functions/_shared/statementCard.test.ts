@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { type CardStatement, statementCardKeyboard, statementCardText, statementPages } from './statementCard.ts';
+import { type CardStatement, statementCardKeyboard, statementCardText, statementGamblingNames, statementPages } from './statementCard.ts';
 
 // Made-up statement and borrower (no real names or ids).
 const USER = '00000000-0000-4000-8000-0000000000aa';
@@ -73,7 +73,7 @@ Deno.test('worries: betting, other lenders, other name, partial, typed password'
    assertStringIncludes(t, '🟠 Other lenders: ₱900 (Some Lending App)');
    assertStringIncludes(t, '🔴 Other name on it (they say it is theirs)');
    assertStringIncludes(t, '🔒 Password typed by the borrower (not their surname)');
-   assertStringIncludes(t, '📄 Long PDF: first 12 pages read');
+   assertStringIncludes(t, '📄 Long PDF: not every page was read for amounts; every page was checked for gambling names');
    assertEquals(t.includes('On the way'), false);
    assertEquals(t.includes('🪜'), false);
 });
@@ -103,4 +103,44 @@ Deno.test('the buttons: the document at the Statements row, and 👤 Open profil
          { text: '👤 Open profile', url: `https://moodeng.app/admin/user/${USER}` }
       ]
    ]);
+});
+
+Deno.test('gambling names that turn them down: listed names only, and only on their own statement', () => {
+   assertEquals(statementGamblingNames({ bet_names: ['BingoPlus', 'Play Zone'], holder_match: true }), ['BingoPlus', 'Play Zone']);
+   assertEquals(statementGamblingNames({ bet_names: ['NuStar'], holder_match: null }), ['NuStar']);
+   // A generic word alone: the team looks (it can be a shop or a surname).
+   assertEquals(statementGamblingNames({ bet_names: ['casino', 'bet'], holder_match: true }), []);
+   assertEquals(statementGamblingNames({ bet_names: ['casino', 'OKBet'], holder_match: true }), ['OKBet']);
+   // Another person's name on the statement: not automatic.
+   assertEquals(statementGamblingNames({ bet_names: ['BingoPlus'], holder_match: false }), []);
+   assertEquals(statementGamblingNames({ bet_names: [], holder_match: true }), []);
+   assertEquals(statementGamblingNames({ bet_names: null, holder_match: true }), []);
+});
+
+Deno.test('a quiet account: the card says whether they added a second one or it is their only one', () => {
+   const only = statementCardText({ ...base, income_in_php: 0, second_account: 'none' }, { who: 'Test Borrower (@test-1)' });
+   assertEquals(only.includes('🟠 Little money here — they say it is the only account they use'), true);
+   const added = statementCardText({ ...base, second_account: 'maya' }, { who: 'Test Borrower (@test-1)' });
+   assertEquals(added.includes('➕ Little money in the first account — they added Maya too'), true);
+   assertEquals(statementCardText(base, { who: 'Test Borrower (@test-1)' }).includes('Little money'), false);
+});
+
+Deno.test('photos: ✅ Betting: ₱0 only when every one was read line by line', () => {
+   const shots = (...marks: Array<{ ok: boolean; names?: string[]; ai?: string[] } | undefined>) => marks.map((gambling, i) => ({ path: `${USER}/s${i}.jpg`, mime: 'image/jpeg', gambling }));
+   const card = (over: Partial<CardStatement>) => statementCardText({ ...base, ...over }, { who: 'Test Borrower' });
+   assertStringIncludes(card({ files: shots({ ok: true }, { ok: true }) }), '✅ Betting: ₱0');
+
+   const failed = card({ files: shots({ ok: true }, { ok: false }, undefined) });
+   assertStringIncludes(failed, '⚪ Betting: 2 of 3 photos couldn’t be checked for gambling');
+   assertEquals(/✅ Betting|Nothing to worry about/.test(failed), false);
+
+   const found = card({ files: shots({ ok: true, names: ['ArionPlay'] }), bet_names: ['ArionPlay'] });
+   assertStringIncludes(found, '🔴 Betting: found (ArionPlay), amount not read');
+   assertEquals(/✅ Betting|Nothing to worry about/.test(found), false);
+
+   const maybe = card({ files: shots({ ok: true, ai: ['New Site'] }) });
+   assertStringIncludes(maybe, 'please look: New Site');
+   assertEquals(/Nothing to worry about/.test(maybe), false);
+   // A name only the AI calls betting turns nobody down.
+   assertEquals(statementGamblingNames({ bet_names: [], holder_match: null }), []);
 });

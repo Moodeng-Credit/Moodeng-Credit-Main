@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+
+import { paperLine, unsentVerdict, type UnsentWhy } from '@/app/admin/unsentWhy';
+import { loanRequestStopStep, loanRequestStopStepLabel } from '@/lib/loanRequestDraftSync';
+
+const base: UnsentWhy = { access: 'approved', limit: 25, rule_on: true, park: true, pass: null, papers: [], sent: null, out: null };
+const done = (label: string) => ({ id: label, label, state: 'done' });
+
+describe('unsentVerdict', () => {
+   it('names the paper that stops the send, and offers Approve', () => {
+      const v = unsentVerdict(
+         {
+            ...base,
+            papers: [done('Your GScore'), { id: 'papers_electric', label: 'Your electric bill', state: 'missing', none: 'offer' }]
+         },
+         25
+      );
+      expect(v?.headline).toBe('Can’t send yet: your electric bill (not sent).');
+      expect(v?.tone).toBe('bad');
+      expect(v?.approve?.label).toBe('Approve: let them send without it');
+      expect(v?.sentId).toBeNull();
+      expect(v?.turnDown).toBe(true);
+   });
+
+   it('a request already sent and parked: says so, Approve puts it on the board, Reject opens it', () => {
+      const v = unsentVerdict(
+         {
+            ...base,
+            papers: [{ id: 'papers_payslips', label: 'Payslips for the whole month', state: 'waiting_team' }],
+            sent: { id: 'L1', amount: 14.9, hold: 'awaiting_proof', hold_since: '2026-12-17T11:43:38Z', created_at: '2026-12-17T11:43:38Z' }
+         },
+         0.1
+      );
+      expect(v?.headline).toContain('Sent $14.9 on Dec 17. Off the board, waiting on papers: payslips for the whole month');
+      expect(v?.approve?.label).toBe('Approve: put it on the board');
+      expect(v?.sentId).toBe('L1');
+      // A sent request is removed in Loan request review (its own message), not turned down here.
+      expect(v?.turnDown).toBe(false);
+   });
+
+   it('rejected account, loan still out, empty amount: no Approve', () => {
+      expect(unsentVerdict({ ...base, access: 'rejected' }, 15)?.approve).toBeNull();
+      expect(unsentVerdict({ ...base, access: 'rejected' }, 15)?.turnDown).toBe(false);
+      expect(unsentVerdict({ ...base, access: 'pending' }, 15)?.turnDown).toBe(false);
+      const out = unsentVerdict({ ...base, out: { id: 'L', amount: 15, repay: 16.5, due_date: '2026-12-27T00:00:00+00:00' } }, 20);
+      expect(out?.headline).toBe('Still owes $16.5 (due Dec 27): no new loan until it’s paid');
+      expect(out?.approve).toBeNull();
+      expect(unsentVerdict(base, 0.1)?.headline).toContain('The amount is $0.1');
+   });
+
+   it('a pass already given: no second Approve; nothing missing: they just did not tap Send', () => {
+      const v = unsentVerdict({ ...base, pass: { reason: 'cash', ends_at: '2026-12-25', by: 'Emma' }, papers: null }, 20);
+      expect(v?.approve).toBeNull();
+      expect(v?.headline).toBe('Nothing stops them: they just didn’t tap Send. Pass given by Emma: “cash”.');
+   });
+
+   it('an open AI question beats the paper state', () => {
+      expect(paperLine({ id: 'x', label: 'X', state: 'done', ask: { open: [{ q: 'a' }, { q: 'b' }] } }).words).toBe(
+         'Our AI asked 2 questions, not answered'
+      );
+   });
+});
+
+describe('loanRequestStopStep', () => {
+   const flags = {
+      showIncomeGate: false,
+      showReferralStep: false,
+      isLoanAccessGated: false,
+      showSocialStep: false,
+      showJobStep: false,
+      showContactsStep: false,
+      showVideoCallStep: false,
+      showBorrowerContextStep: false,
+      bioPage: 1 as const
+   };
+   it('the papers step and the video questions are no longer "Amount & terms"', () => {
+      expect(loanRequestStopStep(flags)).toBe('terms');
+      expect(loanRequestStopStep({ ...flags, showPapersStep: true })).toBe('papers');
+      expect(loanRequestStopStep({ ...flags, showVideoAnswers: true })).toBe('video_answers');
+      expect(loanRequestStopStep({ ...flags, showSickStep: true })).toBe('sick');
+      expect(loanRequestStopStepLabel('papers')).toBe('Papers (the form wants a paper first)');
+   });
+});

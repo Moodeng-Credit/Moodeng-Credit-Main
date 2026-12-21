@@ -114,7 +114,8 @@ rules. Change it with `/idtrack off|test|on` in the admin Telegram group.
 1. **Payout wallet (automatic).** A Moodeng-owned Openfort backend wallet on BNB Chain, topped up
    with USDC (BSC) from Binance TH. With `/idautopay on`, the 5-minute job pays each open Indonesian
    request (2 min after posting, ≤ `id_autopay_max_usd`, ≤ `id_autopay_daily_cap_usd` per Bangkok day)
-   to the borrower's Walt, gas sponsored. Admin → Requests → "Pay now" works even when autopay is off.
+   to the borrower's Walt, gas sponsored. The wallet itself (create, balance, top up) is in Admin → Other tools →
+   Indonesia payout wallet. Admin → Requests → "Pay now" works even when autopay is off.
    A payout is claimed in SQL (`claim_id_auto_payout`) before Openfort is called and is never re-sent;
    it only counts once the BNB Chain receipt shows the exact USDC transfer. Keys: vault secret
    `OPENFORT_PAYOUT` = {secretKey, walletSecret, feeSponsorshipId}. Code: `_shared/idPayoutWallet.ts`.

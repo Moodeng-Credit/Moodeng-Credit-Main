@@ -33,7 +33,7 @@ export const openStatement = async (context: 'registration' | 'loan_request', so
    }
 };
 
-/** One thing they did (problem / route / app / how-to / that_is_all / holder_mine / alternative / no_statement / followup). Fire and forget. */
+/** One thing they did (problem / route / app / second_account / how-to / that_is_all / holder_mine / alternative / no_statement / followup). Fire and forget. */
 export const markStatement = (id: string | null, what: string, value: string | null = null) => {
    if (!id) return Promise.resolve(false);
    return rpc('statement_mark', { p_id: id, p_what: what, p_value: value })

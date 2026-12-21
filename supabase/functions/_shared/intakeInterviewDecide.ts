@@ -21,7 +21,14 @@ import {
    usedPhp,
    type Via
 } from './intakeInterview.ts';
-import { betSaidLess, type Desperation, desperationScore, falsehoodSignals, type Signal } from './intakeInterviewSignals.ts';
+import {
+   betSaidLess,
+   type Desperation,
+   desperationScore,
+   falsehoodSignals,
+   type Signal,
+   WALLET_LINE_START
+} from './intakeInterviewSignals.ts';
 
 export type Tier = 1 | 2 | 3 | 4 | 5;
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
@@ -161,7 +168,11 @@ const GAP_WORDS: Record<string, string> = {
  * The decision-ready outcome, from PROVEN income only. Can be worked out at any moment (a silent
  * applicant still gets one): what is open counts as not given. Team-only; nothing here is shown to the applicant.
  */
-export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = DEFAULT_BARS): Decision => {
+export const decide = (s: InterviewState, evidence: Evidence, bars: readonly Bar[] = DEFAULT_BARS): Decision => {
+   // NOT THEIRS (2026-12-13): they said the proof is someone else's. Its figure then proves nothing about THEIR
+   // income: said only (tier 2 at most), with "The proof is not in their name" for the person who decides. The
+   // questions already asked are not changed by this (provenOf still steers them); only the outcome is.
+   const ev: Evidence = s.facts.proof_own.value === 'not_mine' ? { ...evidence, provenPhp: null } : evidence;
    const proven = provenOf(s, ev);
    const claim = s.story.saidMonthly;
    const used = usedPhp(s, ev);
@@ -220,7 +231,8 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
          : null,
       saidPhp: claim,
       shownPhp: proven,
-      unresolved: unresolved.filter((u) => !u.startsWith('Said ₱')),
+      // (a wallet that is not explained is turnover to ask about, not a lie)
+      unresolved: unresolved.filter((u) => !u.startsWith('Said ₱') && !u.startsWith(WALLET_LINE_START)),
       nameMismatch,
       history: ev.history,
       editedProof: ev.editedProof,
@@ -382,11 +394,13 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
       ? `Does not add up: ${unresolved[0]}.`
       : gapAnswer && (gapNow || gapAnswer === 'sales' || gapAnswer === 'proof_right')
         ? `Said ${firstSaid != null ? peso(firstSaid) : 'more'} — ${GAP_WORDS[gapAnswer]}.`
-        : s.contras.lump_vs_rate?.status === 'resolved'
-          ? `Big transfer explained: ${s.contras.lump_vs_rate.answer}.`
-          : notGiven.length
-            ? `Not given: ${notGiven.map((f) => FACT_LABEL[f]).join(', ')}.`
-            : 'No gaps between what they said and the proof.';
+        : s.contras.wallet_turnover?.status === 'resolved'
+          ? `Wallet money explained: ${s.contras.wallet_turnover.answer}.`
+          : s.contras.lump_vs_rate?.status === 'resolved'
+            ? `Big transfer explained: ${s.contras.lump_vs_rate.answer}.`
+            : notGiven.length
+              ? `Not given: ${notGiven.map((f) => FACT_LABEL[f]).join(', ')}.`
+              : 'No gaps between what they said and the proof.';
    const extra: [string, string, string] = [
       betting
          ? `🎲 Betting: ${peso(betting.total)} · ${betting.days} day${betting.days === 1 ? '' : 's'} · ${betting.names.join(', ') || 'names not read'}${betting.saidLess ? ' · said much less' : ''}`
@@ -444,6 +458,10 @@ export type VideoLine = {
    answers: boolean;
    url: string | null;
    typed?: boolean;
+   /** Our AI has not read it (busy, no credit): never counted as "did not answer". */
+   unread?: boolean;
+   /** Our AI listened and made out no words (a muffled voice, a loud TV, nobody talking). */
+   unheard?: boolean;
 };
 /**
  * The team card block: the tier line, the three summary lines, 🎲 🧾 🌡, then ONE combined summary across
@@ -463,18 +481,22 @@ export const teamCardLines = (d: Decision, videos: VideoLine[] = []): string[] =
       combined.push(
          `🎥 ${videos.length} video${videos.length === 1 ? '' : 's'} · ${secs}s spoken · ${langs || 'language not read'}${videos.some((v) => v.typed) ? ' · some typed instead' : ''}`
       );
-      const noAnswer = videos.filter((v) => !v.answers).length;
+      const unread = videos.filter((v) => v.unread).length;
+      const noAnswer = videos.filter((v) => !v.answers && !v.unread && !v.unheard).length;
+      const unheard = videos.filter((v) => v.unheard).length;
       const story = videos
          .filter((v) => v.answers)
          .map((v) => v.english.split('\n')[0])
          .filter(Boolean)
          .slice(0, 2);
       for (const line of story) combined.push(`   ${line}`.slice(0, 220));
+      if (unread) combined.push(`   ${unread} video${unread === 1 ? '' : 's'} not read yet by our AI`);
+      if (unheard) combined.push(`   ${unheard} video${unheard === 1 ? '' : 's'} where we heard no words`);
       if (d.unresolved.length) combined.push(`   Does not add up: ${d.unresolved[0]}`.slice(0, 220));
       else if (noAnswer) combined.push(`   ${noAnswer} video${noAnswer === 1 ? '' : 's'} did not answer the question`);
    }
    const per = videos.flatMap((v) => [
-      `▶️ ${v.question.slice(0, 80)} (${v.lang || '?'}, ${v.seconds}s${v.typed ? ', typed' : ''}${v.answers ? '' : ', did not answer'})${v.url ? ` ${v.url}` : ''}`,
+      `▶️ ${v.question.slice(0, 80)} (${v.unread ? 'not read yet' : `${v.lang || '?'}, ${v.seconds}s${v.typed ? ', typed' : ''}${v.unheard ? ', no words heard' : v.answers ? '' : ', did not answer'}`})${v.url ? ` ${v.url}` : ''}`,
       ...v.english
          .split('\n')
          .slice(0, 2)

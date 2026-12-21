@@ -22,9 +22,12 @@ export * from '@/config/creditTiers';
  * own copy, supabase/functions/_shared/creditAndPoints.ts); the database has the same table
  * (app_private.ladder_groups, migration 20261129100000) and decides which tier a borrower is in
  * (app_private.limit_ceiling -> `group`). src/test/creditLeveling.test.ts checks all three copies.
+ * Tier 2's step and spin are 2 since the +$1 rule went live (app_private.repay_plus_one_from, 2026-12-06): the
+ * database raises its own 1 to 2 (migration 20261206190000). The edge functions' copy still says 1; it is used
+ * there only for the "up to" amount in team alerts (creditProgression.ts), never for the raise itself.
  *
  *   tier 1  NO LOAN   under P10,000             no loans; an existing borrower keeps the limit they have
- *   tier 2  STARTER   P10,000 to P14,000        cap $25, starts $10, at most $3 in any 30 days, step +$1
+ *   tier 2  STARTER   P10,000 to P14,000        cap $25, starts $10, at most $3 in any 30 days, step up to +$2
  *   tier 3  CORE      over P14,000 to P20,000   cap $35, starts $15, at most $5 in any 30 days, step up to +$5
  *   tier 4  GROWTH    over P20,000 to P25,000   cap $60, starts $15, at most $10 in any 30 days, step up to +$10
  *   tier 5  PRIME     over P25,000              cap $80, starts $15, at most $10 in any 30 days, step up to +$10
@@ -61,7 +64,7 @@ export type LadderGroup = {
 };
 export const LADDER_GROUPS: Readonly<Record<LadderGroupId, LadderGroup>> = {
    g1: { id: 'g1', tier: 1, name: 'NO LOAN', minPhp: 0, start: null, top: null, mode: 'none', budget: null, step: null, earlyMax: null },
-   g2: { id: 'g2', tier: 2, name: 'STARTER', minPhp: 10_000, start: 10, top: 25, mode: 'budget', budget: 3, step: 1, earlyMax: 1 },
+   g2: { id: 'g2', tier: 2, name: 'STARTER', minPhp: 10_000, start: 10, top: 25, mode: 'budget', budget: 3, step: 2, earlyMax: 2 },
    g3: { id: 'g3', tier: 3, name: 'CORE', minPhp: 14_000, start: 15, top: 35, mode: 'budget', budget: 5, step: 5, earlyMax: 2 },
    g4: { id: 'g4', tier: 4, name: 'GROWTH', minPhp: 20_000, start: 15, top: 60, mode: 'budget', budget: 10, step: 10, earlyMax: 5 },
    g5: { id: 'g5', tier: 5, name: 'PRIME', minPhp: 25_000, start: 15, top: 80, mode: 'budget', budget: 10, step: 10, earlyMax: 5 }

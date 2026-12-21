@@ -109,7 +109,7 @@ export const tierLabel = (id: LadderGroupId, said?: { tier?: number | null; name
 
 /**
  * A tier in plain words, read from the one tier table:
- * "Tier 2 · STARTER (₱10,000 to ₱14,000): starts $10, cap $25, at most +$3 in 30 days, step +$1, spin up to +$1".
+ * "Tier 2 · STARTER (₱10,000 to ₱14,000): starts $10, cap $25, at most +$3 in 30 days, step up to +$2, spin up to +$2".
  * Tier 1 has no numbers at all (never "$null").
  */
 export const tierText = (id: LadderGroupId, said?: { tier?: number | null; name?: string | null } | null): string => {
@@ -166,7 +166,7 @@ export const ladderText = (l: Ladder, joinedAt?: string | null, now: number = Da
    }
    const extra =
       (l.source === 'income_proof' || l.source === 'ai_evidence') && l.monthly_php
-         ? ` · shows ₱${Math.round(l.monthly_php).toLocaleString('en-US')}/month${l.proof_until ? `, counts until ${l.proof_until}` : ''}${
+         ? ` · counted as ₱${Math.round(l.monthly_php).toLocaleString('en-US')}/month${l.proof_until ? `, counts until ${l.proof_until}` : ''}${
               l.source === 'ai_evidence' && l.evidence ? ` · ${EVIDENCE[l.evidence] ?? l.evidence}` : ''
            }${
               l.source === 'ai_evidence' && l.review_for && LADDER_GROUPS[l.review_for]
@@ -192,10 +192,15 @@ export const monthText = (l: Ladder): string | null => {
    return `${usd(used)} of ${usd(cap)} used, ${usd(left)} left${used > cap ? ' (over: no more this month)' : ''}`;
 };
 
-/** "on-time repayments 4 (a sure +$1 every 3) · 1 banked +$1". Null when they are not on the tier rules. */
+/**
+ * "on-time repayments 4, counted since Dec 8 (…) · 1 banked +$1". Null when they are not on the tier rules. The count
+ * is not every repayment: only loans funded from LADDER5_FROM, for the full limit and held 7 days or more
+ * (app_private.sure_repaid_at).
+ */
 export const sureText = (l: Ladder): string | null => {
    if (l.month_cap == null && !count(l.repaid_count) && !count(l.banked)) return null;
-   const parts = [`on-time repayments ${count(l.repaid_count)} (a sure +$1 every ${count(l.repay_every) || 3})`];
+   const every = count(l.repay_every) || 3;
+   const parts = [`on-time repayments ${count(l.repaid_count)}, counted since Dec 8 (full limit, held 7+ days; a sure +$1 every ${every})`];
    const banked = count(l.banked);
    parts.push(banked > 0 ? `${banked} banked +$1${banked === 1 ? '' : 's'} waiting for room` : 'nothing banked');
    return parts.join(' · ');
@@ -258,7 +263,7 @@ const GROUP_IDS: LadderGroupId[] = ['g1', 'g2', 'g3', 'g4', 'g5'];
 const Detail = ({ label, children }: { label: string; children: ReactNode }) => (
    <div className="mt-1 flex gap-3 text-xs">
       <span className="w-36 shrink-0 text-[#a89bb8]">{label}</span>
-      <span className="min-w-0 flex-1 break-words text-[#d9c9f5]">{children}</span>
+      <span className="min-w-0 flex-1 break-words text-[#cfc6dd]">{children}</span>
    </div>
 );
 
@@ -329,15 +334,18 @@ export default function LadderRow({ userId, joinedAt }: { userId: string; joined
          <div className="flex gap-3">
             <span className="w-36 shrink-0 text-[#a89bb8]">Ladder</span>
             <span className="min-w-0 flex-1 break-words font-bold text-white">
-               {ladder ? ladderText(ladder, joinedAt) : error ? `⚠️ ${error}` : '…'}
+               {ladder ? ladderText(ladder, joinedAt) : error ? `${error}` : '…'}
             </span>
          </div>
          {ladder ? (
             <div data-testid="ladder-details">
                {month ? <Detail label="Last 30 days">{month}</Detail> : null}
                {sure ? <Detail label="Sure path">{sure}</Detail> : null}
-               <Detail label="Income shown">
-                  {ladder.has_proof ? 'yes (approved document or AI-read evidence, not expired)' : 'no proof on file'}
+               {/* Not "nothing was sent": the papers they sent have their own rows on this page. */}
+               <Detail label="Proof for the limit">
+                  {ladder.has_proof
+                     ? 'yes (approved document or AI-read evidence, not expired)'
+                     : 'none counted yet (a paper counts once it is approved, or the AI reads it as clean)'}
                </Detail>
                {ladder.group ? (
                   <Detail label="Claims">
@@ -372,7 +380,7 @@ export default function LadderRow({ userId, joinedAt }: { userId: string; joined
                               type="button"
                               disabled={isSaving || !passNote.trim()}
                               onClick={() => void setPass(false)}
-                              className="rounded-lg bg-[#34234f] px-3 py-1 font-bold text-[#d9c9f5] disabled:opacity-50"
+                              className="rounded-lg bg-[#34234f] px-3 py-1 font-bold text-[#cfc6dd] disabled:opacity-50"
                            >
                               Take back
                            </button>
@@ -420,7 +428,7 @@ export default function LadderRow({ userId, joinedAt }: { userId: string; joined
                value={note}
                onChange={(event) => setNote(event.target.value)}
                placeholder="Why (optional)"
-               className="min-w-0 flex-1 rounded-lg border border-[#2a1453] bg-[#14062b] px-2 py-1 text-white"
+               className="min-w-0 flex-1 basis-40 rounded-lg border border-[#2a1453] bg-[#14062b] px-2 py-1 text-white"
             />
             <button
                type="button"
@@ -435,13 +443,13 @@ export default function LadderRow({ userId, joinedAt }: { userId: string; joined
                   type="button"
                   disabled={isSaving}
                   onClick={() => void save(null)}
-                  className="rounded-lg bg-[#34234f] px-3 py-1 font-bold text-[#d9c9f5]"
+                  className="rounded-lg bg-[#34234f] px-3 py-1 font-bold text-[#cfc6dd]"
                >
                   Clear (use their income)
                </button>
             ) : null}
          </div>
-         {error && ladder ? <p className="mt-1 pl-[9.75rem] text-xs text-red-300">⚠️ {error}</p> : null}
+         {error && ladder ? <p className="mt-1 pl-[9.75rem] text-xs text-red-300">{error}</p> : null}
       </div>
    );
 }

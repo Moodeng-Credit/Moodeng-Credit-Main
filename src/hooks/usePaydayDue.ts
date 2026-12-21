@@ -1,34 +1,44 @@
 import { useEffect, useState } from 'react';
 
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { cleanPaydays } from '@/lib/paydayDates';
 
 /**
- * Due date 2 days after payday (public.my_payday_due, migration 20261202120000_payday_due). The server picks the
- * day: their payday + 2, on day 28..40 of the loan, same 10%. null = no payday we can use (or the switch is off,
- * or the function isn't there): the form keeps its usual 30 days. A failed read is null too, never an error.
+ * Their payday, for due dates on payday + 1 (public.my_payday_due, 20261213190000_payday_plus_one).
+ *   paydays: day(s) of the month (31 = last day); [] = none we can use.
+ *   exact:   they told us the exact day(s), or "My pay day changes". false = the form asks the day question.
+ *   due:     the server's payday + 1 due day (7..40 days out), or null. The form computes the same day itself
+ *            (src/lib/paydayDates.ts) so a fresh answer moves the date at once.
+ * null = the switch is off (or the function isn't there, or the read failed): the form asks nothing, 30 days.
  * Plain state, no React Query: the request form is also rendered without a QueryClient (tests, previews).
  */
-export type PaydayDue = { due: string; days: number };
+export type PaydayDue = { paydays: number[]; exact: boolean; due: string | null; days: number | null };
 
 export const parsePaydayDue = (raw: unknown): PaydayDue | null => {
    if (!raw || typeof raw !== 'object') return null;
-   const o = raw as { on?: unknown; due?: unknown; days?: unknown };
-   if (o.on !== true || typeof o.due !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(o.due)) return null;
+   const o = raw as { on?: unknown; due?: unknown; days?: unknown; paydays?: unknown; exact?: unknown };
+   if (o.on !== true) return null;
    const days = Number(o.days);
-   if (!Number.isFinite(days) || days < 26 || days > 41) return null;
-   return { due: o.due, days };
+   const dueOk = typeof o.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.due) && Number.isFinite(days) && days >= 6 && days <= 41;
+   return {
+      paydays: cleanPaydays(o.paydays),
+      exact: o.exact === true,
+      due: dueOk ? (o.due as string) : null,
+      days: dueOk ? days : null
+   };
 };
 
 const previewOverride = (): PaydayDue | null => {
-   // Dev previews only (/loan-request-preview?payday_due=2027-01-02&payday_days=32): there is no server there.
+   // Dev previews only (/loan-request-preview?paydays=20 or ?paydays=15,31&payday_exact=1; ?paydays= asks): no server there.
    if (!import.meta.env.DEV || typeof window === 'undefined') return null;
    const q = new URLSearchParams(window.location.search);
-   const due = q.get('payday_due');
-   return due ? parsePaydayDue({ on: true, due, days: Number(q.get('payday_days') ?? 32) }) : null;
+   if (!q.has('paydays')) return null;
+   return parsePaydayDue({ on: true, paydays: (q.get('paydays') ?? '').split(',').filter(Boolean), exact: q.get('payday_exact') === '1' });
 };
 
-export const usePaydayDue = (enabled: boolean): PaydayDue | null => {
-   const [value, setValue] = useState<PaydayDue | null>(null);
+/** undefined while the first read is still running (the request form holds its automatic send until it settles). */
+export const usePaydayDue = (enabled: boolean): PaydayDue | null | undefined => {
+   const [value, setValue] = useState<PaydayDue | null | undefined>(undefined);
    useEffect(() => {
       if (!enabled) return;
       const preview = previewOverride();
@@ -50,4 +60,14 @@ export const usePaydayDue = (enabled: boolean): PaydayDue | null => {
       };
    }, [enabled]);
    return enabled ? value : null;
+};
+
+/** Saves their exact payday(s) ([] = "My pay day changes"). false = not saved; the form still uses the answer. */
+export const saveMyPayday = async (paydays: number[]): Promise<boolean> => {
+   try {
+      const { error } = await getSupabaseBrowserClient().rpc('set_my_payday' as never, { p_days: cleanPaydays(paydays) } as never);
+      return !error;
+   } catch {
+      return false;
+   }
 };

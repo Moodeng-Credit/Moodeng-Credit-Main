@@ -16,8 +16,8 @@ const optionClass = (on: boolean) =>
          ? 'border-[#7661f9] bg-[#f4f1fb] text-[#3b2f4a] dark:bg-[#2a2140] dark:text-[#f5f0ff]'
          : 'border-[#e2dcee] bg-white text-[#594d65] dark:border-[#3a2d4f] dark:bg-[#1b1526] dark:text-[#d9cfe8]'
    }`;
-const chipClass = (on: boolean) =>
-   `min-h-[40px] rounded-full border-2 px-3.5 text-[14px] font-semibold transition active:scale-[0.97] ${
+const chipClass = (on: boolean, tall: boolean) =>
+   `${tall ? 'min-h-[44px]' : 'min-h-[40px]'} rounded-full border-2 px-3.5 text-[14px] font-semibold transition active:scale-[0.97] ${
       on
          ? 'border-[#6b55f7] bg-[#f3ecff] text-[#3b2f4a] dark:bg-[#2a1740] dark:text-[#f5f0ff]'
          : 'border-[#e2dcee] bg-white text-[#594d65] dark:border-[#3a2d4f] dark:bg-[#1b1526] dark:text-[#d9cfe8]'
@@ -74,6 +74,7 @@ export function Chips({
    lang,
    onChange,
    multi = false,
+   tall = false,
    label
 }: {
    options: readonly Opt[];
@@ -81,6 +82,8 @@ export function Chips({
    lang: Lang;
    onChange: (next: string | string[]) => void;
    multi?: boolean;
+   /** 44 px chips (the rent card with "How do you pay it?" on). */
+   tall?: boolean;
    label?: Text;
 }) {
    const picked = (id: string) => (Array.isArray(value) ? value.includes(id) : value === id);
@@ -91,7 +94,7 @@ export function Chips({
             {options.map((o) => (
                <button
                   aria-pressed={picked(o.id)}
-                  className={chipClass(picked(o.id))}
+                  className={chipClass(picked(o.id), tall)}
                   key={o.id}
                   onClick={() => {
                      if (!multi) return onChange(o.id);
@@ -171,6 +174,39 @@ export function PesoBox({
          <p aria-live="polite" className="mt-1 min-h-[18px] text-[13px] font-semibold text-[#c2410c]" id={`${id}-hint`} role="status">
             {hint === 'numbers' ? UI.numbersOnly[lang] : hint === 'big' ? UI.tooBig[lang] : ''}
          </p>
+      </div>
+   );
+}
+
+/**
+ * FULL LIST (switch signup_full_list): the GScore box and an "I don't know" chip. value: a number = typed, null = "I don't
+ * know", undefined = not answered yet (an emptied box goes back to not answered, never to "I don't know").
+ */
+export function GscoreBox({
+   id,
+   value,
+   lang,
+   onChange
+}: {
+   id: string;
+   value: number | null | undefined;
+   lang: Lang;
+   onChange: (v: number | null | undefined) => void;
+}) {
+   return (
+      <div className="flex flex-col gap-1">
+         <PesoBox id={id} label={UI.gscore} lang={lang} onChange={(n) => onChange(n ?? undefined)} prefix={false} value={value ?? null} />
+         {value != null && value > 1000 ? (
+            <p className="-mt-1 text-[13px] font-semibold text-[#c2410c]" role="status">
+               {UI.gscoreRange[lang]}
+            </p>
+         ) : null}
+         <Chips
+            lang={lang}
+            onChange={() => onChange(value === null ? undefined : null)}
+            options={[{ id: 'dunno', label: UI.dontKnow }]}
+            value={value === null ? 'dunno' : null}
+         />
       </div>
    );
 }

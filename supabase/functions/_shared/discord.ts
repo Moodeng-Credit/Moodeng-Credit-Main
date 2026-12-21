@@ -42,9 +42,33 @@ export type DiscordEmbed = {
    color?: number;
    fields?: Array<{ name: string; value: string; inline?: boolean }>;
    timestamp?: string;
+   footer?: { text: string };
 };
 
-export type DiscordPayload = { content?: string; embeds?: DiscordEmbed[] };
+// Link buttons under a post (a webhook can't have buttons that do something, only ones that open a page).
+export type DiscordLinkButton = { text: string; url: string };
+type DiscordButtonRow = { type: 1; components: Array<{ type: 2; style: 5; label: string; url: string }> };
+
+export type DiscordPayload = { content?: string; embeds?: DiscordEmbed[]; components?: DiscordButtonRow[] };
+
+/** Up to 5 link buttons as one row. Pure. */
+export const linkButtonRow = (buttons: DiscordLinkButton[]): DiscordButtonRow[] =>
+   buttons.length
+      ? [{ type: 1, components: buttons.slice(0, 5).map((b) => ({ type: 2 as const, style: 5 as const, label: b.text.slice(0, 80), url: b.url })) }]
+      : [];
+
+/**
+ * The same post without buttons: the links as a clickable line at the end of the first embed. Used when Discord
+ * refuses or leaves out the buttons, so a post is never without its links. Pure.
+ */
+export const buttonsAsLinks = (payload: DiscordPayload): DiscordPayload => {
+   const { components, ...rest } = payload;
+   const links = (components ?? []).flatMap((row) => row.components.map((b) => `**[${b.label}](${b.url})**`)).join('  ·  ');
+   if (!links) return rest;
+   if (!rest.embeds?.length) return { ...rest, content: [rest.content, links].filter(Boolean).join('\n\n') };
+   const [first, ...others] = rest.embeds;
+   return { ...rest, embeds: [{ ...first, description: [first.description, links].filter(Boolean).join('\n\n') }, ...others] };
+};
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -53,10 +77,12 @@ type SupabaseClient = any;
 export type DiscordRef = { svc: SupabaseClient; kind: string; refId: string };
 
 // `<webhook>/messages/<id>` and/or `?wait=true`, keeping any query the secret carries (thread_id).
-export const discordWebhookUrl = (webhookUrl: string, opts: { messageId?: string; wait?: boolean } = {}) => {
+export const discordWebhookUrl = (webhookUrl: string, opts: { messageId?: string; wait?: boolean; components?: boolean } = {}) => {
    const url = new URL(webhookUrl);
    if (opts.messageId) url.pathname = `${url.pathname.replace(/\/$/, '')}/messages/${opts.messageId}`;
    if (opts.wait) url.searchParams.set('wait', 'true');
+   // Without this Discord silently leaves out a webhook's buttons.
+   if (opts.components) url.searchParams.set('with_components', 'true');
    return url.toString();
 };
 
@@ -67,12 +93,30 @@ const NO_MENTIONS = { allowed_mentions: { parse: [] as string[] } };
 export const postDiscord = async (payload: DiscordPayload, opts: { prefer?: string[]; ref?: DiscordRef } = {}): Promise<boolean> => {
    const hook = resolveDiscordWebhookWithKey(...(opts.prefer ?? []));
    if (!hook) return false;
-   try {
-      const res = await fetch(opts.ref ? discordWebhookUrl(hook.url, { wait: true }) : hook.url, {
+   const send = (body: DiscordPayload, buttons: boolean) =>
+      fetch(opts.ref || buttons ? discordWebhookUrl(hook.url, { wait: true, components: buttons }) : hook.url, {
          method: 'POST',
          headers: { 'Content-Type': 'application/json' },
-         body: JSON.stringify({ ...payload, ...NO_MENTIONS })
+         body: JSON.stringify({ ...body, ...NO_MENTIONS })
       });
+   try {
+      const withButtons = Boolean(payload.components?.length);
+      let res = await send(payload, withButtons);
+      if (withButtons) {
+         // 400 = it refused the buttons: post again with the links in the text. Any other error is not about them.
+         if (res.status === 400) {
+            console.error('[discord] buttons refused, posting links instead', (await res.text().catch(() => '')).slice(0, 200));
+            payload = buttonsAsLinks(payload);
+            res = await send(payload, false);
+         } else if (res.ok) {
+            const message = (await res.clone().json().catch(() => null)) as { id?: string; components?: unknown[] } | null;
+            // Posted, but the buttons were left out: put the links in the text.
+            if (message?.id && !message.components?.length) {
+               payload = buttonsAsLinks(payload);
+               await editDiscordMessage(hook.key, String(message.id), payload);
+            }
+         }
+      }
       if (!res.ok) {
          console.error(`[discord] webhook responded ${res.status}`);
          return false;
@@ -116,10 +160,11 @@ export const editDiscordMessage = async (webhookKey: string, messageId: string, 
       return false;
    }
    try {
-      const res = await fetch(discordWebhookUrl(url, { messageId }), {
+      const buttons = Boolean(payload.components?.length);
+      const res = await fetch(discordWebhookUrl(url, { messageId, components: buttons }), {
          method: 'PATCH',
          headers: { 'Content-Type': 'application/json' },
-         body: JSON.stringify({ content: payload.content ?? null, embeds: payload.embeds ?? [], ...NO_MENTIONS })
+         body: JSON.stringify({ content: payload.content ?? null, embeds: payload.embeds ?? [], ...(buttons ? { components: payload.components } : {}), ...NO_MENTIONS })
       });
       if (!res.ok) console.error(`[discord] edit responded ${res.status}`);
       return res.ok;
@@ -167,6 +212,7 @@ export const renderDiscordStamped = (original: DiscordPayload, stamp: DiscordSta
       fields.push({ name: 'Status', value: cut(stamp.footer, FIELD_VALUE_LIMIT) });
       return {
          ...(original.content ? { content: original.content } : {}),
+         ...(original.components?.length ? { components: original.components } : {}),
          embeds: [
             {
                ...first,

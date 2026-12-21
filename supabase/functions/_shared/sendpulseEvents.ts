@@ -44,6 +44,9 @@ export type SendPulseEvent = {
    isPostback: boolean;
    // The parts of the raw event worth keeping for debugging (info + contact.last_message), trimmed.
    payload: Json | null;
+   // Meta's own message id (SendPulse forwards it as channel_data.message.mid, or channel_data.message_id
+   // for button taps). Read from the raw event: the kept payload is cut short for long messages.
+   mid: string | null;
 };
 
 type Json = Record<string, unknown>;
@@ -126,6 +129,12 @@ const trimPayload = (e: Json, contact: Json | null): Json | null => {
    return raw.length <= PAYLOAD_MAX_CHARS ? kept : { truncated: raw.slice(0, PAYLOAD_MAX_CHARS) };
 };
 
+const metaMid = (e: Json): string | null => {
+   const channelData = asObject(asObject(asObject(e.info)?.message)?.channel_data);
+   const mid = asString(asObject(channelData?.message)?.mid) ?? asString(channelData?.message_id);
+   return mid && /^[A-Za-z0-9_.\-]{8,400}$/.test(mid) ? mid : null;
+};
+
 export const parseSendPulseEvents = (body: unknown, now = Date.now()): SendPulseEvent[] => {
    const list = Array.isArray(body) ? body : body ? [body] : [];
    return list.flatMap((raw) => {
@@ -157,7 +166,8 @@ export const parseSendPulseEvents = (body: unknown, now = Date.now()): SendPulse
             at: eventTime(e.date, now),
             fromPerson,
             ...message,
-            payload: incoming ? trimPayload(e, contact) : null
+            payload: incoming ? trimPayload(e, contact) : null,
+            mid: incoming ? metaMid(e) : null
          }
       ];
    });

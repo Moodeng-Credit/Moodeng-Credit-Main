@@ -1,0 +1,335 @@
+// The scorecard's household line: family size, basics, what pay leaves, and the one review flag. Made-up people.
+import { describe, expect, it } from 'vitest';
+
+import {
+   buildHouseholdBudget,
+   costsTakenText,
+   homeCostsOf,
+   householdText,
+   NEEDS_PER_PERSON_PHP,
+   payGapOf,
+   slipsPerMonth
+} from '@/app/admin/scorecard/householdBudget';
+import type { IncomePicture } from '@/app/admin/scorecard/incomePicture';
+import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
+
+import { monthOfPayslips } from '../../supabase/functions/_shared/payLanded';
+
+const income = (net: number | null, periodDays: number | null = 15, currency = 'PHP'): IncomePicture =>
+   ({
+      payslip:
+         net == null
+            ? null
+            : { net, gross: net * 1.2, periodDays, taken: 0.17, bar: [], detail: 'total', lenders: [], employer: null, period: null },
+      payslipUnreadable: false,
+      landing: null,
+      history: null,
+      agree: null,
+      missing: [],
+      currency
+   }) as IncomePicture;
+
+const goes = (outPhp: number, days: number | null = 30, kinds: Array<[string, number]> = []): MoneyGoes =>
+   ({
+      paper: 'GCash history',
+      days,
+      lines: 20,
+      outPhp,
+      kinds: kinds.map(([kind, php]) => ({ kind, label: kind, php, share: php / outPhp })),
+      recipients: [],
+      asks: 0,
+      currency: 'PHP'
+   }) as MoneyGoes;
+
+const alone = { about_kids: 0, about_others: 0 };
+
+describe('slipsPerMonth', () => {
+   it('reads monthly, half-month and weekly payslips, and nothing else', () => {
+      expect(slipsPerMonth(30)).toBe(1);
+      expect(slipsPerMonth(15)).toBe(2);
+      expect(slipsPerMonth(7)).toBeCloseTo(4.33, 2);
+      expect(slipsPerMonth(null)).toBeNull();
+      expect(slipsPerMonth(21)).toBeNull();
+   });
+});
+
+describe('buildHouseholdBudget', () => {
+   it('says nothing when family was never answered and there is no payslip', () => {
+      expect(buildHouseholdBudget({ user: {}, income: income(null), goes: null })).toBeNull();
+      expect(buildHouseholdBudget({ user: null, income: null, goes: null })).toBeNull();
+   });
+
+   it('counts them, kids and others, and takes basics off a month of pay', () => {
+      const b = buildHouseholdBudget({ user: { about_kids: 2, about_others: '1' }, income: income(9000), goes: null });
+      expect(b).toMatchObject({
+         kids: 2,
+         others: 1,
+         people: 4,
+         payMonth: 18000,
+         needsPhp: 4 * NEEDS_PER_PERSON_PHP,
+         leftAfterNeeds: 6000,
+         flag: null
+      });
+   });
+
+   it('keeps kids but no sums when the other people were never asked (signed up before the card asked)', () => {
+      const b = buildHouseholdBudget({ user: { about_kids: 3, about_others: null }, income: income(9000), goes: goes(18000) });
+      expect(b).toMatchObject({ kids: 3, others: null, people: null, needsPhp: null, leftAfterNeeds: null, flag: null });
+   });
+
+   it('flags someone alone whose whole pay goes out', () => {
+      const b = buildHouseholdBudget({ user: alone, income: income(9000), goes: goes(18500, 30, [['lender', 2000]]) });
+      expect(b?.flag?.sparePhp).toBe(15000);
+      expect(b?.flag?.text).toContain('₱18,000 pay after deductions');
+      expect(b?.flag?.text).toContain('Ask where it goes');
+      // The sentence is a sum: the pay is everything named after it, added up.
+      const [pay, , ...rest] = [...(b?.flag?.text ?? '').matchAll(/₱([\d,]+)/g)].map((m) => Number(m[1].replace(/,/g, '')));
+      expect(rest.reduce((a, n) => a + n, 0)).toBe(pay);
+      expect(b?.flag?.known).toBe('₱2,000 of it went to lenders');
+   });
+
+   it('never flags a person with a family, however little is left', () => {
+      for (const user of [
+         { about_kids: 1, about_others: 0 },
+         { about_kids: 0, about_others: 1 },
+         { about_kids: 5, about_others: 5 }
+      ]) {
+         expect(buildHouseholdBudget({ user, income: income(9000), goes: goes(18500) })?.flag).toBeNull();
+      }
+      const big = buildHouseholdBudget({ user: { about_kids: 5, about_others: 5 }, income: income(9000), goes: goes(18500) });
+      expect(big?.leftAfterNeeds).toBe(18000 - 11 * NEEDS_PER_PERSON_PHP);
+   });
+
+   it('does not flag someone alone who keeps some of their pay', () => {
+      expect(buildHouseholdBudget({ user: alone, income: income(9000), goes: goes(12000) })?.flag).toBeNull();
+   });
+
+   it('does not count money moved to their own accounts as going out', () => {
+      expect(buildHouseholdBudget({ user: alone, income: income(9000), goes: goes(18500, 30, [['own', 6000]]) })?.flag).toBeNull();
+   });
+
+   it('does not flag pay that barely covers one person', () => {
+      expect(buildHouseholdBudget({ user: alone, income: income(2200), goes: goes(4400) })?.flag).toBeNull();
+   });
+
+   it('needs a month of history, a payslip with known days, and pesos', () => {
+      expect(buildHouseholdBudget({ user: alone, income: income(9000), goes: goes(9000, 12) })?.flag).toBeNull();
+      expect(buildHouseholdBudget({ user: alone, income: income(9000), goes: goes(18500, null) })?.flag).toBeNull();
+      expect(buildHouseholdBudget({ user: alone, income: income(9000), goes: null })?.flag).toBeNull();
+      expect(buildHouseholdBudget({ user: alone, income: income(9000, null), goes: goes(18500) })).toMatchObject({
+         payMonth: null,
+         flag: null
+      });
+      expect(buildHouseholdBudget({ user: alone, income: income(9000, 15, 'IDR'), goes: goes(18500) })).toMatchObject({
+         payMonth: null,
+         flag: null
+      });
+   });
+
+   it('scales a shorter history to 30 days', () => {
+      expect(buildHouseholdBudget({ user: alone, income: income(9000), goes: goes(15000, 25) })?.outMonth).toBe(18000);
+   });
+
+   it('ignores answers that are not a count', () => {
+      expect(buildHouseholdBudget({ user: { about_kids: 'many', about_others: -1 }, income: income(9000), goes: null })).toMatchObject({
+         kids: null,
+         others: null,
+         people: null
+      });
+   });
+});
+
+describe('householdText', () => {
+   it('reads as the team says it', () => {
+      expect(householdText({ kids: 0, others: 0, people: 1 })).toBe('Just them');
+      expect(householdText({ kids: 2, others: 1, people: 4 })).toBe('Them + 2 kids + 1 other = 4 people');
+      expect(householdText({ kids: 1, others: 0, people: 2 })).toBe('Them + 1 kid = 2 people');
+      expect(householdText({ kids: 5, others: 2, people: 8 })).toBe('Them + 5 or more kids + 2 others = at least 8 people');
+      expect(householdText({ kids: 2, others: null, people: null })).toBeNull();
+   });
+});
+
+describe('the "Your pay" card on the scorecard', () => {
+   const pay = (over: Record<string, unknown> = {}) => ({
+      gross: 20000,
+      net: 17000,
+      loans: [],
+      loan_month: 0,
+      months_left: null,
+      advance: 0,
+      paluwagan: 0,
+      remit: 0,
+      ...over
+   });
+
+   it('uses what they said they receive when there is no payslip, and takes off what they send', () => {
+      const b = buildHouseholdBudget({
+         user: { about_kids: 1, about_others: 0, pay_answers: pay({ remit: 3000, paluwagan: 500 }) },
+         income: null,
+         goes: null
+      });
+      expect(b).toMatchObject({ payMonth: 17000, payFrom: 'said', sendsPhp: 3500, needsPhp: 6000, leftAfterNeeds: 7500 });
+   });
+
+   it('prefers the payslip to what they said', () => {
+      const b = buildHouseholdBudget({ user: { ...alone, pay_answers: pay() }, income: income(9000), goes: null });
+      expect(b).toMatchObject({ payMonth: 18000, payFrom: 'payslip' });
+   });
+
+   it('ignores a saved answer that is not one', () => {
+      const b = buildHouseholdBudget({ user: { ...alone, pay_answers: { gross: 'lots' } }, income: null, goes: null });
+      expect(b).toMatchObject({ pay: null, payMonth: null, payGap: null, sendsPhp: 0 });
+   });
+
+   it('money sent to family counts before someone alone is flagged', () => {
+      const user = { ...alone, pay_answers: pay({ remit: 14000 }) };
+      expect(buildHouseholdBudget({ user, income: income(9000), goes: goes(18500) })?.flag).toBeNull();
+   });
+});
+
+describe('payGapOf (the hidden-loan question)', () => {
+   const pay = (gross: number, net: number, loan_month = 0, advance = 0) =>
+      ({
+         gross,
+         net,
+         loans: loan_month ? ['sss'] : [],
+         loan_month,
+         months_left: loan_month ? 'lt4' : null,
+         advance,
+         paluwagan: 0,
+         remit: 0
+      }) as Parameters<typeof payGapOf>[0];
+
+   it('says nothing when government deductions cover what is taken', () => {
+      expect(payGapOf(pay(20000, 17500))).toBeNull();
+      expect(payGapOf(pay(20000, 17000))).toBeNull();
+      expect(payGapOf(null)).toBeNull();
+   });
+
+   it('says nothing when the loans and advance they named cover the rest', () => {
+      expect(payGapOf(pay(20000, 13000, 3000, 1000))).toBeNull();
+   });
+
+   it('asks when take-home is well below gross and nothing they named explains it', () => {
+      const gap = payGapOf(pay(20000, 13000));
+      expect(gap).toMatchObject({ takenPhp: 7000, namedPhp: 0, gapPhp: 4000 });
+      expect(gap?.text).toContain('About ₱4,000 a month');
+      expect(gap?.text).toContain('Ask what it is');
+   });
+
+   it('counts only what is left after the loans they named', () => {
+      const gap = payGapOf(pay(20000, 11000, 3000));
+      expect(gap).toMatchObject({ takenPhp: 9000, namedPhp: 3000, gapPhp: 3000 });
+      expect(gap?.text).toContain('₱3,000 in loans and advances they named');
+   });
+
+   it('does not ask about small change', () => {
+      expect(payGapOf(pay(20000, 16100))).toBeNull(); // ₱900 over
+      expect(payGapOf(pay(60000, 49000))).toBeNull(); // ₱2,000 over, under 5% of gross
+   });
+});
+
+describe('rent, bills and debts come off the net pay (Emma 2026-12-15)', () => {
+   const checkin = (answers: Record<string, unknown>, signUp: Record<string, unknown> | null = null) => ({
+      from: 'loan',
+      answers,
+      sign_up: signUp
+   });
+   const all = {
+      rent: { mode: 'share', amount: 2500 },
+      bills: { none: false, amount: 1200 },
+      debts: { has: 'yes', who: ['app'], monthly: 1500, late: 'no' }
+   };
+
+   it('reads each part from the newest answer, else sign-up; never asked = null, never 0', () => {
+      expect(homeCostsOf(checkin(all))).toEqual({ rentPhp: 2500, rentShared: true, billsPhp: 1200, debtsPhp: 1500 });
+      expect(homeCostsOf(checkin({ rent: { mode: 'none', amount: null } }, { bills: { none: true, amount: null } }))).toEqual({
+         rentPhp: 0,
+         rentShared: false,
+         billsPhp: 0,
+         billsWithNet: true,
+         debtsPhp: null
+      });
+      expect(homeCostsOf(null)).toEqual({ rentPhp: null, rentShared: false, billsPhp: null, debtsPhp: null });
+      expect(homeCostsOf(checkin({ rent: { mode: 'pay', amount: 'lots' } })).rentPhp).toBeNull();
+   });
+
+   it('left after bills = net pay − rent − bills − debts − money sent; every part shown', () => {
+      const pay = {
+         gross: 20000,
+         net: 15000,
+         loans: ['sss'],
+         loan_month: 1000,
+         months_left: 'lt4',
+         advance: 0,
+         paluwagan: 500,
+         remit: 1000
+      };
+      const b = buildHouseholdBudget({ user: { ...alone, pay_answers: pay, loan_checkin: checkin(all) }, income: null, goes: null });
+      // The SSS loan is already off the net pay: not taken again.
+      expect(b?.leftAfterBills).toBe(15000 - 2500 - 1200 - 1500 - 1500);
+      expect(b?.leftAfterNeeds).toBe(15000 - NEEDS_PER_PERSON_PHP - 1500 - 2500 - 1200 - 1500);
+      expect(b?.notAsked).toBeNull();
+      expect(costsTakenText(b!.costs)).toBe('₱2,500 rent (their share), ₱1,200 water and electricity, ₱1,500 debts');
+   });
+
+   it('rent or bills never asked: no "left after bills", said so; basics still take off what is known', () => {
+      const b = buildHouseholdBudget({ user: { ...alone, loan_checkin: checkin({ debts: all.debts }) }, income: income(9000), goes: null });
+      expect(b?.leftAfterBills).toBeNull();
+      expect(b?.notAsked).toBe('rent and bills');
+      expect(b?.leftAfterNeeds).toBe(18000 - NEEDS_PER_PERSON_PHP - 1500);
+      const none = buildHouseholdBudget({ user: alone, income: income(9000), goes: null });
+      expect(none?.notAsked).toBe('rent, bills and debts');
+      expect(none?.leftAfterNeeds).toBe(18000 - NEEDS_PER_PERSON_PHP);
+   });
+
+   it('the flag names what was taken off and what was never asked, and rent can stop it', () => {
+      const flagged = buildHouseholdBudget({
+         user: { ...alone, loan_checkin: checkin({ rent: { mode: 'pay', amount: 3000 } }) },
+         income: income(9000),
+         goes: goes(18500)
+      });
+      expect(flagged?.flag?.text).toContain(
+         'After ₱3,000 rent and ₱3,000 for one person’s basics (our estimate), about ₱12,000 of the pay is not explained. Bills and debts not asked yet.'
+      );
+      expect(flagged?.flag?.sparePhp).toBe(18000 - NEEDS_PER_PERSON_PHP - 3000);
+      // Rent, bills and debts that use the money up: nothing left to ask about.
+      const used = buildHouseholdBudget({
+         user: {
+            ...alone,
+            loan_checkin: checkin({ rent: { mode: 'pay', amount: 9000 }, bills: { none: false, amount: 3000 }, debts: all.debts })
+         },
+         income: income(9000),
+         goes: goes(18500)
+      });
+      expect(used?.flag).toBeNull();
+   });
+});
+
+describe('their payslips added up to a month', () => {
+   const typed = { gross: 25000, net: 13000, loans: [], loan_month: 0, months_left: null, advance: 0, paluwagan: 0, remit: 0 };
+   const payslipMonth = { gross: 24000, net: 19000 };
+   const user = { ...alone, pay_answers: typed };
+   it('is the month when the newest payslip’s own days make none, before what they typed', () => {
+      const b = buildHouseholdBudget({ user, income: income(9000, 17), goes: null, payslipMonth });
+      expect([b?.payMonth, b?.payFrom]).toEqual([19000, 'payslip']);
+      expect(buildHouseholdBudget({ user, income: income(9000, 15), goes: null, payslipMonth })?.payMonth).toBe(18000);
+      expect(buildHouseholdBudget({ user, income: income(9000, 17), goes: null, payslipMonth: null })?.payMonth).toBe(13000);
+   });
+   it('decides the missing-money question too, and says which numbers it used', () => {
+      expect(payGapOf(typed)?.text).toContain('(₱25,000 pay, ₱13,000 received)');
+      expect(payGapOf(typed, { gross: 24000, net: 21000 })).toBeNull();
+      expect(payGapOf(typed, { gross: 24000, net: 15000 })?.text).toContain('(₱24,000 pay, ₱15,000 received on the payslips)');
+   });
+   it('is one month whatever the payslips cover, and nothing when they are old or cover less', () => {
+      const now = Date.parse('2026-12-16T00:00:00Z');
+      const of = (over: Record<string, unknown>, at = '2026-12-01T00:00:00Z') =>
+         monthOfPayslips({ status: 'full', gross: 24000, net: 19000, months: 1, ...over }, at, now);
+      expect(of({})).toEqual(payslipMonth);
+      // Two 14-day payslips count as a month; a payslip for two months is halved.
+      expect(of({ months: 0.92 })).toEqual(payslipMonth);
+      expect(of({ months: 2 })).toEqual({ gross: 12000, net: 9500 });
+      for (const no of [of({ status: 'part' }), of({ net: null }), of({}, '2026-07-01T00:00:00Z'), monthOfPayslips(null, null, now)])
+         expect(no).toBeNull();
+   });
+});

@@ -78,9 +78,10 @@ export const geminiTry = async (
    key: string,
    body: ReturnType<typeof statementRequest>,
    signal: AbortSignal,
-   fetchImpl: typeof fetch = fetch
+   fetchImpl: typeof fetch = fetch,
+   model: string = GEMINI_MODEL
 ): Promise<TryResult> => {
-   const res = await fetchImpl(`${API}/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+   const res = await fetchImpl(`${API}/v1beta/models/${model}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       signal,
@@ -93,7 +94,7 @@ export const geminiTry = async (
       promptFeedback?: { blockReason?: string };
    };
    const tokens = geminiTokens(json);
-   logAiUsage(READER_TEST_FEATURE, GEMINI_MODEL, tokens);
+   logAiUsage(READER_TEST_FEATURE, model, tokens);
    const billed = { ...fail, input: tokens?.input ?? 0, output: tokens?.output ?? 0 };
    const candidate = json.candidates?.[0];
    if (!candidate)

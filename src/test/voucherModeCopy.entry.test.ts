@@ -65,6 +65,10 @@ describe('reward amounts from my_pandesal', () => {
       });
       expect(readRewardAmounts(null)).toBeNull();
    });
+   it('not answered yet, or the read failed: Pandesal with no number, never food', () => {
+      state.entry = null;
+      expect(probe().unit).toEqual({ kind: 'pandesal', byStep: {} });
+   });
    it('an older server (no key): the summary and the entry state are exactly as before', () => {
       const { reward_amounts: _drop, voucher_cutover_at: _c, ...old } = RAW;
       const summary = readSummary(old)!;

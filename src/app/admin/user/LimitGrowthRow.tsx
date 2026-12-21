@@ -53,7 +53,7 @@ export default function LimitGrowthRow({ userId, paused: initialPaused }: { user
          <div className="flex gap-3">
             <span className="w-36 shrink-0 text-[#a89bb8]">Limit growth</span>
             <span className="min-w-0 flex-1 break-words font-bold text-white">
-               {paused ? 'Paused — their limit does not grow when they repay' : 'Growing normally'}
+               {paused ? 'Paused by us: their limit does not grow when they repay' : 'Not paused by us'}
                {saved ? <span className="ml-2 text-xs font-normal text-green-300">Saved</span> : null}
             </span>
          </div>
@@ -90,7 +90,7 @@ export default function LimitGrowthRow({ userId, paused: initialPaused }: { user
                      setNote('');
                      setError(null);
                   }}
-                  className="rounded-lg bg-[#34234f] px-3 py-1 font-bold text-[#d9c9f5]"
+                  className="rounded-lg bg-[#34234f] px-3 py-1 font-bold text-[#cfc6dd]"
                >
                   Cancel
                </button>
@@ -103,13 +103,13 @@ export default function LimitGrowthRow({ userId, paused: initialPaused }: { user
                      setIsOpen(true);
                      setSaved(false);
                   }}
-                  className="rounded-lg bg-[#34234f] px-3 py-1 font-bold text-[#d9c9f5]"
+                  className="rounded-lg bg-[#34234f] px-3 py-1 font-bold text-[#cfc6dd]"
                >
                   {paused ? 'Let it grow again' : 'Pause growth'}
                </button>
             </div>
          )}
-         {error ? <p className="mt-1 pl-[9.75rem] text-xs text-red-300">⚠️ {error}</p> : null}
+         {error ? <p className="mt-1 pl-[9.75rem] text-xs text-red-300">{error}</p> : null}
       </div>
    );
 }

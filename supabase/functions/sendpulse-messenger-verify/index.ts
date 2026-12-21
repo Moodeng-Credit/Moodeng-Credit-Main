@@ -6,6 +6,7 @@ import { postDiscord } from '../_shared/discord.ts';
 import { buildFacebookConnectedAlert, type LoanRecord } from '../_shared/facebookConnectedAlert.ts';
 import { loadOnboardingTimeline, signupLines, timelineLines } from '../_shared/onboardingTimeline.ts';
 import { extractMessengerCodes } from '../_shared/messengerCodes.ts';
+import { isMetaPsid, pickStoredMessengerId, shouldAdoptSendPulseId } from '../_shared/metaInbound.ts';
 import { autoRejectForFacebookProfile, checkFacebookProfile } from '../_shared/facebookProfileCheck.ts';
 import { decideTimingMatch, type TimingAttempt } from '../_shared/messengerTimingMatch.ts';
 import { claimContactRows } from '../_shared/messengerContactLog.ts';
@@ -19,7 +20,8 @@ import {
    normalizeWhatsAppPhone,
    sendMessengerMessage,
    sendWhatsAppText,
-   listMessengerMessages
+   listMessengerMessages,
+   type SendPulseContact
 } from '../_shared/sendpulse.ts';
 import { loadBorrowSteps, loadNextStep } from '../_shared/botNextStep.ts';
 import { botMessageStats } from '../_shared/botMessageStats.ts';
@@ -30,7 +32,7 @@ import { bookFromWindow, startWhatsAppBooking } from '../_shared/whatsappBooking
 import { whatsappContactCard } from '../_shared/whatsappContactCard.ts';
 import { facebookStepsDue, sendFacebookConnectedOnWhatsApp, sendFacebookStepsOnWhatsApp, setWhatsAppLocale, whatsappFirstLocale } from '../_shared/whatsappFirst.ts';
 import { alertWhatsAppTaken, WHATSAPP_TAKEN_TEXT, whatsappTakenBy } from '../_shared/whatsappOneAccount.ts';
-import { alertMessengerTaken, messengerTakenBy, messengerTakenText, takeMessengerNotice } from '../_shared/messengerOneAccount.ts';
+import { alertMessengerTaken, messengerTakenBy, messengerTakenText, recordMessengerTaken, takeMessengerNotice } from '../_shared/messengerOneAccount.ts';
 import { bridgeRedirectUrl, handleBridgeInbound } from '../_shared/idWaBridge.ts';
 import { ID_WHATSAPP_CONNECTED_TEXT, ID_WHATSAPP_USE_TELEGRAM_TEXT, isIdTrackUser, isIdWhatsAppContact, notifyIdNextStep } from '../_shared/idTrack.ts';
 
@@ -66,7 +68,8 @@ type Svc = any;
 
 // First-time connection → the KYC Telegram group + Discord #kyc, with who they are and their
 // repayment record. Best-effort: a failed ping must never fail the borrower's verification.
-const announceConnected = async (svc: Svc, userId: string, contactId: string | null, flowName: string | null) => {
+// `given`: the contact when it didn't come from SendPulse (confirmed through our own app), so SendPulse isn't asked.
+const announceConnected = async (svc: Svc, userId: string, contactId: string | null, flowName: string | null, given?: SendPulseContact | null) => {
    try {
       const [{ data: borrower }, { data: loans }, { data: chatRow }, contact, { data: sharing }, onboarding] = await Promise.all([
          svc
@@ -76,7 +79,7 @@ const announceConnected = async (svc: Svc, userId: string, contactId: string | n
             .maybeSingle(),
          svc.from('loans').select('funded_at, due_date, repaid_at, is_test').eq('borrower_user_id', userId),
          svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle(),
-         contactId ? getMessengerContact(contactId) : Promise.resolve(null),
+         given !== undefined ? Promise.resolve(given) : contactId ? getMessengerContact(contactId) : Promise.resolve(null),
          contactId ? svc.from('users').select('username, loan_access_status').eq('messenger_psid', contactId).neq('id', userId) : Promise.resolve({ data: [] }),
          loadOnboardingTimeline(svc, userId)
       ]);
@@ -219,7 +222,10 @@ const connectByTiming = async (svc: Svc, contactId: string, at: number): Promise
    const res = await fetch(`${SUPABASE_URL}/functions/v1/sendpulse-messenger-verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-sendpulse-secret': SECRET },
-      body: JSON.stringify({ code: decision.attempt.code, contact_id: contactId, quiet: true })
+      // A chat known only by its Facebook id is confirmed as our own app (nothing is asked of SendPulse).
+      body: JSON.stringify(
+         isMetaPsid(contactId) ? { code: decision.attempt.code, via: 'meta', meta_psid: contactId, quiet: true } : { code: decision.attempt.code, contact_id: contactId, quiet: true }
+      )
    });
    const result = ((await res.json().catch(() => null)) as { ok?: boolean; already?: boolean; error?: string } | null) ?? {};
    // Refused (Messenger already on another account): that call told them, so no "not yet" reply on top.
@@ -289,6 +295,33 @@ type VerifyBody = {
    phone?: string;
    // wa_book: the time window the person tapped in the WhatsApp booking list.
    window?: string;
+   // From sendpulse-events?meta=1: the code reached our own Meta app, and Meta confirmed who sent it.
+   // meta_psid is Facebook's own id for them; nothing is asked of SendPulse on this path.
+   via?: string;
+   meta_psid?: string;
+};
+
+// The Facebook PSID of a confirmed Messenger, kept next to the SendPulse contact id in users.messenger_psid
+// (migration 20261214030000). Each confirmation writes the Facebook it was made with; best-effort.
+const saveMetaPsid = async (svc: Svc, userId: string, metaPsid: string | null, source: 'own_app' | 'sendpulse') => {
+   if (!isMetaPsid(metaPsid)) return;
+   const { error } = await svc.from('messenger_meta_links').upsert({ user_id: userId, meta_psid: metaPsid, source, linked_at: new Date().toISOString() }, { onConflict: 'user_id' });
+   if (error) console.error('sendpulse-messenger-verify: save PSID failed', error.message);
+};
+
+// Our own app confirmed this code a moment ago and SendPulse's flow now reports the same person: put their
+// SendPulse contact id on file in place of the PSID, so SendPulse sends and the bot handlers find them.
+const adoptSendPulseContact = async (svc: Svc, codes: string[], contactId: string | null, sinceIso: string) => {
+   if (!contactId || isMetaPsid(contactId) || !codes.length) return;
+   const { data: rows } = await svc.from('contact_verification_codes').select('user_id').in('code', codes).eq('channel', 'messenger').gte('verified_at', sinceIso).limit(1);
+   const userId = (rows as Array<{ user_id: string }> | null)?.[0]?.user_id;
+   if (!userId) return;
+   const { data: user } = await svc.from('users').select('messenger_psid').eq('id', userId).maybeSingle();
+   if (!shouldAdoptSendPulseId((user as { messenger_psid?: string | null } | null)?.messenger_psid, contactId)) return;
+   const { error } = await svc.from('users').update({ messenger_psid: contactId }).eq('id', userId);
+   if (error) return console.error('sendpulse-messenger-verify: adopt contact id failed', error.message);
+   await claimContactRows(svc, userId, contactId);
+   console.log(`sendpulse-messenger-verify: ${userId.slice(0, 8)} confirmed through our app, SendPulse contact id now on file`);
 };
 
 const handleWhatsApp = async (svc: Svc, body: VerifyBody, nowIso: string): Promise<Response> => {
@@ -522,13 +555,24 @@ serve(async (req) => {
    const raw = String(body.code ?? body.ref ?? body.message ?? '').trim();
    const psid = body.psid ? String(body.psid) : null;
    const svc = createClient(SUPABASE_URL, SERVICE_KEY);
-   const replyTo = body.quiet ? null : ((body.contact_id ? String(body.contact_id) : null) ?? psid);
+   const metaPsid = body.via === 'meta' && isMetaPsid(body.meta_psid) ? body.meta_psid : null;
+   if (body.via === 'meta' && !metaPsid) return json({ ok: false, error: 'bad_request' }, 400);
+   // Who hears "that code didn't work". Through our own app (not quiet only when SendPulse's flow is not there
+   // to say it): the id we hold for that Facebook, else the Facebook id itself.
+   let replyTo = body.quiet ? null : ((body.contact_id ? String(body.contact_id) : null) ?? psid);
+   if (!body.quiet && metaPsid) {
+      const { data: known } = await svc.rpc('messenger_contact_for_psid', { p_psid: metaPsid });
+      replyTo = pickStoredMessengerId(typeof known === 'string' ? known : null, metaPsid);
+   }
    if (!raw) {
       replyNotYet(svc, replyTo, 'no_code');
       return json({ ok: false, error: 'no_code' });
    }
 
    const nowIso = new Date().toISOString();
+   // What SendPulse's flow calls this person: the Confirm Facebook flow posts it as "psid":"{{contact_id}}".
+   const flowContactId = metaPsid ? null : body.contact_id ? String(body.contact_id) : psid;
+   const recentCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
 
    const codes = extractMessengerCodes(raw);
    for (const cand of codes) {
@@ -562,7 +606,15 @@ serve(async (req) => {
 
       // Store the SendPulse contact id (what the send API needs for reminders), looked up by the code
       // the flow saved on the contact; fall back to whatever id the flow's request carried.
-      const contactId = (await findMessengerContactIdByCode(pending.code)) ?? (body.contact_id ? String(body.contact_id) : null) ?? psid;
+      // Through our own app: the SendPulse contact that PSID belongs to when SendPulse has seen them, else
+      // the PSID itself (sends to an all-digit id go straight to Meta).
+      let contactId: string | null;
+      if (metaPsid) {
+         const { data: known } = await svc.rpc('messenger_contact_for_psid', { p_psid: metaPsid });
+         contactId = pickStoredMessengerId(typeof known === 'string' ? known : null, metaPsid);
+      } else {
+         contactId = (await findMessengerContactIdByCode(pending.code)) ?? (body.contact_id ? String(body.contact_id) : null) ?? psid;
+      }
 
       // One Messenger = one account (12-02): a Messenger already confirmed on another account isn't confirmed
       // again. The code stays unused; the person is told here, the team once a day.
@@ -570,12 +622,13 @@ serve(async (req) => {
       if (takenBy && contactId) {
          const userId = String(pending.user_id);
          const refused = (async () => {
-            const [{ data: me }, replyOk] = await Promise.all([
+            const [{ data: me }, replyOk, signIn] = await Promise.all([
                svc.from('users').select('preferred_locale').eq('id', userId).maybeSingle(),
-               takeMessengerNotice(svc, userId, 'reply')
+               takeMessengerNotice(svc, userId, 'reply'),
+               recordMessengerTaken(svc, userId, takenBy.user_id)
             ]);
             await Promise.all([
-               replyOk ? sendMessengerMessage(contactId, { text: messengerTakenText(me?.preferred_locale) }) : null,
+               replyOk ? sendMessengerMessage(contactId, { text: messengerTakenText(me?.preferred_locale, signIn) }) : null,
                alertMessengerTaken(svc, userId, takenBy, body.name ? String(body.name) : null)
             ]);
          })().catch((err) => console.error('sendpulse-messenger-verify: taken reply failed', err instanceof Error ? err.message : err));
@@ -598,11 +651,20 @@ serve(async (req) => {
          console.error('sendpulse-messenger-verify: mark code failed', codeError.message);
          return json({ ok: false, error: 'update_failed' }, 500);
       }
-      if (!claimed) return json({ ok: true, already: true });
+      if (!claimed) {
+         await adoptSendPulseContact(svc, [pending.code], flowContactId, recentCutoff);
+         return json({ ok: true, already: true });
+      }
 
       const { data: before } = await svc.from('users').select('messenger_verified_at').eq('id', pending.user_id).maybeSingle();
-      // Their Facebook name, from SendPulse's API (the flow's {{full_name}} is only a fallback).
-      const contact = contactId ? await getMessengerContact(contactId) : null;
+      // Their Facebook name, from SendPulse's API (the flow's {{full_name}} is only a fallback). Through our
+      // own app it is the name Meta gave with the message, and channel_data.id lets the profile check fetch
+      // their picture from Meta.
+      const contact = metaPsid
+         ? ({ id: contactId ?? metaPsid, channel_data: { id: metaPsid, name: body.name ? String(body.name).trim() : undefined } } as SendPulseContact)
+         : contactId
+           ? await getMessengerContact(contactId)
+           : null;
       const facebookName = messengerDisplayName(contact) ?? (body.name ? String(body.name).trim() || null : null);
       const { error: userError } = await svc
          .from('users')
@@ -612,11 +674,19 @@ serve(async (req) => {
             ...(facebookName ? { facebook_name: facebookName } : {})
          })
          .eq('id', pending.user_id);
+      // What they wrote before confirming is theirs now. (Our own route files a person SendPulse never named
+      // under their Facebook id, so those rows are claimed too.)
       if (contactId) await claimContactRows(svc, pending.user_id, contactId);
+      await saveMetaPsid(
+         svc,
+         pending.user_id,
+         metaPsid ?? String((contact as { channel_data?: { id?: unknown } } | null)?.channel_data?.id ?? ''),
+         metaPsid ? 'own_app' : 'sendpulse'
+      );
       if (userError) {
          console.error('sendpulse-messenger-verify: user update failed', userError.message);
       } else if (!(before as { messenger_verified_at?: string | null } | null)?.messenger_verified_at) {
-         await announceConnected(svc, pending.user_id, contactId, body.name ? String(body.name) : null);
+         await announceConnected(svc, pending.user_id, contactId, body.name ? String(body.name) : null, metaPsid ? contact : undefined);
          const userId = pending.user_id;
          const followUp = (async () => {
             // Facebook profile check (grey photo / lowercase name; one name alone is fine) → auto-reject before
@@ -651,7 +721,6 @@ serve(async (req) => {
    // Opening the confirm link twice sends the code twice. The first request uses it up, so the second
    // used to find nothing and answer "that link didn't work or has expired" right after the success
    // message. A code confirmed in the last few minutes is a repeat, not a failure.
-   const recentCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
    for (const cand of codes) {
       const { data: repeat } = await svc
          .from('contact_verification_codes')
@@ -660,7 +729,10 @@ serve(async (req) => {
          .eq('channel', 'messenger')
          .gte('verified_at', recentCutoff)
          .limit(1);
-      if (repeat?.length) return json({ ok: true, already: true });
+      if (repeat?.length) {
+         await adoptSendPulseContact(svc, [cand], flowContactId, recentCutoff);
+         return json({ ok: true, already: true });
+      }
    }
 
    // No pending code matched — tell the flow so it can ask the borrower to recheck the code.

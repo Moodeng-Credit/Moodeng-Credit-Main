@@ -4,6 +4,7 @@ import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { loadIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
+import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 
 // AI borrower review (George, 2026-12-01): one read per borrower of everything we know (income proof,
 // what they said, the tier they are in, every loan and how it was repaid), giving
@@ -50,13 +51,17 @@ How to pick tier_suggested:
 - Proof must be theirs and recent. Payslips they could have made themselves (their own company, "CEO"), single transfers, tax records with no pay figures, or a document flagged red as possibly fake do not count.
 - A business: GCash or bank money coming in is sales, not profit. Use what they said they keep, if the activity supports it.
 - No usable proof: g2 at most.
-- A 30-day bank or e-wallet statement they uploaded (statements) proves money lands in their account, but income_in_php is ALL money in over days_covered, not only their pay: count the part that looks like their own pay or sales. Betting (bet_total_php) or payments to other lenders (lender_out_php) in it are red flags.
+- A 30-day bank or e-wallet statement they uploaded (statements) proves money lands in their account, but income_in_php is ALL money in over days_covered, not only their pay: count the part that looks like their own pay or sales. Betting (bet_total_php) or payments to other lenders (lender_out_php) in it are red flags. gambling_unchecked above 0 means that many of its photos could not be checked for gambling: never call that history free of betting.
+- The flags on income_documents come from our own reader. balance_math, running_balance, payslip_math, read_slips, rows_incomplete and read_unreliable mean the numbers AS WE READ THEM don't add up. With sent_as "photo" that is usually our misread, not the borrower: never call it fake or a red flag, say "our read of the photo doesn't add up, open the file". With sent_as "pdf" it is a real warning. Name the document you mean, and don't repeat a flag from an older document when a newer one of the same kind is clean.
+- proof_papers are papers they sent on a proof link. Its "checked" lines were worked out by our code and are correct. The ones under "warnings" are added to your flags by our system, so don't repeat them, but count them in repay_chance and verdict, and never call the pay or the papers solid or verified when a warning says otherwise.
 - When unsure between two tiers, pick the lower.
 
 How to judge repay_chance (0 to 100, chance they repay their NEXT loan on time):
 - Their own loan history with us matters most: repaid on time, late, still open past due. Two or more on-time repayments is strong. Any loan open past its due date is serious.
 - Then steady income and how well it is proven, then red flags.
-- Red flags: gambling or betting, many other loans or loan apps, borrowing to pay other loans, fake or edited documents, a story that does not add up, a loan for a sick relative.
+- Red flags: gambling or betting, many other loans or loan apps, borrowing to pay other loans, fake or edited documents, a story that does not add up, a loan for illness with big costs still to come.
+- open_request is the loan they are asking for now. When its reason is about illness, judge it by open_request.sick_person (what they answered): the flag is the cost STILL TO COME and nobody else paying, not the illness itself. No sick_person there means we have not asked: say "ask how serious it is and what it will still cost".
+- When open_request.reason only says "emergency", "urgent" or "unexpected", open_request.what_happened is what they tapped when we asked what happened. A death, an accident or lost work is a reason to ask how they will repay, not a flag by itself; "just in case" is not an emergency. No what_happened there means we have not asked: say "ask what happened".
 - Paying back within a day or two of getting the money can mean they are cycling loans: a flag, not a reason to reject.
 
 verdict: "lend" (repay_chance 80+ and no serious flag), "careful" (60 to 79, or one flag), "hold" (under 60, a loan past due, or a serious flag).
@@ -137,12 +142,17 @@ const askGemini = async (svc: SupabaseClient, system: string, data: unknown): Pr
    return JSON.parse(out || '{}');
 };
 
+/** The areas the borrower read and the weekly learning use (ai_brain_lessons.area). */
+export const LENDING_AREAS = ['lending', 'tier', 'repay', 'prescreen'];
+
 /** Team-approved lessons, newest first. */
 export const liveLessons = async (svc: SupabaseClient): Promise<string[]> => {
    const { data } = await svc
       .from('ai_brain_lessons')
       .select('lesson')
       .eq('status', 'live')
+      // Not the upload lessons (uploadLessons.ts): those are about wrong photos, not about who repays.
+      .in('area', LENDING_AREAS)
       .order('decided_at', { ascending: false })
       .limit(MAX_LESSONS);
    return (data ?? []).map((r: { lesson: string }) => r.lesson);
@@ -152,6 +162,43 @@ export const liveLessons = async (svc: SupabaseClient): Promise<string[]> => {
  * Reads one borrower, asks the AI, saves the read. Returns the saved review (or an error string).
  * madeBy 'admin' = the panel's "Ask AI again"; 'batch' = the nightly / one-off run.
  */
+type ProofPapers = { sent: string | null; checked: string[]; warnings: string[]; seen: string[] };
+
+/** A proof request's saved read → what the review gets. Null when our checks said nothing about it. Pure. */
+export const proofPapersOf = (row: { submitted_at: string | null; ai_read: unknown }): ProofPapers | null => {
+   const read = (row.ai_read && typeof row.ai_read === 'object' ? row.ai_read : {}) as { lines?: unknown; checks?: unknown };
+   const checks = (Array.isArray(read.checks) ? read.checks : []).filter((c): c is { tone: string; text: string } => typeof c?.text === 'string');
+   if (!checks.length) return null;
+   return {
+      sent: row.submitted_at?.slice(0, 10) ?? null,
+      checked: checks.filter((c) => c.tone === 'good').map((c) => c.text),
+      warnings: checks.filter((c) => c.tone === 'warn').map((c) => c.text),
+      seen: (Array.isArray(read.lines) ? read.lines : []).filter((l): l is string => typeof l === 'string').slice(0, 6)
+   };
+};
+
+/** Our own warnings go in the flags as they are, and "lend" needs none of them open. The AI can't leave them out. Pure. */
+export const withProofWarnings = (review: BorrowerReview, papers: ProofPapers[]): BorrowerReview => {
+   const warnings = papers.flatMap((p) => p.warnings).slice(0, 4);
+   if (!warnings.length) return review;
+   return { ...review, verdict: review.verdict === 'lend' ? 'careful' : review.verdict, flags: [...warnings, ...review.flags].slice(0, 5) };
+};
+
+/** Their latest proof-link papers that the team hasn't marked "Looks good". A failed read = none. */
+const loadProofPapers = async (svc: SupabaseClient, userId: string): Promise<ProofPapers[]> => {
+   const { data, error } = await svc
+      .from('proof_requests')
+      .select('submitted_at, ai_read')
+      .eq('user_id', userId)
+      .not('ai_read', 'is', null)
+      .or('review.is.null,review.neq.ok')
+      .gte('submitted_at', new Date(Date.now() - 60 * 86_400_000).toISOString())
+      .order('submitted_at', { ascending: false })
+      .limit(2);
+   if (error) console.warn('proof papers not loaded for the review', error.message);
+   return ((data ?? []) as Array<{ submitted_at: string | null; ai_read: unknown }>).flatMap((r) => proofPapersOf(r) ?? []);
+};
+
 export const reviewBorrower = async (
    svc: SupabaseClient,
    userId: string,
@@ -159,14 +206,24 @@ export const reviewBorrower = async (
 ): Promise<{ ok: true; review: BorrowerReview & { tier_now: string | null; at: string } } | { ok: false; error: string }> => {
    // The income_definitions setting (incomeDefinitions.ts): given, else read (cached) next to the input.
    const definitions = opts.definitions !== undefined ? Promise.resolve(opts.definitions) : loadIncomeDefinitions(svc);
-   const { data: input, error } = await svc.rpc('borrower_review_input_for', { p_user: userId });
+   const { data: stored, error } = await svc.rpc('borrower_review_input_for', { p_user: userId });
    if (error) return { ok: false, error: error.message };
-   if (!input) return { ok: false, error: 'not_found' };
+   if (!stored) return { ok: false, error: 'not_found' };
+   // Documents keep the flags they were graded with: their sums are checked again with today's rules (savedDocMath.ts).
+   // Loaded only here: it brings the whole document reader, which admin-fund-loan must not need to send a loan.
+   const input = await import('./savedDocMath.ts')
+      .then((m) => m.freshReviewInput(svc, userId, stored))
+      .catch((err) => {
+         console.warn('saved documents not checked again', err instanceof Error ? err.message : err);
+         return stored;
+      });
    const lessons = opts.lessons ?? (await liveLessons(svc));
    const base = opts.baseRate !== undefined ? opts.baseRate : await loadBaseRate(svc);
+   const papers = await loadProofPapers(svc, userId);
    let review: BorrowerReview;
    try {
-      review = toReview(await askGemini(svc, reviewSystem(lessons, base, await definitions), input));
+      const raw = await askGemini(svc, reviewSystem(lessons, base, await definitions), deepWithoutPasswords(papers.length ? { ...(input as object), proof_papers: papers } : input));
+      review = withProofWarnings(toReview(raw), papers);
    } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'ai_failed' };
    }

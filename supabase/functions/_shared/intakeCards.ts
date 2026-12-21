@@ -25,7 +25,8 @@ export type IntakeAnswers = {
    famoften?: 'month' | 'weeks' | 'changes';
    famwhen?: 'start' | 'd15' | 'end' | 'changes';
    payday?: 'd1530' | 'end' | 'week' | 'day' | 'changes';
-   worktime?: { type: 'full' | 'part' | 'call'; days: number | null };
+   /** hours: hours a day (1–24), asked only with the full list (rules.full_list); absent on older answers. */
+   worktime?: { type: 'full' | 'part' | 'call'; days: number | null; hours?: number | null };
    band?: BandId;
    /** Sells / freelances: sales coming in each month (spec 3.8). Recorded only; the band card is what they keep. */
    sales?: number;
@@ -40,7 +41,13 @@ export type IntakeAnswers = {
    billsby?: { who: 'family' | 'partner' | 'rent' | 'employer' | 'other'; other?: string };
    late?: { v: 'no' | 'little' | 'more2'; amount: number | null };
    debts?: { has: 'yes' | 'no'; who: string[]; monthly: number | null; late: 'no' | 'yes' | null };
-   appdebt?: { total: number | null; why: string | null };
+   /** gscore: their GScore in GCash (0–1000), null = "I don't know"; asked only with the full list, absent otherwise. */
+   appdebt?: { total: number | null; why: string | null; gscore?: number | null };
+   /**
+    * FULL LIST (rules.full_list): borrowed from a lending app before (asked of people who do not owe one now). used 'no'
+    * → why and gscore are null; used 'yes' → why one of OPTIONS.apphistwhy, gscore 0–1000 or null ("I don't know").
+    */
+   apphist?: { used: 'yes' | 'no'; why: string | null; gscore: number | null };
    bill?: UploadValue;
    gcash?: UploadValue;
    g1?: 'low' | 'mid' | 'high';
@@ -52,7 +59,10 @@ export type IntakeAnswers = {
    // EVIDENCE (switch evidence_signup; shown only when the phone sets rules.evidence, see evidenceOn): kept in
    // public.borrower_evidence (public.evidence_signup_save), never in the saved answers, so the server never sees them
    // and no rule, limit or decision reads them. "Under 4 months" is recorded only.
-   /** Q-START: how long in this job (or running what they sell). */
+   /**
+    * Q-START: how long in this job (or running what they sell). With the full list (rules.full_list) it is a SAVED answer
+    * (intake.jobstart, see evidenceOnly); with only evidence_signup on it stays in the evidence record as before.
+    */
    jobstart?: 'lt4' | '4to12' | 'gt12';
    /** Q-LANDS: where the pay lands; it picks the history the proof card asks for. */
    lands?: 'gcash' | 'maya' | 'bank' | 'cash';
@@ -101,6 +111,12 @@ export type IntakeRead = {
    doc_type: string | null;
    monthly_php: number | null;
    period_days: number | null;
+   /**
+    * A history: the days its files really show, when that is not period_days (first date to last). Two photos a year
+    * apart do not show a year: the days between them that no photo shows are left out. A statement-step read always has
+    * it (borrower_statements.days_covered). Absent = nothing is left out; historyDays() reads it.
+    */
+   shown_days?: number;
    currency: string | null;
    warnings: string[];
    // WHAT'S MISSING (supabase/functions/_shared/proofGaps.ts): the facts it asks from. Absent on older reads.
@@ -119,12 +135,42 @@ export type IntakeRead = {
     */
    pay_halves?: { got: string[]; full: boolean; need?: string };
    /**
+    * A payslip: the take-home (net) pay for the same stretch monthly_php counts (one half-month payslip is half a
+    * month; both halves are the month), from the payslips' own net lines (server intakeRead.ts). Only "left over"
+    * reads it, and only with the full list (netPayPhp); the tier stays on monthly_php. Absent on older reads.
+    */
+   net_monthly_php?: number | null;
+   /**
     * A history: monthly pay from the deposits on each payday answer ('d1530' = 15th and 30th, 'end' = month's end),
     * worked out on the server (supabase/functions/_shared/paydayPay.ts). Absent on reads from before 2026-12-04.
     */
    payday_php?: Partial<Record<'d1530' | 'end', number>>;
    /** A history: monthly_php is a pay line found in the rows, or only the money coming in. Absent on older reads. */
    pay_source?: 'pay_line' | 'money_in';
+   /**
+    * TURNOVER IS NOT INCOME (2026-12-13), for the TEAM only: what is left of the money in (monthly_php, when it is the
+    * money in) after taking out what plainly is not income: their own accounts, loans, reversals, money going back and
+    * forth with the same wallet numbers. Absent = nothing was taken out. It is shown and asked about; it never sets a
+    * tier or a hold (monthly_php does, as before). `wallet` = how the wallet is used (counts and totals only, never a
+    * number or a name).
+    */
+   clean_php?: number;
+   wallet?: {
+      days: number;
+      payments_in: number;
+      senders: number;
+      two_way: number;
+      in_php: number;
+      out_php: number;
+      back_forth_php: number;
+      business: boolean;
+      passing: boolean;
+      /**
+       * Read since the income interview learned to ask about it (2026-12-13). A read saved before has none, so an
+       * interview already under way is never given a new question in the middle of its saved answers.
+       */
+      interview?: boolean;
+   } | null;
    // money-in history (family proof, GCash)
    monthly_in?: number | null;
    betting?: { total_php: number; count: number } | null;
@@ -142,6 +188,13 @@ export type IntakeRead = {
     * (never asked for the history again).
     */
    statement?: true | 'none';
+   /**
+    * STATEMENT STEP (2026-12-13): this statement is too thin to stand in for the income proof: 'short' = it covers
+    * `days` days (under two weeks), 'old' = its last row is `days` days before the day it was read. It is still the
+    * history (betting, lenders). Stamped when it is read (statementCoverage.thinStatement); absent = fine, or a read
+    * from before this rule (unchanged).
+    */
+   thin?: { why: 'short' | 'old'; days: number };
    /** Whole months between the document's last date and the day it was read (0 = this month). */
    age_months?: number | null;
    history?: {
@@ -168,6 +221,8 @@ export type IntakeRead = {
          hold: boolean;
          holdWhy: string[];
       };
+      /** Round unnamed payments between midnight and 6 AM, when it is a habit: a question for the call only. */
+      night_pays?: { count: number; total: number; nights: number };
    } | null;
    /**
     * EVIDENCE: the GScore screenshot read (supabase/functions/_shared/gscoreRead.ts). Never shown to the borrower; the
@@ -198,6 +253,13 @@ export type IntakeRead = {
  */
 export type IntakeRules = {
    history30?: boolean;
+   /**
+    * EMMA'S LIST (switch signup_full_list, migration 20261215210000): stamped on the pre-screening at its start, like
+    * history30, so people mid-way and older rows keep the cards they had. On: hours a day, how long in this job, extra
+    * income, rent, bills and the backup plan for everyone working; lending apps used before; the GScore; the bill photo
+    * only for a loan for bills or school; "left over" from the take-home pay, the costs hold in every band.
+    */
+   full_list?: boolean;
    /**
     * EVIDENCE: the evidence_signup switch is on for this person. Set ONLY on the phone (never stamped on the server),
     * so the server's cards and its end are the same with the switch on or off.
@@ -308,7 +370,7 @@ export const OPTIONS = {
    billsby: [
       o('family', 'My parents or family', 'Magulang o pamilya ko'),
       o('partner', 'My partner', 'Partner ko'),
-      o('rent', 'They’re included in my rent', 'Kasama na sa upa ko'),
+      o('rent', 'They’re included in my rent', 'Kasama na sa renta ko'), // FIL: native check
       o('employer', 'My employer (I live where I work)', 'Amo ko (doon ako nakatira)'),
       o('other', 'Someone else', 'Iba')
    ],
@@ -354,7 +416,7 @@ export const OPTIONS = {
       o('other', 'Something else', 'Iba pa')
    ],
    forwho: [o('me', 'For me', 'Para sa akin'), o('family', 'For a family member', 'Para sa kapamilya')],
-   rentmode: [o('none', 'I don’t pay rent', 'Wala akong upa'), o('share', 'I share it', 'Hati kami')],
+   rentmode: [o('none', 'I don’t pay rent', 'Walang renta'), o('share', 'I share it', 'Hati kami')], // FIL: native check
    mismatch: [
       o('proof_right', 'The proof is right', 'Tama ang proof'),
       o('sales', 'That was sales, not what I keep', 'Benta iyon, hindi ang natitira sa akin'),
@@ -376,6 +438,28 @@ export const OPTIONS = {
    gcredit: [
       o('no', 'No', 'Hindi'), // FIL: native check
       o('yes', 'Yes', 'Oo') // FIL: native check
+   ],
+   // FULL LIST (rules.full_list): hours a day, stored as the number (4 = "4 or less", 12 = "12 or more").
+   hours: [
+      o('4', '4 or less', '4 pababa'), // FIL: native check
+      o('6', '6', '6'),
+      o('8', '8', '8'),
+      o('10', '10', '10'),
+      o('12', '12 or more', '12 pataas') // FIL: native check
+   ],
+   // FULL LIST: "Have you borrowed from a lending app before?"
+   apphist: [
+      o('no', 'No', 'Hindi pa'), // FIL: native check
+      o('yes', 'Yes', 'Oo') // FIL: native check
+   ],
+   // FULL LIST: "Why not borrow there now?" on the lending-apps-before card.
+   apphistwhy: [
+      o('limit', 'Limit used up', 'Sagad na ang limit'), // FIL: native check
+      o('interest', 'Interest too high', 'Mataas ang interes'), // FIL: native check
+      o('no', 'They said no', 'Hindi na-approve'), // FIL: native check
+      o('late', 'I’m late with them', 'May delay ako sa kanila'), // FIL: native check
+      o('options', 'I like options', 'Gusto ko ng options'), // FIL: native check
+      o('rather', 'Rather not say', 'Ayokong sabihin') // FIL: native check
    ]
 } as const;
 
@@ -385,8 +469,14 @@ const has = (list: readonly Opt[], v: unknown) => typeof v === 'string' && ids(l
 /** The most a peso box takes (7 digits). */
 export const MAX_PESO = 9_999_999;
 const peso = (v: unknown, min = 1) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= MAX_PESO;
+/** FULL LIST: a GScore box: a whole number 0–1000, or null for "I don't know" (the key must be there). */
+export const MAX_GSCORE = 1000;
+const gscoreOk = (x: Record<string, unknown> | null | undefined) =>
+   Boolean(x) && 'gscore' in (x as object) && (x?.gscore === null || (typeof x?.gscore === 'number' && Number.isInteger(x.gscore) && x.gscore >= 0 && x.gscore <= MAX_GSCORE));
+/** FULL LIST: hours a day (1–24). */
+const hoursOk = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 24;
 const shortText = (v: unknown) => typeof v === 'string' && v.trim().length > 0 && v.length <= 60;
-/** Files per upload card (6 in all, like the rest of pre-screening). */
+/** Files per upload card. Send takes them all, + 2 from another account: 12 (pre_screening_submit, migration 20261217020000). */
 // INTERVIEW (3.11): a 30-day history is several scrolling screenshots (was 2; the database takes 6 from migration 20261130100000).
 export const MAX_FILES: Record<'proof' | 'bill' | 'gcash', number> = { proof: 3, bill: 1, gcash: 6 };
 const uploadOk = (card: 'proof' | 'bill' | 'gcash') => (v: unknown) => {
@@ -431,7 +521,20 @@ const statementCandidate = (a: IntakeAnswers, reads: IntakeReads): IntakeRead | 
    if (withAmount(readFor(a, reads, 'proof'))) return undefined;
    const r = readFor(a, reads, 'gcash');
    if (r?.statement !== true || (r.history?.money_in ?? 0) <= 0 || !(r.history?.largest_in?.length ?? 0)) return undefined;
+   // TOO THIN (2026-12-13): a few days of money in, or a history that ended weeks ago, is not a month of income.
+   if (r.thin) return undefined;
    return r;
+};
+/** A statement stamped too thin to be the proof is still their history, also once a real proof is in (betting, lenders). */
+const thinKept = (a: IntakeAnswers, reads: IntakeReads): boolean => {
+   const r = readFor(a, reads, 'gcash');
+   return r?.statement === true && Boolean(r.thin);
+};
+/** For the team: the statement that was not used as the income proof because it is too thin, and why. */
+export const statementThin = (a: IntakeAnswers, reads: IntakeReads): { why: 'short' | 'old'; days: number; inPhp: number } | null => {
+   if (withAmount(readFor(a, reads, 'proof'))) return null;
+   const r = readFor(a, reads, 'gcash');
+   return r?.statement === true && r.thin ? { ...r.thin, inPhp: r.history?.money_in ?? 0 } : null;
 };
 /**
  * PAYDAY PAY (2026-12-04): what the statement shows they earn. A job paid on the 15th and 30th or at the month's
@@ -490,6 +593,27 @@ export const proofRead = (a: IntakeAnswers, reads: IntakeReads): IntakeRead | un
    if (!base && !extra) return undefined;
    return { ...((base ?? extra) as IntakeRead), monthly_php: (base?.monthly_php ?? 0) + (extra?.monthly_php ?? 0) };
 };
+/**
+ * FULL LIST: the take-home pay a month when the income proof is a payslip that shows it (net_monthly_php), plus another
+ * account they sent. Null otherwise, and always without the full list: the costs then come off the income figure as
+ * before. Pure.
+ */
+export const netPayPhp = (a: IntakeAnswers, reads: IntakeReads): number | null => {
+   if (!fullList(reads)) return null;
+   const r = withAmount(readFor(a, reads, 'proof'));
+   if (!r || r.doc_type !== 'payslip' || !(typeof r.net_monthly_php === 'number' && r.net_monthly_php > 0)) return null;
+   return r.net_monthly_php + ((withAmount(extraRead(a, reads))?.monthly_php as number | undefined) ?? 0);
+};
+/**
+ * FULL LIST: the only payslip read covers one of two pay days (the other half was not sent). Half a month's pay must not
+ * be set against a month's rent and bills, so "left over" is not worked out until the month is in. Pure.
+ */
+export const halfMonthPay = (a: IntakeAnswers, reads: IntakeReads): boolean => {
+   if (!fullList(reads)) return false;
+   const r = readFor(a, reads, 'proof');
+   if (!r || r.doc_type !== 'payslip') return false;
+   return r.pay_halves ? !r.pay_halves.full : typeof r.period_days === 'number' && r.period_days <= 20;
+};
 /** What they said, as pesos: the bottom of their band (the least they claimed). */
 export const saidLowPhp = (a: IntakeAnswers): number | null => (a.band ? BANDS[a.band].lo : null);
 /** Spec 3.8: said more than 1.5× what the proof shows, or the proof shows no usable figure. */
@@ -526,8 +650,23 @@ const shortRoute = (a: IntakeAnswers, reads: IntakeReads) => {
 };
 /** The 30-day statement rule is on for this pre-screening (stamped at its start; spec "3.11 update"). */
 export const history30 = (reads: IntakeReads) => reads.rules?.history30 === true;
+/** EMMA'S LIST is on for this pre-screening (switch signup_full_list, stamped at its start like history30). */
+export const fullList = (reads: IntakeReads | null | undefined) => reads?.rules?.full_list === true;
+/** Everyone the money questions go on for: working (a job, selling, family money), not "Not yet", a band picked. */
+const moneyAsked = (a: IntakeAnswers) => working(a) && !notYetReason(a) && Boolean(a.band);
+/** Rent, bills and who pays them: the two lowest bands; with the full list everyone the money questions go on for. */
+const costsAsked = (a: IntakeAnswers, r: IntakeReads) => (fullList(r) ? moneyAsked(a) : shortRoute(a, r));
+/**
+ * The bill photo: the two lowest bands; with the full list only for a loan for bills or school (then it is asked
+ * after "What is this loan for?", see ALL_CARDS_FULL).
+ */
+export const billAsked = (a: IntakeAnswers, r: IntakeReads) =>
+   fullList(r) ? moneyAsked(a) && (a.purpose?.v === 'bills' || a.purpose?.v === 'school') : shortRoute(a, r);
 /** How many days a bank / e-wallet history must cover to count as "the last 30 days" (dates of its first and last line). */
 export const HISTORY_MIN_DAYS = 28;
+/** How many days a history shows: what its files really show when that was worked out, else its first to last date. Pure. */
+export const historyDays = (r: Pick<IntakeRead, 'shown_days' | 'period_days' | 'history'>): number =>
+   r.shown_days ?? Math.max(r.history?.span_days ?? 0, r.period_days ?? 0);
 /**
  * Spec "3.11 update": the income proof is itself a bank / e-wallet history of about a month that shows the
  * income, so one upload serves as both the proof and the 30-day history.
@@ -535,7 +674,7 @@ export const HISTORY_MIN_DAYS = 28;
 export const proofIsHistory = (a: IntakeAnswers, reads: IntakeReads) => {
    const r = readFor(a, reads, 'proof');
    if (!usable(r) || !r || r.doc_type === 'payslip' || !(typeof r.monthly_php === 'number' && r.monthly_php > 0)) return false;
-   return Math.max(r.history?.span_days ?? 0, r.period_days ?? 0) >= HISTORY_MIN_DAYS;
+   return historyDays(r) >= HISTORY_MIN_DAYS;
 };
 /**
  * Who shows the 30-day history and is asked about the betting it shows. With the statement rule (history30):
@@ -555,7 +694,9 @@ export const appLate = (a: IntakeAnswers) => hasApp(a) && a.appdebt?.why === 'la
 export const debtLate = (a: IntakeAnswers) => a.debts?.has === 'yes' && (a.debts.late === 'yes' || appLate(a));
 export const sideAsked = (a: IntakeAnswers) =>
    (a.work === 'job' || a.work === 'sell') && (a.band === 'u10' || a.band === 'b10' || a.band === 'b14');
-export const sideNamed = (a: IntakeAnswers) => sideAsked(a) && a.side?.has === 'yes';
+/** "Any other money coming in?": as sideAsked; with the full list everyone the money questions go on for. */
+export const sideOn = (a: IntakeAnswers, reads?: IntakeReads) => (fullList(reads) ? moneyAsked(a) : sideAsked(a));
+export const sideNamed = (a: IntakeAnswers, reads?: IntakeReads) => sideOn(a, reads) && a.side?.has === 'yes';
 /** Betting seen in money-in history: the family proof, or the GCash screenshot. */
 export const bettingRead = (a: IntakeAnswers, reads: IntakeReads) => {
    // The family proof is a history; with the statement rule, so is a proof that serves as the 30-day history.
@@ -581,10 +722,10 @@ const PAY_MAIN: Record<string, Text> = {
    sell: { en: 'From my sales', fil: 'Sa benta ko' },
    family: { en: 'When my family sends money', fil: 'Pag nagpadala ang pamilya ko' }
 };
-/** "How will you pay it back?": their own money first; side income only if they named it. */
-export const paybackOptions = (a: IntakeAnswers): Opt[] => [
+/** "How will you pay it back?": their own money first; side income only if they named it (reads: the full-list rule). */
+export const paybackOptions = (a: IntakeAnswers, reads?: IntakeReads): Opt[] => [
    { id: 'payday', label: PAY_MAIN[a.work ?? 'job'] ?? PAY_MAIN.job },
-   ...(sideNamed(a) ? [o('side', 'From my side income', 'Sa sideline ko')] : []),
+   ...(sideNamed(a, reads) ? [o('side', 'From my side income', 'Sa sideline ko')] : []),
    ...(a.work !== 'family' ? [o('family', 'Family will help', 'Tutulong ang pamilya')] : []),
    o('unsure', 'Not sure yet', 'Hindi pa sigurado')
 ];
@@ -608,10 +749,13 @@ export type CardDef = {
    kind: CardKind;
    /** The "show when" rule over the answers (and AI reads) so far. */
    showWhen: (a: IntakeAnswers, reads: IntakeReads) => boolean;
-   /** Is this value a complete, valid answer for this card (given the other answers)? */
-   valid: (v: unknown, a: IntakeAnswers) => boolean;
+   /**
+    * Is this value a complete, valid answer for this card (given the other answers)? reads: the rules stamped on the
+    * pre-screening (the full list asks a little more on some cards); left out = as without the full list.
+    */
+   valid: (v: unknown, a: IntakeAnswers, reads?: IntakeReads) => boolean;
    /** Choice cards: the options (some are built from earlier answers). */
-   options?: (a: IntakeAnswers) => readonly Opt[];
+   options?: (a: IntakeAnswers, reads?: IntakeReads) => readonly Opt[];
 };
 
 const always = () => true;
@@ -634,9 +778,17 @@ export const CARDS: readonly CardDef[] = [
       id: 'worktime',
       kind: 'compound',
       showWhen: (a) => a.work === 'job',
-      valid: (v) => {
+      valid: (v, _a, r) => {
          const x = v as IntakeAnswers['worktime'];
-         return has(OPTIONS.worktime, x?.type) && typeof x?.days === 'number' && Number.isInteger(x.days) && x.days >= 1 && x.days <= 7;
+         return (
+            has(OPTIONS.worktime, x?.type) &&
+            typeof x?.days === 'number' &&
+            Number.isInteger(x.days) &&
+            x.days >= 1 &&
+            x.days <= 7 &&
+            // FULL LIST: hours a day too.
+            (!fullList(r) || hoursOk(x.hours))
+         );
       }
    },
    {
@@ -655,7 +807,7 @@ export const CARDS: readonly CardDef[] = [
    {
       id: 'side',
       kind: 'compound',
-      showWhen: sideAsked,
+      showWhen: sideOn,
       valid: (v) => {
          const x = v as IntakeAnswers['side'];
          if (x?.has === 'no') return true;
@@ -707,7 +859,7 @@ export const CARDS: readonly CardDef[] = [
    {
       id: 'rent',
       kind: 'compound',
-      showWhen: shortRoute,
+      showWhen: costsAsked,
       valid: (v) => {
          const x = v as IntakeAnswers['rent'];
          return x?.mode === 'none' || ((x?.mode === 'pay' || x?.mode === 'share') && peso(x.amount));
@@ -716,7 +868,7 @@ export const CARDS: readonly CardDef[] = [
    {
       id: 'bills',
       kind: 'amount',
-      showWhen: shortRoute,
+      showWhen: costsAsked,
       valid: (v) => {
          const x = v as IntakeAnswers['bills'];
          return x?.none === true || (x?.none === false && peso(x.amount));
@@ -725,7 +877,7 @@ export const CARDS: readonly CardDef[] = [
    {
       id: 'billsby',
       kind: 'compound',
-      showWhen: (a, r) => shortRoute(a, r) && a.bills?.none === true,
+      showWhen: (a, r) => costsAsked(a, r) && a.bills?.none === true,
       valid: (v) => {
          const x = v as IntakeAnswers['billsby'];
          return has(OPTIONS.billsby, x?.who) && (x?.who !== 'other' || shortText(x.other));
@@ -762,13 +914,27 @@ export const CARDS: readonly CardDef[] = [
       id: 'appdebt',
       kind: 'compound',
       showWhen: hasApp,
-      valid: (v, a) => {
+      valid: (v, a, r) => {
          const x = v as IntakeAnswers['appdebt'];
-         return peso(x?.total) && has(appWhyOptions(a), x?.why);
+         // FULL LIST: the GScore too (a number, or "I don't know").
+         return peso(x?.total) && has(appWhyOptions(a), x?.why) && (!fullList(r) || gscoreOk(x));
       },
       options: appWhyOptions
    },
-   { id: 'bill', kind: 'upload', showWhen: shortRoute, valid: uploadOk('bill') },
+   {
+      // FULL LIST: "Have you borrowed from a lending app before?" for everyone who does not owe one now.
+      id: 'apphist',
+      kind: 'compound',
+      showWhen: (a, r) => fullList(r) && moneyAsked(a) && !hasApp(a),
+      valid: (v) => {
+         const x = v as IntakeAnswers['apphist'];
+         if (!x || typeof x !== 'object' || !Object.keys(x).every((k) => k === 'used' || k === 'why' || k === 'gscore')) return false;
+         if (x.used === 'no') return x.why === null && x.gscore === null;
+         return x.used === 'yes' && has(OPTIONS.apphistwhy, x.why) && gscoreOk(x);
+      },
+      options: () => OPTIONS.apphistwhy
+   },
+   { id: 'bill', kind: 'upload', showWhen: billAsked, valid: uploadOk('bill') },
    // Evidence (spec "3.11 update"): historyRoute — with the statement rule the 30-day history in every band
    // (not when the proof already is one); without it the lowest band only, as before. The interview asks it too
    // when it is still missing (interview.ts limitsOf / photoDue), saved as this card's answer.
@@ -780,7 +946,8 @@ export const CARDS: readonly CardDef[] = [
       kind: 'upload',
       showWhen: (a, r) =>
          // A statement whose figure was set aside (statementLooksOff) is kept too: it is still their 30-day history.
-         Boolean(statementCandidate(a, r)) || (historyRoute(a, r) && !isFamily(a) && !(history30(r) && proofIsHistory(a, r))),
+         // (a statement too thin to be the proof is still their history: kept, never dropped)
+         Boolean(statementCandidate(a, r)) || thinKept(a, r) || (historyRoute(a, r) && !isFamily(a) && !(history30(r) && proofIsHistory(a, r))),
       valid: uploadOk('gcash')
    },
    choice('g1', OPTIONS.g1, (a, r) => historyRoute(a, r) && Boolean(bettingRead(a, r))),
@@ -802,13 +969,14 @@ export const CARDS: readonly CardDef[] = [
       id: 'payback',
       kind: 'choice',
       showWhen: (a) => working(a) && !notYetReason(a) && Boolean(a.band),
-      valid: (v, a) => has(paybackOptions(a), v),
+      valid: (v, a, r) => has(paybackOptions(a, r), v),
       options: paybackOptions
    },
    {
       id: 'backup',
       kind: 'choice',
-      showWhen: (a, r) => working(a) && !notYetReason(a) && Boolean(a.band) && (shortRoute(a, r) || hasApp(a)),
+      // FULL LIST: everyone the money questions go on for.
+      showWhen: (a, r) => working(a) && !notYetReason(a) && Boolean(a.band) && (shortRoute(a, r) || hasApp(a) || fullList(r)),
       valid: (v, a) => has(backupOptions(a), v),
       options: backupOptions
    }
@@ -823,7 +991,8 @@ const GSCORE_STATUS = ['read', 'cant', 'call'];
 /** Kept out of CARDS (and CARD_IDS, the database's card whitelist): their answers never go to the saved answers. */
 export const EVIDENCE_CARDS: readonly CardDef[] = [
    // Q-START: a job, or what they sell. No document is read before it, so it is always asked on this route.
-   choice('jobstart', OPTIONS.jobstart, (a, r) => evidenceOn(r) && (a.work === 'job' || a.work === 'sell')),
+   // FULL LIST: the same card, asked once, and then a saved answer (evidenceOnly).
+   choice('jobstart', OPTIONS.jobstart, (a, r) => (evidenceOn(r) || fullList(r)) && (a.work === 'job' || a.work === 'sell')),
    // Q-LANDS: right after "how much comes in / do you keep" (the band card).
    choice('lands', OPTIONS.lands, landsAsked),
    choice('gcredit', OPTIONS.gcredit, (a, r) => landsAsked(a, r) && a.lands === 'gcash'),
@@ -850,7 +1019,7 @@ export const bizAsked = (a: IntakeAnswers, r: IntakeReads) =>
    bizOn(r) &&
    !notYetReason(a) &&
    Boolean(a.band) &&
-   (a.work === 'sell' || (sideNamed(a) && (a.side?.from ?? []).some((f) => f === 'sell' || f === 'ride' || f === 'other')));
+   (a.work === 'sell' || (sideNamed(a, r) && (a.side?.from ?? []).some((f) => f === 'sell' || f === 'ride' || f === 'other')));
 const BIZ_PHOTO_STATUS = ['read', 'sent', 'skip', 'call'];
 const bizPhotoValid = (card: BizSlotCard) => (v: unknown, a: IntakeAnswers) => {
    const x = v as IntakeAnswers['biz0'];
@@ -920,6 +1089,12 @@ export const APPS_CARD: CardDef = {
 };
 export const EVIDENCE_CARD_IDS: readonly CardId[] = [...EVIDENCE_CARDS, ...BUSINESS_CARDS, APPS_CARD].map((c) => c.id);
 export const isEvidenceCard = (id: unknown): boolean => typeof id === 'string' && (EVIDENCE_CARD_IDS as readonly string[]).includes(id);
+/**
+ * An evidence card whose answer never goes to the saved answers. With the full list, "How long in this job?" (jobstart)
+ * is a saved answer like any card (and counts for "incomplete"); every other evidence card stays evidence only.
+ */
+export const evidenceOnly = (id: unknown, reads: IntakeReads | null | undefined): boolean =>
+   isEvidenceCard(id) && !(id === 'jobstart' && fullList(reads));
 const evidenceCard = (id: CardId) => EVIDENCE_CARDS.find((c) => c.id === id) as CardDef;
 /**
  * Every card in order: Q-START just before the band card; where pay lands (and the GCash cards) just after it; the
@@ -935,9 +1110,18 @@ const ALL_CARDS: readonly CardDef[] = CARDS.flatMap((c) =>
           ? [c, APPS_CARD]
           : [c]
 );
+/** FULL LIST: the same cards, with the bill photo after "What is this loan for?" (it is asked only for bills or school). */
+const ALL_CARDS_FULL: readonly CardDef[] = (() => {
+   const bill = ALL_CARDS.find((c) => c.id === 'bill') as CardDef;
+   const rest = ALL_CARDS.filter((c) => c !== bill);
+   const at = rest.findIndex((c) => c.id === 'purpose') + 1;
+   return [...rest.slice(0, at), bill, ...rest.slice(at)];
+})();
 export const cardById = (id: string): CardDef | undefined => ALL_CARDS.find((c) => c.id === id);
 /** The whitelist the database also keeps (app_private.intake_card_ok). */
 export const isCardId = (id: unknown): id is CardId => typeof id === 'string' && (CARD_IDS as readonly string[]).includes(id);
+/** The saved answers' cards in the order they are asked with the full list (CARD_IDS plus "How long in this job?"). */
+export const SAVED_CARD_IDS: readonly CardId[] = ALL_CARDS_FULL.map((c) => c.id).filter((id) => isCardId(id) || id === 'jobstart');
 
 /**
  * The cards this person sees, in order, for the answers so far. Stops at the card that decides "Not yet".
@@ -947,7 +1131,7 @@ export const visibleCards = (a: IntakeAnswers, reads: IntakeReads = {}): CardDef
    const out: CardDef[] = [];
    const why = notYetReason(a);
    const endsAt: CardId | null = why === 'student' || why === 'nothing' ? 'work' : why === 'allowance' ? 'famwho' : why ? 'famoften' : null;
-   for (const c of ALL_CARDS) {
+   for (const c of fullList(reads) ? ALL_CARDS_FULL : ALL_CARDS) {
       if (!c.showWhen(a, reads)) continue;
       out.push(c);
       // The answer on this card ends the questions.
@@ -955,7 +1139,7 @@ export const visibleCards = (a: IntakeAnswers, reads: IntakeReads = {}): CardDef
    }
    return out;
 };
-export const isAnswered = (c: CardDef, a: IntakeAnswers) => c.valid(a[c.id], a);
+export const isAnswered = (c: CardDef, a: IntakeAnswers, reads?: IntakeReads) => c.valid(a[c.id], a, reads);
 /** Only the answers on cards they see now: an answer left behind on a card the route no longer shows never counts. */
 export const visibleAnswers = (a: IntakeAnswers, reads: IntakeReads = {}): IntakeAnswers => {
    const out: Record<string, unknown> = {};
@@ -964,4 +1148,4 @@ export const visibleAnswers = (a: IntakeAnswers, reads: IntakeReads = {}): Intak
 };
 /** The first card still to answer, or null when every visible card has an answer. */
 export const firstOpenCard = (a: IntakeAnswers, reads: IntakeReads = {}): CardDef | null =>
-   visibleCards(a, reads).find((c) => !isAnswered(c, a)) ?? null;
+   visibleCards(a, reads).find((c) => !isAnswered(c, a, reads)) ?? null;

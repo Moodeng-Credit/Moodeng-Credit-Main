@@ -25,6 +25,7 @@ import MenuGuide from '@/components/MenuGuide';
 import MessengerSwitchGuide from '@/components/MessengerSwitchGuide';
 import { detectInAppBrowser, metaIosHost, setInAppNoticeHidden } from '@/lib/inAppBrowser';
 import { buildArmedUrl, copyTextFromTap, stripFbCode } from '@/lib/inAppHandoff';
+import { loadMessengerLinkStyle } from '@/lib/messengerLinkStyle';
 import { getLastPushFailure, type PushFailure } from '@/lib/push/webPushClient';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { playSuccess } from '@/lib/uiSounds';
@@ -409,15 +410,15 @@ export default function ContactsStep({
       };
    }, []);
    const pushCantWork = !push.isSupported || pushBlocked || pushUnavailable;
-   const offerWhatsAppReminders = whatsappRemindersEnabled && pushCantWork && !isGuest;
+   // Sign-up asks for Facebook only (George, 2026-12-13): Messenger is all we need to book the call,
+   // and every WhatsApp confirm is one more SendPulse contact. WhatsApp is asked after the team's ✅,
+   // at the loan request (requireAllLines) and on moodeng.app/connect. Indonesia keeps WhatsApp first.
+   const signUpFacebookOnly = source === 'connect' && !indoCountry;
+   const offerWhatsAppReminders = whatsappRemindersEnabled && pushCantWork && !isGuest && !signUpFacebookOnly;
    // Loan request with a line missing: WhatsApp is its own required line (not just a reminder fallback),
    // shown even where push works, with no "I don't have WhatsApp" way out. Push stays as it was.
-   // Onboarding too (George, 2026-11-15, "make it the priority"): every new borrower connects WhatsApp
-   // after Facebook, no skip, so the 1-hour ✅ and reminders reach them when Messenger's 24h window has
-   // closed. Push stays a bonus on top. Not Indonesia (WhatsApp is already step 1 there, with its own
-   // way out) and not no-code guests (they can't get back from WhatsApp to the Facebook tab, #1387).
-   const onboardingWhatsApp = source === 'connect' && !indoCountry;
-   const requireWhatsAppLine = (requireAllLines || onboardingWhatsApp) && whatsappRemindersEnabled && !isGuest;
+   // Not no-code guests (they can't get back from WhatsApp to the Facebook tab, #1387).
+   const requireWhatsAppLine = requireAllLines && whatsappRemindersEnabled && !isGuest;
    // requireReminders: where push can't work, WhatsApp becomes required, with "I don't have WhatsApp" as
    // the way out so nobody is locked in (2026-10-13: ~30 taps on a reminder that could never turn on).
    // Without the WhatsApp card on, there's nothing else to ask for, so it's the old rule.
@@ -559,9 +560,9 @@ export default function ContactsStep({
             return;
          }
          if (!iosMessenger) return;
-         const { data: code, error } = await requestMessengerCode();
+         const [{ data: code, error }, linkStyle] = await Promise.all([requestMessengerCode(), loadMessengerLinkStyle()]);
          if (cancelled || error || !code) return;
-         setPreparedMessenger({ code: String(code), link: buildMessengerVerifyLink(String(code)), at: Date.now() });
+         setPreparedMessenger({ code: String(code), link: buildMessengerVerifyLink(String(code), linkStyle), at: Date.now() });
       })();
       return () => {
          cancelled = true;
@@ -971,7 +972,7 @@ export default function ContactsStep({
             channel === 'whatsapp' ? await getSupabaseBrowserClient().rpc('start_whatsapp_verification') : await requestMessengerCode();
          if (error || !code) throw error ?? new Error('No code returned');
 
-         const link = channel === 'whatsapp' ? buildWhatsAppVerifyLink(code) : buildMessengerVerifyLink(String(code));
+         const link = channel === 'whatsapp' ? buildWhatsAppVerifyLink(code) : buildMessengerVerifyLink(String(code), await loadMessengerLinkStyle());
          if (channel === 'messenger' && iosMessenger) {
             // iOS without a prepared code (it failed or went stale): opening now, from script, would land
             // in a new tab. Make the card the real link instead and ask for one more tap.

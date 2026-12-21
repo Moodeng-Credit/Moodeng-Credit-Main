@@ -147,7 +147,7 @@ describe('A. a history sent once is never asked for again (switch on)', () => {
       expect(api.saveFollowup).toHaveBeenCalledTimes(3);
       expect(container.querySelector('[data-testid=statement-seen]')).toBeNull();
       expect(text()).not.toMatch(ASKED_AGAIN);
-      expect(text()).toContain('Show one payslip');
+      expect(text()).toContain('Show your payslips');
       expect(container.querySelector('[data-testid=stub-statement]')).toBeNull();
       expect(step.mounted).toBe(1);
    });
@@ -158,7 +158,7 @@ describe('A. a history sent once is never asked for again (switch on)', () => {
       await tap('Family');
       await tap('Savings at home');
       expect(text()).not.toMatch(ASKED_AGAIN);
-      expect(text()).not.toContain('Show one payslip');
+      expect(text()).not.toContain('Show your payslips');
       expect(container.querySelector('[data-testid=stub-statement]')).toBeNull();
       expect(container.querySelector('[data-testid=statement-seen]')).toBeNull();
       expect(api.saveFollowup).toHaveBeenCalledTimes(3);
@@ -174,13 +174,14 @@ describe('A. a history sent once is never asked for again (switch on)', () => {
       await answerAll();
       expect(text()).toMatch(ASKED_AGAIN);
    });
+   // The server puts questions on a read only with a switch on.
    it('switch off: unchanged (no recap, no questions, the proof card as today)', async () => {
       SWITCHES.signup = false;
       api.readEvidenceCache.mockReturnValue({});
-      await start(LOW);
+      await start({ ...LOW, asks: undefined } as IntakeRead);
       expect(container.querySelector('[data-testid=statement-seen]')).toBeNull();
       expect(text()).not.toContain('Rosa Lim');
-      expect(text()).toContain('Show one payslip');
+      expect(text()).toContain('Show your payslips');
       expect(api.saveFollowup).not.toHaveBeenCalled();
       expect(api.saveEvidence).not.toHaveBeenCalled();
    });
@@ -215,6 +216,6 @@ describe('B. the statement recap works as the card recap', () => {
       expect(step.mounted).toBe(1);
       expect(text()).not.toContain('Rosa Lim');
       expect(api.saveFollowup).not.toHaveBeenCalled();
-      expect(text()).toContain('Show one payslip');
+      expect(text()).toContain('Show your payslips');
    });
 });

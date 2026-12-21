@@ -17,6 +17,7 @@ import { isUserVerified } from '@/lib/isUserVerified';
 import type { LimitGrowth } from '@/lib/limitGrowth';
 import { useLadderLive } from '@/lib/ladderGate';
 import { isPaceCapping } from '@/lib/pace';
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import type { RootState } from '@/store/store';
 import type { Loan } from '@/types/loanTypes';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
@@ -48,6 +49,11 @@ const COPY = {
       from: (when: string) => `From ${when}`,
       limitStays: (amount: number) => `Stays $${amount}`,
       limitUp: (amount: number) => `Limit $${amount}`,
+      // raise_amount_hidden: the same slide without the dollars.
+      hHeadline: 'Wait and it grows more',
+      hHeadlineOld: 'Wait and your limit grows',
+      hGrows: 'Limit grows',
+      hGrowsMore: 'Limit grows more',
       foodTitle: 'Best days to pay',
       noReward: 'No reward',
       why: 'Why?',
@@ -86,6 +92,14 @@ const COPY = {
       from: (when: string) => `Simula ${when}`,
       limitStays: (amount: number) => `$${amount} pa rin`,
       limitUp: (amount: number) => `Limit $${amount}`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      hHeadline: 'Maghintay at mas lalaki ito',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      hHeadlineOld: 'Maghintay at lalaki ang limit mo',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      hGrows: 'Lalaki ang limit',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      hGrowsMore: 'Mas lalaki ang limit',
       foodTitle: 'Pinakamagandang araw magbayad',
       noReward: 'Walang reward',
       why: 'Bakit?',
@@ -271,7 +285,8 @@ export function useFastRepayNotice({
                       joinedAt: user?.createdAt,
                       streak,
                       locale,
-                      ceiling
+                      ceiling,
+                      rewardUnit
                    })
                 )
               : withoutPacedLevelUp(
@@ -334,6 +349,7 @@ export function FastRepayCarousel({
    onClose: () => void;
 }) {
    const copy = locale === 'fil' ? COPY.fil : COPY.en;
+   const hideAmount = useRaiseAmountHidden();
    // Its own copy: the food card's picture (baker in Pandesal mode). Without it the carousel crashed the dashboard.
    const rewardUnit = useStreakRewardUnit();
    const slides = useMemo<Slide[]>(
@@ -471,16 +487,20 @@ export function FastRepayCarousel({
                      ) : slide === 'limit' && notice.levelUp && choice ? (
                         <>
                            <p className={`-mt-1 text-[32px] font-black leading-9 ${GOLD_TEXT}`}>
-                              +${choice.early} → +${choice.full}
+                              {hideAmount ? copy.hHeadline : `+$${choice.early} → +$${choice.full}`}
                            </p>
                            <ul className="flex w-full flex-col gap-2">
                               <TimeRow
                                  good={false}
                                  neutral
-                                 result={`${copy.limitUp(choice.limit + choice.early)}${choice.spin ? ' + 🎡' : ''}`}
+                                 result={`${hideAmount ? copy.hGrows : copy.limitUp(choice.limit + choice.early)}${choice.spin ? ' + 🎡' : ''}`}
                                  when={copy.payToday}
                               />
-                              <TimeRow good result={copy.limitUp(choice.limit + choice.full)} when={copy.payFrom(choiceDay)} />
+                              <TimeRow
+                                 good
+                                 result={hideAmount ? copy.hGrowsMore : copy.limitUp(choice.limit + choice.full)}
+                                 when={copy.payFrom(choiceDay)}
+                              />
                            </ul>
                            <button type="button" onClick={openWhy} className="text-[15px] font-bold text-[#6b55f7] dark:text-[#b4a6ff]">
                               {copy.why} ›
@@ -489,11 +509,11 @@ export function FastRepayCarousel({
                      ) : slide === 'limit' && notice.levelUp ? (
                         <>
                            <p className={`-mt-1 text-[32px] font-black leading-9 ${GOLD_TEXT}`}>
-                              ${notice.levelUp.from} → ${notice.levelUp.to}
+                              {hideAmount ? copy.hHeadlineOld : `$${notice.levelUp.from} → $${notice.levelUp.to}`}
                            </p>
                            <ul className="flex w-full flex-col gap-2">
                               <TimeRow good={false} result={copy.limitStays(notice.levelUp.from)} when={copy.before(when)} />
-                              <TimeRow good result={copy.limitUp(notice.levelUp.to)} when={copy.from(when)} />
+                              <TimeRow good result={hideAmount ? copy.hGrows : copy.limitUp(notice.levelUp.to)} when={copy.from(when)} />
                            </ul>
                            {/* A small text link, not a second button: the reason is there for whoever wants it. */}
                            <button type="button" onClick={openWhy} className="text-[15px] font-bold text-[#6b55f7] dark:text-[#b4a6ff]">

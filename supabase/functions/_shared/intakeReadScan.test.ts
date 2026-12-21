@@ -55,9 +55,10 @@ const fakeSvc = (setting: string | null, names: { kyc?: string | null; typed?: s
    const svc = {
       from: (table: string) => {
          tables.push(table);
-         if (table === 'pre_screenings') return chain({ data: { id: PS_ID, intake_flow: true, name: names.typed ?? null }, error: null });
+         if (table === 'pre_screenings') return chain({ data: { id: PS_ID, status: 'open', intake_flow: true, name: names.typed ?? null }, error: null });
          if (table === 'telegram_bot_settings') return chain({ data: setting === null ? [] : [{ key: 'document_scans', value: setting }], error: null });
          if (table === 'kyc_identities') return chain({ data: names.kyc ? { full_name: names.kyc } : null, error: null });
+         if (table === 'document_scans' || table === 'income_documents') return chain({ data: [], error: null });
          throw new Error(`unexpected table ${table}`);
       },
       storage: { from: () => ({ download: async () => ({ data: new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])], { type: 'image/png' }), error: null }) }) },
@@ -150,7 +151,8 @@ const HISTORY = {
 Deno.test('intake read, setting on: the copy gets the real name (ID check first, else a 2-word typed name)', async () => {
    const kyc = await run('on', { kyc: 'Liza Marquez', typed: 'liza' }, HISTORY);
    assertEquals(kyc.tables.slice(0, 2), ['pre_screenings', 'telegram_bot_settings']);
-   assertEquals([...kyc.tables.slice(2)].sort(), ['kyc_identities', 'pre_screenings']);
+   // After those, the paper checks look at the ID name too, and for the same file from another account.
+   assertEquals([...kyc.tables.slice(2, 4)].sort(), ['kyc_identities', 'pre_screenings']);
    const facts = (r: Awaited<ReturnType<typeof run>>) =>
       (r.rpcs.find((x) => x.fn === 'document_scan_save')!.args as { p_facts: { cash_in: Array<{ php: number }>; top_in: Array<{ php: number }> } }).p_facts;
    // Her own 4,000 is a cash-in, not money from someone else.

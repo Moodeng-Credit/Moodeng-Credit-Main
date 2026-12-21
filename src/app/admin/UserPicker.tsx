@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import { loadEmptyTwins, swapEmptyTwins } from '@/app/admin/emptyTwins';
+
 import { type AdminUserOption, searchUsersForPicker } from './adminSupabase';
 
 // Searchable dropdown of users (by username or email). Calls onPick with the chosen user.
@@ -30,8 +32,8 @@ export default function UserPicker({
          setLoading(true);
          setError(null);
          try {
-            const rows = await searchUsersForPicker(search);
-            if (!cancelled) setOptions(rows);
+            const [rows, twins] = await Promise.all([searchUsersForPicker(search), loadEmptyTwins()]);
+            if (!cancelled) setOptions(swapEmptyTwins(rows, twins));
          } catch (err) {
             if (!cancelled) setError((err as { message?: string })?.message || 'Search failed.');
          } finally {

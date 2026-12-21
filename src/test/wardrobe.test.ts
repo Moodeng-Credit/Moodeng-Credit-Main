@@ -8,6 +8,8 @@ import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import '@/test/showRaiseAmounts';
+
 import { ToastProvider } from '@/components/ToastSystem/contexts/ToastContext';
 
 import { store } from '@/store/store';

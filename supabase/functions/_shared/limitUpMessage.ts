@@ -45,46 +45,113 @@ export const spinReadyWhatsAppLine = (lang: LimitUpLang) =>
 
 // Spec 6p: a limit increase was EARNED and waits for the borrower's tap. Sent when the row is written
 // (app_private.tell_limit_earned -> admin-messenger limit_up with claim: true); nothing is sent on the claim.
-// One wording for every borrower: the amount is their own, nothing about tiers, caps or chances.
-// `source` is the claim row's limit_claims.source. 'repay' (the +$1 for an on-time repayment, migration
+// NEVER how much (George, 2026-12-17: they find out in the app, when they spin or claim): no amount is passed in
+// here, so none can slip into the words. Nothing about tiers, caps or chances either.
+// `source` is the claim row's limit_claims.source. 'repay' (an on-time repayment, migration
 // 20261206190000) and 'streak' (the every-3rd on-time extra) have their own thank-you words; nothing is ever
 // added about what waiting would have given. Any other source (or none): the words as before.
 /** Messenger free text (only lands inside Meta's 24h window). */
-export const limitEarnedMessengerText = (name: string, amount: number, lang: LimitUpLang, source?: string | null) => {
+export const limitEarnedMessengerText = (name: string, lang: LimitUpLang, source?: string | null) => {
    if (source === 'repay')
       return lang === 'fil'
          ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
-           `🎁 Salamat sa pagbabayad, ${name}! Naghihintay ang +${money(amount)} mo. I-tap para i-claim: ${CLAIM_URL}`
-         : `🎁 Thank you for paying, ${name}! Your +${money(amount)} is waiting. Tap to claim: ${CLAIM_URL}`;
+           `🎁 Salamat sa pagbabayad, ${name}! May naghihintay kang dagdag sa credit limit. I-tap para i-claim: ${CLAIM_URL}`
+         : `🎁 Thank you for paying, ${name}! A credit limit increase is waiting for you. Tap to claim: ${CLAIM_URL}`;
    if (source === 'streak')
       return lang === 'fil'
          ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
-           `🎁 3 beses on time, ${name}! Naghihintay ang dagdag mong +${money(amount)}. I-tap para i-claim: ${CLAIM_URL}`
-         : `🎁 3 on time, ${name}! Your extra +${money(amount)} is waiting. Tap to claim: ${CLAIM_URL}`;
+           `🎁 3 beses on time, ${name}! May naghihintay kang extra na dagdag sa credit limit. I-tap para i-claim: ${CLAIM_URL}`
+         : `🎁 3 on time, ${name}! An extra credit limit increase is waiting for you. Tap to claim: ${CLAIM_URL}`;
    return lang === 'fil'
-      ? `🎁 ${name}, naghihintay ang +${money(amount)} mo. I-tap para i-claim: ${CLAIM_URL}`
-      : `🎁 ${name}, your +${money(amount)} is waiting. Tap to claim: ${CLAIM_URL}`;
+      ? `🎁 ${name}, may naghihintay kang dagdag sa credit limit. I-tap para i-claim: ${CLAIM_URL}`
+      : `🎁 ${name}, a credit limit increase is waiting for you. Tap to claim: ${CLAIM_URL}`;
 };
 
 /**
- * {{2}} of moodeng_follow_up for an earned increase (no "$": Meta template params reject it). The template
+ * {{2}} of moodeng_follow_up for an earned increase. The template
  * already greets them by name ({{1}}), so the 'repay' / 'streak' twins carry the same words without the name,
- * the emoji or the link (USDC instead of "$", moodeng.app/dashboard as the other lines).
+ * the emoji or the link (moodeng.app/dashboard as the other lines).
  */
-export const limitEarnedWhatsAppLine = (amount: number, lang: LimitUpLang, source?: string | null) => {
+export const limitEarnedWhatsAppLine = (lang: LimitUpLang, source?: string | null) => {
    if (source === 'repay')
       return lang === 'fil'
          ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
-           `Salamat sa pagbabayad! Naghihintay ang +${usdc(amount)} mo. Buksan ang moodeng.app/dashboard at i-tap ang Claim`
-         : `Thank you for paying! Your +${usdc(amount)} is waiting. Open moodeng.app/dashboard and tap Claim`;
+           `Salamat sa pagbabayad! May naghihintay kang dagdag sa credit limit. Buksan ang moodeng.app/dashboard at i-tap ang Claim`
+         : `Thank you for paying! A credit limit increase is waiting for you. Open moodeng.app/dashboard and tap Claim`;
    if (source === 'streak')
       return lang === 'fil'
          ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
-           `3 beses on time! Naghihintay ang dagdag mong +${usdc(amount)}. Buksan ang moodeng.app/dashboard at i-tap ang Claim`
-         : `3 on time! Your extra +${usdc(amount)} is waiting. Open moodeng.app/dashboard and tap Claim`;
+           `3 beses on time! May naghihintay kang extra na dagdag sa credit limit. Buksan ang moodeng.app/dashboard at i-tap ang Claim`
+         : `3 on time! An extra credit limit increase is waiting for you. Open moodeng.app/dashboard and tap Claim`;
    return lang === 'fil'
-      ? `May naghihintay kang dagdag sa credit limit: ${usdc(amount)}. Buksan ang moodeng.app/dashboard at i-tap ang Claim`
-      : `A credit limit increase of ${usdc(amount)} is waiting for you. Open moodeng.app/dashboard and tap Claim`;
+      ? `May naghihintay kang dagdag sa credit limit. Buksan ang moodeng.app/dashboard at i-tap ang Claim`
+      : `A credit limit increase is waiting for you. Open moodeng.app/dashboard and tap Claim`;
+};
+
+// ── The raise waits for PROOF (raise_needs_proof, migrations 20261214130000 + 20261214140000) ──
+// A borrower whose raise is held until proof is on file must not be told "Tap to claim": there is nothing to tap.
+// The message names exactly what is still missing (the same three things as the raise card's buttons), or
+// "your income proof" when one proof is asked. `need` comes from public.raise_proof_for_message.
+export type ProofPart = 'payslip' | 'earnings' | 'history' | 'bill';
+export type ProofNeed = { missing: ProofPart[] };
+/** The server's answer -> what to ask for, or null when the raise can be claimed (or the answer is unreadable). Pure. */
+export const proofNeedOf = (raw: unknown): ProofNeed | null => {
+   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+   const r = raw as { state?: unknown; parts?: unknown };
+   if (r.state !== 'send' && r.state !== 'checking') return null;
+   const p = r.parts && typeof r.parts === 'object' && !Array.isArray(r.parts) ? (r.parts as Record<string, unknown>) : null;
+   if (!p || typeof p.income !== 'boolean' || typeof p.history !== 'boolean' || typeof p.bill !== 'boolean') return { missing: [] };
+   const missing: ProofPart[] = [];
+   if (!p.income) missing.push(p.income_kind === 'earnings' ? 'earnings' : 'payslip');
+   if (!p.history) missing.push('history');
+   if (!p.bill) missing.push('bill');
+   return { missing };
+};
+const PART_WORDS: Record<LimitUpLang, Record<ProofPart, string>> = {
+   en: { payslip: 'payslip', earnings: 'earnings screen', history: 'GCash history (1 month)', bill: 'electric bill' },
+   fil: { payslip: 'payslip', earnings: 'earnings screen', history: 'GCash history (1 buwan)', bill: 'electric bill' }
+};
+const listOf = (words: string[], and: string) =>
+   words.length <= 1 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} ${and} ${words[words.length - 1]}`;
+/** "Send your GCash history and electric bill to get it" (no full stop, no link). Pure. */
+export const proofAskLine = (need: ProofNeed, lang: LimitUpLang) => {
+   const what = need.missing.length
+      ? listOf(need.missing.map((part) => PART_WORDS[lang][part]), lang === 'fil' ? 'at' : 'and')
+      : lang === 'fil'
+        ? 'patunay ng kita'
+        : 'income proof';
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+   return lang === 'fil' ? `I-send ang ${what} mo para makuha ito` : `Send your ${what} to get it`;
+};
+/** Messenger free text for a raise that waits for proof. */
+export const limitEarnedProofMessengerText = (name: string, lang: LimitUpLang, need: ProofNeed, source?: string | null) => {
+   const ask = `${proofAskLine(need, lang)}: ${CLAIM_URL}`;
+   if (source === 'repay')
+      return lang === 'fil'
+         ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+           `🎁 Salamat sa pagbabayad, ${name}! May naghihintay kang dagdag sa credit limit. ${ask}`
+         : `🎁 Thank you for paying, ${name}! A credit limit increase is waiting for you. ${ask}`;
+   if (source === 'streak')
+      return lang === 'fil'
+         ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+           `🎁 3 beses on time, ${name}! May naghihintay kang extra na dagdag sa credit limit. ${ask}`
+         : `🎁 3 on time, ${name}! An extra credit limit increase is waiting for you. ${ask}`;
+   return lang === 'fil' ? `🎁 ${name}, may naghihintay kang dagdag sa credit limit. ${ask}` : `🎁 ${name}, a credit limit increase is waiting for you. ${ask}`;
+};
+/** {{2}} of moodeng_follow_up for a raise that waits for proof (no name, no emoji). */
+export const limitEarnedProofWhatsAppLine = (lang: LimitUpLang, need: ProofNeed, source?: string | null) => {
+   const ask = `${proofAskLine(need, lang)} ${lang === 'fil' ? 'sa' : 'at'} moodeng.app/dashboard`;
+   if (source === 'repay')
+      return lang === 'fil'
+         ? `Salamat sa pagbabayad! May naghihintay kang dagdag sa credit limit. ${ask}` // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+         : `Thank you for paying! A credit limit increase is waiting for you. ${ask}`;
+   if (source === 'streak')
+      return lang === 'fil'
+         ? `3 beses on time! May naghihintay kang extra na dagdag sa credit limit. ${ask}` // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+         : `3 on time! An extra credit limit increase is waiting for you. ${ask}`;
+   return lang === 'fil'
+      ? `May naghihintay kang dagdag sa credit limit. ${ask}` // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      : `A credit limit increase is waiting for you. ${ask}`;
 };
 
 // ── "Your raise is waiting": ONE channel, ONCE per earned raise (review 2026-11-30, S10) ──

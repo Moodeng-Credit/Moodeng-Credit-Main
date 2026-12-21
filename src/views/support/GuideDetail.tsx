@@ -1,7 +1,6 @@
 import { Navigate, useParams } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
-import { useLadderLive } from '@/lib/ladderGate';
 import { useBakeryOn } from '@/views/pandesal/entry';
 import NeedMoreHelp from '@/views/support/components/NeedMoreHelp';
 import SupportHeader from '@/views/support/components/SupportHeader';
@@ -44,10 +43,8 @@ const GUIDE_DETAIL_COPY = {
 export default function GuideDetail() {
    const { slug } = useParams<{ slug: string }>();
    const { locale } = useLocalization();
-   // The ladder gate (src/lib/ladderGate.ts): closed or signed out = today's wording.
-   const ladderLive = useLadderLive();
    const copy = GUIDE_DETAIL_COPY[locale] ?? GUIDE_DETAIL_COPY.en;
-   const guide = getGuideForLocale(slug, locale, ladderLive);
+   const guide = getGuideForLocale(slug, locale);
    // The Pandesal guide's "never spent" line is untrue while the bakery is on for them: read only on that guide.
    const bakeryOn = useBakeryOn(slug === PANDESAL_SPEND_GUIDE.slug);
 

@@ -192,6 +192,20 @@ Deno.test('gate: a returned income document ("reply with the password") also ope
    });
 });
 
+Deno.test('gate: nobody asked, but a PDF of theirs is still locked → hidden and tried on it (2026-12-15)', async () => {
+   const base = world({ askedHoursAgo: null });
+   const waiting: Fixture = (table, ops) =>
+      table === 'locked_pdfs' ? [{ bucket: 'proof-requests', path: 'tok/wallet/h.pdf', user_id: USER, source: 'proof_request', source_id: null, asked_at: null, tries: 0 }] : base(table, ops);
+   await run(async () => {
+      const gate = await gatePasswordReply(fakeSvc(waiting), typedEvent(CANARY));
+      assertEquals([gate.secret, gate.event.text, gate.ask?.waitingFor], [CANARY, PASSWORD_HIDDEN, USER]);
+      await handleHiddenPasswordReply(fakeSvc(waiting), { ...gate, secret: gate.secret!, ask: gate.ask! });
+   });
+   const went = leaks();
+   assertEquals(went.length, 1, JSON.stringify(went));
+   assert(went[0].detail.includes('"pdf_password_user"') && went[0].detail.includes('kyc-cross-check'), went[0].detail);
+});
+
 Deno.test('gate: an attachment carrying the earlier password as its text (contact.last_message) is hidden, not tried', async () => {
    await run(async () => {
       const ev = parseSendPulseEvents({
@@ -232,6 +246,10 @@ for (const [label, opts] of [
       const screens = seen.filter((r) => r.kind.startsWith('fetch:api.sendpulse.com') && r.detail.includes('screenshots of every page'));
       assertEquals(screens.length, expectScreens ? 1 : 0, 'screenshots ask');
       if (expectScreens) assert(seen.some((r) => r.kind === 'db.update:users' && r.detail.includes('messenger_photo_intake_until')), 'chat opened for screenshots');
+      // An income document: the password box is on the website, so the message carries a button to /documents
+      // and says the chat password is not used (it was never tried). A pre-screening ask keeps the plain text.
+      const site = seen.filter((r) => r.kind.startsWith('fetch:api.sendpulse.com') && r.detail.includes('moodeng.app/documents'));
+      assertEquals(site.length > 0, 'incomeDocAsk' in opts, 'button to the website');
       assertEquals(tries.length, expectTry ? 1 : 0);
       assertEquals(
          leaks().map((r) => r.kind),

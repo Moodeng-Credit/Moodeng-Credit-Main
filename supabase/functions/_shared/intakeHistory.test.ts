@@ -169,3 +169,83 @@ Deno.test('several screenshots of one history: overlapping rows are kept once', 
    assertEquals(merged.length, BETTING.length);
    assertEquals(merged[0].date, '2026-11-01');
 });
+
+Deno.test('overlapping screenshots: the same timed row worded two ways is counted once; two real payments stay two', () => {
+   // The reader put the time in the wording on one screenshot and not on the next.
+   const first = {
+      transactions: [tx(day(14), 3002, '2:45 PM Cashin from Bank A', '2:45 PM'), tx(day(14), -1000, 'Pay via Scanned QR', '2:57 PM')]
+   };
+   const second = {
+      transactions: [tx(day(14), 3002, 'Cashin from Bank A', '2:45 PM'), tx(day(14), 9434, 'Cashin from Bank A', '4:11 PM')]
+   };
+   const merged = mergeTransactions([first, second]);
+   assertEquals(merged.length, 3);
+   assertEquals(historyFacts({ transactions: merged }, DEFAULT_LISTS, null, TODAY).money_in, 3002 + 9434);
+   // Two payments of the same amount in the same minute, both on one screenshot: two real payments, also after the overlap.
+   const twice = {
+      transactions: [tx(day(15), -1000, 'Pay via Scanned QR', '5:17 AM'), tx(day(15), -1000, 'Pay via Scanned QR', '5:17 AM')]
+   };
+   assertEquals(mergeTransactions([twice, twice]).length, 2);
+   // No time printed: the old rule, so several same-amount payments on a day with different wording all stay.
+   const untimed = { transactions: [tx(day(16), -1000, 'Store A'), tx(day(16), -1000, 'Store B')] };
+   assertEquals(mergeTransactions([untimed, { transactions: [tx(day(16), -1000, 'Store A')] }]).length, 2);
+});
+
+Deno.test('unnamed payments between midnight and 6 AM: counted only when it is a habit, never as betting', () => {
+   const night = (d: number, times: string[]) => times.map((t) => tx(day(d), -1000, 'Pay via Scanned QR', t));
+   const habit = historyFacts(
+      {
+         transactions: [
+            ...night(14, ['12:09 AM', '12:25 AM', '12:43 AM', '1:16 AM']),
+            ...night(15, ['4:41 AM', '4:58 AM', '5:17 AM', '5:21 AM'])
+         ]
+      },
+      DEFAULT_LISTS,
+      null,
+      TODAY
+   );
+   assertEquals(habit.night_pays, { count: 8, total: 8000, nights: 2 });
+   assertEquals(habit.bet.total, 0);
+   // A night-shift worker buying a meal most nights: not this. Daytime payments: not this.
+   const meals = historyFacts(
+      { transactions: [10, 11, 12, 13, 14, 15, 16].flatMap((d) => night(d, ['2:30 AM'])) },
+      DEFAULT_LISTS,
+      null,
+      TODAY
+   );
+   assertEquals(meals.night_pays, undefined);
+   const daytime = historyFacts(
+      { transactions: night(14, ['1:10 PM', '2:20 PM', '3:30 PM', '4:40 PM', '5:50 PM', '6:05 PM']) },
+      DEFAULT_LISTS,
+      null,
+      TODAY
+   );
+   assertEquals(daytime.night_pays, undefined);
+});
+
+Deno.test('"not mine": a proof they say is someone else\'s proves nothing about their income', () => {
+   const path = 't/intake-proof-1.jpg';
+   const r = {
+      path,
+      status: 'read',
+      readable: true,
+      doc_type: 'payslip',
+      monthly_php: 18_000,
+      period_days: 30,
+      currency: 'PHP',
+      warnings: []
+   };
+   const answers = { work: 'job', band: 'b14', proof: { files: [{ path, name: 'p.jpg', mime: 'image/jpeg', size: 1 }] } };
+   const ev = evidenceOf(answers as never, { proof: r } as never, { accountName: 'Applicant One' });
+   const mine = seedState(answers as never, ev);
+   mine.story.saidMonthly = 18_000;
+   assertEquals(decide(mine, ev).basis, 'proven');
+   const notMine = seedState(answers as never, ev);
+   notMine.story.saidMonthly = 18_000;
+   notMine.facts.proof_own = { ...notMine.facts.proof_own, status: 'said', value: 'not_mine' };
+   const d = decide(notMine, ev);
+   assertEquals([d.basis, d.provenPhp, d.facts.kept.status], ['said_capped', null, 'said']);
+   assert((d.tier ?? 0) <= 2);
+   assert(d.personWhy.includes('The proof is not in their name'));
+   assert(d.personWhy.includes('Income is said only, not proven'));
+});

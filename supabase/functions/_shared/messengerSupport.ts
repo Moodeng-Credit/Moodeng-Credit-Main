@@ -138,6 +138,7 @@ export type IncomeDocSummary = {
    resend_reason: string | null;
    decision: string | null;
    risk: string | null;
+   flags?: Array<{ code?: string; severity?: string }> | null;
 };
 
 const agoText = (ms: number) => {
@@ -145,6 +146,15 @@ const agoText = (ms: number) => {
    if (minutes < 60) return `${minutes} min ago`;
    const hours = Math.round(minutes / 60);
    return hours < 48 ? `${hours}h ago` : `${Math.round(hours / 24)} days ago`;
+};
+
+/** The red badge text for an income proof: gambling alone is not "fraud signs". Pure. */
+export const incomeDocRedText = (risk: string | null, flags: IncomeDocSummary['flags']): string => {
+   if (risk !== 'red') return '';
+   const red = Array.isArray(flags) ? flags.filter((f) => f?.severity === 'red') : [];
+   const gambling = red.some((f) => f.code === 'gambling');
+   const fraud = red.some((f) => f.code !== 'gambling') || !gambling;
+   return ` · ${[fraud ? '🚨 fraud signs' : null, gambling ? '🎰 gambling' : null].filter(Boolean).join(' · ')}`;
 };
 
 /** One line for the ticket and the ping. Pure. */
@@ -161,13 +171,13 @@ export const formatIncomeDocStatus = (doc: IncomeDocSummary, now: number) => {
                : doc.verdict === 'looks_good'
                  ? '✅ looks good, waiting for your decision'
                  : 'being read';
-   return `📄 Proof of income · sent ${agoText(now - Date.parse(doc.created_at))} · ${state}${doc.risk === 'red' ? ' · 🚨 fraud signs' : ''}`;
+   return `📄 Proof of income · sent ${agoText(now - Date.parse(doc.created_at))} · ${state}${incomeDocRedText(doc.risk, doc.flags)}`;
 };
 
 const loadIncomeDocStatus = async (svc: Svc, userId: string, now: number): Promise<string | null> => {
    const { data } = await svc
       .from('income_documents')
-      .select('created_at, status, verdict, resend_reason, decision, risk')
+      .select('created_at, status, verdict, resend_reason, decision, risk, flags')
       .eq('user_id', userId)
       .gte('created_at', new Date(now - INCOME_DOC_LOOKBACK_MS).toISOString())
       .order('created_at', { ascending: false })
@@ -493,7 +503,11 @@ export const relayAgentReply = async (svc: Svc, messageId: string): Promise<{ ok
          ? "It's been more than 7 days since they last wrote, and Discord replies only reach people up to 7 days after their last message."
          : sent.reason === 'send_failed'
            ? 'Messenger refused it.'
-           : `SendPulse said: ${sent.reason}.`;
+           : sent.reason === 'no_psid'
+             ? "We don't hold this person's Facebook id, so our app cannot message them."
+             : sent.reason === 'unsubscribed'
+               ? 'They asked for no more messages, or they are ghosted.'
+               : `The send said: ${sent.reason}.`;
    await alertTeam(
       svc,
       `⚠️ A Discord reply to ${who} was NOT delivered on Messenger. ${why}\nReply from the Page inbox instead.\n> ${message.body.slice(0, 300)}`,

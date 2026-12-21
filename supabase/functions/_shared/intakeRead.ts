@@ -14,12 +14,14 @@ import { evidenceSignupOn, GSCORE_IMAGE_TYPES, GSCORE_MAX_FILES, GSCORE_SYSTEM, 
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefinitions.ts';
 import { type AskCard, asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { fileMarkers, imageInfo, isAiSize } from './fileForensics.ts';
-import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, slipsOf } from './incomeDocs.ts';
+import { walletNotable } from './businessWallet.ts';
+import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, type Metrics, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, slipsOf } from './incomeDocs.ts';
 import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intakeBusiness.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
 import { payMonth } from './payslipMonth.ts';
 import { paydayPayAll } from './paydayPay.ts';
+import { photoGaps, unseenDays } from './photoGaps.ts';
 import { hireDateOf, scanFacts } from './scanFacts.ts';
 import { bankInOf, cutoffLabel, day, longestGapOf, manilaToday, otherCutoff } from './proofGaps.ts';
 import { ageMonths, DEFAULT_LISTS, HISTORY_CHUNK_FILES, HISTORY_MAX_FILES, historyFacts, type Lists, mergeTransactions, toList } from './intakeHistory.ts'; // INTERVIEW hook
@@ -110,6 +112,27 @@ export const intakeMonthlyPhp = (read: IncomeProofRead, regular: Array<{ amount:
    });
 };
 
+/**
+ * SIGN-UP FULL LIST (2026-12-15): a payslip's take-home (net) pay, on the same footing as intakeMonthlyPhp (one
+ * half-month payslip is half a month, never doubled). Only "left over after rent, bills, debts" reads it; the tier
+ * stays on monthly_php. Null when it is not a peso payslip or no net pay is printed. Pure.
+ */
+export const intakeNetMonthlyPhp = (read: Pick<IncomeProofRead, 'currency' | 'doc_type' | 'net_pay'>): number | null =>
+   (read.currency ?? 'PHP').toUpperCase() === 'PHP' && read.doc_type === 'payslip' && Number(read.net_pay ?? 0) > 0 ? Math.round(Number(read.net_pay)) : null;
+
+/**
+ * TURNOVER IS NOT INCOME at sign-up (2026-12-13): the share of the money in that still counts. Out: their own
+ * accounts, loans, reversals, and money going back and forth with the same wallet numbers (incomeDocs.notIncomeRows).
+ * "In and out again within a day" stays IN here: pay received on GCash and cashed out the same day is common.
+ * 1 = nothing taken out. The cleaned figure (clean_php) is for the team card and the question only: the tier and
+ * the holds still stand on monthly_php, as before (one case is not enough to lower anyone on). Pure.
+ */
+export const incomeShare = (metrics: Pick<Metrics, 'total_in' | 'not_income'>): number => {
+   if (!(metrics.total_in > 0)) return 1;
+   const out = (metrics.not_income ?? []).filter((x) => x.kind !== 'in_and_out').reduce((s, x) => s + x.total, 0);
+   return Math.round(Math.min(1, Math.max(0, 1 - out / metrics.total_in)) * 1000) / 1000;
+};
+
 /** One read, in the shape the cards use. Pure. */
 export const toIntakeRead = (
    card: 'proof' | 'bill' | 'gcash' | 'extra',
@@ -149,11 +172,24 @@ export const toIntakeRead = (
    const history = read.doc_type !== 'payslip';
    const { senders, regular } = sendersOf(doc);
    const monthly = intakeMonthlyPhp(read, metrics.regular_deposits, metrics.pay);
+   // Only when the figure IS the money in (no pay line): what is left of it after cleaning.
+   const share = history && !(metrics.pay && (metrics.pay.monthly ?? 0) > 0) ? incomeShare(metrics) : 1;
+   const net = intakeNetMonthlyPhp(read);
+   const facts = history && doc.transactions.length ? historyFacts(doc, ctx.lists ?? DEFAULT_LISTS, card === 'gcash' ? null : monthly, today) : null;
+   // Days between two photos that no photo shows are not days of history (photoGaps.ts).
+   const from = [base.period_start, facts?.from].filter((d): d is string => Boolean(d)).sort()[0];
+   const to = [base.period_end, facts?.to].filter((d): d is string => Boolean(d)).sort().pop();
+   const unseen = history && from && to ? unseenDays(doc.unseen, from, to) : 0;
    return {
       ...base,
+      ...(unseen > 0 ? { shown_days: Math.max(0, (days(from as string, to as string) ?? 0) - unseen) } : {}),
       monthly_php: monthly,
+      // SIGN-UP FULL LIST: the payslip's take-home pay, for "left over" only.
+      ...(net != null ? { net_monthly_php: net } : {}),
+      ...(share < 1 && monthly != null && monthly > 0 ? { clean_php: Math.round(monthly * share) } : {}),
+      ...(history && walletNotable(metrics.wallet) ? { wallet: { ...metrics.wallet, interview: true } } : {}),
       // INTERVIEW hook: largest transfers in, dates covered, betting and lender repayments, all worked out in code.
-      ...(history && doc.transactions.length ? { history: historyFacts(doc, ctx.lists ?? DEFAULT_LISTS, card === 'gcash' ? null : monthly, today) } : {}),
+      ...(facts ? { history: facts } : {}),
       // WHAT'S MISSING (proofGaps.ts): which bank accounts the money came from, and the longest silent stretch.
       ...(history && doc.transactions.length
          ? {
@@ -229,6 +265,9 @@ export const payslipCard = (read: IntakeRead, doc: Pick<Extracted, 'doc_type' | 
       return {
          ...read,
          monthly_php: counted != null ? Math.round(counted / (month.months || 1)) : read.monthly_php,
+         // SIGN-UP FULL LIST: the month's take-home pay, added up the same way; null when a payslip shows no net (one
+         // half's net is not the month's, so "left over" then goes back to monthly_php).
+         net_monthly_php: month.net != null && month.net > 0 ? Math.round(month.net / (month.months || 1)) : null,
          period_start: start,
          period_end: end,
          period_days: days(start, end),
@@ -246,6 +285,16 @@ export const payslipCard = (read: IntakeRead, doc: Pick<Extracted, 'doc_type' | 
    const other = dated ? otherCutoff(s as string, e as string, today) : null;
    return { ...read, pay_halves: { got, full: false, need: other ? cutoffLabel(other.from, other.to) : '' } };
 };
+
+type PapersRow = { status: string; team_decision: string | null };
+/**
+ * Still taking papers? Not sent yet, or sent and not decided: the interview and its help rounds ask for papers after
+ * Send too (the same rule as app_private.pre_screening_takes_papers, which checks the upload and the save). Pure.
+ */
+export const takesPapers = (r: PapersRow): boolean =>
+   r.status === 'open' || ((r.status === 'sent' || r.status === 'graded') && !r.team_decision);
+/** What the interview can ask for after Send. */
+const LATE_CARDS = new Set(['proof', 'bill', 'gcash', 'extra']);
 
 export async function readIntakeUpload(
    svc: SupabaseClient,
@@ -278,13 +327,12 @@ export async function readIntakeUpload(
    const path = list[0];
    const { data } = await svc
       .from('pre_screenings')
-      .select('id, intake_flow')
+      .select('id, intake_flow, status, team_decision')
       .eq('token', token)
       .eq('user_id', userId)
-      .eq('status', 'open')
       .maybeSingle();
-   const row = data as { id: string; intake_flow: boolean } | null;
-   if (!row?.intake_flow) return { ok: false, error: 'not_found' };
+   const row = data as ({ id: string; intake_flow: boolean } & PapersRow) | null;
+   if (!row?.intake_flow || !takesPapers(row) || (row.status !== 'open' && !LATE_CARDS.has(card))) return { ok: false, error: 'not_found' };
    if (card === 'gscore') return readGscoreUpload(svc, userId, row.id, path, apiKey);
    if (isBizPhotoCard(card)) return readBusinessUpload(svc, userId, row.id, card, path, apiKey);
    if (isAppsCard(card)) return readAppsUpload(svc, userId, row.id, card, list);
@@ -297,7 +345,9 @@ export async function readIntakeUpload(
       const settings = loadIntakeSettings(svc);
       // EVIDENCE: the switch is on for this person and they are not on the Indonesia track. The market is asked only
       // when the switch is on, so with it off the queries are exactly today's.
-      const evidence = settings.then((s) => (evidenceSignupOn(s.evidenceSignup.value, s.evidenceSignup.testIds, userId) ? notIndonesia(svc, userId) : false));
+      const record = settings.then((s) => evidenceSignupOn(s.evidenceSignup.value, s.evidenceSignup.testIds, userId));
+      // signup_paper_questions: the questions alone, without the rest of evidence_signup.
+      const evidence = settings.then((s) => (paperQuestionsOn(s, userId) ? notIndonesia(svc, userId) : false));
       // Setting on only: the borrower's real name for the copy (own cash-ins), waited for by the background save alone.
       // EVIDENCE: also when the switch is on (their own money in is not asked about as someone else's).
       const holder = settings.then(async (s) => (s.scans || (await evidence) ? loadHolderName(svc, userId, row.id) : null));
@@ -330,7 +380,11 @@ export async function readIntakeUpload(
             )
          ).filter((o): o is NonNullable<typeof o> => Boolean(o));
          const out = outs.find((o) => o.read.readable) ?? outs[0] ?? null;
-         const doc = out?.doc && outs.length > 1 ? { ...out.doc, transactions: mergeTransactions(outs.flatMap((o) => (o.doc ? [o.doc] : []))) } : (out?.doc ?? null);
+         const docs = outs.flatMap((o) => (o.doc ? [o.doc] : []));
+         // Each chunk counts its pages from 1: the stretches no photo shows are looked for across all of them. Not next
+         // to a PDF, whose own dates are not known apart here.
+         const gaps = docs.length > 1 && !all.some((x) => x.mime === 'application/pdf') ? photoGaps(docs.flatMap((d, i) => d.transactions.map((t) => ({ ...t, page: i * 100 + t.page })))) : [];
+         const doc = out?.doc && outs.length > 1 ? { ...out.doc, unseen: gaps, transactions: mergeTransactions(docs) } : (out?.doc ?? null);
          read = out ? toIntakeRead(card as 'proof' | 'bill' | 'gcash' | 'extra', path, out.read, doc, { lists }) : failed(path, 'failed');
          // A payslip: which cut-offs came, which one is still needed, and the month's pay once both are in.
          if (card === 'proof' && out) read = payslipCard(read, doc);
@@ -342,7 +396,7 @@ export async function readIntakeUpload(
             const lines = Array.isArray(doc.payslip?.deduction_lines) && doc.payslip.deduction_lines.length > 0;
             read = withAsks(read, asksOf(card as AskCard, facts, { lines }));
             const hired = hireDateOf(doc);
-            if (hired) paper = { date: hired, doc_type: read.doc_type };
+            if (hired && (await record)) paper = { date: hired, doc_type: read.doc_type };
          }
       }
    }
@@ -757,18 +811,24 @@ export async function loadLists(svc: SupabaseClient): Promise<Lists> {
    return (await loadIntakeSettings(svc)).lists;
 }
 
+type Switch = { value: string | null; testIds: string | null };
+export type IntakeSettings = { lists: Lists; scans: boolean; definitions: boolean; evidenceSignup: Switch; paperQuestions: Switch };
+/** Are lines on their papers asked about: evidence_signup (with its other cards) or signup_paper_questions alone. Pure. */
+export const paperQuestionsOn = (s: Pick<IntakeSettings, 'evidenceSignup' | 'paperQuestions'>, userId: string | null | undefined): boolean =>
+   evidenceSignupOn(s.evidenceSignup.value, s.evidenceSignup.testIds, userId) || evidenceSignupOn(s.paperQuestions.value, s.paperQuestions.testIds, userId);
+
 /**
  * The lists above plus the document_scans and income_definitions settings (documentScans.ts, incomeDefinitions.ts) and
  * the evidence_signup switch, in one query. Never throws: anything unreadable = the seeds, scans off and definitions off.
  */
 export async function loadIntakeSettings(
    svc: SupabaseClient
-): Promise<{ lists: Lists; scans: boolean; definitions: boolean; evidenceSignup: { value: string | null; testIds: string | null } }> {
+): Promise<IntakeSettings> {
    try {
       const { data } = await svc
          .from('telegram_bot_settings')
          .select('key, value')
-         .in('key', ['gambling_merchants', 'lender_names', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, 'evidence_signup', 'evidence_signup_test_user_ids']);
+         .in('key', ['gambling_merchants', 'lender_names', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, 'evidence_signup', 'evidence_signup_test_user_ids', 'signup_paper_questions', 'signup_paper_questions_test_user_ids']);
       const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
       const parse = (key: string) => {
          try {
@@ -785,9 +845,13 @@ export async function loadIntakeSettings(
          evidenceSignup: {
             value: rows.find((r) => r.key === 'evidence_signup')?.value ?? null,
             testIds: rows.find((r) => r.key === 'evidence_signup_test_user_ids')?.value ?? null
+         },
+         paperQuestions: {
+            value: rows.find((r) => r.key === 'signup_paper_questions')?.value ?? null,
+            testIds: rows.find((r) => r.key === 'signup_paper_questions_test_user_ids')?.value ?? null
          }
       };
    } catch {
-      return { lists: DEFAULT_LISTS, scans: false, definitions: false, evidenceSignup: { value: null, testIds: null } };
+      return { lists: DEFAULT_LISTS, scans: false, definitions: false, evidenceSignup: { value: null, testIds: null }, paperQuestions: { value: null, testIds: null } };
    }
 }

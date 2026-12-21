@@ -267,6 +267,17 @@ export function isNamedInAppBrowser(info: InAppBrowserInfo): boolean {
 }
 
 /**
+ * True where a link like `gcash://` can't be trusted to open the app, so people are told to open it themselves.
+ * - Android in-app browsers (Messenger, Facebook, any "; wv" WebView) swap our page for "Web page not available,
+ *   ERR_UNKNOWN_URL_SCHEME" (a borrower on the repay guide, 2026-12-17).
+ * - iPhone ones can ignore the tap: one borrower tapped Open PDAX three times and nothing happened (2026-11-08).
+ * Normal browsers keep the link.
+ */
+export function appLinksUnreliable(info: InAppBrowserInfo): boolean {
+   return info.isInApp;
+}
+
+/**
  * The exact rule for swapping the /repay form for the in-app escape hatch: a Base-Account
  * borrower inside a named social in-app browser (Facebook, Instagram, Messenger, …), and not in
  * preview/demo. Pure and unit-tested so the gate can't silently drift. Embedded (Openfort) wallets

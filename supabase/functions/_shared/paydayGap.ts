@@ -6,6 +6,8 @@
 // or to lenders. The pure part (paydayGapLines, perCutoffPhp) is tested; loadPaydayGap reads the data.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { docMonthlyPhp } from './incomeLadder.ts';
+import { othersPaper } from './notAddingUp.ts';
+import { idNameRows } from './notAddingUpLoad.ts';
 import { parseRepaymentSchedule } from './repaymentSchedule.ts';
 
 /** "Waiting for my salary" in the words borrowers use (English, Taglish, Bahasa). */
@@ -94,7 +96,7 @@ type LoanLike = { id: string; reason?: string | null; created_at: string; borrow
 export const loadPaydayGap = async (supabase: SupabaseClient, loan: LoanLike): Promise<string[]> => {
    if (!loan.borrower_user_id) return [];
    try {
-      const [{ data: past }, { data: docs }] = await Promise.all([
+      const [{ data: past }, { data: docs }, ids] = await Promise.all([
          supabase
             .from('loans')
             .select('id, reason, created_at, repaid_at, repayment_status')
@@ -105,12 +107,13 @@ export const loadPaydayGap = async (supabase: SupabaseClient, loan: LoanLike): P
             .limit(30),
          supabase
             .from('income_documents')
-            .select('extracted, metrics, decision, created_at')
+            .select('doc_type, extracted, metrics, decision, created_at')
             .eq('user_id', loan.borrower_user_id)
             .eq('status', 'done')
             .gte('created_at', new Date(Date.now() - 120 * 86_400_000).toISOString())
             .order('created_at', { ascending: false })
-            .limit(5)
+            .limit(5),
+         idNameRows(supabase, loan.borrower_user_id)
       ]);
       const rows = (past ?? []) as Array<{ reason: string | null; repaid_at: string | null; repayment_status: string | null }>;
       const lastRepaidAt =
@@ -119,7 +122,12 @@ export const loadPaydayGap = async (supabase: SupabaseClient, loan: LoanLike): P
             .map((r) => r.repaid_at as string)
             .sort()
             .pop() ?? null;
-      const doc = ((docs ?? []) as Array<DocRow & { decision: string | null }>).find((d) => d.decision !== 'declined' && perCutoffPhp(d) != null) ?? null;
+      const idName = (ids as Array<{ full_name: string | null }> | null)?.[0]?.full_name ?? null;
+      // Somebody else's payslip says nothing about what this payment leaves them.
+      const doc =
+         ((docs ?? []) as Array<DocRow & { doc_type: string | null; decision: string | null }>).find(
+            (d) => d.decision !== 'declined' && !othersPaper(d, idName) && perCutoffPhp(d) != null
+         ) ?? null;
       const parts = parseRepaymentSchedule(loan.repayment_schedule);
       const paymentUsd = parts ? Math.max(...parts.map((p) => p.amount)) : Number(loan.total_repayment_amount ?? 0);
       return paydayGapLines({

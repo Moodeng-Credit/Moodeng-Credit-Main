@@ -9,7 +9,7 @@ import { candidatePasswords, lastFours, MAX_CANDIDATES, squash, surnameForms, ty
 import { STATEMENT_COULD_NOT_CHECK, statementEligOf, statementForPreScreening, statementForRequest, statementReasons, statementTeamLine } from '../../supabase/functions/_shared/statementTeam';
 import { isBlankPixels } from '@/lib/statement/blank';
 import { FIRST_LIST, fileRouteOf, HOWTO, type HowToRoute, MORE_LIST, PROVIDER_IDS } from '@/lib/statement/howto';
-import { canSubmit, doneKind, gateOf, isFinished, MAX_READ_RETRIES, noCheckButtons, parseStatementState, uploadButtons, viewAfterRead, viewAfterWrongPassword } from '@/lib/statement/machine';
+import { askSecondAccount, canSubmit, doneKind, gateOf, isFinished, MAX_READ_RETRIES, isQuiet, noCheckButtons, parseStatementState, QUIET_IN_PHP, QUIET_ROWS, uploadButtons, viewAfterRead, viewAfterWrongPassword } from '@/lib/statement/machine';
 import { STATEMENT_STRINGS } from '@/lib/statement/strings';
 import { barSegments, coverageLines, dayWord, longDayWord, seenLabel } from '@/lib/statement/words';
 
@@ -53,6 +53,34 @@ describe('coverage: the days the documents span (Manila days)', () => {
       expect(coverageOf([{ from: '2026-11-04', to: '2026-11-30' }], TODAY).complete).toBe(false);
       expect(coverageOf([{ from: '2026-11-04', to: '2026-11-30' }], TODAY, { minDays: 27 }).complete).toBe(true);
    });
+   it('quiet days (Jed, BPI): a short gap between two pages counts; the days after the last page never do, she says what to do', () => {
+      const today = '2026-12-14';
+      const pages = [
+         { from: '2026-11-17', to: '2026-11-23' },
+         { from: '2026-11-25', to: '2026-11-30' },
+         { from: '2026-12-03', to: '2026-12-03' }
+      ];
+      const c = coverageOf(pages, today);
+      // 24 Nov and 1–2 Dec had no transactions: covered. Before the first page and after the last: still missing.
+      expect(c.seen).toEqual([{ from: '2026-11-17', to: '2026-12-03' }]);
+      expect(c.need).toEqual([{ from: '2026-11-15', to: '2026-11-16' }, { from: '2026-12-04', to: '2026-12-14' }]);
+      expect(c).toMatchObject({ days: 17, complete: false });
+      expect(coverageOf(pages, today, { quietGapDays: 0 }).days).toBe(14);
+      // A 4-day gap is not a quiet weekend: still asked for.
+      expect(coverageOf([{ from: '2026-11-20', to: '2026-11-25' }, { from: '2026-11-30', to: '2026-12-14' }], today).need).toContainEqual({ from: '2026-11-26', to: '2026-11-29' });
+      expect(coverageLines(c, 'en').map((l) => l.text)).toEqual([
+         'I can see **17 Nov** to **3 Dec**.',
+         'I still need **15 Nov** to **16 Nov** and **4 Dec** to **14 Dec**.',
+         'Nothing after **3 Dec**? Then tap **That is all I have**.'
+      ]);
+      expect(coverageLines(c, 'fil')[2].text).toBe('Wala nang transaction pagkatapos ng **3 Dec**? I-tap ang **Ito lang ang meron ako**.');
+      // Enough days already: the last few days are not asked for at all.
+      const enough = coverageOf([{ from: '2026-11-10', to: '2026-12-10' }], today);
+      expect(enough.complete).toBe(true);
+      expect(coverageLines(enough, 'en').map((l) => l.text)).toEqual(['I can see **15 Nov** to **10 Dec**.']);
+      // Nothing seen yet: no "nothing after" line.
+      expect(coverageLines(coverageOf([], today), 'en')).toHaveLength(1);
+   });
    it('Manila midnight: 16:30 UTC on 30 Nov is already 1 Dec in Manila', () => {
       expect(manilaToday(new Date('2026-11-30T15:59:00Z'))).toBe('2026-11-30');
       expect(manilaToday(new Date('2026-11-30T16:30:00Z'))).toBe('2026-12-01');
@@ -63,6 +91,26 @@ describe('coverage: the days the documents span (Manila days)', () => {
       expect(fileRange({}, ['2026-11-20', 'x', '2026-11-03'], TODAY)).toEqual({ from: '2026-11-03', to: '2026-11-20' });
       expect(fileRange({ start: null, end: '2027-11-30' }, ['2026-11-25'], TODAY)).toEqual({ from: '2026-11-25', to: TODAY });
       expect(fileRange({}, [], TODAY)).toBeNull();
+   });
+   it('a misread year in the past: on a photo, stray early dates never make it a whole month', () => {
+      const photo = { photo: true };
+      // 2026-12-02: a screenshot of 28 Nov to 2 Dec read as 28 Nov 2025 (one row, several rows, or the printed start).
+      expect(fileRange({}, ['2025-11-28', '2026-12-01', '2026-12-02'], '2026-12-02', photo)).toEqual({ from: '2026-12-01', to: '2026-12-02' });
+      expect(fileRange({}, ['2025-11-28', '2025-11-29', '2026-12-01', '2026-12-02'], '2026-12-02', photo)).toEqual({ from: '2026-12-01', to: '2026-12-02' });
+      expect(fileRange({ start: '2025-11-28', end: '2026-12-02' }, ['2026-11-28', '2026-12-02'], '2026-12-02', photo)).toEqual({ from: '2026-11-28', to: '2026-12-02' });
+      expect(coverageOf([fileRange({ start: '2025-11-28', end: '2026-12-02' }, ['2026-12-01', '2026-12-02'], '2026-12-02', photo)], '2026-12-02').days).toBe(2);
+      // A quiet photo with rows a month apart keeps them; one date alone is kept.
+      expect(fileRange({}, ['2026-09-20', '2026-10-25', '2026-11-28'], TODAY, photo)).toEqual({ from: '2026-09-20', to: '2026-11-28' });
+      expect(fileRange({}, ['2026-11-20'], TODAY, photo)).toEqual({ from: '2026-11-20', to: '2026-11-20' });
+      // A printed period of a year and no rows on a photo: only its last day.
+      expect(fileRange({ start: '2025-11-28', end: '2026-11-28' }, [], TODAY, photo)).toEqual({ from: '2026-11-28', to: '2026-11-28' });
+   });
+   it('a PDF keeps its printed period and all its rows (a quiet account is real)', () => {
+      // A three-month statement of a quiet account whose only row is last week: the whole period counts.
+      expect(fileRange({ start: '2026-09-01', end: '2026-11-30' }, ['2026-11-25'], TODAY)).toEqual({ from: '2026-09-01', to: '2026-11-30' });
+      // A six-month bank statement (first row three weeks in) and a long row gap.
+      expect(fileRange({ start: '2026-04-27', end: '2026-10-27' }, ['2026-05-18', '2026-07-01', '2026-10-02'], TODAY)).toEqual({ from: '2026-04-27', to: '2026-10-27' });
+      expect(fileRange({}, ['2026-06-01', '2026-11-20'], TODAY)).toEqual({ from: '2026-06-01', to: '2026-11-20' });
    });
    it('3+ runs: the sentence names the two longest, in date order', () => {
       const runs = [
@@ -107,7 +155,7 @@ describe('the date sentences (EN + Taglish)', () => {
             ['2026-11-29', '2026-11-30']
          ]
       );
-      expect(coverageLines(gap, 'en').map((l) => l.text)).toEqual(['I can see **1 Nov** to **5 Nov** and **12 Nov** to **28 Nov**.', 'I still need **6 Nov** to **11 Nov** and **29 Nov** to **30 Nov**.']);
+      expect(coverageLines(gap, 'en').map((l) => l.text)).toEqual(['I can see **1 Nov** to **5 Nov** and **12 Nov** to **28 Nov**.', 'I still need **6 Nov** to **11 Nov** and **29 Nov** to **30 Nov**.', 'Nothing after **28 Nov**? Then tap **That is all I have**.']);
       expect(coverageLines(c([], [], { all: true, days: 30 }), 'en')[0].text).toBe('I can see all **30** days. Thank you!');
       expect(coverageLines(c([], [['2026-11-01', '2026-11-30']]), 'en', { old: true })[0].text).toBe('This one is from before. I still need **1 Nov** to **30 Nov**.');
    });
@@ -273,6 +321,32 @@ const fakeSvc = (opts: { link?: { data?: unknown; error?: { message: string } | 
    }
 });
 
+describe('a quiet account: still useful, and we ask once for the one they use most', () => {
+   it('little money in, or only a few rows, is quiet', () => {
+      expect(isQuiet({ money_in: 0, rows: 40 })).toBe(true);
+      expect(isQuiet({ money_in: QUIET_IN_PHP - 1, rows: 40 })).toBe(true);
+      expect(isQuiet({ money_in: 60000, rows: QUIET_ROWS - 1 })).toBe(true);
+      expect(isQuiet({ money_in: QUIET_IN_PHP, rows: QUIET_ROWS })).toBe(false);
+   });
+   it('unknown (an older reader, a long PDF) never asks', () => {
+      expect(isQuiet(undefined)).toBe(false);
+      expect(isQuiet(null)).toBe(false);
+      expect(isQuiet({ money_in: Number.NaN, rows: 3 })).toBe(false);
+   });
+   it('asked once per statement, never again after the second account or "the only one I use"', () => {
+      expect(askSecondAccount({ money_in: 120, rows: 3 }, false)).toBe(true);
+      expect(askSecondAccount({ money_in: 120, rows: 3 }, true)).toBe(false);
+      expect(askSecondAccount({ money_in: 45000, rows: 60 }, false)).toBe(false);
+   });
+   it('the words say it still helps, in both languages', () => {
+      for (const k of ['a_n4', 'q_thanks', 'q_thanks_app', 'q_ask', 'q_add', 'q_only', 'q_which'] as const) {
+         expect(STATEMENT_STRINGS[k].en.length).toBeGreaterThan(0);
+         expect(STATEMENT_STRINGS[k].fil.length).toBeGreaterThan(0);
+      }
+      expect(STATEMENT_STRINGS.q_thanks.en).toContain('still helps us');
+   });
+});
+
 describe('the team card when the statement cannot be read', () => {
    const on = [{ key: 'statement_required', value: 'on' }];
    it('an error from statement_link_loan with the switch on: "🧾 could not check" (never a missing line), and the auto-approve input says no fresh history', async () => {
@@ -331,6 +405,26 @@ describe('the team line and the auto-approve input', () => {
       expect(statementReasons(statementEligOf({ status: 'complete', bet_total_php: 500, lender_out_php: 0 }, true))).toEqual(['betting in their history']);
       expect(statementReasons(statementEligOf({ status: 'complete', bet_hold: true, bet_total_php: 4000, lender_out_php: 900 }, true))).toEqual(['betting over the line in their history', 'repays other lenders']);
       expect(statementReasons(statementEligOf({ status: 'complete', bet_total_php: 0, lender_out_php: 0 }, true))).toEqual([]);
+   });
+   it('photos: never "betting ₱0" when one was not checked for gambling, and it is a reason not to auto-approve', () => {
+      const row = (gambling: { ok: boolean; ai?: string[] } | undefined, over = {}) => ({
+         status: 'complete',
+         days_covered: 30,
+         bet_total_php: 0,
+         lender_out_php: 0,
+         files: [{ path: 'u/a.jpg', mime: 'image/jpeg', gambling }],
+         ...over
+      });
+      expect(statementTeamLine(row({ ok: true }), true)).toContain('betting ₱0');
+      expect(statementReasons(statementEligOf(row({ ok: true }), true))).toEqual([]);
+      for (const mark of [{ ok: false }, undefined]) {
+         expect(statementTeamLine(row(mark), true)).toContain('the photo couldn’t be checked for gambling');
+         expect(statementTeamLine(row(mark), true)).not.toContain('betting ₱0');
+         expect(statementReasons(statementEligOf(row(mark), true))).toEqual(['photos not checked for gambling']);
+      }
+      expect(statementTeamLine(row({ ok: true }, { bet_names: ['ArionPlay'] }), true)).toContain('betting found: ArionPlay (amount not read)');
+      expect(statementReasons(statementEligOf(row({ ok: true }, { bet_names: ['ArionPlay'] }), true))).toEqual(['betting in their history']);
+      expect(statementReasons(statementEligOf(row({ ok: true, ai: ['New Site'] }), true))).toEqual(['maybe betting in their history']);
    });
    it('repeatAutoEligible: without the statement input the verdict is exactly as before; with one it adds its reason', () => {
       const now = Date.parse('2026-11-30T03:00:00Z');
@@ -414,9 +508,9 @@ describe('the how-to table (data, not code)', () => {
 });
 
 describe('every string, in both languages', () => {
-   it('246 keys (214 + 32 for proof required), English and Taglish both filled, the same {blanks}, no banned word', () => {
+   it('259 keys (214 + 32 for proof required + 10 for a quiet account + 3 for the list / receipt picture), English and Taglish both filled, the same {blanks}, no banned word', () => {
       const keys = Object.keys(STATEMENT_STRINGS) as Array<keyof typeof STATEMENT_STRINGS>;
-      expect(keys).toHaveLength(246);
+      expect(keys).toHaveLength(259);
       for (const k of keys) {
          const { en, fil } = STATEMENT_STRINGS[k];
          expect(en.trim(), k).not.toBe('');

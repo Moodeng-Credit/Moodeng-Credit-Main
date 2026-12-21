@@ -22,12 +22,18 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
          const filters: string[] = [];
          let order: { col: string; asc: boolean } | null = null;
          let limit: number | null = null;
+         let offset = 0;
          let op: 'select' | 'update' | 'insert' | 'upsert' = 'select';
          let values: unknown = null;
+         // upsert with ignoreDuplicates: the column whose existing row is left alone
+         let ignore: string | null = null;
          const run = () => {
             if (op !== 'select') {
                svc.writes.push({ table, op, values, filters });
                const list = (rows[table] ??= []);
+               const onConflict = ignore;
+               if (op === 'upsert' && onConflict && list.some((r) => r[onConflict] === (values as Row)[onConflict]))
+                  return { data: null, error: null };
                if (op === 'insert' || op === 'upsert') list.push(...((Array.isArray(values) ? values : [values]) as Row[]));
                if (op === 'update') {
                   // Like the real client with .select(): the rows that matched BEFORE the write come back changed.
@@ -45,7 +51,7 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
                   (a, b) => (String(a[col]) < String(b[col]) ? -1 : String(a[col]) > String(b[col]) ? 1 : 0) * (asc ? 1 : -1)
                );
             }
-            if (limit != null) out = out.slice(0, limit);
+            if (limit != null) out = out.slice(offset, offset + limit);
             return { data: out, error: null };
          };
          const b: Record<string, unknown> = {
@@ -59,8 +65,14 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
             not: (c: string, _o: string, _v: unknown) => (preds.push((r) => r[c] != null), b),
             order: (col: string, o?: { ascending?: boolean }) => ((order = { col, asc: o?.ascending !== false }), b),
             limit: (n: number) => ((limit = n), b),
+            range: (from: number, to: number) => ((offset = from), (limit = to - from + 1), b),
             insert: (v: unknown) => ((op = 'insert'), (values = v), b),
-            upsert: (v: unknown) => ((op = 'upsert'), (values = v), b),
+            upsert: (v: unknown, o?: { onConflict?: string; ignoreDuplicates?: boolean }) => (
+               (op = 'upsert'),
+               (values = v),
+               (ignore = o?.ignoreDuplicates ? (o.onConflict ?? null) : null),
+               b
+            ),
             update: (v: unknown) => ((op = 'update'), (values = v), b),
             maybeSingle: () => Promise.resolve(run()).then((r) => ({ ...r, data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data })),
             then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(run()).then(res, rej)

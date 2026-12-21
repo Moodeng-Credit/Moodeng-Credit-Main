@@ -31,8 +31,7 @@ const api = vi.hoisted(() => ({
    followWording: vi.fn(async () => null),
    finishInterview: vi.fn(async () => undefined),
    helpTurn: vi.fn(),
-   uploadInterviewClip: vi.fn(async () => `${'a'.repeat(32)}/interview-x-1.mp4`),
-   waitMessengerVideo: vi.fn(async () => true)
+   uploadInterviewClip: vi.fn(async () => `${'a'.repeat(32)}/interview-x-1.mp4`)
 }));
 const files = vi.hoisted(() => ({
    uploadIntakeFiles: vi.fn(async (_t: string, card: string, f: File[]) =>
@@ -180,7 +179,6 @@ describe('VideoCard / ShowMeCard', () => {
          maxSeconds: 45,
          used: 0,
          typeAllowed: false,
-         messenger: true,
          stage: (s) => stages.push(s),
          onOut: (o) => out.push(o),
          ...over
@@ -264,7 +262,7 @@ describe('VideoCard / ShowMeCard', () => {
       }
       Object.defineProperty(navigator, 'userAgent', { value: ua, configurable: true });
    });
-   it('a recording that did not work: Try again → Messenger → Open in Chrome → Type instead, measured', async () => {
+   it('a recording that did not work: Try again → camera app → Open in Chrome → Type instead, measured', async () => {
       gum.mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
       // Inside Messenger's browser: the Chrome help is offered there.
       const ua0 = navigator.userAgent;
@@ -275,12 +273,7 @@ describe('VideoCard / ShowMeCard', () => {
       await settle();
       expect(lastLine(c.stages)).toBe('Oh no, that did not record. Not your fault!');
       const labels = $$('.ft button, .ft a').map((b) => b.textContent);
-      expect(labels).toEqual([
-         'Try again',
-         'Can’t record here? Send a short video to Moodeng on Messenger',
-         'Open in Chrome to record',
-         'Type instead'
-      ]);
+      expect(labels).toEqual(['Try again', 'Record with my camera app', 'Open in Chrome to record', 'Type instead']);
       expect(c.out.find((o) => o.kind === 'event')).toMatchObject({
          name: 'interview:video_fail',
          data: { reason: 'denied', attempts: 1 }
@@ -290,11 +283,7 @@ describe('VideoCard / ShowMeCard', () => {
       await mount(again.el);
       expect(byText('Try again')).not.toBeNull();
       Object.assign(c, { out: again.out, stages: again.stages });
-      // A real link through the existing Messenger helper (its own routes); the tap also marks the wait.
-      const link = $('.ft a.link') as HTMLAnchorElement;
-      expect(link.getAttribute('href')).toBe('#m');
-      await click(link);
-      expect(c.out.some((o) => o.kind === 'messenger')).toBe(true);
+      expect($$('.ft a')).toHaveLength(0);
       const ua = navigator.userAgent;
       Object.defineProperty(navigator, 'userAgent', {
          value: 'Mozilla/5.0 (Linux; Android 13; wv) [FB_IAB/MESSENGER;FBAV/470.0]',

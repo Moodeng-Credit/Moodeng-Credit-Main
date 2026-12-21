@@ -12,5 +12,82 @@ export const isSensitiveReplayInput = (element?: HTMLElement | null): boolean =>
    return Boolean(element.closest('[data-ph-mask="true"], .ph-mask'));
 };
 
+// "Someone is sick" answers (@/lib/sickReason): the borrower is told only the team sees them, so the calls that carry
+// them never put a body in a recording. The card itself is blocked with `ph-no-capture` + data-clarity-mask.
+export const isHealthAnswerUrl = (url: string): boolean =>
+   /\/rest\/v1\/rpc\/(save_loan_sick_answers|admin_loan_sick_answers|admin_borrower_tier_panel)\b/.test(url);
+
+// Surprise video questions (@/lib/videoQuestions): the question, a typed answer, what the paper says and the links to the
+// clips. Only the team sees them, so their calls never put a body in a recording either.
+export const isVideoAnswerUrl = (url: string): boolean =>
+   /\/functions\/v1\/check-loan-input\b|\/rest\/v1\/rpc\/admin_video_answers\b|\/storage\/v1\/object\/(?:upload\/)?sign\/video-answers\//.test(url);
+
+// "How do you get paid?" (@/lib/payRoute): the bank, the amount and the employer's or a family member's name. The card is
+// blocked with `ph-no-capture` too; these are the calls that carry the answer. my_papers names their bank.
+// The notes they write next to a paper (save_paper_note) are for the team only, so they go with them.
+// A `users` row carries it as well: `pay_route` is one of the keys redactBody blanks.
+// The "How do we reach you?" card (@/lib/reach) goes with them: its calls carry their phone number, and `reach` / `reach_at`
+// travel with every `users` row. So does "Can't pay on time?" (@/lib/reminderAnswers): the number we would call, and why.
+// And the team's "Call today" page (@/lib/callQueue): names, numbers and the call notes (p_note), also on the helper's Calls tab.
+export const isPayAnswerUrl = (url: string): boolean =>
+   /\/rest\/v1\/rpc\/(save_pay_route|pay_route_state|save_reach|reach_state|admin_user_reach|reminder_answer_state|answer_reminder|my_papers|save_paper_note|my_paper_notes|admin_paper_notes|admin_user_dossier|call_queue_list|followup_call_list|call_queue_mark|call_queue_number_right)\b/.test(url);
+
 export const maskReplayInput = (text: string, element?: HTMLElement | null): string =>
    isSensitiveReplayInput(element) ? '*'.repeat(text.length) : text;
+
+// Headers that carry credentials — never let these into a replay.
+const SENSITIVE_HEADERS = new Set([
+   'authorization',
+   'cookie',
+   'set-cookie',
+   'apikey',
+   'x-api-key',
+   'x-client-info',
+   'x-supabase-auth'
+]);
+
+// JSON body keys whose values are secrets/PII — redact wherever they appear. pay_route, pay_route_at and
+// pay_route_check travel with every `users` row.
+const SENSITIVE_BODY_KEY = /(password|token|secret|api[-_]?key|refresh_token|access_token|otp|code|private[-_]?key|seed|mnemonic|ssn|email|phone|pay_route|\breach)/i;
+
+// URL fragments for endpoints whose bodies are all-credential — drop the body wholesale.
+const CREDENTIAL_URL = /\/auth\/v1\/(token|signup|verify|recover|otp|user)|\/functions\/v1\/(withdraw|repay|lend|fund)/i;
+
+export const redactHeaders = (headers?: Record<string, string>) => {
+   if (!headers) return headers;
+   const out: Record<string, string> = {};
+   for (const [key, value] of Object.entries(headers)) {
+      out[key] = SENSITIVE_HEADERS.has(key.toLowerCase()) ? '[redacted]' : value;
+   }
+   return out;
+};
+
+// The team helper's follow-up board and contact log: other borrowers' names, numbers, what they owe and notes.
+// Also her contract and the name she signs it with.
+const FOLLOW_UP_URL =
+   /\/rpc\/(my_followup_board|admin_followup_board|log_followup_contact|save_followup_result|sign_followup_contract)\b/i;
+
+export const redactBody = (body: unknown, url: string): unknown => {
+   if (body == null) return body;
+   if (FOLLOW_UP_URL.test(url)) return '[redacted body]';
+   if (CREDENTIAL_URL.test(url) || isHealthAnswerUrl(url) || isVideoAnswerUrl(url) || isPayAnswerUrl(url)) return '[redacted body]';
+   if (typeof body !== 'string') return body;
+   try {
+      const parsed = JSON.parse(body);
+      const walk = (node: unknown): unknown => {
+         if (Array.isArray(node)) return node.map(walk);
+         if (node && typeof node === 'object') {
+            const obj: Record<string, unknown> = {};
+            for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+               obj[k] = SENSITIVE_BODY_KEY.test(k) ? '[redacted]' : walk(v);
+            }
+            return obj;
+         }
+         return node;
+      };
+      return JSON.stringify(walk(parsed));
+   } catch {
+      // Not JSON — if it smells like a credential payload, drop it rather than leak it.
+      return SENSITIVE_BODY_KEY.test(body) ? '[redacted body]' : body;
+   }
+};

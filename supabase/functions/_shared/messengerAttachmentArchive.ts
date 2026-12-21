@@ -11,8 +11,11 @@
 // Only what's relevant is stored (George, 2026-12-02): each photo gets one quick AI look first
 // (messengerAttachmentRelevance.ts). Selfies, memes, food and other random photos get a row with
 // skipped = 'not_relevant' and their category, and no file. When the AI can't tell, the photo is kept.
+// Two AIs name each photo; second_category is what the second one said when both looked. Neither can: the photo is saved as 'unchecked'. The next photo
+// that does get sorted shows one of them is back, and up to CATCH_UP waiting ones are sorted right after it (sortUnchecked). Found 2026-12-19: 78 photos since
+// 12-07 had no label, and nothing ever went back to them.
 // Switch: telegram_bot_settings.messenger_archive ('off' = save nothing).
-import { photoRelevance } from './messengerAttachmentRelevance.ts';
+import { deepseekCategory, photoRelevance, readablePhoto } from './messengerAttachmentRelevance.ts';
 import { parseSendPulseEvents } from './sendpulseEvents.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -86,6 +89,7 @@ type Row = {
    size: number | null;
    skipped: string | null;
    category: string | null;
+   second_category: string | null;
    sent_at: string;
 };
 
@@ -107,31 +111,70 @@ async function fetchBytes(url: string): Promise<{ bytes: Uint8Array; mime: strin
    }
 }
 
+export const CATCH_UP = 5;
+/** Older ones are left alone, so a photo that times out every time is not paid for forever. */
+const CATCH_UP_DAYS = 14;
+
+/**
+ * Sort photos that were saved while the AI could not look. Only the label changes: the file stays, also when the label
+ * is one we would not have stored. Stops at the second one nobody can look at (they are down again; one alone may be a bad
+ * photo). Returns how many got a label.
+ */
+export async function sortUnchecked(svc: Svc, limit = CATCH_UP): Promise<number> {
+   const since = new Date(Date.now() - CATCH_UP_DAYS * 86_400_000).toISOString();
+   const { data, error } = await svc
+      .from('messenger_attachments')
+      .select('id, path, mime')
+      .eq('category', 'unchecked')
+      .not('path', 'is', null)
+      .gte('sent_at', since)
+      .order('sent_at', { ascending: false })
+      .limit(limit);
+   if (error) throw new Error(error.message);
+   let sorted = 0;
+   let missed = 0;
+   for (const r of (data as Array<{ id: string; path: string; mime: string | null }> | null) ?? []) {
+      const { data: blob } = await svc.storage.from(BUCKET).download(r.path);
+      if (!blob) continue;
+      const bytes = new Uint8Array(await (blob as Blob).arrayBuffer());
+      const { category, second } = await photoRelevance(svc, { mime: sniffMime(bytes, r.mime ?? ''), bytes });
+      if (category === 'unchecked') {
+         if (++missed === 2) break;
+         continue;
+      }
+      const { error: failed } = await svc.from('messenger_attachments').update({ category, second_category: second }).eq('id', r.id).eq('category', 'unchecked');
+      if (!failed) sorted++;
+   }
+   return sorted;
+}
+
 /**
  * Save one message's attachments. Items already saved for this contact are skipped. Returns how many new
- * rows were written (stored or listed as skipped).
+ * rows were written (stored or listed as skipped), and whether the AI sorted a photo.
  */
 export async function archiveAttachments(
    svc: Svc,
    input: { contactId: string; userId: string | null; at: number; items: ArchiveItem[] }
-): Promise<number> {
-   if (!input.items.length) return 0;
+): Promise<{ written: number; aiSorted: boolean }> {
+   if (!input.items.length) return { written: 0, aiSorted: false };
    const keys = input.items.map((i) => sourceKey(i.url));
    const { data: existing } = await svc.from('messenger_attachments').select('source_key').eq('contact_id', input.contactId).in('source_key', keys);
    const have = new Set(((existing as Array<{ source_key: string }> | null) ?? []).map((r) => r.source_key));
    const sentAt = new Date(input.at).toISOString();
    let written = 0;
+   let aiSorted = false;
    for (const item of input.items) {
       const key = sourceKey(item.url);
       if (have.has(key)) continue;
       have.add(key);
-      const row: Row = { contact_id: input.contactId, user_id: input.userId, kind: item.kind, source_key: key, path: null, mime: null, size: null, skipped: null, category: null, sent_at: sentAt };
+      const row: Row = { contact_id: input.contactId, user_id: input.userId, kind: item.kind, source_key: key, path: null, mime: null, size: null, skipped: null, category: null, second_category: null, sent_at: sentAt };
       if (item.kind === 'video') {
          row.skipped = 'video_not_stored';
       } else {
          const got = await fetchBytes(item.url);
          const relevance = 'skipped' in got ? null : await photoRelevance(svc, got);
-         if (relevance) row.category = relevance.category;
+         if (relevance) Object.assign(row, { category: relevance.category, second_category: relevance.second });
+         if (relevance && !['file', 'unchecked', 'unsorted'].includes(relevance.category)) aiSorted = true;
          if ('skipped' in got) {
             row.skipped = got.skipped;
          } else if (relevance && !relevance.keep) {
@@ -155,7 +198,7 @@ export async function archiveAttachments(
       }
       written++;
    }
-   return written;
+   return { written, aiSorted };
 }
 
 /** sendpulse-events: one incoming message. Never throws. */
@@ -168,7 +211,8 @@ export async function archiveEventAttachments(
    if (!items.length || !event.contactId) return;
    try {
       if (!(await archiveOn(svc))) return;
-      await archiveAttachments(svc, { contactId: event.contactId, userId, at: event.at, items });
+      const { aiSorted } = await archiveAttachments(svc, { contactId: event.contactId, userId, at: event.at, items });
+      if (aiSorted) await sortUnchecked(svc);
    } catch (err) {
       console.error('messenger archive failed', err instanceof Error ? err.message : err);
    }
@@ -221,10 +265,26 @@ export async function backfillAttachments(svc: Svc, opts: { days: number; budget
             stats.left += todo.length;
             continue;
          }
-         stats.saved += await archiveAttachments(svc, { contactId: r.contact_id, userId: r.user_id, at: Date.parse(r.occurred_at), items: todo });
+         stats.saved += (await archiveAttachments(svc, { contactId: r.contact_id, userId: r.user_id, at: Date.parse(r.occurred_at), items: todo })).written;
       }
       if (rows.length < 500) break;
       from += 500;
    }
    return stats;
+}
+
+/** admin-messenger 'sort_check': what DeepSeek would call these saved photos, next to the label they have. Saves nothing. */
+export async function checkBackupSort(svc: Svc, ids: string[]) {
+   const { data, error } = await svc.from('messenger_attachments').select('id, path, mime, category').in('id', ids).not('path', 'is', null);
+   if (error) throw new Error(error.message);
+   const out: Array<{ id: string; label: string | null; deepseek: string | null; ms: number }> = [];
+   for (const r of (data as Array<{ id: string; path: string; mime: string | null; category: string | null }> | null) ?? []) {
+      const { data: blob } = await svc.storage.from(BUCKET).download(r.path);
+      if (!blob) continue;
+      const bytes = new Uint8Array(await (blob as Blob).arrayBuffer());
+      const img = await readablePhoto({ mime: sniffMime(bytes, r.mime ?? ''), bytes });
+      const started = Date.now();
+      out.push({ id: r.id, label: r.category, deepseek: img ? await deepseekCategory(img) : null, ms: Date.now() - started });
+   }
+   return { photos: out };
 }

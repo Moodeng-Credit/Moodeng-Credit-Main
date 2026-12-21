@@ -138,7 +138,7 @@ describe('income check adapter: one applicant', () => {
       ]);
       expect(d.answers[0]).toMatchObject({ title: 'What do you do for money?', value: 'I have a job' });
       expect(d.answers.find((a) => a.card === 'worktime')?.value).toBe('Full-time · 5 days a week');
-      expect(d.answers.find((a) => a.card === 'proof')).toMatchObject({ title: 'Show one payslip', value: '1 file sent' });
+      expect(d.answers.find((a) => a.card === 'proof')).toMatchObject({ title: 'Show your payslips', value: '1 file sent' });
       expect(d.answers.find((a) => a.card === 'payback')?.value).toBe('From my next payday');
    });
 
@@ -271,6 +271,10 @@ describe('income check adapter: one applicant', () => {
       expect(nameMatch('Person, Test M.', ['Test Person'])).toMatch(/· matches the name/);
       expect(readLines('nope', 'proof').lines).toEqual(['No AI read saved for this file']);
       expect(readLines({ status: 'timeout', readable: false }, 'proof').lines[0]).toBe('The AI read did not finish in time');
+      // An old photo next to a new one: the days really shown, and no raw line for the key itself.
+      const gap = readLines({ status: 'read', readable: true, statement: true, period_days: 401, shown_days: 7 }, 'gcash').lines.join('\n');
+      expect(gap).toContain('Covers 7 days');
+      expect(gap).not.toMatch(/401|shown_days/);
       expect(
          docViews(
             [

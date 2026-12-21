@@ -19,7 +19,8 @@ import {
    type Question,
    type RawAnswer,
    reopenFact,
-   seedState
+   seedState,
+   usedPhp
 } from '@/lib/intake/interview';
 import { barFor, blocksAuto, decide, DEFAULT_BARS, teamCardLines, tierOfPhp, toBars } from '@/lib/intake/interviewDecide';
 import { ev, proven, videoRead } from '@/test/interviewSim';
@@ -660,5 +661,95 @@ describe('the decision', () => {
       expect(per - combined).toBeLessThanOrEqual(5);
       expect(lines[per]).toContain('https://example.test/v/1');
       expect(lines.filter((l) => l.startsWith('▶️'))).toHaveLength(2);
+   });
+});
+
+describe('business / pass-through wallet (2026-12-13)', () => {
+   const wallet = {
+      days: 30,
+      payments_in: 90,
+      senders: 30,
+      two_way: 12,
+      in_php: 160_000,
+      out_php: 150_000,
+      back_forth_php: 100_000,
+      business: true,
+      passing: true,
+      interview: true
+   };
+   const file = { path: 't/intake-gcash-1.pdf', name: 's', mime: 'application/pdf', size: 1 };
+   const a: IntakeAnswers = {
+      work: 'sell',
+      band: 'b20',
+      sales: 24_000,
+      people: 'few',
+      payday: 'day',
+      debts: { has: 'no' },
+      gcash: { files: [file] }
+   };
+   const read = {
+      card: 'gcash',
+      path: file.path,
+      readable: true,
+      monthly_php: 162_133,
+      clean_php: 58_000,
+      wallet,
+      statement: true
+   } as unknown as IntakeReads['gcash'];
+   const reads = { gcash: read } as IntakeReads;
+   const e = evidenceOf(a, reads, {});
+   const start = () => seedState(a, e);
+   const toWallet = () => {
+      let s = start();
+      for (let i = 0; i < 6; i += 1) {
+         const q = ask(s, e);
+         if (q.contra === 'wallet_turnover') return { s, q };
+         s = applyAnswer(s, e, q.kind === 'photo' ? tap('none') : tap(q.options[0]?.id ?? 'unsure'));
+      }
+      throw new Error('the wallet question was not asked');
+   };
+   it('the evidence carries the wallet and the most they said (their sales, else the top of their band)', () => {
+      expect(e.wallet).toEqual({ inPhp: 160_000, outPhp: 150_000, days: 30, saidTop: 25_000 });
+      expect(evidenceOf({ ...a, band: 'b25', sales: undefined }, reads, {}).wallet?.saidTop).toBe(50_000);
+      expect(
+         evidenceOf(a, { gcash: { ...read, wallet: { ...wallet, business: false, passing: false } } } as IntakeReads, {}).wallet
+      ).toBeNull();
+      expect(evidenceOf(a, { gcash: { ...read, wallet: undefined } } as IntakeReads, {}).wallet).toBeNull();
+      // A read saved before the interview could ask (no marker): an interview under way is left as it is.
+      expect(evidenceOf(a, { gcash: { ...read, wallet: { ...wallet, interview: undefined } } } as IntakeReads, {}).wallet).toBeNull();
+   });
+   it('asks what the money is; "my business sales" settles it and leaves their figures alone', () => {
+      const { s, q } = toWallet();
+      expect(q.text).toBe('In the history you sent, about ₱160,000 came in and about ₱150,000 went out in 30 days. What is this money?');
+      const used = usedPhp(s, e);
+      const after = applyAnswer(s, e, tap('sales'));
+      expect(after.contras.wallet_turnover).toMatchObject({ status: 'resolved', answer: 'business sales; keeps less' });
+      expect(after.flags).toContain('business_wallet');
+      expect(teamCardLines(decide(closeInterview(after, 'complete'), e, DEFAULT_BARS)).join('\n')).toContain(
+         'Wallet money explained: business sales; keeps less.'
+      );
+      expect([usedPhp(after, e), after.story.saidMonthly, after.story.lumpExcluded]).toEqual([used, s.story.saidMonthly, false]);
+      const next = nextQuestion(after, e);
+      expect(next.done || next.contra !== 'wallet_turnover').toBe(true);
+      // Typed in Filipino: read by the same words as the other follow-ups.
+      expect(applyAnswer(s, e, text('benta po yan ng tindahan ko')).contras.wallet_turnover?.status).toBe('resolved');
+      expect(applyAnswer(s, e, text('padala lang po yan ng mga kapitbahay')).contras.wallet_turnover?.answer).toBe(
+         'other people’s money passing through'
+      );
+   });
+   it('"it is all my income" and no clear answer go to a person, and are not counted as a lie', () => {
+      const { s } = toWallet();
+      const mine = applyAnswer(s, e, tap('keep'));
+      expect(mine.contras.wallet_turnover).toMatchObject({ status: 'unresolved', answer: 'it is all their own income' });
+      const d = decide(closeInterview(mine, 'complete'), e, DEFAULT_BARS);
+      expect(d.unresolved.some((u) => u.startsWith('Wallet: ₱160,000 in'))).toBe(true);
+      expect(d.majorFlags.some((m) => m.startsWith('Does not add up: Wallet:'))).toBe(true);
+      expect(blocksAuto(d)).toBe(true);
+      const unsure = applyAnswer(applyAnswer(s, e, tap('unsure')), e, tap('unsure'));
+      expect(unsure.contras.wallet_turnover?.status).toBe('unresolved');
+      // Settled = nothing held against them for it.
+      const ok = decide(closeInterview(applyAnswer(s, e, tap('sales')), 'complete'), e, DEFAULT_BARS);
+      expect(ok.unresolved.some((u) => u.startsWith('Wallet:'))).toBe(false);
+      expect(d.falsehoods.length).toBe(ok.falsehoods.length);
    });
 });

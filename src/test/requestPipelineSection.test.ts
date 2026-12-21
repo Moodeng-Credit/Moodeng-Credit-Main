@@ -1,0 +1,308 @@
+import { act, createElement } from 'react';
+
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { PipelineFacts } from '@/app/admin/requestPipeline';
+import { PIPELINE_FIXTURES } from '@/app/admin/requestPipelineFixtures';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const listRequestPipeline = vi.fn<() => Promise<PipelineFacts[]>>();
+const adminRequestApprove = vi.fn();
+const draftAskPapers = vi.fn();
+const askForPapers = vi.fn();
+vi.mock('@/app/admin/adminSupabase', () => ({
+   listRequestPipeline: () => listRequestPipeline(),
+   adminRequestApprove: (...args: unknown[]) => adminRequestApprove(...args),
+   turnDownRequest: vi.fn(),
+   draftAskPapers: (...args: unknown[]) => draftAskPapers(...args),
+   askForPapers: (...args: unknown[]) => askForPapers(...args)
+}));
+const sharedDossier = vi.fn();
+vi.mock('@/app/admin/sharedLoads', () => ({ sharedDossier: (...args: unknown[]) => sharedDossier(...args) }));
+const loadFiles = vi.fn();
+vi.mock('@/app/admin/user/files/filesApi', () => ({
+   loadFiles: (...args: unknown[]) => loadFiles(...args),
+   photoLinks: async () => ({}),
+   freshLink: async () => 'https://x.test/a.jpg',
+   saveLabelCheck: vi.fn()
+}));
+const noFiles = {
+   docs: [],
+   dossierDocs: [],
+   proofs: [],
+   statements: [],
+   prescreens: [],
+   messenger: [],
+   scans: [],
+   checks: [],
+   sentFor: {}
+};
+const { default: RequestPipelineSection } = await import('@/app/admin/RequestPipelineSection');
+
+let root: Root;
+let host: HTMLDivElement;
+const show = (props: Record<string, unknown> = {}) =>
+   act(async () => root.render(createElement(MemoryRouter, null, createElement(RequestPipelineSection, props))));
+const button = (text: string) => {
+   const hit = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(text));
+   if (!hit) throw new Error(`no button: ${text}`);
+   return hit;
+};
+const tap = (text: string) => act(async () => button(text).click());
+
+beforeEach(() => {
+   host = document.createElement('div');
+   document.body.append(host);
+   root = createRoot(host);
+   Element.prototype.scrollIntoView = vi.fn();
+   listRequestPipeline.mockReset().mockResolvedValue(PIPELINE_FIXTURES);
+   adminRequestApprove.mockReset();
+   draftAskPapers.mockReset().mockResolvedValue({ ai: true, message: 'A payslip is enough, no COE needed.', notes: [] });
+   askForPapers.mockReset().mockResolvedValue({ asked: 'Payslips for the whole month', remove_at: null });
+   sharedDossier.mockReset().mockResolvedValue({
+      user: { video_call_starts_at: '2026-12-10T05:00:00Z', video_call_host: 'Emma', video_call_outcome: 'attended' },
+      call_screenings: [
+         {
+            by: 'Emma',
+            created_at: '2026-12-10T05:30:00Z',
+            score: 4,
+            notes: 'Calm and clear.',
+            red_flags: 'Late twice',
+            answers: { role: 'Nurse' }
+         }
+      ]
+   });
+   loadFiles.mockReset().mockResolvedValue({ failed: [], input: noFiles });
+});
+afterEach(() => {
+   act(() => root.unmount());
+   host.remove();
+});
+
+describe('RequestPipelineSection', () => {
+   it('after Approve the answer stays on screen although the person moved to another list', async () => {
+      await show();
+      await tap('Bea Cruz');
+      await tap('Approve: put it on the board');
+      const input = host.querySelector('input')!;
+      await act(async () => {
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'checked by hand');
+         input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      adminRequestApprove.mockResolvedValue({ request: { hold: null } });
+      listRequestPipeline.mockResolvedValue(
+         PIPELINE_FIXTURES.map((f) => (f.user_id === 'u-bea' ? { ...f, request: { ...f.request!, hold: null } } : f))
+      );
+      await tap('Approve: put it on the board');
+      expect(adminRequestApprove).toHaveBeenCalledWith('u-bea', 'checked by hand');
+      expect(host.querySelector('[role=status]')?.textContent).toBe('Bea Cruz: approved. On the board now, fund it from there.');
+   });
+
+   it('reads the list again when a request was removed elsewhere on the page', async () => {
+      await show({ version: 0 });
+      expect(host.textContent).toContain('Ivy Mercado');
+      listRequestPipeline.mockResolvedValue(PIPELINE_FIXTURES.filter((f) => f.user_id !== 'u-ivy'));
+      await show({ version: 1 });
+      expect(host.textContent).not.toContain('Ivy Mercado');
+   });
+
+   it('opens the request picked in the search, and hands back one it does not have', async () => {
+      const onFindDone = vi.fn();
+      await show({ findRequestId: 'L-ivy', onFindDone });
+      expect(button('Ivy Mercado').getAttribute('aria-expanded')).toBe('true');
+      expect(onFindDone).toHaveBeenLastCalledWith('L-ivy', true);
+      await show({ findRequestId: 'L-test', onFindDone });
+      expect(onFindDone).toHaveBeenLastCalledWith('L-test', false);
+   });
+
+   it('says when the list could not be read, and never shows that as an empty list', async () => {
+      listRequestPipeline.mockRejectedValue(new Error('no network'));
+      await show();
+      expect(host.querySelector('[role=alert]')?.textContent).toContain('Couldn’t load the requests.');
+      expect(host.textContent).not.toContain('No open requests');
+      expect(host.textContent).not.toContain('Nothing needs you');
+      // A dash, not 0: we don't know.
+      expect(button('Needs you').textContent).toBe('Needs you–');
+   });
+
+   it('one tap fills the reason for an approve', async () => {
+      await show({ facts: PIPELINE_FIXTURES });
+      await tap('Bea Cruz');
+      await tap('Approve: put it on the board');
+      expect(button('Approve: put it on the board').disabled).toBe(true);
+      await tap('Papers checked by hand');
+      expect(host.querySelector('input')?.value).toBe('Papers checked by hand');
+      expect(button('Approve: put it on the board').disabled).toBe(false);
+   });
+
+   it('Remove asks the page for that request, and says so when the page has not loaded it', async () => {
+      const onRemoveRequest = vi.fn(() => false);
+      await show({ facts: PIPELINE_FIXTURES, onRemoveRequest });
+      await tap('Ivy Mercado');
+      await tap('Remove request');
+      expect(onRemoveRequest).toHaveBeenCalledWith('L-ivy');
+      expect(host.querySelector('[role=alert]')?.textContent).toContain('still loading');
+   });
+
+   it('a funded loan has no Remove button, and its scorecard opens on the whole page and back', async () => {
+      await show({ facts: PIPELINE_FIXTURES, onRemoveRequest: () => true, renderRequest: (id: string) => `all about ${id}` });
+      await tap('Closed');
+      await tap('Fe Tan');
+      expect(host.querySelector('[role=region]')?.textContent).not.toContain('Remove request');
+      await tap('Open');
+      await tap('Ivy Mercado');
+      await tap('Scorecard and review note');
+      expect(host.textContent).toContain('all about L-ivy');
+      await tap('Back to requests');
+      expect(button('Ivy Mercado').getAttribute('aria-expanded')).toBe('true');
+   });
+
+   it('an Indonesian loan can be paid once it is on the board, not before our check', async () => {
+      const facts = PIPELINE_FIXTURES.map((f) => ({ ...f, market: 'ID' }));
+      await show({ facts, renderRequest: (id: string) => `pay ${id}` });
+      await tap('Ivy Mercado');
+      expect(host.querySelector('[role=region]')?.textContent).not.toContain('Pay this loan');
+      expect(host.querySelector('[role=region]')?.textContent).toContain('Payment, contact, scorecard and review note');
+      await tap('Dan Lim');
+      await tap('Pay this loan');
+      expect(host.textContent).toContain('pay L-dan');
+      await tap('Back to requests');
+      expect(button('Dan Lim').getAttribute('aria-expanded')).toBe('true');
+   });
+
+   it('a click on a person drops down the documents they sent, each under the paper it is for, and one click opens it', async () => {
+      const files = [{ path: 'u/slip.jpg', name: 'slip.jpg', mime: 'image/jpeg', size: 1 }];
+      const slip = {
+         id: 'd1',
+         files,
+         status: 'done',
+         doc_type: 'payslip',
+         verdict: 'looks_good',
+         score: 82,
+         flags: [],
+         extracted: null,
+         created_at: '2026-12-17T05:00:00Z'
+      };
+      loadFiles.mockResolvedValue({ failed: [], input: { ...noFiles, docs: [slip], sentFor: { d1: 'papers_payslips' } } });
+      await show({ facts: PIPELINE_FIXTURES });
+      await tap('Bea Cruz');
+      expect(loadFiles).toHaveBeenCalledWith('u-bea');
+      const paper = host.querySelector('[data-paper=papers_payslips]')!;
+      expect(paper.textContent).toContain('Right kind of document');
+      expect(paper.textContent).toContain('Strong proof of income');
+      await act(async () => paper.querySelector<HTMLButtonElement>('button[aria-label="Open Payslip"]')!.click());
+      expect(host.querySelector('dialog')?.getAttribute('aria-label')).toBe('Payslip');
+   });
+
+   it('files that could not be read never look like nothing was sent', async () => {
+      loadFiles.mockResolvedValue({ failed: ['proof page files'], input: noFiles });
+      await show({ facts: PIPELINE_FIXTURES });
+      await tap('Bea Cruz');
+      expect(host.querySelector('[role=region] [role=alert]')?.textContent).toContain('Could not load: proof page files');
+      expect(host.querySelector('[data-paper=papers_payslips]')?.textContent).toContain('Not loaded');
+   });
+
+   it('a second click on the same person closes the drop-down', async () => {
+      await show({ facts: PIPELINE_FIXTURES });
+      await tap('Bea Cruz');
+      expect(host.querySelector('[role=region]')).not.toBeNull();
+      await tap('Bea Cruz');
+      expect(host.querySelector('[role=region]')).toBeNull();
+   });
+
+   it('a paper with no file under it points at the other files, and those are open', async () => {
+      const files = [{ path: 'u/x.jpg', name: 'x.jpg', mime: 'image/jpeg', size: 1 }];
+      const odd = {
+         id: 'd2',
+         files,
+         status: 'done',
+         doc_type: 'other',
+         verdict: null,
+         score: 10,
+         flags: [],
+         extracted: null,
+         created_at: '2026-12-17T05:00:00Z'
+      };
+      loadFiles.mockResolvedValue({ failed: [], input: { ...noFiles, docs: [odd] } });
+      await show({ facts: PIPELINE_FIXTURES });
+      await tap('Bea Cruz');
+      expect(host.querySelector('[data-paper=papers_gscore]')?.textContent).toContain('The score can be typed in too');
+      expect(host.querySelector<HTMLDetailsElement>('[role=region] details')?.open).toBe(true);
+      expect(host.querySelectorAll('[data-testid=request-document]')).toHaveLength(1);
+   });
+
+   it('files that do not count: "Still needed" over them, never "Not sent"', async () => {
+      const files = [{ path: 'u/old.jpg', name: 'old.jpg', mime: 'image/jpeg', size: 1 }];
+      const old = {
+         id: 'd3',
+         files,
+         status: 'done',
+         doc_type: 'payslip',
+         verdict: 'looks_good',
+         score: 85,
+         flags: [],
+         extracted: null,
+         created_at: '2026-11-27T05:00:00Z'
+      };
+      loadFiles.mockResolvedValue({ failed: [], input: { ...noFiles, docs: [old] } });
+      const bea = PIPELINE_FIXTURES.map((f) => ({
+         ...f,
+         papers: f.papers?.map((p) => (p.id === 'papers_payslips' ? { id: p.id, label: p.label, state: 'missing' } : p)) ?? null
+      }));
+      await show({ facts: bea });
+      await tap('Bea Cruz');
+      const slips = host.querySelector('[data-paper=papers_payslips]')?.textContent ?? '';
+      expect(slips).toContain('Still needed');
+      expect(slips).not.toContain('Not sent');
+      expect(host.querySelector('[role=region]')?.textContent).toContain('1 still needed');
+   });
+
+   it('the call sheet is in the opened request: flags, notes and answers', async () => {
+      await show({ facts: PIPELINE_FIXTURES });
+      await tap('Gia Torres');
+      const panel = host.querySelector('[role=region]')!;
+      for (const words of ['Came to the call', 'Late twice', 'Calm and clear.', 'Nurse', '4 of 5'])
+         expect(panel.textContent).toContain(words);
+   });
+
+   it('a call that could not be read is never shown as no call', async () => {
+      sharedDossier.mockRejectedValue(new Error('down'));
+      await show({ facts: PIPELINE_FIXTURES });
+      await tap('Gia Torres');
+      expect(host.querySelector('[role=region]')?.textContent).toContain('Could not load the call');
+      expect(host.querySelector('[role=region]')?.textContent).not.toContain('No call yet');
+   });
+
+   it('one button asks for every missing paper, and nothing goes out before Send', async () => {
+      await show();
+      await tap('Gia Torres');
+      await tap('Ask for 2 missing papers');
+      expect(host.querySelector('textarea')?.value).toBe('A payslip is enough, no COE needed.');
+      expect(askForPapers).not.toHaveBeenCalled();
+      await act(async () => button('Send').click());
+      expect(askForPapers).toHaveBeenCalledWith('u-gia', ['papers_payslips', 'papers_bill'], 'A payslip is enough, no COE needed.');
+      expect(host.querySelector('[role=status]')?.textContent).toContain('Gia Torres: asked for Payslips for the whole month.');
+   });
+
+   it('with DeepSeek down the papers can still be asked for', async () => {
+      draftAskPapers.mockRejectedValue(new Error('down'));
+      await show();
+      await tap('Gia Torres');
+      await tap('Ask for 2 missing papers');
+      expect(host.textContent).toContain('DeepSeek did not answer');
+      await act(async () => button('Send').click());
+      expect(askForPapers).toHaveBeenCalledWith('u-gia', ['papers_payslips', 'papers_bill'], '');
+   });
+
+   it('a refusal from the server stays on screen, and the form stays open', async () => {
+      askForPapers.mockRejectedValue(new Error('we asked them for this less than an hour ago'));
+      await show();
+      await tap('Gia Torres');
+      await tap('Ask for 2 missing papers');
+      await act(async () => button('Send').click());
+      expect(host.querySelector('form [role=alert]')?.textContent).toBe('We asked them for this less than an hour ago');
+   });
+});

@@ -6,7 +6,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
 import { readIncomeDoc } from './incomeDocs.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
-import { classifyRead, docKindOf, docWordOf, openPdfWithUnpdf, readStatementFiles, type StatementDeps, statementDeps, type StatementRowLite } from './statementRead.ts';
+import { classifyRead, docKindOf, docWordOf, openPdfWithUnpdf, undatedList, readStatementFiles, type StatementDeps, statementDeps, type StatementRowLite } from './statementRead.ts';
 
 const UID = '00000000-0000-4000-8000-000000000001';
 const OTHER = '00000000-0000-4000-8000-000000000002';
@@ -70,6 +70,8 @@ const world = (opts: {
    asksOn?: StatementDeps['asksOn'];
    /** EVIDENCE: intake_save_read refuses a read that carries asks (as if it were too long). */
    refuseAsks?: boolean;
+   /** The photo's betting read (absent = the dep is absent, as before 2026-12-16). */
+   photoGambling?: StatementDeps['photoGambling'];
 }) => {
    const state = {
       row: { id: SID, user_id: UID, status: 'open', context: 'loan_request', pre_screening_id: null, source_app: null, files: [], ...(opts.row ?? {}) } as StatementRowLite,
@@ -119,7 +121,8 @@ const world = (opts: {
          state.answers = Object.fromEntries(Object.entries(state.answers).filter(([k]) => !/^(income:sender|income:cash_in|debts:deduction):gcash:|^debts:deduction_lump:gcash$/.test(k)));
          return true;
       },
-      ...(opts.asksOn ? { asksOn: opts.asksOn } : {})
+      ...(opts.asksOn ? { asksOn: opts.asksOn } : {}),
+      ...(opts.photoGambling ? { photoGambling: opts.photoGambling } : {})
    };
    return { deps, state };
 };
@@ -157,6 +160,18 @@ Deno.test('a 2-file statement with a gap: what she sees and what is still missin
    assertEquals(r2.coverage.need, []);
    assertEquals(state.saved[1].summary.days_covered, 30);
    assertEquals(state.saved[1].summary.income_in_php, 17 * 400 + 5 * 300 + 8 * 100);
+});
+
+Deno.test('registration: a photo from last year next to a new one is not a year of history', async () => {
+   const [old, recent] = [`${TOKEN}/intake-gcash-1.png`, `${TOKEN}/intake-gcash-2.png`];
+   const { deps, state } = world({
+      files: { [old]: img('OLD'), [recent]: img('NEW') },
+      reads: { OLD: doc({ transactions: [tx('2025-11-02', 100, 'Received'), tx('2025-11-04', 100, 'Received')] }), NEW: doc({ transactions: days(24, 30, (d) => [tx(d, 300, 'Received')]) }) },
+      row: { context: 'registration', pre_screening_id: 'ps-1' }
+   });
+   assert((await readStatementFiles(deps, UID, { statement_id: SID, paths: [old, recent] })).ok);
+   const read = state.intake[state.intake.length - 1].read as { shown_days?: number };
+   assertEquals([state.saved[0].summary.days_covered, read.shown_days], [7, 7]);
 });
 
 Deno.test('overlapping screenshots: the same rows are counted once', async () => {
@@ -451,6 +466,22 @@ Deno.test('document_scans on: a save that throws never fails the read', async ()
 });
 
 // ── EVIDENCE read-then-ask: the GCash card's questions on a history sent at the statement step ────────────────────
+Deno.test('registration: a statement of a few days, or one that ended weeks ago, is stamped too thin to be the proof', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   const reg = { context: 'registration', pre_screening_id: 'ps-1' } as const;
+   const stampOf = async (transactions: Tx[]) => {
+      const { deps, state } = world({ files: { [path]: img('REG') }, reads: { REG: doc({ transactions }) }, row: reg });
+      await readStatementFiles(deps, UID, { statement_id: SID, paths: [path] });
+      return (state.intake[0]?.read as { thin?: { why: string; days: number } } | undefined)?.thin ?? null;
+   };
+   // Two days of money in, right up to today: short.
+   assertEquals(await stampOf(days(29, 30, (d) => [tx(d, 9000, 'Cash in')])), { why: 'short', days: 2 });
+   // Three weeks of history that stop 16 days before today (TODAY = Nov 30): old.
+   assertEquals((await stampOf(days(1, 14, (d) => [tx(d, 300, 'Received')])))?.why, 'old');
+   // A full month up to today: no stamp.
+   assertEquals(await stampOf(days(1, 30, (d) => [tx(d, 300, 'Received')])), null);
+});
+
 // Made-up Maria Santos's registration statement, in her pre-screening folder. Senders and cash-ins of ₱1,000 or more
 // are asked about (intakeFollowups.ts asksOf), from the merged rows of every file sent so far.
 type AskRead = { asks?: { list: Array<{ id: string; kind: string; php: number; date: string | null; text: string | null }>; employer: string | null }; statement?: boolean };
@@ -624,6 +655,20 @@ Deno.test('statementDeps.asksOn: off asks the database nothing more; Indonesia, 
    assertEquals(await statementDeps(fakeDb({ settings: { evidence_signup: 'test', evidence_signup_test_user_ids: UID }, market: null, ps: open }).svc, undefined).asksOn!(UID, 'ps-1'), true);
 });
 
+Deno.test('statementDeps.openPreScreening: not sent yet, or sent and not decided (the interview asks for the history then too); else none', async () => {
+   const find = (rows: Array<Record<string, unknown>>) => {
+      const b = { select: () => b, eq: () => b, order: () => b, limit: () => Promise.resolve({ data: rows, error: null }) };
+      return statementDeps({ from: () => b } as unknown as Parameters<typeof statementDeps>[0], undefined).openPreScreening(UID);
+   };
+   const row = (id: string, status: string, team_decision: string | null = null) => ({ id, token: id.repeat(8), status, team_decision });
+   assertEquals(await find([row('a', 'open')]), { id: 'a', token: 'aaaaaaaa' });
+   assertEquals(await find([row('b', 'sent')]), { id: 'b', token: 'bbbbbbbb' });
+   assertEquals(await find([row('c', 'graded')]), { id: 'c', token: 'cccccccc' });
+   assertEquals(await find([row('d', 'graded', 'good')]), null);
+   assertEquals(await find([row('e', 'failed')]), null);
+   assertEquals(await find([]), null);
+});
+
 Deno.test('statement step, Indonesia / no open pre-screening: asksOn says no → no asks', async () => {
    const { deps, state } = world({
       files: { [G(1)]: img('ONE') },
@@ -656,4 +701,205 @@ Deno.test('statement step, switch on: the reads the phone test uses are what thi
    const json = JSON.stringify(got, null, 3) + '\n';
    if (Deno.env.get('WRITE_FIXTURE')) await Deno.writeTextFile(file, json);
    assertEquals(JSON.parse(await Deno.readTextFile(file)), JSON.parse(json));
+});
+
+// A plain text PDF with one line per page (synthetic). Enough for pdf.js to read each page's text.
+const manyPagePdf = (pageLines: string[]): Uint8Array<ArrayBuffer> => {
+   const objs: string[] = [];
+   const add = (body: string) => objs.push(body);
+   add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+   const contents = pageLines.map((line) => {
+      const stream = `BT /F1 9 Tf 40 780 Td (${line}) Tj ET`;
+      return add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+   });
+   const pagesId = objs.length + pageLines.length + 1;
+   const kids = contents.map((c) => add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 612 842] /Contents ${c} 0 R /Resources << /Font << /F1 1 0 R >> >> >>`));
+   add(`<< /Type /Pages /Count ${kids.length} /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] >>`);
+   const catalog = add(`<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
+   let out = '%PDF-1.4\n';
+   const offsets: number[] = [];
+   objs.forEach((o, i) => {
+      offsets.push(out.length);
+      out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+   });
+   const xref = out.length;
+   out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+   out += `trailer\n<< /Size ${objs.length + 1} /Root ${catalog} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+   return new TextEncoder().encode(out) as Uint8Array<ArrayBuffer>;
+};
+
+Deno.test('a long PDF: a listed gambling name past the page limit is still found, and stays through later calls', async () => {
+   const { gamblingInLines, pdfLines } = await import('./statementGambling.ts');
+   // 104 pages: over the reader's limit of 100, and page 103 has a bet.
+   const lines = Array.from({ length: 104 }, (_, i) => (i === 0 ? 'LONGPDF Received from employer 500.00' : i === 102 ? '21 Nov 2026 Purchased BingoPlus -50.00' : `Purchased Sari Store ${i} -20.00`));
+   const clean = days(1, 30, (d) => [tx(d, 500, 'Received from employer')]);
+   const { deps, state } = world({ files: { [P('long.pdf')]: manyPagePdf(lines), [P('c.png')]: img('CLEAN') }, reads: { LONGPDF: doc({ transactions: clean }), CLEAN: doc({ transactions: clean }) } });
+   deps.gamblingNames = async (bytes, password, own) => {
+      const all = await pdfLines(bytes, password);
+      return all ? [...new Set(gamblingInLines(all, ['BingoPlus', 'Casino Plus'], own).map((h) => h.name))] : null;
+   };
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('long.pdf')] });
+   assert(r.ok);
+   assertEquals(state.saved[0].summary.page_capped, true);
+   assertEquals(state.saved[0].summary.bet_total_php, 0);
+   assertEquals(state.saved[0].summary.bet_names, ['BingoPlus']);
+   // A later clean screenshot on the same statement does not wipe the name (the row now carries it).
+   state.row = { ...state.row, bet_names: ['BingoPlus'], page_capped: true };
+   const again = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('c.png')] });
+   assert(again.ok);
+   assertEquals(state.saved[1].summary.bet_names, ['BingoPlus']);
+});
+
+Deno.test('a short PDF is not scanned a second time; no dep = as before', async () => {
+   let calls = 0;
+   const clean = days(1, 30, (d) => [tx(d, 500, 'Received from employer')]);
+   const { deps, state } = world({ files: { [P('s.pdf')]: manyPagePdf(['SHORTPDF Received from employer 500.00', 'Purchased BingoPlus -50.00']) }, reads: { SHORTPDF: doc({ transactions: clean }) } });
+   deps.gamblingNames = async () => {
+      calls += 1;
+      return ['BingoPlus'];
+   };
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('s.pdf')] });
+   assert(r.ok);
+   assertEquals(calls, 0);
+   assertEquals(state.saved[0].summary.bet_names, []);
+});
+
+Deno.test('a 40-page PDF is read whole: not marked long, no second scan', async () => {
+   let calls = 0;
+   const clean = days(1, 30, (d) => [tx(d, 500, 'Received from employer')]);
+   const lines = Array.from({ length: 40 }, (_, i) => (i === 0 ? 'MIDPDF Received from employer 500.00' : `Purchased Sari Store ${i} -20.00`));
+   const { deps, state } = world({ files: { [P('m.pdf')]: manyPagePdf(lines) }, reads: { MIDPDF: doc({ transactions: clean }) } });
+   deps.gamblingNames = async () => {
+      calls += 1;
+      return [];
+   };
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('m.pdf')] });
+   assert(r.ok);
+   assertEquals(calls, 0);
+   assertEquals(state.saved[0].summary.page_capped, false);
+});
+
+Deno.test('pages the AI could not read in time: marked, and every page checked for gambling names', async () => {
+   const clean = days(1, 30, (d) => [tx(d, 500, 'Received from employer')]);
+   const { deps, state } = world({ files: { [P('f.pdf')]: manyPagePdf(['SLOWPDF Received from employer 500.00', 'Purchased BingoPlus -50.00']) }, reads: { SLOWPDF: doc({ transactions: clean }) } });
+   const read = deps.read;
+   deps.read = async (file, password, opts) => ({ ...(await read(file, password, opts)), failedPages: 2 });
+   deps.gamblingNames = async () => ['BingoPlus'];
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('f.pdf')] });
+   assert(r.ok);
+   assertEquals(state.saved[0].summary.page_capped, true);
+   assertEquals(state.saved[0].summary.bet_names, ['BingoPlus']);
+});
+
+Deno.test('a long scanned PDF: every page photo is read for listed names; unread pages are asked for again', async () => {
+   const clean = days(1, 30, (d) => [tx(d, 500, 'Received from employer')]);
+   const lines = Array.from({ length: 9 }, (_, i) => (i === 0 ? 'SCANPDF Received from employer 500.00' : `Purchased Sari Store ${i} -20.00`));
+   const make = () => world({ files: { [P('s.pdf')]: manyPagePdf(lines), [P('t.pdf')]: manyPagePdf(lines.slice(0, 5)) }, reads: { SCANPDF: doc({ transactions: clean }) } });
+   // Past the reader's 6 page photos: a listed name on a later page stops being missed.
+   let w = make();
+   w.deps.scanNames = async () => ({ names: ['Casino Plus'], unread: false });
+   assert((await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [P('s.pdf')] })).ok);
+   assertEquals(w.state.saved[0].summary.bet_names, ['Casino Plus']);
+   assertEquals(w.state.saved[0].summary.page_capped, true);
+   // Pages nobody could read: not passed quietly.
+   w = make();
+   w.deps.scanNames = async () => ({ names: [], unread: true });
+   const r = await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [P('s.pdf')] });
+   assert(r.ok);
+   assertEquals(r.files[0].problem, 'unreadable');
+   assertEquals(w.state.saved[0].summary.page_capped, false);
+   // Not a scan (null), or short enough for the reader: nothing changes.
+   w = make();
+   let calls = 0;
+   w.deps.scanNames = async () => {
+      calls += 1;
+      return null;
+   };
+   assert((await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [P('s.pdf')] })).ok);
+   assertEquals(calls, 1);
+   assertEquals(w.state.saved[0].summary.page_capped, false);
+   assert((await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [P('t.pdf')] })).ok);
+   assertEquals(calls, 1);
+});
+
+// Jed, BPI, 2026-12-14: the app prints the date once above each day's rows; a screenshot that starts mid-day has no
+// date on it and was called "a photo".
+Deno.test('a list page with no date on it is not a wrong document: unreadable on its own, kept beside a dated page', async () => {
+   const said = 'OTHER: Deposit account transaction list screen showing only amounts and descriptions with no dates, running balance, or account holder name — cannot be dated to the last 30 days';
+   assert(undatedList(said) && undatedList('NODATE: rows of a bank app list, the date line is not on this page'));
+   assert(!undatedList('HOME: GCash home screen, no history') && !undatedList('RECEIPT: one transfer, no date'));
+   const noDate = doc({ readable: false, doc_type: 'other', unreadable_reason: said, holder_name: null });
+   const c = classifyRead(readOf(noDate), { accountNames: [] });
+   assertEquals([c.problem, c.undated, c.docWord], ['unreadable', true, null]);
+   // The reader returned the rows with date "" (what the note now asks for).
+   const blankDates = doc({ doc_type: 'bank_statement', holder_name: null, transactions: [tx('', -5000, 'InstaPay Transfer'), tx('', 1000, 'ELINK PAYMENT')] });
+   assertEquals(classifyRead(readOf(blankDates), { accountNames: [] }).undated, true);
+   // A home screen is still the wrong document.
+   assertEquals(classifyRead(readOf(doc({ readable: false, doc_type: 'other', unreadable_reason: 'HOME: balance screen', transactions: [] })), { accountNames: [] }).problem, 'wrong_doc');
+
+   const dated = doc({ doc_type: 'bank_statement', holder_name: null, transactions: [tx('2026-11-23', -10000, 'InstaPay Transfer'), tx('2026-11-25', -14000, 'InstaPay Transfer')] });
+   const files = { [P('a.png')]: img('NODATE-PAGE'), [P('b.png')]: img('DATED-PAGE') };
+   const reads = { 'NODATE-PAGE': noDate, 'DATED-PAGE': dated };
+   // On its own: the "I can't read this one" card (it asks for the whole page, with the dates), not "a photo".
+   const r1 = await readStatementFiles(world({ files, reads }).deps, UID, { statement_id: SID, paths: [P('a.png')] });
+   assert(r1.ok && r1.problem === 'unreadable' && r1.doc_kind === null);
+   // Beside a dated page: both kept, no problem, the days from the dated page only.
+   const r2 = await readStatementFiles(world({ files, reads }).deps, UID, { statement_id: SID, paths: [P('a.png'), P('b.png')] });
+   assert(r2.ok && r2.problem === null);
+   assertEquals(r2.ok && r2.files.map((f) => [f.problem, f.from, f.to]), [[null, null, null], [null, '2026-11-23', '2026-11-25']]);
+   // After a dated page was saved earlier: the page with no date is kept too.
+   const later = world({ files, reads, row: { files: [{ path: P('b.png'), from: '2026-11-23', to: '2026-11-25', problem: null }] } });
+   const r3 = await readStatementFiles(later.deps, UID, { statement_id: SID, paths: [P('a.png')] });
+   assert(r3.ok && r3.problem === null);
+});
+
+// ── Photos are also read line by line for betting (2026-12-16) ─────────────────────────────────────────────────
+type Check = NonNullable<Awaited<ReturnType<NonNullable<StatementDeps['photoGambling']>>>>;
+const checked = (over: Partial<Check> = {}): Check => ({ files: 1, ok: true, lines: 20, listed: [], ai: [], error: null, ...over });
+const FIRST = 'EARLY';
+const markerOf = (f: { bytes: Uint8Array }) => new TextDecoder('latin1').decode(f.bytes);
+const twoShots = (photoGambling: StatementDeps['photoGambling']) =>
+   world({
+      files: { [P('1.png')]: img('EARLY'), [P('2.png')]: img('LATE') },
+      reads: {
+         EARLY: doc({ transactions: days(1, 15, (d) => [tx(d, 300, 'Received from employer')]) }),
+         LATE: doc({ transactions: days(16, 30, (d) => [tx(d, 300, 'Received from employer')]) })
+      },
+      photoGambling
+   });
+// deno-lint-ignore no-explicit-any
+const marks = (saved: any) => saved.files.map((f: any) => f.gambling);
+
+Deno.test('photo betting read, found: the listed name joins bet_names although the amount reader saw ₱0; the borrower is not told', async () => {
+   const { deps, state } = twoShots(async (f) => (markerOf(f).includes(FIRST) ? checked({ listed: [{ name: 'ArionPlay', count: 8 }], ai: ['New Site'] }) : checked()));
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png'), P('2.png')] });
+   assert(r.ok);
+   assertEquals(state.saved[0].summary.bet_total_php, 0);
+   assertEquals(state.saved[0].summary.bet_names, ['ArionPlay']);
+   assertEquals(marks(state.saved[0]), [{ ok: true, names: ['ArionPlay'], ai: ['New Site'] }, { ok: true }]);
+   assert(!/gambl|ArionPlay|New Site/i.test(JSON.stringify(r.files)));
+});
+
+Deno.test('photo betting read, clean: both photos are marked as checked', async () => {
+   const { deps, state } = twoShots(async () => checked());
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png'), P('2.png')] });
+   assert(r.ok);
+   assertEquals([state.saved[0].summary.bet_names, marks(state.saved[0])], [[], [{ ok: true }, { ok: true }]]);
+});
+
+Deno.test('photo betting read, failed: the file is still read and fine for the borrower, and marked as not checked', async () => {
+   for (const fail of [async () => checked({ ok: false, lines: 0, error: 'gemini 402' }), async () => checked({ lines: 0 }), () => Promise.reject(new Error('down'))]) {
+      const { deps, state } = twoShots(fail as StatementDeps['photoGambling']);
+      const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png'), P('2.png')] });
+      assert(r.ok);
+      assertEquals([r.problem, r.coverage.complete], [null, true]);
+      assertEquals(marks(state.saved[0]), [{ ok: false }, { ok: false }]);
+   }
+});
+
+Deno.test('photo betting read: a name found in the first upload is still there after a second, clean one', async () => {
+   const { deps, state } = twoShots(async (f) => (markerOf(f).includes(FIRST) ? checked({ listed: [{ name: 'ArionPlay', count: 8 }] }) : checked()));
+   await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png')] });
+   await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('2.png')] });
+   assertEquals(state.saved.map((x) => x.summary.bet_names), [['ArionPlay'], ['ArionPlay']]);
 });

@@ -5,23 +5,35 @@
  * answer here. Everything else reads it synchronously (isCardsV2Enabled / isWhichLoanCardEnabled) and re-renders
  * through useSyncExternalStore when it lands.
  *
- * Default (and on any error, signed out, or another person signing in): both off = today's cards, unchanged.
+ * `raise_amount_hidden` (20261215110000_raise_amount_hidden.sql) rides the same answer, the other way round: the
+ * dollars a repayment will add to the limit are hidden unless the server says a literal false
+ * (src/lib/raiseAmountHidden.ts). So they never flash while the answer is on its way, or show after an error.
+ *
+ * Default (and on any error, signed out, or another person signing in): the cards off, the amounts hidden.
  * No Supabase import here, so the flag readers stay cheap to import (and to test).
  */
 
 export interface CardSwitches {
    cardsV2: boolean;
    whichLoanCard: boolean;
+   raiseAmountHidden: boolean;
 }
 
-export const CARD_SWITCHES_OFF: CardSwitches = Object.freeze({ cardsV2: false, whichLoanCard: false });
+/** Nothing answered (yet): no new cards, and no amounts. */
+export const CARD_SWITCHES_OFF: CardSwitches = Object.freeze({ cardsV2: false, whichLoanCard: false, raiseAmountHidden: true });
 
-/** The server's {cards_v2, which_loan_card}; anything but a literal true is off. */
+const isDefault = (value: CardSwitches): boolean => !value.cardsV2 && !value.whichLoanCard && value.raiseAmountHidden;
+
+/** The server's {cards_v2, which_loan_card}: anything but a literal true is off. raise_amount_hidden: only a literal false shows the amounts. */
 export function parseCardSwitches(raw: unknown): CardSwitches {
    if (!raw || typeof raw !== 'object') return CARD_SWITCHES_OFF;
-   const value = raw as { cards_v2?: unknown; which_loan_card?: unknown };
-   const next = { cardsV2: value.cards_v2 === true, whichLoanCard: value.which_loan_card === true };
-   return next.cardsV2 || next.whichLoanCard ? next : CARD_SWITCHES_OFF;
+   const value = raw as { cards_v2?: unknown; which_loan_card?: unknown; raise_amount_hidden?: unknown };
+   const next = {
+      cardsV2: value.cards_v2 === true,
+      whichLoanCard: value.which_loan_card === true,
+      raiseAmountHidden: value.raise_amount_hidden !== false
+   };
+   return isDefault(next) ? CARD_SWITCHES_OFF : next;
 }
 
 let current: CardSwitches = CARD_SWITCHES_OFF;
@@ -30,8 +42,14 @@ const listeners = new Set<() => void>();
 export const getCardSwitches = (): CardSwitches => current;
 
 export function setCardSwitches(next: CardSwitches): void {
-   if (next.cardsV2 === current.cardsV2 && next.whichLoanCard === current.whichLoanCard) return;
-   current = next.cardsV2 || next.whichLoanCard ? { ...next } : CARD_SWITCHES_OFF;
+   if (
+      next.cardsV2 === current.cardsV2 &&
+      next.whichLoanCard === current.whichLoanCard &&
+      next.raiseAmountHidden === current.raiseAmountHidden
+   ) {
+      return;
+   }
+   current = isDefault(next) ? CARD_SWITCHES_OFF : { ...next };
    for (const listener of [...listeners]) listener();
 }
 
@@ -57,10 +75,14 @@ export function readCachedCardSwitches(userId: string): CardSwitches {
 
 export function writeCachedCardSwitches(userId: string, value: CardSwitches): void {
    try {
-      if (value.cardsV2 || value.whichLoanCard) {
+      if (!isDefault(value)) {
          window.localStorage.setItem(
             CACHE_PREFIX + userId,
-            JSON.stringify({ cards_v2: value.cardsV2, which_loan_card: value.whichLoanCard })
+            JSON.stringify({
+               cards_v2: value.cardsV2,
+               which_loan_card: value.whichLoanCard,
+               raise_amount_hidden: value.raiseAmountHidden
+            })
          );
       } else {
          window.localStorage.removeItem(CACHE_PREFIX + userId);

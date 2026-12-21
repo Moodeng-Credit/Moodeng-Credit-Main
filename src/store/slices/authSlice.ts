@@ -288,10 +288,13 @@ const mapSupabaseRowToUser = (row: UserRow, avatarUrl?: string, displayName?: st
       (row as UserRow & { messenger_psid?: string | null }).messenger_psid
    ),
    whatsappVerified: Boolean((row as UserRow & { whatsapp_verified_at?: string | null }).whatsapp_verified_at),
+   isTest: (row as UserRow & { is_test?: boolean | null }).is_test === true,
+   reachGiven: Boolean((row as UserRow & { reach_at?: string | null }).reach_at),
    incomeType: (row as UserRow & { income_type?: string | null }).income_type ?? undefined,
    paydayType: (row as UserRow & { payday_type?: string | null }).payday_type ?? undefined,
    paydayStart: (row as UserRow & { payday_start?: number | null }).payday_start ?? undefined,
    paydayEnd: (row as UserRow & { payday_end?: number | null }).payday_end ?? undefined,
+   paydayDays: (row as UserRow & { payday_days?: number[] | null }).payday_days ?? undefined,
    gapReasons: (row as UserRow & { gap_reasons?: string[] | null }).gap_reasons ?? undefined,
    monthlyIncome: (row as any).monthly_income ?? undefined,
    monthlyExpenses: (row as any).monthly_expenses ?? undefined,
@@ -1160,6 +1163,8 @@ export interface BorrowerContextPayload {
    paydayType: string;
    paydayStart?: number | null;
    paydayEnd?: number | null;
+   /** The exact day(s) from the day picker ([] = "My pay day changes"); undefined = leave users.payday_days as it is. */
+   paydayDays?: number[];
    gapReasons?: string[];
    monthlyIncome?: string;
    monthlyExpenses?: string;
@@ -1182,6 +1187,7 @@ export const updateBorrowerContext = createAsyncThunk('auth/updateBorrowerContex
          payday_type: payload.paydayType,
          payday_start: payload.paydayStart ?? null,
          payday_end: payload.paydayEnd ?? null,
+         ...(payload.paydayDays ? { payday_days: payload.paydayDays, payday_days_at: new Date().toISOString() } : {}),
          gap_reasons: payload.gapReasons ?? [],
          monthly_income: payload.monthlyIncome ?? null,
          monthly_expenses: payload.monthlyExpenses ?? null,

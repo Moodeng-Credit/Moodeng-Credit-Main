@@ -2,6 +2,7 @@
 // and the repay page can never disagree (review 2026-11-28). Pure: no React, no network. The server draws
 // and applies the spin; nothing here changes a limit.
 import { EARLY_MIN_DAYS, type GrowthRule, growthRuleFor, LADDER5_FROM, MIN_CREDIT_LIMIT } from '@/config/creditTiers';
+import { isRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 
 /**
  * The borrower's own growth rule as the app knows it (useLimitCeiling LadderView; kept structural: no hook
@@ -134,11 +135,21 @@ export const spinRangeLabel = (offer: SpinOffer, locale?: string): string =>
 /** The next limit as a number people can trust: "$17+" while more is possible, "$35" when capped. */
 export const spinNextLabel = (offer: SpinOffer): string => `$${offer.nextLimit}${offer.more ? '+' : ''}`;
 
-/** Repay page chip: "Next loan: $17 or more" / "Next loan: $35". */
-export const spinNextLoanLine = (offer: SpinOffer, locale?: string): string =>
-   lang(locale) === 'fil'
+/** Repay page chip: "Next loan: $17 or more" / "Next loan: $35". raise_amount_hidden: the spin, not the number. */
+export const spinNextLoanLine = (offer: SpinOffer, locale?: string, hideAmount: boolean = isRaiseAmountHidden()): string => {
+   if (hideAmount) {
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+      return lang(locale) === 'fil' ? 'May spin ka kapag nagbayad ka ngayon 🎡' : 'Paying now earns a spin 🎡';
+   }
+   return lang(locale) === 'fil'
       ? `Susunod na loan: $${offer.nextLimit}${offer.more ? ' o higit pa' : ''}`
       : `Next loan: $${offer.nextLimit}${offer.more ? ' or more' : ''}`;
+};
+
+/** raise_amount_hidden, Repay page chip when paying NOW grows the limit: that it grows, not the number. */
+export const growsNowLine = (locale?: string): string =>
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+   lang(locale) === 'fil' ? 'Lalaki ang limit mo kapag nagbayad ka ngayon' : 'Paying now grows your limit';
 
 // ── Badges: the top is the borrower's OWN ceiling ──
 
@@ -537,9 +548,15 @@ export const tierAdviceLine = (phase: TierPhase, dates: { growsFrom: string; ear
  * Repay page chip, only when paying NOW grows the limit and by how much is known: "Next loan: $16".
  * Null otherwise: the page then makes no promise about the next limit.
  */
-export const tierNextLoanLine = (limit: number, offer: TierOffer, locale?: string): string | null => {
+export const tierNextLoanLine = (
+   limit: number,
+   offer: TierOffer,
+   locale?: string,
+   hideAmount: boolean = isRaiseAmountHidden()
+): string | null => {
    const next = offer.phase === 'full' ? tierNextLimit(limit, offer) : null;
    if (next === null) return null;
+   if (hideAmount) return growsNowLine(locale);
    return lang(locale) === 'fil' ? `Susunod na loan: $${next}` : `Next loan: $${next}`;
 };
 
@@ -570,11 +587,11 @@ export const getLostSpinView = ({ locale }: { locale?: string }): { title: strin
 };
 
 // ── Earned raises are claimed (public.my_limit_claims / claim_limit_increase) ──
-// One sentence and ONE button. X is the server's total of what is waiting, never worked out here.
+// One sentence and ONE button. Never how much (George, 2026-12-17): they see it when they tap, as their new limit.
 export const LIMIT_CLAIM_COPY = {
    en: {
-      earned: (amount: number) => `You earned +$${amount}`,
-      claim: (amount: number) => `Claim +$${amount}`,
+      earned: 'You earned a limit increase',
+      claim: 'Claim',
       claiming: 'One moment…',
       newLimit: (limit: number) => `New limit: $${limit}`,
       failed: 'That did not work. Tap again.',
@@ -582,11 +599,32 @@ export const LIMIT_CLAIM_COPY = {
       waitOverdue: 'Your raise waits until your loan is repaid.',
       // No reason is ever given for a hold.
       waitNeutral: 'It is waiting for you.',
-      waitRest: (amount: number) => `The rest (+$${amount}) is waiting for you.`
+      waitRest: 'The rest is waiting for you.',
+      // No income proof on file (public.my_limit_claims "proof"): one line and ONE button to /documents.
+      proofSend: 'Send your income proof to get it.',
+      proofButton: 'Send income proof',
+      proofChecking: 'We are reading your income proof. Your raise is waiting.',
+      // Three proofs (raise_proof_need three, migration 20261214140000): one line, three buttons, a tick for each one read.
+      proofThree: (done: number) => `Send 3 things to get it. ${done} of 3 done.`,
+      proofReading: (done: number) => `We are reading what you sent. ${done} of 3 done.`,
+      proofDone: 'Done',
+      proofItems: {
+         payslip: { todo: 'Send payslip', done: 'Payslip' },
+         earnings: { todo: 'Send earnings screen', done: 'Earnings screen' },
+         history: { todo: 'Send 1 month of GCash history', done: '1 month of GCash history' },
+         bill: { todo: 'Photo of electric bill', done: 'Electric bill' }
+      },
+      // The history they sent is shorter than a month: why there is no tick (under its button).
+      historyShort: (days: number) => `You sent ${days} ${days === 1 ? 'day' : 'days'}. We need 1 month.`,
+      historyNoDates: 'We could not see a full month. Send 1 month.',
+      billTitle: 'Take a photo of your **electric bill**',
+      billButton: 'Take photo'
    },
    fil: {
-      earned: (amount: number) => `Nakuha mo ang +$${amount}`,
-      claim: (amount: number) => `Kunin ang +$${amount}`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+      earned: 'May dagdag ka sa credit limit',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+      claim: 'Kunin',
       claiming: 'Sandali lang…',
       newLimit: (limit: number) => `Bagong limit: $${limit}`,
       failed: 'Hindi gumana. I-tap ulit.',
@@ -595,7 +633,31 @@ export const LIMIT_CLAIM_COPY = {
       // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
       waitNeutral: 'Naghihintay ito para sa iyo.',
       // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
-      waitRest: (amount: number) => `Naghihintay pa para sa iyo ang natitira (+$${amount}).`
+      waitRest: 'Naghihintay pa para sa iyo ang natitira.',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      proofSend: 'Ipadala ang patunay ng kita mo para makuha ito.',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      proofButton: 'Ipadala ang patunay ng kita',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      proofChecking: 'Binabasa namin ang patunay ng kita mo. Naghihintay ang dagdag mo.',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      proofThree: (done: number) => `Magpadala ng 3 bagay para makuha ito. ${done} sa 3 ang tapos.`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      proofReading: (done: number) => `Binabasa namin ang ipinadala mo. ${done} sa 3 ang tapos.`,
+      proofDone: 'Tapos',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      proofItems: {
+         payslip: { todo: 'I-send ang payslip', done: 'Payslip' },
+         earnings: { todo: 'I-send ang earnings screen', done: 'Earnings screen' },
+         history: { todo: 'I-send ang 1 buwan ng GCash history', done: '1 buwan ng GCash history' },
+         bill: { todo: 'Photo ng electric bill', done: 'Electric bill' }
+      },
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      historyShort: (days: number) => `${days} araw ang ipinadala mo. Kailangan namin ng 1 buwan.`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      historyNoDates: 'Hindi namin nakita ang buong buwan. Magpadala ng 1 buwan.',
+      billTitle: 'Kunan ng photo ang **electric bill** mo',
+      billButton: 'Kumuha ng photo'
    }
 } as const;
 
@@ -604,10 +666,43 @@ export const LIMIT_CLAIM_COPY = {
  * `banked`: the borrower's own saved +$1s (a whole number 0–20, for the at-the-top card's Boosts bar);
  * unreadable or missing = 0 (the bar stays hidden). It does not depend on anything waiting to be claimed.
  */
-export type LimitClaims = { total: number; sureWaiting: boolean; banked?: number };
+/**
+ * `proof` (raise_needs_proof, migration 20261214130000): 'send' = no income proof on file, the raise waits
+ * until they send it; 'checking' = a document they sent is being read. Missing = nothing to say (proof is
+ * there, the rule is off, or the server does not send it yet).
+ */
+export type ClaimProofState = 'send' | 'checking';
+export const parseClaimProof = (raw: unknown): ClaimProofState | null => (raw === 'send' || raw === 'checking' ? raw : null);
+/**
+ * The three proofs a raise needs (raise_proof_need three, migration 20261214140000): which ones are on file.
+ * `incomeKind` only words the income button. Missing = the server does not ask for three (one button, as before).
+ */
+export type ClaimProofParts = {
+   income: boolean;
+   history: boolean;
+   bill: boolean;
+   incomeKind: 'payslip' | 'earnings';
+   /** A history is on file but it is not a month: `days` it covers, or null when no dates could be read. */
+   historyShort?: { days: number | null };
+};
+export const parseClaimProofParts = (raw: unknown): ClaimProofParts | null => {
+   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+   const v = raw as { income?: unknown; history?: unknown; bill?: unknown; income_kind?: unknown; history_sent?: unknown; history_days?: unknown };
+   const days = typeof v.history_days === 'number' && Number.isFinite(v.history_days) && v.history_days >= 1 ? Math.round(v.history_days) : null;
+   if (typeof v.income !== 'boolean' || typeof v.history !== 'boolean' || typeof v.bill !== 'boolean') return null;
+   return {
+      income: v.income,
+      history: v.history,
+      bill: v.bill,
+      incomeKind: v.income_kind === 'earnings' ? 'earnings' : 'payslip',
+      ...(!v.history && v.history_sent === true ? { historyShort: { days } } : {})
+   };
+};
+export type LimitClaims = { total: number; sureWaiting: boolean; banked?: number; proof?: ClaimProofState; parts?: ClaimProofParts };
 export const parseLimitClaims = (raw: unknown): LimitClaims => {
    if (!raw || typeof raw !== 'object') return { total: 0, sureWaiting: false };
-   const value = raw as { total?: unknown; items?: unknown; banked?: unknown };
+   const value = raw as { total?: unknown; items?: unknown; banked?: unknown; proof?: unknown; proof_parts?: unknown };
+   const parts = parseClaimProof(value.proof) ? parseClaimProofParts(value.proof_parts) : null;
    const savedRaw = typeof value.banked === 'number' ? value.banked : Number.NaN;
    const banked = Number.isInteger(savedRaw) && savedRaw > 0 ? Math.min(savedRaw, 20) : 0;
    const withBanked = banked > 0 ? { banked } : {};
@@ -617,7 +712,9 @@ export const parseLimitClaims = (raw: unknown): LimitClaims => {
    return {
       total,
       sureWaiting: items.some((item) => Boolean(item) && typeof item === 'object' && (item as { what?: unknown }).what === 'bonus'),
-      ...withBanked
+      ...withBanked,
+      ...(parseClaimProof(value.proof) ? { proof: parseClaimProof(value.proof) as ClaimProofState } : {}),
+      ...(parts ? { parts } : {})
    };
 };
 
@@ -660,11 +757,19 @@ export const spinRaiseWaits = ({
  * `remaining` is what still waits (dollars). `newLimit` is only set when something was really claimed.
  * Null = the answer can't be read at all.
  */
-export type ClaimWaitReason = 'overdue' | 'hold' | 'ceiling';
-export type ClaimResult = { claimed: number; newLimit: number | null; remaining: number; waiting: ClaimWaitReason | null };
+export type ClaimWaitReason = 'overdue' | 'hold' | 'ceiling' | 'proof';
+/** `proof`: only with waiting 'proof' (what the server said about their income proof). */
+export type ClaimResult = {
+   claimed: number;
+   newLimit: number | null;
+   remaining: number;
+   waiting: ClaimWaitReason | null;
+   proof?: ClaimProofState;
+   parts?: ClaimProofParts;
+};
 export const parseClaimResult = (raw: unknown): ClaimResult | null => {
    if (!raw || typeof raw !== 'object') return null;
-   const value = raw as { claimed?: unknown; new_limit?: unknown; remaining?: unknown; waiting?: unknown; reason?: unknown };
+   const value = raw as { claimed?: unknown; new_limit?: unknown; remaining?: unknown; waiting?: unknown; reason?: unknown; proof?: unknown; proof_parts?: unknown };
    const amount = (input: unknown): number => (typeof input === 'boolean' || input == null || input === '' ? Number.NaN : Number(input));
    const claimedRaw = amount(value.claimed);
    const remainingRaw = amount(value.remaining);
@@ -676,8 +781,11 @@ export const parseClaimResult = (raw: unknown): ClaimResult | null => {
    const remaining = Number.isFinite(remainingRaw) && remainingRaw > 0 ? remainingRaw : 0;
    // A reason this app does not know reads as a hold: neutral words, never a made-up explanation.
    const waiting: ClaimWaitReason | null =
-      value.waiting !== true ? null : value.reason === 'overdue' || value.reason === 'ceiling' ? value.reason : 'hold';
-   return { claimed, newLimit: claimed > 0 ? newLimit : null, remaining, waiting };
+      value.waiting !== true ? null : value.reason === 'overdue' || value.reason === 'ceiling' || value.reason === 'proof' ? value.reason : 'hold';
+   // "proof" with nothing readable about it = they must send it (the stricter reading).
+   const parts = waiting === 'proof' ? parseClaimProofParts(value.proof_parts) : null;
+   const proof = waiting === 'proof' ? { proof: parseClaimProof(value.proof) ?? ('send' as const), ...(parts ? { parts } : {}) } : {};
+   return { claimed, newLimit: claimed > 0 ? newLimit : null, remaining, waiting, ...proof };
 };
 
 /**

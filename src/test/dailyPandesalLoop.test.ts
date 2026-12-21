@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import '@/test/showRaiseAmounts';
+
 import LimitSpinWheel from '@/views/dashboard-v2/components/LimitSpinWheel';
 import { readDailySpin, readMissionUse, readToday } from '@/views/pandesal/api';
 import { PandesalApiProvider } from '@/views/pandesal/apiContext';
@@ -397,10 +399,10 @@ describe('the daily spin limit slice (20261202110000_daily_spin_limit)', () => {
       expect(w.filter((v) => v === 'limit')).toHaveLength(1);
       expect(w.indexOf('limit')).toBe(4);
    });
-   it('says when a locked slice opens, never the odds', async () => {
+   it('says why a slice is locked, never the odds, and never when the month frees', async () => {
       const { limitLockedLine } = await import('@/views/pandesal/TodayCard');
       expect(limitLockedLine({ open: false, amount: 1, reason: 'month', opensAt: '2026-12-31T03:19:41Z' }, 'en')).toBe(
-         'Limit spins return on Dec 31'
+         'Limit spins are used up for now'
       );
       expect(limitLockedLine({ open: false, amount: 1, reason: 'week', opensAt: '2026-12-08T08:43:13Z' }, 'en')).toBe(
          'More limit spins on Dec 8'

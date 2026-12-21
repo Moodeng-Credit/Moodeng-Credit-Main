@@ -57,6 +57,8 @@ interface AdminShellProps {
    /** What is waiting on a decision; null while it loads. Shown centred at the top of every page. */
    decisions?: AdminDecision[] | null;
    search: ReactNode;
+   /** A plain white work page: no tinted background behind the tables. */
+   plain?: boolean;
    children: ReactNode;
 }
 
@@ -79,6 +81,7 @@ export default function AdminShell({
    counts = NO_COUNTS,
    decisions = null,
    search,
+   plain = false,
    children
 }: AdminShellProps) {
    const [mobileOpen, setMobileOpen] = useState(false);
@@ -152,7 +155,7 @@ export default function AdminShell({
    };
 
    return (
-      <main className="min-h-screen bg-[#120429] text-white lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
+      <main className={`min-h-screen bg-[#120429] text-white lg:grid lg:grid-cols-[240px_minmax(0,1fr)] ${plain ? 'admin-plain' : ''}`}>
          {mobileOpen ? (
             <button
                type="button"
@@ -210,7 +213,10 @@ export default function AdminShell({
                            ) : null}
                         </button>
                         {open ? (
-                           <ul className="mb-2 ml-[22px] mt-1 space-y-0.5 border-l border-[#2a1453] pl-3" aria-label={`${area.label} sections`}>
+                           <ul
+                              className="mb-2 ml-[22px] mt-1 space-y-0.5 border-l border-[#2a1453] pl-3"
+                              aria-label={`${area.label} sections`}
+                           >
                               {area.items.map((item, index) => {
                                  const current = item.id === activeTab;
                                  const itemCount = counts[item.id] ?? 0;
@@ -219,7 +225,9 @@ export default function AdminShell({
                                  return (
                                     <li key={item.id}>
                                        {heading ? (
-                                          <p className={`px-2.5 pb-1 text-[11px] font-black uppercase tracking-wider text-[#8f82a6] ${index === 0 ? 'pt-1' : 'pt-3'}`}>
+                                          <p
+                                             className={`px-2.5 pb-1 text-[11px] font-black uppercase tracking-wider text-[#8f82a6] ${index === 0 ? 'pt-1' : 'pt-3'}`}
+                                          >
                                              {heading}
                                           </p>
                                        ) : null}
@@ -296,7 +304,6 @@ export default function AdminShell({
                      </div>
                   </div>
                ) : null}
-
             </header>
 
             <div className="p-4 sm:p-6 lg:p-8">{children}</div>

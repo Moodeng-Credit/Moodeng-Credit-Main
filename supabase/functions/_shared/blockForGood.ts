@@ -19,6 +19,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { linkRows, stampCard } from './adminCards.ts';
 import { ghostUser } from './loanAccess.ts';
 import { BLOCKED_FOR_GOOD_REASON } from './preScreening.ts';
+import { stampPreScreenPost } from './teamPostStamp.ts';
 import { callTelegramApi, type TelegramInlineKeyboard } from './telegram.ts';
 
 export const BLOCK_REASON = BLOCKED_FOR_GOOD_REASON;
@@ -119,6 +120,7 @@ export async function blockForGood(svc: SupabaseClient, userId: string, by: stri
       .eq('user_id', userId)
       .is('team_decision', null)
       .select('id');
+   await Promise.all(((closed ?? []) as Array<{ id: string }>).map((p) => stampPreScreenPost(svc, p.id, 'not_fit', by, now, BLOCK_REASON)));
    const hiddenNote = (hidden ?? []).length ? `\n🙈 Their loan request${(hidden ?? []).length > 1 ? 's are' : ' is'} hidden from lenders.` : '';
    return { ok: true, summary: `${ghost.summary}${hiddenNote}`, closedPreScreening: (closed ?? []).length > 0 };
 }

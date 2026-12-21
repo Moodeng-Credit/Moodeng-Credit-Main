@@ -142,6 +142,9 @@ base = f'''
 {SCOPE} .hover\\:text-white:hover {{ color: #1c1530; }}
 /* White cards lift off the lavender page the way the Figma cards do. */
 {SCOPE} main [class*="rounded-2xl"][class*="border"], {SCOPE} main [class*="rounded-3xl"][class*="border"] {{ box-shadow: 0 1px 2px rgb(60 40 120 / 0.05), 0 10px 28px rgb(60 40 120 / 0.06); }}
+/* Work pages (AdminShell plain): plain white, no tint and no floating cards. */
+{SCOPE} main.min-h-screen.admin-plain {{ background: #ffffff; }}
+{SCOPE} main.admin-plain [class*="rounded-2xl"][class*="border"], {SCOPE} main.admin-plain [class*="rounded-3xl"][class*="border"] {{ box-shadow: none; }}
 {SCOPE} input, {SCOPE} select, {SCOPE} textarea {{ color-scheme: light; }}
 /* The Calls screen reads its colors from these (see CallApprovalsSection). */
 {SCOPE} {{

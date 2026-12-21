@@ -5,7 +5,9 @@ import { X } from 'lucide-react';
 import { fixedRepayment, PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
 import { checkLoanReason, type ReasonCheckLocale } from '@/lib/loanReasonCheck';
 import { checkReasonQuality } from '@/lib/reasonQuality';
-import { buildTwoPartSchedule, canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
+import { usePaydayDue } from '@/hooks/usePaydayDue';
+import { buildPaydaySplit, splitFitsPaydays } from '@/lib/paydayDates';
+import { canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { Loan } from '@/types/loanTypes';
 
@@ -43,6 +45,8 @@ export default function EditLoanRequestModal({
    const todayDay = localDay(today);
    const minDay = localDay(addDays(today, PICK_MIN_DAYS));
    const maxDay = localDay(addDays(today, PICK_MAX_DAYS));
+   // Payday + 1 (20261213190000_payday_plus_one): the first of 2 parts lands on a payday + 1 near halfway.
+   const paydays = usePaydayDue(Boolean(loan))?.paydays ?? [];
 
    const [amount, setAmount] = useState('');
    const [dueDay, setDueDay] = useState('');
@@ -72,10 +76,10 @@ export default function EditLoanRequestModal({
    const amountOk =
       Number.isFinite(amountNum) && amountNum > 0 && amountNum <= originalAmount && Math.round(amountNum * 100) === amountNum * 100;
    const dayOk = Boolean(dueDay) && dueDay >= minDay && dueDay <= maxDay;
-   const splitAvailable = amountOk && dayOk && canSplitRepayment(amountNum, todayDay, dueDay);
+   const splitAvailable = amountOk && dayOk && canSplitRepayment(amountNum, todayDay, dueDay) && splitFitsPaydays(paydays, todayDay, dueDay);
    const splitOn = split && splitAvailable;
    const total = amountOk ? fixedRepayment(amountNum, { split: splitOn }) : null;
-   const parts = splitOn && total ? buildTwoPartSchedule(total, todayDay, dueDay) : null;
+   const parts = splitOn && total ? buildPaydaySplit(total, todayDay, dueDay, paydays) : null;
    const days = dayOk ? Math.round((Date.parse(`${dueDay}T00:00:00Z`) - Date.parse(`${todayDay}T00:00:00Z`)) / DAY_MS) : null;
    const trimmedReason = reason.trim();
    const reasonChanged = trimmedReason !== (loan.reason ?? '').trim();

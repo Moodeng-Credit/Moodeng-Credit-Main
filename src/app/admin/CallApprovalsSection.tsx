@@ -177,13 +177,9 @@ const RESULT_TABS: { id: ResultFilter; label: string }[] = [
 interface CallApprovalsSectionProps {
    // How many people are waiting on a decision, for the tab badge.
    onCountChange?: (count: number) => void;
-   // 'waiting' is the short version on Loans → Requests: only the people waiting on a decision.
-   variant?: 'full' | 'waiting';
-   // Shown as "All calls →" in the waiting variant.
-   onOpenCalls?: () => void;
 }
 
-export default function CallApprovalsSection({ onCountChange, variant = 'full', onOpenCalls }: CallApprovalsSectionProps) {
+export default function CallApprovalsSection({ onCountChange }: CallApprovalsSectionProps) {
    const [rows, setRows] = useState<AdminCallApprovalRow[] | null>(null);
    const [error, setError] = useState<string | null>(null);
    const [busyId, setBusyId] = useState<string | null>(null);
@@ -201,7 +197,7 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
    const [openId, setOpenId] = useState<string | null>(null);
    // Which day the schedule on the right shows (0 = today).
    const [dayOffset, setDayOffset] = useState(0);
-   const look = useMemo(() => (variant === 'full' ? lookClass(readLook()) : ''), [variant]);
+   const look = useMemo(() => lookClass(readLook()), []);
    // '' = everyone's calls, else one host's (people asking for access without a call always show).
    const [hostFilter, setHostFilter] = useState(readSavedHost);
    const pickHost = (host: string) => {
@@ -254,7 +250,7 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
 
    // Timer refresh (call times tick past, Zoom arrivals). Nothing while the tab is hidden; coming back
    // refreshes at once. A list another section loaded within the last ~25 s is reused, so the Calls
-   // tab and the Requests card don't each call the server.
+   // tab and the badge count don't each call the server.
    useEffect(() => {
       void load();
       const tick = () => {
@@ -276,19 +272,19 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
    }, []);
 
    const hosts = useMemo(() => [...new Set((rows ?? []).map((r) => r.host).filter((h): h is string => Boolean(h)))].sort(), [rows]);
-   // The short "waiting" card on Requests always shows everyone. A saved host nobody has calls with is ignored.
-   const activeHost = variant === 'full' && hosts.includes(hostFilter) ? hostFilter : '';
+   // A saved host nobody has calls with is ignored.
+   const activeHost = hosts.includes(hostFilter) ? hostFilter : '';
    const hostRows = useMemo(() => (activeHost ? (rows ?? []).filter((r) => !r.host || r.host === activeHost) : (rows ?? [])), [rows, activeHost]);
 
    const groups = useMemo(() => groupCallApprovals(hostRows, now), [hostRows, now]);
-   // Who sent proof back since their call (📥 on their line), full screen only.
-   const sentBack = useSentBack(variant === 'full' ? hostRows : null, now);
+   // Who sent proof back since their call (📥 on their line).
+   const sentBack = useSentBack(hostRows, now);
 
    const line = useMemo(() => buildCallLine(groups, now), [groups, now]);
-   // Faces for everyone still ahead or waiting (not the 30 days of finished calls). Full screen only.
+   // Faces for everyone still ahead or waiting (not the 30 days of finished calls).
    const faceIds = useMemo(
-      () => (variant === 'full' ? [...groups.needsDecision, ...groups.upcoming].map((r) => r.userId) : []),
-      [groups.needsDecision, groups.upcoming, variant]
+      () => [...groups.needsDecision, ...groups.upcoming].map((r) => r.userId),
+      [groups.needsDecision, groups.upcoming]
    );
    const faces = useCallFaces(faceIds);
    // The schedule ignores the search box: it is the whole day, finished calls included.
@@ -657,7 +653,7 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
    // decision); 'line' is a single line that opens on a tap.
    const renderRow = (row: AdminCallApprovalRow, mode: 'open' | 'line' = 'open') => {
       const open = mode === 'open' || openId === row.userId;
-      const finished = tab !== 'upcoming' && variant === 'full';
+      const finished = tab !== 'upcoming';
       const live = isLiveNow(row, now);
       return (
          <li
@@ -676,7 +672,7 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
                      </span>
                   ) : null}
                   <span className="flex min-w-0 flex-wrap items-center gap-2 break-words text-lg font-black text-[color:var(--ct-ink,#fff)]">
-                     {variant === 'full' && tab === 'upcoming' ? <FaceThumb face={faces[row.userId]} name={personName(row)} /> : null}
+                     {tab === 'upcoming' ? <FaceThumb face={faces[row.userId]} name={personName(row)} /> : null}
                      {nameLink(row, 'text-[color:var(--ct-ink,#fff)] underline decoration-[color:var(--ct-pill,#8336f0)] decoration-2 underline-offset-4')}
                      {indo.has(row.userId) ? <IndonesiaBadge /> : null}
                   </span>
@@ -853,37 +849,6 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
          row={sheetRow}
       />
    ) : null;
-
-   if (variant === 'waiting') {
-      return (
-         <section className="space-y-4">
-            {sheet}
-            <div className="flex flex-wrap items-end justify-between gap-3">
-               <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">
-                     Waiting for approval {rows ? <span className="text-[color:var(--ct-dim,#a89bb8)]">{groups.needsDecision.length}</span> : null}
-                  </h2>
-                  <p className="mt-1.5 max-w-3xl text-base text-[color:var(--ct-dim,#a89bb8)]">
-                     New borrowers who had their call (or asked for access) and need your ✅ before they can apply.
-                  </p>
-               </div>
-               {onOpenCalls ? (
-                  <button type="button" onClick={onOpenCalls} className="text-sm font-black text-[color:var(--ct-soft-ink,#c9a7ff)] hover:text-[color:var(--ct-ink,#fff)]">
-                     All calls →
-                  </button>
-               ) : null}
-            </div>
-            {banners}
-            {rows ? (
-               groups.needsDecision.length ? (
-                  <ul className="space-y-3">{groups.needsDecision.map((r) => renderRow(r))}</ul>
-               ) : (
-                  <p className="text-base text-[color:var(--ct-dim,#a89bb8)]">Nobody is waiting. 🎉</p>
-               )
-            ) : null}
-         </section>
-      );
-   }
 
    const noCalls = !line.onNow.length && !line.upNext;
    return (

@@ -54,6 +54,16 @@ export const TODAY_STRINGS = {
    goalLoanGrow: { en: 'Repay from {from} for +${a}', fil: 'Magbayad simula {from} para sa +${a}' },
    // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
    goalNowGrow: { en: 'Repay by {due} for +${a}', fil: 'Magbayad bago matapos ang {due} para sa +${a}' },
+   // raise_amount_hidden (2026-12-14): the same goals without the dollars.
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+   goalLoanPlain: { en: 'Repay from {from} to grow your limit', fil: 'Magbayad simula {from} para lumaki ang limit mo' },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+   goalNowPlain: { en: 'Repay by {due} to grow your limit', fil: 'Magbayad bago matapos ang {due} para lumaki ang limit mo' },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+   goalNextPlain: {
+      en: 'Your next loan: repay in the second half to grow your limit',
+      fil: 'Sa susunod mong loan: magbayad sa ikalawang kalahati para lumaki ang limit mo'
+   },
    goalDays: { en: 'in {n} days', fil: 'sa loob ng {n} araw' },
    goalDay: { en: 'tomorrow', fil: 'bukas' },
    goalNext: {
@@ -77,7 +87,6 @@ export const TODAY_STRINGS = {
    wLimitPaced: { en: 'You can borrow ${a} more now.', fil: 'Puwede ka nang humiram ng ${a} pa.' },
    wLimitClaim: { en: 'Claim +${a}', fil: 'I-claim ang +${a}' },
    wLimitClaimed: { en: 'Your limit is now ${a}', fil: 'Ang limit mo ay ${a} na' },
-   wLimitMonth: { en: 'Limit spins return on {d}', fil: 'Babalik ang limit spins sa {d}' },
    wLimitWeek: { en: 'More limit spins on {d}', fil: 'May limit spins ulit sa {d}' },
    wLimitRepay: { en: 'Repay a loan on time to unlock limit spins', fil: 'Magbayad nang on time para ma-unlock ang limit spins' },
    wLimitTop: { en: 'You are at your top limit', fil: 'Nasa pinakamataas na limit ka na' },

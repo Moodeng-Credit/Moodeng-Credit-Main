@@ -44,7 +44,7 @@ export default function PrivacyConsentRow({ userId }: { userId: string }) {
       <div className="flex gap-3 border-b border-[#2a1453] py-2 text-sm last:border-b-0">
          <span className="w-36 shrink-0 text-[#a89bb8]">Privacy consent</span>
          <span className="min-w-0 flex-1 break-words font-bold text-white">
-            {summary !== undefined ? privacyConsentText(summary) : error ? `⚠️ ${error}` : '…'}
+            {summary !== undefined ? privacyConsentText(summary) : error ? `${error}` : '…'}
          </span>
       </div>
    );

@@ -11,7 +11,7 @@
 // People without an account keep the canned reply + sign-up card (buildAutoReply).
 import { withToday } from './aiToday.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
-import { fmtDate, loanRuleFor, payFromAt } from './messengerLoanTiming.ts';
+import { fmtDate, loanTimingFor, payFromAt } from './messengerLoanTiming.ts';
 import { borrowerOwes } from './feeDiscountAmount.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
 
@@ -142,9 +142,10 @@ const loadLoan = async (svc: Svc, userId: string, locale: Locale): Promise<AckLo
    const owed = Math.round(borrowerOwes(loan) * 100) / 100; // total − repaid (− an attached fee discount)
    if (!owed) return null;
    // Their own rule for this loan. Not readable: no loan facts at all (the AI then mentions no dates).
-   const rule = await loanRuleFor(svc, userId, loan.funded_at ?? null);
-   if (!rule) return null;
-   const from = payFromAt({ funded_at: loan.funded_at ?? null, due_date: loan.due_date, due_timezone: loan.due_timezone, rule });
+   const timing = await loanTimingFor(svc, userId, loan.funded_at ?? null);
+   const rule = timing?.rule ?? null;
+   if (!rule || !timing) return null;
+   const from = payFromAt({ funded_at: loan.funded_at ?? null, due_date: loan.due_date, due_timezone: loan.due_timezone, rule, group: timing.group });
    return {
       owed,
       due: fmtDate(loan.due_date!, loan.due_timezone, locale),

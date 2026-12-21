@@ -9,7 +9,7 @@
 //
 //   GCash · Nov 7 → Dec 6 (30/30 days)
 //   💰 Money in: ₱18,240
-//   ✅ Betting: ₱0
+//   ✅ Betting: ₱0          (⚪ Betting: 2 of 3 photos couldn’t be checked for gambling — photoGambling.ts)
 //   ✅ Other lenders: ₱0
 //   🔒 Opened with the standard password
 //   ⚪ No name on the file to check
@@ -24,6 +24,9 @@
 // The loan request card (with its 🧾 line) goes to kyc_alert_chat_id: when the chat we would post to is that same
 // chat, a loan-request statement is not posted a second time there.
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
+import { rejectForGambling } from './incomeDocGambling.ts';
+import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
+import { bettingFound, bettingView, type MarkedFile, notCheckedWords } from './photoGambling.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
@@ -38,7 +41,7 @@ export type CardStatement = {
    source_app?: string | null;
    route?: string | null;
    alternative?: string | null;
-   files?: Array<{ path?: string; mime?: string | null; pages?: number | null }> | null;
+   files?: Array<MarkedFile & { pages?: number | null }> | null;
    income_in_php?: number | null;
    date_from?: string | null;
    date_to?: string | null;
@@ -54,6 +57,8 @@ export type CardStatement = {
    unlock_surname_match?: boolean | null;
    page_capped?: boolean | null;
    problems?: string[] | null;
+   /** Little money in this account, so we asked for a second one: the app they added, or 'none' = "the only one I use". */
+   second_account?: string | null;
    pre_screening_id?: string | null;
 };
 export type CardTier = { tier?: number | null; name?: string | null; ceiling?: number | null } | null;
@@ -105,10 +110,17 @@ export const statementCardText = (s: CardStatement, o: { who?: string | null; ti
       if (s.status === 'partial') body.push(`🟠 Partial: only ${days} of 30 days`);
       if (s.status === 'open') body.push('🟠 Not finished');
       body.push(`💰 Money in: ${peso(s.income_in_php)}`);
-      const bet = Number(s.bet_total_php) || 0;
-      body.push(
-         `${bet > 0 ? '🔴' : '✅'} Betting: ${peso(bet)}${bet > 0 && Number(s.bet_days) > 0 ? ` on ${s.bet_days} day${Number(s.bet_days) === 1 ? '' : 's'}` : ''}${bet > 0 ? names(s.bet_names) : ''}`
-      );
+      if (s.second_account === 'none') body.push('🟠 Little money here — they say it is the only account they use');
+      else if (s.second_account) body.push(`➕ Little money in the first account — they added ${statementApp(s.second_account)} too`);
+      // "✅ ₱0" only when nothing was found AND every photo was read line by line (photoGambling.ts).
+      const seen = bettingView(s);
+      const bet = seen.total;
+      const open = notCheckedWords(seen);
+      if (bet > 0) body.push(`🔴 Betting: ${peso(bet)}${Number(s.bet_days) > 0 ? ` on ${s.bet_days} day${Number(s.bet_days) === 1 ? '' : 's'}` : ''}${names(seen.names)}`);
+      else if (seen.names.length) body.push(`🔴 Betting: found${names(seen.names)}, amount not read`);
+      else if (!open) body.push(`✅ Betting: ${peso(0)}`);
+      if (open) body.push(bettingFound(seen) ? `⚪ ${open}` : `⚪ Betting: ${open}. Please look at ${seen.unchecked > 1 ? 'them' : 'it'}`);
+      if (seen.maybe.length) body.push(`🎰 May be betting, please look: ${seen.maybe.slice(0, 3).join(', ')}`);
       const lend = Number(s.lender_out_php) || 0;
       body.push(`${lend > 0 ? '🟠' : '✅'} Other lenders: ${peso(lend)}${lend > 0 ? names(s.lender_names) : ''}`);
    }
@@ -124,7 +136,7 @@ export const statementCardText = (s: CardStatement, o: { who?: string | null; ti
          body.push(s.holder_said_mine ? '🔴 Other name on it (they say it is theirs)' : '🔴 Other name on it');
       else body.push('⚪ No name on the file to check');
    }
-   if (s.page_capped) body.push('📄 Long PDF: first 12 pages read');
+   if (s.page_capped) body.push('📄 Long PDF: not every page was read for amounts; every page was checked for gambling names');
    const hit = (s.problems ?? []).map((p) => PROBLEM_WORDS[p]).filter(Boolean);
    if (hit.length) body.push(`↪️ On the way: ${hit.join(', ')}`);
    if (o.tier?.tier) {
@@ -135,12 +147,26 @@ export const statementCardText = (s: CardStatement, o: { who?: string | null; ti
    return `${top}\n\n${body.join('\n')}`.slice(0, 3900);
 };
 
+/**
+ * The betting names in a finished statement that turn the borrower down automatically (George 2026-12-13: the same
+ * rule as a proof of income, incomeDocGambling.ts). bet_names are the team's listed names found in the money going
+ * out (intakeHistory.historyFacts) or printed on a photo of the history (the Gemini line read, statementRead.ts). A
+ * name only the AI calls betting is never in bet_names. Not counted: a generic word alone ("bet", "casino": it can be
+ * a shop or a surname, the team looks), and a statement with another person's name on it (it may not be their money).
+ * Pure.
+ */
+export const statementGamblingNames = (s: Pick<CardStatement, 'bet_names' | 'holder_match'>): string[] => {
+   if (s.holder_match === false) return [];
+   const generic = new Set(GAMBLING_GENERIC);
+   return (s.bet_names ?? []).filter((n): n is string => typeof n === 'string' && n.trim().length > 1 && !generic.has(n.trim().toLowerCase()));
+};
+
 /** The buttons: their Admin user page at the Statements row (the files open from there), and 👤 Open profile. Pure. */
 export const statementCardKeyboard = (userId: string): TelegramInlineKeyboard =>
    withProfileButton([[{ text: '👀 Open this document', url: `${adminProfileUrl(userId)}#statements` }]], userId);
 
 const COLS =
-   'id, user_id, context, status, source_app, route, alternative, files, income_in_php, date_from, date_to, days_covered, bet_total_php, bet_days, bet_names, lender_out_php, lender_names, holder_match, holder_said_mine, unlock, unlock_surname_match, page_capped, problems, pre_screening_id';
+   'id, user_id, context, status, source_app, route, alternative, files, income_in_php, date_from, date_to, days_covered, bet_total_php, bet_days, bet_names, lender_out_php, lender_names, holder_match, holder_said_mine, unlock, unlock_surname_match, page_capped, problems, second_account, pre_screening_id';
 
 export type StatementCardResult =
    | { ok: true; posted?: { chat: string; msg: number | null }; skipped?: string }
@@ -176,6 +202,19 @@ export const postStatementCard = async (svc: Svc, id: string): Promise<Statement
       };
       if (!(s.files ?? []).length) return await skip('no files');
 
+      // Listed gambling names in it → turned down automatically, card or no card (a new person rejected, an approved
+      // or funded borrower gets no new loans; never throws, null when nothing was done).
+      const gamblingNames = statementGamblingNames(s);
+      let gamblingLine: string | null = null;
+      if (gamblingNames.length) {
+         const { data: who } = await svc
+            .from('users')
+            .select('username, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
+            .eq('id', s.user_id)
+            .maybeSingle();
+         gamblingLine = (await rejectForGambling(svc, s.user_id, who, 'money history'))?.line ?? null;
+      }
+
       const [{ data: settings }, { data: user }, ps] = await Promise.all([
          svc.from('telegram_bot_settings').select('key, value').in('key', ['prescreen_chat_id', 'kyc_alert_chat_id']),
          svc.from('users').select('username, display_name, cs, market').eq('id', s.user_id).maybeSingle(),
@@ -206,11 +245,12 @@ export const postStatementCard = async (svc: Svc, id: string): Promise<Statement
          const { data: ceiling, error: ceilingError } = await svc.rpc('limit_ceiling_for', { p_user: s.user_id });
          if (!ceilingError) tier = (ceiling ?? null) as CardTier;
       }
-      const text = statementCardText(s, {
+      const cardText = statementCardText(s, {
          who: u.username && u.display_name ? `${who} (@${u.username})` : who,
          tier,
          limitUsd: u.cs ?? null
       });
+      const text = gamblingLine ? `${cardText}\n\n${gamblingLine}`.slice(0, 3900) : cardText;
       const card = (ps?.data as { team_card?: { chat?: number | string; msg?: number } | null } | null)?.team_card;
       const replyTo = card?.chat && card.msg && String(card.chat) === String(chat) ? card.msg : undefined;
       const sent = (await sendTelegramMessage(chat, text, {

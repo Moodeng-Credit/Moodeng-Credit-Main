@@ -8,6 +8,7 @@
 // 1 pass" tag are written by a database trigger at approval (migration 20261129200000).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { walletAsk, walletCheck, type WalletCheck, walletLines, walletNotable, type WalletRead } from './businessWallet.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
 import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, OPTIONS, readFor } from './intakeCards.ts';
 import type { GroupId } from './intakeCards.ts';
@@ -144,14 +145,18 @@ export async function intakeEndView(
 export async function placeIntake(
    svc: SupabaseClient,
    row: IntakeRow,
-   gradeRead: IncomeProofRead | null | undefined
+   gradeRead: IncomeProofRead | null | undefined,
+   /** Only these profile fields are written (not given = all the answers fill). */
+   only?: readonly string[]
 ): Promise<IntakeResult | null> {
    if (!row.intake_flow) return null;
    try {
       // Sent with nothing saved (should not happen): evaluates as unfinished, so a person decides.
       const answers = row.intake ?? {};
       const result = evaluateIntake(answers, serverReads(answers, row.intake_reads, gradeRead));
-      const { data, error } = await svc.rpc('intake_place', { p_id: row.id, p_result: result, p_profile: intakeProfile(answers, result) });
+      const all = intakeProfile(answers, result);
+      const profile = only ? Object.fromEntries(Object.entries(all).filter(([k]) => only.includes(k))) : all;
+      const { data, error } = await svc.rpc('intake_place', { p_id: row.id, p_result: result, p_profile: profile });
       if (error) console.error('intake placement failed', error.message);
       const skipped = (data as { skipped?: string[] } | null)?.skipped;
       if (skipped?.length) console.warn('intake placement skipped', skipped.join(', '));
@@ -217,18 +222,66 @@ export const tier1Line = (r: IntakeResult | null, score: number | null | undefin
       : `🧪 Tier 1 harsh check: PASS (every proof read, no flags, AI score ${score}/100, needs ${bar}). A person confirms. If approved: treated as tier 2, tagged "tier 1 pass".`;
 };
 
+/**
+ * BUSINESS WALLET (2026-12-13, businessWallet.ts): the wallet's picture from their history (the 30-day statement,
+ * else a history sent as proof, else the grader's own read), what they said against it, and the one question when
+ * the money in is far above what they said. All null when the wallet is an ordinary one. Pure.
+ */
+export const intakeWallet = (
+   a: IntakeAnswers | null | undefined,
+   reads: IntakeReads | null | undefined,
+   gradeRead?: Pick<IncomeProofRead, 'wallet'> | null
+): { wallet: WalletRead | null; check: WalletCheck | null; ask: ReturnType<typeof walletAsk>; cleanPhp: number | null } => {
+   const from = [reads?.gcash, reads?.proof].find((r) => walletNotable(r?.wallet));
+   const wallet = from?.wallet ?? (walletNotable(gradeRead?.wallet) ? gradeRead.wallet : null);
+   // What is left of the money in after cleaning, on any history (also an ordinary wallet's).
+   const cleanPhp = from?.clean_php ?? reads?.gcash?.clean_php ?? reads?.proof?.clean_php ?? null;
+   if (!wallet) return { wallet: null, check: null, ask: null, cleanPhp };
+   const band = a?.band ? BANDS[a.band] : null;
+   const check = walletCheck(
+      wallet,
+      {
+         salesPhp: a?.work === 'sell' && a.sales ? a.sales : null,
+         keepLoPhp: band && band.lo > 0 ? band.lo : null,
+         keepHiPhp: band?.hi ?? null
+      },
+      cleanPhp
+   );
+   return { wallet, check, ask: walletAsk(wallet, check), cleanPhp };
+};
+/**
+ * The team card's lines for it: the wallet's picture and what they said against it. Pure.
+ */
+export const intakeWalletLines = (w: ReturnType<typeof intakeWallet>): string[] => [
+   ...walletLines(w.wallet),
+   ...(w.check ? [w.check.line] : [])
+];
+
+/**
+ * "Left over" for the team. With the sign-up full list (leftOverSum present) the line names the sum, so the team sees
+ * what came off what: "net pay ₱18,000 − rent ₱4,000 − bills ₱2,500 − debts ₱1,000 = ₱10,500". Without it, as before.
+ */
+const leftOverLine = (r: IntakeResult): string => {
+   const s = r.leftOverSum;
+   if (!s) return `🧮 Left over after rent, bills, debts: ${peso(r.leftOverPhp as number)}`;
+   return `🧮 Left over: ${s.net ? 'net pay' : 'income'} ${peso(s.payPhp)} − rent ${peso(s.rentPhp)} − bills ${peso(s.billsPhp)} − debts ${peso(s.debtsPhp)} = ${peso(r.leftOverPhp as number)}`;
+};
+
 /** The team card's compact block (tier, left over, holds / flags, the first call lines). Pure. */
-export const intakeCardLines = (r: IntakeResult | null): string[] => {
+export const intakeCardLines = (r: IntakeResult | null, cleanPhp: number | null = null): string[] => {
    if (!r) return [];
    if (r.outcome === 'not_yet') return [`💰 Income questions: NOT YET — ${notYetLabel(r.notYetReason)}`];
    const said = r.said ? BANDS[r.said].short : '—';
-   const shown = r.shownPhp != null ? peso(r.shownPhp) : 'not read';
+   // cleanPhp (intakeWallet): the proof figure is all the money in; what is left after cleaning is said beside it.
+   const cleaned = r.shownPhp != null && cleanPhp != null && cleanPhp < r.shownPhp;
+   const shown =
+      r.shownPhp != null ? `${peso(r.shownPhp)}${cleaned ? ` came in (${peso(cleanPhp as number)} after cleaning)` : ''}` : 'not read';
    const tier = r.tier ? BANDS[r.tier].short : '—';
    const lines = [
       `💰 Income questions: said ${said} · proof ${shown} · counts as ${tier} → ${r.group ? TIER_NAME[r.group] : '—'}${r.start ? ` (first loan $${r.start})` : ''}`,
       ...(r.tier1 ? [tier1Line(r, null) as string] : []),
       ...(r.mismatch ? [mismatchLine(r.mismatch)] : []),
-      ...(r.leftOverPhp != null ? [`🧮 Left over after rent, bills, debts: ${peso(r.leftOverPhp)}`] : []),
+      ...(r.leftOverPhp != null ? [leftOverLine(r)] : []),
       r.holds.length
          ? `⏸ A person decides: ${r.holds.map((h) => HOLD_LABEL[h as HoldCode] ?? h).join('; ')}`
          : '✅ No holds from the income questions',

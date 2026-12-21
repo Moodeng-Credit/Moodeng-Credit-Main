@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-import { loadEvidenceRows } from '@/app/admin/user/evidenceApi';
+import { sharedEvidenceRows } from '@/app/admin/user/evidenceApi';
 import { callOpenItems } from '@/lib/evidence/callItems';
 
 // The call sheet's open items (evidence spec phase 5): things still open or left for the call, worked out in code
@@ -14,7 +14,7 @@ export default function CallOpenItems({ userId, light = false }: { userId: strin
    useEffect(() => {
       let live = true;
       setItems([]);
-      loadEvidenceRows(userId)
+      sharedEvidenceRows(userId)
          .then((rows) => live && setItems(callOpenItems(rows, Date.now())))
          .catch(() => live && setItems([]));
       return () => {
@@ -26,11 +26,11 @@ export default function CallOpenItems({ userId, light = false }: { userId: strin
    const text = light ? 'text-[#1f1f1f]' : 'text-[color:var(--ct-ink,#fff)]';
    return (
       <div className="mt-3" data-testid="call-open-items">
-         <p className={`text-[11px] font-black uppercase tracking-wide ${dim}`}>Still open (from the evidence)</p>
+         <p className={`text-[13px] font-semibold ${dim}`}>Still open</p>
          <ul className="mt-1 space-y-1">
             {items.map((item) => (
                <li className={`flex gap-2 text-[15px] leading-snug ${text}`} key={item}>
-                  <span aria-hidden="true">📌</span>
+                  <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-current opacity-50" />
                   <span>{item}</span>
                </li>
             ))}

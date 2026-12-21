@@ -1,6 +1,9 @@
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { aiInput, finalVerdict, riskChecks, type RiskVerdict, riskVerdictText, ruleVerdict, toRiskAi } from './riskVerdict.ts';
+import { fakeSvc } from './fakeSvc.test-helper.ts';
+import { loadDoubtLines } from './notAddingUpLoad.ts';
+import { loadPayRouteLines } from './payRouteLine.ts';
+import { aiFailedLine, aiInput, finalVerdict, riskChecks, riskVerdictText, ruleVerdict, toRiskAi, type RiskVerdict, withPayLanding } from './riskVerdict.ts';
 
 // Shapes copied from public.risk_check_input_for on 2026-12-02, names and ids made up.
 const clean = {
@@ -38,6 +41,34 @@ Deno.test('a clean borrower: every check in order, GO', () => {
       []
    );
    assertEquals(ruleVerdict(checks), 'go');
+});
+
+Deno.test('a history says money coming in, a payslip says pay: never one figure for both', () => {
+   const history = { ...clean.income_documents[0], type: 'bank_statement', monthly_php: 24000 };
+   assertStringIncludes(byKey(clean).income.lines[0], ', payslip shows ~₱16,216/month');
+   const both = byKey({ ...clean, income_documents: [history, clean.income_documents[0]] }).income.lines[0];
+   assertStringIncludes(both, ', payslip shows ~₱16,216/month, ~₱24,000/month coming in (can be more than pay)');
+   const none = byKey({ ...clean, income_documents: [{ ...history, monthly_php: null }] }).income.lines[0];
+   assert(!none.includes('/month'));
+});
+
+Deno.test('pay that landed is said once: never next to "not landed", and no status changes', () => {
+   const landing = { status: 'landed', payslip_net: '8100', landed_on: '2026-11-30', landed_in: 'Sample Bank' };
+   const papers = [{ ...clean.income_documents[0], flags: ['salary_not_landed', 'story_mismatch'] }];
+   const ai_review = { ...clean.ai_review, flags: ['Income not seen landing in account statements.', 'Repaid very early.'] };
+   const facts = { ...clean, income_documents: papers, ai_review };
+   const was = byKey(facts);
+   const now = byKey({ ...facts, pay_landing: landing });
+   assertEquals([now.income.status, now.ai_review.status], [was.income.status, was.ai_review.status]);
+   assertStringIncludes(was.income.lines.join('|'), 'salary not landed');
+   assertEquals(now.income.lines.slice(1), [
+      'doesn’t fit: story mismatch',
+      'pay seen landing: the payslip’s ₱8,100, landed on 30 Nov in Sample Bank (one paper on its own did not show it). Who sent it is not checked.'
+   ]);
+   assert(!now.ai_review.lines.join('|').includes('not seen landing'));
+   assertStringIncludes(now.ai_review.lines.join('|'), 'Repaid very early.');
+   // Not found, or nothing to look in: every line stays as it was.
+   assertEquals(byKey({ ...facts, pay_landing: { ...landing, status: 'not_landed' } }), was);
 });
 
 Deno.test('mule: same cash-out address as an approved borrower + shared wallet = STOP', () => {
@@ -167,6 +198,11 @@ Deno.test('statements: the newest finished one decides, an unfinished newer one 
    assertStringIncludes(c.lines[0], 'not finished');
    // A worry in the statement adds to a doc check that was ok, never lowers a stop.
    assertEquals(byKey({ ...clean, statements: [{ ...gcashStatement, lender_out_php: 300 }] }).income.status, 'watch');
+   // Photos nobody could check for gambling, or a listed name with no amount: never "betting ₱0" (2026-12-16).
+   const open = byKey({ ...clean, statements: [{ ...gcashStatement, gambling_photos: 2, gambling_unchecked: 2 }] }).income;
+   assertEquals([open.status, /betting ₱0/.test(open.lines.join(' ')), /2 of 2 photos couldn’t be checked for gambling/.test(open.lines.join(' '))], ['watch', false, true]);
+   const named = byKey({ ...clean, statements: [{ ...gcashStatement, bet_names: ['ArionPlay'] }] }).income;
+   assertEquals([named.status, /betting found: ArionPlay/.test(named.lines.join(' '))], ['watch', true]);
    assertEquals(
       byKey({ ...clean, income_documents: [{ verdict: 'needs_review', score: 30, flags: ['edited_image'] }], statements: [gcashStatement] })
          .income.status,
@@ -306,4 +342,155 @@ Deno.test('team post: heading per stage, numbered checks, what to do', () => {
    const call = riskVerdictText({ ...v, stage: 'pre_call', verdict: 'careful', rule_verdict: 'go' });
    assertStringIncludes(call, '🟡 CAREFUL (raised by the AI)');
    assertStringIncludes(call, 'Ask on the call:\n• Whose phone is this?');
+});
+
+// 2026-12-13: app_private.shared_payout_lines sends the whole sentence as the alert "type". Made-up names.
+Deno.test('mule: a ready sentence from SQL prints as is (underscores in a username stay) and is yellow', () => {
+   const line = "loan money ends at the same address as @ana_cruz: 0xaaaa…0001 = this borrower's own GCrypto cash-out address";
+   const c = byKey({ ...clean, fraud_alerts: [{ type: line, at: '2026-12-13' }, { type: 'some_new_alert', review: 'open' }] });
+   assertEquals(c.mule.status, 'watch');
+   assertEquals(c.mule.lines[0], line);
+   assertEquals(c.mule.lines[1], 'some new alert');
+});
+
+Deno.test('the pay look is read for this person, and a failed read changes nothing', async () => {
+   const asked: string[] = [];
+   const svc = (data: unknown, error: unknown) =>
+      ({
+         from: (t: string) => ({
+            select: () => ({ eq: (_: string, id: string) => (asked.push(`${t} ${id}`), { maybeSingle: () => Promise.resolve({ data, error }) }) })
+         })
+         // deno-lint-ignore no-explicit-any
+      }) as any;
+   const row = { status: 'landed', payslip_net: 8100, landed_on: '2026-11-30', landed_in: 'Sample Bank' };
+   const none = { ...row, status: 'not_landed' };
+   assertEquals(await withPayLanding(svc(none, null), 'u1', { a: 1 }), { a: 1, pay_landing: none });
+   for (const [d, e] of [[null, null], [null, { message: 'down' }]]) assertEquals(await withPayLanding(svc(d, e), 'u1', { a: 1 }), { a: 1 });
+   assertEquals(asked, ['pay_landings u1', 'pay_landings u1', 'pay_landings u1']);
+});
+
+Deno.test('pay that came in under their own name: the pay line, the 🔎 line and the risk check say the same', async () => {
+   // deno-lint-ignore no-explicit-any
+   type Any = any;
+   const OWN = 'It came in under their own name.';
+   const NOT = 'Who sent it is not checked.';
+   const day = new Date(Date.now() - 20 * 86_400_000).toISOString().slice(0, 10);
+   const world = (lines: string[], idName: string | null = 'Andres Demo Santos Reyes', decision: string | null = null) => {
+      const at = '2026-12-16T01:00:00Z';
+      const transactions = lines.map((description) => ({ date: day, amount: 8140, description, source_text: description, page: 1 }));
+      return fakeSvc({
+         users: [{ id: 'u1', pay_route: { where: 'bank', account: 'BPI', when: 'twice', days: [5, 20], amount: 22000, who: 'employer', from: 'Sample Trading' }, pay_route_at: at }],
+         // Saved before the sender was looked at: its own words say nothing about a name.
+         pay_route_checks: [{ user_id: 'u1', status: 'not_found', detail: 'BPI history covers payday: no pay like that in it.', payday: day, route_at: at }],
+         pay_landings: [{ user_id: 'u1', status: 'landed', payslip_net: 8150, landed_on: day, landed_in: 'BPI' }],
+         kyc_identities: idName ? [{ user_id: 'u1', session_status: 'Approved', full_name: idName, session_created_at: at }] : [],
+         income_documents: [{ user_id: 'u1', doc_type: 'bank_statement', decision, created_at: at, files: [{ path: 'u1/a.png' }], extracted: { readable: true, currency: 'PHP', transactions } }]
+      } as Any) as Any;
+   };
+   const all = async (svc: Any) => {
+      const facts = await withPayLanding(svc, 'u1', { ...clean });
+      const risk = byKey(facts).income;
+      return { pay: (await loadPayRouteLines(svc, 'u1')).join(), doubts: (await loadDoubtLines(svc, 'u1')).join(), risk: risk.lines.join(' | '), status: risk.status, sent: JSON.stringify(aiInput(riskChecks(facts), facts)) };
+   };
+   // One letter off, as a bank prints it.
+   const own = await all(world(['Andrs Demo Santos Reyes — Transfer']));
+   assert(own.pay.endsWith(OWN), own.pay);
+   assertStringIncludes(own.doubts, 'came in under their own name');
+   assert(own.risk.endsWith(OWN), own.risk);
+   assert(!`${own.pay}${own.risk}${own.sent}`.includes(NOT));
+   // The words only: no status moves, and the printed name never goes to the AI.
+   assertEquals(own.status, byKey({ ...clean }).income.status);
+   assert(!/andrs|santos/i.test(own.sent), own.sent);
+   // A brother, a hidden name, an employer, two senders of that amount, a payslip line, no ID name, a paper turned down.
+   for (const w of [
+      world(['Jo Santos Reyes — Transfer']),
+      world(['AN***S R. — Transfer']),
+      world(['Sample Trading Corp']),
+      world(['Andres Demo Santos Reyes', 'Sample Trading Corp']),
+      world(['PAYROLL Andres Demo Santos Reyes']),
+      world([]),
+      world(['Andres Demo Santos Reyes'], null),
+      world(['Andres Demo Santos Reyes'], undefined, 'declined')
+   ]) {
+      const x = await all(w);
+      assert(x.pay.endsWith(NOT), x.pay);
+      assert(x.risk.endsWith(NOT), x.risk);
+      assert(!x.doubts.includes('own name'), x.doubts);
+   }
+   // Their papers could not be read: said as not checked, and the check still runs.
+   const down = world(['Andres Demo Santos Reyes']);
+   const from = down.from.bind(down);
+   down.from = (t: string) => {
+      if (t === 'income_documents') throw new Error('down');
+      return from(t);
+   };
+   assert(byKey(await withPayLanding(down, 'u1', { ...clean })).income.lines.join().endsWith(NOT));
+});
+
+Deno.test('a payslip in another name: its pay is not said, and alone it is at least CAREFUL', () => {
+   const { monthly_php: _m, ...rest } = clean.income_documents[0];
+   const other = { ...rest, flags: ['name_mismatch', 'old_document'], other_name: true };
+   const checks = riskChecks({ ...clean, income_documents: [other] });
+   const income = checks.find((c) => c.key === 'income')!;
+   assertEquals([income.status, income.careful], ['watch', true]);
+   assertEquals(income.lines[0], 'a payslip is in another person’s name: its pay is not counted. Ask whose it is');
+   assert(!income.lines.join('|').includes('name mismatch'));
+   assert(!income.lines.join('|').includes('/month'));
+   assertEquals(checks.filter((c) => c.status === 'watch').length, 1);
+   assertEquals(ruleVerdict(checks), 'careful');
+   // Asked in the app: the line says where that stands. An answer does not turn it back to GO: a person reads it.
+   const first = (...docs: unknown[]) => riskChecks({ ...clean, income_documents: docs } as typeof clean).find((c) => c.key === 'income')!;
+   assertStringIncludes(first({ ...other, other_name_asked: 'asked' }).lines[0], 'The app asked them whose it is, no answer yet');
+   const told = first({ ...other, other_name_asked: 'answered' });
+   assertStringIncludes(told.lines[0], 'They told us whose it is');
+   assertEquals(told.careful, true);
+   assertStringIncludes(first({ ...other, other_name_asked: 'answered' }, { ...other, other_name_asked: 'asked' }).lines[0], 'no answer yet');
+   // Their own payslip beside it still says its pay, and a red line still stops it.
+   const both = riskChecks({ ...clean, income_documents: [other, clean.income_documents[0]] });
+   assertStringIncludes(both.find((c) => c.key === 'income')!.lines[1], 'payslip shows ~₱16,216/month');
+   assertEquals(ruleVerdict([...checks, { key: 'x', title: 'x', status: 'stop', lines: [] }]), 'stop');
+   // The flag on its own (the team approved it, or the name turned out theirs) does not.
+   assertEquals(
+      ruleVerdict(riskChecks({ ...clean, income_documents: [{ ...clean.income_documents[0], flags: ['name_mismatch'] }] })),
+      'go'
+   );
+});
+
+Deno.test('saved reads say their day; an old worry says which paper', () => {
+   const c = byKey({
+      ...clean,
+      pre_screening: { ...clean.pre_screening, graded: '2026-11-30' },
+      income_documents: [
+         { ...clean.income_documents[0], at: '2026-12-16', flags: [] },
+         { ...clean.income_documents[0], at: '2026-11-30', flags: ['story_mismatch'] }
+      ]
+   });
+   assertStringIncludes(c.income.lines[0], '2 sends: latest (Dec 16) payslip');
+   assertEquals(c.income.lines[1], 'doesn’t fit: story mismatch (paper of Nov 30)');
+   assertStringIncludes(c.prescreen.lines[0], 'read Nov 30: score 86');
+   assertStringIncludes(c.ai_review.lines[0], '(read Dec 1)');
+});
+
+Deno.test('a careful AI read and an unread paper are 🟡, and do not change the answer', () => {
+   const checks = riskChecks({ ...clean, ai_review: { ...clean.ai_review, verdict: 'careful' }, unread_papers: ['electric bill (sent Dec 19)'] });
+   const c = Object.fromEntries(checks.map((x) => [x.key, x]));
+   assertEquals([c.ai_review.status, c.income.status], ['watch', 'watch']);
+   assertEquals(c.income.lines[0], 'not read by any AI yet: electric bill (sent Dec 19). Please open it by hand');
+   assertEquals(ruleVerdict(checks), 'go');
+   // A real worry about the income still counts with the unread paper next to it.
+   const story = riskChecks({
+      ...clean,
+      pre_screening: { score: 49 },
+      income_documents: [{ ...clean.income_documents[0], flags: ['story_mismatch'] }],
+      unread_papers: ['bill (sent Dec 19)']
+   });
+   assertEquals(ruleVerdict(story), 'careful');
+   // 'hold' counts as before.
+   assertEquals(ruleVerdict(riskChecks({ ...clean, pre_screening: { score: 49 }, ai_review: { ...clean.ai_review, verdict: 'hold' } })), 'careful');
+});
+
+Deno.test('no new AI read: says why, and that the rest is saved', () => {
+   assertStringIncludes(aiFailedLine('Gemini 402'), 'the Gemini account has no credit');
+   assert(!aiFailedLine('Gemini 503').includes('credit'));
+   assertStringIncludes(aiFailedLine('Gemini 503'), 'saved ones');
 });

@@ -24,7 +24,10 @@ export const INTRO_SELFIE_FILE = 'intro-selfie';
  */
 export const introSelfieDue = (
    q: { id: string; kind?: string } | null | undefined,
-   a: { text?: string | null; video?: string | null; audio?: string | null; photo?: string | null; skip?: boolean | null } | null | undefined
+   a:
+      | { text?: string | null; video?: string | null; audio?: string | null; photo?: string | null; skip?: boolean | null }
+      | null
+      | undefined
 ): boolean => {
    if (!q || !a) return false;
    if (q.id !== 'intro' || (q.kind && q.kind !== 'video')) return false;
@@ -119,20 +122,71 @@ export const docHint = async (token: string, q: string, path: string, locale: st
 /**
  * The AI's look and listen at an answer they just recorded (prescreen_clip): one warm sentence on what
  * would help (face not visible, hard to hear, didn't answer), or '' (fine, too big, or the AI was slow).
- * Advice only — they can always use the clip.
+ * Advice only — they can always use the clip. `unheard` (the intro only) = it made out no words at all: the page asks again.
  */
-export const clipHint = async (token: string, q: string, path: string, locale: string): Promise<string> => {
+export const clipHint = async (
+   token: string,
+   q: string,
+   path: string,
+   locale: string,
+   sound?: { audio: string | null; seconds: number }
+): Promise<{ hint: string; unheard: boolean; hard?: boolean }> => {
    try {
       const call = getSupabaseBrowserClient().functions.invoke('check-loan-input', {
-         body: { kind: 'prescreen_clip', token, q, path, locale: ['fil', 'id'].includes(locale) ? locale : 'en' }
+         body: {
+            kind: 'prescreen_clip',
+            token,
+            q,
+            path,
+            ...(q === 'intro' ? { hears: true } : {}),
+            // The sound file next to the video: a speech AI listens to that one (never the video).
+            ...(sound?.audio ? { audio: sound.audio, seconds: sound.seconds } : {}),
+            locale: ['fil', 'id'].includes(locale) ? locale : 'en'
+         }
       });
       const timeout = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 11000));
-      const result = (await Promise.race([call, timeout])) as { data?: { ok?: boolean; hint?: string } | null } | null;
+      const result = (await Promise.race([call, timeout])) as {
+         data?: { ok?: boolean; hint?: string; heard?: boolean; why?: string } | null;
+      } | null;
       const verdict = result?.data;
-      return verdict?.ok === false && typeof verdict.hint === 'string' ? verdict.hint.slice(0, 220) : '';
+      return {
+         hint: verdict?.ok === false && typeof verdict.hint === 'string' ? verdict.hint.slice(0, 220) : '',
+         unheard: q === 'intro' && verdict?.heard === false,
+         // Words came through, but nobody could use them (far from the phone, a noisy room).
+         ...(q === 'intro' && verdict?.heard === false && verdict.why === 'hard' ? { hard: true } : {})
+      };
    } catch {
-      return '';
+      return { hint: '', unheard: false };
    }
+};
+
+/** We heard a voice but could not make out what it said: what to change, then record again (asked once; a second unclear one is kept). */
+export const unclearText = (locale: string): string =>
+   locale === 'fil'
+      ? 'Naririnig kita, pero hindi malinaw. Pumunta sa tahimik na lugar, ilapit ang phone sa bibig, lakasan ang boses, at mag-record ulit.'
+      : locale === 'id'
+        ? 'Suaramu terdengar, tapi kurang jelas. Cari tempat yang tenang, dekatkan HP ke mulut, bicara lebih keras, lalu rekam lagi.'
+        : 'I can hear you, but not clearly. Go somewhere quiet, hold the phone close to your mouth, speak up, and record again.';
+
+/** Our AI made out no words in their recording: once = record again, twice = type it. The interview says the same (strings.ts). */
+export const unheardText = (times: number, locale: string, hard = false): string => {
+   if (hard && times <= 1) return unclearText(locale);
+   const [again, type] =
+      locale === 'fil'
+         ? [
+              'Hindi kita narinig. Patayin ang TV, ilapit ang phone at mag-record ulit.',
+              'Hindi pa rin kita marinig. Okay lang! I-type na lang ang sagot mo.'
+           ]
+         : locale === 'id'
+           ? [
+                'Suaramu tidak terdengar. Matikan TV, dekatkan HP, lalu rekam lagi.',
+                'Suaramu masih tidak terdengar. Tidak apa-apa! Ketik saja jawabanmu.'
+             ]
+           : [
+                'I couldn’t hear you. Turn off the TV, hold the phone close and record again.',
+                'I still can’t hear you. No problem! Type your answer.'
+             ];
+   return times > 1 ? type : again;
 };
 
 export type SendProblem = 'missing_answer' | 'file_not_found' | 'bad_docs' | 'network' | 'other';
@@ -148,7 +202,9 @@ export const isNoProof = (err: { message?: string; details?: string | null; hint
  * Why pre_screening_submit stopped: the server's message is the code and its DETAIL ('q:<id>' or 'proof')
  * says which answer. No code at all = the request never got there (a real connection problem).
  */
-export const sendProblemOf = (err: { message?: string; details?: string | null; code?: string } | null): { problem: SendProblem; q: string | null } => {
+export const sendProblemOf = (
+   err: { message?: string; details?: string | null; code?: string } | null
+): { problem: SendProblem; q: string | null } => {
    const msg = err?.message ?? '';
    const details = err?.details ?? '';
    const q = details === 'proof' ? 'proof' : /^q:/.test(details) ? details.slice(2) : null;

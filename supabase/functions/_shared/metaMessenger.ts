@@ -8,14 +8,23 @@
 // Secrets live in the DB vault (edge secrets are at their cap), read via read_meta_secret():
 //   META_PAGE_MESSAGING_TOKEN  Page token for the Moodeng Credit Page with pages_messaging + pages_utility_messaging
 //   META_WEBHOOK_VERIFY_TOKEN  checked when Meta verifies our webhook (sendpulse-events?meta=1)
+//   META_APP_SECRET            (optional) the app secret; when set, every webhook post must carry Meta's signature
+
+import { graphNextPath, type PageConversation, pageMessagesFromGraph, participantName } from './metaConversation.ts';
 
 export const META_PAGE_ID = '1148756028310286';
+// Our own app (Moodeng Messaging). An echo of a message the Page sent carries the id of the app that sent it:
+// this one for our own sends, another (Meta's Page inbox, Business Suite) when a person typed it.
+export const META_APP_ID = '2672948996473335';
 const GRAPH = 'https://graph.facebook.com/v21.0';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
 
-export const readMetaSecret = async (svc: Svc, name: 'META_PAGE_MESSAGING_TOKEN' | 'META_WEBHOOK_VERIFY_TOKEN'): Promise<string> => {
+export const readMetaSecret = async (
+   svc: Svc,
+   name: 'META_PAGE_MESSAGING_TOKEN' | 'META_WEBHOOK_VERIFY_TOKEN' | 'META_APP_SECRET'
+): Promise<string> => {
    const { data, error } = await svc.rpc('read_meta_secret', { secret_name: name });
    if (error) console.error(`[meta] could not read ${name}`, error.message);
    return typeof data === 'string' ? data.trim() : '';
@@ -63,7 +72,9 @@ const errText = (r: { status: number; json: unknown }) => {
    return e ? `${e.code ?? r.status}/${e.error_subcode ?? '-'}: ${e.message ?? ''}`.slice(0, 300) : `HTTP ${r.status}`;
 };
 
-export type MetaSendResult = { ok: true; messageId: string | null; steps: string[] } | { ok: false; reason: string; steps: string[] };
+// refused: Meta answered and said no (a 4xx with an error), so the message certainly did not go out. False for
+// a timeout or a server error, where it may have: such a send must not be repeated through another route.
+export type MetaSendResult = { ok: true; messageId: string | null; steps: string[] } | { ok: false; reason: string; steps: string[]; refused?: boolean };
 
 /**
  * Sends one Graph `messages` body from our app on the Moodeng Credit Page. Takes control of the thread if
@@ -102,7 +113,8 @@ export const sendPageMessage = async (svc: Svc, psid: string, body: unknown, lab
       steps.push(back.ok ? `passed back to ${ownerAppId}` : `pass back failed ${errText(back)}`);
    }
    console.log(`[meta] ${label} → ${psid.slice(0, 4)}…: ${steps.join(' | ')}`);
-   return sent.ok ? { ok: true, messageId: sent.json?.message_id ?? null, steps } : { ok: false, reason: errText(sent), steps };
+   if (sent.ok) return { ok: true, messageId: sent.json?.message_id ?? null, steps };
+   return { ok: false, reason: errText(sent), steps, refused: sent.status >= 400 && sent.status < 500 && Boolean(sent.json?.error) };
 };
 
 /** Sends one approved Messenger utility template to a Page-scoped id (works outside the 24h window). */
@@ -118,6 +130,111 @@ export const textMessageBody = (psid: string, text: string) => ({
 
 /** A plain text reply from our app (only inside 24h of the person's last message). */
 export const sendPageText = (svc: Svc, psid: string, text: string) => sendPageMessage(svc, psid, textMessageBody(psid, text), 'text');
+
+// ---------------------------------------------------------------------------------------------------
+// The Page's Messenger Profile (Get Started button, ☰ menu, greeting) and which events our app is sent.
+// Used by admin-messenger for the move off SendPulse (metaMenu.ts). Never throw.
+type GraphAnswer = { ok: boolean; data: unknown; error: string | null };
+const answer = (r: { ok: boolean; status: number; json: unknown }): GraphAnswer => ({ ok: r.ok, data: r.ok ? r.json : null, error: r.ok ? null : errText(r) });
+const withToken = async (svc: Svc, run: (token: string) => Promise<{ ok: boolean; status: number; json: unknown }>): Promise<GraphAnswer> => {
+   const token = await readMetaSecret(svc, 'META_PAGE_MESSAGING_TOKEN');
+   return token ? answer(await run(token)) : { ok: false, data: null, error: 'no_token' };
+};
+
+/** What the Page shows today: Get Started, the ☰ menu and the greeting, whichever app registered them. */
+export const readMessengerProfile = (svc: Svc) => withToken(svc, (t) => graph(t, 'GET', 'me/messenger_profile?fields=get_started,persistent_menu,greeting'));
+
+/** Registers a Messenger Profile (replaces the Get Started button and the ☰ menu the Page shows). */
+export const setMessengerProfile = (svc: Svc, profile: unknown) => withToken(svc, (t) => graph(t, 'POST', 'me/messenger_profile', profile));
+
+/** The apps subscribed to the Page and the events each is sent. */
+export const readSubscribedApps = (svc: Svc) => withToken(svc, (t) => graph(t, 'GET', `${META_PAGE_ID}/subscribed_apps?fields=id,name,subscribed_fields`));
+
+/** Sets the events our own app is sent for the Page (the whole list: Meta replaces, it does not add). */
+export const subscribePageEvents = (svc: Svc, fields: string[]) =>
+   withToken(svc, (t) => graph(t, 'POST', `${META_PAGE_ID}/subscribed_apps?subscribed_fields=${encodeURIComponent(fields.join(','))}`));
+
+/**
+ * One message read back from the Graph API by the id a webhook post gave us: who Meta says sent it, their
+ * Facebook name, and the text. This is how a typed code is trusted without the app secret: a forged post
+ * can't make Meta return a message that was never sent. Null when Meta doesn't know the id. Never throws.
+ */
+export const readPageMessage = async (svc: Svc, mid: string): Promise<{ fromId: string | null; fromName: string | null; text: string | null } | null> => {
+   if (!/^m_[A-Za-z0-9_\-]{8,400}$/.test(mid)) return null;
+   const token = await readMetaSecret(svc, 'META_PAGE_MESSAGING_TOKEN');
+   if (!token) return null;
+   const r = await graph(token, 'GET', `${encodeURIComponent(mid)}?fields=id,message,from`);
+   if (!r.ok) {
+      console.error(`[meta] read-back failed: ${errText(r)}`);
+      return null;
+   }
+   const from = r.json?.from as { id?: string; name?: string } | undefined;
+   return {
+      fromId: from?.id ? String(from.id) : null,
+      fromName: from?.name?.trim() || null,
+      text: typeof r.json?.message === 'string' ? r.json.message : null
+   };
+};
+
+/**
+ * Their Facebook name as Meta gives it for a Page-scoped id (User Profile API), for someone we hold no name
+ * for: a new chatter our own app saw first. Null when Meta can't be asked or gives none. Never throws.
+ */
+export const readPageProfileName = async (svc: Svc, psid: string): Promise<string | null> => {
+   if (!/^\d{5,25}$/.test(psid)) return null;
+   const token = await readMetaSecret(svc, 'META_PAGE_MESSAGING_TOKEN');
+   if (!token) return null;
+   const r = await graph(token, 'GET', `${psid}?fields=name,first_name,last_name`);
+   if (!r.ok) {
+      console.error(`[meta] profile name read failed: ${errText(r)}`);
+      return null;
+   }
+   return pageProfileName(r.json);
+};
+
+/** The name in a User Profile answer: `name`, else first + last. Pure. */
+export const pageProfileName = (json: unknown): string | null => {
+   const p = (json ?? {}) as { name?: unknown; first_name?: unknown; last_name?: unknown };
+   const one = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+   return one(p.name) || [one(p.first_name), one(p.last_name)].filter(Boolean).join(' ') || null;
+};
+
+/**
+ * One person's whole Messenger thread with the Page, read as our own app: their name and the messages,
+ * newest first. Stops after `maxMessages` (complete: false then). Null when Meta can't be asked or has
+ * no thread for this PSID. Never throws.
+ */
+export const readPageConversation = async (svc: Svc, psid: string, maxMessages = 2000): Promise<PageConversation | null> => {
+   if (!/^\d{5,25}$/.test(psid)) return null;
+   const token = await readMetaSecret(svc, 'META_PAGE_MESSAGING_TOKEN');
+   if (!token) return null;
+   const size = Math.max(1, Math.min(100, maxMessages));
+   const first = await graph(
+      token,
+      'GET',
+      `${META_PAGE_ID}/conversations?platform=messenger&user_id=${psid}&fields=participants,messages.limit(${size}){id,created_time,from,message}`
+   );
+   if (!first.ok) {
+      console.error(`[meta] conversation read failed: ${errText(first)}`);
+      return null;
+   }
+   const convo = first.json?.data?.[0] as { participants?: { data?: unknown }; messages?: { data?: unknown; paging?: { next?: string } } } | undefined;
+   if (!convo) return null;
+   const name = participantName(convo.participants?.data, META_PAGE_ID);
+   const messages = pageMessagesFromGraph(convo.messages?.data, META_PAGE_ID);
+   let next = graphNextPath(convo.messages?.paging?.next);
+   while (next && messages.length < maxMessages) {
+      const r = await graph(token, 'GET', next);
+      if (!r.ok) {
+         console.error(`[meta] conversation page failed: ${errText(r)}`);
+         return { name, messages, complete: false };
+      }
+      const batch = pageMessagesFromGraph(r.json?.data, META_PAGE_ID);
+      messages.push(...batch);
+      next = batch.length ? graphNextPath(r.json?.paging?.next) : null;
+   }
+   return { name, messages, complete: !next };
+};
 
 /**
  * One short line per event in a Meta Page webhook POST, for the function log: where it came in
@@ -170,8 +287,9 @@ export const findPsidByName = async (svc: Svc, name: string, maxPages = 8): Prom
             if (p.id && p.id !== META_PAGE_ID && (p.name ?? '').trim().toLowerCase().replace(/\s+/g, ' ') === want) found.add(p.id);
          }
       }
-      const next: string | undefined = r.json?.paging?.next;
-      path = next ? next.replace(/^https:\/\/graph\.facebook\.com\/v[\d.]+\//, '').replace(/[?&]access_token=[^&]*/, '') : null;
+      // graphNextPath, not a regex: Meta puts access_token first in paging.next, and cutting it by hand left a
+      // broken path, so only the first 100 conversations were ever read.
+      path = graphNextPath(r.json?.paging?.next);
    }
    return found.size === 1 ? [...found][0] : null;
 };
