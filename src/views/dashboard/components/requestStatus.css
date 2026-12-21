@@ -1,0 +1,440 @@
+/* The "Your request" card (RequestStatusCard). Values from the design handoff; everything under .rs- so nothing leaks. */
+.rs-card,
+.rs-steps {
+   --rs-card: #ffffff;
+   --rs-card-shadow: 0 1px 2px rgba(76, 45, 140, 0.05), 0 12px 28px -14px rgba(96, 16, 210, 0.18);
+   --rs-heading: #040033;
+   --rs-text: #70617f;
+   --rs-panel: #f8f1ff;
+   --rs-panel-ink: #3b2f4a;
+   --rs-line: #e7e2ee;
+   --rs-purple: #6b55f7;
+   --rs-purple-edge: #4a35c9;
+   --rs-purple-ink: #4b36d6;
+   --rs-purple-tint: #efeaff;
+   --rs-halo: rgba(107, 85, 247, 0.18);
+   --rs-green: #1f8f4e;
+   --rs-amber: #f2a516;
+   --rs-amber-on: #4a2a00;
+   --rs-amber-ink: #a24a00;
+   --rs-amber-tint: #fff8e1;
+   --rs-amber-halo: rgba(242, 165, 22, 0.22);
+   --rs-neutral-tint: #f3f0f7;
+   --rs-neutral-ink: #594d65;
+   --rs-todo-border: #cfc7da;
+   --rs-todo-ink: #6b5c7c;
+   --rs-label-done: #594d65;
+   --rs-label-todo: #6b5c7c;
+   --rs-hair: #eee8f5;
+}
+.dark .rs-card,
+.dark .rs-steps {
+   --rs-card: #1b1525;
+   --rs-card-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05);
+   --rs-heading: #f0eaff;
+   --rs-text: #a89bb8;
+   --rs-panel: #221a31;
+   --rs-panel-ink: #f5f0ff;
+   --rs-line: #2f2640;
+   --rs-purple: #6b55f7;
+   --rs-purple-edge: #4a35c9;
+   --rs-purple-ink: #b4a6ff;
+   --rs-purple-tint: #2a2042;
+   --rs-halo: rgba(107, 85, 247, 0.32);
+   --rs-green: #1f8f4e;
+   --rs-amber: #f2a516;
+   --rs-amber-on: #4a2a00;
+   --rs-amber-ink: #f4c26b;
+   --rs-amber-tint: #2a2110;
+   --rs-amber-halo: rgba(242, 165, 22, 0.28);
+   --rs-neutral-tint: #2a2235;
+   --rs-neutral-ink: #d9cfe8;
+   --rs-todo-border: #4b3e62;
+   --rs-todo-ink: #a99cbb;
+   --rs-label-done: #d9cfe8;
+   --rs-label-todo: #a99cbb;
+   --rs-hair: #2e2540;
+}
+/* ───────── THE CARD ───────── */
+.rs-card {
+   background: var(--rs-card);
+   border-radius: 20px;
+   box-shadow: var(--rs-card-shadow);
+   padding: 16px;
+   display: flex;
+   flex-direction: column;
+}
+.rs-eyebrow {
+   font-size: 13px;
+   line-height: 18px;
+   font-weight: 500;
+   letter-spacing: -0.01em;
+   color: var(--rs-text);
+   display: flex;
+   align-items: center;
+   gap: 6px;
+}
+.rs-eyebrow svg {
+   width: 13px;
+   height: 13px;
+   flex: none;
+}
+.rs-what {
+   margin-top: 2px;
+   font-size: 19px;
+   line-height: 24px;
+   font-weight: 600;
+   letter-spacing: -0.02em;
+   color: var(--rs-heading);
+   overflow-wrap: anywhere;
+}
+
+/* progress row */
+.rs-steps {
+   list-style: none;
+   display: grid;
+   grid-template-columns: repeat(4, minmax(0, 1fr));
+   margin-top: 16px;
+}
+.rs-card.compact .rs-steps,
+.rs-steps.first {
+   margin-top: 0;
+}
+.rs-step {
+   position: relative;
+   display: flex;
+   flex-direction: column;
+   align-items: center;
+   gap: 6px;
+   min-width: 0;
+}
+.rs-step + .rs-step::before {
+   content: '';
+   position: absolute;
+   top: 12.5px;
+   height: 3px;
+   border-radius: 3px;
+   right: calc(50% + 18px);
+   left: calc(-50% + 18px);
+   background: var(--rs-line);
+}
+.rs-step.reached::before {
+   background: var(--rs-green);
+}
+.rs-node {
+   width: 28px;
+   height: 28px;
+   border-radius: 50%;
+   display: grid;
+   place-items: center;
+   font-size: 13px;
+   line-height: 1;
+   font-weight: 700;
+   position: relative;
+}
+.rs-node svg {
+   width: 16px;
+   height: 16px;
+}
+.rs-step.done .rs-node {
+   background: var(--rs-green);
+   color: #fff;
+}
+.rs-step.now .rs-node {
+   background: var(--rs-purple);
+   color: #fff;
+   box-shadow: 0 0 0 4px var(--rs-halo);
+}
+.rs-step.now.amber .rs-node {
+   background: var(--rs-amber);
+   color: var(--rs-amber-on);
+   box-shadow: 0 0 0 4px var(--rs-amber-halo);
+   font-size: 16px;
+   font-weight: 800;
+}
+.rs-step.todo .rs-node {
+   background: transparent;
+   border: 2px solid var(--rs-todo-border);
+   color: var(--rs-todo-ink);
+}
+.rs-label {
+   width: 100%;
+   padding: 0 2px;
+   display: flex;
+   justify-content: center;
+   text-align: center;
+   font-size: 12px;
+   line-height: 15px;
+   letter-spacing: -0.01em;
+   text-wrap: nowrap; /* full card: one line, may overhang its column */
+}
+.rs-step.done .rs-label {
+   color: var(--rs-label-done);
+   font-weight: 500;
+}
+.rs-step.todo .rs-label {
+   color: var(--rs-label-todo);
+   font-weight: 500;
+}
+.rs-step.now .rs-label {
+   color: var(--rs-purple-ink);
+   font-weight: 700;
+}
+.rs-step.now.amber .rs-label {
+   color: var(--rs-amber-ink);
+}
+
+.rs-card.compact .rs-label,
+.rs-steps.wrap .rs-label {
+   text-wrap: balance;
+}
+/* "we are working" pulse: only in `checking` */
+@keyframes rs-pulse {
+   0%,
+   100% {
+      box-shadow: 0 0 0 4px var(--rs-halo);
+   }
+   50% {
+      box-shadow: 0 0 0 8px rgba(107, 85, 247, 0.06);
+   }
+}
+.rs-card.working .rs-step.now .rs-node {
+   animation: rs-pulse 1.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+   .rs-card.working .rs-step.now .rs-node {
+      animation: none;
+   }
+}
+
+/* status block */
+.rs-status {
+   margin-top: 16px;
+   padding-top: 14px;
+   border-top: 1px solid var(--rs-hair);
+}
+.rs-turn {
+   display: inline-flex;
+   align-items: center;
+   height: 24px;
+   padding: 0 10px;
+   border-radius: 500px;
+   font-size: 12px;
+   line-height: 18px;
+   font-weight: 600;
+   letter-spacing: -0.01em;
+   background: var(--rs-neutral-tint);
+   color: var(--rs-neutral-ink);
+}
+.rs-turn.you {
+   background: var(--rs-purple-tint);
+   color: var(--rs-purple-ink);
+}
+.rs-turn.amber {
+   background: var(--rs-amber-tint);
+   color: var(--rs-amber-ink);
+}
+.rs-title {
+   margin-top: 8px;
+   font-size: 17px;
+   line-height: 22px;
+   font-weight: 600;
+   letter-spacing: -0.02em;
+   color: var(--rs-heading);
+}
+.rs-sub {
+   margin-top: 4px;
+   font-size: 14px;
+   line-height: 20px;
+   letter-spacing: -0.01em;
+   color: var(--rs-text);
+}
+
+/* names of papers (needs_you: tappable look; team: plain) */
+.rs-names {
+   list-style: none;
+   margin-top: 10px;
+   border-radius: 14px;
+   background: var(--rs-panel);
+   padding: 10px 12px;
+   display: flex;
+   flex-direction: column;
+   gap: 8px;
+}
+.rs-names li {
+   display: flex;
+   gap: 8px;
+   align-items: flex-start;
+   font-size: 15px;
+   line-height: 20px;
+   font-weight: 600;
+   letter-spacing: -0.01em;
+   color: var(--rs-panel-ink);
+   overflow-wrap: anywhere;
+}
+.rs-names li svg {
+   width: 16px;
+   height: 16px;
+   flex: none;
+   margin-top: 2px;
+   color: var(--rs-purple-ink);
+}
+.rs-names li.more {
+   font-weight: 500;
+   color: var(--rs-text);
+   padding-left: 24px;
+}
+.rs-names.plain {
+   margin-bottom: 2px;
+}
+.rs-names.plain li svg {
+   color: var(--rs-text);
+}
+
+/* buttons */
+.rs-btn {
+   margin-top: 14px;
+   margin-bottom: 4px;
+   min-height: 54px;
+   width: 100%;
+   border-radius: 16px;
+   padding: 0 20px;
+   font-size: 17px;
+   font-weight: 700;
+   letter-spacing: 0.01em;
+   background: var(--rs-purple);
+   color: #fff;
+   box-shadow: 0 4px 0 var(--rs-purple-edge);
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   gap: 6px;
+   text-align: center;
+}
+.rs-btn svg {
+   width: 20px;
+   height: 20px;
+   flex: none;
+}
+.rs-btn[disabled] {
+   background: var(--rs-disabled-bg);
+   color: var(--rs-disabled-ink);
+   box-shadow: 0 4px 0 var(--rs-disabled-edge);
+}
+.rs-help {
+   margin-top: 6px;
+   margin-bottom: -8px;
+   min-height: 44px;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   gap: 6px;
+   font-size: 14px;
+   font-weight: 500;
+   letter-spacing: -0.02em;
+   color: var(--rs-text);
+}
+.rs-help svg {
+   width: 18px;
+   height: 18px;
+}
+
+/* compact (inside the borrower's own request card) */
+.rs-card.compact {
+   background: var(--rs-panel);
+   box-shadow: none;
+   border-radius: 16px;
+   padding: 14px 12px 12px;
+}
+.rs-card.compact .rs-eyebrow {
+   font-size: 12px;
+   margin-bottom: 12px;
+   padding-left: 2px;
+}
+.rs-card.compact .rs-status {
+   margin-top: 12px;
+   padding-top: 12px;
+   padding-left: 2px;
+   padding-right: 2px;
+}
+.rs-card.compact .rs-title {
+   font-size: 16px;
+   line-height: 21px;
+}
+.rs-card.compact .rs-names {
+   background: var(--rs-card);
+}
+.rs-card.compact .rs-btn {
+   min-height: 48px;
+   font-size: 16px;
+}
+
+/* Added in the build: the ✕ of an unsent request, the status line starting flush when nothing sits above the steps. */
+.rs-head {
+   display: flex;
+   align-items: flex-start;
+}
+.rs-what {
+   display: -webkit-box;
+   overflow: hidden;
+   -webkit-box-orient: vertical;
+   -webkit-line-clamp: 2;
+}
+.rs-x {
+   display: grid;
+   width: 44px;
+   height: 44px;
+   flex: none;
+   place-items: center;
+   margin: -10px -12px 0 0;
+   color: var(--rs-text);
+}
+.rs-x svg {
+   width: 20px;
+   height: 20px;
+}
+.rs-btn:focus-visible,
+.rs-x:focus-visible,
+.rs-help:focus-visible {
+   outline: 2px solid var(--rs-purple-ink);
+   outline-offset: 2px;
+}
+
+/* Waiting on someone else (on the board, step 4): a ring with an hourglass, the label stays plain. */
+.rs-step.wait .rs-node {
+   border: 2px solid var(--rs-purple);
+   color: var(--rs-purple-ink);
+}
+.rs-step.wait .rs-label {
+   color: var(--rs-label-todo);
+   font-weight: 500;
+}
+/* "See what's missing": a tap anywhere on the card is that button. */
+.rs-card {
+   position: relative;
+}
+.rs-btn.whole::after {
+   position: absolute;
+   inset: 0;
+   border-radius: inherit;
+   content: '';
+}
+.rs-x {
+   position: relative;
+   z-index: 1;
+}
+.rs-help span {
+   width: 18px;
+   height: 18px;
+}
+/* Wraps as one piece where the Filipino words don't fit beside the ✕. */
+.rs-card .rs-eyebrow {
+   flex-wrap: wrap;
+   gap: 0 10px;
+}
+.rs-only {
+   display: inline-flex;
+   align-items: center;
+   gap: 4px;
+   white-space: nowrap;
+}

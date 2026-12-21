@@ -34,6 +34,8 @@ export const LOAN_REQUEST_DRAFT_TTL_MS = 30 * 60 * 1000;
 // (e.g. a due date that has since passed) before anything is created. Same for a request waiting on
 // proof of income (sendAfterDocs): the team can take a day to review.
 export const SEND_AFTER_VERIFY_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+// As long as the "Your request" card shows an unsent request (public.my_request_status).
+export const CLOSED_ON_PAPERS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Which screen of the request flow the borrower was on. Mirrors the boolean step flags inside
 // LoanRequestModal so restoring is a straight assignment, not a re-derivation.
@@ -81,6 +83,11 @@ export interface LoanRequestDraft {
     * back filled in once they're verified, but let them tap send themselves.
     */
    prefillOnly?: boolean;
+   /**
+    * Closed on the papers step while the "Your request" card is on (@/lib/requestStatus): the form does not open by
+    * itself, the card on the board brings them back to the same step. Kept as long as that card shows.
+    */
+   closedOnPapers?: boolean;
 }
 
 interface StoredDraft extends LoanRequestDraft {
@@ -142,7 +149,11 @@ export function loadLoanRequestDraft(userId: string): LoanRequestDraft | null {
       return null;
    }
 
-   const ttl = record?.sendAfterVerify || record?.sendAfterDocs || record?.prefillOnly ? SEND_AFTER_VERIFY_TTL_MS : LOAN_REQUEST_DRAFT_TTL_MS;
+   const ttl = record?.closedOnPapers
+      ? CLOSED_ON_PAPERS_TTL_MS
+      : record?.sendAfterVerify || record?.sendAfterDocs || record?.prefillOnly
+        ? SEND_AFTER_VERIFY_TTL_MS
+        : LOAN_REQUEST_DRAFT_TTL_MS;
    const isStale =
       typeof record?.savedAt !== 'number' ||
       (Date.now() - record.savedAt > ttl && !(record.flow?.showPapersStep === true && Date.now() < endOfManilaDay(record.savedAt)));
@@ -161,7 +172,8 @@ export function loadLoanRequestDraft(userId: string): LoanRequestDraft | null {
       profileName: record.profileName ?? '',
       ...(record.sendAfterVerify ? { sendAfterVerify: true } : {}),
       ...(record.sendAfterDocs ? { sendAfterDocs: true } : {}),
-      ...(record.prefillOnly ? { prefillOnly: true } : {})
+      ...(record.prefillOnly ? { prefillOnly: true } : {}),
+      ...(record.closedOnPapers ? { closedOnPapers: true } : {})
    };
 }
 
@@ -184,6 +196,7 @@ export function clearLoanRequestDraft(): void {
  */
 export function draftIsResumable(draft: LoanRequestDraft): boolean {
    const { flow } = draft;
+   if (draft.closedOnPapers) return false;
    return (
       draft.sendAfterVerify === true ||
       draft.sendAfterDocs === true ||

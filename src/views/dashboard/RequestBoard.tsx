@@ -43,6 +43,7 @@ import { useWalletLast } from '@/hooks/useWalletLast';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 import { usePagination } from '@/hooks/usePagination';
 import { usePace } from '@/hooks/usePace';
+import { useRequestStatus } from '@/hooks/useRequestStatus';
 import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { useVerificationStatusSync } from '@/hooks/useVerificationStatusSync';
 
@@ -99,6 +100,7 @@ import { recheckFeeDiscountBeforeSubmit } from '@/lib/feeDiscountApi';
 import { buildPaydaySplit, splitFitsPaydays } from '@/lib/paydayDates';
 import { canSplitRepayment } from '@/lib/repaymentSchedule';
 import { createLoan, deleteLoan, fetchLoanRequestRepostStatus, fetchLoans, getLenderRepaidCount } from '@/store/slices/loanSlice';
+import { continueRequest, dismissedRequestCard, dismissRequestCard, requestCardId, sentPopupCard, sentRequestCard } from '@/lib/requestStatus';
 import { clearSickAnswers, keptSickAnswers } from '@/lib/sickReason';
 import { saveSickAnswers, useSickQuestions } from '@/lib/sickReasonApi';
 import { saveWhyNowAnswer, takePendingWhyNow, useWhyNowCard } from '@/lib/whyNow';
@@ -120,6 +122,7 @@ import OpenLoanFirstCard from '@/views/dashboard/components/OpenLoanFirstCard';
 import { RequestBoardFilterContextProvider } from '@/views/dashboard/components/RequestBoardFilterContext';
 import WalletLastStep from '@/views/dashboard/components/WalletLastStep';
 import { PaceQuestCard } from '@/views/pace/PaceCards';
+import RequestStatusCard from '@/views/dashboard/components/RequestStatusCard';
 import SuccessModal from '@/views/dashboard/components/SuccessModal';
 import UserCard from '@/views/dashboard/components/UserCard';
 import FundWalletSheet from '@/views/fund/FundWalletSheet';
@@ -938,6 +941,14 @@ function RequestBoard$() {
    // off the page (proof of income, ID check), and on close. Only for the real signed-in borrower,
    // never the tour / referral test users. Closing never removes it; a new loan marks it sent.
    const canMirrorTeamDraft = Boolean(user?.id) && effectiveUser?.id === user?.id && isBorrower;
+   // "Your request" (switch request_status_card): where their request is and what is missing. Off = nothing below changes.
+   const myRequest = useRequestStatus(canMirrorTeamDraft && !shouldShowBorrowerTour ? user?.id : null);
+   const refreshMyRequestRef = useRef(myRequest.refresh);
+   refreshMyRequestRef.current = myRequest.refresh;
+   const cardLanguage = locale === 'fil' ? 'fil' : 'en';
+   const [dismissedRequest, setDismissedRequest] = useState(dismissedRequestCard);
+   const draftInMotion = !formOpen && !payFirst && myRequest.read?.request?.stage === 'draft' ? myRequest.read.request : null;
+   const myDraft = draftInMotion && requestCardId(draftInMotion) !== dismissedRequest ? draftInMotion : null;
    const pendingTeamDraftRef = useRef<LoanRequestDraftRow | null>(null);
    const teamDraftTimerRef = useRef<number | null>(null);
    const flushTeamDraft = useCallback(() => {
@@ -947,7 +958,8 @@ function RequestBoard$() {
       }
       const row = pendingTeamDraftRef.current;
       pendingTeamDraftRef.current = null;
-      if (row) syncLoanRequestDraft(row);
+      // The card reads the server's copy: look again once it is saved.
+      if (row) void syncLoanRequestDraft(row).then(() => refreshMyRequestRef.current());
    }, []);
    // Sending: drop the pending copy, so a late write can't undo the database's "sent" mark.
    const cancelTeamDraft = useCallback(() => {
@@ -955,6 +967,10 @@ function RequestBoard$() {
       teamDraftTimerRef.current = null;
       pendingTeamDraftRef.current = null;
    }, []);
+   // The form just closed: what they sent in it may have moved the card.
+   useEffect(() => {
+      if (!formOpen) void refreshMyRequestRef.current();
+   }, [formOpen]);
    const currentStopStep: LoanRequestStopStep = loanRequestFlowState?.stopStep ?? 'terms';
    // Set once the form hands them off the page (left_for_documents / left_for_id_check), so a last
    // re-render on the way out can't overwrite that with the screen underneath. Reset on the next open.
@@ -1162,6 +1178,11 @@ function RequestBoard$() {
 
    const handleApplyLoanClick = async (e: MouseEvent<HTMLButtonElement>) => {
       e.preventDefault();
+      await openLoanForm();
+   };
+
+   /** Every check the "Apply" button makes, then the form. `beforeOpen` runs only when the form really opens. */
+   const openLoanForm = async (beforeOpen?: () => void) => {
       if (isOpeningLoanRequest) return;
       if (idNeedsOnboarding) {
          navigate(ID_PATHS.onboarding);
@@ -1203,13 +1224,64 @@ function RequestBoard$() {
          if (!(await ensureCanCreateLoanRequest())) {
             return;
          }
+         beforeOpen?.();
          setShowModal(true);
       } finally {
          window.setTimeout(() => setIsOpeningLoanRequest(false), 180);
       }
    };
 
-   const handleLoanModalBackdropPress = useCallback(() => setShowModal(false), []);
+   // The "Your request" card of an unsent request: back into the form where they stopped, filled in. Everything in
+   // already (`ready`): their tap here is the send, so it goes out by itself, through the same checks as always. Only the
+   // video answer left: the same, those checks stop on it.
+   const continueMyRequest = async () => {
+      const request = myRequest.read?.request;
+      if (request?.stage !== 'draft' || !effectiveUser?.id) return;
+      const isReady = myRequest.card?.key === 'ready' || myRequest.card?.items.some((item) => item.kind === 'video') === true;
+      await openLoanForm(() => {
+         const { terms, draft } = continueRequest(request, loadLoanRequestDraft(effectiveUser.id));
+         setLoanAmount(terms.loanAmount);
+         setTotalRepaymentAmount(terms.totalRepaymentAmount);
+         setReason(terms.reason);
+         setDays(terms.days);
+         setPayInParts(Boolean(terms.payInParts));
+         setSkipWhichLoan(true);
+         if (!draft) return;
+         setAppliedReferral(draft.referral);
+         setLoanRequestResume({
+            flow: { ...draft.flow, showPapersStep: !isReady },
+            referral: draft.referral,
+            borrowerContext: draft.borrowerContext,
+            profileName: draft.profileName
+         });
+         if (isReady) setAutoSendLoanRequest(true);
+      });
+   };
+   const continueMyRequestRef = useRef(continueMyRequest);
+   continueMyRequestRef.current = continueMyRequest;
+   // From the home card (?continue=1): once their request is known, straight back into it.
+   const continueAskedRef = useRef(false);
+   const wantsContinue = new URLSearchParams(location.search).get('continue') === '1';
+   const continueKnown = myRequest.card !== null && myRequest.read?.request?.stage === 'draft' && hasLoadedRequestBoardLoans;
+   useEffect(() => {
+      if (!wantsContinue || !continueKnown || continueAskedRef.current) return;
+      continueAskedRef.current = true;
+      navigate(pathname, { replace: true, state: null });
+      void continueMyRequestRef.current();
+   }, [wantsContinue, continueKnown, navigate, pathname]);
+
+   // Closed on the papers step with the card on: keep what they typed, the card on the board brings them back to it.
+   const keepForCard = useCallback((): boolean => {
+      const draft = myRequest.on && effectiveUser?.id ? loadLoanRequestDraft(effectiveUser.id) : null;
+      if (!draft?.flow.showPapersStep) return false;
+      saveLoanRequestDraft(effectiveUser.id, { ...draft, closedOnPapers: true });
+      return true;
+   }, [effectiveUser?.id, myRequest.on]);
+
+   const handleLoanModalBackdropPress = useCallback(() => {
+      keepForCard();
+      setShowModal(false);
+   }, [keepForCard]);
    const handleCloseModal = useCallback(() => {
       setShowModal(false);
       setShowBioStep(false);
@@ -1225,9 +1297,10 @@ function RequestBoard$() {
          saveLoanRequestDraft(effectiveUser.id, { ...draft, sendAfterVerify: false, prefillOnly: true });
          return;
       }
+      if (keepForCard()) return;
       // Otherwise closing is a deliberate abandon — drop the resumable snapshot so it can't reopen later.
       clearLoanRequestDraft();
-   }, [effectiveUser]);
+   }, [effectiveUser, keepForCard]);
    const handleVerifyHeaderClick = useCallback(() => {
       journey.go();
    }, [journey]);
@@ -2108,6 +2181,8 @@ function RequestBoard$() {
          setCustomAmount('');
          setFilters(getDefaultRequestFilters());
          setPendingSubmittedRequestId(createdLoan.id);
+         // On the board already, or with our team first? The popup says which. Never held up for long.
+         if (myRequest.on) await Promise.race([myRequest.refresh(), new Promise((resolve) => window.setTimeout(resolve, 4000))]);
          setShowPurple(true);
          setShowModal(false);
          try {
@@ -2639,8 +2714,18 @@ function RequestBoard$() {
                   {/* Missing Messenger or WhatsApp: say so before they fill in a request. */}
                   {isAuthenticated && isBorrower && hasSelectedRole && !isIndo && !isReferralTestMode ? <ContactLinesCard next="loan" /> : null}
 
-                  {/* Apply Loan Card — visible for authenticated borrowers, or as CTA for public */}
-                  {isAuthenticated && isBorrower && hasSelectedRole ? (
+                  {/* Apply Loan Card — visible for authenticated borrowers, or as CTA for public. An unsent request takes its
+                      place (its ✕ brings Apply back): only they see it, and a tap goes to what is missing. */}
+                  {myDraft && myRequest.card ? (
+                     <RequestStatusCard
+                        busy={isOpeningLoanRequest}
+                        card={myRequest.card}
+                        language={cardLanguage}
+                        onAction={() => void continueMyRequest()}
+                        onDismiss={() => setDismissedRequest(dismissRequestCard(myDraft))}
+                        request={myDraft}
+                     />
+                  ) : isAuthenticated && isBorrower && hasSelectedRole ? (
                      <div
                         className={`bg-md-primary-100 border rounded-md-lg p-4 relative overflow-hidden max-[374px]:p-3 ${
                            isFreshlyApproved
@@ -2925,6 +3010,9 @@ function RequestBoard$() {
                                     isAuthenticated={isAuthenticated}
                                     isHighlighted={loan.id === highlightedRequestId}
                                     openByDefault={loan.id === sharedRequestId}
+                                    requestStatus={sentRequestCard(myRequest.read, loan.id)}
+                                    onRequestStatusChanged={myRequest.refresh}
+                                    statusLanguage={cardLanguage}
                                     isPreviewRequest={isPreviewRequestBoardLoan(loan)}
                                     isDeletingOwnRequest={Boolean(isDeletingRequest && requestToDelete?.id === loan.id)}
                                     onDeleteOwnRequest={handleDeleteOwnRequestClick}
@@ -3070,12 +3158,19 @@ function RequestBoard$() {
                   autoSubmit={autoSendLoanRequest}
                   onAutoSubmitStarted={handleAutoSubmitStarted}
                   onBackdropPress={handleLoanModalBackdropPress}
+                  keepsChecking={myRequest.on === true}
                   clickOutsideRef={loanRequestModalRef}
                />
                {/* No tap-outside dismiss: a stray tap where the borrower just tapped "Make Your
                    Request" was closing this before they registered the request went through. They
                    dismiss it deliberately via "Go to dashboard" or a swipe down. */}
-               <SuccessModal isOpen={showPurple} onClose={handleSuccessModalClose} clickOutsideRef={undefined} />
+               <SuccessModal
+                  isOpen={showPurple}
+                  onClose={handleSuccessModalClose}
+                  clickOutsideRef={undefined}
+                  language={cardLanguage}
+                  status={pendingSubmittedRequestId ? sentPopupCard(myRequest.read, pendingSubmittedRequestId) : null}
+               />
                {showWalletLast ? (
                   <WalletLastStep
                      onClose={() => {

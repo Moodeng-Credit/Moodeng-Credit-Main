@@ -1,0 +1,220 @@
+// "Your request": the one card that tells a borrower where their request is, whose move it is and what is missing
+// (George, 2026-12-21). Facts: public.my_request_status (migration 20261221170000, switch request_status_card),
+// public.my_papers and public.my_info_needed. This file is the pure part: reading the answer and choosing the ONE state.
+// The words: @/lib/requestStatusCopy. The card: @/views/dashboard/components/RequestStatusCard.
+import { type InfoNeeded, infoNeededCount } from '@/lib/infoNeeded';
+import type { LoanRequestDraft, LoanRequestTerms } from '@/lib/loanRequestDraft';
+import { type MyPapers, type Paper, paperOnlySaid, papersCanSend, papersStillReading } from '@/lib/papersStep';
+
+export type RequestHold = 'info' | 'amount' | 'call' | 'missed_call' | 'checking';
+const HOLDS: readonly RequestHold[] = ['info', 'amount', 'call', 'missed_call', 'checking'];
+
+type RequestBase = { amount: number; repay: number | null; reason: string; at: string };
+/** Filled in, stopped on the papers or the video questions: it is not on the board and nobody else sees it. */
+export type DraftRequest = RequestBase & { stage: 'draft'; dueDate: string | null; step: 'papers' | 'video_answers' };
+/** Sent, waiting for a moo-lender or for one of our checks. */
+export type SentRequest = RequestBase & { stage: 'sent'; loanId: string; hold: RequestHold | null };
+export type RequestInMotion = DraftRequest | SentRequest;
+/** off: the card does not exist for them and every screen is as before. */
+export type MyRequestStatus = { on: false } | { on: true; request: RequestInMotion | null };
+
+const amountOf = (v: unknown): number | null => {
+   const n = v == null || v === '' ? Number.NaN : Number(v);
+   return Number.isFinite(n) && n > 0 ? n : null;
+};
+const textOf = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
+/** The server's answer, or null when it can't be read (keep what is on the screen). Pure. */
+export function parseMyRequestStatus(raw: unknown): MyRequestStatus | null {
+   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+   const r = raw as Record<string, unknown>;
+   if (r.on === false) return { on: false };
+   if (r.on !== true) return null;
+   const amount = amountOf(r.amount);
+   if (r.stage == null || amount === null) return { on: true, request: null };
+   const base: RequestBase = { amount, repay: amountOf(r.repay), reason: textOf(r.reason), at: textOf(r.at) };
+   if (r.stage === 'draft' && (r.stopped_at === 'papers' || r.stopped_at === 'video_answers')) {
+      return { on: true, request: { ...base, stage: 'draft', dueDate: textOf(r.due_date) || null, step: r.stopped_at } };
+   }
+   if (r.stage === 'sent' && textOf(r.loan_id)) {
+      const hold = r.hold == null ? null : (HOLDS as readonly unknown[]).includes(r.hold) ? (r.hold as RequestHold) : 'checking';
+      return { on: true, request: { ...base, stage: 'sent', loanId: textOf(r.loan_id), hold } };
+   }
+   return { on: true, request: null };
+}
+
+export type RequestCardKey = 'needs_you' | 'checking' | 'ready' | 'team' | 'amount' | 'call' | 'missed_call' | 'on_board';
+/** Papers · Check · On the board · Funded. `now` is the step they are on; everything before it is done. */
+export type RequestStepIndex = 0 | 1 | 2 | 3;
+/** What we still need, or what a person is looking at: a paper by its server name, or one of these. */
+export type RequestItem = { kind: 'paper' | 'info'; label: string } | { kind: 'pdf_password' } | { kind: 'video' };
+export type RequestCard = {
+   key: RequestCardKey;
+   now: RequestStepIndex;
+   /** needs_you: what is missing. team: the papers a person on our team checks. Else empty. */
+   items: RequestItem[];
+   /** team: they may be told not to send it again (with the proof guard off, the form lets them send it again). */
+   noResend?: boolean;
+};
+
+/** This paper waits for the borrower: nothing sent, one thing to fix, a question from us, or whose bill it is. Pure. */
+export const paperNeedsBorrower = (p: Paper, park: boolean): boolean =>
+   p.state === 'missing' ||
+   p.state === 'not_enough' ||
+   Boolean(p.ask?.open.length) ||
+   Boolean(p.whose && !p.whose.who) ||
+   // With the proof guard off, a send we couldn't read has to be sent again (PapersStep heldBack).
+   (p.state === 'waiting_team' && !park && !paperOnlySaid(p));
+
+const paperItems = (papers: Paper[]): RequestItem[] => papers.map((p) => ({ kind: 'paper', label: p.label }));
+/**
+ * Sent, and a person checks it: our reader failed or took too long, a paper check held it, or it is a kind we read by
+ * hand. The server doesn't say which, so the card never says "we couldn't read it". "I'm paid in cash" is not a paper. Pure.
+ */
+const withTeam = (papers: MyPapers | null | undefined): Paper[] =>
+   papers?.on ? papers.papers.filter((p) => p.state === 'waiting_team' && !paperOnlySaid(p)) : [];
+
+const teamCard = (papers: MyPapers | null | undefined): RequestCard => {
+   const items = paperItems(withTeam(papers));
+   return { key: 'team', now: 1, items, ...(items.length && papers?.on && papers.park ? { noResend: true } : {}) };
+};
+
+/**
+ * The one state of the card, or null while we don't know yet (better no card than a wrong one). `papers` and `info`:
+ * undefined = still asking, null = couldn't be read. Pure.
+ */
+export function requestCard(
+   request: RequestInMotion,
+   papers: MyPapers | null | undefined,
+   info: InfoNeeded | null | undefined
+): RequestCard | null {
+   if (request.stage === 'draft') {
+      // The one thing that says what is missing: without it, nothing true can be said.
+      if (!papers) return null;
+      if (papers.on) {
+         const missing = papers.papers.filter((p) => paperNeedsBorrower(p, papers.park));
+         if (missing.length) return { key: 'needs_you', now: 0, items: paperItems(missing) };
+         if (papersStillReading(papers)) return { key: 'checking', now: 1, items: [] };
+         if (!papersCanSend(papers)) return teamCard(papers);
+      }
+      if (request.step === 'video_answers') return { key: 'needs_you', now: 0, items: [{ kind: 'video' }] };
+      // A paper our team still checks: "Check" isn't done, or the row would step back once it is sent.
+      const teamChecks = papers.on && papers.papers.some((p) => p.state === 'waiting_team');
+      return { key: 'ready', now: teamChecks ? 1 : 2, items: [] };
+   }
+   switch (request.hold) {
+      case null:
+         return { key: 'on_board', now: 3, items: [] };
+      case 'info': {
+         // Unread: the board falls back to the plain "paused" line rather than guess whose move it is.
+         if (!info) return null;
+         if (infoNeededCount(info)) {
+            const items: RequestItem[] = info.items.map((i) => ({ kind: 'info', label: i.label }));
+            if (info.locked) items.push({ kind: 'pdf_password' });
+            if (info.lockedLink) items.push({ kind: 'pdf_password' });
+            return { key: 'needs_you', now: 0, items };
+         }
+         if (papers === undefined) return null;
+         if (papersStillReading(papers)) return { key: 'checking', now: 1, items: [] };
+         return teamCard(papers);
+      }
+      case 'amount':
+      case 'call':
+      case 'missed_call':
+         return { key: request.hold, now: 1, items: [] };
+      default:
+         return { key: 'team', now: 1, items: [] };
+   }
+}
+
+/** Keep looking by itself only while our reader is on it; everything else changes when they come back. Pure. */
+export const requestCardPolls = (card: RequestCard | null): boolean => card?.key === 'checking';
+
+/** The day they picked has not started yet in Manila (yyyy-mm-dd). Pure. */
+const dueStillAhead = (day: string | null, now: number): boolean => {
+   const m = /^\d{4}-\d{2}-\d{2}/.exec(day ?? '');
+   return Boolean(m) && m![0] > new Date(now + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+};
+
+/**
+ * What the form opens with when they tap the card of an unsent request. This phone's own copy brings back everything
+ * (parts, referral, the steps they finished) when it is the same request. Another browser or phone (Messenger's own
+ * browser, then Chrome): the team's copy fills the form and opens on the papers too; a step we can't tell they finished
+ * is asked again on the way out. A pay-back day that has passed: no steps, they pick a new day on the first screen. Pure.
+ */
+export function continueRequest(
+   request: DraftRequest,
+   local: LoanRequestDraft | null,
+   now = Date.now()
+): { terms: LoanRequestTerms; draft: LoanRequestDraft | null } {
+   const same = local !== null && Number(local.terms.loanAmount) === request.amount && local.terms.reason.trim() === request.reason;
+   if (same && dueStillAhead(local.terms.days, now)) return { terms: local.terms, draft: local };
+   const isDueAhead = dueStillAhead(request.dueDate, now);
+   const terms: LoanRequestTerms = {
+      loanAmount: String(request.amount),
+      totalRepaymentAmount: request.repay === null ? '' : String(request.repay),
+      reason: request.reason,
+      days: isDueAhead ? request.dueDate! : '',
+      ...(same && local.terms.payInParts ? { payInParts: true } : {})
+   };
+   if (!isDueAhead || request.repay === null) return { terms, draft: null };
+   return {
+      terms,
+      draft: {
+         terms,
+         referral: null,
+         flow: {
+            showReferralStep: false,
+            showBorrowerContextStep: false,
+            bioPage: 1,
+            showContactsStep: false,
+            showVideoCallStep: false,
+            contactsStepDone: false,
+            videoCallStepDone: false,
+            borrowerContextPromptSeen: false,
+            showPapersStep: true
+         },
+         borrowerContext: { incomeSetup: '', paydayWindow: '', cashGaps: [] },
+         profileName: ''
+      }
+   };
+}
+
+/** The card of one request on the board, or null: not theirs, not known yet, or the card is off. Pure. */
+export function sentRequestCard(
+   read: { request: RequestInMotion | null; papers: MyPapers | null; info: InfoNeeded | null } | null,
+   loanId: string
+): RequestCard | null {
+   const request = read?.request;
+   return read && request?.stage === 'sent' && request.loanId === loanId ? requestCard(request, read.papers, read.info) : null;
+}
+
+/**
+ * The popup right after Send. Held but the reason couldn't be read: still never "moo-lenders can see it". Null = the
+ * plain popup (card off, or this request isn't in the read). Pure.
+ */
+export function sentPopupCard(read: Parameters<typeof sentRequestCard>[0], loanId: string): RequestCard | null {
+   const request = read?.request;
+   if (request?.stage !== 'sent' || request.loanId !== loanId) return null;
+   return sentRequestCard(read, loanId) ?? { key: 'team', now: 1, items: [] };
+}
+
+// Closed with the ✕ (they changed their mind): that one stays away, a later change to it or a new one shows again.
+const DISMISSED_KEY = 'moodeng-request-card-dismissed';
+export const requestCardId = (request: DraftRequest): string => `${request.at}|${request.amount}`;
+export function dismissedRequestCard(): string | null {
+   try {
+      return window.localStorage.getItem(DISMISSED_KEY);
+   } catch {
+      return null;
+   }
+}
+export function dismissRequestCard(request: DraftRequest): string {
+   const id = requestCardId(request);
+   try {
+      window.localStorage.setItem(DISMISSED_KEY, id);
+   } catch {
+      // Private mode: it stays away until the next load.
+   }
+   return id;
+}

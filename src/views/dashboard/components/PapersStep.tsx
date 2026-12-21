@@ -53,6 +53,7 @@ import {
    paperText,
    payAccountAsked
 } from '@/lib/papersStep';
+import { REQUEST_COPY } from '@/lib/requestStatusCopy';
 import BillNameBox from '@/views/dashboard/components/BillNameBox';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -93,6 +94,7 @@ export default function PapersStep({
    initial,
    onSend,
    onBack,
+   onKeepChecking,
    preview = false
 }: {
    language: PapersLanguage;
@@ -105,6 +107,8 @@ export default function PapersStep({
    onSend: () => void;
    /** Back to the filled-in form (to change the amount or the reason). */
    onBack?: () => void;
+   /** Close while we read: the "Your request" card on the board takes over (only while that card is on). */
+   onKeepChecking?: () => void;
    /** Dev preview: no calls. */
    preview?: boolean;
 }) {
@@ -356,6 +360,20 @@ export default function PapersStep({
             >
                {copy.send}
             </PrimaryButton>
+            {/* Nothing to do but wait: they may leave, the "Your request" card shows where it is. */}
+            {onKeepChecking && papersStillReading(papers) && !Object.values(busy).some(Boolean) ? (
+               <button
+                  className="mt-2 min-h-[48px] w-full rounded-[16px] border-2 border-[#e5ddf0] text-[15px] font-bold text-[#4b36d6] transition active:scale-[0.98] dark:border-[#3a2d4f] dark:text-[#b4a6ff]"
+                  data-testid="papers-keep-checking"
+                  onClick={() => {
+                     track('papers_step_keep_checking');
+                     onKeepChecking();
+                  }}
+                  type="button"
+               >
+                  {REQUEST_COPY[language].keepChecking}
+               </button>
+            ) : null}
             <a
                href={messengerHref()}
                target="_blank"

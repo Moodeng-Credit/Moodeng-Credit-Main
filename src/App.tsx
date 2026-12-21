@@ -160,6 +160,7 @@ import IncomeAskPreview from '@/views/dashboard-v2/IncomeAskPreview';
 import InfoNeededPreview from '@/views/dashboard-v2/InfoNeededPreview';
 import NextLoanPreview from '@/views/dashboard-v2/NextLoanPreview';
 import PapersStepPreview from '@/views/dashboard-v2/PapersStepPreview';
+import RequestStatusPreview from '@/views/dashboard-v2/RequestStatusPreview';
 import PayRoutePreview from '@/views/dashboard-v2/PayRoutePreview';
 import ReachPreview from '@/views/dashboard-v2/ReachPreview';
 import { PreviewParamsRoute } from '@/views/dashboard-v2/previewParams';
@@ -579,6 +580,7 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/income-ask-preview" element={<IncomeAskPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/info-needed-preview" element={<InfoNeededPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/papers-step-preview" element={<PapersStepPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/request-status-preview" element={<RequestStatusPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/pay-route-preview" element={<PayRoutePreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/reach-preview" element={<ReachPreview />} /> : null}
             {import.meta.env.DEV ? (

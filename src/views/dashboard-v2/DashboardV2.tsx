@@ -79,6 +79,7 @@ import {
    tierNextLimit
 } from '@/views/dashboard-v2/limitSpinDisplay';
 import type { DashboardV2Milestone } from '@/views/dashboard-v2/types';
+import HomeRequestCard from '@/views/dashboard-v2/HomeRequestCard';
 import { useDashboardV2Preview } from '@/views/dashboard-v2/useDashboardV2Preview';
 import { STREAK_MIN_MILESTONES, type StreakMilestone, useWeeklyMilestoneStreak } from '@/views/dashboard-v2/useWeeklyMilestoneStreak';
 import { PaceQuestCard } from '@/views/pace/PaceCards';
@@ -424,8 +425,11 @@ export default function DashboardV2() {
                <div className="dv2-stack mt-[30px] flex flex-col gap-[30px]">
                   {/* USDC they sent on the wrong network (e.g. Ethereum): one tap brings it home (renders nothing otherwise). */}
                   {isReal ? <WrongNetworkCard language={language} /> : null}
-                  {/* Papers or a PDF password we still wait for, each with its own button (renders nothing otherwise). */}
-                  {isReal && userId ? <InfoNeededCard language={language} /> : null}
+                  {/* Their loan request: where it is and what is missing. Papers or a PDF password we still wait for, each with
+                      its own button, when that card is off or doesn't already say it (renders nothing otherwise). */}
+                  {isReal && userId ? (
+                     <HomeRequestCard key={userId} language={language} otherwise={<InfoNeededCard language={language} />} userId={userId} />
+                  ) : null}
                   {/* What our AI asks about a paper they sent, whatever form it came from (renders nothing otherwise). */}
                   {isReal && userId ? <PaperQuestionsCard key={userId} language={language} /> : null}
                   {/* Nothing to cash out here, but money waits on the same person's other account (null when off). */}
