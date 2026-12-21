@@ -1159,10 +1159,32 @@ export function useStatementStep({
       case 'blur': {
          scene = oops([{ text: L(cut ? 'p_cut' : 'p_blur') }]);
          // "A screenshot, not a photo of a screen" is left out after they chose the photo-of-a-screen route.
-         // Cut off: the photo was clear, the amounts were missing, so it asks for the whole page.
+         // Cut off: the photo was clear, the amounts were missing (George 2026-12-21: a screenshot of the GCash PDF, the
+         // phone too narrow for the Debit / Credit / Balance columns). The app's own PDF is read as text, every column,
+         // so when the app makes one that is the first ask (its how-to); the whole page is the second.
+         const cutPdf = cut && name ? fileRouteOf(app) : null;
          card = (
-            <Card actions={<Main onClick={pick.open}>{L('p_blur_btn')}</Main>}>
-               <Notes items={cut ? [L('p_cut_n1'), L('p_cut_n2')] : routeMark.current === 'photo' ? [L('p_blur_n2')] : [L('p_blur_n1'), L('p_blur_n2')]} />
+            <Card
+               actions={
+                  cutPdf ? (
+                     <Main onClick={() => (setRouteIx(Math.max(0, prov.routes.indexOf(cutPdf))), go('howto'))}>{L('p_cut_pdf', { app: name })}</Main>
+                  ) : (
+                     <Main onClick={pick.open}>{L('p_blur_btn')}</Main>
+                  )
+               }
+               links={cutPdf ? <LinkBtn onClick={pick.open}>{L('p_cut_shot')}</LinkBtn> : undefined}
+            >
+               <Notes
+                  items={
+                     cutPdf
+                        ? [L('p_cut_n0'), L('p_cut_n2')]
+                        : cut
+                          ? [L('p_cut_n1'), L('p_cut_n2')]
+                          : routeMark.current === 'photo'
+                            ? [L('p_blur_n2')]
+                            : [L('p_blur_n1'), L('p_blur_n2')]
+                  }
+               />
                {pick.el}
             </Card>
          );

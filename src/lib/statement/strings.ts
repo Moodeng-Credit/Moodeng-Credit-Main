@@ -181,6 +181,9 @@ export const STATEMENT_STRINGS = {
    p_cut: { en: 'The amounts are cut off on this one.', fil: 'Putol ang mga halaga dito.' },
    p_cut_n1: { en: 'The whole page, nothing cut off', fil: 'Buong page, walang putol' },
    p_cut_n2: { en: 'Amount and balance on every line', fil: 'Kita ang amount at balance sa bawat linya' },
+   p_cut_n0: { en: 'The PDF file itself, not a screenshot of it', fil: 'Ang PDF file mismo, hindi screenshot nito' },
+   p_cut_pdf: { en: 'Show me how to get the {app} PDF', fil: 'Ipakita kung paano kunin ang PDF ng {app}' },
+   p_cut_shot: { en: 'Send the whole page instead', fil: 'I-send na lang ang buong page' },
    p_name: {
       en: 'This one has another name on it. I need the one in your name.',
       fil: 'Ibang pangalan ang nandito. ’Yung nasa pangalan mo ang kailangan ko.'

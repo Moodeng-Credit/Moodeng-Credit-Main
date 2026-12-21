@@ -60,6 +60,6 @@ Deno.test('statement step: a cut-off file is unreadable (asked again), not a wro
 
 Deno.test('the borrower is asked for the whole page, not a clearer photo', async () => {
    const { RESEND_TEXT } = await import('./incomeDocs.ts');
-   assert(/cut off/.test(RESEND_TEXT.cut_off) && /whole page/.test(RESEND_TEXT.cut_off) && /balance/.test(RESEND_TEXT.cut_off));
+   assert(/cut off/.test(RESEND_TEXT.cut_off) && /PDF file/.test(RESEND_TEXT.cut_off) && /whole page/.test(RESEND_TEXT.cut_off) && /balance/.test(RESEND_TEXT.cut_off));
    assert(!/light|clearer|retake/i.test(RESEND_TEXT.cut_off));
 });

@@ -481,6 +481,27 @@ describe('could not check (the read failed, not the file)', () => {
       expect(line()).toBe('I can’t read this one. Can you send a clearer one?');
       expect(byText('Add it again')).toBeTruthy();
    });
+   it('amounts cut off, GCash: the PDF how-to first, the whole page second', async () => {
+      await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: { ...STATE, reason: 'older_than', last_at: '2026-10-14T03:00:00Z', source_hint: 'gcash' }, onDone: vi.fn() }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce(reply({ problem: 'unreadable', cut: true, files: [{ path: 'u/statement-0.png', from: null, to: null, problem: 'unreadable' }], coverage: cov([], [['2026-11-01', '2026-11-30']], 0) }));
+      await addFiles([png()]);
+      expect(line()).toBe('The amounts are cut off on this one.');
+      expect(container.textContent).toContain('The PDF file itself, not a screenshot of it');
+      expect(container.textContent).not.toContain('clearer');
+      expect(byText('Send the whole page instead')).toBeTruthy();
+      await click(byText('Show me how to get the GCash PDF'));
+      expect(container.textContent).toContain('Request transaction history');
+   });
+   it('amounts cut off, no app picked: the whole page, amount and balance', async () => {
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce(reply({ problem: 'unreadable', cut: true, files: [{ path: 'u/statement-0.png', from: null, to: null, problem: 'unreadable' }], coverage: cov([], [['2026-11-01', '2026-11-30']], 0) }));
+      await addFiles([png()]);
+      expect(line()).toBe('The amounts are cut off on this one.');
+      expect(container.textContent).toContain('Amount and balance on every line');
+      expect(byText('Add it again')).toBeTruthy();
+   });
 });
 
 describe('the loan request front', () => {

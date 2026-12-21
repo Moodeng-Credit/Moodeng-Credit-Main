@@ -1486,7 +1486,7 @@ export const RESEND_TEXT: Record<ResendReason, string> = {
    unsupported_file: 'We couldn’t open that photo type. Please send a screenshot or a JPG/PNG photo instead.',
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',
    // A history with the amount / balance columns cut off (moneyCutOff): the photo is clear, the amounts are missing.
-   cut_off: 'The amounts are cut off on this. Please send the whole page, with the amount and balance showing on every line.',
+   cut_off: 'The amounts are cut off on this. Please send the PDF file from your app itself, not a screenshot of it. No PDF? Send the whole page, with the amount and balance showing on every line.',
    not_financial: 'This doesn’t look like proof of income. Please send a payslip, your earnings screen, or your GCash or Maya history.',
    old_document: 'This is more than 2 months old. Please send your latest one.',
    short_history: 'This doesn’t show enough history for the amount you’re asking. Please send your last 2–3 months.',
