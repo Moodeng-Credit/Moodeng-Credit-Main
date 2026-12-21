@@ -14,8 +14,9 @@ export const readRegisteredSession = (row: readonly [number, number, number, ...
 /**
  * 'reuse' = good for this loan as it is, 'renew' = revoke it and register again, 'register' = nothing there.
  * `validUntil` / `callLimit` are what a new registration would ask for (due day + 45 days, payments + 3). A key is
- * only renewed when it can't do this loan: it ends before the due day, or has fewer calls left than payments.
- * (When it ends later, while the loan is still open, setup runs again and renews it then.)
+ * only renewed when it can't do this loan: it ends before due day + 3 days or within 7 days, or has fewer calls
+ * left than payments. The server asks for setup again by the same rule (auto_repay_pending_grants,
+ * migration 20261222040000), and warns the team about such keys every morning.
  */
 export const autoRepaySessionPlan = (
    session: RegisteredSession | null,
@@ -23,6 +24,6 @@ export const autoRepaySessionPlan = (
    now: number = Date.now()
 ): 'reuse' | 'renew' | 'register' => {
    if (!session) return 'register';
-   const needUntil = Math.max(ask.validUntil.getTime() - 45 * DAY_MS, now + DAY_MS);
+   const needUntil = Math.max(ask.validUntil.getTime() - 42 * DAY_MS, now + 7 * DAY_MS);
    return session.validUntil.getTime() >= needUntil && session.callsLeft >= Math.max(1, ask.callLimit - 3) ? 'reuse' : 'renew';
 };
