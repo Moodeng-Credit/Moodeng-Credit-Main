@@ -429,12 +429,17 @@ export default function DashboardV2() {
                   {/* USDC they sent on the wrong network (e.g. Ethereum): one tap brings it home (renders nothing otherwise). */}
                   {isReal ? <WrongNetworkCard language={language} /> : null}
                   {/* Their loan request: where it is and what is missing. Papers or a PDF password we still wait for, each with
-                      its own button, when that card is off or doesn't already say it (renders nothing otherwise). */}
+                      its own button, when that card is off or doesn't already say it, then what our AI asks about a paper they sent
+                      (renders nothing otherwise). */}
                   {isReal && userId ? (
-                     <HomeRequestCard key={userId} language={language} otherwise={<InfoNeededCard language={language} />} userId={userId} />
+                     <HomeRequestCard
+                        key={userId}
+                        language={language}
+                        otherwise={<InfoNeededCard language={language} />}
+                        questions={<PaperQuestionsCard language={language} />}
+                        userId={userId}
+                     />
                   ) : null}
-                  {/* What our AI asks about a paper they sent, whatever form it came from (renders nothing otherwise). */}
-                  {isReal && userId ? <PaperQuestionsCard key={userId} language={language} /> : null}
                   {/* Nothing to cash out here, but money waits on the same person's other account (null when off). */}
                   {otherCashout ? <OtherAccountCashout info={otherCashout} lang={language} where="dashboard" className="mx-5" /> : null}
                   {/* A Limit Spin they haven't watched yet, one still waiting to open, or a raise waiting to be claimed. */}

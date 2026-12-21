@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import type { RequestCard } from '@/lib/requestStatus';
+import { cardAsks, cardOnlyAsks, type RequestCard } from '@/lib/requestStatus';
 import type { RequestLanguage } from '@/lib/requestStatusCopy';
 import RequestFixSheet from '@/views/dashboard/components/RequestFixSheet';
 import RequestStatusCard from '@/views/dashboard/components/RequestStatusCard';
@@ -23,6 +23,7 @@ export default function SentRequestStatus({
          <RequestStatusCard card={card} language={language} onAction={() => (card.key === 'needs_you' ? setFixing(true) : onCall())} />
          {fixing ? (
             <RequestFixSheet
+               asks={cardOnlyAsks(card) ? 'only' : cardAsks(card) ? 'too' : 'no'}
                language={language}
                onClose={() => {
                   setFixing(false);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import posthog from 'posthog-js';
 
@@ -33,12 +33,16 @@ const dayOf = (iso: string): string | null => {
 export default function PaperQuestionsCard({
    language = 'en',
    preview,
-   className = 'mx-5'
+   className = 'mx-5',
+   otherwise = null
 }: {
    language?: 'en' | 'fil';
    preview?: PaperQuestions;
    className?: string;
+   /** Shown when we looked and nothing is asked (any more). */
+   otherwise?: ReactNode;
 }) {
+   const [looked, setLooked] = useState(false);
    const [ask, setAsk] = useState<PaperQuestions | null>(preview ?? null);
    const [thanks, setThanks] = useState(false);
    const turn = useRef(0);
@@ -47,7 +51,9 @@ export default function PaperQuestionsCard({
       if (preview) return;
       const mine = ++turn.current;
       const next = await fetchPaperQuestions();
-      if (mine === turn.current && next !== undefined) setAsk(next);
+      if (mine !== turn.current || next === undefined) return;
+      setAsk(next);
+      setLooked(true);
    }, [preview]);
    useEffect(() => {
       void load();
@@ -75,6 +81,8 @@ export default function PaperQuestionsCard({
          >
             ✓ {copy.thanks}
          </p>
+      ) : looked ? (
+         otherwise
       ) : null;
    }
    // For a row of the loan form the files must count for that row: its own send link. Anything else: /documents.
