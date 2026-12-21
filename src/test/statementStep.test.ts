@@ -92,16 +92,25 @@ describe('coverage: the days the documents span (Manila days)', () => {
       expect(fileRange({ start: null, end: '2027-11-30' }, ['2026-11-25'], TODAY)).toEqual({ from: '2026-11-25', to: TODAY });
       expect(fileRange({}, [], TODAY)).toBeNull();
    });
-   it('a misread year in the past: one stray early date never makes a photo a whole month', () => {
-      // 2026-12-02: a screenshot of 28 Nov to 2 Dec read as 28 Nov 2025 (a row, or the printed start).
-      expect(fileRange({}, ['2025-11-28', '2026-12-01', '2026-12-02'], '2026-12-02')).toEqual({ from: '2026-12-01', to: '2026-12-02' });
-      expect(fileRange({ start: '2025-11-28', end: '2026-12-02' }, ['2026-11-28', '2026-12-02'], '2026-12-02')).toEqual({ from: '2026-11-28', to: '2026-12-02' });
-      expect(coverageOf([fileRange({ start: '2025-11-28', end: '2026-12-02' }, ['2026-12-01', '2026-12-02'], '2026-12-02')], '2026-12-02').days).toBe(2);
-      // A real six-month bank statement keeps its printed start (first row 3 weeks in) and its rows.
+   it('a misread year in the past: on a photo, stray early dates never make it a whole month', () => {
+      const photo = { photo: true };
+      // 2026-12-02: a screenshot of 28 Nov to 2 Dec read as 28 Nov 2025 (one row, several rows, or the printed start).
+      expect(fileRange({}, ['2025-11-28', '2026-12-01', '2026-12-02'], '2026-12-02', photo)).toEqual({ from: '2026-12-01', to: '2026-12-02' });
+      expect(fileRange({}, ['2025-11-28', '2025-11-29', '2026-12-01', '2026-12-02'], '2026-12-02', photo)).toEqual({ from: '2026-12-01', to: '2026-12-02' });
+      expect(fileRange({ start: '2025-11-28', end: '2026-12-02' }, ['2026-11-28', '2026-12-02'], '2026-12-02', photo)).toEqual({ from: '2026-11-28', to: '2026-12-02' });
+      expect(coverageOf([fileRange({ start: '2025-11-28', end: '2026-12-02' }, ['2026-12-01', '2026-12-02'], '2026-12-02', photo)], '2026-12-02').days).toBe(2);
+      // A quiet photo with rows a month apart keeps them; one date alone is kept.
+      expect(fileRange({}, ['2026-09-20', '2026-10-25', '2026-11-28'], TODAY, photo)).toEqual({ from: '2026-09-20', to: '2026-11-28' });
+      expect(fileRange({}, ['2026-11-20'], TODAY, photo)).toEqual({ from: '2026-11-20', to: '2026-11-20' });
+      // A printed period of a year and no rows on a photo: only its last day.
+      expect(fileRange({ start: '2025-11-28', end: '2026-11-28' }, [], TODAY, photo)).toEqual({ from: '2026-11-28', to: '2026-11-28' });
+   });
+   it('a PDF keeps its printed period and all its rows (a quiet account is real)', () => {
+      // A three-month statement of a quiet account whose only row is last week: the whole period counts.
+      expect(fileRange({ start: '2026-09-01', end: '2026-11-30' }, ['2026-11-25'], TODAY)).toEqual({ from: '2026-09-01', to: '2026-11-30' });
+      // A six-month bank statement (first row three weeks in) and a long row gap.
       expect(fileRange({ start: '2026-04-27', end: '2026-10-27' }, ['2026-05-18', '2026-07-01', '2026-10-02'], TODAY)).toEqual({ from: '2026-04-27', to: '2026-10-27' });
-      expect(fileRange({}, ['2026-09-20', '2026-10-25', '2026-11-28'], TODAY)).toEqual({ from: '2026-09-20', to: '2026-11-28' });
-      // One date alone is kept (nothing to compare it with).
-      expect(fileRange({}, ['2026-11-20'], TODAY)).toEqual({ from: '2026-11-20', to: '2026-11-20' });
+      expect(fileRange({}, ['2026-06-01', '2026-11-20'], TODAY)).toEqual({ from: '2026-06-01', to: '2026-11-20' });
    });
    it('3+ runs: the sentence names the two longest, in date order', () => {
       const runs = [

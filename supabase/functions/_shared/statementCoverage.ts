@@ -46,25 +46,36 @@ export const manilaToday = (now: Date | number = Date.now()) => new Date((typeof
 
 /**
  * A MISREAD YEAR IN THE PAST (2026-12-02: one GCash screenshot of 28 Nov to 2 Dec was read as "28 Nov 2025" to
- * "2 Dec 2026", so one photo counted as the whole month and the history passed with about a week shown). A first
- * date more than this many days before the next row of the same file is a stray, not history: it is dropped. A
- * printed period start more than this many days before the file's first row is not used either (its rows start).
+ * "2 Dec 2026", so one photo counted as the whole month and the history passed with about a week shown). On a
+ * PHOTO, rows before a gap of more than this many days are strays, not history: only the rows after the last such
+ * gap count, and a printed start more than this many days before them is not used. A PDF keeps its printed period
+ * and all its rows (a quiet account's three-month statement with one row last week is real).
  */
 export const STRAY_GAP_DAYS = 60;
+/** The longest one photo can span with no rows to back it (the migration 20261221110000 uses the same). */
+export const PHOTO_MAX_SPAN_DAYS = 120;
 
 /**
  * One file's range: the statement's printed period when it has one, else its first and last row date.
- * Dates after today are cut to today (a misread year); a stray early date (STRAY_GAP_DAYS) is dropped; a range
- * with no usable date is null. Pure.
+ * Dates after today are cut to today (a misread year); on a photo, stray early dates are not used
+ * (STRAY_GAP_DAYS); a range with no usable date is null. Pure.
  */
 export const fileRange = (
    period: { start?: string | null; end?: string | null },
    rowDates: readonly string[],
-   today: string
+   today: string,
+   opts: { photo?: boolean } = {}
 ): Range | null => {
-   const rows = rowDates.map((d) => String(d).slice(0, 10)).filter(isIsoDay).sort();
-   while (rows.length >= 2 && dayNo(rows[1]) - dayNo(rows[0]) > STRAY_GAP_DAYS) rows.shift();
-   const start = isIsoDay(period.start) && !(rows.length && dayNo(rows[0]) - dayNo(period.start) > STRAY_GAP_DAYS) ? period.start : null;
+   let rows = rowDates.map((d) => String(d).slice(0, 10)).filter(isIsoDay).sort();
+   let start = isIsoDay(period.start) ? period.start : null;
+   if (opts.photo) {
+      let keep = 0;
+      for (let i = 1; i < rows.length; i++) if (dayNo(rows[i]) - dayNo(rows[i - 1]) > STRAY_GAP_DAYS) keep = i;
+      rows = rows.slice(keep);
+      if (start && rows.length && dayNo(rows[0]) - dayNo(start) > STRAY_GAP_DAYS) start = null;
+      // No rows to check it with: no phone screen shows four months, so a printed start that far back is not used.
+      if (start && !rows.length && isIsoDay(period.end) && dayNo(period.end) - dayNo(start) > PHOTO_MAX_SPAN_DAYS) start = null;
+   }
    let from = start ?? rows[0] ?? null;
    let to = isIsoDay(period.end) ? period.end : (rows[rows.length - 1] ?? null);
    if (!from && to) from = to;

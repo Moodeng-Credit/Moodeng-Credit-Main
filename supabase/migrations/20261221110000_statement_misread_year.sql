@@ -14,10 +14,14 @@
 --   * days_covered and date_from are worked out again from the files, the same way the reader does it
 --     (statementCoverage.coverageOf: the 35 days up to the day it was sent, quiet gaps of up to 3 days between
 --     pages count, at most 30). A 'complete' row that no longer reaches statement_min_days_covered becomes
---     'partial', which makes the statement step ask for it again (statement_needed: reason 'partial').
+--     'partial' (the team card then says "Partial: only N of 30 days").
+--   * The loan form's history check (papers_history_ok) needs days_covered >= 28, so a fixed row no longer passes
+--     it on its own: that borrower is asked for a real 30-day history on the next request.
 --
--- On 2026-12-21 this matched 2 rows: the one above (30 → about 8 days) and one 'partial' row (26 → fewer). It
--- changes nothing else. Re-running it is harmless: a fixed photo is no longer longer than 120 days.
+-- On 2026-12-21 this matched 2 rows: the one above (30 → 8 days; that borrower passed the history check through
+-- this row only) and one 'partial' row (26 → 9; it passes through another paper, unchanged). It changes nothing
+-- else. A copy of the old count kept in a pre-screening read (shown_days, 26 on the second row) is left as it is:
+-- under 28, it never passed anything. Re-running it is harmless: a fixed photo is no longer longer than 120 days.
 
 create or replace function app_private.statement_days_from_files(p_files jsonb, p_today date)
 returns integer
