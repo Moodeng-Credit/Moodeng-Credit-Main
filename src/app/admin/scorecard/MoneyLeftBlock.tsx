@@ -18,6 +18,7 @@ const LEFT_TEXT = {
    unsure: 'not sure how long is left'
 } as const;
 const PAY_FROM = { payslip: 'payslip', seen: 'seen landing', said: 'they say' } as const;
+const JOB_KIND = { bpo: 'Call center / BPO', va: 'Virtual assistant', other: 'A job' } as const;
 
 type Line = { key: string; label: string; php: number | null; from: string; sum?: boolean };
 
@@ -37,13 +38,17 @@ function linesOf(h: HouseholdBudget): Line[] {
       ? `${h.billsUsed.photo} bill photo${billsPhp == null ? ', the rest not asked yet' : `, they say ${householdMoney(billsPhp)}`}`
       : undefined;
    const lines: Line[] = [
-      { key: 'pay', label: 'Pay after deductions', php: h.payMonth, from: PAY_FROM[h.payFrom ?? 'said'] },
+      { key: 'pay', label: h.costs.moneyIn ? 'Money in' : 'Pay after deductions', php: h.payMonth, from: PAY_FROM[h.payFrom ?? 'said'] },
       cost('rent', rentShared ? 'Rent, their share' : 'Rent', rentPhp),
       cost('bills', billsWords(h.costs).replace(/^w/, 'W'), h.billsUsed.php, billsFrom),
       ...(h.internetPhp != null ? [cost('internet', 'Internet or phone', h.internetPhp, 'bill photo')] : []),
       cost('debts', 'Debts', debtsPhp)
    ];
-   if (h.sendsPhp > 0) lines.push(cost('sends', 'Family and paluwagan', h.sendsPhp));
+   if (h.sendsPhp > 0) lines.push(cost('sends', h.sendsFromSignUp ? 'Sent to family' : 'Family and paluwagan', h.sendsPhp, h.sendsFromSignUp ? 'they say at sign-up' : undefined));
+   // SIGN-UP PAYROLL PATH: betting in their history, and the medical question (asked in words, never as an amount).
+   if (h.betPhp !== undefined)
+      lines.push(h.betPhp == null ? { key: 'betting', label: 'Betting', php: null, from: 'no month of history read' } : cost('betting', 'Betting', h.betPhp, 'their history'));
+   if (h.costs.job || h.costs.moneyIn) lines.push({ key: 'medical', label: 'Medical', php: null, from: 'asked in words at sign-up, no amount' });
    if (h.leftAfterBills != null) lines.push({ key: 'left-bills', label: 'Left after bills', php: h.leftAfterBills, from: '', sum: true });
    if (h.needsPhp != null && h.leftAfterNeeds != null) {
       lines.push({
@@ -92,6 +97,14 @@ export function MoneyLeftBlock({ household: h }: { household: HouseholdBudget })
             </table>
          ) : null}
          <dl className={`space-y-1 ${lines.length ? 'mt-2 border-t border-[#2a1453] pt-2' : ''}`}>
+            {h.costs.job ? (
+               <div data-testid="household-job">
+                  <dt className="inline text-[#a89bb8]">Job they named: </dt>
+                  <dd className="inline text-white">
+                     {JOB_KIND[h.costs.job.kind]} at {h.costs.job.company}
+                  </dd>
+               </div>
+            ) : null}
             <div data-testid="household-who">
                <dt className="inline text-[#a89bb8]">Lives on this money: </dt>
                <dd className="inline text-white">{who}</dd>

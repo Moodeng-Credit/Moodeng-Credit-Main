@@ -46,6 +46,10 @@ import { checkPhotosForGambling, gamblingInLines, pdfLines, type PhotoCheck, pho
 import { noteLockedPdfsLater } from './lockedPdfs.ts';
 import { passwordCandidates, providerOf, typedMatchesSurname } from './statementPasswords.ts';
 import { scanFacts } from './scanFacts.ts';
+import { checkDocOf, payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
+import { filesKey, type IntakeAnswers, type IntakeReads, type PayrollCheck, payViewOf } from './intakeCards.ts';
+import { askPayAi, finishLatePayAi, payAiOn, regradeLate, withAsked, withPayslipPay } from './payslipPay.ts';
+import { loadPayPrivate, payPrivateOf, savePayPart, withPayPrivate } from './payPrivate.ts';
 
 export const STATEMENT_KINDS = new Set(['statement_read']);
 export const STATEMENT_MAX_FILES = 20;
@@ -128,6 +132,18 @@ export type StatementDeps = {
     * the switch off it answers from the settings the read already loaded (no query of its own). Absent = never.
     */
    asksOn?: (userId: string, preScreeningId: string) => Promise<boolean>;
+   /**
+    * SIGN-UP PAYROLL PATH (migration 20261220180000): this pre-screening's saved answers and reads, for the path's check
+    * of the history (intakePayrollCheck.ts signupPayCheck: nothing off the path). Absent = never (the read is unchanged).
+    */
+   payCheckRow?: (preScreeningId: string) => Promise<{ answers: unknown; reads: unknown; asked?: boolean } | null>;
+   /** Review R5: the history's check, kept apart from the read (pre_screenings.intake_pay), after the read is saved. */
+   savePay?: (preScreeningId: string, path: string, value: Record<string, unknown>, asked: boolean) => Promise<boolean>;
+   /**
+    * SIGN-UP PAYROLL PATH, review P8: the unnamed-pay step the GCash card's own read runs (payslipPay.ts withPayslipPay),
+    * here too. after() is called once the read is saved: the AI's late answer is saved after it (P6). Absent = never.
+    */
+   payUnnamed?: (preScreeningId: string, pay: PayrollCheck, row: { answers: unknown; reads: unknown }) => Promise<{ check: PayrollCheck; after: () => void }>;
    /**
     * A PDF longer than STATEMENT_MAX_PAGES: the listed gambling names found in the text of EVERY page (no AI, no
     * page limit; George 2026-12-13: page 1 of a 92-page Maya statement was all betting, the reader stops at 12).
@@ -417,7 +433,36 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       // history (betting, lenders) but never stands in for the income proof (cards.statementCandidate).
       const thin = base.history ? thinStatement(base.history.span_days, base.history.to, today) : null;
       // The days the files really show, not first date to last (an old photo next to a new one is not a year of history).
-      const read = { ...base, statement: true as const, shown_days: coverage.days, ...(thin ? { thin } : {}) };
+      const plain = { ...base, statement: true as const, shown_days: coverage.days, ...(thin ? { thin } : {}) };
+      // SIGN-UP PAYROLL PATH: the history against their pay card, as the GCash card's own read does (intakeRead.ts).
+      // Only when the phone says this sign-up is on the path (body.payroll, from the row's own stamp): switch off, no
+      // query. The hint only opens the lookup; the row's own rules still decide (signupPayCheck). A phone that leaves it
+      // out gets no check, and a job then waits for a person (evaluate's pay hold), never the other way round.
+      const signup = doc && plain.readable && body.payroll === true && deps.payCheckRow ? await deps.payCheckRow(row.pre_screening_id).catch(() => null) : null;
+      // Round Q2: the days the check judges are the days these rows show (never the first file's printed period, never a
+      // long statement's printed months once its rows are cut to the last 35 days).
+      const fileDocs = results.flatMap((x) => (x.read?.doc ? [x.read.doc] : []));
+      const checkDoc = doc ? checkDocOf(doc, fileDocs, before.length > 0) : null;
+      const checked0 = signup && checkDoc ? signupPayCheck(signup.answers, signup.reads, checkDoc, { today, sentAt: new Date().toISOString(), idName: account.names[0] ?? null }) : null;
+      // A job's history: which files it is (P5), "asked once" from the row or the history before it (P12 / R10), then
+      // unnamed pay (P8), with these files on the history card (the phone puts them there next).
+      const fileKey = filesKey(files.map((f) => f.path));
+      const onCard = signup
+         ? ({ ...((signup.answers ?? {}) as IntakeAnswers), gcash: { files: files.slice(0, 6).map((f) => ({ path: f.path, name: f.path.split('/').pop() ?? 'file', mime: 'image/jpeg', size: 1 })) } } as IntakeAnswers)
+         : null;
+      let pay: PayrollCheck | null = checked0 ? { ...checked0, files_key: fileKey } : null;
+      let after: (() => void) | null = null;
+      if (pay && signup && onCard && payrollRouteOf(signup.answers, signup.reads)) {
+         pay = withAsked(pay, ((signup.reads ?? {}) as IntakeReads).gcash?.payroll_check, signup.asked === true);
+         const step = deps.payUnnamed ? await deps.payUnnamed(row.pre_screening_id, pay, { answers: onCard, reads: signup.reads }).catch(() => null) : null;
+         if (step) {
+            pay = step.check;
+            after = step.after;
+         }
+      }
+      // Review R5: the check goes to intake_pay; the read keeps only which files it is and what the phone shows.
+      const view = pay && onCard ? payViewOf(onCard, { ...((signup?.reads ?? {}) as IntakeReads), gcash: { ...plain, pay_key: fileKey, payroll_check: pay } }) : null;
+      const read = pay ? { ...plain, pay_key: fileKey, ...(view ? { pay_view: view } : {}) } : plain;
       intakeRead = read;
       // EVIDENCE read-then-ask: the GCash card's questions, from the merged rows of every file so far (built here, once
       // per save of the whole read, never per file): the same ask ids (gcash:s0…) the phone, the answer and the team
@@ -429,12 +474,14 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
             intakeRead = withAsks(read, asksOf('gcash', facts, { lines }));
          }
       }
-      const saved = await deps.saveIntakeRead(row.pre_screening_id, intakeRead).catch(() => false);
+      let saved = await deps.saveIntakeRead(row.pre_screening_id, intakeRead).catch(() => false);
       // EVIDENCE: the asks never fail a save: refused with them, the read is saved again without them.
       if (saved === false && intakeRead !== read) {
          intakeRead = withoutAsks(intakeRead as typeof read);
-         await deps.saveIntakeRead(row.pre_screening_id, intakeRead).catch(() => undefined);
+         saved = await deps.saveIntakeRead(row.pre_screening_id, intakeRead).catch(() => false);
       }
+      if (saved !== false && pay && deps.savePay) await deps.savePay(row.pre_screening_id, firstPath, { path: firstPath, files_key: fileKey, check: pay }, view?.view === 'ask_period').catch(() => false);
+      if (saved !== false) after?.();
    }
    const worst = PRIORITY.find((p) => results.some((x) => x.out.problem === p)) ?? null;
    const worstFile = worst ? results.find((x) => x.out.problem === worst) : null;
@@ -502,6 +549,8 @@ const geminiKeyOnce = (svc: SupabaseClient) => {
 };
 
 /** The real dependencies (service role client). `backup`: one for the whole call, whose files are read side by side. */
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
+
 export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, backup = photoBackup(svc, 'statement')): StatementDeps => ({
    today: () => manilaToday(),
    loadStatement: async (id) => {
@@ -593,6 +642,35 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
       ]);
       return !e1 && !e2 && Boolean(ps) && (me as { market?: string | null } | null)?.market !== 'ID';
    },
+   payUnnamed: async (preScreeningId, pay, row) => {
+      let late: { p: Promise<{ verdict: import('./intakeCards.ts').PayAiVerdict; why: string | null }>; key: string } | null = null;
+      const check = await withPayslipPay(pay, {
+         answers: (row.answers ?? {}) as IntakeAnswers,
+         reads: (row.reads ?? {}) as IntakeReads,
+         today: manilaToday(),
+         aiOn: () => payAiOn(svc),
+         ai: (facts) => (apiKey ? askPayAi(apiKey, facts) : Promise.reject(new Error('no key'))),
+         onLate: (p, key) => (late = { p, key })
+      });
+      return {
+         check,
+         after: () => {
+            const l = late as { p: Promise<{ verdict: import('./intakeCards.ts').PayAiVerdict; why: string | null }>; key: string } | null;
+            if (!l) return;
+            const done = l.p.then((v) => finishLatePayAi(svc, preScreeningId, l.key, v, regradeLate));
+            if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(done);
+         }
+      };
+   },
+   payCheckRow: async (preScreeningId) => {
+      const { data, error } = await svc.from('pre_screenings').select('draft_intake, intake_reads').eq('id', preScreeningId).maybeSingle();
+      if (error || !data) return null;
+      const row = data as { draft_intake?: unknown; intake_reads?: unknown };
+      // The server's own view: the private parts put back (review R5; their own query, stamped rows only).
+      const pay = await loadPayPrivate(svc, preScreeningId, row.intake_reads);
+      return { answers: row.draft_intake, reads: withPayPrivate(row.intake_reads as IntakeReads | null, pay), asked: payPrivateOf(pay).asked === true };
+   },
+   savePay: (preScreeningId, path, value, asked) => savePayPart(svc, preScreeningId, 'gcash', path, value, asked),
    minDays: async () => {
       const n = Number((await settingsOf(svc)).statement_min_days_covered);
       return Number.isInteger(n) && n >= 1 && n <= 30 ? n : MIN_DAYS_DEFAULT;

@@ -24,6 +24,21 @@ import {
    netPayPhp,
    notYetReason,
    type NotYetReason,
+   familyCheckOf,
+   famnameOk,
+   onMoneyIn,
+   onMoneyPath,
+   onPayroll,
+   payCheckState,
+   paydaySinceRead,
+   PAYSLIP_EMPLOYER_OFF,
+   payCheckFlag,
+   payslipEmployerOff,
+   TYPED_JOB_SELLER,
+   typedJobThenSeller,
+   type PayCheckWhy,
+   type PayrollCheck,
+   payrollCheckOf,
    proofRead,
    readFor,
    richAppCard,
@@ -39,6 +54,9 @@ import {
    visibleAnswers,
    visibleCards
 } from './intakeCards.ts';
+import { payPhrase, sameCompany } from './intakePayroll.ts';
+
+export { sameCompany };
 
 /** Whether money from children or a partner, regular and shown, is placed without a person (spec 3.4). */
 export const REMITTANCE_AUTO = false;
@@ -60,7 +78,9 @@ export type HoldCode =
    | 'unproven'
    | 'no_history'
    | 'tier1_pass'
-   | 'tier1_not_now';
+   | 'tier1_not_now'
+   | 'paymatch'
+   | 'paycheck';
 
 /** Team-only wording for each hold (never shown to the borrower). */
 export const HOLD_LABEL: Record<HoldCode, string> = {
@@ -80,7 +100,9 @@ export const HOLD_LABEL: Record<HoldCode, string> = {
    unproven: 'Said at least twice what the proof shows',
    no_history: 'No 30-day bank / e-wallet history (the statement rule is on): a person decides',
    tier1_pass: 'Tier 1 (under ₱10,000 proven): the harsh check found nothing against them — a person confirms every pass',
-   tier1_not_now: 'Tier 1 (under ₱10,000 proven): the harsh check says not now'
+   tier1_not_now: 'Tier 1 (under ₱10,000 proven): the harsh check says not now',
+   paymatch: 'Pay seen in their history, but not as they said',
+   paycheck: 'Pay not checked against their history'
 };
 
 /**
@@ -138,7 +160,42 @@ export type IntakeResult = {
     * FULL LIST only (absent without it): the sum behind leftOverPhp for the team, so the card can name it. net = the pay
     * is the take-home pay a payslip shows (netPayPhp), else the income figure as before.
     */
-   leftOverSum?: { payPhp: number; net: boolean; rentPhp: number; billsPhp: number; debtsPhp: number };
+   leftOverSum?: {
+      payPhp: number;
+      net: boolean;
+      rentPhp: number;
+      billsPhp: number;
+      debtsPhp: number;
+      /** PAYROLL PATH only (absent otherwise): sent to family a month, and betting a month (payrollBetPhp). */
+      famPhp?: number;
+      betPhp?: number;
+   };
+   /**
+    * PAYROLL PATH only (absent otherwise), for the team: the job they named and what their history showed against "How do
+    * you get paid?". check null = no history was checked yet (or the AI was down).
+    */
+   payroll?: {
+      kind: 'bpo' | 'va' | 'other' | null;
+      company: string | null;
+      employer: string | null;
+      route: IntakeAnswers['payroute'] | null;
+      check: PayrollCheck | null;
+      netPhp: number | null;
+      /** Where the pay check stands (cards.ts payCheckState): only 'matched' lets the automatic ✅ through. */
+      why: PayCheckWhy | null;
+      /** Round Q3: a payday they said between the day the history was read and the day they Sent (server only). */
+      since?: string | null;
+   };
+   /**
+    * SIGN-UP PAYROLL PATH for sellers and family money (absent otherwise), for the team: where the money comes in, the
+    * sender's name (family money) and what their history showed (family money only; null = not checked yet).
+    */
+   moneyIn?: {
+      group: 'sell' | 'family';
+      lands: IntakeAnswers['lands'] | null;
+      name: string | null;
+      check: PayrollCheck | null;
+   };
    callLines: string[];
    outcome: 'result' | 'held' | 'not_yet';
    notYetReason: NotYetReason | null;
@@ -178,6 +235,23 @@ export const incomeFor = (a: IntakeAnswers, reads: IntakeReads): number | null =
 const debtMonthly = (a: IntakeAnswers) => (a.debts?.has === 'yes' && a.debts.monthly ? a.debts.monthly : 0);
 const rentAmount = (a: IntakeAnswers) => (a.rent?.mode === 'none' ? 0 : (a.rent?.amount ?? 0));
 const billsAmount = (a: IntakeAnswers) => (a.bills?.none ? 0 : (a.bills?.amount ?? 0));
+/** PAYROLL PATH: sent to family a month. */
+const famAmount = (a: IntakeAnswers) => (a.famsend?.has === 'yes' ? (a.famsend.amount ?? 0) : 0);
+/** The middle of each "About how much a month?" betting answer (the top one: its floor, ₱2,000). */
+export const G1_MONTH_PHP: Record<NonNullable<IntakeAnswers['g1']>, number> = { low: 250, mid: 1250, high: 2000 };
+/**
+ * PAYROLL PATH: betting a month, for "left over": the history read's own monthly figure (betting.total_php, worked out
+ * per month by the reader), else the middle of their "About how much a month?" answer, else what the history's lines
+ * add up to. 0 when no betting was read. Pure.
+ */
+export const payrollBetPhp = (a: IntakeAnswers, reads: IntakeReads): number => {
+   const bet = bettingRead(a, reads);
+   if (!bet) return 0;
+   const r = readFor(a, reads, 'gcash');
+   const seen = usable(r) && r?.betting && r.betting.total_php > 0 ? r.betting.total_php : bet.total_php;
+   // The larger of what the history shows and the middle of what they said: neither one hides the other.
+   return Math.max(seen, a.g1 ? G1_MONTH_PHP[a.g1] : 0);
+};
 /**
  * What the costs come off: with the full list the take-home pay a payslip shows, else incomeFor (as before). Null while
  * only half a month's payslip is in (halfMonthPay).
@@ -187,15 +261,47 @@ export const costsPayOf = (a: IntakeAnswers, reads: IntakeReads): number | null 
 export const leftOverOf = (a: IntakeAnswers, reads: IntakeReads): number | null => {
    if (!a.rent || !a.bills) return null;
    const income = costsPayOf(a, reads);
-   return income == null ? null : income - rentAmount(a) - billsAmount(a) - debtMonthly(a);
+   if (income == null) return null;
+   const left = income - rentAmount(a) - billsAmount(a) - debtMonthly(a);
+   // PAYROLL PATH (a job, selling, family money): money sent to family and betting come off too.
+   return onMoneyPath(a, reads) ? left - famAmount(a) - payrollBetPhp(a, reads) : left;
 };
 /** FULL LIST: the parts of leftOverOf, for the team's card (null when it is not worked out). */
 const leftOverSumOf = (a: IntakeAnswers, reads: IntakeReads): IntakeResult['leftOverSum'] | null => {
    const pay = a.rent && a.bills ? costsPayOf(a, reads) : null;
    if (!fullList(reads) || pay == null) return null;
-   return { payPhp: pay, net: netPayPhp(a, reads) != null, rentPhp: rentAmount(a), billsPhp: billsAmount(a), debtsPhp: debtMonthly(a) };
+   return {
+      payPhp: pay,
+      net: netPayPhp(a, reads) != null,
+      rentPhp: rentAmount(a),
+      billsPhp: billsAmount(a),
+      debtsPhp: debtMonthly(a),
+      ...(onMoneyPath(a, reads) ? { famPhp: famAmount(a), betPhp: payrollBetPhp(a, reads) } : {})
+   };
 };
-
+/** SELLERS AND FAMILY MONEY on the path: the team's facts (null for anyone else). Pure. */
+const moneyInOf = (a: IntakeAnswers, reads: IntakeReads): IntakeResult['moneyIn'] | null =>
+   onMoneyIn(a, reads) && (a.work === 'sell' || a.work === 'family')
+      ? { group: a.work, lands: a.lands ?? null, name: a.work === 'family' && famnameOk(a.famname) ? a.famname.trim() : null, check: familyCheckOf(a, reads) }
+      : null;
+/** PAYROLL PATH: the team's facts about the job and the pay check (null off the path). Pure. */
+const payrollOf = (a: IntakeAnswers, reads: IntakeReads): IntakeResult['payroll'] | null => {
+   if (!onPayroll(a, reads)) return null;
+   const proof = readFor(a, reads, 'proof');
+   return {
+      kind: a.jobkind?.v ?? null,
+      company: a.jobkind?.company?.trim() || null,
+      employer: (usable(proof) && proof?.employer?.trim()) || null,
+      route: a.payroute ?? null,
+      check: payrollCheckOf(a, reads),
+      netPhp: netPayPhp(a, reads),
+      why: payCheckState(a, reads)?.why ?? null,
+      since: (() => {
+         const c = payrollCheckOf(a, reads);
+         return c ? paydaySinceRead(a.payroute, c, reads.send_day) : null;
+      })()
+   };
+};
 const famRegular = (a: IntakeAnswers, reads: IntakeReads) => {
    const r = readFor(a, reads, 'proof');
    return (a.famoften === 'month' || a.famoften === 'weeks') && r?.regular !== false;
@@ -239,6 +345,15 @@ const holdsOf = (a: IntakeAnswers, reads: IntakeReads, open: boolean): HoldCode[
       const left = leftOverOf(a, reads);
       if (left != null && left <= 0) out.push('costs');
    }
+   // PAYROLL PATH (a job): the automatic ✅ only when this pay answer's check found the pay as they said. Pay seen but not
+   // as they said (or under their own name): paymatch. Not checked (cash, no history, the wrong account or too short,
+   // unreadable, or the pay answer changed after the read): paycheck. Never a reject: a person decides.
+   const pay = payCheckState(a, reads);
+   if (pay?.hold) out.push(pay.hold);
+   // A payslip from another employer than the company they typed: a person looks, even when the history matched.
+   if (payslipEmployerOff(a, reads) && !out.includes('paycheck')) out.push('paycheck');
+   // Typed a call center or assistant job, then answered as a seller (no pay card): a person looks.
+   if (typedJobThenSeller(a, reads) && !out.includes('paycheck')) out.push('paycheck');
    return [...new Set(out)];
 };
 
@@ -289,6 +404,19 @@ const flagsOf = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[]): strin
       out.push(`Said no bill is late, bill showed ${bill.months_late} month${bill.months_late === 1 ? '' : 's'} unpaid`);
    if (bill?.readable && typeof bill.months_late === 'number' && bill.months_late > 2 && a.late?.v === 'little')
       out.push(`Said a bill is under 2 months late, bill showed ${bill.months_late} months`);
+   // PAYROLL PATH: the pay check that could not be done, and the company that is not on their papers.
+   const payroll = payrollOf(a, reads);
+   if (typedJobThenSeller(a, reads)) out.push(TYPED_JOB_SELLER);
+   if (payroll) {
+      if (payroll.why && payroll.why !== 'matched' && payroll.why !== 'by_payslip') out.push(payCheckFlag(payroll.why));
+      if (payslipEmployerOff(a, reads)) out.push(PAYSLIP_EMPLOYER_OFF);
+      const sender = payroll.check?.rows[0]?.sender ?? null;
+      if (payroll.company && (payroll.employer || sender) && !sameCompany(payroll.company, payroll.employer) && !sameCompany(payroll.company, sender))
+         out.push(`Company said: ${payroll.company} · payslip: ${payroll.employer ?? '—'} · bank sender: ${sender ?? '—'}`);
+   }
+   // FAMILY MONEY on the path: no money from the name they typed in their history. A flag only, never a hold.
+   const fam = moneyInOf(a, reads);
+   if (fam?.group === 'family' && fam.name && fam.check?.status === 'not_found') out.push(`No money from ${fam.name} seen in the history`);
    if (a.purpose?.v === 'loan') out.push('Loan to pay a loan');
    if (a.backup === 'app') out.push('Would borrow from another app');
    if (a.payback === 'side' && !sideNamed(a, reads)) out.push('Says side income will repay but named none');
@@ -366,7 +494,12 @@ const callLinesOf = (a: IntakeAnswers, reads: IntakeReads): string[] => {
             : `You pay ${r} and ${a.rent.mode === 'none' ? 'about ' : ''}${peso(a.bills.amount ?? 0)} bills a month — right?`
       );
    }
-   if (a.payday) {
+   if (onPayroll(a, reads) && a.payroute) {
+      // PAYROLL PATH: their own words on the pay card, not the payday option worked out from it.
+      const r = a.payroute;
+      const into = r.where === 'gcash' ? 'GCash' : r.where === 'maya' ? 'Maya' : r.where === 'bank' ? (r.account ?? 'your bank') : 'cash';
+      out.push(`${r.from ?? 'Your employer'} pays you ${payPhrase(r)}, into ${into} — right?`);
+   } else if (a.payday) {
       out.push(
          `${{ d1530: 'Payday is the 15th and 30th', end: 'Payday is at the end of the month', week: 'You’re paid every week', day: 'You’re paid every day', changes: 'Your payday changes' }[a.payday]} — right?`
       );
@@ -431,7 +564,9 @@ export const evaluateIntake = (all: IntakeAnswers, reads: IntakeReads = {}): Int
    }
    // EVIDENCE cards (switch evidence_signup) never count: an unanswered one is not "incomplete" (record only).
    // FULL LIST: "How long in this job?" is a saved answer and counts (evidenceOnly).
-   const open = visibleCards(a, reads).some((c) => !evidenceOnly(c.id, reads) && !isAnswered(c, a, reads));
+   // PAYROLL PATH: "Your pay" is the history's result, never a missing answer (a history read after Send opens it with
+   // nobody there to tap; the pay hold already says where the check stands).
+   const open = visibleCards(a, reads).some((c) => !evidenceOnly(c.id, reads) && c.id !== 'paymatch' && !isAnswered(c, a, reads));
    const routed = isFamily(a) ? (said ? 'u10' : null) : tierOf(a, reads);
    // No proof, nobody above the second band (spec 1d: unproven income never lifts a tier).
    const tier: BandId | null = routed && !shownPhp ? lowerBand(routed, 'b10') : routed;
@@ -442,6 +577,8 @@ export const evaluateIntake = (all: IntakeAnswers, reads: IntakeReads = {}): Int
    // A tier 1 pass is treated as tier 2 (start $10) once a person confirms it; a fail stays tier 1 (no loan).
    const group = tier ? (tier1 ? (tier1.pass ? 'g2' : 'g1') : GROUP_FOR_TIER[tier]) : null;
    const sum = leftOverSumOf(a, reads);
+   const payroll = payrollOf(a, reads);
+   const moneyIn = moneyInOf(a, reads);
    return {
       said,
       shown,
@@ -454,6 +591,8 @@ export const evaluateIntake = (all: IntakeAnswers, reads: IntakeReads = {}): Int
       flags,
       leftOverPhp: leftOverOf(a, reads),
       ...(sum ? { leftOverSum: sum } : {}),
+      ...(payroll ? { payroll } : {}),
+      ...(moneyIn ? { moneyIn } : {}),
       callLines: callLinesOf(a, reads),
       outcome: holds.length ? 'held' : 'result',
       notYetReason: null,

@@ -10,10 +10,12 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { walletAsk, walletCheck, type WalletCheck, walletLines, walletNotable, type WalletRead } from './businessWallet.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
-import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, OPTIONS, readFor } from './intakeCards.ts';
+import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, jobkindGuess, OPTIONS, PAY_CHECK_WHY, payCheckFlag, type PayrollCheck, readFor, TYPED_JOB_SELLER } from './intakeCards.ts';
+import { accountName, payPhrase } from './intakePayroll.ts';
 import type { GroupId } from './intakeCards.ts';
 import { evaluateIntake, HOLD_LABEL, type HoldCode, type IntakeMismatch, type IntakeResult, TIER1_AI_BAR } from './intakeEvaluate.ts';
 import { intakeMonthlyPhp } from './intakeRead.ts';
+import { loadPayPrivate, withPayPrivate } from './payPrivate.ts';
 
 /**
  * The team's names for the tiers, for the team card only. Never sent to the borrower, and not in the file
@@ -36,15 +38,19 @@ const PER_USD_PHP = 57;
  * fit is left out: payday "15th and 30th" / weekly / daily (the bio has windows, not twice a month), the job
  * title (asked by the job question), gap reasons. Pure.
  */
-export const intakeProfile = (all: IntakeAnswers, result: IntakeResult): Record<string, string | number | null> => {
+export const intakeProfile = (all: IntakeAnswers, result: IntakeResult): Record<string, string | number | null | object> => {
    if (result.outcome === 'not_yet' || !result.tier) return {};
    const a = all;
-   const out: Record<string, string | number | null> = { monthly_income: BANDS[result.tier].slug };
-   if (a.work === 'job') out.income_type = a.worktime?.type === 'full' ? 'full-time' : 'part-time';
-   else if (a.work === 'sell') out.income_type = 'freelance';
+   const out: Record<string, string | number | null | object> = { monthly_income: BANDS[result.tier].slug };
+   // SIGN-UP PAYROLL PATH: the hours card is never shown, so full or part time is not known (left as it is); the payday
+   // comes from the pay card, where "once a month before the 25th" is a fixed day, never "irregular" (left as it is).
+   const payroll = Boolean(result.payroll);
+   if (a.work === 'job') {
+      if (!payroll) out.income_type = a.worktime?.type === 'full' ? 'full-time' : 'part-time';
+   } else if (a.work === 'sell') out.income_type = 'freelance';
    else if (a.work === 'family') out.income_type = 'none';
    if (a.payday === 'end') Object.assign(out, { payday_type: 'end-of-month', payday_start: 25, payday_end: 30 });
-   else if (a.payday === 'changes') Object.assign(out, { payday_type: 'irregular', payday_start: null, payday_end: null });
+   else if (a.payday === 'changes' && !payroll) Object.assign(out, { payday_type: 'irregular', payday_start: null, payday_end: null });
    if (a.side?.has === 'yes' && a.side.amount) {
       const from = a.side.from.map((f) => OPTIONS.sidefrom.find((o) => o.id === f)?.label.en ?? f).join(', ');
       out.other_income = `${from}, about ${peso(a.side.amount)} a month`.slice(0, 200);
@@ -57,14 +63,51 @@ export const intakeProfile = (all: IntakeAnswers, result: IntakeResult): Record<
       const usd = costs / PER_USD_PHP;
       out.monthly_expenses = usd < 50 ? 'under_50' : usd < 150 ? '50_150' : usd < 300 ? '150_300' : '300_plus';
    }
+   // SIGN-UP PAYROLL PATH (result.payroll only there): "How do you get paid?" and the kind of job, for the profile. The
+   // database (intake_place, migration 20261220180000) writes each only on a payroll row and only when the person has none
+   // yet. The profession is ONLY the kind ("Call center / BPO", "Virtual assistant"): users.profession reaches lenders
+   // (public_user_profiles, the loan request's bio), the company never does. "Another job" writes nothing.
+   if (result.payroll) {
+      if (a.payroute) {
+         const { was: _was, ...route } = a.payroute;
+         out.pay_route = route;
+      }
+      const kind = result.payroll.kind;
+      if (kind === 'bpo' || kind === 'va') out.profession = JOB_KIND[kind];
+   }
    return out;
 };
+/** PAYROLL PATH: the job card's kinds, as the profile and the team read them. */
+export const JOB_KIND: Record<'bpo' | 'va' | 'other', string> = { bpo: 'Call center / BPO', va: 'Virtual assistant', other: 'Job' };
 
 type IntakeRow = {
    id: string;
    intake_flow?: boolean | null;
    intake?: IntakeAnswers | null;
    intake_reads?: IntakeReads | null;
+   /** SIGN-UP PAYROLL PATH (review R5): the pay check and the paper check, kept apart (payPrivate.ts). */
+   intake_pay?: unknown;
+   /** The pre-screening's own questions (the job question carries what they typed: prescreenV2.ts insertPlan). */
+   questions?: unknown;
+   /** When it was Sent (round Q3: the paydays since the history was read are checked against Manila's day of it). */
+   sent_at?: string | null;
+};
+/** Round Q3: Manila's day a pre-screening was Sent (today while it is still open). Pure apart from the clock. */
+export const sendDayOf = (sentAt: string | null | undefined, now = Date.now()): string => {
+   const t = sentAt ? Date.parse(sentAt) : NaN;
+   return new Date((Number.isFinite(t) ? t : now) + 8 * 3_600_000).toISOString().slice(0, 10);
+};
+
+/**
+ * SIGN-UP PAYROLL PATH: the kind of job they typed at "What is your job?", from the row's own job question (written by
+ * the server, prescreenV2.ts insertPlan): bpo / va / other, or null. The same guess the job card asks back. Pure.
+ */
+export const jobTypedOf = (questions: unknown): IntakeReads['job_typed'] => {
+   const job = (Array.isArray(questions) ? questions : []).find((q) => q && typeof q === 'object' && (q as { kind?: unknown }).kind === 'job') as
+      | { typed_job?: unknown; category?: unknown }
+      | undefined;
+   if (!job) return null;
+   return jobkindGuess(typeof job.typed_job === 'string' ? job.typed_job : null, typeof job.category === 'string' ? job.category : null).v;
 };
 
 /** The grader's own read of the proof files, as a proof read, when the live read never arrived. Pure. */
@@ -87,9 +130,20 @@ export const readFromGrade = (a: IntakeAnswers, grade: IncomeProofRead | null | 
 export const serverReads = (
    a: IntakeAnswers,
    saved: IntakeReads | null | undefined,
-   grade: IncomeProofRead | null | undefined
+   grade: IncomeProofRead | null | undefined,
+   questions?: unknown,
+   /** Round Q3: Manila's day it was Sent (sendDayOf); never taken from the saved reads. */
+   sendDay?: string | null
 ): IntakeReads => {
    const reads: IntakeReads = { ...(saved ?? {}) };
+   // SIGN-UP PAYROLL PATH: what they typed for the job, from the row's own questions only (never a saved value).
+   delete reads.job_typed;
+   delete reads.send_day;
+   if (reads.rules?.payroll === true) {
+      const typed = jobTypedOf(questions);
+      if (typed) reads.job_typed = typed;
+      if (sendDay) reads.send_day = sendDay;
+   }
    const live = readFor(a, reads, 'proof');
    if (!live || live.status !== 'read' || !live.readable) {
       const fromGrade = readFromGrade(a, grade);
@@ -127,14 +181,15 @@ export async function intakeEndView(
    try {
       const { data, error } = await svc
          .from('pre_screenings')
-         .select('id, intake_flow, intake, draft_intake, intake_reads')
+         .select('id, intake_flow, intake, draft_intake, intake_reads, questions, sent_at')
          .eq('token', token)
          .eq('user_id', userId)
          .maybeSingle();
       const row = data as (IntakeRow & { draft_intake?: IntakeAnswers | null }) | null;
       if (error || !row?.intake_flow) return { ok: false, error: 'not_found' };
       const answers = row.intake ?? row.draft_intake ?? {};
-      return { ok: true, ...intakeEndViewOf(evaluateIntake(answers, serverReads(answers, row.intake_reads, null))) };
+      const pay = await loadPayPrivate(svc, row.id, row.intake_reads);
+      return { ok: true, ...intakeEndViewOf(evaluateIntake(answers, serverReads(answers, withPayPrivate(row.intake_reads, pay), null, row.questions, sendDayOf(row.sent_at)))) };
    } catch (err) {
       console.error('intake end view failed', err instanceof Error ? err.message : err);
       return { ok: false, error: 'failed' };
@@ -153,7 +208,9 @@ export async function placeIntake(
    try {
       // Sent with nothing saved (should not happen): evaluates as unfinished, so a person decides.
       const answers = row.intake ?? {};
-      const result = evaluateIntake(answers, serverReads(answers, row.intake_reads, gradeRead));
+      // The private part as the caller loaded it, else its own query (stamped rows only).
+      const pay = row.intake_pay !== undefined ? row.intake_pay : await loadPayPrivate(svc, row.id, row.intake_reads);
+      const result = evaluateIntake(answers, serverReads(answers, withPayPrivate(row.intake_reads, pay), gradeRead, row.questions, sendDayOf(row.sent_at)));
       const all = intakeProfile(answers, result);
       const profile = only ? Object.fromEntries(Object.entries(all).filter(([k]) => only.includes(k))) : all;
       const { data, error } = await svc.rpc('intake_place', { p_id: row.id, p_result: result, p_profile: profile });
@@ -264,7 +321,169 @@ export const intakeWalletLines = (w: ReturnType<typeof intakeWallet>): string[] 
 const leftOverLine = (r: IntakeResult): string => {
    const s = r.leftOverSum;
    if (!s) return `🧮 Left over after rent, bills, debts: ${peso(r.leftOverPhp as number)}`;
-   return `🧮 Left over: ${s.net ? 'net pay' : 'income'} ${peso(s.payPhp)} − rent ${peso(s.rentPhp)} − bills ${peso(s.billsPhp)} − debts ${peso(s.debtsPhp)} = ${peso(r.leftOverPhp as number)}`;
+   // PAYROLL PATH: money sent to family and betting come off too (absent elsewhere: the line as before).
+   const more = s.famPhp != null || s.betPhp != null ? ` − family ${peso(s.famPhp ?? 0)} − betting ${peso(s.betPhp ?? 0)}` : '';
+   // Sellers and family money on the path: "money in" in place of "pay".
+   const from = r.moneyIn ? 'money in' : s.net ? 'net pay' : 'income';
+   return `🧮 Left over: ${from} ${peso(s.payPhp)} − rent ${peso(s.rentPhp)} − bills ${peso(s.billsPhp)} − debts ${peso(s.debtsPhp)}${more} = ${peso(r.leftOverPhp as number)}`;
+};
+const WHEN_SAID: Record<string, string> = { once: 'once a month', twice: 'twice a month', weekly: 'every week', changes: 'on days that change' };
+/**
+ * A name they typed, printed so the team's Telegram post does not turn it into a link (review P9): Telegram links a
+ * bare "OnlineJobs.ph" or "Booking.com" in plain text; a zero-width space after each dot that a letter follows keeps
+ * the name as it reads and breaks the link ("J.CO" too). Real links never get this far (hasLinkText refuses them). Pure.
+ */
+export const noAutoLink = (name: string): string =>
+   // Review R12: "x.com", and @handle, /command, #tag and $tag, which Telegram also turns into live links.
+   name.replace(/\.(?=\p{L})/gu, '.\u200b').replace(/([@/#$])(?=[\p{L}\p{N}_])/gu, '$1\u200b');
+
+/**
+ * PAYROLL PATH: the job and the pay check for the team, facts only: "👔 Call center / BPO at Northwind Contact Co. ·
+ * said ₱9,000 twice a month (15, 31) into BPI · payslip net ₱18,000 a month · history: ₱9,000 on 2026-12-15 from
+ * NORTHWIND ✅". Null off the path. Pure.
+ */
+export const payrollLine = (r: IntakeResult | null): string | null => {
+   const p = r?.payroll;
+   if (!p) return null;
+   const job = `👔 ${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${noAutoLink(p.company)}` : ''}`;
+   const route = p.route;
+   const said = route
+      ? ` · said ${peso(route.amount)} ${WHEN_SAID[route.when] ?? route.when}${route.days.length ? ` (${route.days.map((d) => (d === 31 ? 'last day' : String(d))).join(', ')})` : ''} into ${route.where === 'bank' ? (route.account ? noAutoLink(route.account) : 'a bank') : route.where === 'gcash' ? 'GCash' : route.where === 'maya' ? 'Maya' : 'cash'}`
+      : '';
+   const net = p.netPhp != null ? ` · payslip net ${peso(p.netPhp)} a month` : '';
+   const c = p.check;
+   const seen = c?.rows[0];
+   const unnamed = c ? unnamedPayLine(c, p.why, p.employer) : null;
+   const check = unnamed
+      ? ` · history: ${unnamed}`
+      : !c
+      ? ' · history: not checked yet ⏳'
+      : c.status === 'cash'
+        ? ' · paid in cash: a person checks'
+        : c.status === 'no_history' && c.not_yet
+          ? ` · history: pay for ${shortDay(c.not_yet.payday)} not seen yet (history ends ${shortDay(c.not_yet.ends)}) ❌`
+        : c.weekly_unchecked
+          ? ' · history: weekly pay: could not check the last paydays ❌'
+        : c.status === 'no_history'
+          ? ' · history: not that account, or too short'
+          : `${seen ? ` · history: ${peso(seen.amount)} on ${shortDay(seen.date)}${seen.sender ? ` from ${noAutoLink(seen.sender)}` : ''}` : ' · history: no pay like that seen'}${
+               c.from_self ? ' (under their own name: not their pay)' : ''
+            }${c.status === 'matched' && c.missed?.length ? ` · nothing seen on ${c.missed.map(shortDay).join(', ')}` : ''}${c.status === 'not_found' && c.payday ? ` on ${shortDay(c.payday)}${c.last_seen ? ` (last seen ${shortDay(c.last_seen.date)}, ${peso(c.last_seen.amount)})` : ''}` : ''}${c.day_ok === false ? ' (another day)' : ''}${c.amount_ok === false ? ' (another amount)' : ''}${c.sender_ok === false ? ' (another sender)' : ''}${c.status === 'matched' && c.sender_ok !== true && !c.from_self && !c.person_line ? ' (no sender printed)' : ''}${c.status === 'matched' && c.person_line ? ` (from a person’s account: ${c.person_line.shown})` : ''}${c.status === 'matched' && c.ends_before ? ` · the history stops before ${shortDay(c.ends_before)}` : ''}${c.status === 'matched' && c.not_yet ? ` · pay for ${shortDay(c.not_yet.payday)} not seen yet (history ends ${shortDay(c.not_yet.ends)})` : ''} ${p.why === 'matched' ? '✅' : '❌'}`;
+   return `${job}${said}${net}${check}`.slice(0, 500);
+};
+
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "2026-12-15" → "Dec 15". */
+const shortDay = (d: string | null | undefined) => (d && /^\d{4}-\d{2}-\d{2}/.test(d) ? `${MONTH[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}` : (d ?? '?'));
+const periodText = (p: { start: string | null; end: string | null } | null | undefined) =>
+   p?.start && p.end && p.start.slice(0, 7) === p.end.slice(0, 7) ? `${shortDay(p.start)}–${Number(p.end.slice(8, 10))}` : p ? `${shortDay(p.start)}–${shortDay(p.end)}` : 'its period';
+/**
+ * UNNAMED PAY for the team (payslipPay.ts), which kind it was: "Found by payslip: ₱9,000 on Dec 15, no sender printed =
+ * payslip net ₱9,000 for Dec 1–15. AI: reads like wages landing." / "Not counted: …; payslip net is ₱11,240." / "AI not
+ * sure: …". Null when the line had a sender (or the read is from before). Pure.
+ */
+/** The pay check's reasons that are about pay with no sender printed (the only ones unnamedPayLine words). */
+const UNNAMED_WHY = new Set(['by_payslip', 'ai_no', 'ai_wait', 'no_sender', 'unnamed_off', 'unnamed_newer', 'slip_unchecked', 'slip_flagged']);
+export const unnamedPayLine = (c: PayrollCheck, why: string | null, employer: string | null): string | null => {
+   const u = c.unnamed;
+   // Review R13: a payday missed, a history that stops early, a person's line: their own line names the day (never
+   // "Not counted" for the unnamed part, which was never checked).
+   if (!u || c.status !== 'matched' || c.sender_ok === true || !UNNAMED_WHY.has(why ?? '')) return null;
+   const line = `${peso(u.amount)} on ${shortDay(u.date)}, no sender printed`;
+   // Review P4: never "null" in a team line.
+   const net = u.net != null ? peso(u.net) : 'not read';
+   const ai = u.ai?.why ? ` AI: ${u.ai.why}` : '';
+   if (why === 'slip_unchecked') return `${line} = payslip net ${net}; the payslip is not checked for edits yet ⏳`;
+   if (why === 'slip_flagged') return `Not counted: ${line}; the payslip failed a paper check. ❌`;
+   if (why === 'by_payslip') return `Found by payslip: ${line} = payslip net ${net} for ${periodText(u.period)}.${ai} ✅`;
+   if (why === 'ai_no') return `Not counted: ${line}.${ai || ' AI: does not read like wages.'} ❌`;
+   if (why === 'ai_wait') return `AI not sure: ${line} = payslip net ${net}.${u.ai?.verdict === 'wait' ? ' AI not checked yet.' : u.ai?.verdict === 'failed' ? ' The AI could not be reached.' : ai} ⏳`;
+   if (why === 'no_sender') return `${line}: waits for a person (AI check off) ❌`;
+   const off: Record<string, string> = {
+      no_payslip: 'no payslip with a take-home pay and a period read',
+      company_off: `the payslip's employer is ${employer ? noAutoLink(employer) : 'another company'}, not the company they typed`,
+      amount_off: `payslip net is ${net}`,
+      day_off: `the payslip's pay${u.pay_date ? ` date is ${shortDay(u.pay_date)}` : ` period ends ${shortDay(u.period?.end)}`}`,
+      other_period: `the payslip is for ${periodText(u.period)}, which the history does not show`,
+      newer_off: 'pay on a newer payday is not like the line the payslip matched (another sender, other words or another amount)'
+   };
+   return `Not counted: ${line}; ${off[u.state] ?? 'not the payslip’s pay'}. ❌`;
+};
+
+/**
+ * PAYROLL PATH, the Telegram pre-screen card: at most two facts, the job and the pay answer, then what the history showed
+ * ("₱9,000 on 2026-12-15 from NORTHWIND CONTACT CO", the sender's name as printed), or why it was not checked. Sellers
+ * and family money: the one moneyInLine. Empty for anyone else (an unstamped row's card is unchanged). Pure.
+ */
+export const payrollCardFacts = (r: IntakeResult | null): Array<{ label: string; value: string }> => {
+   const p = r?.payroll;
+   if (p) {
+      const route = p.route;
+      const job = `${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${noAutoLink(p.company)}` : ''}`;
+      const pay = route ? ` · ${payPhrase(route)} into ${noAutoLink(accountName(route) ?? 'cash')}` : '';
+      const rows = p.check && (p.why === 'unchecked' || p.why === 'since_read' || p.why === 'matched' || p.why === 'no_sender' || p.why === 'missed' || p.why === 'from_person' || p.why === 'ends_early' || p.why === 'not_yet') ? p.check.rows.slice(0, 2) : [];
+      const seen = rows.map((x) => `${peso(x.amount)} on ${shortDay(x.date)}${x.sender ? ` from ${noAutoLink(x.sender)}` : ''}`).join('; ');
+      const unnamed = p.check ? unnamedPayLine(p.check, p.why, p.employer) : null;
+      const history = unnamed
+         ? unnamed
+         : p.why === 'matched'
+           ? `Found: ${seen || 'the pay'} ✅`
+           : p.why === 'missed' && p.check?.missed?.length
+             ? `Found: ${seen || 'the pay'} · nothing seen on ${p.check.missed.map(shortDay).join(', ')} ❌`
+             : (p.why === 'from_person' || p.why === 'ends_early') && seen
+               ? `${seen}: ${PAY_CHECK_WHY[p.why].charAt(0).toLowerCase()}${PAY_CHECK_WHY[p.why].slice(1)}${p.why === 'ends_early' && p.check?.ends_before ? ` (${shortDay(p.check.ends_before)})` : ''} ❌`
+             : p.why === 'not_yet' && p.check?.not_yet
+               ? `${seen ? `${seen} · ` : ''}Pay for ${shortDay(p.check.not_yet.payday)} not seen yet (history ends ${shortDay(p.check.not_yet.ends)}) ❌`
+             : p.why === 'unchecked'
+               ? `${seen ? `${seen} · ` : ''}Paydays not checked: ${p.check?.unchecked ?? 'the check does not say which payday it rests on'} ❌`
+             : p.why === 'since_read' && p.since
+               ? `${seen ? `${seen} · ` : ''}History is from ${shortDay(p.check?.read_day)}, payday ${shortDay(p.since)} since then ❌`
+             : p.why === 'not_found' && p.check?.payday
+               ? `No pay on ${shortDay(p.check.payday)}${p.check.last_seen ? ` (last seen ${shortDay(p.check.last_seen.date)}, ${peso(p.check.last_seen.amount)})` : ''} ❌`
+           : p.why === 'no_sender' && seen
+             ? `${seen}: ${PAY_CHECK_WHY.no_sender.toLowerCase()} ❌`
+             : p.why
+               ? `${PAY_CHECK_WHY[p.why]} ❌`
+               : 'Not checked yet ⏳';
+      return [
+         { label: 'Job + pay', value: `${job}${pay}`.slice(0, 220) },
+         { label: 'Pay in history', value: history.slice(0, 220) }
+      ];
+   }
+   const m = moneyInLine(r ?? null);
+   return m ? [{ label: 'Money in', value: m.replace(/^\S+\s/u, '').slice(0, 220) }] : [];
+};
+/**
+ * PAYROLL PATH: the evaluate flags this path adds (the card's checks list shows them; the rest stay where they were).
+ * The pay check's own state is already the "Pay in history" line: its flag is left off the card (it stays in the data).
+ */
+export const payrollCardChecks = (r: IntakeResult | null): string[] => {
+   if (!r || !(r.payroll || r.moneyIn || r.flags.includes(TYPED_JOB_SELLER))) return [];
+   const same = r.payroll?.why ? payCheckFlag(r.payroll.why) : null;
+   return r.flags.filter((f) => /^(Pay check: |Company said: |No money from )/.test(f) && f !== same);
+};
+
+const LANDS_NAME: Record<string, string> = { gcash: 'GCash', maya: 'Maya', bank: 'a bank', cash: 'cash' };
+/**
+ * SELLERS AND FAMILY MONEY on the path, for the team, facts only: "🛒 Sells · money in: GCash" or "👪 Family money from
+ * Rosa · money in: GCash · history: ₱5,000 on 2026-11-10 from ROSA MAGBANUA ✅". Null for anyone else. Pure.
+ */
+export const moneyInLine = (r: IntakeResult | null): string | null => {
+   const m = r?.moneyIn;
+   if (!m) return null;
+   const who = m.group === 'sell' ? '🛒 Sells' : `👪 Family money${m.name ? ` from ${noAutoLink(m.name)}` : ''}`;
+   const into = ` · money in: ${m.lands ? LANDS_NAME[m.lands] : 'not said'}`;
+   if (m.group === 'sell' || m.lands === 'cash') return `${who}${into}${m.lands === 'cash' ? ' (a person checks)' : ''}`;
+   const c = m.check;
+   const seen = c?.rows[0];
+   const check = !c
+      ? ' · history: not checked yet ⏳'
+      : c.status === 'matched' && seen
+        ? ` · history: ${peso(seen.amount)} on ${shortDay(seen.date)}${seen.sender ? ` from ${noAutoLink(seen.sender)}` : ''} ✅`
+        : c.status === 'not_found'
+          ? ` · history: no money from ${m.name ? noAutoLink(m.name) : 'them'} seen ❌`
+          : ' · history: no money in to check';
+   return `${who}${into}${check}`.slice(0, 500);
 };
 
 /** The team card's compact block (tier, left over, holds / flags, the first call lines). Pure. */
@@ -281,6 +500,8 @@ export const intakeCardLines = (r: IntakeResult | null, cleanPhp: number | null 
       `💰 Income questions: said ${said} · proof ${shown} · counts as ${tier} → ${r.group ? TIER_NAME[r.group] : '—'}${r.start ? ` (first loan $${r.start})` : ''}`,
       ...(r.tier1 ? [tier1Line(r, null) as string] : []),
       ...(r.mismatch ? [mismatchLine(r.mismatch)] : []),
+      ...(r.payroll ? [payrollLine(r) as string] : []),
+      ...(r.moneyIn ? [moneyInLine(r) as string] : []),
       ...(r.leftOverPhp != null ? [leftOverLine(r)] : []),
       r.holds.length
          ? `⏸ A person decides: ${r.holds.map((h) => HOLD_LABEL[h as HoldCode] ?? h).join('; ')}`

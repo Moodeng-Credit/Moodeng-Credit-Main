@@ -374,7 +374,8 @@ export const decide = (s: InterviewState, evidence: Evidence, bars: readonly Bar
    const src = typeof facts.source.value === 'string' ? SOURCE_WORDS[facts.source.value] : null;
    const l2 =
       [
-         typeof facts.payday.value === 'string' ? PAYDAY_WORDS[facts.payday.value] : null,
+         // SIGN-UP PAYROLL PATH: the pay card's own days.
+         s.story.payDays ? `Paid ${s.story.payDays}` : typeof facts.payday.value === 'string' ? PAYDAY_WORDS[facts.payday.value] : null,
          src
             ? `From ${src}${s.story.workKind && s.story.workKind !== 'other' ? ` (${s.story.workKind}${s.story.role === 'foreman' ? ', foreman' : ''})` : ''}`
             : null,

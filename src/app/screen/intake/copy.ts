@@ -3,20 +3,34 @@
 // a native speaker before launch.
 import { BIZ_PHOTO_CARDS, bizAskFor, bizPhotoFor, CASH_PHOTO, PERMIT_PHOTO, PERMIT_TITLE, Q_BIZ_TITLE } from '@/lib/intake/business';
 import {
+   askPeriodDay,
    BANDS,
    type CardId,
    evidenceOn,
+   famnameOk,
    type IntakeAnswers,
    type IntakeReads,
    type Lang,
+   onMoneyIn,
+   onPayroll,
+   payMatchView,
    proofOnlyPhp,
    proofRead,
    richAppCard,
    type Text
 } from '@/lib/intake/cards';
+import { accountName } from '@/lib/intake/payroll';
 import type { HowToStep } from '@/lib/statement/howto';
 
 const t = (en: string, fil: string): Text => ({ en, fil });
+const MONTHS: Record<Lang, string[]> = {
+   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+   // FIL: NEEDS A NATIVE SPEAKER CHECK
+   fil: ['Ene', 'Peb', 'Mar', 'Abr', 'May', 'Hun', 'Hul', 'Ago', 'Set', 'Okt', 'Nob', 'Dis']
+};
+/** "2026-12-15" → "Dec 15" (the payslip's payday on the one ask); unknown → "your last payday". */
+const monthDay = (d: string | null, lang: Lang) =>
+   d && /^\d{4}-\d{2}-\d{2}/.test(d) ? `${MONTHS[lang][Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}` : lang === 'fil' ? 'huling sahod mo' : 'your last payday';
 
 export const langOf = (locale: string): Lang => (locale === 'fil' ? 'fil' : 'en');
 
@@ -109,6 +123,13 @@ export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
    permit: { title: PERMIT_TITLE },
    bizp: { title: PERMIT_PHOTO.title },
    bizc: { title: CASH_PHOTO.title },
+   // SIGN-UP PAYROLL PATH (switch signup_payroll_path, people with a job). The cards' other words: PAYROLL below.
+   jobkind: { title: t('What kind of job?', 'Anong klaseng trabaho?') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
+   payroute: { title: t('How do you get paid?', 'Paano ka sinasahuran?') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
+   paymatch: { title: t('We found your pay', 'Nakita namin ang sahod mo') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
+   famsend: { title: t('Do you send money to family each month?', 'Nagpapadala ka ba ng pera sa pamilya buwan-buwan?') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
+   // FIL: NEEDS A NATIVE SPEAKER CHECK
+   famname: { title: t('Who sends it? Their first name', 'Sino ang nagpapadala? Ang first name nila'), sub: t('As it shows when they send.', 'Kung paano ito lumalabas kapag nagpapadala sila.') },
    // EVIDENCE apps recording (switch evidence_apps_recording). The card's own words: APPS below.
    apps: {
       title: t(
@@ -652,6 +673,79 @@ export const PROOF_COPY: Record<'job' | 'sell' | 'family', { title: Text; needs:
    }
 };
 
+/**
+ * SIGN-UP PAYROLL PATH (switch signup_payroll_path): the job card, "How do you get paid?", the one "we look at" line on
+ * each paper, "Your pay", and money sent to family. Never says how limits work.
+ */
+// FIL: NEEDS A NATIVE SPEAKER CHECK (every Filipino line in PAYROLL).
+export const PAYROLL = {
+   company: t('Company name', 'Pangalan ng kumpanya'),
+   companyHint: t('As it shows on your payslip.', 'Kung ano ang nakasulat sa payslip mo.'),
+   companyBad: t('Type the real name. “Okay” or “my company” won’t work.', 'I-type ang totoong pangalan. Hindi puwede ang “okay” o “kumpanya ko”.'),
+   // Review P9: a link typed as a name (the company, the bank, who sends family money). FIL: NEEDS A NATIVE SPEAKER CHECK
+   companyLink: t('Type the company’s name, not a link.', 'I-type ang pangalan ng kumpanya, hindi link.'),
+   nameLink: t('Type the name, not a link.', 'I-type ang pangalan, hindi link.'),
+   // The job asked once: what they typed before the cards, asked back as one tap.
+   jobRight: (kind: { en: string; fil: string }, company: string) => {
+      const end = company.endsWith('.') ? '' : '.';
+      return t(`${kind.en} at ${company}${end} Right?`, `${kind.fil} sa ${company}${end} Tama ba?`);
+   },
+   yes: t('Yes', 'Oo'),
+   change: t('Change', 'Palitan'),
+   when: t('How often?', 'Gaano kadalas?'),
+   often: {
+      once: t('Once a month', 'Isang beses sa buwan'),
+      twice: t('Twice a month', 'Dalawang beses sa buwan'),
+      weekly: t('Every week', 'Linggo-linggo'),
+      changes: t('It changes', 'Paiba-iba')
+   },
+   day: t('What day?', 'Anong araw?'),
+   days: t('Tap your 2 paydays', 'I-tap ang 2 araw ng sahod mo'),
+   lastDay: t('Last day', 'Huling araw'),
+   amount: t('How much each time?', 'Magkano kada sahod?'),
+   amountMonth: t('How much in a normal month?', 'Magkano sa karaniwang buwan?'),
+   amountHint: t('What you actually receive.', 'Ang talagang natatanggap mo.'),
+   amountOne: t('Just one payday, not the whole month.', 'Isang sahod lang, hindi ang buong buwan.'),
+   monthTwice: (each: string, month: string) => t(`${each} each time = ${month} a month. Right?`, `${each} kada sahod = ${month} sa isang buwan. Tama ba?`),
+   monthWeekly: (each: string, month: string) =>
+      t(`${each} every week = about ${month} a month. Right?`, `${each} kada linggo = mga ${month} sa isang buwan. Tama ba?`),
+   monthYes: t('Yes, that’s right', 'Oo, tama'),
+   monthNo: t('No, change it', 'Hindi, babaguhin ko'),
+   // One line on each paper: what we look at.
+   proofLook: t('We look at your take-home pay.', 'Tinitingnan namin ang take-home pay mo.'),
+   // Always the last 30 days (a payday 31 days back would fall off a "from your last payday" history).
+   historyTitle: (account: string) => t(`Show your ${account} history, last 30 days`, `Ipakita ang ${account} history mo, huling 30 araw`), // FIL: NEEDS A NATIVE SPEAKER CHECK
+   historyLook: t('We look for your pay coming in.', 'Hinahanap namin ang pagpasok ng sahod mo.'),
+   // "Your pay": found, or not seen.
+   found: t('We found your pay', 'Nakita namin ang sahod mo'),
+   foundThanks: t('Thank you.', 'Salamat.'),
+   notSeen: t('We can’t see your pay here.', 'Hindi namin makita ang sahod mo dito.'),
+   // Unnamed pay: the payslip's payday is not on the history (asked once), or it waits for a person (nothing said).
+   showDay: (day: string) => t(`Add the history that shows ${day}`, `Idagdag ang history na may ${day}`), // FIL: NEEDS A NATIVE SPEAKER CHECK
+   gotIt: t('Got it. Thank you.', 'Natanggap na. Salamat.'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+   addShot: t('Add another screenshot', 'Magdagdag ng isa pang screenshot'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+   addShotSub: t('Make sure your last payday is on it.', 'Siguraduhing nandoon ang huling sahod mo.'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+   notAccount: (account: string) => t(`Not ${account}? Change it`, `Hindi ${account}? Palitan`),
+   anyway: t('Continue anyway', 'Tuloy pa rin'),
+   continue: t('Continue', 'Tuloy'),
+   save: t('Save', 'I-save'),
+   // Money to family.
+   famAmount: t('About how much a month?', 'Mga magkano kada buwan?'),
+   // SELLERS AND FAMILY MONEY: where the money comes in, and the one "we look at" line on its history.
+   landsSell: t('Where does the **money come in**?', 'Saan **pumapasok** ang pera?'),
+   landsFamily: t('Where does it **arrive**?', 'Saan ito **dumarating**?'),
+   historyIn: (account: string) => t(`Show your last 30 days in ${account}`, `Ipakita ang huling 30 araw mo sa ${account}`),
+   lookCustomers: t('We look for money coming in from customers.', 'Hinahanap namin ang perang pumapasok mula sa mga customer.'),
+   lookFrom: (name: string) => t(`We look for the money from ${name}.`, `Hinahanap namin ang pera mula kay ${name}.`),
+   famnameLabel: t('Their first name', 'First name nila'),
+   famnameBad: t('Type their real name. “Mama” or “family” won’t work.', 'I-type ang totoong pangalan. Hindi puwede ang “mama” o “pamilya”.'),
+   famNo: t('No', 'Hindi'),
+   famYes: t('Yes', 'Oo')
+};
+/** PAYROLL PATH: the account their pay lands in, by name (null for cash or no answer yet). Pure. */
+export const payrollAccount = (a: IntakeAnswers, reads: IntakeReads | undefined): string | null =>
+   reads && onPayroll(a, reads) && a.payroute ? accountName(a.payroute) : null;
+
 export const UI = {
    startTitle: t('A few questions so your loan fits you', 'Ilang tanong para tama ang loan mo'),
    startSub: t('A few minutes. Have proof of your income ready.', 'Ilang minuto lang. Ihanda ang income proof mo.'),
@@ -678,6 +772,9 @@ export const UI = {
    numbersOnly: t('Numbers only', 'Numero lang'),
    tooBig: t('Too big', 'Masyadong malaki'),
    uploadFailed: t('Couldn’t send. Check your connection and try again.', 'Hindi naipadala. Tingnan ang internet mo at subukan ulit.'),
+   // FIL: NEEDS A NATIVE SPEAKER CHECK
+   saveFailed: t('That didn’t save. Try again.', 'Hindi na-save. Subukan ulit.'),
+   saving: t('Saving…', 'Sine-save…'),
    badFile: t('Please send a photo (JPG or PNG) or a PDF.', 'Magpadala ng photo (JPG o PNG) o PDF.'),
    bigFile: t('That file is too big. Send a screenshot instead.', 'Masyadong malaki ang file. Screenshot na lang.'),
    daysAWeek: t('Days a week', 'Ilang araw kada linggo'),
@@ -755,6 +852,25 @@ export const cardTitle = (
       return PROOF_COPY[which].title[lang];
    }
    if (card === 'appdebt' && richAppCard(answers)) return UI.appTitleRich[lang];
+   // PAYROLL PATH: the history of the account their pay lands in (cash: today's card); "Your pay" not seen.
+   if (card === 'gcash' && answers.payroute) {
+      const account = payrollAccount(answers, reads);
+      if (account) return PAYROLL.historyTitle(account)[lang];
+   }
+   // SELLERS AND FAMILY MONEY: where the money comes in, and that account's history.
+   if (card === 'lands' && onMoneyIn(answers, reads)) return (answers.work === 'sell' ? PAYROLL.landsSell : PAYROLL.landsFamily)[lang];
+   if (card === 'gcash' && onMoneyIn(answers, reads) && answers.lands && answers.lands !== 'cash') {
+      const account = answers.lands === 'gcash' ? 'GCash' : answers.lands === 'maya' ? 'Maya' : lang === 'fil' ? 'bangko mo' : 'your bank';
+      return PAYROLL.historyIn(account)[lang];
+   }
+   if (card === 'paymatch' && onPayroll(answers, reads)) {
+      const view = payMatchView(answers, reads);
+      if (view === 'not_seen') return PAYROLL.notSeen[lang];
+      if (view === 'neutral') return PAYROLL.gotIt[lang];
+      if (view === 'ask_period') {
+         return PAYROLL.showDay(monthDay(askPeriodDay(answers, reads), lang))[lang];
+      }
+   }
    // Spec 3.8: sellers give sales first; the band card asks what they keep.
    if (card === 'band' && answers.work === 'sell') return UI.keptTitle[lang];
    if ((card === 'mismatch' || card === 'mismatch2') && answers.band) {
@@ -771,5 +887,16 @@ export const cardTitle = (
    }
    return CARD_COPY[card].title[lang];
 };
-export const cardSub = (card: CardId, lang: Lang, answers?: IntakeAnswers) =>
-   card === 'band' && answers?.work === 'sell' ? UI.keptSub[lang] : CARD_COPY[card].sub?.[lang];
+export const cardSub = (card: CardId, lang: Lang, answers?: IntakeAnswers, reads?: IntakeReads) => {
+   // PAYROLL PATH: one line on the payslip and on the history saying what we look at (cash: today's history card).
+   if (answers && reads && onPayroll(answers, reads)) {
+      if (card === 'proof') return PAYROLL.proofLook[lang];
+      if (card === 'gcash' && payrollAccount(answers, reads)) return PAYROLL.historyLook[lang];
+      if (card === 'paymatch') return payMatchView(answers, reads) === 'found' ? PAYROLL.foundThanks[lang] : undefined;
+   }
+   if (answers && reads && onMoneyIn(answers, reads) && card === 'gcash' && answers.lands && answers.lands !== 'cash') {
+      if (answers.work === 'sell') return PAYROLL.lookCustomers[lang];
+      if (answers.work === 'family' && famnameOk(answers.famname)) return PAYROLL.lookFrom(answers.famname.trim())[lang];
+   }
+   return card === 'band' && answers?.work === 'sell' ? UI.keptSub[lang] : CARD_COPY[card].sub?.[lang];
+};

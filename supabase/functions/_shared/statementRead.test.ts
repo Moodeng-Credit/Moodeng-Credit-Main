@@ -5,6 +5,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 
 import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
 import { readIncomeDoc } from './incomeDocs.ts';
+import { filesKey } from './intakeCards.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
 import { classifyRead, docKindOf, docWordOf, openPdfWithUnpdf, undatedList, readStatementFiles, type StatementDeps, statementDeps, type StatementRowLite } from './statementRead.ts';
 
@@ -72,12 +73,18 @@ const world = (opts: {
    refuseAsks?: boolean;
    /** The photo's betting read (absent = the dep is absent, as before 2026-12-16). */
    photoGambling?: StatementDeps['photoGambling'];
+   /** SIGN-UP PAYROLL PATH: the payCheckRow dep (absent = the dep is absent, as before this change). */
+   payCheckRow?: StatementDeps['payCheckRow'];
+   /** Review P8: the payUnnamed dep (absent = as before). */
+   payUnnamed?: StatementDeps['payUnnamed'];
 }) => {
    const state = {
       row: { id: SID, user_id: UID, status: 'open', context: 'loan_request', pre_screening_id: null, source_app: null, files: [], ...(opts.row ?? {}) } as StatementRowLite,
       draft: [] as Tx[],
       saved: [] as Array<{ files: unknown; summary: Record<string, unknown> }>,
       intake: [] as Array<{ id: string; read: unknown }>,
+      /** Review R5: what savePay kept apart (pre_screenings.intake_pay). */
+      pay: [] as Array<{ id: string; path: string; value: unknown; asked: boolean }>,
       /** EVIDENCE: follow-up answers by row key; a 'gcash' read saved clears the gcash ones (as intake_save_read does). */
       answers: {} as Record<string, string>,
       passwordsSeen: [] as Array<string | null>
@@ -122,7 +129,17 @@ const world = (opts: {
          return true;
       },
       ...(opts.asksOn ? { asksOn: opts.asksOn } : {}),
-      ...(opts.photoGambling ? { photoGambling: opts.photoGambling } : {})
+      ...(opts.photoGambling ? { photoGambling: opts.photoGambling } : {}),
+      ...(opts.payCheckRow ? { payCheckRow: opts.payCheckRow } : {}),
+      ...(opts.payUnnamed ? { payUnnamed: opts.payUnnamed } : {}),
+      ...(opts.payCheckRow
+         ? {
+              savePay: async (id: string, path: string, value: unknown, asked: boolean) => {
+                 state.pay.push({ id, path, value, asked });
+                 return true;
+              }
+           }
+         : {})
    };
    return { deps, state };
 };
@@ -902,4 +919,97 @@ Deno.test('photo betting read: a name found in the first upload is still there a
    await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png')] });
    await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('2.png')] });
    assertEquals(state.saved.map((x) => x.summary.bet_names), [['ArionPlay'], ['ArionPlay']]);
+});
+
+Deno.test('SIGN-UP PAYROLL PATH: the statement step\'s read carries the pay check; without the dep or a route it is unchanged', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   // Made-up company and amounts: ₱9,000 on the 15th of November from the company, as their pay card says.
+   const rows = [...days(1, 30, (d) => [tx(d, 100, 'Cash in')]), tx('2026-11-14', 9000, 'Received from NORTHWIND CONTACT CO')];
+   const route = { where: 'gcash', when: 'twice', days: [15, 31], amount: 9000, who: 'employer', from: 'Northwind Contact Co.' } as never;
+   const mk = (payCheckRow?: StatementDeps['payCheckRow']) =>
+      world({ files: { [path]: img('PAY') }, reads: { PAY: doc({ transactions: rows }) }, row: { context: 'registration', pre_screening_id: 'ps-1' }, payCheckRow });
+   const row = (answers: Record<string, unknown>, rules: Record<string, unknown> = { payroll: true }) => async (id: string) => (id === 'ps-1' ? { answers, reads: { rules } } : null);
+   const on = mk(row({ work: 'job', payroute: route }));
+   await readStatementFiles(on.deps, UID, { statement_id: SID, paths: [path], payroll: true });
+   // Review R5: the check goes to intake_pay (after the read's save), never on the read; the read carries the view.
+   const read = on.state.intake[0].read as Record<string, unknown>;
+   assertEquals([read.payroll_check, (read.pay_view as { view: string }).view, read.pay_key], [undefined, 'found', filesKey([path])]);
+   assertEquals(on.state.pay.length, 1);
+   assertEquals([on.state.pay[0].path, (on.state.pay[0].value as { check: { status: string } }).check.status], [path, 'matched']);
+   // No dep, no row, the rule not stamped, or a seller (no check for them): the read as before, nothing kept apart.
+   for (const w of [mk(), mk(async () => null), mk(row({ work: 'job', payroute: route }, {})), mk(row({ work: 'sell', lands: 'gcash' }))]) {
+      await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path], payroll: true });
+      const r = w.state.intake[0].read as object;
+      assertEquals(['payroll_check' in r, 'pay_view' in r, 'pay_key' in r, w.state.pay.length], [false, false, false, 0]);
+   }
+});
+
+Deno.test('review P8: the statement step runs the same unnamed-pay step; its late AI answer is handed on only after the save', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   const rows = [...days(1, 30, (d) => [tx(d, 100, 'Cash in')]), tx('2026-11-14', 9000, 'INSTAPAY TRANSFER')];
+   const route = { where: 'gcash', when: 'twice', days: [15, 31], amount: 9000, who: 'employer', from: 'Northwind Contact Co.' } as never;
+   const order: string[] = [];
+   let got: { status: string; files_key?: string; lines?: unknown[] } | null = null;
+   const w = world({
+      files: { [path]: img('PAY') },
+      reads: { PAY: doc({ transactions: rows }) },
+      row: { context: 'registration', pre_screening_id: 'ps-1' },
+      payCheckRow: async () => ({ answers: { work: 'job', payroute: route }, reads: { rules: { payroll: true } } }),
+      payUnnamed: async (_id, pay) => {
+         got = pay as never;
+         order.push('step');
+         return { check: { ...pay, unnamed: { date: '2026-11-14', amount: 9000, state: 'payslip_ok', net: 9000, pay_date: null, period: null, cover: null, ai: { verdict: 'wait', why: null, key: 'k' } } }, after: () => order.push('after') };
+      }
+   });
+   const save = w.deps.saveIntakeRead;
+   w.deps.saveIntakeRead = async (id, read) => {
+      order.push('save');
+      return save(id, read);
+   };
+   await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path], payroll: true });
+   assertEquals(order, ['step', 'save', 'after']);
+   assert(got && (got as { files_key?: string }).files_key, 'the files are named on the check');
+   const saved = (w.state.pay[0].value as { check: { unnamed?: { ai?: { verdict: string } } } }).check;
+   assertEquals(saved?.unnamed?.ai?.verdict, 'wait');
+   assertEquals('payroll_check' in (w.state.intake[0].read as object), false);
+});
+
+Deno.test('SIGN-UP PAYROLL PATH: switch off costs no query: without the phone\'s payroll hint the sign-up row is never read', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   const rows = [...days(1, 30, (d) => [tx(d, 100, 'Cash in')]), tx('2026-11-14', 9000, 'Received from NORTHWIND CONTACT CO')];
+   let asked = 0;
+   const w = world({
+      files: { [path]: img('PAY') },
+      reads: { PAY: doc({ transactions: rows }) },
+      row: { context: 'registration', pre_screening_id: 'ps-1' },
+      payCheckRow: async () => {
+         asked++;
+         return null;
+      }
+   });
+   for (const hint of [undefined, false, 'true', 1]) {
+      await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path], ...(hint === undefined ? {} : { payroll: hint }) });
+   }
+   assertEquals(asked, 0);
+   await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path], payroll: true });
+   assertEquals(asked, 1);
+});
+
+Deno.test('SIGN-UP PAYROLL PATH, family money: the statement step\'s read says whether money from the name they typed came in', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   const rows = [...days(1, 30, (d) => [tx(d, 100, 'Cash in')]), tx('2026-11-10', 5000, 'Received from ROSA MAGBANUA')];
+   const mk = (famname: string) =>
+      world({
+         files: { [path]: img('FAM') },
+         reads: { FAM: doc({ transactions: rows }) },
+         row: { context: 'registration', pre_screening_id: 'ps-1' },
+         payCheckRow: async () => ({ answers: { work: 'family', famname, lands: 'gcash' }, reads: { rules: { payroll: true } } })
+      });
+   const seen = mk('Rosa');
+   await readStatementFiles(seen.deps, UID, { statement_id: SID, paths: [path], payroll: true });
+   const status = (w: { state: { pay: Array<{ value: unknown }> } }) => (w.state.pay[0]?.value as { check?: { status: string } } | undefined)?.check?.status;
+   assertEquals(status(seen), 'matched');
+   const other = mk('Lorna');
+   await readStatementFiles(other.deps, UID, { statement_id: SID, paths: [path], payroll: true });
+   assertEquals(status(other), 'not_found');
 });

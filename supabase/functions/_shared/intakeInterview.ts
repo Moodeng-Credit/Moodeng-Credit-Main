@@ -31,6 +31,7 @@ import {
    statementIncomeRead,
    statementToPerson
 } from './intakeCards.ts';
+import { payDaysText, validPayRoute } from './intakePayroll.ts';
 import {
    type GapId,
    type HouseholdId,
@@ -259,6 +260,8 @@ export type InterviewState = {
       keptRounds: number;
       /** A small amount with no day / week / month: the unit is asked back. */
       unitPhp: number | null;
+      /** SIGN-UP PAYROLL PATH: their paydays in words from the pay card ("on the 5th"), for the team's line. */
+      payDays?: string | null;
    };
    asked: number;
    videos: number;
@@ -556,7 +559,13 @@ export const seedState = (a: IntakeAnswers = {}, ev: Evidence = NO_EVIDENCE): In
    }
    if (a.sales) s.story.salesMonthly = a.sales;
    if (a.work) said(s, 'source', a.work === 'student' ? 'none' : a.work, 'card');
-   if (a.payday) said(s, 'payday', a.payday, 'card');
+   // SIGN-UP PAYROLL PATH (the pay card is only ever answered on a stamped row): the card's real days, never the payday
+   // option worked out for older readers ("once a month on the 5th" is a monthly pay, not "it changes").
+   if (a.work === 'job' && validPayRoute(a.payroute)) {
+      const r = a.payroute;
+      said(s, 'payday', r.when === 'twice' ? 'd1530' : r.when === 'once' ? 'end' : r.when === 'weekly' ? 'week' : 'changes', 'card');
+      s.story.payDays = payDaysText(r);
+   } else if (a.payday) said(s, 'payday', a.payday, 'card');
    else if (a.famwhen) said(s, 'payday', PAYDAY_FROM_FAM[a.famwhen] ?? 'changes', 'card');
    if (a.people) said(s, 'household', a.people, 'card');
    if (a.debts) said(s, 'debts', a.debts.has === 'yes' ? (a.debts.monthly ?? 'yes') : 0, 'card');

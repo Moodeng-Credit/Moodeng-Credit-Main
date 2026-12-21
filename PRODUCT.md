@@ -26,7 +26,7 @@ Moodeng should feel soft and approachable, with a playful mascot used lightly, b
 
 Do not make Moodeng look like a crypto trading terminal, a payday-loan shark app, a therapy intake form, or a social-credit dossier. Avoid heavy dark client-facing UI, neon Web3 styling, generic SaaS hero sections, glassmorphism, decorative gradient orbs, vague AI-looking cards, and interfaces that hide the actual next action.
 
-Do not ask borrowers for employer names, addresses, phone numbers, social handles, exact salary, workplace proof, video proof, or personal contacts. Do not use labels like safe, approved, low risk, worthy, deserving, guaranteed, or likely to repay for lender-facing request analysis.
+Employer name and pay ARE asked at sign-up, only by Moodeng, and are never shown to lenders. Do not ask borrowers for addresses, phone numbers, social handles, workplace proof, video proof, or personal contacts. Do not use labels like safe, approved, low risk, worthy, deserving, guaranteed, or likely to repay for lender-facing request analysis.
 
 ## Design Principles
 

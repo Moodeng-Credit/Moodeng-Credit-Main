@@ -1177,3 +1177,32 @@ Deno.test('the switch: on unless video_hear_check says off', async () => {
       false
    ]);
 });
+
+// Review P6: every reply the borrower's page or chat gets from the interview, with a marker in every private part of the
+// reads the server puts back (the pay check, the paper check, the AI's notes): none of them comes back.
+Deno.test('P6: no interview reply and no message to the borrower carries the private pay parts of the reads', async () => {
+   const S = 'SENTINEL';
+   const reads: IntakeReads = {
+      rules: { payroll: true },
+      proof: { ...read('proof', 22_400), slip_check: { ok: false, why: [`${S}-SLIP`] } } as never,
+      gcash: {
+         ...read('gcash', 18_000),
+         pay_key: `${S}-KEY`,
+         payroll_check: { status: 'matched', judged: '2026-11-14', rows: [{ date: '2026-11-14', amount: 9000, sender: `${S}-ROW` }], from_self: false, route: `${S}-ROUTE`, lines: [{ date: '2026-11-14', amount: 9000, kind: 'none', sender: `${S}-LINE` }], unnamed: { ai: { verdict: 'salary', why: `${S}-AI`, key: `${S}-K` } } }
+      } as never
+   };
+   const w = world({}, { ...ANSWERS, band: 'b10', gcash: file('gcash'), bill: file('bill') }, reads);
+   appStep(w, 1, 'fact:proof_own', { raw: 'yung galing sa hr namin nung isang linggo' });
+   appStep(w, 2, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4`, retakes: 1 });
+   w.ai = { fact: 'proof_own', value: 'mine_recent', answered: true, off_topic: false, note: 'from HR last week' };
+   w.video = VIDEO;
+   const replies = [
+      await classifyStep(store(w), deps(w), 'u1', TOKEN, 1),
+      await videoStep(store(w), deps(w), 'u1', TOKEN, 2),
+      await followWording(store(w), deps(w), 'u1', TOKEN, 'en'),
+      await waitVideo(store(w), deps(w), 'u1', TOKEN),
+      await finishInterview(store(w), deps(w), 'u1', TOKEN)
+   ];
+   for (const r of replies) assert(!JSON.stringify(r).includes(S), JSON.stringify(r).slice(0, 300));
+   for (const m of w.sent) assert(!JSON.stringify(m).includes(S), m.text);
+});

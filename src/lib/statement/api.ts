@@ -91,7 +91,7 @@ export const uploadStatementFiles = async (
 export const readStatement = async (
    id: string,
    paths: string[],
-   opts: { password?: string | null; attach?: boolean } = {}
+   opts: { password?: string | null; attach?: boolean; payroll?: boolean } = {}
 ): Promise<ReadReply | null> => {
    try {
       const call = sb()
@@ -101,7 +101,9 @@ export const readStatement = async (
                statement_id: id,
                paths,
                ...(opts.password ? { password: opts.password } : {}),
-               ...(opts.attach ? { mode: 'attach' } : {})
+               ...(opts.attach ? { mode: 'attach' } : {}),
+               // SIGN-UP PAYROLL PATH: only a stamped sign-up sends it (the server then checks the pay; else no query).
+               ...(opts.payroll ? { payroll: true } : {})
             }
          })
          .then(({ data, error }: { data: unknown; error: unknown }) =>

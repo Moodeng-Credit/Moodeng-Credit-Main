@@ -38,6 +38,12 @@ export const INTAKE_PICTURES: Record<CardId | 'start', IntakePicture> = {
    appdebt: { scene: 'dusk', pose: 'h-apps' },
    bill: { scene: 'steps', pose: 'h-camera' },
    gcash: { scene: 'steps', pose: 'h-phone' },
+   // SIGN-UP PAYROLL PATH (switch signup_payroll_path): existing poses, no new art.
+   jobkind: { scene: 'earn', pose: 'h-job' },
+   payroute: { scene: 'earn', pose: 'h-calendar' },
+   paymatch: { scene: 'steps', pose: 'h-think' },
+   famsend: { scene: 'lantern', pose: 'h-frames' },
+   famname: { scene: 'lantern', pose: 'h-heart' },
    g1: { scene: 'bay', pose: 'h-calm' },
    g2: { scene: 'bay', pose: 'h-calm' },
    people: { scene: 'lantern', pose: 'h-heart' },

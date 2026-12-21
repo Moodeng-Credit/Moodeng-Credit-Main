@@ -25,8 +25,13 @@ import {
    type IntakeAnswers,
    type IntakeReads,
    isCardId,
+   isPayrollCard,
+   MONEYIN_SAVED_CARD_IDS,
+   onMoneyIn,
+   onPayroll,
    OPTIONS,
    paybackOptions,
+   PAYROLL_SAVED_CARD_IDS,
    SAVED_CARD_IDS,
    visibleCards
 } from '@/lib/intake/cards';
@@ -528,6 +533,23 @@ export const answerValue = (card: string, v: unknown, a: IntakeAnswers, appCard:
          case 'bill':
          case 'gcash':
             return filesCount(v);
+         // SIGN-UP PAYROLL PATH (signup_payroll_path): the job, how they get paid, "Your pay", money to family.
+         case 'jobkind':
+            return `${optionLabel(OPTIONS.jobkind, x.v)} · ${str(x.company) ? (x.company as string) : '—'}`;
+         case 'payroute': {
+            const days = Array.isArray(x.days) ? (x.days as number[]).map((d) => (d === 31 ? 'last day' : String(d))).join(', ') : '';
+            const into = x.where === 'bank' ? (str(x.account) ? (x.account as string) : 'a bank') : x.where === 'gcash' ? 'GCash' : x.where === 'maya' ? 'Maya' : 'cash';
+            return `${num(x.amount) != null ? peso(num(x.amount) as number) : '—'} ${plain(x.when)}${days ? ` (${days})` : ''} into ${into} · from ${str(x.from) ? (x.from as string) : '—'}${str(x.was) ? ` · named ${x.was as string} first` : ''}`;
+         }
+         case 'paymatch':
+            return x.v === 'ok' ? 'Saw their pay found' : x.v === 'anyway' ? 'Pay not seen: went on anyway' : plain(v);
+         case 'famsend':
+            return x.has === 'no' ? 'No' : num(x.amount) != null ? `${peso(num(x.amount) as number)} a month` : plain(v);
+         // Sellers and family money on the path: where the money comes in, and who sends it.
+         case 'lands':
+            return optionLabel(OPTIONS.lands, v);
+         case 'famname':
+            return plain(v);
          case 'mismatch':
          case 'mismatch2':
             return [
@@ -588,6 +610,9 @@ export const answerValue = (card: string, v: unknown, a: IntakeAnswers, appCard:
 const titleOf = (card: string, a: IntakeAnswers, reads: IntakeReads, appCard: string | null): string => {
    // FULL LIST: "How long in this job?" is a saved answer too (its plain title, no ** marks).
    if (card === 'jobstart') return a.work === 'sell' ? 'How long have you sold?' : 'How long in this job?';
+   // PAYROLL PATH: the plain titles (the history card's own title there names a day counted from today).
+   if (isPayrollCard(card) || (card === 'gcash' && (onPayroll(a, reads) || onMoneyIn(a, reads)))) return CARD_COPY[card as keyof typeof CARD_COPY].title.en;
+   if (card === 'lands') return cardTitle('lands', a, 'en', reads).replace(/\*\*/g, '');
    if (!isCardId(card)) return card;
    if (card === 'appdebt' && appCard) return appCard === 'rich' ? UI.appTitleRich.en : CARD_COPY.appdebt.title.en;
    try {
@@ -622,7 +647,15 @@ export const answerLines = (intake: unknown, readsRaw: unknown, appCard: string 
    const route = routeCards(a, reads);
    const keys = Object.keys(a);
    // FULL LIST: in the order they were asked then (with "How long in this job?", the bill after the loan's reason).
-   const ids: readonly string[] = fullList(reads) ? SAVED_CARD_IDS : CARD_IDS;
+   // PAYROLL PATH: the job, the pay card, "Your pay" and money to family in the order asked.
+   const payroll = onPayroll(a, reads);
+   const ids: readonly string[] = payroll
+      ? PAYROLL_SAVED_CARD_IDS.flatMap((c) => (c === 'payroute' ? [c, 'payday', 'band'] : [c]))
+      : onMoneyIn(a, reads)
+        ? MONEYIN_SAVED_CARD_IDS
+        : fullList(reads)
+        ? SAVED_CARD_IDS
+        : CARD_IDS;
    const order = [...ids.filter((c) => keys.includes(c)), ...keys.filter((k) => !ids.includes(k))];
    return order
       .filter((card) => (a as Obj)[card] !== undefined && (a as Obj)[card] !== null)
@@ -636,6 +669,11 @@ export const answerLines = (intake: unknown, readsRaw: unknown, appCard: string 
                     ? 'Asked the standard version'
                     : undefined;
          if (route && isCardId(card) && !route.has(card)) line.note = OFF_ROUTE_NOTE;
+         // PAYROLL PATH: never asked, worked out from "How do you get paid?".
+         if (payroll && card === 'payday') line.note = 'Worked out from how they get paid';
+         // The band: the take-home they said, scaled by the payslip's counted pay over its take-home once a payslip is
+         // read (cards.ts payrollAnswers); a payslip read only later on the server can leave the take-home band here.
+         if (payroll && card === 'band') line.note = 'Worked out from how they get paid (take-home, scaled by the payslip when read)';
          return line;
       });
 };

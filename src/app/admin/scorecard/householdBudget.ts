@@ -62,6 +62,14 @@ export type HomeCosts = {
    debtsPhp: number | null;
    /** The bills amount is the sign-up answer, which asked for internet and phone too (the later question does not). */
    billsWithNet?: boolean;
+   /**
+    * SIGN-UP PAYROLL PATH only (absent for everyone else): the job they named and money they send family each month,
+    * from their sign-up answers (private.loan_checkin_for_team, migration 20261220180000).
+    */
+   job?: { kind: 'bpo' | 'va' | 'other'; company: string };
+   /** SIGN-UP PAYROLL PATH, sellers and family money (absent for everyone else): the sum says "money in", not "pay". */
+   moneyIn?: 'sell' | 'family';
+   famPhp?: number | null;
 };
 
 const objOf = (v: unknown): Record<string, unknown> | null =>
@@ -82,9 +90,21 @@ export function homeCostsOf(raw: unknown): HomeCosts {
       rentShared: rent?.mode === 'share',
       billsPhp: bills?.none === true ? 0 : bills?.none === false ? pesosOf(bills.amount) : null,
       ...(bills && !objOf(answers.bills) ? { billsWithNet: true } : {}),
-      debtsPhp: debts?.has === 'no' ? 0 : debts?.has === 'yes' ? pesosOf(debts.monthly) : null
+      debtsPhp: debts?.has === 'no' ? 0 : debts?.has === 'yes' ? pesosOf(debts.monthly) : null,
+      ...payrollPartsOf(signUp)
    };
 }
+/** SIGN-UP PAYROLL PATH: the job card and money to family, when the sign-up asked them (else nothing). Pure. */
+const payrollPartsOf = (signUp: Record<string, unknown>): Pick<HomeCosts, 'job' | 'moneyIn' | 'famPhp'> => {
+   const fam = objOf(signUp.famsend);
+   const famPhp = fam?.has === 'no' ? 0 : fam?.has === 'yes' ? pesosOf(fam.amount) : null;
+   // Sellers and family money: "where does the money come in" is a saved answer only on the path.
+   if ((signUp.work === 'sell' || signUp.work === 'family') && typeof signUp.lands === 'string') return { moneyIn: signUp.work, famPhp: signUp.work === 'sell' ? famPhp : 0 };
+   const job = objOf(signUp.jobkind);
+   const kind = job?.v;
+   if (!job || (kind !== 'bpo' && kind !== 'va' && kind !== 'other') || typeof job.company !== 'string') return {};
+   return { job: { kind, company: job.company }, famPhp };
+};
 
 /** What the "Your pay" card says leaves their pay that nothing they told us accounts for. */
 export type PayGap = {
@@ -142,6 +162,10 @@ export type HouseholdBudget = {
    pay: PayAnswers | null;
    /** Money sent to family plus paluwagan, a month, as they said; 0 when none or not answered. */
    sendsPhp: number;
+   /** SIGN-UP PAYROLL PATH only: sendsPhp is the sign-up's "money to family" (no "Your pay" card answer). */
+   sendsFromSignUp?: boolean;
+   /** SIGN-UP PAYROLL PATH only: betting in a month of their history (0 = none seen; null = no month of history). */
+   betPhp?: number | null;
    /** The hidden-loan question on their own numbers; null = nothing to ask. */
    payGap: PayGap | null;
    /** people × NEEDS_PER_PERSON_PHP. */
@@ -254,8 +278,11 @@ export function buildHouseholdBudget(input: {
    const payFrom = paperMonth != null ? 'payslip' : seenMonth != null ? 'seen' : payMonth != null ? 'said' : null;
    if (people == null && payMonth == null && kids == null) return null;
 
-   const sendsPhp = pay ? pay.remit + pay.paluwagan : 0;
    const costs = homeCostsOf(input.user?.loan_checkin);
+   // SIGN-UP PAYROLL PATH: without a "Your pay" card answer, what they said at sign-up they send family.
+   const onPath = Boolean(costs.job || costs.moneyIn);
+   const famSignUp = !pay && onPath ? (costs.famPhp ?? null) : null;
+   const sendsPhp = pay ? pay.remit + pay.paluwagan : (famSignUp ?? 0);
    const month = billMonthOf(input.bills ?? []);
    // The photo is one bill; what they typed is for water and electricity together. So the higher of the two. The sign-up
    // answer has internet and phone in it already: that bill is then one of the same amount, never taken off again.
@@ -265,7 +292,10 @@ export function buildHouseholdBudget(input: {
    const photoWins = photoPhp != null && photoPhp > (costs.billsPhp ?? 0);
    const billsUsed = { php: photoWins ? photoPhp : costs.billsPhp, photo: photoWins ? photoKind : null };
    const internetPhp = costs.billsWithNet === true && costs.billsPhp != null ? null : month.internetPhp;
-   const knownCosts = (costs.rentPhp ?? 0) + (billsUsed.php ?? 0) + (internetPhp ?? 0) + (costs.debtsPhp ?? 0);
+   // SIGN-UP PAYROLL PATH: betting seen in a month of their history comes off too (null = no month of history).
+   const gBet = input.goes && input.goes.currency === 'PHP' && (input.goes.days ?? 0) >= MONTH_MIN_DAYS ? input.goes : null;
+   const betPhp = onPath ? (gBet ? round(((gBet.kinds.find((k) => k.kind === 'betting')?.php ?? 0) * 30) / (gBet.days as number)) : null) : undefined;
+   const knownCosts = (costs.rentPhp ?? 0) + (billsUsed.php ?? 0) + (internetPhp ?? 0) + (costs.debtsPhp ?? 0) + (betPhp ?? 0);
    // One bill in hand is not all of them: what is still to ask is the rest.
    const notAsked = notAskedText(costs, photoWins);
    const needsPhp = people != null ? people * NEEDS_PER_PERSON_PHP : null;
@@ -301,6 +331,8 @@ export function buildHouseholdBudget(input: {
       route,
       pay,
       sendsPhp,
+      ...(famSignUp != null ? { sendsFromSignUp: true } : {}),
+      ...(betPhp !== undefined ? { betPhp } : {}),
       payGap: payGapOf(pay, slips),
       needsPhp,
       costs,

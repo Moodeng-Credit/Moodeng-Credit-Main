@@ -1,0 +1,192 @@
+// DEV-only screenshot harness for the sign-up payroll path (switch signup_payroll_path): the real cards with made-up
+// answers, one scene per ?s=…, as IntakeFlow draws them (picture, title, the one "we look at" line, the card). ?s=team
+// is the team's money-left block. Scenes starting "before-" are what the same person sees today (no payroll rule).
+// Never registered in production (src/App.tsx, import.meta.env.DEV). Made-up names and amounts only.
+import type { ReactNode } from 'react';
+
+import { buildHouseholdBudget } from '@/app/admin/scorecard/householdBudget';
+import { MoneyLeftBlock } from '@/app/admin/scorecard/MoneyLeftBlock';
+import { boldText } from '@/app/screen/intake/EvidenceBits';
+import IntakeCard from '@/app/screen/intake/IntakeCard';
+import { Progress } from '@/app/screen/intake/IntakeFlow';
+import IntakeScene from '@/app/screen/intake/IntakeScene';
+import { cardSub, cardTitle, UI } from '@/app/screen/intake/copy';
+import { type CardId, type IntakeAnswers, type IntakeRead, type IntakeReads, payrollRouteKey } from '@/lib/intake/cards';
+import type { PayRoute } from '@/lib/intake/payroll';
+import { INTAKE_PICTURES } from '@/lib/intake/pictures';
+import { GhostButton } from '@/views/dashboard/components/connectKit';
+
+const T = 'preview-token';
+const ON: IntakeReads = { rules: { payroll: true } };
+const TODAY: IntakeReads = { rules: { full_list: true } };
+const ROUTE: PayRoute = { where: 'bank', account: 'BPI', when: 'twice', days: [15, 31], amount: 9_000, who: 'employer', from: 'Northwind Contact Co.' };
+const JOB: IntakeAnswers = { work: 'job', jobkind: { v: 'bpo', company: 'Northwind Contact Co.' }, jobstart: 'gt12', payroute: ROUTE };
+// The payslip as the server reads it (Dec 1–15, paid Dec 15, take-home ₱9,000), its paper checks passed.
+const SLIP: IntakeRead = {
+   path: `${T}/intake-proof-1.jpg`,
+   status: 'read',
+   readable: true,
+   doc_type: 'payslip',
+   monthly_php: 22_000,
+   period_days: 15,
+   currency: 'PHP',
+   warnings: [],
+   employer: 'NORTHWIND CONTACT CO INC',
+   slip: { net: 9_000, gross: 11_000, deductions: 2_000, start: '2026-12-01', end: '2026-12-15', pay_date: '2026-12-15' },
+   slip_check: { ok: true, why: [] }
+} as never;
+const files = (name: string) => ({ files: [{ path: `${T}/${name}`, name: 'photo.jpg', mime: 'image/jpeg', size: 1 }] });
+const history = (extra: Partial<IntakeRead>): IntakeRead => ({
+   path: `${T}/intake-gcash-1.jpg`,
+   status: 'read',
+   readable: true,
+   doc_type: 'bank_statement',
+   monthly_php: 18_000,
+   period_days: 32,
+   currency: 'PHP',
+   warnings: [],
+   ...extra
+});
+const check = (status: 'matched' | 'not_found') =>
+   history({
+      payroll_check: {
+         status,
+         rows: status === 'matched' ? [{ date: '2026-12-15', amount: 9_000, sender: 'NORTHWIND CONTACT CO' }] : [],
+         from_self: false,
+         route: payrollRouteKey(ROUTE),
+         payday: '2026-12-15',
+         day_ok: status === 'matched',
+         amount_ok: status === 'matched',
+         sender_ok: status === 'matched'
+      }
+   });
+const unnamedCheck = (unnamed: Record<string, unknown>) =>
+   history({
+      payroll_check: {
+         status: 'matched',
+         rows: [{ date: String(unnamed.date ?? '2026-12-15'), amount: 9_000, sender: null }],
+         from_self: false,
+         route: payrollRouteKey(ROUTE),
+         payday: '2026-12-15',
+         day_ok: true,
+         amount_ok: true,
+         sender_ok: null,
+         unnamed: {
+            date: '2026-12-15',
+            amount: 9_000,
+            net: 9_000,
+            pay_date: '2026-12-15',
+            period: { start: '2026-12-01', end: '2026-12-15' },
+            cover: { from: '2026-12-16', to: '2026-12-19' },
+            ...unnamed
+         }
+      } as never
+   });
+const SELL: IntakeAnswers = { work: 'sell', sales: 30_000, jobstart: 'gt12', band: 'b14', lands: 'gcash' };
+const FAMILY: IntakeAnswers = { work: 'family', famwho: 'children', famname: 'Rosa', famoften: 'month', famwhen: 'end', band: 'b10', lands: 'gcash' };
+
+type Scene = { card: CardId; answers: IntakeAnswers; reads: IntakeReads; guess?: { v: 'bpo' | 'va' | 'other'; company: string | null } };
+const SCENES: Record<string, Scene> = {
+   'job-confirm': { card: 'jobkind', answers: { work: 'job' }, reads: ON, guess: { v: 'bpo', company: 'Northwind Contact Co.' } },
+   jobkind: { card: 'jobkind', answers: { work: 'job' }, reads: ON, guess: { v: 'bpo', company: null } },
+   payroute: { card: 'payroute', answers: { work: 'job', jobkind: JOB.jobkind, jobstart: 'gt12' }, reads: ON },
+   proof: { card: 'proof', answers: JOB, reads: ON },
+   gcash: { card: 'gcash', answers: { ...JOB, proof: files('intake-proof-1.jpg') }, reads: ON },
+   'paymatch-ok': { card: 'paymatch', answers: { ...JOB, gcash: files('intake-gcash-1.jpg') }, reads: { ...ON, gcash: check('matched') } },
+   // Unnamed pay (a line on the payday, no sender printed), as the server's payslip + AI check gives it (made up).
+   // The history shows Dec 21–31 (a line on Dec 30), the payslip is for Dec 1–15: another pay period.
+   'paymatch-ask': {
+      card: 'paymatch',
+      answers: { ...JOB, proof: files('intake-proof-1.jpg'), gcash: files('intake-gcash-1.jpg') },
+      reads: { ...ON, proof: SLIP, gcash: unnamedCheck({ state: 'other_period', date: '2026-12-30', cover: { from: '2026-12-21', to: '2026-12-31' } }) }
+   },
+   'paymatch-neutral': {
+      card: 'paymatch',
+      answers: { ...JOB, gcash: files('intake-gcash-1.jpg') },
+      reads: { ...ON, gcash: unnamedCheck({ state: 'payslip_ok', cover: { from: '2026-11-20', to: '2026-12-19' }, ai: { verdict: 'wait', why: null } }) }
+   },
+   'paymatch-not': { card: 'paymatch', answers: { ...JOB, gcash: files('intake-gcash-1.jpg') }, reads: { ...ON, gcash: check('not_found') } },
+   bill: { card: 'bill', answers: JOB, reads: ON },
+   famsend: { card: 'famsend', answers: JOB, reads: ON },
+   'sell-lands': { card: 'lands', answers: { ...SELL, lands: undefined }, reads: ON },
+   'sell-gcash': { card: 'gcash', answers: SELL, reads: ON },
+   'fam-who': { card: 'famwho', answers: { work: 'family' }, reads: ON },
+   'fam-name': { card: 'famname', answers: { work: 'family', famwho: 'children' }, reads: ON },
+   'fam-lands': { card: 'lands', answers: { ...FAMILY, lands: undefined }, reads: ON },
+   'fam-gcash': { card: 'gcash', answers: FAMILY, reads: { ...ON, gcash: undefined } },
+   // Today (no payroll rule): what the same person is asked instead.
+   'before-payday': { card: 'payday', answers: { work: 'job', jobstart: 'gt12' }, reads: TODAY },
+   'before-band': { card: 'band', answers: { work: 'job', jobstart: 'gt12', payday: 'd1530' }, reads: TODAY },
+   'before-worktime': { card: 'worktime', answers: { work: 'job', jobstart: 'gt12', payday: 'd1530', band: 'b14' }, reads: TODAY },
+   'before-proof': { card: 'proof', answers: { work: 'job', band: 'b14', payday: 'd1530' }, reads: TODAY },
+   'before-gcash': { card: 'gcash', answers: { work: 'job', band: 'u10', payday: 'd1530' }, reads: { rules: { full_list: true, history30: true } } },
+   'before-famwho': { card: 'famwho', answers: { work: 'family' }, reads: TODAY }
+};
+
+// The team's money-left block: a call center worker who sends family ₱3,000 and bets about ₱700 a month (made up).
+const teamBlock = (before: boolean) => {
+   const signUp = {
+      work: 'job',
+      rent: { mode: 'pay', amount: 4_000 },
+      bills: { none: false, amount: 2_500 },
+      debts: { has: 'yes', monthly: 1_500 },
+      ...(before ? {} : { jobkind: { v: 'bpo', company: 'Northwind Contact Co.' }, famsend: { has: 'yes', amount: 3_000 } })
+   };
+   const goes = { paper: 'history', days: 30, lines: 12, outPhp: 15_000, kinds: [{ kind: 'betting', label: 'Betting', php: 700, share: 0.05 }], recipients: [], asks: 0, currency: 'PHP' };
+   return buildHouseholdBudget({
+      user: { loan_checkin: { from: 'sign_up', answers: signUp, sign_up: signUp }, pay_route: before ? null : ROUTE, pay_route_at: before ? null : '2026-12-20T00:00:00Z', about_kids: 1, about_others: 0 } as never,
+      income: null,
+      // The same payslip month in both scenes, so BEFORE differs only by the path's new lines.
+      payslipMonth: { gross: 20_000, net: 18_000 },
+      goes: goes as never
+   });
+};
+
+export default function PayrollPreview() {
+   const q = new URLSearchParams(window.location.search);
+   const s = q.get('s') ?? 'job-confirm';
+   const lang = q.get('lang') === 'fil' ? 'fil' : 'en';
+   const shell = (body: ReactNode) => (
+      <div className="min-h-screen bg-dv2-page">
+         <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">{body}</div>
+      </div>
+   );
+   if (s === 'team' || s === 'before-team') {
+      const h = teamBlock(s === 'before-team');
+      return shell(
+         <div className="rounded-[16px] bg-[#170b30] p-4">
+            <p className="mb-2 text-[13px] font-bold text-white">Money left each month</p>
+            {h ? <MoneyLeftBlock household={h} /> : <p className="text-white">No sum</p>}
+         </div>
+      );
+   }
+   const scene = SCENES[s];
+   if (!scene) return shell(<p>Scenes: team, before-team, {Object.keys(SCENES).join(', ')}</p>);
+   const { card, answers, reads } = scene;
+   return shell(
+      <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
+         <IntakeScene
+            picture={INTAKE_PICTURES[card]}
+            subtitle={cardSub(card, lang, answers, reads)}
+            title={boldText(cardTitle(card, answers, lang, reads))}
+            trail={<Progress answers={answers} current={card} reads={reads} />}
+         />
+         <IntakeCard
+            answers={answers}
+            card={card}
+            jobGuess={scene.guess ?? null}
+            lang={lang}
+            onAddPayShot={() => undefined}
+            onChangePayAccount={() => undefined}
+            onCommit={() => undefined}
+            onSkipUpload={() => undefined}
+            onUpload={() => undefined}
+            reads={reads}
+            uploadError={null}
+            uploadState="idle"
+         />
+         {/* The real page puts Back under every card (IntakeFlow), so the preview shows it too. */}
+         <GhostButton onClick={() => undefined}>{UI.back[lang]}</GhostButton>
+      </div>
+   );
+}
