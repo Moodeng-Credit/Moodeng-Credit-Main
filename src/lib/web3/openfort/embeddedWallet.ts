@@ -343,7 +343,7 @@ const SESSION_KEYS_ABI = parseAbi([
  *   2. grant Moodeng's session key an Openfort session that may call the VAULT CONTRACT ONLY, a few times,
  *      until `validUntil`. It can't touch USDC directly, so the most it can ever do with their money is
  *      vault.repay, up to the allowance from step 1. The key is registered once per wallet: a later loan uses
- *      the same registration, and it is renewed when it is about to run out (autoRepaySession.ts).
+ *      the same registration, and it is renewed when it can't do this loan (autoRepaySession.ts).
  * Returns the session id and how long it lasts. Throws on any failure (the caller records it and tries again another day).
  */
 export const grantAutoRepaySession = async (args: {
@@ -393,7 +393,15 @@ export const grantAutoRepaySession = async (args: {
       gasMode === 'self' ? undefined : OPENFORT_POLICY_ID || undefined
    );
    if (plan === 'renew') {
-      await provider.request({ method: 'wallet_revokePermissions', params: [{ permissionContext: sessionKey }] });
+      try {
+         await provider.request({ method: 'wallet_revokePermissions', params: [{ permissionContext: sessionKey }] });
+      } catch (err) {
+         // Still there and still working for now: better than no auto-pay. Setup renews it once it has ended.
+         const left = await registered();
+         if (left && left.callsLeft > 0 && left.validUntil.getTime() > Date.now())
+            return { sessionId: `registered:${sessionKey}`, allowance: allowed, validUntil: left.validUntil };
+         throw err;
+      }
       for (let i = 0; i < 10 && (await registered()); i++) await new Promise((r) => setTimeout(r, 2000));
    }
    const expiry = Math.max(3600, Math.floor((args.validUntil.getTime() - Date.now()) / 1000));

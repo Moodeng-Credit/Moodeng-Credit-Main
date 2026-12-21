@@ -19,17 +19,17 @@ describe('auto-pay key on a later loan', () => {
       expect(s).toEqual({ validUntil: at(45), callsLeft: 3 });
       expect(autoRepaySessionPlan(s, ask, now)).toBe('reuse');
    });
-   it('renews it when it ends before a week past the due day', () => {
-      expect(autoRepaySessionPlan({ validUntil: at(37), callsLeft: 3 }, ask, now)).toBe('reuse');
-      expect(autoRepaySessionPlan({ validUntil: at(36), callsLeft: 3 }, ask, now)).toBe('renew');
+   it('renews it only when it ends before the due day', () => {
+      expect(autoRepaySessionPlan({ validUntil: at(30), callsLeft: 3 }, ask, now)).toBe('reuse');
+      expect(autoRepaySessionPlan({ validUntil: at(29), callsLeft: 3 }, ask, now)).toBe('renew');
    });
    it('renews an expired one, also for a loan that is long overdue', () => {
       expect(autoRepaySessionPlan({ validUntil: at(-1), callsLeft: 4 }, { validUntil: at(14), callLimit: 4 }, now)).toBe('renew');
-      expect(autoRepaySessionPlan({ validUntil: at(3), callsLeft: 4 }, { validUntil: at(14), callLimit: 4 }, now)).toBe('reuse');
+      expect(autoRepaySessionPlan({ validUntil: at(1), callsLeft: 4 }, { validUntil: at(14), callLimit: 4 }, now)).toBe('reuse');
    });
-   it('renews it when too few calls are left (two-part loans need one more)', () => {
-      expect(autoRepaySessionPlan({ validUntil: at(60), callsLeft: 1 }, ask, now)).toBe('renew');
-      expect(autoRepaySessionPlan({ validUntil: at(60), callsLeft: 2 }, ask, now)).toBe('reuse');
-      expect(autoRepaySessionPlan({ validUntil: at(60), callsLeft: 2 }, { ...ask, callLimit: 5 }, now)).toBe('renew');
+   it('renews it when it has fewer calls left than the loan has payments', () => {
+      expect(autoRepaySessionPlan({ validUntil: at(60), callsLeft: 0 }, ask, now)).toBe('renew');
+      expect(autoRepaySessionPlan({ validUntil: at(60), callsLeft: 1 }, ask, now)).toBe('reuse');
+      expect(autoRepaySessionPlan({ validUntil: at(60), callsLeft: 1 }, { ...ask, callLimit: 5 }, now)).toBe('renew');
    });
 });
