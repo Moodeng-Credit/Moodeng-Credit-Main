@@ -14,6 +14,7 @@
 
 // deno-lint-ignore-file no-explicit-any
 
+import { aiName, chatFetch } from './mainAi.ts';
 /** Clarity's export only goes back 3 days. */
 export const CLARITY_DAYS = 3;
 /** Sign-up window: 3 days, widened until there are enough people to say anything. */
@@ -448,7 +449,7 @@ Numbers are small: never claim a trend from 1 or 2 people. No markdown, no headi
 Return JSON: {"findings": ["...", "...", "..."]}`;
 
 export const askDeepSeek = async (apiKey: string, data: string): Promise<string[]> => {
-   const res = await fetch('https://api.deepseek.com/chat/completions', {
+   const res = await chatFetch({
       method: 'POST',
       signal: AbortSignal.timeout(60_000),
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -464,7 +465,7 @@ export const askDeepSeek = async (apiKey: string, data: string): Promise<string[
          ]
       })
    });
-   if (!res.ok) throw new Error(`DeepSeek ${res.status}`);
+   if (!res.ok) throw new Error(`${aiName(res)} ${res.status}`);
    const body = await res.json();
    const findings = JSON.parse(body.choices?.[0]?.message?.content ?? '{}').findings;
    return Array.isArray(findings) ? findings.filter((f: unknown) => typeof f === 'string' && f.trim()).slice(0, 3) : [];

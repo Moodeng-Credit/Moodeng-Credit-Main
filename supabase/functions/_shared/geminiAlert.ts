@@ -29,8 +29,8 @@ const statusHint = (status: number): string => {
 
 /** The alert's text. Pure. */
 export const geminiAlertText = (source: string, status: number): string =>
-   `🤖⚠️ <b>Gemini API is failing</b>: pre-screenings are graded by the backup AI.\n` +
-   `Job photos and videos are NOT looked at, and the gambling check reads NO screenshots. Open them yourself until this is fixed.\n\n` +
+   `🤖⚠️ <b>Gemini is failing</b>: sign-ups, papers and photos are not being read.\n` +
+   `New ones wait and are read by themselves once it works again. Need one now? Open it yourself.\n\n` +
    `Source: ${source}\n` +
    `HTTP ${status} (${statusHint(status)})\n\n` +
    `Top up / check: https://aistudio.google.com/`;

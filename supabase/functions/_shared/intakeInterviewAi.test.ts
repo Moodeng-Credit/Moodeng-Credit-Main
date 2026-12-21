@@ -13,6 +13,10 @@ import {
    writeFollowUp
 } from './intakeInterviewAi.ts';
 import { EMPTY_STORY, findContradictions } from './intakeInterviewSignals.ts';
+import { setMainAi } from './mainAi.ts';
+
+// Another test file may have set SUPABASE_URL: the switch is never looked up here.
+setMainAi({ gemini: false, key: null });
 
 const NOW = Date.UTC(2026, 10, 30, 3);
 /** A stand-in for DeepSeek: records the request and replies with `content` (a string, or an object to stringify). */

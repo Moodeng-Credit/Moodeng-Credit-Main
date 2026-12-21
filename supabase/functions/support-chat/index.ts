@@ -7,6 +7,7 @@ import { sendTelegramMessage } from '../_shared/telegram.ts';
 // of knowledge.md would find nothing on the deployed function). Regenerate both
 // with: node tools/build-support-knowledge.mjs
 import { KNOWLEDGE } from './knowledge.ts';
+import { chatFetch } from '../_shared/mainAi.ts';
 
 const corsHeaders = {
    'Access-Control-Allow-Origin': '*',
@@ -260,7 +261,7 @@ const callDeepSeek = async (
    const ctrl = new AbortController();
    const timeout = setTimeout(() => ctrl.abort(), AI_TIMEOUT_MS);
    try {
-      const res = await fetch('https://api.deepseek.com/chat/completions', {
+      const res = await chatFetch({
          method: 'POST',
          signal: ctrl.signal,
          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },

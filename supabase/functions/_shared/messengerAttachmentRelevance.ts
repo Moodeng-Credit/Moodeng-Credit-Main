@@ -20,8 +20,8 @@ import { withToday } from './aiToday.ts';
 import { chatTokens, geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { gifToPng, isGif } from './gifToPng.ts';
+import { chatFetch } from './mainAi.ts';
 
-const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
 /** DeepSeek's model that sees pictures (as incomeDocs.ts READER_MODEL; that file is too heavy to load for one word). */
 const DEEPSEEK_MODEL = 'deepseek-flash';
 
@@ -113,7 +113,7 @@ export async function deepseekCategory(img: Photo): Promise<Category | null> {
    try {
       // Asked once more when their JSON mode answers blank, or when we asked too much at once (429).
       for (let attempt = 0; attempt < 2; attempt++) {
-         const res = await fetch(DEEPSEEK_URL, {
+         const res = await chatFetch({
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
             signal: AbortSignal.timeout(15_000),

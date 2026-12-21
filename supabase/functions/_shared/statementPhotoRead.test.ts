@@ -13,6 +13,10 @@ import {
    statementReaderTest,
    type TestFile
 } from './statementPhotoRead.ts';
+import { setMainAi } from './mainAi.ts';
+
+// Another test file may have set SUPABASE_URL: the switch is never looked up here.
+setMainAi({ gemini: false, key: null });
 
 // One fetch for the whole file; each test sets `handler`. A run wraps it while it lasts and puts it back after.
 type Call = { url: string; body: Record<string, unknown> };

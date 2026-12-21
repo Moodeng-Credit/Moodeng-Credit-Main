@@ -3,6 +3,10 @@ import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
 import { type Extracted, READER_MODEL, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { makePhotoReader, PHOTO_NOT_READ, photoReaderFor, photoReaderOnValue, photoRequests, resetPhotoReaderCache } from './photoReader.ts';
 import { STATEMENT_NOTE } from './statementGemini.ts';
+import { setMainAi } from './mainAi.ts';
+
+// Another test file may have set SUPABASE_URL: the switch is never looked up here.
+setMainAi({ gemini: false, key: null });
 
 // deno-lint-ignore no-explicit-any
 type Any = any;

@@ -16,7 +16,9 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { chatTokens, logAiUsage } from './aiUsage.ts';
-import { listen } from './secondListener.ts';
+import { listen, toBase64 } from './secondListener.ts';
+import { chatFetch, fromGemini, mainAi } from './mainAi.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 
 export type HearVerdict = 'none' | 'hard' | 'ok';
 export type Heard = { verdict: HearVerdict; words: string; why: 'no_words' | 'few_words' | 'not_speech' | 'speech' | 'not_judged' };
@@ -111,7 +113,7 @@ export const soundPathOf = (token: string, path: string, audio?: string | null):
 };
 
 const judge = async (key: string, words: string): Promise<boolean | null> => {
-   const res = await fetch('https://api.deepseek.com/chat/completions', {
+   const res = await chatFetch({
       method: 'POST',
       signal: AbortSignal.timeout(JUDGE_MS),
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
@@ -138,17 +140,48 @@ const judge = async (key: string, words: string): Promise<boolean | null> => {
    }
 };
 
-/** null = the check can't run here (no key for the speech AI). */
+const HEAR_SYSTEM = `You write down what is said in a short phone recording. Write only the words you really hear, in the language they are said in. Never guess, complete or translate. Sound without words, or words you cannot make out: write nothing for them. Reply with only this JSON: {"words":"..."} ("" when nobody says a word you can make out).`;
+/** With Gemini as the main AI it listens here too (George 2026-12-22). Only the sound file is sent. Throws when it can't say. */
+export async function geminiHears(key: string | null, wav: Uint8Array, call: typeof fetch = fetch): Promise<string> {
+   if (!key) throw new Error('no Gemini key');
+   const res = await geminiFetch(
+      key,
+      {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         signal: AbortSignal.timeout(LISTEN_MS),
+         body: JSON.stringify({
+            systemInstruction: { parts: [{ text: HEAR_SYSTEM }] },
+            contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/wav', data: toBase64(wav) } }] }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 2_000, thinkingConfig: { thinkingLevel: 'low' } }
+         })
+      },
+      GEMINI_MODEL,
+      call
+   );
+   if (!res.ok) throw new Error(`gemini ${res.status}`);
+   const out = fromGemini(await res.json());
+   logAiUsage('hear_gate', GEMINI_MODEL, chatTokens(out));
+   const { words } = JSON.parse(out.choices[0].message.content) as { words?: unknown };
+   if (typeof words !== 'string') throw new Error('gemini gave no words');
+   return words.trim();
+}
+
+/** What the check needs. No AI to listen = every recording is "we can't say". */
 export const realGateDeps = (svc: SupabaseClient): GateDeps | null => {
-   const key = Deno.env.get('DASHSCOPE_API_KEY')?.trim();
-   if (!key) return null;
+   const key = Deno.env.get('DASHSCOPE_API_KEY')?.trim() ?? '';
    const text = Deno.env.get('DEEPSEEK_API_KEY')?.trim();
    return {
       sound: async (path) => {
          const { data, error } = await svc.storage.from(BUCKET).download(path);
          return error || !data ? null : new Uint8Array(await data.arrayBuffer());
       },
-      hear: (wav) => listen(key, wav, fetch, { timeoutMs: LISTEN_MS, feature: 'hear_gate' }),
+      hear: async (wav) => {
+         const ai = await mainAi();
+         if (ai.gemini) return geminiHears(ai.key, wav);
+         if (!key) throw new Error('no key for the speech AI');
+         return listen(key, wav, fetch, { timeoutMs: LISTEN_MS, feature: 'hear_gate' });
+      },
       reads: (words) => (text ? judge(text, words) : Promise.resolve(null))
    };
 };

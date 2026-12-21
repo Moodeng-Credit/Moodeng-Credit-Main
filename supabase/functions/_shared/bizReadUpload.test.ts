@@ -9,6 +9,10 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { readIntakeUpload } from './intakeRead.ts';
+import { setMainAi } from './mainAi.ts';
+
+// Another test file may have set SUPABASE_URL: the switch is never looked up here.
+setMainAi({ gemini: false, key: null });
 
 const TOKEN = 'd'.repeat(32);
 const USER = '00000000-0000-4000-8000-000000000003';

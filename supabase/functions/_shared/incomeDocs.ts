@@ -64,6 +64,8 @@ import { type AccountRead, ACCOUNTS_NOTE, accountLabel, accountsLine, allRows, o
 import { datesOf, photoGaps, unseenDays } from './photoGaps.ts';
 import { type PagePhoto, PHOTO_NOTE, PHOTO_READER_KEY, type PhotoReader, photoReaderFor, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import type { Range } from './statementCoverage.ts';
+import { aiName, chatFetch, geminiOnly } from './mainAi.ts';
+import { GEMINI_MODEL } from './geminiModel.ts';
 
 // Proof of income sent from moodeng.app/documents (see the income_documents migration).
 //   0. ping     Telegram admin chat + Discord #kyc right away: who sent what, open it in Admin
@@ -87,7 +89,6 @@ export const READER_MODEL = MODEL;
 // Writes the lending opinion from the document + the borrower's history. Text only, so the bigger
 // model with thinking on is cheap (one call per send).
 export const OPINION_MODEL = 'deepseek-v4-pro';
-const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
 const TOO_LONG = 'document too long to read in one pass';
 // Rough rates for the affordability checks only; close enough to compare sizes.
 // The Gulf currencies and the Hong Kong dollar are pegged: many borrowers work there and are paid in them. A currency
@@ -1644,7 +1645,7 @@ export const deepseekJson = async <T>(
    opts: { model?: string; thinking?: boolean; timeoutMs?: number; feature?: string } = {}
 ): Promise<T> => {
    for (let attempt = 0; attempt < 2; attempt++) {
-      const res = await fetch(DEEPSEEK_URL, {
+      const res = await chatFetch({
          method: 'POST',
          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
          ...(opts.timeoutMs ? { signal: AbortSignal.timeout(opts.timeoutMs) } : {}),
@@ -1659,7 +1660,7 @@ export const deepseekJson = async <T>(
             ]
          })
       });
-      if (!res.ok) throw new Error(`DeepSeek ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      if (!res.ok) throw new Error(`${aiName(res)} ${res.status}: ${(await res.text()).slice(0, 200)}`);
       const body = (await res.json()) as { choices?: Array<{ message?: { content?: string }; finish_reason?: string }> };
       logAiUsage(opts.feature ?? 'income_doc', opts.model ?? MODEL, chatTokens(body));
       const choice = body.choices?.[0];
@@ -2169,7 +2170,9 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
 
    const photoPages = photosOf(0, pages.map((p) => p.parts)).map((p) => p !== null);
    /** The send with the photo reader's name on it, when it read any of it. */
-   const signed = (doc: Extracted): Extracted => (open.photoReader && photoPages.some(Boolean) ? { ...doc, read_by: open.photoReader.model } : doc);
+   const gemini = await geminiOnly();
+   const signed = (doc: Extracted): Extracted =>
+      gemini ? { ...doc, read_by: GEMINI_MODEL } : open.photoReader && photoPages.some(Boolean) ? { ...doc, read_by: open.photoReader.model } : doc;
    /** Pictures and PDF text in one send have different readers: each stretch of neighbours goes to its own. */
    const readAll = async (): Promise<{ docs: Extracted[]; whole: boolean }> => {
       const starts = photoPages.flatMap((photo, i) => (i === 0 || photo !== photoPages[i - 1] ? [i] : []));

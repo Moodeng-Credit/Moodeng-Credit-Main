@@ -10,6 +10,7 @@ import {
 } from '../_shared/deepseekCredit.ts';
 import { isServerCaller } from '../_shared/internalAuth.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { geminiOnly } from '../_shared/mainAi.ts';
 
 // Hourly credit watch for the shared DeepSeek account. Warns the admin KYC Telegram group when a quarter or less of the
 // last top-up is left, and once more when the account is empty. When to warn: _shared/deepseekCredit.ts. The alert in
@@ -29,6 +30,9 @@ serve(async (req) => {
 
       // pg_cron only (vault secret key). The anon key must not be able to read the balance or ping the group.
       if (!(await isServerCaller(supabase, req))) return jsonResponse({ error: 'Unauthorized' }, 401);
+
+      // Not used while Gemini is the main AI (mainAi.ts): an empty account is fine then.
+      if (await geminiOnly()) return jsonResponse({ ok: true, off: 'Gemini is the main AI' });
 
       const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
       if (!apiKey) return jsonResponse({ ok: false, error: 'no_api_key' });

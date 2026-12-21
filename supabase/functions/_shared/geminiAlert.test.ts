@@ -16,5 +16,5 @@ Deno.test('gemini alert: only failures a person has to fix raise it', () => {
 Deno.test('gemini alert: the text says what is not being read', () => {
    const text = geminiAlertText('pre-screening', 402);
    assert(text.includes('OUT OF CREDITS'));
-   assert(text.includes('gambling check reads NO screenshots'));
+   assert(text.includes('papers and photos are not being read'));
 });

@@ -1,6 +1,7 @@
 import { withToday } from './aiToday.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
+import { aiName, chatFetch, modelUsed } from './mainAi.ts';
 // AI risk summary of a borrower's onboarding call (call_transcripts), shown on the admin call sheet.
 // DeepSeek reads the Zoom transcript next to what the borrower told us in their bio and what the host
 // wrote on the call sheet, and answers in plain JSON. It's a second pair of ears for the team, never a
@@ -79,7 +80,7 @@ export const summarizeCallTranscript = async (svc: SupabaseClient, transcriptId:
       const timer = setTimeout(() => ctrl.abort(), 90_000);
       let res: Response;
       try {
-         res = await fetch('https://api.deepseek.com/chat/completions', {
+         res = await chatFetch({
             method: 'POST',
             signal: ctrl.signal,
             headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -95,13 +96,13 @@ export const summarizeCallTranscript = async (svc: SupabaseClient, transcriptId:
       } finally {
          clearTimeout(timer);
       }
-      if (!res.ok) return await fail(`DeepSeek ${res.status}`);
+      if (!res.ok) return await fail(`${aiName(res)} ${res.status}`);
       const body = await res.json();
       const parsed = JSON.parse(body?.choices?.[0]?.message?.content ?? '{}') as Partial<CallRiskSummary>;
       const risk = ['low', 'medium', 'high'].includes(String(parsed.risk_level)) ? parsed.risk_level : null;
       const { error } = await svc
          .from('call_transcripts')
-         .update({ summary: parsed, risk_level: risk, summary_model: MODEL, summarized_at: new Date().toISOString(), summary_error: null })
+         .update({ summary: parsed, risk_level: risk, summary_model: modelUsed(body, MODEL), summarized_at: new Date().toISOString(), summary_error: null })
          .eq('id', transcriptId);
       if (error) return await fail(`saving summary: ${error.message}`);
       return true;

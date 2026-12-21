@@ -21,6 +21,7 @@ import { readStatementFiles, STATEMENT_KINDS, statementDeps } from '../_shared/s
 // HOOK: statement step
 import { handleVideoQuestions, VIDEO_QUESTION_KINDS, videoDeps } from '../_shared/videoAnswers.ts';
 import { LOAN_REASON_GUIDE } from './loanReasonGuide.ts';
+import { chatFetch } from '../_shared/mainAi.ts';
 
 const corsHeaders = {
    'Access-Control-Allow-Origin': '*',
@@ -241,7 +242,7 @@ const readDeepSeek = async ({
    thinking: boolean;
    signal: AbortSignal;
 }): Promise<{ verdict: RawVerdict | null; failure?: 'unreachable' | 'error' | 'parse'; status?: number }> => {
-   const aiRes = await fetch('https://api.deepseek.com/chat/completions', {
+   const aiRes = await chatFetch({
       method: 'POST',
       signal,
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
