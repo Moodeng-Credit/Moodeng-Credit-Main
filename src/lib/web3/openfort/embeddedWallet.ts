@@ -9,6 +9,7 @@ import { AccountTypeEnum, ChainTypeEnum, type EmbeddedAccount, EmbeddedState, ty
 import { type Chain, createPublicClient, createWalletClient, custom, erc20Abi, http, parseAbi, parseUnits } from 'viem';
 import { base, baseSepolia } from 'viem/chains';
 
+import { autoRepaySessionPlan, readRegisteredSession } from '@/lib/web3/openfort/autoRepaySession';
 import { getOpenfortClient } from '@/lib/web3/openfort/client';
 import { OPENFORT_CHAIN_ID, OPENFORT_POLICY_ID, getOpenfortUsdcAddress } from '@/lib/web3/openfort/config';
 import { InstantWalletReconnectError, isLostSignerError } from '@/lib/web3/openfort/sendErrors';
@@ -330,14 +331,20 @@ export const logoutEmbeddedWallet = async (): Promise<void> => {
    await openfort.auth.logout();
 };
 
+// Openfort smart account: what a session key may still do (registerSessionKey reverts while validUntil is set).
+const SESSION_KEYS_ABI = parseAbi([
+   'function sessionKeys(address key) view returns (uint48 validAfter, uint48 validUntil, uint48 limit, bool masterSessionKey, bool whitelisting, address registrarAddress)'
+]);
+
 /**
  * Auto-pay setup for one vault loan (migration 20261202013000_auto_repay.sql). Runs silently: the wallet is
  * unlocked the same way a send does it (automatic recovery, no prompt), and only if it is the borrower's own:
  *   1. approve the vault for what's still owed (skipped when the allowance already covers it);
  *   2. grant Moodeng's session key an Openfort session that may call the VAULT CONTRACT ONLY, a few times,
  *      until `validUntil`. It can't touch USDC directly, so the most it can ever do with their money is
- *      vault.repay, up to the allowance from step 1.
- * Returns the session id. Throws on any failure (the caller records it and tries again another day).
+ *      vault.repay, up to the allowance from step 1. The key is registered once per wallet: a later loan uses
+ *      the same registration, and it is renewed when it is about to run out (autoRepaySession.ts).
+ * Returns the session id and how long it lasts. Throws on any failure (the caller records it and tries again another day).
  */
 export const grantAutoRepaySession = async (args: {
    vault: string;
@@ -347,7 +354,7 @@ export const grantAutoRepaySession = async (args: {
    callLimit: number;
    /** Their saved wallet: never set anything up on a different account. */
    expectedAddress: string;
-}): Promise<{ sessionId: string; allowance: number }> => {
+}): Promise<{ sessionId: string; allowance: number; validUntil: Date }> => {
    const account = await ensureEmbeddedWalletReady();
    if (account.address.toLowerCase() !== args.expectedAddress.toLowerCase()) throw new Error('wallet on this device is not their saved wallet');
    if (account.accountType !== AccountTypeEnum.SMART_ACCOUNT) throw new Error(`unsupported account type ${account.accountType}`);
@@ -366,12 +373,29 @@ export const grantAutoRepaySession = async (args: {
       if (approved.status !== 'success') throw new Error('The approval failed on-chain.');
    }
 
+   const allowed = Number(amount > allowance ? amount : allowance) / 1e6;
+   const sessionKey = args.sessionAddress as `0x${string}`;
+   const registered = async () => {
+      // No contract yet = nothing registered. Any other read error must stop here, not look like "nothing there".
+      if (!(await reader.getCode({ address: owner }))) return null;
+      return readRegisteredSession(
+         await reader.readContract({ address: owner, abi: SESSION_KEYS_ABI, functionName: 'sessionKeys', args: [sessionKey] })
+      );
+   };
+   const session = await registered();
+   const plan = autoRepaySessionPlan(session, args);
+   if (session && plan === 'reuse') return { sessionId: `registered:${sessionKey}`, allowance: allowed, validUntil: session.validUntil };
+
    // Same gas setup as a send: the session registration is a userOp from their account.
    const gasMode = await prepareInstantWalletGas();
    const provider = await getEmbeddedProvider();
    (provider as unknown as { updateFeeSponsorship?: (id: string | undefined) => void }).updateFeeSponsorship?.(
       gasMode === 'self' ? undefined : OPENFORT_POLICY_ID || undefined
    );
+   if (plan === 'renew') {
+      await provider.request({ method: 'wallet_revokePermissions', params: [{ permissionContext: sessionKey }] });
+      for (let i = 0; i < 10 && (await registered()); i++) await new Promise((r) => setTimeout(r, 2000));
+   }
    const expiry = Math.max(3600, Math.floor((args.validUntil.getTime() - Date.now()) / 1000));
    const granted = (await provider.request({
       method: 'wallet_grantPermissions',
@@ -391,5 +415,5 @@ export const grantAutoRepaySession = async (args: {
    })) as { permissionsContext?: string } | null;
    const sessionId = granted?.permissionsContext ?? '';
    if (!sessionId) throw new Error('Openfort returned no session id');
-   return { sessionId, allowance: Number(amount > allowance ? amount : allowance) / 1e6 };
+   return { sessionId, allowance: allowed, validUntil: args.validUntil };
 };
