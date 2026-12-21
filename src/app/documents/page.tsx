@@ -130,6 +130,8 @@ export default function DocumentsPage({
       questions?: IncomeDocQuestion[];
       /** With back=loan and phase in_review: the "doesn't show enough" card. */
       weak?: boolean;
+      /** With phase in_review: our AI was down, the paper waits to be read. */
+      waiting?: boolean;
       /** With phase closed. */
       closed?: ClosedAccount;
    };
@@ -201,9 +203,10 @@ export default function DocumentsPage({
    // a weak one gets "send a clearer one" here (weakSend) instead of a loop through the form. Checked before
    // the AI's questions (the score is set when it's read and answers don't change it), so nobody answers
    // questions about a document that won't count. A read that failed on our side gets its own words.
-   const [usefulCheck, setUsefulCheck] = useState<{ id: string; weak: boolean; failed: boolean } | null>(null);
+   const [usefulCheck, setUsefulCheck] = useState<{ id: string; weak: boolean; failed: boolean; waiting: boolean } | null>(null);
    useEffect(() => {
-      if (!fromLoan || preview || phase !== 'in_review' || !docId) return;
+      // Not only from the loan form: a paper our AI could not read yet must not say "Read and checked" anywhere.
+      if (preview || phase !== 'in_review' || !docId) return;
       if (usefulCheck?.id === docId) return;
       let live = true;
       void fetchIncomeDocFacts().then((facts) => {
@@ -212,17 +215,20 @@ export default function DocumentsPage({
          setUsefulCheck({
             id: docId,
             weak: Boolean(latest && (latest.read || latest.failed) && !latest.useful),
-            failed: Boolean(latest?.failed)
+            failed: Boolean(latest?.failed),
+            waiting: Boolean(latest?.waiting)
          });
       });
       return () => {
          live = false;
       };
-   }, [docId, fromLoan, phase, preview, usefulCheck?.id]);
+   }, [docId, phase, preview, usefulCheck?.id]);
    // From the loan form, the questions wait until the check is back.
    const usefulPending = fromLoan && !preview && phase === 'in_review' && usefulCheck?.id !== docId;
    const weakSend = fromLoan && phase === 'in_review' && (preview?.weak ?? (usefulCheck?.id === docId && usefulCheck.weak));
    const weakFailed = weakSend && usefulCheck?.failed === true;
+   // Our AI was down: it is read by itself later (paperRetry.ts). Nothing to send again, and no loan request before that.
+   const waitingRead = phase === 'in_review' && (preview?.waiting ?? (usefulCheck?.id === docId && usefulCheck.waiting));
    useEffect(() => {
       if (!fromLoan || !sentThisVisit || preview) return;
       if (phase !== 'in_review' && phase !== 'approved') return;
@@ -230,7 +236,7 @@ export default function DocumentsPage({
       // Messenger step).
       if (questionTotal > 0) return;
       // In review: only once the server says it counts (a weak one stays here, see weakSend).
-      if (phase === 'in_review' && !(usefulCheck?.id === docId && !usefulCheck.weak)) return;
+      if (phase === 'in_review' && !(usefulCheck?.id === docId && !usefulCheck.weak && !usefulCheck.waiting)) return;
       navigate(loanPath, { replace: true });
    }, [docId, fromLoan, navigate, phase, preview, questionTotal, sentThisVisit, usefulCheck]);
    const { steps } = useIncomeDocFacts(requestedAmount != null);
@@ -885,7 +891,7 @@ export default function DocumentsPage({
                   <ConnectHero
                      image={CONNECT_HIPPOS.waiting}
                      title={answeredAll ? 'Thanks for your answers!' : 'Thanks, we got it!'}
-                     subtitle="The team is reviewing your document."
+                     subtitle={waitingRead ? 'Our reader isn’t working right now. We’ll read your paper later.' : 'The team is reviewing your document.'}
                   />
                   <ul className="flex flex-col gap-3 rounded-[16px] border-2 border-[#e2dcee] px-4 py-4 dark:border-[#3a2d4f]">
                      <StepRow
@@ -896,11 +902,15 @@ export default function DocumentsPage({
                               : 'Uploaded'
                         }
                      />
-                     <StepRow state="done" label="Read and checked" />
-                     <StepRow state="active" label="Team review" />
+                     <StepRow state={waitingRead ? 'active' : 'done'} label={waitingRead ? 'Waiting to be read' : 'Read and checked'} />
+                     <StepRow state={waitingRead ? 'todo' : 'active'} label="Team review" />
                   </ul>
                   <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
-                     {fromLoan ? (
+                     {waitingRead ? (
+                        <>
+                           <b>No need to send it again.</b> Please come back later{fromLoan ? ' to finish your loan request' : ''}.
+                        </>
+                     ) : fromLoan ? (
                         // Came from the loan form: the request is the next thing, not waiting on us.
                         <>
                            <b>Next: send your loan request.</b> The team can check your document while lenders see it.
@@ -916,12 +926,12 @@ export default function DocumentsPage({
                         </>
                      )}
                   </div>
-                  {fromLoan ? <GoldButton onClick={() => navigate(loanPath)}>Send my loan request</GoldButton> : null}
+                  {fromLoan && !waitingRead ? <GoldButton onClick={() => navigate(loanPath)}>Send my loan request</GoldButton> : null}
                   <p className="text-center text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
                      {`Send “${DOCS_WORD}” to us on Messenger so we can reach you there.`}
                   </p>
                   {docsButton}
-                  {fromLoan ? null : (
+                  {fromLoan && !waitingRead ? null : (
                      <GhostButton onClick={() => navigate(fromVerify ? '/onboarding/verify' : '/dashboard')}>
                         {fromVerify ? 'Back to my steps' : 'Back to dashboard'}
                      </GhostButton>
@@ -1054,11 +1064,13 @@ export function DocumentsPreview() {
    const closed = phaseParam === 'closed' ? ((params.get('closed') as ClosedAccount['kind'] | null) ?? 'applied') : null;
    // &phase=weak&back=loan: the "doesn't show enough" card a weak send gets from the loan form.
    const weak = phaseParam === 'weak';
+   // &phase=waiting: our AI was down, the paper waits to be read.
+   const waiting = phaseParam === 'waiting';
    const phase: DocumentsPhase = closed
       ? 'closed'
       : phaseParam === 'checking' || phaseParam === 'in_review' || phaseParam === 'approved' || phaseParam === 'resend'
         ? phaseParam
-        : weak
+        : weak || waiting
           ? 'in_review'
           : 'pick';
    return (
@@ -1069,6 +1081,7 @@ export function DocumentsPreview() {
             ...(phase === 'resend' ? { reason: params.get('reason') ?? 'unreadable' } : {}),
             ...(params.has('left') ? { wrongLeft: Number(params.get('left')) } : {}),
             ...(weak ? { weak: true } : {}),
+            ...(waiting ? { waiting: true } : {}),
             ...(closed
                ? { closed: { kind: closed, retryAt: params.has('later') ? new Date(Date.now() + 30 * 86_400_000).toISOString() : null } }
                : {}),

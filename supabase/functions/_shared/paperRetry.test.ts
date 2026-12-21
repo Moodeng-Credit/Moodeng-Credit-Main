@@ -78,8 +78,9 @@ const HISTORY = {
 };
 type Ai = 'up' | 'no credit' | 'garbage';
 /** What went to the team (Telegram) and to the AI while `fn` ran. */
-const withAi = async (ai: Ai, fn: () => Promise<unknown>) => {
+const withAi = async (ai: Ai, fn: () => Promise<unknown>, history: Any = HISTORY) => {
    const posts: string[] = [];
+   const told: string[] = [];
    const reads: string[] = [];
    const real = globalThis.fetch;
    globalThis.fetch = ((u: Any, i: Any) => {
@@ -89,8 +90,9 @@ const withAi = async (ai: Ai, fn: () => Promise<unknown>) => {
          if (reader) reads.push(String(i.body));
          if (ai === 'no credit') return Promise.resolve(new Response('{"error":{"message":"Insufficient Balance"}}', { status: 402 }));
          if (ai === 'garbage' && reader) return Promise.resolve(new Response(JSON.stringify({ choices: [{ message: { content: 'nope' }, finish_reason: 'stop' }] })));
-         return Promise.resolve(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reader ? HISTORY : { verdict: 'maybe', note: 'Money comes in.', ask: [], questions: [], repay_chance: 70, reasons: [], mismatches: [] }) }, finish_reason: 'stop' }] })));
+         return Promise.resolve(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reader ? history : { verdict: 'maybe', note: 'Money comes in.', ask: [], questions: [], repay_chance: 70, reasons: [], mismatches: [] }) }, finish_reason: 'stop' }] })));
       }
+      if (/sendpulse|graph\.facebook/.test(url)) told.push(url);
       if (url.includes('api.telegram')) posts.push(`${url.split('/').pop()} ${typeof i?.body === 'string' ? i.body : 'files'}`);
       return Promise.resolve(new Response('{"success":true,"ok":true,"data":{"access_token":"x"},"result":{"message_id":1}}'));
    }) as Any;
@@ -101,7 +103,7 @@ const withAi = async (ai: Ai, fn: () => Promise<unknown>) => {
    } finally {
       globalThis.fetch = real;
    }
-   return { posts, reads, out: out as Any };
+   return { posts, reads, told, out: out as Any };
 };
 const send = (id = D1, more: Any = {}) => ({
    id, user_id: U, status: 'pending', note: null, decision: null, read_tries: 0, read_retry_at: null, requested_amount: 60, requested_repay: 66, created_at: new Date().toISOString(),
@@ -117,7 +119,7 @@ const setup = (o: { on?: boolean; docs?: Any[]; who?: Any; files?: Record<string
 };
 const deps = (svc: Any, more: Any = {}) => {
    const calls = { again: 0 };
-   return { calls, now: noon, up: () => Promise.resolve(true), read: (id: string, tries: number) => analyseIncomeDocument(svc, id, 'key', { retry: tries }), again: () => void calls.again++, ...more };
+   return { calls, now: noon, up: () => Promise.resolve(true), read: (id: string, tries: number, teamOnly = false) => analyseIncomeDocument(svc, id, 'key', { retry: tries, teamOnly }), again: () => void calls.again++, ...more };
 };
 const t = (name: string, fn: () => Promise<void> | void) => Deno.test({ name, sanitizeOps: false, sanitizeResources: false, fn: async () => await fn() });
 
@@ -143,7 +145,7 @@ t('no credit: it waits, the team is told once, then the result comes without a s
    const ok = await withAi('up', () => retryPapers(svc, {}, deps(svc)));
    assertEquals([ok.out.status, doc.status, doc.read_retry_at], ['done', 'done', null]);
    assertEquals(ok.posts.filter((p) => /^send(Document|Photo|MediaGroup)/.test(p)).length, 0);
-   assertEquals(ok.posts.filter((p) => /read now \(our AI was not working/.test(p)).length, 1);
+   assertEquals(ok.posts.filter((p) => /read now \(our first read did not work/.test(p)).length, 1);
    assertEquals(ok.posts.filter((p) => /Proof of income from/.test(p)).length, 1);
 });
 
@@ -206,6 +208,25 @@ t('a PDF they typed the password for: the open copy is read, they are not asked 
    const { reads } = await withAi('up', () => retryPapers(svc, {}, deps(svc)));
    assertEquals([doc.status, doc.resend_reason ?? null], ['done', null]);
    assert(reads.join().includes('Payroll 20,000.00'));
+});
+
+t('they sent another paper since: the late read is for the team only', async () => {
+   const at = new Date().toISOString();
+   for (const [what, history] of [['fine', HISTORY], ['not income', { ...HISTORY, doc_type: 'other', transactions: [], unreadable_reason: 'a selfie' }], ['gambling', { ...HISTORY, transactions: [...HISTORY.transactions, ...[1, 2, 3, 4].map((d) => ({ date: `2026-12-0${d}`, description: 'Casino Plus', amount: -500, balance: null, page: 1, source_text: `Dec ${d} Casino Plus -500.00` }))] }]] as const) {
+      const run = async (withNewer: boolean) => {
+         const older = send(D1, { status: 'failed', error: 'read failed: x', read_retry_at: at, created_at: new Date(Date.now() - 60 * MIN).toISOString(), file_hashes: ['x'] });
+         const s = setup({ who: { messenger_psid: 'psid', preferred_locale: 'en' }, docs: withNewer ? [older, send(D2, { status: 'done', verdict: 'looks_good', decision: 'approved', file_hashes: ['y'], files: [] })] : [older] });
+         const got = await withAi('up', () => retryPapers(s.svc, {}, deps(s.svc)), history);
+         return { ...got, doc: s.doc, user: s.tables.users[0] };
+      };
+      const late = await run(true);
+      assertEquals([late.doc.status !== 'pending', late.doc.verdict === 'resend', late.doc.decision, late.doc.questions ?? null, late.told.length, late.user.loan_access_status], [true, false, null, null, 0, 'approved'], what);
+      assert(late.posts.some((p) => /only for you/.test(p)), what);
+      const only = await run(false);
+      assert(!only.posts.some((p) => /only for you/.test(p)), what);
+      // The same paper as their newest does what a first read does.
+      if (what === 'not income') assertEquals(only.doc.verdict, 'resend');
+   }
 });
 
 t('another paper waits too: it calls itself for it', async () => {

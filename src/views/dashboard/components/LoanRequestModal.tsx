@@ -3953,24 +3953,33 @@ export default function LoanRequestModal({
                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-5 text-md-b2 text-md-heading">
                   <ConnectHero
                      image={CONNECT_HIPPOS.cashout}
-                     title="Last step: your income"
+                     title={incomeGate?.missing === 'waiting' ? 'We have your paper' : 'Last step: your income'}
                      subtitle={incomeGate ? gateMessage(incomeGate) : undefined}
                   />
-                  <p className="text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
-                     Everything else is done. Send it and your loan request goes out by itself.
-                  </p>
+                  {/* Our reader is down and their paper waits: nothing to send, so no "Send proof" button either. */}
+                  {incomeGate?.missing === 'waiting' ? null : (
+                     <p className="text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
+                        Everything else is done. Send it and your loan request goes out by itself.
+                     </p>
+                  )}
                   <div className="mt-auto flex flex-col gap-1 pt-1">
-                     <PrimaryButton
-                        onClick={() => {
-                           onLeaveForDocuments?.();
-                           navigate(
-                              `/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`
-                           );
-                        }}
-                     >
-                        Send proof of income
-                     </PrimaryButton>
-                     <GhostButton onClick={() => setIncomeGate(null)}>Change the amount</GhostButton>
+                     {incomeGate?.missing === 'waiting' ? (
+                        <PrimaryButton onClick={onClose}>OK</PrimaryButton>
+                     ) : (
+                        <>
+                           <PrimaryButton
+                              onClick={() => {
+                                 onLeaveForDocuments?.();
+                                 navigate(
+                                    `/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`
+                                 );
+                              }}
+                           >
+                              Send proof of income
+                           </PrimaryButton>
+                           <GhostButton onClick={() => setIncomeGate(null)}>Change the amount</GhostButton>
+                        </>
+                     )}
                   </div>
                </div>
             ) : showSickStep ? (

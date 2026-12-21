@@ -85,6 +85,15 @@ describe('proof-of-income steps', () => {
          }
       });
 
+      it('a paper that waits because our AI was down: nothing to send again, also days later', () => {
+         const gate = incomeDocGate(40, { ...facts(null), latest: latest({ read: false, waiting: true, createdAt: NOW - 3 * day }) }, NOW);
+         expect(gate.ok).toBe(false);
+         if (!gate.ok) {
+            expect(gate.missing).toBe('waiting');
+            expect(gateMessage(gate)).toContain('No need to send it again');
+         }
+      });
+
       it('an older useful doc still counts when the newest send is weak', () => {
          const good = { createdAt: NOW - 5 * day, months: 0.5, read: true, approved: false };
          expect(incomeDocGate(40, { ...facts(good), latest: latest({}) }, NOW).ok).toBe(true);

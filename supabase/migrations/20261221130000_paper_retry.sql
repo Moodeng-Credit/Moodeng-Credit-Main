@@ -8,7 +8,7 @@ create index if not exists income_documents_read_retry_idx on public.income_docu
 -- Off until George says so: 'on' starts it.
 insert into public.telegram_bot_settings (key, value) values ('paper_retry', 'off') on conflict (key) do nothing;
 
--- Same as 20261215130000 but for 'failed': the proof page told people "Sorry, please send it again".
+-- Same as 20261215130000 but for 'failed' and the new 'waiting': the proof page told people "Sorry, please send it again".
 create or replace function public.get_income_doc_requirement()
 returns jsonb
 language sql
@@ -45,6 +45,8 @@ as $function$
         'read', d.status in ('done', 'skipped'),
         -- Waiting to be read again by itself: not a failure to them, so nothing asks them to send it again.
         'failed', d.status = 'failed' and d.read_retry_at is null,
+        -- Not while the first read is still running (it sets read_retry_at too, in case it gets killed).
+        'waiting', d.read_retry_at is not null and (d.status = 'failed' or d.read_tries > 0 or d.created_at < now() - interval '10 minutes'),
         'useful', app_private.income_doc_useful(d)
       )
       from public.income_documents d

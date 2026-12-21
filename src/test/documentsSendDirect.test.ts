@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const supa = vi.hoisted(() => {
    let status: unknown = null;
+   let facts: unknown = null;
    const chain: unknown = new Proxy(function () {} as unknown as object, {
       get(_t, p) {
          if (p === 'then') return (res: (v: unknown) => unknown) => Promise.resolve({ data: null, error: null }).then(res);
@@ -21,10 +22,13 @@ const supa = vi.hoisted(() => {
          return chain;
       }
    });
-   const rpc = (fn: string) => Promise.resolve({ data: fn === 'get_my_income_document' ? status : null, error: null });
+   const rpc = (fn: string) => Promise.resolve({ data: fn === 'get_my_income_document' ? status : fn === 'get_income_doc_requirement' ? facts : null, error: null });
    return {
       setStatus: (s: unknown) => {
          status = s;
+      },
+      setFacts: (f: unknown) => {
+         facts = f;
       },
       client: new Proxy({} as Record<string, unknown>, { get: (_t, p) => (p === 'rpc' ? rpc : chain) })
    };
@@ -62,6 +66,7 @@ beforeEach(() => {
    document.body.appendChild(container);
    root = createRoot(container);
    supa.setStatus(null);
+   supa.setFacts(null);
 });
 afterEach(() => {
    act(() => root.unmount());
@@ -107,5 +112,22 @@ describe('Documents page ?send=', () => {
       supa.setStatus([{ ...APPROVED, stage: 'in_review', questions: [{ id: 'p0', q: 'Please send the other payslip too.', kind: 'file' }] }]);
       const text = await open('/documents?again=1&send=payslip');
       expect(text).toContain('Please send the other payslip too.');
+   });
+
+   it('our AI was down and the paper waits: says so, no "Read and checked", no loan request yet', async () => {
+      supa.setStatus([{ ...APPROVED, stage: 'in_review' }]);
+      const latest = { id: APPROVED.id, created_at: APPROVED.sent_at, read: false, failed: false, useful: false };
+      for (const url of ['/documents', '/documents?back=loan&amount=20&repay=22']) {
+         supa.setFacts({ tiers: [], latest: { ...latest, waiting: true } });
+         const text = await open(url);
+         expect(text).toContain('No need to send it again.');
+         expect(text).toContain('Waiting to be read');
+         expect(text).not.toContain('Read and checked');
+         expect(text).not.toContain('Send my loan request');
+         act(() => root.unmount());
+         root = createRoot(container);
+      }
+      supa.setFacts({ tiers: [], latest: { ...latest, read: true, waiting: false } });
+      expect(await open('/documents')).toContain('Read and checked');
    });
 });

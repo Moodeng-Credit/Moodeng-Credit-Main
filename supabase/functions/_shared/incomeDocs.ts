@@ -38,7 +38,7 @@ import {
 import { docMonthlyPhp, incomeLadderLine, saidIncome } from './incomeLadder.ts';
 import { nameLevel } from './nameLevel.ts';
 import { loanWords, PAPER_CHECKS_SWITCH, type NameRead, type PaperChecks, paperChecks } from './paperChecks.ts';
-import { DecidedMeanwhile, GAVE_UP_LINE, KILLED_AFTER_MS, PAPER_RETRY_KEY, paperRetryOn, WAIT_LINE, waitAfter, waitingError } from './paperWait.ts';
+import { DecidedMeanwhile, GAVE_UP_LINE, KILLED_AFTER_MS, PAPER_RETRY_KEY, paperRetryOn, TEAM_ONLY_LINE, WAIT_LINE, waitAfter, waitingError } from './paperWait.ts';
 import { readNameAgain, withSecondName } from './secondName.ts';
 import { namesMatch } from './proofGaps.ts';
 import { otherNameOn } from './notAddingUp.ts';
@@ -3322,6 +3322,8 @@ export const analyseIncomeDocument = async (
       typedPassword?: string;
       /** Read again by itself after our side failed (paperRetry.ts): which try this is. The team has the files already. */
       retry?: number;
+      /** With retry: they sent another paper after this one, so this late read tells the team and does nothing else. */
+      teamOnly?: boolean;
    } = {}
 ) => {
    const startedAt = Date.now();
@@ -3367,7 +3369,8 @@ export const analyseIncomeDocument = async (
    const payslipMonthOn = String(monthSwitchRow?.value ?? '').trim().toLowerCase() === 'on';
    // Rejected or blocked: never approved by itself and never messaged about it (the team decides, see notifyIncomeDecision).
    if (userError) console.error('income doc: user read failed', userError.message);
-   const canAsk = canAskUnlessUnread(user, userError);
+   const teamOnly = opts.teamOnly === true;
+   const canAsk = !teamOnly && canAskUnlessUnread(user, userError);
    const { chat, definitions } = chatAndDefinitions(chatRows);
    // On: a read that fails on our side waits and is tried again by itself (paperWait.ts).
    const waits = paperRetryOn(chatRows);
@@ -3459,7 +3462,7 @@ export const analyseIncomeDocument = async (
    const psCard = psRow?.team_card as { chat?: number | string; msg?: number } | null;
    const reply = async (body: string, post: TeamCard, waiting = false, decide = waiting) => {
       await announce();
-      const text = retry ? `📄 Proof of income from ${who}, read now (our AI was not working when they sent it)\n\n${body}`.slice(0, 3900) : body;
+      const text = retry ? `📄 Proof of income from ${who}, read now (our first read did not work)\n\n${body}`.slice(0, 3900) : body;
       if (psCard?.chat && psCard.msg && String(psCard.chat) !== String(chat?.value)) {
          const head = fromMessenger ? `📄 Proof of income sent on Messenger (${files.length} file${files.length === 1 ? '' : 's'}) — result` : '📄 Proof of income result';
          await sendTelegramMessage(psCard.chat, `${head}\n\n${text}`.slice(0, 3900), { replyToMessageId: psCard.msg, inlineKeyboard: incomeDocKeyboard(id, decide, row.user_id) }).catch((err) =>
@@ -3492,7 +3495,8 @@ export const analyseIncomeDocument = async (
          .update({ ...(waits || retry ? { read_retry_at: null } : {}), ...patch, analyzed_at: new Date().toISOString() })
          .eq('id', id);
       if (replyText && unlockLine) replyText = `${replyText}\n${unlockLine}`;
-      if (replyText && !canAsk) replyText = `${patch.verdict === 'resend' ? `🚫 ${CANNOT_REQUEST_LINE}` : BLOCKED_LINE}\n${replyText}`;
+      if (replyText && teamOnly) replyText = `${TEAM_ONLY_LINE}\n${replyText}`;
+      else if (replyText && !canAsk) replyText = `${patch.verdict === 'resend' ? `🚫 ${CANNOT_REQUEST_LINE}` : BLOCKED_LINE}\n${replyText}`;
       // Not a resend ask and not approved by itself → it waits for the team's Approve / Reject.
       // ... nor one closed by the automatic gambling reject (the borrower was rejected: nothing left to decide).
       const closed = patch.decision === 'approved' || patch.decided_by === GAMBLING_DECIDED_BY;
@@ -3509,7 +3513,7 @@ export const analyseIncomeDocument = async (
                   patch,
                   waiting,
                   gamblingClosed: patch.decided_by === GAMBLING_DECIDED_BY,
-                  blocked: !canAsk,
+                  blocked: !canAsk && !teamOnly,
                   resendText: patch.verdict === 'resend' ? RESEND_TEXT[patch.resend_reason as ResendReason] : null,
                   ...more,
                   onFile: [unlockLine, more.onFile].filter(Boolean).join('\n') || null,
@@ -3532,7 +3536,7 @@ export const analyseIncomeDocument = async (
       // Gambling is red but not a fake sign: it's in the team note (memo), not a fraud alert.
       const fraud = ((patch.flags as Flag[] | undefined) ?? []).filter((f) => f.severity === 'red' && f.code !== GAMBLING_FLAG);
       const result = await finish(
-         { ...patch, verdict: 'resend', resend_reason: reason, checks: patch.checks ?? buildSections([], { ok: false, note: teamNote }) },
+         { ...patch, ...(teamOnly ? { verdict: 'needs_review' } : { verdict: 'resend', resend_reason: reason }), checks: patch.checks ?? buildSections([], { ok: false, note: teamNote }) },
          `${fraud.length ? '🚨 Fraud signs · ' : ''}${canAsk ? VERDICT_LINE.resend : '↩️ Would have asked them to resend'}: ${RESEND_TEXT[reason]}\n\n${teamNote}`.slice(0, 3900)
       );
       // A photo picked up from their Messenger chat that isn't a financial document (a selfie, an error
@@ -3540,8 +3544,8 @@ export const analyseIncomeDocument = async (
       // tell them a person will answer — not the robotic "Let's try that again" (2026-11-23: a borrower
       // sent a screenshot of the page they were stuck on and got "doesn't look like proof of income").
       const messengerPhoto = reason === 'not_financial' && fromMessenger;
-      if (messengerPhoto && unasked) {
-         // Nobody asked for it and it's already in their support ticket: nothing to tell them.
+      if (teamOnly || (messengerPhoto && unasked)) {
+         // Nobody asked for it and it's already in their support ticket (or it is an older paper): nothing to tell them.
       } else {
          if (messengerPhoto) await ticketForMessengerPhoto(supabase, row.user_id, `📷 Photo sent on Messenger isn't a financial document (a question? a screenshot?): ${docUrl}`);
          if (messengerPhoto && (await replyPhotoNotProof(supabase, row.user_id))) {
@@ -3935,7 +3939,7 @@ export const analyseIncomeDocument = async (
       // "not income" (wrong kind of screen) vs "unreadable" (right kind, can't read it) — the team line says which.
       const note = `${doc.doc_type === 'other' ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}`;
       // Unasked and unreadable: they didn't send it as proof, so no "let's try again" — it's in their ticket.
-      if (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings)) {
+      if (!teamOnly && (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings))) {
          return await dropNotProof(doc.unreadable_reason ?? 'not a financial document', doc.institution ?? null);
       }
       keepCopy();
@@ -4265,7 +4269,7 @@ export const analyseIncomeDocument = async (
       canAsk && verdict !== 'resend' ? missingPapers.filter((m) => !(m.key === 'other_account' && m.unsure) && !saidBefore(m.key, askedBefore)).map((m) => missingPaperQuestion(m, country)) : [];
    const aiAsks = missingPapers.some((m) => m.key === 'rest_of_pay') ? aiQuestions.filter((q) => !asksForMorePay(q)) : aiQuestions;
    // Nothing at all for someone just rejected for gambling.
-   const questions = rejectedNow
+   const questions = rejectedNow || teamOnly
       ? []
       : [
            ...whosePaper,

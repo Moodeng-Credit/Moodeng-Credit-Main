@@ -39,6 +39,7 @@ export const waitAfter = (o: { error: string; tries: number; createdAt: string; 
 };
 
 export const WAIT_LINE = '⏳ Not read yet: our AI was not working. It will be read by itself and the result comes here. Nothing to do.';
+export const TEAM_ONLY_LINE = 'ℹ️ They sent another paper after this one. This late read is only for you: nothing was approved, asked or sent.';
 export const GAVE_UP_LINE = `our AI tried ${MAX_READ_TRIES} more times and could not read it. Please open it by hand`;
 
 /** The team decided while a second read was running: their answer stands. */

@@ -33,12 +33,12 @@ export type IncomeDocFacts = {
     * Their newest send of any kind (2026-12-01), so the form can say "the one you sent doesn't show enough"
     * instead of "send proof". Missing on older servers.
     */
-   latest?: { id: string; createdAt: number; read: boolean; failed?: boolean; useful: boolean } | null;
+   latest?: { id: string; createdAt: number; read: boolean; failed?: boolean; waiting?: boolean; useful: boolean } | null;
 };
 
 export type IncomeDocGate =
    | { ok: true; step: IncomeDocStep | null }
-   | { ok: false; step: IncomeDocStep; missing: 'doc' | 'months' | 'fresh' | 'weak' | 'reading' | 'unread'; haveMonths?: number };
+   | { ok: false; step: IncomeDocStep; missing: 'doc' | 'months' | 'fresh' | 'weak' | 'reading' | 'waiting' | 'unread'; haveMonths?: number };
 
 export const FRESH_DAYS = 14;
 
@@ -48,11 +48,12 @@ export const READING_MS = 10 * 60_000;
 /**
  * The gate said no and their newest send is newer than the doc it judged: say why that one didn't count —
  * the AI read failed on our side = 'unread'; read but not useful = 'weak'; just sent and not read yet =
- * 'reading'. Pure.
+ * 'reading'; our AI was down and will read it by itself = 'waiting', for as long as it takes. Pure.
  */
 const explainLatest = (gate: Extract<IncomeDocGate, { ok: false }>, facts: IncomeDocFacts, now: number): IncomeDocGate => {
    const latest = facts.latest;
    if (!latest || latest.useful || (facts.doc && latest.createdAt <= facts.doc.createdAt)) return gate;
+   if (latest.waiting) return { ok: false, step: gate.step, missing: 'waiting' };
    if (latest.failed) return { ok: false, step: gate.step, missing: 'unread' };
    if (!latest.read) return now - latest.createdAt < READING_MS ? { ok: false, step: gate.step, missing: 'reading' } : gate;
    return { ok: false, step: gate.step, missing: 'weak' };
@@ -110,6 +111,8 @@ export const gateMessage = (gate: Extract<IncomeDocGate, { ok: false }>) => {
    const every = gate.step.min <= 1;
    const loans = every ? 'Every loan needs' : `Loans of $${gate.step.min} or more need`;
    if (gate.missing === 'reading') return 'We’re still reading the document you sent. Please try again in a minute.';
+   if (gate.missing === 'waiting')
+      return 'We have your paper, but our reader isn’t working right now. No need to send it again. Please come back later to finish your request.';
    if (gate.missing === 'unread')
       return `Sorry, we couldn’t read the document you sent — the problem was on our side. Please send it again: ${stepAsk(gate.step)}.`;
    if (gate.missing === 'weak')

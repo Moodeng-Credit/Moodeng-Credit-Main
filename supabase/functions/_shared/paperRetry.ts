@@ -65,7 +65,8 @@ export type PaperRetryDeps = {
    now: () => number;
    /** Both AIs a paper may need: the photo reader (Gemini) only when that is what failed. */
    up: (needsPhotoReader: boolean) => Promise<boolean>;
-   read: (id: string, tries: number) => Promise<unknown>;
+   /** teamOnly: they sent another paper since, so the late read must not approve, ask or turn down anything. */
+   read: (id: string, tries: number, teamOnly: boolean) => Promise<unknown>;
    again: () => void;
 };
 export const paperRetryDeps = (svc: SupabaseClient): PaperRetryDeps => {
@@ -73,7 +74,7 @@ export const paperRetryDeps = (svc: SupabaseClient): PaperRetryDeps => {
    return {
       now: () => Date.now(),
       up: async (photos) => (await deepseekUp(key)) && (!photos || (await mainAiUp(svc))),
-      read: (id, tries) => analyseIncomeDocument(svc, id, key, { retry: tries }),
+      read: (id, tries, teamOnly) => analyseIncomeDocument(svc, id, key, { retry: tries, teamOnly }),
       again: () => callSelf({ paper_retry: true })
    };
 };
@@ -140,7 +141,8 @@ export async function retryPapers(svc: SupabaseClient, opts: { dry?: boolean } =
    if (!claimed?.length) return { ...out, taken: short(next) };
    let status = '';
    try {
-      await deps.read(next.id, next.read_tries + 1);
+      const newer = ((sends ?? []) as WaitingPaper[]).some((s) => s.user_id === next.user_id && Date.parse(s.created_at) > Date.parse(next.created_at));
+      await deps.read(next.id, next.read_tries + 1, newer);
       const { data: after } = await svc.from('income_documents').select('status, read_retry_at').eq('id', next.id).maybeSingle();
       const a = after as { status: string; read_retry_at: string | null } | null;
       status = !a ? 'removed' : a.read_retry_at ? 'waits' : a.status;
