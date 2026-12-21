@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { type GoalCheck, goalCheckView } from '@/app/admin/goalCheck';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { type HearChecks, hearCheckView, type SecondListen, secondListenView } from '@/app/admin/secondListen';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -98,6 +99,8 @@ type PreScreening = {
       /** The AI's 0–100 chance they'd repay a first loan on time, and why. */
       repay_chance?: number | null;
       repay_reasons?: string[];
+      /** What each question came to, and what did not fit (supabase/functions/_shared/goalCheck.ts). */
+      goal_check?: GoalCheck | null;
    } | null;
    /** What the second AI heard in their video (supabase/functions/_shared/secondListener.ts). */
    second_listen: SecondListen | null;
@@ -143,6 +146,43 @@ const NOT_FIT_REASONS = [
 ];
 
 const pill = 'rounded-full bg-[#241044] px-4 py-1.5 text-sm font-black text-[#a89bb8]';
+
+/** What each question came to; what was checked and fits is folded away. */
+function GoalCheckBox({ check }: { check: GoalCheck | null | undefined }) {
+   const view = goalCheckView(check);
+   if (!view) return null;
+   if (view.failed) return <p className="mt-2 text-sm text-[#a89bb8]">The goal check did not finish, so this was graded the usual way.</p>;
+   const open = view.problems.filter((p) => !p.fine);
+   const fine = view.problems.filter((p) => p.fine);
+   return (
+      <div className="mt-3 rounded-2xl bg-[#241044] p-3 text-sm text-[#e6def5]">
+         <p className="font-black">What we know</p>
+         {view.oneAi ? <p className="text-[#a89bb8]">The second AI was down, so the first AI looked for problems itself.</p> : null}
+         <ul className="mt-1 space-y-1">
+            {view.goals.map((g) => (
+               <li key={g.key}>{g.line}</li>
+            ))}
+         </ul>
+         {open.length ? (
+            <ul className="mt-2 space-y-1 font-bold text-amber-300">
+               {open.map((p) => (
+                  <li key={p.key}>{p.line}</li>
+               ))}
+            </ul>
+         ) : null}
+         {fine.length ? (
+            <details className="mt-2 text-[#a89bb8]">
+               <summary className="cursor-pointer">Checked, and it fits ({fine.length})</summary>
+               <ul className="mt-1 space-y-1">
+                  {fine.map((p) => (
+                     <li key={p.key}>{p.line}</li>
+                  ))}
+               </ul>
+            </details>
+         ) : null}
+      </div>
+   );
+}
 
 /** With `userId`: only that person's pre-screening (videos, answers, proof photos, AI score) — call sheet + account. */
 export default function PreScreeningSection({ userId }: { userId?: string } = {}) {
@@ -346,6 +386,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                            ))}
                         </ul>
                      ) : null}
+                     <GoalCheckBox check={row.grade?.goal_check} />
 
                      <ol className="mt-3 space-y-3">
                         {row.questions.map((q, i) => {

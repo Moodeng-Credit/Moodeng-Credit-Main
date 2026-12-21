@@ -411,6 +411,7 @@ serve(async (req) => {
       video_retry?: boolean;
       /** 'run', or one pre-screening id. */
       second_listen?: string;
+      goal_check?: string;
       hear_gate?: string;
       prescreen_main_retry?: string;
       prescreen_late?: string;
@@ -559,6 +560,13 @@ serve(async (req) => {
       if (body.second_listen === 'run') return jsonResponse(await secondListenRun(svc, { dry }));
       if (!UUID_RE.test(body.second_listen)) return jsonResponse({ error: 'bad id' }, 400);
       return jsonResponse(await secondListenOne(svc, body.second_listen, { dry }));
+   }
+   // One past person graded by goals (_shared/goalCheck.ts) next to the grade they have. Always dry: nothing is saved,
+   // posted or sent. Costs one grade.
+   if (typeof body.goal_check === 'string') {
+      if (!UUID_RE.test(body.goal_check)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await gradePreScreening(svc, body.goal_check, Deno.env.get('DEEPSEEK_API_KEY'), { tryGoals: true }));
    }
    // Papers one person sent after applying: the gambling check and the score (_shared/latePapersRead.ts; the sweep
    // starts it). Nobody is turned down or approved. {"dry": true} = work it out and say it; nothing is saved or posted.
