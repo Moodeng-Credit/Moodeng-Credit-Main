@@ -10,6 +10,7 @@ import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
 import { loadDecline, observeLine, runRequestDecline } from '../_shared/requestDecline.ts';
 import { postReminderAnswerCard } from '../_shared/reminderAnswers.ts';
 import { postDueMovedLine } from '../_shared/dueMove.ts';
+import { postPaidExtendedLine } from '../_shared/paidExtension.ts';
 import { sickFollowUp } from '../_shared/sickReason.ts';
 import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
 import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: statement step
@@ -200,6 +201,19 @@ serve(async (req) => {
          const result = await postDueMovedLine(
             supabase,
             moveId,
+            (chatId, text, keyboard) => sendTelegramMessage(chatId, text, { inlineKeyboard: keyboard }),
+            dryRun
+         );
+         return new Response(JSON.stringify(result), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      // "Paid extension" — a due date pushed a month for a fee (the loan_paid_extensions trigger, migration
+      // 20261221220000): one line to the admins' channel. dryRun returns the text only.
+      if (action === 'paid_extended') {
+         const extensionId = typeof body.extensionId === 'string' ? body.extensionId : '';
+         const result = await postPaidExtendedLine(
+            supabase,
+            extensionId,
             (chatId, text, keyboard) => sendTelegramMessage(chatId, text, { inlineKeyboard: keyboard }),
             dryRun
          );

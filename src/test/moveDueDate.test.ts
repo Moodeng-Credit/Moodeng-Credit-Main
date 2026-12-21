@@ -1,8 +1,8 @@
 // "Move my due date" (switch move_due_date): the card's states and the rules it reads. Off or not offered = the card
 // exactly as before. Only that a move happened reaches analytics. Made-up loan and numbers only.
-import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 
+import { readFileSync } from 'node:fs';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -143,6 +143,7 @@ describe('rules', () => {
          const words = [
             c.moveMine,
             c.whenPay,
+            c.noFee,
             c.payday,
             c.moveTo('x'),
             c.moved,
@@ -211,6 +212,12 @@ describe('the card', () => {
    it('offered: "Move my due date" first, "Call me" second', async () => {
       await render();
       expect(links()).toEqual(['Move my due date', 'Call me']);
+   });
+   it('the day picker says a move has no extra fee', async () => {
+      await render();
+      expect(q('move-no-fee')).toBe(null);
+      await click(q('cant-pay-move')?.matches('button') ? q('cant-pay-move') : q('cant-pay-move')?.querySelector('button'));
+      expect(q('move-no-fee')?.textContent).toBe('No extra fee.');
    });
    it('M11 offered: ONE full-width purple button "Move my due date", then "Call me" as the small link under it', async () => {
       await render();
@@ -344,14 +351,22 @@ describe('the card', () => {
    it('W4 the server\'s "changed" is understood (not an error)', async () => {
       const real = await vi.importActual<typeof ReminderAnswersModule>('@/lib/reminderAnswers');
       fake.rpcData = { status: 'changed', due_on: '2026-12-23', moves_left: 2 };
-      expect(await real.moveDueDate('loan-1', '2026-12-26', 'pay_late', '2026-12-22')).toEqual({ status: 'changed', dueOn: '2026-12-23', movesLeft: 2 });
+      expect(await real.moveDueDate('loan-1', '2026-12-26', 'pay_late', '2026-12-22')).toEqual({
+         status: 'changed',
+         dueOn: '2026-12-23',
+         movesLeft: 2
+      });
       fake.rpcData = null;
    });
    it('V4 the call sends the seen due day as p_seen_due', async () => {
       const real = await vi.importActual<typeof ReminderAnswersModule>('@/lib/reminderAnswers');
       expect(real.moveDueDate.length).toBe(4);
       fake.rpcData = { status: 'already', due_on: '2026-12-25', moves_left: 1 };
-      expect(await real.moveDueDate('loan-1', '2026-12-26', 'pay_late', '2026-12-22')).toEqual({ status: 'already', dueOn: '2026-12-25', movesLeft: 1 });
+      expect(await real.moveDueDate('loan-1', '2026-12-26', 'pay_late', '2026-12-22')).toEqual({
+         status: 'already',
+         dueOn: '2026-12-25',
+         movesLeft: 1
+      });
       fake.rpcData = null;
       expect(read('src/lib/reminderAnswers.ts')).toContain('{ p_loan: loanId, p_new_due: day, p_reason: reason, p_seen_due: seenDue }');
    });

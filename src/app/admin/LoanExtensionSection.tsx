@@ -9,10 +9,13 @@ import {
    type ComingDueLoan,
    type ComingDueParty,
    extendLoan,
+   extendLoanPaid,
    type ExtendLoanResult,
    listComingDueLoans,
-   type LoanNotifyResult
+   type LoanNotifyResult,
+   quotePaidExtension
 } from './adminSupabase';
+import { paidCapWarning, type PaidExtensionKind, type PaidExtensionQuote, paidUsd, parsePaidFee } from './paidExtension';
 
 function contactLine(party: ComingDueParty | null): string {
    if (!party) return '—';
@@ -48,7 +51,11 @@ function presetDate(dueDate: string, days: number): string {
 
 const PRESETS = [7, 14, 30];
 
-type Outcome = { result: ExtendLoanResult; notify: LoanNotifyResult | null; notifyError: string | null };
+type Outcome = {
+   result: ExtendLoanResult & { fee?: number; total_after?: number };
+   notify: LoanNotifyResult | null;
+   notifyError: string | null;
+};
 
 export default function LoanExtensionSection({
    initialLoanId,
@@ -68,6 +75,10 @@ export default function LoanExtensionSection({
    const [reason, setReason] = useState('');
    const [submitting, setSubmitting] = useState(false);
    const [outcome, setOutcome] = useState<Outcome | null>(null);
+   // "Paid week" / "Paid month" (admin_extend_loan_paid): more time for a fee, prefilled from the rule, editable.
+   const [paidMode, setPaidMode] = useState<PaidExtensionKind | null>(null);
+   const [quote, setQuote] = useState<PaidExtensionQuote | null>(null);
+   const [feeText, setFeeText] = useState('');
 
    const load = useCallback(async () => {
       setLoading(true);
@@ -99,6 +110,25 @@ export default function LoanExtensionSection({
       if (!selected) setNewDate('');
    }, [selected, newDate]);
 
+   const pickPaid = useCallback(
+      async (kind: PaidExtensionKind) => {
+         if (!selected) return;
+         setPaidMode(kind);
+         setQuote(null);
+         setError(null);
+         try {
+            const q = await quotePaidExtension(selected.id);
+            setQuote(q);
+            setFeeText(String(Number(q[kind].fee)));
+         } catch (err) {
+            setError(err instanceof Error ? err.message : 'Could not read the paid extension rule.');
+         }
+      },
+      [selected]
+   );
+   const quoted = paidMode && quote ? quote[paidMode] : null;
+   const paidFee = paidMode ? parsePaidFee(feeText, selected?.loan_amount) : null;
+
    const shown = useMemo(() => {
       const q = search.trim().toLowerCase();
       if (!q) return loans.slice(0, 40);
@@ -110,7 +140,37 @@ export default function LoanExtensionSection({
          .slice(0, 40);
    }, [loans, search]);
 
+   const handleSubmitPaid = useCallback(async () => {
+      if (!selected || !paidMode || !quoted || paidFee == null) return;
+      setSubmitting(true);
+      setError(null);
+      setOutcome(null);
+      try {
+         // The rule's fee is sent as null (the server applies its own percent); a changed fee is sent as typed.
+         const result = await extendLoanPaid({
+            loanId: selected.id,
+            kind: paidMode,
+            fee: paidFee === Number(quoted.fee) ? null : paidFee,
+            reason: reason.trim() || null,
+            repaid: Number(selected.repaid_amount ?? 0)
+         });
+         setOutcome({
+            ...result,
+            result: { ...result.result, fee: Number(result.result.fee), total_after: Number(result.result.total_after) }
+         });
+         setReason('');
+         setPaidMode(null);
+         setQuote(null);
+         await load();
+      } catch (err) {
+         setError(err instanceof Error ? err.message : 'Could not extend this loan.');
+      } finally {
+         setSubmitting(false);
+      }
+   }, [selected, paidMode, quoted, paidFee, reason, load]);
+
    const handleSubmit = useCallback(async () => {
+      if (paidMode) return handleSubmitPaid();
       if (!selected || !newDate) return;
       setSubmitting(true);
       setError(null);
@@ -133,7 +193,7 @@ export default function LoanExtensionSection({
       } finally {
          setSubmitting(false);
       }
-   }, [selected, newDate, reason, actorUserId, load]);
+   }, [paidMode, handleSubmitPaid, selected, newDate, reason, actorUserId, load]);
 
    return (
       <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
@@ -168,6 +228,8 @@ export default function LoanExtensionSection({
                               setSelectedId(l.id);
                               setNewDate('');
                               setOutcome(null);
+                              setPaidMode(null);
+                              setQuote(null);
                            }}
                            className={`w-full rounded-2xl border px-4 py-3 text-left ${active ? 'border-[#8336f0] bg-[#2a1453]' : 'border-[#2a1453] bg-[#150730] hover:border-[#8336f0]'}`}
                         >
@@ -215,27 +277,72 @@ export default function LoanExtensionSection({
                      <div className="flex flex-wrap gap-2">
                         {PRESETS.map((days) => {
                            const value = presetDate(selected.due_date, days);
-                           const active = newDate === value;
+                           const active = !paidMode && newDate === value;
                            return (
                               <button
                                  key={days}
                                  type="button"
-                                 onClick={() => setNewDate(value)}
+                                 onClick={() => {
+                                    setPaidMode(null);
+                                    setNewDate(value);
+                                 }}
                                  className={`rounded-full px-4 py-1.5 text-sm font-black ${active ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
                               >
                                  +{days} days
                               </button>
                            );
                         })}
+                        {(['week', 'month'] as const).map((k) => (
+                           <button
+                              key={k}
+                              type="button"
+                              onClick={() => void pickPaid(k)}
+                              className={`rounded-full px-4 py-1.5 text-sm font-black ${paidMode === k ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
+                           >
+                              {k === 'week' ? 'Paid week' : 'Paid month'}
+                           </button>
+                        ))}
                      </div>
-                     <input
-                        type="date"
-                        value={newDate}
-                        min={toDateInputValue(new Date())}
-                        onChange={(e) => setNewDate(e.target.value)}
-                        className="mt-3 w-full rounded-xl border border-[#3d1f6e] bg-[#241044] px-4 py-3 text-base font-bold text-white"
-                     />
-                     {newDate ? (
+                     {paidMode ? (
+                        <div className="mt-3 space-y-2">
+                           {quote && quoted ? (
+                              <>
+                                 <label className="block text-sm font-bold text-[#cfc6dd]">
+                                    +{quoted.days} days · fee in USD (rule: {quoted.fee_pct}% of {paidUsd(Number(selected.loan_amount))}, at
+                                    least {paidUsd(Number(quoted.min_fee))}, whole dollars = {paidUsd(Number(quoted.fee))})
+                                    <input
+                                       inputMode="decimal"
+                                       value={feeText}
+                                       onChange={(e) => setFeeText(e.target.value)}
+                                       className="mt-2 w-full rounded-xl border border-[#3d1f6e] bg-[#241044] px-4 py-3 text-base font-bold text-white"
+                                    />
+                                 </label>
+                                 <p className="text-sm font-bold text-[#cfc6dd]">
+                                    {paidFee == null
+                                       ? `The fee must be between $0 and ${paidUsd(Number(selected.loan_amount))}.`
+                                       : `Moves due date from ${formatAdminDeadline(`${quote.due_on}T00:00:00.000Z`, selected.due_timezone)} to ${formatAdminDeadline(`${quoted.new_due_on}T00:00:00.000Z`, selected.due_timezone)}. Total to pay ${paidUsd(Number(quote.total_before))} → ${paidUsd(Math.round((Number(quote.total_before) + paidFee) * 100) / 100)}.`}
+                                 </p>
+                                 {paidCapWarning(quote, quoted) ? (
+                                    <p className="text-sm font-black text-[#ffb020]" data-testid="paid-cap-warning">
+                                       {paidCapWarning(quote, quoted)}
+                                    </p>
+                                 ) : null}
+                              </>
+                           ) : (
+                              <p className="text-sm font-bold text-[#a89bb8]">Reading the rule…</p>
+                           )}
+                        </div>
+                     ) : null}
+                     {paidMode ? null : (
+                        <input
+                           type="date"
+                           value={newDate}
+                           min={toDateInputValue(new Date())}
+                           onChange={(e) => setNewDate(e.target.value)}
+                           className="mt-3 w-full rounded-xl border border-[#3d1f6e] bg-[#241044] px-4 py-3 text-base font-bold text-white"
+                        />
+                     )}
+                     {newDate && !paidMode ? (
                         <p className="mt-2 text-sm font-bold text-[#cfc6dd]">
                            Moves due date from {formatAdminDeadline(selected.due_date, selected.due_timezone)} to{' '}
                            {formatAdminDeadline(`${newDate}T00:00:00.000Z`, selected.due_timezone)}.
@@ -263,10 +370,14 @@ export default function LoanExtensionSection({
                   <button
                      type="button"
                      onClick={handleSubmit}
-                     disabled={submitting || !newDate}
+                     disabled={submitting || (paidMode ? !quoted || paidFee == null : !newDate)}
                      className="w-full rounded-2xl bg-[#8336f0] px-6 py-4 text-lg font-black text-white disabled:opacity-50"
                   >
-                     {submitting ? 'Extending…' : 'Extend loan & notify both parties'}
+                     {submitting
+                        ? 'Extending…'
+                        : paidMode && paidFee != null
+                          ? `Extend 1 ${paidMode} for ${paidUsd(paidFee)} fee & notify both parties`
+                          : 'Extend loan & notify both parties'}
                   </button>
 
                   {outcome ? (
@@ -274,6 +385,9 @@ export default function LoanExtensionSection({
                         <p>
                            Loan {outcome.result.tracking_id} extended by {outcome.result.days_extended} day
                            {outcome.result.days_extended === 1 ? '' : 's'} — new due date {shortDate(outcome.result.new_due_date)}.
+                           {outcome.result.fee != null
+                              ? ` Fee ${paidUsd(outcome.result.fee)} added; total ${money(outcome.result.total_after)}.`
+                              : ''}
                         </p>
                         <p className="mt-1 text-sm text-emerald-300/90">
                            {outcome.notifyError

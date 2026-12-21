@@ -116,7 +116,12 @@ describe('rules', () => {
       expect(answerLang('id')).toBe('en');
       for (const c of Object.values(ANSWER_COPY)) {
          expect(c.moreDays.length).toBeLessThanOrEqual(30);
-         expect(JSON.stringify(c).toLowerCase()).not.toMatch(/extension|extended|guarantee|tier|limit (?:goes|grows)/);
+         // The paid extension's own words (switch paid_extension) name the extension and its fee on purpose; every
+         // other word never promises one.
+         const { needLonger, paidWeek, paidMonth, extendTo, paidLine, extended, includesFee, extendDue, ...rest } = c;
+         void [needLonger, paidWeek, paidMonth, extendTo, paidLine, extended, includesFee, extendDue];
+         expect(JSON.stringify(rest).toLowerCase()).not.toMatch(/extension|extended|guarantee|tier|limit (?:goes|grows)/);
+         expect(JSON.stringify(c).toLowerCase()).not.toMatch(/guarantee|tier|limit (?:goes|grows)/);
       }
    });
    it('team Reach block: when they last wrote on WhatsApp', () => {

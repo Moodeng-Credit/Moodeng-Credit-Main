@@ -9,7 +9,6 @@ import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAx
 
 import { BorrowerTimeline } from '@/app/admin/AdminHistory';
 import { type AdminCallFace, approveAdminUser, incomeDocumentUrl, rejectAdminUser } from '@/app/admin/adminSupabase';
-import UnsentLoanRequestsSection from '@/app/admin/UnsentLoanRequestsSection';
 import { ANSWER_LABELS, answerText } from '@/app/admin/callAnswers';
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
@@ -18,6 +17,7 @@ import InterviewVideosBlock from '@/app/admin/InterviewVideosBlock';
 import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import TruthFunnel from '@/app/admin/TruthFunnel';
+import UnsentLoanRequestsSection from '@/app/admin/UnsentLoanRequestsSection';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
 import BaseLessonsRow from '@/app/admin/user/BaseLessonsRow';
 import CanBorrowCard from '@/app/admin/user/CanBorrowCard';
@@ -40,7 +40,6 @@ import { dueMoveLine, useLoanDueMoves } from '@/app/admin/user/loanDueMoves';
 import { MoneyHistoryRow } from '@/app/admin/user/MoneyHistoryRow';
 import MoveMessengerButton from '@/app/admin/user/MoveMessengerButton';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
-import { ReachBlock } from '@/app/admin/user/ReachBlock';
 import PaceRow from '@/app/admin/user/PaceRow';
 import { BUTTON, CARD, Card, Empty, LINK, Pill, Row } from '@/app/admin/user/pageParts';
 import {
@@ -59,6 +58,7 @@ import {
    verifiedConflict
 } from '@/app/admin/user/personFacts';
 import PrivacyConsentRow from '@/app/admin/user/PrivacyConsentRow';
+import { ReachBlock } from '@/app/admin/user/ReachBlock';
 import RepaymentCalendar from '@/app/admin/user/repayments/RepaymentCalendar';
 import RiskVerdictsPanel from '@/app/admin/user/RiskVerdictsPanel';
 import { SamePersonBanner } from '@/app/admin/user/SamePersonBanner';
@@ -605,7 +605,11 @@ function Loans({ d }: { d: Dossier }) {
                            <td className="pr-3 text-[#cfc6dd]">
                               {dueDay(l.due_date)}
                               {(dueMoves[l.id] ?? []).map((m) => (
-                                 <span className="block text-xs font-bold text-[#f3c86b]" data-testid="loan-due-move" key={m.moveNo}>
+                                 <span
+                                    className="block text-xs font-bold text-[#f3c86b]"
+                                    data-testid="loan-due-move"
+                                    key={m.paid ? `paid-${m.to}-${m.paid.fee}` : m.moveNo}
+                                 >
                                     {dueMoveLine(m)}
                                  </span>
                               ))}

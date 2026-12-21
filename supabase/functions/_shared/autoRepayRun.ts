@@ -957,7 +957,9 @@ export const runAutoRepay = async (
          if (!sent.txHash) throw new Error(`sent but no tx hash yet (intent ${sent.intentId}) — check Openfort before retrying`);
          const rec = await recordRepay(svc, loan.id, u.id, sent.txHash);
          const paidUsd = fromMicros(sendMicros);
-         const left = Math.max(0, fromMicros(owed) - paidUsd);
+         // Left = what the database still owes, not the vault: after a paid extension the vault can be paid in full
+         // while the extension fee is still owed (never say "fully paid" then).
+         const left = Math.max(0, fromMicros(owedDb) - paidUsd);
          // Their extra money still in the wallet after paying (read fresh; the payment just left it).
          const walletLeft = fromMicros((await usdcBalances([wallet]).catch(() => new Map<string, bigint>())).get(wallet) ?? 0n);
          const told = await tellBorrower(svc, u, resolveContact, metaPsid, {
