@@ -45,8 +45,17 @@ export const daysBetween = (a: string, b: string) => dayNo(b) - dayNo(a);
 export const manilaToday = (now: Date | number = Date.now()) => new Date((typeof now === 'number' ? now : now.getTime()) + 8 * 3_600_000).toISOString().slice(0, 10);
 
 /**
+ * A MISREAD YEAR IN THE PAST (2026-12-02: one GCash screenshot of 28 Nov to 2 Dec was read as "28 Nov 2025" to
+ * "2 Dec 2026", so one photo counted as the whole month and the history passed with about a week shown). A first
+ * date more than this many days before the next row of the same file is a stray, not history: it is dropped. A
+ * printed period start more than this many days before the file's first row is not used either (its rows start).
+ */
+export const STRAY_GAP_DAYS = 60;
+
+/**
  * One file's range: the statement's printed period when it has one, else its first and last row date.
- * Dates after today are cut to today (a misread year); a range with no usable date is null. Pure.
+ * Dates after today are cut to today (a misread year); a stray early date (STRAY_GAP_DAYS) is dropped; a range
+ * with no usable date is null. Pure.
  */
 export const fileRange = (
    period: { start?: string | null; end?: string | null },
@@ -54,7 +63,9 @@ export const fileRange = (
    today: string
 ): Range | null => {
    const rows = rowDates.map((d) => String(d).slice(0, 10)).filter(isIsoDay).sort();
-   let from = isIsoDay(period.start) ? period.start : (rows[0] ?? null);
+   while (rows.length >= 2 && dayNo(rows[1]) - dayNo(rows[0]) > STRAY_GAP_DAYS) rows.shift();
+   const start = isIsoDay(period.start) && !(rows.length && dayNo(rows[0]) - dayNo(period.start) > STRAY_GAP_DAYS) ? period.start : null;
+   let from = start ?? rows[0] ?? null;
    let to = isIsoDay(period.end) ? period.end : (rows[rows.length - 1] ?? null);
    if (!from && to) from = to;
    if (!to && from) to = from;
