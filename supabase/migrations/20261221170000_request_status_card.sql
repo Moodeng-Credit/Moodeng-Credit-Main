@@ -31,7 +31,7 @@ revoke all on function app_private.request_status_card_on() from public, anon, a
 -- a test account, Indonesia). {"on": true, "stage": null} = nothing in motion.
 --   stage 'sent'   their newest request still waiting for a moo-lender (not expired, its due day not over).
 --                  hold = null | info | amount | call | missed_call | checking. Never the raw on_hold_reason. A request the
---                  team hid quietly ('team_hidden') has no card: it keeps the plain "Your Loan Request" bar it has today,
+--                  team hid quietly ('team_hidden', or 'risk_stop' from PR 2163) has no card: it keeps the plain "Your Loan Request" bar it has today,
 --                  so we never tell its borrower that moo-lenders can see it.
 --   stage 'draft'  stopped on the papers step or the video questions in the last 7 days, and no request sent since.
 create or replace function public.my_request_status()
@@ -60,7 +60,7 @@ begin
     order by x.created_at desc limit 1;
   if l.id is not null then
     -- Hidden by the team, being paid out, not going to moo-lenders, or its due day is over: its own card on the board as before.
-    if (l.on_hold_since is not null and l.on_hold_reason in ('team_hidden', 'not_sent', 'id_payout_in_progress'))
+    if (l.on_hold_since is not null and l.on_hold_reason in ('team_hidden', 'risk_stop', 'not_sent', 'id_payout_in_progress'))
        or app_private.loan_past_due_at(l) <= now() then
       return jsonb_build_object('on', true, 'stage', null);
     end if;

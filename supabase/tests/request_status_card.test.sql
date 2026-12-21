@@ -109,6 +109,8 @@ select pg_temp.hold(6, null);
 select pg_temp.check('no hold', pg_temp.at_user(6)->'hold' = 'null'::jsonb);
 select pg_temp.hold(6, 'team_hidden');
 select pg_temp.check('hidden quietly: no card, so nothing untrue is said', pg_temp.at_user(6) = '{"on": true, "stage": null}');
+select pg_temp.hold(6, 'risk_stop');
+select pg_temp.check('a risk stop is just as quiet: no card', pg_temp.at_user(6) = '{"on": true, "stage": null}');
 update public.loans set on_hold_since = null, on_hold_reason = 'rebooked' where borrower_user_id = pg_temp.u(6);
 select pg_temp.check('a released hold is no hold', pg_temp.at_user(6)->'hold' = 'null'::jsonb);
 select pg_temp.hold(6, 'not_sent');
