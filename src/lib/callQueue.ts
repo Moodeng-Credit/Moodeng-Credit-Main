@@ -7,7 +7,8 @@ import { borrowerDueNow } from '@/lib/feeDiscount';
 import { parseRepaymentSchedule } from '@/lib/repaymentSchedule';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-export type CallKind = 'asked' | 'promised' | 'silent';
+/** due: has to pay today or in the next 2 days; only on the follow-up helper's Calls tab (20261221140000). */
+export type CallKind = 'asked' | 'promised' | 'due' | 'silent';
 export type CallLine = 'messenger' | 'whatsapp' | 'call';
 export type CallOutcome = 'reached' | 'no_answer' | 'wrong_number';
 
@@ -37,12 +38,14 @@ export type CallRow = {
    tried: number;
    /** "promised" rows: the day they promised on the earlier call. */
    promised_on: string | null;
+   /** "due" rows: 0 = today, 1 = tomorrow, 2 (the loan's own timezone, as on the Soon card). */
+   days_left?: number;
 };
 /** over30: loans late and silent for more than 30 days: not rows, only counted at the end of the page. */
 export type CallQueueState = { allowed: boolean; on: boolean; rows: CallRow[]; over30?: number };
 export const CALL_QUEUE_CLOSED: CallQueueState = { allowed: false, on: false, rows: [] };
 
-const KINDS: readonly CallKind[] = ['asked', 'promised', 'silent'];
+const KINDS: readonly CallKind[] = ['asked', 'promised', 'due', 'silent'];
 const LINES: readonly CallLine[] = ['messenger', 'whatsapp', 'call'];
 const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
 const num = (v: unknown) =>
@@ -89,7 +92,8 @@ export const callQueueStateFrom = (v: unknown): CallQueueState => {
                  messenger: r.messenger === true,
                  whatsapp: r.whatsapp === true,
                  tried: Math.max(0, Math.trunc(num(r.tried) ?? 0)),
-                 promised_on: str(r.promised_on)
+                 promised_on: str(r.promised_on),
+                 ...(kind === 'due' ? { days_left: Math.max(0, Math.trunc(num(r.days_left) ?? 0)) } : {})
               }
            ];
         })
@@ -167,7 +171,13 @@ export const rowTag = (r: CallRow): string =>
       ? 'asked for a call'
       : r.kind === 'promised' && r.promised_on
         ? `promised ${shortDay(r.promised_on)}`
-        : 'late, no reply';
+        : r.kind === 'due'
+          ? !r.days_left
+             ? 'due today'
+             : r.days_left === 1
+               ? 'due tomorrow'
+               : `due in ${r.days_left} days`
+          : 'late, no reply';
 
 /** "5 days late" / "due today" / "due in 2 days" (today = Manila yyyy-mm-dd). Pure. */
 export const lateText = (r: Pick<CallRow, 'days_late' | 'due_on'>, today: string): string => {
@@ -176,6 +186,10 @@ export const lateText = (r: Pick<CallRow, 'days_late' | 'due_on'>, today: string
       r.due_on && r.due_on > today ? Math.round((Date.parse(`${r.due_on}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) : 0;
    return ahead > 0 ? `due in ${ahead} day${ahead === 1 ? '' : 's'}` : 'due today';
 };
+
+/** The row's day line: "pay by 21 Dec" on a due row (its tag already says when), else lateText. Pure. */
+export const whenText = (r: CallRow, today: string): string =>
+   r.kind === 'due' && r.due_on ? `pay by ${shortDay(r.due_on)}` : lateText(r, today);
 
 /** The quiet last line: loans over 30 days late are not rows. Null when there are none. Pure. */
 export const over30Text = (n: number | undefined): string | null =>
@@ -307,3 +321,23 @@ export const previewCallRows = (now: Date): CallRow[] => [
       promised_on: null
    }
 ];
+
+/** Her Calls tab: the same people plus two who have to pay soon, in the server's order (before "late, no reply"). */
+export const previewHelperCallRows = (now: Date): CallRow[] => {
+   const rows = previewCallRows(now);
+   const due = (n: number, patch: Partial<CallRow>): CallRow => ({
+      ...rows[2],
+      kind: 'due',
+      days_late: 0,
+      due_on: DAY(n, now),
+      days_left: n,
+      tried: 0,
+      ...patch
+   });
+   return [
+      ...rows.slice(0, 2),
+      due(0, { loan_id: 'p-5', user_id: 'u-5', name: 'Mia S.', username: 'mia', owed: 29, phone: '+639170000066' }),
+      due(2, { loan_id: 'p-6', user_id: 'u-6', name: 'Leo P.', username: 'leo', owed: 16.5, phone: '+639170000077', prefer: null }),
+      ...rows.slice(2)
+   ];
+};

@@ -1174,6 +1174,20 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
    ],
    due_soon: [
       sampleRow({
+         key: 's-s0',
+         first_name: 'Todaya',
+         full_name: 'Todaya Trialname',
+         username: 'todaya.t',
+         whatsapp: '639170000009',
+         whatsapp_verified: true,
+         owed: 29,
+         due_date: '2026-12-20',
+         days_left: 0,
+         loans_repaid: 1,
+         borrowed_date: '2026-11-20',
+         borrowed_amount: 25
+      }),
+      sampleRow({
          key: 's-s1',
          first_name: 'Fakey',
          full_name: 'Fakey McExample',

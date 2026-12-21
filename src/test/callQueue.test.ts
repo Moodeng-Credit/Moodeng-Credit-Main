@@ -20,7 +20,8 @@ import {
    previewCallRows,
    promiseDay,
    rowTag,
-   triedText
+   triedText,
+   whenText
 } from '@/lib/callQueue';
 
 const db = vi.hoisted(() => ({
@@ -119,6 +120,15 @@ describe('call page: words', () => {
       ]);
       expect([triedText(0), triedText(1), triedText(3)]).toEqual(['not tried yet', 'tried 1 time', 'tried 3 times']);
       expect(phoneText('+639170000055')).toBe('+63 917 000 0055');
+   });
+   it('a due row (her Calls tab): read from the server, the tag says when, the line says the day', () => {
+      const due = (r: Record<string, unknown>) =>
+         callQueueStateFrom({ allowed: true, on: true, rows: [{ kind: 'due', loan_id: 'l1', user_id: 'u1', due_on: '2026-12-22', ...r }] })
+            .rows[0];
+      expect([0, 1, 2].map((days_left) => rowTag(due({ days_left })))).toEqual(['due today', 'due tomorrow', 'due in 2 days']);
+      expect(due({}).days_left).toBe(0);
+      expect(whenText(due({ days_left: 1 }), '2026-12-21')).toBe('pay by 22 Dec');
+      expect(whenText(row({ days_late: 5 }), '2026-12-21')).toBe('5 days late');
    });
    it('no number: their line, else the first one connected, else nothing', () => {
       expect(messageTarget(row({ phone: null, prefer: 'messenger' }))).toEqual({
