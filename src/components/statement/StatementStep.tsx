@@ -2,7 +2,8 @@
 // ONE implementation for both places: registration (instead of the income questions' / interviewer's GCash
 // history ask) and the front of the loan request form. Cards in the interviewer's approved look: the one
 // Scene, Moodeng types each line, answers rise once she has spoken, one purple main button per card, nothing
-// red, the how-to only when asked (or after 60 s with nothing added, or after a wrong document).
+// red. FILE FIRST (George 2026-12-21): the first card's gold opens their app's steps for its statement FILE;
+// screenshots only after "My app can't make a file", or for an app with no file (machine.howToShow).
 //
 // useStatementStep() returns the scene (place, pose, lines) and the card for the caller's own Scene, so the
 // interviewer keeps its single Scene; <StatementStep> wraps it in a Scene for the other places.
@@ -60,7 +61,10 @@ import {
    docKindKey,
    doneKind,
    escalationOf,
+   howToShow,
+   type HowToShow,
    IDLE_NUDGE_MS,
+   routeMarkOf,
    isStrict,
    type MissKind,
    noShotOptionIds,
@@ -281,7 +285,8 @@ export function useStatementStep({
    const [covLines, setCovLines] = useState<TurnLine[] | null>(null);
    const [nudge, setNudge] = useState(false);
    const [more, setMore] = useState(false);
-   const [routeIx, setRouteIx] = useState(0);
+   // File first (2026-12-21): the how-to shows the app's file steps until they say "My app can't make a file".
+   const [wantShots, setWantShots] = useState(false);
    const [docWord, setDocWord] = useState('photo');
    const [lockPath, setLockPath] = useState<string | null>(null);
    const [tries, setTries] = useState(0);
@@ -358,11 +363,15 @@ export function useStatementStep({
       viewRef.current = v;
       setView(v);
    };
-   const openHowTo = (how: 'asked' | 'idle_60s' | 'wrong_doc') => {
-      mark('howto', how);
+   /**
+    * The steps for their app (which app first when we don't know it), the file first. `how` null = the first card's
+    * gold, the normal way in since 2026-12-21: not marked, so the howto column still means "asked for help".
+    */
+   const openHowTo = (how: 'asked' | 'idle_60s' | 'wrong_doc' | null) => {
+      if (how) mark('howto', how);
       // They asked for help: the steps, not the last firm words again (the next wrong photo brings those back).
       setMissOn(false);
-      setRouteIx(0);
+      setWantShots(false);
       go(app ? 'howto' : 'which');
    };
    const finish = (r: StatementResult) => {
@@ -399,7 +408,8 @@ export function useStatementStep({
          return go('block');
       }
       lastImages.current = new Map(sent.flatMap((path, i) => (files[i]?.type.startsWith('image/') ? [[path, files[i]] as const] : [])));
-      if (routeMark.current) mark('route', routeMark.current);
+      const route = routeMarkOf(routeMark.current, files.map((f) => f.type));
+      if (route) mark('route', route);
       if (files.some((f) => f.type === 'application/pdf')) setBusy('unlocking');
       const r = await readStatement(id, sent);
       if (!r) return couldNotCheck(() => readStatement(id, sent).then((again) => (again ? afterRead(again, sent) : undefined)), files.length);
@@ -655,6 +665,13 @@ export function useStatementStep({
    );
    const prov = providerOf(app);
    const name = prov.name ?? '';
+   /** The quiet swap on the steps: "My app can't make a file" → screenshots; back: "Get the {app} file instead". */
+   const switchLink = (show: HowToShow) =>
+      show.switchTo === 'shots' ? (
+         <LinkBtn onClick={() => setWantShots(true)}>{L('h_nofile')}</LinkBtn>
+      ) : show.switchTo === 'file' ? (
+         <LinkBtn onClick={() => setWantShots(false)}>{L('ns_file', { app: name })}</LinkBtn>
+      ) : null;
 
    // ── what the scene shows ──
    let scene: StepScene;
@@ -675,21 +692,14 @@ export function useStatementStep({
             <Card
                actions={
                   <>
-                     <Main onClick={pick.open}>{L('h_add')}</Main>
+                     {/* File first (2026-12-21): the gold opens their app's file steps; adding straight away is the link. */}
+                     <Main onClick={() => openHowTo(nudge ? 'idle_60s' : null)}>{L('a_show')}</Main>
                      {pick.el}
                   </>
                }
                links={
                   <div className="lnkrow">
-                     {nudge ? (
-                        <button className="go quiet rise" onClick={() => openHowTo('idle_60s')} type="button">
-                           {L('a_show')}
-                        </button>
-                     ) : stale && app && state.last_at ? (
-                        <LinkBtn onClick={() => openHowTo('asked')}>{L('h_again')}</LinkBtn>
-                     ) : (
-                        <LinkBtn onClick={() => openHowTo('asked')}>{L('a_how')}</LinkBtn>
-                     )}
+                     <LinkBtn onClick={pick.open}>{L('a_have')}</LinkBtn>
                      <LinkBtn onClick={() => go('cant')}>{L('cant_link')}</LinkBtn>
                   </div>
                }
@@ -721,14 +731,14 @@ export function useStatementStep({
                ids={ids}
                lang={lang}
                more={more}
-               onPick={(id) => (id === 'other' && !more ? setMore(true) : (setApp(id), mark(second ? 'second_account' : 'source_app', id), setRouteIx(0), go('howto')))}
+               onPick={(id) => (id === 'other' && !more ? setMore(true) : (setApp(id), mark(second ? 'second_account' : 'source_app', id), setWantShots(false), go('howto')))}
             />
          );
          break;
       }
       case 'howto': {
-         const routes = prov.routes;
-         const r = routes[Math.min(routeIx, routes.length - 1)];
+         const show = howToShow(prov.routes, wantShots);
+         const r = show.route;
          scene = {
             bg: 'earn',
             hip: 'h-bulb',
@@ -740,30 +750,31 @@ export function useStatementStep({
             <Card
                actions={
                   <>
-                     <Main onClick={() => ((routeMark.current = r.output === 'screenshots' ? 'screenshots' : 'file'), pick.open())}>
-                        {L('h_add')}
+                     <Main onClick={() => ((routeMark.current = show.shots ? 'screenshots' : 'file'), pick.open())}>
+                        {L(show.shots ? 'h_add' : 'h_add_file')}
                      </Main>
                      {pick.el}
                   </>
                }
                links={
-                  r.output !== 'screenshots' ? (
-                     <LinkBtn onClick={() => go('pw')}>{L('h_pw')}</LinkBtn>
+                  // On the file steps "My app can't make a file" comes first: on a 360 x 640 phone in Taglish the second
+                  // link sits under the button until they scroll (the password link was hidden there before too).
+                  show.shots ? (
+                     <div className="lnkrow">
+                        <LinkBtn onClick={() => (mark('problem', 'no_screenshot'), go('noshot'))}>{L('h_noshot')}</LinkBtn>
+                        {switchLink(show)}
+                     </div>
                   ) : (
-                     <LinkBtn onClick={() => (mark('problem', 'no_screenshot'), go('noshot'))}>{L('h_noshot')}</LinkBtn>
+                     <div className="lnkrow">
+                        {switchLink(show)}
+                        <LinkBtn onClick={() => go('pw')}>{L('h_pw')}</LinkBtn>
+                     </div>
                   )
                }
             >
-               {routes.length > 1 ? (
-                  <div className="tabs rise" role="tablist">
-                     {routes.map((x, i) => (
-                        <button aria-selected={i === routeIx} key={x.id} onClick={() => setRouteIx(i)} role="tab" type="button">
-                           {L(x.output === 'screenshots' ? 'h_r_shot' : x.output === 'pdf' ? 'h_r_file' : 'h_r_pdf')}
-                        </button>
-                     ))}
-                  </div>
-               ) : null}
                <Steps label={L('example')} lang={lang} steps={r.steps} />
+               {/* Screenshots let them choose what we see: say plainly what they must show. */}
+               {show.shots ? <Notes items={[L('sh_need1'), L('sh_need2')]} /> : null}
                {state.test && r.confidence !== 'phone' ? <div className="phold rise">{L('h_unver')}</div> : null}
                {r.note ? <p className="cap rise">{r.note[lang]}</p> : null}
                {ownVideo ? (
@@ -1007,7 +1018,7 @@ export function useStatementStep({
                none={strict ? undefined : { label: L('ns_none'), onClick: noStatement }}
                onPick={(id) => {
                   if (id === 'file' && fileRoute) {
-                     setRouteIx(Math.max(0, prov.routes.indexOf(fileRoute)));
+                     setWantShots(false);
                      return go('howto');
                   }
                   if (id === 'photo') return go('photo');
@@ -1300,7 +1311,9 @@ export function useStatementStep({
       const esc = escalationOf(misses, missKind);
       const appName = name || 'GCash';
       scene = { ...scene, hip: esc.pose, kick: L('k_oops'), lines: [{ text: L(esc.line, { app: appName }) }] };
-      const where = view !== 'howto' ? <LinkBtn onClick={() => openHowTo('asked')}>{L('x_where', { app: appName })}</LinkBtn> : null;
+      // On the steps themselves "Show me where" would go nowhere: the file / screenshots swap stands there instead.
+      const where =
+         view !== 'howto' ? <LinkBtn onClick={() => openHowTo('asked')}>{L('x_where', { app: appName })}</LinkBtn> : switchLink(howToShow(prov.routes, wantShots));
       const other = <LinkBtn onClick={() => go('browser')}>{L('x_send')}</LinkBtn>;
       const cant = <LinkBtn onClick={() => go('cant')}>{L('cant_link')}</LinkBtn>;
       // The second wrong photo: they do not know where the list is, so the button shows them (12-16: 12 tries, the
@@ -1312,7 +1325,9 @@ export function useStatementStep({
                {lost ? (
                   <Main onClick={() => openHowTo('wrong_doc')}>{L('a_show')}</Main>
                ) : (
-                  <Main onClick={pick.open}>{esc.level === 3 ? L('x_add') : L('h_add')}</Main>
+                  <Main onClick={pick.open}>
+                     {esc.level === 3 ? L('x_add') : view === 'howto' && !howToShow(prov.routes, wantShots).shots ? L('h_add_file') : L('h_add')}
+                  </Main>
                )}
                {pick.el}
             </>
@@ -1323,6 +1338,8 @@ export function useStatementStep({
                {lost ? <LinkBtn onClick={pick.open}>{L('p_wrong_link')}</LinkBtn> : esc.level === 1 ? where : esc.level === 2 ? cant : other}
                {esc.level === 1 ? cant : lost || esc.level === 2 ? other : where}
                {payslipExit && missKind === 'skip' ? <LinkBtn onClick={payslipInstead}>{L('x_payslip')}</LinkBtn> : null}
+               {/* On the steps the file / screenshots swap stays at every level (levels 1 and 3 have it as `where`). */}
+               {view === 'howto' && esc.level === 2 ? where : null}
             </div>
          ),
          children: (

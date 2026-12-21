@@ -9,7 +9,7 @@ import { candidatePasswords, lastFours, MAX_CANDIDATES, squash, surnameForms, ty
 import { STATEMENT_COULD_NOT_CHECK, statementEligOf, statementForPreScreening, statementForRequest, statementReasons, statementTeamLine } from '../../supabase/functions/_shared/statementTeam';
 import { isBlankPixels } from '@/lib/statement/blank';
 import { FIRST_LIST, fileRouteOf, HOWTO, type HowToRoute, MORE_LIST, PROVIDER_IDS } from '@/lib/statement/howto';
-import { askSecondAccount, canSubmit, doneKind, gateOf, isFinished, MAX_READ_RETRIES, isQuiet, noCheckButtons, parseStatementState, QUIET_IN_PHP, QUIET_ROWS, uploadButtons, viewAfterRead, viewAfterWrongPassword } from '@/lib/statement/machine';
+import { askSecondAccount, canSubmit, doneKind, gateOf, howToShow, isFinished, routeMarkOf, MAX_READ_RETRIES, isQuiet, noCheckButtons, parseStatementState, QUIET_IN_PHP, QUIET_ROWS, uploadButtons, viewAfterRead, viewAfterWrongPassword } from '@/lib/statement/machine';
 import { STATEMENT_STRINGS } from '@/lib/statement/strings';
 import { barSegments, coverageLines, dayWord, longDayWord, seenLabel } from '@/lib/statement/words';
 
@@ -500,6 +500,45 @@ describe('the how-to table (data, not code)', () => {
       expect(PROVIDER_IDS.filter((id) => HOWTO[id].video !== null)).toEqual(['gotyme']);
       for (const id of PROVIDER_IDS) for (const s of HOWTO[id].sources) expect(s.url).toMatch(/^https:\/\//);
    });
+   it('file first (2026-12-21): the steps lead with the file for every app that makes one; screenshots only after "My app can\'t make a file"', () => {
+      const fileLead = PROVIDER_IDS.filter((id) => howToShow(HOWTO[id].routes, false).fileLead);
+      // Maya is NOT here: howto.ts has no on-demand Maya file (only last month's statement, emailed on the 1st).
+      expect(fileLead).toEqual(['gcash', 'bpi', 'gotyme', 'cimb', 'shopeepay', 'metrobank', 'chinabank']);
+      for (const id of PROVIDER_IDS) {
+         const routes = HOWTO[id].routes as HowToRoute[];
+         const first = howToShow(routes, false);
+         const later = howToShow(routes, true);
+         if (first.fileLead) {
+            // The file's steps, gold "Add the file"; one tap away from the screenshot steps, and one tap back.
+            expect(first.route, id).toBe(fileRouteOf(id));
+            expect(first.shots, id).toBe(false);
+            expect(first.switchTo, id).toBe('shots');
+            expect(later.route.output, id).toBe('screenshots');
+            expect(later.shots, id).toBe(true);
+            expect(later.switchTo, id).toBe('file');
+         } else {
+            // No file in this app: the screenshot steps are the normal way, nothing to swap to.
+            for (const x of [first, later]) {
+               expect(x.route.output, id).toBe('screenshots');
+               expect(x.shots, id).toBe(true);
+               expect(x.switchTo, id).toBeNull();
+            }
+         }
+      }
+      // Not by the order in the table: a file listed second still leads.
+      const [file, shots] = HOWTO.gcash.routes as HowToRoute[];
+      expect(howToShow([shots, file], false).route).toBe(file);
+      expect(howToShow([shots, file], true).route).toBe(shots);
+   });
+   it('the route mark follows what was picked, not the button: images from "Add the file" are screenshots', () => {
+      expect(routeMarkOf('file', ['image/png', 'image/jpeg'])).toBe('screenshots');
+      expect(routeMarkOf('file', ['image/png', 'application/pdf'])).toBe('file');
+      expect(routeMarkOf('screenshots', ['application/pdf'])).toBe('file');
+      expect(routeMarkOf('screenshots', ['image/png'])).toBe('screenshots');
+      expect(routeMarkOf('photo', ['image/png'])).toBe('photo');
+      expect(routeMarkOf('website', ['application/pdf'])).toBe('website');
+      expect(routeMarkOf(null, ['application/pdf'])).toBeNull();
+   });
    it('lists: GCash, Maya, BPI, BDO, UnionBank, Landbank, Other first; the rest behind Other', () => {
       expect(FIRST_LIST).toEqual(['gcash', 'maya', 'bpi', 'bdo', 'unionbank', 'landbank', 'other']);
       expect(MORE_LIST).toContain('gotyme');
@@ -508,9 +547,9 @@ describe('the how-to table (data, not code)', () => {
 });
 
 describe('every string, in both languages', () => {
-   it('259 keys (214 + 32 for proof required + 10 for a quiet account + 3 for the list / receipt picture), English and Taglish both filled, the same {blanks}, no banned word', () => {
+   it('264 keys (214 + 32 for proof required + 10 for a quiet account + 3 for the list / receipt picture + 5 for the file first), English and Taglish both filled, the same {blanks}, no banned word', () => {
       const keys = Object.keys(STATEMENT_STRINGS) as Array<keyof typeof STATEMENT_STRINGS>;
-      expect(keys).toHaveLength(259);
+      expect(keys).toHaveLength(264);
       for (const k of keys) {
          const { en, fil } = STATEMENT_STRINGS[k];
          expect(en.trim(), k).not.toBe('');

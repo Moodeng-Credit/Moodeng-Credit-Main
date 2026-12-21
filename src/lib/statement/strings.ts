@@ -21,7 +21,10 @@ export const STATEMENT_STRINGS = {
    // One line each on a 360 px phone since 2026-12-16: the picture above them needs the room (the links must not end
    // up under the button). "This month and last month is fine" went: the question already says the last 30 days.
    a_n1: { en: 'From GCash, Maya, your bank or pay app', fil: 'Mula sa GCash, Maya o bangko' },
-   a_n2: { en: 'A statement PDF or screenshots', fil: 'Statement PDF o mga screenshot' },
+   // 2026-12-21 (George, file first; Taglish needs the native check): was "A statement PDF or screenshots".
+   a_n2: { en: 'Best: the statement file (PDF)', fil: 'Mas maganda: ang statement PDF' },
+   // NEW 2026-12-21: the first card's gold goes to the steps; this link is for those who already have it.
+   a_have: { en: 'I already have it', fil: 'Meron na ako' },
    // NEW 2026-12-15 (not in the design's STRINGS.md; Taglish needs the native check): a quiet account still helps.
    a_n4: { en: 'Don’t use it much? It still helps us', fil: 'Bihira gamitin? Makakatulong pa rin' },
    // NEW 2026-12-16 (Taglish needs the native check): the drawn "this, not that" (ListNotReceipt).
@@ -45,6 +48,12 @@ export const STATEMENT_STRINGS = {
    h_own: { en: 'See it done', fil: 'Panoorin' },
    h_pw: { en: 'My file needs a password', fil: 'May password ang file ko' },
    h_add: { en: 'Add your pages', fil: 'Ilagay ang mga page' },
+   // NEW 2026-12-21 (file first; Taglish needs the native check): the file steps' gold, the way out to screenshots,
+   // and what screenshots must show (the whole month; no column cropped off).
+   h_add_file: { en: 'Add the file', fil: 'Ilagay ang file' },
+   h_nofile: { en: 'My app can’t make a file', fil: 'Walang file sa app ko' },
+   sh_need1: { en: 'All of the last 30 days', fil: 'Buong huling 30 araw' },
+   sh_need2: { en: 'Amount and balance showing, nothing cut off', fil: 'Kita ang halaga at balance, walang putol' },
    h_again: { en: 'Show me how again', fil: 'Ipakita ulit kung paano' },
    g_1: { en: 'Open your app', fil: 'Buksan ang app mo' },
    g_2: { en: 'Tap History or Transactions', fil: 'I-tap ang History o Transactions' },

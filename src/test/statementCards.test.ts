@@ -172,9 +172,11 @@ describe('registration: knows how → two uploads → Send → one sentence → 
       await settle();
       expect(line()).toContain('This helps us say yes faster. Everyone does this.');
       expect(container.textContent).toContain('From GCash, Maya, your bank or pay app');
-      expect(container.textContent).toContain('A statement PDF or screenshots');
-      expect(byText('Add your pages')?.hasAttribute('data-main')).toBe(true);
-      expect(byText('I don’t know how')).toBeTruthy();
+      // File first (2026-12-21): the file is named as the best; the gold opens the steps, adding now is the link.
+      expect(container.textContent).toContain('Best: the statement file (PDF)');
+      expect(container.textContent).not.toMatch(/screenshot/i);
+      expect(byText('Show me how')?.hasAttribute('data-main')).toBe(true);
+      expect(byText('I already have it')).toBeTruthy();
       expect(byText('I can’t do this')).toBeTruthy();
       oneMain();
       expect(api.openStatement).toHaveBeenCalledWith('registration', null);
@@ -219,11 +221,12 @@ describe('registration: knows how → two uploads → Send → one sentence → 
 });
 
 describe('the how-to: only when asked', () => {
-   it('"I don\'t know how" → Which one? → GCash → its steps (Email PDF first); the choice is remembered', async () => {
+   it('the gold "Show me how" → Which one? → GCash → its FILE steps (no tabs, not marked as asked); the choice is remembered', async () => {
       await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 't'.repeat(32), onDone: vi.fn() }));
       await settle();
-      await click(byText('I don’t know how'));
-      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'howto', 'asked');
+      await click(byText('Show me how'));
+      // The normal way in now: the howto column keeps meaning "asked for help".
+      expect(api.markStatement).not.toHaveBeenCalledWith('st-1', 'howto', expect.anything());
       expect(line()).toBe('Which one do you use?');
       expect($$('.chip').map((c) => c.textContent)).toEqual(['GGCash', 'MMaya', 'BBPI', 'BBDO', 'UUnionBank', 'LLandbank', '+Other']);
       expect(($('[data-main]') as HTMLButtonElement).disabled).toBe(true);
@@ -231,25 +234,90 @@ describe('the how-to: only when asked', () => {
       await click($('[data-main]'));
       expect(api.markStatement).toHaveBeenCalledWith('st-1', 'source_app', 'gcash');
       expect(line()).toBe('Here is how to get it from GCash.');
-      expect($$('[role=tab]').map((t) => t.textContent)).toEqual(['Email PDF', 'Screenshots']);
+      // Screenshots are no longer an equal tab next to the file.
+      expect($$('[role=tab]')).toHaveLength(0);
       expect($$('.stepc')).toHaveLength(5);
       for (const s of $$('.stepc p span')) expect((s.textContent ?? '').split(/\s+/).length).toBeLessThanOrEqual(10);
       expect($$('.stepc em')[0].textContent).toBe('Example');
+      expect(container.textContent).toContain('Your GCash Transaction History');
       expect(container.textContent).not.toContain('Reviewer');
+      expect(byText('Add the file')?.hasAttribute('data-main')).toBe(true);
       expect(byText('My file needs a password')).toBeTruthy();
       expect(byText('See it done')).toBeUndefined();
-      await click($$('[role=tab]')[1]);
+      oneMain();
+      // "My app can't make a file": the screenshot steps, and plainly what they must show.
+      await click(byText('My app can’t make a file'));
+      expect($$('.stepc')).toHaveLength(3);
+      expect(container.textContent).toContain('All of the last 30 days');
+      expect(container.textContent).toContain('Amount and balance showing, nothing cut off');
+      expect(byText('Add your pages')?.hasAttribute('data-main')).toBe(true);
       expect(byText('My phone won’t let me screenshot')).toBeTruthy();
       oneMain();
+      // Recorded through the same route mark as before (the server allows only its known values).
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([['2026-11-01', '2026-11-30']], [], 30) }));
+      await click(byText('Add your pages'));
+      await addFiles([png()]);
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'route', 'screenshots');
+   });
+   it('screenshots → "Get the GCash file instead" brings the file steps back; the file is marked as the file route', async () => {
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: { ...STATE, source_hint: 'gcash' }, token: 't'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      await click(byText('Show me how'));
+      expect(line()).toBe('Here is how to get it from GCash.');
+      await click(byText('My app can’t make a file'));
+      expect(byText('Add your pages')).toBeTruthy();
+      await click(byText('Get the GCash file instead'));
+      expect($$('.stepc')).toHaveLength(5);
+      expect(container.textContent).not.toContain('All of the last 30 days');
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([['2026-11-01', '2026-11-30']], [], 30) }));
+      await click(byText('Add the file'));
+      await addFiles([pdf()]);
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'route', 'file');
+   });
+   it('pictures added from the file steps are marked as screenshots (the files decide, as the server does)', async () => {
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: { ...STATE, source_hint: 'gcash' }, token: 't'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      await click(byText('Show me how'));
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([['2026-11-01', '2026-11-30']], [], 30) }));
+      await click(byText('Add the file'));
+      await addFiles([png()]);
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'route', 'screenshots');
+      expect(api.markStatement).not.toHaveBeenCalledWith('st-1', 'route', 'file');
+   });
+   it('an app with no statement file (BDO, Maya): screenshots as the normal steps, with what they must show, no "can\'t make a file"', async () => {
+      for (const [hint, appName] of [['bdo', 'BDO'], ['maya', 'Maya']] as const) {
+         await mount(h(StatementStep, { context: 'registration', lang: 'en', state: { ...STATE, source_hint: hint }, token: 't'.repeat(32), onDone: vi.fn() }));
+         await settle();
+         await click(byText('Show me how'));
+         expect(line()).toBe(`Here is how to get it from ${appName}.`);
+         expect(container.textContent).toContain('All of the last 30 days');
+         expect(container.textContent).toContain('Amount and balance showing, nothing cut off');
+         expect(byText('Add your pages')?.hasAttribute('data-main')).toBe(true);
+         expect(byText('My app can’t make a file')).toBeUndefined();
+         expect(byText('My phone won’t let me screenshot')).toBeTruthy();
+         await act(async () => root.unmount());
+         root = createRoot(container);
+      }
+   });
+   it('Taglish: the file steps and the way to screenshots', async () => {
+      await mount(h(StatementStep, { context: 'registration', lang: 'fil', state: { ...STATE, source_hint: 'gcash' }, token: 't'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      expect(container.textContent).toContain('Mas maganda: ang statement PDF');
+      expect(byText('Meron na ako')).toBeTruthy();
+      await click(byText('Ipakita kung paano'));
+      expect(byText('Ilagay ang file')?.hasAttribute('data-main')).toBe(true);
+      await click(byText('Walang file sa app ko'));
+      expect(container.textContent).toContain('Buong huling 30 araw');
+      expect(container.textContent).toContain('Kita ang halaga at balance, walang putol');
    });
    it('reviewer marker only in test mode, only on unchecked routes; her own video only when the file exists (tap to play, muted)', async () => {
       api.hasOwnVideo.mockResolvedValue(true);
       await mount(h(StatementStep, { context: 'registration', lang: 'en', state: { ...STATE, test: true, source_hint: 'gcash' }, token: 't'.repeat(32), onDone: vi.fn() }));
       await settle();
-      await click(byText('I don’t know how'));
+      await click(byText('Show me how'));
       expect(line()).toBe('Here is how to get it from GCash.');
       expect(container.textContent).not.toContain('Reviewer: not checked on a phone yet');
-      await click($$('[role=tab]')[1]);
+      await click(byText('My app can’t make a file'));
       expect(container.textContent).toContain('Reviewer: not checked on a phone yet');
       expect($('video')).toBeNull();
       await click(byText('See it done'));
@@ -261,12 +329,14 @@ describe('the how-to: only when asked', () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 't'.repeat(32), onDone: vi.fn() }));
       await settle();
-      expect(byText('Show me how')).toBeUndefined();
+      expect(line()).not.toBe('Need help? I can show you how.');
       await act(async () => {
          vi.advanceTimersByTime(60_000);
       });
       await settle();
       expect(line()).toBe('Need help? I can show you how.');
+      // Still one gold "Show me how" (now the first card's main button); after the nudge it is marked idle_60s.
+      expect($$('button').filter((b) => b.textContent?.trim() === 'Show me how')).toHaveLength(1);
       await click(byText('Show me how'));
       expect(api.markStatement).toHaveBeenCalledWith('st-1', 'howto', 'idle_60s');
       expect(line()).toBe('Which one do you use?');
@@ -492,7 +562,8 @@ describe('the loan request front', () => {
       expect(line()).toContain('Your last one is from 14 October.');
       expect(container.textContent).toContain('GCash, like last time');
       expect(container.textContent).toContain('I need a new one each time. It only takes a minute.');
-      expect(byText('Show me how again')).toBeTruthy();
+      expect(byText('Show me how')?.hasAttribute('data-main')).toBe(true);
+      expect(byText('I already have it')).toBeTruthy();
       expect(api.openStatement).toHaveBeenCalledWith('loan_request', 'gcash');
       api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([['2026-11-01', '2026-11-30']], [], 30) }));
       await addFiles([pdf()]);
@@ -515,6 +586,7 @@ describe('the loan request front', () => {
       await settle();
       expect(line()).toContain('Bago ang bagong loan mo, ipakita ang huling 30 araw.');
       expect(line()).toContain('Wala pa akong ganito mula sa’yo.');
-      expect(byText('Ilagay ang mga page')?.hasAttribute('data-main')).toBe(true);
+      expect(byText('Ipakita kung paano')?.hasAttribute('data-main')).toBe(true);
+      expect(byText('Meron na ako')).toBeTruthy();
    });
 });
