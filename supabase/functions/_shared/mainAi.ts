@@ -11,6 +11,9 @@
 import { alertGeminiFailure } from './geminiAlert.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 
+// The website's type check also reads this file and does not know Deno.
+declare const Deno: { env: { get(name: string): string | undefined } };
+
 export const MAIN_AI_KEY = 'main_ai';
 export const DEEPSEEK_CHAT_URL = 'https://api.deepseek.com/chat/completions';
 const TTL_MS = 60_000;

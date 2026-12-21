@@ -1,6 +1,6 @@
 import { withToday } from './aiToday.ts';
 import { type AiPart, askBackup, BACKUP_MODEL, BACKUP_NAME, backupKey, backupUnusable, errorStatus } from './backupReader.ts';
-import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
+import { geminiFetch } from './geminiModel.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords, withoutPasswords } from './pdfPasswordShape.ts';
 import { billNotes, checksForAi, COPY_PROMPT, type CopiedPapers, MAYBE_UNREAD, type PayHistory, paydayChecks, payslipOff, type ProofCheck, sumChecks, toCopiedPapers } from './proofChecks.ts';
