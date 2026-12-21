@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { type GateDeps, hearSound, quickVerdict, readsAsSpeech, soundPathOf, wordsIn } from './hearGate.ts';
+import { type GateDeps, geminiHears, hearSound, quickVerdict, readsAsSpeech, soundPathOf, wordsIn, wordsOfAnswer } from './hearGate.ts';
 import { listen } from './secondListener.ts';
 
 const deps = (words: string, clear: boolean | null = true, wav: Uint8Array | null = new Uint8Array([1])): GateDeps & { asked: number } => {
@@ -93,4 +93,20 @@ Deno.test('gibberish is told from speech without any AI (what the speech AI wrot
    // The text AI is down and is not even asked: gibberish is still sent back.
    const d = deps('Cain reaganas, meigis asers o, sersers dot o no.', null);
    assertEquals([(await hearSound(d, 't/intro-1.wav', 7))?.verdict, d.asked], ['hard', 0]);
+});
+
+Deno.test('Gemini listens: one text is asked for, and a list of words or a wrapped answer is read too', async () => {
+   assertEquals(wordsOfAnswer('{"words":" Ako si Ana "}'), 'Ako si Ana');
+   assertEquals(wordsOfAnswer('{"words":["Ako","si","Ana"]}'), 'Ako si Ana');
+   assertEquals(wordsOfAnswer('[{"words":"Ako si Ana"}]'), 'Ako si Ana');
+   assertEquals(wordsOfAnswer('{"words":""}'), '');
+   assertEquals(wordsOfAnswer('{"text":"Ako"}'), null);
+   let sent = '';
+   const call = ((_url: unknown, init: RequestInit) => {
+      sent = String(init.body);
+      const body = { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"words":"Ako si Ana"}' }] } }] };
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+   }) as unknown as typeof fetch;
+   assertEquals(await geminiHears('k', new Uint8Array([1]), call), 'Ako si Ana');
+   assertEquals(JSON.parse(sent).generationConfig.responseSchema.required, ['words']);
 });
