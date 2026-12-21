@@ -35,6 +35,7 @@ import { type DocKind, docKindOf } from './docKind.ts';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, type ScanInput, scansOnValue } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue } from './incomeDefinitions.ts';
 import { type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
+import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
@@ -113,7 +114,7 @@ export type StatementDeps = {
    /** Opens a PDF with (or without) a password. Never throws, never logs the password. */
    openPdf: (bytes: Uint8Array<ArrayBuffer>, password?: string) => Promise<OpenResult>;
    /** opts.scan: the document_scans setting is on (the reader also gets incomeDocs.SCAN_NOTE). */
-   read: (file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }, password: string | null, opts?: { scan?: boolean }) => Promise<{ read: IncomeProofRead; doc: Extracted | null; failedPages?: number }>;
+   read: (file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }, password: string | null, opts?: { scan?: boolean }) => Promise<{ read: IncomeProofRead; doc: Extracted | null; failedPages?: number; failed?: true }>;
    account: (userId: string) => Promise<{ names: string[]; phones: string[]; birthdate?: string | null }>;
    lists: () => Promise<Lists>;
    minDays: () => Promise<number>;
@@ -350,6 +351,9 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows: c.rows, docWord: c.docWord, docKind: c.docKind ?? null, read: r, undated: c.undated === true };
       })
    );
+   // Our reader broke (no AI credit, no answer): nothing is known about their file. Never "wrong document" or "can't read
+   // this one", and nothing is saved from the other files: the app says the check didn't work and tries again.
+   if (results.some((x) => 'read' in x && x.read?.failed)) return { ok: false, error: 'read_failed' };
    // A page of the list with no date on it (the app's date line was scrolled off): with a dated page of the same
    // statement (this call or an earlier one) it is kept as a page, no problem and no days; on its own it stays
    // "I can't read this one" (that card asks for the whole page, with the dates).
@@ -472,7 +476,7 @@ const statementSettings = new WeakMap<SupabaseClient, Promise<Record<string, str
 const settingsOf = (svc: SupabaseClient) => {
    let got = statementSettings.get(svc);
    if (!got) {
-      got = Promise.resolve(svc.from('telegram_bot_settings').select('key, value').in('key', ['statement_min_days_covered', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY])).then(
+      got = Promise.resolve(svc.from('telegram_bot_settings').select('key, value').in('key', ['statement_min_days_covered', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY])).then(
          ({ data }) => Object.fromEntries(((data as Array<{ key: string; value: string | null }> | null) ?? []).map((r) => [r.key, r.value])),
          () => ({})
       );
@@ -543,7 +547,8 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
          },
          ...(password ? { passwords: { [file.name]: password } } : {}),
          ...(opts?.scan ? { scan: true } : {}),
-         ...(definitions ? { definitions: true } : {})
+         ...(definitions ? { definitions: true } : {}),
+         ...photoReaderIf(photoReaderOnValue((await settingsOf(svc))[PHOTO_READER_KEY]), svc)
       });
       return failedPages ? { ...out, failedPages } : out;
    },

@@ -125,6 +125,19 @@ Deno.test('intake read, setting on: SCAN_NOTE appended last, same saved read, th
    assertEquals((a.p_file_hashes as string[]).length, 1);
 });
 
+Deno.test('intake read, our reader down (no AI credit): saved as failed, never as a file we could not read', async () => {
+   const { svc, rpcs } = fakeSvc('off');
+   const realFetch = globalThis.fetch;
+   globalThis.fetch = (() => Promise.resolve(new Response('Insufficient Balance', { status: 402 }))) as typeof fetch;
+   try {
+      const reply = (await readIntakeUpload(svc as never, USER, TOKEN, 'proof', [`${TOKEN}/intake-proof-1.png`], 'test-key')) as { read: { status: string } };
+      assertEquals(reply.read.status, 'failed');
+      assertEquals((rpcs[0].args.p_read as { status: string }).status, 'failed');
+   } finally {
+      globalThis.fetch = realFetch;
+   }
+});
+
 Deno.test('loadIntakeSettings: one query; unreadable = seeds and off', async () => {
    assertEquals((await loadIntakeSettings(fakeSvc('on').svc as never)).scans, true);
    assertEquals((await loadIntakeSettings(fakeSvc('off').svc as never)).scans, false);

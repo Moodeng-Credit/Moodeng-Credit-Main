@@ -203,6 +203,15 @@ Deno.test('gemini_whole: one call per photo, high resolution, rows de-duplicated
    assertEquals(out.stats.error, null);
 });
 
+Deno.test('gemini_live: the forms\' own path with the photo reader on; DeepSeek is not called; calls and cost show', async () => {
+   geminiFake();
+   const out = await runArm('gemini_live', [await shot(1), await shot(2)], deps());
+   assertEquals(calls.length, 2);
+   assert(calls.every((c) => c.url.includes('generativelanguage')));
+   assertEquals(out.rows.length, 3);
+   assertEquals([out.stats.error, out.stats.ai_calls, out.stats.input_tokens, out.stats.output_tokens], [null, 2, 4000, 1000]);
+});
+
 Deno.test('gemini_ultra: per-picture ultra-high setting, no global one', async () => {
    geminiFake();
    await runArm('gemini_ultra', [await shot(1), await shot(2)], deps());

@@ -22,6 +22,7 @@ import { readCoeFor } from './coeSalary.ts';
 import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiAnswer, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, MAX_INLINE_BYTES, settingCut } from './geminiPreScreen.ts';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
+import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { intakeWallet, intakeWalletLines, notYetLabel, placeIntake } from './intakePlacement.ts';
@@ -819,17 +820,18 @@ async function missingLines(svc: SupabaseClient, row: Row, grade: PreScreenGrade
  * the document_scans setting (documentScans.ts) and the income_definitions setting (incomeDefinitions.ts). Never
  * throws: unreadable = the seed, scans off and definitions off.
  */
-async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: readonly string[]; scans: boolean; definitions: boolean }> {
+async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: readonly string[]; scans: boolean; definitions: boolean; photos: boolean }> {
    try {
-      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY]);
+      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY]);
       const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
       return {
          merchants: gamblingMerchantsFrom(rows.find((r) => r.key === 'gambling_merchants')?.value),
          scans: scansOnValue(rows.find((r) => r.key === DOCUMENT_SCANS_KEY)?.value),
-         definitions: incomeDefinitionsFromRows(rows)
+         definitions: incomeDefinitionsFromRows(rows),
+         photos: photoReaderOnValue(rows.find((r) => r.key === PHOTO_READER_KEY)?.value)
       };
    } catch {
-      return { merchants: GAMBLING_SEED, scans: false, definitions: false };
+      return { merchants: GAMBLING_SEED, scans: false, definitions: false, photos: false };
    }
 }
 
@@ -1013,13 +1015,14 @@ export async function gradePreScreening(
          const openFiles = files.filter((f) => !isLockedPdf(f));
          const openedFiles = unlocked ? files.filter((f) => unlocked.passwords[f.name]) : [];
          // An opened PDF is read first, so Gemini grades the answers knowing what it shows (it never gets the file).
-         const { scans, definitions } = await settings;
+         const { scans, definitions, photos } = await settings;
          const pdfRead =
             openedFiles.length && apiKey
                ? await readIncomeDoc(apiKey, openedFiles, {
                     passwords: unlocked!.passwords,
                     ...(scans ? { scan: true } : {}),
-                    ...(definitions ? { definitions: true } : {})
+                    ...(definitions ? { definitions: true } : {}),
+                    ...photoReaderIf(photos, svc)
                  }).then(
                     (r) => {
                        if (scans) keepScan(r.doc, incomeFiles.filter((_, i) => openedFiles.includes(files[i])).map((f) => f.path), openedFiles.map((f) => f.bytes));
@@ -1126,8 +1129,8 @@ export async function gradePreScreening(
                     merchants: await merchants,
                     ownNames: [row.name, ...otherNames]
                  }).catch(() => null);
-                 const { scans, definitions } = await settings;
-                 const defs = definitions ? { definitions: true } : {};
+                 const { scans, definitions, photos } = await settings;
+                 const defs = { ...(definitions ? { definitions: true } : {}), ...photoReaderIf(photos, svc) };
                  if (scans) {
                     const out = await readIncomeDoc(apiKey, loaded, { ...(unlocked ? { passwords: unlocked.passwords } : {}), scan: true, ...defs });
                     keepScan(out.doc, incomeFiles.map((f) => f.path), loaded.map((f) => f.bytes));

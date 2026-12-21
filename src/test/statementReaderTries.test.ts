@@ -8,6 +8,7 @@ describe('Test lab statement photo reader: the readers, tries, cut off', () => {
          'current',
          'deepseek_single',
          'gemini_whole',
+         'gemini_live',
          'gemini_ultra',
          'gemini_bands',
          'gemini_bands_2x',
