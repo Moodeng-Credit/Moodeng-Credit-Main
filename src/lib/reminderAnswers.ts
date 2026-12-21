@@ -227,6 +227,8 @@ type Copy = {
    /** "Move my due date" (switch move_due_date). Never says how limits work. */
    moveMine: string;
    whenPay: string;
+   /** Under "When can you pay?": a move costs nothing. */
+   noFee: string;
    payday: string;
    moveTo: (day: string) => string;
    moved: string;
@@ -264,6 +266,7 @@ export const ANSWER_COPY: Record<'en' | 'fil', Copy> = {
       close: 'Close',
       moveMine: 'Move my due date',
       whenPay: 'When can you pay?',
+      noFee: 'No extra fee.',
       payday: 'payday',
       moveTo: (d) => `Move to ${d}`,
       moved: 'Moved',
@@ -302,6 +305,7 @@ export const ANSWER_COPY: Record<'en' | 'fil', Copy> = {
       // FIL: NEEDS A NATIVE SPEAKER CHECK (move_due_date words, 2026-12-20)
       moveMine: 'Ilipat ang due date ko',
       whenPay: 'Kailan ka makakabayad?',
+      noFee: 'Walang dagdag na bayad.', // FIL: NEEDS A NATIVE SPEAKER CHECK
       payday: 'sahod',
       moveTo: (d) => `Ilipat sa ${d}`,
       moved: 'Nailipat na',
