@@ -1206,5 +1206,20 @@ export const filipinoCoverageG: Record<string, string> = {
    // Loan form while another loan or request uses part of the limit (Dec 2026). NEEDS A NATIVE CHECK.
    'Left to borrow: $': 'Puwede pang hiramin: $',
    'You have $50 left to borrow right now.': 'Puwede ka pang humiram ng $50 ngayon.',
-   'What you can still borrow while your other loan or request is open.': 'Ang puwede mo pang hiramin habang may bukas kang loan o request.'
+   'What you can still borrow while your other loan or request is open.': 'Ang puwede mo pang hiramin habang may bukas kang loan o request.',
+   // Our AI is down and their paper waits: proof page + the loan form's card (Dec 2026). NEEDS A NATIVE CHECK.
+   'Thanks, we got it!': 'Salamat, natanggap na namin!',
+   'Thanks for your answers!': 'Salamat sa mga sagot mo!',
+   'Our reader isn’t working right now. We’ll read your paper later.':
+      'Hindi gumagana ang reader namin ngayon. Babasahin namin ang papel mo mamaya.',
+   'Waiting to be read': 'Naghihintay na mabasa',
+   'Team review': 'Pagtingin ng team',
+   'No need to send it again.': 'Hindi na kailangang i-send ulit.',
+   'Please come back later.': 'Bumalik ka na lang mamaya.',
+   'Please come back later to finish your loan request.': 'Bumalik ka na lang mamaya para tapusin ang loan request mo.',
+   'Send “DOCS” to us on Messenger so we can reach you there.': 'I-send ang “DOCS” sa amin sa Messenger para ma-contact ka namin doon.',
+   'Send “DOCS” on Messenger': 'I-send ang “DOCS” sa Messenger',
+   'We have your paper': 'Nasa amin na ang papel mo',
+   'We have your paper, but our reader isn’t working right now. No need to send it again. Please come back later to finish your request.':
+      'Nasa amin na ang papel mo, pero hindi gumagana ang reader namin ngayon. Hindi na kailangang i-send ulit. Bumalik ka na lang mamaya para tapusin ang request mo.'
 };

@@ -8,6 +8,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { screenCoverage } from '@/i18n/coverage/fil';
+import { localizeNode } from '@/i18n/LocalizationDomBridge';
+import { buildPhraseMap, getTranslation } from '@/i18n/phraseTranslation';
+import { gateMessage, incomeDocGate } from '@/lib/incomeDocSteps';
+
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const supa = vi.hoisted(() => {
@@ -129,5 +134,27 @@ describe('Documents page ?send=', () => {
       }
       supa.setFacts({ tiers: [], latest: { ...latest, read: true, waiting: false } });
       expect(await open('/documents')).toContain('Read and checked');
+   });
+
+   it('the same screen in Filipino: every waiting line is translated, nothing half English', async () => {
+      const phrases = buildPhraseMap('fil', screenCoverage);
+      supa.setStatus([{ ...APPROVED, stage: 'in_review' }]);
+      const latest = { id: APPROVED.id, created_at: APPROVED.sent_at, read: false, failed: false, useful: false, waiting: true };
+      supa.setFacts({ tiers: [], latest });
+      for (const url of ['/documents', '/documents?back=loan&amount=20&repay=22']) {
+         await open(url);
+         localizeNode(container, 'fil', phrases);
+         const text = container.textContent ?? '';
+         expect(text).toContain('Hindi na kailangang i-send ulit. Bumalik ka na lang mamaya');
+         expect(text).toContain('Naghihintay na mabasa');
+         expect(text).toContain('Pagtingin ng team');
+         expect(text).not.toMatch(/No need|come back later|reader isn|Waiting to|Team review|we got it|reach you there/);
+         act(() => root.unmount());
+         root = createRoot(container);
+      }
+      // The loan form's card is one long string: it only translates when the whole string matches.
+      const gate = incomeDocGate(40, { steps: [{ min: 1, months: 0 }], latest: { ...latest, createdAt: Date.now() }, doc: null } as never, Date.now());
+      expect(gate.ok).toBe(false);
+      if (!gate.ok) expect(getTranslation(phrases, gateMessage(gate))).toContain('Nasa amin na ang papel mo');
    });
 });

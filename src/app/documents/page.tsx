@@ -908,7 +908,9 @@ export default function DocumentsPage({
                   <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
                      {waitingRead ? (
                         <>
-                           <b>No need to send it again.</b> Please come back later{fromLoan ? ' to finish your loan request' : ''}.
+                           {/* One whole string: split in pieces it can't be translated. */}
+                           <b>No need to send it again.</b>{' '}
+                           {fromLoan ? 'Please come back later to finish your loan request.' : 'Please come back later.'}
                         </>
                      ) : fromLoan ? (
                         // Came from the loan form: the request is the next thing, not waiting on us.
