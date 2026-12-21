@@ -4,10 +4,11 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
  * Follow-up page (/follow-up) for a team helper: who to contact, with their contacts, what she logged and her pay.
  * From public.my_followup_board() (migration 20261220030000_followup_board). Only people with a row in
  * app_private.followup_helpers (added by hand) and admins get `allowed: true`; everyone else gets nothing.
- * Admins can view a helper's board read-only with public.admin_followup_board(who).
+ * Admins can view a helper's board read-only with public.admin_followup_board(who). An admin's own page shows
+ * everyone's contacts, with who made each one (public.team_followup_updates()).
  *
  * Lists are computed live on the server, so rows close by themselves: a repaid loan leaves Overdue / Due soon,
- * a cash-out (or a repayment) leaves New. Contact fields on a row are HER OWN contacts only.
+ * a cash-out (or a repayment) leaves New. For a helper, contact fields on a row are HER OWN contacts only.
  */
 
 export type FollowUpKind = 'overdue' | 'soon' | 'new';
@@ -90,6 +91,10 @@ export interface FollowUpRow {
    wrong_number: boolean;
    /** A short note the team set on this person (shown on the card), or null. Never sent to the borrower. */
    team_note?: string | null;
+   /** Admin's own page only: who made the latest contact ("You" or a name). Unset on a helper's page. */
+   last_by?: string | null;
+   /** Admin's own page only: who wrote `my_last_note` ("You" or a name). */
+   note_by?: string | null;
 }
 
 export interface FollowUpDoneCounts {
@@ -140,6 +145,8 @@ export interface FollowUpLogEntry {
    created_at: string;
    /** A loan of that person was fully repaid within 10 days after this contact. */
    repaid_after: boolean;
+   /** Admin's own page only: who made this contact ("You" or a name). */
+   by?: string | null;
 }
 
 /** The helper's contract, shown in /follow-up. `signed` false = she still has to sign this text. */
@@ -174,6 +181,8 @@ export interface FollowUpBoard {
    pay: FollowUpPay | null;
    /** Set when an admin views someone else's board (read-only): their username. */
    viewing: string | null;
+   /** Admin's own page: 'all' = everyone's contacts are shown; 'failed' = they could not load, only the admin's own are. */
+   team?: 'all' | 'failed';
 }
 
 export const NOT_ALLOWED: FollowUpBoard = {
@@ -296,6 +305,9 @@ function parsePay(v: unknown): FollowUpPay | null {
    return { enabled: o.enabled === true, this_month: thisMonth, last_month: lastMonth };
 }
 
+/** "You" for the admin's own contacts, else the name the server sent. */
+const byLabel = (name: unknown, mine: unknown): string => (mine === true ? 'You' : (str(name) ?? 'Team'));
+
 function parseLog(v: unknown): FollowUpLogEntry[] {
    if (!Array.isArray(v)) return [];
    const out: FollowUpLogEntry[] = [];
@@ -315,7 +327,8 @@ function parseLog(v: unknown): FollowUpLogEntry[] {
          promise_date: ymdOrNull(o.promise_date),
          note: str(o.note),
          created_at: created,
-         repaid_after: o.repaid_after === true
+         repaid_after: o.repaid_after === true,
+         ...(str(o.by) ? { by: byLabel(o.by, o.mine) } : {})
       });
    }
    return out;
@@ -370,8 +383,49 @@ export function parseFollowUpBoard(data: unknown): FollowUpBoard {
 }
 
 /**
+ * An admin's own board with everyone's contacts put in: each row gets its newest contact and note by anyone, and
+ * the log is everyone's. Not an admin (`allowed` false) = the board as it was.
+ */
+export function withTeamUpdates(board: FollowUpBoard, data: unknown): FollowUpBoard {
+   const o = data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
+   if (!board.allowed || board.contract_needed || o?.allowed !== true) return board;
+   const people = o.people && typeof o.people === 'object' ? (o.people as Record<string, unknown>) : {};
+   const merge = (rows: FollowUpRow[]): FollowUpRow[] =>
+      rows.map((row) => {
+         const p = people[row.key] as Record<string, unknown> | undefined;
+         const at = p ? isoOrNull(p.last_contact_at) : null;
+         if (!p || !at) return row;
+         const note = str(p.note);
+         return {
+            ...row,
+            last_contact_at: at,
+            last_channel: oneOf(p.last_channel, CHANNELS),
+            last_result: oneOf(p.last_result, RESULTS),
+            last_promise_date: ymdOrNull(p.last_promise_date),
+            // The server takes a result only from the person who made the contact.
+            last_contact_id: p.last_mine === true ? idOrNull(p.last_contact_id) : null,
+            contacts: count(p.contacts),
+            tries: count(p.tries),
+            contacted_today: p.contacted_today === true,
+            last_by: byLabel(p.last_by, p.last_mine),
+            my_last_note: note,
+            my_last_note_at: isoOrNull(p.note_at),
+            note_by: note ? byLabel(p.note_by, p.note_mine) : null
+         };
+      });
+   return {
+      ...board,
+      overdue: merge(board.overdue),
+      due_soon: merge(board.due_soon),
+      new_funded: merge(board.new_funded),
+      log: parseLog(o.log),
+      team: 'all'
+   };
+}
+
+/**
  * Her own board, or (`who` given, admins only) that helper's board, read-only. A non-admin who adds ?as= to the
- * address just gets her own board.
+ * address just gets her own board. An admin's own board comes with everyone's contacts.
  */
 export async function fetchFollowUpBoard(who?: string | null): Promise<FollowUpBoard> {
    const supabase = getSupabaseBrowserClient();
@@ -383,7 +437,12 @@ export async function fetchFollowUpBoard(who?: string | null): Promise<FollowUpB
    }
    const { data, error } = await supabase.rpc('my_followup_board');
    if (error) throw error;
-   return parseFollowUpBoard(data);
+   const board = parseFollowUpBoard(data);
+   // A helper is paid from this page; an admin is not. Only an admin's page asks for everyone's contacts
+   // (the server checks again and sends nothing to anyone else).
+   if (!board.allowed || board.contract_needed || board.contract || board.pay?.enabled) return board;
+   const team = await supabase.rpc('team_followup_updates');
+   return team.error ? { ...board, team: 'failed' } : withTeamUpdates(board, team.data);
 }
 
 /** She tapped WhatsApp / Call / Facebook or "Log a contact" on a card. Returns the contact id. */
@@ -467,10 +526,7 @@ export function signNameProblem(name: string): string | null {
 }
 
 export type ContractBlock =
-   | { kind: 'part'; text: string }
-   | { kind: 'section'; text: string }
-   | { kind: 'text'; text: string }
-   | { kind: 'list'; items: string[] };
+   { kind: 'part'; text: string } | { kind: 'section'; text: string } | { kind: 'text'; text: string } | { kind: 'list'; items: string[] };
 
 /**
  * The contract text as blocks to draw: "# " a part title, "## " a section title, "- " list items (lines in a row
@@ -701,7 +757,7 @@ export function summaryLines(row: FollowUpRow, kind: FollowUpKind): string[] {
       const chars = Array.from(note);
       const cut = chars.length > NOTE_MAX ? `${chars.slice(0, NOTE_MAX).join('').trimEnd()}…` : note;
       const day = row.my_last_note_at ? ` (${shortDay(manilaDay(new Date(row.my_last_note_at)))})` : '';
-      lines.push(`Your note${day}: ${cut}`);
+      lines.push(`${row.note_by && row.note_by !== 'You' ? `${row.note_by}'s` : 'Your'} note${day}: ${cut}`);
    }
    return lines;
 }
@@ -844,6 +900,14 @@ export function contactLine(row: FollowUpRow, now: Date = new Date()): FollowUpC
    // The server takes a result for 7 days after the contact (a little margin for a slow phone clock).
    const canAddResult = !result && now.getTime() - Date.parse(row.last_contact_at) < 7 * 86_400_000 - 600_000;
    return { text, warn: false, needsResult: !result, canAddResult, hint };
+}
+
+/** "by Kaye" / "by you" for the contact line on an admin's page; null on a helper's page. */
+export function contactBy(row: FollowUpRow): string | null {
+   if (!row.last_by || !row.last_contact_at) return null;
+   // The wrong-number line can come from an older contact by someone else: name nobody then.
+   if (row.wrong_number && row.last_result !== 'wrong_number') return null;
+   return row.last_by === 'You' ? 'by you' : `by ${row.last_by}`;
 }
 
 export type FollowUpSection = 'top' | 'waiting' | 'done_today';

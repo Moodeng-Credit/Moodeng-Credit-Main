@@ -67,7 +67,7 @@ describe('what a recording may carry of a request', () => {
       // The follow-up board carries other borrowers' names, numbers and what they owe.
       expect(redactBody('{"allowed":true,"overdue":[{"full_name":"A","whatsapp":"639170000001","owed":22}]}', `${rest}rpc/my_followup_board`)).toBe('[redacted body]');
       // So do the admin view, and the contact log calls (keys, results and notes about other people).
-      for (const fn of ['admin_followup_board', 'log_followup_contact', 'save_followup_result', 'sign_followup_contract']) {
+      for (const fn of ['admin_followup_board', 'log_followup_contact', 'save_followup_result', 'sign_followup_contract', 'team_followup_updates']) {
          expect(redactBody('{"p_key":"abc","p_note":"talked to her mother"}', `${rest}rpc/${fn}`)).toBe('[redacted body]');
       }
       expect(redactBody('{"note":"hi"}', `${rest}rpc/my_followup_board_old`)).toBe('{"note":"hi"}');

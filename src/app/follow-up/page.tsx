@@ -15,6 +15,7 @@ import {
    applyLocalSignature,
    callLines,
    callLink,
+   contactBy,
    contactLine,
    type ContractBlock,
    contractBlocks,
@@ -62,6 +63,7 @@ import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
  * button logs a contact (without holding the link back) and asks "What happened?" on the card.
  * When a contract is published, she signs it first (tick + typed full name) and the server sends no lists until
  * then; afterwards it stays readable in the Contract tab. /follow-up-preview?contract=sign shows that first screen.
+ * An admin's own page shows everyone's contacts with who made each one.
  * /follow-up?as=<username> (admins): a helper's board, read-only. /follow-up-preview (dev only): made-up people,
  * taps change local state only.
  */
@@ -601,6 +603,7 @@ function RowCard({
    done?: boolean;
 }) {
    const line = contactLine(row);
+   const by = contactBy(row);
    const open = actions.picker?.key === row.key ? actions.picker : null;
    const parts = rowParts(row, kind);
    const under = [parts.sub, kind !== 'new' ? leftInAll(row) : null, row.loans > 1 ? `${row.loans} loans` : null]
@@ -648,7 +651,8 @@ function RowCard({
             <div className="mt-2 text-[14px] leading-5">
                <p className={clsx('font-semibold', line.warn ? WARN : 'text-[#45556c] dark:text-[#b9adc9]')}>
                   {line.text}
-                  {line.needsResult && line.canAddResult && !actions.readOnly && !open ? (
+                  {by ? ` · ${by}` : ''}
+                  {line.needsResult && line.canAddResult && row.last_contact_id !== null && !actions.readOnly && !open ? (
                      <>
                         {' · '}
                         <button
@@ -768,10 +772,10 @@ function PayBox({ board }: { board: FollowUpBoard }) {
    );
 }
 
-function LogList({ log }: { log: FollowUpLogEntry[] }) {
+function LogList({ log, everyone }: { log: FollowUpLogEntry[]; everyone: boolean }) {
    return (
       <section className="mt-6">
-         <h2 className={SECTION_TITLE}>Your contacts</h2>
+         <h2 className={SECTION_TITLE}>{everyone ? "Everyone's contacts" : 'Your contacts'}</h2>
          <ul className="mt-3 overflow-hidden rounded-[14px] bg-dv2-card">
             {log.map((e, i) => {
                const words = e.result ? resultWords(e.result, e.promise_date) : 'No result saved';
@@ -783,7 +787,11 @@ function LogList({ log }: { log: FollowUpLogEntry[] }) {
                      <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                            <p className="break-words text-[17px] font-medium leading-5 text-[#2f2540] dark:text-[#e6def2]">{e.name}</p>
-                           <p className={clsx('text-[13px] leading-[18px]', MUTED)}>{logWhen(e)}</p>
+                           <p className={clsx('text-[13px] leading-[18px]', MUTED)}>
+                              {e.by ? <span className="font-semibold text-[#6b55f7] dark:text-[#b3a6ff]">{e.by}</span> : null}
+                              {e.by ? ' · ' : ''}
+                              {logWhen(e)}
+                           </p>
                         </div>
                         <span className={clsx('shrink-0', PILL, PILL_TONE[e.repaid_after ? 'good' : e.result ? 'soon' : 'quiet'])}>
                            {e.repaid_after ? 'Repaid after' : words}
@@ -1018,6 +1026,17 @@ const SAMPLE_TO_SIGN: FollowUpBoard = {
    contract: { ...FOLLOW_UP_SAMPLE_CONTRACT, signed: false, signed_name: null, signed_at: null }
 };
 
+/** /follow-up-preview?team=all (dev only): an admin's page, with everyone's made-up contacts. */
+const SAMPLE_TEAM: FollowUpBoard = {
+   ...FOLLOW_UP_SAMPLE,
+   contract: null,
+   pay: null,
+   done: null,
+   team: 'all',
+   overdue: FOLLOW_UP_SAMPLE.overdue.map((r, i) => ({ ...r, last_by: i % 2 ? 'You' : 'Hana', note_by: 'Hana' })),
+   log: FOLLOW_UP_SAMPLE.log.map((e, i) => ({ ...e, by: i % 2 ? 'You' : 'Hana' }))
+};
+
 export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const [searchParams, setSearchParams] = useSearchParams();
    const tabParam = searchParams.get('tab');
@@ -1026,7 +1045,11 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const userId = useSelector((state: RootState) => state.auth?.user?.id);
    const [picker, setPicker] = useState<Picker | null>(null);
    const [localBoard, setLocalBoard] = useState<FollowUpBoard>(() =>
-      sample && searchParams.get('contract') === 'sign' ? SAMPLE_TO_SIGN : FOLLOW_UP_SAMPLE
+      sample && searchParams.get('contract') === 'sign'
+         ? SAMPLE_TO_SIGN
+         : sample && searchParams.get('team') === 'all'
+           ? SAMPLE_TEAM
+           : FOLLOW_UP_SAMPLE
    );
    const localId = useRef(10_000);
    const queryClient = useQueryClient();
@@ -1219,6 +1242,11 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
          refreshing={sample ? false : query.isFetching}
       >
          <PayBox board={board} />
+         {board.team === 'failed' ? (
+            <p className={clsx('mt-3 px-1 text-[14px] font-semibold', WARN)}>
+               Could not load the team&apos;s updates. You see only your own. Tap refresh.
+            </p>
+         ) : null}
          <div
             role="tablist"
             aria-label="Follow-up lists"
@@ -1274,7 +1302,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                   {current.empty}
                </p>
             ) : tab === 'log' ? (
-               <LogList log={board.log} />
+               <LogList log={board.log} everyone={board.team === 'all'} />
             ) : split && listTab ? (
                <>
                   {listTab === 'soon' ? (
