@@ -349,7 +349,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          const c = classifyRead(r, { accountNames: account.names });
          // Rows on the photo but not one line in the betting read: that read saw nothing, so it is not a check.
          if (photo) base.gambling = photoMark(photo, c.rows.length);
-         const range = c.problem === 'wrong_doc' || c.problem === 'unreadable' ? null : fileRange({ start: r.read.period_start, end: r.read.period_end }, c.rows.map((t) => t.date), today);
+         const range = c.problem === 'wrong_doc' || c.problem === 'unreadable' ? null : fileRange({ start: r.read.period_start, end: r.read.period_end }, c.rows.map((t) => t.date), today, { photo: base.mime.startsWith('image/') });
          const problem: Problem | null = c.problem ?? (isOld(range, today) ? 'old' : null);
          return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows: c.rows, docWord: c.docWord, docKind: c.docKind ?? null, read: r, undated: c.undated === true, cut: c.cut === true };
       })

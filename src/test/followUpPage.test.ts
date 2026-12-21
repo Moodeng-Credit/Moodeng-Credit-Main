@@ -79,7 +79,7 @@ describe('follow-up page (sample)', () => {
       expect(text()).toContain('Repaid after your contact: 6 × $0.75 = $4.50');
       const tabs = Array.from(container.querySelectorAll('[role="tab"]')).map((t) => t.textContent);
       // Counts on the first three (whole list), none on Calls, Log or Contract.
-      expect(tabs).toEqual(['Overdue5', 'Soon3', 'New1', 'Calls', 'Log', 'Contract']);
+      expect(tabs).toEqual(['Overdue5', 'Soon4', 'New1', 'Calls', 'Log', 'Contract']);
       expect(text()).toContain('Tried 3 times · last: no answer (yesterday)');
       expect(text()).toContain('No answer 3 days. Try Facebook, or tell the team.');
       expect(text()).toMatch(/Said [A-Z][a-z]{2} \d+, not paid yet/);
@@ -182,6 +182,9 @@ describe('follow-up page (sample)', () => {
       expect(panel.querySelector('[data-testid="call-today"]')).not.toBeNull();
       expect(panel.querySelectorAll('[data-testid="call-row"]').length).toBeGreaterThan(0);
       expect(panel.querySelector('a[href^="tel:+63"]')).not.toBeNull();
+      // Who has to pay today and in the next 2 days is on the list too, before the late ones.
+      const tags = Array.from(panel.querySelectorAll('[data-testid="call-row"]')).map((r) => r.querySelector('span')!.textContent);
+      expect(tags.slice(2, 5)).toEqual(['due today', 'due in 2 days', 'late, no reply']);
       expect(panel.textContent).toContain('No answer');
       expect(panel.textContent).toContain('Reached');
       // A person with no number: she is sent to her own lists, never to an admin page or the Page inbox.
@@ -193,6 +196,12 @@ describe('follow-up page (sample)', () => {
       const first = panel.querySelector('[data-testid="call-row"]')!;
       await click(Array.from(first.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'No answer')!);
       expect(panel.querySelectorAll('[data-testid="call-row"]').length).toBe(before - 1);
+   });
+
+   it('Soon tab: due today and in the next 2 days on top, the rest under it', async () => {
+      await click(Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]')).find((t) => t.textContent?.startsWith('Soon'))!);
+      const titles = Array.from(container.querySelectorAll('[role="tabpanel"] h2')).map((h) => h.textContent);
+      expect(titles.slice(0, 2)).toEqual(['Due today and in the next 2 days', 'Due in 3 to 10 days']);
    });
 
    it('Contract tab: who signed and when, the text, and Copy', async () => {
