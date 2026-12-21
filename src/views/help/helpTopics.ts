@@ -99,7 +99,13 @@ export interface HelpTopic {
    guide?: { path: string; label: LocalizedText };
    /** Extra search terms not already in the title/question. */
    keywords?: string[];
+   /** Only for a borrower who has the "Your request" card (switch request_status_card). */
+   needsRequestCard?: boolean;
 }
+
+/** The answers this reader gets: nothing about a card they don't have. Pure. */
+export const helpTopicsFor = (hasRequestCard: boolean): HelpTopic[] =>
+   HELP_TOPICS.filter((topic) => hasRequestCard || !topic.needsRequestCard);
 
 export const HELP_TOPICS: HelpTopic[] = [
    // ─── Getting started ──────────────────────────────────────────────────────
@@ -686,6 +692,40 @@ export const HELP_TOPICS: HelpTopic[] = [
    },
 
    // ─── Writing a loan request ───────────────────────────────────────────────
+   {
+      // The same four steps as the card (REQUEST_COPY in @/lib/requestStatusCopy). FIL: native check
+      id: 'where-is-my-request',
+      category: 'writing-request',
+      emoji: '📍',
+      needsRequestCard: true,
+      title: { en: 'Where is my request?', fil: 'Nasaan na ang request ko?' },
+      subtitle: { en: 'The 4 steps, and whose turn it is', fil: 'Ang 4 na step, at kung sino na ang kikilos' },
+      question: { en: 'Where is my loan request now?', fil: 'Nasaan na ang loan request ko?' },
+      intro: {
+         en: 'Look for "Your request" on the Request Board or your Dashboard. It shows your step.',
+         fil: 'Hanapin ang "Ang request mo" sa Request Board o sa Dashboard mo. Makikita roon ang step mo.'
+      },
+      steps: {
+         en: [
+            'Papers: "Your turn" means something is missing. Tap the card to see what.',
+            'Check: we are looking at your papers or your request.',
+            'On the board: moo-lenders can see your request.',
+            'Funded: a moo-lender sent you the USDC.'
+         ],
+         fil: [
+            'Papers: "Ikaw na" ang ibig sabihin ay may kulang pa. I-tap ang card para makita.',
+            'Check: tinitingnan namin ang papers o request mo.',
+            'Sa board: nakikita na ng moo-lenders ang request mo.',
+            'Funded: na-send na sa iyo ng moo-lender ang USDC.'
+         ]
+      },
+      watchOut: {
+         en: 'See a "Send my request" button? It is not sent yet. Tap it.',
+         fil: 'May button na "I-send ang request ko"? Hindi pa ito na-send. I-tap ito.'
+      },
+      guide: { path: '/request-board', label: { en: 'Open the Request Board', fil: 'Buksan ang Request Board' } },
+      keywords: ['status', 'pending', 'processing', 'missing', 'waiting', 'papers', 'documents', 'kulang', 'nasaan']
+   },
    {
       id: 'reason-in-english',
       category: 'writing-request',

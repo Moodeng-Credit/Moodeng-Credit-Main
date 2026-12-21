@@ -1,6 +1,7 @@
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { describeSchedule } from '@/lib/repaymentSchedule';
+import type { RequestCard } from '@/lib/requestStatus';
 import { useConnectModal } from '@rainbow-me/rainbowkit';
 import { format, parseISO } from 'date-fns';
 import { BadgeCheck, ChevronRight, Clock, ExternalLink, Send, Pencil, Share2, Sparkles, Trash2 } from 'lucide-react';
@@ -57,6 +58,7 @@ import { RequestByWord } from '@/i18n/SentenceLabels';
 import type { Loan } from '@/types/loanTypes';
 import LendChecklistModal from '@/views/dashboard/components/LendChecklistModal';
 import ParkedForInfo from '@/views/dashboard/components/ParkedForInfo';
+import SentRequestStatus from '@/views/dashboard/components/SentRequestStatus';
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
 
 type UserCardProps = Loan & {
@@ -75,6 +77,10 @@ type UserCardProps = Loan & {
    // When true, a lender card mounts already expanded (used when arriving via a shared link so
    // the request opens fully instead of collapsed behind "View Request").
    openByDefault?: boolean;
+   /** Your own request: where it is and whose move it is (@/lib/requestStatus). Null = the plain bar, as before. */
+   requestStatus?: RequestCard | null;
+   onRequestStatusChanged?: () => void;
+   statusLanguage?: 'en' | 'fil';
 };
 
 const getSafeProfileText = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined);
@@ -174,6 +180,9 @@ export default function UserCard(loan: UserCardProps) {
       tourBorrowerUsername,
       borrowerContextProfile,
       openByDefault = false,
+      requestStatus = null,
+      onRequestStatusChanged,
+      statusLanguage = 'en',
       ...loanData
    } = loan;
    const borrowerUserId = loanData.borrowerUser || '';
@@ -931,6 +940,13 @@ export default function UserCard(loan: UserCardProps) {
                      View Request
                      <ChevronRight className="w-5 h-5" />
                   </Link>
+               ) : isOwnLoan && requestStatus && loanData.loanStatus === 'Requested' ? (
+                  <SentRequestStatus
+                     card={requestStatus}
+                     language={statusLanguage}
+                     onCall={() => setShowRebook(true)}
+                     onChanged={onRequestStatusChanged}
+                  />
                ) : isOwnLoan && loanData.onHoldSince && loanData.onHoldReason !== SILENT_TEAM_HOLD && loanData.loanStatus === 'Requested' ? (
                   // Hidden from lenders until they rebook; booking a new call puts it straight back.
                   <div className="flex flex-col gap-md-2 rounded-md-lg border border-[#f5c56b] bg-[#fff6e0] p-md-3">

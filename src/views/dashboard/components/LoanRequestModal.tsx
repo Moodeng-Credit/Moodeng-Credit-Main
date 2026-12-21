@@ -67,7 +67,7 @@ import { INCOME_ASK_REQUIRED, isStaleIncomeReview } from '@/lib/incomeAsk';
 import { gateMessage, type IncomeDocGate, incomeDocGate } from '@/lib/incomeDocSteps';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { fetchMyPapers } from '@/lib/papersApi';
-import { type MyPapers, papersStepNeeded } from '@/lib/papersStep';
+import { type MyPapers, papersCanSend, papersStepNeeded } from '@/lib/papersStep';
 import {
    approxIdr,
    clipRepayIdr,
@@ -211,6 +211,8 @@ interface LoanRequestModalProps {
    onLeaveForDocuments?: () => void;
    /** Back from the ID check, verified, with saved terms: send the request without another tap. */
    autoSubmit?: boolean;
+   /** The "Your request" card is on: closing while papers are read loses nothing, so the papers step offers it. */
+   keepsChecking?: boolean;
    /** Fired once when the auto-submit is triggered, so the parent can stop asking for it. */
    onAutoSubmitStarted?: () => void;
    /** A tap on the dimmed backdrop itself (not the form, its popups, toasts or other dialogs). */
@@ -1713,6 +1715,7 @@ export default function LoanRequestModal({
    onVerifyToSend,
    onLeaveForDocuments,
    autoSubmit = false,
+   keepsChecking = false,
    onAutoSubmitStarted,
    onBackdropPress,
    whyNowCard = false,
@@ -2247,9 +2250,9 @@ export default function LoanRequestModal({
    // the bio answers while the contacts step stayed on screen — its Continue then bounced the
    // borrower back to an empty bio page 1.
    const wasOpenRef = useRef(false);
-   // A resume snapshot is applied at most once per mount: after that, a normal reopen in the same
-   // session resets cleanly like it always did.
-   const resumeConsumedRef = useRef(false);
+   // Each resume snapshot is applied at most once: after that, a normal reopen in the same session
+   // resets cleanly like it always did. (The "Your request" card can hand over a new one.)
+   const resumeConsumedRef = useRef<typeof resume>(null);
    // Read at open: reopened only to send (back from /documents), the "Why now?" answer already given stays.
    const autoSubmitAtOpenRef = useRef(autoSubmit);
    autoSubmitAtOpenRef.current = autoSubmit;
@@ -2267,8 +2270,17 @@ export default function LoanRequestModal({
       // Resuming after a reload (typically back from the Messenger hop, which reloaded our app in
       // the same tab): drop the borrower exactly where they were instead of resetting to step 1.
       // Verification itself isn't trusted from the snapshot — ContactsStep re-reads it from the DB.
-      if (resume && !resumeConsumedRef.current) {
-         resumeConsumedRef.current = true;
+      if (resume && resumeConsumedRef.current !== resume) {
+         resumeConsumedRef.current = resume;
+         // Opened again from their card, after a close: no step left over from last time may cover the one they need.
+         setIncomeGate(null);
+         setShowIncomeAsk(false);
+         setPapersStep(null);
+         papersPassRef.current = false;
+         papersRuleOnRef.current = false;
+         setShowVideoAnswers(false);
+         videoAnswersDoneRef.current = false;
+         setShowJobStep(false);
          setShowReferralStep(resume.flow.showReferralStep);
          setShowBorrowerContextStep(resume.flow.showBorrowerContextStep);
          setBioPage(resume.flow.bioPage);
@@ -3221,7 +3233,9 @@ export default function LoanRequestModal({
             void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason))).then((res) => {
                papersCheckingRef.current = false;
                papersRuleOnRef.current = res?.on === true;
-               if (res && res.on && papersStepNeeded(res)) {
+               // "Send my request" on their card: nothing left for them to do on the papers step, so it isn't shown again.
+               const sentFromCard = keepsChecking && autoSubmittedRef.current && papersCanSend(res);
+               if (res && res.on && papersStepNeeded(res) && !sentFromCard) {
                   setShowBorrowerContextStep(false);
                   setShowContactsStep(false);
                   setShowVideoCallStep(false);
@@ -3902,6 +3916,7 @@ export default function LoanRequestModal({
                   repay={Number(totalRepaymentAmount) || null}
                   initial={papersStep}
                   onBack={() => setPapersStep(null)}
+                  onKeepChecking={keepsChecking ? onClose : undefined}
                   onSend={() => {
                      setPapersStep(null);
                      // The income gate after this step reads the proof just sent, not the read from before it.

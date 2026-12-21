@@ -1,14 +1,17 @@
-import { type JSX, useMemo, useState } from 'react';
+import { type JSX, useEffect, useMemo, useState } from 'react';
 
 import { Facebook, Mail, MessageCircle, Search, Send, X } from 'lucide-react';
+import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 
 import { type LocalizedText, pickText } from '@/components/mecha/stepContext';
 
 import { useLocalization } from '@/i18n';
+import { fetchMyRequestStatus } from '@/lib/requestStatusApi';
 import { isSupportChatEnabled, openSupportChat } from '@/lib/support/liveChat';
+import type { RootState } from '@/store/store';
 import HelpTopicCard from '@/views/help/HelpTopicCard';
-import { HELP_CATEGORIES, HELP_TOPICS, type HelpTopic } from '@/views/help/helpTopics';
+import { HELP_CATEGORIES, type HelpTopic, helpTopicsFor } from '@/views/help/helpTopics';
 import { SUPPORT_EMAIL, SUPPORT_FACEBOOK_URL, TELEGRAM_SUPPORT_URL } from '@/views/support/constants';
 
 // The Moodeng help center. Public + shareable — this is the link to paste into
@@ -79,17 +82,32 @@ export default function HelpHub(): JSX.Element {
    const t = (key: keyof typeof COPY) => pickText(COPY[key], locale);
    const [query, setQuery] = useState('');
 
+   // "Where is my request?" only for a borrower who has that card (never for a visitor, or while it is switched off).
+   const userId = useSelector((state: RootState) => state.auth?.user?.id);
+   const [cardUser, setCardUser] = useState<string | null>(null);
+   useEffect(() => {
+      if (!userId) return;
+      let alive = true;
+      void fetchMyRequestStatus().then((status) => {
+         if (alive) setCardUser(status?.on ? userId : null);
+      });
+      return () => {
+         alive = false;
+      };
+   }, [userId]);
+   const allTopics = useMemo(() => helpTopicsFor(Boolean(userId) && cardUser === userId), [userId, cardUser]);
+
    const trimmed = query.trim().toLowerCase();
    const results = useMemo(() => {
       if (!trimmed) return null;
       // Match on every whitespace-separated term, so "cash bank" narrows rather
       // than widens — the same behaviour the FAQ search uses.
       const terms = trimmed.split(/\s+/);
-      return HELP_TOPICS.filter((topic) => {
+      return allTopics.filter((topic) => {
          const hay = haystack(topic);
          return terms.every((term) => hay.includes(term));
       });
-   }, [trimmed]);
+   }, [trimmed, allTopics]);
 
    return (
       // Same 440px column (and room for the floating bottom nav) as the dashboard it opens from.
@@ -171,7 +189,7 @@ export default function HelpHub(): JSX.Element {
                /* Category sections (default) */
                <div className="mt-8 flex flex-col gap-8">
                   {HELP_CATEGORIES.map((category) => {
-                     const topics = HELP_TOPICS.filter((topic) => topic.category === category.id);
+                     const topics = allTopics.filter((topic) => topic.category === category.id);
                      if (topics.length === 0) return null;
                      return (
                         <section key={category.id}>
