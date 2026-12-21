@@ -116,12 +116,12 @@ export function draftRpcArgs(row: LoanRequestDraftRow) {
    };
 }
 
-/** Save the row for the signed-in borrower. Never throws. */
-export function syncLoanRequestDraft(row: LoanRequestDraftRow): void {
+/** Save the row for the signed-in borrower. Never throws. Settles once the server answered (nobody has to wait for it). */
+export async function syncLoanRequestDraft(row: LoanRequestDraftRow): Promise<void> {
    if (!hasDraftContent(row) || !isSupabaseBrowserConfigured()) return;
    try {
-      void Promise.resolve(getSupabaseBrowserClient().rpc('save_loan_request_draft', draftRpcArgs(row))).catch(() => undefined);
+      await getSupabaseBrowserClient().rpc('save_loan_request_draft', draftRpcArgs(row));
    } catch {
-      // Team visibility only: the borrower's form keeps working either way.
+      // The borrower's form keeps working either way.
    }
 }
