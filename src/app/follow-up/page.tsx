@@ -7,7 +7,9 @@ import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import CallTodaySection from '@/app/admin/CallTodaySection';
+import { PesosIn, RepayForThem } from '@/app/follow-up/PesoRepays';
 import { previewHelperCallRows } from '@/lib/callQueue';
+import { copyText } from '@/lib/copyText';
 import {
    addDays,
    applyLocalContact,
@@ -55,6 +57,7 @@ import {
    whatsAppLink,
    whatsAppTextLink
 } from '@/lib/followUpBoard';
+import { fetchMyPesoRepays, pesoSampleRows } from '@/lib/pesoRepay';
 import type { RootState } from '@/store/store';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 
@@ -131,6 +134,9 @@ interface Actions {
    onAddResult: (row: FollowUpRow) => void;
    onSave: (id: number, result: FollowUpResult, promiseDate: string | null, note: string | null) => Promise<void>;
    onClose: () => void;
+   /** Switch peso_repay: "Repay for them" on every card (never in the read-only view). */
+   pesoRepay: boolean;
+   sample: boolean;
 }
 
 function Shell({
@@ -207,50 +213,6 @@ const BUTTON_QUIET = 'bg-[#ece9ff] text-[#6b55f7] dark:bg-[#2a2448] dark:text-[#
 
 const TEXT_BUTTON =
    'inline-flex min-h-[44px] items-center text-left text-[14px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b3a6ff]';
-
-/**
- * Copies text: the clipboard API first, then a hidden textarea (in-app browsers such as Messenger often block the
- * API). False when both fail.
- */
-/** The old way to copy (a hidden text box). It must run inside the tap itself, so it is tried first. */
-function copyWithTextBox(text: string): boolean {
-   try {
-      const area = document.createElement('textarea');
-      area.value = text;
-      area.setAttribute('readonly', '');
-      // Outside the page wrapper: mask it for session replays too.
-      area.className = 'ph-no-capture';
-      area.setAttribute('data-clarity-mask', 'true');
-      area.style.position = 'fixed';
-      area.style.top = '-1000px';
-      area.style.opacity = '0';
-      document.body.appendChild(area);
-      area.focus();
-      area.select();
-      // iOS often selects nothing with select() alone.
-      area.setSelectionRange(0, text.length);
-      const ok = typeof document.execCommand === 'function' && document.execCommand('copy');
-      area.remove();
-      return ok;
-   } catch {
-      return false;
-   }
-}
-
-async function copyText(text: string): Promise<boolean> {
-   // In-app browsers (Messenger, Facebook) often refuse the clipboard API, and by the time it refuses the tap
-   // no longer counts. So the text-box way goes first, while the tap is still live.
-   if (copyWithTextBox(text)) return true;
-   try {
-      if (navigator.clipboard?.writeText) {
-         await navigator.clipboard.writeText(text);
-         return true;
-      }
-   } catch {
-      // Both ways failed: the caller tells her to press and hold the text.
-   }
-   return false;
-}
 
 function CopyButton({ copied, onCopy }: { copied: boolean; onCopy: () => void }) {
    return (
@@ -424,6 +386,7 @@ function ContactButtons({ row, kind, actions }: { row: FollowUpRow; kind: Follow
                Messages
             </button>
          </div>
+         {actions.pesoRepay && !actions.readOnly ? <RepayForThem rowKey={row.key} sample={actions.sample} /> : null}
          {showMessages ? (
             <div className="min-w-0 basis-full">
                <MessagesPanel row={row} kind={kind} readOnly={actions.readOnly} onWhatsApp={tap('whatsapp')} />
@@ -1070,6 +1033,16 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    });
    const board: FollowUpBoard | undefined = sample ? localBoard : query.data;
    const readOnly = !!board?.viewing;
+   // Pesos borrowers sent to her GCash / bank (switch peso_repay). /follow-up-preview?pesos=1 shows made-up rows.
+   const samplePesos = sample && searchParams.get('pesos') === '1';
+   const pesos = useQuery({
+      queryKey: ['peso-repays', userId ?? 'none'],
+      queryFn: fetchMyPesoRepays,
+      staleTime: 30_000,
+      enabled: !sample && !readOnly && Boolean(board?.allowed)
+   });
+   const pesoRows = samplePesos ? pesoSampleRows() : pesos.data?.enabled ? pesos.data.rows : [];
+   const pesoRepayOn = samplePesos || (!readOnly && Boolean(pesos.data?.enabled));
    // The Contract tab exists only when there is a contract; an old link to it falls back to Overdue.
    // The Calls tab is hers alone: the admin's read-only view has the admin "Call today" page.
    const tab: Tab = (askedTab === 'contract' && !board?.contract) || (askedTab === 'calls' && readOnly) ? 'overdue' : askedTab;
@@ -1085,6 +1058,8 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const actions: Actions = {
       readOnly,
       picker,
+      pesoRepay: pesoRepayOn,
+      sample,
       onContact: (row, kind, channel) => {
          if (readOnly) return;
          if (sample) {
@@ -1259,6 +1234,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
          refreshing={sample ? false : query.isFetching}
       >
          <PayBox board={board} />
+         <PesosIn rows={pesoRows} sample={sample} onChanged={() => void pesos.refetch()} />
          {board.team === 'failed' ? (
             <p className={clsx('mt-3 px-1 text-[14px] font-semibold', WARN)}>
                Could not load the team&apos;s updates. You see only your own. Tap refresh.
