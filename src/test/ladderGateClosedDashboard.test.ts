@@ -6,6 +6,8 @@ import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 
+import '@/test/showRaiseAmounts';
+
 import { getIncomeNextLimit } from '@/config/creditTiers';
 import * as staging from '@/config/creditTiersStaging';
 import { LocalizationProvider } from '@/i18n';

@@ -150,8 +150,8 @@ export const vietnameseCoverageE: Record<string, string> = {
    'Repay your full limit on time': 'Trả đúng hạn khoản vay bằng toàn bộ hạn mức',
    'Small': 'Nhỏ',
    'A bit more': 'Nhiều hơn một chút',
-   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows your next one.':
-      'Hạn mức đầu tiên của bạn nhỏ. Nó tăng lên một chút mỗi khi bạn trả đúng hạn, và Bảng điều khiển hiển thị hạn mức tiếp theo.',
+   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows it.':
+      'Hạn mức đầu tiên của bạn nhỏ. Nó tăng lên một chút mỗi khi bạn trả đúng hạn, và Bảng điều khiển hiển thị hạn mức của bạn.',
    'How reliable repayment becomes a portable reputation moo-lenders trust.':
       'Việc trả nợ đáng tin cậy trở thành uy tín mang theo được mà moo-lender tin tưởng như thế nào.',
    'The difference between the two loan types and when to use each.': 'Sự khác nhau giữa hai loại khoản vay và khi nào nên dùng từng loại.',

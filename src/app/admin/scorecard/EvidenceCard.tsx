@@ -1,0 +1,237 @@
+import { type ReactNode, useId, useState } from 'react';
+
+import { ChevronDown, Circle, CircleCheck, CircleDot, CircleHelp, Clock3, Minus, OctagonAlert, TriangleAlert } from 'lucide-react';
+
+import type { EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
+import { type AlsoRow, buildEvidenceCard, dayMonth, type EvidenceRow, type EvidenceState } from '@/app/admin/scorecard/evidenceRows';
+import { MoneyGoesBlock } from '@/app/admin/scorecard/MoneyGoesBlock';
+import { MoneyLeftBlock } from '@/app/admin/scorecard/MoneyLeftBlock';
+import { noteAbout, notesForRow, type TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
+import { PayslipSplit } from '@/app/admin/scorecard/PayslipSplit';
+import { type Scorecard, WEAK_MUST_TITLE, weakMustText } from '@/app/admin/scorecard/scorecardModel';
+import type { LandedPay } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
+import type { DossierUser, LoanOutcome } from '@/app/admin/user/userDossierModel';
+import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
+
+// The evidence card: is each thing covered, and how good is it. Drawn from evidenceRows.ts; display only. Colour means
+// one thing each: green, the papers show it; amber, two figures we hold do not agree, so ask; red, betting was found.
+// A gap has no colour, and one we never asked about says so.
+
+const LOOK: Record<EvidenceState, { Icon: typeof Circle; tone: string }> = {
+   covered: { Icon: CircleCheck, tone: 'text-emerald-300' },
+   partly: { Icon: CircleDot, tone: 'text-[#cfc6dd]' },
+   ask: { Icon: TriangleAlert, tone: 'text-amber-300' },
+   found: { Icon: OctagonAlert, tone: 'text-red-300' },
+   missing: { Icon: Circle, tone: 'text-white' },
+   not_asked: { Icon: CircleHelp, tone: 'text-[#a89bb8]' },
+   waiting: { Icon: Clock3, tone: 'text-[#a89bb8]' },
+   not_needed: { Icon: Minus, tone: 'text-[#a89bb8]' }
+};
+const ALSO_LOOK: Record<AlsoRow['state'], { Icon: typeof Circle; tone: string; word: string }> = {
+   good: { Icon: CircleCheck, tone: 'text-emerald-300', word: 'fine' },
+   look: { Icon: TriangleAlert, tone: 'text-amber-300', word: 'look at this' },
+   none: { Icon: Circle, tone: 'text-[#a89bb8]', word: 'not proven' }
+};
+const VERDICT: Record<'go' | 'careful' | 'stop', { text: string; chip: string }> = {
+   go: { text: 'Go', chip: 'bg-emerald-900/60 text-emerald-200' },
+   careful: { text: 'Careful', chip: 'bg-amber-900/60 text-amber-200' },
+   stop: { text: 'Stop', chip: 'bg-red-900/60 text-red-200' }
+};
+const OUTCOME: Record<LoanOutcome, { box: string; word: string }> = {
+   on_time: { box: 'bg-emerald-500', word: 'on time' },
+   late: { box: 'bg-red-500', word: 'late' },
+   overdue: { box: 'bg-red-500', word: 'overdue' },
+   open: { box: 'border-2 border-[#8c7fa3]', word: 'open' },
+   refunded: { box: 'border border-dashed border-[#4a3a66]', word: 'refunded' },
+   requested: { box: 'border border-dashed border-[#4a3a66]', word: 'requested' }
+};
+
+/** Their own words about a paper, on the day they wrote them. Never in a recording of the team's screen either. */
+function TheirNote({ n, about }: { n: TeamPaperNote; about?: boolean }) {
+   return (
+      <p
+         className="ph-no-capture mt-0.5 break-words text-[13px] leading-snug text-white"
+         data-clarity-mask="true"
+         data-testid="evidence-note"
+      >
+         <span className="text-[#a89bb8]">
+            Their note{about ? ` on the ${noteAbout(n)}` : ''}
+            {dayMonth(n.at) ? `, ${dayMonth(n.at)}` : ''}:
+         </span>{' '}
+         “{n.note}”
+      </p>
+   );
+}
+
+function Row({
+   r,
+   narrow,
+   detail,
+   notes,
+   startOpen = false
+}: {
+   r: EvidenceRow;
+   narrow: boolean;
+   detail?: { label: string; body: ReactNode };
+   notes?: TeamPaperNote[];
+   startOpen?: boolean;
+}) {
+   const [open, setOpen] = useState(startOpen);
+   const id = useId();
+   const { Icon, tone } = LOOK[r.state];
+   return (
+      <li className="border-t border-[#2a1453] py-2.5" data-cell={r.key} data-state={r.state}>
+         <div className={narrow ? '' : 'grid grid-cols-[12.5rem_minmax(0,1fr)] gap-x-4'}>
+            <div className="flex items-start gap-2">
+               <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${tone}`} />
+               <div className={narrow ? 'flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3' : 'min-w-0'}>
+                  <p className="text-sm font-bold leading-snug text-white">{r.label}</p>
+                  <p className={`text-[13px] font-semibold leading-snug ${tone}`} data-testid="evidence-word">
+                     {r.word}
+                  </p>
+               </div>
+            </div>
+            <div className={`min-w-0 break-words text-[13px] leading-snug ${narrow ? 'mt-0.5 pl-6' : ''}`}>
+               <p className="text-white">{r.fact}</p>
+               {r.more ? <p className={`mt-0.5 ${r.state === 'ask' || r.state === 'found' ? tone : 'text-[#a89bb8]'}`}>{r.more}</p> : null}
+               {notes?.map((n) => (
+                  <TheirNote key={n.paper} n={n} />
+               ))}
+               {detail ? (
+                  <button
+                     aria-controls={id}
+                     aria-expanded={open}
+                     className="-ml-1 mt-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-[13px] font-semibold text-[#c9a7ff] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7]"
+                     onClick={() => setOpen((v) => !v)}
+                     type="button"
+                  >
+                     {open ? `Hide ${detail.label}` : `Show ${detail.label}`}
+                     <ChevronDown
+                        aria-hidden="true"
+                        className={`size-3.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+                     />
+                  </button>
+               ) : null}
+               {detail && open ? (
+                  <div className="mt-2" id={id}>
+                     {detail.body}
+                  </div>
+               ) : null}
+            </div>
+         </div>
+      </li>
+   );
+}
+
+function LastFive({ last5 }: { last5: Scorecard['last5'] }) {
+   if (!last5.some((l) => l.outcome)) return null;
+   return (
+      <span
+         className="ml-2 inline-flex translate-y-0.5 gap-1"
+         role="img"
+         aria-label={`Last loans: ${last5.flatMap((l) => (l.outcome ? [OUTCOME[l.outcome].word] : [])).join(', ')}`}
+      >
+         {last5.map(({ key, outcome: o }) =>
+            o ? <span className={`size-3.5 rounded-sm ${OUTCOME[o].box}`} data-outcome={o} key={key} title={OUTCOME[o].word} /> : null
+         )}
+      </span>
+   );
+}
+
+export function EvidenceCardBody({
+   card,
+   checklist,
+   user,
+   narrow = false,
+   said,
+   landed,
+   payslipInOtherName = false,
+   notes
+}: {
+   card: Scorecard;
+   checklist: EmmaChecklist | null;
+   user: DossierUser | null | undefined;
+   narrow?: boolean;
+   /** What the borrower said each asked-about recipient is (moneyAsks.ts), by question key. */
+   said?: ReadonlyMap<string, WhoAnswer>;
+   /** Payslip pays found in their histories (landedPays). */
+   landed?: LandedPay[];
+   /** One of their payslips has somebody else's name on it (payslipNotTheirs). */
+   payslipInOtherName?: boolean;
+   /** What they wrote next to their papers on the loan form. */
+   notes?: TeamPaperNote[];
+}) {
+   const view = buildEvidenceCard(card, checklist, user, landed, payslipInOtherName);
+   const weak = weakMustText(view.weakMusts);
+   const v = card.verdict && view.showVerdict ? VERDICT[card.verdict] : null;
+   const detailOf = (r: EvidenceRow): { label: string; body: ReactNode } | undefined => {
+      if (r.key === 'payslip' && card.income?.payslip)
+         return { label: 'what is taken from the pay', body: <PayslipSplit income={card.income} /> };
+      if (r.key === 'gambling' && card.goes)
+         return { label: 'where the money goes', body: <MoneyGoesBlock goes={card.goes} said={said} /> };
+      if (r.key === 'left' && card.household) return { label: 'the sum', body: <MoneyLeftBlock household={card.household} /> };
+      return undefined;
+   };
+   return (
+      <div data-testid="evidence-card">
+         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <div className="min-w-0">
+               <h2 className="text-lg font-bold leading-tight text-white" data-testid="evidence-count">
+                  Evidence: {view.covered} of {view.total} covered
+               </h2>
+               {card.line ? <p className="mt-0.5 text-[13px] text-[#a89bb8]">{card.line}</p> : null}
+               {card.who ? (
+                  <p className="mt-0.5 text-[13px] text-[#a89bb8]" data-testid="scorecard-who" title="AI read of what they wrote or said">
+                     {card.who}
+                  </p>
+               ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[13px]">
+               {v || card.nothingYet ? (
+                  <span className="inline-flex items-center gap-1.5 text-[#a89bb8]">
+                     Risk checks
+                     <span
+                        className={`rounded-md px-2 py-0.5 font-bold ${v ? v.chip : 'bg-[#2a1453] text-[#cfc6dd]'}`}
+                        data-testid="scorecard-verdict"
+                     >
+                        {v ? v.text : 'Nothing yet'}
+                     </span>
+                  </span>
+               ) : null}
+               {weak ? (
+                  <span
+                     className="rounded-md bg-red-900/60 px-2 py-0.5 font-bold text-red-200"
+                     data-testid="scorecard-weak-must"
+                     title={WEAK_MUST_TITLE}
+                  >
+                     {weak}
+                  </span>
+               ) : null}
+            </div>
+         </div>
+         <ul className="mt-3 border-b border-[#2a1453]">
+            {view.rows.map((r) => (
+               <Row detail={detailOf(r)} key={r.key} narrow={narrow} notes={notesForRow(notes, r.key)} r={r} startOpen={r.key === 'left'} />
+            ))}
+         </ul>
+         {notesForRow(notes, null).map((n) => (
+            <TheirNote about key={n.paper} n={n} />
+         ))}
+         <h3 className="mt-4 text-sm font-bold text-white">Also checked</h3>
+         <ul className="mt-1.5 space-y-1.5">
+            {view.also.map((a) => {
+               const { Icon, tone, word } = ALSO_LOOK[a.state];
+               return (
+                  <li className="flex items-start gap-2 text-[13px] leading-snug" data-cell={a.key} data-state={a.state} key={a.key}>
+                     <Icon aria-label={word} className={`mt-px size-4 shrink-0 ${tone}`} role="img" />
+                     <p className="min-w-0 break-words">
+                        <span className="font-bold text-white">{a.label}</span> <span className="text-[#cfc6dd]">{a.fact}</span>
+                        {a.key === 'repays' ? <LastFive last5={card.last5} /> : null}
+                     </p>
+                  </li>
+               );
+            })}
+         </ul>
+      </div>
+   );
+}

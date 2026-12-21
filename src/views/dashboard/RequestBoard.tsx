@@ -18,7 +18,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAccount } from 'wagmi';
 
 import FamilyStep, { useFamilyCard } from '@/components/aboutYou/FamilyStep';
+import MoneyNowStep, { useMoneyNowCard } from '@/components/aboutYou/MoneyNowStep';
+import PayRouteStep, { usePayRouteCard } from '@/components/aboutYou/PayRouteStep';
 import PayStep, { usePayCard } from '@/components/aboutYou/PayStep';
+import ReachStep, { useReachCard } from '@/components/aboutYou/ReachStep';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import FilterSidebar from '@/components/filters/FilterSidebar';
 import GuidedTourPreview, { type TourRoleOption } from '@/components/GuidedTourPreview';
@@ -51,10 +54,12 @@ import { STARTING_CREDIT_LIMIT } from '@/config/creditTiers';
 import { logoImageSrc } from '@/config/navigationConfig';
 import { useLocalization } from '@/i18n';
 import type { BorrowerContextProfileData } from '@/lib/borrowerContextFit';
+import { cardTurn } from '@/lib/cardTurn';
 import { getBorrowerActiveLoanCount, getBorrowerUsedCreditAmount, isRequestBoardLoanVisible } from '@/lib/borrowerCreditUsage';
 import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { maximumRepayment } from '@/lib/loanPricing';
+import { openLoanFirst } from '@/lib/openLoanFirst';
 import { availableAfterFreshPace, capUsableLimit } from '@/lib/pace';
 import { fetchHasRepaidLoan, HAS_REPAID_LOAN_QUERY_KEY, useWhichLoanCardEnabled, whichLoanModel, whichLoanView } from '@/lib/whichLoan';
 import {
@@ -94,6 +99,8 @@ import { recheckFeeDiscountBeforeSubmit } from '@/lib/feeDiscountApi';
 import { buildPaydaySplit, splitFitsPaydays } from '@/lib/paydayDates';
 import { canSplitRepayment } from '@/lib/repaymentSchedule';
 import { createLoan, deleteLoan, fetchLoanRequestRepostStatus, fetchLoans, getLenderRepaidCount } from '@/store/slices/loanSlice';
+import { clearSickAnswers, keptSickAnswers } from '@/lib/sickReason';
+import { saveSickAnswers, useSickQuestions } from '@/lib/sickReasonApi';
 import { saveWhyNowAnswer, takePendingWhyNow, useWhyNowCard } from '@/lib/whyNow';
 import type { AppDispatch, RootState } from '@/store/store';
 import type { User } from '@/types/authTypes';
@@ -109,6 +116,7 @@ import { ApprovedNextSteps, CONNECT_HIPPOS, markCelebrated, StepCelebration, was
 import DeleteLoanRequestModal from '@/views/dashboard/components/DeleteLoanRequestModal';
 import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestModal';
 import LocationPrimingModal from '@/views/dashboard/components/LocationPrimingModal';
+import OpenLoanFirstCard from '@/views/dashboard/components/OpenLoanFirstCard';
 import { RequestBoardFilterContextProvider } from '@/views/dashboard/components/RequestBoardFilterContext';
 import WalletLastStep from '@/views/dashboard/components/WalletLastStep';
 import { PaceQuestCard } from '@/views/pace/PaceCards';
@@ -718,6 +726,37 @@ function RequestBoard$() {
    const activeBorrowerLoanCount = useMemo(() => getBorrowerActiveLoanCount(borrowerCreditLoans), [borrowerCreditLoans]);
    const hasReachedActiveLoanLimit = (effectiveUser.mal ?? 0) > 0 && activeBorrowerLoanCount >= (effectiveUser.mal ?? 0);
    const availableCreditLimit = Math.max(effectiveCreditLimit - usedCreditAmount, 0);
+   // Funded loans use the whole limit: whatever opened the form (a link, the claim card, a saved request), show what is
+   // still to pay instead of a form with $0 to borrow. Not while a request is being sent (it uses the limit itself),
+   // in the tours, or for Indonesia (its own form). `formOpen` is the form really being on screen: the question cards
+   // before it, the saved request and the team's copy all follow it.
+   const payFirst = useMemo(
+      () =>
+         isAuthenticated &&
+         isBorrower &&
+         !isIndo &&
+         !isReferralTestMode &&
+         !isLenderTourPreview &&
+         !shouldShowBorrowerTour &&
+         !isSubmitting &&
+         effectiveCreditLimit > 0 &&
+         availableCreditLimit <= 0
+            ? openLoanFirst(borrowerCreditLoans)
+            : null,
+      [
+         availableCreditLimit,
+         borrowerCreditLoans,
+         effectiveCreditLimit,
+         isAuthenticated,
+         isBorrower,
+         isIndo,
+         isLenderTourPreview,
+         isReferralTestMode,
+         isSubmitting,
+         shouldShowBorrowerTour
+      ]
+   );
+   const formOpen = showModal && payFirst === null;
    // my_pace answered lower than the stored limit: an amount already in the form (a resumed draft, a
    // default set before the answer) that is above what is free comes down to it. Nothing changes otherwise.
    useEffect(() => {
@@ -921,19 +960,22 @@ function RequestBoard$() {
    // re-render on the way out can't overwrite that with the screen underneath. Reset on the next open.
    const teamDraftHandedOffRef = useRef(false);
    useEffect(() => {
-      if (showModal) teamDraftHandedOffRef.current = false;
-   }, [showModal]);
+      if (formOpen) teamDraftHandedOffRef.current = false;
+   }, [formOpen]);
    useEffect(() => {
-      if (!showModal || !canMirrorTeamDraft || teamDraftHandedOffRef.current) return;
+      // Not before their loans are in: until then we don't know they have anything left to borrow.
+      if (!formOpen || !hasLoadedRequestBoardLoans || !canMirrorTeamDraft || teamDraftHandedOffRef.current) return;
       pendingTeamDraftRef.current = { loanAmount, totalRepaymentAmount, reason, days, step: currentStopStep };
       if (teamDraftTimerRef.current !== null) window.clearTimeout(teamDraftTimerRef.current);
       teamDraftTimerRef.current = window.setTimeout(flushTeamDraft, 4000);
-   }, [showModal, canMirrorTeamDraft, loanAmount, totalRepaymentAmount, reason, days, currentStopStep, flushTeamDraft]);
+   }, [formOpen, hasLoadedRequestBoardLoans, canMirrorTeamDraft, loanAmount, totalRepaymentAmount, reason, days, currentStopStep, flushTeamDraft]);
    // Leaving the page (or the form closing) mustn't drop the last few seconds of typing.
    useEffect(() => flushTeamDraft, [flushTeamDraft]);
    useEffect(() => {
-      if (!showModal) flushTeamDraft();
-   }, [showModal, flushTeamDraft]);
+      // The loans can load a moment after the form opened: with nothing left to borrow, what it had is not a request.
+      if (payFirst) cancelTeamDraft();
+      else if (!formOpen) flushTeamDraft();
+   }, [cancelTeamDraft, flushTeamDraft, formOpen, payFirst]);
    const writeTeamDraftNow = useCallback(
       (step: LoanRequestStopStep) => {
          if (!canMirrorTeamDraft) return;
@@ -1011,7 +1053,7 @@ function RequestBoard$() {
    // mid-flow can resume. Only while the modal is open and only once the borrower is past the first
    // screen (draftIsResumable) — there's nothing worth reopening the whole modal for otherwise.
    useEffect(() => {
-      if (!showModal || !effectiveUser?.id || !loanRequestFlowState) return;
+      if (!formOpen || !effectiveUser?.id || !loanRequestFlowState) return;
       const draft = {
          terms: { loanAmount, totalRepaymentAmount, reason, days, payInParts },
          referral: loanRequestFlowState.referral,
@@ -1020,13 +1062,13 @@ function RequestBoard$() {
          profileName: loanRequestFlowState.profileName
       };
       if (draftIsResumable(draft)) saveLoanRequestDraft(effectiveUser.id, draft);
-   }, [showModal, effectiveUser?.id, loanRequestFlowState, loanAmount, totalRepaymentAmount, reason, days, payInParts]);
+   }, [formOpen, effectiveUser?.id, loanRequestFlowState, loanAmount, totalRepaymentAmount, reason, days, payInParts]);
 
    // What they typed on the first screen outlives closing the form (see saveKeptLoanTerms): a stop for
    // proof of income or for connecting Messenger/WhatsApp can take hours, and nobody should type their
    // request twice. Filled back in when the form next opens empty; cleared once the request posts.
    useEffect(() => {
-      if (!showModal || !effectiveUser?.id || isIndo) return;
+      if (!formOpen || !effectiveUser?.id || isIndo) return;
       if (!loanAmount && !reason && !days && !totalRepaymentAmount) {
          const kept = loadKeptLoanTerms(effectiveUser.id);
          if (!kept) return;
@@ -1037,7 +1079,7 @@ function RequestBoard$() {
          return;
       }
       saveKeptLoanTerms(effectiveUser.id, { loanAmount, totalRepaymentAmount, reason, days });
-   }, [showModal, effectiveUser?.id, isIndo, loanAmount, totalRepaymentAmount, reason, days]);
+   }, [formOpen, effectiveUser?.id, isIndo, loanAmount, totalRepaymentAmount, reason, days]);
 
    // Straight to wallet setup, not Welcome: these borrowers already signed up and saw Welcome, and its
    // "Explore Moodeng" sent them right back here — a loop that let people skip setup entirely.
@@ -1150,6 +1192,10 @@ function RequestBoard$() {
             return;
          }
 
+         if (freshAvailable <= 0 && payFirst) {
+            setShowModal(true);
+            return;
+         }
          if (freshAvailable <= 0) {
             showToastByConfig(getToastKeyFromErrorCode(ERROR_CODES.LOAN_AMOUNT_EXCEEDS_LIMIT));
             return;
@@ -1580,14 +1626,36 @@ function RequestBoard$() {
    // "Why now?" card in the request form (switch why_now_card, default off): asked once when the board
    // loads for a signed-in borrower, so the form opens on the right first screen with no flash.
    const whyNowCard = useWhyNowCard(Boolean(user?.id) && isBorrower);
+   // A loan reason about illness: ask how serious it is (switch sick_questions).
+   const sickQuestions = useSickQuestions(Boolean(user?.id) && isBorrower);
    // "Your family" card (switch family_card, default off): a borrower who never said who else lives on their
    // money answers once, over the request form, the first time they open it.
    const familyCard = useFamilyCard(Boolean(user?.id) && isBorrower);
-   const askFamily = isAuthenticated && isBorrower && familyCard.show === true;
    // "Your pay" card (switch pay_card, default off): pay, loans taken from it and other money out, asked once,
    // after the family card.
    const payCard = usePayCard(Boolean(user?.id) && isBorrower);
-   const askPay = isAuthenticated && isBorrower && !askFamily && payCard.show === true;
+   // "How do you get paid?" card (switch pay_route_card, default off): where the pay arrives, which day and how much, who
+   // sends it, then that account's history. Once, right after the pay card.
+   const payRouteCard = usePayRouteCard(Boolean(user?.id) && isBorrower);
+   // "How do we reach you?" card (switch reach_card, default off): a number we can text, the line they check, our deal. Once.
+   const reachCard = useReachCard(Boolean(user?.id) && isBorrower);
+   // "Your money now" card (switch returning_card, default off): work, home costs, extra income, what they owe and
+   // how they'll repay, for a returning borrower; in full once, then "Still the same?" after each new loan. After the
+   // pay card; the loan form follows.
+   const moneyNow = useMoneyNowCard(Boolean(user?.id) && isBorrower);
+   // One card at a time, in this order. The one on screen finishes first: each card's state loads on its own, and a late
+   // one must not wipe out what they are typing.
+   const cardsWanted = [
+      familyCard.show === true ? 'family' : null,
+      payCard.show === true ? 'pay' : null,
+      payRouteCard.show === true ? 'route' : null,
+      reachCard.show === true ? 'reach' : null,
+      moneyNow.mode === 'full' || moneyNow.mode === 'recheck' ? 'money' : null
+   ].filter((c): c is 'family' | 'pay' | 'route' | 'reach' | 'money' => c !== null);
+   const [cardOnScreen, setCardOnScreen] = useState<'family' | 'pay' | 'route' | 'reach' | 'money' | null>(null);
+   const card = cardTurn(cardOnScreen, isAuthenticated && isBorrower ? cardsWanted : []);
+   const nowOnScreen = formOpen ? card : null;
+   if (nowOnScreen !== cardOnScreen) setCardOnScreen(nowOnScreen);
    const loanAccessStatus = effectiveUser?.loanAccessStatus;
    const isFreshlyApproved = isBorrower && loanAccessStatus === 'approved' && !effectiveUser?.loanAccessSeenAt;
    const isLoanAccessPending = isBorrower && loanFlow !== 'open' && loanAccessStatus === 'pending';
@@ -2022,6 +2090,10 @@ function RequestBoard$() {
          // Their "Why now?" answer (only when that card showed): saved straight away; the server posts it as a reply under the team card.
          const whyNow = takePendingWhyNow();
          if (whyNow) void saveWhyNowAnswer(createdLoan.id, whyNow);
+         // Someone is sick: their answers, saved apart from the request (it is readable by everyone). Team only.
+         const sick = user?.id ? keptSickAnswers(user.id, loanData.reason ?? '') : null;
+         if (sick) void saveSickAnswers(createdLoan.id, sick);
+         clearSickAnswers();
          cancelTeamDraft();
          // Fire-and-forget: attach the captured signals so the fraud engine can
          // vet co-location / shared-device before the request is ever funded.
@@ -2920,17 +2992,33 @@ function RequestBoard$() {
             </div>
          )}
 
-         {showModal && askFamily && !idNeedsOnboarding && !isIdOnboardingLoading ? (
+         {showModal && payFirst ? (
+            <OpenLoanFirstCard
+               open={payFirst}
+               onClose={handleCloseModal}
+               onRepay={() => {
+                  handleCloseModal();
+                  navigate('/repay');
+               }}
+            />
+         ) : null}
+         {formOpen && card === 'family' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             <FamilyStep kidsBefore={familyCard.kids} onDone={familyCard.done} />
          ) : null}
-         {showModal && askPay && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayStep onDone={payCard.done} /> : null}
+         {formOpen && card === 'pay' && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayStep onDone={payCard.done} /> : null}
+         {formOpen && card === 'route' && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayRouteStep onDone={payRouteCard.done} /> : null}
+         {formOpen && card === 'reach' && !idNeedsOnboarding && !isIdOnboardingLoading ? <ReachStep numberOnly={user?.reachGiven === true} onDone={reachCard.done} /> : null}
+         {formOpen && card === 'money' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
+            <MoneyNowStep known={moneyNow.known} mode={moneyNow.mode === 'recheck' ? 'recheck' : 'full'} onDone={moneyNow.done} />
+         ) : null}
 
          {((isAuthenticated && isBorrower) || isGuestBorrowerTour) && (
             <>
                <LoanRequestModal
-                  isOpen={showModal && !idNeedsOnboarding && !isIdOnboardingLoading && !askFamily && !askPay}
+                  isOpen={formOpen && !idNeedsOnboarding && !isIdOnboardingLoading && card === null}
                   whyNowCard={whyNowCard.show === true}
                   whyNowQuestion={whyNowCard.question}
+                  sickQuestions={sickQuestions}
                   idLoanRules={isGuestBorrowerTour ? null : idLoanRules}
                   repayIdr={repayIdr}
                   setRepayIdr={setRepayIdr}
@@ -2963,6 +3051,7 @@ function RequestBoard$() {
                   onReferralRedeemed={handleReferralRedeemed}
                   isSubmitting={isSubmitting || isCheckingReason}
                   availableCreditLimit={availableCreditLimit}
+                  creditInUse={usedCreditAmount > 0}
                   whichLoan={isGuestBorrowerTour || idLoanRules ? null : whichLoanCard}
                   topNotice={
                      paceState.pace?.quest ? (

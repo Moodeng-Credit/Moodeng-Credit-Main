@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+   appLinksUnreliable,
    buildChromeUrl,
    buildSafariUrl,
    detectInAppBrowser,
@@ -34,6 +35,32 @@ describe('detectInAppBrowser', () => {
    it('does not flag a normal mobile browser', () => {
       expect(detectInAppBrowser(UA.chromeAndroid).isInApp).toBe(false);
       expect(detectInAppBrowser(UA.safariIos).isInApp).toBe(false);
+   });
+});
+
+describe('appLinksUnreliable', () => {
+   // The phone that got "Web page not available … gcash://" on the repay guide, 2026-12-17.
+   const messengerAndroid =
+      'Mozilla/5.0 (Linux; Android 16; SM-A566B Build/BP4A.251205.006; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/159.0.8154.58 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/591.0.0.45.94;]';
+   const plainWebView =
+      'Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0 Mobile Safari/537.36';
+
+   it('is true in Android in-app browsers, named or not', () => {
+      expect(appLinksUnreliable(detectInAppBrowser(messengerAndroid))).toBe(true);
+      expect(appLinksUnreliable(detectInAppBrowser(UA.fbAndroid))).toBe(true);
+      expect(appLinksUnreliable(detectInAppBrowser(plainWebView))).toBe(true);
+   });
+
+   it('is true in iPhone in-app browsers too', () => {
+      for (const ua of [UA.fbIos, UA.messengerIos, UA.instagramIos]) {
+         expect(appLinksUnreliable(detectInAppBrowser(ua, { standalone: false }))).toBe(true);
+      }
+   });
+
+   it('leaves the app button alone in normal browsers', () => {
+      for (const ua of [UA.chromeAndroid, UA.safariIos]) {
+         expect(appLinksUnreliable(detectInAppBrowser(ua))).toBe(false);
+      }
    });
 });
 

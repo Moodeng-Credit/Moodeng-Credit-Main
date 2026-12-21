@@ -1,5 +1,6 @@
 // FROZEN COPY of origin/staging's src/views/dashboard-v2/fastRepayNotice.ts (staging 147c78503), word for word
-// except this header and two imports (creditTiers and creditLeveling: their frozen staging copies). The
+// except this header, two imports (creditTiers and creditLeveling: their frozen staging copies) and, since
+// 2026-12-15, `rewardUnit` (the reward reads as Pandesal, as in fastRepayNotice.ts). The
 // "Before you repay" carousel uses it while the ladder gate is CLOSED (src/lib/ladderGate.ts). Delete once open.
 
 import { toNumber } from '@/utils/decimalHelpers';
@@ -10,7 +11,13 @@ import type { RepayStreak } from '@/lib/friendReferrals';
 import { getDaysUntilDueDay, getDueDayEnd, getLoanTimezone, getRewardFromAt } from '@/lib/loanDeadline';
 import { currentDueDate } from '@/lib/repaymentSchedule';
 import type { Loan } from '@/types/loanTypes';
-import { getRepayRewardLabel, getRepayRewardLine, getRewardWindow } from '@/views/dashboard-v2/dashboardV2Model';
+import {
+   getRepayRewardLabel,
+   getRepayRewardLine,
+   getRewardWindow,
+   PHP_REWARD,
+   type StreakRewardUnit
+} from '@/views/dashboard-v2/dashboardV2Model';
 
 // "Before you repay" pop-up for a loan funded under 48 hours ago (George, 2026-11-24): paying it back
 // this soon doesn't raise the limit and earns no food reward. Since 2026-11-27 both start on the loan's
@@ -47,7 +54,8 @@ export const getFastRepayNotice = ({
    joinedAt,
    streak,
    locale,
-   ceiling = null
+   ceiling = null,
+   rewardUnit = PHP_REWARD
 }: {
    /** The borrower's active (funded, unpaid) loans. */
    loans: Loan[];
@@ -59,6 +67,8 @@ export const getFastRepayNotice = ({
    joinedAt?: string | null;
    streak: RepayStreak | null;
    locale: string;
+   /** How the streak reward reads (useStreakRewardUnit). */
+   rewardUnit?: StreakRewardUnit;
 }): FastRepayNotice | null => {
    const open = loans.filter(isOpen);
    const lowIncome = isLowIncomeLadder(ceiling, joinedAt);
@@ -103,10 +113,10 @@ export const getFastRepayNotice = ({
    const window = getRewardWindow({ rewardFrom: rewardFrom?.toISOString() ?? null, deadline: deadline.toISOString(), zone }, now);
    // Only when there's a window to wait for: otherwise paying now already earns what it can.
    const rewardLine =
-      window && streak ? getRepayRewardLine(streak, getDaysUntilDueDay(currentDueDate(loan), zone, now), locale, window) : null;
+      window && streak ? getRepayRewardLine(streak, getDaysUntilDueDay(currentDueDate(loan), zone, now), locale, window, rewardUnit) : null;
 
    if (!levelUp && !rewardLine) return null;
-   const reward = rewardLine && window && streak ? { ...window, label: getRepayRewardLabel(streak) } : null;
+   const reward = rewardLine && window && streak ? { ...window, label: getRepayRewardLabel(streak, rewardUnit) } : null;
    return { loanId: loan.id, fundedAt: loan.fundedAt ?? null, countsFrom, zone, levelUp, rewardLine, reward };
 };
 

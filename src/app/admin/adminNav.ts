@@ -13,6 +13,7 @@ export type AdminTab =
    | 'borrower-profile'
    | 'post-links'
    | 'calls'
+   | 'call-today'
    | 'waiting-to-book'
    | 'rejected'
    | 'fillout'
@@ -46,6 +47,7 @@ export type AdminTab =
    | 'chat'
    | 'whatsapp'
    | 'relay'
+   | 'payout-wallet'
    | 'test-lab'
    | 'progress'
    | 'demo-platform'
@@ -88,6 +90,7 @@ export const navGroups: NavGroup[] = [
          { id: 'requests', label: 'Requests', section: 'Loans' },
          { id: 'coming-due', label: 'Coming due', section: 'Loans' },
          { id: 'defaults', label: 'Overdue', section: 'Loans' },
+         { id: 'call-today', label: 'Call today', section: 'Loans' },
          { id: 'extensions', label: 'Extensions', section: 'Loans' },
          { id: 'refunds', label: 'Refunds', section: 'Loans' },
          { id: 'credit-line', label: 'Credit line', section: 'We owe' },
@@ -141,6 +144,7 @@ export const navGroups: NavGroup[] = [
          { id: 'test-lab', label: 'Test lab', section: 'Tools' },
          { id: 'progress', label: 'Progress', section: 'Tools' },
          { id: 'relay', label: 'Liquidity Relay', section: 'Tools' },
+         { id: 'payout-wallet', label: 'Indonesia payout wallet', section: 'Tools' },
          { id: 'on-chain', label: 'On-chain', section: 'Tools' },
          { id: 'points', label: 'IOU points', section: 'Points' },
          { id: 'trust-points', label: 'Pandesal points', section: 'Points' },
@@ -159,6 +163,7 @@ export const ALL_ADMIN_TABS: readonly AdminTab[] = [
    'credit-line-cost',
    'marketing',
    'calls',
+   'call-today',
    'waiting-to-book',
    'rejected',
    'fillout',
@@ -196,6 +201,7 @@ export const ALL_ADMIN_TABS: readonly AdminTab[] = [
    'chat',
    'whatsapp',
    'relay',
+   'payout-wallet',
    'test-lab',
    'progress',
    'demo-platform',

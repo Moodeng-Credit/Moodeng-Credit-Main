@@ -1,24 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
-import { decideIncomeDocument, listIncomeDocIdsForUser } from '@/app/admin/adminSupabase';
-
-/** Which document a row on the borrower's page is: the page's own read carries no id, so match on the send time. */
-export function useIncomeDocIds(userId: string, reloadKey: number): (createdAt: string) => string | null {
-   const [ids, setIds] = useState<Array<{ id: string; at: number }>>([]);
-   useEffect(() => {
-      let live = true;
-      listIncomeDocIdsForUser(userId)
-         .then((rows) => live && setIds(rows.map((r) => ({ id: r.id, at: Date.parse(r.created_at) }))))
-         .catch(() => live && setIds([]));
-      return () => {
-         live = false;
-      };
-   }, [userId, reloadKey]);
-   return (createdAt) => ids.find((x) => x.at === Date.parse(createdAt))?.id ?? null;
-}
+import { decideIncomeDocument } from '@/app/admin/adminSupabase';
 
 /**
- * ✅ Approve / ❌ Decline under a proof-of-income send nobody has decided yet, on the borrower's own page.
+ * Approve / Decline under a proof-of-income send nobody has decided yet, on the borrower's own page.
  * Same save as Admin → Income docs: the decision lands on the document and the borrower is told.
  */
 export default function IncomeDocDecide({ docId, onChanged }: { docId: string; onChanged: () => void }) {
@@ -50,14 +35,14 @@ export default function IncomeDocDecide({ docId, onChanged }: { docId: string; o
                      type="button"
                      disabled={busy}
                      onClick={() => void save('approved')}
-                     className="rounded-xl bg-emerald-600 px-3 py-1.5 text-sm font-black text-white disabled:opacity-50"
+                     className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
                   >
-                     ✅ Yes, approve it
+                     Yes, approve it
                   </button>
                   <button
                      type="button"
                      onClick={() => setConfirming(false)}
-                     className="rounded-xl bg-[#241044] px-3 py-1.5 text-sm font-black text-[#cfc6dd]"
+                     className="rounded-lg border border-[#3d1f6e] px-3 py-1.5 text-sm font-semibold text-white no-underline hover:bg-[#241044]"
                   >
                      Back
                   </button>
@@ -72,25 +57,25 @@ export default function IncomeDocDecide({ docId, onChanged }: { docId: string; o
                         setDeclining(false);
                         setConfirming(true);
                      }}
-                     className="rounded-xl bg-emerald-600 px-3 py-1.5 text-sm font-black text-white disabled:opacity-50"
+                     className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
                   >
-                     ✅ Approve
+                     Approve
                   </button>
                   <button
                      type="button"
                      disabled={busy}
                      onClick={() => setDeclining((cur) => !cur)}
-                     className="rounded-xl bg-red-700 px-3 py-1.5 text-sm font-black text-white disabled:opacity-50"
+                     className="rounded-lg border border-red-800 px-3 py-1.5 text-sm font-semibold text-red-300 hover:bg-red-950 disabled:opacity-50"
                   >
-                     ❌ Decline
+                     Decline
                   </button>
                   <a
                      href={`/admin/income-docs?doc=${docId}`}
-                     className="rounded-xl bg-[#241044] px-3 py-1.5 text-sm font-black text-[#cfc6dd]"
+                     className="rounded-lg border border-[#3d1f6e] px-3 py-1.5 text-sm font-semibold text-white no-underline hover:bg-[#241044]"
                      target="_blank"
                      rel="noreferrer"
                   >
-                     👀 Open this document
+                     Open in Income docs
                   </a>
                </>
             )}
@@ -108,7 +93,7 @@ export default function IncomeDocDecide({ docId, onChanged }: { docId: string; o
                   type="button"
                   disabled={busy}
                   onClick={() => void save('declined')}
-                  className="rounded-xl bg-red-700 px-3 py-1.5 text-sm font-black text-white disabled:opacity-50"
+                  className="rounded-lg border border-red-800 px-3 py-1.5 text-sm font-semibold text-red-300 hover:bg-red-950 disabled:opacity-50"
                >
                   Send decline
                </button>

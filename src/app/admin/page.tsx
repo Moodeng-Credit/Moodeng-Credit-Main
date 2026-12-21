@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { ChevronRight } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -18,9 +19,9 @@ import CallApprovalsSection from '@/app/admin/CallApprovalsSection';
 import NextLoanSection from '@/app/admin/NextLoanSection';
 import RejectedSection from '@/app/admin/RejectedSection';
 import WaitingToBookSection from '@/app/admin/WaitingToBookSection';
+import CallTodaySection from '@/app/admin/CallTodaySection';
 import IdPayoutWalletPanel from '@/app/admin/IdPayoutWalletPanel';
 import IndonesiaContactCard from '@/app/admin/IndonesiaContactCard';
-import SocialHandlesLine from '@/app/admin/SocialHandlesLine';
 import WaltPayoutCard from '@/app/admin/WaltPayoutCard';
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 import FilloutSection from '@/app/admin/FilloutSection';
@@ -30,11 +31,16 @@ import { Badge, DirectoryMetric, EmptyPanel } from '@/app/admin/usersDirectory/D
 import { formatDate, formatMoney, hasPositivePoints, isUserVerified, roleLabel } from '@/app/admin/usersDirectory/directoryFormat';
 import UsersDirectory from '@/app/admin/usersDirectory/UsersDirectory';
 import { useAiReads } from '@/app/admin/usersDirectory/useAiReads';
+import { useListAges } from '@/app/admin/usersDirectory/useListAges';
 import { TAB_HINTS } from '@/app/admin/adminSearchHints';
 import { deriveBorrowerStatus } from '@/app/admin/adminStatus';
+import LoanRequestDetail from '@/app/admin/LoanRequestDetail';
+import { holdWords } from '@/app/admin/loanRequestHold';
+import { BUTTON, Pill } from '@/app/admin/user/pageParts';
 import AdminStatusBadge from '@/app/admin/AdminStatusBadge';
 import type { AdminSearchResult } from '@/app/admin/adminSearchModel';
 import { needsYouChips } from '@/app/admin/directoryLayout';
+import { type EmptyTwin, hideEmptyTwins, loadEmptyTwins } from '@/app/admin/emptyTwins';
 import { AdminLiveProvider, useAdminLiveReload } from '@/app/admin/useAdminLive';
 import { formatPointsMajor, iouPointsAwardRules, loanFundingPointsPerUsdc, pointsAwardRules, trustPointsAwardRules } from '@/shared/points';
 import type { RootState } from '@/store/store';
@@ -64,6 +70,7 @@ import {
    upsertAccountRestrictionByUserId,
    upsertLoanRequestReview
 } from './adminSupabase';
+import BorrowerNameLink from '@/app/admin/BorrowerNameLink';
 import BorrowerContactsSection from './BorrowerContactsSection';
 import BorrowerCostSection from './BorrowerCostSection';
 import CreditLineSection from './CreditLineSection';
@@ -86,7 +93,7 @@ import OnChainSection from './OnChainSection';
 import IncomeDocsSection from './IncomeDocsSection';
 import PreScreeningSection from './PreScreeningSection';
 import IncomeCheckList from '@/app/admin/incomeCheck/IncomeCheckList';
-import UnsentLoanRequestsSection from './UnsentLoanRequestsSection';
+import RequestPipelineSection from '@/app/admin/RequestPipelineSection';
 import ProgressSection from './ProgressSection';
 import ProofRequestsSection from './ProofRequestsSection';
 import AffiliatePayoutsSection from './AffiliatePayoutsSection';
@@ -127,10 +134,6 @@ function formatDateTime(value: string | null | undefined) {
    const date = new Date(value);
    if (Number.isNaN(date.getTime())) return 'Never checked';
    return date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
-
-function requestStatus(request: AdminLoanRequest) {
-   return request.review?.status ?? 'visible';
 }
 
 function recoveryPathLabel(path: RecoveryPath | null | undefined) {
@@ -193,17 +196,24 @@ function AdminPanel() {
    const [overview, setOverview] = useState<AdminOverview | null>(null);
    const [integrityRun, setIntegrityRun] = useState<AdminIntegrityRun | null>(null);
    const [users, setUsers] = useState<AdminDirectoryUser[]>([]);
+   const [emptyTwins, setEmptyTwins] = useState<EmptyTwin[]>([]);
    const [defaultCases, setDefaultCases] = useState<AdminDefaultCase[]>([]);
    const [loanRequests, setLoanRequests] = useState<AdminLoanRequest[]>([]);
    const [search, setSearch] = useState('');
    const directoryScores = useDirectoryScores(activeTab === 'users');
    const directoryAiReads = useAiReads(activeTab === 'users');
+   const directoryAges = useListAges(activeTab === 'users');
    const [selectedUserId, setSelectedUserId] = useState('');
    const [selectedDefaultCaseId, setSelectedDefaultCaseId] = useState('');
    const [selectedRecoveryPath, setSelectedRecoveryPath] = useState<RecoveryPath>('repay_now');
    const [recoveryNote, setRecoveryNote] = useState('');
    const [selectedRequestId, setSelectedRequestId] = useState('');
    const [removingRequest, setRemovingRequest] = useState<AdminLoanRequest | null>(null);
+   // Requests: goes up after a Remove, so the lists are read again.
+   const [requestsVersion, setRequestsVersion] = useState(0);
+   // A request picked in the search bar: the lists open it; one that isn't in them (a test account) shows in the full list.
+   const [searchedRequestId, setSearchedRequestId] = useState<string | null>(null);
+   const [fullRequestList, setFullRequestList] = useState(false);
    const [requestReviewNote, setRequestReviewNote] = useState('Reviewed from the admin panel.');
    const [statusMessage, setStatusMessage] = useState<string | null>(null);
    const [error, setError] = useState<string | null>(null);
@@ -242,6 +252,9 @@ function AdminPanel() {
       // eslint-disable-next-line react-hooks/exhaustive-deps
       [isFundingAdmin]
    );
+   // The search and the Users list leave out an empty second account when the same person has a real one.
+   const searchUsers = useMemo(() => hideEmptyTwins(users, emptyTwins), [users, emptyTwins]);
+   const listUsers = useMemo(() => hideEmptyTwins(users, emptyTwins, selectedUserId), [users, emptyTwins, selectedUserId]);
    function handleSearchSelect(result: AdminSearchResult) {
       if (result.kind === 'page' || result.kind === 'ai') {
          setActiveTab(result.id as AdminTab);
@@ -250,6 +263,7 @@ function AdminPanel() {
          // not a scroll down the directory.
          navigate(`/admin/user/${result.id}`);
       } else {
+         setSearchedRequestId(result.id);
          setSelectedRequestId(result.id);
          setActiveTab('requests');
       }
@@ -264,22 +278,81 @@ function AdminPanel() {
       (first, second) => Number(formatPointsMajor(second.trustPointsTotal)) - Number(formatPointsMajor(first.trustPointsTotal))
    );
 
+   // Narrow screens put the detail under the list, out of sight: bring it up, or the tap looks like it did nothing.
+   const requestDetailRef = useRef<HTMLDivElement | null>(null);
+   function showRequest(id: string) {
+      setSelectedRequestId(id);
+      if (window.matchMedia('(min-width: 1280px)').matches) return;
+      requestAnimationFrame(() => requestDetailRef.current?.scrollIntoView({ block: 'start' }));
+   }
+
+   const searchDone = useCallback((id: string, here: boolean) => {
+      setSearchedRequestId(null);
+      if (here) return;
+      setFullRequestList(true);
+      setSelectedRequestId(id);
+      requestAnimationFrame(() => document.getElementById('loan-request-review')?.scrollIntoView({ block: 'start' }));
+   }, []);
+
+   // One sent request's own panel: everything about it, the review note, keep / flag / Remove. Shown inside its open row
+   // in the pipeline, and in the full list below.
+   function renderRequestDetail(request: AdminLoanRequest) {
+      return (
+         <LoanRequestDetail key={request.id} request={request}>
+            {request.market === 'ID' ? (
+               <div className="mt-4 space-y-3">
+                  <IndonesiaContactCard userId={request.borrower_user_id} />
+                  <WaltPayoutCard loanId={request.id} />
+               </div>
+            ) : null}
+            <div className="mt-5 border-t border-[#2a1453] pt-4">
+               <label className="grid gap-1.5 text-sm font-semibold text-[#a89bb8]">
+                  Review note
+                  <textarea
+                     value={requestReviewNote}
+                     onChange={(event) => setRequestReviewNote(event.target.value)}
+                     rows={2}
+                     className="rounded-lg border border-[#3d1f6e] bg-[#241044] p-3 text-sm font-medium text-white placeholder:text-[#a89bb8]"
+                  />
+               </label>
+               <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => handleLoanRequestAction('keep', request)} className={BUTTON}>
+                     Reviewed, keep it
+                  </button>
+                  <button type="button" onClick={() => handleLoanRequestAction('remove_review', request)} className={BUTTON}>
+                     Flag for removal review
+                  </button>
+                  <button
+                     type="button"
+                     onClick={() => setRemovingRequest(request)}
+                     className="inline-flex min-h-9 items-center justify-center rounded-lg bg-red-600 px-3 text-[13px] font-semibold text-white"
+                  >
+                     Remove request
+                  </button>
+               </div>
+            </div>
+         </LoanRequestDetail>
+      );
+   }
+
    async function refresh(searchValue = search, options: { showLoading?: boolean } = {}) {
       if (options.showLoading) setAdminDataLoading(true);
       setError(null);
 
       try {
-         const [nextOverview, nextIntegrityRun, nextUsers, nextDefaults, nextLoanRequests] = await Promise.all([
+         const [nextOverview, nextIntegrityRun, nextUsers, nextDefaults, nextLoanRequests, nextEmptyTwins] = await Promise.all([
             getAdminOverview(),
             getLatestAdminIntegrityRun(),
             listAdminDirectoryUsers(searchValue),
             listAdminDefaultCases(),
-            listAdminLoanRequests()
+            listAdminLoanRequests(),
+            loadEmptyTwins()
          ]);
 
          setOverview(nextOverview);
          setIntegrityRun(nextIntegrityRun);
          setUsers(nextUsers);
+         setEmptyTwins(nextEmptyTwins);
          setDefaultCases(nextDefaults);
          setLoanRequests(nextLoanRequests);
          setAdminDataLoaded(true);
@@ -457,7 +530,7 @@ function AdminPanel() {
       }
    }
 
-   async function handleLoanRequestAction(action: 'keep' | 'remove_review') {
+   async function handleLoanRequestAction(action: 'keep' | 'remove_review', selectedRequest: AdminLoanRequest | null) {
       if (!selectedRequest) return;
       setError(null);
       setStatusMessage(null);
@@ -537,7 +610,7 @@ function AdminPanel() {
             // Home: how many kinds of thing are waiting, plus one if the daily data check found something.
             home: tasks.length + (dailyCheckFailed ? 1 : 0),
             calls: callApprovalCount,
-            requests: (overview?.loanRequestReviewCount ?? 0) + callApprovalCount,
+            requests: overview?.loanRequestReviewCount ?? 0,
             defaults: overview?.defaultedLoanCount ?? 0,
             'pre-screening': queueCounts.preScreenings,
             'income-docs': queueCounts.incomeDocs,
@@ -547,8 +620,9 @@ function AdminPanel() {
             adminDataLoaded ? tasks.map((task) => ({ id: task.id, count: task.count, label: task.short, tab: task.tab, tone: task.tone })) : null
          }
          activeTab={activeTab}
+         plain={activeTab === 'requests'}
          onSelectTab={(tab) => setActiveTab(tab as AdminTab)}
-         search={<AdminSearch pages={searchPages} users={users} requests={loanRequests} onSelect={handleSearchSelect} />}
+         search={<AdminSearch pages={searchPages} users={searchUsers} requests={loanRequests} onSelect={handleSearchSelect} />}
       >
          {error ? (
             <div className="mb-5 rounded-3xl border border-red-900 bg-red-950/60 p-5 text-lg font-bold text-red-300">{error}</div>
@@ -584,7 +658,7 @@ function AdminPanel() {
 
          {activeTab === 'users' ? (
             <UsersDirectory
-               users={users}
+               users={listUsers}
                loaded={adminDataLoaded}
                search={search}
                onClearSearch={() => void clearLinkedSearch()}
@@ -592,6 +666,7 @@ function AdminPanel() {
                onOpenTab={setActiveTab}
                scores={directoryScores}
                aiReads={directoryAiReads}
+               ages={directoryAges}
                selectedUserId={selectedUserId}
                onSelectUser={setSelectedUserId}
                handlers={{ handleWatchlistUser, handleClearRestriction, handleBanUser, handleResetMfa }}
@@ -1006,130 +1081,93 @@ function AdminPanel() {
             </section>
          ) : null}
 
-         {activeTab === 'requests' ? <IdPayoutWalletPanel /> : null}
-
          {activeTab === 'requests' ? (
-            <CallApprovalsSection variant="waiting" onCountChange={setCallApprovalCount} onOpenCalls={() => setActiveTab('calls')} />
+            <RequestPipelineSection
+               onOpenRequest={setSelectedRequestId}
+               onRemoveRequest={(id) => {
+                  const request = loanRequests.find((r) => r.id === id);
+                  if (request) setRemovingRequest(request);
+                  return Boolean(request);
+               }}
+               version={requestsVersion}
+               findRequestId={searchedRequestId}
+               onFindDone={searchDone}
+               renderRequest={(id) => {
+                  const request = loanRequests.find((r) => r.id === id);
+                  return request ? (
+                     renderRequestDetail(request)
+                  ) : (
+                     <p className="text-sm text-[#a89bb8]">This request isn&apos;t in the loaded list yet. Refresh the page.</p>
+                  );
+               }}
+            />
          ) : null}
 
-         {activeTab === 'requests' ? <UnsentLoanRequestsSection /> : null}
+         {activeTab === 'requests' && callApprovalCount ? (
+            <p className="mt-6 text-sm text-[#a89bb8]">
+               {callApprovalCount === 1 ? '1 new borrower is' : `${callApprovalCount} new borrowers are`} waiting for a yes or no after their call.{' '}
+               <button type="button" onClick={() => setActiveTab('calls')} className="inline-flex min-h-11 items-center font-semibold text-[#b99cff] underline underline-offset-2 sm:min-h-0">
+                  Open Calls
+               </button>
+            </p>
+         ) : null}
 
          {activeTab === 'requests' ? (
-            <section className="mt-10 space-y-6">
-               <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Loan request review</h2>
-                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     Live open requests from the request board. Review actions write to admin review records.
-                  </p>
-               </div>
+            <details
+               id="loan-request-review"
+               open={fullRequestList}
+               onToggle={(event) => setFullRequestList(event.currentTarget.open)}
+               className="group mt-2 scroll-mt-28 space-y-6"
+            >
+               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg text-sm font-semibold text-[#cfc6dd] hover:text-white [&::-webkit-details-marker]:hidden">
+                  <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-[#a89bb8] transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+                  Every sent request, test accounts too <span className="font-normal tabular-nums text-[#a89bb8]">{loanRequests.length}</span>
+               </summary>
                {!loanRequests.length ? <EmptyPanel message="No open loan requests found." /> : null}
                {loanRequests.length ? (
-                  <div className="grid gap-5 xl:grid-cols-[1fr_420px]">
-                     <div className="overflow-hidden rounded-3xl border border-[#2a1453] bg-[#1c0a3a] ">
+                  <div className="grid items-start gap-5 xl:grid-cols-[22rem_minmax(0,1fr)]">
+                     <ul className="overflow-hidden rounded-2xl border border-[#2a1453] bg-[#1c0a3a]">
                         {loanRequests.map((request) => (
-                           <button
+                           <li
                               key={request.id}
-                              type="button"
-                              onClick={() => setSelectedRequestId(request.id)}
-                              className={`block w-full border-b border-[#2a1453] p-6 text-left last:border-b-0 ${selectedRequest?.id === request.id ? 'bg-[#241044]' : 'bg-[#1c0a3a]'} ${request.market === 'ID' ? 'border-l-4 border-l-[#ce1126]' : ''}`}
+                              className={`relative border-b border-[#2a1453] p-4 last:border-b-0 ${selectedRequest?.id === request.id ? 'bg-[#34234f]' : ''} ${request.market === 'ID' ? 'border-l-4 border-l-[#ce1126]' : ''}`}
                            >
-                              <div className="flex items-center justify-between gap-4">
-                                 <h3 className="flex flex-wrap items-center gap-3 text-3xl font-black">
-                                    <span className="underline underline-offset-4">{request.borrower?.username ?? 'Unknown borrower'}</span>
+                              {/* Covers the whole row: a tap anywhere but the name shows everything about the request. */}
+                              <button
+                                 type="button"
+                                 aria-label={`Show the request from ${request.borrower?.username ?? 'unknown borrower'}`}
+                                 aria-pressed={selectedRequest?.id === request.id}
+                                 onClick={() => showRequest(request.id)}
+                                 className="absolute inset-0 h-full w-full cursor-pointer"
+                              />
+                              <div className="flex items-start justify-between gap-3">
+                                 <h3 className="flex min-w-0 flex-wrap items-center gap-2 break-all text-lg font-bold text-white">
+                                    <BorrowerNameLink
+                                       userId={request.borrower_user_id}
+                                       username={request.borrower?.username}
+                                       className="relative z-10"
+                                    />
                                     {request.market === 'ID' ? <IndonesiaBadge /> : null}
                                  </h3>
-                                 <strong className="text-3xl">{formatMoney(request.loan_amount)}</strong>
+                                 <strong className="text-lg text-white">{formatMoney(request.loan_amount)}</strong>
                               </div>
-                              <div className="mt-3 flex flex-wrap gap-3">
-                                 <Badge tone={request.borrower?.user_role ?? 'borrower'}>
-                                    {request.borrower?.user_role ?? 'borrower'}
-                                 </Badge>
-                                 <Badge tone={requestStatus(request)}>{requestStatus(request).replace('_', ' ')}</Badge>
+                              <div className="mt-2 flex flex-wrap gap-2">
+                                 <Pill tone={request.hold ? 'warn' : 'default'}>{holdWords(request.hold)?.badge ?? 'On the board'}</Pill>
+                                 {request.review ? <Pill>{request.review.status.replace('_', ' ')}</Pill> : null}
                                  <AdminStatusBadge status={deriveBorrowerStatus(request.borrower ?? {})} />
                               </div>
-                              <p className="mt-3 text-xl text-[#a89bb8]">{request.reason}</p>
-                           </button>
+                              <p className="mt-2 line-clamp-2 break-words text-sm text-[#a89bb8]">{request.reason}</p>
+                           </li>
                         ))}
-                     </div>
+                     </ul>
                      {selectedRequest ? (
-                        <div className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-6 ">
-                           <h3 className="text-3xl font-black">Request detail</h3>
-                           <p className="mt-2 text-xl text-[#a89bb8]">Review clearly. This does not ban the borrower.</p>
-                           <div className="mt-5 grid gap-4">
-                              <div className="rounded-2xl border border-[#2a1453] bg-[#241044] p-5">
-                                 <p className="text-sm font-black uppercase text-[#a89bb8]">Borrower</p>
-                                 <strong className="mt-2 block text-3xl underline">
-                                    {selectedRequest.borrower?.username ?? 'Unknown borrower'}
-                                 </strong>
-                                 <div className="mt-1">
-                                    <SocialHandlesLine key={selectedRequest.borrower_user_id ?? ''} userId={selectedRequest.borrower_user_id} />
-                                 </div>
-                                 {selectedRequest.market === 'ID' ? (
-                                    <div className="mt-3">
-                                       <IndonesiaContactCard key={selectedRequest.borrower_user_id ?? ''} userId={selectedRequest.borrower_user_id} />
-                                       <div className="mt-3">
-                                          <WaltPayoutCard key={selectedRequest.id} loanId={selectedRequest.id} />
-                                       </div>
-                                    </div>
-                                 ) : null}
-                              </div>
-                              <div className="rounded-2xl border border-[#2a1453] bg-[#241044] p-5">
-                                 <p className="text-sm font-black uppercase text-[#a89bb8]">Terms</p>
-                                 <strong className="mt-2 block text-2xl">
-                                    {formatMoney(selectedRequest.loan_amount)} request ·{' '}
-                                    {formatMoney(selectedRequest.total_repayment_amount)} repay · due{' '}
-                                    {formatDate(selectedRequest.due_date)}
-                                 </strong>
-                              </div>
-                              <div className="rounded-2xl border border-[#2a1453] bg-[#241044] p-5">
-                                 <p className="text-sm font-black uppercase text-[#a89bb8]">Reason</p>
-                                 <strong className="mt-2 block text-2xl">{selectedRequest.reason}</strong>
-                              </div>
-                              <div className="rounded-2xl border border-[#2a1453] bg-[#241044] p-5">
-                                 <p className="text-sm font-black uppercase text-[#a89bb8]">Posted</p>
-                                 <strong className="mt-2 block text-2xl">{formatDate(selectedRequest.created_at)}</strong>
-                              </div>
-                              {selectedRequest.review ? (
-                                 <div className="rounded-2xl border border-emerald-900 bg-emerald-950/60 p-5">
-                                    <p className="text-sm font-black uppercase text-emerald-400">Review status</p>
-                                    <strong className="mt-2 block text-2xl text-emerald-300">{selectedRequest.review.status}</strong>
-                                 </div>
-                              ) : null}
-                           </div>
-                           <label className="mt-5 grid gap-2 text-sm font-black uppercase tracking-wide text-[#a89bb8]">
-                              Review note
-                              <textarea
-                                 value={requestReviewNote}
-                                 onChange={(event) => setRequestReviewNote(event.target.value)}
-                                 className="min-h-28 rounded-2xl border border-[#3d1f6e] bg-[#241044] p-4 text-lg font-bold normal-case tracking-normal text-white placeholder:text-[#a89bb8]"
-                              />
-                           </label>
-                           <button
-                              type="button"
-                              onClick={() => setRemovingRequest(selectedRequest)}
-                              className="mt-5 w-full rounded-2xl bg-red-600 px-5 py-4 text-xl font-black text-white"
-                           >
-                              Remove request
-                           </button>
-                           <button
-                              type="button"
-                              onClick={() => handleLoanRequestAction('remove_review')}
-                              className="mt-3 w-full rounded-2xl border border-red-800 bg-[#241044] px-5 py-4 text-xl font-black text-red-300"
-                           >
-                              Flag for removal review
-                           </button>
-                           <button
-                              type="button"
-                              onClick={() => handleLoanRequestAction('keep')}
-                              className="mt-3 w-full rounded-2xl border border-[#3d1f6e] bg-[#241044] px-5 py-4 text-xl font-black text-white"
-                           >
-                              Reviewed, keep visible
-                           </button>
+                        <div className="min-w-0 scroll-mt-28" ref={requestDetailRef}>
+                           {renderRequestDetail(selectedRequest)}
                         </div>
                      ) : null}
                   </div>
                ) : null}
-            </section>
+            </details>
          ) : null}
 
          {activeTab === 'risk' ? (
@@ -1398,6 +1436,8 @@ function AdminPanel() {
 
          {activeTab === 'calls' ? <CallApprovalsSection onCountChange={setCallApprovalCount} /> : null}
 
+         {activeTab === 'call-today' ? <CallTodaySection /> : null}
+
          {activeTab === 'rejected' ? <RejectedSection /> : null}
 
          {activeTab === 'waiting-to-book' ? <WaitingToBookSection /> : null}
@@ -1414,6 +1454,8 @@ function AdminPanel() {
 
          {activeTab === 'relay' && isFundingAdmin ? <RelayLinksSection /> : null}
 
+         {activeTab === 'payout-wallet' ? <IdPayoutWalletPanel /> : null}
+
          {activeTab === 'demo-platform' ? <DemoB2BSection page="platform" /> : null}
          {activeTab === 'demo-b2c-dashboard' ? <DemoB2CSection page="dashboard" /> : null}
          {activeTab === 'demo-b2c-assets' ? <DemoB2CSection page="assets" /> : null}
@@ -1424,6 +1466,7 @@ function AdminPanel() {
                onClose={() => setRemovingRequest(null)}
                onRemoved={() => {
                   setLoanRequests((prev) => prev.filter((request) => request.id !== removingRequest.id));
+                  setRequestsVersion((v) => v + 1);
                   void refresh(search);
                }}
             />

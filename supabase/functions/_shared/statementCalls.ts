@@ -1,6 +1,6 @@
-// TEST ONLY (Admin → Test lab → "Statement photo reader", statementPhotoRead.ts): how the Gemini arms make
-// one model call — retries, a per-call timeout and the arm's overall time budget — so a slow or busy model gives back
-// what it has with a plain error instead of a request the platform kills at 150 s. Nothing live uses this file.
+// For the Test lab (Admin → "Statement photo reader", statementPhotoRead.ts) and the backup reader for gambling photos
+// (gamblingBackupRead.ts): one model call with retries, a per-call timeout and an overall time budget, so a slow or busy model gives back
+// what it has with a plain error instead of a request the platform kills at 150 s.
 //
 //   retries    HTTP 429 / 500 / 503 only, up to 2 more tries after a short wait (1 s, then 3 s). Never 400 / 401 / 402,
 //              never a timeout or a network error.

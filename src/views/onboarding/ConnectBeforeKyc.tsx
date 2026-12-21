@@ -5,6 +5,8 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-route
 
 import { useCallLesson } from '@/hooks/useCallLesson';
 import { JOURNEY_V2_PATH, needsJourneyV2, needsPrescreen, PRESCREEN_PATH, usePreKycGate } from '@/hooks/usePreKycGate';
+import { useVideoQuestions } from '@/hooks/useVideoQuestions';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { callLessonDue } from '@/lib/callLesson';
 import { hasWalletAddressOnAccount } from '@/lib/walletProvider';
 import { ID_PATHS } from '@/lib/idTrack';
@@ -24,6 +26,9 @@ import { OnboardingHeader } from '@/views/onboarding/OnboardingHeader';
 import TikTokPhoneStep, { wasTikTokPhoneSkipped } from '@/views/onboarding/TikTokPhoneStep';
 import { useIdTrackStatus } from '@/views/indonesia/idFlow';
 import CallLessonStep from '@/views/onboarding/CallLessonStep';
+import VideoAnswersStep from '@/views/dashboard/components/VideoAnswersStep';
+
+import type { ClosedKind } from '../../../supabase/functions/_shared/closedWords';
 
 // /onboarding/connect — the pre-KYC gate (src/hooks/usePreKycGate.ts). After the wallet, a new
 // borrower connects Messenger, fills in their bio (work, payday, income — shown to the team on the
@@ -73,7 +78,7 @@ export default function ConnectBeforeKyc() {
          : previewPendingView === 'review'
            ? new Date(Date.now() - 2 * 3600000).toISOString()
            : undefined;
-   // Dev preview: ?view=rejected (for good) and ?view=rejected-for-now (with a retry day).
+   // Dev preview: ?view=rejected (for good; &closed=repaid|owing|applied|unknown) and ?view=rejected-for-now (with a retry day).
    const previewView = isPreview ? new URLSearchParams(location.search).get('view') : null;
    const isRejected = isPreview ? previewView === 'rejected' || previewView === 'rejected-for-now' : user?.loanAccessStatus === 'rejected';
 
@@ -130,6 +135,17 @@ export default function ConnectBeforeKyc() {
       return () => window.clearTimeout(timer);
    }, [lesson.isLoading]);
 
+   // Surprise video questions (switch video_questions): passed the pre-screening, so their papers are read; three short
+   // answers on camera before they book. Off, done, or the check failing = this screen exactly as before.
+   const locale = useOptionalLocalization()?.locale;
+   const videoQuestions = useVideoQuestions(goalOnFile ? user?.id : null);
+   const [videosClosed, setVideosClosed] = useState(false);
+   useEffect(() => {
+      if (!videoQuestions.isLoading) return;
+      const timer = window.setTimeout(() => setVideosClosed(true), 5000);
+      return () => window.clearTimeout(timer);
+   }, [videoQuestions.isLoading]);
+
    if (!user) return <ConnectLoading />;
    if (!isPreview && idTrack.isLoading) return <ConnectLoading />;
    if (!isPreview && idTrack.isIndo) return <Navigate replace to={ID_PATHS.onboarding} />;
@@ -151,6 +167,21 @@ export default function ConnectBeforeKyc() {
    if (isTikTok && phoneState === 'checking') return <ConnectLoading />;
 
    const atBooking = page === 'call' && !isPending && !isRejected && !isPreview;
+   if (atBooking && videoQuestions.isLoading && !videosClosed) return <ConnectLoading />;
+   if (atBooking && videoQuestions.due && !videosClosed) {
+      return (
+         <div className="connect-ui mx-auto flex w-full max-w-[440px] flex-col bg-white dark:bg-[#100d17]">
+            <VideoAnswersStep
+               context="new"
+               language={locale === 'fil' ? 'fil' : 'en'}
+               onDone={(answered) => {
+                  if (answered) videoQuestions.markDone();
+                  setVideosClosed(true);
+               }}
+            />
+         </div>
+      );
+   }
    if (atBooking && lesson.isLoading && !lessonClosed) return null;
    if (atBooking && !lessonClosed && callLessonDue(lesson.state, user.id)) {
       // Before the calendar (not after): booking is the screen's natural end, and the lesson ends on "your call
@@ -206,7 +237,11 @@ export default function ConnectBeforeKyc() {
          ) : isPreview && new URLSearchParams(location.search).get('view') === 'about' ? (
             <OnboardingBio onBack={() => undefined} onDone={() => undefined} user={user} />
          ) : isRejected ? (
-            <LoanAccessRejectedCard onClose={() => navigate('/request-board')} retryAt={previewView === 'rejected-for-now' ? new Date(Date.now() + 30 * 86400000).toISOString() : user.loanAccessRetryAt} />
+            <LoanAccessRejectedCard
+               onClose={() => navigate('/request-board')}
+               previewKind={isPreview ? ((searchParams.get('closed') as ClosedKind | null) ?? 'applied') : undefined}
+               retryAt={previewView === 'rejected-for-now' ? new Date(Date.now() + 30 * 86400000).toISOString() : user.loanAccessRetryAt}
+            />
          ) : isPending ? (
             <LoanAccessPendingCard
                closeLabel="Look around meanwhile"

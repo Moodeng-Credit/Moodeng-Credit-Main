@@ -29,8 +29,8 @@ import {
    UI_COPY,
    type VideoRead
 } from './intakeInterview.ts';
-import type { FollowUp } from './intakeInterviewAi.ts';
-import { type Bar, blocksAuto, decide, type Decision, DEFAULT_BARS, teamCardLines, type VideoLine } from './intakeInterviewDecide.ts';
+import { type FollowUp, noWords, type VideoTry } from './intakeInterviewAi.ts';
+import { type Bar, blocksAuto, COULDNT_RECORD, decide, type Decision, DEFAULT_BARS, teamCardLines, type VideoLine } from './intakeInterviewDecide.ts';
 import {
    clearedFlags,
    emptyHelp,
@@ -138,8 +138,8 @@ export type Deps = {
    followUp(t: NonNullable<Ask['template']>): Promise<FollowUp>;
    readVideo(
       path: string,
-      input: { kind: 'answer' | 'show'; question: string; work: string | null; options: Array<{ id: string; label: string }> }
-   ): Promise<VideoRead | null>;
+      input: { kind: 'answer' | 'show'; question: string; work: string | null; options: Array<{ id: string; label: string }>; maxMs?: number }
+   ): Promise<VideoTry>;
    sendMessenger(psid: string, content: { text: string; quickReplies?: string[] }): Promise<{ ok: boolean; reason?: string }>;
    sendTeam(chat: number | string, text: string, replyTo: number): Promise<void>;
    teamStepIn(psid: string, since: string): Promise<boolean>;
@@ -243,6 +243,53 @@ const stepUpdates = (r: Replay) =>
       typed_fallback: g.typedFallback
    }));
 
+// ── a recording our AI did not read ─────────────────────────────────────────────────────────────────
+/**
+ * What a later try found (videoRetry.ts). Kept NEXT to `read`, never in it: the replay above follows `read`, and the
+ * phone was told "it did not work, type instead" at the time. Filling `read` in afterwards would change which
+ * question came next, drop the typed answer and open a finished interview again (checked on 8 people, 2026-12-16).
+ */
+export type LateRead = {
+   /** Tries that failed because of this file (our AI being down uses none up). */
+   tries: number;
+   /** The last try, whatever came of it. */
+   at: string;
+   read?: VideoRead;
+   question?: string;
+   /** Nothing can read this file: not tried again. */
+   gave_up?: boolean;
+   /** When the team was told. */
+   told?: string;
+};
+export const lateOf = (step: Pick<StepRow, 'server'> | undefined): LateRead | null => (step?.server?.late as LateRead | undefined) ?? null;
+/** A recording they made that WE did not read (not one past the retake limit, which is never read). Pure. */
+export const aiMissed = (step: Pick<StepRow, 'video_path' | 'server'>): boolean =>
+   Boolean(step.video_path && step.server && 'read' in step.server && !step.server.read && !step.server.refused);
+
+/** Instead of "Couldn't record" when they did record and our AI could not read it. */
+export const AI_MISSED_VIDEO = 'Our AI could not read their video, so they typed instead: open the video before you decide';
+/** "Couldn't record" is only for people who could not. Still a person's call, not an automatic ✅. Pure. */
+export const withHonestVideo = (d: Decision, l: Pick<Loaded, 'steps'>, logs: Replay['logs']): Decision => {
+   const typed = logs.filter((g) => g.typedFallback);
+   const notHeard = (s: StepRow) => (s.server?.read as VideoRead | null | undefined)?.heard === false;
+   // Two with no words on one question: typing is offered at once on the next ones, with no recording there.
+   const micFailed = l.steps.some((s) => l.steps.filter((x) => x.qid === s.qid && notHeard(x)).length >= MAX_VIDEO_TRIES);
+   const why = typed.map((g) => {
+      const own = l.steps.filter((s) => s.qid === g.qid && s.video_path);
+      return own.some(notHeard) || (!own.length && micFailed) ? 'unheard' : own.some(aiMissed) ? 'missed' : null;
+   });
+   if (!typed.length || why.includes(null)) return d;
+   const [line, mark] = why.includes('unheard') ? [NOT_HEARD_VIDEO, 'not_heard_video'] : [AI_MISSED_VIDEO, 'ai_missed_video'];
+   return {
+      ...d,
+      personWhy: d.personWhy.map((w) => (w === COULDNT_RECORD ? line : w)),
+      flags: d.flags.map((f) => (f === 'couldnt_record' ? mark : f))
+   };
+};
+
+/** Instead of "Couldn't record" when they did record and we heard no words in it. */
+export const NOT_HEARD_VIDEO = 'We could not hear their video, so they typed instead: listen to it before you decide';
+
 /** Works out and saves the decision for one pre-screening. Null when it has no interview. Never throws. */
 export const placeInterview = async (
    store: Store,
@@ -256,7 +303,7 @@ export const placeInterview = async (
       const r = replay(l);
       const state =
          finished && !r.state.closed ? closeInterview(r.state, nextQuestion(r.state, r.ev).done ? 'complete' : 'silence') : r.state;
-      const d = decide(state, r.decideEv, bars);
+      const d = withHonestVideo(decide(state, r.decideEv, bars), l, r.logs);
       // A replay that dropped steps never clears anyone by itself.
       const decision: Decision = r.skipped
          ? { ...d, route: 'person', personWhy: [...d.personWhy, 'Some answers could not be matched to their questions: read the steps'] }
@@ -313,25 +360,68 @@ export const classifyStep = async (
 export const videoAttempts = (steps: StepRow[], step: StepRow): number =>
    steps.filter((s) => s.qid === step.qid && s.video_path && s.seq < step.seq && s.kind !== 'help').length + (step.retakes ?? 0) + 1;
 
-/** check-loan-input prescreen_interview_video: Gemini's read of ONE saved recorded answer. */
+/**
+ * check-loan-input prescreen_interview_video: Gemini's read of ONE saved recorded answer. `hears` = this phone asks
+ * again when we heard no words (and the switch is on): only then is the read marked, as the replay follows the mark
+ * and a page opened before this change would ask a different question.
+ */
 export const videoStep = async (
    store: Store,
    deps: Deps,
    userId: string,
    token: string,
-   seq: number
+   seq: number,
+   hears = false,
+   gate: SoundCheck | null = null
 ): Promise<{ ok: boolean; error?: string; read?: VideoRead | null }> => {
    const l = await store.ownOpen(userId, token);
    if (!mine(l)) return { ok: false, error: 'not_found' };
-   return readVideoOf(store, deps, l, seq);
+   return readVideoOf(store, deps, l, seq, {}, hears, gate);
 };
+/** What the sound check (hearGate.ts) says about one sound file; null = it can't say. Given in by the caller: this file runs on the page's tests too. */
+export type SoundHeard = { verdict: 'ok' | 'none' | 'hard'; why: string; words: string };
+export type SoundCheck = (soundPath: string) => Promise<SoundHeard | null>;
+/** The sound file the phone keeps next to a recorded answer: the same name, ending .wav. Pure. */
+export const interviewSoundPath = (videoPath: string): string => videoPath.replace(/\.[a-z0-9]+$/i, '.wav');
+/**
+ * What the sound check alone can say when our video AI gave nothing: enough for "record again", nothing else in it.
+ * `english` is the team's line under the video.
+ */
+export const soundOnlyRead = (why: 'none' | 'hard'): VideoRead => ({
+   answers: false,
+   heard: false,
+   why,
+   lang: '',
+   seconds: 0,
+   transcript: '',
+   english: why === 'none' ? 'Sound check: no words heard.' : 'Sound check: a voice, but the words could not be made out.',
+   amounts: [],
+   months: null,
+   work: null,
+   role: null,
+   pattern: null,
+   people: null,
+   tenure_months: null,
+   pick: null,
+   auth: { reading: false, prompted: false, lying_down: false, person_visible: null },
+   show: null
+});
+/**
+ * The sound check's say on one recorded answer (George, 2026-12-20). No words = record again, as when the video AI
+ * heard none. Words that can't be made out = asked ONCE per question: after any "record again" there, the clip is
+ * kept (two of those send every later question to typing, which is for a phone we cannot hear at all). Pure.
+ */
+export const soundAsk = (heard: SoundHeard | null, askedBefore: number): 'none' | 'hard' | null =>
+   heard?.verdict === 'none' ? 'none' : heard?.verdict === 'hard' && !askedBefore ? 'hard' : null;
 /** The read of one saved recorded answer (from the phone, or a video sent on Messenger): `server` in full, `pub` for the phone. */
 const readVideoOf = async (
    store: Store,
    deps: Deps,
    l: Loaded,
    seq: number,
-   note: Record<string, unknown> = {}
+   note: Record<string, unknown> = {},
+   hears = false,
+   gate: SoundCheck | null = null
 ): Promise<{ ok: boolean; error?: string; read?: VideoRead | null }> => {
    const token = l.ps.token;
    const step = l.steps.find((s) => s.channel === 'app' && s.seq === seq);
@@ -346,7 +436,10 @@ const readVideoOf = async (
       await store.stepServer(l.ps.id, 'app', seq, { read: null, refused: 'retake_limit', ...note }, { read: null });
       return { ok: true, read: null };
    }
-   const got = (await store.takeAi(l.ps.id, 'video'))
+   // The speech AI listens to the sound file meanwhile (never the show-me video: there they show, not talk).
+   const spoken = hears && q.kind === 'video' && q.video && q.video !== 'v_show';
+   const listening = gate && spoken ? gate(interviewSoundPath(step.video_path)).catch(() => null) : Promise.resolve(null);
+   const got: VideoTry = (await store.takeAi(l.ps.id, 'video'))
       ? await deps
            .readVideo(step.video_path, {
               kind: q.video === 'v_show' ? 'show' : 'answer',
@@ -354,10 +447,27 @@ const readVideoOf = async (
               work: r.state.story.workKind,
               options: q.options
            })
-           .catch(() => null)
-      : null;
-   const read = got ? settleVideoPick(q, got) : null;
-   await store.stepServer(l.ps.id, 'app', seq, { read, ...note }, { read: publicRead(read) });
+           .catch((): VideoTry => ({ read: null, fail: 'down' }))
+      : { read: null, fail: 'limit' };
+   const settled = got.read ? settleVideoPick(q, got.read) : null;
+   const heard = await listening;
+   const ask = soundAsk(heard, (q.video && r.state.vids[q.video]?.unheard) || 0);
+   const read: VideoRead | null = ask
+      ? settled
+         ? { ...settled, heard: false, why: ask }
+         : soundOnlyRead(ask)
+      : settled && hears && q.kind === 'video' && noWords(settled)
+        ? { ...settled, heard: false, why: 'none' }
+        : settled;
+   const sound = heard ? { sound: { verdict: heard.verdict, why: heard.why, words: heard.words.slice(0, 700) } } : {};
+   // Not read: why is kept, and videoRetry.ts tries it again later (the phone goes on with "Type instead").
+   await store.stepServer(
+      l.ps.id,
+      'app',
+      seq,
+      { read, ...(read && settled ? {} : { fail: got.fail ?? 'down' }), ...sound, ...note },
+      { read: publicRead(read) }
+   );
    return { ok: true, read: publicRead(read) };
 };
 
@@ -493,21 +603,27 @@ export const finishInterview = async (store: Store, deps: Deps, userId: string, 
    return { ok: Boolean(await placeInterview(store, l.ps.id, true)) };
 };
 
+const NOT_READ_YET = 'Our AI could not read this one yet. It tries again by itself; or open the video.';
+const NOT_READ = 'Our AI could not read this one. Open the video.';
 const videoLines = async (deps: Deps, r: Replay, l: Loaded): Promise<VideoLine[]> => {
    const out: VideoLine[] = [];
    for (const g of r.logs) {
       const step = l.steps.find((s) => s.channel === g.channel && s.seq === g.step_seq);
-      const read = (step?.server?.read as VideoRead | undefined) ?? null;
+      const late = lateOf(step);
+      const read = (step?.server?.read as VideoRead | undefined) ?? late?.read ?? null;
       if (g.mode !== 'video' && !g.typedFallback) continue;
+      const missed = !read && step ? aiMissed(step) : false;
       out.push({
          qid: g.qid,
          question: g.qid,
-         english: read?.english || (g.typedFallback ? `Typed instead: “${(step?.raw ?? '').slice(0, 160)}”` : 'Could not be read.'),
+         english: read?.english || (g.typedFallback ? `Typed instead: “${(step?.raw ?? '').slice(0, 160)}”` : missed && !late?.gave_up ? NOT_READ_YET : NOT_READ),
          lang: read?.lang ?? '',
          seconds: read?.seconds ?? 0,
          answers: read?.answers ?? Boolean(g.typedFallback && g.how === 'parser'),
          url: step?.video_path ? await deps.videoUrl(step.video_path).catch(() => null) : null,
-         typed: g.typedFallback
+         typed: g.typedFallback,
+         ...(missed ? { unread: true } : {}),
+         ...(read && noWords(read) ? { unheard: true } : {})
       });
    }
    return out;

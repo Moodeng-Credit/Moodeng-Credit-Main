@@ -1,6 +1,28 @@
 // Indonesian translations for on-screen English found by the full-code scan (round two), keyed by
 // the exact English text. Loaded on demand with the rest of this locale's coverage (see ./index.ts).
 export const indonesianCoverageG: Record<string, string> = {
+   // Repay step 3: its title, and the pesos to put in. One amount teaches the rest (number templates in
+   // phraseTranslation.ts). Dec 2026. NEEDS A NATIVE CHECK.
+   'Get USDC in GCash': 'Dapatkan USDC di GCash',
+   'Get USDC in PDAX': 'Dapatkan USDC di PDAX',
+   'Get USDC in Binance': 'Dapatkan USDC di Binance',
+   'Get USDC in Coins.ph': 'Dapatkan USDC di Coins.ph',
+   'Get USDC in Moneybees': 'Dapatkan USDC di Moneybees',
+   'Get USDC in Reku': 'Dapatkan USDC di Reku',
+   'Get USDC in Tokocrypto': 'Dapatkan USDC di Tokocrypto',
+   'Get USDC in Indodax': 'Dapatkan USDC di Indodax',
+   'Get USDC in Pintu': 'Dapatkan USDC di Pintu',
+   'Top up at least ₱1,120': 'Top up minimal ₱1,120',
+   'Send at least ₱1,120': 'Kirim minimal ₱1,120',
+   // Repay guide inside Messenger and other in-app browsers: open the app yourself (Dec 2026). NEEDS A NATIVE CHECK.
+   'Open the GCash app on your phone, then come back here.':
+      'Buka aplikasi GCash di HP kamu, lalu kembali ke sini.',
+   'Open the PDAX app on your phone, then come back here.':
+      'Buka aplikasi PDAX di HP kamu, lalu kembali ke sini.',
+   'Open the Binance app on your phone, then come back here.':
+      'Buka aplikasi Binance di HP kamu, lalu kembali ke sini.',
+   'Open the Coins.ph app on your phone, then come back here.':
+      'Buka aplikasi Coins.ph di HP kamu, lalu kembali ke sini.',
    // src/views/account/AvatarUploadModal.tsx
    'Please select an image file (PNG, JPG, or WEBP).': 'Pilih file gambar (PNG, JPG, atau WEBP).',
    'Image must be under 5 MB.': 'Ukuran gambar harus di bawah 5 MB.',
@@ -278,8 +300,8 @@ export const indonesianCoverageG: Record<string, string> = {
    'Repay your full limit on time': 'Bayar kembali limit penuhmu tepat waktu',
    'Small': 'Kecil',
    'A bit more': 'Sedikit lebih',
-   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows your next one.':
-      'Limit pertamamu kecil. Limitnya naik sedikit setiap kali kamu membayar tepat waktu, dan Dashboard menunjukkan limit berikutnya.',
+   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows it.':
+      'Limit pertamamu kecil. Limitnya naik sedikit setiap kali kamu membayar tepat waktu, dan Dashboard menunjukkan limitmu.',
    'you need a smaller amount, or want to build trust first.': 'kamu butuh jumlah yang lebih kecil, atau ingin membangun kepercayaan dulu.',
    'also called a Credit Growth Loan': 'disebut juga Credit Growth Loan',
    'you’re ready to grow your limit and sure you can repay on time.':
@@ -667,8 +689,8 @@ export const indonesianCoverageG: Record<string, string> = {
    // Credit ladder $15, $25, $35 … (Nov 2026).
    "full-limit loan unlocks a $25 limit": "pinjaman limit penuh membuka limit $25",
    "left to repay for a $25 limit": "lagi yang harus dibayar untuk limit $25",
-   "…and a bit more for each level after that. Your Dashboard shows your next limit.":
-      "…dan sedikit lebih banyak untuk setiap level berikutnya. Dashboard menunjukkan limit berikutnya.",
+   "…and a bit more for each level after that. Your Dashboard shows your limit.":
+      "…dan sedikit lebih banyak untuk setiap level berikutnya. Dashboard menunjukkan limitmu.",
    "Top level for now": "Level tertinggi untuk saat ini",
    "Top level": "Level tertinggi",
    "Example: borrowing the full $25 limit to unlock the $35 level.": "Contoh: meminjam limit penuh $25 untuk membuka level $35.",
@@ -713,5 +735,79 @@ export const indonesianCoverageG: Record<string, string> = {
    "I read it": "Sudah saya baca",
    "Not quite. Read it once more and try again.": "Belum tepat. Baca sekali lagi dan coba lagi.",
    "No lucky try right now. Come back another day.": "Belum ada lucky try sekarang. Kembali lain hari.",
-   "This post’s lucky try has ended.": "Lucky try untuk postingan ini sudah berakhir."
+   "This post’s lucky try has ended.": "Lucky try untuk postingan ini sudah berakhir.",
+   // Repay, the GCash and PDAX steps (Dec 2026). NEEDS A NATIVE CHECK.
+   "Copy this amount": "Salin jumlah ini",
+   "In GCrypto, paste it in the bottom box": "Di GCrypto, tempel di kotak bawah",
+   "All paid": "Semua lunas",
+   "You have nothing to pay right now. Thank you!": "Tidak ada yang perlu dibayar sekarang. Terima kasih!",
+   "Stuck? Ask us": "Bingung? Tanya kami",
+   "· step": "· langkah",
+   "steps done": "langkah selesai",
+   "Show": "Lihat",
+   "How much USDC to buy": "Berapa USDC yang dibeli",
+   "Already in your wallet": "Sudah ada di walletmu",
+   "GCrypto send fee": "Biaya kirim GCrypto",
+   "Send fee + 1 USDC minimum": "Biaya kirim + minimum 1 USDC",
+   "Tap Trade, then Buy, then USDC (Base).": "Ketuk Trade, lalu Buy, lalu USDC (Base).",
+   "Copy amount": "Salin jumlah",
+   "Type this in pesos, then Buy": "Ketik ini dalam peso, lalu Buy",
+   "Send on Base only": "Kirim lewat Base saja",
+   "it looks like this:": "tampilannya seperti ini:",
+   "Wrong network = money lost. We can't get it back.": "Jaringan salah = uang hilang. Kami tidak bisa mengembalikannya.",
+   "arrived": "sudah masuk",
+   "Portfolio → Send → USDCBASE": "Portfolio → Send → USDCBASE",
+   "Open GCrypto, top up pesos": "Buka GCrypto, isi peso",
+   "I topped up": "Sudah isi saldo",
+   "Buy USDC (Base)": "Beli USDC (Base)",
+   "I bought it": "Sudah beli",
+   "Copy your Moodeng address": "Salin alamat Moodeng-mu",
+   "I’ll pick USDC (Base) in GCrypto": "Saya akan pilih USDC (Base) di GCrypto",
+   "Copied, next": "Sudah disalin, lanjut",
+   "Paste it, tap MAX, Send": "Tempel, ketuk MAX, Send",
+   "Check it says USDC (Base).": "Pastikan tertulis USDC (Base).",
+   "I tapped Send": "Sudah ketuk Send",
+   "You’ll see “processing”": "Akan muncul “processing”",
+   "GCrypto emails you when it’s sent. Come back here.": "GCrypto akan email kamu saat sudah terkirim. Kembali ke sini.",
+   "I sent it": "Sudah saya kirim",
+   "Waiting for your USDC": "Menunggu USDC-mu",
+   "Waiting for the rest…": "Menunggu sisanya…",
+   "now instead": "sekarang saja",
+   "Open PDAX → Cash in": "Buka PDAX → Cash in",
+   "Copy your PDAX account number.": "Salin nomor akun PDAX-mu.",
+   "New to PDAX? Approval takes up to 24 hours.": "Baru di PDAX? Persetujuan bisa sampai 24 jam.",
+   "Send pesos to PDAX": "Kirim peso ke PDAX",
+   "Your bank or GCash → InstaPay → PDAX. Type the pesos, confirm.": "Bank atau GCash → InstaPay → PDAX. Ketik jumlah peso, konfirmasi.",
+   "I sent the pesos": "Peso sudah dikirim",
+   "Markets → search “usdc” → USDCBASE/PHP": "Markets → cari “usdc” → USDCBASE/PHP",
+   "Markets is at the bottom. Pick the one that says Base.": "Markets ada di bawah. Pilih yang tertulis Base.",
+   "Buy → type the pesos → Buy USDC": "Buy → ketik jumlah peso → Buy USDC",
+   "Type it in pesos (₱), not USDC.": "Ketik dalam peso (₱), bukan USDC.",
+   "Says “Insufficient PHP Balance”? Cash in more pesos first.": "Muncul “Insufficient PHP Balance”? Cash in peso lagi dulu.",
+   "I’ll pick USDCBASE in PDAX": "Saya akan pilih USDCBASE di PDAX",
+   "Send is bottom right. Search “usdc”, tap USDCBASE.": "Send ada di kanan bawah. Cari “usdc”, ketuk USDCBASE.",
+   "Paste your address, tap Max, Send": "Tempel alamatmu, ketuk Max, Send",
+   "PDAX may send a code to your email.": "PDAX mungkin mengirim kode ke emailmu.",
+   "You’ll see “Your USDCBASE is on its way!”": "Akan muncul “Your USDCBASE is on its way!”",
+   "USDCBASE only": "Hanya USDCBASE",
+   // Your own request card: the yellow box and the Pay back label (Dec 2026). NEEDS A NATIVE CHECK.
+   "Pay back USDC": "Dibayar kembali (USDC)",
+   "Our team is checking your info": "Tim kami sedang memeriksa infomu",
+   "Our team is checking this amount": "Tim kami sedang memeriksa jumlah ini",
+   "We'll message you soon.": "Kami akan segera mengirim pesan.",
+   "Your request is paused": "Permintaanmu dijeda",
+   "We need 1 thing from you": "Kami butuh 1 hal darimu",
+   "We need 2 things from you": "Kami butuh 2 hal darimu",
+   "Moo-lenders can't see this request until you send it.": "Moo-lender belum bisa melihat permintaan ini sampai kamu mengirimnya.",
+   "Moo-lenders can't see this request until you send them.": "Moo-lender belum bisa melihat permintaan ini sampai kamu mengirim semuanya.",
+   "Waiting for your video call": "Menunggu video call-mu",
+   "Moo-lenders will see this request after your short video call with us. Haven't booked yet, or need a new time?": "Moo-lender akan melihat permintaan ini setelah video call singkat denganmu. Belum pesan jadwal, atau butuh waktu lain?",
+   "On hold: book a new call to put it back": "Ditahan: pesan call baru untuk mengembalikannya",
+   "We missed you on your video call, so moo-lenders can't see this request for now. It goes straight back on the board once you've booked.": "Kamu tidak hadir di video call, jadi moo-lender belum bisa melihat permintaan ini. Permintaanmu langsung kembali ke papan setelah kamu pesan jadwal.",
+   "Book or change your call": "Pesan atau ubah jadwal call",
+   "Book a new call": "Pesan call baru",
+   // Loan form while another loan or request uses part of the limit (Dec 2026). NEEDS A NATIVE CHECK.
+   'Left to borrow: $': 'Sisa yang bisa dipinjam: $',
+   'You have $50 left to borrow right now.': 'Kamu masih bisa meminjam $50 sekarang.',
+   'What you can still borrow while your other loan or request is open.': 'Jumlah yang masih bisa kamu pinjam selama pinjaman atau permintaan lain masih berjalan.'
 };

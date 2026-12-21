@@ -7,18 +7,21 @@ import {
    BANDS,
    bettingRead,
    debtLate,
+   evidenceOnly,
    extraRead,
+   fullList,
    type GroupId,
+   halfMonthPay,
    hasApp,
    history30,
    HOLD_RATIO,
    type IntakeAnswers,
    type IntakeReads,
    isAnswered,
-   isEvidenceCard,
    lowerBand,
    isFamily,
    keptPhp,
+   netPayPhp,
    notYetReason,
    type NotYetReason,
    proofRead,
@@ -131,6 +134,11 @@ export type IntakeResult = {
    flags: string[];
    /** Income (proof, else the middle of their band) − rent − bills − monthly debt payments; null when not asked. */
    leftOverPhp: number | null;
+   /**
+    * FULL LIST only (absent without it): the sum behind leftOverPhp for the team, so the card can name it. net = the pay
+    * is the take-home pay a payslip shows (netPayPhp), else the income figure as before.
+    */
+   leftOverSum?: { payPhp: number; net: boolean; rentPhp: number; billsPhp: number; debtsPhp: number };
    callLines: string[];
    outcome: 'result' | 'held' | 'not_yet';
    notYetReason: NotYetReason | null;
@@ -170,10 +178,22 @@ export const incomeFor = (a: IntakeAnswers, reads: IntakeReads): number | null =
 const debtMonthly = (a: IntakeAnswers) => (a.debts?.has === 'yes' && a.debts.monthly ? a.debts.monthly : 0);
 const rentAmount = (a: IntakeAnswers) => (a.rent?.mode === 'none' ? 0 : (a.rent?.amount ?? 0));
 const billsAmount = (a: IntakeAnswers) => (a.bills?.none ? 0 : (a.bills?.amount ?? 0));
+/**
+ * What the costs come off: with the full list the take-home pay a payslip shows, else incomeFor (as before). Null while
+ * only half a month's payslip is in (halfMonthPay).
+ */
+export const costsPayOf = (a: IntakeAnswers, reads: IntakeReads): number | null =>
+   halfMonthPay(a, reads) ? null : (netPayPhp(a, reads) ?? incomeFor(a, reads));
 export const leftOverOf = (a: IntakeAnswers, reads: IntakeReads): number | null => {
    if (!a.rent || !a.bills) return null;
-   const income = incomeFor(a, reads);
+   const income = costsPayOf(a, reads);
    return income == null ? null : income - rentAmount(a) - billsAmount(a) - debtMonthly(a);
+};
+/** FULL LIST: the parts of leftOverOf, for the team's card (null when it is not worked out). */
+const leftOverSumOf = (a: IntakeAnswers, reads: IntakeReads): IntakeResult['leftOverSum'] | null => {
+   const pay = a.rent && a.bills ? costsPayOf(a, reads) : null;
+   if (!fullList(reads) || pay == null) return null;
+   return { payPhp: pay, net: netPayPhp(a, reads) != null, rentPhp: rentAmount(a), billsPhp: billsAmount(a), debtsPhp: debtMonthly(a) };
 };
 
 const famRegular = (a: IntakeAnswers, reads: IntakeReads) => {
@@ -213,6 +233,11 @@ const holdsOf = (a: IntakeAnswers, reads: IntakeReads, open: boolean): HoldCode[
       const income = incomeFor(a, reads);
       if (bet && (a.g1 === 'high' || (income != null && bet.total_php > income / 5))) out.push('bet');
       if (bet && a.g2 === 'often') out.push('betmiss');
+   }
+   // FULL LIST: nothing left after rent, bills and debts (off the take-home pay) is a hold in every band.
+   if (fullList(reads)) {
+      const left = leftOverOf(a, reads);
+      if (left != null && left <= 0) out.push('costs');
    }
    return [...new Set(out)];
 };
@@ -266,7 +291,7 @@ const flagsOf = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[]): strin
       out.push(`Said a bill is under 2 months late, bill showed ${bill.months_late} months`);
    if (a.purpose?.v === 'loan') out.push('Loan to pay a loan');
    if (a.backup === 'app') out.push('Would borrow from another app');
-   if (a.payback === 'side' && !sideNamed(a)) out.push('Says side income will repay but named none');
+   if (a.payback === 'side' && !sideNamed(a, reads)) out.push('Says side income will repay but named none');
    for (const w of shown?.warnings ?? proof?.warnings ?? []) out.push(`${showedLabel(a, reads).replace(' showed', '')}: ${w}`);
    return [...new Set(out)].slice(0, 12);
 };
@@ -405,7 +430,8 @@ export const evaluateIntake = (all: IntakeAnswers, reads: IntakeReads = {}): Int
       };
    }
    // EVIDENCE cards (switch evidence_signup) never count: an unanswered one is not "incomplete" (record only).
-   const open = visibleCards(a, reads).some((c) => !isEvidenceCard(c.id) && !isAnswered(c, a));
+   // FULL LIST: "How long in this job?" is a saved answer and counts (evidenceOnly).
+   const open = visibleCards(a, reads).some((c) => !evidenceOnly(c.id, reads) && !isAnswered(c, a, reads));
    const routed = isFamily(a) ? (said ? 'u10' : null) : tierOf(a, reads);
    // No proof, nobody above the second band (spec 1d: unproven income never lifts a tier).
    const tier: BandId | null = routed && !shownPhp ? lowerBand(routed, 'b10') : routed;
@@ -415,6 +441,7 @@ export const evaluateIntake = (all: IntakeAnswers, reads: IntakeReads = {}): Int
    const holds: HoldCode[] = tier1 ? [...baseHolds, tier1.pass ? 'tier1_pass' : 'tier1_not_now'] : baseHolds;
    // A tier 1 pass is treated as tier 2 (start $10) once a person confirms it; a fail stays tier 1 (no loan).
    const group = tier ? (tier1 ? (tier1.pass ? 'g2' : 'g1') : GROUP_FOR_TIER[tier]) : null;
+   const sum = leftOverSumOf(a, reads);
    return {
       said,
       shown,
@@ -426,6 +453,7 @@ export const evaluateIntake = (all: IntakeAnswers, reads: IntakeReads = {}): Int
       holds,
       flags,
       leftOverPhp: leftOverOf(a, reads),
+      ...(sum ? { leftOverSum: sum } : {}),
       callLines: callLinesOf(a, reads),
       outcome: holds.length ? 'held' : 'result',
       notYetReason: null,
@@ -447,7 +475,9 @@ export const evaluateIntake = (all: IntakeAnswers, reads: IntakeReads = {}): Int
 export const tier1Check = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[], flags: string[]): { pass: boolean; reasons: string[] } => {
    const reasons: string[] = [];
    if (!proofRead(a, reads)) reasons.push('No income proof was read');
-   if (!usable(readFor(a, reads, 'bill'))) reasons.push('No bill was read');
+   // FULL LIST: the bill is asked only for a loan for bills or school; it counts only when it was asked.
+   const billAsked = !fullList(reads) || visibleCards(a, reads).some((c) => c.id === 'bill');
+   if (billAsked && !usable(readFor(a, reads, 'bill'))) reasons.push('No bill was read');
    if (!usable(readFor(a, reads, isFamily(a) ? 'proof' : 'gcash'))) reasons.push('No e-wallet history was read');
    for (const h of holds) if (h !== 'remit' && h !== 'no_read') reasons.push(HOLD_LABEL[h]);
    for (const f of flags) if (f !== 'Proof could not be read') reasons.push(`Flag: ${f}`);

@@ -10,15 +10,17 @@ import { EVIDENCE, UI } from '@/app/screen/intake/copy';
 import type { HelpLanguage, HelpText } from '@/lib/evidence/helpCards';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-export type SendCard = 'bill' | 'gscore';
-export const SEND_CARDS: readonly SendCard[] = ['bill', 'gscore'];
+// 'rent' (switch rent_how): the optional rent receipt or agreement (src/components/aboutYou/RentHow.tsx), the same way.
+export type SendCard = 'bill' | 'gscore' | 'rent';
+export const SEND_CARDS: readonly SendCard[] = ['bill', 'gscore', 'rent'];
 export const SEND_BUCKET = 'income-docs';
 export const SEND_MAX_TRIES = 3;
 export const SEND_MAX_BYTES = 10 * 1024 * 1024;
 /** What the file picker offers: pictures (and a PDF bill). */
 export const SEND_ACCEPT: Record<SendCard, string> = {
    bill: 'image/jpeg,image/png,image/webp,application/pdf',
-   gscore: 'image/jpeg,image/png,image/webp'
+   gscore: 'image/jpeg,image/png,image/webp',
+   rent: 'image/jpeg,image/png,image/webp,application/pdf'
 };
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
 
@@ -31,6 +33,7 @@ export type SendReason =
    | 'unreadable'
    | 'not_bill'
    | 'not_gscore'
+   | 'not_rent'
    | 'failed'
    | 'call'
    | 'limit'
@@ -46,6 +49,7 @@ const REASONS: readonly SendReason[] = [
    'unreadable',
    'not_bill',
    'not_gscore',
+   'not_rent',
    'failed',
    'call',
    'limit',
@@ -58,7 +62,7 @@ const REASONS: readonly SendReason[] = [
 ];
 export const SEND_FAILED: SendReply = Object.freeze({ ok: false, readable: false, reason: 'failed' }) as SendReply;
 
-/** The server's answer → a reply. Anything unexpected = failed (a try that did not work). Pure. */
+/** The server's answer → a reply. Anything unexpected = failed (our side, not a bad photo). Pure. */
 export function parseSendReply(raw: unknown): SendReply {
    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return SEND_FAILED;
    const r = raw as Record<string, unknown>;
@@ -90,8 +94,16 @@ export const SEND_COPY = {
       gscore: t(
          'I can’t read it. Try again with the whole GScore page in the screenshot.',
          'Hindi ko ito mabasa. Subukan ulit, kita dapat ang buong GScore page sa screenshot.' // FIL: native check
+      ),
+      rent: t(
+         'I can’t read it. Try again with the whole page in the photo.',
+         'Hindi ko ito mabasa. Subukan ulit, kita dapat ang buong page sa photo.' // FIL: native check
       )
    } satisfies Record<SendCard, HelpText>,
+   /** We have the file but our reader was down: never a bad photo, never a try used up. */
+   kept: t('Sent. Our team will check it.', 'Na-send na. Titingnan ito ng team namin.'), // FIL: native check
+   /** It never got to us (no signal, or it took too long): not a try either. */
+   notSent: t('It didn’t send. Try again.', 'Hindi naipadala. Subukan ulit.'), // FIL: native check
    /** Over the server's limit for today (6 reads per card). */
    limit: t(
       'That’s all the tries for today. Try again tomorrow.',
@@ -104,7 +116,7 @@ export const SEND_COPY = {
    reading: UI.checking
 } as const;
 
-export type SendStage = 'ready' | 'busy' | 'retry' | 'stuck' | 'limit';
+export type SendStage = 'ready' | 'busy' | 'retry' | 'stuck' | 'limit' | 'kept';
 
 export type SendView = {
    stage: SendStage;
@@ -120,32 +132,46 @@ export type SendView = {
  * - retry: 1–2 tries that could not be read → the kind line, pick again.
  * - stuck: 3 tries → bill: "Not now"; GScore: "Show it to us in your call" + "Okay, in the call".
  * - limit: the server's daily limit → a line and Close.
+ * - kept: our reader broke, the file waits for the team → a line and Close.
  */
 export function sendView(card: SendCard, tries: number, last: SendReply | null, lang: HelpLanguage, busy = false): SendView {
    if (busy) return { stage: 'busy', line: null, action: null };
    if (last?.reason === 'limit') return { stage: 'limit', line: SEND_COPY.limit[lang], action: 'close' };
+   if (last && isOurFailure(last)) {
+      return last.ok
+         ? { stage: 'kept', line: SEND_COPY.kept[lang], action: 'close' }
+         : { stage: 'retry', line: SEND_COPY.notSent[lang], action: 'pick' };
+   }
    if (tries >= SEND_MAX_TRIES) {
       return card === 'gscore'
          ? { stage: 'stuck', line: SEND_COPY.callLine[lang], action: 'call' }
-         : { stage: 'stuck', line: SEND_COPY.retry.bill[lang], action: 'not_now' };
+         : { stage: 'stuck', line: SEND_COPY.retry[card][lang], action: 'not_now' };
    }
    if (tries > 0) return { stage: 'retry', line: SEND_COPY.retry[card][lang], action: 'pick' };
    return { stage: 'ready', line: null, action: 'pick' };
 }
 
-/** A reply that counts as a try that could not be read (not the daily limit, not a sign-in problem). Pure. */
-export const isFailedTry = (r: SendReply): boolean => !r.readable && r.reason !== 'limit';
+/** It broke on our side or on the way: ok = the server has the file and the team looks at it, else it never arrived. Pure. */
+export const isOurFailure = (r: SendReply): boolean => !r.readable && r.reason === 'failed';
+/** A reply that counts as a try that could not be read (not the daily limit, not our own failure). Pure. */
+export const isFailedTry = (r: SendReply): boolean => !r.readable && r.reason !== 'limit' && !isOurFailure(r);
 
 // ── the calls (only ever made from the sheet, which exists only with the switch on) ─────────────────────────────
 /** Upload one file to their own folder. Null when it could not be uploaded. */
-export async function uploadSendFile(card: SendCard, file: File): Promise<string | null> {
+// A prescription or hospital bill (purpose 'medical') is named bill-med-<id>: the papers rule tells it apart from an
+// electricity bill by the name (app_private.paper_states, 20261215250000), so neither stands in for the other.
+// The loan form's "Your electric bill" row is bill-elec-<id> the same way (20261217220000).
+export type SendPurpose = 'medical' | 'electric';
+const NAMED: Record<SendPurpose, string> = { medical: 'med-', electric: 'elec-' };
+export async function uploadSendFile(card: SendCard, file: File, opts: { purpose?: SendPurpose } = {}): Promise<string | null> {
    try {
       if (file.size > SEND_MAX_BYTES) return null;
       const supabase = getSupabaseBrowserClient();
       const { data } = await supabase.auth.getUser();
       const userId = data.user?.id;
       if (!userId) return null;
-      const path = sendPath(userId, card, file.type, crypto.randomUUID());
+      const id = crypto.randomUUID();
+      const path = sendPath(userId, card, file.type, card === 'bill' && opts.purpose ? `${NAMED[opts.purpose]}${id}` : id);
       const { error } = await supabase.storage.from(SEND_BUCKET).upload(path, file, { contentType: file.type || undefined, upsert: false });
       return error ? null : path;
    } catch {
@@ -155,9 +181,11 @@ export async function uploadSendFile(card: SendCard, file: File): Promise<string
 
 /** The server's read of the file just sent. Waits at most 40 s. Never throws. */
 export const READ_TIMEOUT_MS = 40_000;
-export async function readSendFile(card: SendCard, path: string): Promise<SendReply> {
+export async function readSendFile(card: SendCard, path: string, opts: { purpose?: SendPurpose } = {}): Promise<SendReply> {
    try {
-      const call = getSupabaseBrowserClient().functions.invoke('check-loan-input', { body: { kind: 'evidence_card_read', card, path } });
+      // purpose 'medical' (the loan form's prescription or hospital bill): read with the medical words, not the bill rule.
+      const body = { kind: 'evidence_card_read', card, path, ...(opts.purpose ? { purpose: opts.purpose } : {}) };
+      const call = getSupabaseBrowserClient().functions.invoke('check-loan-input', { body });
       const timeout = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), READ_TIMEOUT_MS));
       const result = (await Promise.race([call, timeout])) as { data?: unknown; error?: unknown } | null;
       if (!result || result.error) return SEND_FAILED;

@@ -77,6 +77,9 @@ const BANDS: Record<string, { label: string; low: number; high: number }> = {
    '25k_plus': { label: '₱25k+', low: 25_000, high: Number.POSITIVE_INFINITY }
 };
 
+/** The saved sign-up answer in words for the team: "700_plus" → "₱41k+". Null for a value that is not on the list. Pure. */
+export const saidIncome = (band: string | null | undefined): string | null => (band ? (BANDS[band]?.label ?? null) : null);
+
 /**
  * The tier an approved document puts them on, in the team's words, read from the one tier table (the same
  * app_private.limit_ceiling uses): "Tier 2 · STARTER: starts $10, cap $25, at most +$3 in 30 days" /

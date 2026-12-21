@@ -12,7 +12,7 @@ import {
 } from '@/lib/cardSwitches';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 
-/** public.card_switches() for the signed-in person. Any error = both off. */
+/** public.card_switches() for the signed-in person. Any error = the cards off, the amounts hidden. */
 export async function fetchCardSwitches(): Promise<CardSwitches> {
    try {
       const { data, error } = await getSupabaseBrowserClient().rpc('card_switches' as never);

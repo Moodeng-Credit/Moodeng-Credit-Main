@@ -1,5 +1,3 @@
-import { FAQ_STAGING_SWAPS, withStagingCopy } from '@/views/support/data/stagingCopy';
-
 export interface FAQItem {
    id: string;
    question: string;
@@ -21,7 +19,7 @@ Your Pandesal points aren't locked inside one app. They're designed to reflect y
       question: 'How does borrowing on Moodeng work?',
       answer: `You post a loan request from the Request Board with the amount you need (up to your current limit) and the reason. In the Philippines every loan is the same: 30 days and a flat 10% (example: borrow $15, pay back $16.50). You only choose the amount.
 
-Moo-lenders browse open requests and choose which to fund. Once a moo-lender funds you, USDC is transferred directly to your wallet. You repay by the due date from any wallet that holds USDC. To grow your limit, borrow your full limit and pay in the 2nd half of your loan.`
+Moo-lenders browse open requests and choose which to fund. Once a moo-lender funds you, USDC is transferred directly to your wallet. You repay by the due date from any wallet that holds USDC. Borrow your full limit and pay it back on time, and your limit can grow. Your Dashboard shows the best days to pay.`
    },
    {
       id: 'what-is-a-trust-score',
@@ -35,7 +33,7 @@ They go up with on-time, in-full repayments and drop with late payments or defau
       question: 'What is a Credit Level?',
       answer: `Credit Levels control how much you can borrow at a time.
 
-You start at Level 1 with a small limit. Each full, on-time repayment of a Credit-Building loan raises your limit and unlocks the next level. Your Dashboard always shows your next limit.`
+You start at Level 1 with a small limit. Each full, on-time repayment of a Credit-Building loan raises your limit and unlocks the next level. Your Dashboard always shows your limit.`
    },
    {
       id: 'what-is-a-base-wallet',
@@ -80,7 +78,7 @@ We don't claim to replace banks for everyone. But for the people currently using
       question: 'What is a credit-building loan?',
       answer: `A credit-building loan is a loan you take out specifically to grow your credit limit on Moodeng. To qualify as one, the loan must be at your full current Credit Level limit — not below it.
 
-Here's how it works. You start at Credit Level 1 with a small borrowing limit. Borrow your full limit and repay it on time, in the 2nd half of the loan, and your limit moves up. Borrow your new full limit next time and repay it the same way, and it moves up again. Your Dashboard always shows your next limit.
+Here's how it works. You start at Credit Level 1 with a small borrowing limit. Borrow your full limit and repay it on time, and your limit can grow, little by little. Your Dashboard always shows your limit and the best days to pay.
 
 Smaller loans below your full limit are called Trust-Building Loans. Those still help — they grow your repayment record and reputation with moo-lenders — but they don't raise your Credit Level. So if your goal is to build credit and unlock larger loans, you specifically want to take out and repay full-limit Credit-Building Loans.
 
@@ -93,7 +91,7 @@ Unlike a bank credit card or traditional credit-builder product, Moodeng's credi
 
 There are no minimum loan amounts, no monthly subscriptions, no setup costs, and no fees. You request what you need (up to your current Credit Level limit); in the Philippines every loan is 30 days with a flat 10%, and moo-lenders decide whether to fund you.
 
-Each full-limit loan you repay on time, in the 2nd half of the loan, raises your limit. So you can start small to test the platform with low stakes, build your reputation, and grow into larger loans only as you're ready.`
+Repay a full-limit loan on time and your limit can grow, little by little. So you can start small to test the platform with low stakes, build your reputation, and grow into larger loans only as you're ready.`
    }
 ];
 
@@ -112,7 +110,7 @@ Hindi nakakulong sa iisang app ang Pandesal points mo. Ginawa ang mga ito para i
       question: 'Paano gumagana ang paghiram sa Moodeng?',
       answer: `Magpo-post ka ng loan request mula sa Request Board kasama ang halagang kailangan mo (hanggang sa current limit mo) at ang dahilan. Sa Pilipinas, pare-pareho ang bawat loan: 30 araw at flat na 10% (halimbawa: hiram $15, bayad $16.50). Ang halaga lang ang pipiliin mo.
 
-Titingnan ng mga moo-lender ang mga bukas na request at pipiliin kung alin ang popondohan nila. Kapag may moo-lender na nagpondo sa iyo, diretsong ipapadala ang USDC sa wallet mo. Magbabayad ka hanggang sa due date mula sa kahit anong wallet na may USDC. Para tumaas ang limit mo, hiramin ang buong limit mo at magbayad sa 2nd half ng loan.`
+Titingnan ng mga moo-lender ang mga bukas na request at pipiliin kung alin ang popondohan nila. Kapag may moo-lender na nagpondo sa iyo, diretsong ipapadala ang USDC sa wallet mo. Magbabayad ka hanggang sa due date mula sa kahit anong wallet na may USDC. Hiramin ang buong limit mo at bayaran ito on time, at puwedeng lumaki ang limit mo. Nasa Dashboard mo ang pinakamagandang araw para magbayad.`
    },
    {
       id: 'what-is-a-trust-score',
@@ -126,7 +124,7 @@ Tumataas ito kapag nagbabayad ka nang on time at buo, at bumababa kapag late ang
       question: 'Ano ang Credit Level?',
       answer: `Ang Credit Level ang nagtatakda kung magkano ang puwede mong hiramin sa isang pagkakataon.
 
-Magsisimula ka sa Level 1 na may maliit na limit. Bawat Credit-Building Loan na nabayaran mo nang buo at on time ay nagpapataas ng limit mo at nag-a-unlock ng susunod na level. Laging nasa Dashboard mo ang susunod mong limit.`
+Magsisimula ka sa Level 1 na may maliit na limit. Bawat Credit-Building Loan na nabayaran mo nang buo at on time ay nagpapataas ng limit mo at nag-a-unlock ng susunod na level. Laging nasa Dashboard mo ang limit mo.`
    },
    {
       id: 'what-is-a-base-wallet',
@@ -171,7 +169,7 @@ Hindi namin sinasabing papalitan namin ang mga bangko para sa lahat. Pero para s
       question: 'Ano ang credit-building loan?',
       answer: `Ang credit-building loan ay loan na kinukuha mo para mismo palakihin ang credit limit mo sa Moodeng. Para maituring na credit-building loan, dapat katumbas ito ng buong current Credit Level limit mo — hindi mas mababa.
 
-Ganito ito gumagana. Magsisimula ka sa Credit Level 1 na may maliit na borrowing limit. Hiramin ang buong limit mo at bayaran on time, at tataas ang limit mo. Hiramin ulit ang bago mong buong limit sa susunod at bayaran sa parehong paraan, at tataas ulit ito. Laging nasa Dashboard mo ang susunod mong limit.
+Ganito ito gumagana. Magsisimula ka sa Credit Level 1 na may maliit na borrowing limit. Hiramin ang buong limit mo at bayaran on time, at puwedeng lumaki ang limit mo, paunti-unti. Laging nasa Dashboard mo ang limit mo at ang pinakamagandang araw para magbayad.
 
 Ang mas maliliit na loan na mas mababa sa buong limit mo ay tinatawag na Trust-Building Loan. Nakakatulong pa rin ang mga ito — pinapalago nila ang repayment record at reputasyon mo sa mga moo-lender — pero hindi nila tinataas ang Credit Level mo. Kaya kung goal mong bumuo ng credit at mag-unlock ng mas malalaking loan, full-limit na Credit-Building Loan ang dapat mong kunin at bayaran.
 
@@ -184,7 +182,7 @@ Hindi tulad ng bank credit card o traditional na credit-builder product, hindi n
 
 Walang minimum na halaga ng loan, walang monthly subscription, walang setup cost, at walang fee. Ire-request mo ang kailangan mo (hanggang sa current Credit Level limit mo); sa Pilipinas, 30 araw at flat na 10% ang bawat loan, at ang mga moo-lender ang magpapasya kung popondohan ka nila.
 
-Bawat full-limit na loan na nabayaran mo on time, sa 2nd half ng loan, ay nagpapataas ng limit mo. Kaya puwede kang magsimula sa maliit para subukan ang platform nang mababa ang risk, bumuo ng reputasyon, at lumipat sa mas malalaking loan kapag handa ka na.`
+Bayaran on time ang full-limit na loan at puwedeng lumaki ang limit mo, paunti-unti. Kaya puwede kang magsimula sa maliit para subukan ang platform nang mababa ang risk, bumuo ng reputasyon, at lumipat sa mas malalaking loan kapag handa ka na.`
    }
 ];
 
@@ -217,7 +215,7 @@ Poin ini naik saat kamu membayar penuh dan tepat waktu, dan turun saat pembayara
       question: 'Apa itu Level Kredit?',
       answer: `Level Kredit menentukan berapa banyak yang bisa kamu pinjam dalam satu waktu.
 
-Kamu mulai dari Level 1 dengan limit kecil. Setiap kali kamu melunasi Credit-Building Loan secara penuh dan tepat waktu, limit kamu naik dan level berikutnya terbuka. Dashboard kamu selalu menampilkan limit berikutnya.`
+Kamu mulai dari Level 1 dengan limit kecil. Setiap kali kamu melunasi Credit-Building Loan secara penuh dan tepat waktu, limit kamu naik dan level berikutnya terbuka. Dashboard kamu selalu menampilkan limit kamu.`
    },
    {
       id: 'what-is-a-base-wallet',
@@ -262,7 +260,7 @@ Kami tidak mengklaim bisa menggantikan bank untuk semua orang. Tetapi bagi orang
       question: 'Apa itu Credit-Building Loan?',
       answer: `Credit-Building Loan adalah pinjaman yang kamu ambil khusus untuk menaikkan limit kredit kamu di Moodeng. Agar terhitung sebagai Credit-Building Loan, pinjaman harus sebesar limit Level Kredit kamu saat ini secara penuh, bukan di bawahnya.
 
-Begini cara kerjanya. Kamu mulai di Level Kredit 1 dengan limit pinjaman kecil. Pinjam sebesar limit penuhmu dan bayar kembali tepat waktu, lalu limit kamu naik. Berikutnya pinjam lagi sebesar limit penuh yang baru dan bayar kembali dengan cara yang sama, lalu limit naik lagi. Dashboard kamu selalu menampilkan limit berikutnya.
+Begini cara kerjanya. Kamu mulai di Level Kredit 1 dengan limit pinjaman kecil. Pinjam sebesar limit penuhmu dan bayar kembali tepat waktu, lalu limit kamu naik. Berikutnya pinjam lagi sebesar limit penuh yang baru dan bayar kembali dengan cara yang sama, lalu limit naik lagi. Dashboard kamu selalu menampilkan limit kamu.
 
 Pinjaman yang lebih kecil dari limit penuh disebut Trust-Building Loan. Pinjaman ini tetap bermanfaat karena membangun riwayat pembayaran kembali dan reputasi kamu di mata pemberi pinjaman, tetapi tidak menaikkan Level Kredit. Jadi, jika tujuan kamu adalah membangun kredit dan membuka pinjaman yang lebih besar, kamu perlu mengambil dan melunasi Credit-Building Loan sebesar limit penuh.
 
@@ -275,7 +273,7 @@ Berbeda dari kartu kredit bank atau produk pembangun kredit tradisional, kredit 
 
 Tidak ada jumlah pinjaman minimum, tidak ada langganan bulanan, tidak ada biaya awal, dan tidak ada biaya apa pun. Kamu mengajukan jumlah yang kamu perlukan (sampai limit Level Kredit kamu saat ini), menentukan tanggal pembayaran kembali dan suku bunga, lalu pemberi pinjaman memutuskan apakah akan mendanaimu.
 
-Setiap pinjaman sebesar limit penuh yang kamu bayar kembali tepat waktu menambah limit kamu $10. Jadi kamu bisa mulai dari yang kecil untuk mencoba platform dengan risiko rendah, membangun reputasi, lalu naik ke pinjaman yang lebih besar hanya saat kamu sudah siap.`
+Setiap pinjaman sebesar limit penuh yang kamu bayar kembali tepat waktu menaikkan limit kamu. Jadi kamu bisa mulai dari yang kecil untuk mencoba platform dengan risiko rendah, membangun reputasi, lalu naik ke pinjaman yang lebih besar hanya saat kamu sudah siap.`
    }
 ];
 
@@ -308,7 +306,7 @@ const THAI_FAQS: FAQItem[] = [
       question: 'ระดับเครดิตคืออะไร?',
       answer: `ระดับเครดิตกำหนดว่าคุณยืมได้มากเท่าใดในแต่ละครั้ง
 
-วงเงินแรกของคุณมีขนาดเล็ก ทุกครั้งที่คุณชำระคืน Credit-Building Loan ครบเต็มจำนวนและตรงเวลา วงเงินของคุณจะเพิ่มขึ้นทีละนิด Dashboard ของคุณจะแสดงวงเงินถัดไปเสมอ`
+วงเงินแรกของคุณมีขนาดเล็ก ทุกครั้งที่คุณชำระคืน Credit-Building Loan ครบเต็มจำนวนและตรงเวลา วงเงินของคุณจะเพิ่มขึ้นทีละนิด Dashboard ของคุณจะแสดงวงเงินของคุณเสมอ`
    },
    {
       id: 'what-is-a-base-wallet',
@@ -353,7 +351,7 @@ Moodeng Credit ถูกสร้างขึ้นเป็นทางเล�
       question: 'Credit-Building Loan คืออะไร?',
       answer: `Credit-Building Loan คือเงินกู้ที่คุณยืมเพื่อเพิ่มวงเงินบน Moodeng โดยเฉพาะ เงินกู้จะนับเป็น Credit-Building Loan ได้ก็ต่อเมื่อเป็นจำนวนเต็มวงเงินตามระดับเครดิตปัจจุบันของคุณ ไม่ใช่ต่ำกว่านั้น
 
-วิธีการทำงานมีดังนี้ วงเงินแรกของคุณมีขนาดเล็ก เมื่อยืมเต็มวงเงินและชำระคืนตรงเวลา วงเงินของคุณจะเพิ่มขึ้นทีละนิด ครั้งถัดไปยืมเต็มวงเงินใหม่และชำระคืนแบบเดิม วงเงินก็จะเพิ่มขึ้นอีก Dashboard ของคุณจะแสดงวงเงินถัดไปเสมอ
+วิธีการทำงานมีดังนี้ วงเงินแรกของคุณมีขนาดเล็ก เมื่อยืมเต็มวงเงินและชำระคืนตรงเวลา วงเงินของคุณจะเพิ่มขึ้นทีละนิด ครั้งถัดไปยืมเต็มวงเงินใหม่และชำระคืนแบบเดิม วงเงินก็จะเพิ่มขึ้นอีก Dashboard ของคุณจะแสดงวงเงินของคุณเสมอ
 
 เงินกู้ที่น้อยกว่าวงเงินเต็มเรียกว่า Trust-Building Loan ซึ่งยังคงมีประโยชน์ เพราะช่วยสร้างประวัติการชำระคืนและความน่าเชื่อถือในสายตาผู้ให้กู้ แต่ไม่ได้เพิ่มระดับเครดิตของคุณ ดังนั้นหากเป้าหมายของคุณคือการสร้างเครดิตและปลดล็อกเงินกู้ที่ใหญ่ขึ้น คุณควรยืมและชำระคืน Credit-Building Loan แบบเต็มวงเงิน
 
@@ -399,7 +397,7 @@ Người cho vay xem các yêu cầu đang mở và chọn yêu cầu muốn c�
       question: 'Hạng tín dụng là gì?',
       answer: `Hạng tín dụng quyết định số tiền tối đa bạn có thể vay mỗi lần.
 
-Hạn mức đầu tiên của bạn nhỏ. Mỗi lần trả đủ và đúng hạn một Credit-Building Loan, hạn mức của bạn tăng thêm một chút. Dashboard luôn hiển thị hạn mức tiếp theo của bạn.`
+Hạn mức đầu tiên của bạn nhỏ. Mỗi lần trả đủ và đúng hạn một Credit-Building Loan, hạn mức của bạn tăng thêm một chút. Dashboard luôn hiển thị hạn mức của bạn.`
    },
    {
       id: 'what-is-a-base-wallet',
@@ -444,7 +442,7 @@ Chúng tôi không tuyên bố sẽ thay thế ngân hàng cho tất cả mọi 
       question: 'Khoản vay xây dựng tín dụng (Credit-Building Loan) là gì?',
       answer: `Khoản vay xây dựng tín dụng là khoản vay bạn thực hiện nhằm mục đích tăng hạn mức tín dụng trên Moodeng. Để được tính là khoản vay này, số tiền vay phải bằng toàn bộ hạn mức hiện tại của bạn — không được thấp hơn.
 
-Cách hoạt động như sau. Hạn mức vay đầu tiên của bạn nhỏ. Vay đủ hạn mức và trả đúng hạn, hạn mức của bạn sẽ tăng thêm một chút. Lần sau vay đủ hạn mức mới và trả nợ như vậy, hạn mức lại tăng tiếp. Dashboard luôn hiển thị hạn mức tiếp theo của bạn.
+Cách hoạt động như sau. Hạn mức vay đầu tiên của bạn nhỏ. Vay đủ hạn mức và trả đúng hạn, hạn mức của bạn sẽ tăng thêm một chút. Lần sau vay đủ hạn mức mới và trả nợ như vậy, hạn mức lại tăng tiếp. Dashboard luôn hiển thị hạn mức của bạn.
 
 Các khoản vay nhỏ hơn toàn bộ hạn mức được gọi là Trust-Building Loan (khoản vay xây dựng niềm tin). Những khoản vay này vẫn có ích — chúng giúp bạn xây dựng lịch sử trả nợ và uy tín với người cho vay — nhưng không nâng Hạng tín dụng của bạn. Vì vậy, nếu mục tiêu của bạn là xây dựng tín dụng và mở khóa các khoản vay lớn hơn, bạn nên vay và trả các Credit-Building Loan bằng toàn bộ hạn mức.
 
@@ -461,19 +459,11 @@ Mỗi khoản vay bằng toàn bộ hạn mức mà bạn trả đúng hạn s�
    }
 ];
 
-function getReleaseFaqsForLocale(locale: string): FAQItem[] {
+/** The FAQs in their language. */
+export function getFaqsForLocale(locale: string): FAQItem[] {
    if (locale === 'fil') return FILIPINO_FAQS;
    if (locale === 'id') return INDONESIAN_FAQS;
    if (locale === 'th') return THAI_FAQS;
    if (locale === 'vi') return VIETNAMESE_FAQS;
    return FAQS;
-}
-
-/**
- * The FAQs in their language. `ladderLive` = the ladder gate is open (src/lib/ladderGate.ts); false (the
- * default, and while it is closed) = staging's wording ($15 start, the 2nd half): stagingCopy.ts.
- */
-export function getFaqsForLocale(locale: string, ladderLive = false): FAQItem[] {
-   const faqs = getReleaseFaqsForLocale(locale);
-   return ladderLive ? faqs : withStagingCopy(faqs, FAQ_STAGING_SWAPS);
 }

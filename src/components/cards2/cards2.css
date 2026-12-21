@@ -716,9 +716,11 @@
          transform: translateX(7px) rotate(10deg);
       }
    }
+   .c2 .grow[data-state='after'] .confetti,
    .c2 .spin.big[data-state='after'] .confetti {
       display: block;
    }
+   .c2 .grow[data-state='after'] .confetti i,
    .c2 .spin.big[data-state='after'] .confetti i {
       animation: c2-conf 1.4s ease-in var(--d) both;
    }

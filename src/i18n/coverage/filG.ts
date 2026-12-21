@@ -647,8 +647,8 @@ export const filipinoCoverageG: Record<string, string> = {
    'Repay your full limit on time': 'Bayaran on time ang buong limit mo',
    'Small': 'Maliit',
    'A bit more': 'Kaunti pa',
-   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows your next one.':
-      'Maliit ang una mong limit. Lumalaki ito nang kaunti tuwing nagbabayad ka on time, at nasa Dashboard mo ang susunod.',
+   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows it.':
+      'Maliit ang una mong limit. Lumalaki ito nang kaunti tuwing nagbabayad ka on time, at nasa Dashboard mo ito.',
    'you need a smaller amount, or want to build trust first.': 'mas maliit na halaga ang kailangan mo, o gusto mo munang bumuo ng tiwala.',
    'also called a Credit Growth Loan': 'tinatawag ding Credit Growth Loan',
    'you’re ready to grow your limit and sure you can repay on time.':
@@ -1095,8 +1095,8 @@ export const filipinoCoverageG: Record<string, string> = {
    // Credit ladder $15, $25, $35 … (Nov 2026).
    "full-limit loan unlocks a $25 limit": "na full-limit loan ang magbubukas ng $25 na limit",
    "left to repay for a $25 limit": "na lang ang babayaran para sa $25 na limit",
-   "…and a bit more for each level after that. Your Dashboard shows your next limit.":
-      "…at kaunti pa sa bawat susunod na level. Nasa Dashboard mo ang susunod mong limit.",
+   "…and a bit more for each level after that. Your Dashboard shows your limit.":
+      "…at kaunti pa sa bawat susunod na level. Nasa Dashboard mo ang limit mo.",
    "Start small and grow as you repay": "Simula sa maliit, tumataas habang nagbabayad ka",
    "Top level for now": "Pinakamataas na level sa ngayon",
    "Top level": "Pinakamataas na level",
@@ -1165,8 +1165,8 @@ export const filipinoCoverageG: Record<string, string> = {
    "⚠️ Pick USDC (Base) / USDCBASE": "⚠️ Pumili ng USDC (Base) / USDCBASE",
    // ── The credit ladder copy pass (2026-11-30): only what is true for everyone. ──
    // NEEDS A NATIVE SPEAKER CHECK (2026-11-30): every line from here to the end of this block.
-   'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small. Pay on time, at least 7 days after you get the loan, and it can grow little by little. Learn what a Credit-Building Loan is.':
-      'Ang Credit Levels ang nagtatakda kung magkano ang puwede mong hiramin sa Moodeng Credit. Maliit ang una mong limit. Magbayad on time, hindi bababa sa 7 araw matapos mong makuha ang loan, at puwede itong lumaki nang paunti-unti. Alamin kung ano ang Credit-Building Loan.',
+   'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small. Pay on time and it can grow, little by little. Learn what a Credit-Building Loan is.':
+      'Ang Credit Levels ang nagtatakda kung magkano ang puwede mong hiramin sa Moodeng Credit. Maliit ang una mong limit. Magbayad on time at puwede itong lumaki, paunti-unti. Alamin kung ano ang Credit-Building Loan.',
    'Your Credit Level is your borrowing limit. Your first limit is small. Pay on time and it can grow, little by little.':
       'Ang Credit Level mo ang borrowing limit mo. Maliit ang una mong limit. Magbayad on time at puwede itong lumaki, paunti-unti.',
    'A Credit Level is your borrowing limit. Your first limit is small. Pay on time and it can grow, little by little.':
@@ -1175,21 +1175,36 @@ export const filipinoCoverageG: Record<string, string> = {
       'Lahat ay nagsisimula sa maliit. Bayaran on time ang Credit-Building Loan at puwedeng lumaki ang limit mo.',
    'Repay on time, and your limit can grow.': 'Magbayad on time, at puwedeng lumaki ang limit mo.',
    'A full-limit loan repaid on time can raise your limit.': 'Puwedeng tumaas ang limit mo kapag nabayaran on time ang full-limit loan.',
-   'Pay at least 7 days after you get the loan. Nothing else moves you up.':
-      'Magbayad nang hindi bababa sa 7 araw matapos mong makuha ang loan. Wala nang ibang nagpapataas ng limit mo.',
-   'Your first limit is small. Pay on time and it can grow, little by little. Your Dashboard shows your next one.':
-      'Maliit ang una mong limit. Magbayad on time at puwede itong lumaki, paunti-unti. Nasa Dashboard mo ang susunod.',
+   'Your Dashboard shows the best days to pay.': 'Nasa Dashboard mo ang pinakamagandang araw para magbayad.',
+   'Your first limit is small. Pay on time and it can grow, little by little. Your Dashboard shows it.':
+      'Maliit ang una mong limit. Magbayad on time at puwede itong lumaki, paunti-unti. Nasa Dashboard mo ito.',
    'Credit Levels reward one clear pattern: borrow your full limit and repay it on time. Then your limit can grow.':
       'Isang bagay lang ang binibigyan ng reward ng Credit Levels: hiramin ang buong limit mo at bayaran ito on time. Saka puwedeng lumaki ang limit mo.',
    'Can grow': 'Puwedeng lumaki',
    'First limit': 'Unang limit',
    'Next limit': 'Susunod na limit',
    'After that': 'Pagkatapos noon',
-   'A borrower who pays on time, at least 7 days after getting the loan, can grow their limit little by little.':
-      'Ang borrower na nagbabayad on time, hindi bababa sa 7 araw matapos makuha ang loan, ay puwedeng mapalaki ang limit niya nang paunti-unti.',
+   'A borrower who pays on time can grow their limit, little by little.':
+      'Ang borrower na nagbabayad on time ay puwedeng mapalaki ang limit niya, paunti-unti.',
    'Borrowers can level up by taking a Credit Building loan at their current limit and repaying it on time.':
       'Puwedeng mag-level up ang borrower kapag kumuha siya ng Credit Building loan sa kasalukuyan niyang limit at binayaran ito on time.',
    'A full-limit loan. If it is repaid on time, the borrower’s limit can grow.':
       'Isang full-limit loan. Kapag nabayaran ito on time, puwedeng lumaki ang limit ng borrower.',
-   'Example: borrowing the full limit and repaying it on time.': 'Halimbawa: paghiram ng buong limit at pagbabayad nito on time.'
+   'Example: borrowing the full limit and repaying it on time.': 'Halimbawa: paghiram ng buong limit at pagbabayad nito on time.',
+   // ── When to pay, said the same way everywhere (2026-12-17; creditLevelsTiming "neutral"). ──
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-17): every line from here to the end of this block.
+   'Always pay by the due day. Your Dashboard shows the best days to pay.':
+      'Laging magbayad hanggang sa due day. Nasa Dashboard mo ang pinakamagandang araw para magbayad.',
+   'Take a Credit-Building Loan at your full current limit and repay it in full by the due day. Your Dashboard always shows your limit and the best days to pay.':
+      'Kumuha ng Credit-Building Loan sa buo mong kasalukuyang limit at bayaran ito nang buo hanggang sa due day. Laging nasa Dashboard mo ang limit mo at ang pinakamagandang araw para magbayad.',
+   'When should you pay?': 'Kailan ka dapat magbayad?',
+   'By the due day': 'Hanggang sa due day',
+   'Yes — always pay by the due day. Your Dashboard shows your best days.':
+      'Tama — laging magbayad hanggang sa due day. Nasa Dashboard mo ang pinakamagandang araw.',
+   'Not quite — always pay by the due day. Your Dashboard shows your best days.':
+      'Hindi pa — laging magbayad hanggang sa due day. Nasa Dashboard mo ang pinakamagandang araw.',
+   // Loan form while another loan or request uses part of the limit (Dec 2026). NEEDS A NATIVE CHECK.
+   'Left to borrow: $': 'Puwede pang hiramin: $',
+   'You have $50 left to borrow right now.': 'Puwede ka pang humiram ng $50 ngayon.',
+   'What you can still borrow while your other loan or request is open.': 'Ang puwede mo pang hiramin habang may bukas kang loan o request.'
 };

@@ -137,6 +137,31 @@ export interface AffiliateClaim {
    created_at: string;
 }
 
+/** What a closed partner still sees: money already sent. Unpaid money is never in it (it would say a friend repaid). */
+export interface AffiliateClosedSummary {
+   endedAt: string;
+   paidFriends: number;
+   sent: number;
+   payments: Array<{ amount: number; tx_hash: string | null; sent_at: string }>;
+}
+
+const parseClosedSummary = (raw: unknown): AffiliateClosedSummary | null => {
+   if (!raw || typeof raw !== 'object') return null;
+   const s = raw as Record<string, unknown>;
+   if (typeof s.ended_at !== 'string') return null;
+   const payments = Array.isArray(s.payments) ? (s.payments as Array<Record<string, unknown>>) : [];
+   return {
+      endedAt: s.ended_at,
+      paidFriends: Number(s.paid_friends) || 0,
+      sent: Number(s.sent) || 0,
+      payments: payments.map((p) => ({
+         amount: Number(p.amount) || 0,
+         tx_hash: typeof p.tx_hash === 'string' ? p.tx_hash : null,
+         sent_at: String(p.sent_at)
+      }))
+   };
+};
+
 export interface AffiliateDashboardData {
    codes: AffiliateCode[];
    referrals: AffiliateReferral[];
@@ -147,6 +172,10 @@ export interface AffiliateDashboardData {
    paused: boolean;
    /** Take a $5 as a voucher instead (Giftaway on, Philippines only). */
    voucher: { available: boolean; amountPhp: number };
+   /** The team turned this person's dashboard off (app_private.affiliate_dashboard_off): no friends, no codes. */
+   closed?: boolean;
+   /** Closed only: the frozen totals (app_private.affiliate_closed_summary). Never anything about a friend. */
+   closedSummary?: AffiliateClosedSummary | null;
    /** Set only when an admin opens someone else's dashboard (admin_affiliate_dashboard). */
    viewing?: { id: string; username: string | null; display_name: string | null } | null;
 }
@@ -303,6 +332,8 @@ export function parseAffiliateDashboard(data: unknown): AffiliateDashboardData {
          available: raw.voucher?.available === true,
          amountPhp: Number(raw.voucher?.amountPhp) || AFFILIATE_VOUCHER_PHP
       },
+      closed: raw.closed === true,
+      closedSummary: parseClosedSummary((raw as { closed_summary?: unknown }).closed_summary),
       viewing: raw.viewing ?? null
    };
 }

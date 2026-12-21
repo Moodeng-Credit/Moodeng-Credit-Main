@@ -6,19 +6,35 @@ import {
    readerFilesProblem,
    STATEMENT_READERS,
    STRIP_READERS,
-   summaryText
+   summaryText,
+   whatItRead
 } from '@/app/admin/statementReaderSummary';
 
 describe('Test lab statement photo reader', () => {
-   it('offers the six readers in plain words', () => {
+   it('offers the readers in plain words', () => {
       expect(STATEMENT_READERS.map((r) => r.label)).toEqual([
          'Live reader (DeepSeek)',
          'DeepSeek, one photo at a time',
          'Gemini, whole photo',
          'Gemini, whole photo, sharpest setting',
          'Gemini, cut in strips',
-         'Gemini, cut in strips and enlarged'
+         'Gemini, cut in strips and enlarged',
+         'Gemini 3.1 Flash-Lite (cheaper), whole photo',
+         'Gemini 3.5 Flash-Lite (cheaper), whole photo',
+         'DeepSeek text reader',
+         'DeepSeek text reader, keeping tables'
       ]);
+   });
+
+   it('shows the words of a text reader, and no sums for it', () => {
+      const run = { label: 'DeepSeek text reader', text: ['Jollibee 100.00', null], rows: [], reconcile: undefined };
+      expect(whatItRead(run)).toBe('=== photo 1 ===\nJollibee 100.00\n=== photo 2 ===\n(not read)');
+      const text = summaryText(run);
+      expect(text).toContain('Letters read: 15');
+      expect(text).not.toContain('Money in');
+      expect(text).not.toContain('Rows read');
+      expect(whatItRead({ rows: [{ amount: -5 }, { amount: 7 }] })).toBe('{"amount":-5}\n{"amount":7}');
+      expect(whatItRead({ error: 'no' })).toBe('');
    });
 
    it('checks the files before sending', () => {

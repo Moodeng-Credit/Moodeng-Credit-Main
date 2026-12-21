@@ -21,7 +21,7 @@ function Step({ step, where, app, onEnd }: { step: BaseStep; where: BaseWhere; a
       rec.finish();
       onEnd();
    };
-   if (step === 'lesson') return <BaseLesson app={app} rec={rec} onDone={done} />;
+   if (step === 'lesson') return <BaseLesson app={app} where={where} rec={rec} onDone={done} />;
    if (step === 'pinball')
       return (
          <PinballGame

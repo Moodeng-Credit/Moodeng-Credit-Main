@@ -7,8 +7,9 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { type Evidence, type InterviewState } from './intakeInterview.ts';
+import { hearGateOn, hearSound, realGateDeps } from './hearGate.ts';
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
-import { classifyAnswer, readVideoAnswer, writeFollowUp } from './intakeInterviewAi.ts';
+import { classifyAnswer, tryVideoAnswer, writeFollowUp } from './intakeInterviewAi.ts';
 import { type Bar, type Decision, toBars } from './intakeInterviewDecide.ts';
 import {
    classifyStep,
@@ -28,7 +29,7 @@ import {
    videoStep,
    waitVideo
 } from './intakeInterviewServer.ts';
-import { linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
+import { linkedRedFlag, loadCountedLinks } from './linkedAccounts.ts';
 import { langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { aiMadeEvidence } from './preScreenLoop.ts';
 import { clipMimeOf, geminiSmallJson } from './prescreenV2.ts';
@@ -63,12 +64,21 @@ const setting = async (svc: SupabaseClient, key: string): Promise<unknown> => {
    }
 };
 
+/**
+ * "I couldn't hear you, record again" (George, 2026-12-16), the interview's videos and the intro: on unless
+ * telegram_bot_settings 'video_hear_check' is 'off'. Off = a recording with no words is taken, as before.
+ */
+export const hearCheckOn = async (svc: SupabaseClient): Promise<boolean> => {
+   const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'video_hear_check').maybeSingle();
+   return String((data as { value?: string | null } | null)?.value ?? '').replace(/"/g, '').trim().toLowerCase() !== 'off';
+};
+
 /** What the existing checks already stored about this person (read, never re-run here except the linked-accounts lookup). */
 const extraOf = async (svc: SupabaseClient, ps: PsRow): Promise<Partial<Evidence>> => {
    const warnings = Array.isArray(ps.grade?.income?.read?.warnings)
       ? (ps.grade!.income!.read!.warnings as unknown[]).filter((w): w is string => typeof w === 'string')
       : [];
-   const linked = ps.user_id ? Boolean(linkedRedFlag(await loadLinkedAccounts(svc, ps.user_id).catch(() => []))) : false;
+   const linked = ps.user_id ? Boolean(linkedRedFlag(await loadCountedLinks(svc, ps.user_id).catch(() => []))) : false;
    return {
       aiMadeProof: Boolean(aiMadeEvidence(ps.grade as Parameters<typeof aiMadeEvidence>[0])),
       editedProof: warnings.some((w) => /\b(edited|altered|tampered|photoshop)/i.test(w)),
@@ -226,10 +236,13 @@ export const realDeps = (svc: SupabaseClient): Deps => {
       readVideo: async (path, input) => {
          const mime = clipMimeOf(path);
          const { data: key } = await svc.rpc('gemini_api_key');
-         if (!mime || typeof key !== 'string' || !key.trim()) return null;
+         if (!mime) return { read: null, fail: 'file' };
+         if (typeof key !== 'string' || !key.trim()) return { read: null, fail: 'down' };
          const { data: blob, error } = await svc.storage.from('pre-screenings').download(path);
-         if (error || !blob || blob.size > MAX_VIDEO_BYTES) return null;
-         return readVideoAnswer(
+         // A download that fails can be a hiccup of ours (12-16: a file that was there all along).
+         if (error || !blob) return { read: null, fail: 'reply' };
+         if (blob.size > MAX_VIDEO_BYTES) return { read: null, fail: 'file' };
+         return tryVideoAnswer(
             key.trim(),
             { ...input, file: { mime, data: base64Of(new Uint8Array(await blob.arrayBuffer())) } },
             geminiSmallJson,
@@ -319,7 +332,13 @@ export const handleInterviewKind = async (svc: SupabaseClient, userId: string, b
    const store = supabaseStore(svc);
    const deps = realDeps(svc);
    if (body.kind === 'prescreen_interview_read') return classifyStep(store, deps, userId, token, seq);
-   if (body.kind === 'prescreen_interview_video') return videoStep(store, deps, userId, token, seq);
+   if (body.kind === 'prescreen_interview_video')
+   {
+      const hears = body.hears === true && (await hearCheckOn(svc));
+      // The speech AI on the sound file too, when ITS switch is on (off until the first real ones are seen).
+      const gate = hears && (await hearGateOn(svc, 'video_hear_gate_interview').catch(() => false)) ? realGateDeps(svc) : null;
+      return videoStep(store, deps, userId, token, seq, hears, gate ? (path) => hearSound(gate, path, null) : null);
+   }
    if (body.kind === 'prescreen_interview_follow') return followWording(store, deps, userId, token, body.locale === 'fil' ? 'fil' : 'en');
    if (body.kind === 'prescreen_interview_wait_video') return waitVideo(store, deps, userId, token);
    if (body.kind === 'prescreen_interview_help') {

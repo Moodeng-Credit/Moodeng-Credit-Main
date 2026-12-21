@@ -109,7 +109,8 @@ export default function WhatsAppInboxSection() {
    const [chats, setChats] = useState<WhatsAppChatRow[]>([]);
    const [chatsError, setChatsError] = useState<string | null>(null);
    const [loadingChats, setLoadingChats] = useState(true);
-   const [search, setSearch] = useState('');
+   // ?q= opens the inbox already searched for one person (the "Call today" page's "Message on WhatsApp").
+   const [search, setSearch] = useState(() => (typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('q') ?? '').slice(0, 80)));
    const [selectedId, setSelectedId] = useState<string | null>(null);
    const [newChat, setNewChat] = useState(false);
    const [newChatPhone, setNewChatPhone] = useState('');

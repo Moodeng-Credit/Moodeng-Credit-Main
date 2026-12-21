@@ -62,13 +62,15 @@ export default function HelpSendSheet({
    const [busy, setBusy] = useState<'sending' | 'reading' | null>(null);
    const view = sendView(card, tries, last, language, busy !== null);
 
+   // This card asks for the electric bill, so it counts on the loan form's electric row too.
+   const purpose = card === 'bill' ? { purpose: 'electric' as const } : {};
    const send = async (file: File) => {
       setBusy('sending');
-      const path = await uploadSendFile(card, file);
+      const path = await uploadSendFile(card, file, purpose);
       let reply: SendReply = { ok: false, readable: false, reason: 'failed' };
       if (path) {
          setBusy('reading');
-         reply = await readSendFile(card, path);
+         reply = await readSendFile(card, path, purpose);
       }
       setBusy(null);
       onEvent?.('help_card_send', { card, status: reply.reason });

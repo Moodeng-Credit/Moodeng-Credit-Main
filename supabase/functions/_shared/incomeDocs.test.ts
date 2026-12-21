@@ -1,7 +1,7 @@
 import { docMonthlyPhp } from './incomeLadder.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { scoreParts, payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn, seenAnomalies } from './incomeDocs.ts';
+import { scoreParts, payslipAddsUp, PAYSLIP_RECHECK_NOTE, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn, seenAnomalies } from './incomeDocs.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
 import { gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
 
@@ -500,6 +500,43 @@ Deno.test('payslip: every deductions block counts, recheck only keeps the same n
    // normalizeExtracted reads the sections and reconciles.
    const n = normalizeExtracted({ doc_type: 'payslip', payslip: { ...base, deduction_sections: [{ label: 'Gov', amount: '1800' }, { label: 'Other', amount: 1000 }] } });
    assertEquals(n.payslip?.total_deductions, 2800);
+});
+
+// A "Gross to net" pay advice prints the tax outside TOTAL DEDUCTIONS (2026-12-15). Made-up amounts.
+Deno.test('payslip: tax printed outside total deductions is counted, a tax refund is added back', () => {
+   const read = (payslip: Record<string, unknown>) => normalizeExtracted({ doc_type: 'payslip', payslip: { employer: 'ACME Corp', ...payslip } }).payslip!;
+   const blocks = (tax: number | string, label = 'TAXES') => [{ label: 'DEDUCTIONS BEFORE TAX', amount: 3000 }, { label: 'DEDUCTIONS AFTER TAX', amount: 1000 }, { label, amount: tax }];
+   // 50,000 − 12,000 − 4,500 tax = 33,500 (the blocks themselves don't sum to the printed total).
+   const taxed = read({ gross_pay: 50000, total_deductions: 12000, net_pay: 33500, deduction_sections: blocks(4500) });
+   assertEquals(taxed.total_deductions, 16500);
+   assertEquals(payslipAddsUp(taxed), true);
+   // 50,000 − 12,000 + 2,500 refund = 40,500, whether the minus was read or lost.
+   for (const tax of [-2500, '-2,500.00', 2500]) {
+      const refund = read({ gross_pay: 50000, total_deductions: 12000, net_pay: 40500, deduction_sections: blocks(tax, 'Withholding Tax') });
+      assertEquals(refund.total_deductions, 9500);
+      assertEquals(payslipAddsUp(refund), true);
+   }
+   // Off by anything but the printed tax: still doesn't add up, the printed total stays.
+   const edited = read({ gross_pay: 50000, total_deductions: 12000, net_pay: 39500, deduction_sections: blocks(4500) });
+   assertEquals(edited.total_deductions, 12000);
+   assertEquals(payslipAddsUp(edited), false);
+   // "After tax" deductions are not the tax: a gap of that size clears nothing.
+   assertEquals(payslipAddsUp(read({ gross_pay: 50000, total_deductions: 12000, net_pay: 37000, deduction_sections: blocks(4500) })), false);
+});
+
+// The second read is told about a separate tax heading; the same-net-pay guard is unchanged (made-up amounts).
+Deno.test('payslip: a second read that finds the separate tax block clears it, a changed net pay still does not', () => {
+   assert(/TAXES/.test(PAYSLIP_RECHECK_NOTE) && /never change a number to make it add up/.test(PAYSLIP_RECHECK_NOTE));
+   const read = (net_pay: number, deduction_sections: Array<{ label: string; amount: number }>) =>
+      normalizeExtracted({ doc_type: 'payslip', payslip: { employer: 'ACME Corp', gross_pay: 50000, total_deductions: 12000, net_pay, deduction_sections } }).payslip!;
+   // First read: the tax was put under "before tax", so nothing explains the gap.
+   const first = read(33500, [{ label: 'BEFORE TAX', amount: 4500 }, { label: 'AFTER TAX', amount: 7500 }]);
+   assertEquals(payslipAddsUp(first), false);
+   const blocks = [{ label: 'BEFORE TAX', amount: 3000 }, { label: 'AFTER TAX', amount: 9000 }, { label: 'TAXES', amount: 4500 }];
+   assertEquals(payslipAddsUp(pickRecheckedPayslip(first, read(33500, blocks))), true);
+   // A first read with another net pay (one digit off) keeps its flag: the second read may not swap the net pay.
+   const off = read(33400, [{ label: 'BEFORE TAX', amount: 4500 }, { label: 'AFTER TAX', amount: 7500 }]);
+   assertEquals(payslipAddsUp(pickRecheckedPayslip(off, read(33500, blocks))), false);
 });
 
 // ---- Monthly income: when a regular deposit stands in for pay (2026-12-01) ------------------------

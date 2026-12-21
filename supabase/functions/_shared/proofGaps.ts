@@ -9,6 +9,8 @@
 //   whole-month ask (wholeMonthProof.ts). A wrong "send Nov 15–30" is worse than a generic one.
 // - At most 2 items, most useful first: one Messenger round asks 2–3 questions.
 
+import { nameLevel } from './nameLevel.ts';
+
 export type GapCode = 'too_old' | 'payslip_other_half' | 'history_dates' | 'history_hole' | 'own_transfer' | 'bank_source' | 'not_their_name';
 
 export type GapItem = {
@@ -85,6 +87,9 @@ export const sameName = (a: string | null | undefined, b: string | null | undefi
    if (!x.length || !y.size) return null;
    return x.some((w) => y.has(w));
 };
+
+/** Could this paper be theirs? Anything but a clearly different name (nameLevel.ts), and true when either name is missing. Pure. */
+export const namesMatch = (a: string | null | undefined, b: string | null | undefined): boolean => nameLevel(a, b) !== 'different';
 
 const BANKS =
    'bdo|bpi|vybe|metrobank|unionbank|landbank|land bank|pnb|security bank|rcbc|gotyme|go tyme|seabank|maribank|maya|cimb|china ?bank|eastwest|psbank|ps bank|uno ?bank|tonik|ownbank|komo|bank of commerce|aub|robinsons bank|sterling bank|dbp|paymongo|shopeepay|coins\\.ph|grabpay';

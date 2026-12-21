@@ -391,7 +391,6 @@ export const thaiCoverageC: Record<string, string> = {
    Loan: 'เงินกู้',
    'View repayment history': 'ดูประวัติการชำระคืน',
    'Choose a loan and enter an amount.': 'เลือกเงินกู้และกรอกจำนวนเงิน',
-   'Watch how to repay': 'ดูวิธีชำระคืน',
    'Pick a loan': 'เลือกเงินกู้',
    Remaining: 'คงเหลือ',
    'Not yet paid': 'ยังไม่ได้ชำระ',
@@ -675,8 +674,10 @@ export const thaiCoverageC: Record<string, string> = {
    'A Credit Level is your borrowing limit. Your first limit is small, and it grows as you complete Credit-Building Loans.':
       'ระดับเครดิตคือวงเงินกู้ของคุณ วงเงินแรกของคุณจะน้อย และวงเงินจะเพิ่มขึ้นเมื่อคุณทำ Credit-Building Loan สำเร็จ',
    'How do I move to the next level?': 'ฉันจะไปสู่ระดับถัดไปได้อย่างไร?',
-   'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your next limit.':
-      'กู้ Credit-Building Loan เต็มวงเงินปัจจุบันของคุณ แล้วชำระคืนเต็มจำนวนตรงเวลาในครึ่งหลังของระยะเงินกู้ วงเงินของคุณจะเพิ่มขึ้นหลังจากแต่ละครั้ง และแดชบอร์ดจะแสดงวงเงินถัดไปของคุณเสมอ',
+   'Take a Credit-Building Loan at your full current limit and repay it in full by the due day. Your Dashboard always shows your limit and the best days to pay.':
+      'กู้ Credit-Building Loan เต็มวงเงินปัจจุบันของคุณ แล้วชำระคืนเต็มจำนวนภายในวันครบกำหนด แดชบอร์ดจะแสดงวงเงินของคุณและวันที่เหมาะที่สุดในการชำระเสมอ',
+   'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your limit.':
+      'กู้ Credit-Building Loan เต็มวงเงินปัจจุบันของคุณ แล้วชำระคืนเต็มจำนวนตรงเวลาในครึ่งหลังของระยะเงินกู้ วงเงินของคุณจะเพิ่มขึ้นหลังจากแต่ละครั้ง และแดชบอร์ดจะแสดงวงเงินของคุณเสมอ',
    'Does borrowing a small amount level me up?': 'การยืมจำนวนน้อยจะทำให้ฉันเพิ่มระดับหรือไม่?',
    'No. Borrowing below your limit is a Trust-Building Loan. It improves your reputation with moo-lenders but does not raise your Credit Level. Only a full-limit Credit-Building Loan advances you.':
       'ไม่ การยืมต่ำกว่าวงเงินของคุณคือ Trust-Building Loan ซึ่งช่วยเพิ่มความน่าเชื่อถือกับ Moo-lender แต่ไม่เพิ่มระดับเครดิตของคุณ มีเพียง Credit-Building Loan แบบเต็มวงเงินเท่านั้นที่จะทำให้คุณก้าวหน้า',

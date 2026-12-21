@@ -17,15 +17,14 @@ export const earlyRepayPlayText = (lang: EarlyPlayLang) =>
       : `Repaid early 🎉 Your limit doesn't jump yet, but you can grow it: play today's games and spins to earn Pandesal and small raises. Play now: ${EARLY_PLAY_URL}`;
 
 /**
- * The +$1 rule (migration 20261206190000): a repayment that earned nothing because this month's growth is used.
- * `budget` = the month's whole-dollar budget, `resets` = the date it can grow again ("Jan 5"), printed by the
- * server in the loan's zone. Not sent by anything yet (shouldSendEarlyPlay still sends earlyRepayPlayText).
+ * The same moment when this month's growth is already used up: "play to earn small raises" would not be true, so it
+ * only thanks them. Never why the limit stays, how much it grew or when it grows again (George, 2026-12-17).
  */
-export const monthUsedText = (lang: EarlyPlayLang, { budget, resets }: { budget: number; resets: string }) =>
+export const monthUsedText = (lang: EarlyPlayLang) =>
    lang === 'fil'
-      ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
-        `Bayad na ✅ Salamat! Lumaki na ng $${budget} ang limit mo ngayong buwan. Puwede ulit itong lumaki mula ${resets}. Habang naghihintay, maglaro para sa Pandesal: ${EARLY_PLAY_URL}`
-      : `Paid ✅ Thank you! Your limit already grew $${budget} this month. It can grow again from ${resets}. Until then, play for Pandesal: ${EARLY_PLAY_URL}`;
+      ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+        `Bayad na, on time ✅ Salamat! 🦛 Maglaro ngayon para sa Pandesal: ${EARLY_PLAY_URL}`
+      : `Paid on time ✅ Thank you! 🦛 Play today's games for Pandesal: ${EARLY_PLAY_URL}`;
 
 export type EarlyPlayLoan = {
    repayment_status: string | null;

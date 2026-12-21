@@ -70,6 +70,8 @@ const world = (opts: {
    asksOn?: StatementDeps['asksOn'];
    /** EVIDENCE: intake_save_read refuses a read that carries asks (as if it were too long). */
    refuseAsks?: boolean;
+   /** The photo's betting read (absent = the dep is absent, as before 2026-12-16). */
+   photoGambling?: StatementDeps['photoGambling'];
 }) => {
    const state = {
       row: { id: SID, user_id: UID, status: 'open', context: 'loan_request', pre_screening_id: null, source_app: null, files: [], ...(opts.row ?? {}) } as StatementRowLite,
@@ -119,7 +121,8 @@ const world = (opts: {
          state.answers = Object.fromEntries(Object.entries(state.answers).filter(([k]) => !/^(income:sender|income:cash_in|debts:deduction):gcash:|^debts:deduction_lump:gcash$/.test(k)));
          return true;
       },
-      ...(opts.asksOn ? { asksOn: opts.asksOn } : {})
+      ...(opts.asksOn ? { asksOn: opts.asksOn } : {}),
+      ...(opts.photoGambling ? { photoGambling: opts.photoGambling } : {})
    };
    return { deps, state };
 };
@@ -157,6 +160,18 @@ Deno.test('a 2-file statement with a gap: what she sees and what is still missin
    assertEquals(r2.coverage.need, []);
    assertEquals(state.saved[1].summary.days_covered, 30);
    assertEquals(state.saved[1].summary.income_in_php, 17 * 400 + 5 * 300 + 8 * 100);
+});
+
+Deno.test('registration: a photo from last year next to a new one is not a year of history', async () => {
+   const [old, recent] = [`${TOKEN}/intake-gcash-1.png`, `${TOKEN}/intake-gcash-2.png`];
+   const { deps, state } = world({
+      files: { [old]: img('OLD'), [recent]: img('NEW') },
+      reads: { OLD: doc({ transactions: [tx('2025-11-02', 100, 'Received'), tx('2025-11-04', 100, 'Received')] }), NEW: doc({ transactions: days(24, 30, (d) => [tx(d, 300, 'Received')]) }) },
+      row: { context: 'registration', pre_screening_id: 'ps-1' }
+   });
+   assert((await readStatementFiles(deps, UID, { statement_id: SID, paths: [old, recent] })).ok);
+   const read = state.intake[state.intake.length - 1].read as { shown_days?: number };
+   assertEquals([state.saved[0].summary.days_covered, read.shown_days], [7, 7]);
 });
 
 Deno.test('overlapping screenshots: the same rows are counted once', async () => {
@@ -640,6 +655,20 @@ Deno.test('statementDeps.asksOn: off asks the database nothing more; Indonesia, 
    assertEquals(await statementDeps(fakeDb({ settings: { evidence_signup: 'test', evidence_signup_test_user_ids: UID }, market: null, ps: open }).svc, undefined).asksOn!(UID, 'ps-1'), true);
 });
 
+Deno.test('statementDeps.openPreScreening: not sent yet, or sent and not decided (the interview asks for the history then too); else none', async () => {
+   const find = (rows: Array<Record<string, unknown>>) => {
+      const b = { select: () => b, eq: () => b, order: () => b, limit: () => Promise.resolve({ data: rows, error: null }) };
+      return statementDeps({ from: () => b } as unknown as Parameters<typeof statementDeps>[0], undefined).openPreScreening(UID);
+   };
+   const row = (id: string, status: string, team_decision: string | null = null) => ({ id, token: id.repeat(8), status, team_decision });
+   assertEquals(await find([row('a', 'open')]), { id: 'a', token: 'aaaaaaaa' });
+   assertEquals(await find([row('b', 'sent')]), { id: 'b', token: 'bbbbbbbb' });
+   assertEquals(await find([row('c', 'graded')]), { id: 'c', token: 'cccccccc' });
+   assertEquals(await find([row('d', 'graded', 'good')]), null);
+   assertEquals(await find([row('e', 'failed')]), null);
+   assertEquals(await find([]), null);
+});
+
 Deno.test('statement step, Indonesia / no open pre-screening: asksOn says no → no asks', async () => {
    const { deps, state } = world({
       files: { [G(1)]: img('ONE') },
@@ -822,4 +851,55 @@ Deno.test('a list page with no date on it is not a wrong document: unreadable on
    const later = world({ files, reads, row: { files: [{ path: P('b.png'), from: '2026-11-23', to: '2026-11-25', problem: null }] } });
    const r3 = await readStatementFiles(later.deps, UID, { statement_id: SID, paths: [P('a.png')] });
    assert(r3.ok && r3.problem === null);
+});
+
+// ── Photos are also read line by line for betting (2026-12-16) ─────────────────────────────────────────────────
+type Check = NonNullable<Awaited<ReturnType<NonNullable<StatementDeps['photoGambling']>>>>;
+const checked = (over: Partial<Check> = {}): Check => ({ files: 1, ok: true, lines: 20, listed: [], ai: [], error: null, ...over });
+const FIRST = 'EARLY';
+const markerOf = (f: { bytes: Uint8Array }) => new TextDecoder('latin1').decode(f.bytes);
+const twoShots = (photoGambling: StatementDeps['photoGambling']) =>
+   world({
+      files: { [P('1.png')]: img('EARLY'), [P('2.png')]: img('LATE') },
+      reads: {
+         EARLY: doc({ transactions: days(1, 15, (d) => [tx(d, 300, 'Received from employer')]) }),
+         LATE: doc({ transactions: days(16, 30, (d) => [tx(d, 300, 'Received from employer')]) })
+      },
+      photoGambling
+   });
+// deno-lint-ignore no-explicit-any
+const marks = (saved: any) => saved.files.map((f: any) => f.gambling);
+
+Deno.test('photo betting read, found: the listed name joins bet_names although the amount reader saw ₱0; the borrower is not told', async () => {
+   const { deps, state } = twoShots(async (f) => (markerOf(f).includes(FIRST) ? checked({ listed: [{ name: 'ArionPlay', count: 8 }], ai: ['New Site'] }) : checked()));
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png'), P('2.png')] });
+   assert(r.ok);
+   assertEquals(state.saved[0].summary.bet_total_php, 0);
+   assertEquals(state.saved[0].summary.bet_names, ['ArionPlay']);
+   assertEquals(marks(state.saved[0]), [{ ok: true, names: ['ArionPlay'], ai: ['New Site'] }, { ok: true }]);
+   assert(!/gambl|ArionPlay|New Site/i.test(JSON.stringify(r.files)));
+});
+
+Deno.test('photo betting read, clean: both photos are marked as checked', async () => {
+   const { deps, state } = twoShots(async () => checked());
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png'), P('2.png')] });
+   assert(r.ok);
+   assertEquals([state.saved[0].summary.bet_names, marks(state.saved[0])], [[], [{ ok: true }, { ok: true }]]);
+});
+
+Deno.test('photo betting read, failed: the file is still read and fine for the borrower, and marked as not checked', async () => {
+   for (const fail of [async () => checked({ ok: false, lines: 0, error: 'gemini 402' }), async () => checked({ lines: 0 }), () => Promise.reject(new Error('down'))]) {
+      const { deps, state } = twoShots(fail as StatementDeps['photoGambling']);
+      const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png'), P('2.png')] });
+      assert(r.ok);
+      assertEquals([r.problem, r.coverage.complete], [null, true]);
+      assertEquals(marks(state.saved[0]), [{ ok: false }, { ok: false }]);
+   }
+});
+
+Deno.test('photo betting read: a name found in the first upload is still there after a second, clean one', async () => {
+   const { deps, state } = twoShots(async (f) => (markerOf(f).includes(FIRST) ? checked({ listed: [{ name: 'ArionPlay', count: 8 }] }) : checked()));
+   await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png')] });
+   await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('2.png')] });
+   assertEquals(state.saved.map((x) => x.summary.bet_names), [['ArionPlay'], ['ArionPlay']]);
 });

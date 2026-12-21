@@ -12,7 +12,7 @@
 // so each answer reaches the team exactly once. The save usually lands while the card is still being built,
 // so the follow-up waits a few seconds for the card's id before falling back to a standalone line, and
 // only then works out the verdict (so the card's own verdict, saved before its id, can't overwrite it).
-import { loadLinkedAccounts } from './linkedAccounts.ts';
+import { loadCountedLinks } from './linkedAccounts.ts';
 import type { CapStatus } from './loanCap.ts';
 import { statementForRequest } from './statementTeam.ts';
 import {
@@ -61,7 +61,7 @@ export type ObserveDeps = { linkedBad?: (svc: Svc, userId: string) => Promise<nu
 
 const defaultLinkedBad = async (svc: Svc, userId: string): Promise<number | null> => {
    try {
-      return (await loadLinkedAccounts(svc, userId)).filter((a) => a.bad).length;
+      return (await loadCountedLinks(svc, userId)).filter((a) => a.bad).length;
    } catch (err) {
       console.error('repeat-autofund: linked lookup failed', err instanceof Error ? err.message : err);
       return null;

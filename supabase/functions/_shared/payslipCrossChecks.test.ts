@@ -47,6 +47,23 @@ Deno.test('salary not landed: only flagged when the history covers payday', () =
    assertEquals(salaryCheck(payslip(), gcash([['2026-10-05', 300]], '2026-09-01', '2026-10-20')), null);
 });
 
+Deno.test('salary landed: paid inside the period counts only for the same amount', () => {
+   const monthly = { ...payslip(30000, '2026-11-30'), period_start: '2026-11-01' };
+   const hist = (day: string, amount: number) => gcash([[day, amount]], '2026-11-01', '2026-12-10');
+   assertEquals(salaryCheck(monthly, hist('2026-11-10', 30000))?.code, 'salary_landed');
+   // Within 2% is enough around the period's end, not weeks before it.
+   assertEquals(salaryCheck(monthly, hist('2026-11-10', 29700))?.code, 'salary_not_landed');
+   assertEquals(salaryCheck(monthly, hist('2026-12-01', 29700))?.code, 'salary_landed');
+   // Before the period, money out, and a row with no date don't count.
+   assertEquals(salaryCheck(monthly, hist('2026-10-30', 30000))?.code, 'salary_not_landed');
+   assertEquals(salaryCheck(monthly, hist('2026-11-10', -30000))?.code, 'salary_not_landed');
+   assertEquals(salaryCheck(monthly, hist('', 30000))?.code, 'salary_not_landed');
+   // Seen landing even when the history stops before the period ends.
+   assertEquals(salaryCheck(monthly, gcash([['2026-11-10', 30000]], '2026-11-01', '2026-11-12'))?.code, 'salary_landed');
+   // A file with two months' payslips looks back one month, not two.
+   assertEquals(salaryCheck({ ...monthly, period_start: '2026-10-01' }, hist('2026-10-10', 30000))?.code, 'salary_not_landed');
+});
+
 Deno.test('salary check works either way round and one landing is enough', () => {
    const hist = gcash([['2026-11-02', 8000]]);
    assertEquals(salaryFlags(payslip(), [hist]).map((f) => f.code), ['salary_landed']);

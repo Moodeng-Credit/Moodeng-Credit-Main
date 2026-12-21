@@ -50,6 +50,8 @@ import {
    type IntakeAnswers,
    type IntakeRead,
    type IntakeReads,
+   evidenceOnly,
+   fullList,
    isBusinessCard,
    isEvidenceCard,
    MAX_FILES,
@@ -101,7 +103,7 @@ import {
 } from '@/lib/intake/variety';
 import type { StatementState } from '@/lib/statement/machine';
 import { fetchProofStatus } from '@/lib/statement/api';
-import { isMiss, type MeterEvent, type MeterFacts, readsHaveProof } from '@/lib/statement/meter';
+import { FULL_LIST_METER_STEPS, isMiss, type MeterEvent, type MeterFacts, readsHaveProof } from '@/lib/statement/meter';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -132,11 +134,11 @@ const NEED_PROOF_STATE: StatementState = {
    test: false,
    proof_required: true
 };
-const PROOF_MSGR = { en: 'Can’t add a file? Send it on Messenger', fil: 'Hindi makapag-add ng file? I-send sa Messenger' } as const;
+const PROOF_OTHER = { en: 'Can’t add a file here?', fil: 'Hindi makapag-add ng file dito?' } as const;
 const PROOF_NOTE = { en: 'Your GCash history also counts as proof.', fil: 'Pwede ring proof ang GCash history mo.' } as const;
 const PROOF_UNREAD = {
-   en: 'I can’t use this as proof. Add a clearer one, or send it on Messenger.',
-   fil: 'Hindi ito pwedeng proof. Maglagay ng mas malinaw, o i-send sa Messenger.'
+   en: 'I can’t use this as proof. Add a clearer one, or a different paper.',
+   fil: 'Hindi ito pwedeng proof. Maglagay ng mas malinaw, o ibang papel.'
 } as const;
 
 /** Before the proof is read: one plain filling line. After: one segment per card. */
@@ -223,7 +225,12 @@ type Asking = {
    then: () => void;
    /** EVIDENCE variety: each question's picture (src/lib/intake/variety.ts askPictures). */
    pics?: IntakePicture[];
+   /** Nothing to go back to from the first question. */
+   noBack?: boolean;
 };
+
+/** The card's answer when it holds files already sent, else null: a skip never takes those away (the server keeps them too). */
+const withFiles = (v: unknown): UploadValue | null => ((v as UploadValue | null | undefined)?.files?.length ? (v as UploadValue) : null);
 
 export default function IntakeFlow({
    token,
@@ -365,7 +372,7 @@ export default function IntakeFlow({
    /** The step's result as the GCash card's answer and read; then the cards go on from the first open one. */
    const onStatement = (r: StatementResult) => {
       if (!token) return;
-      // Proof required: readable proof came another way (Messenger). The proof card is answered as sent there.
+      // Proof required: readable proof came another way (their send page). The proof card is answered as sent there.
       if (r.status === 'proof_in') {
          const sent: UploadValue = { files: [], skipped: true };
          const had = latest.current.answers;
@@ -376,15 +383,17 @@ export default function IntakeFlow({
          if (!had.proof) saveIntakeCard(token, 'proof', sent);
          setProofIn(true);
          setMeterEvent('proof');
-         setProofMsgr(false);
+         setProofOther(false);
          setStatementGiven(true);
          setStatementAt('done');
          if (needProof) return onFinish({ notYet: false, notYetReason: null }, { answers: nextAnswers, reads: latest.current.reads });
          dispatch({ type: 'resume', answers: nextAnswers, reads: rr(latest.current.reads) });
          return;
       }
-      const value: UploadValue = r.paths.length ? { files: r.paths.slice(0, 6).map(asUploadFile) } : { files: [], skipped: true };
-      const read = (r.intakeRead as IntakeRead | null) ?? (r.paths.length ? null : STATEMENT_NONE_READ);
+      // No history now, but one is already on the card: it stays (a skip never takes away files).
+      const kept = r.paths.length ? null : withFiles(latest.current.answers.gcash);
+      const value: UploadValue = r.paths.length ? { files: r.paths.slice(0, 6).map(asUploadFile) } : (kept ?? { files: [], skipped: true });
+      const read = (r.intakeRead as IntakeRead | null) ?? (r.paths.length || kept ? null : STATEMENT_NONE_READ);
       const nextAnswers: IntakeAnswers = { ...latest.current.answers, gcash: value };
       const nextReads: IntakeReads = read ? { ...latest.current.reads, gcash: read } : latest.current.reads;
       setAnswers(nextAnswers);
@@ -402,7 +411,9 @@ export default function IntakeFlow({
       // EVIDENCE read-then-ask (switch evidence_signup): the history read at the statement step carries the GCash card's
       // questions (server statementRead.ts); a new read means the answers about the old one are gone (the server cleared
       // them). "Here is what I see", then the questions, then on. Off / no questions / proof required: on at once.
-      if (evRef.current && read && !needProof) {
+      // Only a read made with evidence_signup or signup_paper_questions on carries questions (the server decides); with
+      // the second one alone they are asked straight away, without the "Here is what I see" screen.
+      if (read && !needProof) {
          forgetFollowups('gcash');
          const list = followupsFor('gcash', read as ReadWithAsks, followSoFar.current, nextReads as Partial<Record<AskCard, ReadWithAsks>>);
          if (list.length) {
@@ -415,17 +426,25 @@ export default function IntakeFlow({
             );
             lock.current.lock(performance.now());
             window.scrollTo(0, 0);
-            return setStmtAsk({ read: read as ReadWithAsks, list, rest, pics });
+            setStmtAsk({ read: read as ReadWithAsks, list, rest, pics });
+            if (!evRef.current) {
+               const then = () => {
+                  setStmtAsk(null);
+                  rest();
+               };
+               setAsking({ card: 'gcash', path: read.path, list, i: 0, pics, noBack: true, then });
+            }
+            return;
          }
       }
       rest();
    };
-   // HOOK proof required: the proof card's "Send it on Messenger" opens the statement step's Messenger card.
+   // HOOK proof required: the proof card's "Can't add a file here?" opens the statement step's send-page card.
    // Keyed on proof_required alone: after "I'll send a payslip instead" the statement is no longer due, but the
    // proof still is (a reload must not bring back today's skip).
    const strict = statement.state?.proof_required === true && Boolean(token);
-   const [proofMsgr, setProofMsgr] = useState(false);
-   // Readable proof reached the server another way (Messenger): from "I sent it", or asked once on a reload.
+   const [proofOther, setProofOther] = useState(false);
+   // Readable proof reached the server another way (their send page): from "I sent it", or asked once on a reload.
    const [proofIn, setProofIn] = useState(false);
    useEffect(() => {
       if (!strict || proofIn) return undefined;
@@ -474,8 +493,8 @@ export default function IntakeFlow({
       (id: CardId, value: unknown, auto: boolean, asked = false) => {
          if (busy.current) return;
          // EVIDENCE read-then-ask: the document on this card was read with lines it cannot explain → those questions
-         // first (one tap each), then this card's answer goes on. Switch off: no read has asks, nothing is asked.
-         if (evRef.current && token && !asked) {
+         // first (one tap each), then this card's answer goes on. Switches off: no read has asks, nothing is asked.
+         if (token && !asked) {
             const ask = askReadOf(id, value, latest.current.reads);
             const list = ask ? followupsFor(ask.card, ask.read, followSoFar.current, latest.current.reads as Partial<Record<AskCard, ReadWithAsks>>) : [];
             if (ask?.read && list.length) {
@@ -499,7 +518,7 @@ export default function IntakeFlow({
             if (token) saveIntakeCard(token, 'billsby', null);
          }
          // A "pay it back" answer that no longer fits their answers is cleared.
-         if (next.payback && !cardById('payback')!.valid(next.payback, next)) {
+         if (next.payback && !cardById('payback')!.valid(next.payback, next, latest.current.reads)) {
             delete next.payback;
             if (token) saveIntakeCard(token, 'payback', null);
          }
@@ -514,7 +533,16 @@ export default function IntakeFlow({
          }
          setAnswers(next);
          // EVIDENCE: the new cards go to the evidence record (and this phone), never to the saved answers.
-         if (isEvidenceCard(id)) {
+         // FULL LIST (rules.full_list): "How long in this job?" is a saved answer, and still goes to the evidence record
+         // when evidence_signup is on too (asked once, kept in both).
+         if (!evidenceOnly(id, latest.current.reads) && isEvidenceCard(id)) {
+            if (token) saveIntakeCard(token, id, value);
+            const row = evRef.current ? evidenceRowOf(id, value) : null;
+            if (row) {
+               saveEvidence(row.key, row.value);
+               writeEvidenceCache(token, evidenceAnswersOf(next));
+            }
+         } else if (isEvidenceCard(id)) {
             if (isBusinessCard(id)) {
                const row = businessRowOf(id, value, next);
                if (row) saveBusiness(row.key, row.value);
@@ -872,11 +900,13 @@ export default function IntakeFlow({
    const meterFacts: MeterFacts = {
       answered: Object.keys(plain.answers).length,
       proof: hasProof,
-      days: reads.gcash?.statement === true ? Math.max(0, Number(reads.gcash?.period_days) || 0) : 0,
+      days: reads.gcash?.statement === true ? Math.max(0, Number(reads.gcash?.shown_days ?? reads.gcash?.period_days) || 0) : 0,
       minDays: statement.state?.min_days ?? 28,
       skips: proofMisses + (answers.gcash && (answers.gcash as UploadValue).skipped && !hasProof ? 1 : 0),
       wrong: 0,
-      pending: isMiss(meterEvent)
+      pending: isMiss(meterEvent),
+      // FULL LIST: every card on the longer list moves the meter a step (absent without it: 10 answers, as before).
+      ...(fullList(reads) ? { steps: FULL_LIST_METER_STEPS } : {})
    };
    const meter = strict ? (
       <Suspense fallback={null}>
@@ -922,7 +952,9 @@ export default function IntakeFlow({
                   at.then();
                }}
             />
-            <GhostButton onClick={() => (at.i > 0 ? setAsking({ ...at, i: at.i - 1 }) : setAsking(null))}>{UI.back[lang]}</GhostButton>
+            {at.i > 0 || !at.noBack ? (
+               <GhostButton onClick={() => (at.i > 0 ? setAsking({ ...at, i: at.i - 1 }) : setAsking(null))}>{UI.back[lang]}</GhostButton>
+            ) : null}
          </div>
       );
    };
@@ -963,7 +995,7 @@ export default function IntakeFlow({
          </Suspense>
       );
    // EVIDENCE read-then-ask after the statement step: "Here is what I see", then the GCash card's questions (switch on only).
-   if (stmtAsk && evidenceOn) {
+   if (stmtAsk && (evidenceOn || asking)) {
       if (asking && asking.list[asking.i]) return askScreen(asking, asking.list[asking.i]);
       const facts = seenFactsOf(stmtAsk.read);
       const startAsking = () => {
@@ -1011,17 +1043,17 @@ export default function IntakeFlow({
          </div>
       );
    }
-   // HOOK proof required: the proof card's "Send it on Messenger".
-   if (proofMsgr && strict && statement.state && token)
+   // HOOK proof required: the proof card's "Can't add a file here?".
+   if (proofOther && strict && statement.state && token)
       return (
          <Suspense fallback={null}>
             <StatementStep
                answered={Object.keys(plain.answers).length}
                context="registration"
-               key="statement-msgr"
+               key="statement-send"
                lang={lang}
                onDone={onStatement}
-               startView="msgr"
+               startView="browser"
                state={statement.state}
                token={token}
             />
@@ -1150,14 +1182,15 @@ export default function IntakeFlow({
             answers={answers}
             card={current}
             lang={lang}
+            reads={rr(reads)}
             onCommit={(value, auto) => commit(current, value, auto)}
             onSkipUpload={() =>
-               // HOOK proof required: the proof card has no skip; its link opens the Messenger way (checked there).
+               // HOOK proof required: the proof card has no skip; its link opens the send page (checked there).
                strict && current === 'proof' && !hasProof
-                  ? (setProofMisses((n) => n + 1), setMeterEvent('skip'), setProofMsgr(true))
-                  : commit(current, { files: [], skipped: true }, false)
+                  ? (setProofMisses((n) => n + 1), setMeterEvent('skip'), setProofOther(true))
+                  : commit(current, withFiles(answers[current]) ?? { files: [], skipped: true }, false)
             }
-            skipLabel={strict && current === 'proof' && !hasProof ? PROOF_MSGR[lang] : undefined}
+            skipLabel={strict && current === 'proof' && !hasProof ? PROOF_OTHER[lang] : undefined}
             uploadNote={strict && current === 'proof' ? PROOF_NOTE[lang] : undefined}
             onUploadExtra={(files) => void onUploadExtra(files)}
             onUpload={(files) => void onUpload(current as 'proof' | 'bill' | 'gcash', files)}

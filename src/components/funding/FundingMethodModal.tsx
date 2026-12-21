@@ -25,7 +25,9 @@ import {
    usdcToBaseUnits
 } from '@/lib/loanNotes/api';
 import IdBoardFund from '@/views/dashboard/components/IdBoardFund';
+import ProofAskGate, { useProofAsk } from '@/components/funding/ProofAskGate';
 import RiskVerdictPanel from '@/components/funding/RiskVerdictPanel';
+import SickAnswersPanel from '@/components/funding/SickAnswersPanel';
 import BorrowerTierPanel from '@/components/funding/BorrowerTierPanel';
 import { type RepaymentMilestone, formatMilestoneDay } from '@/lib/repaymentSchedule';
 import { BITREPO_VAULT_URL, type VaultStatus, drawFromVault, readVaultStatus, vaultBorrowerId } from '@/lib/web3/bitrepoVault';
@@ -171,6 +173,8 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
    };
    // eslint-disable-next-line react-hooks/exhaustive-deps
    useEffect(() => checkRisk(), [target.loanId]);
+   // Info the team asked for that never came (Alvin, 2026-12-15): funding stops here until it's sent or a reason is written.
+   const proofAsk = useProofAsk(target.loanId);
    const submitOverride = async () => {
       setCapBusy(true);
       setCapError(null);
@@ -641,8 +645,8 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
             className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-[24px] border border-[#f0f0f0] bg-white p-md-4 shadow-[0px_11px_24px_0px_rgba(0,0,0,0.02)]"
             onClick={(e) => e.stopPropagation()}
          >
-            {!linkGate && !riskGate && !capGate && method === 'vault' && drawStage ? <PaymentProgressOverlay percent={ringPercent} title={ringTitle} hint={ringHint} /> : null}
-            {!linkGate && !riskGate && !capGate && method === 'vault' && !drawStage && ringStage ? <VaultLensLoader percent={ringPercent} title={ringTitle} hint={ringHint} /> : null}
+            {!proofAsk.blocking && !linkGate && !riskGate && !capGate && method === 'vault' && drawStage ? <PaymentProgressOverlay percent={ringPercent} title={ringTitle} hint={ringHint} /> : null}
+            {!proofAsk.blocking && !linkGate && !riskGate && !capGate && method === 'vault' && !drawStage && ringStage ? <VaultLensLoader percent={ringPercent} title={ringTitle} hint={ringHint} /> : null}
 
             <div className="mb-md-3 flex items-center gap-2">
                {method !== 'choose' ? (
@@ -691,11 +695,13 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
                ) : null}
             </div>
 
+            <SickAnswersPanel loanId={target.loanId} />
             {/* Why this tier + the AI's read; "Change tier" pins a tier with a reason. Never blocks funding. */}
             {target.borrowerUserId ? <BorrowerTierPanel userId={target.borrowerUserId} /> : null}
             {risk && risk !== 'checking' && risk !== 'error' ? <RiskVerdictPanel verdict={risk} onRerun={() => checkRisk(true)} rerunning={riskRerun} /> : null}
 
-            {linkGate ?? riskGate ?? capGate ?? (
+            <ProofAskGate ask={proofAsk} name={target.borrowerName} userId={target.borrowerUserId ?? null} />
+            {proofAsk.blocking ? null : linkGate ?? riskGate ?? capGate ?? (
             <>
             {capOverrideNote}
             {/* Indonesia: the vault's USDC is bridged to BNB Chain and sent to the borrower's Walt. */}

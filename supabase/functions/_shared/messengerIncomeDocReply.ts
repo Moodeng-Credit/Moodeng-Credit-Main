@@ -65,9 +65,11 @@ export const questionLine = (q: Question, lang: Lang) => {
    const photo =
       q.kind === 'photo'
          ? {
-              en: `Just send the photo here in this chat, or at ${DOCUMENTS_URL}`,
-              fil: `I-send lang ang photo dito sa chat, o sa ${DOCUMENTS_URL}`,
-              id: `Kirim fotonya di chat ini saja, atau di ${DOCUMENTS_URL}`
+              en: `Add the photo here 👉 ${DOCUMENTS_URL}`,
+              // FIL: native check
+              fil: `Dito mo i-add ang photo 👉 ${DOCUMENTS_URL}`,
+              // ID: native check
+              id: `Tambahkan fotonya di sini 👉 ${DOCUMENTS_URL}`
            }[lang]
          : null;
    if (photo) return `${text}\n(${photo})`;

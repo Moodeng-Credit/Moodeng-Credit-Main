@@ -131,8 +131,32 @@ describe('call sheet: scorecard above the Truth funnel', () => {
       expect(count('table:borrower_ai_reads')).toBe(1);
       // What they said their biggest recipients are ("Who is this?"), once.
       expect(count('table:borrower_money_asks')).toBe(1);
+      // The team's "send without papers" pass (papers_rule), once.
+      expect(count('rpc:papers_pass_get')).toBe(1);
+      // What they wrote next to their papers, once.
+      expect(count('rpc:admin_paper_notes')).toBe(1);
+      // Their surprise video answers, for "What doesn't add up", once.
+      expect(count('rpc:admin_video_answers')).toBe(1);
       // Nothing else is read.
-      expect(spy.reads.length).toBe(10);
+      expect(spy.reads.length).toBe(13);
+   });
+
+   it('a request that only says "Emergency": what they tapped is read once; any other reason reads nothing more', async () => {
+      const dossier = spy.dossier as { loans: unknown[] };
+      try {
+         for (const [reason, reads] of [
+            ['Emergency', 1],
+            ['Groceries until payday', 0]
+         ] as const) {
+            spy.reads.length = 0;
+            dossier.loans = [{ id: 'l1', reason, loan_status: 'Requested', amount: 20, created_at: '2026-12-10T00:00:00Z' }];
+            act(() => root.render(h(BorrowerScorecard, { userId: USER, key: reason })));
+            await settle();
+            expect(count('rpc:admin_loan_sick_answers'), reason).toBe(reads);
+         }
+      } finally {
+         dossier.loans = [];
+      }
    });
 
    it('shares the proof-of-income read with the list that shows the sends', async () => {
@@ -151,6 +175,14 @@ describe('call sheet: scorecard above the Truth funnel', () => {
       await settle();
       expect(count('rpc:admin_user_dossier')).toBe(2);
       expect(count('fn:admin-call-approvals/risk_checks')).toBe(2);
+   });
+});
+
+describe('nothing known yet', () => {
+   it('a Go verdict on an empty account is a grey "Nothing yet" chip', async () => {
+      act(() => root.render(h(BorrowerScorecard, { userId: USER })));
+      await settle();
+      expect(host.querySelector('[data-testid="scorecard-verdict"]')?.textContent).toBe('Nothing yet');
    });
 });
 

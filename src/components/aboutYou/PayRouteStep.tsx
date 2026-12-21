@@ -1,0 +1,507 @@
+import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+
+import { Loader2, Upload } from 'lucide-react';
+import posthog from 'posthog-js';
+
+import { chip, ChoiceChips, Label, NameBox, Peso } from '@/components/aboutYou/moneyParts';
+import PayAccountChange from '@/components/aboutYou/PayAccountChange';
+import { NO_PLACE, type PayPlace, PayPlacePicker, placeAccount, placeBad, placeReady } from '@/components/aboutYou/PayPlacePicker';
+
+import { ACCEPT } from '@/app/documents/incomeDocUpload';
+import { useLocalization } from '@/i18n/LocalizationProvider';
+import { sendPaper } from '@/lib/papersApi';
+import { dayMonthOf } from '@/lib/papersStep';
+import { MAX_PESOS } from '@/lib/payAnswers';
+import {
+   accountName,
+   amountFromMonth,
+   daysWanted,
+   isPayerName,
+   PAY_WHEN,
+   PAY_WHERE,
+   PAY_WHO,
+   type PayRoute,
+   payRouteAsksFrom,
+   payRouteMonth,
+   type PayRouteState,
+   payRouteState,
+   type PayWhen,
+   type PayWho,
+   savePayRoute,
+   tapPayday,
+   validPayRoute
+} from '@/lib/payRoute';
+import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
+
+// English and Filipino only (Philippines only); other languages read the English.
+// FIL: NEEDS A NATIVE SPEAKER CHECK.
+const COPY = {
+   en: {
+      title: 'How do you get paid?',
+      steps: ['Where it arrives', 'Day and amount', 'Who sends it'],
+      when: 'How often?',
+      often: { once: 'Once a month', twice: 'Twice a month', weekly: 'Every week', changes: 'It changes' },
+      day: 'What day?',
+      days: 'Tap your 2 paydays',
+      lastDay: 'Last day',
+      dayLabel: (d: number) => `Day ${d}`,
+      amount: 'How much each time?',
+      amountMonth: 'How much in a normal month?',
+      amountHint: 'What you actually receive.',
+      amountOne: 'Just one payday, not the whole month.',
+      month: {
+         twice: (each: string, month: string) => `${each} each time = ${month} a month. Right?`,
+         weekly: (each: string, month: string) => `${each} every week = about ${month} a month. Right?`
+      },
+      monthYes: 'Yes, that’s right',
+      monthNo: 'No, change it',
+      who: 'Who sends it?',
+      whoCash: 'Who pays you?',
+      people: { employer: 'My employer', customers: 'My customers', family: 'My family' },
+      name: 'Name of the company or person',
+      nameHint: 'As it shows in your history or payslip.',
+      nameBad: 'Type the real name. “Okay”, “my company” or “Mama” won’t work.',
+      next: 'Continue',
+      back: 'Back',
+      error: 'Couldn’t save. Try again.',
+      show: (account: string) => `Show us your ${account}`,
+      showSub: (day: string) => `From ${day} to today, with your pay on it.`,
+      showHint: 'Screenshots or a PDF. The dates must show.',
+      upload: 'Add photos or PDF',
+      sending: 'Sending…',
+      later: 'I’ll send it later',
+      tooMany: 'Too many sends today. Try again tomorrow.',
+      tooBig: 'That file is too big. Send one under 10 MB.',
+      failed: 'That didn’t send. Try again.'
+   },
+   fil: {
+      title: 'Paano ka sinasahuran?',
+      steps: ['Saan pumapasok', 'Araw at halaga', 'Sino ang nagpapadala'],
+      when: 'Gaano kadalas?',
+      often: { once: 'Isang beses sa buwan', twice: 'Dalawang beses sa buwan', weekly: 'Linggo-linggo', changes: 'Paiba-iba' },
+      day: 'Anong araw?',
+      days: 'I-tap ang 2 araw ng sahod mo',
+      lastDay: 'Huling araw',
+      dayLabel: (d: number) => `Araw ${d}`,
+      amount: 'Magkano kada sahod?',
+      amountMonth: 'Magkano sa karaniwang buwan?',
+      amountHint: 'Ang talagang natatanggap mo.',
+      amountOne: 'Isang sahod lang, hindi ang buong buwan.',
+      month: {
+         twice: (each: string, month: string) => `${each} kada sahod = ${month} sa isang buwan. Tama ba?`,
+         weekly: (each: string, month: string) => `${each} kada linggo = mga ${month} sa isang buwan. Tama ba?`
+      },
+      monthYes: 'Oo, tama',
+      monthNo: 'Hindi, babaguhin ko',
+      who: 'Sino ang nagpapadala?',
+      whoCash: 'Sino ang nagbabayad sa’yo?',
+      people: { employer: 'Amo o kumpanya', customers: 'Mga customer', family: 'Pamilya' },
+      name: 'Pangalan ng kumpanya o tao',
+      nameHint: 'Kung ano ang nakasulat sa history o payslip mo.',
+      nameBad: 'I-type ang totoong pangalan. Hindi puwede ang “okay”, “kumpanya ko” o “Mama”.',
+      next: 'Tuloy',
+      back: 'Bumalik',
+      error: 'Hindi na-save. Subukan ulit.',
+      show: (account: string) => `Ipakita ang ${account} mo`,
+      showSub: (day: string) => `Mula ${day} hanggang ngayon, kita ang sahod mo.`,
+      showHint: 'Screenshots o PDF. Dapat kita ang mga petsa.',
+      upload: 'Mag-add ng photos o PDF',
+      sending: 'Sine-send…',
+      later: 'Mamaya ko na i-send',
+      tooMany: 'Marami ka nang na-send ngayon. Subukan ulit bukas.',
+      tooBig: 'Masyadong malaki ang file. Mag-send ng below 10 MB.',
+      failed: 'Hindi na-send. Subukan ulit.'
+   }
+};
+type Copy = (typeof COPY)['en'];
+
+const track = (action: string, extra?: Record<string, unknown>) => {
+   try {
+      posthog.capture('pay_route_step', { action, ...extra });
+   } catch {
+      // Analytics must never block the step.
+   }
+};
+
+/** Should the card show for this signed-in borrower? (switch pay_route_card, default off; once per person.) null = not known yet. */
+export function usePayRouteCard(enabled: boolean): { show: boolean | null; done: () => void } {
+   const [show, setShow] = useState<boolean | null>(null);
+   useEffect(() => {
+      if (!enabled) return;
+      let live = true;
+      void payRouteState().then((s) => {
+         if (live) setShow(s.show);
+      });
+      return () => {
+         live = false;
+      };
+   }, [enabled]);
+   return { show: enabled ? show : false, done: () => setShow(false) };
+}
+
+const DAYS = Array.from({ length: 30 }, (_, i) => i + 1);
+const peso = (n: number) => `₱${n.toLocaleString('en-US')}`;
+
+/**
+ * "How do you get paid?" — three short screens over the loan request form, once per person: where the pay arrives;
+ * which day and how much (paid twice a month or weekly: asked back as a month, because some type their whole month); who
+ * sends it. Saved, then the server looks in the histories it holds: when none shows that account on their payday, one
+ * more screen asks for it. "I'll send it later" goes on to the form, where the papers step still asks. A failed save
+ * shows one retry, then lets them go on (the card comes back next time).
+ */
+export default function PayRouteStep({
+   onDone,
+   preview
+}: {
+   onDone: () => void;
+   /** Dev preview: no calls. `from` = open on the last screen for this payday. */
+   preview?: { state: PayRouteState; from: string | null; lang: 'en' | 'fil' };
+}) {
+   const { locale } = useLocalization();
+   const lang = (preview?.lang ?? locale) === 'fil' ? 'fil' : 'en';
+   const copy: Copy = COPY[lang];
+   const [step, setStep] = useState(0);
+   const [known, setKnown] = useState<PayRouteState | null>(preview?.state ?? null);
+   const [place, setPlace] = useState<PayPlace>(NO_PLACE);
+   const where = place.where;
+   const [when, setWhen] = useState<PayWhen | null>(null);
+   const [days, setDays] = useState<number[]>([]);
+   /** null = not touched: what they said lands in a month is filled in. */
+   const [typed, setTyped] = useState<string | null>(null);
+   /** "₱20,000 each time = ₱40,000 a month. Right?": on screen now; the answer they said yes to; said no, so type it again. */
+   const [askMonth, setAskMonth] = useState(false);
+   const [sure, setSure] = useState('');
+   const [again, setAgain] = useState(false);
+   const amountBox = useRef<HTMLDivElement>(null);
+   const [who, setWho] = useState<PayWho | null>(null);
+   const [from, setFrom] = useState('');
+   const [tried, setTried] = useState(false);
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState('');
+   const [failedOnce, setFailedOnce] = useState(false);
+   /** The history to show us: from which day, of the account they saved. */
+   const [ask, setAsk] = useState<{ from: string; account: string } | null>(preview?.from ? { from: preview.from, account: 'GCash' } : null);
+
+   useEffect(() => {
+      track('shown');
+      // Asked again here: the "Your pay" card may have been answered a moment ago.
+      if (!preview) void payRouteState().then(setKnown);
+      // Once per showing.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
+
+   // Back from "No, change it": the box is under the days, off a small screen.
+   useEffect(() => {
+      if (again && !askMonth) amountBox.current?.scrollIntoView?.({ block: 'center' });
+   }, [again, askMonth]);
+
+   const want = daysWanted(when);
+   const amountText = typed ?? amountFromMonth(known?.net ?? null, when);
+   const amount = amountText === '' ? 0 : Math.min(Number(amountText), MAX_PESOS);
+   const account = placeAccount(place);
+   const bankBad = placeBad(place);
+   const nameBad = who != null && who !== 'customers' && !isPayerName(from);
+   const ready = [
+      placeReady(place),
+      when != null && days.length === want && amount > 0,
+      who != null && (who === 'customers' || from.trim().length > 0)
+   ][step];
+
+   const pickWhen = (w: PayWhen) => {
+      setWhen(w);
+      // "Each time" means another amount now: ₱18,000 a month is not ₱18,000 a week.
+      if (w !== when) {
+         setTyped(null);
+         setAgain(false);
+      }
+      const n = daysWanted(w);
+      // The payday they gave before, when it fits; else they tap it.
+      setDays((now) => (now.length === n ? now : known && known.days.length === n ? known.days : []));
+   };
+   const tapDay = (d: number) => setDays((now) => tapPayday(now, d, want));
+
+   const go = (to: number) => {
+      setTried(false);
+      setError('');
+      setStep(to);
+   };
+
+   const finish = async () => {
+      if (!ready || busy) return;
+      if ((step === 0 && bankBad) || (step === 2 && nameBad)) {
+         setTried(true);
+         track('name_refused', { step });
+         return;
+      }
+      // Paid more than once a month: the amount is easily typed for the whole month (a borrower did, 2026-12-16).
+      if (step === 1 && (when === 'twice' || when === 'weekly') && sure !== `${when} ${amount}`) {
+         setAskMonth(true);
+         track('month_asked', { when });
+         return;
+      }
+      if (step < 2) return go(step + 1);
+      const route: Partial<PayRoute> = {
+         where: where ?? undefined,
+         account,
+         when: when ?? undefined,
+         days,
+         amount,
+         who: who ?? undefined,
+         from: who === 'customers' ? null : from.trim().replace(/\s+/g, ' ')
+      };
+      if (!validPayRoute(route)) return setError(copy.error);
+      setBusy(true);
+      const ok = preview ? true : await savePayRoute(route);
+      if (!ok) {
+         setBusy(false);
+         if (failedOnce) return onDone();
+         setFailedOnce(true);
+         setError(copy.error);
+         track('save_failed');
+         return;
+      }
+      // Never the name, the amount or the bank they typed.
+      track('answered', { where: route.where, when: route.when, who: route.who });
+      const day = preview ? '2026-11-30' : route.where === 'cash' ? null : await payRouteAsksFrom();
+      setBusy(false);
+      const saved = accountName(route);
+      if (!day || !saved) return onDone();
+      track('history_asked');
+      setAsk({ from: day, account: saved });
+   };
+
+   const send = async (event: ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(event.target.files ?? []);
+      event.target.value = '';
+      if (!files.length || preview) return;
+      setBusy(true);
+      setError('');
+      let result: Awaited<ReturnType<typeof sendPaper>>;
+      try {
+         result = await sendPaper('papers_pay_lands', files);
+      } catch {
+         result = { ok: false, error: 'failed' };
+      } finally {
+         setBusy(false);
+      }
+      if (result.ok) {
+         track('history_sent', { files: files.length });
+         return onDone();
+      }
+      setError(
+         result.error === 'too_many' || result.error === 'limit' ? copy.tooMany : result.error === 'too_big' ? copy.tooBig : copy.failed
+      );
+   };
+
+   const shell = (children: ReactNode, at: number | 'month' | 'show') => (
+      // Never recorded: their bank, pay and employer's name (ph-no-capture: PostHog, data-clarity-mask: Clarity).
+      <div
+         className="ph-no-capture fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page"
+         data-clarity-mask="true"
+         data-step={at}
+         data-testid="pay-route-step"
+      >
+         <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
+            <div className="flex flex-col gap-5 overflow-hidden rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">{children}</div>
+         </div>
+      </div>
+   );
+
+   if (ask) {
+      return shell(
+         <>
+            <ConnectHero image={CONNECT_HIPPOS.cashout} subtitle={copy.showSub(dayMonthOf(ask.from))} title={copy.show(ask.account)} />
+            <p className="text-center text-[15px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]">{copy.showHint}</p>
+            {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]" role="alert">{error}</p> : null}
+            <label
+               className={`flex min-h-[54px] items-center justify-center gap-2 rounded-[16px] bg-[#6b55f7] px-5 text-[17px] font-bold text-white shadow-[0_4px_0_#4a35c9] focus-within:ring-2 focus-within:ring-[#b9aef9] active:translate-y-[4px] active:shadow-none ${
+                  busy ? 'pointer-events-none opacity-70' : 'cursor-pointer'
+               }`}
+            >
+               {busy ? <Loader2 aria-hidden="true" className="animate-spin" size={18} /> : <Upload aria-hidden="true" size={18} />}
+               {busy ? copy.sending : copy.upload}
+               <input
+                  accept={ACCEPT}
+                  className="sr-only"
+                  data-testid="pay-route-file"
+                  disabled={busy}
+                  multiple
+                  onChange={(e) => void send(e)}
+                  type="file"
+               />
+            </label>
+            <PayAccountChange
+               account={ask.account}
+               lang={lang}
+               onChanged={(account, from) => (from ? setAsk({ from, account }) : onDone())}
+               place="card"
+               preview={Boolean(preview)}
+            />
+            <button
+               // Never off: a send that hangs on a weak line must not keep them here. It goes on in the background.
+               className="min-h-[44px] text-center text-[14px] font-bold text-[#7b6b8c] dark:text-[#b9abcc]"
+               onClick={() => {
+                  track('history_later');
+                  onDone();
+               }}
+               type="button"
+            >
+               {copy.later}
+            </button>
+         </>,
+         'show'
+      );
+   }
+
+   if (askMonth && (when === 'twice' || when === 'weekly')) {
+      return shell(
+         <>
+            <ConnectHero
+               image={CONNECT_HIPPOS.cashout}
+               subtitle={`2/3 · ${copy.steps[1]}`}
+               title={copy.month[when](peso(amount), peso(payRouteMonth({ when, amount })))}
+            />
+            <PrimaryButton
+               onClick={() => {
+                  track('month_right', { when });
+                  setSure(`${when} ${amount}`);
+                  setAskMonth(false);
+                  go(2);
+               }}
+            >
+               {copy.monthYes}
+            </PrimaryButton>
+            <GhostButton
+               onClick={() => {
+                  track('month_changed', { when });
+                  setTyped('');
+                  setAgain(true);
+                  setAskMonth(false);
+               }}
+            >
+               {copy.monthNo}
+            </GhostButton>
+         </>,
+         'month'
+      );
+   }
+
+   return shell(
+      <>
+         <ConnectHero image={CONNECT_HIPPOS.cashout} subtitle={`${step + 1}/3 · ${copy.steps[step]}`} title={copy.title} />
+
+         {step === 0 ? (
+            <PayPlacePicker
+               lang={lang}
+               onChange={(next) => {
+                  setPlace(next);
+                  setTried(false);
+               }}
+               options={PAY_WHERE}
+               tried={tried}
+               value={place}
+            />
+         ) : null}
+
+         {step === 1 ? (
+            <>
+               <ChoiceChips
+                  label={copy.when}
+                  onPick={pickWhen}
+                  options={PAY_WHEN.map((id) => ({ id, text: copy.often[id] }))}
+                  testId="pay-route-when"
+                  value={when}
+               />
+               {want > 0 ? (
+                  <div aria-label={want === 2 ? copy.days : copy.day} className="flex flex-col gap-2" data-testid="pay-route-days" role="group">
+                     <Label text={want === 2 ? copy.days : copy.day} />
+                     <div className="grid grid-cols-7 gap-1.5">
+                        {DAYS.map((d) => (
+                           <button
+                              aria-label={copy.dayLabel(d)}
+                              aria-pressed={days.includes(d)}
+                              className={`${chip(days.includes(d))} !min-h-[44px] !px-0`}
+                              key={d}
+                              onClick={() => tapDay(d)}
+                              type="button"
+                           >
+                              {d}
+                           </button>
+                        ))}
+                        <button
+                           aria-pressed={days.includes(31)}
+                           className={`col-span-5 ${chip(days.includes(31))} !min-h-[44px] !px-1`}
+                           onClick={() => tapDay(31)}
+                           type="button"
+                        >
+                           {copy.lastDay}
+                        </button>
+                     </div>
+                  </div>
+               ) : null}
+               {when ? (
+                  <div ref={amountBox}>
+                     <Peso
+                        hint={again ? copy.amountOne : copy.amountHint}
+                        label={when === 'changes' ? copy.amountMonth : copy.amount}
+                        // The box shows what will be saved.
+                        onChange={(v) => setTyped(v === '' ? '' : String(Math.min(Number(v), MAX_PESOS)))}
+                        prefilled={typed === null && amountText !== ''}
+                        testId="pay-route-amount"
+                        value={amountText}
+                     />
+                  </div>
+               ) : null}
+            </>
+         ) : null}
+
+         {step === 2 ? (
+            <>
+               <ChoiceChips
+                  label={where === 'cash' ? copy.whoCash : copy.who}
+                  onPick={(w) => {
+                     // A company's name is not a family member's.
+                     if (w !== who) setFrom('');
+                     setWho(w);
+                     setTried(false);
+                  }}
+                  options={PAY_WHO.map((id) => ({ id, text: copy.people[id] }))}
+                  testId="pay-route-who"
+                  value={who}
+               />
+               {who === 'employer' || who === 'family' ? (
+                  <NameBox
+                     bad={tried && nameBad ? copy.nameBad : null}
+                     hint={where === 'cash' ? undefined : copy.nameHint}
+                     label={copy.name}
+                     maxLength={60}
+                     onChange={(v) => {
+                        setFrom(v);
+                        setTried(false);
+                     }}
+                     testId="pay-route-name"
+                     value={from}
+                  />
+               ) : null}
+            </>
+         ) : null}
+
+         {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]" role="alert">{error}</p> : null}
+
+         <PrimaryButton disabled={!ready || busy} onClick={() => void finish()}>
+            {busy ? <Loader2 className="mx-auto size-5 animate-spin" /> : copy.next}
+         </PrimaryButton>
+         {step > 0 ? (
+            <button
+               className="-mt-2 min-h-[44px] text-center text-[14px] font-bold text-[#7b6b8c] disabled:opacity-40"
+               disabled={busy}
+               onClick={() => go(step - 1)}
+               type="button"
+            >
+               {copy.back}
+            </button>
+         ) : null}
+      </>,
+      step
+   );
+}

@@ -18,6 +18,7 @@ import { firstNameOf, WA_PERSON_COLUMNS, type WaPerson, whatsAppTarget } from '.
 import { isDaytimeManila } from './bookCallNudge.ts';
 import { getAdminChatId, SITE_URL } from './loanAccess.ts';
 import { toBotLocale } from './messengerSupport.ts';
+import { noPapersToday } from './noPapersToday.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { FOLLOW_UP_TEMPLATE, sendMessengerMessage, sendWhatsAppTemplateTo } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -192,7 +193,14 @@ export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.no
 
    const sent: Sent[] = [];
    const would: Array<Record<string, unknown>> = [];
+   // Not on a day they already got a "no papers" message (signupNoPapers.ts).
+   const noPapers = await noPapersToday(
+      svc,
+      people.map((p) => p.id),
+      now
+   );
    for (const u of people) {
+      if (noPapers.has(u.id)) continue;
       const nudge = startNudgeDue(u, submitted.has(u.id), now);
       if (!nudge) continue;
       if (opts.dry) {

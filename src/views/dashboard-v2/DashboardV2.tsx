@@ -9,10 +9,11 @@ import { ConnectFacebookLoginCard } from '@/components/account/ConnectFacebookLo
 import { useCardsV2Enabled } from '@/components/cards2/flag';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import GuidedTourPreview from '@/components/GuidedTourPreview';
+import InfoNeededCard from '@/components/InfoNeeded';
+import PaperQuestionsCard from '@/components/PaperQuestionsCard';
 import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
 import VerifyYourselfModal from '@/components/verification/VerifyYourselfModal';
 
-import { useConfirmVoucherReceived } from '@/hooks/useFriendReferrals';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
 import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { useLimitGrowth } from '@/hooks/useLimitGrowth';
@@ -23,6 +24,7 @@ import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 import * as stagingTiers from '@/config/creditTiersStaging';
 import { getIncomeNextLimit, getNextCreditTier, LADDER5_FROM } from '@/config/creditTiers';
 import { countsFromAt } from '@/lib/creditLeveling';
+import { myRecordSample } from '@/lib/creditRecordSample';
 import type { ClaimableVoucher } from '@/lib/friendReferrals';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { BORROWER_GUIDED_TOUR_ID, markGuidedTourCompleted, shouldShowGuidedTour } from '@/lib/guidedTourStorage';
@@ -49,8 +51,7 @@ import {
    LoanSummarySection,
    MilestonesSection,
    RewardsWaitingCard,
-   UpcomingDuesSection,
-   VoucherFollowUpCard
+   UpcomingDuesSection
 } from '@/views/dashboard-v2/components/DashboardV2Sections';
 import ExtensionWarningCard from '@/views/dashboard-v2/components/ExtensionWarningCard';
 import { buildFastRepayPreviewLoan, FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
@@ -58,12 +59,14 @@ import HelpMoodengSayYes from '@/views/dashboard-v2/components/HelpMoodengSayYes
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import LimitStaysCard from '@/views/dashboard-v2/components/LimitStaysCard';
 import LimitWhyCard from '@/views/dashboard-v2/components/LimitWhyCard';
+import MoneyNowHomeCard from '@/views/dashboard-v2/components/MoneyNowHomeCard';
+import MyRecordCard from '@/views/dashboard-v2/components/MyRecordCard';
 import RatesAnnouncement from '@/views/dashboard-v2/components/RatesAnnouncement';
 import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
 import WhoIsThisCard from '@/views/dashboard-v2/components/WhoIsThisCard';
 import WrongNetworkCard from '@/views/dashboard-v2/components/WrongNetworkCard';
 import { findOpenFullLimitLoan } from '@/views/dashboard-v2/dashboardV2Model';
-import { getVoucherFollowUp, getVoucherState, OWN_VOUCHER } from '@/views/dashboard-v2/dashboardV2Model';
+import { getVoucherState, OWN_VOUCHER } from '@/views/dashboard-v2/dashboardV2Model';
 import DashboardV2PreviewBar from '@/views/dashboard-v2/DashboardV2Preview';
 import { VoucherClaimPopup } from '@/views/dashboard-v2/DashboardV2Rewards';
 import {
@@ -331,8 +334,6 @@ export default function DashboardV2() {
    const fastRepay = useFastRepayNotice({ loans: fastRepayLoans, isPreview: isFastPreview, growth: limitGrowth });
    const showFastRepay = fastRepay.isOpen && Boolean(fastRepay.notice) && !showTour && !openMilestone && !isVerifyOpen && !claimingVoucher;
    const ownVoucher = getVoucherState(model.rewards, OWN_VOUCHER, model.referralLoading);
-   const voucherFollowUp = getVoucherFollowUp(model.rewards);
-   const confirmVoucher = useConfirmVoucherReceived();
    const waitingRewards = model.rewards.claimable;
 
    // Milestone streak: 2+ milestones in the last 7 days. Shown once per new set of milestones (so the
@@ -423,6 +424,10 @@ export default function DashboardV2() {
                <div className="dv2-stack mt-[30px] flex flex-col gap-[30px]">
                   {/* USDC they sent on the wrong network (e.g. Ethereum): one tap brings it home (renders nothing otherwise). */}
                   {isReal ? <WrongNetworkCard language={language} /> : null}
+                  {/* Papers or a PDF password we still wait for, each with its own button (renders nothing otherwise). */}
+                  {isReal && userId ? <InfoNeededCard language={language} /> : null}
+                  {/* What our AI asks about a paper they sent, whatever form it came from (renders nothing otherwise). */}
+                  {isReal && userId ? <PaperQuestionsCard key={userId} language={language} /> : null}
                   {/* Nothing to cash out here, but money waits on the same person's other account (null when off). */}
                   {otherCashout ? <OtherAccountCashout info={otherCashout} lang={language} where="dashboard" className="mx-5" /> : null}
                   {/* A Limit Spin they haven't watched yet, one still waiting to open, or a raise waiting to be claimed. */}
@@ -449,6 +454,13 @@ export default function DashboardV2() {
                         preview={previewLimitWhy(searchParams.get('why'))}
                         previewCanPlay={searchParams.get('play') === '1'}
                      />
+                  ) : null}
+                  {/* "My record": how they repay, as the page they can share shows it (switch 'credit_record', off by default:
+                      renders nothing until it is on for them). Preview: ?record=1|shared|new|late|overdue|rough|noid */}
+                  {isReal ? (
+                     <MyRecordCard className="mx-5" />
+                  ) : previewParams && searchParams.has('record') ? (
+                     <MyRecordCard className="mx-5" preview={myRecordSample(searchParams.get('record'))} />
                   ) : null}
                   {/* The daily Pandesal loop: renders nothing unless spending is on for them. */}
                   {isReal ? <TodayCard className="mx-5" growth={limitGrowth} /> : null}
@@ -526,15 +538,19 @@ export default function DashboardV2() {
                         proofUntil={liveCeiling?.proofUntil ?? null}
                         staging={gateClosed ? { lowIncome: stagingLowIncome } : null}
                         growth={limitGrowth}
+                        testAccount={authUser?.isTest === true}
                      />
                   ) : null}
-                  {voucherFollowUp ? (
-                     <VoucherFollowUpCard
-                        claim={voucherFollowUp}
-                        isAnswering={confirmVoucher.isPending}
-                        onAnswer={(gotIt) => {
-                           if (isReal) confirmVoucher.mutate({ claimId: voucherFollowUp.id, gotIt });
-                        }}
+                  {/* "A few questions about your money" (switch returning_card_home, off by default): under anything about a
+                      due or late loan, never while locked to /repay. DEV preview: ?money=1 */}
+                  {isReal && userId ? (
+                     <MoneyNowHomeCard userId={userId} language={language} locked={model.dues.some((due) => due.isOverdue)} />
+                  ) : import.meta.env.DEV && previewParams && searchParams.get('money') === '1' ? (
+                     <MoneyNowHomeCard
+                        userId="preview"
+                        language={language}
+                        locked={model.dues.some((due) => due.isOverdue)}
+                        preview={{ known: { work: 'job', jobstart: 'gt12', rent: { mode: 'pay', amount: 3500 } } }}
                      />
                   ) : null}
                   {milestonesAndVoucher}
@@ -551,6 +567,7 @@ export default function DashboardV2() {
                         proofUntil={liveCeiling?.proofUntil ?? null}
                         staging={gateClosed ? { lowIncome: stagingLowIncome } : null}
                         growth={limitGrowth}
+                        testAccount={authUser?.isTest === true}
                      />
                   ) : null}
                   {/* Play entry: last, below the limit/spin cards and every loan section (null when games + hub are off). */}

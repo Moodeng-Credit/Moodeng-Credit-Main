@@ -3,9 +3,12 @@ import { type ChangeEvent, useRef, useState } from 'react';
 import { toLocalDateString } from '@/utils/dateFormatters';
 
 import LoanRequestModal from '@/views/dashboard/components/LoanRequestModal';
+import OpenLoanFirstCard from '@/views/dashboard/components/OpenLoanFirstCard';
 import SuccessModal from '@/views/dashboard/components/SuccessModal';
 import type { LoanFlow } from '@/hooks/useLoanFlow';
+import { openLoanFirst } from '@/lib/openLoanFirst';
 import type { LoanAccessStatus, User } from '@/types/authTypes';
+import { LoanStatus, RepaymentStatus } from '@/types/loanTypes';
 
 // DEV-only screenshot harness for the loan-request flow (terms → bio page 1 → bio page 2).
 // Mounts LoanRequestModal with a mock verified borrower that has no saved bio context, so the
@@ -23,6 +26,28 @@ const PREVIEW_BORROWER: User = {
    userRole: 'borrower',
    createdAt: new Date(0).toISOString(),
    updatedAt: new Date(0).toISOString()
+};
+
+// ?owe=half|full|two: the card shown instead of the form while funded loans use the whole limit.
+const PREVIEW_LOAN = {
+   id: 'preview-loan',
+   dueDate: '2027-01-21T00:00:00.000Z',
+   loanStatus: LoanStatus.LENT,
+   repaidAmount: 0,
+   repaymentStatus: RepaymentStatus.UNPAID,
+   totalRepaymentAmount: 115,
+   repaymentSchedule: [
+      { due: '2026-12-21', amount: 57.5 },
+      { due: '2027-01-21', amount: 57.5 }
+   ]
+};
+const PREVIEW_OWED: Record<string, Parameters<typeof openLoanFirst>[0]> = {
+   half: [{ ...PREVIEW_LOAN, repaidAmount: 57.5, repaymentStatus: RepaymentStatus.PARTIAL }],
+   full: [PREVIEW_LOAN],
+   two: [
+      { ...PREVIEW_LOAN, totalRepaymentAmount: 16.5, repaymentSchedule: undefined },
+      { ...PREVIEW_LOAN, id: 'preview-loan-2', dueDate: '2027-01-06T00:00:00.000Z', totalRepaymentAmount: 22, repaymentSchedule: undefined }
+   ]
 };
 
 export default function LoanRequestPreview() {
@@ -55,6 +80,9 @@ export default function LoanRequestPreview() {
       ...(linked ? { hasMessengerLink: true, whatsappVerified: true } : {})
    };
 
+   const owed = openLoanFirst(PREVIEW_OWED[params.get('owe') ?? ''] ?? []);
+   if (owed) return <OpenLoanFirstCard onClose={() => {}} onRepay={() => {}} open={owed} />;
+
    return (
       <div className="min-h-screen bg-md-neutral-300">
          {!submitted ? (
@@ -79,7 +107,8 @@ export default function LoanRequestPreview() {
                handleDays={(e: ChangeEvent<HTMLInputElement>) => setDays(e.target.value)}
                handleSubmit={() => setSubmitted(true)}
                isSubmitting={false}
-               availableCreditLimit={15}
+               availableCreditLimit={Number(params.get('left') ?? 15)}
+               creditInUse={params.has('left')}
                canUseReferralBoost={withReferral}
                requireBorrowerContextStep
                startOnReferralStep={withReferral}

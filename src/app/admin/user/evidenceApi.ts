@@ -1,5 +1,6 @@
 import { incomeDocumentUrl, proofFileUrl } from '@/app/admin/adminSupabase';
 import { intakeFileUrl } from '@/app/admin/incomeCheck/incomeCheckApi';
+import { type TeamPaperNote, teamPaperNotes } from '@/app/admin/scorecard/paperNotes';
 import { sharedProofRequests, shareInFlight } from '@/app/admin/sharedLoads';
 import type { EvidencePrescreen, EvidenceRaw, EvidenceStatement } from '@/app/admin/user/evidenceInput';
 import type { ClaimsEvidenceRow } from '@/lib/evidence/claims';
@@ -55,12 +56,16 @@ async function loadPrescreen(userId: string): Promise<EvidencePrescreen> {
 
 async function loadStatements(userId: string): Promise<EvidenceStatement[]> {
    const { data, error } = await db().rpc('admin_user_statements' as never, { p_user: userId } as never);
-   if (error) return [];
+   // A read that failed must never look like "no statements".
+   if (error && !missing(error)) throw new Error(error.message);
    return ((data ?? []) as Array<EvidenceStatement & { bet_names?: string[] | null }>).map((s) => ({
       id: s.id,
       income_in_php: s.income_in_php ?? null,
       submitted_at: s.submitted_at ?? null,
       created_at: s.created_at ?? null,
+      files: Array.isArray(s.files) ? s.files.filter((f) => typeof f?.path === 'string') : [],
+      unlock: s.unlock ?? null,
+      problems: Array.isArray(s.problems) ? s.problems : [],
       source_app: s.source_app ?? null,
       status: s.status,
       days_covered: s.days_covered ?? null,
@@ -68,6 +73,13 @@ async function loadStatements(userId: string): Promise<EvidenceStatement[]> {
       bet_names: Array.isArray(s.bet_names) ? s.bet_names : [],
       holder_match: s.holder_match ?? null
    }));
+}
+
+/** What they wrote next to their papers on the loan form (admin_paper_notes), newest first. */
+export async function loadPaperNotes(userId: string): Promise<TeamPaperNote[]> {
+   const { data, error } = await db().rpc('admin_paper_notes' as never, { p_user_id: userId } as never);
+   if (error) throw new Error((error as { message: string }).message);
+   return teamPaperNotes(data);
 }
 
 /** loadedAt: when the rows were read (a server read still pending 10 minutes later is shown as failed). */
@@ -80,7 +92,7 @@ export async function loadEvidence(userId: string): Promise<EvidenceLoad> {
       loadScans(userId),
       loadPrescreen(userId),
       loadStatements(userId),
-      sharedProofRequests(userId).catch(() => [])
+      sharedProofRequests(userId)
    ]);
    return {
       rows,

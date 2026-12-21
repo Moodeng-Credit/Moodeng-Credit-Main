@@ -82,10 +82,15 @@ describe('Documents page ?send=', () => {
       expect(text).not.toContain('You’re approved!');
       expect(text).not.toContain('How do you earn?');
       expect(text).toContain('A photo or screenshot of your latest payslip.');
+      // The example shows both halves of the month, never one half alone.
+      expect(text).toContain('Oct 16–31');
+      expect(text).toContain('Not only one half');
    });
 
    it('?send=wallet_history and ?send=bank_statement open their own document', async () => {
       expect(await open('/documents?again=1&send=wallet_history')).toContain('Screenshots of your recent transaction history.');
+      // The whole list, not one receipt, above the example.
+      expect(container.querySelector('.pgx [data-testid=list-not-receipt]')).not.toBeNull();
       act(() => root.unmount());
       root = createRoot(container);
       const bank = await open('/documents?again=1&send=bank_statement');

@@ -5,9 +5,11 @@
 // flicked past the cards and repaid on Ethereum), so the cards can't be swiped through unread.
 // After they type "Base" (owner 2026-12-03): "How will you send it?" — they tap the app they will pay from and see
 // where Base is in that app (the same pictures as the cards). Continue unlocks after PANEL_HOLD_MS on that picture.
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { clearLessonSpot, readLessonSpot, saveLessonSpot } from '@/views/baseLessons/lessonSpot';
 import { ASSET, type BaseApp, type Net, shuffle, typedIsBase } from '@/views/baseLessons/networks';
+import type { BaseWhere } from '@/views/baseLessons/placement';
 import type { BaseRecorder } from '@/views/baseLessons/recorder';
 import { buzz, pop } from '@/views/baseLessons/sound';
 import { BaseCard, Jeep, netItems, Picker, type PickItem, useBaseCopy, useReducedMotion } from '@/views/baseLessons/ui';
@@ -26,11 +28,25 @@ const HOW_APPS: HowApp[] = ['GCrypto', 'PDAX', 'Binance', 'Other'];
 
 const PANEL_HOLD_MS = 2500;
 
-export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseApp | null; rec: BaseRecorder; onDone: () => void }) {
+export default function BaseLesson({
+   app: knownApp,
+   where,
+   rec,
+   onDone
+}: {
+   app: BaseApp | null;
+   /** The flow it stands in front of: a reload there carries on from the same card or question (lessonSpot.ts). */
+   where?: BaseWhere;
+   rec: BaseRecorder;
+   onDone: () => void;
+}) {
    const c = useBaseCopy();
    const rm = useReducedMotion();
    const [app, setApp] = useState<BaseApp | null>(knownApp);
-   const [view, setView] = useState<'read' | 'quiz' | 'pass' | 'how'>('read');
+   // Only the values at mount matter (useState starting points). Only when the flow knows the app: its cards are then the same every time.
+   const spot = useMemo(() => (where ? readLessonSpot(where, knownApp, knownApp === 'PDAX' ? 3 : 2) : null), [where, knownApp]);
+   const [question, setQuestion] = useState<number | null>(spot?.question ?? null);
+   const [view, setView] = useState<'read' | 'quiz' | 'pass' | 'how'>(spot?.question != null ? 'quiz' : 'read');
    // Last step (owner 2026-12-02): after passing the check they TYPE the network they will use. Continue stays grey
    // until it says Base.
    const [typed, setTyped] = useState('');
@@ -58,12 +74,25 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
       [knownApp, app]
    );
    const n = panels.length;
-   const [cur, setCur] = useState(0);
+   const [cur, setCur] = useState(() => Math.min(spot?.cards ?? 0, n - 1));
    // A card counts as seen only after it has been on screen PANEL_HOLD_MS (the effect below).
-   const [seen, setSeen] = useState<Set<number>>(() => new Set());
+   const [seen, setSeen] = useState<Set<number>>(() => new Set(Array.from({ length: spot?.cards ?? 0 }, (_, i) => i)));
    const [held, setHeld] = useState(false);
    const pan = useRef<HTMLDivElement>(null);
-   const panelT = useRef({ i: 0, t: Date.now() });
+   const panelT = useRef({ i: cur, t: Date.now() });
+   // Back on a later card: the row of cards has to stand there too.
+   useLayoutEffect(() => {
+      const el = pan.current;
+      if (el && cur > 0) el.scrollLeft = cur * el.clientWidth;
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
+   useEffect(() => {
+      if (where && knownApp) saveLessonSpot(where, { app: knownApp, cards: seen.size, question });
+   }, [where, knownApp, seen, question]);
+   const finish = () => {
+      if (where) clearLessonSpot(where);
+      onDone();
+   };
 
    const leavePanel = (next: number) => {
       const p = panelT.current;
@@ -122,7 +151,7 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
                   type="button"
                   className="bl-main"
                   disabled={view === 'pass' ? !typedOk : view === 'how' ? !how || !howHeld : true}
-                  onClick={view === 'pass' ? () => setView('how') : onDone}
+                  onClick={view === 'pass' ? () => setView('how') : finish}
                >
                   {c.continue}
                </button>
@@ -209,6 +238,7 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
                            if (canStart) {
                               leavePanel(-1);
                               rec.checkTry();
+                              setQuestion((q) => q ?? 0);
                               setView('quiz');
                            } else go(Math.min(cur + 1, Math.max(-1, ...seen) + 1, n - 1));
                         }}
@@ -222,6 +252,8 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
                   app={app}
                   rec={rec}
                   rm={rm}
+                  startAt={question ?? 0}
+                  onQuestion={setQuestion}
                   onPass={() => {
                      setView('pass');
                      buzz([18, 40, 18]);
@@ -229,6 +261,8 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
                   }}
                   onReadAgain={() => {
                      rec.readAgain();
+                     // Their own choice, not a reload: the questions start from the first one again, as always.
+                     setQuestion(null);
                      setCur(0);
                      setSeen(new Set(panels.map((_, i) => i)));
                      panelT.current = { i: 0, t: Date.now() };
@@ -387,17 +421,22 @@ export function Quiz({
    app,
    rec,
    rm,
+   startAt = 0,
+   onQuestion,
    onPass,
    onReadAgain
 }: {
    app: BaseApp;
    rec: BaseRecorder;
    rm: boolean;
+   /** The question to open on (0-2). */
+   startAt?: number;
+   onQuestion?: (i: number) => void;
    onPass: () => void;
    onReadAgain?: () => void;
 }) {
    const c = useBaseCopy();
-   const [i, setI] = useState(0);
+   const [i, setI] = useState(startAt);
    const [fb, setFb] = useState<{ t: string; k: '' | 'good' | 'bad' }>({ t: '', k: '' });
    const [q2Done, setQ2Done] = useState(false);
    const pd = app === 'PDAX';
@@ -413,7 +452,10 @@ export function Quiz({
          () => {
             setFb({ t: '', k: '' });
             if (i >= 2) onPass();
-            else setI(i + 1);
+            else {
+               setI(i + 1);
+               onQuestion?.(i + 1);
+            }
          },
          rm ? 500 : 900
       );

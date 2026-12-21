@@ -3,6 +3,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
+import '@/test/showRaiseAmounts';
+
 import { INCOME_LADDER_FROM, LADDER5_FROM } from '@/config/creditTiers';
 import LimitSpinWheel from '@/views/dashboard-v2/components/LimitSpinWheel';
 import NextLoanCard from '@/views/dashboard-v2/components/NextLoanCard';
@@ -120,15 +122,13 @@ describe('"Your next loan" on the rule since the switch', () => {
       expect(text).toContain('$20');
       expect(text).not.toContain('$22');
    });
-   it("this month's growth is used up: the limit they have, no promise, and one plain line", () => {
+   it("this month's growth is used up: just what to pay and by when; no loan out: the limit they have", () => {
       const text = card({ dues: [due(26, 4, 20)], limit: 20, nextLimit: 20, ladder: { ...STEP5, budgetLeft: 0 } });
-      expect(text).toContain('$20');
-      expect(text).toContain('Stays the same');
-      expect(text).toContain('Your limit already grew this month. Keep paying on time.');
-      expect(text).not.toMatch(/Spin|\+\$|Pay from|top limit|one spin/);
+      expect(text).toContain('Pay by');
+      expect(text).not.toMatch(/\$20(?!\.)|limit|Stays the same|this month|Spin|\+\$|Pay from|one spin|best days/i);
       const none = card({ dues: [], limit: 20, nextLimit: 20, ladder: { ...STEP5, budgetLeft: 0 } });
-      expect(none).toContain('Your limit already grew this month. Keep paying on time.');
-      expect(none).not.toMatch(/top limit|\+\$/);
+      expect(none).toContain('$20');
+      expect(none).not.toMatch(/top limit|\+\$|Stays the same|this month/);
    });
    it('their step or what is left of the month is not known: no number is promised anywhere', () => {
       for (const ladder of [
@@ -241,6 +241,17 @@ describe('a loan from before the switch held by a borrower on the rule since the
       const one = card({ dues: [due(29, 1, 15, then)], nextLimit: 25, ladder: { ...STEP1, prior: 'step' }, now: then });
       expect(one).toContain('$16');
       expect(one).not.toContain('$25');
+   });
+   it('the month is used up: just what to pay and by when, though the server has not answered yet', () => {
+      for (const [toDue, since] of [
+         [1, 13],
+         [13, 1]
+      ]) {
+         const now = LADDER5_FROM + 0.5 * DAY;
+         const text = card({ dues: [due(toDue, since, 25, now)], limit: 25, nextLimit: 35, ladder: { ...STEP5, budgetLeft: 0 }, now });
+         expect(text).toContain('Pay by');
+         expect(text).not.toMatch(/limit|Stays the same|best days|next loan/i);
+      }
    });
    it('no loan out in the days before the switch: the promise is cut already (a loan taken now is repaid after it)', () => {
       const then = LADDER5_FROM - 2 * DAY_MS;

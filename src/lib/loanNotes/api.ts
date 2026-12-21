@@ -221,6 +221,42 @@ export async function getLoanRiskVerdict(loanId: string, fresh = false): Promise
    return (data.verdict ?? null) as RiskVerdict | null;
 }
 
+/** Info the team asked this borrower for (proof link) that isn't settled yet. Read live, right before funding. */
+export interface ProofAsk {
+   state: 'open' | 'submitted';
+   /** What we asked for. */
+   labels: string[];
+   /** ... but nothing new from them: our system asked for one more paper by itself. */
+   ours?: boolean;
+   /** What our system finds of those papers (an older database sends none). Its view, not a fact: one upload can hold several. */
+   team_view?: { missing?: string[]; in?: string[]; unsure?: string[] } | null;
+   asked_by: string | null;
+   asked_at: string;
+   opened_at: string | null;
+   submitted_at: string | null;
+   /** When the request is removed on its own (null = it won't be). */
+   remove_at: string | null;
+   /** Something came in since, on any way in, and nobody checked it yet: the request is not removed until someone does. */
+   elsewhere?: boolean;
+   fund_anyway: { reason: string; by: string | null; at: string } | null;
+}
+
+/** Null = nothing asked, or all reviewed. 'gone' = the request was removed or already funded. */
+export async function getLoanProofAsk(loanId: string): Promise<ProofAsk | 'gone' | null> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('proof_ask_for_loan' as never, { p_loan: loanId } as never);
+   if (error) throw new Error(error.message || 'Could not check the info we asked for');
+   const row = data as (ProofAsk & { gone?: boolean }) | null;
+   return row?.gone ? 'gone' : row;
+}
+
+/** Fund THIS loan without the info, with a reason (saved, posted to the team, and the request is no longer removed on its own). */
+export async function fundWithoutProof(loanId: string, reason: string): Promise<ProofAsk | 'gone' | null> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('fund_without_proof' as never, { p_loan: loanId, p_reason: reason } as never);
+   if (error) throw new Error(error.message || 'Could not save your reason');
+   const row = data as (ProofAsk & { gone?: boolean }) | null;
+   return row?.gone ? 'gone' : row;
+}
+
 /** Override a borrower's cap for this loan, with a reason (saved and posted to the team). */
 export async function overrideLoanCap(loanId: string, reason: string): Promise<LoanCapStatus> {
    const supabase = getSupabaseBrowserClient();

@@ -226,6 +226,14 @@ describe('no payslip: a payroll line in a short history', () => {
       expect(pic?.missing.map((m) => m.key)).toEqual(['payslip']);
    });
 
+   it('the days between two photos that no photo shows are not history held', () => {
+      const gap = history([], {}, ['2026-11-10', '2026-12-10']);
+      (gap.extracted as Record<string, unknown>).unseen = [{ from: '2026-11-12', to: '2026-12-06' }];
+      const pic = buildIncomePicture({ docs: [gap], scans: [] });
+      expect(pic?.history).toEqual({ days: 6, paper: 'Bank statement' });
+      expect(pic?.missing.map((m) => m.key)).toContain('history_long');
+   });
+
    it('a window from a misread year is not believed', () => {
       const pic = buildIncomePicture({ docs: [history([], {}, ['2025-11-28', '2026-12-02'])], scans: [] });
       expect(pic?.history).toBeNull();
@@ -287,5 +295,36 @@ describe('edges', () => {
    it('money: pesos, or the code for another currency', () => {
       expect(moneyText('PHP', 18500)).toBe('₱18,500');
       expect(moneyText('IDR', 2500000)).toBe('IDR 2,500,000');
+   });
+});
+
+describe('pay landing in a history sent at sign-up', () => {
+   const read = (text: string, over: Record<string, unknown> = {}) => ({
+      proof: {
+         readable: true,
+         status: 'read',
+         doc_type: 'gcash_history',
+         currency: 'PHP',
+         history: { largest_in: [{ php: 9_000, date: '2026-11-15', text }] },
+         ...over
+      }
+   });
+   const landing = (intakeReads: unknown, scans: ScanRow[] = []) => buildIncomePicture({ docs: [], scans, intakeReads })?.landing;
+   it('a payroll line counts; a salary loan, another currency or a payslip does not', () => {
+      expect(landing(read('TEST PAYROLL'))).toEqual({
+         php: 9_000,
+         date: '2026-11-15',
+         text: 'TEST PAYROLL',
+         paper: 'GCash history',
+         named: true
+      });
+      expect(landing(read('SALARY LOAN'))).toBeNull();
+      expect(landing(read('TEST PAYROLL', { currency: 'IDR' }))).toBeNull();
+      expect(landing(read('TEST PAYROLL', { doc_type: 'payslip' }))).toBeNull();
+      expect(landing(undefined)).toBeNull();
+   });
+   it('the same from the scan of a history', () => {
+      const facts = { top_in: [{ php: 9_500, date: '2026-11-30', sender: null, text: 'SALARY NOV' }] };
+      expect(landing(undefined, [{ ...scan(facts), doc_type: 'bank_statement' }])).toMatchObject({ php: 9_500, named: true });
    });
 });

@@ -51,9 +51,11 @@ import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal
 
 import { useIncomeAsk } from '@/hooks/useIncomeAsk';
 import { useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
+import { useMyPapersAtOpen } from '@/hooks/useMyPapers';
 import type { LoanFlow } from '@/hooks/useLoanFlow';
 import { saveMyPayday, usePaydayDue } from '@/hooks/usePaydayDue';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
+import { useVideoQuestions } from '@/hooks/useVideoQuestions';
 
 import { onlyEmailReaches, type ReminderReach, requestContactSteps } from '@/config/contactVerification';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
@@ -64,6 +66,8 @@ import { type IdLoanRules, idTermOptions } from '@/lib/idTrack';
 import { INCOME_ASK_REQUIRED, isStaleIncomeReview } from '@/lib/incomeAsk';
 import { gateMessage, type IncomeDocGate, incomeDocGate } from '@/lib/incomeDocSteps';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
+import { fetchMyPapers } from '@/lib/papersApi';
+import { type MyPapers, papersStepNeeded } from '@/lib/papersStep';
 import {
    approxIdr,
    clipRepayIdr,
@@ -118,6 +122,7 @@ import {
    type WhichLoanChoice,
    type WhichLoanView
 } from '@/lib/whichLoan';
+import { isVagueReason, keepSickAnswers, keptSickAnswers, mentionsSickness, papersReason, type SickAnswers } from '@/lib/sickReason';
 import { peekPendingWhyNow, setPendingWhyNow } from '@/lib/whyNow';
 import { shouldShowWhyNow } from '@/lib/whyNowCopy';
 import { fetchUser, updateBorrowerContext, updateProfession, updateUser } from '@/store/slices/authSlice';
@@ -135,8 +140,11 @@ import {
 import ConnectStep, { LoanAccessPendingCard, LoanAccessRejectedCard } from '@/views/dashboard/components/ConnectStep';
 import ContactsStep from '@/views/dashboard/components/ContactsStep';
 import IncomeAskStep from '@/views/dashboard/components/IncomeAskStep';
+import PapersStep from '@/views/dashboard/components/PapersStep';
+import VideoAnswersStep from '@/views/dashboard/components/VideoAnswersStep';
 import PaydayPicker from '@/views/dashboard/components/PaydayPicker';
 import JobStep from '@/views/dashboard/components/JobStep';
+import SickStep from '@/views/dashboard/components/SickStep';
 import { SocialHandlesStep } from '@/views/dashboard/components/SocialHandlesStep';
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
 import WhichLoanCard from '@/views/dashboard/components/WhichLoanCard';
@@ -168,6 +176,8 @@ interface LoanRequestModalProps {
    onReferralRedeemed?: () => Promise<void>;
    isSubmitting: boolean;
    availableCreditLimit: number;
+   /** Another loan or request uses part of the limit: the form then says what is left, not "limit". */
+   creditInUse?: boolean;
    /** Shown at the top of the amount step (the pace engine's quest card, spec 6f). */
    topNotice?: React.ReactNode;
    /**
@@ -212,6 +222,8 @@ interface LoanRequestModalProps {
    whyNowCard?: boolean;
    /** Data first: the one rotating quick question the server picked for this request (null = none). */
    whyNowQuestion?: QuickQuestion | null;
+   /** Switch sick_questions: ask how serious it is when the reason mentions illness. Default false: never asked. */
+   sickQuestions?: boolean;
    /**
     * Indonesia track (users.market = 'ID'): the server's loan rules. When set the form shows $5/$10
     * chips, 7/14-day terms and capped repayment chips, and skips the referral, bio, contacts, video
@@ -391,11 +403,12 @@ export const mapBorrowerContextForSave = (ctx: BorrowerContextState) => {
    };
 };
 
-type TooltipId = 'terms' | 'limit' | 'usdc';
+type TooltipId = 'terms' | 'limit' | 'left' | 'usdc';
 
 const tooltipCopy: Record<TooltipId, string> = {
    terms: 'Choose how much you want to borrow, when you will repay, and why you need the loan.',
    limit: 'Your current maximum borrow amount. Borrowing your full limit and repaying it on time raises this limit.',
+   left: 'What you can still borrow while your other loan or request is open.',
    usdc: 'USDC is digital dollars accepted by major exchanges, making borrowing and lending easier across countries.'
 };
 
@@ -1687,6 +1700,7 @@ export default function LoanRequestModal({
    onReferralRedeemed,
    isSubmitting,
    availableCreditLimit,
+   creditInUse = false,
    topNotice = null,
    whichLoan = null,
    canUseReferralBoost = true,
@@ -1703,6 +1717,7 @@ export default function LoanRequestModal({
    onBackdropPress,
    whyNowCard = false,
    whyNowQuestion = null,
+   sickQuestions = false,
    idLoanRules = null,
    repayIdr = '',
    setRepayIdr = noopSetString,
@@ -1840,9 +1855,26 @@ export default function LoanRequestModal({
    // this open of the form once they added it or (when it may be skipped) said "Not now".
    const [frontStepDone, setFrontStepDone] = useState(false);
    const incomeDocFacts = useIncomeDocFacts(isOpen);
+   // Papers before send (papers_rule, 2026-12-15): after the form is filled and before the request goes out, the
+   // papers this person still needs (my_papers). Replaces the IncomeAskStep for them; off = the form as before.
+   const papersAtOpen = useMyPapersAtOpen(isOpen && !isIdLoan);
+   const [papersStep, setPapersStep] = useState<Extract<MyPapers, { on: true }> | null>(null);
+   // One send past the papers check (set right before the handler runs again); each tap checks afresh.
+   const papersPassRef = useRef(false);
+   const papersCheckingRef = useRef(false);
+   // Surprise video questions (video_questions, 2026-12-16): three short answers on camera about their own papers,
+   // the last thing before the request goes out. Off, done, or the check failing = the form as before.
+   const videoQuestions = useVideoQuestions(isOpen && !isIdLoan ? user?.id : null);
+   const [showVideoAnswers, setShowVideoAnswers] = useState(false);
+   const videoAnswersDoneRef = useRef(false);
+   // The latest check said the rule is on for them: no IncomeAskStep invitation at the send.
+   const papersRuleOnRef = useRef(false);
    // $60 and up: Instagram / TikTok as more ways to reach them (asked once; "I don't use these" is saved too).
    const [showSocialStep, setShowSocialStep] = useState(false);
    const [socialStepDone, setSocialStepDone] = useState(false);
+   // Their reason mentions illness: who, how serious, more costs, who else pays (@/lib/sickReason). Asked after the
+   // terms; the answers wait on the phone with this exact reason until the request is created (RequestBoard saves them).
+   const [showSickStep, setShowSickStep] = useState(false);
    // "Why now?" (switch why_now_card, default off): one card before the terms for a re-request within 48h
    // of repaying. The server decides (why_now_card_state); off / loading / error = not shown, modal unchanged.
    const [whyNowAnswered, setWhyNowAnswered] = useState(false);
@@ -1967,7 +1999,7 @@ export default function LoanRequestModal({
       !isIdLoan &&
       !showWhyNowStep &&
       !showBorrowerContextStep &&
-      (frontStatement || (!formLocked && !frontStepDone && incomeAsk.loanRequest === true));
+      (frontStatement || (!formLocked && !frontStepDone && incomeAsk.loanRequest === true && !papersAtOpen.on));
    const verifyUiState = getVerificationUiState(user);
    const verifyPendingTitle =
       verifyUiState === 'review'
@@ -2001,6 +2033,9 @@ export default function LoanRequestModal({
              ? 'This ID is already on another Moodeng account — message us to sort it out.'
              : 'Your verification is still being checked — you can send this request once it clears.';
    const limitAmount = Math.max(availableCreditLimit, 0);
+   const overLimitText = creditInUse
+      ? `You have $${limitAmount} left to borrow right now.`
+      : `That's above your current limit of $${limitAmount}.`;
    // "Which loan?" (spec 6b): only on the Philippines form, never while the form is locked. A choice lasts
    // until the form closes. No card (whichLoan null) = choice stays null = everything below is unchanged.
    const [whichLoanChoice, setWhichLoanChoice] = useState<WhichLoanChoice | null>(null);
@@ -2227,6 +2262,7 @@ export default function LoanRequestModal({
       wasOpenRef.current = true;
       // A popup left up when the form last closed must not greet them on the next open.
       setReturnNudge(null);
+      setShowSickStep(false);
 
       // Resuming after a reload (typically back from the Messenger hop, which reloaded our app in
       // the same tab): drop the borrower exactly where they were instead of resetting to step 1.
@@ -2251,6 +2287,17 @@ export default function LoanRequestModal({
          onReferralApplied?.(resume.referral);
          setReferralCodeError('');
          setIsApplyingReferralCode(false);
+         // Back on the papers step (reload from the photo picker, or later that day): show it again with
+         // what the server has now. Nothing is sent by itself; they tap "Send request".
+         if (resume.flow.showPapersStep && !isIdLoan) {
+            void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason))).then((res) => {
+               if (res && res.on && papersStepNeeded(res)) {
+                  papersRuleOnRef.current = true;
+                  setPapersStep(res);
+               }
+            });
+            videoAnswersDoneRef.current = false;
+         }
          return;
       }
 
@@ -2263,6 +2310,11 @@ export default function LoanRequestModal({
       setIncomeGate(null);
       setShowIncomeAsk(false);
       incomeAskSkippedRef.current = false;
+      setPapersStep(null);
+      papersPassRef.current = false;
+      papersRuleOnRef.current = false;
+      setShowVideoAnswers(false);
+      videoAnswersDoneRef.current = false;
       setFrontStepDone(false);
       setTermErrors({});
       setBorrowerContext(emptyBorrowerContext);
@@ -2289,6 +2341,8 @@ export default function LoanRequestModal({
       isVerified,
       onReferralApplied,
       resume,
+      reason,
+      isIdLoan,
       startOnBorrowerContextStep,
       startOnReferralStep,
       user.displayName,
@@ -2372,7 +2426,9 @@ export default function LoanRequestModal({
             showVideoCallStep,
             contactsStepDone,
             videoCallStepDone,
-            borrowerContextPromptSeen
+            borrowerContextPromptSeen,
+            // The video questions come after the papers: the same draft rule (kept for the day, nothing sent by itself).
+            showPapersStep: papersStep !== null || showVideoAnswers
          },
          referral: appliedReferral,
          borrowerContext,
@@ -2386,7 +2442,10 @@ export default function LoanRequestModal({
             showContactsStep,
             showVideoCallStep,
             showBorrowerContextStep,
-            bioPage
+            bioPage,
+            showPapersStep: papersStep !== null,
+            showVideoAnswers,
+            showSickStep
          })
       });
    }, [
@@ -2405,6 +2464,9 @@ export default function LoanRequestModal({
       contactsStepDone,
       videoCallStepDone,
       borrowerContextPromptSeen,
+      papersStep,
+      showVideoAnswers,
+      showSickStep,
       appliedReferral,
       borrowerContext,
       borrowerProfileName
@@ -2933,7 +2995,7 @@ export default function LoanRequestModal({
          errors.amount = 'Enter how much you want to borrow.';
          rules.amount = 'missing';
       } else if (amount > limitAmount) {
-         errors.amount = `That's above your current limit of $${limitAmount}.`;
+         errors.amount = overLimitText;
          rules.amount = 'over_limit';
       } else if (whichLoanView && isAboveSmallCap(amount, smallCap)) {
          // "A smaller loan" was chosen: less than $X.
@@ -3084,6 +3146,16 @@ export default function LoanRequestModal({
          }
       }
 
+      // Someone is sick: ask how serious before the request goes out. Only "emergency": ask what happened first.
+      // Any answer goes on; only a new reason asks again.
+      const asksSick = mentionsSickness(reason) || isVagueReason(reason);
+      if (sickQuestions && !isIdLoan && asksSick && !keptSickAnswers(user.id, reason)) {
+         event.preventDefault();
+         setShowBorrowerContextStep(false);
+         setShowSickStep(true);
+         return;
+      }
+
       // Instagram / TikTok from $60. Only when we know they have neither (a failed lookup never blocks the loan).
       if (
          !isIdLoan &&
@@ -3136,6 +3208,34 @@ export default function LoanRequestModal({
       // middle: borrowers came back to a refilled form, still had to tap Send, then met the job and
       // WhatsApp steps — and the documents page told them they didn't need to do anything.
       // Indonesia track: proof of income was sent (and not declined) in /id/onboarding.
+      // Papers before send (papers_rule): every paper they still need, collected here before the request goes out.
+      // Off for them (switch off, test, Indonesia, a pass): straight on, as before. The check failing: on too
+      // (the trigger and the proof guard behind it hold the request for its papers).
+      if (!isIdLoan) {
+         if (papersPassRef.current) {
+            papersPassRef.current = false;
+         } else if (!papersAtOpen.off) {
+            event.preventDefault();
+            if (papersCheckingRef.current) return;
+            papersCheckingRef.current = true;
+            void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason))).then((res) => {
+               papersCheckingRef.current = false;
+               papersRuleOnRef.current = res?.on === true;
+               if (res && res.on && papersStepNeeded(res)) {
+                  setShowBorrowerContextStep(false);
+                  setShowContactsStep(false);
+                  setShowVideoCallStep(false);
+                  setPapersStep(res);
+                  trackLoanFormRule('loan_form_papers_step', { amount: Number(loanAmount) });
+                  return;
+               }
+               papersPassRef.current = true;
+               window.setTimeout(() => submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>), 0);
+            });
+            return;
+         }
+      }
+
       const gate = isIdLoan ? ({ ok: true } as const) : incomeDocGate(Number(loanAmount), incomeDocFacts);
       if (!gate.ok) {
          event.preventDefault();
@@ -3149,12 +3249,22 @@ export default function LoanRequestModal({
 
       // Nothing required for this amount, but we hold no income evidence for them: invite them to add it
       // before the request goes out. "Not now" comes straight back here and sends.
-      if (!isIdLoan && incomeAsk.loanRequest && !incomeAskSkippedRef.current) {
+      if (!isIdLoan && incomeAsk.loanRequest && !incomeAskSkippedRef.current && !papersRuleOnRef.current) {
          event.preventDefault();
          setShowBorrowerContextStep(false);
          setShowContactsStep(false);
          setShowVideoCallStep(false);
          setShowIncomeAsk(true);
+         return;
+      }
+
+      // Surprise video questions: last, so they are asked about the papers just sent, and the request goes out right after.
+      if (videoQuestions.due && !videoAnswersDoneRef.current) {
+         event.preventDefault();
+         setShowBorrowerContextStep(false);
+         setShowContactsStep(false);
+         setShowVideoCallStep(false);
+         setShowVideoAnswers(true);
          return;
       }
 
@@ -3268,6 +3378,12 @@ export default function LoanRequestModal({
       } finally {
          isBioSubmittingRef.current = false;
       }
+   };
+
+   const handleSickStepDone = (answers: SickAnswers) => {
+      keepSickAnswers(user.id, reason, answers);
+      setShowSickStep(false);
+      handleLoanFormSubmit({ preventDefault: () => {} } as React.FormEvent<HTMLFormElement>);
    };
 
    const handleSocialStepContinue = (saved: SocialHandles) => {
@@ -3541,7 +3657,9 @@ export default function LoanRequestModal({
                onPointerCancel={endDismissGesture}
             >
                <div className="flex min-w-0 items-center gap-md-1 pr-3">
-                  {showPaydayFirst &&
+                  {papersStep || showVideoAnswers ? (
+                     <h2 className="sr-only">Before you send</h2>
+                  ) : showPaydayFirst &&
                   !shouldShowReferralStep &&
                   !isLoanAccessGated &&
                   !showJobStep &&
@@ -3582,6 +3700,8 @@ export default function LoanRequestModal({
                   ) : showWhyNowStep && !showVideoCallStep && !showSocialStep && !showJobStep && !showContactsStep ? (
                      // The card carries its own "Why now?" title.
                      <h2 className="sr-only">Why now?</h2>
+                  ) : showSickStep ? (
+                     <h2 className="text-[22px] font-[590] leading-[26px] tracking-[-0.44px] text-md-heading">A few quick questions</h2>
                   ) : showVideoCallStep ? (
                      <h2 className="text-[22px] font-[590] leading-[26px] tracking-[-0.44px] text-md-heading">Schedule a video call</h2>
                   ) : showBorrowerContextStep ? (
@@ -3774,6 +3894,41 @@ export default function LoanRequestModal({
                      ) : undefined
                   }
                />
+            ) : papersStep ? (
+               <PapersStep
+                  language={reasonLocale === 'fil' ? 'fil' : 'en'}
+                  reason={papersReason(reason, keptSickAnswers(user.id, reason))}
+                  amount={Number(loanAmount) || null}
+                  repay={Number(totalRepaymentAmount) || null}
+                  initial={papersStep}
+                  onBack={() => setPapersStep(null)}
+                  onSend={() => {
+                     setPapersStep(null);
+                     // The income gate after this step reads the proof just sent, not the read from before it.
+                     void papersAtOpen.refreshIncomeFacts().then(() => {
+                        papersPassRef.current = true;
+                        window.requestAnimationFrame(() =>
+                           submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>)
+                        );
+                     });
+                  }}
+               />
+            ) : showVideoAnswers ? (
+               <VideoAnswersStep
+                  context="loan"
+                  language={reasonLocale === 'fil' ? 'fil' : 'en'}
+                  onBack={() => setShowVideoAnswers(false)}
+                  onDone={(answered) => {
+                     videoAnswersDoneRef.current = true;
+                     if (answered) videoQuestions.markDone();
+                     setShowVideoAnswers(false);
+                     // The papers were already checked on the way here.
+                     papersPassRef.current = true;
+                     window.requestAnimationFrame(() =>
+                        submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>)
+                     );
+                  }}
+               />
             ) : showIncomeAsk ? (
                <IncomeAskStep
                   language={reasonLocale === 'fil' ? 'fil' : 'en'}
@@ -3818,6 +3973,12 @@ export default function LoanRequestModal({
                      <GhostButton onClick={() => setIncomeGate(null)}>Change the amount</GhostButton>
                   </div>
                </div>
+            ) : showSickStep ? (
+               <SickStep
+                  askWhatHappened={!mentionsSickness(reason)}
+                  onBack={() => setShowSickStep(false)}
+                  onDone={handleSickStepDone}
+               />
             ) : showSocialStep ? (
                <SocialHandlesStep initial={socialHandles} onContinue={handleSocialStepContinue} onBack={() => setShowSocialStep(false)} />
             ) : showVideoCallStep ? (
@@ -3993,12 +4154,16 @@ export default function LoanRequestModal({
                                              Borrow Amount
                                           </label>
                                           <div className="flex items-center gap-md-0 rounded-md-md bg-md-primary-100 px-md-1 py-md-0 text-md-b3 font-normal text-[#3e0a88] dark:border dark:border-[#7c4ed8]/40 dark:bg-[#2a1740] dark:text-[#f8f4ff]">
-                                             <span>Current Limit: ${limitAmount || '0'}</span>
+                                             {creditInUse ? (
+                                                <span>Left to borrow: ${limitAmount || '0'}</span>
+                                             ) : (
+                                                <span>Current Limit: ${limitAmount || '0'}</span>
+                                             )}
                                              <InfoTooltip
                                                 activeTooltip={activeTooltip}
                                                 arrowClassName="left-1/2 top-[-5px] -translate-x-1/2 rotate-45"
                                                 iconClassName="h-4 w-4"
-                                                id="limit"
+                                                id={creditInUse ? 'left' : 'limit'}
                                                 label="Explain current borrow limit"
                                                 panelClassName="right-0 top-full mt-md-1"
                                                 setActiveTooltip={setActiveTooltip}
@@ -4030,7 +4195,7 @@ export default function LoanRequestModal({
                                                       () =>
                                                          setTermErrors((prev) => ({
                                                             ...prev,
-                                                            amount: `That's above your current limit of $${limitAmount}.`
+                                                            amount: overLimitText
                                                          })),
                                                       250
                                                    );

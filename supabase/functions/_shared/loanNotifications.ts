@@ -475,7 +475,7 @@ const REMINDER_TYPES: LoanNotificationType[] = ['urgent_reminder', 'final_remind
 const DECORATIVE_DETAIL_LABELS = new Set(['Account status', 'Repayment benefit']);
 const CONTACTS_NOTE = 'To make sure our reminders reach your inbox, add support@moodeng.app to your contacts.';
 
-const buildPlainReminderHtml = (content: EmailContent, recipient: LoanNotificationRecipient) => {
+const buildPlainReminderHtml = (content: EmailContent, recipient: LoanNotificationRecipient, cantPayLine = false) => {
    const rows = [
       `${escapeHtml(content.amountLabel)}: <strong>${escapeHtml(content.amountValue)}</strong>`,
       ...content.details.filter((row) => !DECORATIVE_DETAIL_LABELS.has(row.label)).map((row) => `${escapeHtml(row.label)}: ${escapeHtml(row.value)}`)
@@ -487,7 +487,10 @@ const buildPlainReminderHtml = (content: EmailContent, recipient: LoanNotificati
     ${paragraph(`Hi ${escapeHtml(getRecipientName(recipient))},`)}
     ${paragraph(`${escapeHtml(content.title)}. ${escapeHtml(content.intro)}`)}
     ${paragraph(rows.join('<br />'))}
-    ${paragraph(`<a href="${escapeHtml(content.ctaHref)}" style="color:#6010d2;font-weight:600;">${escapeHtml(content.ctaLabel)}</a>`)}
+    ${paragraph(`<a href="${escapeHtml(content.ctaHref)}" style="color:#6010d2;font-weight:600;">${escapeHtml(content.ctaLabel)}</a>`)}${
+       // Switch on: one more line. Off: nothing at all, not even a new line (the email stays byte-identical).
+       cantPayLine ? `\n    ${paragraph('Can’t pay on time? Tell us: <a href="https://moodeng.app/repay" style="color:#6010d2;font-weight:600;">moodeng.app/repay</a>')}` : ''
+    }
     ${paragraph("Need more time or stuck on something? Just reply to this email and we'll help.")}
     ${paragraph('Moodeng Credit<br />support@moodeng.app')}
     ${paragraph(escapeHtml(CONTACTS_NOTE), 'margin:24px 0 0;font-size:12px;line-height:18px;color:#77738a;')}
@@ -953,7 +956,9 @@ export const buildLoanNotificationEmail = (
    type: LoanNotificationType,
    loan: LoanNotificationLoan | null,
    recipient: LoanNotificationRecipient,
-   aggregate?: LoanNotificationAggregate
+   aggregate?: LoanNotificationAggregate,
+   /** Switch reminder_answers on for them: the reminders close with "Can't pay on time? Tell us: moodeng.app/repay". */
+   { cantPayLine = false }: { cantPayLine?: boolean } = {}
 ) => {
    let content: EmailContent;
 
@@ -990,8 +995,8 @@ export const buildLoanNotificationEmail = (
    if (REMINDER_TYPES.includes(type)) {
       return {
          subject: content.subject,
-         text: `${content.text}\nNeed more time? Just reply to this email.\n${CONTACTS_NOTE}`,
-         html: buildPlainReminderHtml(content, recipient)
+         text: `${content.text}\n${cantPayLine ? 'Can’t pay on time? Tell us: moodeng.app/repay\n' : ''}Need more time? Just reply to this email.\n${CONTACTS_NOTE}`,
+         html: buildPlainReminderHtml(content, recipient, cantPayLine)
       };
    }
 

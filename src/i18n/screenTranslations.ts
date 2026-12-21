@@ -1,4 +1,5 @@
 import { REPAY_SOURCE_FIL } from '@/lib/repaySourceCopy';
+import { SICK_FIL } from '@/lib/sickReason';
 import { WHY_NOW_FIL } from '@/lib/whyNowCopy';
 
 export const filipinoScreenTranslations: Record<string, string> = {
@@ -960,7 +961,9 @@ export const filipinoScreenTranslations: Record<string, string> = {
    'No funded loans have been recorded for this borrower yet.': 'Wala pang napondohang loan na naka-record para sa borrower na ito.',
    // "Why now?" loan-request card (2026-11-29). Filipino NEEDS A NATIVE CHECK (see src/lib/whyNowCopy.ts).
    ...WHY_NOW_FIL,
-   ...REPAY_SOURCE_FIL
+   ...REPAY_SOURCE_FIL,
+   // "Someone is sick" loan-request questions (2026-12-15). Filipino NEEDS A NATIVE CHECK (src/lib/sickReason.ts).
+   ...SICK_FIL
 };
 
 export const indonesianScreenTranslations: Record<string, string> = {

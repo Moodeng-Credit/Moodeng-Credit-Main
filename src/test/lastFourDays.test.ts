@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import '@/test/showRaiseAmounts';
+
 import { parseLimitGrowth, parseRepayGrowth } from '@/lib/limitGrowth';
 import { previewPaidGrowth } from '@/lib/limitGrowthPreview';
 import { getPaidGrowthView, PAID_GROWTH_COPY } from '@/views/repay/PaidGrowthCard';

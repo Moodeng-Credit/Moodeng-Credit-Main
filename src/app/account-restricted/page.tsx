@@ -4,6 +4,7 @@ import { MessageCircle } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Navigate, useNavigate } from 'react-router-dom';
 
+import RecordLinkOffRow from '@/components/creditRecord/RecordLinkOffRow';
 import { StatusCard, type StatusCardProps, StatusFact, StatusProgress } from '@/components/statusCard/StatusCard';
 
 import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
@@ -13,6 +14,7 @@ import { formatCurrency } from '@/utils/decimalHelpers';
 
 import { externalLinkTarget, messengerSupportLink } from '@/config/contactVerification';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
+import { MY_RECORD_SAMPLES } from '@/lib/creditRecordSample';
 import { decideOverdueWalletState, parseOverdueMock } from '@/lib/overdueWalletState';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { fetchUser, logoutUser } from '@/store/slices/authSlice';
@@ -240,6 +242,13 @@ export default function AccountRestrictedPage() {
                <WrongNetworkCard language="en" />
             </div>
             <StatusCard {...card} />
+            {/* Held here, the home screen's "My record" card is out of reach: a shared record link can still be turned
+                off (credit record, switch off by default). Renders nothing without a live link. Preview: ?recordLink */}
+            {hasProfileSession ? (
+               <RecordLinkOffRow />
+            ) : isPreviewHost() && new URLSearchParams(window.location.search).has('recordLink') ? (
+               <RecordLinkOffRow preview={MY_RECORD_SAMPLES.shared} />
+            ) : null}
          </div>
       </main>
    );

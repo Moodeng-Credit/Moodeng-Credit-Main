@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { MAX_LESSONS, REVIEW_SYSTEM, reviewSystem, toReview } from './borrowerAiReview.ts';
+import { MAX_LESSONS, proofPapersOf, REVIEW_SYSTEM, reviewSystem, toReview, withProofWarnings } from './borrowerAiReview.ts';
 
 Deno.test('toReview keeps good fields and drops bad ones', () => {
    const r = toReview({
@@ -40,4 +40,17 @@ Deno.test('reviewSystem adds only live lessons, capped', () => {
 Deno.test('reviewSystem adds our track record only with enough finished loans', () => {
    assertEquals(reviewSystem([], { finished: 10, onTimePct: 90 }), REVIEW_SYSTEM);
    assertStringIncludes(reviewSystem([], { finished: 56, onTimePct: 80 }), '80% of 56 finished loans');
+});
+
+Deno.test('proof-link papers: our warnings are always in the flags, and "lend" becomes "careful"', () => {
+   const read = { lines: ['a bill'], checks: [{ tone: 'good', text: 'adds up' }, { tone: 'warn', text: '₱5,000 apart' }], worry: 'some' };
+   const papers = proofPapersOf({ submitted_at: '2026-12-15T06:00:00Z', ai_read: read })!;
+   assertEquals(papers, { sent: '2026-12-15', checked: ['adds up'], warnings: ['₱5,000 apart'], seen: ['a bill'] });
+   const ai = toReview({ tier_suggested: 'g5', repay_chance: 83, verdict: 'lend', summary: 's', flags: ['x'] });
+   const out = withProofWarnings(ai, [papers]);
+   assertEquals([out.verdict, out.flags, out.repay_chance], ['careful', ['₱5,000 apart', 'x'], 83]);
+   assertEquals(withProofWarnings(toReview({ verdict: 'hold' }), [papers]).verdict, 'hold');
+   // Nothing of ours on it (an old read), or only good news: the review stays as the AI wrote it.
+   assertEquals(proofPapersOf({ submitted_at: null, ai_read: { lines: ['a'] } }), null);
+   assertEquals(withProofWarnings(ai, [{ ...papers, warnings: [] }]), ai);
 });

@@ -78,7 +78,7 @@ describe('a history shorter than a month says why', () => {
 describe('the raise card with three proofs', () => {
    it('counts what is done and never offers the claim', () => {
       const v = view({ proof: 'send', parts: parts({ income: true }) });
-      expect(v).toMatchObject({ kind: 'proof', title: 'You earned +$2', line: 'Send 3 things to get it. 1 of 3 done.' });
+      expect(v).toMatchObject({ kind: 'proof', title: 'You earned a limit increase', line: 'Send 3 things to get it. 1 of 3 done.' });
       expect(v.kind === 'proof' ? v.items?.length : 0).toBe(3);
    });
    it('something is being read: the rows stay, with a reading line', () => {

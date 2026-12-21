@@ -256,13 +256,6 @@ Deno.test('card links: 👤 Open profile once they have an account, kept on the 
    }
 });
 
-Deno.test('payslipBit shows gross, deductions and their share', async () => {
-   const { payslipBit } = await import('./preScreening.ts');
-   assertEquals(payslipBit({ gross_pay: 37242, total_deductions: 31634 }), ' · gross 37,242 − deductions 31,634 (85%)');
-   assertEquals(payslipBit({ gross_pay: null, total_deductions: 100 }), '');
-   assertEquals(payslipBit({}), '');
-});
-
 // ── locked proof-of-income PDF opened with the password they sent on Messenger ─────────────────────────────
 const LOCKED = { passwords: {}, stillLocked: ['statement.pdf'], unlock: null };
 

@@ -91,7 +91,7 @@ export const flowCards = (answers: IntakeAnswers, reads: IntakeReads = {}): Card
 const flowFirstOpen = (answers: IntakeAnswers, reads: IntakeReads): CardDef | null =>
    reads.rules?.evidence !== true
       ? firstOpenCard(answers, reads)
-      : (flowCards(answers, reads).find((c) => !isAnswered(c, answers)) ?? null);
+      : (flowCards(answers, reads).find((c) => !isAnswered(c, answers, reads)) ?? null);
 
 /** The card after `current` in the list worked out now (so a changed answer re-routes), or null at the end. */
 export const cardAfter = (current: CardId | null, answers: IntakeAnswers, reads: IntakeReads): CardId | null => {

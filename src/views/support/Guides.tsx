@@ -4,7 +4,6 @@ import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
-import { useLadderLive } from '@/lib/ladderGate';
 import type { RootState } from '@/store/store';
 import SearchBar from '@/views/support/components/SearchBar';
 import SupportHeader from '@/views/support/components/SupportHeader';
@@ -98,9 +97,7 @@ export default function Guides() {
    const [showCategoryFilters, setShowCategoryFilters] = useState(false);
    const user = useSelector((state: RootState) => state.auth.user);
    const isLender = user?.userRole === 'lender';
-   // The ladder gate (src/lib/ladderGate.ts): closed or signed out = today's wording.
-   const ladderLive = useLadderLive();
-   const guides = useMemo(() => getGuidesForLocale(locale, ladderLive), [locale, ladderLive]);
+   const guides = useMemo(() => getGuidesForLocale(locale), [locale]);
    const copy = GUIDE_CATEGORY_LABELS[locale] ?? GUIDE_CATEGORY_LABELS.en;
    const pageCopy =
       locale === 'fil'

@@ -55,17 +55,13 @@ export async function linkReferral(userId: string, code: string): Promise<string
    return data as unknown as string;
 }
 
-export const EXCHANGES = ['Coins.ph', 'PDAX', 'GCash (GCrypto)', 'Maya', 'Binance', 'Bybit', 'OKX', 'Tokocrypto', 'Other'];
-
-// The two how-to videos the host walks through on the call (the same ones the Fillout form embedded;
-// titles checked on YouTube 2026-10-13).
-export const CASH_VIDEOS = [
-   { label: 'Cash out via Coins.ph', url: 'https://www.youtube.com/watch?v=SMasdjEpDkg' },
-   { label: 'Repay your loan in 1 minute (Coins.ph)', url: 'https://www.youtube.com/watch?v=Eu9JzDMOSmw' }
-];
+// No Coins.ph: it is gone (George, 2026-12-06).
+export const EXCHANGES = ['PDAX', 'GCash (GCrypto)', 'Maya', 'Binance', 'Bybit', 'OKX', 'Tokocrypto', 'Other'];
 
 export interface CallScreening {
    id: string | null;
+   /** The call this saved sheet is for. Null: not saved yet, or an approval without a call. */
+   callStartsAt: string | null;
    answers: ScreeningAnswers;
    notes: string;
    redFlags: string;
@@ -116,15 +112,29 @@ const facebookLink = (raw: unknown): string | null => {
    return null;
 };
 
-const EMPTY_SCREENING: CallScreening = { id: null, answers: {}, notes: '', redFlags: '', score: null, updatedAt: null, updatedBy: null };
+const EMPTY_SCREENING: CallScreening = {
+   id: null,
+   callStartsAt: null,
+   answers: {},
+   notes: '',
+   redFlags: '',
+   score: null,
+   updatedAt: null,
+   updatedBy: null
+};
 
+/**
+ * A borrower and the sheet of one call. With no call time (the "Call sheet" button on their page, or a call too old for the
+ * calls list) it is their newest sheet, whichever call it was for: asking for a sheet without a time found nothing, so the
+ * host saw an empty form where the saved notes should be, and typing in it would have started a second sheet.
+ */
 export async function loadCallSheet(
    userId: string,
    callStartsAt: string | null
 ): Promise<{ profile: CallSheetProfile; screening: CallScreening }> {
    const supabase = getSupabaseBrowserClient();
    let screeningQuery = supabase.from('call_screenings').select('*').eq('user_id', userId);
-   screeningQuery = callStartsAt ? screeningQuery.eq('call_starts_at', callStartsAt) : screeningQuery.is('call_starts_at', null);
+   if (callStartsAt) screeningQuery = screeningQuery.eq('call_starts_at', callStartsAt);
    const [userRes, loansRes, screeningRes] = await Promise.all([
       supabase
          .from('users')
@@ -139,9 +149,11 @@ export async function loadCallSheet(
          .eq('borrower_user_id', userId)
          .order('created_at', { ascending: false })
          .limit(10),
-      screeningQuery.order('updated_at', { ascending: false }).limit(1).maybeSingle()
+      screeningQuery.order('created_at', { ascending: false }).limit(1).maybeSingle()
    ]);
    if (userRes.error) throw userRes.error;
+   // A failed read must never look like an empty sheet.
+   if (screeningRes.error) throw screeningRes.error;
    const u = (userRes.data ?? {}) as AnyRow;
 
    let referralCode: string | null = null;
@@ -186,6 +198,7 @@ export async function loadCallSheet(
       screening: s
          ? {
               id: s.id,
+              callStartsAt: s.call_starts_at ?? null,
               answers: (s.answers ?? {}) as ScreeningAnswers,
               notes: s.notes ?? '',
               redFlags: s.red_flags ?? '',

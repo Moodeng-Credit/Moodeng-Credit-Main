@@ -7,6 +7,7 @@ import {
    heldText,
    type HistoryLoan,
    holdLines,
+   joinLines,
    paidMark,
    parseLimitHistory,
    parseRiskVerdicts,
@@ -256,5 +257,14 @@ describe('admin pre-funding AI check', () => {
       expect(sortedChecks(rows[0].checks).map((c) => c.status)).toEqual(['stop', 'watch', 'none', 'ok']);
       expect(rows[0].ai?.ask_on_call).toEqual(['two']);
       expect(parseRiskVerdicts({})).toEqual([]);
+   });
+});
+
+describe('joinLines', () => {
+   it('puts one full stop between lines, whether or not a line has its own', () => {
+      expect(joinLines(['Who sent it is not checked.', 'Repaid early..', 'one more'])).toBe(
+         'Who sent it is not checked. Repaid early. one more'
+      );
+      expect(joinLines([])).toBe('');
    });
 });

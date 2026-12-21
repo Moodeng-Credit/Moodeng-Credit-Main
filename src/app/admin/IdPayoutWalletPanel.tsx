@@ -83,11 +83,11 @@ export default function IdPayoutWalletPanel() {
    const capPct = status && status.dailyCapUsd > 0 ? Math.min(100, (status.paidTodayUsd / status.dailyCapUsd) * 100) : 0;
    const low = status?.usdc != null && status.usdc < 20;
 
-   // Support accounts can't use admin-fund-loan (owners/admins only): show nothing rather than an error.
-   if (!status && error.startsWith('Forbidden')) return null;
+   // Support accounts can't use admin-fund-loan (owners/admins only).
+   if (!status && error.startsWith('Forbidden')) return <p className="text-base text-[#a89bb8]">Only owners and admins can see this wallet.</p>;
 
    return (
-      <section className="mt-10 rounded-3xl border border-[#2a1453] border-t-4 border-t-[#ce1126] bg-[#1c0a3a] p-6">
+      <section className="rounded-3xl border border-[#2a1453] border-t-4 border-t-[#ce1126] bg-[#1c0a3a] p-6">
          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
                <h2 className="text-2xl font-black">🇮🇩 Payout wallet (BNB Chain)</h2>
@@ -191,7 +191,7 @@ export default function IdPayoutWalletPanel() {
                   <p className="mt-1">
                      {status.autopay === 'on'
                         ? 'ON: open Indonesian requests are paid from this wallet about 2 minutes after they’re posted.'
-                        : 'OFF: pay each request with “Pay now” below, or by hand.'}
+                        : 'OFF: open the request in Money → Requests and tap “Pay now”, or pay by hand.'}
                   </p>
                   <p className="mt-1 text-[#a89bb8]">
                      Change it with <code>/idautopay on</code> or <code>/idautopay off</code> in the admin Telegram group.

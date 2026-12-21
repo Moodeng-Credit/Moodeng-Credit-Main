@@ -46,6 +46,12 @@ export interface LoanRequestFlowState {
    contactsStepDone: boolean;
    videoCallStepDone: boolean;
    borrowerContextPromptSeen: boolean;
+   /**
+    * On the papers step (papers_rule): the form is filled and they are sending papers. Kept to the end of the
+    * Manila day so a reload from the photo picker, or coming back later that day, opens the step again
+    * (nothing is sent by itself: they still tap "Send request"). Missing on older drafts = no.
+    */
+   showPapersStep?: boolean;
 }
 
 export interface LoanRequestTerms {
@@ -82,6 +88,13 @@ interface StoredDraft extends LoanRequestDraft {
    userId: string;
    savedAt: number;
 }
+
+/** The end of the Manila day (UTC+8, no daylight saving) that `at` falls on, in ms. Pure. */
+export const endOfManilaDay = (at: number): number => {
+   const offset = 8 * 60 * 60 * 1000;
+   const day = 24 * 60 * 60 * 1000;
+   return Math.floor((at + offset) / day) * day + day - offset;
+};
 
 const getStore = (): Storage | null => {
    try {
@@ -130,7 +143,9 @@ export function loadLoanRequestDraft(userId: string): LoanRequestDraft | null {
    }
 
    const ttl = record?.sendAfterVerify || record?.sendAfterDocs || record?.prefillOnly ? SEND_AFTER_VERIFY_TTL_MS : LOAN_REQUEST_DRAFT_TTL_MS;
-   const isStale = typeof record?.savedAt !== 'number' || Date.now() - record.savedAt > ttl;
+   const isStale =
+      typeof record?.savedAt !== 'number' ||
+      (Date.now() - record.savedAt > ttl && !(record.flow?.showPapersStep === true && Date.now() < endOfManilaDay(record.savedAt)));
    if (!record || record.v !== SCHEMA_VERSION || record.userId !== userId || isStale || !record.flow || !record.terms) {
       // A mismatch on account or version is a good moment to drop the dead record; a fresh draft for
       // a *different* signed-in user shouldn't be wiped, so only clear when it isn't a live one.
@@ -169,7 +184,16 @@ export function clearLoanRequestDraft(): void {
  */
 export function draftIsResumable(draft: LoanRequestDraft): boolean {
    const { flow } = draft;
-   return draft.sendAfterVerify === true || draft.sendAfterDocs === true || draft.prefillOnly === true || flow.showBorrowerContextStep || flow.showContactsStep || flow.showVideoCallStep || flow.contactsStepDone;
+   return (
+      draft.sendAfterVerify === true ||
+      draft.sendAfterDocs === true ||
+      draft.prefillOnly === true ||
+      flow.showBorrowerContextStep ||
+      flow.showContactsStep ||
+      flow.showVideoCallStep ||
+      flow.contactsStepDone ||
+      flow.showPapersStep === true
+   );
 }
 
 // What the borrower typed on the first screen (amount, repayment, date, reason), kept apart from the

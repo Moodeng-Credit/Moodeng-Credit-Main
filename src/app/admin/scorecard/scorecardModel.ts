@@ -1,25 +1,38 @@
 import type { AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
+import { type BillPhoto, billPhotosOf } from '@/app/admin/scorecard/billPhoto';
 import { buildHouseholdBudget, type HouseholdBudget } from '@/app/admin/scorecard/householdBudget';
-import { buildIncomePicture, type IncomePicture } from '@/app/admin/scorecard/incomePicture';
+import { buildIncomePicture, HISTORY_TYPES, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
 import { buildMoneyGoes, type MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 import { pickIncomeDoc, truthFunnel } from '@/app/admin/truthFunnelModel';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
-import { profileMonthly, toClaimsInput } from '@/app/admin/user/evidenceInput';
+import { idNameOf, profileBand, profileMonthly, toClaimsInput, withoutPay, withReads } from '@/app/admin/user/evidenceInput';
 import { bkkDate, type Dossier, type LoanOutcome, loanOutcome, loanStats } from '@/app/admin/user/userDossierModel';
-import { buildClaims, type Claim, type ClaimsEvidenceRow, EVIDENCE_KEYS, JOB_START_BANDS, type JobStartBand } from '@/lib/evidence/claims';
-import { pesos } from '@/lib/evidence/docMeaning';
-import { incomeParts, type IncomeView, parseScanFacts, payslipAddsUp, typeLabel } from '@/lib/evidence/teamView';
+import {
+   buildClaims,
+   type Claim,
+   type ClaimsEvidenceRow,
+   EVIDENCE_KEYS,
+   JOB_START_BANDS,
+   type JobStartBand,
+   MAYBE_BETTING,
+   PHOTOS_NOT_CHECKED
+} from '@/lib/evidence/claims';
+import { incomeParts, type IncomeView, paperFigure, parseScanFacts, payslipAddsUp, typeLabel } from '@/lib/evidence/teamView';
 
-// The borrower scorecard (call sheet + Admin → Users → a person): every part of a borrower as a number 0-100 with one
-// colour rule, the owner's three musts on top (no gambling, job and income held, ambition), and a small polygon.
+import { othersPaper, othersScan } from '../../../../supabase/functions/_shared/notAddingUp';
+import { monthOfPayslips } from '../../../../supabase/functions/_shared/payLanded';
+
+// The borrower scorecard: every part of a borrower as a number 0-100 with one colour rule, the owner's three musts on
+// top (no gambling, job and income held, ambition). The Users tab shows and sorts by the numbers. The call sheet and the
+// person page do not draw them: their evidence card (evidenceRows.ts) words the facts behind them instead.
 // Team only: never shown to a borrower, and nothing (no rule, limit or decision) reads it. The numbers (not the
 // facts) are saved to public.borrower_scorecards by the admin browser so the Users tab can sort by them
 // (scorecardStore.ts); these rules stay the only place they are worked out.
 //
 // Every number comes from data the admin already loads: the dossier (admin_user_dossier), the evidence record
 // (evidenceApi.ts → claims.ts / teamView.ts), the income_documents rows and the live risk checks. `null` means
-// "not seen yet": never zero, drawn grey, left out of the polygon. Higher is always better. Pure: no I/O, no clock
+// "not seen yet": never zero, drawn grey. Higher is always better. Pure: no I/O, no clock
 // (the caller passes `now`), no React.
 
 /**
@@ -27,8 +40,14 @@ import { incomeParts, type IncomeView, parseScanFacts, payslipAddsUp, typeLabel 
  * whenever a rule that changes a number changes, so every stored row counts as out of date and is worked out again.
  * 4 (2026-12-14): no number changed; rows now also store the income numbers (borrower_scorecards.income) for Compare.
  * 5 (2026-12-14): no number changed; a save now also stores the "Who is this?" questions (borrower_money_asks).
+ * 6 (2026-12-15): no points changed, but which paper is read did, so "job" and "adds_up" can move: an income document
+ *   that states the pay beats a sign-up wallet history; pay for part of a month, or not in pesos, is not compared with
+ *   what they said; a payslip found in a history is a paper that says the pay, never pay landing. The stored income
+ *   numbers can move too: payroll lines in sign-up histories count as pay landing.
+ * 7 (2026-12-17): the pay on a paper in somebody else's name is no longer their pay: "job", "adds_up" and the stored
+ *   income numbers can move for them.
  */
-export const SCORECARD_RULES_VERSION = 5;
+export const SCORECARD_RULES_VERSION = 7;
 
 export type Band = 'good' | 'check' | 'weak' | 'none';
 
@@ -118,8 +137,12 @@ export interface ScorecardIncomeDoc {
    metrics: Record<string, unknown> | null;
    /** The reader's output, questions and answers: read only by the income picture (incomePicture.ts). */
    extracted?: unknown;
+   /** What they uploaded: only opens the paper a "What doesn't add up" line came from (notAddingUpInput.ts). */
+   files?: unknown;
    questions?: unknown;
    answers?: unknown;
+   /** In somebody else's name (ownPayOnly): the pay on it is left out. */
+   other_name?: boolean;
 }
 
 /** One proof-of-income row as the shared income_documents read gives it (no `metrics` there). */
@@ -148,6 +171,7 @@ export function withMetrics(
       doc_type: r.doc_type,
       metrics: metricsAt.get(at(r.created_at)) ?? null,
       extracted: r.extracted,
+      files: r.files,
       questions: r.questions,
       answers: r.answers
    }));
@@ -173,12 +197,6 @@ export interface ScorecardInput {
 
 export type Verdict = 'go' | 'careful' | 'stop';
 
-export interface ScorecardAxis {
-   key: string;
-   label: string;
-   value: number | null;
-}
-
 export interface Scorecard {
    name: string;
    /** Job title · joined … · N loans. */
@@ -189,8 +207,10 @@ export interface Scorecard {
    funded: boolean;
    /** The live risk-check verdict (same response the Truth funnel reads); null = risk checks unavailable. */
    verdict: Verdict | null;
-   /** Show the verdict chip: never "Go" next to a weak must. */
+   /** Show the verdict chip: never "Go" next to a weak must, nor with nothing known yet (nothingYet). */
    showVerdict: boolean;
+   /** The verdict is Go only because nothing is known: no must, money, answers or call number. A grey chip says so. */
+   nothingYet: boolean;
    /** The musts scoring under 50, as the chip names them (WEAK_NAME). A cell resting on an AI read never counts. */
    weakMusts: string[];
    musts: ScoreCell[];
@@ -198,15 +218,14 @@ export interface Scorecard {
    /** All scored cells, musts first. */
    cells: ScoreCell[];
    seen: { n: number; m: number };
-   axes: ScorecardAxis[];
-   /** Passed or not, shown as small chips beside the shape (not drawn on it): no gambling, a real person. */
-   chips: ScorecardAxis[];
    /** Their pay, deductions and what is missing (incomePicture.ts); null = nothing about income could be loaded. */
    income: IncomePicture | null;
    /** Where their money goes, from one money history (moneyGoes.ts); null = no history with enough outgoing lines. */
    goes: MoneyGoes | null;
    /** Who lives on their money and what pay leaves after basics (householdBudget.ts); null = nothing to say. */
    household: HouseholdBudget | null;
+   /** The bill photos on file, shown on the evidence card whether or not a sum can be made (billPhoto.ts). */
+   billPhotos: BillPhoto[];
    /** The last 5 loans, newest last; outcome null = an empty slot. */
    last5: LastLoan[];
 }
@@ -250,10 +269,11 @@ const EMPTY_EVIDENCE: EvidenceLoad = { rows: [], scans: [], prescreen: null, sta
 /** The evidence record read the way the Evidence section reads it (claims + the four income parts). Pure. */
 function evidenceViews(
    d: Dossier | null,
-   evidence: EvidenceLoad | null
+   evidence: EvidenceLoad | null,
+   incomeDocs: ScorecardIncomeDoc[] | null
 ): { claims: Claim[]; income: IncomeView; rows: ClaimsEvidenceRow[] } {
    const ev = evidence ?? EMPTY_EVIDENCE;
-   const part = d ?? { user: { is_didit: null, is_world_id: false, monthly_income: null }, income_docs: [] };
+   const part = d ? withReads(d, incomeDocs) : { user: { is_didit: null, is_world_id: false, monthly_income: null }, income_docs: [] };
    const input = toClaimsInput(part, ev);
    const claims = buildClaims({ ...input, now: ev.loadedAt ?? null });
    return { claims, income: incomeViewFrom(part, ev, input), rows: ev.rows };
@@ -266,7 +286,8 @@ function incomeViewFrom(part: Parameters<typeof toClaimsInput>[0], ev: EvidenceL
       scans: ev.scans,
       incomeDocs: input.incomeDocs,
       statements: ev.statements,
-      profileMonthly: profileMonthly(part)
+      profileMonthly: profileMonthly(part),
+      profileBand: profileBand(part)
    });
 }
 
@@ -300,14 +321,25 @@ function docGambling(docs: ScorecardIncomeDoc[] | null): Source | null {
    return null;
 }
 
+/** In the gambling line when a file could not be read: none found there is not an all-clear. */
+export const GAMBLING_UNREAD = 'the gambling check could not read every file';
+
 function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeDoc[] | null): ScoreCell {
    const sources: Source[] = [];
    const betting = claimOf(claims, 'betting');
+   const flagOf = (code: string) =>
+      (docs ?? []).flatMap((x) => (Array.isArray(x.flags) ? x.flags.map(obj) : [])).find((f) => f.code === code && f.severity === 'orange');
+   // Photos nobody could check for gambling, in a statement or in proof of income (incomeDocPhotos.ts).
+   const open = betting?.flags.find((f) => PHOTOS_NOT_CHECKED.test(f)) ?? str(flagOf('gambling_not_checked')?.detail);
+   const maybe = betting?.flags.find((f) => f.startsWith(MAYBE_BETTING)) ?? str(flagOf('gambling_maybe')?.detail);
    if (betting?.status === 'off') sources.push({ score: 0, fact: betting.flags[0] ?? 'Betting in their money history' });
    else if (betting?.status === 'checked') sources.push({ score: 100, fact: 'None found in a month or more of money history' });
-   else if (betting?.status === 'shown') sources.push({ score: 75, fact: 'None found, but under a month of history read' });
+   // A short history with unchecked photos gives no number: "none found" there would look like a clean one.
+   else if (betting?.status === 'shown' && !open) sources.push({ score: 75, fact: 'None found, but under a month of history read' });
    const doc = docGambling(docs);
    if (doc) sources.push(doc);
+   // Only the AI calls it betting: a question, as for the other 🎰 lines below.
+   if (maybe) sources.push({ score: 50, fact: stripEmoji(maybe) });
    // The LOWEST source wins (the first one on a tie).
    let best = sources.reduce<Source | null>((low, s) => (!low || s.score < low.score ? s : low), null);
    // 🎰 lines on the newest graded pre-screening that has any (statementGambling.ts, freetimeGambling.ts):
@@ -321,13 +353,13 @@ function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeD
          .filter(isGraded)
          .map((p) => (p.flags ?? []).filter((f): f is string => typeof f === 'string' && f.trimStart().startsWith('🎰')))
          .find((fs) => fs.length > 0) ?? [];
-   let unread: string | null = null;
+   let unread: string | null = open ? GAMBLING_UNREAD : null;
    for (const raw of lines) {
       const text = stripEmoji(raw);
       if (/^gambling in their statement/i.test(text)) {
          if (!best || best.score > 0) best = { score: 0, fact: text };
       } else if (/couldn[’']t/i.test(text)) {
-         unread = 'the gambling check could not read every file';
+         unread = GAMBLING_UNREAD;
       } else if (!best || best.score > 50) {
          best = { score: 50, fact: text };
       }
@@ -335,7 +367,16 @@ function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeD
    // Betting apps seen on the phone: a team flag only (claims.ts), never moves the number.
    const appsFlag = claimOf(claims, 'apps')?.flags.find((f) => f.startsWith('Betting app on phone:'));
    const apps = appsFlag ? `betting app on phone: ${appsFlag.slice('Betting app on phone:'.length).trim()}` : null;
-   const fact = [best?.fact ?? 'No money history read yet', unread, apps].filter(Boolean).join(' · ');
+   // A history sent as proof of income has no number here: a clean read leaves no mark, and older ones were read before
+   // the gambling check. Never "no money history" when one is on file.
+   const held = (docs ?? []).some((x) => !!x.doc_type && HISTORY_TYPES.has(x.doc_type) && !!x.extracted);
+   const none = open
+      ? stripEmoji(open)
+      : held
+        ? 'Nothing flagged in the money history they sent, not a full check'
+        : 'No money history read yet';
+   // Said once: without a number the line is already about the photos.
+   const fact = [best?.fact ?? none, open && !best ? null : unread, apps].filter(Boolean).join(' · ');
    return cell('gambling', 'No gambling', 'musts', best?.score ?? null, fact);
 }
 
@@ -400,13 +441,16 @@ function jobCell(
    rows: ClaimsEvidenceRow[],
    hostTap: JobStartBand | null,
    profileSaid: boolean,
-   aiRead: AiRead | null | undefined
+   aiRead: AiRead | null | undefined,
+   picture: IncomePicture | null
 ): ScoreCell {
    const part = (k: string) => income.parts.find((p) => p.key === k);
    const stated = Boolean(part('stated')?.ok) || profileSaid;
    const says = Boolean(part('says')?.ok);
    const lands = Boolean(part('lands')?.ok);
    const saysText = income.strength.says.map((t) => lowerFirst(typeLabel(t))).join(' and ');
+   // Wording only, from the same deposit the income block shows: a history on file is not yet pay seen landing.
+   const landed = picture?.landing?.named || picture?.agree ? 'pay seen landing' : 'money history on file';
    let base: number | null = null;
    let how = '';
    if (claimOf(claims, 'pay')?.status === 'off') {
@@ -414,7 +458,7 @@ function jobCell(
       how = 'what they said and the papers do not add up';
    } else if (lands) {
       base = JOB_POINTS.payLands;
-      how = says ? `${saysText} says it, pay seen landing` : 'pay seen landing';
+      how = says ? `${saysText} says it, ${landed}` : landed;
    } else if (says) {
       base = JOB_POINTS.paperSays;
       how = `${saysText} says it`;
@@ -460,21 +504,32 @@ function ambitionCell(d: Dossier | null, override: number | null | undefined, ai
 }
 
 // ── Money ──────────────────────────────────────────────────────────────────────────────────────────────────
+/**
+ * A paper's pay in words: "₱22,000/month", "₱9,000 for 15 days" (a payslip under a month, never as a month), or the
+ * payslip found inside a history. "All money in" only counts as monthly when the paper shows about a month or more.
+ */
+function paperPayText(doc: ScorecardIncomeDoc, currency: string): string | null {
+   const f = paperFigure(doc.doc_type, doc.metrics);
+   const pay = f?.kind === 'pay' ? null : num(obj(obj(doc.metrics).pay).monthly);
+   if (pay != null && pay > 0) return `${moneyText(currency, pay)}/month`;
+   if (!f) return null;
+   if (f.kind === 'slip_inside') return `a payslip in it says ${moneyText(currency, f.amount)}`;
+   if (f.span) return f.kind === 'pay' ? `${moneyText(currency, f.amount)} for ${f.span}` : null;
+   return f.kind === 'pay' ? `${moneyText(currency, f.amount)}/month` : `${moneyText(currency, f.amount)} a month coming in, not only pay`;
+}
+
 function incomeProofCell(d: Dossier | null, docs: ScorecardIncomeDoc[] | null): ScoreCell {
    const label = 'Income proof';
    const all: ScorecardIncomeDoc[] = docs ?? d?.income_docs ?? [];
    if (!all.length) return cell('income_proof', label, 'money', null, 'No income document yet');
    const doc = pickIncomeDoc(all);
    if (!doc) return cell('income_proof', label, 'money', null, `${plural(all.length, 'send')}, all asked to send again`);
-   const m = obj(doc.metrics);
-   // "All money in, times the months" is only a monthly figure when the paper shows about a month or more.
-   const monthsShown = num(m.months_covered);
-   const monthly = num(m.net_pay) ?? num(obj(m.pay).monthly) ?? (monthsShown != null && monthsShown < 0.9 ? null : num(m.monthly_in));
+   // The paper's own currency; when it was not read, pesos (Indonesia: no amount).
+   const currency = str(obj(doc.extracted).currency)?.toUpperCase() ?? (d?.user.market === 'id' ? null : 'PHP');
    const fact = [
       typeLabel(doc.doc_type),
       doc.decision ? `team ${doc.decision}` : null,
-      // Pesos only: Indonesia's documents are in rupiah.
-      monthly != null && monthly > 0 && d?.user.market !== 'id' ? `${pesos(monthly)}/month` : null,
+      doc.other_name ? 'in another name, its pay is not counted' : currency ? paperPayText(doc, currency) : null,
       doc.score == null ? 'not scored yet' : null
    ]
       .filter(Boolean)
@@ -560,7 +615,10 @@ function identityCell(d: Dossier | null, risk: AdminRiskChecks | null, now: numb
    if (!d) return cell('identity', label, 'person', null, 'Not checked yet');
    // The Truth funnel's real-person layer, coloured by the same risk checks (it needs no proof requests).
    const step = truthFunnel(d, [], now, risk?.checks).find((s) => s.key === 'identity');
-   return cell('identity', label, 'person', step ? (STEP_SCORE[step.status] ?? null) : null, step?.evidence ?? 'Not checked yet');
+   if (!step) return cell('identity', label, 'person', null, 'Not checked yet');
+   // With the reason: a 0 next to "ID check ✓" comes from a risk check, not from the ID.
+   const fact = [step.evidence, ...(step.reasons ?? []).map(stripEmoji)].join(' · ');
+   return cell('identity', label, 'person', STEP_SCORE[step.status] ?? null, fact);
 }
 
 export const ACCOUNT_CHECKS = ['shared', 'linked_bad', 'linked_new', 'mule', 'device'];
@@ -625,24 +683,6 @@ export function lastFive(d: Dossier | null, now: number): LastLoan[] {
    return [...loans, ...Array.from({ length: 5 - loans.length }, (_, i) => ({ key: `empty-${i}`, outcome: null }))];
 }
 
-// ── Polygon ────────────────────────────────────────────────────────────────────────────────────────────────
-const round2 = (n: number) => Math.round(n * 100) / 100 + 0; // + 0 turns -0 into 0
-
-/** Where axis `i` of `n` points: the first straight up, then clockwise. Pure. */
-export function axisPoint(i: number, n: number, cx: number, cy: number, r: number): { x: number; y: number } {
-   const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
-   return { x: round2(cx + r * Math.cos(a)), y: round2(cy + r * Math.sin(a)) };
-}
-
-/** The shape's corners: one per non-null value (0-100 along its axis), in axis order. Nulls are skipped. Pure. */
-export function polygonPoints(values: Array<number | null>, cx: number, cy: number, r: number): Array<{ i: number; x: number; y: number }> {
-   return values.flatMap((v, i) =>
-      v == null ? [] : [{ i, ...axisPoint(i, values.length, cx, cy, (r * Math.max(0, Math.min(100, v))) / 100) }]
-   );
-}
-
-const lowerOf = (a: number | null, b: number | null) => (a == null ? b : b == null ? a : Math.min(a, b));
-
 // ── The card ───────────────────────────────────────────────────────────────────────────────────────────────
 export const GROUP_LABEL: Record<Exclude<CellGroup, 'musts'>, string> = {
    money: 'Money',
@@ -661,9 +701,6 @@ export const weakMustText = (labels: string[]): string | null =>
 /** The chip's tooltip. */
 export const WEAK_MUST_TITLE = 'One of the three things every borrower must have scored under 50.';
 
-/** "7 of 11 numbers seen". Pure. */
-export const seenText = (seen: { n: number; m: number }): string => `${seen.n} of ${seen.m} numbers seen`;
-
 /** The income picture, never throwing: a surprise in one paper leaves the block out, not the card or its saved numbers. */
 function incomePictureOf(d: Dossier | null, evidence: EvidenceLoad | null, incomeDocs: ScorecardIncomeDoc[] | null): IncomePicture | null {
    try {
@@ -671,6 +708,7 @@ function incomePictureOf(d: Dossier | null, evidence: EvidenceLoad | null, incom
          docs: incomeDocs ?? (d ? d.income_docs : null),
          scans: evidence ? evidence.scans : null,
          statements: evidence?.statements ?? null,
+         intakeReads: evidence?.prescreen?.intake_reads,
          currency: d?.user.market === 'id' ? 'IDR' : null
       });
    } catch {
@@ -691,15 +729,31 @@ function moneyGoesOf(d: Dossier | null, incomeDocs: ScorecardIncomeDoc[] | null)
    }
 }
 
+/**
+ * What they sent without the pay on papers in somebody else's name, before any number is worked out: such a paper stays on
+ * file and stays in the gambling check, but nothing on it counts as their pay. Pure.
+ */
+function ownPayOnly(input: ScorecardInput): Pick<ScorecardInput, 'evidence' | 'incomeDocs'> {
+   const { evidence, incomeDocs } = input;
+   const idName = idNameOf(input.dossier);
+   if (!idName || !incomeDocs) return { evidence, incomeDocs };
+   return {
+      evidence: evidence && { ...evidence, scans: (evidence.scans ?? []).filter((s) => !othersScan(s, incomeDocs, idName)) },
+      incomeDocs: incomeDocs.map((x) => (othersPaper(x, idName) ? { ...x, other_name: true, metrics: withoutPay(x.metrics) } : x))
+   };
+}
+
 export function buildScorecard(input: ScorecardInput): Scorecard {
-   const { dossier: d, evidence, incomeDocs, risk, now } = input;
-   const { claims, income, rows } = evidenceViews(d, evidence);
+   const { dossier: d, risk, now } = input;
+   const { evidence, incomeDocs } = ownPayOnly(input);
+   const { claims, income, rows } = evidenceViews(d, evidence, incomeDocs);
+   const incomePicture = incomePictureOf(d, evidence, incomeDocs);
 
    // The host's "How long in this job?" tap: the open sheet's live one, else the newest saved sheet's.
    const hostTap = jobTimeBand(input.jobTimeOverride !== undefined ? input.jobTimeOverride : obj(d?.call_screenings?.[0]?.answers).jobTime);
    const musts = [
       gamblingCell(d, claims, incomeDocs),
-      jobCell(claims, income, rows, hostTap, profileIncomeSaid(d), input.aiRead),
+      jobCell(claims, income, rows, hostTap, profileIncomeSaid(d), input.aiRead, incomePicture),
       ambitionCell(d, input.ambitionOverride, input.aiRead)
    ];
    const money = [incomeProofCell(d, incomeDocs), addsUpCell(income, evidence)];
@@ -707,13 +761,14 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
    const person = [identityCell(d, risk, now), accountsCell(risk), fraudCell(d)];
    const record = [repaysCell(d, now)];
    const cells = [...musts, ...money, ...answers, ...person, ...record];
-   const get = (k: CellKey) => cells.find((c) => c.key === k)?.score ?? null;
 
    // Only people's own taps, papers and money history can fail a must: never a number resting on an AI read.
    const weakMusts = musts
       .filter((c) => (c.ai ? c.weakWithoutAi === true : c.score != null && c.score < 50))
       .map((c) => WEAK_NAME[c.key] ?? c.label);
    const verdict = risk?.rule_verdict ?? null;
+   // No bad line is not the same as good: with nothing known, "Go" would read as a pass. Stop and careful always show.
+   const nothingYet = verdict === 'go' && [...musts, ...money, ...answers].every((c) => c.score == null);
 
    const u = d?.user;
    const jobTitle = str(u?.profession) ?? str(obj(d?.call_screenings?.[0]?.answers).role);
@@ -721,8 +776,9 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
    const loans = d ? loanStats(d.loans, now).count : 0;
    const line = [jobTitle, joined ? `joined ${joined}` : null, d ? plural(loans, 'loan') : null].filter(Boolean).join(' · ');
 
-   const incomePicture = incomePictureOf(d, evidence, incomeDocs);
    const goes = moneyGoesOf(d, incomeDocs);
+   const slipMonth = d?.prescreens?.find((p) => p.payslip_month);
+   const billPhotos = billPhotosOf(evidence?.rows, evidence?.prescreen?.intake_reads, now);
 
    return {
       name: str(u?.display_name) ?? str(u?.username) ?? 'Unknown',
@@ -730,7 +786,8 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
       who: str(input.aiRead?.who),
       funded: (d?.loans ?? []).some((l) => !l.is_test && l.loan_status !== 'Requested'),
       verdict,
-      showVerdict: verdict != null && !(verdict === 'go' && weakMusts.length > 0),
+      showVerdict: verdict != null && !(verdict === 'go' && weakMusts.length > 0) && !nothingYet,
+      nothingYet,
       weakMusts,
       musts,
       groups: [
@@ -741,20 +798,16 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
       ],
       cells,
       seen: { n: cells.filter((c) => c.score != null).length, m: cells.length },
-      axes: [
-         { key: 'income_proof', label: 'Income proof', value: get('income_proof') },
-         { key: 'job', label: 'Job held', value: get('job') },
-         { key: 'ambition', label: 'Ambition', value: get('ambition') },
-         { key: 'answers', label: 'Answers', value: get('answers') },
-         { key: 'repays', label: 'Repayment', value: get('repays') }
-      ],
-      chips: [
-         { key: 'gambling', label: 'No gambling', value: get('gambling') },
-         { key: 'real_person', label: 'Real person', value: lowerOf(get('identity'), get('accounts')) }
-      ],
       income: incomePicture,
       goes,
-      household: buildHouseholdBudget({ user: u, income: incomePicture, goes }),
+      household: buildHouseholdBudget({
+         user: u,
+         income: incomePicture,
+         goes,
+         bills: billPhotos,
+         payslipMonth: monthOfPayslips(slipMonth?.payslip_month, slipMonth?.created_at, now)
+      }),
+      billPhotos,
       last5: lastFive(d, now)
    };
 }

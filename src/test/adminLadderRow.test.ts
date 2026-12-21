@@ -34,7 +34,7 @@ describe('admin ladder row: the tier in plain words, from the one tier table', (
    it('names every tier the way the tier table defines it, and never prints a missing number', () => {
       expect(tierText('g1')).toBe('Tier 1 · NO LOAN (under ₱10,000): no loans, no growth, keeps the limit they have');
       expect(tierText('g2')).toBe(
-         'Tier 2 · STARTER (₱10,000 to ₱14,000): starts $10, cap $25, at most +$3 in 30 days, step +$1, spin up to +$1'
+         'Tier 2 · STARTER (₱10,000 to ₱14,000): starts $10, cap $25, at most +$3 in 30 days, step up to +$2, spin up to +$2'
       );
       expect(tierText('g3')).toBe(
          'Tier 3 · CORE (over ₱14,000 to ₱20,000): starts $15, cap $35, at most +$5 in 30 days, step up to +$5, spin up to +$2'
@@ -77,10 +77,10 @@ describe('admin ladder row: the tier in plain words, from the one tier table', (
    });
    it('sign-up answer', () => {
       expect(text({ ceiling: 25, source: 'sign_up', group: 'g2', tier: 2, name: 'STARTER', answered: true })).toBe(
-         'Tier 2 · STARTER (₱10,000 to ₱14,000): starts $10, cap $25, at most +$3 in 30 days, step +$1, spin up to +$1 (from their sign-up answer)'
+         'Tier 2 · STARTER (₱10,000 to ₱14,000): starts $10, cap $25, at most +$3 in 30 days, step up to +$2, spin up to +$2 (from their sign-up answer)'
       );
       expect(text({ ceiling: 25, source: 'sign_up', group: 'g2', answered: false })).toBe(
-         'Tier 2 · STARTER (₱10,000 to ₱14,000): starts $10, cap $25, at most +$3 in 30 days, step +$1, spin up to +$1 (from their sign-up answer) · never answered income (default)'
+         'Tier 2 · STARTER (₱10,000 to ₱14,000): starts $10, cap $25, at most +$3 in 30 days, step up to +$2, spin up to +$2 (from their sign-up answer) · never answered income (default)'
       );
    });
    it('tier 1: frozen at the limit they have, never "top $…for them" and never "$null"', () => {
@@ -107,7 +107,7 @@ describe('admin ladder row: the tier in plain words, from the one tier table', (
    });
    it('approved proof shows the figure and until when it counts', () => {
       expect(text({ ceiling: 80, source: 'income_proof', group: 'g5', monthly_php: 30000, proof_until: '2027-02-20' })).toBe(
-         'Tier 5 · PRIME (income) (over ₱25,000): starts $15, cap $80, at most +$10 in 30 days, step up to +$10, spin up to +$5 (from approved income proof) · shows ₱30,000/month, counts until 2027-02-20'
+         'Tier 5 · PRIME (income) (over ₱25,000): starts $15, cap $80, at most +$10 in 30 days, step up to +$10, spin up to +$5 (from approved income proof) · counted as ₱30,000/month, counts until 2027-02-20'
       );
    });
    it('an AI-read payslip: marked as not confirmed, with the kind of evidence', () => {
@@ -122,7 +122,7 @@ describe('admin ladder row: the tier in plain words, from the one tier table', (
             base_ceiling: 25
          })
       ).toBe(
-         'Tier 3 · CORE (over ₱14,000 to ₱20,000): starts $15, cap $35, at most +$5 in 30 days, step up to +$5, spin up to +$2 (from AI-read income proof, not yet confirmed) · shows ₱17,500/month, counts until 2027-02-20 · uploaded payslip'
+         'Tier 3 · CORE (over ₱14,000 to ₱20,000): starts $15, cap $35, at most +$5 in 30 days, step up to +$5, spin up to +$2 (from AI-read income proof, not yet confirmed) · counted as ₱17,500/month, counts until 2027-02-20 · uploaded payslip'
       );
       expect(text({ ceiling: 35, source: 'ai_evidence', group: 'g3', monthly_php: 17500, evidence: 'intake' })).toContain('income questions');
       expect(text({ ceiling: 35, source: 'ai_evidence', group: 'g3', monthly_php: 15725, evidence: 'coe' })).toContain('pre-screening COE / salary notice');
@@ -154,7 +154,7 @@ describe('admin ladder row: the tier in plain words, from the one tier table', (
    });
    it('a member from before September 2026 has no tier: the old rules, said plainly', () => {
       expect(text({ ceiling: 140, source: 'income_proof', group: null, monthly_php: 30000 }, EARLY)).toBe(
-         'legacy (joined before Sept 2026): old ladder steps, pay in the 2nd half, top $140 (from approved income proof) · shows ₱30,000/month'
+         'legacy (joined before Sept 2026): old ladder steps, pay in the 2nd half, top $140 (from approved income proof) · counted as ₱30,000/month'
       );
       expect(text({ ceiling: 35, source: 'sign_up', group: null, answered: true }, EARLY)).toContain('old ladder');
    });
@@ -208,7 +208,7 @@ describe('admin ladder row: the month, the sure path, the pass and the claims', 
    });
    it('the sure path: on-time repayments and the every-3rd rule, banked +$1s (no notches since 2026-12-06)', () => {
       expect(sureText({ ...base, month_cap: 5, repaid_count: 4, repay_every: 3, banked: 0 })).toBe(
-         'on-time repayments 4 (a sure +$1 every 3) · nothing banked'
+         'on-time repayments 4, counted since Dec 8 (full limit, held 7+ days; a sure +$1 every 3) · nothing banked'
       );
       // Old notches the server may still send are never shown.
       const withNotches = { ...base, month_cap: 5, notches: 3, notches_for: 5, repaid_count: 4, repay_every: 3, banked: 0 } as Ladder;

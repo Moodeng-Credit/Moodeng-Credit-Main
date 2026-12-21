@@ -167,7 +167,10 @@ Deno.test({
       assertEquals(off.result, { ok: true });
       assertEquals(off.deepseek, []);
       assertEquals(saves(off.rpcs), []);
-      assertEquals(off.gemini.length, 1);
+      // Two requests: the numbers copied for our own sums (proofChecks.ts), then the read itself.
+      assertEquals(off.gemini.length, 2);
+      assert(off.gemini[0].includes('You copy numbers from documents'));
+      assert(off.gemini[1].includes('You check documents a new borrower sent'));
       // The read was saved for the team.
       const saved = off.calls.find((c) => c.table === 'proof_requests' && c.op === 'update');
       assertEquals((saved?.payload as { ai_read: { lines: string[] } }).ai_read.lines, READ.lines);
@@ -187,14 +190,17 @@ Deno.test({
       // Gemini got exactly the same request, and the team got the same posts.
       assertEquals(on.gemini, off.gemini);
       assertEquals(on.other, off.other);
+      // The same writes, plus "where your pay arrives" worked out again after each history / payslip copy (2026-12-15,
+      // documentScans.ts landingAfterScan): only pay_landings, only with the setting on.
       assertEquals(
          on.calls
-            .filter((c) => c.op !== 'select')
+            .filter((c) => c.op !== 'select' && c.table !== 'pay_landings')
             .map((c) => [c.table, c.op, JSON.stringify({ ...(c.payload as object), ai_read: undefined })]),
          off.calls
             .filter((c) => c.op !== 'select')
             .map((c) => [c.table, c.op, JSON.stringify({ ...(c.payload as object), ai_read: undefined })])
       );
+      assert(on.calls.some((c) => c.table === 'pay_landings' && c.op !== 'select'));
       assertEquals(
          on.calls.filter((c) => c.table === 'telegram_bot_settings').length,
          off.calls.filter((c) => c.table === 'telegram_bot_settings').length,

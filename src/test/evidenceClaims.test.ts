@@ -540,6 +540,26 @@ describe('betting', () => {
       expect(c.status).toBe('off');
       expect(c.flags[0]).toContain('₱2,500');
    });
+   it('photos nobody could check for gambling: shown, not checked, and the line says so', () => {
+      const shots = (...oks: Array<boolean | undefined>) =>
+         oks.map((ok, i) => ({ path: `u/${i}.jpg`, mime: 'image/jpeg', ...(ok === undefined ? {} : { gambling: { ok } }) }));
+      expect(get({ statements: [statement({ files: shots(true, true) })] }, 'betting')).toMatchObject({ status: 'checked', flags: [] });
+      expect(get({ statements: [statement({ files: shots(true, false, undefined) })] }, 'betting')).toMatchObject({
+         status: 'shown',
+         flags: ['2 of 3 photos couldn’t be checked for gambling on gcash statement']
+      });
+   });
+   it('a listed name on a photo is off without an amount; a name only the AI calls betting is only a line', () => {
+      const photo = (gambling: { ok: boolean; names?: string[]; ai?: string[] }) => [{ path: 'u/1.jpg', mime: 'image/jpeg', gambling }];
+      expect(get({ statements: [statement({ bet_names: ['ArionPlay'], files: photo({ ok: true, names: ['ArionPlay'] }) })] }, 'betting')).toMatchObject({
+         status: 'off',
+         flags: ['Betting on gcash statement: amount not read (ArionPlay)']
+      });
+      expect(get({ statements: [statement({ files: photo({ ok: true, ai: ['New Site'] }) })] }, 'betting')).toMatchObject({
+         status: 'checked',
+         flags: ['May be betting on gcash statement, please look: New Site']
+      });
+   });
    it('betting on a statement is off, with the names', () => {
       const c = get({ statements: [statement({ bet_total_php: 900, bet_names: ['SampleBet', 'OtherBet'] })] }, 'betting');
       expect(c.status).toBe('off');
@@ -557,6 +577,13 @@ describe('betting', () => {
       expect(
          get({ answers: { work: 'job', gcash: file('g1') }, reads: { gcash: { ...noHistory, period_days: 30 } } }, 'betting').status
       ).toBe('checked');
+   });
+   it('an old photo next to a new one is not a month: the days really shown decide', () => {
+      const gap = read('g1', { doc_type: 'gcash_history', monthly_php: null, statement: true, period_days: 401, shown_days: 7, history: history() });
+      const c = get({ answers: { work: 'job', gcash: file('g1') }, reads: { gcash: gap } }, 'betting');
+      expect(c.status).toBe('shown');
+      expect(JSON.stringify(c)).not.toContain('a month or more');
+      expect(JSON.stringify(c)).toContain('7 days');
    });
    it('no history: nothing yet', () => {
       expect(get({ answers: JOB }, 'betting').status).toBe('none');
@@ -676,5 +703,38 @@ describe('labels', () => {
       for (const id of CLAIM_IDS)
          for (const lang of ['en', 'fil'] as const) expect(CLAIM_BORROWER_LABEL[id][lang], `${id} ${lang}`).not.toMatch(banned);
       expect(CLAIM_BORROWER_LABEL.betting).toEqual({ en: 'A month of history', fil: 'Isang buwang history' });
+   });
+});
+
+describe('pay: an income document that states it beats a sign-up wallet history', () => {
+   const answers = { work: 'job', band: 'b25', proof: file('g1') } as IntakeAnswers;
+   const wallet = { proof: read('g1', { doc_type: 'gcash_history', monthly_php: 60 }) };
+   const slip = { doc_type: 'payslip', readable: true, monthly_php: 22_000, holder_match: null, created_at: '2026-11-20' };
+   const pay = (input: ClaimsInput) => buildClaims(input).find((c) => c.id === 'pay') as Claim;
+
+   it('the payslip is compared, not the wallet', () => {
+      expect(pay({ answers, reads: wallet }).status).toBe('off');
+      const c = pay({ answers, reads: wallet, incomeDocs: [slip] });
+      expect(c.status).toBe('checked');
+      expect(c.reads[0].summary).toBe('₱22,000 a month');
+   });
+   it('part of a month is shown, never checked and never off; a whole month is picked before it', () => {
+      const half = { ...slip, monthly_php: null, pay_text: '₱10,000 for 15 days', created_at: '2026-11-30' };
+      const c = pay({ answers, reads: wallet, incomeDocs: [half] });
+      expect(c).toMatchObject({ status: 'shown', flags: [] });
+      expect(c.reads[0].summary).toBe('₱10,000 for 15 days');
+      expect(pay({ answers, reads: wallet, incomeDocs: [half, slip] }).status).toBe('checked');
+   });
+   it('a later history does not beat it, and a sign-up payslip keeps its place', () => {
+      const later = { ...slip, doc_type: 'gcash_history', monthly_php: 100, created_at: '2026-12-01' };
+      expect(pay({ answers, reads: wallet, incomeDocs: [slip, later] }).status).toBe('checked');
+      expect(pay({ answers, reads: wallet, incomeDocs: [later] }).status).toBe('off');
+      const own = { proof: read('g1', { monthly_php: 21_000 }) };
+      expect(pay({ answers, reads: own, incomeDocs: [{ ...slip, monthly_php: 5_000 }] }).reads[0].summary).toBe('₱21,000 a month');
+   });
+   it('one half-month payslip from sign-up is not a month', () => {
+      const halves = { proof: read('g1', { monthly_php: 10_000, pay_halves: { got: ['Nov 1–15'], full: false, need: 'Nov 16–30' } }) };
+      expect(pay({ answers, reads: halves })).toMatchObject({ status: 'shown', flags: [] });
+      expect(pay({ answers, reads: halves }).reads[0].summary).toBe('₱10,000 for Nov 1–15');
    });
 });

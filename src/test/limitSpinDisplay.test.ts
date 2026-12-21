@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import '@/test/showRaiseAmounts';
+
 import { EARLY_MIN_DAYS, getCreditTrack, INCOME_LADDER_FROM, LADDER5_FROM } from '@/config/creditTiers';
 import { getNextLoanCopyMode, getPayWindow, isPayAnytimeLoan } from '@/views/dashboard-v2/components/NextLoanCard';
 import {
@@ -1076,12 +1078,12 @@ describe('earned raises are claimed: what the server says is waiting', () => {
       // Still waiting, even when the new limit is missing.
       expect(parseClaimResult({ claimed: 0, new_limit: null, remaining: 2, waiting: true, reason: 'hold' })).toMatchObject({ remaining: 2, waiting: 'hold' });
    });
-   it('the words: one sentence and one button, in both languages, with the amount', () => {
-      expect(LIMIT_CLAIM_COPY.en.earned(2)).toBe('You earned +$2');
-      expect(LIMIT_CLAIM_COPY.en.claim(2)).toBe('Claim +$2');
+   it('the words: one sentence and one button, in both languages, never the amount', () => {
+      expect(LIMIT_CLAIM_COPY.en.earned).toBe('You earned a limit increase');
+      expect(LIMIT_CLAIM_COPY.en.claim).toBe('Claim');
       expect(LIMIT_CLAIM_COPY.en.newLimit(17)).toBe('New limit: $17');
-      expect(LIMIT_CLAIM_COPY.fil.earned(1)).toBe('Nakuha mo ang +$1');
-      expect(LIMIT_CLAIM_COPY.fil.claim(1)).toBe('Kunin ang +$1');
+      expect(LIMIT_CLAIM_COPY.fil.earned).toBe('May dagdag ka sa credit limit');
+      expect(LIMIT_CLAIM_COPY.fil.claim).toBe('Kunin');
       expect(LIMIT_CLAIM_COPY.fil.newLimit(16)).toBe('Bagong limit: $16');
    });
 });

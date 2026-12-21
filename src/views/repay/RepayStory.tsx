@@ -259,6 +259,38 @@ export function CopyAmountField({
 }
 
 /**
+ * GCrypto's Buy screen has two boxes: pesos on top, USDC under it. Our number is USDC, so it goes in the bottom one
+ * (Dec 2026: a borrower bought about 16.3 USDC instead of 17, came up short and had to buy again). Drawn, not a
+ * screenshot; the box names are GCrypto's own words, so they are never translated.
+ */
+export function GcryptoBuyBoxes({ amount }: { amount: string }) {
+   return (
+      <div className="flex flex-col gap-1.5" data-testid="repay-gcrypto-boxes">
+         <span className="text-[15px] font-bold text-[#2a1d0e] dark:text-[#f5efe3]">In GCrypto, paste it in the bottom box</span>
+         <div
+            className="flex flex-col gap-2 rounded-[14px] bg-[#f4f7fc] p-3 dark:bg-[#100d17]"
+            data-i18n-skip=""
+            role="img"
+            aria-label={`GCrypto: Crypto Quantity, ${amount} USDC`}
+         >
+            <div className="opacity-45">
+               <span className="text-[13px] font-bold text-[#0b2a5b] dark:text-[#c9d8ff]">Peso Amount</span>
+               <div className="mt-0.5 rounded-[8px] border border-[#d5dbe6] bg-white px-3 py-1.5 text-[15px] font-semibold text-[#6b7280] dark:border-[#2e2638] dark:bg-[#1a1524]">
+                  PHP
+               </div>
+            </div>
+            <div>
+               <span className="text-[13px] font-bold text-[#0b2a5b] dark:text-[#c9d8ff]">Crypto Quantity</span>
+               <div className="mt-0.5 flex items-center gap-3 rounded-[8px] border-[2.5px] border-[#6010D2] bg-white px-3 py-1.5 text-[15px] font-semibold text-[#0b2a5b] dark:bg-[#1a1524] dark:text-[#f5efe3]">
+                  USDC <b className="text-[17px] font-extrabold tabular-nums">{amount}</b>
+               </div>
+            </div>
+         </div>
+      </div>
+   );
+}
+
+/**
  * "Send on Base only", with the real screen from their app (owner 2026-12-05: "there's no logo on these
  * exchanges"), always open. Apps without a screenshot get the words only.
  */

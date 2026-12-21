@@ -1,6 +1,28 @@
 // Thai translations for on-screen English found by the full-code scan (round two), keyed by
 // the exact English text. Loaded on demand with the rest of this locale's coverage (see ./index.ts).
 export const thaiCoverageG: Record<string, string> = {
+   // Repay step 3: its title, and the pesos to put in. One amount teaches the rest (number templates in
+   // phraseTranslation.ts). Dec 2026. NEEDS A NATIVE CHECK.
+   'Get USDC in GCash': 'รับ USDC ใน GCash',
+   'Get USDC in PDAX': 'รับ USDC ใน PDAX',
+   'Get USDC in Binance': 'รับ USDC ใน Binance',
+   'Get USDC in Coins.ph': 'รับ USDC ใน Coins.ph',
+   'Get USDC in Moneybees': 'รับ USDC ใน Moneybees',
+   'Get USDC in Reku': 'รับ USDC ใน Reku',
+   'Get USDC in Tokocrypto': 'รับ USDC ใน Tokocrypto',
+   'Get USDC in Indodax': 'รับ USDC ใน Indodax',
+   'Get USDC in Pintu': 'รับ USDC ใน Pintu',
+   'Top up at least ₱1,120': 'เติมเงินอย่างน้อย ₱1,120',
+   'Send at least ₱1,120': 'ส่งอย่างน้อย ₱1,120',
+   // Repay guide inside Messenger and other in-app browsers: open the app yourself (Dec 2026). NEEDS A NATIVE CHECK.
+   'Open the GCash app on your phone, then come back here.':
+      'เปิดแอป GCash ในโทรศัพท์ของคุณ แล้วกลับมาที่นี่',
+   'Open the PDAX app on your phone, then come back here.':
+      'เปิดแอป PDAX ในโทรศัพท์ของคุณ แล้วกลับมาที่นี่',
+   'Open the Binance app on your phone, then come back here.':
+      'เปิดแอป Binance ในโทรศัพท์ของคุณ แล้วกลับมาที่นี่',
+   'Open the Coins.ph app on your phone, then come back here.':
+      'เปิดแอป Coins.ph ในโทรศัพท์ของคุณ แล้วกลับมาที่นี่',
    // src/views/account/AvatarUploadModal.tsx
    'Please select an image file (PNG, JPG, or WEBP).': 'โปรดเลือกไฟล์รูปภาพ (PNG, JPG หรือ WEBP)',
    'Image must be under 5 MB.': 'รูปภาพต้องมีขนาดไม่เกิน 5 MB',
@@ -325,8 +347,8 @@ export const thaiCoverageG: Record<string, string> = {
    'Repay your full limit on time': 'ชำระคืนเต็มวงเงินของคุณตรงเวลา',
    'Small': 'น้อย',
    'A bit more': 'มากขึ้นอีกนิด',
-   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows your next one.':
-      'วงเงินแรกของคุณจะน้อย วงเงินจะเพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระตรงเวลา และแดชบอร์ดจะแสดงวงเงินถัดไปของคุณ',
+   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows it.':
+      'วงเงินแรกของคุณจะน้อย วงเงินจะเพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระตรงเวลา และแดชบอร์ดจะแสดงวงเงินของคุณ',
    'you need a smaller amount, or want to build trust first.': 'คุณต้องการเงินจำนวนน้อยกว่า หรืออยากสร้างความน่าเชื่อถือก่อน',
    'also called a Credit Growth Loan': 'หรือที่เรียกว่า Credit Growth Loan',
    'you’re ready to grow your limit and sure you can repay on time.': 'คุณพร้อมจะเพิ่มวงเงินและมั่นใจว่าชำระคืนได้ตรงเวลา',
@@ -690,8 +712,8 @@ export const thaiCoverageG: Record<string, string> = {
    // Credit ladder $15, $25, $35 … (Nov 2026).
    "full-limit loan unlocks a $25 limit": "เงินกู้เต็มวงเงินจะปลดล็อกวงเงิน $25",
    "left to repay for a $25 limit": "ที่เหลือต้องชำระเพื่อไปวงเงิน $25",
-   "…and a bit more for each level after that. Your Dashboard shows your next limit.":
-      "…และเพิ่มขึ้นอีกนิดในแต่ละระดับถัดไป แดชบอร์ดจะแสดงวงเงินถัดไปของคุณ",
+   "…and a bit more for each level after that. Your Dashboard shows your limit.":
+      "…และเพิ่มขึ้นอีกนิดในแต่ละระดับถัดไป แดชบอร์ดจะแสดงวงเงินของคุณ",
    "Top level for now": "ระดับสูงสุดในตอนนี้",
    "Top level": "ระดับสูงสุด",
    "Example: borrowing the full $25 limit to unlock the $35 level.": "ตัวอย่าง: ยืมเต็มวงเงิน $25 เพื่อปลดล็อกระดับ $35",
@@ -745,5 +767,79 @@ export const thaiCoverageG: Record<string, string> = {
    "I read it": "อ่านแล้ว",
    "Not quite. Read it once more and try again.": "ยังไม่ใช่ ลองอ่านอีกครั้งแล้วลองใหม่",
    "No lucky try right now. Come back another day.": "ตอนนี้ยังไม่มีลัคกี้ทราย กลับมาวันอื่นนะ",
-   "This post’s lucky try has ended.": "ลัคกี้ทรายของโพสต์นี้จบแล้ว"
+   "This post’s lucky try has ended.": "ลัคกี้ทรายของโพสต์นี้จบแล้ว",
+   // Repay, the GCash and PDAX steps (Dec 2026). NEEDS A NATIVE CHECK.
+   "Copy this amount": "คัดลอกจำนวนนี้",
+   "In GCrypto, paste it in the bottom box": "ใน GCrypto วางในช่องล่าง",
+   "All paid": "จ่ายครบแล้ว",
+   "You have nothing to pay right now. Thank you!": "ตอนนี้ไม่มียอดต้องจ่าย ขอบคุณนะ!",
+   "Stuck? Ask us": "ติดตรงไหน ถามเราได้",
+   "· step": "· ขั้นที่",
+   "steps done": "ขั้นเสร็จแล้ว",
+   "Show": "ดู",
+   "How much USDC to buy": "ต้องซื้อ USDC เท่าไหร่",
+   "Already in your wallet": "มีในวอลเล็ตแล้ว",
+   "GCrypto send fee": "ค่าส่งของ GCrypto",
+   "Send fee + 1 USDC minimum": "ค่าส่ง + ขั้นต่ำ 1 USDC",
+   "Tap Trade, then Buy, then USDC (Base).": "แตะ Trade แล้ว Buy แล้ว USDC (Base)",
+   "Copy amount": "คัดลอก",
+   "Type this in pesos, then Buy": "พิมพ์จำนวนนี้เป็นเปโซ แล้ว Buy",
+   "Send on Base only": "ส่งผ่าน Base เท่านั้น",
+   "it looks like this:": "หน้าตาแบบนี้:",
+   "Wrong network = money lost. We can't get it back.": "ผิดเครือข่าย = เงินหาย เราเอาคืนให้ไม่ได้",
+   "arrived": "เข้ามาแล้ว",
+   "Portfolio → Send → USDCBASE": "Portfolio → Send → USDCBASE",
+   "Open GCrypto, top up pesos": "เปิด GCrypto เติมเงินเปโซ",
+   "I topped up": "เติมแล้ว",
+   "Buy USDC (Base)": "ซื้อ USDC (Base)",
+   "I bought it": "ซื้อแล้ว",
+   "Copy your Moodeng address": "คัดลอกที่อยู่ Moodeng ของคุณ",
+   "I’ll pick USDC (Base) in GCrypto": "ฉันจะเลือก USDC (Base) ใน GCrypto",
+   "Copied, next": "คัดลอกแล้ว ไปต่อ",
+   "Paste it, tap MAX, Send": "วาง แตะ MAX แล้ว Send",
+   "Check it says USDC (Base).": "เช็กว่าเขียนว่า USDC (Base)",
+   "I tapped Send": "แตะ Send แล้ว",
+   "You’ll see “processing”": "จะเห็นคำว่า “processing”",
+   "GCrypto emails you when it’s sent. Come back here.": "GCrypto จะส่งอีเมลเมื่อส่งแล้ว กลับมาที่นี่",
+   "I sent it": "ส่งแล้ว",
+   "Waiting for your USDC": "กำลังรอ USDC ของคุณ",
+   "Waiting for the rest…": "กำลังรอส่วนที่เหลือ…",
+   "now instead": "ตอนนี้แทน",
+   "Open PDAX → Cash in": "เปิด PDAX → Cash in",
+   "Copy your PDAX account number.": "คัดลอกเลขบัญชี PDAX ของคุณ",
+   "New to PDAX? Approval takes up to 24 hours.": "เพิ่งใช้ PDAX? รออนุมัติได้ถึง 24 ชั่วโมง",
+   "Send pesos to PDAX": "ส่งเปโซไป PDAX",
+   "Your bank or GCash → InstaPay → PDAX. Type the pesos, confirm.": "ธนาคารหรือ GCash → InstaPay → PDAX พิมพ์จำนวนเปโซ แล้วยืนยัน",
+   "I sent the pesos": "ส่งเปโซแล้ว",
+   "Markets → search “usdc” → USDCBASE/PHP": "Markets → ค้นหา “usdc” → USDCBASE/PHP",
+   "Markets is at the bottom. Pick the one that says Base.": "Markets อยู่ด้านล่าง เลือกอันที่เขียนว่า Base",
+   "Buy → type the pesos → Buy USDC": "Buy → พิมพ์จำนวนเปโซ → Buy USDC",
+   "Type it in pesos (₱), not USDC.": "พิมพ์เป็นเปโซ (₱) ไม่ใช่ USDC",
+   "Says “Insufficient PHP Balance”? Cash in more pesos first.": "ขึ้นว่า “Insufficient PHP Balance”? เติมเปโซเพิ่มก่อน",
+   "I’ll pick USDCBASE in PDAX": "ฉันจะเลือก USDCBASE ใน PDAX",
+   "Send is bottom right. Search “usdc”, tap USDCBASE.": "Send อยู่มุมขวาล่าง ค้นหา “usdc” แตะ USDCBASE",
+   "Paste your address, tap Max, Send": "วางที่อยู่ของคุณ แตะ Max แล้ว Send",
+   "PDAX may send a code to your email.": "PDAX อาจส่งรหัสไปที่อีเมลของคุณ",
+   "You’ll see “Your USDCBASE is on its way!”": "จะเห็นคำว่า “Your USDCBASE is on its way!”",
+   "USDCBASE only": "USDCBASE เท่านั้น",
+   // Your own request card: the yellow box and the Pay back label (Dec 2026). NEEDS A NATIVE CHECK.
+   "Pay back USDC": "ชำระคืน USDC",
+   "Our team is checking your info": "ทีมของเรากำลังตรวจสอบข้อมูลของคุณ",
+   "Our team is checking this amount": "ทีมของเรากำลังตรวจสอบยอดเงินนี้",
+   "We'll message you soon.": "เราจะส่งข้อความหาคุณเร็ว ๆ นี้",
+   "Your request is paused": "คำขอของคุณถูกพักไว้",
+   "We need 1 thing from you": "เราต้องการ 1 อย่างจากคุณ",
+   "We need 2 things from you": "เราต้องการ 2 อย่างจากคุณ",
+   "Moo-lenders can't see this request until you send it.": "ผู้ให้กู้จะยังมองไม่เห็นคำขอนี้จนกว่าคุณจะส่ง",
+   "Moo-lenders can't see this request until you send them.": "ผู้ให้กู้จะยังมองไม่เห็นคำขอนี้จนกว่าคุณจะส่งครบ",
+   "Waiting for your video call": "รอวิดีโอคอลของคุณ",
+   "Moo-lenders will see this request after your short video call with us. Haven't booked yet, or need a new time?": "ผู้ให้กู้จะเห็นคำขอนี้หลังวิดีโอคอลสั้น ๆ กับเรา ยังไม่ได้จอง หรืออยากเปลี่ยนเวลา?",
+   "On hold: book a new call to put it back": "พักไว้: จองคอลใหม่เพื่อนำคำขอกลับมา",
+   "We missed you on your video call, so moo-lenders can't see this request for now. It goes straight back on the board once you've booked.": "คุณไม่ได้เข้าวิดีโอคอล ผู้ให้กู้จึงยังมองไม่เห็นคำขอนี้ คำขอจะกลับขึ้นบอร์ดทันทีเมื่อคุณจองใหม่",
+   "Book or change your call": "จองหรือเปลี่ยนเวลาคอล",
+   "Book a new call": "จองคอลใหม่",
+   // Loan form while another loan or request uses part of the limit (Dec 2026). NEEDS A NATIVE CHECK.
+   'Left to borrow: $': 'ยืมได้อีก: $',
+   'You have $50 left to borrow right now.': 'ตอนนี้คุณยืมได้อีก $50',
+   'What you can still borrow while your other loan or request is open.': 'จำนวนที่ยังยืมได้ระหว่างที่เงินกู้หรือคำขออื่นยังเปิดอยู่'
 };

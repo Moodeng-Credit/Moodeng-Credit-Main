@@ -144,3 +144,20 @@ Deno.test('remind later: the text asks them to reply (the team reopens), no amou
    assert(fil.startsWith('Hi!') && fil !== remindLaterText('en', null));
    assertEquals(remindSkipReason(null), 'no_account');
 });
+
+Deno.test('remind later: not on a Manila day they already got a "no papers" message; sent on a later run', async () => {
+   const svc = fakeSvc({
+      telegram_bot_settings: [],
+      pre_screenings: [row('ps-1', 'u1', iso(D))],
+      users: [person('u1')],
+      signup_no_papers_steps: [{ id: 'np-1', user_id: 'u1', step: 'day2', claimed_at: iso(2 * 3_600_000) }]
+   });
+   const h = harness(() => ({ ok: true }));
+   const out = await runIntakeRemindLater(svc as never, NOW, {}, h.deps);
+   assertEquals(out.sent ?? 0, 0);
+   assertEquals(h.sent.length, 0);
+   assertEquals(svc.rows.pre_screenings[0].intake_reminded_at, null);
+   // The next Manila day: it goes.
+   const next = await runIntakeRemindLater(svc as never, NOW + D, {}, h.deps);
+   assertEquals(next.sent, 1);
+});

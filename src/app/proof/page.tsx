@@ -1,19 +1,43 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { Check, FileText, ImagePlus, Loader2, Lock, MessageCircle, X } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 
+import { LockedPdfBox, PdfOpenedLine, useInfoNeeded } from '@/components/InfoNeeded';
+import { PaperQuestionBox } from '@/components/PaperQuestionBox';
+import GuideSheet from '@/components/papersGuide/GuideSheet';
+import GuideStrip from '@/components/papersGuide/GuideStrip';
+import { SendInBrowser } from '@/components/SendInBrowser';
+
+import { usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
-import { missingItems, type ProofAnswers, type ProofItem } from '@/lib/proofRequests';
+import { fetchLockedLink, type InfoNeeded, type LockedLink } from '@/lib/infoNeeded';
+import { answerLinkQuestion, fetchLinkQuestions, LINK_MAX_FILES } from '@/lib/paperQuestions';
+import { firstShots, guideForAsk, type GuideKey, guideWords, sheetFor } from '@/lib/papersGuide';
+import { type PaperAsk, PAPERS_COPY } from '@/lib/papersStep';
+import {
+   asksWhoseName,
+   BILL_MINE,
+   BILL_OTHER,
+   changedItems,
+   linkChange,
+   missingItems,
+   nameOnBill,
+   type ProofAnswers,
+   type ProofItem
+} from '@/lib/proofRequests';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // moodeng.app/proof/<token> — the link the team sends a new applicant after their call, to back up
 // what they said (proof they work at their company, their work visa, a couple of written answers).
 // No sign-in: the token is the key. One card per thing asked; a proof takes photos/PDFs, or "I don't
-// have this" + why; a question takes a written answer. Send stays off until every card is done.
+// have this" + why; a question takes a written answer. Send stays off until every card is done. When the
+// team asks again, what they sent before doesn't count: one new file or answer is needed before Send.
 // Files go to the private proof-requests bucket under {token}/...; submit_proof_request() saves it and
 // pings the team. No automatic checks — the team reads it in Admin → People → Proof requests.
+// A link made by the papers rule (a loan request waits for papers, migration 20261215220000) says "One more thing",
+// that the request waits and is not rejected, and ticks the papers we already have (on_file).
 
 const MAX_FILES_PER_ITEM = 6;
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -29,10 +53,23 @@ type Request = {
    ask_again: string | null;
    answers: ProofAnswers;
    file_counts: Record<string, number>;
+   /** Only on a link made by the papers rule. */
+   papers_rule?: boolean;
+   on_file?: string[];
 };
 type Picked = { key: string; item: string; file: File; preview: string | null; error: string | null };
 
-export type ProofPagePreview = { stage: Stage; request?: Request; picked?: Array<{ item: string; name: string }> };
+export type ProofPagePreview = {
+   stage: Stage;
+   request?: Request;
+   picked?: Array<{ item: string; name: string }>;
+   info?: InfoNeeded;
+   pdfLocked?: boolean;
+   lockedLink?: LockedLink;
+   /** Our AI's questions about what they sent. */
+   ask?: PaperAsk;
+   reading?: boolean;
+};
 
 const facebookHref = () =>
    typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
@@ -60,6 +97,52 @@ const writeDraft = (token: string, answers: ProofAnswers | null) => {
 const fieldClass =
    'w-full rounded-[12px] border-2 border-[#e2dcee] bg-white px-3 py-2.5 text-[16px] text-[#3b2f4a] placeholder:text-[#b3a9c2] focus:border-[#7661f9] focus:outline-none dark:border-[#3a2d4f] dark:bg-[#1b1526] dark:text-[#f5f0ff]';
 
+/** Under a bill: is it their own name on it, and if not, whose? A bill in a parent's or landlord's name is fine. */
+function WhoseName({ text, onChange }: { text: string | undefined; onChange: (text: string) => void }) {
+   const inputId = useId();
+   const { whose, who } = nameOnBill(text);
+   const choice = (picked: boolean) =>
+      `min-h-[48px] flex-1 rounded-[14px] border-2 px-3 text-[16px] font-bold ${
+         picked
+            ? 'border-[#6b55f7] bg-[#f3ecff] text-[#6b55f7] dark:bg-[#2a2140] dark:text-[#b4a6ff]'
+            : 'border-[#e2dcee] bg-white text-[#594d65] dark:border-[#3a2d4f] dark:bg-transparent dark:text-[#d9cfe8]'
+      }`;
+   return (
+      <div className="flex flex-col gap-2.5">
+         <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">Is your name on it?</p>
+         <div className="flex gap-2">
+            <button aria-pressed={whose === 'mine'} className={choice(whose === 'mine')} onClick={() => onChange(BILL_MINE)} type="button">
+               Yes
+            </button>
+            <button
+               aria-pressed={whose === 'other'}
+               className={choice(whose === 'other')}
+               onClick={() => onChange(`${BILL_OTHER}${who}`)}
+               type="button"
+            >
+               No
+            </button>
+         </div>
+         {whose === 'other' ? (
+            <>
+               <label className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]" htmlFor={inputId}>
+                  Whose name, and how are you related?
+               </label>
+               <input
+                  className={fieldClass}
+                  id={inputId}
+                  maxLength={200}
+                  onChange={(e) => onChange(`${BILL_OTHER}${e.target.value}`)}
+                  placeholder="Maria Cruz, my mother"
+                  value={who}
+               />
+               <p className="text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">That’s okay. Family or landlord is fine.</p>
+            </>
+         ) : null}
+      </div>
+   );
+}
+
 export default function ProofRequestPage({ preview }: { preview?: ProofPagePreview } = {}) {
    const { token = '' } = useParams();
    const [stage, setStage] = useState<Stage>(preview?.stage ?? 'loading');
@@ -76,8 +159,216 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    );
    const [sentCount, setSentCount] = useState(0);
    const [error, setError] = useState<string | null>(null);
+   const [changed, setChanged] = useState<{ en: string; fil: string } | null>(null);
    const [showMissing, setShowMissing] = useState(false);
    const inputs = useRef<Record<string, HTMLInputElement | null>>({});
+   // Signed in on their own link: the password of a locked PDF is asked here too, and a request that waits is said.
+   const { info, user, refresh, pdfOpened, onOpened } = useInfoNeeded(
+      !preview,
+      preview ? (preview.info ?? { amount: null, token: null, items: [], locked: null }) : undefined
+   );
+   const isOwnLink = Boolean(preview) || info?.token === token;
+   // Remembered per person: the token is no longer listed once it's sent, and someone else may sign in meanwhile.
+   const [ownedBy, setOwnedBy] = useState<string | null>(null);
+   useEffect(() => {
+      if (isOwnLink) setOwnedBy(user);
+   }, [isOwnLink, user]);
+   const ownLink = isOwnLink || (user !== null && ownedBy === user);
+   const waits = ownLink && info?.amount != null;
+   const lockedBox =
+      ownLink && info?.locked ? (
+         <section className="rounded-[20px] bg-white p-3 dark:bg-dv2-card">
+            <LockedPdfBox key={info.locked.doc} locked={info.locked} onDone={() => void refresh()} onOpened={onOpened} />
+         </section>
+      ) : null;
+   // Not signed in here (the email's link), or back after sending: say the PDF is locked and where to type its password.
+   const [pdfLocked, setPdfLocked] = useState(Boolean(preview?.pdfLocked));
+   useEffect(() => {
+      if (preview) return;
+      let cancelled = false;
+      const load = () =>
+         void getSupabaseBrowserClient()
+            .rpc('proof_link_pdf_locked' as never, { p_token: token } as never)
+            .then((reply: { data: unknown; error: unknown }) => {
+               if (!cancelled && !reply.error) setPdfLocked(reply.data === true);
+            });
+      load();
+      // Back from typing it on /documents in another tab: stop asking.
+      const onShow = () => {
+         if (document.visibilityState === 'visible') load();
+      };
+      document.addEventListener('visibilitychange', onShow);
+      return () => {
+         cancelled = true;
+         document.removeEventListener('visibilitychange', onShow);
+      };
+   }, [preview, token]);
+   // A PDF sent through this very link that nothing opens: its password box, no sign-in needed. The server finds out
+   // a few seconds after the send, so keep looking while it says so, and again when they come back.
+   const [lockedLink, setLockedLink] = useState<LockedLink | null>(preview?.lockedLink ?? null);
+   const [linkOpened, setLinkOpened] = useState(false);
+   const [checking, setChecking] = useState(false);
+   const linkTurn = useRef(0);
+   // Facebook's own browser often won't open the photos: the way out is this same link in Chrome / Safari, never the
+   // Messenger chat (George, 2026-12-16). `pickFor` = the card whose button was tapped.
+   const picker = usePickerWatch();
+   const [pickFor, setPickFor] = useState<string | null>(null);
+   // The papers guide's example sheet for one ask (the same pictures as the loan form), or null.
+   const [guideSheet, setGuideSheet] = useState<{ item: string; guide: Exclude<GuideKey, 'lands'> } | null>(null);
+   const camera = useRef<HTMLInputElement | null>(null);
+   const loadLockedLink = useCallback(async () => {
+      if (preview) return;
+      const mine = ++linkTurn.current;
+      const found = await fetchLockedLink(token);
+      if (mine !== linkTurn.current || found === undefined) return;
+      setLockedLink(found.locked);
+      setChecking(found.checking);
+      if (found.locked) setLinkOpened(false);
+   }, [preview, token]);
+   useEffect(() => {
+      void loadLockedLink();
+      const onShow = () => {
+         if (document.visibilityState === 'visible') void loadLockedLink();
+      };
+      document.addEventListener('visibilitychange', onShow);
+      return () => {
+         linkTurn.current++;
+         document.removeEventListener('visibilitychange', onShow);
+      };
+   }, [loadLockedLink]);
+   // The server says when it has looked at the files (2 minutes at most), so a reload keeps looking too.
+   useEffect(() => {
+      if (!checking || preview) return;
+      const timer = window.setInterval(() => void loadLockedLink(), 4000);
+      return () => window.clearInterval(timer);
+   }, [checking, preview, loadLockedLink]);
+   // After a send our AI reads it and may have a question or two (George, 2026-12-17): asked right here. The read takes a
+   // few minutes, so keep looking while the server says it is at it, and again when they come back.
+   const [ask, setAsk] = useState<PaperAsk | null>(preview?.ask ?? null);
+   const [reading, setReading] = useState(Boolean(preview?.reading));
+   const [answered, setAnswered] = useState(false);
+   const askTurn = useRef(0);
+   const addMore = useRef<HTMLInputElement | null>(null);
+   const [addState, setAddState] = useState<'idle' | 'busy' | 'failed'>('idle');
+   const isSent = stage === 'submitted';
+   const loadAsk = useCallback(async () => {
+      if (preview) return;
+      const mine = ++askTurn.current;
+      const found = await fetchLinkQuestions(token);
+      if (mine !== askTurn.current || found === undefined) return;
+      setAsk(found.ask);
+      setReading(found.reading);
+   }, [preview, token]);
+   useEffect(() => {
+      if (preview || !isSent) return;
+      void loadAsk();
+      const onShow = () => {
+         if (document.visibilityState === 'visible') void loadAsk();
+      };
+      document.addEventListener('visibilitychange', onShow);
+      return () => {
+         askTurn.current++;
+         document.removeEventListener('visibilitychange', onShow);
+      };
+   }, [preview, isSent, linkOpened, loadAsk]);
+   useEffect(() => {
+      if (preview || !isSent || !reading) return;
+      const timer = window.setInterval(() => void loadAsk(), 8000);
+      return () => window.clearInterval(timer);
+   }, [preview, isSent, reading, loadAsk]);
+   const onAnswer = async (questionId: string, answer: string | File[]) => {
+      const ok = preview ? true : await answerLinkQuestion(token, questionId, answer);
+      if (!ok) return false;
+      askTurn.current++;
+      setAsk((prev) => {
+         const open = (prev?.open ?? []).filter((q) => q.id !== questionId);
+         return prev && open.length ? { ...prev, open } : null;
+      });
+      setAnswered(true);
+      setAddState('idle');
+      return true;
+   };
+   const addAnswerFiles = async (list: FileList | null) => {
+      const files = Array.from(list ?? []).slice(0, LINK_MAX_FILES);
+      const question = ask?.open[0];
+      if (!files.length || !question) return;
+      setAddState('busy');
+      if (!(await onAnswer(question.id, files))) setAddState('failed');
+   };
+   const askBox =
+      isSent && ask ? (
+         <section className="flex flex-col gap-3 rounded-[20px] bg-white p-5 dark:bg-dv2-card" data-testid="proof-questions">
+            <p className="text-[19px] font-bold leading-[24px] text-[#3b2f4a] dark:text-[#f5f0ff]">
+               {ask.total > 1 ? 'A few questions about what you sent' : 'One question about what you sent'}
+            </p>
+            <PaperQuestionBox
+               addFiles={{ onClick: () => addMore.current?.click(), label: addState === 'busy' ? 'Sending…' : PAPERS_COPY.en.addFiles }}
+               ask={ask}
+               copy={PAPERS_COPY.en}
+               onAnswer={(id, answer) => onAnswer(id, typeof answer === 'string' ? answer : [answer])}
+               place="proof_question"
+            />
+            <input
+               accept={ACCEPT}
+               data-testid="proof-question-files"
+               hidden
+               multiple
+               onChange={(e) => {
+                  const list = e.target.files;
+                  if (addState !== 'busy') void addAnswerFiles(list);
+                  e.target.value = '';
+               }}
+               ref={addMore}
+               type="file"
+            />
+            {addState === 'failed' ? (
+               <p className="text-[14px] font-semibold text-[#c0392b]" role="alert">
+                  That didn’t send. Use photos or a PDF, up to 10 MB each, and try again.
+               </p>
+            ) : null}
+         </section>
+      ) : null;
+   const linkAsk = lockedLink ? (
+      <section className="rounded-[20px] bg-white p-3 dark:bg-dv2-card">
+         <LockedPdfBox
+            key={lockedLink.files.join()}
+            locked={lockedLink}
+            onDone={() => void loadLockedLink()}
+            onShots={() => {
+               setLockedLink(null);
+               setStage('submitted');
+               void loadLockedLink();
+            }}
+            onOpened={() => {
+               setLockedLink(null);
+               setLinkOpened(true);
+               // Another locked file of this send has its own password: it is asked for now.
+               void loadLockedLink();
+            }}
+         />
+      </section>
+   ) : null;
+   const openedLine = pdfOpened || linkOpened ? <PdfOpenedLine /> : null;
+   const lockedAsk =
+      lockedBox ??
+      (pdfLocked && (preview || !ownLink) ? (
+         <section className="flex flex-col gap-3 rounded-[20px] bg-white p-5 dark:bg-dv2-card" data-testid="locked-pdf-link">
+            <div>
+               <p className="text-[17px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">🔒 Your PDF is locked</p>
+               <p className="mt-1 text-[15px] leading-[20px] text-[#6b5c7c] dark:text-[#b9abcc]">
+                  Type its password, or send screenshots instead.
+               </p>
+            </div>
+            <a
+               className="flex min-h-[46px] items-center justify-center rounded-[14px] bg-[#6b55f7] px-4 text-[16px] font-bold text-white"
+               href="/documents"
+               rel="noreferrer"
+               target="_blank"
+            >
+               Open my PDF
+            </a>
+         </section>
+      ) : null);
 
    useEffect(() => {
       if (preview) return;
@@ -104,7 +395,17 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       return counts;
    }, [picked, request]);
    const missing = missingItems(items, answers, fileCounts);
-   const doneCount = items.length - missing.length;
+   // Asked again: the old files are still here, so "nothing missing" says nothing. Something new has to come with it.
+   const askedAgain = Boolean(request?.ask_again);
+   const changedIds = useMemo(() => {
+      const newFiles: Record<string, number> = {};
+      for (const p of picked) if (!p.error) newFiles[p.item] = (newFiles[p.item] ?? 0) + 1;
+      return changedItems(items, request?.answers, answers, newFiles);
+   }, [answers, items, picked, request]);
+   const needsNew = askedAgain && !changedIds.length;
+   const leftCount = missing.length + (needsNew ? 1 : 0);
+   const totalCount = items.length + (askedAgain ? 1 : 0);
+   const doneCount = totalCount - leftCount;
 
    const setAnswer = (id: string, patch: Partial<ProofAnswers[string]>) => {
       setAnswers((prev) => {
@@ -116,6 +417,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
 
    const addFiles = (item: string, list: FileList | null) => {
       if (!list?.length) return;
+      picker.setBlocked(false);
       const already = picked.filter((p) => p.item === item).length;
       const next = Array.from(list)
          .slice(0, MAX_FILES_PER_ITEM - already)
@@ -134,15 +436,50 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
 
    const good = picked.filter((p) => !p.error);
 
+   /**
+    * A send the server refused: what does it ask for now? A list that changed while this page was open (a paper came in
+    * another way) is shown with the photos that still fit, and what changed is said. True = that was it.
+    */
+   const refreshed = async (): Promise<boolean> => {
+      const { data } = await getSupabaseBrowserClient().rpc('get_proof_request', { p_token: token });
+      const row = data as Request | null;
+      if (!row) return false;
+      if (row.stage === 'submitted' || row.stage === 'done') {
+         setRequest(row);
+         setStage(row.stage);
+         return true;
+      }
+      const change = row.stage === 'open' ? linkChange(items, row.items, row.on_file) : null;
+      if (!change) return false;
+      const next = {
+         ...(row.answers ?? {}),
+         ...Object.fromEntries(Object.entries(answers).filter(([id]) => change.kept.includes(id)))
+      };
+      setRequest(row);
+      setAnswers(next);
+      writeDraft(token, next);
+      setPicked((prev) => prev.filter((p) => change.kept.includes(p.item)));
+      setShowMissing(false);
+      setChanged(change);
+      setStage('open');
+      return true;
+   };
+
    const send = async () => {
       if (missing.length) {
          setShowMissing(true);
          document.getElementById(`item-${missing[0].id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
          return;
       }
+      if (needsNew) {
+         setShowMissing(true);
+         document.getElementById('ask-again')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+         return;
+      }
       setStage('sending');
       setSentCount(0);
       setError(null);
+      setChanged(null);
       const supabase = getSupabaseBrowserClient();
       const files: Array<{ item: string; path: string; name: string; mime: string; size: number }> = [];
       let failed = 0;
@@ -168,6 +505,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       }
       const { error: submitError } = await supabase.rpc('submit_proof_request', { p_token: token, p_answers: clean, p_files: files });
       if (submitError) {
+         if (await refreshed().catch(() => false)) return;
          setError(
             /closed/i.test(submitError.message)
                ? 'This link is closed. Message us on Facebook and we’ll help.'
@@ -177,6 +515,9 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          return;
       }
       writeDraft(token, null);
+      setChecking(files.some((f) => f.mime === 'application/pdf'));
+      void loadLockedLink();
+      setLinkOpened(false);
       setPicked([]);
       setStage('submitted');
    };
@@ -194,13 +535,30 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    );
 
    const card = 'flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card';
+   const papers = request?.papers_rule === true;
+   const onFile = papers ? (request?.on_file ?? []) : [];
 
    return (
       <div className="min-h-screen bg-dv2-page">
+         {guideSheet ? (
+            <GuideSheet
+               button="Add photo or PDF"
+               closeLabel={guideWords('en').close}
+               onClose={() => setGuideSheet(null)}
+               onPick={() => {
+                  const id = guideSheet.item;
+                  setGuideSheet(null);
+                  setPickFor(id);
+                  picker.setBlocked(false);
+                  picker.open(inputs.current[id]);
+               }}
+               spec={sheetFor(guideSheet.guide, 'en')}
+            />
+         ) : null}
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-28">
             <header className="flex h-16 items-end justify-center pb-1">
                <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">
-                  Finish your application
+                  {papers || waits ? 'One more thing' : 'Finish your application'}
                </h1>
             </header>
 
@@ -222,14 +580,54 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             {stage === 'open' && request ? (
                <>
                   <div className={card}>
-                     <ConnectHero
-                        image={CONNECT_HIPPOS.hello}
-                        title={`Hi${request.first_name ? ` ${request.first_name}` : ''}! One last step`}
-                        subtitle="Please send proof of what you told us on the call. It takes about 2 minutes."
-                     />
+                     {papers || waits ? (
+                        <ConnectHero
+                           image={CONNECT_HIPPOS.hello}
+                           title={`Hi${request.first_name ? ` ${request.first_name}` : ''}!`}
+                           subtitle="Your request is waiting, not rejected."
+                        />
+                     ) : (
+                        <ConnectHero
+                           image={CONNECT_HIPPOS.hello}
+                           title={`Hi${request.first_name ? ` ${request.first_name}` : ''}! One last step`}
+                           subtitle="Please send proof of what you told us on the call. It takes about 2 minutes."
+                        />
+                     )}
+                     {papers ? (
+                        // FIL: native check
+                        <p className="-mt-2 text-center text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
+                           Naghihintay ang request mo, hindi ito rejected.
+                        </p>
+                     ) : null}
+                     {onFile.length ? (
+                        <ul className="flex flex-col gap-2">
+                           {onFile.map((label) => (
+                              <li
+                                 className="flex items-center gap-2.5 text-[15px] font-semibold text-[#3b2f4a] dark:text-[#f5f0ff]"
+                                 key={label}
+                              >
+                                 <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#4aa256] text-white">
+                                    <Check aria-hidden="true" className="size-3.5" strokeWidth={3} />
+                                 </span>
+                                 <span className="flex min-w-0 flex-col">
+                                    {label}
+                                    <span className="text-[13px] font-normal text-[#2f8a3c]">We have this</span>
+                                 </span>
+                              </li>
+                           ))}
+                        </ul>
+                     ) : null}
                      {request.ask_again ? (
-                        <div className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] leading-[21px] text-[#6a4a12] dark:bg-[#33270f] dark:text-[#f3d9a4]">
-                           <b>We still need:</b> {request.ask_again}
+                        <div
+                           className={`rounded-[16px] border-2 bg-[#fff6e5] px-4 py-3 text-[15px] leading-[21px] text-[#6a4a12] dark:bg-[#33270f] dark:text-[#f3d9a4] ${showMissing && needsNew ? 'border-[#f2b8b5]' : 'border-transparent'}`}
+                           id="ask-again"
+                        >
+                           <p className="whitespace-pre-line">
+                              <b>We still need:</b> {request.ask_again}
+                           </p>
+                           {needsNew ? (
+                              <p className="mt-1.5 text-[14px] leading-[19px]">Add it below. We already have the files you sent before.</p>
+                           ) : null}
                         </div>
                      ) : request.message ? (
                         <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
@@ -239,14 +637,14 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      <div>
                         <div className="mb-1.5 flex justify-between text-[13px] font-bold text-[#7b6b8c] dark:text-[#b9abcc]">
                            <span>
-                              {doneCount} of {items.length} done
+                              {doneCount} of {totalCount} done
                            </span>
-                           {missing.length ? <span>{missing.length} left</span> : <span className="text-[#2f8a3c]">Ready to send ✓</span>}
+                           {leftCount ? <span>{leftCount} left</span> : <span className="text-[#2f8a3c]">Ready to send ✓</span>}
                         </div>
                         <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#ece6f6] dark:bg-[#2a2235]">
                            <div
                               className="h-full rounded-full bg-[#6b55f7] transition-[width] duration-300"
-                              style={{ width: `${(doneCount / Math.max(1, items.length)) * 100}%` }}
+                              style={{ width: `${(doneCount / Math.max(1, totalCount)) * 100}%` }}
                            />
                         </div>
                      </div>
@@ -254,8 +652,10 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
 
                   {items.map((item, index) => {
                      const a = answers[item.id] ?? {};
-                     const isDone = !missing.some((m) => m.id === item.id);
-                     const flagged = showMissing && !isDone;
+                     const isMissing = missing.some((m) => m.id === item.id);
+                     const flagged = showMissing && isMissing;
+                     // Asked again: a green tick only for what is new, or the old files look like the answer.
+                     const isDone = !isMissing && (!askedAgain || changedIds.includes(item.id));
                      const mine = picked.filter((p) => p.item === item.id);
                      const earlier = request.file_counts?.[item.id] ?? 0;
                      return (
@@ -299,7 +699,10 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                  />
                                  <button
                                     className="self-start text-[14px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]"
-                                    onClick={() => setAnswer(item.id, { missing: false })}
+                                    // A bill's answer is whose name is on it, never a reason (and the other way round).
+                                    onClick={() =>
+                                       setAnswer(item.id, asksWhoseName(item) ? { missing: false, text: '' } : { missing: false })
+                                    }
                                     type="button"
                                  >
                                     I can send it after all
@@ -308,8 +711,11 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                            ) : (
                               <div className="flex flex-col gap-3">
                                  {earlier ? (
-                                    <p className="text-[14px] font-semibold text-[#2f8a3c]">
-                                       ✓ {earlier} {earlier === 1 ? 'file' : 'files'} sent before
+                                    <p
+                                       className={`text-[14px] font-semibold ${askedAgain ? 'text-[#7b6b8c] dark:text-[#b9abcc]' : 'text-[#2f8a3c]'}`}
+                                    >
+                                       {askedAgain ? '' : '✓ '}
+                                       {earlier} {earlier === 1 ? 'file' : 'files'} sent before
                                     </p>
                                  ) : null}
                                  {mine.length ? (
@@ -344,13 +750,51 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                        ))}
                                     </ul>
                                  ) : null}
+                                 {(() => {
+                                    // A payslip / history ask: what to send, ✓ / ✗, until they pick a file. A tap opens the
+                                    // example sheet, or the picker when the sheet's "whole month" would not fit the ask.
+                                    const pics = item.kind === 'proof' && !mine.length ? guideForAsk(item) : null;
+                                    if (!pics) return null;
+                                    const guide = pics.guide;
+                                    return (
+                                       <GuideStrip
+                                          label={pics.sheet ? sheetFor(guide, 'en').title : `Add photo or PDF: ${item.label}`}
+                                          onOpen={() => {
+                                             if (pics.sheet) return setGuideSheet({ item: item.id, guide });
+                                             setPickFor(item.id);
+                                             picker.setBlocked(false);
+                                             picker.open(inputs.current[item.id]);
+                                          }}
+                                          shots={firstShots(guide, 'en')}
+                                       />
+                                    );
+                                 })()}
                                  {mine.length < MAX_FILES_PER_ITEM ? (
-                                    <label className="flex min-h-[52px] cursor-pointer items-center justify-center gap-2 rounded-[16px] border-2 border-dashed border-[#7661f9] bg-white px-4 text-[16px] font-bold text-[#6b55f7] active:scale-[0.99] dark:bg-transparent">
-                                       <ImagePlus aria-hidden="true" className="size-5" strokeWidth={2.2} />
-                                       {mine.length || earlier ? 'Add more' : 'Add photo or PDF'}
+                                    <>
+                                       <button
+                                          className="flex min-h-[52px] items-center justify-center gap-2 rounded-[16px] border-2 border-dashed border-[#7661f9] bg-white px-4 text-[16px] font-bold text-[#6b55f7] active:scale-[0.99] dark:bg-transparent"
+                                          onClick={() => {
+                                             setPickFor(item.id);
+                                             picker.setBlocked(false);
+                                             picker.open(inputs.current[item.id]);
+                                          }}
+                                          type="button"
+                                       >
+                                          {picker.checking && pickFor === item.id ? (
+                                             <Loader2 aria-hidden="true" className="size-5 animate-spin motion-reduce:animate-none" />
+                                          ) : (
+                                             <ImagePlus aria-hidden="true" className="size-5" strokeWidth={2.2} />
+                                          )}
+                                          {mine.length || (earlier && !askedAgain)
+                                             ? 'Add more'
+                                             : earlier
+                                               ? 'Add a new photo or PDF'
+                                               : 'Add photo or PDF'}
+                                       </button>
                                        <input
                                           accept={ACCEPT}
-                                          className="sr-only"
+                                          aria-label={`Add photo or PDF: ${item.label}`}
+                                          hidden
                                           multiple
                                           onChange={(e) => addFiles(item.id, e.target.files)}
                                           ref={(el) => {
@@ -358,20 +802,45 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                           }}
                                           type="file"
                                        />
-                                    </label>
+                                       {picker.blocked && pickFor === item.id ? (
+                                          <>
+                                             <SendInBrowser
+                                                address={window.location.href}
+                                                onCamera={() => camera.current?.click()}
+                                                place="proof_link"
+                                             />
+                                             <input
+                                                accept="image/*"
+                                                capture="environment"
+                                                hidden
+                                                onChange={(e) => addFiles(item.id, e.target.files)}
+                                                ref={camera}
+                                                type="file"
+                                             />
+                                          </>
+                                       ) : null}
+                                    </>
                                  ) : null}
-                                 <input
-                                    aria-label={`Anything to add about ${item.label}`}
-                                    className={fieldClass}
-                                    maxLength={1000}
-                                    onChange={(e) => setAnswer(item.id, { text: e.target.value })}
-                                    placeholder="Anything to add? (optional)"
-                                    value={a.text ?? ''}
-                                 />
-                                 {mine.length || earlier ? null : (
+                                 {asksWhoseName(item) ? (
+                                    mine.length || earlier ? (
+                                       <WhoseName onChange={(text) => setAnswer(item.id, { text })} text={a.text} />
+                                    ) : null
+                                 ) : (
+                                    <input
+                                       aria-label={`Anything to add about ${item.label}`}
+                                       className={fieldClass}
+                                       maxLength={1000}
+                                       onChange={(e) => setAnswer(item.id, { text: e.target.value })}
+                                       placeholder="Anything to add? (optional)"
+                                       value={a.text ?? ''}
+                                    />
+                                 )}
+                                 {mine.length || (earlier && !askedAgain) ? null : (
                                     <button
                                        className="self-start text-[14px] font-semibold text-[#7b6b8c] underline dark:text-[#b9abcc]"
-                                       onClick={() => setAnswer(item.id, { missing: true })}
+                                       onClick={() =>
+                                          setAnswer(item.id, asksWhoseName(item) ? { missing: true, text: '' } : { missing: true })
+                                       }
                                        type="button"
                                     >
                                        I don’t have this
@@ -385,12 +854,18 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                     ? 'Please answer this one.'
                                     : a.missing
                                       ? 'Please tell us why.'
-                                      : 'Add a photo or PDF, or tap “I don’t have this”.'}
+                                      : fileCounts[item.id] > 0
+                                        ? 'Tell us whose name is on it.'
+                                        : 'Add a photo or PDF, or tap “I don’t have this”.'}
                               </p>
                            ) : null}
                         </section>
                      );
                   })}
+
+                  {openedLine}
+                  {linkAsk}
+                  {lockedAsk}
 
                   <div className={card}>
                      <p className="flex items-start gap-2 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#b9abcc]">
@@ -398,8 +873,22 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                         Sent privately. Only the Moodeng team sees it, never lenders.
                      </p>
                      {error ? <p className="text-[14px] font-semibold text-[#c0392b]">{error}</p> : null}
+                     {showMissing && needsNew && !missing.length ? (
+                        <p className="text-[14px] font-semibold text-[#c0392b]" role="alert">
+                           Please add the new photo or PDF first. If you can’t, tap “I don’t have this” and tell us why.
+                        </p>
+                     ) : null}
+                     {changed ? (
+                        <div
+                           className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] leading-[21px] text-[#6a4a12] dark:bg-[#33270f] dark:text-[#f3d9a4]"
+                           role="status"
+                        >
+                           <p className="font-semibold">{changed.en}</p>
+                           <p className="mt-1 text-[14px]">{changed.fil}</p>
+                        </div>
+                     ) : null}
                      <PrimaryButton onClick={() => void send()}>
-                        {missing.length ? `Send (${missing.length} left)` : 'Send to the team'}
+                        {leftCount ? `Send (${leftCount} left)` : papers ? 'Send now' : 'Send to the team'}
                      </PrimaryButton>
                   </div>
                </>
@@ -421,6 +910,10 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                </div>
             ) : null}
 
+            {stage === 'submitted' || stage === 'done' ? openedLine : null}
+            {stage === 'submitted' || stage === 'done' ? linkAsk : null}
+            {stage === 'submitted' || stage === 'done' ? lockedAsk : null}
+            {askBox}
             {stage === 'submitted' || stage === 'done' ? (
                <div className={card}>
                   <ConnectHero
@@ -429,7 +922,17 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      subtitle={
                         stage === 'done'
                            ? 'The team has checked what you sent.'
-                           : 'The team will look at it and message you on Facebook. You don’t need to do anything else.'
+                           : lockedAsk || linkAsk
+                             ? 'We still need your locked PDF, above.'
+                             : checking
+                               ? 'Checking your PDF. Stay here for a minute.'
+                               : ask
+                                 ? 'Please answer above, so the team can decide faster.'
+                                 : reading
+                                   ? 'We’re reading it now. Stay here for a few minutes: we may have a question for you.'
+                                   : answered
+                                     ? 'Your answer is with the team. They will message you on Facebook.'
+                                     : 'The team will look at it and message you on Facebook. You don’t need to do anything else.'
                      }
                   />
                   {facebookButton}

@@ -11,7 +11,7 @@ import { Providers } from '@/components/providers';
 
 import { LocalizationProvider } from '@/i18n';
 import { initClarity } from '@/lib/analytics/clarity';
-import { maskReplayInput } from '@/lib/analytics/replayMasking';
+import { maskReplayInput, redactBody, redactHeaders } from '@/lib/analytics/replayMasking';
 import { setupStaleChunkReload } from '@/lib/staleChunkReload';
 import { stashTelegramCallback } from '@/lib/telegramCallbackStash';
 import { applyThemeMode, getStoredThemeMode } from '@/lib/themeMode';
@@ -39,56 +39,6 @@ const posthogHost = import.meta.env.VITE_PUBLIC_POSTHOG_HOST;
 // build injects the raw dotenvx `encrypted:…` ciphertext (a truthy but invalid key),
 // which would silently initialise PostHog with garbage and drop every event/replay.
 const isPosthogEnabled = import.meta.env.PROD && Boolean(posthogKey?.startsWith('phc_'));
-
-// Headers that carry credentials — never let these into a replay.
-const SENSITIVE_HEADERS = new Set([
-   'authorization',
-   'cookie',
-   'set-cookie',
-   'apikey',
-   'x-api-key',
-   'x-client-info',
-   'x-supabase-auth'
-]);
-
-// JSON body keys whose values are secrets/PII — redact wherever they appear.
-const SENSITIVE_BODY_KEY = /(password|token|secret|api[-_]?key|refresh_token|access_token|otp|code|private[-_]?key|seed|mnemonic|ssn|email|phone)/i;
-
-// URL fragments for endpoints whose bodies are all-credential — drop the body wholesale.
-const CREDENTIAL_URL = /\/auth\/v1\/(token|signup|verify|recover|otp|user)|\/functions\/v1\/(withdraw|repay|lend|fund)/i;
-
-const redactHeaders = (headers?: Record<string, string>) => {
-   if (!headers) return headers;
-   const out: Record<string, string> = {};
-   for (const [key, value] of Object.entries(headers)) {
-      out[key] = SENSITIVE_HEADERS.has(key.toLowerCase()) ? '[redacted]' : value;
-   }
-   return out;
-};
-
-const redactBody = (body: unknown, url: string): unknown => {
-   if (body == null) return body;
-   if (CREDENTIAL_URL.test(url)) return '[redacted body]';
-   if (typeof body !== 'string') return body;
-   try {
-      const parsed = JSON.parse(body);
-      const walk = (node: unknown): unknown => {
-         if (Array.isArray(node)) return node.map(walk);
-         if (node && typeof node === 'object') {
-            const obj: Record<string, unknown> = {};
-            for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
-               obj[k] = SENSITIVE_BODY_KEY.test(k) ? '[redacted]' : walk(v);
-            }
-            return obj;
-         }
-         return node;
-      };
-      return JSON.stringify(walk(parsed));
-   } catch {
-      // Not JSON — if it smells like a credential payload, drop it rather than leak it.
-      return SENSITIVE_BODY_KEY.test(body) ? '[redacted body]' : body;
-   }
-};
 
 // PostHog's exception autocapture wraps *anything* thrown or rejected, including bare
 // DOM `Event`s (wallet/websocket/resource-load error events) whose only own key is

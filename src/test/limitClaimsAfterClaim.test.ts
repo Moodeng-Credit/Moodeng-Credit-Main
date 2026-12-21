@@ -70,7 +70,7 @@ describe('the claim answers with the usable (paced) limit', () => {
       expect(shown(withUsableLimit(part, 22))).toEqual({
          kind: 'claimed',
          line: 'New limit: $22',
-         rest: 'The rest (+$5) is waiting for you.'
+         rest: 'The rest is waiting for you.'
       });
    });
    it('nothing claimed (refused for now, or claimed elsewhere): nothing changes and no limit is shown', () => {

@@ -72,20 +72,21 @@ const chain = (result: unknown) => {
    return c;
 };
 
-type Opts = { evidence?: string | null; testIds?: string; scans?: string; market?: string | null; refuseAsks?: boolean };
+type Opts = { questions?: string; evidence?: string | null; testIds?: string; scans?: string; market?: string | null; refuseAsks?: boolean; row?: Record<string, unknown> };
 const fakeSvc = (o: Opts) => {
    const rpcs: Array<{ fn: string; args: Record<string, unknown> }> = [];
    const tables: string[] = [];
    const upserts: Array<{ table: string; row: Record<string, unknown>; opts: unknown }> = [];
    const settings = [
       ...(o.scans ? [{ key: 'document_scans', value: o.scans }] : []),
+      ...(o.questions ? [{ key: 'signup_paper_questions', value: o.questions }] : []),
       ...(o.evidence != null ? [{ key: 'evidence_signup', value: o.evidence }] : []),
       ...(o.testIds != null ? [{ key: 'evidence_signup_test_user_ids', value: o.testIds }] : [])
    ];
    const svc = {
       from: (table: string) => {
          tables.push(table);
-         if (table === 'pre_screenings') return chain({ data: { id: PS_ID, intake_flow: true, name: 'Maria Santos' }, error: null });
+         if (table === 'pre_screenings') return chain({ data: { id: PS_ID, status: 'open', intake_flow: true, name: 'Maria Santos', ...o.row }, error: null });
          if (table === 'telegram_bot_settings') return chain({ data: settings, error: null });
          if (table === 'kyc_identities') return chain({ data: { full_name: 'Maria Santos' }, error: null });
          if (table === 'users') return chain({ data: { market: o.market ?? 'PH' }, error: null });
@@ -189,6 +190,19 @@ Deno.test("switch on: the history's unexplained lines kept on the saved read, bi
    assertEquals(on.upserts, []);
 });
 
+Deno.test('signup_paper_questions alone: the same questions, and nothing else of evidence_signup (no start date kept)', async () => {
+   const both = await run({ evidence: 'on' }, HISTORY);
+   const alone = await run({ evidence: 'off', questions: 'on' }, HISTORY);
+   assertEquals(alone.saved.asks, both.saved.asks);
+   const slip = await run({ evidence: 'off', questions: 'on', scans: 'on' }, PAYSLIP, 'proof');
+   assertEquals(slip.saved.asks?.list.length, 2);
+   assertEquals(slip.upserts, []);
+   const id = await run({ questions: 'on', market: 'ID' }, HISTORY);
+   assert(!('asks' in id.saved));
+   const off = await run({ questions: 'off' }, HISTORY);
+   assert(!('asks' in off.saved));
+});
+
 Deno.test('switch on, Indonesia track: nothing new', async () => {
    const off = await run({ evidence: 'off' }, HISTORY);
    const id = await run({ evidence: 'on', market: 'ID' }, HISTORY);
@@ -234,4 +248,29 @@ Deno.test('switch on: a save refused with asks is saved again without them; the 
    assert(!('asks' in on.saved));
    assertEquals(JSON.stringify(on.saved), JSON.stringify(off.saved));
    assertEquals(JSON.stringify(on.reply.read), JSON.stringify(off.reply.read));
+});
+
+Deno.test('after Send, until the team decides: the paper the interview asks for is read; nothing else is', async () => {
+   for (const status of ['sent', 'graded']) {
+      const late = await run({ row: { status, team_decision: null } }, HISTORY);
+      assertEquals(late.reply.ok, true);
+      assertEquals(late.saved.readable, true);
+   }
+   for (const row of [
+      { status: 'graded', team_decision: 'good' },
+      { status: 'sent', team_decision: 'not_fit' },
+      { status: 'failed', team_decision: null },
+      { status: 'sent', team_decision: null, intake_flow: false }
+   ]) {
+      const closed = await run({ row }, HISTORY);
+      assertEquals(closed.reply, { ok: false, error: 'not_found' });
+      assertEquals(closed.systems, []);
+   }
+   const f = fakeSvc({ row: { status: 'sent', team_decision: null } });
+   for (const card of ['gscore', 'biz0', 'apps'])
+      assertEquals(await readIntakeUpload(f.svc as never, USER, TOKEN, card, [`${TOKEN}/intake-${card}-1.png`], 'k'), {
+         ok: false,
+         error: 'not_found'
+      });
+   assertEquals(f.rpcs, []);
 });
