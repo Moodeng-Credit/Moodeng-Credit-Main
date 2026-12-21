@@ -284,9 +284,9 @@ export default function CantPayCard({
                      <>
                         <div>
                            <h3 className="text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{t.whenPay}</h3>
-                           {/* "No extra fee." only while a free day is the pick: never with a paid choice picked (its own
-                               fee line shows instead). */}
-                           {offer && pickDay && !pickPaid ? (
+                           {/* "No extra fee." while a free day is the pick (always, as before, with no paid choice offered); never
+                               with a paid choice picked (its own fee line shows instead). */}
+                           {offer && !pickPaid && (pickDay || !paidOffer) ? (
                               <p className="text-[15px] font-semibold text-[#5b4f6b] dark:text-[#c9bedb]" data-testid="move-no-fee">
                                  {t.noFee}
                               </p>
