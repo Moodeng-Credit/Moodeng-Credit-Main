@@ -8,6 +8,7 @@ import { fundingLinksNote, loadFundingLinks } from '../_shared/fundingLinks.ts';
 import { householdRequestLines, loadHousehold } from '../_shared/householdLinks.ts';
 import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
 import { postReminderAnswerCard } from '../_shared/reminderAnswers.ts';
+import { postDueMovedLine } from '../_shared/dueMove.ts';
 import { sickFollowUp } from '../_shared/sickReason.ts';
 import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
 import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: statement step
@@ -185,6 +186,19 @@ serve(async (req) => {
          const result = await postReminderAnswerCard(
             supabase,
             answerId,
+            (chatId, text, keyboard) => sendTelegramMessage(chatId, text, { inlineKeyboard: keyboard }),
+            dryRun
+         );
+         return new Response(JSON.stringify(result), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      // "Move my due date" — a borrower moved their own due date (the loan_due_moves trigger, migration
+      // 20261220210000): one line to the admins' channel. dryRun returns the text only.
+      if (action === 'due_moved') {
+         const moveId = typeof body.moveId === 'string' ? body.moveId : '';
+         const result = await postDueMovedLine(
+            supabase,
+            moveId,
             (chatId, text, keyboard) => sendTelegramMessage(chatId, text, { inlineKeyboard: keyboard }),
             dryRun
          );

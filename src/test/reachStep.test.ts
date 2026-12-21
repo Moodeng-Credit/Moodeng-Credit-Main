@@ -2,10 +2,12 @@
 // and what is saved is what they chose. Made-up numbers only.
 import { act, createElement } from 'react';
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import ReachStep, { NewNumberRow, NO_CODE_AFTER_S } from '@/components/aboutYou/ReachStep';
+import ReachStep, { NewNumberRow, NO_CODE_AFTER_S, useReachCard } from '@/components/aboutYou/ReachStep';
 
 import type { CodeSend, ReachAnswer, ReachNumber, ReachState } from '@/lib/reach';
 
@@ -414,9 +416,179 @@ describe('"We couldn\'t reach your number" row (dashboard, Repay, late-loan page
       expect(box.textContent).toContain('2/3');
       expect(sent).toBe(0);
    });
+   it('X4 that new number is kept: the call line is offered and save_reach gets it (it was saved as null)', async () => {
+      fake.state = {
+         show: true,
+         messenger: true,
+         whatsapp: false,
+         phone: '+639170000018',
+         numberWrong: false,
+         wrongPhones: ['+639170000018']
+      };
+      await render(false);
+      await type('reach-phone-input', '0917 000 0098');
+      await tap('Continue');
+      expect(box.querySelector('[data-testid="reach-prefer"]')).not.toBeNull(); // two lines now: Messenger and their number
+      expect(box.querySelector('[data-testid="reach-prefer"]')?.textContent).toContain('Phone call');
+      await tap('Phone call');
+      await tap('Daytime');
+      await tap('Continue');
+      await tap('I agree');
+      expect(fake.saved).toHaveLength(1);
+      expect(fake.saved[0]).toMatchObject({ prefer: 'call', phone: '+639170000098', phone_verified: false, phone_taken: false });
+   });
    it("the loan form's card has no close button (it is not theirs to skip there)", async () => {
       await render(true);
       expect(box.querySelector('[data-testid="reach-close"]')).toBeNull();
+   });
+});
+
+// W2 (review of #2412): the loan form's card is never a dead end. Mounted as RequestBoard mounts it: useReachCard decides,
+// ReachStep with onDone and onSkip = done, the form behind it once done.
+function LoanForm({ numberOnly }: { numberOnly: boolean }) {
+   const card = useReachCard(true);
+   if (card.show === null) return null;
+   return card.show
+      ? createElement(ReachStep, { numberOnly, onDone: card.done, onSkip: card.done })
+      : createElement('p', { 'data-testid': 'loan-form' }, 'the loan form');
+}
+describe('W2 "Not now" on the loan form\'s card', () => {
+   const renderForm = async (numberOnly: boolean) => {
+      box = document.body.appendChild(document.createElement('div'));
+      root = createRoot(box);
+      await act(async () => root.render(createElement(LoanForm, { numberOnly })));
+   };
+   it('their only number is marked wrong: typed again it is refused; "Not now" opens the form, nothing saved, the mark stays', async () => {
+      fake.state = {
+         show: true,
+         messenger: false,
+         whatsapp: false,
+         phone: '+639170000013',
+         numberWrong: true,
+         wrongPhones: ['+639170000013']
+      };
+      await renderForm(true);
+      expect(box.querySelector('[data-testid="loan-form"]')).toBeNull();
+      await type('reach-phone-input', '0917 000 0013');
+      await tap('Continue');
+      expect(box.querySelector('[role="alert"]')?.textContent).toBe('That’s the number we couldn’t reach. Add another one.');
+      // Not the purple button: a plain link.
+      expect(box.querySelector('[data-testid="reach-not-now"]')?.className).not.toContain('bg-');
+      await tap('Not now');
+      expect(box.querySelector('[data-testid="loan-form"]')).not.toBeNull();
+      expect(box.querySelector('[data-testid="reach-step"]')).toBeNull();
+      // Nothing saved: save_reach_number (the only thing that ends the mark) and save_reach were never called.
+      expect(fake.numbers).toEqual([]);
+      expect(fake.saved).toEqual([]);
+      expect(fake.tracked).toContainEqual({ action: 'not_now', number_only: true, refused_wrong: true, busy: false });
+   });
+   it('the same with a code to send (no sign-in phone): "Send code" refuses it and "Not now" is there before any tap too', async () => {
+      fake.state = { show: true, messenger: true, whatsapp: false, phone: null, numberWrong: true, wrongPhones: ['+639170000013'] };
+      await renderForm(true);
+      expect(has('Not now')).toBe(true);
+      await type('reach-phone-input', '0917 000 0013');
+      await tap('Send code');
+      expect(box.querySelector('[role="alert"]')).not.toBeNull();
+      await tap('Not now');
+      expect(box.querySelector('[data-testid="loan-form"]')).not.toBeNull();
+      expect(fake.numbers).toEqual([]);
+   });
+   it('the whole card: "Not now" on the number screen; tapped after their marked sign-in phone is refused, nothing saved', async () => {
+      fake.state = {
+         show: true,
+         messenger: true,
+         whatsapp: false,
+         phone: '+639170000018',
+         numberWrong: false,
+         wrongPhones: ['+639170000018']
+      };
+      await renderForm(false);
+      expect(has('Not now')).toBe(true);
+      await type('reach-phone-input', '0917 000 0018');
+      await tap('Continue');
+      expect(has('Not now')).toBe(true);
+      await tap('Not now');
+      expect(box.querySelector('[data-testid="loan-form"]')).not.toBeNull();
+      expect(fake.numbers).toEqual([]);
+      expect(fake.saved).toEqual([]);
+   });
+   it('"Not now" only where a PH mobile is needed: number and code screens yes; line and deal screens no', async () => {
+      await renderForm(false);
+      expect(has('Not now')).toBe(true);
+      await type('reach-phone-input', '0917 000 0001');
+      await tap('Send code');
+      expect(box.querySelector('[data-testid="reach-code"]')).not.toBeNull();
+      expect(has('Not now')).toBe(true);
+      await type('reach-code', '123456');
+      await tap('Confirm');
+      expect(box.textContent).toContain('2/3');
+      expect(has('Not now')).toBe(false);
+   });
+   it('already confirmed sign-in phone: that screen can be finished ("Next"), no "Not now"', async () => {
+      fake.state = { show: true, messenger: true, whatsapp: false, phone: '+639170000021' };
+      await renderForm(false);
+      expect(box.querySelector('[data-testid="reach-phone"]')).not.toBeNull();
+      expect(has('Not now')).toBe(false);
+   });
+   it('X3 no Philippine mobile (a foreign SIM): "Send code" stays off, "Not now" opens the form, nothing saved', async () => {
+      fake.state = { show: true, messenger: true, whatsapp: false, phone: null };
+      await renderForm(false);
+      await type('reach-phone-input', '+1 415 555 0100');
+      expect(button('Send code').disabled).toBe(true);
+      expect(button('Not now').disabled).toBe(false);
+      await tap('Not now');
+      expect(box.querySelector('[data-testid="loan-form"]')).not.toBeNull();
+      expect(fake.numbers).toEqual([]);
+      expect(fake.saved).toEqual([]);
+   });
+   it('X3 a send that never answers: everything else waits, "Not now" still opens the form', async () => {
+      fake.send = () => new Promise<CodeSend>(() => undefined);
+      await renderForm(false);
+      await type('reach-phone-input', '0917 000 0001');
+      await act(async () => button('Send code').click());
+      expect(button('Not now').disabled).toBe(false);
+      await tap('Not now');
+      expect(box.querySelector('[data-testid="loan-form"]')).not.toBeNull();
+      expect(fake.tracked).toContainEqual({ action: 'not_now', number_only: false, refused_wrong: false, busy: true });
+   });
+   it('X3 a number save that never answers (number-only card): "Not now" still works; a late answer does not close the card again', async () => {
+      fake.state = { show: true, messenger: true, whatsapp: false, phone: null };
+      let answer: (ok: boolean) => void = () => undefined;
+      fake.save = () => new Promise<boolean>((resolve) => (answer = resolve));
+      const finished = vi.fn();
+      const skipped = vi.fn();
+      box = document.body.appendChild(document.createElement('div'));
+      root = createRoot(box);
+      await act(async () => root.render(createElement(ReachStep, { numberOnly: true, onDone: finished, onSkip: skipped })));
+      await type('reach-phone-input', '0917 000 0001');
+      await tap('Send code');
+      await type('reach-code', '123456');
+      await act(async () => button('Confirm').click());
+      expect(fake.numbers).toHaveLength(1); // the save is in flight
+      expect(button('Not now').disabled).toBe(false);
+      await tap('Not now');
+      expect(skipped).toHaveBeenCalledTimes(1);
+      await act(async () => answer(true));
+      expect(finished).not.toHaveBeenCalled();
+      expect(skipped).toHaveBeenCalledTimes(1);
+      expect(fake.tracked).toContainEqual({ action: 'not_now', number_only: true, refused_wrong: false, busy: true });
+   });
+   it('the row\'s screen keeps its close button only (no "Not now" there)', async () => {
+      fake.state = { show: true, messenger: true, whatsapp: false, phone: null, numberWrong: true };
+      box = document.body.appendChild(document.createElement('div'));
+      root = createRoot(box);
+      await act(async () =>
+         root.render(createElement(ReachStep, { numberOnly: true, onDone: done, onClose: () => undefined, onSkip: () => undefined }))
+      );
+      expect(box.querySelector('[data-testid="reach-close"]')).not.toBeNull();
+      expect(has('Not now')).toBe(false);
+   });
+   it('RequestBoard mounts it with onSkip = the card done (the form goes on)', () => {
+      const src = readFileSync(resolve(__dirname, '../views/dashboard/RequestBoard.tsx'), 'utf8');
+      expect(src).toMatch(
+         /<ReachStep numberOnly=\{user\?\.reachGiven === true\} onDone=\{reachCard\.done\} onSkip=\{reachCard\.done\} \/>/
+      );
+      expect(src.match(/<ReachStep\b/g)).toHaveLength(1);
    });
 });
 

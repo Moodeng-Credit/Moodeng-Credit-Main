@@ -34,9 +34,8 @@ export async function sendEarlyRepayPlay(svc: Svc, loanId: string, deps: EarlyPl
       if (!(await earlyPlayEnabled(svc))) return 'off';
       const { data: loan } = await svc
          .from('loans')
-         .select(
-            'id, borrower_user_id, repayment_status, funded_at, repaid_at, updated_at, due_date, due_timezone, refunded_at, is_test, market'
-         )
+         // The whole row: due_moved_days ("Move my due date") is read when the column exists; missing = 0 days.
+         .select('*')
          .eq('id', loanId)
          .maybeSingle();
       const uid = (loan?.borrower_user_id as string | undefined) ?? null;

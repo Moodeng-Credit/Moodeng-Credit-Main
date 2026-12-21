@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AddEmailCard } from '@/components/account/AddEmailCard';
@@ -25,6 +25,7 @@ import * as stagingTiers from '@/config/creditTiersStaging';
 import { getIncomeNextLimit, getNextCreditTier, LADDER5_FROM } from '@/config/creditTiers';
 import { countsFromAt } from '@/lib/creditLeveling';
 import { myRecordSample } from '@/lib/creditRecordSample';
+import { loanRewardDueDate } from '@/lib/rewardDueDate';
 import type { ClaimableVoucher } from '@/lib/friendReferrals';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { BORROWER_GUIDED_TOUR_ID, markGuidedTourCompleted, shouldShowGuidedTour } from '@/lib/guidedTourStorage';
@@ -34,7 +35,8 @@ import { previewLimitWhy } from '@/lib/limitWhy';
 import { isPreviewHost } from '@/lib/previewHost';
 import { needsHomeScreenForPush } from '@/lib/push/webPushClient';
 import { getVerificationUiState } from '@/lib/verificationUiState';
-import type { RootState } from '@/store/store';
+import { getUserLoans } from '@/store/slices/loanSlice';
+import type { AppDispatch, RootState } from '@/store/store';
 import WalletBalanceCard from '@/views/account/WalletBalanceCard';
 import AddIncomeCard from '@/views/dashboard-v2/components/AddIncomeCard';
 import AtTopCardV2 from '@/views/dashboard-v2/components/AtTopCardV2';
@@ -182,6 +184,7 @@ export default function DashboardV2() {
    const isBorrower = useIsBorrower();
    const userId = useSelector((state: RootState) => state.auth.user?.id) ?? '';
    const authUser = useSelector((state: RootState) => state.auth.user);
+   const dispatch = useDispatch<AppDispatch>();
    // Phone sign-ups are asked for an email only after their first loan request, so nothing slows
    // them down on the way there (they often do the whole thing inside Facebook's browser).
    const hasRequestedLoan = useSelector((state: RootState) =>
@@ -240,7 +243,7 @@ export default function DashboardV2() {
       : rule === 'step'
         ? Math.max(
              Date.now(),
-             countsFromAt(openFullLimitLoan.fundedAt, openFullLimitLoan.dueDate, openFullLimitLoan.dueTimezone)?.getTime() ?? 0
+             countsFromAt(openFullLimitLoan.fundedAt, loanRewardDueDate(openFullLimitLoan), openFullLimitLoan.dueTimezone)?.getTime() ?? 0
           )
         : Date.now();
    const oldRuleCap = rule === 'budget' ? null : oldRuleRaiseCap(ladder, oldRuleWrittenAt);
@@ -543,6 +546,9 @@ export default function DashboardV2() {
                         staging={gateClosed ? { lowIncome: stagingLowIncome } : null}
                         growth={limitGrowth}
                         testAccount={authUser?.isTest === true}
+                        onMoved={() => {
+                           if (authUser?.id) void dispatch(getUserLoans({ userId: authUser.id }));
+                        }}
                      />
                   ) : null}
                   {/* "A few questions about your money" (switch returning_card_home, off by default): under anything about a

@@ -2,6 +2,8 @@
 // and the creditTiers import (its frozen staging copy). Used while the ladder gate is CLOSED (src/lib/ladderGate.ts):
 // the server then grows limits with staging's code (a late repayment still levels up; a low-income loan counts
 // whenever it is paid), so /repay and the level cards must judge a repayment the same way. Delete once open.
+// Also, since "Move my due date" (#2412): too early reads the optional rewardDueDate (the due date before the
+// borrower's own moves), as the live copy and the server do; it also runs while the gate is loading or errored.
 
 import { parseDateSafely } from '@/utils/dateFormatters';
 import { toNumber } from '@/utils/decimalHelpers';
@@ -44,6 +46,8 @@ type CreditProgressionInput = {
    joinedAt?: string | null;
    /** Income ceiling $35 (Track B): their repayment counts from day 7 instead of the 2nd half. */
    lowIncome?: boolean;
+   /** "Move my due date": the due date the too-early rule uses (before the borrower's own moves). Missing = dueDate. */
+   rewardDueDate?: string | null;
 };
 
 type CreditProgressionResult = {
@@ -114,7 +118,8 @@ export const evaluateCreditProgression = ({
    paidAt,
    fundedAt,
    joinedAt,
-   lowIncome = false
+   lowIncome = false,
+   rewardDueDate: rewardDue = null
 }: CreditProgressionInput): CreditProgressionResult => {
    const normalizedLimit = getEffectiveCreditLimit(currentLimit, isVerified);
    const repaid = toNumber(repaidAmount ?? 0);
@@ -132,7 +137,8 @@ export const evaluateCreditProgression = ({
       isFullyRepaid &&
       isFullLimitLoan &&
       normalizedLimit < MAX_CREDIT_LIMIT &&
-      !isTooEarlyRepay(fundedAt, paidAt, dueDate, dueTimezone, { lowIncome });
+      // "Move my due date": too early counts from the due date before the borrower's own moves (as the live copy).
+      !isTooEarlyRepay(fundedAt, paidAt, rewardDue ?? dueDate, dueTimezone, { lowIncome });
 
    return {
       shouldLevelUp: canLevelUp,

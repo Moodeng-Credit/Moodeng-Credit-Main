@@ -3,10 +3,12 @@
 // dashboard, and taps under the Messenger reminder), the team hears it at once, night-shift people get their
 // reminders in the evening, and 3 days of silence puts a late loan on the morning "📞 Call today" list.
 // Switch telegram_bot_settings.reminder_answers = off | test | on (missing = off); the WhatsApp log has its own,
-// whatsapp_reply_log. SQL: migration 20261220130000_reminder_answers.sql. Nothing here moves a due date.
-import { adminUserUrl, linkRows, OPEN_IN_ADMIN_TEXT, stampCard } from './adminCards.ts';
+// whatsapp_reply_log. SQL: migration 20261220130000_reminder_answers.sql. Nothing here moves a due date
+// (a borrower moves it in the app: _shared/dueMove.ts, migration 20261220210000).
+import { adminUserUrl, linkRows, OPEN_IN_ADMIN_TEXT, rememberAdminCard, stampCard } from './adminCards.ts';
 import {
    chatReply,
+   MOVE_IN_APP_REPLY,
    readSettingCached,
    REMINDER_ANSWERS_KEY,
    type ReminderAnswer,
@@ -43,6 +45,8 @@ export type ReminderAnswerFacts = {
    awake: string | null;
    phone: string | null;
    repaid_before: number;
+   /** "Move my due date" is on for them: the card is remembered so a later move of their own can stamp it. */
+   move_on?: boolean;
 };
 
 export const REASON_WORDS: Record<string, string> = {
@@ -110,7 +114,12 @@ export const postReminderAnswerCard = async (
    const { data: setting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();
    const chatId = (setting as { value?: string } | null)?.value?.trim();
    if (!chatId) return { ok: false, skipped: 'kyc_alert_chat_id is not set' };
-   await send(chatId, card.text, card.keyboard);
+   const sent = await send(chatId, card.text, card.keyboard);
+   // Remembered without "The due date has not moved.": it is only stamped once the borrower has moved it.
+   if (facts.move_on && facts.answer === 'more_days') {
+      const text = card.text.replace(/\nThe due date has not moved\.$/, '');
+      await rememberAdminCard(svc, { kind: 'reminder_answer', refId: facts.id, text, keyboard: card.keyboard }, sent);
+   }
    return { ok: true };
 };
 
@@ -126,6 +135,20 @@ type DoneQuery = {
 export const parseDoneCallback = (data: string | undefined): string | null => {
    const m = /^ra:([0-9a-f-]{36})$/i.exec(data ?? '');
    return m ? m[1] : null;
+};
+
+/**
+ * The team answered an "I need more days" card (✅ Done): it can no longer be stamped "moved the due date themselves",
+ * so its saved place (admin_message_refs, kind 'reminder_answer', kept only while "Move my due date" is on) goes.
+ * Never throws.
+ */
+export const forgetReminderAnswerCard = async (svc: Svc, id: string): Promise<void> => {
+   try {
+      const { error } = await svc.from('admin_message_refs').delete().eq('kind', 'reminder_answer').eq('ref_id', id);
+      if (error) console.error('reminder answer card ref not removed', error.message);
+   } catch (err) {
+      console.error('reminder answer card ref not removed', err instanceof Error ? err.message : err);
+   }
 };
 
 /** ✅ Done under a card (telegram-webhook). Admin chats only. Returns false when the tap is not ours. */
@@ -146,6 +169,7 @@ export const handleReminderAnswerDone = async (svc: Svc, query: DoneQuery, admin
       return true;
    }
    await Promise.all([
+      forgetReminderAnswerCard(svc, id),
       answer(data === true ? '✅ Done' : 'Already done.'),
       stampCard(msg.chat.id, msg.message_id, msg.text ?? '', linkRows(msg.reply_markup?.inline_keyboard), {
          header: '✅ DONE — the borrower got their answer',
@@ -180,7 +204,7 @@ export const handleReminderAnswerTap = async (
    try {
       const { data, error } = await svc.rpc('answer_reminder_from_chat', { p_user: userId, p_answer: answer, p_source: source });
       if (error) throw new Error(error.message);
-      const r = (data ?? {}) as { status?: string; due_on?: string | null; late_days?: number };
+      const r = (data ?? {}) as { status?: string; due_on?: string | null; late_days?: number; can_move?: boolean };
       // saved / already = there is an open answer, so the usual line is true. limit = 3 today already: nothing was
       // saved and no card went to the team, so say so and point to the page. Anything else (off, no loan in the
       // window): not ours, no reply.
@@ -192,7 +216,9 @@ export const handleReminderAnswerTap = async (
       if (r.status !== 'saved' && r.status !== 'already') return false;
       // "Call me" from someone whose number a caller marked wrong: we write, we don't call (switch call_queue).
       const numberWrong = answer === 'call' && (await callNumberWrong(svc, userId));
-      await reply(chatReply(answer, r.due_on ?? null, Number(r.late_days) || 0, numberWrong));
+      // "I need more days" on a loan they can move themselves (switch move_due_date): the app, where they pick the day.
+      const line = answer === 'more_days' && r.can_move === true ? MOVE_IN_APP_REPLY : chatReply(answer, r.due_on ?? null, Number(r.late_days) || 0, numberWrong);
+      await reply(line);
       console.log(`[reminderAnswers] ${source} tap ${answer} → ${r.status}`);
       return true;
    } catch (err) {

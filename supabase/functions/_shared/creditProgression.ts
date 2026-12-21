@@ -35,6 +35,7 @@ import {
    MAX_CREDIT_LIMIT,
    MIN_CREDIT_LIMIT,
    fullRaiseFromAt,
+   rewardDueDate,
    STARTING_CREDIT_LIMIT,
    toNumber
 } from './creditAndPoints.ts';
@@ -244,7 +245,9 @@ export const applyCreditProgression = async (
    }
    const paidAtIso = String(loan.repaid_at ?? loan.updated_at ?? new Date(now()).toISOString());
    const dueDate = String(loan.due_date);
+   // "Move my due date": the reward windows count from the date before the borrower's own moves (as the database does).
    const dueTimezone = (loan.due_timezone as string | null | undefined) ?? null;
+   const rewardDue = rewardDueDate(dueDate, loan.due_moved_days, dueTimezone);
 
    // Drawn once for this repayment; a retry after 'changed' keeps the same draw. (Only the first spin ladder
    // is drawn here; a tier spin is drawn by the database.)
@@ -315,6 +318,7 @@ export const applyCreditProgression = async (
          totalRepaymentAmount: toNumber(loan.total_repayment_amount as number | string | null),
          loanAmount: toNumber(loan.loan_amount as number | string | null),
          dueDate,
+         rewardDueDate: rewardDue,
          dueTimezone,
          paidAt: paidAtIso,
          fundedAt,
@@ -379,7 +383,7 @@ export const applyCreditProgression = async (
          // The tier rule. Which case it is, is the database's decision (its own clock:
          // app_private.loan_reward_from_at, the 7-day floor, on time or not); this is only our reading, for
          // the team alerts below. No draw is sent: a tier spin is drawn by the database.
-         const secondHalf = fullRaiseFromAt(fundedAt, dueDate, dueTimezone, group?.id ?? null);
+         const secondHalf = fullRaiseFromAt(fundedAt, rewardDue, dueTimezone, group?.id ?? null);
          const paid = Date.parse(paidAtIso);
          kind = secondHalf !== null && Number.isFinite(paid) && paid >= secondHalf.getTime() ? 'full' : 'early';
          target = capTo(current, kind === 'full' ? (group?.step ?? 0) : (group?.earlyMax ?? 0), capAt);

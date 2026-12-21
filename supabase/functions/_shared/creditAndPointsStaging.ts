@@ -2,6 +2,8 @@
 // as it is on staging (commit cabcbcba5), used ONLY by _shared/creditProgressionStaging.ts while the ladder
 // gate is closed (app_private.ladder_mark_functions_deployed not run yet). Do not edit: it must stay exactly
 // staging's behaviour. Delete it with creditProgressionStaging.ts once the gate is open on live.
+// One addition (#2412 "Move my due date"): evaluateCreditProgression's optional rewardDueDate, used only for too
+// early; missing = exactly staging's behaviour.
 
 // Server-side port of the credit-progression + funding-points math that used to run client-side
 // in src/store/slices/loanSlice.ts. Kept in sync with:
@@ -189,6 +191,8 @@ type CreditProgressionInput = {
    joinedAt?: string | null;
    /** Income ceiling $35 (Track B): their repayment counts from day 7 instead of the 2nd half. */
    lowIncome?: boolean;
+   /** "Move my due date" (#2412): the due date too early reads (before the borrower's own moves). Missing = dueDate. */
+   rewardDueDate?: string | null;
 };
 
 type CreditProgressionResult = {
@@ -278,7 +282,8 @@ export const evaluateCreditProgression = ({
    paidAt,
    fundedAt,
    joinedAt,
-   lowIncome = false
+   lowIncome = false,
+   rewardDueDate: rewardDue = null
 }: CreditProgressionInput): CreditProgressionResult => {
    const normalizedLimit = getEffectiveCreditLimit(currentLimit, isVerified);
    const repaid = toNumber(repaidAmount ?? 0);
@@ -291,7 +296,7 @@ export const evaluateCreditProgression = ({
    // reaches the limit or several small loans add up to it. Lateness doesn't block it: most late
    // repayments are tech trouble (wallets, exchanges), not the borrower's fault.
    const isFullLimitLoan = principal >= normalizedLimit;
-   const tooFast = isTooEarlyRepay(fundedAt, paidAt, dueDate, dueTimezone, { lowIncome });
+   const tooFast = isTooEarlyRepay(fundedAt, paidAt, rewardDue ?? dueDate, dueTimezone, { lowIncome });
    const canLevelUp = isVerified && isFullyRepaid && isFullLimitLoan && normalizedLimit < MAX_CREDIT_LIMIT && !tooFast;
 
    return {

@@ -775,6 +775,7 @@ export const runAutoRepay = async (
          funded_at: loan.funded_at,
          due_date: loan.due_date,
          due_timezone: loan.due_timezone,
+         due_moved_days: (loan as { due_moved_days?: number | null }).due_moved_days ?? 0,
          owed: fromMicros(owed),
          rule: ruleAndTier?.rule ?? undefined,
          group: ruleAndTier?.group ?? null

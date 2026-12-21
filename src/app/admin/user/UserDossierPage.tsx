@@ -36,6 +36,7 @@ import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
 import LadderRow from '@/app/admin/user/LadderRow';
 import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
 import LimitHistoryPanel from '@/app/admin/user/LimitHistoryPanel';
+import { dueMoveLine, useLoanDueMoves } from '@/app/admin/user/loanDueMoves';
 import { MoneyHistoryRow } from '@/app/admin/user/MoneyHistoryRow';
 import MoveMessengerButton from '@/app/admin/user/MoveMessengerButton';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
@@ -508,6 +509,8 @@ function MoneyLine({ d }: { d: Dossier }) {
 
 function Loans({ d }: { d: Dossier }) {
    const loans: DossierLoan[] = d.loans;
+   // "Move my due date": the moves the borrower made themselves, under that loan's due day.
+   const dueMoves = useLoanDueMoves(d.user.id);
    const chart = useMemo(
       () =>
          [...loans]
@@ -601,6 +604,11 @@ function Loans({ d }: { d: Dossier }) {
                            </td>
                            <td className="pr-3 text-[#cfc6dd]">
                               {dueDay(l.due_date)}
+                              {(dueMoves[l.id] ?? []).map((m) => (
+                                 <span className="block text-xs font-bold text-[#f3c86b]" data-testid="loan-due-move" key={m.moveNo}>
+                                    {dueMoveLine(m)}
+                                 </span>
+                              ))}
                               {!l.repaid_at && !l.refunded_at && l.loan_status !== 'Requested' && nextPart(l) ? (
                                  <span className={`block text-xs font-bold ${o === 'overdue' ? 'text-red-300' : 'text-[#c9a7ff]'}`}>
                                     {nextPartText(l)}

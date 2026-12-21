@@ -1,6 +1,7 @@
 // "Repaid early 🎉 ... play to grow" on Messenger: the pure part (text + the send-or-not decision). No Supabase, no
 // Deno, no network imports: vitest (src/test/earlyRepayPlay.test.ts) runs it. The sender is earlyRepayPlayMessage.ts.
 import { isTooEarlyRepay } from './creditAndPoints.ts';
+import { rewardDueDate } from './rewardDueDate.ts';
 
 export type EarlyPlayLang = 'en' | 'fil';
 export const earlyPlayLang = (preferredLocale: string | null | undefined): EarlyPlayLang =>
@@ -33,6 +34,8 @@ export type EarlyPlayLoan = {
    updated_at?: string | null;
    due_date: string | null;
    due_timezone?: string | null;
+   /** "Move my due date": days the borrower moved it themselves (loans.due_moved_days); the reward day leaves them out. */
+   due_moved_days?: number | null;
    refunded_at?: string | null;
    is_test?: boolean | null;
    market?: string | null;
@@ -64,5 +67,6 @@ export const shouldSendEarlyPlay = (args: {
 }) => {
    const l = args.loan;
    if (l.repayment_status !== 'Paid' || l.refunded_at || l.is_test || l.market === 'ID' || args.raised) return false;
-   return isTooEarlyRepay(l.funded_at, l.repaid_at ?? l.updated_at ?? null, l.due_date, l.due_timezone, { lowIncome: args.lowIncome });
+   const rewardDue = rewardDueDate(l.due_date, l.due_moved_days, l.due_timezone);
+   return isTooEarlyRepay(l.funded_at, l.repaid_at ?? l.updated_at ?? null, rewardDue, l.due_timezone, { lowIncome: args.lowIncome });
 };

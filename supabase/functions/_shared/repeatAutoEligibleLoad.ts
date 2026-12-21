@@ -71,7 +71,9 @@ const defaultLinkedBad = async (svc: Svc, userId: string): Promise<number | null
 const loadLoans = async (svc: Svc, uid: string): Promise<EligLoan[]> => {
    const { data, error } = await svc
       .from('loans')
-      .select('id, loan_amount, loan_status, repayment_status, created_at, funded_at, due_date, due_timezone, repaid_at, updated_at, refunded_at, is_test')
+      // The whole row (as the other loan loaders): due_moved_days ("Move my due date") is read when the column exists,
+      // and a deploy before its migration still works (missing = 0 days).
+      .select('*')
       .eq('borrower_user_id', uid);
    if (error) throw new Error(error.message);
    return (data ?? []) as EligLoan[];

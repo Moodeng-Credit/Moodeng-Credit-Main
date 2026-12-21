@@ -375,6 +375,12 @@ type CreditProgressionInput = {
     */
    fullLimitAgainst?: number | null;
    /**
+    * "Move my due date": the due date before the borrower's own moves (rewardDueDate). The halfway day of the
+    * too-early rule counts from it, so a move of their own never changes what a payment earns. Left out = dueDate
+    * (team extensions keep today's behaviour). On time is still judged by `dueDate`.
+    */
+   rewardDueDate?: string | null;
+   /**
     * False = judge the timing by the rule from BEFORE EARLY_RULE_ALL_FROM and leave the early rule for all to the
     * database (its own switch, telegram_bot_settings early_rule_all_from: clearing it rolls growth back without a
     * deploy). The growth step (_shared/creditProgression.ts) passes false; every screen uses the default (true).
@@ -527,6 +533,10 @@ export const isTooEarlyRepay = (
    return from !== null && Number.isFinite(paid) && paid < from.getTime();
 };
 
+// "Move my due date": the due date the reward windows use (due_date minus the borrower's own days). One helper, mirrored
+// in the app (src/lib/rewardDueDate.ts).
+export { rewardDueDate } from './rewardDueDate.ts';
+
 export const evaluateCreditProgression = ({
    currentLimit,
    isVerified,
@@ -541,7 +551,8 @@ export const evaluateCreditProgression = ({
    market = null,
    lowIncome = false,
    fullLimitAgainst = null,
-   earlyRuleForAll = true
+   earlyRuleForAll = true,
+   rewardDueDate: rewardDue = null
 }: CreditProgressionInput): CreditProgressionResult => {
    const normalizedLimit = getEffectiveCreditLimit(currentLimit, isVerified);
    const repaid = toNumber(repaidAmount ?? 0);
@@ -561,7 +572,7 @@ export const evaluateCreditProgression = ({
    const isFullLimitLoan =
       principal >=
       (fullLimitAgainst == null ? normalizedLimit : Math.min(normalizedLimit, getEffectiveCreditLimit(fullLimitAgainst, isVerified)));
-   const tooFast = isTooEarlyRepay(fundedAt, paidAt, dueDate, dueTimezone, { lowIncome, earlyRuleForAll });
+   const tooFast = isTooEarlyRepay(fundedAt, paidAt, rewardDue ?? dueDate, dueTimezone, { lowIncome, earlyRuleForAll });
    const lateStillGrows = isLegacyJoiner(joinedAt) || market === 'ID';
    const canLevelUp =
       isVerified && isFullyRepaid && isFullLimitLoan && normalizedLimit < MAX_CREDIT_LIMIT && (lateStillGrows || !isLate) && !tooFast;

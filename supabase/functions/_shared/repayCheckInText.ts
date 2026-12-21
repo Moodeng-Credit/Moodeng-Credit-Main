@@ -3,6 +3,7 @@
 // Messenger whether everything is okay (_shared/repayCheckIn.ts sends it and reads the answer).
 // No Supabase, no Deno: vitest (src/test/repayCheckIn.test.ts) runs this too.
 import { isTooEarlyRepay } from './creditAndPoints.ts';
+import { rewardDueDate } from './rewardDueDate.ts';
 
 const DAY = 86_400_000;
 export const CHECK_IN_EVERY_DAYS = 30;
@@ -60,6 +61,8 @@ export type CheckInLoan = {
    funded_at: string | null;
    due_date: string | null;
    due_timezone?: string | null;
+   /** "Move my due date": days the borrower moved it themselves (loans.due_moved_days); the reward day leaves them out. */
+   due_moved_days?: number | null;
    repaid_at?: string | null;
    updated_at?: string | null;
    refunded_at?: string | null;
@@ -72,7 +75,7 @@ export const repaidBeforeSecondHalf = (l: CheckInLoan) =>
    l.repayment_status === 'Paid' &&
    !l.refunded_at &&
    !l.is_test &&
-   isTooEarlyRepay(l.funded_at, l.repaid_at ?? l.updated_at ?? null, l.due_date, l.due_timezone);
+   isTooEarlyRepay(l.funded_at, l.repaid_at ?? l.updated_at ?? null, rewardDueDate(l.due_date, l.due_moved_days, l.due_timezone), l.due_timezone);
 
 /**
  * Send the check-in for this repayment? Only when THIS loan was repaid early, it's at least the 2nd early

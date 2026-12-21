@@ -5,6 +5,7 @@ import { countsFromAt, evaluateCreditProgression, getEffectiveCreditLimit } from
 import type { RepayStreak } from '@/lib/friendReferrals';
 import type { LimitGrowth } from '@/lib/limitGrowth';
 import { getDaysUntilDueDay, getDueDayEnd, getLoanTimezone, getRewardFromAt } from '@/lib/loanDeadline';
+import { loanRewardDueDate } from '@/lib/rewardDueDate';
 import { currentDueDate } from '@/lib/repaymentSchedule';
 import type { Loan } from '@/types/loanTypes';
 import { getRepayRewardLabel, getRepayRewardLine, getRewardWindow, PHP_REWARD, type StreakRewardUnit } from '@/views/dashboard-v2/dashboardV2Model';
@@ -106,7 +107,7 @@ export const getFastRepayNotice = ({
    const growsFrom = (loan: Loan): Date | null => {
       // +$1 rule: the server's own "from" for its open loan.
       if (growth?.on && growth.openLoan?.loanId === loan.id && growth.openLoan.fullFrom) return new Date(growth.openLoan.fullFrom);
-      const secondHalf = countsFromAt(loan.fundedAt, loan.dueDate, loan.dueTimezone, { lowIncome: paysAnytime(loan), at: now });
+      const secondHalf = countsFromAt(loan.fundedAt, loanRewardDueDate(loan), loan.dueTimezone, { lowIncome: paysAnytime(loan), at: now });
       if (!secondHalf || ruleOf(loan) !== 'budget') return secondHalf;
       const earns = tierEarnsFrom(loan.fundedAt, ladder?.earlyDays);
       return Number.isFinite(earns) ? new Date(Math.max(secondHalf.getTime(), earns)) : null;
@@ -137,6 +138,7 @@ export const getFastRepayNotice = ({
       loanAmount: loan.loanAmount,
       dueDate: loan.dueDate,
       dueTimezone: loan.dueTimezone,
+      rewardDueDate: loanRewardDueDate(loan),
       paidAt: countsFrom.toISOString(),
       fundedAt: loan.fundedAt ?? null,
       joinedAt: joinedAt ?? null,
@@ -180,7 +182,7 @@ export const getFastRepayNotice = ({
         ? { from: limitNow, to: nextLimit }
         : null;
 
-   const rewardFrom = loan.fundedAt ? getRewardFromAt(loan.fundedAt, loan.dueDate, zone) : null;
+   const rewardFrom = loan.fundedAt ? getRewardFromAt(loan.fundedAt, loanRewardDueDate(loan), zone) : null;
    const window = getRewardWindow({ rewardFrom: rewardFrom?.toISOString() ?? null, deadline: deadline.toISOString(), zone }, now);
    // Only when there's a window to wait for: otherwise paying now already earns what it can.
    const rewardLine =

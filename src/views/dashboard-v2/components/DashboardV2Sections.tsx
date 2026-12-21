@@ -413,7 +413,8 @@ export function UpcomingDuesSection({
    proofUntil = null,
    staging = null,
    growth = null,
-   testAccount = false
+   testAccount = false,
+   onMoved
 }: {
    model: DashboardV2Model;
    limit?: number;
@@ -437,6 +438,8 @@ export function UpcomingDuesSection({
    growth?: LimitGrowth | null;
    /** users.is_test: "Can't pay on time?" may ask the server outside its window (test mode only). */
    testAccount?: boolean;
+   /** "Move my due date": reload the loans after a move. */
+   onMoved?: () => void;
 }) {
    const hideAmount = useRaiseAmountHidden();
    const nextDueId = [...model.dues].filter((due) => !due.isOverdue).sort((a, b) => a.daysRemaining - b.daysRemaining)[0]?.id;
@@ -510,6 +513,7 @@ export function UpcomingDuesSection({
                loanId={cantPayDue.id}
                preview={devCantPayPreview(cantPayDue.id)}
                testAccount={testAccount}
+               onMoved={onMoved}
             /> : null}
       </section>
    );

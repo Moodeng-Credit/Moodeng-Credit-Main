@@ -1,5 +1,6 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
+   forgetReminderAnswerCard,
    CANT_PAY_LINE,
    callTodayText,
    clearSettingCache,
@@ -341,4 +342,52 @@ Deno.test('WhatsApp: kinds, and SendPulse WhatsApp events (never the text)', () 
    assertEquals(rows[0].kind, 'image');
    assertEquals(rows[0].at.getTime(), 1766200000000);
    assert(!('text' in rows[0]));
+});
+
+Deno.test('M7 an "I need more days" card is remembered (to be stamped later) only while moves are on', async () => {
+   const inserted: Array<Record<string, unknown>> = [];
+   const svc = (answer: string, moveOn: boolean | undefined) => ({
+      rpc: () => Promise.resolve({ data: facts({ answer: answer as ReminderAnswerFacts['answer'], move_on: moveOn }), error: null }),
+      from: (table: string) =>
+         table === 'admin_message_refs'
+            ? {
+                 insert: (row: Record<string, unknown>) => {
+                    inserted.push(row);
+                    return Promise.resolve({ error: null });
+                 }
+              }
+            : { select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { value: '-100' } }) }) }) }
+   });
+   const send = () => Promise.resolve({ message_id: 42, chat: { id: -100 } });
+   await postReminderAnswerCard(svc('more_days', true), ID, send);
+   assertEquals(inserted.length, 1);
+   assertEquals([inserted[0].kind, inserted[0].ref_id, inserted[0].chat_id, inserted[0].message_id], ['reminder_answer', ID, '-100', '42']);
+   assert(String(inserted[0].original_text).startsWith('🙋 Ana R. needs 5 more days'));
+   assert(!String(inserted[0].original_text).includes('has not moved'));
+   await postReminderAnswerCard(svc('more_days', undefined), ID, send);
+   await postReminderAnswerCard(svc('more_days', false), ID, send);
+   await postReminderAnswerCard(svc('call', true), ID, send);
+   await postReminderAnswerCard(svc('more_days', true), ID, send, true);
+   assertEquals(inserted.length, 1);
+});
+
+Deno.test('V5 ✅ Done forgets the remembered card (kind reminder_answer, that answer only); never throws', async () => {
+   const calls: unknown[][] = [];
+   const chain = {
+      delete: () => {
+         calls.push(['delete']);
+         return chain;
+      },
+      eq: (k: string, v: string) => {
+         calls.push(['eq', k, v]);
+         return calls.filter((c) => c[0] === 'eq').length === 2 ? Promise.resolve({ error: null }) : chain;
+      }
+   };
+   const svc = { from: (t: string) => (calls.push(['from', t]), chain) };
+   await forgetReminderAnswerCard(svc, 'a1');
+   assertEquals(calls, [['from', 'admin_message_refs'], ['delete'], ['eq', 'kind', 'reminder_answer'], ['eq', 'ref_id', 'a1']]);
+   await forgetReminderAnswerCard({ from: () => { throw new Error('down'); } }, 'a1');
+   const src = await Deno.readTextFile(new URL('./reminderAnswers.ts', import.meta.url));
+   const done = src.slice(src.indexOf('export const handleReminderAnswerDone'));
+   assert(done.indexOf('forgetReminderAnswerCard(svc, id)') > done.indexOf("svc.rpc('reminder_answer_done'"), 'Done forgets the card after saving');
 });

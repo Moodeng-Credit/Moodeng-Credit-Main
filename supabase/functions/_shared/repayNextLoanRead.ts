@@ -1,4 +1,5 @@
 import { sendTelegramMessage } from './telegram.ts';
+import { rewardDueDate } from './rewardDueDate.ts';
 import { alertDeepSeekFailure } from './deepseekAlert.ts';
 import { withToday } from './aiToday.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
@@ -27,6 +28,9 @@ type Loan = {
    total_repayment_amount?: number | string | null;
    funded_at?: string | null;
    due_date?: string | null;
+   due_timezone?: string | null;
+   /** "Move my due date": days the borrower moved it themselves; how early they paid leaves them out. */
+   due_moved_days?: number | null;
    repaid_at?: string | null;
    updated_at?: string | null;
    reason?: string | null;
@@ -83,20 +87,24 @@ export const describeOnboarding = (t: {
 /** How the repayment sat inside the loan's term — computed here so DeepSeek doesn't do date maths. */
 export const describeTiming = (loan: Loan, now = new Date()) => {
    const funded = loan.funded_at ? new Date(loan.funded_at).getTime() : NaN;
-   const due = loan.due_date ? new Date(loan.due_date).getTime() : NaN;
+   const realDue = loan.due_date ? new Date(loan.due_date).getTime() : NaN;
+   // "Move my due date": how early (and the share of the term) counts from the due date before the borrower's own
+   // moves, like the reward windows; late is the real (moved) date. Nothing moved = the due date itself.
+   const rewardDue = rewardDueDate(loan.due_date ?? null, loan.due_moved_days, loan.due_timezone);
+   const due = rewardDue ? new Date(rewardDue).getTime() : NaN;
    const paid = new Date(loan.repaid_at ?? loan.updated_at ?? now.toISOString()).getTime();
    if (!Number.isFinite(funded) || !Number.isFinite(due) || due <= funded) {
       return { label: 'unknown', line: 'Timing unknown (no funding or due date).', heldMs: null as number | null, share: null as number | null };
    }
    const heldMs = Math.max(0, paid - funded);
    const share = heldMs / (due - funded);
-   const early = due - paid;
+   const early = Math.min(due, realDue) - paid;
+   const late = realDue - paid < -DAY_MS;
    // End of the borrower's due day counts as on time (#1414): a day of grace.
-   const label =
-      early < -DAY_MS ? 'late' : heldMs < 3 * DAY_MS ? 'very_early' : share >= 0.6 || early <= 7 * DAY_MS ? 'near_on_time' : 'early';
+   const label = late ? 'late' : heldMs < 3 * DAY_MS ? 'very_early' : share >= 0.6 || early <= 7 * DAY_MS ? 'near_on_time' : 'early';
    const line =
       label === 'late'
-         ? `Paid ${describeGap(-early)} late.`
+         ? `Paid ${describeGap(paid - realDue)} late.`
          : `Paid ${describeGap(heldMs)} after funding, ${describeGap(Math.max(0, early))} before due (used ${Math.round(share * 100)}% of the term).`;
    return { label, line, heldMs, share };
 };

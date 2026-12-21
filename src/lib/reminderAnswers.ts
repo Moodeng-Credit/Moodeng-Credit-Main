@@ -3,6 +3,8 @@
 // "I need more days" (how many, why) and "Call me". The team hears it at once; the due date does NOT move by itself.
 // Switch telegram_bot_settings.reminder_answers = off | test | on (default off). Server: reminder_answer_state() /
 // answer_reminder() (migration 20261220130000_reminder_answers.sql), which checks everything again.
+// "Move my due date" (switch move_due_date, migration 20261220210000_move_due_date.sql): when the server offers it for
+// this loan (state.moves), the first link moves the date at once instead of asking the team (move_my_due_date()).
 import type { LocaleCode } from '@/i18n/translations';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -17,14 +19,25 @@ export type OpenAnswer = { loan_id: string; answer: AppAnswer; days: number | nu
  * anyDay: test mode (reminder_answers = 'test') on a test account: the card shows on any open loan, whatever its due day.
  * numberWrong: a caller marked their number wrong ("Call today" page): "Call me" is answered with a message, not a call.
  */
-export type ReminderAnswerState = { on: boolean; phone: string | null; open: OpenAnswer[]; anyDay?: boolean; numberWrong?: boolean };
+export type ReminderAnswerState = {
+   on: boolean;
+   phone: string | null;
+   open: OpenAnswer[];
+   anyDay?: boolean;
+   numberWrong?: boolean;
+   /** Switch move_due_date: the loans they can move now, by loan id. Absent while off. */
+   moves?: Record<string, MoveOffer>;
+};
+/** One loan they can move now (app_private.due_move_offer). Dates are 'YYYY-MM-DD'. */
+export type MoveOffer = { dueOn: string; from: string; to: string; left: number; owed: number; payday: string | null };
 export const ANSWERS_OFF: ReminderAnswerState = { on: false, phone: null, open: [] };
 
 /** What answer_reminder said: saved / the same was already open / 3 today already / not this loan now / switch off. */
 export type AnswerStatus = 'saved' | 'already' | 'limit' | 'closed' | 'off' | 'error';
 
 /** Shown when the loan is due within 3 days or already late (daysToDue: 0 = today, negative = late). Pure. */
-export const inAnswerWindow = (daysToDue: number | null | undefined): boolean => typeof daysToDue === 'number' && Number.isFinite(daysToDue) && daysToDue <= 3;
+export const inAnswerWindow = (daysToDue: number | null | undefined): boolean =>
+   typeof daysToDue === 'number' && Number.isFinite(daysToDue) && daysToDue <= 3;
 
 /**
  * Whole days from today (in the loan's zone) to its due day. A due date is stored as midnight UTC of the due day, so
@@ -64,14 +77,99 @@ export const answerStateFrom = (v: unknown): ReminderAnswerState => {
         )
       : [];
    const phone = typeof o.phone === 'string' && /^\+[0-9]{8,15}$/.test(o.phone) ? o.phone : null;
+   const moves = movesFrom(o.moves);
    return {
       on: true,
       phone,
       open,
       ...(o.any_day === true ? { anyDay: true } : {}),
-      ...(o.number_wrong === true ? { numberWrong: true } : {})
+      ...(o.number_wrong === true ? { numberWrong: true } : {}),
+      ...(moves ? { moves } : {})
    };
 };
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const isDay = (v: unknown): v is string => typeof v === 'string' && ISO_DAY.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
+
+/** Pure: the server's moves object; anything odd is left out. Undefined when there is none. */
+export const movesFrom = (v: unknown): Record<string, MoveOffer> | undefined => {
+   if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+   const out: Record<string, MoveOffer> = {};
+   for (const [loanId, raw] of Object.entries(v as Record<string, unknown>)) {
+      const m = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
+      if (!m || !isDay(m.due_on) || !isDay(m.from) || !isDay(m.to) || m.from > m.to || typeof m.left !== 'number' || m.left < 1) continue;
+      const owed = Number(m.owed);
+      out[loanId] = {
+         dueOn: m.due_on,
+         from: m.from,
+         to: m.to,
+         left: m.left,
+         owed: Number.isFinite(owed) ? owed : 0,
+         // Only a payday among the chips shown (the first MOVE_DAY_CHIPS days): never pre-pick a day they can't see.
+         payday: isDay(m.payday) && moveDays({ from: m.from, to: m.to }).includes(m.payday) ? m.payday : null
+      };
+   }
+   return out;
+};
+
+/** At most this many day chips: when the settings allow more days, only the first 7 are offered. */
+export const MOVE_DAY_CHIPS = 7;
+
+/** Every day they can pick, 'YYYY-MM-DD', from..to (the first MOVE_DAY_CHIPS). Pure. */
+export const moveDays = (offer: Pick<MoveOffer, 'from' | 'to'>): string[] => {
+   const days: string[] = [];
+   for (
+      let t = Date.parse(`${offer.from}T00:00:00Z`), end = Date.parse(`${offer.to}T00:00:00Z`);
+      t <= end && days.length < MOVE_DAY_CHIPS;
+      t += 86_400_000
+   )
+      days.push(new Date(t).toISOString().slice(0, 10));
+   return days;
+};
+
+export type MoveStatus = 'moved' | 'already' | 'changed' | 'off' | 'closed' | 'late' | 'used_up' | 'too_far' | 'too_early' | 'error';
+export type MoveResult = { status: MoveStatus; dueOn?: string; movesLeft?: number; owed?: number };
+
+/** The due date the reward windows use (the halfway day, the "pay from" chip): src/lib/rewardDueDate.ts. */
+export { loanRewardDueDate as rewardDueDate } from '@/lib/rewardDueDate';
+
+/**
+ * Moves the due date (move_my_due_date: the server checks every rule again). `seenDue` is the due day the sheet showed
+ * (the offer's due_on): when the loan's due day is no longer that one, the server moves nothing and answers 'already'
+ * (their own move: a second tap, another phone) or 'changed' (the team moved it), with the day it is now. Never throws.
+ */
+export async function moveDueDate(loanId: string, day: string, reason: AnswerReason, seenDue: string): Promise<MoveResult> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc(
+         'move_my_due_date' as never,
+         { p_loan: loanId, p_new_due: day, p_reason: reason, p_seen_due: seenDue } as never
+      );
+      if (error) return { status: 'error' };
+      const o = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
+      const known = ['moved', 'already', 'changed', 'off', 'closed', 'late', 'used_up', 'too_far', 'too_early'] as const;
+      const status = (known as readonly unknown[]).includes(o.status) ? (o.status as MoveStatus) : 'error';
+      return {
+         status,
+         ...(isDay(o.due_on) ? { dueOn: o.due_on } : {}),
+         ...(typeof o.moves_left === 'number' ? { movesLeft: o.moves_left } : {}),
+         ...(o.owed != null && Number.isFinite(Number(o.owed)) ? { owed: Number(o.owed) } : {})
+      };
+   } catch {
+      return { status: 'error' };
+   }
+}
+
+/** 'Sat 26 Dec' (en) / the same in Filipino. Pure. */
+export const moveDayLabel = (iso: string, lang: 'en' | 'fil', parts: 'full' | 'weekday' | 'day' = 'full'): string =>
+   new Date(`${iso}T00:00:00Z`).toLocaleDateString(lang === 'fil' ? 'fil-PH' : 'en-GB', {
+      timeZone: 'UTC',
+      ...(parts !== 'day' ? { weekday: 'short' } : {}),
+      ...(parts !== 'weekday' ? { day: 'numeric' } : {}),
+      ...(parts === 'full' ? { month: 'short' } : {})
+   });
+
+/** '$60' / '$60.50'. Pure. */
+export const moveUsd = (v: number): string => `$${Number.isInteger(v) ? v : v.toFixed(2)}`;
 
 /**
  * Signed in: is the card on for me, the number "Call me" confirms, what I already asked. Any failure = off, silently:
@@ -126,6 +224,20 @@ type Copy = {
    limit: string;
    error: string;
    close: string;
+   /** "Move my due date" (switch move_due_date). Never says how limits work. */
+   moveMine: string;
+   whenPay: string;
+   payday: string;
+   moveTo: (day: string) => string;
+   moved: string;
+   /** The server moved nothing: it was already moved (a second tap, another phone). Shown with the day it is now. */
+   alreadyMoved: string;
+   /** The server moved nothing: the team changed the date meanwhile. Shown with the new day. */
+   dueChanged: string;
+   payBy: (amount: string) => string;
+   movesLeft: (n: number) => string;
+   ok: string;
+   moveRefused: string;
 };
 
 export const ANSWER_COPY: Record<'en' | 'fil', Copy> = {
@@ -149,7 +261,18 @@ export const ANSWER_COPY: Record<'en' | 'fil', Copy> = {
       noNumber: 'We don’t have your number yet. Message us on Messenger.',
       limit: 'We got your messages today. We answer soon.',
       error: 'Couldn’t send. Try again.',
-      close: 'Close'
+      close: 'Close',
+      moveMine: 'Move my due date',
+      whenPay: 'When can you pay?',
+      payday: 'payday',
+      moveTo: (d) => `Move to ${d}`,
+      moved: 'Moved',
+      alreadyMoved: 'Already moved',
+      dueChanged: 'Your due date changed',
+      payBy: (a) => `Pay ${a} by`,
+      movesLeft: (n) => (n === 1 ? 'You can move it 1 more time.' : `You can move it ${n} more times.`),
+      ok: 'OK',
+      moveRefused: 'This date can’t be moved now.'
    },
    // FIL: NEEDS A NATIVE SPEAKER CHECK
    fil: {
@@ -167,14 +290,27 @@ export const ANSWER_COPY: Record<'en' | 'fil', Copy> = {
       sentCall: 'Tatawagan ka namin ngayong araw.',
       // FIL: NEEDS A NATIVE SPEAKER CHECK
       sentMessage: 'Imemensahe ka namin ngayong araw.',
-      askedDays: (n) => (n ? `Humingi ka ng ${n} araw pa. Sasagot kami ngayong araw.` : 'Humingi ka ng dagdag na araw. Sasagot kami ngayong araw.'),
+      askedDays: (n) =>
+         n ? `Humingi ka ng ${n} araw pa. Sasagot kami ngayong araw.` : 'Humingi ka ng dagdag na araw. Sasagot kami ngayong araw.',
       askedCall: 'Humingi ka ng tawag. Tatawagan ka namin ngayong araw.',
       // FIL: NEEDS A NATIVE SPEAKER CHECK
       askedMessage: 'Humingi ka ng tawag. Imemensahe ka namin ngayong araw.',
       noNumber: 'Wala pa kaming numero mo. Mag-message sa amin sa Messenger.',
       limit: 'Natanggap namin ang mga mensahe mo ngayon. Sasagot kami agad.',
       error: 'Hindi naipadala. Subukan ulit.',
-      close: 'Isara'
+      close: 'Isara',
+      // FIL: NEEDS A NATIVE SPEAKER CHECK (move_due_date words, 2026-12-20)
+      moveMine: 'Ilipat ang due date ko',
+      whenPay: 'Kailan ka makakabayad?',
+      payday: 'sahod',
+      moveTo: (d) => `Ilipat sa ${d}`,
+      moved: 'Nailipat na',
+      alreadyMoved: 'Nailipat mo na ito', // FIL: NEEDS A NATIVE SPEAKER CHECK
+      dueChanged: 'Nagbago ang due date mo', // FIL: NEEDS A NATIVE SPEAKER CHECK
+      payBy: (a) => `Bayaran ang ${a} hanggang`,
+      movesLeft: (n) => `Puwede mo pa itong ilipat nang ${n} beses.`,
+      ok: 'OK',
+      moveRefused: 'Hindi na mailipat ang petsang ito ngayon.'
    }
 };
 
@@ -183,15 +319,33 @@ export const answerLang = (locale: LocaleCode | string | null | undefined): keyo
 
 // ---- Dev preview ----
 
-export type CantPaySheet = 'days' | 'call' | 'sent_days' | 'sent_call' | 'limit';
+export type CantPaySheet = 'days' | 'call' | 'sent_days' | 'sent_call' | 'limit' | 'move' | 'moved';
 /** Dev preview only: a fixed state and an open sheet, no calls. */
-export type CantPayPreview = { state: ReminderAnswerState; sheet?: CantPaySheet | null; days?: AnswerDays; reason?: AnswerReason };
+export type CantPayPreview = {
+   state: ReminderAnswerState;
+   sheet?: CantPaySheet | null;
+   days?: AnswerDays;
+   reason?: AnswerReason;
+   /** The "Moved" screen: what move_my_due_date answered. */
+   moved?: MoveResult;
+};
 
-const PREVIEW_SHEETS = ['days', 'call', 'sent_days', 'sent_call', 'limit'] as const;
+const PREVIEW_SHEETS = ['days', 'call', 'sent_days', 'sent_call', 'limit', 'move', 'moved'] as const;
+
+/** Dev preview: a made-up loan of $121 due Tue 22 Dec 2026 that can move to 23..29 Dec, payday Sat 26 Dec. */
+export const PREVIEW_MOVE: MoveOffer = {
+   dueOn: '2026-12-22',
+   from: '2026-12-23',
+   to: '2026-12-29',
+   left: 2,
+   owed: 121,
+   payday: '2026-12-26'
+};
 
 /**
- * Dev preview (/repay-preview): ?cantpay=off|card|days|call|sent_days|sent_call|asked_days|asked_call|limit (off = the page as today),
- * &wrong=1 = their number is marked wrong. A made-up number; nothing is sent. Pure.
+ * Dev preview (/repay-preview): ?cantpay=off|card|days|call|sent_days|sent_call|asked_days|asked_call|limit|move|moved
+ * (off = the page as today), &wrong=1 = their number is marked wrong, &move=1 = the loan can be moved (move and moved
+ * imply it; &left=0 = the last move). A made-up number and loan; nothing is sent. Pure.
  */
 export const cantPayPreviewFrom = (search: string, loanId: string): CantPayPreview => {
    const v = new URLSearchParams(search).get('cantpay') ?? 'card';
@@ -201,17 +355,33 @@ export const cantPayPreviewFrom = (search: string, loanId: string): CantPayPrevi
          : v === 'asked_call' || v === 'sent_call'
            ? [{ loan_id: loanId, answer: 'call' as const, days: null, reason: null, created_at: '2026-12-20T03:00:00Z' }]
            : [];
+   const q = new URLSearchParams(search);
    const sheet = (PREVIEW_SHEETS as readonly string[]).includes(v) ? (v as CantPaySheet) : null;
+   const canMove = q.get('move') === '1' || v === 'move' || v === 'moved';
+   const left = q.get('left') === '0' ? 0 : 1;
    return {
       state:
          v === 'off'
             ? ANSWERS_OFF
-            : { on: true, phone: '+639170000000', open, ...(new URLSearchParams(search).get('wrong') === '1' ? { numberWrong: true } : {}) },
+            : {
+                 on: true,
+                 phone: '+639170000000',
+                 open,
+                 ...(q.get('wrong') === '1' ? { numberWrong: true } : {}),
+                 ...(canMove ? { moves: { [loanId]: PREVIEW_MOVE } } : {})
+              },
       sheet,
-      ...(v === 'days' ? { days: 5 as const, reason: 'pay_late' as const } : {})
+      ...(v === 'days' ? { days: 5 as const, reason: 'pay_late' as const } : {}),
+      ...(v === 'move' ? { reason: 'pay_late' as const } : {}),
+      ...(v === 'moved'
+         ? { moved: { status: 'moved' as const, dueOn: PREVIEW_MOVE.payday ?? PREVIEW_MOVE.to, movesLeft: left, owed: PREVIEW_MOVE.owed } }
+         : {})
    };
 };
 
 /** Dev builds only: ?cantpay=… on any page (the dashboard preview) shows the card from cantPayPreviewFrom. Else undefined. */
-export const devCantPayPreview = (loanId: string, search = typeof window === 'undefined' ? '' : window.location.search): CantPayPreview | undefined =>
+export const devCantPayPreview = (
+   loanId: string,
+   search = typeof window === 'undefined' ? '' : window.location.search
+): CantPayPreview | undefined =>
    import.meta.env.DEV && new URLSearchParams(search).has('cantpay') ? cantPayPreviewFrom(search, loanId) : undefined;

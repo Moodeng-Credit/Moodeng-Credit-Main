@@ -17,6 +17,7 @@ import { isUserVerified } from '@/lib/isUserVerified';
 import { useLadderLive } from '@/lib/ladderGate';
 import { capUsableLimit } from '@/lib/pace';
 import { getDaysUntilDueDay, getDueDayEnd, getLoanTimezone, getRewardFromAt } from '@/lib/loanDeadline';
+import { loanRewardDueDate } from '@/lib/rewardDueDate';
 import { borrowerRemaining } from '@/lib/feeDiscount';
 import { currentDueDate, currentMilestone } from '@/lib/repaymentSchedule';
 import { getBaseWalletLockStatus } from '@/lib/walletProvider';
@@ -122,7 +123,7 @@ export function useDashboardV2Model(): { model: DashboardV2Model; isSignedIn: bo
             // Calendar days in the borrower's zone: 0 = due today, negative = overdue.
             daysRemaining: getDaysUntilDueDay(dueDay, getLoanTimezone(loan)),
             deadline: getDueDayEnd(dueDay, getLoanTimezone(loan)).toISOString(),
-            rewardFrom: loan.fundedAt ? (getRewardFromAt(loan.fundedAt, loan.dueDate, getLoanTimezone(loan))?.toISOString() ?? null) : null,
+            rewardFrom: loan.fundedAt ? (getRewardFromAt(loan.fundedAt, loanRewardDueDate(loan), getLoanTimezone(loan))?.toISOString() ?? null) : null,
             finalDeadline: getDueDayEnd(loan.dueDate, getLoanTimezone(loan)).toISOString(),
             zone: getLoanTimezone(loan),
             // For the "Your next loan" card: the 48-hour floor and whether it's a full-limit loan.

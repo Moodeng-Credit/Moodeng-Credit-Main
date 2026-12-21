@@ -7,7 +7,8 @@
 // staging, whichever edge function code is deployed, and nothing is held. The ladder's backfill
 // (app_private.backfill_window_progressions, G2) then marks what this code raised, and every loan repaid
 // before the gate opened stays this code's ('before_deploy'). Delete this file and creditAndPointsStaging.ts
-// once the gate is open on live.
+// once the gate is open on live. Since "Move my due date" (#2412) too early reads the reward due date (the due date
+// before the borrower's own moves), as the live code does; late keeps the real one.
 import {
    drawLimitSpin,
    earnsLimitSpin,
@@ -20,6 +21,7 @@ import {
    MAX_CREDIT_LIMIT,
    toNumber
 } from './creditAndPointsStaging.ts';
+import { rewardDueDate } from './rewardDueDate.ts';
 
 // deno-lint-ignore no-explicit-any
 type Admin = any;
@@ -68,6 +70,7 @@ export const applyStagingCreditProgression = async (
       loanAmount: toNumber(loan.loan_amount as number | string | null),
       dueDate: String(loan.due_date),
       dueTimezone: (loan.due_timezone as string | null | undefined) ?? null,
+      rewardDueDate: rewardDueDate(String(loan.due_date), loan.due_moved_days, (loan.due_timezone as string | null | undefined) ?? null),
       paidAt: String(loan.repaid_at ?? loan.updated_at ?? new Date().toISOString()),
       fundedAt: (loan.funded_at as string | null | undefined) ?? null,
       joinedAt: (borrower.created_at as string | null | undefined) ?? null

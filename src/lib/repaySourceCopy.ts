@@ -7,6 +7,7 @@
 // repay_source_card (default off): off, loading or any error = no card, the paid screen exactly as before.
 import { getRewardFromAt } from '@/lib/loanDeadline';
 import type { RepaySource } from '@/lib/quickQuestions';
+import { rewardDueDate } from '@/lib/rewardDueDate';
 
 export const REPAY_SOURCE_TITLE = 'Where did the money come from?';
 export const REPAY_SOURCE_SUBTITLE = 'It helps us say yes faster.';
@@ -35,16 +36,18 @@ export const REPAY_SOURCE_FIL: Record<string, string> = {
 /**
  * Fully repaid before the loan's 2nd half: paid before 00:00 (loan's zone) on its halfway day, never
  * counting the first 48h as 2nd half (getRewardFromAt = app_private.loan_reward_from_at, the definition
- * save_repay_source checks again). No funding time or due date = not early. Pure.
+ * save_repay_source checks again). The halfway day is the one before the borrower's own moves
+ * (rewardDueDate, dueMovedDays). No funding time or due date = not early. Pure.
  */
 export const isRepaidBeforeSecondHalf = (loan: {
    fundedAt?: string | null;
    dueDate?: string | Date | null;
+   dueMovedDays?: number | null;
    dueTimezone?: string | null;
    paidAt: string | number | Date;
 }): boolean => {
    if (!loan.fundedAt || !loan.dueDate) return false;
-   const from = getRewardFromAt(loan.fundedAt, loan.dueDate, loan.dueTimezone);
+   const from = getRewardFromAt(loan.fundedAt, rewardDueDate(loan.dueDate, loan.dueMovedDays, loan.dueTimezone), loan.dueTimezone);
    const paid = new Date(loan.paidAt).getTime();
    return from !== null && Number.isFinite(paid) && paid < from.getTime();
 };

@@ -91,6 +91,11 @@ type CreditProgressionInput = {
     * `currentLimit` (a Limit Spin opened or another raise after they asked). "Full-limit loan" is judged against it; the new limit still builds on `currentLimit`.
     */
    fullLimitAgainst?: number | null;
+   /**
+    * "Move my due date": the due date the reward windows use (loanRewardDueDate: before the borrower's own moves).
+    * Only the too-early rule reads it; late / on time keep `dueDate`. Missing = `dueDate`.
+    */
+   rewardDueDate?: string | null;
 };
 
 type CreditProgressionResult = {
@@ -202,7 +207,8 @@ export const evaluateCreditProgression = ({
    joinedAt,
    market = null,
    lowIncome = false,
-   fullLimitAgainst = null
+   fullLimitAgainst = null,
+   rewardDueDate: rewardDue = null
 }: CreditProgressionInput): CreditProgressionResult => {
    const normalizedLimit = getEffectiveCreditLimit(currentLimit, isVerified);
    const repaid = toNumber(repaidAmount ?? 0);
@@ -229,7 +235,7 @@ export const evaluateCreditProgression = ({
       isFullLimitLoan &&
       normalizedLimit < MAX_CREDIT_LIMIT &&
       (lateStillGrows || !isLate) &&
-      !isTooEarlyRepay(fundedAt, paidAt, dueDate, dueTimezone, { lowIncome });
+      !isTooEarlyRepay(fundedAt, paidAt, rewardDue ?? dueDate, dueTimezone, { lowIncome });
 
    return {
       shouldLevelUp: canLevelUp,

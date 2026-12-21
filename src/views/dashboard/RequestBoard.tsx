@@ -3095,7 +3095,11 @@ function RequestBoard$() {
          ) : null}
          {formOpen && card === 'pay' && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayStep onDone={payCard.done} /> : null}
          {formOpen && card === 'route' && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayRouteStep onDone={payRouteCard.done} /> : null}
-         {formOpen && card === 'reach' && !idNeedsOnboarding && !isIdOnboardingLoading ? <ReachStep numberOnly={user?.reachGiven === true} onDone={reachCard.done} /> : null}
+         {formOpen && card === 'reach' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
+            // "Not now" (only when the card cannot be finished, e.g. the one number they have is marked wrong): the form
+            // goes on, nothing saved, the mark stays, the card comes back next time.
+            <ReachStep numberOnly={user?.reachGiven === true} onDone={reachCard.done} onSkip={reachCard.done} />
+         ) : null}
          {formOpen && card === 'money' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             <MoneyNowStep known={moneyNow.known} mode={moneyNow.mode === 'recheck' ? 'recheck' : 'full'} onDone={moneyNow.done} />
          ) : null}
