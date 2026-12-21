@@ -4,19 +4,23 @@ import { X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
 import { InfoNeededRows, PdfOpenedLine, useInfoNeeded } from '@/components/InfoNeeded';
+import PaperQuestionsCard from '@/components/PaperQuestionsCard';
 
 import { type InfoNeeded, infoNeededCount } from '@/lib/infoNeeded';
 import { REQUEST_COPY, type RequestLanguage } from '@/lib/requestStatusCopy';
 import { RequestHelp } from '@/views/dashboard/components/RequestStatusCard';
 
-/** "What's missing" for a sent request: each thing by name with the button that sends it (InfoNeededRows), and help. */
+/** "What's missing" for a sent request: each thing by name with the button that sends it, our open question, and help. */
 export default function RequestFixSheet({
    language,
    onClose,
+   asks = 'no',
    preview
 }: {
    language: RequestLanguage;
    onClose: () => void;
+   /** Our question about a paper they sent: none, together with things to send, or the only thing. */
+   asks?: 'no' | 'too' | 'only';
    preview?: InfoNeeded;
 }) {
    const copy = REQUEST_COPY[language];
@@ -36,6 +40,12 @@ export default function RequestFixSheet({
          before?.focus?.({ preventScroll: true });
       };
    }, []);
+   const isAllIn = info && !infoNeededCount(info) && !pdfOpened;
+   const allIn = isAllIn ? (
+      <p className="text-[15px] leading-[21px] text-[#70617F] dark:text-[#A89BB8]" role="status">
+         {copy.missingDone}
+      </p>
+   ) : null;
    return createPortal(
       <div className="fixed inset-0 z-[90] flex items-end justify-center" data-testid="request-fix-sheet">
          <button
@@ -58,7 +68,7 @@ export default function RequestFixSheet({
                   className="text-[22px] font-bold leading-[28px] tracking-[-0.03em] text-[#040033] dark:text-[#F0EAFF]"
                   id="request-fix-title"
                >
-                  {copy.missingTitle}
+                  {asks === 'only' ? copy.questionTitle : copy.missingTitle}
                </h2>
                <button
                   aria-label={copy.close}
@@ -72,11 +82,8 @@ export default function RequestFixSheet({
             {pdfOpened ? <PdfOpenedLine language={language} /> : null}
             {info && infoNeededCount(info) ? (
                <InfoNeededRows info={info} language={language} onDone={() => void refresh()} onOpened={onOpened} />
-            ) : info && !pdfOpened ? (
-               <p className="text-[15px] leading-[21px] text-[#70617F] dark:text-[#A89BB8]" role="status">
-                  {copy.missingDone}
-               </p>
             ) : null}
+            {asks === 'no' ? allIn : <PaperQuestionsCard className="-mx-1" language={language} otherwise={allIn} />}
             <RequestHelp language={language} source="request_missing" />
          </div>
       </div>,

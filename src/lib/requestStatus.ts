@@ -47,7 +47,7 @@ export type RequestCardKey = 'needs_you' | 'checking' | 'ready' | 'team' | 'amou
 /** Papers · Check · On the board · Funded. `now` is the step they are on; everything before it is done. */
 export type RequestStepIndex = 0 | 1 | 2 | 3;
 /** What we still need, or what a person is looking at: a paper by its server name, or one of these. */
-export type RequestItem = { kind: 'paper' | 'info'; label: string } | { kind: 'pdf_password' } | { kind: 'video' };
+export type RequestItem = { kind: 'paper' | 'info'; label: string } | { kind: 'pdf_password' } | { kind: 'video' } | { kind: 'question' };
 export type RequestCard = {
    key: RequestCardKey;
    now: RequestStepIndex;
@@ -81,12 +81,14 @@ const teamCard = (papers: MyPapers | null | undefined): RequestCard => {
 
 /**
  * The one state of the card, or null while we don't know yet (better no card than a wrong one). `papers` and `info`:
- * undefined = still asking, null = couldn't be read. Pure.
+ * undefined = still asking, null = couldn't be read. `asks`: we have a question open about a paper they sent
+ * (public.my_paper_questions), null = couldn't be read. Pure.
  */
 export function requestCard(
    request: RequestInMotion,
    papers: MyPapers | null | undefined,
-   info: InfoNeeded | null | undefined
+   info: InfoNeeded | null | undefined,
+   asks: boolean | null = false
 ): RequestCard | null {
    if (request.stage === 'draft') {
       // The one thing that says what is missing: without it, nothing true can be said.
@@ -112,9 +114,13 @@ export function requestCard(
             const items: RequestItem[] = info.items.map((i) => ({ kind: 'info', label: i.label }));
             if (info.locked) items.push({ kind: 'pdf_password' });
             if (info.lockedLink) items.push({ kind: 'pdf_password' });
+            if (asks) items.push({ kind: 'question' });
             return { key: 'needs_you', now: 0, items };
          }
-         if (papers === undefined) return null;
+         // Everything is sent and we asked something about it: their turn, on the Check step.
+         if (asks) return { key: 'needs_you', now: 1, items: [{ kind: 'question' }] };
+         // Couldn't look: "Our turn" could be wrong.
+         if (asks === null || papers === undefined) return null;
          if (papersStillReading(papers)) return { key: 'checking', now: 1, items: [] };
          return teamCard(papers);
       }
@@ -126,6 +132,11 @@ export function requestCard(
          return { key: 'team', now: 1, items: [] };
    }
 }
+
+/** The tap opens our question too, not only the things to send. Pure. */
+export const cardAsks = (card: RequestCard | null): boolean => card?.items.some((i) => i.kind === 'question') ?? false;
+/** Nothing to send, only our question to answer. Pure. */
+export const cardOnlyAsks = (card: RequestCard | null): boolean => cardAsks(card) && card!.items.length === 1;
 
 /** Keep looking by itself only while our reader is on it; everything else changes when they come back. Pure. */
 export const requestCardPolls = (card: RequestCard | null): boolean => card?.key === 'checking';
@@ -182,11 +193,11 @@ export function continueRequest(
 
 /** The card of one request on the board, or null: not theirs, not known yet, or the card is off. Pure. */
 export function sentRequestCard(
-   read: { request: RequestInMotion | null; papers: MyPapers | null; info: InfoNeeded | null } | null,
+   read: { request: RequestInMotion | null; papers: MyPapers | null; info: InfoNeeded | null; asks?: boolean | null } | null,
    loanId: string
 ): RequestCard | null {
    const request = read?.request;
-   return read && request?.stage === 'sent' && request.loanId === loanId ? requestCard(request, read.papers, read.info) : null;
+   return read && request?.stage === 'sent' && request.loanId === loanId ? requestCard(request, read.papers, read.info, read.asks) : null;
 }
 
 /**

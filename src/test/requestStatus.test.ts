@@ -10,6 +10,8 @@ import {
 } from '@/lib/loanRequestDraft';
 import type { MyPapers, Paper } from '@/lib/papersStep';
 import {
+   cardAsks,
+   cardOnlyAsks,
    continueRequest,
    type DraftRequest,
    parseMyRequestStatus,
@@ -176,6 +178,27 @@ describe('the one state of a sent request', () => {
       // Guard off: the form lets them send it again, so the card must not say "no need".
       expect(requestCard(sent('info'), papers([paper({ state: 'waiting_team' })], false), none)).not.toHaveProperty('noResend');
       expect(requestCard(sent('info'), null, none)).toEqual({ key: 'team', now: 1, items: [] });
+   });
+   it('everything sent, but we asked a question about a paper: their turn', () => {
+      const p = papers([paper({ state: 'waiting_team' })]);
+      const card = requestCard(sent('info'), p, none, true);
+      expect(card).toEqual({ key: 'needs_you', now: 1, items: [{ kind: 'question' }] });
+      expect(cardOnlyAsks(card)).toBe(true);
+      expect(requestWords(card!, 'en')).toMatchObject({ turn: 'Your turn', title: 'We have a question for you' });
+      // Together with something to send: one list, and the row stays on Papers.
+      const both = requestCard(sent('info'), p, { ...none, token: 't', items: [{ label: 'Your electric bill', hint: null }] }, true);
+      expect(both).toMatchObject({
+         key: 'needs_you',
+         now: 0,
+         items: [{ kind: 'info', label: 'Your electric bill' }, { kind: 'question' }]
+      });
+      expect([cardAsks(both), cardOnlyAsks(both)]).toEqual([true, false]);
+      expect(requestWords(both!, 'en').title).toBe('We need 2 things from you');
+      // Answered: our turn again. Couldn't look: no guess.
+      expect(requestCard(sent('info'), p, none, false)?.key).toBe('team');
+      expect(requestCard(sent('info'), p, none, null)).toBeNull();
+      // Already with moo-lenders: the question stays on home, the card says where the request is.
+      expect(requestCard(sent(null), null, null, true)?.key).toBe('on_board');
    });
    it('what we need could not be read: no guess', () => {
       expect(requestCard(sent('info'), papers([]), null)).toBeNull();

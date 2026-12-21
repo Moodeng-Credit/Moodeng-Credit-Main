@@ -50,7 +50,7 @@ export function useRequestStatus(userId: string | null | undefined): RequestStat
    // Another account on the same phone never sees the one before.
    const mine = state && state.user === userId ? state : null;
    const read = mine?.read ?? null;
-   const card = read?.request ? requestCard(read.request, read.papers, read.info) : null;
+   const card = read?.request ? requestCard(read.request, read.papers, read.info, read.asks) : null;
    const polls = requestCardPolls(card);
    useEffect(() => {
       if (!polls) {

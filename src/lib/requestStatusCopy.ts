@@ -2,7 +2,7 @@
 // Never: a promise of money or time, a reason for a decision, "we couldn't read it" (the server doesn't tell us why a
 // paper waits for a person). Papers are never asked for in chat; "Message us" is for help.
 import { paperText } from '@/lib/papersStep';
-import type { RequestCard, RequestItem } from '@/lib/requestStatus';
+import { cardOnlyAsks, type RequestCard, type RequestItem } from '@/lib/requestStatus';
 
 export type RequestLanguage = 'en' | 'fil';
 export type RequestAction = 'missing' | 'send' | 'call';
@@ -29,6 +29,8 @@ export const REQUEST_COPY = {
       dismiss: 'Hide this request',
       video: 'A short video answer',
       pdfPassword: 'Your PDF password',
+      question: 'About a paper you sent',
+      questionTitle: 'A question for you',
       missingTitle: 'What’s missing',
       missingDone: 'We have everything. Our team is checking it.',
       keepChecking: 'Close, see my request',
@@ -53,6 +55,8 @@ export const REQUEST_COPY = {
       dismiss: 'Itago ang request na ito',
       video: 'Isang maikling video na sagot',
       pdfPassword: 'Password ng PDF mo',
+      question: 'Tungkol sa papel na sinend mo',
+      questionTitle: 'May tanong kami sa iyo',
       missingTitle: 'Ang kulang',
       missingDone: 'Kumpleto na. Tinitingnan na ito ng team namin.',
       keepChecking: 'Isara, tingnan ang request ko',
@@ -84,7 +88,9 @@ export const requestItemName = (item: RequestItem, language: RequestLanguage): s
       ? REQUEST_COPY[language].video
       : item.kind === 'pdf_password'
         ? REQUEST_COPY[language].pdfPassword
-        : paperText(item.label, language);
+        : item.kind === 'question'
+          ? REQUEST_COPY[language].question
+          : paperText(item.label, language);
 
 /** Everything the card says in one state. Pure. */
 export function requestWords(card: RequestCard, language: RequestLanguage): Words {
@@ -94,6 +100,12 @@ export function requestWords(card: RequestCard, language: RequestLanguage): Word
    // FIL: native check (every fil line below)
    switch (card.key) {
       case 'needs_you':
+         if (cardOnlyAsks(card))
+            return {
+               turn: c.you,
+               title: fil ? 'May tanong kami sa iyo' : 'We have a question for you',
+               action: { kind: 'missing', label: fil ? 'Sagutin' : 'Answer it' }
+            };
          return {
             turn: c.you,
             title: fil ? `May ${n} bagay kaming kailangan sa iyo` : n === 1 ? 'We need 1 thing from you' : `We need ${n} things from you`,
