@@ -33,8 +33,7 @@ const GcryptoPictureSteps = ({ shortfall }: GcryptoPictureStepsProps) => (
    <div className="mt-3 space-y-3">
       {shortfall !== null && shortfall > 0 ? (
          <p className="rounded-lg bg-[#fff6d6] px-3 py-2 text-[12px] font-semibold leading-snug text-[#4a2a00] dark:bg-[#3a2e10] dark:text-[#ffe27a]">
-            Buy about ${formatCurrency(suggestedBuyAmount(shortfall))} USDC. GCrypto takes a small fee, so a little extra makes sure you
-            have enough.
+            Buy ${formatCurrency(suggestedBuyAmount(shortfall))} USDC. That includes GCrypto’s 0.01 USDC send fee.
          </p>
       ) : null}
       {STEPS.map((step, i) => (

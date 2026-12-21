@@ -9,6 +9,9 @@
 //   Cal.com. A move by the team (🔄 Change time) never counts. The 3rd one rejects them — booked
 //   through us it is refused instead of booked; moved on Cal.com, the moved call is cancelled.
 //
+// /reopen starts them over: only strikes after the team let them back in count (linked_account_alerts
+// .team_cleared_at, which /reopen stamps). Otherwise the old ones reject them again at once.
+//
 // Anyone who has attended a call, or is already approved/rejected, is left alone. The reject is the
 // normal one (rejectUser: cards stamped, call cancelled, Discord line) with its own message, and
 // users.loan_access_reject_reason + the request's decided_by say why.
@@ -33,14 +36,21 @@ export const BOOKING_LOG_START = '2026-11-19T17:00:00Z';
 // income_costs: pre-screening medical costs still to come are too high for their income, and nobody on the
 // team decided within 2 hours (George, 2026-11-21). Same automatic path, its own message.
 // linked_account: the same person as an account we already turned down (linkedAccounts.ts autoRejectLinked).
-export type StrikeReason = 'missed_calls' | 'too_many_reschedules' | 'income_costs' | 'linked_account';
+// no_income: the income questions ended on "Not yet" (student, nothing coming in, an allowance) — the kind
+// "come back when you have income" message, never a harsh no (intakePlacement.ts / preScreeningAsk.ts).
+// gambling: betting / casino lines in their proof of income (incomeDocGambling.ts, 2026-12-13).
+// no_papers: a new sign-up who never sent one money paper, reminded on day 2 and day 5 (signupNoPapers.ts, 2026-12-15).
+export type StrikeReason = 'missed_calls' | 'too_many_reschedules' | 'income_costs' | 'linked_account' | 'no_income' | 'gambling' | 'no_papers';
 export const UNCONFIRMED_DECIDED_BY = 'unconfirmed-slot-released';
 
 export const REJECT_LABEL: Record<StrikeReason, string> = {
    missed_calls: `auto: missed ${MISSED_CALLS_LIMIT} calls`,
    too_many_reschedules: `auto: rescheduled ${RESCHEDULE_LIMIT} times`,
    income_costs: 'auto: costs too high for their income',
-   linked_account: 'auto: same person as a rejected account'
+   linked_account: 'auto: same person as a rejected account',
+   no_income: 'auto: not yet (no income of their own yet)',
+   gambling: 'auto: gambling in their history',
+   no_papers: 'auto: no papers sent in 7 days'
 };
 
 /** Distinct missed calls from their timestamps (records within 2 hours are the same call). */
@@ -55,18 +65,24 @@ export const countMissedCalls = (isos: Array<string | null | undefined>): number
 /** Reschedules so far: bookings after the first, plus their own Cal.com moves. */
 export const countReschedules = (bookings: number, ownMoves: number): number => Math.max(bookings - 1, 0) + ownMoves;
 
+/** Recorded after the team's /reopen (or never reopened). An unreadable time is kept out only when there was a reopen. */
+export const afterReopen = (iso: string | null | undefined, reopenedAt: string | null): boolean =>
+   !reopenedAt || (Boolean(iso) && Date.parse(iso as string) > Date.parse(reopenedAt));
+
 export type CallStrikes = { missed: number; bookings: number; reschedules: number; exempt: boolean };
 
 export const loadCallStrikes = async (svc: SupabaseClient, userId: string): Promise<CallStrikes> => {
-   const [{ data: user }, { data: requests }, { data: noShows }, { data: events }] = await Promise.all([
+   const [{ data: user }, { data: requests }, { data: noShows }, { data: events }, { data: cleared }] = await Promise.all([
       svc.from('users').select('loan_access_status, video_call_outcome, is_test').eq('id', userId).maybeSingle(),
       svc.from('loan_access_requests').select('status, created_at, decided_at, decided_by').eq('user_id', userId).eq('kind', 'call'),
       svc.from('video_call_no_shows').select('kind, recorded_at').eq('user_id', userId).eq('active', true),
-      svc.from('call_events').select('kind, recorded_at').eq('user_id', userId)
+      svc.from('call_events').select('kind, recorded_at').eq('user_id', userId),
+      svc.from('linked_account_alerts').select('team_cleared_at').eq('user_id', userId).maybeSingle()
    ]);
+   const reopenedAt = (cleared as { team_cleared_at: string | null } | null)?.team_cleared_at ?? null;
    const reqs = (requests ?? []) as Array<{ status: string; created_at: string; decided_at: string | null; decided_by: string | null }>;
    const logged = (noShows ?? []) as Array<{ kind: string; recorded_at: string }>;
-   const evs = (events ?? []) as Array<{ kind: string; recorded_at: string }>;
+   const evs = ((events ?? []) as Array<{ kind: string; recorded_at: string }>).filter((e) => afterReopen(e.recorded_at, reopenedAt));
    const u = user as { loan_access_status?: string | null; video_call_outcome?: string | null } | null;
    const exempt =
       !u ||
@@ -76,12 +92,12 @@ export const loadCallStrikes = async (svc: SupabaseClient, userId: string): Prom
       logged.some((r) => r.kind === 'attended');
 
    const missed = countMissedCalls([
-      ...reqs.filter((r) => r.status === 'no_show' || (r.status === 'expired' && r.decided_by === UNCONFIRMED_DECIDED_BY)).map((r) => r.decided_at),
-      ...logged.filter((r) => r.kind === 'no_show').map((r) => r.recorded_at),
+      ...reqs.filter((r) => r.status === 'no_show' || (r.status === 'expired' && r.decided_by === UNCONFIRMED_DECIDED_BY)).map((r) => r.decided_at).filter((t) => afterReopen(t, reopenedAt)),
+      ...logged.filter((r) => r.kind === 'no_show').map((r) => r.recorded_at).filter((t) => afterReopen(t, reopenedAt)),
       ...evs.filter((e) => e.kind === 'unconfirmed').map((e) => e.recorded_at)
    ]);
    const bookings =
-      evs.filter((e) => e.kind === 'booked').length + reqs.filter((r) => Date.parse(r.created_at) < Date.parse(BOOKING_LOG_START)).length;
+      evs.filter((e) => e.kind === 'booked').length + reqs.filter((r) => Date.parse(r.created_at) < Date.parse(BOOKING_LOG_START) && afterReopen(r.created_at, reopenedAt)).length;
    const reschedules = countReschedules(bookings, evs.filter((e) => e.kind === 'moved').length);
    return { missed, bookings, reschedules, exempt };
 };

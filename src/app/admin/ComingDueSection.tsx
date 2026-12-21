@@ -8,12 +8,13 @@ import IndonesiaBadge from '@/components/IndonesiaBadge';
 import AdminDeadline from './AdminDeadline';
 import { type ComingDueLoan, connectBorrower, listComingDueLoans, nudgeBorrower } from './adminSupabase';
 
-type BucketId = 'overdue' | 'due3' | 'due7' | 'due14' | 'due30' | 'upcoming';
+type BucketId = 'overdue' | 'due3' | 'due7' | 'due10' | 'due14' | 'due30' | 'upcoming';
 
 const BUCKETS: Array<{ id: BucketId; label: string; test: (days: number) => boolean }> = [
    { id: 'overdue', label: 'Overdue', test: (d) => d < 0 },
    { id: 'due3', label: 'Next 3 days', test: (d) => d >= 0 && d <= 3 },
    { id: 'due7', label: 'Next 7 days', test: (d) => d >= 0 && d <= 7 },
+   { id: 'due10', label: 'Next 10 days', test: (d) => d >= 0 && d <= 10 },
    { id: 'due14', label: 'Next 14 days', test: (d) => d >= 0 && d <= 14 },
    { id: 'due30', label: 'Next 30 days', test: (d) => d >= 0 && d <= 30 },
    { id: 'upcoming', label: 'All upcoming', test: (d) => d >= 0 }
@@ -37,6 +38,20 @@ function shortDate(value: string | null): string {
    if (!value) return '—';
    const d = new Date(value);
    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
+}
+
+/** wa.me link for a saved WhatsApp number, or null when there is none. */
+function whatsappLink(number: string | null | undefined): string | null {
+   const digits = (number ?? '').replace(/\D/g, '');
+   return digits.length >= 8 ? `https://wa.me/${digits}` : null;
+}
+
+/** Their Facebook profile when we have the link, else a Facebook people search for their name. */
+function facebookLink(name: string | null | undefined, profileUrl: string | null | undefined): string | null {
+   const url = (profileUrl ?? '').trim();
+   if (/^https?:\/\/([a-z0-9-]+\.)?(facebook|fb)\.com\//i.test(url)) return url;
+   const who = (name ?? '').trim();
+   return who ? `https://www.facebook.com/search/people/?q=${encodeURIComponent(who)}` : null;
 }
 
 function countdownLabel(days: number): string {
@@ -140,7 +155,15 @@ export default function ComingDueSection({
          .filter((l) => activeBucket.test(l.days_until_due))
          .filter((l) => {
             if (!q) return true;
-            const fields = [l.tracking_id, l.borrower?.username, l.lender?.username, l.reason, l.market === 'ID' ? 'indonesia 🇮🇩' : null];
+            const fields = [
+               l.tracking_id,
+               l.borrower?.username,
+               l.borrower?.facebook_name,
+               l.borrower?.whatsapp_number,
+               l.lender?.username,
+               l.reason,
+               l.market === 'ID' ? 'indonesia 🇮🇩' : null
+            ];
             return fields.some((f) => (f ?? '').toLowerCase().includes(q));
          });
    }, [loans, activeBucket, search]);
@@ -274,6 +297,30 @@ export default function ComingDueSection({
                               <div className="space-y-0.5">
                                  <div>{l.borrower?.email ?? '—'}</div>
                                  {l.borrower?.telegram_username ? <div>@{l.borrower.telegram_username}</div> : null}
+                                 {whatsappLink(l.borrower?.whatsapp_number) ? (
+                                    <div>
+                                       <a
+                                          href={whatsappLink(l.borrower?.whatsapp_number) ?? undefined}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="font-bold text-emerald-300 underline"
+                                       >
+                                          WhatsApp +{(l.borrower?.whatsapp_number ?? '').replace(/\D/g, '')}
+                                       </a>
+                                    </div>
+                                 ) : null}
+                                 {facebookLink(l.borrower?.facebook_name, l.borrower?.facebook_profile_url) ? (
+                                    <div>
+                                       <a
+                                          href={facebookLink(l.borrower?.facebook_name, l.borrower?.facebook_profile_url) ?? undefined}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="font-bold text-sky-300 underline"
+                                       >
+                                          Facebook: {l.borrower?.facebook_name || 'profile'}
+                                       </a>
+                                    </div>
+                                 ) : null}
                               </div>
                            </td>
                            <td className="px-4 py-3 text-right text-sm font-black text-white">{money(l.outstanding)}</td>

@@ -49,6 +49,12 @@ interface AdminSearchProps {
 const isTypingTarget = (target: EventTarget | null) =>
    target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
+/** People first, everything else in its existing order. Pure. */
+export const personFirst = (results: AdminSearchResult[]): AdminSearchResult[] => [
+   ...results.filter((r) => r.kind === 'user'),
+   ...results.filter((r) => r.kind !== 'user')
+];
+
 export default function AdminSearch({ pages, users, requests, onSelect }: AdminSearchProps) {
    const [query, setQuery] = useState('');
    const [open, setOpen] = useState(false);
@@ -65,7 +71,9 @@ export default function AdminSearch({ pages, users, requests, onSelect }: AdminS
 
    // AI picks go right after the local page matches. A page already matched locally keeps its place and
    // gains the AI's reason; only new pages get their own row, so arrow positions don't jump around.
-   const results = useMemo(() => {
+   // A person who matches comes first, so typing a name and pressing Enter opens that person.
+   const results = useMemo(() => personFirst(mergeAi()), [local, aiAnswer, pages]); // eslint-disable-line react-hooks/exhaustive-deps
+   function mergeAi(): AdminSearchResult[] {
       if (aiAnswer?.status !== 'done' || aiAnswer.picks.length === 0) return local;
       const why = new Map(aiAnswer.picks.map((pick) => [pick.id, pick.why]));
       const localPages = local
@@ -77,7 +85,7 @@ export default function AdminSearch({ pages, users, requests, onSelect }: AdminS
          return page && !localPageIds.has(page.id) ? [{ kind: 'ai', id: page.id, title: page.label, detail: pick.why || page.group }] : [];
       });
       return [...localPages, ...aiRows, ...local.filter((r) => r.kind !== 'page')];
-   }, [local, aiAnswer, pages]);
+   }
 
    const askAi = (raw: string) => {
       const key = aiKey(raw);

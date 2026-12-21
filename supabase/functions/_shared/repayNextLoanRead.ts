@@ -1,6 +1,8 @@
 import { sendTelegramMessage } from './telegram.ts';
 import { alertDeepSeekFailure } from './deepseekAlert.ts';
 import { withToday } from './aiToday.ts';
+import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
+import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 
 // "Ready for a bigger loan?" read, posted as a reply under each "✅ Loan repaid" card in the team
 // Telegram group. DeepSeek gets the borrower's call sheet (+ the Zoom summary if there is one), their
@@ -99,7 +101,7 @@ export const describeTiming = (loan: Loan, now = new Date()) => {
    return { label, line, heldMs, share };
 };
 
-const SYSTEM_PROMPT = `You help a small micro-lender in the Philippines decide if a borrower who just repaid is ready for a bigger next loan. Loans are small ($15-$140 USDC, about 58 PHP per USD), 10% interest, usually 1 month. Each full repayment raises the limit.
+const SYSTEM_PROMPT = `You help a small micro-lender in the Philippines decide if a borrower who just repaid is ready for a bigger next loan. Loans are small ($10-$140 USDC, about 58 PHP per USD), 10% interest, usually 1 month. Each full repayment raises the limit.
 
 The known scam: a group of people (often recruited by one person via the same referral code) take the smallest loan and repay it within a day or two, just to climb to bigger limits, then stop paying. Real borrowers who need money for a business or bills usually hold it for a while and pay near the due date. Repaying early is NOT bad by itself — weigh it with the rest: does the call sheet story make sense for holding the money that briefly (e.g. stock bought and sold fast), do others on the same referral code show the same fast pattern, does the income cover the next loan. Very fast onboarding (signed up, approved and cashed out the same day) is normal for eager borrowers, but together with a very fast repay and a referral group doing the same it adds to the concern.
 
@@ -127,9 +129,11 @@ const loadContext = async (svc: SupabaseClient, loan: Loan) => {
    ]);
    const user = userRes.data ?? {};
 
-   // Next loan size = the credit-limit rule the app uses (cs clamped to $15–$140 once ID-verified), held to any team cap.
+   // Next loan size = the credit-limit rule the app uses (none saved = $15, never under $10, at most $140, once
+   // ID-verified), held to any team cap.
    const verified = String(user.is_didit) === 'ACTIVE' || String(user.is_world_id) === 'ACTIVE';
-   const limit = Math.min(Math.max(num(user.cs), 15), 140);
+   const savedLimit = num(user.cs);
+   const limit = savedLimit > 0 ? Math.min(Math.max(savedLimit, 10), 140) : 15;
    const cap = capRes.data?.cap_usd != null ? num(capRes.data.cap_usd) : null;
    const nextAmount = cap != null ? Math.min(limit, cap) : limit;
 
@@ -177,7 +181,10 @@ const loadContext = async (svc: SupabaseClient, loan: Loan) => {
    };
 };
 
-const askDeepSeek = async (apiKey: string, userContent: string): Promise<Read | null> => {
+/** The read's system prompt; income_definitions on adds the definitions (incomeDefinitions.ts). Off = SYSTEM_PROMPT. Pure. */
+export const nextLoanSystem = (definitions = false): string => withScoringIncomeDefinitions(SYSTEM_PROMPT, definitions === true);
+
+const askDeepSeek = async (apiKey: string, userContent: string, definitions = false): Promise<Read | null> => {
    const ctrl = new AbortController();
    const timer = setTimeout(() => ctrl.abort(), 60_000);
    try {
@@ -192,7 +199,7 @@ const askDeepSeek = async (apiKey: string, userContent: string): Promise<Read | 
             max_tokens: 600,
             response_format: { type: 'json_object' },
             messages: [
-               { role: 'system', content: withToday(SYSTEM_PROMPT) },
+               { role: 'system', content: withToday(nextLoanSystem(definitions)) },
                { role: 'user', content: userContent }
             ]
          })
@@ -246,6 +253,36 @@ export const buildNextLoanReadText = (args: {
       .join('\n');
 };
 
+/** This loan's Why-now answer as one line, or null (no row, table missing, any error). */
+const loadWhyNow = async (svc: SupabaseClient, loanId: string): Promise<string | null> => {
+   try {
+      const { data } = await svc.from('loan_request_context').select('category, note').eq('loan_id', loanId).maybeSingle();
+      return data?.category ? `${String(data.category).replace(/_/g, ' ')}${data.note ? ` — "${String(data.note).slice(0, 200)}"` : ''}` : null;
+   } catch {
+      return null;
+   }
+};
+
+/** The read as a repay_next_loan_reads row (the repeat-request check reads its verdict). Pure. */
+export const nextLoanReadRow = (loan: Loan, read: Read) => ({
+   loan_id: loan.id,
+   user_id: loan.borrower_user_id,
+   verdict: typeof read.verdict === 'string' ? read.verdict.slice(0, 20) : null,
+   timing: typeof read.timing === 'string' ? read.timing.slice(0, 40) : null,
+   afford: typeof read.afford === 'string' ? read.afford.slice(0, 20) : null,
+   reasons: Array.isArray(read.reasons) ? read.reasons.filter((r) => typeof r === 'string').slice(0, 3) : []
+});
+
+/** Saves the read (2026-11-29). A failure is only logged: the Telegram reply still goes. */
+const storeNextLoanRead = async (svc: SupabaseClient, loan: Loan, read: Read) => {
+   try {
+      const { error } = await svc.from('repay_next_loan_reads').upsert(nextLoanReadRow(loan, read));
+      if (error) console.error('repayNextLoanRead: not stored', loan.id, error.message);
+   } catch (err) {
+      console.error('repayNextLoanRead: not stored', loan.id, err instanceof Error ? err.message : err);
+   }
+};
+
 /** Post the read as a reply to the "Loan repaid" card. Never throws. */
 export const postRepayNextLoanRead = async (
    svc: SupabaseClient,
@@ -255,12 +292,17 @@ export const postRepayNextLoanRead = async (
 ): Promise<boolean> => {
    try {
       if (!loan.borrower_user_id) return false;
-      const { data: toggle } = await svc.from('telegram_bot_settings').select('value').eq('key', 'repay_next_loan_read').maybeSingle();
+      // The off switch and the income_definitions setting (incomeDefinitions.ts), in one query.
+      const { data: settings } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['repay_next_loan_read', INCOME_DEFINITIONS_KEY]);
+      const rows = Array.isArray(settings) ? (settings as Array<{ key: string; value: unknown }>) : [];
+      const toggle = rows.find((r) => r.key === 'repay_next_loan_read');
       if (String(toggle?.value ?? '').trim().toLowerCase() === 'off') return false;
+      const definitions = incomeDefinitionsFromRows(rows);
       const apiKey = Deno.env.get('DEEPSEEK_API_KEY') ?? '';
       if (!apiKey) return false;
 
       const ctx = await loadContext(svc, loan);
+      const whyNow = await loadWhyNow(svc, loan.id);
       const timing = describeTiming(loan);
       const loanAmount = num(loan.loan_amount);
       const s = ctx.siblings;
@@ -276,14 +318,18 @@ export const postRepayNextLoanRead = async (
          `ONBOARDING: ${ctx.onboarding}`,
          `LOAN HISTORY (oldest first): ${JSON.stringify(ctx.history)}`,
          `SIGN-UP FORM: ${JSON.stringify(ctx.user)}`,
-         `HOST CALL SHEET: ${ctx.sheet ? JSON.stringify(ctx.sheet) : 'none'}`,
+         `HOST CALL SHEET: ${ctx.sheet ? JSON.stringify(deepWithoutPasswords(ctx.sheet)) : 'none'}`,
          `ZOOM CALL SUMMARY: ${ctx.transcript ? JSON.stringify(ctx.transcript) : 'none'}`,
          `PROOF OF INCOME: ${ctx.doc ? JSON.stringify(ctx.doc) : 'none'}`,
-         `SAME REFERRAL CODE: ${s ? JSON.stringify(s) : 'no referral code'}`
+         `SAME REFERRAL CODE: ${s ? JSON.stringify(s) : 'no referral code'}`,
+         // Their "Why now?" answer when they asked for this loan soon after repaying (only exists while
+         // the why_now_card switch is on; nothing added otherwise).
+         ...(whyNow ? [`WHY THEY ASKED AGAIN SO SOON (borrower's own answer): ${whyNow}`] : [])
       ].join('\n\n');
 
-      const read = await askDeepSeek(apiKey, content);
+      const read = await askDeepSeek(apiKey, content, definitions);
       if (!read) return false;
+      await storeNextLoanRead(svc, loan, read);
 
       const text = buildNextLoanReadText({
          username: String(ctx.user.username ?? 'borrower'),

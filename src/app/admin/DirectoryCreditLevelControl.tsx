@@ -4,16 +4,21 @@ import { useEffect, useState } from 'react';
 
 import { type AdminDirectoryUser, shiftAdminCreditLevel } from '@/app/admin/adminSupabase';
 import { useAdminLive } from '@/app/admin/useAdminLive';
-import { getCreditTrack, MAX_CREDIT_LIMIT, STARTING_CREDIT_LIMIT } from '@/config/creditTiers';
+import { MAX_CREDIT_LIMIT, STARTING_CREDIT_LIMIT } from '@/config/creditTiers';
+import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
+import { adminLadderLabel, ladderKind } from '@/lib/ladderWording';
 
-// Track A (joined before October 2026) climbs the old ladder ($20 → $40 → $60); Track B the new one ($10 a level).
+// Legacy (joined before 2026-09-01, isLegacyJoiner) climbs the old ladder ($20 → $40 → $60); everyone else
+// is on the ladder (at most +$10 a step, growth by income group).
 // Move a borrower's credit limit one ladder step up or down from their Directory card — for
 // mistakes, or a level-up they got by repaying early. The server (admin-call-approvals
 // 'credit_level') does the step, so the ladder lives in one place, and posts a note to Discord.
 
 type CreditUser = Pick<AdminDirectoryUser, 'id' | 'username' | 'user_role' | 'cs' | 'created_at'>;
 
-const effective = (cs: number | null | undefined) => Math.min(Math.max(Number(cs ?? 0) || 0, STARTING_CREDIT_LIMIT), MAX_CREDIT_LIMIT);
+// The limit as every rule reads it: none saved = $15, never under $10 (a $10 limit shows as $10, not $15).
+// The lowest LEVEL is still $15, so "− 1 level" is off at $15 and below.
+const effective = (cs: number | null | undefined) => getEffectiveCreditLimit(cs, true);
 
 export default function DirectoryCreditLevelControl({ user }: { user: CreditUser }) {
    const [cs, setCs] = useState(user.cs);
@@ -26,7 +31,8 @@ export default function DirectoryCreditLevelControl({ user }: { user: CreditUser
    if (user.user_role === 'lender') return null;
 
    const limit = effective(cs);
-   const track = getCreditTrack(user.created_at);
+   const kind = ladderKind(user.created_at);
+   const kindLabel = adminLadderLabel(user.created_at);
 
    const shift = async (direction: 'up' | 'down') => {
       if (!window.confirm(`Move ${user.username}'s credit limit one level ${direction} from $${limit}?`)) return;
@@ -52,10 +58,10 @@ export default function DirectoryCreditLevelControl({ user }: { user: CreditUser
       <div className="mt-3 flex flex-wrap items-center gap-2">
          <span className="text-base font-black text-[#c9a7ff]">Credit limit ${limit}</span>
          <span
-            className={`rounded-full px-2 py-0.5 text-sm font-black ${track === 'A' ? 'bg-[#ffce1b] text-[#4a2a00]' : 'bg-[#2a1453] text-[#c9a7ff]'}`}
-            title={track === 'A' ? 'Joined before Oct 2026: old ladder ($20 → $40 → $60 …)' : 'New ladder: +$10 a level'}
+            className={`rounded-full px-2 py-0.5 text-sm font-black ${kind === 'legacy' ? 'bg-[#ffce1b] text-[#4a2a00]' : 'bg-[#2a1453] text-[#c9a7ff]'}`}
+            title={kindLabel.title}
          >
-            Track {track}
+            {kindLabel.badge}
          </span>
          <button type="button" disabled={busy || limit <= STARTING_CREDIT_LIMIT} onClick={() => shift('down')} className={base}>
             − 1 level

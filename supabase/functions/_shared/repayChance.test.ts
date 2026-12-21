@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { combineOpinions, parseRepayChance, repayChanceLine } from './incomeDocs.ts';
+import { combineOpinions, opinionText, parseRepayChance } from './incomeDocs.ts';
 import { buildGrade, combineReads } from './preScreening.ts';
 
 Deno.test('repay chance: clamped to 1–99, reasons trimmed to 2', () => {
@@ -19,9 +19,9 @@ Deno.test('income doc: three reads averaged, reasons from the read closest to th
    const d = combineOpinions([o('lend', 90, ['salary covers it']), o('lend', 80, ['on time before']), o('maybe', 70, ['thin history'])])!;
    assertEquals(d.repayChance, 80);
    assertEquals(d.reasons, ['on time before']);
-   assertEquals(repayChanceLine(d), '🎯 Chance of repaying on time: 80% — on time before');
+   // Saved, but never on the card: an AI guess with nothing to back it (2026-12-15).
+   assertEquals(/%|chance/i.test(opinionText(d)), false);
    assertEquals(combineOpinions([{ verdict: 'lend', note: 'n', ask: [] }])!.repayChance, null);
-   assertEquals(repayChanceLine({ repayChance: null, reasons: [] }), null);
 });
 
 Deno.test('pre-screening: reads averaged and carried into the grade', () => {

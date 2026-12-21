@@ -3,6 +3,7 @@ import { postDiscord } from './discord.ts';
 import type { TelegramInlineKeyboard } from './telegram.ts';
 import { testAccountRow } from './testAccount.ts';
 import { isPlaceholderEmail } from './placeholderEmail.ts';
+import { messengerTakenBy } from './messengerOneAccount.ts';
 
 // When a borrower's Facebook (Messenger) confirmation stalls:
 //   * the messenger-stuck-alerts cron emails the borrower a fresh way through (link + code) — or, with
@@ -249,6 +250,12 @@ export const markMessengerVerified = async (
       .is('verified_at', null)
       .maybeSingle();
    const contactId = (openCode as { suggested_contact_id?: string | null } | null)?.suggested_contact_id ?? null;
+
+   // One Messenger = one account: the DB would quietly drop it, so say why instead of "verified".
+   const takenBy = await messengerTakenBy(supabase, userId, contactId);
+   if (takenBy) {
+      return { ok: false, summary: `Not verified: that Facebook chat is already on ${takenBy.username ? `@${takenBy.username}` : 'another account'}${takenBy.status ? ` (${takenBy.status})` : ''}. One Messenger per account.` };
+   }
 
    const { data: updated, error } = await supabase
       .from('users')

@@ -1,0 +1,275 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { buildEmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
+import { EmmaChecklistBlock } from '@/app/admin/scorecard/EmmaChecklistBlock';
+import { EvidenceCardBody } from '@/app/admin/scorecard/EvidenceCard';
+import { readMoneyAnswers } from '@/app/admin/scorecard/moneyAsks';
+import { NotAddingUpBlock } from '@/app/admin/scorecard/NotAddingUpBlock';
+import { doubtInput, videoInput, withJobDoubt, withSender } from '@/app/admin/scorecard/notAddingUpInput';
+import type { TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
+import { PapersPassBlock } from '@/app/admin/scorecard/PapersPassBlock';
+import { buildScorecard, withMetrics } from '@/app/admin/scorecard/scorecardModel';
+import {
+   loadsComplete,
+   papersAreTheirs,
+   RISK_RETRY_MS,
+   SAVE_DELAY_MS,
+   saveScorecard,
+   type ScorecardLoads,
+   toStoredRow
+} from '@/app/admin/scorecard/scorecardStore';
+import { sharedAiRead, sharedDossier, sharedIncomeDocs, sharedRiskChecks, sharedVideoAnswers } from '@/app/admin/sharedLoads';
+import { type EvidenceLoad, loadPaperNotes, sharedEvidence } from '@/app/admin/user/evidenceApi';
+import { landedPays } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
+import type { Dossier } from '@/app/admin/user/userDossierModel';
+import type { JobStartBand } from '@/lib/evidence/claims';
+import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
+import { isVagueReason } from '@/lib/sickReason';
+import { getLoanSickInfo } from '@/lib/sickReasonApi';
+
+import { type DoubtInput, notAddingUp, payslipNotTheirs } from '../../../../supabase/functions/_shared/notAddingUp';
+
+// What the team has on a borrower (call sheet, top left; Admin → Users → a person): the evidence card, then Emma's list
+// of answers. Team only. It also works out the 11 numbers the Users tab sorts by (scorecardModel.ts) and saves them, but
+// draws none of them: what is drawn is whether each thing is covered and the facts behind it (evidenceRows.ts).
+// Every read here is shared with what the screen already loads (sharedLoads.ts, evidenceApi.ts); each one failing shows
+// as not known, never an error. The numbers are saved (scorecardStore.ts) only when all four reads worked: a failed read
+// must never overwrite a stored number with "not seen yet". The person's AI read (aiReads.ts) is a fifth, optional read:
+// when it fails the card is built and saved as if there were none.
+/** Below this width (the call sheet's left column) each row stacks: the facts go under the name. */
+const NARROW_PX = 520;
+
+function Skeleton() {
+   return (
+      <div aria-busy="true" className="mt-3 space-y-2">
+         {Array.from({ length: 8 }, (_, i) => (
+            <div className="h-9 animate-pulse rounded-lg bg-[#241044] motion-reduce:animate-none" key={i} />
+         ))}
+      </div>
+   );
+}
+
+const settle = <T,>(p: Promise<T>): Promise<T | null> =>
+   p.then(
+      (x) => x,
+      () => null
+   );
+
+export default function BorrowerScorecard({
+   userId,
+   dossier,
+   evidenceLoad,
+   ambitionOverride,
+   jobTimeOverride
+}: {
+   userId: string;
+   dossier?: Dossier | null;
+   /** The evidence read the page already started (the user page shares it with the Evidence section). */
+   evidenceLoad?: Promise<EvidenceLoad>;
+   /** The call sheet's live Ambition tap: undefined = what was saved, null = cleared. */
+   ambitionOverride?: number | null;
+   /** The call sheet's live "How long in this job?" tap: undefined = what was saved, null = cleared. */
+   jobTimeOverride?: JobStartBand | null;
+}) {
+   const [loaded, setLoaded] = useState<ScorecardLoads | null>(null);
+   /** The last row this card saved (as JSON): the same numbers again are not written twice. */
+   const lastSaved = useRef<string | null>(null);
+   const ref = useRef<HTMLElement | null>(null);
+   const [narrow, setNarrow] = useState(false);
+
+   useEffect(() => {
+      let live = true;
+      let retry: ReturnType<typeof setTimeout> | undefined;
+      void Promise.all([
+         dossier !== undefined ? Promise.resolve(dossier) : settle(sharedDossier(userId)),
+         settle(evidenceLoad ?? sharedEvidence(userId)),
+         settle(sharedIncomeDocs(userId)),
+         settle(sharedRiskChecks(userId)),
+         // Optional: a failed AI read is the same as none, and never stops the card or the save.
+         settle(sharedAiRead(userId))
+      ]).then(([d, evidence, docs, risk, aiRead]) => {
+         if (!live) return;
+         setLoaded({ userId, dossier: withSender(d, docs), evidence, docs: docs ? withMetrics(docs, d?.income_docs) : null, risk, aiRead });
+         if (risk) return;
+         // The risk check failed: ask once more in 3 seconds. Only this card's read; the Truth funnel next to it
+         // keeps what it got. On success the card shows Go / Stop and saves, by the usual rule.
+         retry = setTimeout(() => {
+            void settle(sharedRiskChecks(userId)).then((again) => {
+               if (!live || !again) return;
+               setLoaded((prev) => (prev && prev.userId === userId ? { ...prev, risk: again } : prev));
+            });
+         }, RISK_RETRY_MS);
+      });
+      return () => {
+         live = false;
+         clearTimeout(retry);
+      };
+   }, [userId, dossier, evidenceLoad]);
+
+   useEffect(() => {
+      const el = ref.current;
+      if (!el || typeof ResizeObserver === 'undefined') return undefined;
+      const ro = new ResizeObserver((entries) => setNarrow((entries[0]?.contentRect.width ?? 1000) < NARROW_PX));
+      ro.observe(el);
+      return () => ro.disconnect();
+   }, []);
+
+   // What they said each asked-about recipient is: optional, shown when it loads, never saved from here.
+   const [said, setSaid] = useState<ReadonlyMap<string, WhoAnswer> | undefined>(undefined);
+   useEffect(() => {
+      let live = true;
+      setSaid(undefined);
+      void readMoneyAnswers(userId).then((answers) => {
+         if (live && answers.size) setSaid(answers);
+      });
+      return () => {
+         live = false;
+      };
+   }, [userId]);
+
+   // What they wrote next to their papers: optional, as above.
+   const [paperNotes, setPaperNotes] = useState<TeamPaperNote[]>([]);
+   useEffect(() => {
+      let live = true;
+      setPaperNotes([]);
+      void settle(loadPaperNotes(userId)).then((notes) => {
+         if (live && notes) setPaperNotes(notes);
+      });
+      return () => {
+         live = false;
+      };
+   }, [userId]);
+
+   // Their surprise video answers, for "What doesn't add up" only: null = not loaded, and the box says so.
+   const [video, setVideo] = useState<{ userId: string; answers: DoubtInput['video'] } | null>(null);
+   useEffect(() => {
+      let live = true;
+      void settle(sharedVideoAnswers(userId).then(videoInput)).then((answers) => {
+         if (live) setVideo({ userId, answers });
+      });
+      return () => {
+         live = false;
+      };
+   }, [userId]);
+
+   // "Emergency" alone does not say it is for a bill; what they tapped on "What happened?" does. Optional, as above.
+   const newest = loaded?.dossier?.loans?.find((l) => l.reason?.trim());
+   const vagueLoan = loaded?.userId === userId && newest && isVagueReason(newest.reason ?? '') ? newest.id : null;
+   const [happened, setHappened] = useState<{ loan: string; what: string | null } | null>(null);
+   useEffect(() => {
+      if (!vagueLoan) return undefined;
+      let live = true;
+      void settle(getLoanSickInfo(vagueLoan)).then((info) => {
+         if (live) setHappened({ loan: vagueLoan, what: info?.answers?.what_happened ?? null });
+      });
+      return () => {
+         live = false;
+      };
+   }, [vagueLoan]);
+   const whatHappened = vagueLoan && happened?.loan === vagueLoan ? happened.what : null;
+
+   const card = useMemo(() => {
+      if (!loaded) return null;
+      // A surprise in one person's data must never take the call sheet or the user page down with it.
+      try {
+         return buildScorecard({
+            dossier: loaded.dossier,
+            evidence: loaded.evidence,
+            incomeDocs: loaded.docs,
+            risk: loaded.risk,
+            aiRead: loaded.aiRead ?? null,
+            ambitionOverride,
+            jobTimeOverride,
+            now: Date.now()
+         });
+      } catch {
+         return 'failed' as const;
+      }
+   }, [loaded, ambitionOverride, jobTimeOverride]);
+
+   // Emma's list: on top, from the same reads. Built on its own so a surprise in it never hides the card (or the
+   // other way round); null = not loaded yet, or it could not be worked out.
+   const answered = useMemo(() => {
+      // No dossier (the read failed): nothing to list, rather than 13 false "Missing".
+      if (!loaded?.dossier) return null;
+      try {
+         return buildEmmaChecklist({
+            dossier: loaded.dossier,
+            income: card && card !== 'failed' ? card.income : null,
+            evidenceRows: loaded.evidence?.rows ?? null,
+            jobTimeOverride,
+            whatHappened,
+            checks: papersAreTheirs(loaded, userId)
+               ? { docs: loaded.docs, scans: loaded.evidence?.scans ?? null, now: Date.now() }
+               : undefined
+         });
+      } catch {
+         return null;
+      }
+   }, [loaded, card, jobTimeOverride, whatHappened, userId]);
+
+   // What they said against their own papers, on top. Waits for the video answers, so no line jumps in late; built on its
+   // own, so a surprise in it never hides the card.
+   const doubts = useMemo(() => {
+      if (!loaded || !papersAreTheirs(loaded, userId) || video?.userId !== userId) return null;
+      try {
+         return notAddingUp(doubtInput(loaded, video.answers, paperNotes, Date.now()));
+      } catch {
+         return null;
+      }
+   }, [loaded, video, paperNotes, userId]);
+
+   const checklist = useMemo(() => withJobDoubt(answered, doubts), [answered, doubts]);
+
+   const landed = useMemo(() => landedPays((loaded?.docs ?? []) as Parameters<typeof landedPays>[0]), [loaded]);
+
+   // Save the numbers once they have been still for SAVE_DELAY_MS. Never for another person's reads, a failed read
+   // or a card that failed; never the same row twice. A failed save is silent: the stored numbers stay as they were.
+   useEffect(() => {
+      if (!loaded || !card || card === 'failed' || !loadsComplete(loaded, userId)) return undefined;
+      const row = JSON.stringify(toStoredRow(userId, card));
+      if (row === lastSaved.current) return undefined;
+      const timer = setTimeout(() => {
+         lastSaved.current = row;
+         void saveScorecard(userId, card).then((ok) => {
+            // Not saved: let the next change (or the same numbers again) try once more.
+            if (!ok && lastSaved.current === row) lastSaved.current = null;
+         });
+      }, SAVE_DELAY_MS);
+      return () => clearTimeout(timer);
+   }, [loaded, card, userId]);
+
+   return (
+      <section className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-white" data-testid="borrower-scorecard" ref={ref}>
+         {doubts ? <NotAddingUpBlock doubts={doubts} narrow={narrow} /> : null}
+         {!card ? (
+            <>
+               <p className="text-lg font-bold">What is covered</p>
+               <Skeleton />
+            </>
+         ) : card === 'failed' ? (
+            <>
+               <p className="text-lg font-bold">What is covered</p>
+               <p className="mt-1 text-[13px] text-[#cfc6dd]" data-testid="scorecard-failed">
+                  Could not work this out for this person. Everything else on the page is unchanged.
+               </p>
+            </>
+         ) : (
+            <EvidenceCardBody
+               card={card}
+               checklist={checklist}
+               landed={landed}
+               narrow={narrow}
+               notes={paperNotes}
+               payslipInOtherName={payslipNotTheirs(doubts)}
+               said={said}
+               user={loaded?.dossier?.user}
+            />
+         )}
+         {checklist ? <EmmaChecklistBlock checklist={checklist} narrow={narrow} /> : null}
+         <PapersPassBlock key={userId} userId={userId} />
+      </section>
+   );
+}

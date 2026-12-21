@@ -38,7 +38,7 @@ export default function WhyUsSection(): JSX.Element {
          className="borrower-why-us-section flex flex-col pt-11 pr-3.5 pl-20 mt-20 max-w-full bg-neutral-100 rounded-[60px] w-[1440px] max-md:pl-5 max-md:mt-10"
       >
          <div className="flex flex-wrap gap-5 justify-between items-start self-center max-w-full text-3xl leading-none text-zinc-900 w-[1233px]">
-            <div>NO MORE LOAN SHARKS</div>
+            <div>NO MORE ILLEGAL OLAS</div>
             <img
                alt=""
                loading="lazy"
@@ -75,7 +75,7 @@ export default function WhyUsSection(): JSX.Element {
                         height={1500}
                      />
                      <div className="borrower-mecha-caption mb-10 overflow-hidden self-center px-6 py-4 max-w-full bg-zinc-300 rounded-[32px] w-[340px] text-2xl leading-tight max-md:px-5">
-                        This is Moodeng's friend Mecha, taking down a loan shark!
+                        This is Moodeng's friend Mecha, taking down an illegal OLA shark!
                      </div>
                   </div>
                </div>

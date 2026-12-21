@@ -34,6 +34,28 @@ const borrower = {
 // The BitRepo vault card reads the vault on Base through wagmi; these tests cover our own records only.
 vi.mock('@/app/admin/VaultLoansCard', () => ({ default: () => null }));
 vi.mock('@/app/admin/BitrepoReturnCard', () => ({ default: () => null }));
+vi.mock('@/app/admin/useVaultLoans', () => ({
+   useVaultLoans: () => ({
+      rows: [],
+      onchain: {},
+      available: null,
+      out: 0n,
+      owedTotal: 0n,
+      payable: [],
+      payableTotal: 0n,
+      waiting: [],
+      waitingTotal: 0n,
+      lateCount: 0,
+      loaded: false,
+      error: null,
+      payingId: null,
+      paidTx: {},
+      address: undefined,
+      connect: undefined,
+      pay: vi.fn(),
+      payAll: vi.fn()
+   })
+}));
 
 vi.mock('@/app/admin/adminFinance', () => ({
    DEFAULT_GOALS: { lent_usd: 500, marketing_budget_usd: 50, cac_target_usd: 5 },
@@ -179,14 +201,30 @@ describe('finance admin pages', () => {
    it('shows credit line balances, loans with tx links, and the ledger', async () => {
       const { default: CreditLineSection } = await import('@/app/admin/CreditLineSection');
       const root = await render(createElement(CreditLineSection));
-      const text = container.textContent ?? '';
+      const click = async (el: Element | null | undefined) => {
+         expect(el).toBeTruthy();
+         await act(async () => {
+            (el as HTMLElement).click();
+         });
+      };
+      const tab = (label: string) => [...container.querySelectorAll('[role="tab"]')].find((t) => t.textContent?.startsWith(label));
+      // Top: what to do now and the two money pots.
+      expect(container.textContent).toContain('Do now');
+      expect(container.textContent).toContain('Original advance');
+      // Lender report tab: the figures and every loan, a loan's txs once it's opened.
+      await click(tab('Lender report'));
+      let text = container.textContent ?? '';
       expect(text).toContain('Advance received');
       expect(text).toContain('$500.00');
       expect(text).toContain('Lent out now');
       expect(text).toContain('$15.00');
       expect(text).toContain('B-01');
       expect(text).toContain('2026-10-17'); // first report due
+      await click([...container.querySelectorAll('tbody tr')].find((tr) => tr.textContent?.includes('B-01')));
       expect(container.querySelector('a[href*="basescan.org/tx/0x827fafcb"]')).not.toBeNull();
+      // Ledger tab.
+      await click(tab('Ledger'));
+      text = container.textContent ?? '';
       expect(text).toContain('BitRepo advance');
       act(() => root.unmount());
    });

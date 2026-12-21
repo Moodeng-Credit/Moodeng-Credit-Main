@@ -4,12 +4,19 @@ import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 
+import Cards2Localized from '@/components/cards2/Cards2Localized';
+import EarnCard from '@/components/cards2/EarnCard';
+import { useCardsV2Enabled } from '@/components/cards2/flag';
+import { prepareShareImage, shareInvite } from '@/components/cards2/shareInvite';
+
 import { useFriendReferrals } from '@/hooks/useFriendReferrals';
 
+import { useLocalization } from '@/i18n';
 import { EMPTY_INTEREST_REFUNDS, getMyInterestRefunds } from '@/lib/friendReferrals';
 import { isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import type { RootState } from '@/store/store';
 import { buildInviteLink } from '@/views/dashboard-v2/dashboardV2Model';
+import { inviteLang, inviteText, pandesalInviteOf } from '@/views/referral/inviteRewardCopy';
 import { inviteMessage } from '@/views/referral/sharkFighter/inviteMessage';
 import ShareFightSheet from '@/views/referral/sharkFighter/ShareFightSheet';
 import { StampGrid } from '@/views/referral/sharkFighter/SharkFighterStamps';
@@ -25,6 +32,7 @@ const SAMPLE_CODE = 'MARIAC12345';
 
 export function AffiliateUnlockedCard({ isPreview = false }: { isPreview?: boolean }) {
    const navigate = useNavigate();
+   const cardsV2 = useCardsV2Enabled();
    const userId = useSelector((state: RootState) => state.auth.user?.id) ?? '';
    const live = !isPreview && Boolean(userId) && isSupabaseBrowserConfigured();
    const refunds = useQuery({
@@ -35,11 +43,42 @@ export function AffiliateUnlockedCard({ isPreview = false }: { isPreview?: boole
    });
    const { inviteCode, rewards } = useFriendReferrals(live);
    const [sharing, setSharing] = useState(false);
+   const { locale } = useLocalization();
+   const lang = inviteLang(locale);
 
    const data = isPreview ? { ...EMPTY_INTEREST_REFUNDS, stamps: 3, isAffiliate: true } : (refunds.data ?? EMPTY_INTEREST_REFUNDS);
    const code = isPreview ? SAMPLE_CODE : inviteCode;
    const streak = isPreview ? 3 : rewards.streak.current;
    const link = code ? buildInviteLink(code) : '';
+   // invite_reward = pandesal: the same card in Pandesal; null = cash, unchanged.
+   const pandesal = pandesalInviteOf(data);
+
+   // cards v2 hook (switch cards_v2): the same numbers, drawn as card D1 (the share sheet carries the D2 picture). Only for
+   // borrowers whose friends can earn them money (get_my_interest_refunds isAffiliate). Off = the card below.
+   if (cardsV2) {
+      if (!isPreview && !data.isAffiliate) return null;
+      return (
+         <Cards2Localized
+            render={(copy) => (
+               <div className="w-full">
+                  <EarnCard
+                     copy={copy}
+                     rewardUsd={data.rewardUsd}
+                     bonusEvery={data.bonusEvery}
+                     bonusUsd={data.bonusUsd}
+                     pandesal={pandesal}
+                     stamps={cardProgress(data.stamps, data.bonusEvery).filled}
+                     link={code ? link : ''}
+                     onShare={async () => (code ? shareInvite({ copy, code, link, caption: inviteMessage(code, link) }) : 'failed')}
+                     onPrepare={() => {
+                        if (code) void prepareShareImage(copy, code).catch(() => undefined);
+                     }}
+                  />
+               </div>
+            )}
+         />
+      );
+   }
 
    return (
       <section
@@ -50,13 +89,29 @@ export function AffiliateUnlockedCard({ isPreview = false }: { isPreview?: boole
          <img src="/shark-fighter/fighter-moodeng.webp" alt="" className="h-[150px] object-contain" draggable={false} />
          <div className="text-[#594d65] dark:text-[#d9cfe6]">
             <p className="text-[20px] font-bold leading-6">You&apos;re a shark fighter 🥊</p>
-            <p className="mt-1 text-[15px]">Friend repays on time = ${data.rewardUsd} for you</p>
+            <p className="mt-1 text-[15px]">
+               {pandesal
+                  ? inviteText(lang, 'unlockedLine', { n: pandesal.perFriend })
+                  : `Friend repays on time = $${data.rewardUsd} for you`}
+            </p>
          </div>
          <button type="button" onClick={() => navigate('/affiliate')} className="w-full" aria-label="Open your Shark Fighter Card">
-            <StampGrid stamps={data.stamps} every={data.bonusEvery} bonusUsd={data.bonusUsd} size={46} />
+            <StampGrid
+               stamps={data.stamps}
+               every={data.bonusEvery}
+               bonusUsd={data.bonusUsd}
+               size={46}
+               bonusLabel={pandesal ? inviteText(lang, 'bonusCell', { b: pandesal.bonus }) : undefined}
+            />
          </button>
          <p className="text-[13px] font-semibold text-[#7a6fa3] dark:text-[#b3a9d9]">
-            {cardProgress(data.stamps, data.bonusEvery).filled} of {data.bonusEvery} · {data.bonusEvery}th stamp = +${data.bonusUsd} bonus
+            {pandesal
+               ? inviteText(lang, 'unlockedCount', {
+                    f: cardProgress(data.stamps, data.bonusEvery).filled,
+                    e: data.bonusEvery,
+                    b: pandesal.bonus
+                 })
+               : `${cardProgress(data.stamps, data.bonusEvery).filled} of ${data.bonusEvery} · ${data.bonusEvery}th stamp = +$${data.bonusUsd} bonus`}
          </p>
          <button
             type="button"

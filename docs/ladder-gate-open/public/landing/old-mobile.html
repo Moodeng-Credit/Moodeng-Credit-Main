@@ -1,0 +1,3148 @@
+<!doctype html>
+<!-- Archived pre-redesign mobile-first landing page. Kept for design reference. -->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="index, follow" />
+<link rel="icon" type="image/png" href="/landing/assets/brand/moodeng-logo-small.png" />
+<link rel="apple-touch-icon" href="/landing/assets/brand/moodeng-logo.png" />
+<title>Moodeng Credit | Small loans with clear terms</title>
+<meta name="description" content="Start with a small person-to-person loan and see the exact terms before you ask." />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Moodeng Credit" />
+<meta property="og:title" content="Moodeng Credit | Small loans with clear terms" />
+<meta property="og:description" content="Start with a small person-to-person loan and see the exact terms before you ask." />
+<meta property="og:url" content="https://moodeng.app/" />
+<meta property="og:image" content="https://moodeng.app/landing/assets/og/og-share.jpg" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="canonical" href="https://moodeng.app/" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400..900;1,400..700&family=Archivo+Black&family=Fraunces:ital,opsz,wght@1,9..144,400..600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --lavender: #8336F0;
+    --purple: #6010D2;
+    --deep: #1C053D;
+    --heading: #040033;
+    --surface: #FDFCFD;
+    --surface-muted: #F8F4FC;
+    --lavender-bg: #F3E8FF;
+    --lavender-border: #E7D8FF;
+    --text-muted: #70617F;
+    --text-soft: #4D4359;
+    --success-bg: #EDFFF4;
+    --success: #0D7A3C;
+    --panel: #C9A8F5;
+    --card-tint: #F7F0FE;
+    --pill: 500px;
+    --display: "Archivo Black", "Archivo", -apple-system, BlinkMacSystemFont, sans-serif;
+    --sans: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --serif: "Fraunces", Georgia, "Times New Roman", serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    font-family: var(--sans);
+    color: var(--heading);
+    background: var(--surface);
+    line-height: 1.5;
+    overflow-x: hidden;
+  }
+  img { display: block; max-width: 100%; }
+  .accent { font-family: var(--serif); font-style: italic; font-weight: 500; letter-spacing: -0.01em; }
+  .label {
+    font-size: 12px; font-weight: 700; letter-spacing: 0.14em;
+    text-transform: uppercase; color: var(--purple);
+  }
+  .wrap { width: 100%; max-width: 480px; margin: 0 auto; padding: 0 22px; }
+
+  /* ---------- HERO (Klarna anatomy, Moodeng skin): brand → big statement →
+     one CTA + reassure → the product living in a real life (video, poster-first) ---------- */
+  .hero-top {
+    position: relative;
+    padding: 26px 0 0;
+    background: radial-gradient(130% 90% at 50% -20%, #ffffff 0%, var(--lavender-bg) 55%, #EADCFC 100%);
+    overflow: hidden;
+  }
+  .hero-copy { text-align: center; }
+  .hero-top h1 {
+    font-family: var(--display);
+    font-size: 40px; line-height: 1.02; letter-spacing: -0.02em;
+    color: var(--heading); margin: 34px 0 0;
+  }
+  .hero-top h1 .accent { font-weight: 500; color: var(--purple); }
+  .hero-top .cta { margin-top: 26px; }
+  .hero-top .reassure { margin-top: 12px; }
+  @media (min-width: 720px) {
+    .hero-top h1 { font-size: 56px; }
+  }
+
+  /* ---------- FACES STRIP (Tilt hero-carousel anatomy, Moodeng skin) ----------
+     ⚠️ AI-GENERATED PLACEHOLDER PORTRAITS (2026-07-12) — these are NOT real
+     borrowers. Rules while they're placeholders: keep this strip far from the
+     "No paid actors. No stock photos." claim in sec-proof, captions stay generic
+     use-cases (no names, no "Real borrower" tags), and swap in consented
+     real-borrower photos before presenting any of this as proof.
+     Tilt anatomy: full-bleed marquee INSIDE the hero — cards drift slowly and
+     bleed off both edges, swipe still works (JS pauses the drift, resumes after
+     idle; prefers-reduced-motion gets a plain swipe row), 3:4 portrait card,
+     white amount pill overlapping the photo bottom, two-tone caption below
+     (bold + italic serif). Card set is CLONED once by the marquee JS so the
+     loop wraps seamlessly — keep the markup to one set of five. */
+  .sec-faces {
+    padding: 34px 0 44px;
+    overflow: hidden;
+  }
+  /* Marquee = CSS transform on the compositor thread (Tilt's approach), NOT
+     JS-driven scrollLeft: browsers throttle rAF during touches/page scrolls,
+     which froze the drift on every tap. A CSS animation can't be interrupted
+     by touch. JS clones the card set + measures --faces-loop/--faces-dur. */
+  .faces-list {
+    overflow: hidden;
+    padding: 10px 0 4px;
+  }
+  .faces-track {
+    display: flex; gap: 16px; align-items: flex-start;
+    padding-left: 22px;
+    will-change: transform;
+    animation: faces-drift var(--faces-dur, 50s) linear infinite;
+  }
+  @keyframes faces-drift {
+    from { transform: translateX(0); }
+    to   { transform: translateX(var(--faces-loop, -1400px)); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .faces-track { animation: none; }
+    .faces-list { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+    .faces-list::-webkit-scrollbar { display: none; }
+  }
+  .face-card { flex: 0 0 264px; }
+  .face-photo {
+    position: relative; border-radius: 22px; overflow: hidden;
+    aspect-ratio: 3 / 4; background: #E9DBFB;
+    /* Tilt frames each portrait with a hairline in the page's paper color;
+       our paper is white-on-lavender, so the frame is a white print border. */
+    border: 4px solid #fff;
+    box-shadow: 0 14px 34px rgba(96,16,210,0.16);
+  }
+  .face-photo img { width: 100%; height: 100%; object-fit: cover; }
+  .face-pill {
+    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+    display: inline-flex; align-items: center; gap: 8px;
+    background: #fff; border-radius: var(--pill);
+    padding: 7px 16px 7px 8px; white-space: nowrap;
+    font-size: 16px; font-weight: 800; color: var(--heading);
+    box-shadow: 0 6px 18px rgba(4,0,51,0.18);
+  }
+  .face-pill .ic {
+    width: 26px; height: 26px; border-radius: var(--pill); flex: none;
+    background: var(--lavender-bg); display: grid; place-items: center;
+  }
+  .face-pill .ic img { width: 18px; height: 18px; object-fit: contain; }
+  .face-cap { margin: 12px 4px 0; font-size: 15px; color: var(--heading); }
+  .face-cap b { font-weight: 800; }
+  .face-cap i { font-family: var(--serif); font-weight: 500; letter-spacing: -0.01em; }
+
+  /* ---------- BELOW-HERO: card-led "sudden expense" block ---------- */
+  .hero {
+    position: relative;
+    /* top padding gives the "When payday" section room to breathe below the
+       faces strip — the two sit flush with a hard background-colour change at
+       the seam, so 28px read as cramped on mobile (George 2026-07-13).
+       Mobile/tablet only: .hero is display:none at ≥1024. */
+    padding: 52px 0 44px;
+    background:
+      radial-gradient(120% 80% at 50% -10%, #ffffff 0%, var(--lavender-bg) 42%, #DCC4FA 100%);
+    overflow: hidden;
+  }
+  .hero .label { color: var(--purple); }
+  .cloud {
+    position: absolute; opacity: 0.9; pointer-events: none;
+    filter: drop-shadow(0 8px 18px rgba(96,16,210,0.08));
+    animation: drift 26s ease-in-out infinite;
+  }
+  .cloud.c1 { width: 90px;  top: 6px;   left: -34px; opacity: 0.75; animation-delay: -2s; }
+  .cloud.c2 { width: 90px;  top: 150px; right: -18px; animation-delay: -9s; }
+  .cloud.c3 { width: 70px;  top: 34px;  right: 40px; opacity: 0.7; animation-delay: -15s; }
+  @keyframes drift {
+    0%,100% { transform: translate3d(0,0,0); }
+    50%     { transform: translate3d(14px,-10px,0); }
+  }
+  @media (prefers-reduced-motion: reduce) { .cloud, .hippo-float { animation: none !important; } }
+
+  /* Klarna-minimal bar: wordmark only, transparent over the hero,
+     gains a blurred white surface once you scroll (2026-07-06 —
+     George rejected the dark Tilt bar: 3D logo + wordmark + purple
+     pill = three heavy objects, and the navy stripe fought the sky) */
+  .site-head {
+    position: sticky; top: 0; z-index: 50;
+    background: transparent;
+    transition: background .25s ease, box-shadow .25s ease;
+  }
+  .site-head.scrolled {
+    background: rgba(253,252,253,0.86);
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+    box-shadow: 0 1px 0 rgba(4,0,51,0.08);
+  }
+  .site-head .wrap { display: flex; align-items: center; padding-top: 12px; padding-bottom: 12px; }
+  .site-head .head-word { color: var(--heading); text-decoration: none; }
+  .head-logo { height: 28px; width: auto; }
+  .head-word { font-family: var(--sans); font-size: 17px; font-weight: 600; letter-spacing: 0.02em; margin-right: auto; color: #fff; white-space: nowrap; }
+  .menu-pill {
+    width: 58px; height: 42px; border: 0; cursor: pointer;
+    border-radius: var(--pill); background: var(--purple);
+    display: grid; place-items: center;
+  }
+  .site-head .menu-pill { background: var(--lavender-bg); width: 48px; height: 40px; color: var(--heading); margin-right: 13px; }
+  .head-signin { display: inline-flex; align-items: center; gap: 7px; background: var(--heading); color: #fff; font-size: 13.5px; font-weight: 700; padding: 9px 16px 9px 14px; border-radius: var(--pill); text-decoration: none; margin-right: 2px; white-space: nowrap; }
+  /* header CTA (UX pass 07-13): appears once the hero CTA scrolls away so the
+     ask is always one tap away on an ~11k px page. Swaps with Sign in — both
+     don't fit at 375px, and Sign in stays reachable in the drawer. */
+  .head-cta {
+    display: none; align-items: center; background: var(--purple); color: #fff;
+    font-size: 13.5px; font-weight: 700; padding: 9px 16px; border-radius: var(--pill);
+    text-decoration: none; margin-right: 2px; white-space: nowrap;
+  }
+  .site-head.cta-on .head-cta { display: inline-flex; }
+  .site-head.cta-on .head-signin { display: none; }
+
+  .hero-h {
+    font-family: var(--display);
+    font-size: 31px; line-height: 1.06; letter-spacing: -0.02em;
+    color: var(--heading);
+    margin: 8px 0 0;
+  }
+  .hero-h .accent { font-weight: 500; color: var(--purple); }
+  .hero-sub {
+    margin: 10px 0 0; font-size: 15px; line-height: 1.45;
+    color: var(--text-soft); max-width: 34ch;
+  }
+  .hero-sub b { color: var(--heading); font-weight: 700; }
+
+  .cta {
+    display: inline-flex; align-items: center; gap: 10px;
+    background: var(--heading); color: #fff;
+    font-weight: 700; font-size: 16px;
+    padding: 15px 26px; border-radius: var(--pill);
+    text-decoration: none; margin-top: 26px;
+    box-shadow: 0 10px 24px rgba(4,0,51,0.22);
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  /* hero = card-led: CTA block sits under the card, centered */
+  .hero-cta-block { text-align: center; }
+  .hero-cta-block .cta { margin-top: 24px; }
+  .cta:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(4,0,51,0.28); }
+  .cta .arrow { transition: transform .15s ease; }
+  .cta:hover .arrow { transform: translateX(3px); }
+
+  /* Sign in / start-a-loan links leave this static site for the real app, which takes a
+     moment to boot — show a spinner immediately on tap so the click feels acknowledged
+     instead of dead air. .btn-label keeps its layout box (opacity, not display) so the
+     button doesn't resize; the spinner is a centered ::after circle. */
+  .head-signin, .cta, .d-foot a { position: relative; }
+  .btn-label { display: inline-flex; align-items: center; gap: inherit; transition: opacity .15s ease; }
+  .is-loading { pointer-events: none; }
+  .is-loading .btn-label { opacity: 0; }
+  .is-loading::after {
+    content: ""; position: absolute; top: 50%; left: 50%;
+    width: 16px; height: 16px; margin: -8px 0 0 -8px;
+    /* currentColor so the ring reads on both dark pills (white text) and the
+       plain-purple drawer link, without a per-context color override. */
+    border: 2px solid currentColor; border-top-color: transparent;
+    border-radius: 50%; animation: btnSpin .7s linear infinite;
+  }
+  @keyframes btnSpin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .is-loading::after { animation-duration: 1.3s; } }
+  .reassure {
+    margin-top: 14px; font-size: 13.5px; font-weight: 600;
+    color: var(--text-muted); letter-spacing: 0.01em;
+  }
+
+  /* ---------- MOMENT CARD (phone frame) ---------- */
+  .stage { position: relative; margin: 30px auto 0; width: 300px; max-width: 86%; }
+  .stage-panel {
+    position: relative;
+    background:
+      radial-gradient(120% 90% at 20% 10%, #E4D2FB 0%, var(--panel) 60%, #B892F0 100%);
+    border-radius: 30px;
+    padding: 30px 20px 26px;
+    box-shadow: 0 24px 50px rgba(96,16,210,0.28);
+  }
+  /* subtle painterly grain */
+  .stage-panel::before {
+    content: ""; position: absolute; inset: 0; border-radius: 30px;
+    background-image:
+      radial-gradient(circle at 30% 20%, rgba(255,255,255,0.28) 0 2px, transparent 3px),
+      radial-gradient(circle at 70% 60%, rgba(255,255,255,0.18) 0 2px, transparent 3px),
+      radial-gradient(circle at 50% 85%, rgba(28,5,61,0.06) 0 3px, transparent 4px);
+    background-size: 90px 90px, 120px 120px, 140px 140px;
+    opacity: 0.5; pointer-events: none;
+  }
+  .phone {
+    position: relative;
+    background: #fff; border-radius: 22px;
+    padding: 14px 14px 16px;
+    transform: rotate(-3deg);
+    box-shadow: 0 16px 34px rgba(28,5,61,0.22), 0 2px 0 rgba(255,255,255,0.6) inset;
+  }
+  .phone-head {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 10.5px; font-weight: 800; letter-spacing: 0.16em;
+    color: var(--text-muted); text-transform: uppercase;
+    padding: 2px 2px 12px;
+  }
+  .phone-head .back { font-size: 15px; color: var(--heading); }
+
+  .hippo-peek {
+    position: absolute; width: 76px; right: -6px; top: -40px;
+    z-index: 3; filter: drop-shadow(0 8px 14px rgba(28,5,61,0.18));
+    animation: bob 4.5s ease-in-out infinite;
+  }
+  @keyframes bob { 0%,100%{ transform: translateY(0) } 50%{ transform: translateY(-6px) } }
+
+  .inner {
+    position: relative;
+    background: var(--card-tint);
+    border: 1px solid var(--lavender-border);
+    border-radius: 16px;
+    padding: 16px 15px 15px;
+  }
+  /* ---------- Fruitful slide-in (2026-07-12) ----------
+     Verified from fruitful.com's usp section: their debit card sits in a wrap
+     that scrubs translate3d(~70%,~60%) scale(.84) rotateZ(~8deg) → rest, tied
+     to scroll progress. Ours: the coin stack is the object, --p is the scrub
+     (0 = off-stage down-right, 1 = resting on the phone edge). --p defaults
+     to 1 so no-JS AND reduced-motion both render the finished pose — never
+     gate content on motion (George's Mac has Reduce Motion ON). */
+  .stage-obj {
+    position: absolute; right: -26px; bottom: -24px; width: 126px; z-index: 1;
+    pointer-events: none;
+    filter: drop-shadow(0 16px 24px rgba(28,5,61,0.3));
+    transform:
+      translate3d(calc((1 - var(--p, 1)) * 70%), calc((1 - var(--p, 1)) * 60%), 0)
+      scale(calc(0.84 + 0.16 * var(--p, 1)))
+      rotate(calc(14deg - 10deg * var(--p, 1)));
+    will-change: transform;
+  }
+  /* Coins tuck BEHIND the phone (George 07-12: they covered the Continue
+     button). Fruitful layers the same way — the card emerges from behind the
+     phone edge, never over its UI. Works because .stage-panel has no z-index
+     (no stacking context), so the phone's z-index competes directly with the
+     coins': panel bg (auto) < coins (1) < phone (2). Generalized from
+     #expenseStage when the ask-phone moved into the steps pin. */
+  .stage .phone { z-index: 2; }
+  /* Fruitful's second layer: screen content drifts a touch inside the frame */
+  .stage .inner { transform: translateY(calc((1 - var(--p, 1)) * 8px)); }
+
+  /* Fruitful-style info box: all explainer text lives here, and it never moves */
+  .deal-panel {
+    margin: 26px auto 0; max-width: 560px; text-align: left;
+    background: #fff; border: 1px solid var(--lavender-border);
+    border-radius: 28px; padding: 24px 20px 26px;
+    box-shadow: 0 18px 40px rgba(96,16,210,0.14);
+  }
+  .deal-panel > .label { margin: 0 2px; }
+  .deal-panel .steps { margin: 14px 0 0; max-width: none; }
+  .deal-panel .steps li { background: var(--card-tint); }
+  .deal-list {
+    list-style: none; margin: 18px 2px 0; padding: 16px 0 0;
+    border-top: 1px dashed var(--lavender-border);
+    display: grid; gap: 11px;
+  }
+  .deal-list li {
+    display: flex; gap: 10px; align-items: flex-start;
+    font-size: 13.5px; font-weight: 600; color: var(--text-soft); line-height: 1.45;
+  }
+  .deal-list b { color: var(--heading); }
+  .deal-list a { color: var(--purple); font-weight: 700; }
+  .deal-list .ok {
+    flex: 0 0 auto; width: 20px; height: 20px; margin-top: 1px;
+    border-radius: 50%; background: var(--purple); color: #fff;
+    font-size: 11px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .deal-panel .hero-cta-block .cta { margin-top: 20px; }
+  /* section closer variant: the checkmarks stand alone now (no steps text above) */
+  .deal-panel.compact .deal-list { margin-top: 0; padding-top: 0; border-top: 0; }
+
+  /* ---------- SECTION: HOW IT WORKS (pinned 01–04 scroll, corrected 2026-07-12) ----------
+     CORRECTION (George's fruitful.com screenshots, 07-12 ~14:30): Fruitful's
+     01–04 explainer is a PINNED SCROLL-SCRUBBED sequence — the visual panel
+     stays put, scrolling crossfades the step visuals AND the number/headline/
+     caption block, the rail fills, and each step's visual builds up in stages.
+     The earlier "normal flow + staggered reveal" reading was WRONG (that
+     version shipped in #619; George rejected it). The steps section is now a
+     second instance of the story-pin machinery (.sec-story), with a .sec-steps
+     modifier for the Fruitful text anatomy (grey number above the headline,
+     left-aligned). One shared driver runs both pins. */
+  .sec-steps .story-titles { text-align: left; max-width: 440px; padding: 0 26px; }
+  .sec-steps .story-caps { text-align: left; max-width: 440px; padding: 0 26px; }
+  .sec-steps .story-caps > span { margin: 0; max-width: 40ch; }
+  .step-n {
+    display: block; font-family: var(--display); font-size: 13px;
+    letter-spacing: .16em; color: var(--text-muted); opacity: .65;
+    margin-bottom: 1px;
+  }
+  .sec-steps .story-titles li.is-active .step-n { color: var(--purple); opacity: 1; }
+  /* coins ride pin beat 1 now: same from-behind slide, keyed to activation
+     instead of the viewport scrub (a sticky pin's rect barely moves, so the
+     old --p scroll scrub would freeze the coins mid-flight in here) */
+  .sec-story.armed .stage-obj {
+    transform: translate3d(70%, 60%, 0) scale(.84) rotate(14deg);
+    transition: transform .8s cubic-bezier(.22,.61,.36,1) .15s;
+  }
+  .sec-story.armed .story-screen.is-active .stage-obj {
+    transform: translate3d(0, 0, 0) scale(1) rotate(4deg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sec-story.armed .stage-obj { transform: translate3d(0,0,0) scale(1) rotate(4deg); transition: none; }
+  }
+  /* the deal-panel closer sits between the two pins in its own strip */
+  .sec-deal { padding: 4px 0 40px; }
+
+  /* ---------- PROMISES PIN EXTRAS (07-12 rebuild: "why we're different") ----------
+     Lead-in anchors the section's purpose (it used to start cold), and the
+     fixed-frame panel is George's "square behind it" = Klarna's constant
+     frame (their beat visuals are same-sized baked videos): every beat gets
+     the SAME outer panel size, the white mini floats centered inside at
+     whatever size its content needs. The gap can't happen by construction —
+     the visual slot height literally never varies. min-height (not height)
+     so an overflowing translation/copy edit degrades to a taller panel
+     instead of clipped text. */
+  /* George 07-13: gap above the lead was too big and the gap below was
+     MISSING (the pinned panel touched the headline) — 46/0 → 22/24, then the
+     below-gap read "a bit too much" stacked on the pin's own padding → 22/10 */
+  .story-lead { text-align: center; padding: 22px 0 10px; }
+  /* 416 clears the tallest card (the no-APR ledger measures 404 at the 250px
+     stage width) — all three panels clamp to the same height */
+  .sec-promises .story-mini-panel { min-height: 416px; }
+  /* Centre the promise-beat icon horizontally with auto-margins (left:0/right:0
+     + margin auto on a definite-width absolute box) instead of the old inline
+     transform:translateX(-50%). The pop animation (unlockPop) animates
+     transform, so a transform used for centring got overridden mid/post-pop and
+     left the icon off-centre — auto-margins keep it centred through the pop. */
+  .sec-promises .story-mini-panel .tile-obj { left: 0; right: 0; margin-left: auto; margin-right: auto; }
+  .inner .reason { font-size: 13px; font-weight: 700; color: var(--text-soft); }
+  .inner .reason .emoji { margin-right: 5px; }
+  .statement {
+    font-family: var(--display);
+    font-size: 20px; line-height: 1.12; letter-spacing: -0.01em;
+    color: var(--heading); margin: 10px 0 12px;
+  }
+  .amt-pill {
+    display: inline-block; background: var(--lavender);
+    color: #fff; font-family: var(--display); font-size: 20px;
+    padding: 2px 12px; border-radius: var(--pill);
+    transform: translateY(1px);
+  }
+  .terms-row {
+    display: flex; gap: 8px; margin-top: 4px;
+  }
+  .chip {
+    flex: 1; text-align: center; background: #fff;
+    border: 1px solid var(--lavender-border); border-radius: 12px;
+    padding: 9px 6px;
+  }
+  .chip .k { font-size: 10px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .08em; }
+  .chip .v { font-size: 15px; font-weight: 800; color: var(--heading); margin-top: 3px; }
+  .chip .peso { display:block; font-size: 10.5px; font-weight: 600; color: var(--purple); margin-top: 2px; }
+
+  .card-cta {
+    display: block; text-align: center; margin-top: 14px;
+    background: var(--heading); color: #fff;
+    font-weight: 800; font-size: 13.5px; letter-spacing: 0.02em;
+    padding: 13px; border-radius: var(--pill);
+  }
+  .card-foot {
+    margin-top: 11px; text-align: center;
+    font-size: 11.5px; font-weight: 600; color: var(--text-soft);
+    line-height: 1.35;
+  }
+  .card-foot b { color: var(--heading); }
+  /* UX critique 2026-07-11: USDC surfaces on the loan card, not FAQ-only */
+  .usdc-note {
+    margin-top: 8px; text-align: center;
+    font-size: 10.5px; font-weight: 600; color: var(--text-soft);
+    line-height: 1.4;
+  }
+  .usdc-note a { color: var(--purple); font-weight: 700; }
+
+  /* UX critique 2026-07-11: the "real person" claim needs a visible mechanism —
+     3 numbered steps between "ask" and "funded" */
+  .steps {
+    list-style: none; margin: 26px auto 0; padding: 0;
+    max-width: 560px; display: grid; gap: 12px; text-align: left;
+  }
+  .steps li {
+    display: flex; gap: 14px; align-items: flex-start;
+    background: #fff; border: 1px solid var(--lavender-border);
+    border-radius: 18px; padding: 16px 18px;
+  }
+  .steps .n {
+    flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%;
+    background: var(--card-tint); color: var(--purple);
+    border: 1px solid var(--lavender-border);
+    font-size: 13px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .steps b { font-size: 15px; color: var(--heading); }
+  .steps p { margin: 3px 0 0; font-size: 13.5px; color: var(--text-soft); line-height: 1.45; }
+
+  h2.sec-h {
+    font-family: var(--display);
+    font-size: 32px; line-height: 1.06; letter-spacing: -0.02em;
+    margin: 12px 0 0;
+  }
+  h2.sec-h .accent { color: var(--purple); font-weight: 500; }
+  .sec-lead {
+    margin-top: 16px; font-size: 16.5px; color: var(--text-soft);
+    max-width: 32ch;
+  }
+  /* Tilt-style claim tiles: staged visual panel + headline + caption under it */
+  .tiles { margin-top: 30px; display: grid; gap: 38px; }
+  .tile-panel {
+    position: relative;
+    border-radius: 24px; padding: 34px 22px;
+    display: grid; place-items: center;
+    background: radial-gradient(120% 100% at 30% 0%, #F2E6FE 0%, #E4CFFB 100%);
+  }
+  /* 3D icon assets (George's, Tilt-style) overlapping the staged cards */
+  .tile-obj { position: absolute; pointer-events: none; z-index: 1; }
+  .tile-panel.dark { background: radial-gradient(120% 100% at 30% 0%, #2B0F55 0%, var(--deep) 100%); }
+  .mini {
+    background: #fff; border-radius: 16px; padding: 16px 20px;
+    box-shadow: 0 10px 26px rgba(28,5,61,0.16);
+    text-align: center; min-width: 190px;
+  }
+  .mini .k { font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted); }
+  .mini .big { font-family: var(--display); font-size: 30px; color: var(--heading); line-height: 1.1; margin-top: 4px; }
+  .mini .lock { font-size: 14px; vertical-align: middle; margin-left: 6px; }
+  .mini .row { display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 700; color: var(--heading); font-size: 15px; }
+  .mini .row + .row { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--lavender-border); }
+  .mini .row .when { font-size: 11.5px; font-weight: 600; color: var(--text-muted); width: 76px; text-align: left; }
+  .mini .row .amt { font-family: var(--display); font-size: 20px; }
+  .mini .tiny { font-size: 11.5px; font-weight: 600; color: var(--text-muted); margin-top: 8px; }
+  .tile-h {
+    font-family: var(--display); font-size: 23px; letter-spacing: -0.01em;
+    color: var(--heading); margin: 16px 0 0; line-height: 1.15;
+  }
+  .tile-h .accent { color: var(--purple); font-weight: 500; }
+  .tile-cap { margin-top: 7px; font-size: 14.5px; color: var(--text-muted); line-height: 1.45; max-width: 34ch; }
+
+  /* ---------- SCROLL STORY (Klarna scrollytelling, our translation) ----------
+     Anatomy verified from klarna.com (2026-07-12): tall run + sticky pin; scroll
+     progress picks the active beat. Screen sits ABOVE the title list (Klarna
+     mobile order). Active title = ink + caption expands (grid-rows trick);
+     inactive = grey. JS adds .armed; without it everything below renders as a
+     plain stacked section — never gate the MECHANISM on prefers-reduced-motion
+     (George's Mac has Reduce Motion ON system-wide), only soften transitions. */
+  .sec-story { --beats: 5; --head-h: 66px; }
+  .sec-story .story-pin { padding: 26px 0 40px; }
+  .sec-story.armed .story-run { height: calc(100svh + var(--beats) * 68vh); }
+  .sec-story.armed .story-pin {
+    position: sticky; top: var(--head-h);
+    height: calc(100svh - var(--head-h));
+    padding: 12px 0 0;
+    display: flex; flex-direction: column; justify-content: center;
+    overflow: hidden;
+  }
+  .story-screens { margin: 0 auto; width: min(250px, 68vw); }
+  .story-screen + .story-screen { margin-top: 34px; }
+  /* align-items:end (07-12, George): short mini-panel screens used to float
+     mid-air, leaving a big gap to the titles — bottom-align so every screen,
+     tall or short, hugs the text below it (spare space goes above instead). */
+  .sec-story.armed .story-screens { display: grid; align-items: end; }
+  /* Klarna handoff (07-12, George): the OUTGOING screen doesn't vanish — it
+     stays stacked behind, greyed + transparent, while the new one rises from
+     the bottom over it. .is-prev is set by the scroll driver. Incoming beat
+     is deliberately FASTER than outgoing (.25s vs .5s) so fast scrollers
+     never land on an empty slot. */
+  .sec-story.armed .story-screen {
+    grid-area: 1 / 1; margin: 0; z-index: 0;
+    opacity: 0; transform: translateY(26px) scale(.97);
+    transition: opacity .25s ease-out, transform .25s ease-out, filter .3s ease;
+    pointer-events: none;
+  }
+  .sec-story.armed .story-screen.is-prev {
+    opacity: .3; filter: grayscale(1);
+    transform: translateY(-10px) scale(.94);
+    transition: opacity .5s ease, transform .5s ease, filter .5s ease;
+    z-index: 1;
+  }
+  .sec-story.armed .story-screen.is-active { opacity: 1; transform: none; filter: none; pointer-events: auto; z-index: 2; }
+  /* Card-recede scrub mode (07-12): the driver writes opacity/transform/z
+     inline every scroll event, bound to scroll position — class transitions
+     would smear each write over .25s, so they're off. The class rules above
+     remain the reduced-motion path (no .scrubbed there). */
+  .sec-story.armed.scrubbed .story-screen {
+    transition: none;
+    filter: none;
+    will-change: opacity, transform;
+  }
+  /* Fruitful progress rail (George 07-12): thin bar on the left fills with
+     scroll progress so you can see how much of the pinned section is left.
+     Scrubbed continuously via --story-p from the scroll driver; armed-only
+     (the stacked no-JS fallback has nothing to measure). */
+  .story-rail { display: none; }
+  .sec-story.armed .story-rail {
+    display: block; position: absolute;
+    left: max(12px, calc(50% - 240px)); top: 28px; bottom: 28px;
+    width: 4px; border-radius: 4px;
+    background: var(--lavender-border);
+  }
+  .sec-story.armed .story-rail i {
+    position: absolute; inset: 0; border-radius: 4px;
+    background: var(--purple);
+    transform: scaleY(var(--story-p, 0)); transform-origin: 50% 0;
+  }
+  .story-screen .stage { width: 100%; max-width: none; margin: 0 auto; }
+  /* tile minis promoted to full screens: same overlap geometry as .tile-panel
+     (obj absolute at panel top, mini centered under 34px padding → icon dips
+     onto the white card's top edge — the Tilt invariant) */
+  .story-mini-panel { padding: 44px 24px; display: grid; place-items: center; }
+  .stage-panel.dark { background: radial-gradient(120% 100% at 30% 0%, #2B0F55 0%, var(--deep) 100%); }
+  /* funded-card micro-moments (steps pin beat 2) — back under the shared
+     .sec-story scope now that the card rides a pin again. Initial-hidden
+     states gate on .armed so no-JS renders finished; RM resets at the end. */
+  .sec-story.armed .avatars .av { opacity: 0; transform: scale(.92); }
+  .sec-story.armed .avatars .who { opacity: 0; transition: opacity .3s ease .34s; }
+  .sec-story.armed .story-screen.is-active .avatars .av.a1 { animation: avPop .28s cubic-bezier(.34,1.56,.64,1) .1s both; }
+  .sec-story.armed .story-screen.is-active .avatars .av.a2 { animation: avPop .28s cubic-bezier(.34,1.56,.64,1) .2s both; }
+  .sec-story.armed .story-screen.is-active .avatars .av.a3 { animation: avPop .28s cubic-bezier(.34,1.56,.64,1) .3s both; }
+  .sec-story.armed .story-screen.is-active .avatars .who { opacity: 1; }
+  .sec-story.armed .progress.full i { width: 0; transition: width .6s cubic-bezier(.22,.61,.36,1) .45s; }
+  .sec-story.armed .story-screen.is-active .progress.full i { width: 100%; }
+  .sec-story.armed .funded-badge { opacity: 0; }
+  .sec-story.armed .story-screen.is-active .funded-badge { animation: fundedIn .5s cubic-bezier(.34,1.56,.64,1) .95s both; }
+  @media (prefers-reduced-motion: reduce) {
+    .sec-story.armed .avatars .av { opacity: 1; transform: none; }
+    .sec-story.armed .avatars .who { opacity: 1; transition: none; }
+    .sec-story.armed .funded-badge { opacity: 1; }
+    .sec-story.armed .story-screen.is-active .avatars .av.a1,
+    .sec-story.armed .story-screen.is-active .avatars .av.a2,
+    .sec-story.armed .story-screen.is-active .avatars .av.a3,
+    .sec-story.armed .story-screen.is-active .funded-badge { animation: none !important; }
+    .sec-story.armed .progress.full i { width: 100%; transition: none; }
+  }
+
+  .story-titles { list-style: none; margin: 8px auto 0; padding: 0 22px; max-width: 460px; text-align: center; }
+  .story-titles li + li { margin-top: 2px; }
+  .story-titles button {
+    display: block; width: 100%; background: none; border: 0; cursor: pointer;
+    padding: 5px 0; -webkit-tap-highlight-color: transparent;
+  }
+  .story-t {
+    display: block;
+    font-family: var(--display);
+    font-size: clamp(18px, 5.2vw, 22px); line-height: 1.12; letter-spacing: -0.01em;
+    color: var(--text-muted);
+    transition: color .35s ease;
+  }
+  .story-t .accent { color: inherit; font-weight: 500; }
+  .story-titles li.is-active .story-t { color: var(--heading); }
+  .story-titles li.is-active .story-t .accent { color: var(--purple); }
+  /* slot-machine title reel (George 07-13, replaces the stacked list + .22
+     fade): when armed, the title list becomes ONE fixed window — all titles
+     stacked on the same grid cell, window height = tallest title — and
+     scrolling ROLLS them through it: the active title sits in the window,
+     past titles have rolled up and out, upcoming ones wait below. overflow
+     hidden clips the roll so nothing bleeds over the phone or caption.
+     Affects BOTH pins (steps 01–04 + promises); visuals/captions untouched.
+     No-JS (not armed) keeps the plain stacked list. */
+  .story-titles li { transition: transform .38s cubic-bezier(.22,.61,.36,1), opacity .3s ease; }
+  .sec-story.armed .story-titles { display: grid; overflow: hidden; }
+  .sec-story.armed .story-titles li {
+    grid-area: 1 / 1; margin: 0;
+    display: grid; align-content: center;
+  }
+  .sec-story.armed .story-titles li.is-past { transform: translateY(-110%); opacity: 0; pointer-events: none; }
+  .sec-story.armed .story-titles li.is-upcoming { transform: translateY(110%); opacity: 0; pointer-events: none; }
+  /* REGRESSION GUARD (George's phone, 07-13): overflow:hidden releases the
+     flex automatic-minimum-size, so on viewports shorter than the pin content
+     (real phones with browser bars — ~660-700px usable) the flex-column pin
+     CRUSHED the title window to 0px: headers invisible on the steps pin (its
+     phone is the tallest). The text block must never shrink… */
+  .sec-story.armed .story-titles, .sec-story.armed .story-caps { flex-shrink: 0; }
+  /* …and on short viewports the pin bottom-aligns so titles + caption stay
+     fully on screen — any squeeze clips the stage's top air instead (screens
+     are bottom-aligned, the slack already lives above them).
+     George 07-18 round 2: after the card trims the professional pin content
+     is ~120px shorter, so on normal phones (~660-740px usable) bottom-align
+     just piled that saving on TOP of the graphic as dead air. Professional
+     keeps centering until the content genuinely wouldn't fit; the base theme
+     (taller cards, effectively unused route) keeps the old threshold. */
+  @media (max-height: 739px) {
+    html:not(.mobile-professional) .sec-story.armed .story-pin { justify-content: flex-end; padding-bottom: 12px; }
+  }
+  @media (max-height: 625px) {
+    .sec-story.armed .story-pin { justify-content: flex-end; padding-bottom: 12px; }
+  }
+  /* No-reflow captions (07-12, the gap fix's text half): ONE caption slot
+     below the title list — every beat's caption stacked on the same grid
+     cell, crossfaded by .is-active. Grid auto-sizes the cell to the TALLEST
+     caption, so the slot height is constant and the pinned frame never
+     breathes. Replaces the old per-title grid-rows accordion, which grew
+     and shrank the text block on every handoff (George's gap screenshot). */
+  .story-caps { display: grid; margin: 2px auto 0; padding: 0 22px; max-width: 460px; text-align: center; }
+  .story-caps > span {
+    grid-area: 1 / 1;
+    opacity: 0; transition: opacity .35s ease;
+    font-size: 14.5px; font-weight: 600; color: var(--text-muted); line-height: 1.45;
+    max-width: 36ch; margin: 0 auto; padding: 6px 0 8px;
+  }
+  .story-caps > span.is-active { opacity: 1; }
+  /* no-JS: captions always readable, listed under the titles */
+  .sec-story:not(.armed) .story-caps { display: block; }
+  .sec-story:not(.armed) .story-caps > span { opacity: 1; display: block; }
+  .sec-story:not(.armed) .story-t { color: var(--heading); }
+  @media (prefers-reduced-motion: reduce) {
+    .sec-story.armed .story-screen { transition: opacity .2s linear; transform: none; }
+    /* no ghost stack for reduced motion: outgoing beat simply fades out */
+    .sec-story.armed .story-screen.is-prev { opacity: 0; filter: none; transform: none; }
+  }
+
+  /* ---------- SECTION: UNLOCK (product moment #2) ---------- */
+  .sec-unlock { background: var(--surface); padding: 58px 0 62px; }
+  .stage-panel.sky {
+    background: linear-gradient(180deg, #FFFFFF 0%, #F1E6FE 55%, #E2CEFB 100%);
+    border: 1px solid var(--lavender-border);
+    box-shadow: 0 24px 50px rgba(96,16,210,0.16);
+  }
+  .stage-panel.sky::before { display: none; }
+  .stage-panel.sky .sky-cloud { position: absolute; opacity: .9; pointer-events: none; }
+  .phone.upright { transform: none; }
+  .stage.big { width: 320px; }
+  .stage-panel.pad-lg { padding: 40px 24px 36px; }
+  /* Tilt-style clean phone: all white, generous air, no inner tint */
+  .phone.tall { padding: 18px 18px 22px; border-radius: 26px; text-align: center; }
+  .phone.tall .phone-head { justify-content: center; position: relative; padding-bottom: 0; }
+  .phone.tall .phone-head .back { position: absolute; left: 2px; top: 0; }
+  .lock-badge { width: 72px; height: 72px; margin: 40px auto 18px; display: block; object-fit: contain; }
+  .phone.tall .statement { font-size: 22px; margin: 0 0 30px; }
+  .meter-box {
+    position: relative; background: #F6F3FA; border-radius: 14px;
+    padding: 19px 14px 11px; margin: 0 2px;
+  }
+  .meter-box .chip-up {
+    position: absolute; top: -15px; left: 50%; transform: translateX(-50%);
+    background: var(--heading); color: #fff;
+    font-family: var(--display); font-size: 13px; padding: 6px 14px;
+    border-radius: var(--pill); white-space: nowrap;
+  }
+  .meter-box .bar { height: 8px; border-radius: var(--pill); background: #E7DDF2; overflow: hidden; }
+  .meter-box .bar i { display: block; height: 100%; width: 33%; border-radius: var(--pill); background: var(--lavender); }
+  .meter-box .marks { display: flex; justify-content: space-between; margin-top: 9px; }
+  .meter-box .marks span { font-size: 10.5px; font-weight: 600; color: #B9AECB; line-height: 1.4; text-align: left; }
+  .meter-box .marks b { display: block; font-size: 13.5px; font-weight: 800; }
+  .meter-box .marks .pre b { color: #9B8BB5; }
+  .meter-box .marks .mid { text-align: center; color: var(--text-soft); }
+  .meter-box .marks .mid b { color: var(--heading); }
+  .meter-box .marks .goal { text-align: right; }
+  .meter-box .marks .goal b { color: #C4BAD4; }
+  .cta-caps {
+    display: block; margin-top: 46px;
+    background: var(--purple); color: #fff;
+    font-size: 12px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+    padding: 16px; border-radius: var(--pill);
+  }
+
+  /* ---------- STORY BEAT MICRO-ANIMATIONS (George 07-12: every beat gets one
+     tiny motion cue). All under the shared .sec-story scope — the steps pin
+     and the promises pin both use these. Initial-hidden states are gated on
+     .armed so the no-JS stacked fallback stays fully visible; reduced-motion
+     resets live in the media block at the end. ---------- */
+  .swap-box .arr { display: inline-block; }
+  @keyframes arrNudge { 0%,100% { transform: translateX(0); } 50% { transform: translateX(5px); } }
+  .lock-badge { transform-origin: 50% 68%; }
+  /* steps beat 3 — cash out: coin pair pops, arrow nudges toward the pesos */
+  .sec-story.armed .coin-badge { opacity: 0; }
+  .sec-story.armed .story-screen.is-active .coin-badge { animation: unlockPop .5s cubic-bezier(.34,1.56,.64,1) .12s both; }
+  .sec-story.armed .story-screen.is-active .swap-box .arr { animation: arrNudge .8s ease .5s 2; }
+  /* steps beat 4 — level up: bar fills, +$5 chip pops, mid mark bumps, padlock springs */
+  .sec-story.armed .story-screen.is-active .lock-badge { animation: unlockPop .6s cubic-bezier(.34,1.56,.64,1) .15s both; }
+  .sec-story.armed .meter-box .bar i { width: 0; transition: width .9s cubic-bezier(.22,.61,.36,1) .2s; }
+  .sec-story.armed .story-screen.is-active .meter-box .bar i { width: 33%; }
+  .sec-story.armed .meter-box .chip-up { opacity: 0; transform: translateX(-50%) translateY(7px) scale(.92); transition: opacity .45s ease, transform .5s cubic-bezier(.34,1.56,.64,1); }
+  .sec-story.armed .story-screen.is-active .meter-box .chip-up { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); transition-delay: .6s; }
+  .sec-story.armed .story-screen.is-active .meter-box .marks .mid { animation: unlockMid .55s ease .7s both; }
+  /* promise minis — the 3D object pops, the big number lands after */
+  .sec-story.armed .story-mini-panel .tile-obj { opacity: 0; }
+  .sec-story.armed .story-screen.is-active .story-mini-panel .tile-obj { animation: unlockPop .5s cubic-bezier(.34,1.56,.64,1) .1s both; }
+  .sec-story.armed .story-mini-panel .big { opacity: 0; }
+  .sec-story.armed .story-screen.is-active .story-mini-panel .big { animation: avPop .34s cubic-bezier(.34,1.56,.64,1) .28s both; }
+  /* Beat 2 — the what-you-owe ledger rows tick in one after the other */
+  .sec-story.armed .story-mini-panel .row { opacity: 0; }
+  .sec-story.armed .story-screen.is-active .story-mini-panel .row { animation: avPop .28s ease .45s both; }
+  .sec-story.armed .story-screen.is-active .story-mini-panel .row + .row { animation-delay: .58s; }
+  .sec-story.armed .story-screen.is-active .story-mini-panel .row + .row + .row { animation-delay: .71s; }
+  @keyframes unlockMid { 0%,100% { transform: scale(1); } 45% { transform: scale(1.12); } }
+  /* opacity keyframes added 07-12: coin-badge + tile-objs sit at opacity:0
+     until this animation runs — transform-only keyframes never made them
+     visible (George: "the icon is gone"). KEEP the opacity frames. */
+  @keyframes unlockPop { 0% { opacity: 0; transform: scale(.84) rotate(-7deg); } 55% { opacity: 1; transform: scale(1.06) rotate(3deg); } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+  @media (prefers-reduced-motion: reduce) {
+    .sec-story.armed .coin-badge,
+    .sec-story.armed .story-mini-panel .tile-obj,
+    .sec-story.armed .story-mini-panel .big,
+    .sec-story.armed .story-mini-panel .row { opacity: 1; animation: none !important; }
+    .sec-story.armed .story-screen.is-active .swap-box .arr,
+    .sec-story.armed .story-screen.is-active .lock-badge,
+    .sec-story.armed .story-screen.is-active .meter-box .marks .mid { animation: none !important; }
+    .sec-story.armed .meter-box .bar i { width: 33%; transition: none; }
+    .sec-story.armed .meter-box .chip-up { opacity: 1; transform: translateX(-50%); transition: none; }
+    /* provider reel holds on GCash — the caption still names all three routes */
+    .prov-reel-track { transform: none; transition: none; }
+  }
+
+  .stage.right .phone { transform: rotate(2.5deg); }
+  .stage .stage-panel.tint2 {
+    background: radial-gradient(120% 90% at 75% 8%, #EFDFFD 0%, #D5B8F8 62%, #C09AF3 100%);
+  }
+  .funded-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--success-bg); color: var(--success);
+    font-size: 12px; font-weight: 800; letter-spacing: .04em;
+    padding: 5px 12px; border-radius: var(--pill);
+  }
+  .avatars { display: flex; align-items: center; margin: 12px 0 4px; }
+  .avatars .av {
+    width: 34px; height: 34px; border-radius: var(--pill);
+    display: grid; place-items: center;
+    font-size: 13px; font-weight: 800; color: #fff;
+    border: 2.5px solid #fff; margin-left: -8px;
+  }
+  .avatars .av:first-child { margin-left: 0; }
+  .av.a1 { background: #8336F0; } .av.a2 { background: #34AFD9; } .av.a3 { background: #E88A3A; }
+  .avatars .who { margin-left: 10px; font-size: 12px; font-weight: 600; color: var(--text-soft); }
+  .progress {
+    height: 10px; border-radius: var(--pill); background: #EFE4FD;
+    overflow: hidden; margin-top: 10px;
+  }
+  .progress i { display: block; height: 100%; border-radius: var(--pill); background: linear-gradient(90deg, var(--lavender), var(--reward-green, #34D981)); }
+  .progress.full i { width: 100%; }
+  .progress.third i { width: 34%; }
+
+  @keyframes avPop { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }
+  @keyframes fundedIn {
+    0% { opacity: 0; transform: scale(.85); box-shadow: 0 0 0 rgba(52,217,129,0); }
+    60% { opacity: 1; transform: scale(1.06); box-shadow: 0 0 14px rgba(52,217,129,.45); }
+    100% { opacity: 1; transform: scale(1); box-shadow: 0 0 0 rgba(52,217,129,0); }
+  }
+  .level-arrow { font-family: var(--display); color: var(--purple); }
+
+  /* ---------- SECTION: REAL DEMO (Klarna video-in-phone) ----------
+     George's real screen recording (540×960, baked phone chrome). Same panel
+     language as the retired hero video: 28px radius, purple-tinted shadow.
+     NO play-button overlay (George 07-12: it sat on the video forever for
+     anyone with system Reduce Motion on) — the demo autoplays via IO for
+     everyone; only data-saver/2g falls back to tapping the video itself. */
+  .sec-demo { background: var(--surface); padding: 58px 0 62px; text-align: center; }
+  .demo-phone {
+    position: relative; margin: 0 auto; width: 100%; max-width: 270px;
+    border-radius: 28px; overflow: hidden;
+    aspect-ratio: 9 / 16; background: #E9DBFB;
+    box-shadow: 0 24px 50px rgba(96,16,210,0.22);
+  }
+  .demo-video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .sec-demo .sec-lead { max-width: 30ch; margin-left: auto; margin-right: auto; }
+
+  /* ---------- SECTION: TRUST Q3 (DARK — how we treat you) ---------- */
+  .sec-dark { background: #100626; padding: 66px 0 70px; position: relative; overflow: hidden; }
+  .sec-dark .label { color: #C9A8F5; }
+  .sec-dark .sec-h { color: #fff; }
+  .sec-dark .sec-h .accent { color: #C9A8F5; }
+  .sec-dark .sec-lead { color: #B6A8CC; }
+  .sec-dark .tile-h { color: #fff; }
+  .sec-dark .tile-h .accent { color: #C9A8F5; }
+  .sec-dark .tile-cap { color: #9C8CB8; }
+  .tile-panel.night {
+    background: radial-gradient(120% 100% at 30% 0%, #2B1650 0%, #1C0B3E 100%);
+    border: 1px solid rgba(201,168,245,0.14);
+  }
+  /* dark cloud silhouettes */
+  .sec-dark .dcloud { position: absolute; opacity: 0.5; filter: brightness(0.24) saturate(0.6); pointer-events: none; }
+  .bubble {
+    background: #fff; border-radius: 16px 16px 16px 4px;
+    padding: 13px 16px; max-width: 230px; text-align: left;
+    font-size: 13.5px; font-weight: 600; color: var(--heading); line-height: 1.45;
+    box-shadow: 0 10px 26px rgba(0,0,0,0.35);
+  }
+  .bubble .from { display: block; font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--purple); margin-bottom: 4px; }
+  /* Dark tiles ride a side carousel (George 07-12: "scroll right to left and
+     see not for sale, we never shame you, etc."). Scroll-snap swipe row, one
+     card mostly centered with the neighbors peeking; bleeds past .wrap's
+     padding so cards can slide edge-to-edge. The old verify-note text box is
+     now the 4th CARD (same night-panel anatomy as the other three). */
+  .dark-carousel {
+    display: flex; gap: 18px; margin: 30px -22px 0; padding: 4px 22px 10px;
+    overflow-x: auto; scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .dark-carousel::-webkit-scrollbar { display: none; }
+  .dark-carousel .tile { flex: 0 0 min(300px, 80vw); scroll-snap-align: center; }
+  /* text under each card scrolls with its card, same as the stacked layout */
+  .dark-carousel .tile-cap { max-width: none; }
+  /* one fixed frame for all four cards (same constant-frame move as the
+     promise pin) — panel heights can't vary, so every headline below starts
+     on the same line. .tile-inner anchors each 3D object to ITS mini (obj
+     tops are negative), so the dips-onto-the-card invariant survives the
+     vertical centering. */
+  .dark-carousel .tile-panel { height: 240px; }
+  .tile-inner { position: relative; }
+  .dark-carousel .tile-obj { left: 50%; transform: translateX(-50%); }
+  /* dots are BUTTONS (UX pass 07-13): 28px hit area for thumbs, the visible
+     7px dot is a ::after so the target grows without the visual changing */
+  .dark-dots { display: flex; justify-content: center; gap: 0; margin-top: 12px; }
+  .dark-dots button {
+    width: 28px; height: 28px; border: 0; padding: 0; background: none;
+    cursor: pointer; display: grid; place-items: center; -webkit-tap-highlight-color: transparent;
+  }
+  .dark-dots button::after {
+    content: ""; width: 7px; height: 7px; border-radius: 50%;
+    background: rgba(201,168,245,0.25); transition: background .25s ease, transform .25s ease;
+  }
+  .dark-dots button.on::after { background: #C9A8F5; transform: scale(1.25); }
+
+  /* cash-out moment card (product moment #4): upright tall phone, Tilt-light */
+  .coin-badge { height: 58px; margin: 36px auto 16px; display: block; }
+  /* compact variant (George 07-12: cash-out card read as one big void while
+     the icon bug hid the coins) — trims the vertical air on this card only */
+  .phone.tall.compact .coin-badge { margin: 22px auto 12px; }
+  .phone.tall.compact .statement { margin-bottom: 20px; }
+  .phone.tall.compact .cta-caps { margin-top: 28px; }
+  /* level-up card joined the compact club (George 07-18: it was ~100px taller
+     than the other three screens, and with the bottom-aligned screen stack
+     that height set the container — so every OTHER card sat under a big void
+     when active). Badge margins mirror the coin-badge trim; the CTA gets
+     nowrap + a hair less tracking so "Accept new limit" holds one line even
+     on 320px viewports (68vw card). */
+  .phone.tall.compact .lock-badge { margin: 22px auto 12px; }
+  .phone.tall .cta-caps { white-space: nowrap; letter-spacing: 0.1em; padding-left: 10px; padding-right: 10px; }
+  .swap-box {
+    background: #F6F3FA; border-radius: 14px;
+    padding: 13px 16px; margin: 0 2px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .swap-box .cell { text-align: left; }
+  .swap-box .cell.right { text-align: right; }
+  .swap-box .cell .k { display: block; font-size: 10.5px; font-weight: 600; color: #B9AECB; }
+  .swap-box .cell b { font-size: 16px; font-weight: 800; color: var(--heading); white-space: nowrap; }
+  .swap-box .arr { color: var(--purple); font-family: var(--display); font-size: 18px; }
+
+  /* Cash-out provider reel (George 07-17): the destination rolls through the
+     real PH withdraw routes — GCash, PDAX, Coins.ph — so all three read as
+     possible, not just GCash. Vertical roll mirrors the story-title slot reel.
+     Names verified against src/views/withdraw/Withdraw.tsx (the gcash row =
+     "cash out straight to your GCash", plus pdax + coinsph). The peso value
+     stays constant — same USDC, approximate rate — so it stays honest. The
+     roll is driven by --prov (0|1|2) set on the cash-out .story-screen by JS
+     while it's the active beat; reduced motion holds it on GCash (below). */
+  .prov-reel { --reel-h: 1em; display: inline-block; height: var(--reel-h); overflow: hidden; vertical-align: bottom; }
+  .prov-reel-track {
+    display: flex; flex-direction: column;
+    transform: translateY(calc(var(--prov, 0) * var(--reel-h) * -1));
+    transition: transform .5s cubic-bezier(.5, 0, .12, 1);
+  }
+  .prov-reel-track > span { height: var(--reel-h); line-height: var(--reel-h); white-space: nowrap; }
+  /* logo variant (swap-box "To"): taller rows seat the app's own brand mark
+     (SVGs ported from src/views/withdraw/Withdraw.tsx — same marks the real
+     withdraw picker draws, so no new raster assets and it matches the app) */
+  .prov-reel-logo { --reel-h: 22px; }
+  .prov-reel-logo .prov-item { display: flex; align-items: center; gap: 6px; line-height: 1; }
+  .prov-logo { width: 18px; height: 18px; flex: none; border-radius: 50%; overflow: hidden; }
+  .prov-logo svg { display: block; width: 100%; height: 100%; }
+  .prov-logo-gcash { background: #fff; }
+
+  /* ---------- FINAL CTA ---------- */
+  .sec-final {
+    text-align: center; padding: 70px 0 78px; overflow: hidden; position: relative;
+    background: radial-gradient(130% 100% at 50% 100%, #DCC4FA 0%, var(--lavender-bg) 55%, #ffffff 100%);
+  }
+  .sec-final .sec-h { font-size: 30px; }
+  .sec-final .hippo { width: 110px; margin: 0 auto 6px; filter: drop-shadow(0 10px 20px rgba(96,16,210,0.2)); animation: bob 5s ease-in-out infinite; }
+  .sec-final .reassure { margin-top: 12px; }
+  .sec-final .wrap { position: relative; z-index: 1; }
+  /* Balloons drifting up (spine item 7, MAKE flourish) — pure CSS, no assets */
+  .balloon {
+    position: absolute; bottom: -70px; width: 34px; height: 42px;
+    border-radius: 50% 50% 48% 48% / 56% 56% 44% 44%;
+    opacity: 0; animation: balloon-up 11s linear infinite;
+  }
+  .balloon::after {
+    content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 34px;
+    background: rgba(96,16,210,0.25);
+  }
+  .balloon.b1 { left: 8%;  background: #C9A8F5; animation-delay: 0s; }
+  .balloon.b2 { left: 24%; background: #8336F0; width: 26px; height: 33px; animation-delay: 3.5s; animation-duration: 13s; }
+  .balloon.b3 { left: 72%; background: #E3CFFB; animation-delay: 1.5s; animation-duration: 12s; }
+  .balloon.b4 { left: 88%; background: #A97DF2; width: 28px; height: 35px; animation-delay: 5s; }
+  .balloon.b5 { left: 50%; background: #DCC4FA; width: 22px; height: 28px; animation-delay: 7.5s; animation-duration: 14s; }
+  @keyframes balloon-up {
+    0%   { transform: translateY(0) translateX(0) rotate(-2deg); opacity: 0; }
+    8%   { opacity: 0.85; }
+    50%  { transform: translateY(-46vh) translateX(10px) rotate(3deg); }
+    92%  { opacity: 0.85; }
+    100% { transform: translateY(-92vh) translateX(-6px) rotate(-2deg); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { .balloon { display: none; } }
+
+  /* ---------- SECTION: PROOF (testimonials — ⚠️ MOCK NUMBERS, see HTML comment) ---------- */
+  .sec-proof {
+    background: linear-gradient(180deg, #E3CFFB 0%, #C9A8F5 100%);
+    padding: 62px 0 70px; position: relative; overflow: hidden; text-align: center;
+  }
+  .sec-proof .label { color: #6010D2; }
+  .stars { display: flex; justify-content: center; gap: 6px; margin: 20px 0 12px; }
+  .stars svg { width: 30px; height: 30px; filter: drop-shadow(0 4px 8px rgba(96,16,210,0.28)); }
+  .rating-line { font-family: var(--display); font-size: 20px; color: var(--heading); }
+  .proof-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; text-align: left; }
+  .proof-nums > div { border: 1.5px solid var(--heading); border-radius: 12px; background: #fff; padding: 12px 14px; display: grid; gap: 2px; }
+  .proof-nums b { font-family: var(--display); font-size: 24px; line-height: 1.1; color: var(--heading); }
+  .proof-nums span { font-size: 13px; font-weight: 600; color: var(--text-soft); line-height: 1.3; }
+  .rating-sub { margin-top: 5px; font-size: 13px; font-weight: 600; color: #6010D2; }
+
+  /* ---- Honest stars strip (empty on purpose) — we have no rating yet, so we
+     don't fake one; Moodeng reaches for five empty stars instead. Shows on
+     mobile + desktop. Stars are inline SVG (not a baked image) so they render
+     crisp AND can be filled in place once a real rating exists. ---- */
+  .sec-stars { text-align: center; padding: 46px 0 40px; background: var(--surface); }
+  .sec-stars .stars-h { font-size: 25px; line-height: 1.18; }
+  /* hippo (on its ladder, reaching up-right) sits at the left; the star row
+     rides at cloth height to its right, so the polishing cloth reaches toward
+     the first star, and the caption sits right under the row (not centred far
+     below) so stars + text read as one block beside the hippo. */
+  .stars-scene { display: inline-flex; align-items: flex-start; justify-content: center; gap: 4px; margin: 18px 0 6px; text-align: left; }
+  .stars-hippo { width: 108px; height: auto; flex: none; margin-top: 6px; pointer-events: none; }
+  .stars-right { display: flex; flex-direction: column; align-items: flex-start; }
+  .stars-row { display: flex; gap: 9px; margin-top: 4px; }
+  /* soft gold drop-shadow so the empty rings feel crafted next to the glossy
+     3D hippo, not like flat clip-art outlines */
+  .stars-row .star { width: 36px; height: 36px; display: block; filter: drop-shadow(0 3px 4px rgba(224,161,0,0.30)); }
+  /* empty = gold OUTLINE, faint wash so they read on the light bg but are
+     clearly unfilled. NEVER fill one individually (reads as a real 1/5). */
+  .stars-row .star path { fill: rgba(240,178,20,0.12); stroke: #E3A400; stroke-width: 1.55; stroke-linejoin: round; }
+  .stars-sub { font-size: 13.5px; font-weight: 600; color: var(--text-soft); max-width: 30ch; margin: 13px 0 0; line-height: 1.5; text-align: left; }
+  .stars-sub b { color: var(--heading); }
+  @media (min-width: 700px) {
+    .sec-stars .stars-h { font-size: 32px; }
+    .stars-scene { gap: 8px; }
+    .stars-hippo { width: 150px; }
+    .stars-row { gap: 13px; margin-top: 10px; }
+    .stars-row .star { width: 48px; height: 48px; }
+  }
+
+  .proof-stats { display: flex; justify-content: center; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
+  .proof-stats .stat {
+    background: #fff; border-radius: var(--pill); padding: 9px 14px;
+    font-size: 12px; font-weight: 700; color: var(--text-soft);
+    box-shadow: 0 8px 18px rgba(64,10,140,0.12);
+  }
+  .proof-stats .stat b { font-family: var(--display); font-size: 13.5px; color: var(--heading); margin-right: 3px; }
+  .quotes {
+    display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory;
+    margin: 30px -20px 0; padding: 6px 20px 18px;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .quotes::-webkit-scrollbar { display: none; }
+  .qcard {
+    flex: 0 0 248px; scroll-snap-align: center; border-radius: 20px;
+    padding: 20px 18px 18px; text-align: left; background: #fff;
+    box-shadow: 0 14px 30px rgba(64,10,140,0.18);
+  }
+  .qcard.navy { background: #17082F; }
+  /* "your story goes here" card: dashed = visibly unclaimed, on purpose */
+  .qcard.reserved {
+    flex: none; margin: 26px auto 0; max-width: 300px;
+    background: rgba(255,255,255,0.5);
+    border: 2px dashed rgba(96,16,210,0.4);
+    box-shadow: none;
+  }
+  .qcard .qt { font-size: 14.5px; line-height: 1.5; font-weight: 600; color: var(--heading); margin: 0 0 14px; }
+  .qcard.navy .qt { color: #fff; }
+  .qwho { display: flex; align-items: center; gap: 10px; }
+  .qwho .av {
+    width: 36px; height: 36px; border-radius: var(--pill); flex: none;
+    display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 14px;
+  }
+  .qwho .nm { font-size: 12.5px; font-weight: 800; color: var(--heading); text-align: left; }
+  .qcard.navy .qwho .nm { color: #fff; }
+  .qwho .ctx { display: block; font-size: 11px; font-weight: 600; color: var(--text-muted); }
+  .qcard.navy .qwho .ctx { color: #B6A8CC; }
+  /* mission card (2026-07-13): Emma's photo + why-we-exist, sits under the
+     reserved story card. Real team photo = the same proof language as the
+     "real borrower" videos above it. */
+  .qcard.mission { flex: none; margin: 26px auto 0; max-width: 300px; }
+  .qwho .av-photo {
+    width: 36px; height: 36px; border-radius: var(--pill); flex: none;
+    object-fit: cover; border: 2px solid #E4CFFB;
+  }
+  .qcard.mission .ctx a { color: var(--purple); font-weight: 700; text-decoration: none; }
+  .vidlabel {
+    margin: 26px 0 0; font-size: 11px; font-weight: 800;
+    letter-spacing: 0.14em; text-transform: uppercase; color: #6010D2;
+  }
+  .vidrow { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; justify-content: center; }
+  .vid {
+    position: relative; flex: 1 1 40%; max-width: 158px; aspect-ratio: 9 / 14;
+    border-radius: 18px; overflow: hidden; display: block; background: #17082F;
+    box-shadow: 0 14px 30px rgba(64,10,140,0.22);
+  }
+  .vid img { width: 100%; height: 100%; object-fit: cover; opacity: 0.85; }
+  .vid .play {
+    position: absolute; inset: 0; display: grid; place-items: center;
+  }
+  .vid .play span {
+    width: 46px; height: 46px; border-radius: var(--pill); background: #fff;
+    display: grid; place-items: center; color: var(--purple); font-size: 17px;
+    padding-left: 4px; box-shadow: 0 8px 20px rgba(0,0,0,0.35);
+  }
+  .vid .tag {
+    position: absolute; left: 10px; right: 10px; bottom: 10px; text-align: left;
+    color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em;
+    text-transform: uppercase; text-shadow: 0 2px 6px rgba(0,0,0,0.55);
+  }
+
+  /* ---------- SECTION HIPPOS (mascots live at section level — never on the moment cards) ---------- */
+  .sec-hippo {
+    position: absolute; z-index: 2; pointer-events: none;
+    animation: bob 5s ease-in-out infinite;
+    filter: drop-shadow(0 10px 18px rgba(28,5,61,0.25));
+  }
+
+  /* ---------- SECTION: TEAM (talkable humans) ---------- */
+  .sec-team { background: var(--surface); padding: 56px 0 60px; text-align: center; }
+  .sec-team .hippo { width: 104px; margin: 0 auto 10px; display: block; animation: bob 5s ease-in-out infinite; filter: drop-shadow(0 10px 20px rgba(96,16,210,0.2)); }
+  /* contact cards (George 07-13: the three naked pills "looked weird, not
+     what a great fintech would have") — tappable rows: channel glyph in a
+     lavender circle, channel name, the REAL handle/address, arrow. Same
+     card language as the rest of the page. */
+  .talk-cards { display: flex; flex-direction: column; gap: 10px; max-width: 400px; margin: 22px auto 0; text-align: left; }
+  .talk-card {
+    display: flex; align-items: center; gap: 13px;
+    background: #fff; border: 1px solid var(--lavender-border); border-radius: 18px;
+    padding: 13px 16px; text-decoration: none;
+    box-shadow: 0 10px 24px rgba(96,16,210,0.08);
+  }
+  .talk-card .t-ic {
+    width: 42px; height: 42px; border-radius: var(--pill); flex: none;
+    background: var(--lavender-bg); color: var(--purple);
+    display: grid; place-items: center;
+  }
+  .talk-card b { display: block; font-size: 14.5px; font-weight: 800; color: var(--heading); }
+  .talk-card .det { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-top: 1px; }
+  .talk-card .t-arr { margin-left: auto; color: var(--purple); font-family: var(--display); font-size: 16px; }
+
+  /* ---------- TIPS CAROUSEL — direct copy of MAKE's bottom section, Moodeng skin ----------
+     MAKE mobile anatomy: header (title left, "See all +" right) → swipe carousel, one card
+     + next peeking → card = sky cover (title & sub baked in, logo badge top-right,
+     illustration center) → white body (title, 2-line excerpt, byline, hashtag chips) → dots. */
+
+  /* ---------- FAQ (native details/summary, zero JS) ---------- */
+  .sec-faq { background: var(--surface); padding: 56px 0 62px; }
+  .sec-faq .label { color: var(--purple); }
+  .faq-list { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .faq-list details {
+    background: #fff; border: 1px solid #EFE6FB; border-radius: 16px; padding: 0 18px;
+  }
+  .faq-list summary {
+    cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 16px 0; font-size: 15px; font-weight: 800; color: var(--heading);
+  }
+  .faq-list summary::-webkit-details-marker { display: none; }
+  .faq-list summary::after { content: "+"; font-family: var(--display); font-size: 18px; color: var(--purple); flex: 0 0 auto; }
+  .faq-list details[open] summary::after { content: "–"; }
+  .faq-list .a { padding: 0 0 16px; font-size: 14.5px; line-height: 1.55; color: var(--text-muted); }
+  .faq-list .a b { color: var(--heading); }
+
+  /* ---------- FOOTER (dark, Klarna-style hierarchy + giant bottom wordmark) ---------- */
+  .site-footer { background: #100626; padding: 52px 0 0; color: #B6A8CC; font-size: 13.5px; overflow: hidden; }
+  .site-footer .f-brand { display: flex; align-items: center; gap: 10px; }
+  .site-footer .f-brand img { width: 40px; }
+  .site-footer .f-brand b { font-family: var(--display); font-size: 20px; color: #fff; letter-spacing: -0.01em; }
+  .site-footer .f-tag { margin: 12px 0 0; line-height: 1.5; }
+  .f-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 28px; margin-top: 30px; }
+  .f-cols h4 { margin: 0 0 12px; font-size: 11px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: #C9A8F5; }
+  .f-cols a { display: block; color: #fff; text-decoration: none; font-weight: 600; padding: 6px 0; }
+  .f-cols a:hover { color: #C9A8F5; }
+  /* Third group would sit alone on row 2 with the right half empty — span it and
+     flow its links in two columns instead. */
+  .f-learn { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; align-content: start; }
+  .f-learn h4 { grid-column: 1 / -1; }
+  .f-fine { margin-top: 34px; padding-top: 18px; border-top: 1px solid rgba(201,168,245,0.16); font-size: 12px; color: #8B7BA8; }
+  /* giant clipped wordmark, Klarna's sign-off */
+  .f-mega {
+    display: flex; justify-content: center; /* symmetric bleed when wider than viewport */
+    font-family: var(--display); color: #fff; white-space: nowrap;
+    font-size: clamp(88px, 24vw, 190px); line-height: 1; letter-spacing: -0.03em;
+    height: 0.62em; overflow: hidden; margin-top: 34px; user-select: none;
+  }
+
+  /* Left slide-in menu drawer (Klarna-style: light panel, big sentence-case rows,
+     hairline dividers, chevrons only on expandables, one separated action) */
+  .drawer {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(16, 6, 38, 0.42);
+    opacity: 0; visibility: hidden;
+    transition: opacity .28s ease, visibility .28s ease;
+  }
+  .drawer.open { opacity: 1; visibility: visible; }
+  .drawer-panel {
+    position: absolute; top: 0; left: 0; bottom: 0;
+    width: 88%; max-width: 420px;
+    background: var(--surface); overflow-y: auto;
+    display: flex; flex-direction: column;
+    padding: 16px 24px 34px;
+    box-shadow: 0 0 60px rgba(28, 5, 61, 0.25);
+    transform: translateX(-100%);
+    transition: transform .34s cubic-bezier(.32, .72, 0, 1);
+  }
+  .drawer.open .drawer-panel { transform: none; }
+  .drawer-head { display: flex; align-items: center; padding: 6px 0 22px; }
+  .drawer-x {
+    width: 52px; height: 44px; border-radius: var(--pill); border: none; cursor: pointer;
+    background: var(--lavender-bg); color: var(--heading);
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .12s ease, background-color .15s ease;
+  }
+  .drawer-x:hover { background: var(--lavender-border); }
+  .drawer-x:active { transform: scale(0.88); background: var(--lavender-border); }
+  @media (prefers-reduced-motion: reduce) { .drawer-x { transition: background-color .15s ease; } .drawer-x:active { transform: none; } }
+  .drawer-links { display: flex; flex-direction: column; }
+  .drawer-links a, .d-group > summary { text-decoration: none; color: var(--heading); }
+  .d-top, .d-group { border-bottom: 1px solid var(--lavender-border); }
+  .d-top, .d-group > summary {
+    display: flex; align-items: center; justify-content: space-between;
+    font-family: var(--sans); font-weight: 500; font-size: 23px; letter-spacing: -0.01em;
+    color: var(--heading); padding: 18px 0;
+  }
+  .d-group > summary { list-style: none; cursor: pointer; }
+  .d-group > summary::-webkit-details-marker { display: none; }
+  .d-group > summary::after {
+    content: ""; width: 9px; height: 9px; margin-right: 3px;
+    border-right: 2px solid var(--heading); border-top: 2px solid var(--heading);
+    transform: rotate(45deg); transition: transform .2s ease;
+  }
+  .d-group[open] > summary::after { transform: rotate(135deg); }
+  .d-top:hover, .d-group > summary:hover { color: var(--purple); }
+  .d-sub { display: flex; flex-direction: column; padding: 2px 0 14px; }
+  .d-sub a { font-size: 17px; font-weight: 400; color: var(--text-soft); padding: 10px 2px; }
+  .d-sub a:hover { color: var(--purple); }
+  .d-foot { margin-top: 28px; }
+  .d-foot a { display: inline-flex; align-items: center; gap: 8px; font-family: var(--sans); font-weight: 600; font-size: 16px; color: var(--purple); }
+  @media (prefers-reduced-motion: reduce) { .drawer, .drawer-panel { transition: none; } }
+  body.drawer-lock { overflow: hidden; }
+
+  /* reveal on scroll */
+  .reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s ease; }
+  .reveal.in { opacity: 1; transform: none; }
+
+  /* ---------- ADAPTIVE DESKTOP-ONLY MODULES (v3, George 2026-07-13) ----------
+     "Imagine a desktop version with more elements" — NEW content that exists
+     on no other page (George's rule: no assets or even IDEAS duplicated from
+     /for-lenders, /how-it-works, or the guides — each page keeps its own
+     material). Truly absent below 1024px (display:none here, turned on
+     inside the ≥1024px block) rather than hidden-but-present. Claims stay
+     truth-only: the playground mirrors the app's real set-your-own-terms
+     flow, and the first loan stays locked at $15. */
+  .sec-build, .sec-honesty { display: none; }
+  .steps-intro { display: none; }
+  .steps-closer { display: none; }
+
+  @media (min-width: 700px) {
+    .wrap { max-width: 620px; }
+    .hero-h { font-size: 52px; }
+    h2.sec-h { font-size: 40px; }
+  }
+
+  /* =====================================================================
+     DESKTOP PASS — additive ≥1024px breakpoint (plan approved by George
+     2026-07-13, prototypes/moodeng-landing/README.md "NEXT UP"). Every rule
+     below 1024px is untouched by this block — mobile is provably unaffected.
+     No JS changes: the pin/reel/marquee drivers already measure the DOM, so
+     they adapt to the new sizes automatically. Steps 0→4 per the plan.
+     ===================================================================== */
+  @media (min-width: 1024px) {
+    /* ---- Step 0: type scale + column system ---- */
+    .wrap { max-width: 720px; }
+    .hero-top h1 { font-size: 72px; }
+    .hero-h { font-size: 56px; }
+    h2.sec-h { font-size: 44px; }
+    .tile-h { font-size: 28px; }
+    .sec-lead, .hero-sub { font-size: 18px; }
+    .tile-cap, .story-caps > span { font-size: 15.5px; }
+
+    /* ---- Hero → Tilt anatomy (v2, George 2026-07-13): desktop tilt.com's
+       hero is a STATIC scattered photo collage around the headline — no
+       drift, no parallax, `pointer-events:none`, no captions. Measured live
+       @1440: 7 portraits, two size tiers (~161/~240w), one big one (~336w)
+       peeking bottom-center under the CTA. We reuse 7 of our 10 face cards
+       (hide 8-10) and kill the mobile drift marquee — mobile keeps it as-is. */
+    /* Height + card spread are tuned to OUR headline, not copied verbatim
+       from Tilt's numbers: Tilt's h1 is 96px/3 lines and nearly spans the
+       hero width, so their cards can scatter to the far edges without ever
+       reading as empty in the middle. Ours is smaller/shorter, so the same
+       edge-pinned spread left a dead purple void in the center (George,
+       2026-07-13 screenshot) — fixed by shrinking the box and pulling every
+       card inward/upward so the collage stays dense around the headline. */
+    .hero-top { min-height: 860px; overflow: visible; }
+    .hero-copy { position: relative; z-index: 2; }
+    /* .sec-faces is actually a CHILD of <header class="hero-top"> (nested
+       inside it in the markup, after .wrap/.hero-copy) — .face-card's
+       position:absolute needs .sec-faces itself pinned to fill hero-top's
+       box exactly, not sit in normal flow below the headline (that was the
+       2026-07-13 bug: a stray negative margin-top computed against the
+       wrong box, throwing the whole collage ~700px above the hero). */
+    .sec-faces { padding: 0; overflow: visible; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 1440px; height: 100%; z-index: 1; }
+    .faces-list { overflow: visible; padding: 0; height: 100%; }
+    .faces-track { animation: none; will-change: auto; }
+    .faces-track[aria-hidden], .faces-track > [aria-hidden="true"] { display: none; }
+    .face-cap { display: none; }
+    .face-card { flex: none; position: absolute; pointer-events: none; }
+    .face-card:nth-child(n + 8) { display: none; }
+    .face-card:nth-child(1) { width: 170px; top: 20px;  left: 40px; }
+    .face-card:nth-child(2) { width: 170px; top: 20px;  right: 40px; }
+    .face-card:nth-child(3) { width: 220px; top: 260px; left: 12%; }
+    .face-card:nth-child(4) { width: 170px; top: 220px; right: 10%; }
+    .face-card:nth-child(5) { width: 170px; top: 470px; left: 70px; }
+    .face-card:nth-child(6) { width: 220px; top: 400px; right: 9%; }
+    .face-card:nth-child(7) { width: 300px; top: 340px; left: 50%; transform: translateX(-50%); }
+    .face-pill { font-size: 16px; padding: 7px 16px 7px 8px; }
+
+    /* ---- Pins → Fruitful anatomy (v2, George 2026-07-13, REPLACES the v1
+       two-column reel). Measured live on fruitful.com @1440: the left text
+       column shows the WHOLE step list always, stacked and in normal
+       document flow — NOT a sliding reel window. Only the active step is
+       full-opacity with a rail segment; inactive steps sit at ~0.21 opacity.
+       Reel translateY hide/show is a MOBILE-ONLY pattern now (unaffected
+       below 1024). We reuse the existing driver (is-active/is-past/
+       is-upcoming classes, --story-p) — just point the desktop CSS at
+       opacity instead of transform, and un-wrap the two sibling lists
+       (`.story-titles`, `.story-caps`) into ONE interleaved column via
+       `display:contents` + explicit nth-child grid-row placement, so each
+       step's own caption sits directly under its own title (Fruitful's
+       real anatomy) without any markup or JS change. ---- */
+    .sec-story.armed .story-pin {
+      display: grid;
+      grid-template-columns: minmax(360px, 460px) minmax(380px, 460px);
+      align-items: center;
+      justify-content: center;
+      column-gap: 72px;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 0 40px;
+    }
+    /* un-wrap both sibling lists so their items become direct grid children
+       of .story-pin — lets us interleave title→caption→title→caption in one
+       column via explicit row numbers below, with no markup change */
+    .sec-story.armed .story-titles,
+    .sec-story.armed .story-caps { display: contents; }
+    .sec-story.armed .story-titles li,
+    .sec-story.armed .story-caps > span {
+      grid-column: 1; padding-left: 32px;
+    }
+    /* reel hide/show → Fruitful dim: whole list stays visible, inactive
+       steps recede to ~0.21 opacity (their measured value), active is full */
+    .sec-story.armed .story-titles li {
+      position: static; transform: none; opacity: .22; pointer-events: auto;
+      text-align: left;
+    }
+    /* the mobile reel's .is-past/.is-upcoming rules (4 class selectors) beat
+       the rule above (3 classes) on specificity alone, regardless of source
+       order — match their specificity to actually override the hide/slide */
+    .sec-story.armed .story-titles li.is-past,
+    .sec-story.armed .story-titles li.is-upcoming {
+      transform: none; opacity: .22; pointer-events: auto;
+    }
+    .sec-story.armed .story-titles li.is-active { opacity: 1; }
+    .sec-story.armed .story-titles button { text-align: left; }
+    .sec-story.armed .story-caps > span {
+      position: static; opacity: .22; text-align: left; max-width: 42ch;
+      margin: 6px 0 0 0; padding-top: 0; padding-bottom: 0;
+    }
+    .sec-story.armed .story-caps > span.is-active { opacity: 1; }
+    .story-t { font-size: 32px; line-height: 1.12; }
+    .step-n { font-size: 15px; margin-bottom: 6px; }
+    .story-caps > span { font-size: 16px; }
+    /* rail spans the WHOLE stacked list (line 2 to the second-to-last line —
+       the two 1fr spacer tracks are lines 1 and last) instead of hugging one
+       short cluster; --story-p (already computed continuously by the shared
+       driver) creeps its fill down the list as you scroll — the closest
+       CSS-only approximation of Fruitful's per-step rail segment without
+       adding a rail element per step. */
+    .sec-story.armed .story-rail {
+      position: relative; inset: auto;
+      grid-column: 1; grid-row: 2 / -2;
+      height: auto; align-self: stretch; justify-self: start;
+    }
+    /* .sec-steps inserted an extra intro row before the step list (row 2 is
+       now .steps-intro, not the first step) — start the rail one row later
+       so it still hugs only the numbered steps, not the intro copy. Explicit
+       end line (11, not -2) because .steps-closer below adds a 12th track
+       after the 8 step rows — -2 would pull the rail down through the
+       closer too. */
+    /* .sec-steps.armed (3 classes on one element) beats the generic
+       .sec-story.armed .story-rail rule above (3 classes split across
+       ancestor+element — same specificity, but that rule's OWN 3-class
+       selector already ties us on count) — .story-rail adds a 4th class
+       token overall here, so this wins outright regardless of source order. */
+    .sec-steps.armed .story-rail { grid-row: 3 / 11; }
+    /* interleave: title #n → row 2n, its caption → row 2n+1 (both pins share
+       this pattern; N differs — steps=4 rows to 9, promises=3 rows to 7) */
+    /* the section intro (label/headline/lead) becomes its own row in the
+       SAME left column the steps live in — Fruitful's actual anatomy, not a
+       separate centered block above the two-column layout (see markup
+       comment where .steps-intro is defined). The standalone .hero section
+       that carries this copy on mobile is hidden here so it isn't shown
+       twice. Both 1fr tracks stay (one above the intro, one below the last
+       step) so the whole stack — intro included — stays vertically centered
+       in the pinned viewport instead of hugging the top. */
+    .sec-steps .story-pin { grid-template-rows: 1fr auto repeat(8, auto) auto 1fr; }
+    .hero { display: none; }
+    .steps-intro { display: block; grid-column: 1; grid-row: 2; padding: 0 32px 28px; }
+    .steps-intro .hero-h { font-size: 34px; margin: 10px 0 0; }
+    .steps-intro .hero-sub { font-size: 16px; margin-top: 10px; }
+    .sec-steps .story-titles > li:nth-child(1) { grid-row: 3; }
+    .sec-steps .story-caps > span:nth-child(1) { grid-row: 4; }
+    .sec-steps .story-titles > li:nth-child(2) { grid-row: 5; }
+    .sec-steps .story-caps > span:nth-child(2) { grid-row: 6; }
+    .sec-steps .story-titles > li:nth-child(3) { grid-row: 7; }
+    .sec-steps .story-caps > span:nth-child(3) { grid-row: 8; }
+    .sec-steps .story-titles > li:nth-child(4) { grid-row: 9; }
+    .sec-steps .story-caps > span:nth-child(4) { grid-row: 10; }
+    /* the pin closer (CTA + USDC line) folded in from the old .sec-deal
+       island — see markup comment. Row 11, same left column, always full
+       opacity (it's the column's closer, not a dimmed/active step). */
+    .steps-closer {
+      display: block; grid-column: 1; grid-row: 11;
+      padding: 22px 26px 0; text-align: left;
+    }
+    .steps-closer .deal-list { margin: 0 0 4px; padding: 0; border-top: 0; }
+    .steps-closer .cta { margin-top: 18px; }
+    .sec-deal { display: none; }
+    /* same treatment as .sec-steps above: .story-lead (the centered label +
+       h2 above the pin) is hidden here and replaced by the .steps-intro copy
+       that now lives inside the grid's left column, row 2. */
+    .sec-promises .story-lead { display: none; }
+    .sec-promises .story-pin { grid-template-rows: 1fr auto repeat(6, auto) 1fr; }
+    /* same specificity fix as .sec-steps.armed above — .sec-promises
+       .story-rail (2 classes) loses to the generic .sec-story.armed
+       .story-rail rule (3 classes) regardless of source order. */
+    .sec-promises.armed .story-rail { grid-row: 3 / -2; }
+    .sec-promises .steps-intro { grid-row: 2; }
+    .sec-promises .steps-intro .sec-h { font-size: 32px; margin: 8px 0 0; }
+    .sec-promises .story-titles > li:nth-child(1) { grid-row: 3; }
+    .sec-promises .story-caps > span:nth-child(1) { grid-row: 4; }
+    .sec-promises .story-titles > li:nth-child(2) { grid-row: 5; }
+    .sec-promises .story-caps > span:nth-child(2) { grid-row: 6; }
+    .sec-promises .story-titles > li:nth-child(3) { grid-row: 7; }
+    .sec-promises .story-caps > span:nth-child(3) { grid-row: 8; }
+    /* right side: ONE constant frame per Fruitful's 756×720 flat panel (our
+       phone content wants a narrower/taller box than their card carousel,
+       so we keep the aspect closer to square-ish rather than literal
+       756×720) — every beat's stage-panel is forced to the SAME size, so
+       swapping reads as one panel changing contents, not panels resizing. */
+    .sec-story.armed .story-screens {
+      grid-column: 2; grid-row: 1 / -1;
+      width: min(420px, 100%);
+      margin: 0; justify-self: center;
+    }
+    .sec-story.armed .stage-panel {
+      min-height: 620px; display: flex; flex-direction: column; justify-content: center;
+    }
+    /* Promise-beat icons were absolutely pinned to the panel TOP and sized for
+       the 250px mobile stage, so in the ~420px-wide, 620px-tall desktop panel
+       (card vertically centred) they stranded tiny far above the card (George
+       screenshot). Pull the icon into the flex flow directly above the card and
+       scale it up per-beat (keeping the mobile visual-weight differences). top/
+       width need !important to beat the inline styles; position/margin don't
+       touch transform, so unlockPop still pops cleanly. */
+    .sec-promises.armed .story-mini-panel .tile-obj {
+      position: relative; top: auto !important; margin: 0 auto 8px;
+    }
+    /* Card was sized to its min-content (~253px) and floated as a narrow column
+       in the 420px panel; its ledger rows used justify-content:center, so each
+       label+value pair clustered mid-card with big empty margins (George: "card
+       looks strangely sized, content looks strange"). Give the card a defined
+       desktop width so it fills the panel like the mobile card fills its stage,
+       and let the rows span it as a proper ledger (label left / value right). */
+    .sec-promises.armed .story-mini-panel .mini { padding-top: 0 !important; width: 330px; max-width: 100%; }
+    .sec-promises.armed .story-mini-panel .mini .row { justify-content: space-between; }
+    /* the label's fixed 76px width (a mobile constraint) forced "Processing fee"
+       / "Hidden charges" to wrap; with space-between the value pins right
+       regardless, so let the label size to its text */
+    .sec-promises.armed .story-mini-panel .mini .row .when { width: auto; }
+    .sec-promises .story-screen:nth-child(1) .tile-obj { width: 84px !important; } /* magnifier */
+    .sec-promises .story-screen:nth-child(2) .tile-obj { width: 60px !important; } /* padlock */
+    .sec-promises .story-screen:nth-child(3) .tile-obj { width: 80px !important; } /* price-tag */
+    /* Per-beat panel tint (George 2026-07-13) so the 3 promise cards read as a
+       designed set instead of 3 identical panels — beat 1 stays dark (deliberate
+       contrast for "$15 -> $18, nothing hidden"), beat 2 stays the shared default
+       lavender, beat 3 goes mint. Position-scoped to this one card (specificity
+       beats both .stage-panel and .stage-panel.dark with no !important) so it
+       can't leak to the steps-pin phone or any other .stage-panel on the page. */
+    .sec-promises .story-screen:nth-child(3) .stage-panel {
+      background: radial-gradient(120% 90% at 20% 10%, #D6F5E6 0%, #A8E6C9 60%, #7FD9B0 100%);
+    }
+
+    /* ---- Fruitful-proper desktop card (George 2026-07-13, approved) — the
+       shared 420×620 frame was a tall phone with the card marooned (filled
+       ~37% of its height → ~47% dead space). Fruitful's visual panel is
+       near-SQUARE and the visual fills it. For the promises pin only (steps
+       keeps the tall phone for its mockup), reshape the frame toward square,
+       widen + grow the card and its type so the content fills the frame, and
+       let the 3D icon dip into the card's top edge (the same overlap the dark
+       never-cards use) instead of floating with a gap. min-height is sized to
+       the tallest beat (beat 2, the no-rollover ledger) so the constant-frame
+       invariant holds; shorter beats keep a little tint margin. ---- */
+    .sec-promises.armed .story-screens { width: min(460px, 100%); }
+    .sec-promises.armed .stage-panel { min-height: 500px; padding: 30px; }
+    .sec-promises.armed .story-mini-panel .mini {
+      width: 100%; max-width: 400px; padding: 30px 30px 26px;
+    }
+    .sec-promises.armed .story-mini-panel .mini .k { font-size: 11px; }
+    .sec-promises.armed .story-mini-panel .mini .big { font-size: 40px; margin-top: 6px; }
+    .sec-promises.armed .story-mini-panel .mini .tiny { font-size: 13px; margin-top: 10px; }
+    .sec-promises.armed .story-mini-panel .mini .row { font-size: 16px; }
+    .sec-promises.armed .story-mini-panel .mini .row + .row { margin-top: 12px; padding-top: 12px; }
+    .sec-promises.armed .story-mini-panel .mini .row .when { font-size: 13px; }
+    .sec-promises.armed .story-mini-panel .mini .row .amt { font-size: 24px; }
+    /* icon dips into the card top edge (overlap), z-index above the card */
+    .sec-promises.armed .story-mini-panel .tile-obj {
+      z-index: 2; margin: 0 auto -22px;
+    }
+    .sec-promises.armed .story-mini-panel .mini { padding-top: 34px !important; }
+
+    .story-lead { padding: 40px 0 32px; }
+    /* deal-panel: was a lonely 680px box in a 1440px canvas. Split into
+       checkmarks-left / CTA-right so it fills its own width instead of
+       floating centered with air on both sides. */
+    .deal-panel.compact {
+      max-width: 900px;
+      display: grid; grid-template-columns: 1fr auto; align-items: center;
+      column-gap: 56px;
+    }
+    .deal-panel.compact .deal-list { margin: 0; }
+    .deal-panel.compact .hero-cta-block { white-space: nowrap; }
+    /* Viewport-height pins center content, so tall windows leave big air
+       pockets inside the pin element above and below it. Static neighbors
+       (promises run, demo section) sat BELOW that air, doubling the gaps
+       into voids (George 07-13). Pull each one up into the pin's own air:
+       the amount scales with viewport height ((100svh-66px)/2 is the pin's
+       midline; 340px = half the pinned content + 40px cushion), floors at 0
+       on short windows, and only ever overlaps empty pin air — never the
+       pinned content itself. 66px = --head-h. (.sec-deal dropped from this
+       list — it's display:none at this width now, folded into .steps-closer
+       above instead of sitting between the two pins.) */
+    .sec-promises .story-run,
+    .sec-demo { margin-top: min(0px, calc(340px - (100svh - 66px) / 2)); }
+
+    /* ---- Dark never-section carousel → 4-up grid (2×2 if cramped below
+       1280) ---- */
+    .sec-dark .wrap { max-width: 1080px; }
+    .dark-carousel {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      overflow: visible; gap: 22px; margin: 34px 0 0; padding: 4px 0 0;
+    }
+    .dark-carousel .tile { flex: none; scroll-snap-align: none; }
+    .dark-carousel .tile-panel { height: 260px; }
+    .dark-dots { display: none; }
+
+    /* ---- The rest ---- */
+    .steps { grid-template-columns: repeat(3, 1fr); max-width: 900px; }
+    .sec-demo .wrap {
+      display: grid; grid-template-columns: 1fr 340px;
+      align-items: center; column-gap: 48px; max-width: 1080px; text-align: left;
+    }
+    .sec-demo .demo-copy { grid-column: 1; }
+    .sec-demo .sec-lead { margin-left: 0; margin-right: 0; max-width: 46ch; }
+    .sec-demo .demo-phone { grid-column: 2; margin: 0 !important; max-width: 320px; }
+    .vid { max-width: 220px; }
+    /* Gap fix (George 07-13, screenshot): align-items:flex-start pinned the
+       short Emma card to the top of a much taller text+video column,
+       stranding it above a huge empty zone. center vertically balances the
+       two columns instead of leaving one float in dead space; the video +
+       card also grow a notch so the right column carries real visual
+       weight rather than looking like an afterthought. */
+    .sec-proof {
+      display: flex; align-items: center; justify-content: center;
+      flex-wrap: wrap; gap: 56px; max-width: 1040px; margin: 0 auto;
+    }
+    /* nth-child, not a shared .wrap rule — the two wraps hold very
+       different content (video column vs. one mission card) and both
+       getting the same 560px pushed their combined width past the
+       container, forcing them onto separate lines (the stacking bug) */
+    .sec-proof .wrap:nth-child(1) { max-width: 560px; margin: 0; }
+    .sec-proof .wrap:nth-child(2) { max-width: 360px; margin: 0; }
+    .vid { max-width: 250px; }
+    .qcard.mission { max-width: 340px; padding: 26px 24px; }
+    .qcard.mission .qt { font-size: 16px; line-height: 1.55; }
+    .sec-faq .wrap { max-width: 720px; }
+
+    /* sec-team: 3 cards stacked in a 400px column left ~1000px of white
+       empty on either side. Row them across the section's real width. */
+    .sec-team .wrap { max-width: 1040px; }
+    .talk-cards { flex-direction: row; max-width: none; gap: 24px; margin-top: 32px; }
+    .talk-card { flex: 1; padding: 22px 22px; border-radius: 20px; }
+    .talk-card .t-ic { width: 52px; height: 52px; }
+    .talk-card .t-ic svg { width: 24px; height: 24px; }
+    .talk-card b { font-size: 16px; }
+    .talk-card .det { font-size: 13px; }
+
+    /* ---- "Shape your ask" playground (desktop-only, v3): a live version of
+       the request card — reason chips, thank-you picker, due-date picker on
+       the left; the moment-card rebuilds itself on the right. Demonstrates
+       the app's real flow (the borrower sets their own terms — nothing here
+       is a promo formula). First loan honestly locked at $15; the ladder
+       strip under the card shows where on-time repaying leads. ---- */
+    .sec-build {
+      display: block; padding: 64px 0 72px;
+      background: radial-gradient(120% 90% at 50% 0%, #ffffff 0%, var(--lavender-bg) 60%, #EADCFC 100%);
+      overflow: hidden;
+    }
+    .sec-build .wrap {
+      max-width: 1080px;
+      display: grid; grid-template-columns: minmax(380px, 1fr) 400px;
+      column-gap: 72px; align-items: start; text-align: left;
+    }
+    .sec-build .label, .sec-build .sec-h, .sec-build .sec-lead { grid-column: 1 / -1; }
+    .sec-build .sec-lead { max-width: 52ch; }
+    .build-controls { margin-top: 36px; display: flex; flex-direction: column; gap: 26px; }
+    .build-group .bg-label {
+      display: block; font-size: 12px; font-weight: 800; letter-spacing: .12em;
+      text-transform: uppercase; color: var(--purple); margin-bottom: 10px;
+    }
+    .build-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .build-chips button {
+      border: 1px solid var(--lavender-border); background: #fff; cursor: pointer;
+      border-radius: var(--pill); padding: 10px 16px;
+      font-family: var(--sans); font-size: 14px; font-weight: 700; color: var(--text-soft);
+      transition: border-color .15s ease, background .15s ease, color .15s ease;
+    }
+    .build-chips button:hover { border-color: var(--lavender); color: var(--heading); }
+    .build-chips button.on { background: var(--heading); border-color: var(--heading); color: #fff; }
+    .build-amount {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: #fff; border: 1px dashed var(--lavender-border);
+      border-radius: var(--pill); padding: 10px 18px;
+      font-size: 14px; font-weight: 700; color: var(--text-soft);
+    }
+    .build-amount b { font-family: var(--display); font-size: 16px; color: var(--heading); }
+    .build-note { font-size: 13px; font-weight: 600; color: var(--text-muted); max-width: 44ch; line-height: 1.5; }
+    .build-note b { color: var(--heading); }
+    /* right: the live card reuses this page's own phone anatomy */
+    .build-stage { grid-column: 2; grid-row: 4 / 8; }
+    .build-controls { grid-column: 1; grid-row: 4; }
+    .build-stage .stage { margin-top: 0; width: 320px; }
+    /* ladder strip: kept compact under the card ("useful, but focus on
+       other things" — George) */
+    .ladder-strip { margin: 30px 0 0; }
+    .ladder-strip .bg-label {
+      display: block; font-size: 12px; font-weight: 800; letter-spacing: .12em;
+      text-transform: uppercase; color: var(--purple); margin-bottom: 12px;
+    }
+    .ladder { display: flex; align-items: flex-end; gap: 14px; height: 110px; }
+    .ladder-step { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+    .ladder-bar {
+      width: 100%; border-radius: 10px 10px 3px 3px;
+      background: #fff; border: 1px solid var(--lavender-border);
+    }
+    .ladder-step.is-goal .ladder-bar { background: linear-gradient(180deg, var(--lavender), var(--purple)); border-color: transparent; }
+    .ladder-amt { font-family: var(--display); font-size: 15px; color: var(--heading); margin-top: 8px; }
+    .ladder-step.is-goal .ladder-amt { color: var(--purple); }
+    .ladder-cap { margin-top: 10px; font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
+
+    /* ---- "Ask any loan app these questions" (desktop-only, v3): the trust
+       story flipped into the reader's checklist — five questions to ask ANY
+       lender, our answer on the spot. 3D icon per row; stand-ins marked in
+       the HTML for George's custom set. ---- */
+    .sec-honesty { display: block; padding: 64px 0 72px; background: var(--surface); }
+    .sec-honesty .wrap { max-width: 880px; }
+    .honesty-list { margin-top: 36px; display: flex; flex-direction: column; gap: 12px; }
+    .honesty-row {
+      display: grid; grid-template-columns: 64px 1fr 1.1fr; align-items: center;
+      column-gap: 22px; background: #fff; border: 1px solid var(--lavender-border);
+      border-radius: 20px; padding: 18px 24px;
+    }
+    .honesty-row .h-ic {
+      width: 64px; height: 64px; border-radius: 16px; background: var(--card-tint);
+      display: grid; place-items: center;
+    }
+    .honesty-row .h-ic img { max-width: 40px; max-height: 40px; object-fit: contain; }
+    .honesty-row .h-q { font-family: var(--display); font-size: 18px; line-height: 1.25; color: var(--heading); }
+    .honesty-row .h-a { font-size: 14.5px; font-weight: 600; color: var(--text-soft); line-height: 1.5; }
+    .honesty-row .h-a b { color: var(--purple); }
+    .honesty-foot { margin-top: 18px; font-size: 13.5px; font-weight: 600; color: var(--text-muted); text-align: center; }
+  }
+
+  @media (min-width: 1024px) and (max-width: 1279px) {
+    .dark-carousel { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  @media (min-width: 1440px) {
+    .hero-top h1 { font-size: 80px; }
+    h2.sec-h { font-size: 48px; }
+    .sec-story.armed .story-pin { max-width: 1240px; column-gap: 96px; }
+    /* George 07-13: on very wide screens the faces marquee bled edge-to-edge
+       while every other section sat in a narrow centered column — two
+       layouts stacked on one page. Cap the marquee's own width so the
+       "cards bleed past the edge" effect still reads, but bleeds past ITS
+       frame, not the monitor's. */
+    .sec-faces { width: 1600px; }
+  }
+</style>
+<script>
+  (function () {
+    var query = new URLSearchParams(window.location.search);
+    if (query.get("theme") !== "professional") return;
+
+    document.documentElement.classList.add("mobile-professional");
+    if (query.get("static") === "1") document.documentElement.classList.add("mobile-static");
+    document.title = "Moodeng Credit | Small loans with clear terms";
+
+    var localPreview = ["localhost", "127.0.0.1", "::1"].indexOf(window.location.hostname) !== -1;
+    window.history.replaceState(null, "", localPreview ? "/landing/index.html" : "/landing/");
+
+    var description = document.querySelector('meta[name="description"]');
+    var robots = document.querySelector('meta[name="robots"]');
+    if (description) description.setAttribute("content", "Start with a small person-to-person loan and see the exact terms before you ask.");
+    if (robots) robots.setAttribute("content", "index, follow");
+
+    if (window.matchMedia("(min-width: 700px)").matches) {
+      window.location.replace("/landing/index.html?desktop=1");
+    }
+  })();
+</script>
+<link rel="stylesheet" href="/landing/uses-section.css?v=20261129-15" />
+<link rel="stylesheet" href="/landing/safe-section.css?v=20261129-11" />
+<link rel="stylesheet" href="/landing/flow-section.css?v=20261130-1" />
+<link rel="stylesheet" href="/landing/trash-section.css?v=20261129-11" />
+<link rel="stylesheet" href="/landing/rise.css?v=20261129-11" />
+<link rel="stylesheet" href="/landing/promo-section.css?v=20261129-23" />
+<link rel="stylesheet" href="/landing/live-section.css?v=20261129-11" />
+<link rel="stylesheet" href="/landing/stars-section.css?v=20261129-17" />
+<link rel="stylesheet" href="/landing/videos-section.css?v=20261129-20" />
+<link rel="stylesheet" href="/landing/team-section.css?v=20261129-12" />
+<noscript><style>.uses-card, .uses-bit, .safe-circle, .safe-bit { opacity: 1; transform: none; } .safe-circle h3, .safe-circle p { opacity: 1; translate: 0 0; } .safe-lock { transform: translate(-50%, -50%) scale(1); }</style></noscript>
+<link rel="stylesheet" href="/landing/mobile-professional.css?v=20260718-pin-gap-2" />
+<style>
+  /* Phones: yellow CTAs so "Get your first loan" stands out (George, 2026-10-18). This page is
+     the phone version of the home page; the desktop page keeps its dark buttons. */
+  .cta, html.mobile-professional .cta {
+    background: #FFD43B; color: #1a0f2e; border-color: #E5B400;
+    box-shadow: 0 10px 24px rgba(214, 158, 0, 0.35);
+  }
+  .cta:hover, html.mobile-professional .cta:hover { box-shadow: 0 14px 30px rgba(214, 158, 0, 0.45); }
+
+  /* First screen (2026-11-28): the deal, the steps and what you need, in the look George asked
+     for (Tilt's home page + the Figma reference board): near-black, big cream headline, yellow
+     button, a row of three numbers, and straight-edged portraits with a "+ $" tag and a
+     "Cash for …" caption. */
+  /* Whole page (2026-11-28): one palette to match the first screen. Near-black, warm paper,
+     yellow buttons. No lavender washes, no purple italic words, no all-caps tracked labels. */
+  html.mobile-professional {
+    --lavender: #6E4AD9; --purple: #2B1A52; --deep: #141216; --heading: #141216;
+    --surface: #FFFDF8; --surface-muted: #F6F2E8; --lavender-bg: #F6F2E8; --lavender-border: #E3DCCB;
+    --text-muted: #6B665C; --text-soft: #45413A; --panel: #E8E1D0; --card-tint: #FBF8F0;
+  }
+  html.mobile-professional .accent { font-family: inherit; font-style: normal; font-weight: inherit; letter-spacing: inherit; color: inherit; }
+  html.mobile-professional .label { font-size: 14px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--text-muted); }
+  html.mobile-professional .rating-sub { color: var(--text-muted); }
+  /* Less black after the first screen (George, 2026-11-28): the promise section and the
+     closing section are light; only the first screen, header and footer stay dark. */
+  html.mobile-professional .sec-dark { background: var(--lavender-bg); }
+  html.mobile-professional .sec-dark .label,
+  html.mobile-professional .sec-dark .sec-lead,
+  html.mobile-professional .sec-dark .tile-cap { color: var(--text-soft); }
+  html.mobile-professional .sec-dark .sec-h,
+  html.mobile-professional .sec-dark .tile-h,
+  html.mobile-professional .sec-dark .sec-h .accent,
+  html.mobile-professional .sec-dark .tile-h .accent { color: var(--heading); }
+  html.mobile-professional .sec-dark .tile-panel.night { background: #fff; border-color: var(--lavender-border); }
+  html.mobile-professional .dark-dots button::after { background: var(--lavender-border); }
+  html.mobile-professional .dark-dots button.on::after { background: var(--heading); }
+  html.mobile-professional .f-cols h4 { color: rgba(255, 249, 236, 0.6); font-size: 13px; letter-spacing: 0; text-transform: none; }
+  html.mobile-professional .sec-final { background: #FFD43B; border-top: 0; }
+  html.mobile-professional .sec-final .sec-h { color: #141216; }
+  html.mobile-professional .sec-final .reassure { color: rgba(20, 18, 22, 0.75); }
+  html.mobile-professional .sec-final .cta { background: #141216; color: #FFF9EC; border-color: #141216; box-shadow: none; }
+  html.mobile-professional .stage-panel,
+  html.mobile-professional .stage-panel.dark { background: var(--panel); box-shadow: none; }
+  html.mobile-professional .vid { box-shadow: none; border-radius: 0; border: 1.5px solid var(--heading); }
+  /* Heavy display font for titles only, like Tilt (George, 2026-11-28): the page title, section
+     titles and the footer wordmark keep it; everything else is the normal text font. */
+  html.mobile-professional .amt-pill, html.mobile-professional .hero-deal b, html.mobile-professional .honesty-row .h-q,
+  html.mobile-professional .ladder-amt, html.mobile-professional .mini .big, html.mobile-professional .mini .row .amt,
+  html.mobile-professional .proof-nums b, html.mobile-professional .proof-stats .stat b, html.mobile-professional .rating-line,
+  html.mobile-professional .statement, html.mobile-professional .step-n, html.mobile-professional .story-t,
+  html.mobile-professional .tile-h, html.mobile-professional .site-footer .f-brand b {
+    font-family: var(--sans); font-weight: 700; letter-spacing: -0.01em;
+  }
+  html.mobile-professional .hero-top { background: #141216; }
+  html.mobile-professional .hero-copy { padding-top: 30px; text-align: center; }
+  .hero-eyebrow, html.mobile-professional .hero-eyebrow {
+    margin: 0 0 12px; font-size: 15px; font-weight: 700; letter-spacing: 0;
+    text-transform: none; color: #FFD43B;
+  }
+  html.mobile-professional .hero-top h1 {
+    max-width: 9ch; margin: 0 auto; color: #FFF9EC;
+    font-size: clamp(2.6rem, 12vw, 3.2rem); line-height: 0.96; letter-spacing: -0.04em;
+  }
+  .hero-top h1 .accent, html.mobile-professional .hero-top h1 .accent {
+    font-family: inherit; font-style: normal; font-weight: inherit; letter-spacing: inherit; color: inherit;
+  }
+  .hero-top .cta, html.mobile-professional .hero-top .cta {
+    display: flex; width: 100%; justify-content: center; margin-top: 22px;
+    border: 0; box-shadow: none;
+  }
+  .hero-promise { margin: 14px 0 0; font-size: 16px; font-weight: 600; line-height: 1.35; color: rgba(255, 249, 236, 0.85); }
+  .hero-promise b { font-weight: 800; color: #FFD43B; }
+  .hero-signin-note { margin: 12px 0 0; font-size: 13.5px; font-weight: 600; color: rgba(255, 249, 236, 0.7); }
+  .hero-signin-note a { color: #FFD43B; text-decoration: underline; text-underline-offset: 2px; }
+  .hero-deal { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 6px; margin: 22px 0 0; }
+  .hero-deal > div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .hero-deal b { font-family: var(--display); font-size: 23px; line-height: 1.1; color: #FFF9EC; }
+  .hero-deal .k { font-size: 12.5px; font-weight: 600; color: rgba(255, 249, 236, 0.7); }
+  .hero-deal .peso { font-size: 11.5px; font-weight: 600; color: rgba(255, 249, 236, 0.5); }
+  .hero-steps { list-style: none; width: fit-content; margin: 22px auto 0; display: grid; gap: 7px; text-align: left; }
+  .hero-steps li { display: flex; align-items: baseline; gap: 8px; font-size: 15px; font-weight: 600; color: #FFF9EC; }
+  .hero-steps li span { flex: none; font-weight: 800; color: #FFD43B; }
+  .hero-steps li span::after { content: "."; }
+  html.mobile-professional .hero-top .reassure { max-width: none; margin: 12px 0 0; font-size: 13px; color: rgba(255, 249, 236, 0.6); }
+  html.mobile-professional .sec-faces { padding: 30px 0 40px; }
+  html.mobile-professional .face-photo {
+    border: 1.5px solid #FFF9EC; border-radius: 0; background: #26222b; box-shadow: none;
+  }
+  html.mobile-professional .face-pill {
+    left: 50%; bottom: 14px; transform: translateX(-50%);
+    display: inline-flex; align-items: center; justify-items: initial; gap: 7px; min-width: 0;
+    border: 0; border-radius: 999px; background: #fff; padding: 5px 14px 5px 5px;
+    color: #141216; font-size: 15px; font-weight: 800; line-height: 1; white-space: nowrap; box-shadow: none;
+  }
+  html.mobile-professional .face-pill::before { content: none; }
+  html.mobile-professional .face-pill .ic {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; border-radius: 50%; background: #FFD43B;
+  }
+  a.face-photo { display: block; color: inherit; text-decoration: none; }
+  html.mobile-professional .face-pill .ic { font-size: 11px; color: #141216; }
+  html.mobile-professional .face-cap { max-width: none; margin: 10px 2px 0; color: #FFF9EC; font-size: 15px; font-weight: 400; letter-spacing: 0; }
+  html.mobile-professional .face-cap b { font-weight: 800; }
+  html.mobile-professional .face-cap i { font-family: var(--serif); font-style: italic; font-weight: 500; }
+</style>
+<!-- wireboard tag -->
+<script type="text/javascript">
+   ;(function (w, i, r, e, b, oar, d) {
+      if (!w[b]) {
+         w.WireBoardNamespace = w.WireBoardNamespace || []
+         w.WireBoardNamespace.push(b)
+         w[b] = function () {
+            ;(w[b].q = w[b].q || []).push(arguments)
+         }
+         w[b].q = w[b].q || []
+         oar = i.createElement(r)
+         d = i.getElementsByTagName(r)[0]
+         oar.async = 1
+         oar.src = e
+         d.parentNode.insertBefore(oar, d)
+      }
+   })(window, document, 'script', 'https://static.wireboard.io/wireboard.js', 'wireboard')
+   wireboard('newTracker', 'wb', 'pipeline-0.collector.wireboard.io', {
+      appId: 'tYIpbzED',
+      forceSecureTracker: true,
+      contexts: {
+         performanceTiming: true,
+      },
+   })
+   window.wireboard('enableActivityTracking', 5, 10)
+   var customContext = [
+      { schema: 'wb:io.wireboard/publisher', data: { publisher: '6ab6f994-7c01-4221-836e-b11ec943ef44' } },
+   ]
+   window.wireboard('trackPageView', null, customContext)
+</script>
+   <script src="/meta-pixel.js"></script>
+</head>
+<body>
+
+  <!-- ===================== HERO (Tilt anatomy, Moodeng world — 2026-07-12) =====================
+       Rebuilt from the Klarna video hero: George's call — the hero is now Tilt's
+       headline → one CTA → reassure fragment → auto-drifting faces marquee.
+       Video slot retired (assets/hero/ kept on disk); hero-sub dropped — its
+       promise lives in the below-hero card section. -->
+  <nav class="site-head" id="siteHead">
+    <div class="wrap">
+      <button class="menu-pill" id="menuOpen" aria-label="Menu" aria-expanded="false" type="button">
+        <svg width="22" height="10" viewBox="0 0 22 10" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M1 1h20M1 9h20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <a class="head-word" href="/">Moodeng Credit</a>
+      <a class="head-cta" href="/request-board">Get a loan</a>
+      <a class="head-signin" href="/sign-in">
+        <span class="btn-label">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+          </svg>
+          Sign in
+        </span>
+      </a>
+    </div>
+  </nav>
+
+  <!-- left slide-in menu drawer (Klarna-style light panel; honest links only) -->
+  <div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Menu">
+    <div class="drawer-panel">
+      <div class="drawer-head">
+        <button class="drawer-x" id="menuClose" aria-label="Close menu" type="button">
+          <svg width="18" height="18" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M2 2l12 12M14 2L2 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <nav class="drawer-links">
+        <a class="d-top" href="/request-board">Browse requests</a>
+        <a class="d-top" href="/for-lenders">Fund someone</a>
+        <details class="d-group">
+          <summary>Guides</summary>
+          <div class="d-sub">
+            <a href="/how-it-works">How it works</a>
+            <a href="/how-to-cash-out">How to cash out</a>
+            <a href="/how-to-repay">How to repay</a>
+          </div>
+        </details>
+        <details class="d-group">
+          <summary>Support</summary>
+          <div class="d-sub">
+            <a href="/about">Our story</a>
+            <a href="#faq" data-drawer-close>Common questions</a>
+            <a href="https://t.me/jimmymoodengcredit?text=Hi%2C%20I%20found%20you%20through%20Moodeng%20Credit%20and%20I%27d%20like%20to%20learn%20more." target="_blank" rel="noreferrer">Telegram</a>
+            <a href="https://www.facebook.com/profile.php?id=61589106561061" target="_blank" rel="noreferrer">Facebook</a>
+            <a href="mailto:support@moodeng.app">Email us</a>
+          </div>
+        </details>
+        <div class="d-foot">
+          <a href="/sign-in"><span class="btn-label">Sign in <span aria-hidden="true">&rarr;</span></span></a>
+        </div>
+      </nav>
+    </div>
+  </div>
+
+  <header class="hero-top">
+    <img class="cloud c1" src="/landing/assets/clouds/cloud-1.svg" alt="" />
+    <img class="cloud c3" src="/landing/assets/clouds/cloud-3.svg" alt="" />
+    <div class="wrap">
+      <div class="hero-copy">
+        <!-- First screen = the whole page for most visitors (Nov 2026: signed-out phone visitors
+             stay ~6s and almost never scroll). So the real deal, the steps and what you need
+             are all here. Terms match the app's fixed terms (src/lib/loanPricing.ts): 10%, 30 days. -->
+        <p class="label hero-eyebrow">Salary delayed? Bill due?</p>
+        <h1>Small loans that <span class="accent">treat you right.</span></h1>
+        <!-- What borrowers tell us they are running from (George, 2026-11-28): loan sharks and online
+             lending apps (OLAs) that message their phone contacts. We never ask for contacts. -->
+        <p class="hero-promise">Not a loan shark. Not an OLA.<br><b>We never touch your phone contacts.</b></p>
+        <a class="cta" data-start href="/request-board"><span class="btn-label">Get your first loan <span class="arrow">→</span></span></a>
+        <p class="hero-signin-note">Already have an account? <a href="/sign-in">Sign in</a></p>
+        <div class="hero-deal" aria-label="Your first loan">
+          <div><b>$15</b><span class="k">You get</span><span class="peso" data-peso="15">≈ ₱855</span></div>
+          <div><b>$16.50</b><span class="k">You pay back</span><span class="peso" data-peso="16.5">≈ ₱941</span></div>
+          <div><b>30 days</b><span class="k">To pay</span></div>
+        </div>
+        <!-- Word-weight pass 2026-07-12 (George: hero heavier than Tilt's ~13 words):
+             CTA 6→4 words but keeps the "first loan" positioning (no generic
+             "Get started" — labels stay concrete); reassure 3 fragments→2 —
+             "no paperwork" cut here because the steps strip below carries it.
+             Earlier critique (07-11) still applies: fragments only, no prose. -->
+        <ol class="hero-steps">
+          <li><span>1</span>Answer a few questions</li>
+          <li><span>2</span>Short video call</li>
+          <li><span>3</span>Money, usually the same day</li>
+          <li><span>4</span>Pay on time and your limit grows</li>
+        </ol>
+        <p class="reassure">You need: a job or income, Facebook, and a valid ID.</p>
+      </div>
+    </div>
+  <!-- ===================== FACES STRIP (Tilt hero-carousel anatomy) =====================
+       ⚠️ AI-GENERATED PLACEHOLDERS (2026-07-12) — not real borrowers. See the CSS
+       note: no names, no "Real borrower" tags, swap for consented real photos before
+       this strip can carry any proof claim. Amounts are honest product-range ($15–$60). -->
+  <section class="sec-faces" aria-label="What people borrow for">
+    <div class="faces-list">
+      <div class="faces-track">
+      <div class="face-card">
+        <!-- A frame from a real borrower's own video (same videos as the "Says who?" section). -->
+        <a class="face-photo" href="https://youtube.com/shorts/2ZmuK7Vq40k" target="_blank" rel="noreferrer" aria-label="Watch a real borrower's story on YouTube">
+          <img src="https://i.ytimg.com/vi/2ZmuK7Vq40k/oar2.jpg" alt="A real Moodeng borrower talking to the camera" style="object-position: 50% 35%; transform: scale(1.45)" />
+          <span class="face-pill"><span class="ic" aria-hidden="true">▶</span>Real borrower</span>
+        </a>
+        <p class="face-cap"><b>No harassment</b> <i>a safer way to borrow</i></p>
+      </div>
+      <div class="face-card">
+        <!-- A frame from a real borrower's own video (same videos as the "Says who?" section). -->
+        <a class="face-photo" href="https://youtube.com/shorts/DRAVbsiSPrA" target="_blank" rel="noreferrer" aria-label="Watch a real borrower's story on YouTube">
+          <img src="https://i.ytimg.com/vi/DRAVbsiSPrA/oar2.jpg" alt="A real Moodeng borrower talking to the camera" style="object-position: 50% 30%" />
+          <span class="face-pill"><span class="ic" aria-hidden="true">▶</span>Real borrower</span>
+        </a>
+        <p class="face-cap"><b>Single mom</b> <i>stress-free support</i></p>
+      </div>
+      <div class="face-card">
+        <!-- A frame from a real borrower's own video (same videos as the "Says who?" section). -->
+        <a class="face-photo" href="https://youtube.com/shorts/t8dnE2h4mNk" target="_blank" rel="noreferrer" aria-label="Watch a real borrower's story on YouTube">
+          <img src="https://i.ytimg.com/vi/t8dnE2h4mNk/oar2.jpg" alt="A real Moodeng borrower talking to the camera" style="object-position: 50% 30%" />
+          <span class="face-pill"><span class="ic" aria-hidden="true">▶</span>Real borrower</span>
+        </a>
+        <p class="face-cap"><b>“0% interest”</b> <i>was a lie at other apps</i></p>
+      </div>
+      <div class="face-card">
+        <!-- A frame from a real borrower's own video (same videos as the "Says who?" section). -->
+        <a class="face-photo" href="https://youtube.com/shorts/tJ4PtoiQOpU" target="_blank" rel="noreferrer" aria-label="Watch a real borrower's story on YouTube">
+          <img src="https://i.ytimg.com/vi/tJ4PtoiQOpU/oar2.jpg" alt="A real Moodeng borrower talking to the camera" style="object-position: 50% 30%" />
+          <span class="face-pill"><span class="ic" aria-hidden="true">▶</span>Real borrower</span>
+        </a>
+        <p class="face-cap"><b>Trapped</b> <i>by a loan app, until this</i></p>
+      </div>
+      </div>
+    </div>
+  </section>
+  </header>
+
+  <!-- ===================== BELOW-HERO: card-led moment ===================== -->
+  <!-- Banner strip (George, 2026-11-29, after MAKE by KBank's promo banners): who this is for.
+       People who never borrowed because they fear harassment, people turned down by the big apps,
+       and the whole cost in one small table. -->
+  <section class="promo" aria-label="Who Moodeng is for">
+      <ul class="promo-track">
+        <li class="promo-slide promo-a is-on">
+          <span class="promo-spark" style="top:12%;left:6%;font-size:18px;color:#ffeaa6">✦</span><span class="promo-spark" style="top:70%;left:44%;font-size:14px;color:#fff;animation-delay:.9s">✦</span><span class="promo-spark" style="top:16%;right:8%;font-size:24px;color:#ffeaa6;animation-delay:1.4s">✦</span><span class="promo-spark" style="top:54%;right:3%;font-size:13px;color:#fff;animation-delay:.4s">✦</span>
+          <div class="promo-in">
+            <div class="promo-copy">
+              <span class="promo-ribbon" aria-hidden="true">🎀</span>
+              <p class="promo-small">Never borrowed before?</p>
+              <h2><i>✦</i>Scared of harassment?<i>✦</i></h2>
+              <p class="promo-word">Not at <span>Moodeng</span></p>
+              <p class="promo-fine">We never ask for your contacts, your photos or your messages. Nobody else hears about your loan.</p>
+              <a class="promo-go" data-start href="/request-board">Get your first loan <span class="arrow" aria-hidden="true">→</span></a>
+            </div>
+            <div class="promo-art">
+              <span class="promo-note" aria-hidden="true">so safe~</span>
+              <p class="promo-bubble"><b>Promise!</b>We never touch your contacts</p>
+              <div class="promo-phone" aria-hidden="true"><b>Contacts</b><i></i><i></i><i></i><span class="promo-lock">🔒</span></div>
+            </div>
+          </div>
+        </li>
+        <li class="promo-slide promo-b">
+          <div class="promo-in">
+            <div class="promo-copy">
+              <p class="promo-tagrow"><span class="promo-tag">Turned down?</span><span class="promo-tagline">by GLoan or Maya Credit</span></p>
+              <h2>Start small <em>with Moodeng</em></h2>
+              <ul class="promo-pills"><li>A real person talks to you</li><li>Your limit can grow</li><li>No hidden fees</li></ul>
+              <p class="promo-big"><span>Your first<small>loan is</small></span><b>$15</b></p>
+              <a class="promo-go" data-start href="/request-board">Get your first loan <span class="arrow" aria-hidden="true">→</span></a>
+              <p class="promo-fine">Not everyone is approved. A few questions and a short video call come first.</p>
+            </div>
+            <div class="promo-art">
+              <span class="promo-spark" style="top:4%;left:8%;font-size:34px">♥</span><span class="promo-spark" style="top:30%;right:2%;font-size:30px;animation-delay:1s">✚</span><span class="promo-spark" style="top:2%;right:26%;font-size:18px;animation-delay:.5s">✚</span>
+              <img class="promo-family" src="/landing/assets/promo/family.jpg" alt="A family of three smiling together" width="887" height="768" loading="lazy" />
+              <p class="promo-half">Easy to start<small>in the Moodeng app</small></p>
+            </div>
+          </div>
+        </li>
+        <li class="promo-slide promo-c">
+          <span class="promo-cloud" style="top:38%;left:-2%"></span><span class="promo-cloud" style="bottom:20%;right:2%;animation-delay:-4s"></span>
+          <span class="promo-coin" style="top:44%;left:36%"></span><span class="promo-coin" style="top:18%;right:5%;animation-delay:-3s"></span>
+          <div class="promo-in">
+            <div class="promo-copy">
+              <h2>Good to know</h2>
+              <p class="promo-pillhead">The whole cost, up front</p>
+              <img class="promo-mascot" src="/landing/assets/promo/hippo-announcer.png" alt="The Moodeng hippo with a megaphone" width="760" height="737" loading="lazy" />
+            </div>
+            <div class="promo-side">
+              <div class="promo-table"><span>Your first loan</span><b>You pay</b><span>You borrow $15</span><b>$16.50</b><span>Extra fees from Moodeng</span><b>$0</b></div>
+              <p class="promo-fine">You pay it back in 30 days. You see the amount and the date before you ask.</p>
+              <a class="promo-go" data-start href="/request-board">Get your first loan <span class="arrow" aria-hidden="true">→</span></a>
+            </div>
+          </div>
+        </li>
+      </ul>
+      <div class="promo-dots"><button type="button" class="is-on" aria-label="Banner 1"></button><button type="button" aria-label="Banner 2"></button><button type="button" aria-label="Banner 3"></button></div>
+  </section>
+  <!-- What people use it for (2026-11-28). Shares come from 85 funded loans, Sept to Nov 2026, grouped
+       by the reason each borrower wrote (bills and rent 42%, small business stock 16%, food / fare /
+       daily needs 14%). No health or medicine examples: Moodeng covers an income gap. Update the shares by hand. Photos are generated illustrations with
+       no faces; they are not borrowers. Layout and motion follow MAKE by KBank. -->
+  <section class="uses" id="what-for" aria-labelledby="uses-title">
+    <div class="uses-inner">
+      <div class="uses-copy">
+        <p class="uses-eyebrow">What people use it for</p>
+        <h2 id="uses-title">For the gap before payday.</h2>
+        <p class="uses-lead">You have a job. Your salary is late. A bill is not.</p>
+      </div>
+      <div class="uses-stage">
+        <figure class="uses-phone">
+          <img src="/landing/assets/app/real-loan-terms.png" alt="The Moodeng loan form: borrow 15, you pay back 16.50, with the due date" width="780" height="1458" loading="lazy" />
+        </figure>
+        <div class="uses-cards">
+          <figure class="uses-card">
+            <div class="uses-photo"><img src="/landing/assets/life/use-bills.jpg" alt="Illustration: hands holding an electricity bill and a water bill" width="900" height="672" loading="lazy" /><span class="uses-share">4 in 10 loans</span></div>
+            <figcaption class="uses-body"><b>Electric, water and rent</b><span>Most borrow $15</span></figcaption>
+          </figure>
+          <figure class="uses-card">
+            <div class="uses-photo"><img src="/landing/assets/life/use-stock.jpg" alt="Illustration: hands restocking the shelves of a sari-sari store" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 6 loans</span></div>
+            <figcaption class="uses-body"><b>Stock for a small business</b><span>Most borrow $15</span></figcaption>
+          </figure>
+          <figure class="uses-card">
+            <div class="uses-photo"><img src="/landing/assets/life/use-food.jpg" alt="Illustration: a hand holding jeepney fare, with rice and vegetables from the market" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 7 loans</span></div>
+            <figcaption class="uses-body"><b>Food and fare until payday</b><span>Most borrow $15 to $20</span></figcaption>
+          </figure>
+          <!-- No health examples (George, 2026-11-28): Moodeng is for an income gap, not a medical lender.
+               16 of the 85 loans say the salary or a client's payment was late. -->
+          <figure class="uses-card uses-card-gap">
+            <figcaption class="uses-body"><span class="uses-share">1 in 5 say this</span><b>“My salary came late.”</b><span>You are paid. It just has not arrived yet.</span></figcaption>
+          </figure>
+        </div>
+      </div>
+    </div>
+    <!-- The rest of the message in short lines that appear one at a time on scroll (MAKE by KBank). -->
+    <div class="uses-bits">
+      <div class="uses-bitgroup">
+        <p class="uses-bit uses-bit-label">It is for you if</p>
+        <p class="uses-bit uses-bit-line">You have a job</p>
+        <p class="uses-bit uses-bit-line">Your pay is late</p>
+        <p class="uses-bit uses-bit-line">You can repay in 30 days</p>
+      </div>
+      <div class="uses-bitgroup">
+        <p class="uses-bit uses-bit-label">What you get</p>
+        <p class="uses-bit uses-bit-line">$15 now, more as you repay on time</p>
+        <p class="uses-bit uses-bit-line">$0 fees from us</p>
+        <p class="uses-bit uses-bit-line">Your contacts stay yours</p>
+      </div>
+    </div>
+    <p class="uses-note">From 85 funded loans, September to November 2026. Photos are illustrations.</p>
+  </section>
+
+  <!-- ============= HOW IT WORKS: pinned 01–04 scroll (corrected 2026-07-12) =============
+       Fruitful's REAL mechanic, proven by George's fruitful.com screenshots:
+       a pinned visual panel; scrolling crossfades the step visuals AND the
+       numbered text block below; the rail fills; each step's visual builds in
+       stages (our per-beat micro-anims). The #619 "normal flow + staggered
+       reveal" version was a wrong autopsy — George rejected it. This is a
+       second instance of the .sec-story pin; one shared driver runs both.
+       Without JS it degrades to a stacked page. -->
+  <!-- Watch a loan happen (2026-11-29). From George's MAKE by KBank recordings: a "Watch this!" arrow
+       and a phone that plays through the flow. The four screens are real app screenshots. -->
+  <section class="flow" aria-labelledby="flow-title">
+    <div class="flow-inner">
+      <h2 id="flow-title">How it works.<span>From sign-up to cash.</span></h2>
+      <div class="flow-viewport">
+        <ol class="flow-track">
+          <li class="flow-card is-on">
+            <div class="flow-copy">
+              <p class="flow-step"><span class="n">1</span>Step 1 of 5 <i class="t">1 min</i></p>
+              <h3>Sign up</h3>
+              <ul class="flow-ticks"><li>Facebook or your mobile number</li><li>No password to remember</li></ul>
+              
+            </div>
+            <div class="flow-stage">
+              <figure class="flow-phone" data-flow-tap="75%">
+              <img class="is-on" src="/landing/assets/app/journey-sign-up.jpg" alt="The Moodeng sign-up screen: continue with Facebook or a mobile number" width="780" height="1486" loading="lazy" />
+              </figure>
+            </div>
+          </li>
+          <li class="flow-card">
+            <div class="flow-copy">
+              <p class="flow-step"><span class="n">2</span>Step 2 of 5 <i class="t">5 min</i></p>
+              <h3>Answer a few questions</h3>
+              <ul class="flow-ticks"><li>Watch 3 short videos</li><li>Tell us about your work</li></ul>
+              
+            </div>
+            <div class="flow-stage">
+              <figure class="flow-phone" data-flow-tap="86%">
+              <img class="is-on" src="/landing/assets/app/journey-questions.jpg" alt="The questions step: watch a short video first, then answer" width="780" height="1449" loading="lazy" />
+              </figure>
+            </div>
+          </li>
+          <li class="flow-card">
+            <div class="flow-copy">
+              <p class="flow-step"><span class="n">3</span>Step 3 of 5 <i class="t">15 min</i></p>
+              <h3>Say hi on a video call</h3>
+              <ul class="flow-ticks"><li>You pick the time</li><li>You talk to a real person</li><li>Approved? You can ask right away</li></ul>
+              
+            </div>
+            <div class="flow-stage">
+              <figure class="flow-phone" data-flow-tap="13%">
+              <img class="is-on" src="/landing/assets/app/journey-call.jpg" alt="Picking a time for the video call" width="780" height="1463" loading="lazy" />
+              <img data-flow-party src="/landing/assets/app/journey-approved.jpg" alt="You are approved: ask for your loan, verify your ID, get your cash" width="780" height="1389" loading="lazy" />
+              </figure>
+            </div>
+          </li>
+          <li class="flow-card">
+            <div class="flow-copy">
+              <p class="flow-step"><span class="n">4</span>Step 4 of 5 <i class="t">3 min</i></p>
+              <h3>Ask for $15</h3>
+              <ul class="flow-ticks"><li>You see $16.50 and the date first</li><li>Verify your ID once</li></ul>
+              
+            </div>
+            <div class="flow-stage">
+              <figure class="flow-phone" data-flow-tap="63%">
+              <img class="is-on" src="/landing/assets/app/real-loan-terms.png" alt="The Moodeng loan form: borrow 15, you pay back 16.50, with the due date" width="780" height="1458" loading="lazy" />
+              <img src="/landing/assets/app/real-sent-screen.png" alt="The Moodeng app: Sent, 15 USDC, lands in a few minutes" width="853" height="1844" loading="lazy" />
+              <span class="flow-type" aria-hidden="true"><span data-flow-type="Electric bill is due before my salary comes."></span></span>
+              </figure>
+            </div>
+          </li>
+          <li class="flow-card">
+            <div class="flow-copy">
+              <p class="flow-step"><span class="n">5</span>Step 5 of 5</p>
+              <h3>Get your cash, pay it back</h3>
+              <ul class="flow-ticks"><li>Real people fund it</li><li>Cash out to GCash, Maya or a bank</li><li>Repay on time and your limit can go up</li></ul>
+              <a class="flow-cta" data-start href="/request-board">Get your first loan <span aria-hidden="true">→</span></a>
+            </div>
+            <div class="flow-stage">
+              <figure class="flow-phone" data-flow-tap="86%">
+              <img class="is-on" src="/landing/assets/app/real-sent-screen.png" alt="The Moodeng app: Sent, 15 USDC, lands in a few minutes" width="853" height="1844" loading="lazy" />
+              <img data-flow-party src="/landing/assets/app/real-paid-screen.png?v=2" alt="The Moodeng app after repaying: You are paid, with a higher limit" width="853" height="1844" loading="lazy" />
+              </figure>
+            </div>
+          </li>
+        </ol>
+      </div>
+      <div class="flow-nav">
+        <button type="button" data-flow-prev aria-label="Previous step">←</button>
+        <div class="flow-dots" aria-hidden="true"><i class="is-on"></i><i></i><i></i><i></i><i></i></div>
+        <button type="button" data-flow-next aria-label="Next step">→</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec-deal">
+    <div class="wrap">
+      <!-- Section closer between the two pins: the certainty checkmarks + CTA
+           kept from the old deal-panel. Hidden at ≥1024 — see .steps-closer
+           above, which folds this same content into the steps pin instead. -->
+      <div class="deal-panel compact">
+        <ul class="deal-list">
+          <li><span class="ok">✓</span><span>You’d give back <b>$16.50 in 30 days</b> — shown before you confirm.</span></li>
+          <li><span class="ok">✓</span><span><b>$0 fees from Moodeng.</b> The extra $1.50 goes to the person who funds you.</span></li>
+          <li><span class="ok">✓</span><span><b>The number never grows.</b> $16.50 today is $16.50 on the due date.</span></li>
+          <!-- "No APR, no growing fees" checkmark removed 07-12 (panel got step 4;
+               George: drop one line) — the claim lives on in story beats 3-5. -->
+          <!-- UX critique 2026-07-11: USDC disclosed up front, not FAQ-only -->
+          <li><span class="ok">✓</span><span>Funds arrive as <b>USDC</b> — a digital dollar built to stay worth $1. <a href="#faq-usdc">What’s USDC?</a></span></li>
+        </ul>
+        <div class="hero-cta-block">
+          <a class="cta" data-start href="/request-board"><span class="btn-label">Ask for what you need <span class="arrow">→</span></span></a>
+          <p class="reassure">Start tiny, stress-free — your first loan is $15.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============= PRODUCT MOMENT #2: UNLOCK ============= -->
+  <!-- The standalone unlock/level section was retired 2026-07-12; its card rode
+       the scroll story as beat 6 for a day and now lives as step 04 of the
+       how-it-works explainer above. -->
+
+  <!-- ============= TRUST Q1: REAL PEOPLE ============= -->
+  <!-- ============= SCROLL STORY: why we're different (Klarna scrollytelling) =============
+       One sticky pin — screen on top, title list under it, one constant-height
+       caption slot. REFOCUSED 07-12 (George: "the 3 screens need to be
+       refocused on why we're different — zero fees, no APRs so no crazy rate
+       changes, no rollover; the section above explains how it works now"):
+       beat titles NAME the differentiator. Division of labor FINAL: steps pin
+       = HOW it works, this pin = WHY we're not the apps that burned you.
+       ("You know everything" retired as a beat — the steps pin demonstrates
+       terms-before-confirm.) Every beat's panel is the SAME fixed size
+       (George's "square behind it" = Klarna's constant frame); minis float
+       centered inside. Without JS it degrades to a stacked page. -->
+  <!-- The pinned "Not like the loan apps you've met" story (drawn cards: no APR, no rollover, no
+       fees) was removed 2026-11-29: the bin, the circles and the checks above now say it in a
+       fifth of the space. Its fee facts moved into the checklist before this point. -->
+
+  <!-- ============= REAL DEMO (Klarna video-in-phone, right below the scroll story) =============
+       George's screen recording of an actual loan on the real app (request → funded →
+       repaid, 13s). Source was a 16MB 4K capture; shipped at 540w h264 crf24 = 590KB,
+       audio stripped (autoplay is muted anyway). Baked-in phone chrome (status bar,
+       browser bar) left UNCROPPED — it reads as a real recording, which is the point.
+       Plays only while on screen (IO); data-saver & reduced-motion users get tap-to-play. -->
+  <!-- The "Watch a real loan happen" recording was removed 2026-11-28: it shows the old request
+       form and old terms ($15 → $17, pick your own date). Put it back with a new recording. -->
+
+
+  <!-- ============= TRUST Q3: HOW WE TREAT YOU (DARK) ============= -->
+  <!-- Throw these away / real people (2026-11-29). What borrowers tell us they are done with, and
+       what they say they like about Moodeng: real people. Bin animation follows MAKE by KBank. -->
+  <section class="trash" aria-labelledby="trash-title">
+    <div class="trash-inner" data-rise>
+      <div class="trash-card trash-bin-card">
+        <p class="trash-eyebrow">Done with these?</p>
+        <h3>Throw them away.</h3>
+        <div class="trash-stage">
+          <span class="trash-chip">Scam lending apps</span>
+          <span class="trash-chip">Sky-high interest</span>
+          <span class="trash-chip">Bots that reject you for no reason</span>
+          <svg class="trash-bin" viewBox="0 0 96 112" aria-hidden="true">
+            <g class="trash-lid"><path d="M8 26h80" /><path d="M36 26v-8a6 6 0 0 1 6-6h12a6 6 0 0 1 6 6v8" /></g>
+            <path d="M16 38l5 60a8 8 0 0 0 8 8h38a8 8 0 0 0 8-8l5-60" />
+            <path d="M38 52v38M58 52v38" />
+          </svg>
+        </div>
+      </div>
+      <div class="trash-card trash-people-card">
+        <p class="trash-eyebrow">What you get instead</p>
+        <h2 id="trash-title">Real people. Not a bot.</h2>
+        <div class="trash-faces">
+          <img src="/team/emma-moodeng.jpeg" alt="Emma from Moodeng" width="56" height="56" loading="lazy" />
+          <img src="/team/george.jpeg" alt="George from Moodeng" width="56" height="56" loading="lazy" />
+          <span>Emma and George.<br />You will talk to us.</span>
+        </div>
+        <ul class="trash-list">
+          <li>A person reads your request</li>
+          <li>A person calls you, on video</li>
+          <li>A person answers you on Messenger</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+  <!-- Is it safe? (2026-11-28) Replaces the four "We never…" icon tiles. Shows the proof instead of
+       describing it: what we ask for next to what we never touch, then one real reminder.
+       Motion follows MAKE by KBank's two circles that slide in and meet at the app icon. -->
+  <section class="safe" id="why-moodeng" aria-labelledby="safe-title">
+    <div class="safe-head">
+      <p class="safe-eyebrow">Not a loan shark. Not an OLA.</p>
+      <h2 id="safe-title">We ask for less. That is the point.</h2>
+    </div>
+    <div class="safe-circles">
+      <div class="safe-circle safe-circle-ask">
+        <h3>We ask for</h3>
+        <p><span aria-hidden="true">🪪</span> Your ID</p>
+        <p><span aria-hidden="true">📹</span> A short video call</p>
+        <p><span aria-hidden="true">🧾</span> Proof of income</p>
+      </div>
+      <div class="safe-circle safe-circle-never">
+        <h3>We never touch</h3>
+        <p>Your contacts</p>
+        <p>Your photos</p>
+        <p>Your messages</p>
+      </div>
+      <span class="safe-lock" aria-hidden="true">🔒</span>
+    </div>
+    <div class="safe-bits">
+      <div class="safe-lines">
+        <p class="safe-bit safe-line">No messages to your family</p>
+        <p class="safe-bit safe-line">No public posts. No shaming.</p>
+        <p class="safe-bit safe-line">No selling your information</p>
+        <p class="safe-bit safe-line safe-yes">Questions? A real person answers you</p>
+      </div>
+      <div class="safe-bit safe-chat">
+        <p class="safe-chat-label">The only kind of reminder we send</p>
+        <div class="safe-chat-row">
+          <img src="/landing/assets/brand/moodeng-logo-small.png" alt="" />
+          <span class="safe-typing" aria-hidden="true"><i></i><i></i><i></i></span>
+          <p class="safe-bubble">Hi! Your $16.50 is due in 3 days. Please pay on time to keep your record clean.</p>
+        </div>
+        <p class="safe-chat-note">Sent to you, on Messenger. Nobody else sees it.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- sec-level ("Today it's $15…" + MAKE ladder) FOLDED into sec-unlock 2026-07-12:
+       both sections made the identical repay-on-time→higher-limit claim (same lead
+       sentence word-for-word, iteration drift). The unlock phone kept its visual and
+       took this section's headline. Ladder markup retrievable from git history. -->
+
+  <!-- ============= TRUST Q5: SAYS WHO (PROOF) =============
+       Rebuilt 2026-07-10: the 4.8 rating / 1,200+ / 96% / ₱2.1M+ stats and the four
+       text quotes were aspirational placeholders that accidentally went live — a
+       fabricated Facebook rating is fatal for a trust product, so this version only
+       says things that are true today. The two videos ARE real borrower testimonials
+       (YouTube Shorts, from src WhatPeopleSaySection); the pills are structural
+       facts, not volume; the dashed card turns the missing testimonial into an
+       invitation. As REAL numbers/quotes accumulate, swap them in here — the old
+       stat-pill and .qcard markup still work. -->
+  <!-- ============= HONEST STARS STRIP (George 2026-07-14) =============
+       We have no rating yet, so we don't fake one. Five EMPTY gold-outline
+       stars, on purpose, with Moodeng reaching for them — turns "we're new"
+       into a wink instead of an awkward omission, right before the real
+       borrower testimonials below. HONESTY GUARDRAILS (do not break):
+       (1) all five stars stay EMPTY — never fill one (reads as a real 1/5);
+       (2) no number anywhere near them (no "4.8", no "/5");
+       (3) don't tie the stars to loan repayment — reputation != repayment.
+       When real reviews land, the same .stars-row is what fills in.
+       ⚠️ .stars-hippo is a STAND-IN (welcome.png) — swap for the generated
+       "reaching for the stars" hippo (transparent PNG, same path). -->
+  <!-- Just funded on Moodeng (2026-11-29). A live feed of the latest real loans instead of totals
+       (George: round totals look small and nobody believes marketing numbers). The page receives
+       only two initials, amount, a broad category, minutes to fund and the time: no full names, no reasons. -->
+  <section class="live" aria-labelledby="live-title">
+    <div class="live-inner">
+      <p class="live-eyebrow"><i class="live-dot" aria-hidden="true"></i><span data-live-label>A recent day</span></p>
+      <h2 id="live-title">Funded on Moodeng.</h2>
+      <!-- One saved day, shown until the live rows load and kept if they cannot (George, 2026-11-29).
+           Real loans from that day, without initials. Replace it with a newer day now and then. -->
+      <p class="live-day" data-live-day>Saturday, 28 November</p>
+      <ul class="live-list" data-live-list >
+        <li class="live-row is-in"><span class="live-icon">💡</span><div class="live-main"><b>$15 for bills and rent</b><span>funded in 25 min</span></div><span class="live-when">6:07 pm</span></li>
+        <li class="live-row is-in"><span class="live-icon">🙂</span><div class="live-main"><b>$15 for personal need</b><span>funded in 5 min</span></div><span class="live-when">12:56 pm</span></li>
+        <li class="live-row is-in"><span class="live-icon">💡</span><div class="live-main"><b>$15 for bills and rent</b><span>funded in 27 min</span></div><span class="live-when">12:39 pm</span></li>
+        <li class="live-row is-in"><span class="live-icon">🍚</span><div class="live-main"><b>$15 for food and fare</b><span>funded in 5 min</span></div><span class="live-when">12:39 pm</span></li>
+      </ul>
+      <div class="live-stats" data-live-stats>
+        <span>98% of due loans paid back</span>
+        <span>Typical wait: 22 min</span>
+      </div>
+      <p class="live-note">Real loans. We show initials only; full names and reasons stay private.</p>
+    </div>
+  </section>
+
+  <section class="sec-proof">
+    <div class="wrap reveal">
+      <!-- Moo-borrowers stars (George, 2026-11-29). No rating number: the stars sit above real borrower videos. -->
+      <div class="moo-stars">
+        <p class="moo-stars-label">Our borrowers are Moo-borrowers</p>
+        <ul class="moo-stars-row" role="img" aria-label="Five stars"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li></ul>
+        <h2 id="proof-heading-m">Moo-borrowers love it here.</h2>
+        <ul class="moo-why">
+          <li><span aria-hidden="true">💬</span> They talk to real people</li>
+          <li><span aria-hidden="true">🎯</span> It helps them reach their goals</li>
+        </ul>
+        <p class="moo-note">Hear it from them. No paid actors.</p>
+      </div>
+      <div class="vidrow" data-rise>
+        <a class="vid" href="https://youtube.com/shorts/2ZmuK7Vq40k" target="_blank" rel="noreferrer">
+          <img src="https://i.ytimg.com/vi/2ZmuK7Vq40k/oar2.jpg" alt="Borrower video testimonial" loading="lazy" style="transform: scale(1.8); transform-origin: 50% 38%" />
+          <span class="play"><span>▶</span></span>
+          <span class="tag">Real borrower</span>
+        </a>
+        <a class="vid" href="https://youtube.com/shorts/t8dnE2h4mNk" target="_blank" rel="noreferrer">
+          <img src="https://i.ytimg.com/vi/t8dnE2h4mNk/oar2.jpg" alt="Borrower video testimonial" loading="lazy" />
+          <span class="play"><span>▶</span></span>
+          <span class="tag">Real borrower</span>
+        </a>
+        <a class="vid" href="https://youtube.com/shorts/DRAVbsiSPrA" target="_blank" rel="noreferrer">
+          <img src="https://i.ytimg.com/vi/DRAVbsiSPrA/oar2.jpg" alt="Borrower video testimonial" loading="lazy" />
+          <span class="play"><span>▶</span></span>
+          <span class="tag">Real borrower</span>
+        </a>
+        <a class="vid" href="https://youtube.com/shorts/tJ4PtoiQOpU" target="_blank" rel="noreferrer">
+          <img src="https://i.ytimg.com/vi/tJ4PtoiQOpU/oar2.jpg" alt="Borrower video testimonial" loading="lazy" />
+          <span class="play"><span>▶</span></span>
+          <span class="tag">Real borrower</span>
+        </a>
+      </div>
+      <div class="proof-stats">
+        <span class="stat"><b>Every</b> borrower — one verified real person</span>
+        <span class="stat"><b>Every</b> loan — funded by a person, not a bank</span>
+        <span class="stat"><b>Every</b> repayment — on the record</span>
+      </div>
+    </div>
+    <div class="wrap reveal">
+      <!-- "This card is saved for YOUR story" reserved card REMOVED (George
+           07-13: "we only need emma's thing there") — markup in git history,
+           .qcard.reserved CSS kept for when a real borrower quote lands. -->
+      <!-- Mission card (George 07-13): Emma's real photo + the why. The landing
+           version stays short and non-graphic — the full personal story (what
+           loan sharks did to people she loves) lives on /about, behind the link. -->
+      <div class="qcard mission">
+        <p class="qt">“Our mission is simple: make loan sharks obsolete. I’ve watched what they do to people I love. Moodeng is the answer we wished existed — honest, fair loans from real people, and credit that builds you up instead of burying you.”</p>
+        <div class="qwho">
+          <img class="av-photo" src="/team/emma-moodeng.jpeg" alt="Emma from the Moodeng team" loading="lazy" />
+          <span class="nm">Emma<span class="ctx">Moodeng team · <a href="/about">why it’s personal&nbsp;→</a></span></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Meet the team (George, 2026-11-29): title slides in from the right, faces pop in with rings,
+       hover or tap a face to see who it is. -->
+  <section class="team" aria-labelledby="team-title">
+    <p class="team-eyebrow">Real people, not a bot</p>
+    <h2 id="team-title">Meet the team.</h2>
+    <div class="team-stage">
+      <div class="team-person" role="button" tabindex="0" aria-expanded="false">
+        <span class="team-face"><img src="/team/emma-moodeng.jpeg" alt="Emma" width="168" height="168" loading="lazy" /></span>
+        <span class="team-name">Emma<small>Co-founder</small></span>
+        <span class="team-card">Emma is who you meet on the video call, and who answers you on Messenger.<br /><a href="/about#emma">Read Emma’s story →</a></span>
+      </div>
+      <div class="team-person" role="button" tabindex="0" aria-expanded="false">
+        <span class="team-face"><img src="/team/george.jpeg" alt="George" width="168" height="168" loading="lazy" /></span>
+        <span class="team-name">George<small>Co-founder</small></span>
+        <span class="team-card">George builds the app and takes video calls too.<br /><a href="/about#george">Read George’s story →</a></span>
+      </div>
+    </div>
+    <p class="team-hint">Tap a face to say hi.</p>
+  </section>
+  <!-- ============= TEAM: TALKABLE HUMANS ============= -->
+  <section class="sec-team">
+    <div class="wrap reveal">
+      <!-- hippo OFF for now (George 2026-07-05: all mascots off until placement is decided)
+      <img class="hippo" src="/landing/assets/hippos/thumb-up-right.png" alt="" /> -->
+      <p class="label">Talk to us</p>
+      <h3 class="tile-h">Message us any time.</h3>
+      <p class="tile-cap" style="margin:8px auto 0">Message us any time — a human answers, usually the same day.</p>
+      <div class="talk-cards">
+        <a class="talk-card" href="https://www.facebook.com/profile.php?id=61589106561061" target="_blank" rel="noreferrer">
+          <span class="t-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M13.4 21v-8.2h2.76l.42-3.2h-3.18V7.55c0-.93.26-1.56 1.59-1.56h1.68V3.13A22 22 0 0 0 14.2 3c-2.44 0-4.12 1.5-4.12 4.23v2.36H7.33v3.2h2.75V21h3.32z"/></svg></span>
+          <span><b>Facebook</b><span class="det">Moodeng Credit — message the page</span></span>
+          <span class="t-arr" aria-hidden="true">→</span>
+        </a>
+        <a class="talk-card" href="https://t.me/jimmymoodengcredit?text=Hi%2C%20I%20found%20you%20through%20Moodeng%20Credit%20and%20I%27d%20like%20to%20learn%20more." target="_blank" rel="noreferrer">
+          <span class="t-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71l-4.14-3.05-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg></span>
+          <span><b>Telegram</b><span class="det">@jimmymoodengcredit</span></span>
+          <span class="t-arr" aria-hidden="true">→</span>
+        </a>
+        <a class="talk-card" href="mailto:support@moodeng.app">
+          <span class="t-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm8 7L4 8v8h16V8l-8 5z"/></svg></span>
+          <span><b>Email</b><span class="det">support@moodeng.app</span></span>
+          <span class="t-arr" aria-hidden="true">→</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============= TIPS CAROUSEL (copy of MAKE's bottom section, Moodeng skin) =============
+       ⚠️ ALL THREE ARTICLES ARE PLACEHOLDERS — titles, excerpts, dates, read times and links
+       are invented to fill the MAKE layout. Do not ship until each is a real article.
+       George supplies the cover graphics (one scene per card, replaces the .art slot). -->
+  <!-- sec-tips ("Money tips by Moodeng") REMOVED 2026-07-12: the three article cards
+       were invented placeholders with dead # links — the last fake content on the page
+       besides the AI faces. Card JPGs stay in assets/tips/; markup is in git history —
+       restore when real articles exist (George's card designs ship VERBATIM, never
+       re-render their text as HTML). -->
+
+
+  <!-- ============= FIVE QUESTIONS (DESKTOP-ONLY, v3 2026-07-13) =============
+       The trust story flipped into the READER'S tool: questions to ask any
+       loan app — including us — each answered on the spot. Educational,
+       dignity-first (Emma's mission framing). Icons are George's custom set
+       (2026-07-14). Copy needs George/Emma sign-off. -->
+  <section class="sec-honesty" aria-label="Questions to ask any loan app">
+    <div class="wrap reveal">
+      <p class="label">Before you borrow — from anyone</p>
+      <h2 class="sec-h">Five questions to ask <span class="accent">any</span> loan app.</h2>
+      <p class="sec-lead">Including us. If an app can’t answer these in plain words, close it. Here’s where we stand on each:</p>
+      <div class="honesty-list">
+        <div class="honesty-row">
+          <span class="h-ic"><img src="/landing/assets/icons/safe-moon.png" alt="" loading="lazy" /></span>
+          <span class="h-q">Will the number grow while I sleep?</span>
+          <span class="h-a"><b>Here: never.</b> $16.50 today is $16.50 on the due date. No rollover, no overnight penalty.</span>
+        </div>
+        <div class="honesty-row">
+          <span class="h-ic"><img src="/landing/assets/icons/phone-shield.png" alt="" loading="lazy" /></span>
+          <span class="h-q">Who can see my contacts?</span>
+          <span class="h-a"><b>No one.</b> We never ask for access to your phone. Funders see your request and your record — never your people.</span>
+        </div>
+        <div class="honesty-row">
+          <span class="h-ic"><img src="/landing/assets/icons/receipt-calendar.png" alt="" loading="lazy" /></span>
+          <span class="h-q">What exactly do I owe, and when?</span>
+          <span class="h-a"><b>One number, one date</b> — on the screen before you confirm, and neither ever moves.</span>
+        </div>
+        <div class="honesty-row">
+          <span class="h-ic"><img src="/landing/assets/icons/hand-coin-exchange.png" alt="" loading="lazy" /></span>
+          <span class="h-q">Where does the extra money go?</span>
+          <span class="h-a"><b>To the person who funded you</b> — their thank-you for helping. Our cut is $0.</span>
+        </div>
+        <div class="honesty-row">
+          <span class="h-ic"><img src="/landing/assets/icons/chat-clock-hand.png" alt="" loading="lazy" /></span>
+          <span class="h-q">What happens if I’m late?</span>
+          <span class="h-a"><b>It goes on your record</b> and future lenders see it, so pay on time. No charges pile on, no calls to your family.</span>
+        </div>
+      </div>
+      <p class="honesty-foot">Screenshot these five. Ask them anywhere you borrow — you deserve straight answers.</p>
+    </div>
+  </section>
+
+  <!-- ============= FAQ (copy needs George's sign-off before shipping) ============= -->
+  <section class="sec-faq" id="faq">
+    <div class="wrap reveal">
+      <p class="label">Common questions</p>
+      <h3 class="tile-h">Questions people ask <span class="accent">us.</span></h3>
+      <div class="faq-list">
+        <details>
+          <summary>What do I need to get a loan?</summary>
+          <p class="a">A job or steady income, a Facebook account, and a valid ID. The first time, you answer a few questions, show proof of income (like a payslip), and join a short video call with our team. Not everyone is approved. If you are, you can ask for your first $15 right away.</p>
+        </details>
+        <details>
+          <summary>How fast is it?</summary>
+          <p class="a">Most people who are approved get their money the same day they sign up. It is not instant: the questions and the call come first.</p>
+        </details>
+        <details>
+          <summary>What happens if I can’t pay on time?</summary>
+          <p class="a">Paying late is serious: it stays on your record and future lenders see it, so it can cost you your next loan. If something changes, message us <b>before</b> the due date. What we <b>never</b> do: call your contacts, add surprise charges, or shame you.</p>
+        </details>
+        <details>
+          <summary>Who is actually giving me the money?</summary>
+          <p class="a">Real people. Someone read your request and chose to help — not a company, not an algorithm.</p>
+        </details>
+        <details>
+          <summary>If you don’t charge fees, how do you make money?</summary>
+          <p class="a">The extra you pay back — $1.50 on a $15 loan — goes to the <b>person who funded you</b>, as their thank-you for helping. Moodeng adds nothing on top of it: no service fee, no processing fee, no cut of your loan. That’s the whole model, and it’s on the screen before you say yes.</p>
+        </details>
+        <details>
+          <summary>Is this legit? Who’s behind Moodeng?</summary>
+          <p class="a">Real people with names and faces — we watched loan sharks and predatory loan apps hurt people we love, and built the opposite. Every borrower is one verified real person, every loan is on the record, and you can message us any time and a human answers. <a href="/about">Read our story</a>.</p>
+        </details>
+        <details>
+          <summary>How do I turn it into pesos?</summary>
+          <p class="a">When the money lands, you can move it into pesos through apps you already use, like GCash — and move it back the same way when you repay.</p>
+        </details>
+        <details id="faq-usdc">
+          <summary>Why does the app say “USDC”?</summary>
+          <p class="a">USDC is a digital dollar — built to stay worth 1 US dollar, and you can check the peso value on screen before every move. It’s the form your loan arrives in, and it’s why our fees are <b>$0</b>: digital dollars move without banks taking a cut along the way. You turn it into pesos through apps like GCash — and the whole amount arrives. (The one tiny fee in the loop — a cent or two — happens when you repay, and it’s the converter’s, not ours.)</p>
+        </details>
+        <details>
+          <summary>Why does it start at only $15?</summary>
+          <p class="a">Starting small is how trust gets built on both sides. Pay on time and your limit can grow, <b>little by little</b>.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============= FINAL CTA ============= -->
+  <!-- Watch how it works (George, 2026-11-29): Emma's videos (the borrower videos already appear higher up), as a
+       swipe carousel. Shorts open in the on-page pop-up. -->
+  <section class="vids" aria-labelledby="vids-title">
+    <div class="vids-head" data-rise>
+      <div>
+        <p class="vids-eyebrow">Short videos from Emma and the team</p>
+        <h2 id="vids-title">Watch how it works.</h2>
+      </div>
+      <div class="vids-arrows">
+        <button type="button" data-vids-prev aria-label="Previous video">←</button>
+        <button type="button" data-vids-next aria-label="Next video">→</button>
+      </div>
+    </div>
+    <ul class="vids-track">
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/fKpBC9zD6Hk" target="_blank" rel="noreferrer" aria-label="Watch: Sign up and get a loan"><img src="https://i.ytimg.com/vi/fKpBC9zD6Hk/hqdefault.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>Sign up and get a loan</b><span>Emma shows you</span></span></a></li>
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/CLYSLbooJfs" target="_blank" rel="noreferrer" aria-label="Watch: 3 rules for a safe loan"><img src="https://i.ytimg.com/vi/CLYSLbooJfs/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>3 rules for a safe loan</b><span>With Emma</span></span></a></li>
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/nBDqYvTQGrM" target="_blank" rel="noreferrer" aria-label="Watch: No hidden fees, no harassment"><img src="https://i.ytimg.com/vi/nBDqYvTQGrM/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>No hidden fees, no harassment</b><span>With Emma</span></span></a></li>
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/Eu9JzDMOSmw" target="_blank" rel="noreferrer" aria-label="Watch: Pay your loan in 1 minute"><img src="https://i.ytimg.com/vi/Eu9JzDMOSmw/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>Pay your loan in 1 minute</b><span>With Coins.ph</span></span></a></li>
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/QBgyX0a8Nrs" target="_blank" rel="noreferrer" aria-label="Watch: Need a safe loan?"><img src="https://i.ytimg.com/vi/QBgyX0a8Nrs/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>Need a safe loan?</b><span>With Emma</span></span></a></li>
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/IyObBHW3Sbg" target="_blank" rel="noreferrer" aria-label="Watch: Turn your loan into pesos"><img src="https://i.ytimg.com/vi/IyObBHW3Sbg/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>Turn your loan into pesos</b><span>Cash out with PDAX</span></span></a></li>
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/lOoYqe8kB7Q" target="_blank" rel="noreferrer" aria-label="Watch: Working abroad, no emergency fund?"><img src="https://i.ytimg.com/vi/lOoYqe8kB7Q/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>Working abroad, no emergency fund?</b><span>With Emma</span></span></a></li>
+        <li class="vids-item"><a class="vids-card vids-more" href="https://www.instagram.com/moodengcredit/" target="_blank" rel="noreferrer"><span class="vids-more-in"><b>More on Instagram</b><span>@moodengcredit</span><i>Follow →</i></span></a></li>
+    </ul>
+  </section>
+  <section class="sec-final">
+    <span class="balloon b1"></span><span class="balloon b2"></span><span class="balloon b3"></span><span class="balloon b4"></span><span class="balloon b5"></span>
+    <div class="wrap reveal">
+      <!-- hippo OFF for now (George 2026-07-05: all mascots off until placement is decided)
+      <img class="hippo" src="/landing/assets/hippos/party.png" alt="" /> -->
+      <h2 class="sec-h">Next time you’re short, you have somewhere to <span class="accent">turn.</span></h2>
+      <a class="cta" data-start href="/request-board"><span class="btn-label">Start with your first small loan <span class="arrow">→</span></span></a>
+      <!-- UX critique 2026-07-11 + density pass: one line only under a CTA. The hero
+           carries the fragment facts; down here the single human closer stays. -->
+      <p class="reassure">Real people read your request and choose to help — usually within a few hours. You’ll know the moment someone says yes.</p>
+    </div>
+  </section>
+
+  <!-- ============= FOOTER ============= -->
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="f-brand">
+        <img src="/landing/assets/brand/moodeng-logo-small.png" alt="" />
+        <b>Moodeng Credit</b>
+      </div>
+      <p class="f-tag">Small loans, funded by real people.</p>
+      <div class="f-cols">
+        <div>
+          <h4>Talk to a human</h4>
+          <a href="https://www.facebook.com/profile.php?id=61589106561061" target="_blank" rel="noreferrer">Facebook</a>
+          <a href="https://t.me/jimmymoodengcredit?text=Hi%2C%20I%20found%20you%20through%20Moodeng%20Credit%20and%20I%27d%20like%20to%20learn%20more." target="_blank" rel="noreferrer">Telegram</a>
+          <a href="mailto:support@moodeng.app">Email us</a>
+        </div>
+        <div>
+          <h4>The details</h4>
+          <a href="/about">Our story</a>
+          <a href="/for-lenders">For lenders</a>
+          <a href="/privacy-policy">Privacy policy</a>
+          <a href="/terms">Terms of service</a>
+          <a href="https://moodeng.gitbook.io/credit" target="_blank" rel="noreferrer">How credit levels work</a>
+        </div>
+        <div class="f-learn">
+          <h4>Learn</h4>
+          <a href="/learn">Guides</a>
+          <a href="/academy">Academy</a>
+          <a href="/blogs">Blog</a>
+          <a href="/support/faq">Help centre</a>
+          <a href="/team">Our team</a>
+        </div>
+      </div>
+      <!-- TODO(George): SEC registration — VERIFY FIRST, never ship unverified.
+           If Moodeng has a PH legal entity / SEC registration, add a line here like:
+           <p class="f-fine">Moodeng ... Inc. · SEC Registration No. XXXXXXX</p>
+           PH users are trained to check this; a TRUE registration line is the
+           strongest credibility item on the page. A false one is fatal. -->
+      <p class="f-fine">© 2026 Moodeng Credit, operated by Building Credit Asia LLC, a Colorado limited liability company. All rights reserved.</p>
+    </div>
+    <div class="f-mega" aria-hidden="true">Moodeng</div>
+  </footer>
+
+<script>
+  if (document.documentElement.classList.contains("mobile-professional")) {
+    var drawerPanel = document.querySelector("#drawer .drawer-panel");
+    if (drawerPanel) {
+      drawerPanel.innerHTML = `
+        <div class="drawer-head">
+          <a class="drawer-brand" href="/" data-drawer-close>
+            <img src="/landing/assets/brand/moodeng-logo-small.png" alt="" />
+            <span>Moodeng Credit</span>
+          </a>
+          <button class="drawer-x" id="menuClose" aria-label="Close menu" type="button">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M2 2l12 12M14 2L2 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+        <nav class="drawer-links" aria-label="Mobile navigation">
+          <a class="d-top" href="/how-it-works" data-drawer-close><span>How it works</span><span aria-hidden="true">→</span></a>
+          <a class="d-top" href="/how-to-cash-out" data-drawer-close><span>How to cash out</span><span aria-hidden="true">→</span></a>
+          <a class="d-top" href="/how-to-repay" data-drawer-close><span>How to repay</span><span aria-hidden="true">→</span></a>
+          <a class="d-top" href="/about" data-drawer-close><span>Our story</span><span aria-hidden="true">→</span></a>
+          <a class="d-top" href="/for-lenders" data-drawer-close><span>For lenders</span><span aria-hidden="true">→</span></a>
+        </nav>
+        <div class="drawer-actions">
+          <a class="drawer-primary" href="/request-board" data-drawer-close>Get a loan</a>
+          <a class="drawer-secondary" href="/sign-in" data-drawer-close>Sign in</a>
+        </div>
+        <p class="drawer-help">Need help? <a href="mailto:support@moodeng.app">Email us</a></p>
+      `;
+      document.getElementById("drawer").setAttribute("aria-label", "Site menu");
+    }
+
+    var localPreviewRoutes = {
+      "/": "/landing/index.html",
+      "/how-it-works": "/landing/how-it-works.html",
+      "/how-to-cash-out": "/landing/how-to-cash-out.html",
+      "/how-to-repay": "/landing/how-to-repay.html",
+      "/for-lenders": "/landing/for-lenders.html",
+      "/about": "/landing/about.html",
+      "/sign-in": "https://moodeng.app/sign-in",
+      "/request-board": "https://moodeng.app/request-board"
+    };
+    var isLocalPreview = ["localhost", "127.0.0.1", "::1"].indexOf(window.location.hostname) !== -1;
+    if (isLocalPreview) {
+      document.querySelectorAll("a[href]").forEach(function (link) {
+        var href = link.getAttribute("href");
+        if (href && localPreviewRoutes[href]) link.setAttribute("href", localPreviewRoutes[href]);
+      });
+    }
+  }
+
+  // ---- Header: gain a surface once the hero starts scrolling away ----
+  (function () {
+    var head = document.getElementById("siteHead");
+    // header CTA swap: once the hero (headline + its own CTA) is fully above
+    // the viewport, the compact header CTA takes Sign in's slot
+    var heroTop = document.querySelector(".hero-top");
+    if (!head) return;
+    var onScroll = function () {
+      head.classList.toggle("scrolled", window.scrollY > 24);
+      if (heroTop) head.classList.toggle("cta-on", heroTop.getBoundingClientRect().bottom < 0);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+  })();
+
+  // ---- Menu drawer ----
+  (function () {
+    var drawer = document.getElementById("drawer");
+    var openBtn = document.getElementById("menuOpen");
+    var closeBtn = document.getElementById("menuClose");
+    if (!drawer || !openBtn || !closeBtn) return;
+    drawer.setAttribute("aria-hidden", "true");
+    function setOpen(open) {
+      drawer.classList.toggle("open", open);
+      document.body.classList.toggle("drawer-lock", open);
+      openBtn.setAttribute("aria-expanded", String(open));
+      drawer.setAttribute("aria-hidden", String(!open));
+      if (open) {
+        closeBtn.focus();
+      } else {
+        openBtn.focus();
+      }
+    }
+    openBtn.addEventListener("click", function () { setOpen(true); });
+    closeBtn.addEventListener("click", function () { setOpen(false); });
+    drawer.addEventListener("click", function (e) {
+      if (e.target === drawer) setOpen(false);
+    });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") setOpen(false); });
+    // same-page anchor links need the drawer out of the way before scrolling
+    drawer.querySelectorAll("[data-drawer-close]").forEach(function (a) {
+      a.addEventListener("click", function () { setOpen(false); });
+    });
+  })();
+
+  // ---- Sign in / start-a-loan buttons: spin on tap ----
+  // These links leave the static site for the real app, which takes a moment to load.
+  // Add a spinner immediately on click so the tap feels acknowledged; the browser's own
+  // navigation does the rest, so we never preventDefault or manage a timeout here. On a
+  // back/forward-cache restore the click never actually left this page, so clear any
+  // stuck spinner then.
+  (function () {
+    var loadingLinks = document.querySelectorAll(
+      '.head-signin, .drawer a[href="/sign-in"], .drawer a[href="https://moodeng.app/sign-in"], .cta[href="/request-board"], .cta[href="https://moodeng.app/request-board"]'
+    );
+    loadingLinks.forEach(function (a) {
+      a.addEventListener("click", function () { a.classList.add("is-loading"); });
+    });
+    window.addEventListener("pageshow", function (e) {
+      if (!e.persisted) return;
+      loadingLinks.forEach(function (a) { a.classList.remove("is-loading"); });
+    });
+  })();
+
+  // ---- "What's USDC?" on the loan card → jump to the FAQ item, opened ----
+  // A closed <details> at the end of an anchor jump reads as a broken link.
+  (function () {
+    var usdcFaq = document.getElementById("faq-usdc");
+    if (!usdcFaq) return;
+    function openIfTargeted() {
+      if (location.hash === "#faq-usdc") usdcFaq.open = true;
+    }
+    window.addEventListener("hashchange", openIfTargeted);
+    openIfTargeted();
+  })();
+
+  // ---- Faces marquee: CSS compositor animation (Tilt's approach) ----
+  // JS only clones the card set (seamless wrap) and measures the loop
+  // distance/duration into CSS vars; the drift itself is a CSS keyframe on
+  // .faces-track, so touches and page scrolls can NEVER freeze it (the old
+  // rAF+scrollLeft version stopped on every tap — browsers throttle rAF
+  // during touch). prefers-reduced-motion: no clones, no animation, and the
+  // CSS gives a plain swipe row instead.
+  (function () {
+    var track = document.querySelector(".faces-track");
+    if (!track) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    var setSize = track.children.length;
+    Array.prototype.slice.call(track.children).forEach(function (card) {
+      var clone = card.cloneNode(true);
+      clone.setAttribute("aria-hidden", "true");
+      track.appendChild(clone);
+    });
+    function measure() {
+      // exact distance from the first card to its clone = one full set
+      var loop = track.children[setSize].offsetLeft - track.children[0].offsetLeft;
+      track.style.setProperty("--faces-loop", -loop + "px");
+      track.style.setProperty("--faces-dur", (loop / 28) + "s"); // ~28px/s
+    }
+    measure();
+    window.addEventListener("resize", measure);
+  })();
+
+  // ---- Real-demo video: plays only while on screen ----
+  // IntersectionObserver plays at 35% visible, pauses off-screen, so the
+  // 590KB loop never runs unwatched. No play-button overlay (George 07-12:
+  // it sat on the video permanently for anyone with system Reduce Motion) —
+  // reduced-motion no longer gates a muted product demo. Data-saver/2g users
+  // and blocked-autoplay browsers tap the video itself to play or pause.
+  (function () {
+    var v = document.querySelector(".demo-video");
+    if (!v) return;
+    function toggle() {
+      if (v.paused) {
+        var p = v.play();
+        if (p && p.catch) p.catch(function () {});
+      } else {
+        v.pause();
+      }
+    }
+    v.addEventListener("click", toggle);
+    var c = navigator.connection || {};
+    if (c.saveData || /(^|-)2g/.test(c.effectiveType || "")) return; // tap-to-play only
+    if (!("IntersectionObserver" in window)) return;
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) {
+          var p = v.play();
+          if (p && p.catch) p.catch(function () {}); // blocked → tap plays
+        } else if (!v.paused) {
+          v.pause();
+        }
+      });
+    }, { threshold: 0.35 });
+    io.observe(v);
+  })();
+
+  // ---- Scroll pins: Klarna-style sticky runs, vanilla translation ----
+  // Discrete class flips on scroll events (NOT continuous rAF drift), so the
+  // touch-throttling that froze the old marquee can't hurt it. Tapping a grey
+  // title scroll-jumps to its segment, exactly like Klarna's buttons do.
+  // Runs once per pin — the 01–04 steps pin and the promises pin share it.
+  document.querySelectorAll(".sec-story").forEach(function (sec) {
+    var run = sec.querySelector(".story-run");
+    var screens = [].slice.call(sec.querySelectorAll(".story-screen"));
+    var titles = [].slice.call(sec.querySelectorAll(".story-titles > li"));
+    var caps = [].slice.call(sec.querySelectorAll(".story-caps > span"));
+    var N = screens.length;
+    if (!N || N !== titles.length) return; // markup drifted — stay stacked
+    sec.style.setProperty("--beats", N);
+    sec.classList.add("armed");
+    // Card-recede stack (George 07-12, Klarna/Apple mechanic): opacity and
+    // transform are bound DIRECTLY to scroll position, not to class flips —
+    // the outgoing card sinks backwards (shrinks + fades + drifts up) while
+    // the next one slides up from below on top of it. scale() here IS the
+    // Z-recede (same optics as translateZ, no perspective container needed).
+    // Scrubbing both directions falls out for free. Reduced motion keeps the
+    // old discrete-fade path (classes only, no inline scrub). ?motion=1 forces
+    // the scrub path for testing — George's Mac has Reduce Motion ON
+    // system-wide, so without it the motion could never be verified locally.
+    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+              && !/[?&]motion=1/.test(location.search);
+    if (!reduce) sec.classList.add("scrubbed");
+    var H = 0.3; // handoff window, as a fraction of one beat's scroll segment
+    var active = -1;
+    function update() {
+      var r = run.getBoundingClientRect();
+      var budget = r.height - window.innerHeight;
+      if (budget <= 0) return;
+      var p = Math.max(0, Math.min(0.999, -r.top / budget));
+      // progress rail fills continuously (before the discrete-beat early return)
+      sec.style.setProperty("--story-p", p.toFixed(4));
+      var x = p * N;
+      if (!reduce) {
+        // d = how far this screen is past the start of its own segment:
+        //   d<0 waiting below · 0..H arriving · H..1 resting ·
+        //   1..1+H receding into the background · beyond: gone
+        screens.forEach(function (s, j) {
+          var d = x - j, o, ty, sc, z, t;
+          // Screen 0 skips the arrival ramp: at pin-engage p=0 → d=0, which the
+          // ramp maps to opacity 0 — George's phone showed a blank pin until he
+          // scrolled (never seen locally: Reduce Motion uses the class path).
+          // The first beat must simply BE there when the section arrives.
+          if (j === 0 && d < H) d = H;
+          if (d < 0)          { o = 0; ty = 56; sc = 0.97; z = 0; }
+          else if (d < H)     { t = d / H; o = t; ty = 56 * (1 - t); sc = 0.97 + 0.03 * t; z = 2; }
+          else if (d < 1)     { o = 1; ty = 0; sc = 1; z = 2; }
+          else if (d < 1 + H) { t = (d - 1) / H; o = 1 - t; ty = -26 * t; sc = 1 - 0.08 * t; z = 1; }
+          else                { o = 0; ty = -26; sc = 0.92; z = 0; }
+          s.style.opacity = o.toFixed(3);
+          s.style.transform = "translateY(" + ty.toFixed(1) + "px) scale(" + sc.toFixed(3) + ")";
+          s.style.zIndex = z;
+        });
+      }
+      var idx = Math.floor(x);
+      if (idx === active) return;
+      var prev = active;
+      active = idx;
+      // classes still flip per beat: they drive the micro-animations, title
+      // ink, pointer-events, and the reduced-motion fade path
+      screens.forEach(function (s, i) {
+        s.classList.toggle("is-active", i === idx);
+        s.classList.toggle("is-prev", i === prev && prev !== -1);
+      });
+      titles.forEach(function (t, i) {
+        t.classList.toggle("is-active", i === idx);
+        // slot-machine reel: past titles have rolled up out of the window,
+        // upcoming ones wait below it (George 07-13)
+        t.classList.toggle("is-past", i < idx);
+        t.classList.toggle("is-upcoming", i > idx);
+      });
+      // captions crossfade in their constant-height slot (no reflow)
+      caps.forEach(function (c, i) { c.classList.toggle("is-active", i === idx); });
+    }
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    update();
+    titles.forEach(function (t, i) {
+      t.querySelector("button").addEventListener("click", function () {
+        var r = run.getBoundingClientRect();
+        var budget = r.height - window.innerHeight;
+        var top = window.scrollY + r.top + budget * ((i + 0.5) / N);
+        window.scrollTo({ top: top, behavior: "smooth" });
+      });
+    });
+  });
+
+  // (The old #expenseStage coin scrub and the .sec-how staggered-reveal driver
+  //  were removed 07-12 with the pinned-steps correction: the ask-phone lives
+  //  inside the steps pin now, and the coins slide in on beat activation.)
+
+  // ---- Cash-out provider reel (George 07-17): while the "Money arrives" beat
+  //  is the active screen, roll the To value + CTA through GCash → PDAX →
+  //  Coins.ph so all three real withdraw routes read as possible. Resets to
+  //  GCash whenever the beat isn't on screen, so the user always meets it
+  //  first. Held on GCash under reduced motion (matches the scroll driver's
+  //  ?motion=1 test hook, since George's Mac forces Reduce Motion). ----
+  (function () {
+    var reel = document.querySelector("[data-prov-reel]");
+    var screen = reel && reel.closest(".story-screen");
+    if (!screen) return;
+    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+              && !/[?&]motion=1/.test(location.search);
+    if (reduce) return;
+    var COUNT = 3, i = 0;
+    setInterval(function () {
+      if (!screen.classList.contains("is-active")) {
+        if (i !== 0) { i = 0; screen.style.setProperty("--prov", 0); }
+        return;
+      }
+      i = (i + 1) % COUNT;
+      screen.style.setProperty("--prov", i);
+    }, 1900);
+  })();
+
+  // ---- Dark-section carousel: sync the position dots to the swipe ----
+  // Native scroll-snap does the sliding; JS reads scrollLeft to light the
+  // matching dot, and a dot tap scrolls its card into view (dots are real
+  // buttons since the 07-13 UX pass). No-JS: the row still swipes.
+  (function () {
+    var row = document.getElementById("darkCarousel");
+    var dotsBox = document.getElementById("darkDots");
+    if (!row || !dotsBox) return;
+    var tiles = [].slice.call(row.children);
+    var dots = [].slice.call(dotsBox.children);
+    if (tiles.length !== dots.length) return; // markup drifted — leave dot 1 lit
+    dots.forEach(function (d, i) {
+      d.addEventListener("click", function () {
+        row.scrollTo({
+          left: tiles[i].offsetLeft - (row.clientWidth - tiles[i].offsetWidth) / 2,
+          behavior: "smooth"
+        });
+      });
+    });
+    function update() {
+      var mid = row.scrollLeft + row.clientWidth / 2;
+      var idx = 0;
+      tiles.forEach(function (t, i) {
+        if (Math.abs(t.offsetLeft + t.offsetWidth / 2 - mid) <
+            Math.abs(tiles[idx].offsetLeft + tiles[idx].offsetWidth / 2 - mid)) idx = i;
+      });
+      dots.forEach(function (d, i) { d.classList.toggle("on", i === idx); });
+    }
+    row.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    update();
+  })();
+
+  // ---- Peso context: geo-detect, honest "≈", graceful fallback ----
+  // Never block render; static fallback rate baked in.
+  var PHP_PER_USD = 57; // baked-in fallback
+  function peso(usd) {
+    return "≈ ₱" + Math.round(usd * PHP_PER_USD).toLocaleString("en-PH");
+  }
+  function paintPesos() {
+    document.querySelectorAll("[data-peso],[data-peso-big]").forEach(function (el) {
+      var usd = parseFloat(el.getAttribute("data-peso") || el.getAttribute("data-peso-big"));
+      if (!isNaN(usd)) el.textContent = peso(usd);
+    });
+  }
+  paintPesos();
+  // Best-effort: only bother refreshing rate if the visitor looks PH.
+  // Fails silent → keeps the baked-in number. (Real geo/rate wiring TBD.)
+  try {
+    fetch("https://ipapi.co/json/", { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (d && d.country_code && d.country_code !== "PH") {
+          // Non-PH visitor: hide peso hints rather than confuse.
+          document.querySelectorAll(".peso[data-peso]").forEach(function (el) { el.style.display = "none"; });
+        }
+      })
+      .catch(function () {});
+  } catch (e) {}
+
+
+  // ---- "Shape your ask" playground (desktop-only module, v3) ----
+  // Chip taps rebuild the live card. Dates are computed from TODAY (never a
+  // baked string, so the card can't go stale); peso line reuses the global
+  // peso()/PHP_PER_USD above. Harmless on mobile: the section is
+  // display:none below 1024px, listeners just never fire.
+  (function () {
+    var reasonBox = document.getElementById("buildReasonChips");
+    if (!reasonBox) return;
+    var payEl = document.getElementById("buildPay");
+    var pesoEl = document.getElementById("buildPeso");
+    var dueEl = document.getElementById("buildDue");
+    var hintEl = document.getElementById("buildDueHint");
+    function fmtWeeks(w) {
+      var d = new Date(Date.now() + w * 7 * 86400000);
+      return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    }
+    function wire(id, onPick) {
+      var box = document.getElementById(id);
+      if (!box) return;
+      box.addEventListener("click", function (e) {
+        var btn = e.target.closest("button");
+        if (!btn) return;
+        [].forEach.call(box.children, function (b) { b.classList.toggle("on", b === btn); });
+        onPick(btn);
+      });
+    }
+    wire("buildReasonChips", function (btn) {
+      document.getElementById("buildEmoji").textContent = btn.getAttribute("data-emoji");
+      document.getElementById("buildReason").textContent = btn.getAttribute("data-reason");
+    });
+    wire("buildPayChips", function (btn) {
+      var usd = parseInt(btn.getAttribute("data-pay"), 10);
+      payEl.textContent = "$" + usd;
+      pesoEl.textContent = peso(usd);
+    });
+    wire("buildDueChips", function (btn) {
+      var w = parseInt(btn.getAttribute("data-weeks"), 10);
+      dueEl.textContent = fmtWeeks(w);
+      hintEl.textContent = w === 4 ? "in a month" : "in " + w + " weeks";
+    });
+    dueEl.textContent = fmtWeeks(2); // real date from first paint
+  })();
+
+  // ---- Reveal on scroll (tiny IntersectionObserver) ----
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) e.target.classList.add("in"); });
+  }, { threshold: 0.16 });
+  // Fully off screen: go back, so it plays again on the way back (George, 2026-11-29).
+  var ioOut = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (!e.isIntersecting) e.target.classList.remove("in"); });
+  });
+  document.querySelectorAll(".reveal").forEach(function (el) { io.observe(el); ioOut.observe(el); });
+</script>
+<script>
+  // TikTok login in the menu drawer. Hidden until public/landing/auth-providers.json says {"tiktok": true}.
+  (function () {
+    if (!window.fetch) return;
+    // Already signed in: no login button.
+    if (/(?:^|;\s*)sb-[a-z0-9]+-auth-token(?:\.0)?=/i.test(document.cookie)) return;
+    var isLocal = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    var NOTE = 'M16.6 5.8c-.9-.6-1.5-1.5-1.7-2.6h-2.9v11.6c0 1.2-1 2.2-2.2 2.2s-2.2-1-2.2-2.2 1-2.2 2.2-2.2c.2 0 .5 0 .7.1V9.7c-.2 0-.5-.1-.7-.1-2.8 0-5.1 2.3-5.1 5.1s2.3 5.1 5.1 5.1 5.1-2.3 5.1-5.1V9.2c1 .8 2.3 1.2 3.6 1.2V7.5c-.8 0-1.6-.3-2.2-.8z';
+    var logo = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" style="flex:none"><rect width="24" height="24" rx="5.5" fill="#010101"/>' +
+      '<path d="' + NOTE + '" fill="#25F4EE" transform="translate(-.6 -.5) scale(.9) translate(1.3 1.3)"/>' +
+      '<path d="' + NOTE + '" fill="#FE2C55" transform="translate(.6 .5) scale(.9) translate(1.3 1.3)"/>' +
+      '<path d="' + NOTE + '" fill="#fff" transform="scale(.9) translate(1.3 1.3)"/></svg>';
+    fetch('/landing/auth-providers.json', { cache: 'no-cache' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (cfg) {
+        if (!cfg || cfg.tiktok !== true) return;
+        var actions = document.querySelector('.drawer-actions');
+        if (!actions || actions.querySelector('.drawer-tiktok')) return;
+        var a = document.createElement('a');
+        a.className = 'drawer-secondary drawer-tiktok';
+        a.href = (isLocal ? 'https://moodeng.app' : '') + '/auth/start/tiktok';
+        a.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:10px;background:#010101;color:#fff;border-color:#010101';
+        a.innerHTML = logo + '<span>Continue with TikTok</span>';
+        actions.appendChild(a);
+      })
+      .catch(function () {});
+  })();
+</script>
+<script src="/landing/first-touch.js?v=20261018-1" defer></script>
+<script src="/landing/start-links.js?v=20261128-1" defer></script>
+<script src="/landing/promo-section.js?v=20261129-22" defer></script>
+<script src="/landing/uses-section.js?v=20261129-15" defer></script>
+<script src="/landing/safe-section.js?v=20261129-11" defer></script>
+<script src="/landing/flow-section.js?v=20261130-1" defer></script>
+<script src="/landing/trash-section.js?v=20261129-11" defer></script>
+<script src="/landing/rise.js?v=20261129-11" defer></script>
+<script src="/landing/live-section.js?v=20261129-11" defer></script>
+<script src="/landing/team-section.js?v=20261129-12" defer></script>
+<script src="/landing/videos-section.js?v=20261129-11" defer></script>
+<script src="/landing/stars-section.js?v=20261129-17" defer></script>
+<script src="/landing/video-lightbox.js?v=20261128-1" defer></script>
+<script src="/landing/continue-banner.js?v=20261030-2" defer></script>
+<script src="/landing/open-in-browser.js?v=20261018-7" defer></script>
+<script src="https://web-iota-sage-38.vercel.app/widget.js" data-launcher="hidden" data-title="Moodeng Support" data-accent="#16a34a" defer></script>
+<script src="/landing/messenger-chat.js?v=20261023-2" defer></script>
+</body>
+</html>

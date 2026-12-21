@@ -12,7 +12,7 @@ export const GUIDES: GuideArticle[] = [
       slug: 'how-to-request-your-first-loan',
       title: 'How to Request Your First Loan',
       lastUpdated: 'Jun 9, 2026',
-      body: `Follow these streamlined steps to initiate your first loan request on Moodeng Credit. You can also view a video walkthrough of this process here: https://youtube.com/shorts/fKpBC9zD6Hk?si=KoU6NRuIguzLw-Hh.
+      body: `Follow these streamlined steps to initiate your first loan request on Moodeng Credit.
 
 Step 1: Create Your Account
 Register on the Moodeng platform by entering your preferred username, email, and password. Click "Create Account" to proceed.
@@ -43,7 +43,7 @@ Tap "Explore the Request Board" to set your specific loan terms. You will need t
 
 They rise with every on-time repayment and drop when you miss or default. Moo-lenders use them as a quick signal to decide whether to fund your request.
 
-Because your Pandesal points are tied to your wallet, they travel with you — they're not locked inside a single app.`
+Your Pandesal points stay in your Moodeng account. Pay on time, earn Pandesal, get luckier: more Pandesal means better luck in the Shark Chomp lucky try. Pandesal is only earned by paying on time. It is never spent and never bought.`
    },
    {
       slug: 'how-credit-levels-work',
@@ -51,7 +51,7 @@ Because your Pandesal points are tied to your wallet, they travel with you — t
       lastUpdated: 'Jun 9, 2026',
       body: `Credit Levels determine how much you can borrow at a time.
 
-Everyone starts at Level 1 with a $15 limit. As you borrow and fully repay, each full-limit loan you repay adds $10 to your limit ($15, then $25, then $35) and unlocks a new level.
+You start at Level 1 with a small limit. As you borrow and fully repay, each full-limit loan you repay on time raises your limit and unlocks a new level. Your Dashboard always shows your limit.
 
 You only advance by completing a Credit-Building Loan: a loan at your full current limit, repaid in full and on time.`
    },
@@ -92,7 +92,7 @@ Scoring Breakdown
 When you repay on time, the following benefits are applied to your profile:
 
 - More Pandesal Points: Your Pandesal points increase for either Credit-Building or Trust-Building loans, reflecting your reliability to the community.
-- Credit Limit Progression: For Credit-Building loans, your current borrowing limit increases, successfully unlocking the next credit level (e.g., advancing from $15 → $25).
+- Credit Limit Progression: For Credit-Building loans, your current borrowing limit increases, successfully unlocking the next credit level (your Dashboard shows your limit).
 - Verified Lending History: Your successful repayment history becomes visible to potential moo-lenders, significantly streamlining the funding process for your future requests.
 
 Repayment Scoring Breakdown
@@ -119,10 +119,8 @@ Withdraw USDC from your exchange account directly to the repayment address. Choo
 Buying USDC first, then repaying
 If you don't hold USDC yet, buy it first and send it to your wallet, then repay from there:
 - Binance P2P: buy USDC with local currency from other users, then withdraw on the Base network.
-- Coins.ph (temporarily paused): buy USDC with PHP, then use Send Crypto → External Wallet → Base network.
 - GCrypto (GCash): if crypto is enabled in your GCash app, buy USDC and withdraw via USDCBASE.
 - PDAX: buy USDC with PHP and withdraw to your wallet on Base.
-- Moneybees (external option): an over-the-counter service some users may use to buy crypto through Moneybees' own process. Follow their instructions directly at https://www.moneybees.ph/.
 
 The key detail: always select Base as the network when sending USDC. Using the wrong network can result in lost funds.`
    },
@@ -139,12 +137,8 @@ Binance P2P
 Buy USDC with local currency directly from other users, then withdraw on the Base network.
 
 Philippine services
-- Coins.ph (temporarily paused): buy USDC with PHP, then Send Crypto → External Wallet → Base network.
 - PDAX: buy USDC with PHP and withdraw to your wallet on Base.
 - GCrypto (GCash): if crypto is enabled in your GCash app, buy and withdraw via USDCBASE.
-
-Moneybees (external option)
-Moneybees is an external over-the-counter service some users may use to buy crypto through Moneybees' own process. You'll need to follow Moneybees' instructions directly at https://www.moneybees.ph/.
 
 Send from another wallet
 If you hold USDC elsewhere, send it to your Moodeng wallet address — on the Base network.
@@ -167,33 +161,13 @@ Send USDC to your Binance account (always choose the Base network), then sell it
 PDAX
 A BSP-regulated Philippine exchange. Deposit USDC, sell for PHP, and withdraw to your bank account.
 
-Coins.ph (temporarily paused)
-Coins.ph has been temporarily suspended by the Philippine government, so cash-ins and cash-outs there aren't working right now — we'll update this as soon as it's back. Use PDAX or GCrypto in the meantime.
-Deposit USDC, convert to PHP, and cash out to your bank or GCash.
-
 GCrypto (GCash)
 If crypto is enabled in your GCash app, you can receive supported crypto and convert inside GCash.
-
-Moneybees (external option)
-Moneybees is an external over-the-counter service some users may use to buy or sell crypto through Moneybees' own process. You'll need to follow Moneybees' instructions directly at https://www.moneybees.ph/.
 
 Another wallet or exchange
 You can always send USDC to any wallet or exchange you already use — just make sure it supports USDC on the Base network before sending.
 
 The key detail: always select Base as the network when depositing to an exchange. Using the wrong network can result in lost funds.`
-   },
-   {
-      slug: 'cash-out-with-your-bank-qr',
-      title: 'Cash out to your bank with a QR',
-      lastUpdated: 'Nov 11, 2026',
-      body: `Turn your USDC into pesos, straight to your own Philippine bank, using the InstaPay / QR Ph Receive QR from your bank app.
-
-1. Open your bank app and save your Receive QR (Receive → QR Ph → Save QR).
-2. On Moodeng, go to Withdraw → Your bank's QR and upload it.
-3. Type the pesos (₱50 to ₱25,000) and tap Get my price.
-4. Check the price and each fee, then tap Confirm.
-
-Moodeng takes ₱0. Stableyard and their payout partner charge about 2–3% in total.`
    },
    {
       slug: 'using-usdc-on-moodeng-credit',
@@ -240,7 +214,7 @@ const FILIPINO_GUIDES: Record<string, LocalizedGuideArticle> = {
    'how-to-request-your-first-loan': {
       title: 'Paano mag-request ng unang loan mo',
       lastUpdated: 'Hunyo 9, 2026',
-      body: `Sundin ang mga simpleng hakbang na ito para masimulan ang unang loan request mo sa Moodeng Credit. Puwede mo ring panoorin ang video walkthrough ng prosesong ito dito: https://youtube.com/shorts/fKpBC9zD6Hk?si=KoU6NRuIguzLw-Hh.
+      body: `Sundin ang mga simpleng hakbang na ito para masimulan ang unang loan request mo sa Moodeng Credit.
 
 Hakbang 1: Gumawa ng account
 Mag-register sa Moodeng gamit ang gusto mong username, email, at password. I-tap ang "Gumawa ng account" para magpatuloy.
@@ -270,14 +244,14 @@ I-tap ang "I-explore ang Request Board" para itakda ang loan terms mo. Kailangan
 
 Tumataas ito sa bawat on-time na bayad at bumababa kapag may hindi ka nabayaran o nag-default ka. Ginagamit ito ng mga moo-lender bilang mabilis na senyales para magpasya kung popondohan nila ang request mo.
 
-Dahil nakatali sa wallet mo ang Pandesal points mo, dala mo ito kahit saan — hindi ito nakakulong sa iisang app.`
+Nasa Moodeng account mo ang Pandesal points mo. Magbayad on time, mag-ipon ng Pandesal, mas swertehin: mas maraming Pandesal, mas maganda ang swerte mo sa Shark Chomp lucky try. Nakukuha lang ang Pandesal sa pagbabayad on time. Hindi ito nagagastos at hindi nabibili.`
    },
    'how-credit-levels-work': {
       title: 'Paano gumagana ang Credit Level',
       lastUpdated: 'Hunyo 9, 2026',
       body: `Tinutukoy ng Credit Level mo kung magkano ang puwede mong hiramin sa isang pagkakataon.
 
-Lahat nagsisimula sa Level 1 na may $15 limit. Habang humihiram ka at nagbabayad nang buo, bawat full-limit na loan na nabayaran mo ay nagdadagdag ng $10 sa limit mo ($15, tapos $25, tapos $35) at nag-a-unlock ng bagong level.
+Magsisimula ka sa Level 1 na may maliit na limit. Habang humihiram ka at nagbabayad nang buo, bawat full-limit na loan na nabayaran mo on time ay nagpapataas ng limit mo at nag-a-unlock ng bagong level. Laging nasa Dashboard mo ang limit mo.
 
 Aakyat ka lang ng level kapag nakumpleto mo ang isang Credit-Building Loan: loan na katumbas ng buong current limit mo, na binayaran nang buo at on time.`
    },
@@ -315,7 +289,7 @@ Paano binibilang ang points
 Kapag nagbayad ka on time, ito ang mga benepisyong makukuha ng profile mo:
 
 - Mas maraming Pandesal points: Tumataas ang Pandesal points mo para sa Credit-Building o Trust-Building loan, na nagpapakita sa komunidad na maaasahan ka.
-- Pagtaas ng credit limit: Para sa Credit-Building Loan, tataas ang current borrowing limit mo at maa-unlock ang susunod na Credit Level (halimbawa, mula $15 → $25).
+- Pagtaas ng credit limit: Para sa Credit-Building Loan, tataas ang current borrowing limit mo at maa-unlock ang susunod na Credit Level (nasa Dashboard mo ang limit mo).
 - Verified na lending history: Makikita ng mga posibleng moo-lender ang matagumpay mong repayment history, kaya mas mabilis mapondohan ang mga susunod mong request.
 
 Paano binibilang ang points sa pagbabayad
@@ -341,10 +315,8 @@ I-withdraw ang USDC mula sa exchange account mo diretso sa repayment address. Pi
 Bumili muna ng USDC, saka magbayad
 Kung wala ka pang USDC, bumili muna at ipadala ito sa wallet mo, saka magbayad mula roon:
 - Binance P2P: bumili ng USDC gamit ang local currency mula sa ibang user, tapos i-withdraw sa Base network.
-- Coins.ph (pansamantalang naka-pause): bumili ng USDC gamit ang PHP, tapos gamitin ang Send Crypto → External Wallet → Base network.
 - GCrypto (GCash): kung naka-enable ang crypto sa GCash app mo, bumili ng USDC at i-withdraw gamit ang USDCBASE.
 - PDAX: bumili ng USDC gamit ang PHP at i-withdraw sa wallet mo sa Base.
-- Moneybees (external na opsyon): over-the-counter service na ginagamit ng ilang user para bumili ng crypto sa sariling proseso ng Moneybees. Sundin nang direkta ang mga tagubilin nila sa https://www.moneybees.ph/.
 
 Ang pinakamahalaga: laging piliin ang Base bilang network kapag nagpapadala ng USDC. Kapag mali ang network, puwedeng mawala ang pera mo.`
    },
@@ -360,12 +332,8 @@ Binance P2P
 Bumili ng USDC gamit ang local currency diretso mula sa ibang user, tapos i-withdraw sa Base network.
 
 Mga serbisyo sa Pilipinas
-- Coins.ph (pansamantalang naka-pause): bumili ng USDC gamit ang PHP, tapos Send Crypto → External Wallet → Base network.
 - PDAX: bumili ng USDC gamit ang PHP at i-withdraw sa wallet mo sa Base.
 - GCrypto (GCash): kung naka-enable ang crypto sa GCash app mo, bumili at i-withdraw gamit ang USDCBASE.
-
-Moneybees (external na opsyon)
-Ang Moneybees ay external na over-the-counter service na ginagamit ng ilang user para bumili ng crypto sa sariling proseso ng Moneybees. Kailangan mong sundin nang direkta ang mga tagubilin ng Moneybees sa https://www.moneybees.ph/.
 
 Magpadala mula sa ibang wallet
 Kung may USDC ka sa ibang wallet, ipadala ito sa Moodeng wallet address mo — sa Base network.
@@ -387,15 +355,8 @@ Ipadala ang USDC sa Binance account mo (laging piliin ang Base network), tapos i
 PDAX
 Isang Philippine exchange na regulated ng BSP. Mag-deposit ng USDC, ibenta ito para sa PHP, at i-withdraw sa bank account mo.
 
-Coins.ph (pansamantalang naka-pause)
-Pansamantalang sinuspinde ng gobyerno ng Pilipinas ang Coins.ph, kaya hindi gumagana ngayon ang cash-in at cash-out doon — mag-a-update kami agad kapag bumalik na ito. Gamitin muna ang PDAX o GCrypto.
-Mag-deposit ng USDC, i-convert sa PHP, at i-cash out sa bank o GCash mo.
-
 GCrypto (GCash)
 Kung naka-enable ang crypto sa GCash app mo, puwede kang tumanggap ng supported na crypto at i-convert ito sa loob ng GCash.
-
-Moneybees (external na opsyon)
-Ang Moneybees ay external na over-the-counter service na ginagamit ng ilang user para bumili o magbenta ng crypto sa sariling proseso ng Moneybees. Kailangan mong sundin nang direkta ang mga tagubilin ng Moneybees sa https://www.moneybees.ph/.
 
 Ibang wallet o exchange
 Puwede ka ring magpadala ng USDC sa kahit anong wallet o exchange na ginagamit mo na — siguraduhin lang na sinusuportahan nito ang USDC sa Base network bago ka magpadala.
@@ -444,7 +405,7 @@ const INDONESIAN_GUIDES: Record<string, LocalizedGuideArticle> = {
    'how-to-request-your-first-loan': {
       title: 'Cara mengajukan pinjaman pertama',
       lastUpdated: '9 Juni 2026',
-      body: `Ikuti langkah-langkah praktis ini untuk membuat permintaan pinjaman pertama kamu di Moodeng Credit. Kamu juga bisa menonton video panduan prosesnya di sini: https://youtube.com/shorts/fKpBC9zD6Hk?si=KoU6NRuIguzLw-Hh.
+      body: `Ikuti langkah-langkah praktis ini untuk membuat permintaan pinjaman pertama kamu di Moodeng Credit.
 
 Langkah 1: Buat akun
 Daftar di platform Moodeng dengan memasukkan nama pengguna, email, dan kata sandi pilihan kamu. Klik "Buat akun" untuk melanjutkan.
@@ -481,7 +442,7 @@ Karena poin Pandesal tertaut ke dompet kamu, poin ini ikut ke mana pun kamu perg
       lastUpdated: '9 Juni 2026',
       body: `Level Kredit menentukan berapa banyak yang bisa kamu pinjam dalam satu waktu.
 
-Semua orang mulai di Level 1 dengan limit $15. Saat kamu meminjam dan melunasi pinjaman, setiap pinjaman sebesar limit penuh yang kamu lunasi menambah limit kamu $10 ($15, lalu $25, lalu $35) dan membuka level baru.
+Kamu mulai di Level 1 dengan limit kecil. Saat kamu meminjam dan melunasi pinjaman, setiap pinjaman sebesar limit penuh yang kamu lunasi tepat waktu menaikkan limit kamu dan membuka level baru. Dashboard kamu selalu menampilkan limit kamu.
 
 Kamu hanya bisa naik level dengan menyelesaikan Credit-Building Loan: pinjaman sebesar limit penuh kamu saat ini, yang dibayar kembali secara penuh dan tepat waktu.`
    },
@@ -519,7 +480,7 @@ Rincian poin
 Saat kamu membayar kembali tepat waktu, manfaat berikut diterapkan ke profil kamu:
 
 - Poin Pandesal bertambah: Poin Pandesal kamu naik, baik untuk Credit-Building Loan maupun Trust-Building Loan, sebagai cerminan keandalan kamu di mata komunitas.
-- Kenaikan limit kredit: Untuk Credit-Building Loan, limit pinjaman kamu saat ini naik dan Level Kredit berikutnya terbuka (misalnya, naik dari $15 → $25).
+- Kenaikan limit kredit: Untuk Credit-Building Loan, limit pinjaman kamu saat ini naik dan Level Kredit berikutnya terbuka.
 - Riwayat pinjaman terverifikasi: Riwayat pembayaran kembali kamu yang berhasil terlihat oleh calon pemberi pinjaman, sehingga permintaan kamu berikutnya jauh lebih mudah didanai.
 
 Rincian poin pembayaran kembali
@@ -630,7 +591,7 @@ const THAI_GUIDES: Record<string, LocalizedGuideArticle> = {
    'how-to-request-your-first-loan': {
       title: 'วิธีขอเงินกู้ครั้งแรก',
       lastUpdated: '9 มิ.ย. 2026',
-      body: `ทำตามขั้นตอนง่าย ๆ ต่อไปนี้เพื่อเริ่มส่งคำขอเงินกู้ครั้งแรกบน Moodeng Credit คุณยังดูวิดีโอสาธิตขั้นตอนทั้งหมดได้ที่นี่: https://youtube.com/shorts/fKpBC9zD6Hk?si=KoU6NRuIguzLw-Hh
+      body: `ทำตามขั้นตอนง่าย ๆ ต่อไปนี้เพื่อเริ่มส่งคำขอเงินกู้ครั้งแรกบน Moodeng Credit
 
 ขั้นตอนที่ 1: สร้างบัญชี
 สมัครสมาชิกบนแพลตฟอร์ม Moodeng โดยกรอกชื่อผู้ใช้ อีเมล และรหัสผ่านที่ต้องการ แล้วแตะ "สร้างบัญชี" เพื่อดำเนินการต่อ
@@ -667,7 +628,7 @@ const THAI_GUIDES: Record<string, LocalizedGuideArticle> = {
       lastUpdated: '9 มิ.ย. 2026',
       body: `ระดับเครดิตกำหนดว่าคุณยืมได้มากเท่าใดในแต่ละครั้ง
 
-ทุกคนเริ่มที่ระดับ 1 ด้วยวงเงิน $15 เมื่อคุณยืมและชำระคืนครบถ้วน เงินกู้เต็มวงเงินแต่ละครั้งที่ชำระคืนจะเพิ่มวงเงินของคุณ $10 ($15 แล้ว $25 แล้ว $35) และปลดล็อกระดับใหม่
+วงเงินแรกของคุณมีขนาดเล็ก เมื่อคุณยืมและชำระคืนครบถ้วน เงินกู้เต็มวงเงินแต่ละครั้งที่ชำระคืนตรงเวลาจะเพิ่มวงเงินของคุณทีละนิดและปลดล็อกระดับใหม่ Dashboard ของคุณจะแสดงวงเงินของคุณเสมอ
 
 คุณจะเลื่อนระดับได้ด้วยการทำ Credit-Building Loan ให้สำเร็จเท่านั้น นั่นคือเงินกู้เต็มวงเงินปัจจุบันที่ชำระคืนครบเต็มจำนวนและตรงเวลา`
    },
@@ -705,7 +666,7 @@ Credit-Building Loan คือเงินกู้เต็มวงเงิ�
 เมื่อคุณชำระคืนตรงเวลา โปรไฟล์ของคุณจะได้รับประโยชน์ดังนี้:
 
 - แต้ม Pandesal เพิ่มขึ้น: แต้ม Pandesal ของคุณจะเพิ่มขึ้นทั้งจาก Credit-Building Loan และ Trust-Building Loan สะท้อนความน่าเชื่อถือของคุณต่อชุมชน
-- วงเงินเพิ่มขึ้น: สำหรับ Credit-Building Loan วงเงินกู้ปัจจุบันของคุณจะเพิ่มขึ้นและปลดล็อกระดับเครดิตถัดไป (เช่น จาก $15 → $25)
+- วงเงินเพิ่มขึ้น: สำหรับ Credit-Building Loan วงเงินกู้ปัจจุบันของคุณจะเพิ่มขึ้นและปลดล็อกระดับเครดิตถัดไป
 - ประวัติการกู้ยืมที่ตรวจสอบได้: ประวัติการชำระคืนที่ดีของคุณจะแสดงให้ผู้ให้กู้ที่สนใจเห็น ช่วยให้คำขอครั้งต่อไปได้รับการปล่อยกู้ง่ายขึ้นมาก
 
 การคิดแต้มจากการชำระคืน
@@ -813,7 +774,7 @@ const VIETNAMESE_GUIDES: Record<string, LocalizedGuideArticle> = {
    'how-to-request-your-first-loan': {
       title: 'Cách yêu cầu khoản vay đầu tiên',
       lastUpdated: '9 tháng 6, 2026',
-      body: `Làm theo các bước đơn giản sau để gửi yêu cầu vay đầu tiên trên Moodeng Credit. Bạn cũng có thể xem video hướng dẫn quy trình này tại đây: https://youtube.com/shorts/fKpBC9zD6Hk?si=KoU6NRuIguzLw-Hh.
+      body: `Làm theo các bước đơn giản sau để gửi yêu cầu vay đầu tiên trên Moodeng Credit.
 
 Bước 1: Tạo tài khoản
 Đăng ký trên nền tảng Moodeng bằng cách nhập tên người dùng, email và mật khẩu bạn muốn. Nhấn "Tạo tài khoản" để tiếp tục.
@@ -850,7 +811,7 @@ Vì điểm Pandesal gắn với ví của bạn, điểm sẽ luôn đi cùng b
       lastUpdated: '9 tháng 6, 2026',
       body: `Hạng tín dụng xác định số tiền tối đa bạn có thể vay mỗi lần.
 
-Mọi người đều bắt đầu ở Hạng 1 với hạn mức $15. Khi bạn vay và trả đủ, mỗi khoản vay bằng toàn bộ hạn mức mà bạn trả xong sẽ cộng thêm $10 vào hạn mức ($15, rồi $25, rồi $35) và mở khóa hạng mới.
+Hạn mức đầu tiên của bạn nhỏ. Khi bạn vay và trả đủ, mỗi khoản vay bằng toàn bộ hạn mức mà bạn trả đúng hạn sẽ giúp hạn mức tăng thêm một chút và mở khóa hạng mới. Dashboard luôn hiển thị hạn mức của bạn.
 
 Bạn chỉ lên hạng khi hoàn thành một Credit-Building Loan (khoản vay xây dựng tín dụng): khoản vay bằng toàn bộ hạn mức hiện tại, được trả đủ và đúng hạn.`
    },
@@ -888,7 +849,7 @@ Cách tính điểm
 Khi bạn trả đúng hạn, hồ sơ của bạn nhận được các lợi ích sau:
 
 - Thêm điểm Pandesal: Điểm Pandesal của bạn tăng lên với cả Credit-Building Loan lẫn Trust-Building Loan, thể hiện sự đáng tin cậy của bạn với cộng đồng.
-- Tăng hạn mức tín dụng: Với Credit-Building Loan, hạn mức vay hiện tại của bạn sẽ tăng, mở khóa Hạng tín dụng tiếp theo (ví dụ: từ $15 → $25).
+- Tăng hạn mức tín dụng: Với Credit-Building Loan, hạn mức vay hiện tại của bạn sẽ tăng, mở khóa Hạng tín dụng tiếp theo.
 - Lịch sử vay được xác thực: Lịch sử trả nợ thành công của bạn hiển thị với những người cho vay tiềm năng, giúp các yêu cầu vay sau này được cấp vốn nhanh chóng hơn nhiều.
 
 Cách tính điểm trả nợ
@@ -995,6 +956,7 @@ Từ màn hình "Tài khoản", bạn có thể cập nhật tên hiển thị, 
    }
 };
 
+/** The guides in their language. */
 export function getGuidesForLocale(locale: string): GuideArticle[] {
    if (!['fil', 'id', 'th', 'vi'].includes(locale)) return GUIDES;
    const localizedGuides =
@@ -1005,6 +967,48 @@ export function getGuidesForLocale(locale: string): GuideArticle[] {
       ...(localizedGuides[guide.slug] ?? {})
    }));
 }
+
+/**
+ * The one guide line the Pandesal bakery makes untrue ("never spent"; voucher-mode follow-up). The guide's text above
+ * stays as it is (the bakery is off for most people); the screen swaps in `bakery` while the bakery is on for the
+ * reader (GuideDetail, my_pandesal().on.bakery), and the support bot's knowledge base, which cannot know the reader's
+ * switch, gets `kb`, which is true either way (tools/build-support-knowledge.mjs fails if `was` is not found).
+ * Filipino is a DRAFT for the native check.
+ */
+export const PANDESAL_SPEND_GUIDE = {
+   slug: 'understanding-your-trust-score',
+   was: {
+      en: 'Pandesal is only earned by paying on time. It is never spent and never bought.',
+      fil: 'Nakukuha lang ang Pandesal sa pagbabayad on time. Hindi ito nagagastos at hindi nabibili.'
+   } as Record<string, string>,
+   bakery: {
+      en: 'Your Pandesal earned grows when you pay on time. It is never bought and never cash. You can trade Pandesal at the bakery: that uses your Pandesal to spend and never lowers your Pandesal earned.',
+      fil: 'Lumalaki ang Pandesal earned mo kapag nagbayad ka on time. Hindi ito nabibili at hindi ito pera. Puwede mong i-trade ang Pandesal sa bakery: Pandesal to spend ang nagagamit doon at hindi nababawasan ang Pandesal earned mo.'
+   } as Record<string, string>,
+   kb: 'Pandesal is never bought and never cash. Your Pandesal earned (the number lenders see) grows when you pay on time. If the Pandesal bakery is open for someone, they also have Pandesal to spend: they can trade it at the bakery, and trading never lowers their Pandesal earned. If the bakery is not open for them, their Pandesal is not spent at all.'
+};
+
+/** The public (SEO) page's both-ways line: it cannot know the reader either. Filipino is a DRAFT for the native check. */
+export const PANDESAL_SPEND_PUBLIC: Record<string, string> = {
+   en: PANDESAL_SPEND_GUIDE.kb,
+   fil: 'Hindi nabibili ang Pandesal at hindi ito pera. Lumalaki ang Pandesal earned mo (ang nakikita ng mga lender) kapag nagbayad ka on time. Kung bukas ang Pandesal bakery para sa isang tao, may Pandesal to spend din siya: puwede niya itong i-trade sa bakery, at hindi nababawasan ng trade ang Pandesal earned niya. Kung hindi bukas ang bakery para sa kanya, hindi nagagastos ang Pandesal niya.'
+};
+
+/** The public guide page's body: the "never spent" line becomes the both-ways line (other guides unchanged). Pure. */
+export const guideBodyPublic = (guide: GuideArticle, locale: string): string => {
+   if (guide.slug !== PANDESAL_SPEND_GUIDE.slug) return guide.body;
+   const lang = locale === 'fil' ? 'fil' : 'en';
+   const was = PANDESAL_SPEND_GUIDE.was[lang];
+   return guide.body.includes(was) ? guide.body.replace(was, PANDESAL_SPEND_PUBLIC[lang]) : guide.body;
+};
+
+/** The guide's body for a reader with the bakery on (unchanged for any other guide or language). Pure. */
+export const guideBodyWithBakery = (guide: GuideArticle, locale: string): string => {
+   if (guide.slug !== PANDESAL_SPEND_GUIDE.slug) return guide.body;
+   const lang = locale === 'fil' ? 'fil' : 'en';
+   const was = PANDESAL_SPEND_GUIDE.was[lang];
+   return guide.body.includes(was) ? guide.body.replace(was, PANDESAL_SPEND_GUIDE.bakery[lang]) : guide.body;
+};
 
 export function getGuideForLocale(slug: string | undefined, locale: string): GuideArticle | undefined {
    return getGuidesForLocale(locale).find((guide) => guide.slug === slug);

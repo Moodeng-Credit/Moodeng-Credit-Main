@@ -6,6 +6,8 @@ import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import type { DashboardV2Language } from '@/views/dashboard-v2/types';
+// Pandesal hook: the reward words follow voucher_rewards (today's words unless the server says pandesal).
+import { useStreakRewardUnit } from '@/views/pandesal/entry';
 
 // Banners are exported from Figma as whole 440px-wide frames (20px side margins and copy baked in),
 // so each renders full width at its native aspect ratio.
@@ -33,7 +35,7 @@ export function VerifyIdentityBanner({ onVerify }: { onVerify: () => void }) {
       <button
          type="button"
          onClick={journey.go}
-         className="mx-5 flex w-[calc(100%-40px)] items-center gap-3 rounded-[8px] bg-white px-3 py-3.5 text-left shadow-[0_1px_2px_rgba(28,5,61,0.06)] active:scale-[0.99] dark:bg-dv2-card"
+         className="mx-5 flex w-[calc(100%-40px)] items-center gap-3 rounded-[20px] bg-white px-3.5 py-3.5 text-left shadow-[var(--dv2-shadow)] transition-transform duration-150 active:scale-[0.99] dark:bg-dv2-card"
       >
          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#efeaff] dark:bg-dv2-tab">
             <Video className="h-5 w-5 text-[#6b55f7] dark:text-[#b3a6ff]" aria-hidden="true" />
@@ -59,7 +61,7 @@ export function ConnectWalletBanner({ onConnect }: { onConnect: () => void }) {
             className="aspect-[878/128] h-auto w-full dark:hidden"
          />
          {/* The exported banner has a white card baked in, so dark mode re-sets it in code. */}
-         <span className="mx-5 my-0.5 hidden h-[60px] items-center justify-between gap-2 rounded-[8px] border-2 border-dv2-tab bg-dv2-card px-2.5 text-left dark:flex">
+         <span className="mx-5 my-0.5 hidden h-[60px] items-center justify-between gap-2 rounded-[20px] border-2 border-dv2-tab bg-dv2-card px-2.5 text-left dark:flex">
             <span className="flex min-w-0 flex-col">
                <span className="truncate text-[clamp(17px,5.6vw,24px)] font-black italic leading-6 text-[#d9cfe6]">Connect Wallet</span>
                <span className="truncate text-[clamp(12px,3.7vw,14px)] leading-[18px] text-[#8f819e]">Receive USDC loans</span>
@@ -119,7 +121,7 @@ export function ConnectFacebookBanner({
       <button
          type="button"
          onClick={onConnect}
-         className="mx-5 flex items-center gap-3 rounded-[8px] bg-white px-3 py-3.5 text-left shadow-[0_1px_2px_rgba(28,5,61,0.06)] active:scale-[0.99]"
+         className="mx-5 flex items-center gap-3 rounded-[20px] bg-white px-3.5 py-3.5 text-left shadow-[var(--dv2-shadow)] transition-transform duration-150 active:scale-[0.99]"
       >
          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#e7f0ff] dark:bg-[#102a3f]">
             <Facebook className="h-5 w-5 text-[#0866FF]" aria-hidden="true" />
@@ -139,7 +141,7 @@ export function WithdrawBanner({ onWithdraw }: { onWithdraw: () => void }) {
       <button
          type="button"
          onClick={onWithdraw}
-         className="mx-5 flex items-center gap-3 rounded-[8px] bg-white px-3 py-3.5 text-left shadow-[0_1px_2px_rgba(28,5,61,0.06)] active:scale-[0.99]"
+         className="mx-5 flex items-center gap-3 rounded-[20px] bg-white px-3.5 py-3.5 text-left shadow-[var(--dv2-shadow)] transition-transform duration-150 active:scale-[0.99]"
       >
          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#efeaff] dark:bg-dv2-tab">
             <Wallet className="h-5 w-5 text-[#6b55f7] dark:text-[#b3a6ff]" aria-hidden="true" />
@@ -173,6 +175,12 @@ const REMINDERS_COPY = {
    }
 } as const;
 
+/** The reminders banner in Pandesal mode (voucher-mode follow-up; Filipino is a DRAFT for the native check). */
+export const PANDESAL_REMINDERS_BODY = {
+   en: 'We remind you before your due date, so you keep your streak and your Pandesal.',
+   fil: 'Paalalahanan ka namin bago ang due date, para hindi mawala ang streak at Pandesal mo.'
+} as const;
+
 /**
  * Shown to borrowers with a loan to repay who haven't allowed push. When push can't be turned on
  * from here (the browser blocked it, or it's iPhone Safari, which only offers push from the Home
@@ -190,9 +198,18 @@ export function TurnOnRemindersBanner({
    onEnable: () => void;
 }) {
    const copy = REMINDERS_COPY[language];
+   // Only shown on the real dashboard (isReal), so the rewards read is the borrower's own.
+   const pandesal = useStreakRewardUnit().kind === 'pandesal';
    const Icon = variant === 'blocked' ? BellOff : variant === 'home-screen' ? Share : Bell;
    const title = variant === 'blocked' ? copy.blockedTitle : variant === 'home-screen' ? copy.homeScreenTitle : copy.title;
-   const body = variant === 'blocked' ? copy.blockedBody : variant === 'home-screen' ? copy.homeScreenBody : copy.body;
+   const body =
+      variant === 'blocked'
+         ? copy.blockedBody
+         : variant === 'home-screen'
+           ? copy.homeScreenBody
+           : pandesal
+             ? PANDESAL_REMINDERS_BODY[language]
+             : copy.body;
    const content = (
       <>
          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#efeaff] dark:bg-dv2-tab">
@@ -204,7 +221,8 @@ export function TurnOnRemindersBanner({
          </span>
       </>
    );
-   const cardClass = 'mx-5 flex items-center gap-3 rounded-[8px] bg-white px-3 py-3.5 text-left shadow-[0_1px_2px_rgba(28,5,61,0.06)]';
+   const cardClass =
+      'mx-5 flex items-center gap-3 rounded-[20px] bg-white px-3.5 py-3.5 text-left shadow-[var(--dv2-shadow)] transition-transform duration-150';
 
    if (variant !== 'enable') {
       return <div className={cardClass}>{content}</div>;

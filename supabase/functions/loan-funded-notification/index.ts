@@ -8,6 +8,8 @@ import {
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { LoanNotificationType } from '../_shared/loanNotifications.ts';
 import { postLoanFundedToTeam } from '../_shared/teamLoanFeed.ts';
+import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
 import {
    calculateTrustPointRewardDelta,
    markLoansRepaid
@@ -106,11 +108,12 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: 'loanId is required' }), { status: 400, headers: corsHeaders });
    }
 
-   const { data: loan, error: loanError } = await supabase
+   const { data: loanRow, error: loanError } = await supabase
       .from('loans')
-      .select('id, tracking_id, borrower_user_id, loan_amount, total_repayment_amount, repaid_amount, due_date, funded_at, lender_user_id, loan_status, funding_method, repay_idr, repaid_idr')
+      .select('*' /* the fee discount is merged on below (loan_fee_discounts) */)
       .eq('id', loanId)
       .maybeSingle();
+   const loan = await withFeeDiscount(supabase, loanRow);
 
    if (loanError) {
       return new Response(JSON.stringify({ error: loanError.message }), { status: 500, headers: corsHeaders });
@@ -154,7 +157,7 @@ serve(async (req) => {
       : { data: null };
 
    const loanPayload = {
-      ...loan,
+      ...feeDiscountView(loan), // fee discount: "Repay X" is what the borrower pays
       lender_username: lender?.username ?? null
    };
    const borrowerPayload = {

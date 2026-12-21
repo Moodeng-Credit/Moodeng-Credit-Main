@@ -3,8 +3,10 @@ import { useEffect, useState } from 'react';
 import {
    EMPTY_DEFAULTED_BORROWER_SUPPORT,
    calculateDefaultedBorrowerSupport,
+   type DefaultableLoan,
    type DefaultedBorrowerSupport
 } from '@/lib/defaultedBorrowerSupport';
+import { withMyFeeDiscounts } from '@/lib/myLoanFeeDiscounts';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 
 type DefaultedBorrowerSupportState = {
@@ -26,7 +28,8 @@ export async function fetchDefaultedBorrowerSupport(userId: string): Promise<Def
    const supabase = getSupabaseBrowserClient();
    const { data, error } = await supabase
       .from('loans')
-      .select('due_date, due_timezone, loan_status, repayment_status, repaid_amount, total_repayment_amount')
+      // '*': those six fields. Their fee discount (team-only table) is merged on below for their own loans.
+      .select('*')
       .eq('borrower_user_id', userId)
       .eq('loan_status', 'Lent')
       .neq('repayment_status', 'Paid');
@@ -35,10 +38,18 @@ export async function fetchDefaultedBorrowerSupport(userId: string): Promise<Def
       throw new Error(error.message);
    }
 
-   return calculateDefaultedBorrowerSupport(data ?? []);
+   return calculateDefaultedBorrowerSupport(await withMyFeeDiscounts<DefaultableLoan & { id?: string | null }>(supabase, data ?? []));
 }
 
-export function useDefaultedBorrowerSupport(userId?: string | null, refreshKey?: unknown): DefaultedBorrowerSupportState {
+type DefaultedBorrowerSupportResult = {
+   support: DefaultedBorrowerSupport;
+   isLoading: boolean;
+   error: string | null;
+   /** The check has answered at least once for this user (later refreshes keep the last answer meanwhile). */
+   checked: boolean;
+};
+
+export function useDefaultedBorrowerSupport(userId?: string | null, refreshKey?: unknown): DefaultedBorrowerSupportResult {
    const [state, setState] = useState<DefaultedBorrowerSupportState>({
       support: EMPTY_DEFAULTED_BORROWER_SUPPORT,
       isLoading: false,
@@ -120,13 +131,15 @@ export function useDefaultedBorrowerSupport(userId?: string | null, refreshKey?:
       return {
          support: EMPTY_DEFAULTED_BORROWER_SUPPORT,
          isLoading: true,
-         error: null
+         error: null,
+         checked: false
       };
    }
 
    return {
       support: state.support,
       isLoading: state.isLoading,
-      error: state.error
+      error: state.error,
+      checked: Boolean(userId)
    };
 }

@@ -1,5 +1,5 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
-import { contactPhotoUrl, nameFlags, rejectingFlags, splitFacebookName } from './facebookProfileCheck.ts';
+import { contactPhotoUrl, hasNonLatinLetters, nameFlags, rejectingFlags, splitFacebookName } from './facebookProfileCheck.ts';
 
 Deno.test('nameFlags: a normal name passes', () => {
    assertEquals(nameFlags('Maria', 'Santos'), []);
@@ -41,4 +41,21 @@ Deno.test('rejectingFlags: one name alone never rejects (2026-11-23)', () => {
    assertEquals(rejectingFlags(['no_last_name']), []);
    assertEquals(rejectingFlags(['no_last_name', 'lowercase_name']), ['lowercase_name']);
    assertEquals(rejectingFlags(['no_photo', 'no_last_name']), ['no_photo']);
+});
+
+Deno.test('nameFlags: a name not in English letters rejects (2026-12-03)', () => {
+   assertEquals(nameFlags('Иван', 'Петров'), ['non_latin_name']);
+   assertEquals(nameFlags('タロウ', 'ヤマダ'), ['non_latin_name']);
+   assertEquals(nameFlags('علي', 'حسن'), ['non_latin_name']);
+   assertEquals(nameFlags('Maria', 'Сантос'), ['non_latin_name']);
+   assertEquals(rejectingFlags(nameFlags('Иван', 'Петров')), ['non_latin_name']);
+});
+
+Deno.test('hasNonLatinLetters: accents, fancy fonts, emoji and dots pass', () => {
+   assertEquals(hasNonLatinLetters('José Peñaflor'), false);
+   assertEquals(hasNonLatinLetters('Nguyễn Thị'), false);
+   assertEquals(hasNonLatinLetters('𝐌𝐚𝐫𝐢𝐚 𝐒𝐚𝐧𝐭𝐨𝐬'), false);
+   assertEquals(hasNonLatinLetters('Ⓜⓐⓡⓘⓐ'), false);
+   assertEquals(hasNonLatinLetters('Maria 🌸 Santos.'), false);
+   assertEquals(hasNonLatinLetters('Иван'), true);
 });

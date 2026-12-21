@@ -7,7 +7,6 @@
 // "Started, not sent" lists them. A new loan marks the row sent in the database (trigger on loans).
 //
 // Fire-and-forget: a failed write never shows in, or blocks, the loan form.
-
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 
 /** The screen of the request form a borrower is on (or left from). */
@@ -23,7 +22,10 @@ export type LoanRequestStopStep =
    | 'videocall'
    | 'income'
    | 'left_for_documents'
-   | 'left_for_id_check';
+   | 'left_for_id_check'
+   | 'papers'
+   | 'video_answers'
+   | 'sick';
 
 export const LOAN_REQUEST_STOP_STEP_LABEL: Record<LoanRequestStopStep, string> = {
    terms: 'Amount & terms',
@@ -37,7 +39,10 @@ export const LOAN_REQUEST_STOP_STEP_LABEL: Record<LoanRequestStopStep, string> =
    videocall: 'Meet the team (call)',
    income: 'Proof of income (saw the ask)',
    left_for_documents: 'Left to send proof of income',
-   left_for_id_check: 'Left for the ID check'
+   left_for_id_check: 'Left for the ID check',
+   papers: 'Papers (the form wants a paper first)',
+   video_answers: 'Video questions',
+   sick: 'Questions about the illness'
 };
 
 export function loanRequestStopStepLabel(step: string | null | undefined): string {
@@ -55,6 +60,10 @@ export interface LoanRequestScreenFlags {
    showVideoCallStep: boolean;
    showBorrowerContextStep: boolean;
    bioPage: 1 | 2;
+   /** The papers step / the video questions / the illness questions: all shown only after Send was tapped. */
+   showPapersStep?: boolean;
+   showVideoAnswers?: boolean;
+   showSickStep?: boolean;
 }
 
 /**
@@ -62,12 +71,17 @@ export interface LoanRequestScreenFlags {
  * first (it covers the rest), then the referral step and the access gate, then the steps.
  */
 export function loanRequestStopStep(f: LoanRequestScreenFlags): LoanRequestStopStep {
+   // Send was tapped and the form stopped them (papers_rule 2026-12-15, video_questions 2026-12-16): before these
+   // were here, every one of them showed as "Amount & terms".
+   if (f.showPapersStep) return 'papers';
+   if (f.showVideoAnswers) return 'video_answers';
    if (f.showIncomeGate) return 'income';
    if (f.showReferralStep) return 'referral';
    if (f.isLoanAccessGated) return 'access_gated';
    if (f.showSocialStep) return 'social';
    if (f.showJobStep) return 'job';
    if (f.showContactsStep) return 'contacts';
+   if (f.showSickStep) return 'sick';
    if (f.showVideoCallStep) return 'videocall';
    if (f.showBorrowerContextStep) return f.bioPage === 1 ? 'bio1' : 'bio2';
    return 'terms';

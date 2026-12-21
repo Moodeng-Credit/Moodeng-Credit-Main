@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 
+import { ChevronRight } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -10,27 +11,37 @@ import { useIsFundingAdmin } from '@/hooks/useIsFundingAdmin';
 
 import AdminSearch from '@/app/admin/AdminSearch';
 import AdminShell from '@/app/admin/AdminShell';
+import AdminHome from '@/app/admin/AdminHome';
+import { bareAdminTab, dailyCheckLines, HOME_SHORTCUTS, homeMoney, homeTasks, type MoneyLoan } from '@/app/admin/adminHomeModel';
 import { type AdminTab, isAdminTab, navGroups } from '@/app/admin/adminNav';
 import CalendarSection from '@/app/admin/CalendarSection';
 import CallApprovalsSection from '@/app/admin/CallApprovalsSection';
+import NextLoanSection from '@/app/admin/NextLoanSection';
 import RejectedSection from '@/app/admin/RejectedSection';
+import WaitingToBookSection from '@/app/admin/WaitingToBookSection';
+import CallTodaySection from '@/app/admin/CallTodaySection';
 import IdPayoutWalletPanel from '@/app/admin/IdPayoutWalletPanel';
 import IndonesiaContactCard from '@/app/admin/IndonesiaContactCard';
-import SocialHandlesLine from '@/app/admin/SocialHandlesLine';
 import WaltPayoutCard from '@/app/admin/WaltPayoutCard';
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 import FilloutSection from '@/app/admin/FilloutSection';
 import { groupCallApprovals } from '@/app/admin/callApprovalsModel';
-import DirectoryApprovalControl from '@/app/admin/DirectoryApprovalControl';
-import DirectoryCreditLevelControl from '@/app/admin/DirectoryCreditLevelControl';
+import { useDirectoryScores } from '@/app/admin/scorecard/DirectoryScores';
+import { Badge, DirectoryMetric, EmptyPanel } from '@/app/admin/usersDirectory/DirectoryBits';
+import { formatDate, formatMoney, hasPositivePoints, isUserVerified, roleLabel } from '@/app/admin/usersDirectory/directoryFormat';
+import UsersDirectory from '@/app/admin/usersDirectory/UsersDirectory';
+import { useAiReads } from '@/app/admin/usersDirectory/useAiReads';
+import { useListAges } from '@/app/admin/usersDirectory/useListAges';
 import { TAB_HINTS } from '@/app/admin/adminSearchHints';
-import type { AdminSearchResult } from '@/app/admin/adminSearchModel';
-import GrabVouchersSection from '@/app/admin/GrabVouchersSection';
-import SpinWheelSection from '@/app/admin/SpinWheelSection';
-import { BorrowerTimeline, RecentChangesFeed } from '@/app/admin/AdminHistory';
 import { deriveBorrowerStatus } from '@/app/admin/adminStatus';
+import LoanRequestDetail from '@/app/admin/LoanRequestDetail';
+import { holdWords } from '@/app/admin/loanRequestHold';
+import { BUTTON, Pill } from '@/app/admin/user/pageParts';
 import AdminStatusBadge from '@/app/admin/AdminStatusBadge';
-import { AdminLiveProvider, AdminLiveRow, useAdminLiveReload } from '@/app/admin/useAdminLive';
+import type { AdminSearchResult } from '@/app/admin/adminSearchModel';
+import { needsYouChips } from '@/app/admin/directoryLayout';
+import { type EmptyTwin, hideEmptyTwins, loadEmptyTwins } from '@/app/admin/emptyTwins';
+import { AdminLiveProvider, useAdminLiveReload } from '@/app/admin/useAdminLive';
 import { formatPointsMajor, iouPointsAwardRules, loanFundingPointsPerUsdc, pointsAwardRules, trustPointsAwardRules } from '@/shared/points';
 import type { RootState } from '@/store/store';
 
@@ -43,6 +54,8 @@ import {
    type AdminUser,
    banUser,
    getAdminCallApprovals,
+   getAdminHomeLoans,
+   getAdminHomeQueueCounts,
    getAdminOverview,
    getCurrentAdmin,
    getLatestAdminIntegrityRun,
@@ -54,15 +67,16 @@ import {
    type RecoveryPath,
    resetUserMfa,
    saveDefaultRecoveryPlan,
-   sendNoticeToUsername,
    upsertAccountRestrictionByUserId,
    upsertLoanRequestReview
 } from './adminSupabase';
+import BorrowerNameLink from '@/app/admin/BorrowerNameLink';
 import BorrowerContactsSection from './BorrowerContactsSection';
 import BorrowerCostSection from './BorrowerCostSection';
 import CreditLineSection from './CreditLineSection';
 import MarketingSection from './MarketingSection';
 import CampaignsSection from './CampaignsSection';
+import AiBrainSection from './AiBrainSection';
 import ComingDueSection from './ComingDueSection';
 import DemoB2BSection from './DemoB2BSection';
 import DemoB2CSection from './DemoB2CSection';
@@ -76,14 +90,15 @@ import LoanExplorerSection from './LoanExplorerSection';
 import LoanExtensionSection from './LoanExtensionSection';
 import MuleRiskSection from './MuleRiskSection';
 import OnChainSection from './OnChainSection';
-import PricingHealthSection from './PricingHealthSection';
 import IncomeDocsSection from './IncomeDocsSection';
-import ProofHistory from './ProofHistory';
 import PreScreeningSection from './PreScreeningSection';
-import UnsentLoanRequestsSection from './UnsentLoanRequestsSection';
+import IncomeCheckList from '@/app/admin/incomeCheck/IncomeCheckList';
+import RequestPipelineSection from '@/app/admin/RequestPipelineSection';
 import ProgressSection from './ProgressSection';
 import ProofRequestsSection from './ProofRequestsSection';
 import AffiliatePayoutsSection from './AffiliatePayoutsSection';
+import BillsSection from './BillsSection';
+import CreatorApplicationsSection from './CreatorApplicationsSection';
 import InterestRefundsSection from './InterestRefundsSection';
 import RemoveLoanRequestDialog from '@/app/admin/RemoveLoanRequestDialog';
 import ReferralCodesSection from './ReferralCodesSection';
@@ -96,15 +111,6 @@ import WhatsAppInboxSection from './WhatsAppInboxSection';
 import TestLabSection from './TestLabSection';
 import UxHealthSection from './UxHealthSection';
 
-type PersonRole = 'all' | 'borrower' | 'lender' | 'unset';
-
-type NoticeTemplate = {
-   id: string;
-   audience: Exclude<NoticeAudience, 'admin'>;
-   title: string;
-   body: string;
-};
-
 const recoveryPaths: Array<{ name: RecoveryPath; label: string; detail: string }> = [
    { name: 'repay_now', label: 'Repay now', detail: 'Keep the account paused and direct the borrower to repay or contact support.' },
    { name: 'extension', label: 'Extend loan', detail: 'Record a possible extension path for the same lender and borrower.' },
@@ -112,47 +118,6 @@ const recoveryPaths: Array<{ name: RecoveryPath; label: string; detail: string }
    { name: 'bridge_loan', label: 'Bridge refinance', detail: 'Record a recovery path where a new lender helps resolve the old lender.' },
    { name: 'manual', label: 'Manual resolution', detail: 'Use this for disputes, waivers, reporting errors, or team-only notes.' }
 ];
-
-const noticeTemplates: NoticeTemplate[] = [
-   {
-      id: 'borrower-overdue',
-      audience: 'borrower',
-      title: 'Action needed on your loan',
-      body: 'A repayment is overdue. Please repay now or message Moodeng Credit support so we can help review the next step.'
-   },
-   {
-      id: 'borrower-payment-plan',
-      audience: 'borrower',
-      title: 'Payment plan update',
-      body: 'Your repayment plan has been reviewed. Borrowing stays paused until the overdue repayment is resolved.'
-   },
-   {
-      id: 'lender-overdue',
-      audience: 'lender',
-      title: 'Repayment support update',
-      body: 'A loan you funded is overdue. The Moodeng team is reviewing the borrower account and recovery options.'
-   },
-   {
-      id: 'candidate-bridge',
-      audience: 'candidate_lender',
-      title: 'Recovery funding review',
-      body: 'A borrower may need bridge support. Review the borrower details carefully before deciding whether to help.'
-   }
-];
-
-function badgeTone(value: string) {
-   if (['banned', 'blocked', 'deleted', 'high', 'overdue', 'needs_review'].includes(value)) return 'bg-red-900/50 text-red-300';
-   if (['watchlist', 'reported', 'duplicate', 'medium', 'Partial'].includes(value)) return 'bg-amber-900/50 text-amber-300';
-   if (['active', 'kept', 'low', 'Paid', 'ACTIVE'].includes(value)) return 'bg-emerald-900/50 text-emerald-300';
-   if (['lender', 'Lent'].includes(value)) return 'bg-blue-900/50 text-blue-300';
-   return 'bg-purple-900/50 text-purple-300';
-}
-
-function Badge({ children, tone = 'default' }: { children: ReactNode; tone?: string }) {
-   return (
-      <span className={`inline-flex rounded-full px-4 py-2 text-sm font-black uppercase tracking-wide ${badgeTone(tone)}`}>{children}</span>
-   );
-}
 
 function StatCard({ label, value, note }: { label: string; value: number; note: string }) {
    return (
@@ -164,38 +129,6 @@ function StatCard({ label, value, note }: { label: string; value: number; note: 
    );
 }
 
-function DirectoryMetric({ label, value, tone = 'default' }: { label: string; value: ReactNode; tone?: string }) {
-   return (
-      <div
-         className={`rounded-2xl border p-4 ${tone === 'danger' ? 'border-red-900 bg-red-950/60' : tone === 'warning' ? 'border-amber-900 bg-amber-950/60' : tone === 'success' ? 'border-emerald-900 bg-emerald-950/60' : 'border-[#2a1453] bg-[#241044]'}`}
-      >
-         <p className="text-xs font-black uppercase tracking-wide text-[#a89bb8]">{label}</p>
-         <strong className="mt-1 block break-words text-lg font-black text-white">{value}</strong>
-      </div>
-   );
-}
-
-function EmptyPanel({ message }: { message: string }) {
-   return <div className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-6 text-lg font-bold text-[#a89bb8]">{message}</div>;
-}
-
-function formatMoney(value: number | null | undefined) {
-   const amount = Number(value ?? 0);
-   return amount.toLocaleString(undefined, {
-      style: 'currency',
-      currency: 'USD',
-      minimumFractionDigits: amount % 1 === 0 ? 0 : 2,
-      maximumFractionDigits: 2
-   });
-}
-
-function formatDate(value: string | null | undefined) {
-   if (!value) return 'No date';
-   const date = new Date(value);
-   if (Number.isNaN(date.getTime())) return 'No date';
-   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
 function formatDateTime(value: string | null | undefined) {
    if (!value) return 'Never checked';
    const date = new Date(value);
@@ -203,94 +136,8 @@ function formatDateTime(value: string | null | undefined) {
    return date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-function shortWallet(wallet: string | null | undefined) {
-   if (!wallet) return 'No wallet';
-   if (wallet.length <= 14) return wallet;
-   return `${wallet.slice(0, 6)}...${wallet.slice(-4)}`;
-}
-
-function walletLabel(user: AdminDirectoryUser) {
-   if (!user.wallet_address) return 'No wallet saved';
-   return user.wallet_provider ?? user.wallet_connector_name ?? 'Wallet saved';
-}
-
-function statusTone(user: AdminDirectoryUser): 'danger' | 'warning' | 'success' | 'default' {
-   if (user.account_status === 'banned' || user.restriction?.status === 'banned') return 'danger';
-   if (user.account_status === 'blocked' || user.restriction?.status === 'watchlist') return 'warning';
-   return 'success';
-}
-
-function riskTone(user: AdminDirectoryUser) {
-   if (user.restriction?.status === 'banned' || user.account_status === 'banned') return 'high';
-   if (user.overdueLoanCount > 0 || user.restriction?.status === 'watchlist' || user.account_status === 'blocked') return 'high';
-   return user.riskProfile?.risk_level ?? 'low';
-}
-
-function requestStatus(request: AdminLoanRequest) {
-   return request.review?.status ?? 'visible';
-}
-
-// A user is verified if they passed EITHER identity method — World ID (legacy)
-// or Didit (current KYC). Checking only is_world_id showed Didit-verified users
-// as "not verified".
-function DirectoryFilter({
-   label,
-   value,
-   onChange,
-   children
-}: {
-   label: string;
-   value: string;
-   onChange: (value: string) => void;
-   children: ReactNode;
-}) {
-   return (
-      <label className="grid gap-2 text-sm font-black uppercase tracking-wide text-[#a89bb8]">
-         {label}
-         <select
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            className="h-14 rounded-2xl border border-[#3d1f6e] bg-[#241044] px-4 text-lg font-bold normal-case tracking-normal text-white"
-         >
-            {children}
-         </select>
-      </label>
-   );
-}
-
-type JoinedFilter = 'any' | '24h' | '7d' | '30d';
-type VerificationFilter = 'all' | 'verified' | 'unverified' | 'didit' | 'world_id';
-type StatusFilter = 'all' | 'active' | 'blocked' | 'banned';
-
-const JOINED_WINDOW_MS: Record<Exclude<JoinedFilter, 'any'>, number> = {
-   '24h': 24 * 60 * 60 * 1000,
-   '7d': 7 * 24 * 60 * 60 * 1000,
-   '30d': 30 * 24 * 60 * 60 * 1000
-};
-
-const countryNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'region' }) : null;
-
-function countryLabel(iso: string) {
-   const flag = iso.length === 2 ? String.fromCodePoint(...[...iso.toUpperCase()].map((c) => 0x1f1a5 + c.charCodeAt(0))) : '';
-   let name = iso;
-   try {
-      name = countryNames?.of(iso.toUpperCase()) ?? iso;
-   } catch {
-      // Unknown region code — fall back to the raw ISO code.
-   }
-   return `${flag} ${name}`.trim();
-}
-
-function isUserVerified(user: { is_world_id?: string | null; is_didit?: string | null } | null | undefined) {
-   return user?.is_world_id === 'ACTIVE' || user?.is_didit === 'ACTIVE';
-}
-
 function recoveryPathLabel(path: RecoveryPath | null | undefined) {
    return recoveryPaths.find((item) => item.name === path)?.label ?? 'Not selected';
-}
-
-function roleLabel(role: AdminDirectoryUser['user_role']) {
-   return role === 'unset' ? 'no role' : role;
 }
 
 function ruleStatusLabel(status: (typeof pointsAwardRules)[number]['status']) {
@@ -310,17 +157,11 @@ function trustPointEventRuleLabel(event: AdminDirectoryUser['recentTrustPointEve
    return `${event.source_type} ${event.event_type}`;
 }
 
-function hasPositivePoints(points: number | string) {
-   return Number(formatPointsMajor(points)) > 0;
-}
-
-// Legacy ?tab= links (predate the /admin/:tab routes) keep working.
-function legacyQueryTab(): AdminTab {
-   if (typeof window === 'undefined') return 'users';
-   const tab = new URLSearchParams(window.location.search).get('tab');
-   if (tab === 'iou' || tab === 'points') return 'points';
-   if (tab === 'trust' || tab === 'trust-points') return 'trust-points';
-   return 'users';
+// Bare /admin: legacy ?tab= links (predate the /admin/:tab routes) keep working, ?q= / ?user= deep links
+// (the Telegram "Open in admin" cards) still open the directory, and everything else lands on Home.
+function bareTab(): AdminTab {
+   if (typeof window === 'undefined') return 'home';
+   return bareAdminTab(window.location.search);
 }
 
 export default function AdminPanelPage() {
@@ -341,34 +182,39 @@ function AdminPanel() {
    const navigate = useNavigate();
    const { tab: tabParam } = useParams<{ tab?: string }>();
    // The URL is the source of truth for the active tab: /admin/relay, /admin/points, …
-   // Bare /admin falls back to legacy ?tab= links, then the user directory.
-   const activeTab: AdminTab = tabParam && isAdminTab(tabParam) ? tabParam : legacyQueryTab();
-   const setActiveTab = (tab: AdminTab) => navigate(tab === 'users' ? '/admin' : `/admin/${tab}`);
+   // Bare /admin is Home (see bareTab for the old links that still open the directory there).
+   const activeTab: AdminTab = tabParam && isAdminTab(tabParam) ? tabParam : bareTab();
+   const setActiveTab = (tab: AdminTab) => navigate(tab === 'home' ? '/admin' : `/admin/${tab}`);
    // When the team clicks "Extend" on a coming-due loan, jump to the extensions tab with it preselected.
    const [extensionLoanId, setExtensionLoanId] = useState<string | null>(null);
    // People waiting on a call decision — reported by the Call approvals tab once it has loaded.
    const [callApprovalCount, setCallApprovalCount] = useState(0);
+   // Pre-screenings and income documents waiting on the team — two count-only reads for Home and the sidebar.
+   const [queueCounts, setQueueCounts] = useState({ preScreenings: 0, incomeDocs: 0 });
+   const [homeLoans, setHomeLoans] = useState<MoneyLoan[] | null>(null);
    const [admin, setAdmin] = useState<AdminUser | null>(null);
    const [overview, setOverview] = useState<AdminOverview | null>(null);
    const [integrityRun, setIntegrityRun] = useState<AdminIntegrityRun | null>(null);
    const [users, setUsers] = useState<AdminDirectoryUser[]>([]);
+   const [emptyTwins, setEmptyTwins] = useState<EmptyTwin[]>([]);
    const [defaultCases, setDefaultCases] = useState<AdminDefaultCase[]>([]);
    const [loanRequests, setLoanRequests] = useState<AdminLoanRequest[]>([]);
    const [search, setSearch] = useState('');
-   const [roleFilter, setRoleFilter] = useState<PersonRole>('all');
-   const [joinedFilter, setJoinedFilter] = useState<JoinedFilter>('any');
-   const [verificationFilter, setVerificationFilter] = useState<VerificationFilter>('all');
-   const [countryFilter, setCountryFilter] = useState('all');
-   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+   const directoryScores = useDirectoryScores(activeTab === 'users');
+   const directoryAiReads = useAiReads(activeTab === 'users');
+   const directoryAges = useListAges(activeTab === 'users');
    const [selectedUserId, setSelectedUserId] = useState('');
    const [selectedDefaultCaseId, setSelectedDefaultCaseId] = useState('');
    const [selectedRecoveryPath, setSelectedRecoveryPath] = useState<RecoveryPath>('repay_now');
    const [recoveryNote, setRecoveryNote] = useState('');
    const [selectedRequestId, setSelectedRequestId] = useState('');
    const [removingRequest, setRemovingRequest] = useState<AdminLoanRequest | null>(null);
+   // Requests: goes up after a Remove, so the lists are read again.
+   const [requestsVersion, setRequestsVersion] = useState(0);
+   // A request picked in the search bar: the lists open it; one that isn't in them (a test account) shows in the full list.
+   const [searchedRequestId, setSearchedRequestId] = useState<string | null>(null);
+   const [fullRequestList, setFullRequestList] = useState(false);
    const [requestReviewNote, setRequestReviewNote] = useState('Reviewed from the admin panel.');
-   const [selectedTemplateId, setSelectedTemplateId] = useState(noticeTemplates[0].id);
-   const [noticeUsername, setNoticeUsername] = useState('');
    const [statusMessage, setStatusMessage] = useState<string | null>(null);
    const [error, setError] = useState<string | null>(null);
    const [loading, setLoading] = useState(true);
@@ -380,72 +226,50 @@ function AdminPanel() {
       [admin?.display_name, reduxUser?.username]
    );
    const adminInitial = currentAdminName.trim().charAt(0).toUpperCase() || 'M';
-   const countryOptions = useMemo(() => {
-      const counts = new Map<string, number>();
-      users.forEach((user) => {
-         const key = user.countryIso ?? 'unknown';
-         counts.set(key, (counts.get(key) ?? 0) + 1);
-      });
-      return [...counts.entries()].sort((first, second) => second[1] - first[1]);
-   }, [users]);
-   const directoryFiltersActive =
-      roleFilter !== 'all' || joinedFilter !== 'any' || verificationFilter !== 'all' || countryFilter !== 'all' || statusFilter !== 'all';
-   const clearDirectoryFilters = () => {
-      setRoleFilter('all');
-      setJoinedFilter('any');
-      setVerificationFilter('all');
-      setCountryFilter('all');
-      setStatusFilter('all');
-   };
+   // "Needs you" strip on the directory: only numbers this page has already loaded.
+   const directoryNeedsYou = needsYouChips({
+      openRequests: overview?.openLoanRequestCount ?? 0,
+      overdueLoans: overview?.defaultedLoanCount ?? 0,
+      callDecisions: callApprovalCount,
+      dailyCheckIssues: integrityRun?.issue_count ?? 0,
+      dailyCheckStatus: integrityRun?.status
+   });
+   // Home: what is waiting, from numbers this page has already loaded.
+   const tasks = homeTasks({
+      overdueLoans: overview?.defaultedLoanCount ?? 0,
+      callDecisions: callApprovalCount,
+      openRequests: overview?.openLoanRequestCount ?? 0,
+      preScreenings: queueCounts.preScreenings,
+      incomeDocs: queueCounts.incomeDocs,
+      recoveryCases: overview?.recoveryReviewCount ?? 0
+   });
+   const dailyCheckFailed = Boolean(integrityRun?.status && integrityRun.status !== 'success');
+   // Money with borrowers comes straight from the loans (real ones only), not from the directory list.
+   const money = homeLoans ? homeMoney(homeLoans) : null;
    // Global search bar: pages, users and loan requests, jumping straight to the match.
    const searchPages = useMemo(
       () => visibleNavGroups.flatMap((group) => group.items.map((item) => ({ id: item.id, label: item.label, group: group.label, hint: TAB_HINTS[item.id] }))),
       // eslint-disable-next-line react-hooks/exhaustive-deps
       [isFundingAdmin]
    );
+   // The search and the Users list leave out an empty second account when the same person has a real one.
+   const searchUsers = useMemo(() => hideEmptyTwins(users, emptyTwins), [users, emptyTwins]);
+   const listUsers = useMemo(() => hideEmptyTwins(users, emptyTwins, selectedUserId), [users, emptyTwins, selectedUserId]);
    function handleSearchSelect(result: AdminSearchResult) {
       if (result.kind === 'page' || result.kind === 'ai') {
          setActiveTab(result.id as AdminTab);
       } else if (result.kind === 'user') {
-         clearDirectoryFilters();
-         setSelectedUserId(result.id);
-         setActiveTab('users');
-         window.setTimeout(() => document.getElementById(`admin-user-${result.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+         // Straight to their full account page (everything about them, call sheet, approve / reject),
+         // not a scroll down the directory.
+         navigate(`/admin/user/${result.id}`);
       } else {
+         setSearchedRequestId(result.id);
          setSelectedRequestId(result.id);
          setActiveTab('requests');
       }
    }
-   const filteredDirectory = users.filter((user) => {
-      if (roleFilter !== 'all' && user.user_role !== roleFilter) return false;
-      if (joinedFilter !== 'any') {
-         const joinedAt = user.created_at ? new Date(user.created_at).getTime() : 0;
-         if (!joinedAt || Date.now() - joinedAt > JOINED_WINDOW_MS[joinedFilter]) return false;
-      }
-      if (verificationFilter === 'verified' && !isUserVerified(user)) return false;
-      if (verificationFilter === 'unverified' && isUserVerified(user)) return false;
-      if (verificationFilter === 'didit' && user.is_didit !== 'ACTIVE') return false;
-      if (verificationFilter === 'world_id' && user.is_world_id !== 'ACTIVE') return false;
-      if (countryFilter !== 'all' && (user.countryIso ?? 'unknown') !== countryFilter) return false;
-      if (statusFilter !== 'all' && user.account_status !== statusFilter) return false;
-      return true;
-   });
-   const selectedUser = users.find((user) => user.id === selectedUserId) ?? null;
    const selectedDefaultCase = defaultCases.find((item) => item.id === selectedDefaultCaseId) ?? defaultCases[0] ?? null;
    const selectedRequest = loanRequests.find((request) => request.id === selectedRequestId) ?? loanRequests[0] ?? null;
-   const selectedTemplate = noticeTemplates.find((template) => template.id === selectedTemplateId) ?? noticeTemplates[0];
-   const suggestedNoticeUsers = users
-      .filter((user) =>
-         selectedTemplate.audience === 'candidate_lender' ? user.user_role === 'lender' : user.user_role === selectedTemplate.audience
-      )
-      .slice(0, 8);
-   const noticeSearch = noticeUsername.trim().toLowerCase();
-   const noticeRecipientRows = (noticeSearch ? users : suggestedNoticeUsers)
-      .filter((user) => {
-         if (!noticeSearch) return true;
-         return `${user.username} ${user.wallet_address ?? ''} ${user.email ?? ''}`.toLowerCase().includes(noticeSearch);
-      })
-      .slice(0, 8);
    const usersByIouPoints = [...users].sort(
       (first, second) => Number(formatPointsMajor(second.pointsTotal)) - Number(formatPointsMajor(first.pointsTotal))
    );
@@ -454,22 +278,81 @@ function AdminPanel() {
       (first, second) => Number(formatPointsMajor(second.trustPointsTotal)) - Number(formatPointsMajor(first.trustPointsTotal))
    );
 
+   // Narrow screens put the detail under the list, out of sight: bring it up, or the tap looks like it did nothing.
+   const requestDetailRef = useRef<HTMLDivElement | null>(null);
+   function showRequest(id: string) {
+      setSelectedRequestId(id);
+      if (window.matchMedia('(min-width: 1280px)').matches) return;
+      requestAnimationFrame(() => requestDetailRef.current?.scrollIntoView({ block: 'start' }));
+   }
+
+   const searchDone = useCallback((id: string, here: boolean) => {
+      setSearchedRequestId(null);
+      if (here) return;
+      setFullRequestList(true);
+      setSelectedRequestId(id);
+      requestAnimationFrame(() => document.getElementById('loan-request-review')?.scrollIntoView({ block: 'start' }));
+   }, []);
+
+   // One sent request's own panel: everything about it, the review note, keep / flag / Remove. Shown inside its open row
+   // in the pipeline, and in the full list below.
+   function renderRequestDetail(request: AdminLoanRequest) {
+      return (
+         <LoanRequestDetail key={request.id} request={request}>
+            {request.market === 'ID' ? (
+               <div className="mt-4 space-y-3">
+                  <IndonesiaContactCard userId={request.borrower_user_id} />
+                  <WaltPayoutCard loanId={request.id} />
+               </div>
+            ) : null}
+            <div className="mt-5 border-t border-[#2a1453] pt-4">
+               <label className="grid gap-1.5 text-sm font-semibold text-[#a89bb8]">
+                  Review note
+                  <textarea
+                     value={requestReviewNote}
+                     onChange={(event) => setRequestReviewNote(event.target.value)}
+                     rows={2}
+                     className="rounded-lg border border-[#3d1f6e] bg-[#241044] p-3 text-sm font-medium text-white placeholder:text-[#a89bb8]"
+                  />
+               </label>
+               <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => handleLoanRequestAction('keep', request)} className={BUTTON}>
+                     Reviewed, keep it
+                  </button>
+                  <button type="button" onClick={() => handleLoanRequestAction('remove_review', request)} className={BUTTON}>
+                     Flag for removal review
+                  </button>
+                  <button
+                     type="button"
+                     onClick={() => setRemovingRequest(request)}
+                     className="inline-flex min-h-9 items-center justify-center rounded-lg bg-red-600 px-3 text-[13px] font-semibold text-white"
+                  >
+                     Remove request
+                  </button>
+               </div>
+            </div>
+         </LoanRequestDetail>
+      );
+   }
+
    async function refresh(searchValue = search, options: { showLoading?: boolean } = {}) {
       if (options.showLoading) setAdminDataLoading(true);
       setError(null);
 
       try {
-         const [nextOverview, nextIntegrityRun, nextUsers, nextDefaults, nextLoanRequests] = await Promise.all([
+         const [nextOverview, nextIntegrityRun, nextUsers, nextDefaults, nextLoanRequests, nextEmptyTwins] = await Promise.all([
             getAdminOverview(),
             getLatestAdminIntegrityRun(),
             listAdminDirectoryUsers(searchValue),
             listAdminDefaultCases(),
-            listAdminLoanRequests()
+            listAdminLoanRequests(),
+            loadEmptyTwins()
          ]);
 
          setOverview(nextOverview);
          setIntegrityRun(nextIntegrityRun);
          setUsers(nextUsers);
+         setEmptyTwins(nextEmptyTwins);
          setDefaultCases(nextDefaults);
          setLoanRequests(nextLoanRequests);
          setAdminDataLoaded(true);
@@ -478,6 +361,12 @@ function AdminPanel() {
          // Badge count for people waiting on a call decision, before either tab that lists them is opened.
          void getAdminCallApprovals()
             .then((rows) => setCallApprovalCount(groupCallApprovals(rows, Date.now()).needsDecision.length))
+            .catch(() => undefined);
+         void getAdminHomeQueueCounts()
+            .then(setQueueCounts)
+            .catch(() => undefined);
+         void getAdminHomeLoans()
+            .then(setHomeLoans)
             .catch(() => undefined);
       } catch (caught) {
          setError(caught instanceof Error ? caught.message : 'Could not load live admin data.');
@@ -531,9 +420,9 @@ function AdminPanel() {
       admin ? refresh(search) : undefined
    );
 
-   async function handleSearch(event: FormEvent<HTMLFormElement>) {
-      event.preventDefault();
-      await refresh(search, { showLoading: true });
+   async function clearLinkedSearch() {
+      setSearch('');
+      await refresh('', { showLoading: true });
    }
 
    async function handleWatchlistUser(user: AdminDirectoryUser, severity: 'watchlist' | 'ban_review') {
@@ -641,7 +530,7 @@ function AdminPanel() {
       }
    }
 
-   async function handleLoanRequestAction(action: 'keep' | 'remove_review') {
+   async function handleLoanRequestAction(action: 'keep' | 'remove_review', selectedRequest: AdminLoanRequest | null) {
       if (!selectedRequest) return;
       setError(null);
       setStatusMessage(null);
@@ -695,29 +584,6 @@ function AdminPanel() {
       }
    }
 
-   async function handleSendNotice(event: FormEvent<HTMLFormElement>) {
-      event.preventDefault();
-      setError(null);
-      setStatusMessage(null);
-
-      try {
-         await sendNoticeToUsername(
-            noticeUsername,
-            {
-               audience: selectedTemplate.audience,
-               notice_type: selectedTemplate.id,
-               title: selectedTemplate.title,
-               body: selectedTemplate.body,
-               metadata: { source: 'live_admin_panel', case_manager: currentAdminName }
-            },
-            admin?.user_id ?? reduxUser?.id ?? null
-         );
-         setStatusMessage(`Notification sent to ${noticeUsername}.`);
-      } catch (caught) {
-         setError(caught instanceof Error ? caught.message : 'Could not send notification.');
-      }
-   }
-
    if (loading) {
       return <main className="min-h-screen bg-[#120429] p-8 text-xl font-black text-white">Checking admin access...</main>;
    }
@@ -741,14 +607,22 @@ function AdminPanel() {
          adminInitial={adminInitial}
          groups={visibleNavGroups}
          counts={{
+            // Home: how many kinds of thing are waiting, plus one if the daily data check found something.
+            home: tasks.length + (dailyCheckFailed ? 1 : 0),
             calls: callApprovalCount,
-            requests: (overview?.loanRequestReviewCount ?? 0) + callApprovalCount,
+            requests: overview?.loanRequestReviewCount ?? 0,
             defaults: overview?.defaultedLoanCount ?? 0,
+            'pre-screening': queueCounts.preScreenings,
+            'income-docs': queueCounts.incomeDocs,
             risk: overview?.highRiskProfileCount ?? 0
          }}
+         decisions={
+            adminDataLoaded ? tasks.map((task) => ({ id: task.id, count: task.count, label: task.short, tab: task.tab, tone: task.tone })) : null
+         }
          activeTab={activeTab}
+         plain={activeTab === 'requests'}
          onSelectTab={(tab) => setActiveTab(tab as AdminTab)}
-         search={<AdminSearch pages={searchPages} users={users} requests={loanRequests} onSelect={handleSearchSelect} />}
+         search={<AdminSearch pages={searchPages} users={searchUsers} requests={loanRequests} onSelect={handleSearchSelect} />}
       >
          {error ? (
             <div className="mb-5 rounded-3xl border border-red-900 bg-red-950/60 p-5 text-lg font-bold text-red-300">{error}</div>
@@ -758,342 +632,45 @@ function AdminPanel() {
                {statusMessage}
             </div>
          ) : null}
-         {integrityRun?.status && integrityRun.status !== 'success' ? (
-            <div className="mb-5 rounded-3xl border border-amber-900 bg-amber-950/60 p-5 text-lg font-bold text-amber-300">
-               Daily data check found {integrityRun.issue_count} item{integrityRun.issue_count === 1 ? '' : 's'} to review. Last
-               checked {formatDateTime(integrityRun.created_at)}.
-            </div>
-         ) : null}
          {adminDataLoading ? (
             <div className="mb-5 rounded-3xl border border-purple-900 bg-purple-950/60 p-5 text-lg font-bold text-purple-300">
                Loading live Supabase data...
             </div>
          ) : null}
 
+         {activeTab === 'home' ? (
+            <AdminHome
+               activeLoans={money?.activeLoans ?? overview?.activeLoanCount ?? 0}
+               dailyCheck={{
+                  ran: Boolean(integrityRun),
+                  ok: !dailyCheckFailed,
+                  issues: integrityRun?.issue_count ?? 0,
+                  checkedAt: formatDateTime(integrityRun?.created_at),
+                  lines: dailyCheckLines(integrityRun)
+               }}
+               loaded={adminDataLoaded}
+               money={money}
+               onOpen={setActiveTab}
+               shortcuts={HOME_SHORTCUTS.map((id) => ({ id, label: searchPages.find((page) => page.id === id)?.label ?? id }))}
+               tasks={tasks}
+            />
+         ) : null}
+
          {activeTab === 'users' ? (
-            <section className="space-y-6">
-               <RecentChangesFeed />
-               <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">User directory</h2>
-                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     Search live borrowers and lenders, review real wallet/account details, and flag accounts for follow-up.
-                  </p>
-               </div>
-
-               <form onSubmit={handleSearch} className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5 ">
-                  <input
-                     value={search}
-                     onChange={(event) => setSearch(event.target.value)}
-                     placeholder="Search users, wallets, emails"
-                     className="h-16 w-full rounded-2xl border border-[#3d1f6e] bg-[#241044] px-6 text-2xl text-white placeholder:text-[#a89bb8]"
-                  />
-                  <div className="mt-4 grid grid-cols-4 overflow-hidden rounded-2xl border border-[#3d1f6e] text-center text-lg font-black">
-                     {(['all', 'borrower', 'lender', 'unset'] as const).map((role) => (
-                        <button
-                           key={role}
-                           type="button"
-                           onClick={() => setRoleFilter(role)}
-                           className={`py-4 capitalize ${roleFilter === role ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
-                        >
-                           {role === 'all' ? 'Everyone' : role === 'unset' ? 'No role' : `${role}s`}
-                        </button>
-                     ))}
-                  </div>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                     <DirectoryFilter label="Joined" value={joinedFilter} onChange={(value) => setJoinedFilter(value as JoinedFilter)}>
-                        <option value="any">Any time</option>
-                        <option value="24h">Last 24 hours</option>
-                        <option value="7d">Last 7 days</option>
-                        <option value="30d">Last 30 days</option>
-                     </DirectoryFilter>
-                     <DirectoryFilter
-                        label="Verification"
-                        value={verificationFilter}
-                        onChange={(value) => setVerificationFilter(value as VerificationFilter)}
-                     >
-                        <option value="all">All</option>
-                        <option value="verified">Verified (any)</option>
-                        <option value="unverified">Not verified</option>
-                        <option value="didit">Didit KYC</option>
-                        <option value="world_id">World ID</option>
-                     </DirectoryFilter>
-                     <DirectoryFilter label="Country (login IP)" value={countryFilter} onChange={setCountryFilter}>
-                        <option value="all">All countries</option>
-                        {countryOptions.map(([iso, count]) => (
-                           <option key={iso} value={iso}>
-                              {iso === 'unknown' ? 'Unknown' : countryLabel(iso)} ({count})
-                           </option>
-                        ))}
-                     </DirectoryFilter>
-                     <DirectoryFilter label="Status" value={statusFilter} onChange={(value) => setStatusFilter(value as StatusFilter)}>
-                        <option value="all">All</option>
-                        <option value="active">Active</option>
-                        <option value="blocked">Blocked</option>
-                        <option value="banned">Banned</option>
-                     </DirectoryFilter>
-                  </div>
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-lg text-[#a89bb8]">
-                     <span>
-                        Showing {filteredDirectory.length} of {users.length} users · newest first
-                     </span>
-                     {directoryFiltersActive ? (
-                        <button type="button" onClick={clearDirectoryFilters} className="font-black text-[#c9a7ff] underline">
-                           Clear filters
-                        </button>
-                     ) : null}
-                  </div>
-               </form>
-
-               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                  <StatCard label="All users" value={overview?.allUserCount ?? users.length} note="Live account count" />
-                  <StatCard label="Open requests" value={overview?.openLoanRequestCount ?? 0} note="Live request board" />
-                  <StatCard label="Overdue loans" value={overview?.defaultedLoanCount ?? 0} note="Needs support review" />
-                  <StatCard
-                     label="Daily check"
-                     value={integrityRun?.issue_count ?? 0}
-                     note={
-                        integrityRun ? `${integrityRun.status} · ${formatDateTime(integrityRun.created_at)}` : 'Waiting for first run'
-                     }
-                  />
-               </div>
-
-               <div className="overflow-hidden rounded-3xl border border-[#2a1453] bg-[#1c0a3a] ">
-                  {!adminDataLoaded ? <EmptyPanel message="Loading user directory from Supabase..." /> : null}
-                  {adminDataLoaded
-                     ? filteredDirectory.map((user) => (
-                          <article key={user.id} id={`admin-user-${user.id}`} className="scroll-mt-32 border-b border-[#2a1453] last:border-b-0">
-                             <AdminLiveRow ids={[user.id]} className="grid gap-5 p-6">
-                                <div className="flex flex-wrap items-start justify-between gap-4">
-                                   <div className="flex min-w-0 gap-4">
-                                      <button
-                                         type="button"
-                                         onClick={() => setSelectedUserId(user.id)}
-                                         className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-[#8336f0] text-2xl font-black text-white"
-                                      >
-                                         {user.username.charAt(0).toUpperCase()}
-                                      </button>
-                                      <div className="min-w-0">
-                                         <button
-                                            type="button"
-                                            onClick={() => setSelectedUserId(user.id)}
-                                            className="text-left text-3xl font-black underline decoration-2 underline-offset-4"
-                                         >
-                                            {user.username}
-                                         </button>
-                                         <div className="mt-3 flex flex-wrap gap-3">
-                                            <Badge tone={user.user_role}>{roleLabel(user.user_role)}</Badge>
-                                            <Badge tone={user.account_status}>{user.account_status}</Badge>
-                                            <Badge tone={riskTone(user)}>{riskTone(user)} risk</Badge>
-                                            <AdminStatusBadge status={deriveBorrowerStatus(user)} />
-                                            <Badge tone={user.messenger_verified_at ? 'ACTIVE' : 'INACTIVE'}>
-                                               {user.messenger_verified_at ? 'facebook linked' : 'no facebook'}
-                                            </Badge>
-                                            {user.restriction ? (
-                                               <Badge tone={user.restriction.status}>admin {user.restriction.status}</Badge>
-                                            ) : null}
-                                         </div>
-                                         <p className="mt-3 break-all text-xl text-[#a89bb8]">
-                                            {user.email ?? 'No email'} · {walletLabel(user)} · joined {formatDate(user.created_at)}
-                                            {user.countryIso
-                                               ? ` · ${countryLabel(user.countryIso)}${user.city ? ` (${user.city})` : ''}`
-                                               : ''}
-                                         </p>
-                                         <DirectoryApprovalControl user={user} />
-                                         <DirectoryCreditLevelControl user={user} />
-                                      </div>
-                                   </div>
-                                   <button
-                                      type="button"
-                                      onClick={() => setSelectedUserId(user.id)}
-                                      className="rounded-2xl bg-[#34234f] px-6 py-4 text-xl font-black text-white"
-                                   >
-                                      Manage
-                                   </button>
-                                </div>
-                                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-5">
-                                   <DirectoryMetric
-                                      label="Account"
-                                      value={user.restriction?.status ?? user.account_status}
-                                      tone={statusTone(user)}
-                                   />
-                                   <DirectoryMetric
-                                      label="Wallet"
-                                      value={`${shortWallet(user.wallet_address)} · ${user.wallet_chain_id ? `chain ${user.wallet_chain_id}` : walletLabel(user)}`}
-                                      tone={user.wallet_address ? 'success' : 'warning'}
-                                   />
-                                   <DirectoryMetric
-                                      label="Borrowed loans"
-                                      value={`${user.borrowedLoanCount} total · ${formatMoney(user.totalBorrowedAmount)}`}
-                                   />
-                                   <DirectoryMetric
-                                      label="Active loans"
-                                      value={user.activeLoanCount}
-                                      tone={user.activeLoanCount > 2 ? 'warning' : 'default'}
-                                   />
-                                   <DirectoryMetric
-                                      label="Paid loans"
-                                      value={`${user.paidLoanCount} paid · ${formatMoney(user.totalRepaidAmount)}`}
-                                      tone={user.paidLoanCount > 0 ? 'success' : 'default'}
-                                   />
-                                   <DirectoryMetric
-                                      label="Overdue loans"
-                                      value={user.overdueLoanCount}
-                                      tone={user.overdueLoanCount > 0 ? 'danger' : 'success'}
-                                   />
-                                   <DirectoryMetric
-                                      label="Outstanding"
-                                      value={formatMoney(user.outstandingDue)}
-                                      tone={user.outstandingDue > 0 ? 'warning' : 'success'}
-                                   />
-                                   <DirectoryMetric label="Open requests" value={user.openRequestCount} />
-                                   <DirectoryMetric
-                                      label="Credit metrics"
-                                      value={`CS ${user.cs ?? 0} · MAL ${user.mal ?? 0} · NAL ${user.nal ?? 0}`}
-                                   />
-                                   <DirectoryMetric
-                                      label="IOU balance"
-                                      value={formatPointsMajor(user.pointsTotal)}
-                                      tone={hasPositivePoints(user.pointsTotal) ? 'success' : 'default'}
-                                   />
-                                   <DirectoryMetric label="Lender activity" value={`${user.lentLoanCount} funded`} />
-                                   <DirectoryMetric
-                                      label="Last loan activity"
-                                      value={formatDate(user.lastLoanAt ?? user.updated_at)}
-                                   />
-                                </div>
-                             </AdminLiveRow>
-                             {selectedUser?.id === user.id ? (
-                                <div className="border-t border-[#2a1453] bg-[#241044] p-6">
-                                   <div className="flex flex-wrap items-center justify-between gap-3">
-                                      <h3 className="text-3xl font-black">Selected account</h3>
-                                      <button
-                                         type="button"
-                                         onClick={() => setSelectedUserId('')}
-                                         className="rounded-full border border-[#3d1f6e] bg-[#241044] px-5 py-3 text-lg font-black text-purple-300"
-                                      >
-                                         Collapse
-                                      </button>
-                                   </div>
-                                   <div className="mt-5 grid gap-4 md:grid-cols-2">
-                                      <div className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-                                         <p className="text-sm font-black uppercase text-[#a89bb8]">Name</p>
-                                         <strong className="mt-2 block break-words text-3xl">{user.username}</strong>
-                                      </div>
-                                      <div className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-                                         <p className="text-sm font-black uppercase text-[#a89bb8]">Wallet</p>
-                                         <strong className="mt-2 block break-all text-2xl">{shortWallet(user.wallet_address)}</strong>
-                                         <p className="mt-2 text-lg font-bold text-[#a89bb8]">
-                                            {user.wallet_provider ?? user.wallet_connector_name ?? 'No wallet provider saved'}
-                                         </p>
-                                      </div>
-                                      <div className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-                                         <p className="text-sm font-black uppercase text-[#a89bb8]">Borrower activity</p>
-                                         <strong className="mt-2 block text-2xl">
-                                            {user.openRequestCount} open requests · {user.activeLoanCount} active ·{' '}
-                                            {user.paidLoanCount} paid
-                                         </strong>
-                                      </div>
-                                      <div className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-                                         <p className="text-sm font-black uppercase text-[#a89bb8]">Outstanding</p>
-                                         <strong className="mt-2 block text-3xl">{formatMoney(user.outstandingDue)}</strong>
-                                         <p className="mt-2 text-lg font-bold text-[#a89bb8]">
-                                            {user.overdueLoanCount} overdue loans
-                                         </p>
-                                      </div>
-                                      <div className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-                                         <p className="text-sm font-black uppercase text-[#a89bb8]">Credit</p>
-                                         <strong className="mt-2 block text-3xl">${user.cs ?? 0}</strong>
-                                         <p className="mt-2 text-lg font-bold text-[#a89bb8]">
-                                            MAL {user.mal ?? 0} · NAL {user.nal ?? 0}
-                                         </p>
-                                      </div>
-                                      <div className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-                                         <p className="text-sm font-black uppercase text-[#a89bb8]">IOU balance</p>
-                                         <strong className="mt-2 block text-3xl">{formatPointsMajor(user.pointsTotal)}</strong>
-                                         <p className="mt-2 text-lg font-bold text-[#a89bb8]">
-                                            {user.pointEventCount} recent events loaded · updated {formatDate(user.pointsUpdatedAt)}
-                                         </p>
-                                      </div>
-                                      <div className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-                                         <p className="text-sm font-black uppercase text-[#a89bb8]">Admin status</p>
-                                         <strong className="mt-2 block text-2xl">
-                                            {user.restriction?.status ?? user.account_status}
-                                         </strong>
-                                         <p className="mt-2 text-lg font-bold text-[#a89bb8]">
-                                            {user.restriction?.admin_note ?? 'No admin restriction note.'}
-                                         </p>
-                                      </div>
-                                   </div>
-                                   <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                                      <a
-                                         href={`/user/${encodeURIComponent(user.username)}`}
-                                         className="rounded-2xl bg-[#34234f] px-5 py-4 text-center text-xl font-black text-white no-underline"
-                                      >
-                                         Open profile
-                                      </a>
-                                      <button
-                                         type="button"
-                                         onClick={() => {
-                                            setNoticeUsername(user.username);
-                                            setActiveTab('notifications');
-                                         }}
-                                         className="rounded-2xl bg-[#8336f0] px-5 py-4 text-xl font-black text-white"
-                                      >
-                                         Send notice
-                                      </button>
-                                      <button
-                                         type="button"
-                                         onClick={() => handleWatchlistUser(user, 'watchlist')}
-                                         className="rounded-2xl bg-amber-500 px-5 py-4 text-xl font-black text-white"
-                                      >
-                                         Watchlist
-                                      </button>
-                                      <button
-                                         type="button"
-                                         onClick={() => handleWatchlistUser(user, 'ban_review')}
-                                         className="rounded-2xl bg-red-600 px-5 py-4 text-xl font-black text-white"
-                                      >
-                                         Flag ban review
-                                      </button>
-                                      <button
-                                         type="button"
-                                         onClick={() => handleClearRestriction(user)}
-                                         className="rounded-2xl bg-emerald-600 px-5 py-4 text-xl font-black text-white"
-                                      >
-                                         Clear restriction
-                                      </button>
-                                      <button
-                                         type="button"
-                                         onClick={() => handleBanUser(user)}
-                                         disabled={user.account_status === 'banned'}
-                                         className="rounded-2xl bg-red-800 px-5 py-4 text-xl font-black text-white disabled:opacity-40"
-                                      >
-                                         {user.account_status === 'banned' ? 'Banned' : 'Ban'}
-                                      </button>
-                                      <button
-                                         type="button"
-                                         onClick={() => handleResetMfa(user)}
-                                         className="rounded-2xl bg-sky-600 px-5 py-4 text-xl font-black text-white"
-                                      >
-                                         Reset 2FA
-                                      </button>
-                                   </div>
-                                   <p className="mt-3 text-base font-bold text-[#a89bb8]">
-                                      Ban is the one-step ban: account, Didit block, KYC blacklist, open requests deleted, and a message to the user. Flag ban review does not ban anyone. It records an admin review item only. Reset 2FA removes
-                                      every authenticator/passkey factor this user has enrolled — use it when they're locked out.
-                                   </p>
-                                   <div className="mt-5">
-                                      <ProofHistory userId={user.id} />
-                                   </div>
-                                   <BorrowerTimeline userId={user.id} />
-                                </div>
-                             ) : null}
-                          </article>
-                       ))
-                     : null}
-                  {adminDataLoaded && !filteredDirectory.length ? <EmptyPanel message="No users match these filters." /> : null}
-               </div>
-            </section>
+            <UsersDirectory
+               users={listUsers}
+               loaded={adminDataLoaded}
+               search={search}
+               onClearSearch={() => void clearLinkedSearch()}
+               needsYou={directoryNeedsYou}
+               onOpenTab={setActiveTab}
+               scores={directoryScores}
+               aiReads={directoryAiReads}
+               ages={directoryAges}
+               selectedUserId={selectedUserId}
+               onSelectUser={setSelectedUserId}
+               handlers={{ handleWatchlistUser, handleClearRestriction, handleBanUser, handleResetMfa }}
+            />
          ) : null}
 
          {activeTab === 'points' ? (
@@ -1504,141 +1081,93 @@ function AdminPanel() {
             </section>
          ) : null}
 
-         {activeTab === 'requests' ? <IdPayoutWalletPanel /> : null}
-
          {activeTab === 'requests' ? (
-            <CallApprovalsSection variant="waiting" onCountChange={setCallApprovalCount} onOpenCalls={() => setActiveTab('calls')} />
+            <RequestPipelineSection
+               onOpenRequest={setSelectedRequestId}
+               onRemoveRequest={(id) => {
+                  const request = loanRequests.find((r) => r.id === id);
+                  if (request) setRemovingRequest(request);
+                  return Boolean(request);
+               }}
+               version={requestsVersion}
+               findRequestId={searchedRequestId}
+               onFindDone={searchDone}
+               renderRequest={(id) => {
+                  const request = loanRequests.find((r) => r.id === id);
+                  return request ? (
+                     renderRequestDetail(request)
+                  ) : (
+                     <p className="text-sm text-[#a89bb8]">This request isn&apos;t in the loaded list yet. Refresh the page.</p>
+                  );
+               }}
+            />
          ) : null}
 
-         {activeTab === 'requests' ? <UnsentLoanRequestsSection /> : null}
+         {activeTab === 'requests' && callApprovalCount ? (
+            <p className="mt-6 text-sm text-[#a89bb8]">
+               {callApprovalCount === 1 ? '1 new borrower is' : `${callApprovalCount} new borrowers are`} waiting for a yes or no after their call.{' '}
+               <button type="button" onClick={() => setActiveTab('calls')} className="inline-flex min-h-11 items-center font-semibold text-[#b99cff] underline underline-offset-2 sm:min-h-0">
+                  Open Calls
+               </button>
+            </p>
+         ) : null}
 
          {activeTab === 'requests' ? (
-            <section className="mt-10 space-y-6">
-               <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Loan request review</h2>
-                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     Live open requests from the request board. Review actions write to admin review records.
-                  </p>
-               </div>
+            <details
+               id="loan-request-review"
+               open={fullRequestList}
+               onToggle={(event) => setFullRequestList(event.currentTarget.open)}
+               className="group mt-2 scroll-mt-28 space-y-6"
+            >
+               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg text-sm font-semibold text-[#cfc6dd] hover:text-white [&::-webkit-details-marker]:hidden">
+                  <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-[#a89bb8] transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+                  Every sent request, test accounts too <span className="font-normal tabular-nums text-[#a89bb8]">{loanRequests.length}</span>
+               </summary>
                {!loanRequests.length ? <EmptyPanel message="No open loan requests found." /> : null}
                {loanRequests.length ? (
-                  <div className="grid gap-5 xl:grid-cols-[1fr_420px]">
-                     <div className="overflow-hidden rounded-3xl border border-[#2a1453] bg-[#1c0a3a] ">
+                  <div className="grid items-start gap-5 xl:grid-cols-[22rem_minmax(0,1fr)]">
+                     <ul className="overflow-hidden rounded-2xl border border-[#2a1453] bg-[#1c0a3a]">
                         {loanRequests.map((request) => (
-                           <button
+                           <li
                               key={request.id}
-                              type="button"
-                              onClick={() => setSelectedRequestId(request.id)}
-                              className={`block w-full border-b border-[#2a1453] p-6 text-left last:border-b-0 ${selectedRequest?.id === request.id ? 'bg-[#241044]' : 'bg-[#1c0a3a]'} ${request.market === 'ID' ? 'border-l-4 border-l-[#ce1126]' : ''}`}
+                              className={`relative border-b border-[#2a1453] p-4 last:border-b-0 ${selectedRequest?.id === request.id ? 'bg-[#34234f]' : ''} ${request.market === 'ID' ? 'border-l-4 border-l-[#ce1126]' : ''}`}
                            >
-                              <div className="flex items-center justify-between gap-4">
-                                 <h3 className="flex flex-wrap items-center gap-3 text-3xl font-black">
-                                    <span className="underline underline-offset-4">{request.borrower?.username ?? 'Unknown borrower'}</span>
+                              {/* Covers the whole row: a tap anywhere but the name shows everything about the request. */}
+                              <button
+                                 type="button"
+                                 aria-label={`Show the request from ${request.borrower?.username ?? 'unknown borrower'}`}
+                                 aria-pressed={selectedRequest?.id === request.id}
+                                 onClick={() => showRequest(request.id)}
+                                 className="absolute inset-0 h-full w-full cursor-pointer"
+                              />
+                              <div className="flex items-start justify-between gap-3">
+                                 <h3 className="flex min-w-0 flex-wrap items-center gap-2 break-all text-lg font-bold text-white">
+                                    <BorrowerNameLink
+                                       userId={request.borrower_user_id}
+                                       username={request.borrower?.username}
+                                       className="relative z-10"
+                                    />
                                     {request.market === 'ID' ? <IndonesiaBadge /> : null}
                                  </h3>
-                                 <strong className="text-3xl">{formatMoney(request.loan_amount)}</strong>
+                                 <strong className="text-lg text-white">{formatMoney(request.loan_amount)}</strong>
                               </div>
-                              <div className="mt-3 flex flex-wrap gap-3">
-                                 <Badge tone={request.borrower?.user_role ?? 'borrower'}>
-                                    {request.borrower?.user_role ?? 'borrower'}
-                                 </Badge>
-                                 <Badge tone={requestStatus(request)}>{requestStatus(request).replace('_', ' ')}</Badge>
+                              <div className="mt-2 flex flex-wrap gap-2">
+                                 <Pill tone={request.hold ? 'warn' : 'default'}>{holdWords(request.hold)?.badge ?? 'On the board'}</Pill>
+                                 {request.review ? <Pill>{request.review.status.replace('_', ' ')}</Pill> : null}
                                  <AdminStatusBadge status={deriveBorrowerStatus(request.borrower ?? {})} />
                               </div>
-                              <p className="mt-3 text-xl text-[#a89bb8]">{request.reason}</p>
-                           </button>
+                              <p className="mt-2 line-clamp-2 break-words text-sm text-[#a89bb8]">{request.reason}</p>
+                           </li>
                         ))}
-                     </div>
+                     </ul>
                      {selectedRequest ? (
-                        <div className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-6 ">
-                           <h3 className="text-3xl font-black">Request detail</h3>
-                           <p className="mt-2 text-xl text-[#a89bb8]">Review clearly. This does not ban the borrower.</p>
-                           <div className="mt-5 grid gap-4">
-                              <div className="rounded-2xl border border-[#2a1453] bg-[#241044] p-5">
-                                 <p className="text-sm font-black uppercase text-[#a89bb8]">Borrower</p>
-                                 <strong className="mt-2 block text-3xl underline">
-                                    {selectedRequest.borrower?.username ?? 'Unknown borrower'}
-                                 </strong>
-                                 <div className="mt-1">
-                                    <SocialHandlesLine key={selectedRequest.borrower_user_id ?? ''} userId={selectedRequest.borrower_user_id} />
-                                 </div>
-                                 {selectedRequest.market === 'ID' ? (
-                                    <div className="mt-3">
-                                       <IndonesiaContactCard key={selectedRequest.borrower_user_id ?? ''} userId={selectedRequest.borrower_user_id} />
-                                       <div className="mt-3">
-                                          <WaltPayoutCard key={selectedRequest.id} loanId={selectedRequest.id} />
-                                       </div>
-                                    </div>
-                                 ) : null}
-                              </div>
-                              <div className="rounded-2xl border border-[#2a1453] bg-[#241044] p-5">
-                                 <p className="text-sm font-black uppercase text-[#a89bb8]">Terms</p>
-                                 <strong className="mt-2 block text-2xl">
-                                    {formatMoney(selectedRequest.loan_amount)} request ·{' '}
-                                    {formatMoney(selectedRequest.total_repayment_amount)} repay · due{' '}
-                                    {formatDate(selectedRequest.due_date)}
-                                 </strong>
-                              </div>
-                              <div className="rounded-2xl border border-[#2a1453] bg-[#241044] p-5">
-                                 <p className="text-sm font-black uppercase text-[#a89bb8]">Reason</p>
-                                 <strong className="mt-2 block text-2xl">{selectedRequest.reason}</strong>
-                              </div>
-                              <div className="rounded-2xl border border-[#2a1453] bg-[#241044] p-5">
-                                 <p className="text-sm font-black uppercase text-[#a89bb8]">Posted</p>
-                                 <strong className="mt-2 block text-2xl">{formatDate(selectedRequest.created_at)}</strong>
-                              </div>
-                              {selectedRequest.review ? (
-                                 <div className="rounded-2xl border border-emerald-900 bg-emerald-950/60 p-5">
-                                    <p className="text-sm font-black uppercase text-emerald-400">Review status</p>
-                                    <strong className="mt-2 block text-2xl text-emerald-300">{selectedRequest.review.status}</strong>
-                                 </div>
-                              ) : null}
-                           </div>
-                           <label className="mt-5 grid gap-2 text-sm font-black uppercase tracking-wide text-[#a89bb8]">
-                              Review note
-                              <textarea
-                                 value={requestReviewNote}
-                                 onChange={(event) => setRequestReviewNote(event.target.value)}
-                                 className="min-h-28 rounded-2xl border border-[#3d1f6e] bg-[#241044] p-4 text-lg font-bold normal-case tracking-normal text-white placeholder:text-[#a89bb8]"
-                              />
-                           </label>
-                           <button
-                              type="button"
-                              onClick={() => setRemovingRequest(selectedRequest)}
-                              className="mt-5 w-full rounded-2xl bg-red-600 px-5 py-4 text-xl font-black text-white"
-                           >
-                              Remove request
-                           </button>
-                           <button
-                              type="button"
-                              onClick={() => handleLoanRequestAction('remove_review')}
-                              className="mt-3 w-full rounded-2xl border border-red-800 bg-[#241044] px-5 py-4 text-xl font-black text-red-300"
-                           >
-                              Flag for removal review
-                           </button>
-                           <button
-                              type="button"
-                              onClick={() => handleLoanRequestAction('keep')}
-                              className="mt-3 w-full rounded-2xl border border-[#3d1f6e] bg-[#241044] px-5 py-4 text-xl font-black text-white"
-                           >
-                              Reviewed, keep visible
-                           </button>
-                           <button
-                              type="button"
-                              onClick={() => {
-                                 setNoticeUsername(selectedRequest.borrower?.username ?? '');
-                                 setSelectedTemplateId('borrower-overdue');
-                                 setActiveTab('notifications');
-                              }}
-                              className="mt-3 w-full rounded-2xl bg-[#8336f0] px-5 py-4 text-xl font-black text-white"
-                           >
-                              Notify borrower
-                           </button>
+                        <div className="min-w-0 scroll-mt-28" ref={requestDetailRef}>
+                           {renderRequestDetail(selectedRequest)}
                         </div>
                      ) : null}
                   </div>
                ) : null}
-            </section>
+            </details>
          ) : null}
 
          {activeTab === 'risk' ? (
@@ -1647,10 +1176,6 @@ function AdminPanel() {
                adminDataLoading={adminDataLoading}
                adminDataLoaded={adminDataLoaded}
                currentAdminId={admin?.user_id ?? reduxUser?.id ?? null}
-               onSwitchToNotifications={(username) => {
-                  setNoticeUsername(username);
-                  setActiveTab('notifications');
-               }}
             />
          ) : null}
 
@@ -1756,18 +1281,6 @@ function AdminPanel() {
             </section>
          ) : null}
 
-         {activeTab === 'pricing' ? (
-            <section className="space-y-6">
-               <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Pricing health</h2>
-                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     Are borrowers pricing their loans right? How the return they offer compares to the suggested range.
-                  </p>
-               </div>
-               <PricingHealthSection />
-            </section>
-         ) : null}
-
          {activeTab === 'coming-due' ? (
             <section className="space-y-6">
                <div>
@@ -1808,22 +1321,39 @@ function AdminPanel() {
             </section>
          ) : null}
 
-         {activeTab === 'affiliates' ? <AffiliatePayoutsSection /> : null}
+         {activeTab === 'affiliates' ? (
+            <div className="space-y-10">
+               <CreatorApplicationsSection />
+               <AffiliatePayoutsSection />
+            </div>
+         ) : null}
 
-         {activeTab === 'grab-vouchers' ? <GrabVouchersSection /> : null}
-         {activeTab === 'spin-wheel' ? <SpinWheelSection /> : null}
 
          {activeTab === 'income-docs' ? <IncomeDocsSection /> : null}
          {activeTab === 'pre-screening' ? <PreScreeningSection /> : null}
+         {activeTab === 'ai-brain' ? <AiBrainSection /> : null}
+         {activeTab === 'income-checks' ? <IncomeCheckList /> : null}
 
          {activeTab === 'proof-requests' ? <ProofRequestsSection /> : null}
+
+         {activeTab === 'bills' ? (
+            <section className="space-y-6">
+               <div>
+                  <h2 className="break-words text-2xl font-black sm:text-3xl">Bills</h2>
+                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
+                     What we owe right now (BitRepo vault, affiliates, lenders whose borrower is late), paid in one tap.
+                  </p>
+               </div>
+               <BillsSection />
+            </section>
+         ) : null}
 
          {activeTab === 'credit-line' ? (
             <section className="space-y-6">
                <div>
                   <h2 className="break-words text-2xl font-black sm:text-3xl">Credit line</h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     Balances, interest owed, every loan with its transactions and approval reason, and the money trail, for the lender&apos;s monthly report.
+                     What to pay now, the BitRepo vault, the original advance being paid back, and the lender&apos;s monthly report.
                   </p>
                </div>
                <CreditLineSection />
@@ -1906,7 +1436,13 @@ function AdminPanel() {
 
          {activeTab === 'calls' ? <CallApprovalsSection onCountChange={setCallApprovalCount} /> : null}
 
+         {activeTab === 'call-today' ? <CallTodaySection /> : null}
+
          {activeTab === 'rejected' ? <RejectedSection /> : null}
+
+         {activeTab === 'waiting-to-book' ? <WaitingToBookSection /> : null}
+
+         {activeTab === 'next-loans' ? <NextLoanSection /> : null}
 
          {activeTab === 'fillout' ? <FilloutSection /> : null}
 
@@ -1918,103 +1454,19 @@ function AdminPanel() {
 
          {activeTab === 'relay' && isFundingAdmin ? <RelayLinksSection /> : null}
 
+         {activeTab === 'payout-wallet' ? <IdPayoutWalletPanel /> : null}
+
          {activeTab === 'demo-platform' ? <DemoB2BSection page="platform" /> : null}
          {activeTab === 'demo-b2c-dashboard' ? <DemoB2CSection page="dashboard" /> : null}
          {activeTab === 'demo-b2c-assets' ? <DemoB2CSection page="assets" /> : null}
-         {activeTab === 'demo-monday' ? <DemoB2BSection page="monday" /> : null}
-         {activeTab === 'demo-map' ? <DemoB2BSection page="map" /> : null}
-         {activeTab === 'demo-console' ? <DemoB2BSection page="console" /> : null}
-         {activeTab === 'demo-spec' ? <DemoB2BSection page="spec" /> : null}
 
-         {activeTab === 'notifications' ? (
-            <section className="space-y-6">
-               <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Notifications</h2>
-                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     Send in-app notices to real users. These appear when they open Moodeng.
-                  </p>
-               </div>
-               <div className="grid gap-5 xl:grid-cols-[1fr_420px]">
-                  <div className="grid gap-4">
-                     {noticeTemplates.map((template) => (
-                        <button
-                           key={template.id}
-                           type="button"
-                           onClick={() => setSelectedTemplateId(template.id)}
-                           className={`rounded-3xl border p-6 text-left  ${selectedTemplateId === template.id ? 'border-[#8336f0] bg-[#241044]' : 'border-[#2a1453] bg-[#1c0a3a]'}`}
-                        >
-                           <Badge tone={template.audience}>{template.audience.replace('_', ' ')}</Badge>
-                           <h3 className="mt-4 text-3xl font-black">{template.title}</h3>
-                           <p className="mt-3 text-xl text-[#a89bb8]">{template.body}</p>
-                        </button>
-                     ))}
-                  </div>
-                  <form onSubmit={handleSendNotice} className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-6 ">
-                     <h3 className="text-3xl font-black">Send notification</h3>
-                     <p className="mt-2 text-xl text-[#a89bb8]">Selected: {selectedTemplate.title}</p>
-                     <input
-                        value={noticeUsername}
-                        onChange={(event) => setNoticeUsername(event.target.value)}
-                        placeholder="Username"
-                        className="mt-5 h-16 w-full rounded-2xl border border-[#3d1f6e] bg-[#241044] px-5 text-2xl text-white placeholder:text-[#a89bb8]"
-                     />
-                     <div className="mt-4 rounded-3xl border border-[#2a1453] bg-[#1c0a3a]">
-                        <div className="border-b border-[#2a1453] p-4">
-                           <p className="text-sm font-black uppercase tracking-wide text-[#a89bb8]">Matching users</p>
-                           <p className="mt-1 text-base font-bold text-[#a89bb8]">
-                              Click a person below to fill the username before sending.
-                           </p>
-                        </div>
-                        <div className="max-h-80 overflow-y-auto">
-                           {noticeRecipientRows.length ? (
-                              noticeRecipientRows.map((user) => (
-                                 <button
-                                    key={user.id}
-                                    type="button"
-                                    onClick={() => setNoticeUsername(user.username)}
-                                    className={`flex w-full items-start gap-3 border-b border-[#2a1453] p-4 text-left last:border-b-0 ${
-                                       noticeUsername === user.username ? 'bg-[#241044]' : 'bg-[#1c0a3a] hover:bg-[#241044]'
-                                    }`}
-                                 >
-                                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#8336f0] text-lg font-black text-white">
-                                       {user.username.charAt(0).toUpperCase()}
-                                    </span>
-                                    <span className="min-w-0 flex-1">
-                                       <span className="block break-words text-xl font-black text-white">{user.username}</span>
-                                       <span className="mt-1 block break-all text-base font-bold text-[#a89bb8]">
-                                          {shortWallet(user.wallet_address)}
-                                       </span>
-                                    </span>
-                                    <Badge tone={user.user_role}>{roleLabel(user.user_role)}</Badge>
-                                 </button>
-                              ))
-                           ) : (
-                              <div className="p-5 text-lg font-bold text-[#a89bb8]">
-                                 {adminDataLoading && !adminDataLoaded
-                                    ? 'Loading matching users from Supabase...'
-                                    : 'No matching users found. Check the spelling or search by wallet.'}
-                              </div>
-                           )}
-                        </div>
-                     </div>
-                     <div className="mt-5 rounded-3xl border border-[#2a1453] bg-[#241044] p-5">
-                        <Badge tone={selectedTemplate.audience}>{selectedTemplate.audience.replace('_', ' ')}</Badge>
-                        <h4 className="mt-4 text-3xl font-black">{selectedTemplate.title}</h4>
-                        <p className="mt-3 text-xl text-[#a89bb8]">{selectedTemplate.body}</p>
-                     </div>
-                     <button className="mt-5 w-full rounded-2xl bg-[#8336f0] px-5 py-4 text-xl font-black text-white">
-                        Send notification
-                     </button>
-                  </form>
-               </div>
-            </section>
-         ) : null}
          {removingRequest ? (
             <RemoveLoanRequestDialog
                loan={removingRequest}
                onClose={() => setRemovingRequest(null)}
                onRemoved={() => {
                   setLoanRequests((prev) => prev.filter((request) => request.id !== removingRequest.id));
+                  setRequestsVersion((v) => v + 1);
                   void refresh(search);
                }}
             />

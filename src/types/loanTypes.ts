@@ -8,6 +8,8 @@ export interface Loan {
    trackingId: string;
    borrowerWallet?: string;
    lenderWallet?: string;
+   /** Set when the loan was drawn from BitRepo's vault: repayments belong in the vault. */
+   vaultAddress?: string;
    borrowerUser?: string; // Supabase auth user ID (UUID)
    lenderUser?: string; // Supabase auth user ID (UUID)
    loanAmount: number; // Original amount borrowed (principal)
@@ -63,6 +65,9 @@ export interface Loan {
    repaymentSchedule?: RepaymentMilestone[];
    // Set by the server when a payment of a split loan came in after its deadline: the loan isn't "on time".
    repaymentScheduleLateAt?: string;
+   // Fee discount (src/lib/feeDiscount.ts): while 'attached' the borrower owes total − amount; the total itself never changes.
+   feeDiscountAmount?: number;
+   feeDiscountState?: string;
 }
 
 /**
@@ -93,6 +98,8 @@ export interface CreateLoanData {
    repayIdr?: number;
    /** Loans over $60: pay back in 2 parts. The last part's day must be dueDate's day. */
    repaymentSchedule?: RepaymentMilestone[];
+   /** The day they said their salary comes in ('YYYY-MM-DD'); the due date is set a few days after it. */
+   salaryDay?: string;
 }
 
 export interface LoanState {

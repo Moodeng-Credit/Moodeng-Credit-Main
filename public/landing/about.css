@@ -21,7 +21,7 @@
 .about-page main h1,
 .about-page main h2 {
    font-family: var(--font-display);
-   letter-spacing: -0.06em;
+   letter-spacing: -0.03em;
 }
 
 .about-page main h1 span,
@@ -191,26 +191,6 @@
    background: var(--story-warm);
 }
 
-.founder-ludi {
-   background: var(--story-paper);
-}
-
-.founder-ludi .founder-photo-wrap {
-   max-width: 450px;
-}
-
-.founder-ludi .founder-media figcaption {
-   max-width: 450px;
-}
-
-.founder-ludi figcaption > .founder-x {
-   margin-top: -6px;
-}
-
-.founder-x .linkedin-mark {
-   background: #111;
-}
-
 .founder-grid {
    display: grid;
    gap: clamp(52px, 8vw, 120px);
@@ -356,7 +336,7 @@
 .founder-media figcaption strong {
    font-family: var(--font-display);
    font-size: 1.5rem;
-   letter-spacing: -0.04em;
+   letter-spacing: -0.02em;
 }
 
 .founder-media figcaption span {
@@ -655,7 +635,7 @@
    max-width: 17ch;
    font-family: var(--font-display);
    font-size: clamp(2.7rem, 7vw, 6.3rem);
-   letter-spacing: -0.055em;
+   letter-spacing: -0.03em;
    line-height: 0.98;
 }
 
@@ -729,7 +709,7 @@
    margin-top: 18px;
    font-family: var(--font-display);
    font-size: clamp(2.25rem, 5vw, 4.7rem);
-   letter-spacing: -0.05em;
+   letter-spacing: -0.025em;
    line-height: 1;
 }
 
@@ -785,7 +765,7 @@
 .story-promise-list p {
    font-family: var(--font-display);
    font-size: clamp(1.35rem, 3vw, 2rem);
-   letter-spacing: -0.035em;
+   letter-spacing: -0.02em;
    line-height: 1.18;
 }
 

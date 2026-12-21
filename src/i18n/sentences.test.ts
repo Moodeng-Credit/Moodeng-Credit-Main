@@ -16,6 +16,7 @@ describe('SENTENCES', () => {
       expect(s.fundedLoanBody('Maria')).toContain('Maria');
       expect(s.transferAddress('Binance')).toContain('Binance');
       expect(s.quizRestartConfirm.length).toBeGreaterThan(10);
+      expect(s.requestBy.length).toBeGreaterThan(0);
    });
 
    it('keeps the original English', () => {

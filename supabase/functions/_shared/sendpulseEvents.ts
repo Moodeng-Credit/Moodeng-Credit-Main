@@ -20,6 +20,10 @@ export type SendPulseEvent = {
    contactId: string | null;
    contactName: string | null;
    codes: string[];
+   // Only the codes in what they sent (not the mdng_code their link saved on the contact). That saved
+   // code stays on the contact forever, so it must not make every later message look like a code
+   // attempt: a linked borrower's "YES" got no cash-out steps because of it (2026-11-25).
+   typedCodes: string[];
    at: number;
    // A subscribe or a message FROM the person — never the bot's own outgoing messages.
    fromPerson: boolean;
@@ -29,12 +33,20 @@ export type SendPulseEvent = {
    hasAttachment: boolean;
    // Photos they sent: Messenger's image URLs (fbcdn, they expire — download straight away).
    imageUrls: string[];
+   // Videos they sent (type "video", payload.url) — the shape Messenger's own webhook uses. SendPulse has
+   // not been seen delivering one yet (UNVERIFIED until a live test); an unknown shape leaves this empty.
+   videoUrls: string[];
+   // Files they sent (type "file": a PDF statement…), same kind of URL. Only proof-of-income intake reads them.
+   fileUrls: string[];
    isButtonTap: boolean;
    // A tap on a menu / card button (a postback: the ☰ menu, Get Started, a flow's button) — not a quick
    // reply, whose tap arrives as the button's text.
    isPostback: boolean;
    // The parts of the raw event worth keeping for debugging (info + contact.last_message), trimmed.
    payload: Json | null;
+   // Meta's own message id (SendPulse forwards it as channel_data.message.mid, or channel_data.message_id
+   // for button taps). Read from the raw event: the kept payload is cut short for long messages.
+   mid: string | null;
 };
 
 type Json = Record<string, unknown>;
@@ -55,6 +67,8 @@ const NOT_FROM_PERSON = /outgoing|outbound|operator|bot_message|unsubscri|block|
 const FROM_PERSON = /subscri|incoming|message/i;
 
 const PAYLOAD_MAX_CHARS = 4000;
+// Messenger's 👍 like: small, medium, large.
+const LIKE_STICKERS = new Set(['369239263222822', '369239343222814', '369239383222810']);
 
 // The person's message. SendPulse doesn't document Messenger's shape; its examples put the platform
 // message under info.message.channel_data.message (WhatsApp) and the latest text on
@@ -74,19 +88,51 @@ const readMessage = (e: Json, contact: Json | null, incoming: boolean) => {
    // A button or ☰ menu tap: Messenger puts it under channel_data.message.postback.
    const isPostback = Boolean(platform?.postback || channelData?.postback || message?.postback || info?.postback);
    const isButtonTap = Boolean(platform?.quick_reply) || isPostback;
-   const imageUrls = (Array.isArray(attachments) ? attachments : [])
-      .map((a) => asObject(a))
+   const list = (Array.isArray(attachments) ? attachments : []).map((a) => asObject(a));
+   // Stickers come as type "image" with payload.sticker_id — the 👍 like button is one (369239263222822 and
+   // its bigger sizes). Never a photo: a 👍 to a call reminder became "Got your screenshot ✅" (2026-11-25).
+   const isSticker = (a: Json | null) => !!a && asString(asObject(a.payload)?.sticker_id) !== null;
+   const stickers = list.filter(isSticker);
+   const isLike = stickers.some((a) => LIKE_STICKERS.has(asString(asObject(a!.payload)?.sticker_id) ?? ''));
+   const others = list.filter((a) => !isSticker(a));
+   const imageUrls = others
       .filter((a) => a && /image/i.test(asString(a.type) ?? ''))
       .map((a) => asString(asObject(a!.payload)?.url))
       .filter((u): u is string => !!u && /^https:\/\//.test(u))
       .slice(0, 6);
-   return { text, hasAttachment: Array.isArray(attachments) && attachments.length > 0, imageUrls, isButtonTap, isPostback };
+   const videoUrls = others
+      .filter((a) => a && /video/i.test(asString(a.type) ?? ''))
+      .map((a) => asString(asObject(a!.payload)?.url))
+      .filter((u): u is string => !!u && /^https:\/\//.test(u))
+      .slice(0, 2);
+   const fileUrls = others
+      .filter((a) => a && asString(a.type) === 'file')
+      .map((a) => asString(asObject(a!.payload)?.url))
+      .filter((u): u is string => !!u && /^https:\/\//.test(u))
+      .slice(0, 6);
+   // A like counts as a typed 👍 (so "ok"-style handlers answer it); other stickers stay an attachment.
+   return {
+      // (contact.last_message for a sticker is no text of theirs, so the like wins over it.)
+      text: isLike && !others.length && !(asString(platform?.text) ?? asString(message?.text)) ? '👍' : text,
+      hasAttachment: others.length > 0 || (stickers.length > 0 && !isLike),
+      imageUrls,
+      videoUrls,
+      fileUrls,
+      isButtonTap,
+      isPostback
+   };
 };
 
 const trimPayload = (e: Json, contact: Json | null): Json | null => {
    const kept = { info: e.info ?? null, last_message: contact?.last_message ?? null };
    const raw = JSON.stringify(kept);
    return raw.length <= PAYLOAD_MAX_CHARS ? kept : { truncated: raw.slice(0, PAYLOAD_MAX_CHARS) };
+};
+
+const metaMid = (e: Json): string | null => {
+   const channelData = asObject(asObject(asObject(e.info)?.message)?.channel_data);
+   const mid = asString(asObject(channelData?.message)?.mid) ?? asString(channelData?.message_id);
+   return mid && /^[A-Za-z0-9_.\-]{8,400}$/.test(mid) ? mid : null;
 };
 
 export const parseSendPulseEvents = (body: unknown, now = Date.now()): SendPulseEvent[] => {
@@ -104,10 +150,9 @@ export const parseSendPulseEvents = (body: unknown, now = Date.now()): SendPulse
       const fromPerson = !NOT_FROM_PERSON.test(title) && (title === '' || FROM_PERSON.test(title));
       // Codes only count when the person sent them (or their link set mdng_code on the contact).
       const incoming = fromPerson && /incoming|message/i.test(title) && !/subscri/i.test(title);
-      const message = incoming ? readMessage(e, contact, true) : { text: null, hasAttachment: false, imageUrls: [] as string[], isButtonTap: false, isPostback: false };
-      const codeSources = fromPerson
-         ? [JSON.stringify(contact?.last_message ?? ''), JSON.stringify(e.info ?? ''), asString(variables?.mdng_code)]
-         : [];
+      const message = incoming ? readMessage(e, contact, true) : { text: null, hasAttachment: false, imageUrls: [] as string[], videoUrls: [] as string[], fileUrls: [] as string[], isButtonTap: false, isPostback: false };
+      const sentSources = fromPerson ? [JSON.stringify(contact?.last_message ?? ''), JSON.stringify(e.info ?? '')] : [];
+      const codeSources = fromPerson ? [...sentSources, asString(variables?.mdng_code)] : [];
       return [
          {
             title,
@@ -117,10 +162,12 @@ export const parseSendPulseEvents = (body: unknown, now = Date.now()): SendPulse
             contactId: asString(contact?.id),
             contactName: asString(contact?.name),
             codes: [...new Set(codeSources.flatMap((s) => extractMessengerCodes(s)))],
+            typedCodes: [...new Set(sentSources.flatMap((s) => extractMessengerCodes(s)))],
             at: eventTime(e.date, now),
             fromPerson,
             ...message,
-            payload: incoming ? trimPayload(e, contact) : null
+            payload: incoming ? trimPayload(e, contact) : null,
+            mid: incoming ? metaMid(e) : null
          }
       ];
    });

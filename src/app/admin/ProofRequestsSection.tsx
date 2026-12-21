@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from 'react';
 import {
    type AdminProofRequest,
    type AdminUserOption,
+   incomeDocumentUrl,
+   listParkedForInfo,
    listProofRequests,
    proofFileUrl,
    resendProofRequest,
@@ -12,7 +14,7 @@ import {
 } from '@/app/admin/adminSupabase';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
 import UserPicker from '@/app/admin/UserPicker';
-import { proofLink } from '@/lib/proofRequests';
+import { askAgainNote, proofLink } from '@/lib/proofRequests';
 
 // Admin → People → Proof requests: every link sent to a new applicant after their call. "To review"
 // shows what they answered and uploaded, item by item; "Looks good" closes it, "Ask again" opens the
@@ -77,7 +79,22 @@ function FileTiles({ files }: { files: AdminProofRequest['files'] }) {
    );
 }
 
-function RequestCard({ r, onChanged }: { r: AdminProofRequest; onChanged: () => void }) {
+function RequestCard({
+   r,
+   onChanged,
+   newSince,
+   inSheet,
+   parked
+}: {
+   r: AdminProofRequest;
+   /** Their loan request is off the board until this is OK ($). */
+   parked?: number;
+   onChanged: () => void;
+   /** Call sheet: sent back after this time (ms) = NEW. */
+   newSince?: number;
+   /** Call sheet's "Since the call" card (Messenger photos are listed under it). */
+   inSheet?: boolean;
+}) {
    const [busy, setBusy] = useState(false);
    const [asking, setAsking] = useState(false);
    const [note, setNote] = useState('');
@@ -96,7 +113,32 @@ function RequestCard({ r, onChanged }: { r: AdminProofRequest; onChanged: () => 
          setBusy(false);
       }
    };
+   // What our checks say is still open, as the words to send them.
+   const suggested = askAgainNote(r.ai_read?.checks);
+   // Say it when the AI hasn't read them: an empty card looked the same as one with nothing wrong.
+   const notRead =
+      r.status === 'submitted' &&
+      (r.files?.length ?? 0) > 0 &&
+      (!r.ai_read || (!!r.ai_read.at && !!r.submitted_at && Date.parse(r.ai_read.at) < Date.parse(r.submitted_at)));
+   // Sent on the loan form while our AI was down: only a person can check these.
+   const unread = r.status === 'reviewed' ? [] : (r.papers ?? []).filter((p) => p.file);
+   const openUnread = async (path: string) => {
+      window.open(await incomeDocumentUrl(path), '_blank', 'noopener');
+   };
+   // Our AI's questions about what they sent, the newest send first.
+   const asked = r.ai_ask
+      ? [r.ai_ask, ...[...(r.ai_ask.past ?? [])].reverse()].flatMap((round, n) =>
+           (round.list ?? []).map((q) => {
+              const a = round.answers?.find((x) => x.id === q.id);
+              const said = [a?.a ? `“${a.a}”` : '', a?.files ? `📎 sent ${a.files} more ${a.files === 1 ? 'file' : 'files'}` : '']
+                 .filter(Boolean)
+                 .join(' · ');
+              return { key: `${n}-${q.id}`, q: q.en, said };
+           })
+        )
+      : [];
    const expired = r.status === 'open' && new Date(r.expires_at).getTime() < Date.now();
+   const isNew = newSince !== undefined && r.submitted_at != null && Date.parse(r.submitted_at) > newSince;
    const seen = r.opened_at ? `👀 Opened ${bkk(r.opened_at)}` : '🙈 Not opened yet';
    const sent = r.sent_at
       ? `📨 Sent ${r.sent_via?.length ? `via ${r.sent_via.join(', ')}` : '(no channel reached them — copy the link)'}`
@@ -107,6 +149,7 @@ function RequestCard({ r, onChanged }: { r: AdminProofRequest; onChanged: () => 
          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
                <p className="text-lg font-black text-white">
+                  {isNew ? <span className="mr-2 rounded-lg bg-[#f5c542] px-2 py-0.5 text-sm font-black text-[#1c0a3a]">NEW</span> : null}
                   {personLabel(r.user)}
                   {r.submit_count > 1 ? (
                      <span className="ml-2 rounded-lg bg-[#34234f] px-2 py-0.5 text-sm text-[#cfc6dd]">sent #{r.submit_count}</span>
@@ -121,9 +164,61 @@ function RequestCard({ r, onChanged }: { r: AdminProofRequest; onChanged: () => 
                   {r.created_by ? ` by ${r.created_by}` : ''} · {sent} · {seen}
                   {r.submitted_at ? ` · 📥 Sent back ${bkk(r.submitted_at)}` : ''}
                </p>
+               {parked !== undefined ? (
+                  <p className="mt-1 text-sm font-bold text-amber-300">
+                     ⏸ Their ${parked} request is off the board until you tap ✅{' '}
+                     {r.status === 'submitted' ? 'Looks good' : 'We have what we need'}.
+                  </p>
+               ) : null}
                {r.message ? <p className="mt-1 text-sm italic text-[#cfc6dd]">Note: “{r.message}”</p> : null}
                {r.review === 'ask_again' && r.status === 'open' ? (
                   <p className="mt-1 text-sm font-bold text-amber-300">↩️ Asked again: “{r.review_note}”</p>
+               ) : null}
+               {notRead ? (
+                  <p className="mt-2 rounded-xl bg-amber-400/15 p-2.5 text-sm font-bold text-amber-200">
+                     ⚠️ The AI hasn’t read {r.ai_read ? 'the newest papers' : 'these papers'}. Open them and check by hand.
+                     {/* The daily re-read (checkRefresh.ts) stops after 21 days. */}
+                     {Date.now() - Date.parse(r.submitted_at ?? '') < 21 * 86_400_000 ? ' Our system keeps trying, two a morning.' : ''}
+                  </p>
+               ) : null}
+               {r.ai_read?.lines?.length ? (
+                  <div className="mt-2 rounded-xl bg-[#2a1453] p-2.5">
+                     <p className="text-sm font-black text-white">
+                        {r.ai_read.worry === 'serious' ? '🔴' : r.ai_read.worry === 'some' ? '🟡' : '🟢'} AI read of what they sent · not a
+                        decision{r.ai_read.by ? ` · read by ${r.ai_read.by}, our backup AI` : ''}
+                     </p>
+                     {r.ai_read.checks?.length ? (
+                        <div className="mt-1.5 mb-2 rounded-lg bg-white/10 p-2">
+                           <p className="text-xs font-black text-white">Checked by our system</p>
+                           <ul className="mt-1 space-y-1 text-sm text-[#e4dcf0]">
+                              {r.ai_read.checks.map((c) => (
+                                 <li key={c.text}>
+                                    {c.tone === 'good' ? '✅' : c.tone === 'note' ? 'ℹ️' : '⚠️'} {c.text}
+                                 </li>
+                              ))}
+                           </ul>
+                        </div>
+                     ) : null}
+                     <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-[#e4dcf0]">
+                        {r.ai_read.lines.map((line) => (
+                           <li key={line}>{line}</li>
+                        ))}
+                     </ul>
+                  </div>
+               ) : null}
+               {asked.length ? (
+                  <div className="mt-2 rounded-xl bg-[#2a1453] p-2.5" data-testid="proof-ai-questions">
+                     <p className="text-sm font-black text-white">💬 The AI asked them</p>
+                     <ul className="mt-1 space-y-1.5 text-sm text-[#e4dcf0]">
+                        {asked.map((x) => (
+                           <li key={x.key}>
+                              {x.q}
+                              <br />
+                              {x.said ? <b className="text-white">{x.said}</b> : <span className="text-[#a89bb8]">No answer yet</span>}
+                           </li>
+                        ))}
+                     </ul>
+                  </div>
                ) : null}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -151,6 +246,23 @@ function RequestCard({ r, onChanged }: { r: AdminProofRequest; onChanged: () => 
             </div>
          </div>
 
+         {unread.map((p) => (
+            <div
+               className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-400/15 p-3"
+               data-testid="unread-paper"
+               key={p.id}
+            >
+               <p className="text-base font-bold text-amber-200">⚠️ {p.label ?? 'A paper'}: our AI could not read it. Please check it.</p>
+               <button
+                  className="rounded-xl bg-[#34234f] px-3 py-1.5 text-sm font-black text-white"
+                  onClick={() => void act(() => openUnread(p.file as string))}
+                  type="button"
+               >
+                  Open it
+               </button>
+            </div>
+         ))}
+
          <ol className="mt-3 space-y-3">
             {r.items.map((item, i) => {
                const a = r.answers?.[item.id] ?? {};
@@ -172,14 +284,16 @@ function RequestCard({ r, onChanged }: { r: AdminProofRequest; onChanged: () => 
                            {a.text ? <p className="mt-1 text-sm text-[#cfc6dd]">“{a.text}”</p> : null}
                         </>
                      ) : (
-                        <p className="mt-1 text-sm text-[#6f6385]">Nothing yet</p>
+                        <p className="mt-1 text-sm text-[#6f6385]">
+                           {inSheet ? 'Nothing on the link yet — photos they sent on Messenger show under Proof of income' : 'Nothing yet'}
+                        </p>
                      )}
                   </li>
                );
             })}
          </ol>
 
-         {r.status === 'submitted' ? (
+         {r.status === 'submitted' || (r.status === 'open' && !expired) ? (
             <div className="mt-3 space-y-2">
                {asking ? (
                   <>
@@ -188,9 +302,12 @@ function RequestCard({ r, onChanged }: { r: AdminProofRequest; onChanged: () => 
                         maxLength={500}
                         onChange={(e) => setNote(e.target.value)}
                         placeholder="What's still missing? They see this, e.g. The payslip is cut off — please send the whole page with your name."
-                        rows={2}
+                        rows={note.length > 160 ? 7 : 2}
                         value={note}
                      />
+                     {suggested && note === suggested ? (
+                        <p className="text-sm text-[#a89bb8]">Written from the checks above. Change anything, then send.</p>
+                     ) : null}
                      <div className="flex gap-2">
                         <button
                            className="rounded-xl bg-amber-500 px-4 py-2 text-base font-black text-black disabled:opacity-50"
@@ -217,18 +334,26 @@ function RequestCard({ r, onChanged }: { r: AdminProofRequest; onChanged: () => 
                         onClick={() => void act(() => reviewProofRequest(r.id, 'ok', null))}
                         type="button"
                      >
-                        ✅ Looks good
+                        {r.status === 'submitted' ? '✅ Looks good' : '✅ We have what we need'}
                      </button>
                      <button
                         className="rounded-xl bg-[#34234f] px-4 py-2 text-base font-black text-white"
-                        onClick={() => setAsking(true)}
+                        onClick={() => {
+                           setNote((n) => n || suggested);
+                           setAsking(true);
+                        }}
                         type="button"
                      >
-                        ↩️ Ask again
+                        ↩️ {suggested ? 'Ask for what’s missing' : 'Ask again'}
                      </button>
                   </div>
                )}
-               <p className="text-xs text-[#6f6385]">“Looks good” only closes this request — approve the loan the usual way.</p>
+               <p className="text-xs text-[#6f6385]">
+                  {r.status === 'open' ? 'For info that came another way (Messenger, the documents page). ' : ''}
+                  {parked !== undefined
+                     ? '✅ puts their loan request back on the board. It does not approve the loan.'
+                     : '✅ only closes this request — approve the loan the usual way.'}
+               </p>
             </div>
          ) : null}
          {error ? <p className="mt-2 text-sm font-bold text-red-300">{error}</p> : null}
@@ -236,9 +361,23 @@ function RequestCard({ r, onChanged }: { r: AdminProofRequest; onChanged: () => 
    );
 }
 
-/** With `userId`: every proof request to that person, any status (call sheet + account). */
-export default function ProofRequestsSection({ userId }: { userId?: string } = {}) {
+/** Asked or sent back at/after `since` (ISO). */
+const afterSince = (r: AdminProofRequest, since: number) =>
+   Date.parse(r.created_at) >= since || (r.submitted_at ? Date.parse(r.submitted_at) >= since : false);
+
+/**
+ * With `userId`: every proof request to that person, any status (call sheet + account).
+ * With `since` too: only the ones asked or sent back since then, and nothing at all when there are none
+ * (the call sheet's "Since the call" card). `onCount` reports how many that is once loaded.
+ */
+export default function ProofRequestsSection({
+   userId,
+   since,
+   newSince,
+   onCount
+}: { userId?: string; since?: string; newSince?: number; onCount?: (n: number) => void } = {}) {
    const [rows, setRows] = useState<AdminProofRequest[]>([]);
+   const [parked, setParked] = useState<Record<string, number>>({});
    const [loading, setLoading] = useState(true);
    const [error, setError] = useState<string | null>(null);
    const [filter, setFilter] = useState<Filter>('submitted');
@@ -248,7 +387,10 @@ export default function ProofRequestsSection({ userId }: { userId?: string } = {
    const load = useCallback(async () => {
       setLoading(true);
       try {
-         setRows(await listProofRequests(userId));
+         // The parked line is extra: without it the page still works.
+         const [list, parkedNow] = await Promise.all([listProofRequests(userId), listParkedForInfo().catch(() => ({}))]);
+         setRows(list);
+         setParked(parkedNow);
          setError(null);
       } catch (err) {
          setError(errorMessage(err));
@@ -262,11 +404,24 @@ export default function ProofRequestsSection({ userId }: { userId?: string } = {
    }, [load]);
 
    const counts = Object.fromEntries(FILTERS.map((f) => [f.id, rows.filter((r) => r.status === f.id).length])) as Record<Filter, number>;
-   const shown = userId ? rows : rows.filter((r) => r.status === filter);
+   const sinceMs = since ? Date.parse(since) : NaN;
+   const shown = userId
+      ? Number.isNaN(sinceMs)
+         ? rows
+         : rows.filter((r) => afterSince(r, sinceMs))
+      : rows.filter((r) => r.status === filter);
+
+   useEffect(() => {
+      if (!loading) onCount?.(shown.length);
+   }, [loading, shown.length, onCount]);
+
+   if (since && !shown.length) return null;
 
    return (
       <section className="space-y-4">
-         {userId ? <p className="text-sm font-black uppercase text-[#a89bb8]">Proof requests · team only</p> : null}
+         {userId ? (
+            <p className="text-sm font-black uppercase text-[#a89bb8]">{since ? 'What you asked for' : 'Proof requests · team only'}</p>
+         ) : null}
          {userId ? null : (
             <>
                <div className="flex flex-wrap items-end justify-between gap-3">
@@ -323,7 +478,19 @@ export default function ProofRequestsSection({ userId }: { userId?: string } = {
          ) : null}
          <ul className="space-y-3">
             {shown.map((r) => (
-               <RequestCard key={r.id} onChanged={() => void load()} r={r} />
+               <RequestCard
+                  inSheet={Boolean(since)}
+                  key={r.id}
+                  newSince={newSince}
+                  onChanged={() => void load()}
+                  // Only their newest ask decides (rows come newest first).
+                  parked={
+                     r.user && r.status !== 'reviewed' && rows.find((x) => x.user?.id === r.user?.id)?.id === r.id
+                        ? parked[r.user.id]
+                        : undefined
+                  }
+                  r={r}
+               />
             ))}
          </ul>
 

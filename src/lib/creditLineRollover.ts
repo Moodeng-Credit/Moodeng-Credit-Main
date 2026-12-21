@@ -17,6 +17,14 @@ import { BASE_ALCHEMY_RPC_URL } from '@/lib/web3/baseAlchemy';
 /** BitRepo's return address on Base (confirmed 2026-11-11). */
 export const BITREPO_ROLLOVER_ADDRESS = '0xb991B5dD8e6cb2d9D517572CD736f37480bF07DD';
 
+// Transfers from our lending wallet to BitRepo's address that were a vault loan's repayment, not advance money,
+// so they don't count as the advance paid back (found in BitRepo's chain audit, 2026-11-30). If that money is
+// later applied to the vault loan from Moodeng's side instead, take its entry out.
+export const VAULT_MONEY_SENT_TO_ROLLOVER: Record<string, string> = {
+   '0x1ccee0a7bb91690e2335603b7b3666645b7eda8f8e8a5738e9a695e6c814a9a6': 'b8f56b0a' // 2026-11-13, $16.50: vault loan b8f56b0a's repayment, forwarded by mistake
+};
+const vaultLoanFor = (hash: string) => VAULT_MONEY_SENT_TO_ROLLOVER[hash.toLowerCase()] ?? null;
+
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export interface ChainTransfer {
@@ -44,6 +52,13 @@ export interface RolloverReceipt {
    loan: LenderLoan | null;
 }
 
+export interface NotCountedTransfer {
+   hash: string;
+   at: string;
+   amount: number;
+   vaultLoan: string; // short id of the vault loan it repaid
+}
+
 export interface Rollover {
    asOf: string;
    principal: number;
@@ -54,6 +69,7 @@ export interface Rollover {
    owed: number;
    owedProjected: number;
    receipts: RolloverReceipt[];
+   notCounted: NotCountedTransfer[]; // arrived at the address but was vault money
    received: number;
    comingFromBorrowers: number;
    openLoans: number;
@@ -93,8 +109,14 @@ export function buildRollover(data: LenderReportData, transfers: ChainTransfer[]
    const byTx = new Map<string, LenderLoan>();
    for (const { loan } of loans) for (const tx of loan.repaymentTxs) byTx.set(tx.toLowerCase(), loan);
    const start = data.facility.start_date;
-   const receipts: RolloverReceipt[] = transfers
-      .filter((t) => t.amount > 0 && t.at.slice(0, 10) >= start)
+   const inRange = transfers.filter((t) => t.amount > 0 && t.at.slice(0, 10) >= start);
+   const notCounted: NotCountedTransfer[] = inRange.flatMap((t) => {
+      const vaultLoan = vaultLoanFor(t.hash);
+      return vaultLoan && lending && t.from.toLowerCase() === lending ? [{ hash: t.hash, at: t.at, amount: t.amount, vaultLoan }] : [];
+   });
+   const skip = new Set(notCounted.map((t) => t.hash));
+   const receipts: RolloverReceipt[] = inRange
+      .filter((t) => !skip.has(t.hash))
       .flatMap((t): RolloverReceipt[] => {
          const loan = byTx.get(t.hash.toLowerCase()) ?? null;
          if (loan) return [{ hash: t.hash, at: t.at, amount: t.amount, source: 'borrower', loan }];
@@ -120,6 +142,7 @@ export function buildRollover(data: LenderReportData, transfers: ChainTransfer[]
       owed,
       owedProjected,
       receipts,
+      notCounted,
       received,
       comingFromBorrowers,
       openLoans: loans.filter((l) => l.open).length,

@@ -1,9 +1,25 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { alertDeepSeekFailure } from '../_shared/deepseekAlert.ts';
-import { coachAnswer, coachClip, coachDoc, planJob, planMoney } from '../_shared/prescreenV2.ts';
+// HOOK: surprise video questions
+import { EVIDENCE_CARD_KINDS, evidenceCardDeps, readEvidenceCard } from '../_shared/evidenceCardRead.ts';
+// HOOK: income interview
+import { hearGateOn, realGateDeps } from '../_shared/hearGate.ts';
+// HOOK: dashboard cards
+import { INCOME_DOC_PASSWORD_KINDS, incomeDocPasswordDeps, tryIncomeDocPassword } from '../_shared/incomeDocPassword.ts';
+import { handleInterviewKind, hearCheckOn, INTERVIEW_KINDS } from '../_shared/intakeInterviewWire.ts';
+import { intakeEndView } from '../_shared/intakePlacement.ts';
+import { readIntakeUpload } from '../_shared/intakeRead.ts';
+// HOOK: locked PDF on a proof link
+import { PAY_ROUTE_KINDS, payRouteReply } from '../_shared/payRoute.ts';
+// HOOK: "How do you get paid?" card
+import { coachAnswer, coachClip, coachDoc, planJob, planMoney, sendHelp, soundTest } from '../_shared/prescreenV2.ts';
+// HOOK: locked PDF password
+import { PROOF_PDF_PASSWORD_KINDS, proofPasswordDeps, tryProofPdfPassword } from '../_shared/proofPdfPassword.ts';
+import { readStatementFiles, STATEMENT_KINDS, statementDeps } from '../_shared/statementRead.ts';
+// HOOK: statement step
+import { handleVideoQuestions, VIDEO_QUESTION_KINDS, videoDeps } from '../_shared/videoAnswers.ts';
 import { LOAN_REASON_GUIDE } from './loanReasonGuide.ts';
 
 const corsHeaders = {
@@ -99,9 +115,7 @@ const HINT_LANGUAGES: Record<string, { name: string; answerInEnglish: string; sa
 
 const hintLanguageNote = (locale: string, kind: Kind) => {
    const language = HINT_LANGUAGES[locale] ?? HINT_LANGUAGES.en;
-   const endWith = language.answerInEnglish
-      ? `\n- End every non-empty hint with exactly: "${language.answerInEnglish}"`
-      : '';
+   const endWith = language.answerInEnglish ? `\n- End every non-empty hint with exactly: "${language.answerInEnglish}"` : '';
    const reasonRules =
       kind === 'reason'
          ? `
@@ -254,7 +268,10 @@ const readDeepSeek = async ({
    const verdict = parseVerdict(content);
    if (!verdict) {
       // Log finish_reason so we can tell truncation ('length') from an empty/garbled body.
-      console.error('check-loan-input: unparseable AI content', JSON.stringify({ thinking, finishReason: data?.choices?.[0]?.finish_reason, content }));
+      console.error(
+         'check-loan-input: unparseable AI content',
+         JSON.stringify({ thinking, finishReason: data?.choices?.[0]?.finish_reason, content })
+      );
       return { verdict: null, failure: 'parse' };
    }
    return { verdict };
@@ -291,7 +308,9 @@ const recordCheck = async (row: {
       const url = Deno.env.get('SUPABASE_URL');
       const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
       if (!url || !key) return;
-      const { error } = await createClient(url, key).from('loan_input_checks').insert({ ...row, model: row.model ?? DEEPSEEK_MODEL });
+      const { error } = await createClient(url, key)
+         .from('loan_input_checks')
+         .insert({ ...row, model: row.model ?? DEEPSEEK_MODEL });
       if (error) console.error('check-loan-input: failed to record check', error.message);
    } catch (err) {
       console.error('check-loan-input: failed to record check', err);
@@ -301,7 +320,19 @@ const recordCheck = async (row: {
 // Pre-screening v2 rides here (edge-function cap; this one already takes the borrower's JWT): the job
 // follow-ups and the answer coach on moodeng.app/screen. Gemini, not DeepSeek. Only for the caller's own
 // open pre-screening (token + user), so it's no free AI for anyone else. See _shared/prescreenV2.ts.
-const PRESCREEN_KINDS = new Set(['prescreen_job', 'prescreen_money', 'prescreen_coach', 'prescreen_doc', 'prescreen_clip']);
+// prescreen_intake_read: the income questions' AI read of one just-uploaded file (_shared/intakeRead.ts).
+// prescreen_intake_end: what their end screen shows, worked out here from the saved answers (_shared/intakePlacement.ts).
+const PRESCREEN_KINDS = new Set([
+   'prescreen_job',
+   'prescreen_money',
+   'prescreen_coach',
+   'prescreen_doc',
+   'prescreen_clip',
+   'prescreen_sound_test',
+   'prescreen_send_help',
+   'prescreen_intake_read',
+   'prescreen_intake_end'
+]);
 
 const handlePrescreen = async (req: Request, body: Record<string, unknown>) => {
    const userId = callerUserId(req);
@@ -312,28 +343,163 @@ const handlePrescreen = async (req: Request, body: Record<string, unknown>) => {
    const svc = createClient(url, key);
    const token = typeof body.token === 'string' ? body.token : '';
    if (body.kind === 'prescreen_job') {
-      const result = await planJob(svc, userId, token, typeof body.job === 'string' ? body.job : '', typeof body.locale === 'string' ? body.locale : 'en');
+      const result = await planJob(
+         svc,
+         userId,
+         token,
+         typeof body.job === 'string' ? body.job : '',
+         typeof body.locale === 'string' ? body.locale : 'en'
+      );
       return jsonResponse(result, result.ok ? 200 : 400);
    }
    if (body.kind === 'prescreen_money') {
       const result = await planMoney(svc, userId, token, body.answers, typeof body.locale === 'string' ? body.locale : 'en');
       return jsonResponse(result, result.ok ? 200 : 400);
    }
+   if (body.kind === 'prescreen_intake_end') {
+      const result = await intakeEndView(svc, userId, token);
+      return jsonResponse(result, result.ok ? 200 : 400);
+   }
+   if (body.kind === 'prescreen_intake_read') {
+      const result = await readIntakeUpload(svc, userId, token, body.card, body.paths ?? body.path, Deno.env.get('DEEPSEEK_API_KEY'));
+      return jsonResponse(result, result.ok ? 200 : 400);
+   }
    const locale = typeof body.locale === 'string' && ['en', 'fil', 'id'].includes(body.locale) ? body.locale : 'en';
+   if (body.kind === 'prescreen_send_help') {
+      const result = await sendHelp(svc, userId, token, body.problem, body.q, locale);
+      return jsonResponse(result, result.ok ? 200 : 400);
+   }
+   if (body.kind === 'prescreen_sound_test') {
+      const on = (await hearCheckOn(svc).catch(() => false)) && (await hearGateOn(svc).catch(() => false));
+      return jsonResponse(
+         await soundTest(svc, userId, token, typeof body.path === 'string' ? body.path : '', on ? realGateDeps(svc) : null)
+      );
+   }
    if (body.kind === 'prescreen_clip') {
-      return jsonResponse(await coachClip(svc, userId, token, typeof body.q === 'string' ? body.q : '', typeof body.path === 'string' ? body.path : '', locale));
+      const hears = body.hears === true && (await hearCheckOn(svc).catch(() => false));
+      // The speech AI listens to the sound file too (hearGate.ts), when that switch is on.
+      const gate = hears && (await hearGateOn(svc).catch(() => false)) ? realGateDeps(svc) : null;
+      return jsonResponse(
+         await coachClip(
+            svc,
+            userId,
+            token,
+            typeof body.q === 'string' ? body.q : '',
+            typeof body.path === 'string' ? body.path : '',
+            locale,
+            hears,
+            {
+               audio: typeof body.audio === 'string' ? body.audio : null,
+               seconds: typeof body.seconds === 'number' && body.seconds >= 0 && body.seconds < 1000 ? body.seconds : null,
+               deps: gate
+            }
+         )
+      );
    }
    if (body.kind === 'prescreen_doc') {
       return jsonResponse(
-         await coachDoc(svc, userId, token, typeof body.q === 'string' ? body.q : '', typeof body.path === 'string' ? body.path : '', locale, body.alt === true)
+         await coachDoc(
+            svc,
+            userId,
+            token,
+            typeof body.q === 'string' ? body.q : '',
+            typeof body.path === 'string' ? body.path : '',
+            locale,
+            body.alt === true
+         )
       );
    }
    const answer = typeof body.answer === 'string' ? body.answer.trim() : '';
    const verdict = await coachAnswer(svc, userId, token, typeof body.q === 'string' ? body.q : '', answer, locale);
    if (!('skipped' in verdict)) {
-      await recordCheck({ user_id: userId, kind: 'prescreen_coach', text: answer.slice(0, 600), ok: verdict.ok, category: null, hint: verdict.hint, suggestion: '', model: 'gemini' });
+      await recordCheck({
+         user_id: userId,
+         kind: 'prescreen_coach',
+         text: answer.slice(0, 600),
+         ok: verdict.ok,
+         category: null,
+         hint: verdict.hint,
+         suggestion: '',
+         model: 'gemini'
+      });
    }
    return jsonResponse(verdict);
+};
+
+// HOOK income interview (intakeInterviewWire.ts): the caller's own open pre-screening only (token + user).
+const handleInterview = async (req: Request, body: Record<string, unknown>) => {
+   const userId = callerUserId(req);
+   if (!userId) return jsonResponse({ ok: false, error: 'sign_in' }, 401);
+   const url = Deno.env.get('SUPABASE_URL');
+   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+   if (!url || !key) return jsonResponse({ ok: false, error: 'not_configured' }, 500);
+   return jsonResponse(await handleInterviewKind(createClient(url, key), userId, body));
+};
+
+// HOOK statement step (_shared/statementRead.ts): the read of the files just added to the caller's own open
+// statement (registration or a loan request). The caller's JWT decides whose statement it may be.
+const handleStatement = async (req: Request, body: Record<string, unknown>) => {
+   const userId = callerUserId(req);
+   if (!userId) return jsonResponse({ ok: false, error: 'sign_in' }, 401);
+   const url = Deno.env.get('SUPABASE_URL');
+   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+   if (!url || !key) return jsonResponse({ ok: false, error: 'not_configured' }, 500);
+   const result = await readStatementFiles(statementDeps(createClient(url, key), Deno.env.get('DEEPSEEK_API_KEY')), userId, body);
+   return jsonResponse(result, result.ok ? 200 : 400);
+};
+
+// HOOK dashboard cards (_shared/evidenceCardRead.ts, switch evidence_dashboard): the read of the one file an approved
+// borrower just sent from a dashboard card (electric bill, GScore), in their own folder. The caller's JWT decides whose.
+// Always 200 with {ok, readable, reason}, so the phone can tell "over today's limit" from "try again".
+const handleEvidenceCard = async (req: Request, body: Record<string, unknown>) => {
+   const userId = callerUserId(req);
+   if (!userId) return jsonResponse({ ok: false, readable: false, reason: 'signed_out' }, 401);
+   const url = Deno.env.get('SUPABASE_URL');
+   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+   if (!url || !key) return jsonResponse({ ok: false, readable: false, reason: 'failed' }, 500);
+   return jsonResponse(await readEvidenceCard(evidenceCardDeps(createClient(url, key), Deno.env.get('DEEPSEEK_API_KEY')), userId, body));
+};
+
+// HOOK locked PDF password (_shared/incomeDocPassword.ts): the password typed on /documents for the caller's own
+// proof-of-income PDF. Always 200 when signed in, so the phone can tell "wrong password" from "try again".
+const handleIncomeDocPassword = async (req: Request, body: Record<string, unknown>) => {
+   const userId = callerUserId(req);
+   if (!userId) return jsonResponse({ ok: false, error: 'sign_in' }, 401);
+   const url = Deno.env.get('SUPABASE_URL');
+   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+   if (!url || !key) return jsonResponse({ ok: false, error: 'failed' }, 500);
+   return jsonResponse(
+      await tryIncomeDocPassword(incomeDocPasswordDeps(createClient(url, key), Deno.env.get('DEEPSEEK_API_KEY')), userId, body)
+   );
+};
+
+// HOOK "How do you get paid?" (_shared/payRoute.ts): after the card is saved, does the caller still owe us that
+// account's history? Only yes / no and the first day it must show.
+const handlePayRoute = async (req: Request) => {
+   const userId = callerUserId(req);
+   if (!userId) return jsonResponse({ ok: false, ask: false, from: null }, 401);
+   const url = Deno.env.get('SUPABASE_URL');
+   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+   if (!url || !key) return jsonResponse({ ok: false, ask: false, from: null }, 500);
+   return jsonResponse(await payRouteReply(createClient(url, key), userId));
+};
+
+// The link's token is the key (no sign-in), as for the files sent through it.
+const handleProofPdfPassword = async (body: Record<string, unknown>) => {
+   const url = Deno.env.get('SUPABASE_URL');
+   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+   if (!url || !key) return jsonResponse({ ok: false, error: 'failed' }, 500);
+   return jsonResponse(await tryProofPdfPassword(proofPasswordDeps(createClient(url, key)), body));
+};
+
+// HOOK surprise video questions (_shared/videoAnswers.ts). Always 200 when signed in: the phone carries on either way.
+const handleVideoQ = async (req: Request, body: Record<string, unknown>) => {
+   const userId = callerUserId(req);
+   if (!userId) return jsonResponse({ ok: false, error: 'signed_out' }, 401);
+   const url = Deno.env.get('SUPABASE_URL');
+   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+   if (!url || !key) return jsonResponse({ ok: false, error: 'failed' }, 500);
+   return jsonResponse(await handleVideoQuestions(videoDeps(createClient(url, key)), userId, body));
 };
 
 serve(async (req) => {
@@ -341,8 +507,26 @@ serve(async (req) => {
 
    try {
       if (req.headers.get('content-type')?.includes('application/json')) {
-         const peek = (await req.clone().json().catch(() => null)) as Record<string, unknown> | null;
+         const peek = (await req
+            .clone()
+            .json()
+            .catch(() => null)) as Record<string, unknown> | null;
          if (peek && typeof peek.kind === 'string' && PRESCREEN_KINDS.has(peek.kind)) return await handlePrescreen(req, peek);
+         // HOOK income interview: classify one typed answer / read one recorded answer / word a follow-up / finish.
+         if (peek && typeof peek.kind === 'string' && INTERVIEW_KINDS.has(peek.kind)) return await handleInterview(req, peek);
+         // HOOK statement step: read the files just added to the caller's open statement.
+         if (peek && typeof peek.kind === 'string' && STATEMENT_KINDS.has(peek.kind)) return await handleStatement(req, peek);
+         // HOOK surprise video questions: open the set, show one question, keep one answer.
+         if (peek && typeof peek.kind === 'string' && VIDEO_QUESTION_KINDS.has(peek.kind)) return await handleVideoQ(req, peek);
+         // HOOK dashboard cards: read the bill / GScore photo an approved borrower just sent.
+         if (peek && typeof peek.kind === 'string' && EVIDENCE_CARD_KINDS.has(peek.kind)) return await handleEvidenceCard(req, peek);
+         // HOOK locked PDF password: try what they typed on /documents on their own locked PDF.
+         if (peek && typeof peek.kind === 'string' && INCOME_DOC_PASSWORD_KINDS.has(peek.kind))
+            return await handleIncomeDocPassword(req, peek);
+         // HOOK "How do you get paid?": the card was just saved, look in the histories we already hold.
+         if (peek && typeof peek.kind === 'string' && PAY_ROUTE_KINDS.has(peek.kind)) return await handlePayRoute(req);
+         // HOOK locked PDF on a proof link: the same, with the link's token.
+         if (peek && typeof peek.kind === 'string' && PROOF_PDF_PASSWORD_KINDS.has(peek.kind)) return await handleProofPdfPassword(peek);
       }
       const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
       // Fail open — if the key isn't configured, never block a borrower's input.

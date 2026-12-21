@@ -4,6 +4,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { type Channel, deliverToPerson, EMAIL_GAP_MS, loadFirstNames, type Outcome, type SendStatus } from '../_shared/campaignDelivery.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { AUTOMATION_ID, loadJourney, planComeback } from '../_shared/comebackJourney.ts';
+import { runDbSizeAlarm, supabaseDbSizeDeps } from '../_shared/dbSizeAlarm.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 
@@ -14,6 +15,10 @@ import { sendTelegramMessage } from '../_shared/telegram.ts';
 // journey is switched off. Every send is claimed per (step, person, repayment, channel) first, so a
 // re-run the same day never double-sends. Posts a one-line summary to the admin Telegram + Discord
 // when anyone was reached.
+//
+// Also, once a run and before the journey (so it runs even while the journey is off): the database size
+// alarm and the flood-guard retention sweep (_shared/dbSizeAlarm.ts, migration 20261130170500_flood_guard.sql).
+// It never throws and never stops the journey.
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -35,9 +40,12 @@ serve(async (req) => {
    });
    if (!(await isInternalRequest(svc, req))) return json({ error: 'unauthorized' }, 401);
 
+   const dbSize = await runDbSizeAlarm(supabaseDbSizeDeps(svc, (chat, text) => sendTelegramMessage(chat, text)));
+   if (!dbSize.ok) console.error('campaign-automations: db size alarm failed', dbSize.error);
+
    try {
       const { automation, steps } = await loadJourney(svc);
-      if (!automation?.enabled) return json({ ok: true, ran: false, reason: 'switched_off' });
+      if (!automation?.enabled) return json({ ok: true, ran: false, reason: 'switched_off', db_size: dbSize });
 
       const { due, capped } = await planComeback(svc, steps);
       const batch = due.slice(0, MAX_PER_RUN);
@@ -90,7 +98,8 @@ serve(async (req) => {
          messenger: sent('messenger'),
          email: sent('email'),
          push: sent('push'),
-         failed
+         failed,
+         db_size: dbSize
       };
 
       if (reached || failed) {

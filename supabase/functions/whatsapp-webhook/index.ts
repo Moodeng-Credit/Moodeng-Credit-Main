@@ -1,6 +1,9 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { logWhatsAppContact, whatsappKind } from '../_shared/whatsappContactLog.ts';
+import { alertWhatsAppTaken, whatsappTakenBy } from '../_shared/whatsappOneAccount.ts';
+
 // WhatsApp Cloud API webhook — the auto-confirm engine for the loan-application contacts step.
 //
 // Flow: the borrower taps a wa.me link pre-filled with "Verify my Moodeng account: MDNG-XXXXXX"
@@ -39,6 +42,7 @@ type WhatsAppMessage = {
    from: string; // sender's wa_id, E.164 digits without '+'
    text?: { body?: string };
    type?: string;
+   timestamp?: string; // seconds
 };
 
 type WhatsAppWebhookPayload = {
@@ -145,6 +149,14 @@ serve(async (req) => {
    const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
    for (const message of messages) {
+      // When they wrote, never what (whatsapp_contact_events; off unless whatsapp_reply_log = 'on'). Never fails the webhook.
+      const sentAt = Number(message.timestamp);
+      await logWhatsAppContact(supabase, {
+         phone: message.from,
+         direction: 'in',
+         kind: whatsappKind(message.type),
+         at: Number.isFinite(sentAt) && sentAt > 0 ? new Date(sentAt * 1000) : null
+      });
       const body = message.text?.body ?? '';
       const match = body.match(CODE_PATTERN);
       if (!match) continue;
@@ -165,6 +177,13 @@ serve(async (req) => {
       }
       if (!pending) continue; // Unknown or already-consumed code — ignore, not an error.
       if (new Date(pending.expires_at).getTime() < Date.now()) continue; // Expired — borrower needs a fresh code.
+
+      // One WhatsApp number = one account: a number already verified on another account isn't verified again.
+      const owner = await whatsappTakenBy(supabase, String(pending.user_id), senderWaId);
+      if (owner) {
+         await alertWhatsAppTaken(supabase, String(pending.user_id), owner, senderWaId);
+         continue;
+      }
 
       const now = new Date().toISOString();
 

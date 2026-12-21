@@ -13,9 +13,14 @@ export interface SearchableUser {
    id: string;
    username: string;
    email: string | null;
+   /** Real name. Facebook sign-ups have a placeholder username (user-xxxxxx), so these are how you find them. */
+   display_name?: string | null;
+   facebook_name?: string | null;
    wallet_address: string | null;
    user_role: string;
    account_status: string;
+   /** Their empty second accounts, left out of the list (emptyTwins.ts): searching for one finds this person. */
+   hiddenAccounts?: Array<{ username: string | null; find: string[] }>;
 }
 
 export interface SearchableRequest {
@@ -112,6 +117,8 @@ function rankedBy<T>(items: T[], rankOf: (item: T) => number, limit: number): T[
       .map((entry) => entry.item);
 }
 
+const ownFields = (u: SearchableUser) => [u.username, u.display_name, u.facebook_name, u.email, u.wallet_address, u.id];
+
 export function searchAdmin(
    rawQuery: string,
    sources: { pages: SearchablePage[]; users: SearchableUser[]; requests: SearchableRequest[] }
@@ -126,17 +133,32 @@ export function searchAdmin(
       detail: p.group
    }));
 
-   const users = ranked(sources.users, query, (u) => [u.username, u.email, u.wallet_address, u.id], LIMITS.user).map<AdminSearchResult>(
-      (u) => ({
+   const users = ranked(
+      sources.users,
+      query,
+      (u) => [...ownFields(u), ...(u.hiddenAccounts ?? []).flatMap((h) => h.find)],
+      LIMITS.user
+   ).map<AdminSearchResult>((u) => {
+      const name = u.display_name?.trim() || u.facebook_name?.trim() || null;
+      // Found only through the empty account: say why this person came up.
+      const via = score(query, ownFields(u)) === -1 ? u.hiddenAccounts?.find((h) => score(query, h.find) !== -1) : undefined;
+      return {
          kind: 'user',
          id: u.id,
-         title: u.username,
-         detail: [u.user_role === 'unset' ? 'no role' : u.user_role, u.email, u.wallet_address ? shortWallet(u.wallet_address) : null]
+         title: name ?? u.username,
+         // The reason comes first: the row cuts off what does not fit.
+         detail: [
+            via ? `also has the empty account ${via.username ?? 'without a name'}` : null,
+            name ? u.username : null,
+            u.user_role === 'unset' ? 'no role' : u.user_role,
+            u.email,
+            u.wallet_address ? shortWallet(u.wallet_address) : null
+         ]
             .concat(u.account_status !== 'active' ? [u.account_status] : [])
             .filter(Boolean)
             .join(' · ')
-      })
-   );
+      };
+   });
 
    const requests = ranked(
       sources.requests,

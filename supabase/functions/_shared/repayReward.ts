@@ -1,4 +1,5 @@
-// What paying on time is worth, for the due reminders: the food voucher when this repayment earns it,
+// What paying on time is worth, for the due reminders: the food voucher (or, for people in Pandesal mode, the
+// Pandesal that replaces it: voucherRewardsMode.ts) when this repayment earns it,
 // otherwise the streak it grows (or, on the due day, saves). The numbers come from
 // repay_reward_previews() (migration 20261114150000_repay_streak_rewards); the app's loan card says
 // the same thing (getRepayRewardLine in src/views/dashboard-v2/dashboardV2Model.ts).
@@ -12,6 +13,19 @@ export type RepayRewardPreview = {
    /** On-time repayments still needed to reach nextStep. */
    toGo: number | null;
    nextPhp: number | null;
+   /**
+    * Pandesal instead of the food voucher (voucherRewardsMode.ts, set only for people the server lists in
+    * Pandesal mode). Missing = the food voucher text, exactly as before.
+    */
+   unit?: RewardUnit;
+};
+
+/** How a streak step's reward is named: today's food voucher, or Pandesal (the screens' streakRewardText). */
+export type RewardUnit = { kind: 'php' } | { kind: 'pandesal'; byStep: Partial<Record<number, number>> };
+export const rewardText = (php: number, step: number | null, unit: RewardUnit | undefined): string => {
+   if (!unit || unit.kind === 'php') return `₱${php} food`;
+   const n = step !== null ? unit.byStep[step] : undefined;
+   return n ? `${n} Pandesal` : 'Pandesal';
 };
 
 export type RepayRewardLocale = 'en' | 'fil' | 'id';
@@ -20,25 +34,25 @@ type ReminderMoment = 'urgent_reminder' | 'final_reminder' | 'due_today';
 const COPY: Record<
    'en' | 'fil',
    {
-      earn: (php: number) => string;
-      earnToday: (php: number) => string;
+      earn: (reward: string) => string;
+      earnToday: (reward: string) => string;
       keep: (streak: number) => string;
-      grow: (streak: number, php: number, at: number) => string;
+      grow: (streak: number, reward: string, at: number) => string;
       growOnly: (streak: number) => string;
    }
 > = {
    en: {
-      earn: (php) => `🎁 Pay on time and get ₱${php} food.`,
-      earnToday: (php) => `🎁 Pay today and get ₱${php} food.`,
+      earn: (reward) => `🎁 Pay on time and get ${reward}.`,
+      earnToday: (reward) => `🎁 Pay today and get ${reward}.`,
       keep: (streak) => `🔥 Pay today to keep your ${streak} streak.`,
-      grow: (streak, php, at) => `🔥 Pay on time to reach streak ${streak}. ₱${php} food at streak ${at}.`,
+      grow: (streak, reward, at) => `🔥 Pay on time to reach streak ${streak}. ${reward} at streak ${at}.`,
       growOnly: (streak) => `🔥 Pay on time to reach streak ${streak}.`
    },
    fil: {
-      earn: (php) => `🎁 Magbayad on time at makakuha ng ₱${php} food.`,
-      earnToday: (php) => `🎁 Magbayad ngayon at makakuha ng ₱${php} food.`,
+      earn: (reward) => `🎁 Magbayad on time at makakuha ng ${reward}.`,
+      earnToday: (reward) => `🎁 Magbayad ngayon at makakuha ng ${reward}.`,
       keep: (streak) => `🔥 Magbayad ngayon para hindi mawala ang ${streak} streak mo.`,
-      grow: (streak, php, at) => `🔥 Magbayad on time para maging streak ${streak}. ₱${php} food sa streak ${at}.`,
+      grow: (streak, reward, at) => `🔥 Magbayad on time para maging streak ${streak}. ${reward} sa streak ${at}.`,
       growOnly: (streak) => `🔥 Magbayad on time para maging streak ${streak}.`
    }
 };
@@ -67,12 +81,13 @@ export const buildRepayRewardLine = (
    const moment = type as ReminderMoment;
    const copy = COPY[locale];
    if (reward.nextStep !== null && reward.toGo === 1 && reward.nextPhp) {
-      return moment === 'due_today' ? copy.earnToday(reward.nextPhp) : copy.earn(reward.nextPhp);
+      const words = rewardText(reward.nextPhp, reward.nextStep, reward.unit);
+      return moment === 'due_today' ? copy.earnToday(words) : copy.earn(words);
    }
    if (reward.nextStep === null && reward.current === 0) return null;
    if (moment === 'due_today' && reward.current > 0) return copy.keep(reward.current);
    return reward.nextStep !== null && reward.nextPhp
-      ? copy.grow(reward.current + 1, reward.nextPhp, reward.nextStep)
+      ? copy.grow(reward.current + 1, rewardText(reward.nextPhp, reward.nextStep, reward.unit), reward.nextStep)
       : copy.growOnly(reward.current + 1);
 };
 

@@ -4,9 +4,14 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { adminUserUrl, OPEN_IN_ADMIN_TEXT } from '../_shared/adminCards.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { computeYearOneIouPointsDelta, getYearOneIouBorrowerBonusPoints, LOAN_FUNDING_POINTS_PER_USDC } from '../_shared/creditAndPoints.ts';
+import { feeDiscountSides } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
+import { handleFeeDiscountAction, isFeeDiscountAction, sendFeeDiscountTopUp } from '../_shared/feeDiscountHandler.ts';
 import { DEFAULT_TIMEZONE, loanTimezone, pastDueAt } from '../_shared/loanDeadline.ts';
-import { type CreditLevelUp, runRepaymentFollowUps, type SideEffectError } from '../_shared/repaymentFollowUps.ts';
-import { PaymentNotConfirmedError, RPC_URL, rpcCall, type VerifiedTransfer, verifyPayment } from '../_shared/usdcTransfer.ts';
+import { type CreditLevelUp, type RepayGrowth, runRepaymentFollowUps, type SideEffectError } from '../_shared/repaymentFollowUps.ts';
+import { recordRepayPaymentFact } from '../_shared/repayPaymentFacts.ts';
+import { findVaultRepay, PaymentNotConfirmedError, RPC_URL, rpcCall, type VerifiedTransfer, verifyPayment } from '../_shared/usdcTransfer.ts';
+import { VAULT_OPERATOR } from '../_shared/vaultWatch.ts';
 
 // Server-side proof-of-payment gate for loan funding/repayment.
 //
@@ -73,6 +78,8 @@ const getBlockTimestampMs = async (blockNumber?: string): Promise<number | null>
 
 // deno-lint-ignore no-explicit-any
 type Admin = any;
+
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
 // Mirrors the fund-branch side effects that used to run in updateLoanStatus: award IOU points to
 // the lender, scaled by the borrower's prior funded-loan count.
@@ -171,6 +178,9 @@ serve(async (req) => {
       return jsonResponse({ error: 'Invalid JSON body' }, 400);
    }
 
+   // ── fee discount hook 1/2 (spec 6k): its own actions (quote / admin status / send top-up) ──
+   if (isFeeDiscountAction(body.action)) return await handleFeeDiscountAction(req, body, jsonResponse);
+
    const { loanId, hash, method, action } = body;
    if (
       !loanId ||
@@ -233,7 +243,9 @@ serve(async (req) => {
       return jsonResponse({ error: 'This transaction has already been used to update a loan' }, 409);
    }
 
-   const { data: loan, error: loanError } = await admin.from('loans').select('*').eq('id', loanId).maybeSingle();
+   const { data: loanRow, error: loanError } = await admin.from('loans').select('*').eq('id', loanId).maybeSingle();
+   // The fee discount lives in loan_fee_discounts (team only), merged on under its old names.
+   const loan = await withFeeDiscount(admin, loanRow);
    if (loanError) {
       return jsonResponse({ error: 'Failed to load loan' }, 500);
    }
@@ -328,7 +340,8 @@ serve(async (req) => {
       if (loan.interest_returned_at) {
          return jsonResponse({ error: 'Interest has already been returned for this loan' }, 409);
       }
-      const interest = Number(loan.total_repayment_amount) - Number(loan.loan_amount);
+      // Fee discount (spec 6k): the reserve paid part of the fee, so only the borrower's own part goes back to them.
+      const interest = Number(loan.total_repayment_amount) - Number(loan.loan_amount) - (feeDiscountSides(loan)?.topUp ?? 0);
       if (interest <= 0.005) {
          return jsonResponse({ error: 'This loan has no interest to return' }, 409);
       }
@@ -341,9 +354,19 @@ serve(async (req) => {
       return jsonResponse({ error: 'Loan is missing a destination wallet' }, 409);
    }
 
+   // A vault loan repaid straight into BitRepo's vault (Instant Wallet → vault.repay): the vault's
+   // Repaid event for this loan id is the proof, and the vault is the recipient instead of lender_wallet.
+   // An RPC failure reading it is "not confirmed yet" (retry), never a rejection of a real payment.
    let transfer: VerifiedTransfer;
    try {
-      transfer = await verifyPayment(method, hash, expectedRecipient);
+      const vaultRepay =
+         action === 'repay' && loan.vault_address && method === 'wallet'
+            ? await findVaultRepay(hash, loan.vault_address, loan.id, [loan.lender_wallet, VAULT_OPERATOR]).catch(() => {
+                 throw new PaymentNotConfirmedError();
+              })
+            : null;
+      if (vaultRepay) expectedRecipient = String(loan.vault_address);
+      transfer = vaultRepay ?? (await verifyPayment(method, hash, expectedRecipient));
    } catch (err) {
       if (err instanceof PaymentNotConfirmedError) {
          return jsonResponse({ error: err.message, retry: true }, 202);
@@ -502,9 +525,18 @@ serve(async (req) => {
          { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }
       );
    }
-   const updatedLoan = (recorded as { loan?: Record<string, unknown> } | null)?.loan;
+   const updatedLoan = await withFeeDiscount(admin, (recorded as { loan?: Record<string, unknown> } | null)?.loan);
    if (!updatedLoan) {
       return jsonResponse({ error: 'Failed to update loan' }, 500);
+   }
+
+   // ── fee discount hook 2/2 (spec 6k): the borrower paid total − discount and the database closed the
+   // loan in full (trigger aa_fee_discount_on_repayment); now our part goes from the reserve to the lender
+   // wallet. Never blocks or fails the borrower's confirmation. Loans without a discount never get here.
+   if (action === 'repay' && (updatedLoan.fee_discount_state === 'top_up_pending' || updatedLoan.fee_discount_state === 'absorbed')) {
+      const topUp = sendFeeDiscountTopUp(admin, loanId, updatedLoan);
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(topUp);
+      else await topUp;
    }
 
    // --- side effects (points / credit / notifications). These mirror the old client thunk; a
@@ -512,6 +544,9 @@ serve(async (req) => {
    // decide, exactly as before. ---
    const sideEffectErrors: SideEffectError[] = [];
    let creditLevelUp: CreditLevelUp | null = null;
+   // +$1 per on-time repayment: what this repayment added (0 allowed) and why not. Sent only while that switch
+   // is on (_shared/repayPlusOne.ts).
+   let growth: RepayGrowth | null = null;
 
    if (action === 'fund') {
       if (loan.on_hold_since) {
@@ -534,6 +569,17 @@ serve(async (req) => {
       const { error: notifyError } = await admin.functions.invoke('loan-funded-notification', { body: { loanId } });
       if (notifyError) sideEffectErrors.push({ type: 'loan_notification', message: notifyError.message });
    } else if (action === 'repay') {
+      // Data first (loan_behaviour): how this repayment was sent (method, whose wallet), never the address.
+      // Never throws; the payment is already recorded above.
+      await recordRepayPaymentFact(admin, {
+         loanId,
+         userId: loan.borrower_user_id,
+         method,
+         from: transfer.from,
+         senderIsKnown,
+         viaVault: Boolean(loan.vault_address) && expectedRecipient === String(loan.vault_address),
+         closedLoan: (updatedLoan as { repayment_status?: string }).repayment_status === 'Paid'
+      });
       // Guarded on action, not just status: a return-interest call also leaves the loan 'Paid', and
       // must NOT re-run credit progression / re-fire the repayment notification. Shared with the
       // Indonesia Walt → lender repayments (_shared/idRepayments.ts).
@@ -546,7 +592,8 @@ serve(async (req) => {
       });
       sideEffectErrors.push(...followUps.errors);
       creditLevelUp = followUps.creditLevelUp;
+      growth = followUps.growth;
    }
 
-   return jsonResponse({ loan: updatedLoan, sideEffectErrors, creditLevelUp });
+   return jsonResponse({ loan: updatedLoan, sideEffectErrors, creditLevelUp, ...(growth ? { growth } : {}) });
 });

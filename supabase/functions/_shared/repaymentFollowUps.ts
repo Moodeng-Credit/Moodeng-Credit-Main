@@ -2,87 +2,38 @@
 // confirm-loan-payment (the app's Pay button) and _shared/idRepayments.ts (Indonesians paying from Walt
 // straight to the lender through Relay), so both paths run exactly the same follow-ups:
 //
-//   Paid    → credit progression (the ONLY writer of users.cs) + loan-repayment-received-notification
+//   Paid    → credit progression (_shared/creditProgression.ts decides; public.apply_loan_progression
+//             raises users.cs or saves a Limit Spin, once per loan)
+//             + the +$1 for an on-time repayment that earned no raise (_shared/repayPlusOne.ts; its switch is
+//               telegram_bot_settings 'repay_plus_one_from', off until set)
+//             + loan-repayment-received-notification
 //             (borrower/lender/team messages, the Indonesian 'repaid' Telegram)
 //   Partial → the borrower's "we got $X, $Y left" (email/push/Messenger) + the team feed line
 //   always  → the Discord repay feed line
 //
 // Never throws; side-effect failures come back in `errors` (the payment is recorded either way).
-import { evaluateCreditProgression, getEffectiveCreditLimit, toNumber } from './creditAndPoints.ts';
+import { toNumber } from './creditAndPoints.ts';
+import { applyCreditProgression as applyCreditProgressionWith } from './creditProgression.ts';
+import type { CreditLevelUp, SideEffectError } from './creditProgression.ts';
 import { postDiscord } from './discord.ts';
+import { feeDiscountTeamNote } from './feeDiscountAmount.ts';
+import { withFeeDiscount } from './feeDiscountRows.ts';
 import { notifyBorrowerPartialRepayment } from './partialRepaymentNotice.ts';
+import { applyRepayPlusOne, type RepayGrowth } from './repayPlusOne.ts';
 import { postPartialRepaymentToTeam } from './teamLoanFeed.ts';
 
 // deno-lint-ignore no-explicit-any
 type Admin = any;
 
-export type SideEffectError = { type: 'award_points' | 'loan_notification' | 'credit_progression'; message: string };
-export type CreditLevelUp = { fromLimit: number; toLimit: number };
+export type { CreditLevelUp, SideEffectError } from './creditProgression.ts';
+export type { RepayGrowth } from './repayPlusOne.ts';
 
-// On a fully-repaid full-limit loan, level up the borrower's credit limit. (The limit the loan was
-// measured against is recorded by public.record_loan_payment in the same update that marks it Paid.)
-export const applyCreditProgression = async (
-   admin: Admin,
-   loan: Record<string, unknown>
-): Promise<{ errors: SideEffectError[]; levelUp: CreditLevelUp | null }> => {
-   const errors: SideEffectError[] = [];
-   const borrowerId = loan.borrower_user_id as string | null;
-   if (!borrowerId || !loan.due_date) return { errors, levelUp: null };
-
-   const { data: borrower, error: borrowerError } = await admin
-      .from('users')
-      .select('id, cs, is_world_id, is_didit, created_at')
-      .eq('id', borrowerId)
-      .single();
-   if (borrowerError || !borrower) {
-      errors.push({ type: 'credit_progression', message: borrowerError?.message ?? 'Borrower not found' });
-      return { errors, levelUp: null };
-   }
-
-   const evaluation = evaluateCreditProgression({
-      currentLimit: borrower.cs ?? 0,
-      // Any supported identity method grants verified status for credit progression, mirroring the
-      // frontend isUserVerified(). Didit is the majority path; gating on World ID alone stalled
-      // Didit-verified borrowers' credit-limit growth (this is the authoritative writer).
-      isVerified: borrower.is_world_id === 'ACTIVE' || borrower.is_didit === 'ACTIVE',
-      repaidAmount: toNumber(loan.repaid_amount as number | string | null),
-      totalRepaymentAmount: toNumber(loan.total_repayment_amount as number | string | null),
-      loanAmount: toNumber(loan.loan_amount as number | string | null),
-      dueDate: String(loan.due_date),
-      dueTimezone: (loan.due_timezone as string | null | undefined) ?? null,
-      paidAt: String(loan.repaid_at ?? loan.updated_at ?? new Date().toISOString()),
-      fundedAt: (loan.funded_at as string | null | undefined) ?? null,
-      joinedAt: (borrower.created_at as string | null | undefined) ?? null
+// On a fully-repaid full-limit loan, level up the borrower's credit limit (or, low income, save their
+// Limit Spin). The rules live in _shared/creditProgression.ts; here it only gets the team's Discord alert.
+export const applyCreditProgression = (admin: Admin, loan: Record<string, unknown>) =>
+   applyCreditProgressionWith(admin, loan, {
+      alert: (content) => postDiscord({ content }, { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] })
    });
-
-   if (!evaluation.shouldLevelUp) return { errors, levelUp: null };
-
-   // Compare-and-set on the limit we evaluated against: if two final repayments race, only the
-   // first raises the limit, so one full-limit loan can never level a borrower up twice.
-   const levelUp = admin.from('users').update({ cs: evaluation.nextLimit }).eq('id', borrower.id);
-   const { data: leveled, error: userUpdateError } = await (
-      borrower.cs === null ? levelUp.is('cs', null) : levelUp.eq('cs', borrower.cs)
-   ).select('id');
-   if (userUpdateError) {
-      errors.push({ type: 'credit_progression', message: userUpdateError.message });
-      return { errors, levelUp: null };
-   }
-   if (!leveled?.length) {
-      // The limit changed between reading and writing (a referral, an admin edit, a race). The borrower
-      // earned this level-up, so don't lose it silently: tell the team to look.
-      const { data: nowRow } = await admin.from('users').select('cs').eq('id', borrower.id).maybeSingle();
-      const message = `level-up skipped: the limit changed from $${borrower.cs ?? '?'} to $${nowRow?.cs ?? '?'} during this repayment`;
-      errors.push({ type: 'credit_progression', message });
-      await postDiscord(
-         {
-            content: `⚠️ ${loan.tracking_id}: a full-limit loan was repaid in full but the borrower was NOT levelled up (${message}). Check their limit.`
-         },
-         { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }
-      );
-      return { errors, levelUp: null };
-   }
-   return { errors, levelUp: { fromLimit: getEffectiveCreditLimit(borrower.cs, true), toLimit: evaluation.nextLimit } };
-};
 
 // Posts one repayment line to a Discord channel via DISCORD_REPAY_WEBHOOK_URL; no-ops when unset.
 // Deliberately no fallback to the login webhook — #logins is login events only. Red embed for in-app
@@ -97,6 +48,8 @@ export const postRepayFeed = async (details: {
    fullyRepaid: boolean;
    browser: { label: string; isInApp: boolean };
    userAgent: string | null;
+   /** Fee discount: both sides, e.g. " ($21.00 from borrower + $1.00 top-up, not sent yet)". */
+   note?: string;
 }) => {
    const webhook = Deno.env.get('DISCORD_REPAY_WEBHOOK_URL');
    if (!webhook) return;
@@ -109,7 +62,7 @@ export const postRepayFeed = async (details: {
          { name: 'User', value: `${username ?? '—'}\n${email ?? '—'}`, inline: true },
          {
             name: 'Amount',
-            value: `$${repaidAmount.toFixed(2)} / $${totalAmount.toFixed(2)} ${coin}${fullyRepaid ? ' ✅ paid in full' : ' (partial)'}`,
+            value: `$${repaidAmount.toFixed(2)} / $${totalAmount.toFixed(2)} ${coin}${fullyRepaid ? ' ✅ paid in full' : ' (partial)'}${details.note ?? ''}`,
             inline: true
          },
          { name: 'Browser', value: `${browser.isInApp ? '🚩 ' : ''}${browser.label}`, inline: true },
@@ -145,15 +98,24 @@ export const runRepaymentFollowUps = async (
       browser: { label: string; isInApp: boolean };
       userAgent: string | null;
    }
-): Promise<{ errors: SideEffectError[]; creditLevelUp: CreditLevelUp | null }> => {
-   const { loanId, updatedLoan, paidNow } = args;
+): Promise<{ errors: SideEffectError[]; creditLevelUp: CreditLevelUp | null; growth: RepayGrowth | null }> => {
+   const { loanId, paidNow } = args;
+   // record_loan_payment hands back the loans row; its fee discount (loan_fee_discounts) is merged on here.
+   const updatedLoan = (await withFeeDiscount(admin, args.updatedLoan)) ?? args.updatedLoan;
    const errors: SideEffectError[] = [];
    let creditLevelUp: CreditLevelUp | null = null;
+   // What this repayment added to the limit (0 allowed) and why not; null while the +$1 switch is off.
+   let growth: RepayGrowth | null = null;
    try {
       if (updatedLoan.repayment_status === 'Paid') {
          const progression = await applyCreditProgression(admin, updatedLoan);
          errors.push(...progression.errors);
-         creditLevelUp = progression.levelUp;
+         // The +$1 (only when the growth step raised nothing; the database decides). Before the notification:
+         // the "repaid early, play to grow" line must see it. Never throws.
+         const plusOne = await applyRepayPlusOne(admin, loanId, progression);
+         if (plusOne.error) errors.push({ type: 'credit_progression', message: plusOne.error });
+         creditLevelUp = plusOne.levelUp;
+         growth = plusOne.growth;
          const { error: notifyError } = await admin.functions.invoke('loan-repayment-received-notification', { body: { loanId } });
          if (notifyError) errors.push({ type: 'loan_notification', message: notifyError.message });
       } else if (updatedLoan.repayment_status === 'Partial') {
@@ -178,11 +140,12 @@ export const runRepaymentFollowUps = async (
          coin: (updatedLoan.coin as string | null)?.trim() || 'USDC',
          trackingId: (updatedLoan.tracking_id as string | null) ?? null,
          fullyRepaid: updatedLoan.repayment_status === 'Paid',
+         note: feeDiscountTeamNote(updatedLoan),
          browser: args.browser,
          userAgent: args.userAgent
       });
    } catch (err) {
       errors.push({ type: 'loan_notification', message: err instanceof Error ? err.message : String(err) });
    }
-   return { errors, creditLevelUp };
+   return { errors, creditLevelUp, growth };
 };

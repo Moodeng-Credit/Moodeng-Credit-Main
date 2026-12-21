@@ -8,17 +8,19 @@ import { sendTelegramMessage, type TelegramInlineKeyboard } from '../_shared/tel
 import { testAccountRow } from '../_shared/testAccount.ts';
 import {
    buildConfirmUrl,
+   buildWaitGameUrl,
    formatCallTime,
    formatCallTimeForTeam,
    sendConfirmAskMessenger,
+   sendCountdownMessenger,
    sendReminderMessenger,
-   sendStartingMessenger,
    sendWaitingMessenger
 } from '../_shared/videoCall.ts';
 import { autoMarkNoShow, closeReleasedCall, promptAdminsForAttendance } from '../_shared/videoCallOutcome.ts';
-import { buildCallConfirmTemplate, CALL_CONFIRM_WHATSAPP_SETTING_KEY, CONFIRM_CLOSES_MIN, RUNG, type Rung, shouldReleaseSlot, skipsConfirmAsk, skipsDayBeforeReminder, targetRung } from './lib.ts';
+import { buildCallConfirmTemplate, CALL_CONFIRM_WHATSAPP_SETTING_KEY, CONFIRM_CLOSES_MIN, COUNTDOWN_SORRY, countdownTitle, gameInvite, minutesLeft, RUNG, type Rung, shouldReleaseSlot, skipsConfirmAsk, skipsDayBeforeReminder, callRung } from './lib.ts';
 import { cancelCalBooking } from '../_shared/calcomCancel.ts';
 import { cancelCallButton } from '../_shared/callCancel.ts';
+import { callLessonLine } from '../_shared/callLesson.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { getTelegramBotSettingEnabled } from '../_shared/borrowerNotificationDelivery.ts';
@@ -26,15 +28,18 @@ import { sendWhatsAppTemplate } from '../_shared/sendpulse.ts';
 import { nudgeStalledChats } from '../_shared/messengerBookingBot.ts';
 import { type IdEvent, type IdEventData, isIdTrackUser, runIdOnboardingNudges, sendIdTelegram } from '../_shared/idTrack.ts';
 import { runAutoPayouts, runWaltPayoutScan } from '../_shared/idManualFunding.ts';
+import { type HandRead, postHandRead } from '../_shared/handRead.ts';
+import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
 import { runWaltWatch } from '../_shared/waltWatch.ts';
-import { runVaultBridges, runVaultPaybackDigest } from '../_shared/idVaultBridge.ts';
+import { runVaultBridges, runVaultOwedDigest, runVaultPaybackDigest } from '../_shared/idVaultBridge.ts';
 import { runIdrRepricing } from '../_shared/fxRates.ts';
 import { runIdRepayNudges, runIdRepayments, runWaltArrivedDigest } from '../_shared/idRepayments.ts';
 import { runIdWaBridgeNudges } from '../_shared/idWaBridge.ts';
+import { syncTeamInvites } from '../_shared/teamCallInvites.ts';
 import { runWaltTransferPayoutCards } from '../_shared/idWaltPayouts.ts';
 
 // Cron-driven (every 5 min) no-show defence for booked video calls. The full ladder — day-before,
-// confirm-or-cancel (1h before) / cancel unconfirmed (30 min before), starting now, we're waiting, admin prompt, auto
+// confirm-or-cancel (1h before) / cancel unconfirmed (30 min before), 30 / 15 / 5-minute countdown, we're waiting, admin prompt, auto
 // no-show — and its timing rules live in ./lib.ts. Channels: web push, Telegram (when connected +
 // account-activity on), Messenger (SendPulse, only inside Meta's 24h window) and, for the 1h ✅ ask
 // only, a WhatsApp template when Messenger can't reach them.
@@ -186,6 +191,29 @@ const hourBefore = async (svc: Svc, u: ReminderUser) => {
    await callSms(svc, u, 'hour');
 };
 
+// The 30 / 15 / 5-minute countdown: push, Telegram (Bahasa for the Indonesia track) and Messenger,
+// each with a sorry for the nagging (George 2026-11-25). Skipped once Zoom has seen them join.
+const countdown = async (svc: Svc, u: ReminderUser, minutes: number) => {
+   const title = countdownTitle(minutes);
+   const body = `${minutes > 0 ? 'Tap to join when it starts.' : 'Tap to join now.'} Have your ID ready and video on.\n\n${COUNTDOWN_SORRY}`;
+   await push(svc, u, title, body, u.video_call_join_url ?? `${SITE_URL}/request-board`);
+   // Moo-Spin is retired for borrowers (spec 6s): the reminder never mentions a spin, whatever the wheel's mode.
+   const invite = gameInvite(buildWaitGameUrl(u), false);
+   const game: TelegramInlineKeyboard = minutes >= 10 ? [[{ text: invite.button, url: buildWaitGameUrl(u) }]] : [];
+   const buttons = [...(joinButton(u) ?? []), ...game];
+   await telegram(
+      u,
+      `${title}\n\n${body}`,
+      buttons.length ? buttons : undefined,
+      minutes > 0
+         ? { svc, event: 'call_soon', data: { minutes, joinUrl: u.video_call_join_url } }
+         : { svc, event: 'call_starting', data: { joinUrl: u.video_call_join_url } }
+   );
+   logMessenger(u, await sendCountdownMessenger(u, minutes, invite.text));
+};
+
+
+
 // The ✅ ask reached nobody (Messenger's 24h window closed, no WhatsApp / Telegram / app), so the call is
 // kept but may well be a no-show: tell the team group + Discord #bookings so the host isn't waiting
 // blind (Emma, 2026-11-16: "No one showed up").
@@ -212,6 +240,7 @@ const runRung = async (svc: Svc, u: ReminderUser, rung: Rung, zoomActive: boolea
    const startsAt = Date.parse(u.video_call_starts_at);
    const at = formatCallTime(u.video_call_starts_at, u.video_call_timezone);
    const zoomMissing = zoomActive && Boolean(u.video_call_meeting_id) && !u.video_call_arrived_at;
+   const minutes = minutesLeft((startsAt - Date.now()) / 60000);
 
    switch (rung) {
       case RUNG.DAY: {
@@ -223,7 +252,8 @@ const runRung = async (svc: Svc, u: ReminderUser, rung: Rung, zoomActive: boolea
             event: 'call_reminder_day',
             data: { callAt: u.video_call_starts_at, joinUrl: u.video_call_join_url }
          });
-         logMessenger(u, await sendReminderMessenger(u, 1));
+         // "3 things to know before your call" (switch call_lesson): a line while it's on for them and not played yet.
+         logMessenger(u, await sendReminderMessenger(u, 1, await callLessonLine(svc, u.id)));
          return 'day';
       }
       case RUNG.CONFIRM: {
@@ -270,7 +300,14 @@ const runRung = async (svc: Svc, u: ReminderUser, rung: Rung, zoomActive: boolea
       }
       case RUNG.RELEASE: {
          if (shouldReleaseSlot(u) && (await releaseSlot(svc, u))) return 'released';
-         return null;
+         if (u.video_call_arrived_at) return null;
+         await countdown(svc, u, minutes);
+         return 'min30';
+      }
+      case RUNG.SOON: {
+         if (u.video_call_arrived_at) return null;
+         await countdown(svc, u, minutes);
+         return 'min15';
       }
       case RUNG.STARTING: {
          // The admins' Showed up / No-show card goes out now, not 20 min in, so a borrower can be
@@ -279,14 +316,7 @@ const runRung = async (svc: Svc, u: ReminderUser, rung: Rung, zoomActive: boolea
             console.error('video-call-reminders: early attendance card failed for', u.id, err instanceof Error ? err.message : err)
          );
          if (u.video_call_arrived_at) return 'starting';
-         const body = `Your call is starting now — ${at}. Tap to join.`;
-         await push(svc, u, 'Your Moodeng call is starting now 👋', body, u.video_call_join_url ?? `${SITE_URL}/request-board`);
-         await telegram(u, `Your Moodeng call is starting now 👋\n\n${body}`, joinButton(u), {
-            svc,
-            event: 'call_starting',
-            data: { joinUrl: u.video_call_join_url }
-         });
-         logMessenger(u, await sendStartingMessenger(u));
+         await countdown(svc, u, minutes);
          return 'starting';
       }
       case RUNG.WAITING: {
@@ -327,13 +357,31 @@ serve(async (req) => {
    if (!(await isInternalRequest(svc, req))) return json({ error: 'unauthorized' }, 401);
    const now = Date.now();
 
-   // Every booking from LOOKBACK_H ago to ~25h ahead that hasn't finished the ladder or been decided.
+   // One-off risk check for a borrower (_shared/riskVerdict.ts), e.g. {"risk_verdict":"<user id>","dry":true}:
+   // dry = nothing saved, nothing posted. Used to try the checklist on real borrowers.
+   const body = (await req.clone().json().catch(() => ({}))) as { risk_verdict?: string; hand_read?: HandRead; team_invite?: string; dry?: boolean; stage?: 'pre_call' | 'pre_fund' | 'manual' };
+   if (typeof body.risk_verdict === 'string' && /^[0-9a-f-]{36}$/i.test(body.risk_verdict)) {
+      const v = await runRiskVerdict(svc, body.risk_verdict, { stage: body.stage ?? 'manual', dry: body.dry !== false });
+      return json({ ok: true, verdict: v, text: v ? riskVerdictText(v) : null });
+   }
+
+   // Papers read by hand, as a reply under the loan request's card (_shared/handRead.ts): {"hand_read":{"loan_id":"…","text":"…"}}.
+   // As above, dry unless "dry": false.
+   if (body.hand_read) return json(await postHandRead(svc, body.hand_read, body.dry !== false));
+
+   // One borrower's call only, whatever the switch says: {"team_invite":"<user id>"} (teamCallInvites.ts).
+   if (typeof body.team_invite === 'string' && /^[0-9a-f-]{36}$/i.test(body.team_invite)) {
+      return json({ ok: true, ...(await syncTeamInvites(svc, now, SITE_URL, body.team_invite)) });
+   }
+
+   // Every booking from LOOKBACK_H ago to 8 days ahead that hasn't finished the ladder or been decided.
    const { data, error } = await svc
       .from('users')
       .select(COLUMNS)
       .not('video_call_starts_at', 'is', null)
       .gt('video_call_starts_at', new Date(now - LOOKBACK_H * 60 * 60 * 1000).toISOString())
-      .lt('video_call_starts_at', new Date(now + 25 * 60 * 60 * 1000).toISOString())
+      // 8 days ahead, not 25h: a call booked days out gets its day-before reminder early (callRung).
+      .lt('video_call_starts_at', new Date(now + 8 * 24 * 60 * 60 * 1000).toISOString())
       .lt('video_call_reminder_stage', RUNG.AUTO_NO_SHOW)
       .is('video_call_outcome', null);
    if (error) {
@@ -350,7 +398,7 @@ serve(async (req) => {
       if (Number.isNaN(startsAt)) continue;
       // Already rejected by an admin: no "starting now", no "did they show up?", no auto no-show.
       if (u.loan_access_status === 'rejected') continue;
-      const rung = targetRung((startsAt - now) / 60000);
+      const rung = callRung((startsAt - now) / 60000, u.video_call_scheduled_at, now);
       if (rung <= (u.video_call_reminder_stage ?? 0)) continue;
 
       // Claim the rung first so an overlapping or slow tick can't send the same message twice.
@@ -374,6 +422,12 @@ serve(async (req) => {
    }
 
    tally.sheet_alerts = await alertCallSheets(svc, now);
+   // Each cofounder's calls on the other's calendar, shown as Free (teamCallInvites.ts).
+   try {
+      for (const [k, n] of Object.entries(await syncTeamInvites(svc, now, SITE_URL))) tally[`team_invite_${k}`] = n;
+   } catch (err) {
+      console.error('video-call-reminders: team invites failed', err instanceof Error ? err.message : err);
+   }
    // Messenger booking chats that stopped partway a few hours ago: one nudge each (no new function: free-plan cap).
    tally.booking_nudges = await nudgeStalledChats(svc);
    // Indonesia track: stalled onboarding → a Telegram nudge (max 3, one per 24h; idTrack.ts). This job
@@ -420,6 +474,12 @@ serve(async (req) => {
    } catch (err) {
       console.error('video-call-reminders: vault payback card failed', err);
    }
+   // Daily 09:00 Bangkok: other vault loans borrowers repaid that still need paying into the vault.
+   try {
+      tally.vault_owed_card = (await runVaultOwedDigest(svc, now)) ? 1 : 0;
+   } catch (err) {
+      console.error('video-call-reminders: vault owed card failed', err);
+   }
    // Walt Transfer mode (the default): one "send X USDT to @user" card per open request for the team.
    try {
       const cards = await runWaltTransferPayoutCards(svc, now, Math.max(Date.now() + 10_000, idDeadline - 40_000));
@@ -459,6 +519,21 @@ serve(async (req) => {
    }
    return json({ ok: true, scanned: users.length, ...tally });
 });
+
+// The pre-call risk check (switch telegram_bot_settings.risk_verdict). Never throws: a failed check is logged and
+// the call goes ahead as before.
+// deno-lint-ignore no-explicit-any
+const postPreCallRisk = async (svc: any, userId: string, who: string, chatId: string | undefined, replyTo?: number) => {
+   try {
+      const v = await runRiskVerdict(svc, userId, { stage: 'pre_call' });
+      if (!v) return;
+      const text = riskVerdictText(v, who);
+      if (chatId) await sendTelegramMessage(chatId, text, { replyToMessageId: replyTo, aboutUserIds: [userId] });
+      await postDiscord({ content: text.slice(0, 1990) }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
+   } catch (err) {
+      console.error('video-call-reminders: pre-call risk check failed', err instanceof Error ? err.message : err);
+   }
+};
 
 // ~15 minutes before each onboarding call: "open the call sheet" to Alerts Moodeng HQ (the Telegram team
 // group, telegram_bot_settings.team_group_chat_id) and Discord #bookings, with buttons to the call
@@ -511,16 +586,20 @@ const alertCallSheets = async (svc: any, now: number): Promise<number> => {
          [cancelCallButton(u.id)],
          ...testAccountRow(u.id, u.is_test)
       ];
+      let sheetPost: { message_id?: number } | null = null;
       if (chatId) {
-         await sendTelegramMessage(chatId, text, { inlineKeyboard: keyboard }).catch((err) =>
-            console.error('video-call-reminders: sheet alert Telegram failed', err instanceof Error ? err.message : err)
-         );
+         sheetPost = (await sendTelegramMessage(chatId, text, { inlineKeyboard: keyboard }).catch((err) => {
+            console.error('video-call-reminders: sheet alert Telegram failed', err instanceof Error ? err.message : err);
+            return null;
+         })) as { message_id?: number } | null;
       }
       await postDiscord(
          { content: `${text}\n📋 Call sheet: <${sheetUrl}>${u.video_call_join_url ? `\n🎥 Zoom: <${u.video_call_join_url}>` : ''}` },
          { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] }
       );
       sent += 1;
+      // Secondary warning: the one risk check (_shared/riskVerdict.ts), as a reply under the call-sheet post.
+      if (!u.is_test) await postPreCallRisk(svc, u.id, name, chatId, sheetPost?.message_id);
    }
    return sent;
 };

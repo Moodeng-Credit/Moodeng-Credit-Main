@@ -119,10 +119,12 @@ a {
 /* Borrower dashboard (dashboard-v2) surfaces, used via the `dv2-*` Tailwind colors. Dark card matches
    the global card remap below (#1b1525) so the dashboard sits flush with the rest of the app. */
 :root {
-   --dv2-page: #f7f7f7;
+   --dv2-page: #f6f3fb;
    --dv2-card: #ffffff;
    --dv2-card-tint: #f8f6ff;
    --dv2-tab: #efeaff;
+   /* Soft lilac lift under every dashboard card (dark mode swaps it for a hairline). */
+   --dv2-shadow: 0 1px 2px rgba(76, 45, 140, 0.05), 0 12px 28px -14px rgba(96, 16, 210, 0.18);
 }
 
 html.dark {
@@ -130,6 +132,36 @@ html.dark {
    --dv2-card: #1b1525;
    --dv2-card-tint: #221a31;
    --dv2-tab: #2a2042;
+   --dv2-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+/* Dashboard cards rise in one after another on load. "backwards" leaves no transform behind once
+   it ends, so popups (position: fixed) inside a card still cover the whole screen. */
+@keyframes dv2-rise {
+   from {
+      opacity: 0;
+      transform: translateY(10px);
+   }
+}
+.dv2-stack > * {
+   animation: dv2-rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.dv2-stack > :nth-child(2) {
+   animation-delay: 0.05s;
+}
+.dv2-stack > :nth-child(3) {
+   animation-delay: 0.1s;
+}
+.dv2-stack > :nth-child(4) {
+   animation-delay: 0.15s;
+}
+.dv2-stack > :nth-child(n + 5) {
+   animation-delay: 0.2s;
+}
+@media (prefers-reduced-motion: reduce) {
+   .dv2-stack > * {
+      animation: none;
+   }
 }
 
 /* Light mode paints its own page. Left blank, a phone or computer in dark mode filled it with black
@@ -729,6 +761,40 @@ html.dark .team-page .team-blue-panel {
    animation: connectStepInBack 0.3s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
+/* Guide cards: a forward swipe on a card they haven't done wiggles its Done button (GuideCards, guideSwipe.ts). */
+@keyframes guideDoneNudge {
+   0%,
+   100% {
+      transform: none;
+   }
+
+   20% {
+      transform: translateX(-6px);
+   }
+
+   40% {
+      transform: translateX(6px);
+   }
+
+   60% {
+      transform: translateX(-4px);
+   }
+
+   80% {
+      transform: translateX(4px);
+   }
+}
+
+.guide-done-nudge {
+   animation: guideDoneNudge 0.45s ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+   .guide-done-nudge {
+      animation: none;
+   }
+}
+
 /* Step trail fills in order: circle (pop + purple), its check, then the line to the next circle,
    ending on the current step's ring. "backwards" holds the grey start until each one's turn. */
 @keyframes connectTrailFill {
@@ -1013,6 +1079,22 @@ html.dark .team-page .team-blue-panel {
    animation: connectBubbleIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) 0.08s backwards;
 }
 
+/* Income question pictures (switch intake_pictures): the card's Moodeng pose rises in with each card. */
+@keyframes intakePoseIn {
+   from {
+      opacity: 0;
+      transform: translateY(10px);
+   }
+   to {
+      opacity: 1;
+      transform: none;
+   }
+}
+
+.intake-pose-in {
+   animation: intakePoseIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
 .connect-celebrate-in {
    animation: repaySuccessIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
@@ -1066,6 +1148,7 @@ html.dark .team-page .team-blue-panel {
    .connect-celebrate-pop,
    .connect-stat-in,
    .connect-bubble-in,
+   .intake-pose-in,
    .connect-trail-fill,
    .connect-trail-check,
    .connect-trail-line,
@@ -1336,4 +1419,75 @@ html.dark .team-page .team-blue-panel {
    .tap-float {
       display: none;
    }
+}
+
+/* Admin → Calls, soft-teal look (preview: /admin/calls?look=teal). The Calls screen's colors are
+   CSS variables; without this wrapper every class falls back to the purple admin look. */
+.calls-teal {
+   background: linear-gradient(135deg, #0b2a33 0%, #0d3a45 45%, #0f5563 100%);
+   --ct-card: #123f4a;
+   --ct-deep: #0e3640;
+   --ct-soft: #18505c;
+   --ct-line: #1d5562;
+   --ct-line2: #2a6c7a;
+   --ct-pill: #5fd6dd;
+   --ct-pill-hover: #7fe2e8;
+   --ct-pill-ink: #06343c;
+   --ct-ink: #eefbfc;
+   --ct-dim: #9fc6cc;
+   --ct-soft-ink: #bdf1f4;
+   --ct-faint: #7fa9b0;
+   --ct-gold-text: #ffd166;
+   --ct-gold-ink: #4a3600;
+   --ct-link: #9be7ff;
+   color: var(--ct-ink);
+}
+.calls-teal.calls-teal-light {
+   background: linear-gradient(135deg, #fde9e4 0%, #e6f6f7 30%, #bfe9ec 70%, #8fd8dc 100%);
+   --ct-card: #ffffff;
+   --ct-deep: #eef9fa;
+   --ct-soft: #e3f5f6;
+   --ct-line: #d3e9ec;
+   --ct-line2: #b9dde1;
+   --ct-pill: #0b677a;
+   --ct-pill-hover: #0e7d93;
+   --ct-pill-ink: #ffffff;
+   --ct-ink: #1d2b30;
+   --ct-dim: #5f7479;
+   --ct-soft-ink: #0b677a;
+   --ct-faint: #8aa0a5;
+   --ct-gold-text: #a86a00;
+   --ct-gold-ink: #4a3600;
+   --ct-good: #0f7a4d;
+   --ct-warn: #a85f00;
+   --ct-bad: #c0312b;
+   --ct-link: #0b6fa8;
+}
+.calls-teal [data-flip],
+.calls-teal aside {
+   box-shadow: 0 10px 30px rgba(11, 103, 122, 0.1);
+}
+/* Dark status tints read as stains on white cards: light versions. */
+.calls-teal-light .bg-emerald-950\/30,
+.calls-teal-light .bg-emerald-950\/50,
+.calls-teal-light .bg-emerald-950\/60 {
+   background-color: #e4f7ee;
+}
+.calls-teal-light .bg-amber-950\/60 {
+   background-color: #fff4dc;
+}
+.calls-teal-light .bg-red-950\/60 {
+   background-color: #fdeaea;
+}
+.calls-teal-light .hover\:bg-emerald-950:hover {
+   background-color: #e4f7ee;
+}
+.calls-teal-light .hover\:bg-red-950:hover {
+   background-color: #fdeaea;
+}
+.calls-teal-light .bg-amber-400\/20 {
+   background-color: #ffe9b8;
+}
+.calls-teal-light .bg-black\/30 {
+   background-color: #eef9fa;
 }

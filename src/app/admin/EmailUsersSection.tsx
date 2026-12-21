@@ -55,6 +55,8 @@ export default function EmailUsersSection() {
    const [subject, setSubject] = useState('');
    const [message, setMessage] = useState('');
    const [sending, setSending] = useState(false);
+   // Team rule: important emails cc Emma + George. Untick for a big marketing blast.
+   const [ccTeam, setCcTeam] = useState(true);
    const [sendError, setSendError] = useState<string | null>(null);
    const [results, setResults] = useState<AdminEmailResult[] | null>(null);
    // One key per batch: a retry after a partial failure skips whoever already got it.
@@ -148,7 +150,8 @@ export default function EmailUsersSection() {
             recipients: selectedRows.map((r) => ({ userId: r.id, name: nameFor(r) })),
             subject: subject.trim(),
             message: message.trim(),
-            dedupeKey: batchKey.current
+            dedupeKey: batchKey.current,
+            ccTeam
          });
          setResults(res.results);
          if (res.failed === 0) {
@@ -208,6 +211,16 @@ export default function EmailUsersSection() {
                   <p className="mt-2 whitespace-pre-wrap text-[15px] leading-relaxed">{fill(message.trim(), nameFor(previewFor))}</p>
                </div>
             ) : null}
+
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-[#d9cfe8]">
+               <input
+                  checked={ccTeam}
+                  className="size-5 shrink-0 accent-[#8336f0]"
+                  onChange={(e) => setCcTeam(e.target.checked)}
+                  type="checkbox"
+               />
+               CC emma@moodeng.app + george@moodeng.app on every copy
+            </label>
 
             <div className="flex flex-wrap items-center gap-3">
                <button

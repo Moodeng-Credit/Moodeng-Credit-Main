@@ -1,8 +1,16 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { type ScheduleView, reminderRowCounts, reminderView } from '../_shared/repaymentSchedule.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { getBorrowerTelegramNotificationsEnabled, isPlaceholderEmail, sendBorrowerLoanNotification } from '../_shared/borrowerNotificationDelivery.ts';
+import {
+   getBorrowerTelegramNotificationsEnabled,
+   isPlaceholderEmail,
+   sendBorrowerLoanNotification
+} from '../_shared/borrowerNotificationDelivery.ts';
+import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
+import { sumRemainingIdr } from '../_shared/fxRates.ts';
+import { dueDayBounds, loanTimezone, localHour, QUIET_HOURS_END, resolveTimezone } from '../_shared/loanDeadline.ts';
+import { loadBorrowerTimezones, postDueTeamFeed } from '../_shared/loanDueTeamFeed.ts';
 import {
    getLoanOutstandingAmount,
    getReminderWindows,
@@ -10,14 +18,15 @@ import {
    LoanNotificationRecipient,
    LoanNotificationType
 } from '../_shared/loanNotifications.ts';
-import { sumRemainingIdr } from '../_shared/fxRates.ts';
-import { dueDayBounds, loanTimezone, localHour, QUIET_HOURS_END, resolveTimezone } from '../_shared/loanDeadline.ts';
-import { loadBorrowerTimezones, postDueTeamFeed } from '../_shared/loanDueTeamFeed.ts';
-import { postUpcomingDueDigest } from '../_shared/teamLoanFeed.ts';
 import { loadPushSubscriptions } from '../_shared/pushDelivery.ts';
+import { reminderRowCounts, reminderView, type ScheduleView } from '../_shared/repaymentSchedule.ts';
+import { maybeCallNudge } from '../_shared/callQueue.ts';
+import { loadReminderAnswerPeople, sendFromHour } from '../_shared/reminderAnswerWords.ts';
 import { parseRepayRewardPreview, type RepayRewardPreview } from '../_shared/repayReward.ts';
+import { postUpcomingDueDigest } from '../_shared/teamLoanFeed.ts';
 import { calculateTrustPointRewardDelta, markLoansRepaid } from '../_shared/trustPointRewards.ts';
 import type { TrustPointMilestoneDefinition, TrustPointRewardLoan, TrustPointRewardUser } from '../_shared/trustPointRewards.ts';
+import { loadRewardUnits } from '../_shared/voucherRewardsMode.ts';
 
 const corsHeaders = {
    'Access-Control-Allow-Origin': '*',
@@ -76,7 +85,9 @@ const loadBorrowers = async (supabase: SupabaseClient, userIds: string[]): Promi
 
    const { data, error } = await supabase
       .from('users')
-      .select('id, username, telegram_username, email, cs, is_world_id, is_didit, chat_id, notif_transaction_activity, notif_push, messenger_psid, whatsapp_contact_id, notif_whatsapp, viber_number, notif_viber, market, preferred_locale')
+      .select(
+         'id, username, telegram_username, email, cs, is_world_id, is_didit, chat_id, notif_transaction_activity, notif_push, messenger_psid, whatsapp_contact_id, notif_whatsapp, viber_number, notif_viber, market, preferred_locale'
+      )
       .in('id', userIds);
 
    if (error || !data) {
@@ -170,9 +181,12 @@ const loadTrustPointRewardContext = async (supabase: SupabaseClient, userIds: st
    if (previewsError) {
       console.error('[loan-due-notifications] repay_reward_previews failed', previewsError.message);
    }
+   // Food voucher or Pandesal: the same switch as the screens (voucher_rewards); any failure = food voucher text.
+   const rewardUnits = await loadRewardUnits(supabase, userIds);
    for (const row of (previews ?? []) as Array<{ user_id: string; preview: unknown }>) {
       const preview = parseRepayRewardPreview(row.preview);
-      if (preview) repayRewardByBorrowerId.set(row.user_id, preview);
+      const unit = rewardUnits.get(row.user_id);
+      if (preview) repayRewardByBorrowerId.set(row.user_id, unit ? { ...preview, unit } : preview);
    }
 
    return {
@@ -263,7 +277,9 @@ const notifyBorrower = async (
    dueLabel: string,
    rewardContext: TrustPointRewardContext,
    referenceDate: Date,
-   telegramEnabled: boolean
+   telegramEnabled: boolean,
+   /** Switch reminder_answers on for them: "Can't pay on time?" closes the reminder (borrowerNotificationDelivery.ts). */
+   reminderAnswers = false
 ) => {
    const loanIds = loans.map((loan) => loan.id);
    const countAfterByLoanId = new Map(loans.map((loan) => [loan.id, (loan as ScheduleView<typeof loan>).reminders_count_after]));
@@ -314,14 +330,22 @@ const notifyBorrower = async (
          // "due today" nudge — the moments the borrower actually needs to act on.
          // Not the ≤72h urgent one. Email and Telegram still go out at every
          // window as before; only the lock-screen interruption is gated here.
-         push: type === 'final_reminder' || type === 'due_today' ? { supabase, userId: borrower.id } : undefined
+         push: type === 'final_reminder' || type === 'due_today' ? { supabase, userId: borrower.id } : undefined,
+         reminderAnswers
       }
    );
 
    // A push that landed counts as delivered on its own, so a borrower who has the
    // app on their phone but no email on file still gets the reminder recorded —
    // otherwise the hourly cron would re-send it every hour.
-   if (!delivery.emailSent && !delivery.telegramSent && !delivery.pushSent && !delivery.messengerSent && !delivery.whatsappSent && !delivery.viberQueued) {
+   if (
+      !delivery.emailSent &&
+      !delivery.telegramSent &&
+      !delivery.pushSent &&
+      !delivery.messengerSent &&
+      !delivery.whatsappSent &&
+      !delivery.viberQueued
+   ) {
       return false;
    }
 
@@ -360,9 +384,7 @@ serve(async (req) => {
 
    const { data: loanRows, error } = await supabase
       .from('loans')
-      .select(
-         'id, tracking_id, borrower_user_id, loan_amount, total_repayment_amount, repaid_amount, due_date, due_timezone, funded_at, lender_user_id, repayment_status, market, repay_idr, repaid_idr, repayment_schedule'
-      )
+      .select('*' /* the fee discount is merged on below (loan_fee_discounts) */)
       .eq('loan_status', 'Lent')
       .in('repayment_status', ['Unpaid', 'Partial'])
       // Test loans don't get borrower reminders or team posts.
@@ -374,7 +396,7 @@ serve(async (req) => {
    }
 
    // Split loans (2 payments) are reminded about their next payment: its day and its amount.
-   const loans = (loanRows ?? []).map((loan) => reminderView(loan));
+   const loans = (await withFeeDiscounts(supabase, loanRows ?? [])).map((loan) => reminderView(feeDiscountView(loan))); // fee discount: the borrower's side
 
    const borrowerIds = Array.from(new Set((loans ?? []).map((loan) => loan.borrower_user_id).filter(Boolean))) as string[];
    const borrowers = await loadBorrowers(supabase, borrowerIds);
@@ -384,6 +406,8 @@ serve(async (req) => {
    // Borrowers reachable by push only — no email, no Telegram — still have to get
    // past the reachability gate below.
    const pushableBorrowerIds = new Set((await loadPushSubscriptions(supabase, borrowerIds)).keys());
+   // Switch reminder_answers (off = empty): who gets "Can't pay on time?", and who works nights.
+   const answerPeople = await loadReminderAnswerPeople(supabase, borrowerIds);
 
    const { final, urgent } = getReminderWindows(
       referenceDate,
@@ -447,14 +471,23 @@ serve(async (req) => {
 
       // Never wake someone at 3 AM: hold until their local morning. Nothing is recorded, so the
       // next hourly run picks it up.
-      if (localHour(referenceDate, timezones.get(borrowerId) ?? resolveTimezone(null, null)) < QUIET_HOURS_END) {
+      // Night shift (the reach card, switch reminder_answers): hold until 17:00 their time instead.
+      const answers = answerPeople.get(borrowerId);
+      if (localHour(referenceDate, timezones.get(borrowerId) ?? resolveTimezone(null, null)) < sendFromHour(QUIET_HOURS_END, answers?.night === true)) {
          continue;
       }
 
       // Reachable on at least one channel. Push counts, so a borrower with the
       // app on their phone but no email or Telegram on file still gets reminded.
       // Messenger counts as a channel too (same as the overdue job), so Messenger-only borrowers get reminders.
-      if ((!borrower.email || isPlaceholderEmail(borrower.email)) && !borrower.chat_id && !borrower.messenger_psid && !borrower.whatsapp_contact_id && !borrower.viber_number && !pushableBorrowerIds.has(borrowerId)) {
+      if (
+         (!borrower.email || isPlaceholderEmail(borrower.email)) &&
+         !borrower.chat_id &&
+         !borrower.messenger_psid &&
+         !borrower.whatsapp_contact_id &&
+         !borrower.viber_number &&
+         !pushableBorrowerIds.has(borrowerId)
+      ) {
          continue;
       }
 
@@ -483,7 +516,8 @@ serve(async (req) => {
                dueWithin(bucket.urgent, urgentDueLabel),
                trustPointRewardContext,
                referenceDate,
-               telegramEnabled
+               telegramEnabled,
+               answers?.on === true
             );
             if (wasSent) {
                sentCount += 1;
@@ -499,7 +533,8 @@ serve(async (req) => {
                dueWithin(bucket.final, finalDueLabel),
                trustPointRewardContext,
                referenceDate,
-               telegramEnabled
+               telegramEnabled,
+               answers?.on === true
             );
             if (wasSent) {
                sentCount += 1;
@@ -515,7 +550,8 @@ serve(async (req) => {
                'today',
                trustPointRewardContext,
                referenceDate,
-               telegramEnabled
+               telegramEnabled,
+               answers?.on === true
             );
             if (wasSent) {
                sentCount += 1;
@@ -547,8 +583,22 @@ serve(async (req) => {
    // #loans: once a day, everything coming due in the next 3 days.
    const digestLoans = await postUpcomingDueDigest(supabase, referenceDate);
 
-   return new Response(JSON.stringify({ message: 'Notifications processed', sent: sentCount, failed: failedCount, teamAnnounced: announced, digestLoans }), {
-      status: 200,
-      headers: corsHeaders
-   });
+   // 📞 "Call today" page (switch call_queue): from 15:00 Manila, once a day, the calls still not made. Outside 15:00–17:59
+   // nothing is read; switch off = one cached setting read. A run with a referenceDate (by hand, dry run) only counts.
+   const callNudge = await maybeCallNudge(supabase, referenceDate, Boolean(body.referenceDate));
+
+   return new Response(
+      JSON.stringify({
+         message: 'Notifications processed',
+         sent: sentCount,
+         failed: failedCount,
+         teamAnnounced: announced,
+         digestLoans,
+         ...(callNudge == null ? {} : { callNudge })
+      }),
+      {
+         status: 200,
+         headers: corsHeaders
+      }
+   );
 });

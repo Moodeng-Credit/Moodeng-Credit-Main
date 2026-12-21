@@ -1,21 +1,21 @@
-import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ChangeEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { unwrapResult } from '@reduxjs/toolkit';
 import {
    AlertTriangle,
    ArrowLeft,
+   CalendarDays,
    Check,
    ChevronDown,
+   ChevronRight,
    Clock,
    Copy,
    ExternalLink,
    Loader2,
    MessageCircle,
-   PlayCircle,
    ShieldCheck,
    TrendingUp,
-   Wallet,
-   X
+   Wallet
 } from 'lucide-react';
 import posthog from 'posthog-js';
 import { useDispatch, useSelector, useStore } from 'react-redux';
@@ -23,6 +23,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { erc20Abi } from 'viem';
 import { useAccount, useConnect, useReadContract, useReadContracts, useSwitchChain, useWatchContractEvent } from 'wagmi';
 
+import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 import { useBottomNavPrimaryAction } from '@/components/BottomNavActionContext';
 import RepayInAppBrowserGate from '@/components/RepayInAppBrowserGate';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
@@ -30,27 +31,58 @@ import { TOAST_TYPES } from '@/components/ToastSystem/types';
 import UserAvatar from '@/components/UserAvatar';
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
 
+import { useBorrowAgain } from '@/hooks/useBorrowAgain';
 import { useGeoCheck } from '@/hooks/useGeoCheck';
+import { LIMIT_CEILING_QUERY_KEY, useLimitCeilingState } from '@/hooks/useLimitCeiling';
+import { LIMIT_CLAIMS_QUERY_KEY } from '@/hooks/useLimitClaims';
+import { LIMIT_GROWTH_QUERY_KEY, useLimitGrowth } from '@/hooks/useLimitGrowth';
+import { PACE_QUERY_KEY, usePace } from '@/hooks/usePace';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useLoanData } from '@/hooks/useLoanData';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
+import { autoPaySaidNo, useAutoRepayActiveLoans, useAutoRepayNotPaying } from '@/hooks/useAutoRepaySetup';
+import { FUNDED_EPS, missingCents } from '@/views/repay/missingCents';
+import { useVaultDirectRepay } from '@/hooks/useVaultDirectRepay';
 import useWallet, { type PaymentMethod, toSettlementMethod, useActivePaymentMethod } from '@/hooks/useWallet';
 
 import { parseDateSafely } from '@/utils/dateFormatters';
 import { formatCurrency, toNumber } from '@/utils/decimalHelpers';
 
-import { getCreditLevelNumber, getNextCreditTier, STARTING_CREDIT_LIMIT } from '@/config/creditTiers';
+import {
+   EARLY_MIN_DAYS,
+   getCreditLevelNumber,
+   getIncomeNextLimit,
+   getNextCreditTier,
+   type GrowthRule,
+   STARTING_CREDIT_LIMIT
+} from '@/config/creditTiers';
+import * as stagingTiers from '@/config/creditTiersStaging';
 import { COINS_PH_SUSPENDED, COINS_PH_SUSPENDED_MESSAGE, COINS_PH_SUSPENDED_TITLE } from '@/config/paymentRails';
 import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
+import { useQueryClient } from '@tanstack/react-query';
+
 import { useLocalization } from '@/i18n';
 import { clearPendingBasePayment, hasPendingPaymentForLoan, registerPendingBasePayment } from '@/lib/basePayReconciliation';
-import { countsFromAt, evaluateCreditProgression, isFastRepay } from '@/lib/creditLeveling';
+import {
+   countsFromAt as countsFromAtLive,
+   evaluateCreditProgression as evaluateCreditProgressionLive,
+   isTooEarlyRepay as isTooEarlyRepayLive,
+   onSecondHalfRule
+} from '@/lib/creditLeveling';
+import * as stagingLeveling from '@/lib/creditLevelingStaging';
 import { ensureAllowedChain } from '@/lib/ensureAllowedChain';
-import { detectInAppBrowser, shouldBlockRepayForInAppBrowser } from '@/lib/inAppBrowser';
+import { useLadderLive } from '@/lib/ladderGate';
+import { capUsableLimit } from '@/lib/pace';
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
+import { appLinksUnreliable, detectInAppBrowser, shouldBlockRepayForInAppBrowser } from '@/lib/inAppBrowser';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { getDueDayEnd, getLoanTimezone, getRewardFromAt, isPastDueDay } from '@/lib/loanDeadline';
+import { saveRepaySource, useRepaySourceCardOn } from '@/lib/repaySource';
+import { isRepaidBeforeSecondHalf, shouldAskRepaySource } from '@/lib/repaySourceCopy';
 import { formatIdr, remainingIdr } from '@/lib/loanMarket';
+import { borrowerDueNow, borrowerPaidTotal, borrowerRemaining, borrowerTotal } from '@/lib/feeDiscount';
 import { currentDueDate, currentMilestone } from '@/lib/repaymentSchedule';
+import { cantPayPreviewFrom, daysToDueDay } from '@/lib/reminderAnswers';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
 import { openSupportChat } from '@/lib/support/liveChat';
 import { useUsdcRate } from '@/lib/useUsdcRate';
@@ -60,26 +92,68 @@ import type { AppDispatch, RootState } from '@/store/store';
 import { ERROR_CODES } from '@/types/errorCodes';
 import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
 import type { Loan } from '@/types/loanTypes';
+import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
+import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
+import { LIMIT_GRACE_COPY } from '@/views/dashboard-v2/components/LimitStaysCard';
+// Pandesal bakery hook: "Visit the bakery" on the paid screen (renders nothing unless the bakery is on).
+import { PANDESAL_KEYS } from '@/views/pandesal/apiContext';
+import { BakeryVisitLink, useStreakRewardUnit } from '@/views/pandesal/entry';
+import { TodayGoalLine } from '@/views/pandesal/TodayCard';
+import {
+   capOldRuleNext,
+   capSpinOffer,
+   getSpinOffer,
+   getTierOffer,
+   growsNowLine,
+   oldRuleRaiseCap,
+   ruleForLoan,
+   showRepaySpinNote,
+   spinNextLoanLine,
+   tierAdviceLine,
+   tierEarnsFrom,
+   tierNextLimit,
+   tierNextLoanLine,
+   tierPhaseAt
+} from '@/views/dashboard-v2/limitSpinDisplay';
+import EarlyRepayPlayCard from '@/views/dashboard-v2/components/EarlyRepayPlayCard';
+import { FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
 import { RepayStreakCelebration } from '@/views/dashboard-v2/components/RepayStreak';
+import type { RepayGrowth } from '@/lib/limitGrowth';
+import { previewPaidGrowth, previewRepayGrowth } from '@/lib/limitGrowthPreview';
+import PaidCarousel, { usePaidCarousel } from '@/views/repay/PaidCarousel';
+import PaidGrowthCard, { paidGrowthActive, PaidThanks, paidThanksOnly } from '@/views/repay/PaidGrowthCard';
+import RepayGrowthChoice, { repayGrowthActive } from '@/views/repay/RepayGrowthChoice';
+import { EarlyPayerMedal } from '@/components/feeDiscount/EarlyPayerMedal';
 import { getRewardRuleCopy, getRewardWindow } from '@/views/dashboard-v2/dashboardV2Model';
 import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectKit';
 import { Card, DoneRow, GoldButton, SoftButton, StepHead, WaitRow } from '@/views/indonesia/ui';
 import WaltRepaySteps from '@/views/indonesia/walt/WaltRepaySteps';
 import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
-import AppGuideSteps from '@/views/repay/AppGuideSteps';
+// Base lessons hook (base-lessons branch): off = this flow is unchanged.
+import { BaseAddressReveal, BaseLessonGate, useBaseLessons } from '@/views/baseLessons/BaseLessonGate';
+import { LOST_LINE } from '@/views/baseLessons/strings';
+import { repayVariant } from '@/views/baseLessons/placement';
+import AppGuideSteps, { guideCardTotal } from '@/views/repay/AppGuideSteps';
+import { clearLessonSpot } from '@/views/baseLessons/lessonSpot';
+import { paidLoans, paidWhileAway } from '@/views/repay/paidLoans';
+import { BaseOnlyBox, BuyAmountBox, CopyAmountField, GcryptoBuyBoxes, RepayHelpRow, RepayStoryHead } from '@/views/repay/RepayStory';
 import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/gcryptoBuyAmount';
 import GcryptoPictureSteps from '@/views/repay/GcryptoPictureSteps';
+import RepaySourceCard from '@/views/repay/RepaySourceCard';
+import RepaySpinNote from '@/views/repay/RepaySpinNote';
+// Tansan hook (spec 6r): a cap waiting after a repayment (renders nothing unless caps are on and one waits).
+import CapHandoff from '@/views/tansan/CapHandoffLazy';
 
 // The step-by-step repay (like onboarding): one small card per step, each ending in a green "done".
 // Already holding enough USDC: one screen with the Pay button (no steps).
 const WIZARD_STEPS = ['amount', 'source', 'send', 'pay'] as const;
 type WizardStep = (typeof WIZARD_STEPS)[number];
-const WIZARD_LABELS: Record<WizardStep, string> = {
-   amount: 'How much',
-   source: 'Pick an app',
-   send: 'Send USDC',
-   pay: 'Pay'
-};
+// Auto-pay waiting (see autoPayWaiting): read the loans every 6 s, show the Pay button again after 4 minutes.
+const AUTO_PAY_POLL_MS = 6_000;
+const AUTO_PAY_WAIT_MS = 4 * 60_000;
+// Sending from GCash / PDAX with auto-pay on: the money can land AND be paid out between two looks at the wallet, so
+// the balance alone never says so. Read the loans too while they are on the app steps.
+const SEND_STEP_POLL_MS = 15_000;
 
 // Repay-funnel analytics (PostHog only runs in production, see main.tsx).
 const trackRepay = (event: string, props?: Record<string, unknown>) => {
@@ -88,50 +162,22 @@ const trackRepay = (event: string, props?: Record<string, unknown>) => {
 const repayMemoryKey = (loanId: string) => `moodeng-repay:${loanId}`;
 // Saved as a card number, so a guide whose cards change gets a new key (PDAX went 12 → 7 cards on
 // 2026-11-23): someone mid-way starts that app's cards again instead of landing on the wrong one.
-const GUIDE_VERSION: Partial<Record<string, string>> = { pdax: ':v2' };
+// Bump an app's version when its card list changes, so a saved step never lands on the wrong card.
+const GUIDE_VERSION: Partial<Record<string, string>> = { pdax: ':v2', gcrypto: ':v2' };
 const repayGuideMemoryKey = (loanId: string, source: string) =>
    `moodeng-repay-guide:${loanId}:${source}${GUIDE_VERSION[source] ?? ''}`;
+// When they tapped "I sent it" (the guide's last card). $0 in the wallet always shows "No USDC yet"; for 30 min
+// after "I sent it" it also says "can take up to 30 minutes" (12-08: a borrower tapped "I sent it" without
+// sending, then got "Waiting for your USDC" on every Repay Now for 14 hours and thought the button was broken).
+const repaySentMemoryKey = (loanId: string) => `moodeng-repay-sent:${loanId}`;
+const GUIDE_SOURCES: FundSourceId[] = ['gcrypto', 'pdax', 'coinsph', 'binance', 'moneybees', 'reku', 'tokocrypto', 'indodax', 'pintu'];
+/** This phone remembers them past the first card of some app's steps for this loan. */
+const hasSavedGuide = (loanId: string) =>
+   readStep<number>(repaySentMemoryKey(loanId)) !== null ||
+   GUIDE_SOURCES.some((source) => (readStep<number>(repayGuideMemoryKey(loanId, source)) ?? 0) > 0);
+const NOTHING_ARRIVED_AFTER_MS = 30 * 60 * 1000;
 type RepayMemory = { step: WizardStep; source: FundSourceId; amount: string };
 
-function RepayTrail({ step, onPick }: { step: WizardStep; onPick: (step: WizardStep) => void }) {
-   const index = WIZARD_STEPS.indexOf(step);
-   return (
-      <div className="pt-1">
-         <ol className="flex items-center justify-between gap-1" aria-label={`Step ${index + 1} of ${WIZARD_STEPS.length}`}>
-            {WIZARD_STEPS.map((key, i) => {
-               const done = i < index;
-               const isCurrent = i === index;
-               return (
-                  <li key={key} className="flex flex-1 items-center last:flex-none">
-                     <button
-                        type="button"
-                        aria-current={isCurrent ? 'step' : undefined}
-                        aria-label={WIZARD_LABELS[key]}
-                        disabled={!done}
-                        onClick={() => onPick(key)}
-                        className={`grid size-9 shrink-0 place-items-center rounded-full text-[15px] font-extrabold transition ${
-                           done
-                              ? 'bg-[#2f9e44] text-white'
-                              : isCurrent
-                                ? 'bg-[#ffd75a] text-[#4a2a00] ring-4 ring-[#ffe9a8] dark:ring-[#4a3a10]'
-                                : 'bg-[#efe6cc] text-[#9a8a6a] dark:bg-[#2a2335] dark:text-[#8a7f99]'
-                        }`}
-                     >
-                        {done ? <Check aria-hidden="true" className="size-4" strokeWidth={3.5} /> : i + 1}
-                     </button>
-                     {i < WIZARD_STEPS.length - 1 ? (
-                        <span className={`mx-1 h-1 flex-1 rounded-full ${done ? 'bg-[#2f9e44]' : 'bg-[#efe6cc] dark:bg-[#2a2335]'}`} />
-                     ) : null}
-                  </li>
-               );
-            })}
-         </ol>
-         <p className="mt-2 text-center text-[14px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
-            Step {index + 1} of {WIZARD_STEPS.length} · {WIZARD_LABELS[step]}
-         </p>
-      </div>
-   );
-}
 
 const quickRepaymentFractions = [
    { label: '25%', value: 0.25 },
@@ -168,6 +214,11 @@ const USDCBASE_PHOTO: Record<string, string> = {
    pdax: '/repay-guides/pdax/step8-coin.webp',
    gcrypto: '/repay-guides/gcrypto/step4-confirm.webp'
 };
+// The address card's "Send on Base only" box: the bit of the app's own screen that says Base.
+const BASE_SCREEN: Record<string, { img: string; alt: string }> = {
+   gcrypto: { img: '/base-lessons/gcrypto-send-top.jpg', alt: 'GCrypto send screen that says SEND USDC (Base)' },
+   pdax: { img: '/base-lessons/pdax-usdcbase-pick.jpg', alt: 'PDAX list with USDCBASE (Base) picked, not C-chain or Polygon' }
+};
 
 const fundSources = [
    { id: 'coinsph', label: 'Coins.ph', action: 'Open Coins.ph', href: 'https://coins.ph', deepLink: 'coinsph://' },
@@ -186,6 +237,15 @@ const fundSources = [
    { id: 'indodax', label: 'Indodax', action: 'Open Indodax', href: 'https://indodax.com', deepLink: null },
    { id: 'pintu', label: 'Pintu', action: 'Open Pintu', href: 'https://pintu.co.id', deepLink: null }
 ] as const;
+
+// What to say where the app link can't be used (appLinksUnreliable). Whole sentences, so each one has its own
+// translation. GCrypto lives inside GCash, so the app to open is GCash.
+const OPEN_APP_YOURSELF: Partial<Record<FundSourceId, string>> = {
+   gcrypto: 'Open the GCash app on your phone, then come back here.',
+   pdax: 'Open the PDAX app on your phone, then come back here.',
+   binance: 'Open the Binance app on your phone, then come back here.',
+   coinsph: 'Open the Coins.ph app on your phone, then come back here.'
+};
 
 type FundSourceId = (typeof fundSources)[number]['id'];
 type FundSource = (typeof fundSources)[number];
@@ -345,7 +405,7 @@ const renderSourceLogo = (id: FundSourceId, isSelected = false) => {
    if (id === 'pdax') {
       return (
          <svg className="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            {!isSelected && <circle cx="10" cy="10" r="10" fill="#1B2A4A" />}
+            {!isSelected ? <circle cx="10" cy="10" r="10" fill="#1B2A4A" /> : null}
             <path d="M5 14.5L7.8 5.5H10.2L7.4 14.5H5Z" fill={isSelected ? 'white' : '#00D097'} />
             <path d="M9.8 14.5L12.6 5.5H15L12.2 14.5H9.8Z" fill={isSelected ? 'white' : '#00D097'} />
          </svg>
@@ -376,10 +436,11 @@ const renderSourceLogo = (id: FundSourceId, isSelected = false) => {
    return null;
 };
 
-const getRemainingAmount = (loan: Loan): number => Math.max(0, toNumber(loan.totalRepaymentAmount) - toNumber(loan.repaidAmount));
+// What the borrower still pays: total − repaid, less an attached fee discount (src/lib/feeDiscount.ts).
+const getRemainingAmount = (loan: Loan): number => borrowerRemaining(loan);
 
 const getProgressPercent = (loan: Loan): number => {
-   const total = toNumber(loan.totalRepaymentAmount);
+   const total = borrowerTotal(loan); // their side of the total (less an attached fee discount)
    if (total <= 0) return 0;
 
    return Math.min(100, Math.round((toNumber(loan.repaidAmount) / total) * 100));
@@ -471,6 +532,7 @@ const createPreviewLoan = (overrides: Partial<Loan>): Loan => ({
    ...overrides
 });
 
+const NO_LOANS: Loan[] = [];
 const previewLoans: Loan[] = [
    createPreviewLoan({
       id: 'preview-loan-1',
@@ -543,6 +605,9 @@ export default function Repay() {
    const dispatch = useDispatch<AppDispatch>();
    const { showToast, showToastByConfig } = useToast();
    const { payUsdc } = useWallet();
+   const vaultDirectRepay = useVaultDirectRepay();
+   const autoRepayLoanIds = useAutoRepayActiveLoans();
+   const baseLessonsQuery = useBaseLessons(); // Base lessons hook: fetch early, before the address step
    const account = useAccount();
    // Openfort-locked borrowers send via their embedded wallet; everyone else keeps wallet/Base.
    const activePaymentMethod = useActivePaymentMethod();
@@ -555,6 +620,37 @@ export default function Repay() {
    const reduxStore = useStore<RootState>();
    const loans = useSelector((state: RootState) => state.loans.loans.gloans);
    const usePreviewLoans = shouldUsePreviewLoans(location.search, location.pathname);
+   // Income ceiling (2026-11-27): "Next loan: up to $X" never shows past it (the server caps it too).
+   // `ceilingKnown` is false while it loads or after a failed read: until then no pay-rule note is shown,
+   // because which rule is theirs depends on it.
+   const { ceiling: limitCeilingRow, known: ceilingKnown } = useLimitCeilingState(!usePreviewLoans);
+   // The usable limit (spec 6f, my_pace; refreshed after the repayment): the paid screen's limit numbers
+   // never go above it. No answer = the numbers as before.
+   const { pace: repayPace } = usePace(!usePreviewLoans);
+   const shownLimit = (value: number) => capUsableLimit(value, repayPace?.limit);
+   const limitCeiling = limitCeilingRow?.ceiling ?? null;
+   const queryClient = useQueryClient();
+   // The growth rule for one loan (their rule since the switch, first spin ladder, or the +$10 step), from the server's
+   // answer and the loan's funding date. Never worked out from the ceiling number. No loan = a loan taken now.
+   // The ladder gate (src/lib/ladderGate.ts). CLOSED (or not known yet) = the server grows limits with
+   // staging's code, so this page judges a repayment exactly as today's website: staging's rule per loan (a
+   // low-income loan funded from Nov 28 earns a spin = 'old_spin', everything else the 2nd-half +$10 'step'),
+   // staging's progression (a late repayment still levels up) and staging's next limit.
+   const ladderLive = useLadderLive(!usePreviewLoans);
+   const gateClosed = !usePreviewLoans && !ladderLive;
+   const ruleOf = useCallback(
+      (fundedAt?: string | null): GrowthRule =>
+         gateClosed
+            ? stagingTiers.earnsLimitSpin(limitCeiling, user.createdAt, fundedAt ?? null)
+               ? 'old_spin'
+               : 'step'
+            : ruleForLoan(limitCeilingRow, fundedAt ?? null),
+      [gateClosed, limitCeiling, limitCeilingRow, user.createdAt]
+   );
+   const evaluateCreditProgression = (input: Parameters<typeof evaluateCreditProgressionLive>[0]) =>
+      gateClosed ? stagingLeveling.evaluateCreditProgression(input) : evaluateCreditProgressionLive(input);
+   const isTooEarlyRepay = gateClosed ? stagingLeveling.isTooEarlyRepay : isTooEarlyRepayLive;
+   const countsFromAt = gateClosed ? stagingLeveling.countsFromAt : countsFromAtLive;
 
    // A Base-Account borrower inside Facebook's in-app browser can't complete the Base wallet's
    // popup + passkey handshake, so repayment dead-spinners on "Sending payment…". Detect it and
@@ -568,6 +664,7 @@ export default function Repay() {
    });
    const { allowed: geoAllowed, countryCode: geoCountryCode, loading: geoLoading } = useGeoCheck(usePreviewLoans);
    const { locale } = useLocalization();
+   const hideRaiseAmount = useRaiseAmountHidden();
    // Preview mode skips the geo lookup; ?country=ID (or PH, US, …) stands in for it.
    const previewCountry = usePreviewLoans ? (new URLSearchParams(location.search).get('country')?.toUpperCase() ?? null) : null;
    // Geo no longer gates the page — anyone (including Filipinos abroad) can repay. The local
@@ -591,7 +688,11 @@ export default function Repay() {
       if (user?.id) void dispatch(getUserLoans({ userId: user.id }));
    }, [dispatch, user?.id]);
    // /repay-preview?early=1: a loan funded yesterday, so the "food reward counts from …" note shows.
-   const repayLoans = usePreviewLoans
+   // /repay-preview?allpaid=1: nothing left to pay.
+   const previewAllPaid = usePreviewLoans && new URLSearchParams(location.search).has('allpaid');
+   const repayLoans = previewAllPaid
+      ? NO_LOANS
+      : usePreviewLoans
       ? new URLSearchParams(location.search).has('early')
          ? [
               {
@@ -616,6 +717,8 @@ export default function Repay() {
             .sort((a, b) => parseDateSafely(a.dueDate).getTime() - parseDateSafely(b.dueDate).getTime()),
       [repayLoans, usePreviewLoans, user.id]
    );
+   // Food voucher or Pandesal words for the halfway-rule note (vouchers mode / unknown: exactly as before).
+   const rewardUnit = useStreakRewardUnit(!usePreviewLoans);
 
    const [selectedLoanId, setSelectedLoanId] = useState<string | null>(null);
    const [repaymentAmount, setRepaymentAmount] = useState('');
@@ -628,13 +731,59 @@ export default function Repay() {
       creditLevelUp?: { toLevel: number; newLimit: number } | null;
       /** Repaid within 48h of getting it: their limit stays (the 48-hour rule). */
       fastRepayLimit?: number | null;
+      /** The loan is on the second-half rule (funded since SECOND_HALF_RULE_FROM), not the 48-hour one. */
+      fastRepaySecondHalf?: boolean;
+      /** Their next loan is a first-spin-ladder one (pays any time): the "limit stays" note states this loan's fact only, no "next time". */
+      fastRepayFactOnly?: boolean;
+      /** This payment earned a Limit Spin: show the wheel (or its countdown). */
+      limitSpin?: boolean;
+      /**
+       * A loan on their rule since the switch: the spin card is mounted whatever the server answered, because
+       * a spin that added nothing comes with no level-up at all (the card hides itself when there is none).
+       */
+      ownRuleLoan?: boolean;
+      /** Paid late but within 48 hours: this repayment grew the limit by half the usual step (spec 6w). */
+      graceHalf?: boolean;
+      /** Data first: the loan just repaid, and whether "Where did the money come from?" shows first. */
+      loanId?: string;
+      /** +$1 rule (confirm-loan-payment `growth`, only while it is on): what this repayment added, and why not. */
+      growth?: RepayGrowth | null;
+      /** The server's level-up flags for the paid screen's growth card (+$1 / grace / spin). */
+      growthFlags?: { plusOne?: boolean; grace?: boolean; spin?: boolean };
+      /** Preview only: what the claim button finds waiting. */
+      previewClaimTotal?: number;
+      askSource?: boolean;
    } | null>(() =>
-      // Preview: ?paid=1 shows the "you're paid" screen (screenshots / design review).
+      // Preview: ?paid=1 shows the "you're paid" screen (screenshots / design review); &fastRepay=1 the one after a
+      // too-early repayment (the "Repaid early" card; &spin=plain | none picks its button).
       usePreviewLoans && new URLSearchParams(location.search).get('paid') === '1'
-         ? { reason: 'Medical appointment', paidAmount: 121, coin: 'USDC', trustPoints: 10, creditLevelUp: { toLevel: 3, newLimit: 40 } }
+         ? new URLSearchParams(location.search).get('fastRepay') === '1'
+            ? { reason: 'Medical appointment', paidAmount: 16.5, coin: 'USDC', trustPoints: 0, creditLevelUp: null, fastRepayLimit: 15 }
+            : (() => {
+                 // ?grow=…: the +$1 rule's paid screen (sample answers, src/lib/limitGrowthPreview.ts).
+                 const sample = previewPaidGrowth(new URLSearchParams(location.search).get('grow'));
+                 return sample
+                    ? {
+                         reason: 'Medical appointment',
+                         paidAmount: 16.5,
+                         coin: 'USDC',
+                         trustPoints: 10,
+                         creditLevelUp: null,
+                         limitSpin: Boolean(sample.levelUp.spin),
+                         growth: new URLSearchParams(location.search).get('found') === '1' ? null : sample.repayGrowth,
+                         growthFlags: sample.levelUp,
+                         previewClaimTotal: sample.claimTotal
+                      }
+                    : { reason: 'Medical appointment', paidAmount: 121, coin: 'USDC', trustPoints: 10, creditLevelUp: { toLevel: 3, newLimit: 40 } };
+              })()
          : null
    );
+   const previewEarlySpinParam = usePreviewLoans ? new URLSearchParams(location.search).get('spin') : null;
+   const previewEarlySpin = previewEarlySpinParam === 'none' ? null : previewEarlySpinParam === 'plain' ? 'plain' : 'limit';
    const [showCompletionDetails, setShowCompletionDetails] = useState(false);
+   // "Where did the money come from?" (switch repay_source_card, default off): read once when the page opens,
+   // so the paid screen never waits for it. Loading / error = no card.
+   const repaySourceOn = useRepaySourceCardOn(Boolean(user?.id) && !usePreviewLoans && !isWaltRepay);
    // Acknowledge a partial payment inline (the loan stays active). Shown until the borrower's
    // next interaction so there's no timer to leak; full payoffs use `completion` instead.
    const [partialPaid, setPartialPaid] = useState<{ paidAmount: number; remaining: number; coin: string } | null>(null);
@@ -656,6 +805,10 @@ export default function Repay() {
       return (WIZARD_STEPS as readonly string[]).includes(fromUrl ?? '') ? (fromUrl as WizardStep) : 'amount';
    });
    const [fundSource, setFundSource] = useState<FundSourceId>(heroSourceId);
+   // Step 3 open: fetch the games chunk now, so it's ready by the address card (its 8 s give-up starts there).
+   useEffect(() => {
+      if (wizardStep === 'send' && !inIndonesia) void import('@/views/baseLessons/BaseLessonSteps');
+   }, [wizardStep, inIndonesia]);
    const [showCoinsPaused, setShowCoinsPaused] = useState(false);
    const selectFundSource = (id: FundSourceId) => {
       if (isPausedSource(id)) {
@@ -666,7 +819,6 @@ export default function Repay() {
       setFundSource(id);
    };
    const [copiedAddress, setCopiedAddress] = useState(false);
-   const [showHowToVideo, setShowHowToVideo] = useState(false);
    // The two recommended sources (Moneybees, Coins.ph) show by default; GCrypto/PDAX stay
    // collapsed so a first-timer isn't asked to evaluate four exchanges at once.
    const [showMoreSources, setShowMoreSources] = useState(false);
@@ -687,6 +839,8 @@ export default function Repay() {
    const [justFunded, setJustFunded] = useState<number | null>(null);
    const effectiveJustFunded = previewArriving ? 121 : justFunded;
    const activeSource = fundSources.find((source) => source.id === fundSource) ?? fundSources[0];
+   // Inside Messenger / Facebook the app link breaks our page (Android) or may do nothing (iPhone), so say it instead.
+   const openAppNote = activeSource.deepLink && appLinksUnreliable(inApp) ? (OPEN_APP_YOURSELF[activeSource.id] ?? null) : null;
 
    // Fee tag next to each source's name: the rounded fee for sources we have figures for, otherwise
    // the generic "Small fee".
@@ -806,9 +960,47 @@ export default function Repay() {
    }, [selectedLoanId]);
 
    const selectedLoan = activeLoans.find((loan) => loan.id === selectedLoanId) ?? activeLoans[0];
+   // "+$1 per on-time repayment" (spec design-plus-one §0): the one gate for the new cards. Null (switch off,
+   // tier 1, legacy, Indonesia, not read, failed) = every part of this page exactly as before. Preview:
+   // /repay-preview?grow=early|spin|same|full|used|top|grace|late|notfull and ?paid=1&grow=one|full|grace|spin|used|top|late.
+   const previewGrowParam = usePreviewLoans ? new URLSearchParams(location.search).get('grow') : null;
+   const previewPaid = usePreviewLoans && new URLSearchParams(location.search).get('paid') === '1' ? previewPaidGrowth(previewGrowParam) : null;
+   const limitGrowth = useLimitGrowth({
+      enabled: Boolean(user?.id) && !usePreviewLoans && !isWaltRepay,
+      loanId: selectedLoan?.id ?? null,
+      preview: usePreviewLoans
+         ? previewPaid
+            ? previewPaid.growth
+            : selectedLoan
+              ? previewRepayGrowth(previewGrowParam, selectedLoan.id)
+              : null
+         : undefined
+   });
+   // "Before you repay" carousel: a loan funded under 48 hours ago (dashboard has the same one).
+   // Preview: /repay-preview?early=1 (a loan funded yesterday).
+   const fastRepay = useFastRepayNotice({ loans: activeLoans, isPreview: usePreviewLoans, growth: limitGrowth });
+   // The paid screen while the +$1 rule is on (spec §2): its growth card and carousel. Off = today's paid screen.
+   const paidGrowthOn = Boolean(completion) && paidGrowthActive(limitGrowth, completion?.growth);
+   // This month's growth is used up: a thank you and what they can borrow again, nothing about the limit growing.
+   const paidMonthUsed = paidGrowthOn && completion?.growth?.noneReason === 'month_used';
+   // The same for a repayment we only found paid (auto-pay, another device). Preview: ?paid=1&grow=used&found=1.
+   const thanksOnly = Boolean(completion) && !isWaltRepay && paidThanksOnly(limitGrowth, completion?.growth);
+   const paidCarousel = usePaidCarousel({
+      growth: paidGrowthOn ? limitGrowth : null,
+      monthUsed: paidMonthUsed,
+      enabled: !usePreviewLoans,
+      preview: usePreviewLoans ? { spin: previewEarlySpin } : undefined,
+      locale
+   });
+   // "You can borrow $N again.": asked after the repayment.
+   const borrowAgainAmount = useBorrowAgain({
+      enabled: (paidMonthUsed || thanksOnly) && (usePreviewLoans || activeLoans.length === 0),
+      loanId: completion?.loanId ?? null,
+      preview: usePreviewLoans ? (limitGrowth?.usableLimit ?? null) : undefined
+   });
    const selectedRemaining = selectedLoan ? getRemainingAmount(selectedLoan) : 0;
    // Split loan: what the next payment still needs (the form starts there; "Full" still clears it all).
-   const selectedNextDue = selectedLoan ? (currentMilestone(selectedLoan)?.amountLeft ?? selectedRemaining) : 0;
+   const selectedNextDue = selectedLoan ? borrowerDueNow(selectedLoan) : 0;
    // The remaining balance is displayed rounded to cents, so validate against the rounded
    // value. Otherwise a remaining of e.g. 0.469 shows as "$0.47" but rejects a 0.47 "Full"
    // payment as exceeding the maximum, leaving the borrower unable to clear the loan.
@@ -852,8 +1044,16 @@ export default function Repay() {
    const { modal: verifyModal } = useVerifyYourself('repay');
    const journey = useVerificationJourney();
    const hasCompletedBaseWalletSetup = baseWalletLock.isConfirmedBorrowerWallet;
+   const hasPaidBefore = usePreviewLoans ? previewAllPaid : paidLoans(repayLoans, user.id).length > 0;
    const emptyRepayState = !selectedLoan
-      ? !isWorldIdVerified
+      ? hasPaidBefore
+         ? {
+              actionLabel: 'Request a loan',
+              body: 'You have nothing to pay right now. Thank you!',
+              onAction: () => navigate('/request-board', { state: { openLoanRequest: true } }),
+              title: 'All paid'
+           }
+         : !isWorldIdVerified
          ? // Not verified: their next step on the way to a first loan (wallet → Messenger → bio → call →
            // apply, with the ID check at the end of the request) — same as everywhere else.
            {
@@ -972,8 +1172,9 @@ export default function Repay() {
       : typeof usdcBalanceRaw === 'bigint'
         ? Number(usdcBalanceRaw) / 1e6
         : null;
-   const fundingShortfall = usdcBalance !== null ? Math.max(0, Math.round((selectedRemaining - usdcBalance) * 100) / 100) : null;
-   const hasEnoughToRepay = usdcBalance !== null && usdcBalance >= selectedRemaining - 0.005;
+   // Rounded UP to the cent (missingCents): 16.0115 missing was shown as 16.01 and left a borrower short.
+   const fundingShortfall = usdcBalance !== null ? missingCents(selectedRemaining, usdcBalance) : null;
+   const hasEnoughToRepay = usdcBalance !== null && usdcBalance >= selectedRemaining - FUNDED_EPS;
    const isShortOnFunds = fundingShortfall !== null && fundingShortfall > 0;
    const hasPartialFunds = usdcBalance !== null && usdcBalance > 0 && isShortOnFunds;
    // Under a cent counts as empty: exchanges leave dust like 0.0047 behind after a send.
@@ -1077,6 +1278,83 @@ export default function Repay() {
       }
    }, [isShortOnFunds, hasEnoughToRepay, usdcBalance, selectedLoanId]);
 
+   // Auto-pay (migration 20261202013000) pays this loan from their wallet about a minute after the money
+   // lands. While it does, the page waits for it instead of showing a Pay button: a tap at that same moment
+   // sent the money a second time and showed "Transaction failed" just as the loan got paid (Dec 2026).
+   // After AUTO_PAY_WAIT_MS with no payment, the Pay button comes back. Preview: ?autopay=1&funded=1.
+   const autoPayCovers =
+      !isWaltRepay &&
+      (usePreviewLoans
+         ? new URLSearchParams(location.search).get('autopay') === '1'
+         : Boolean(selectedLoan && autoRepayLoanIds.includes(selectedLoan.id)));
+   const [autoPayWaitedOut, setAutoPayWaitedOut] = useState(false);
+   // Auto-pay only counts money they sent in; this page counts the whole wallet. When the run looked at this
+   // very balance and did not pay (their own money is short, too early, a failed send), the Pay button shows
+   // at once instead of a wait for a payment that will not come.
+   const autoPayNotPaying = useAutoRepayNotPaying(autoPayCovers && hasEnoughToRepay && !usePreviewLoans);
+   const autoPayDeclined = !usePreviewLoans && autoPaySaidNo(autoPayNotPaying, selectedLoan?.id, usdcBalance);
+   const autoPayWaiting = autoPayCovers && hasEnoughToRepay && !autoPayWaitedOut && !autoPayDeclined;
+   useEffect(() => {
+      if (!autoPayCovers || !hasEnoughToRepay || usePreviewLoans || !user?.id) return;
+      const userId = user.id;
+      // Read the loans again every few seconds: the paid screen shows the moment auto-pay records it.
+      const poll = setInterval(() => void dispatch(getUserLoans({ userId })), AUTO_PAY_POLL_MS);
+      const giveUp = setTimeout(() => setAutoPayWaitedOut(true), AUTO_PAY_WAIT_MS);
+      return () => {
+         clearInterval(poll);
+         clearTimeout(giveUp);
+      };
+   }, [autoPayCovers, hasEnoughToRepay, usePreviewLoans, dispatch, user?.id, selectedLoan?.id]);
+
+   // On the app steps the wallet can go from empty to paid without this page ever seeing the money: keep reading the
+   // loans, and read them at once when they come back from the other app. Not tied to the auto-pay list: a loan can
+   // leave that list the moment it is paid.
+   useEffect(() => {
+      if ((autoPayCovers && hasEnoughToRepay) || wizardStep !== 'send' || usePreviewLoans || !user?.id) return;
+      const userId = user.id;
+      const read = () => {
+         if (document.visibilityState === 'visible') void dispatch(getUserLoans({ userId }));
+      };
+      const poll = setInterval(read, SEND_STEP_POLL_MS);
+      document.addEventListener('visibilitychange', read);
+      return () => {
+         clearInterval(poll);
+         document.removeEventListener('visibilitychange', read);
+      };
+   }, [autoPayCovers, hasEnoughToRepay, wizardStep, usePreviewLoans, dispatch, user?.id]);
+
+   // The loan on screen got paid by something other than this page's own Pay tap (auto-pay, the Walt job,
+   // another tab): show the paid screen, not an empty page. Before paint, so the empty state never flashes.
+   const lastOpenLoanRef = useRef<Loan | null>(null);
+   const selfPaidLoanIdsRef = useRef(new Set<string>());
+   useEffect(() => {
+      if (selectedLoan) lastOpenLoanRef.current = selectedLoan;
+   }, [selectedLoan]);
+   useLayoutEffect(() => {
+      if (completion || isProcessing || repayInFlightRef.current || usePreviewLoans) return;
+      const last = lastOpenLoanRef.current;
+      // Nothing was open on this visit (they came back after it was paid): the loan whose steps this phone remembers.
+      const away = last || activeLoans.length > 0 ? null : paidWhileAway(repayLoans, user?.id, hasSavedGuide);
+      const row = last ? repayLoans.find((loan) => loan.id === last.id) : away;
+      if (!row || row.repaymentStatus !== 'Paid' || selfPaidLoanIdsRef.current.has(row.id)) return;
+      lastOpenLoanRef.current = null;
+      setShowCompletionDetails(false);
+      setCompletion({
+         reason: row.reason || last?.reason || 'your loan',
+         paidAmount: borrowerPaidTotal(row),
+         coin: 'USDC',
+         trustPoints: 0,
+         // A raise from this repayment waits to be claimed: the claim card on the paid screen shows it.
+         creditLevelUp: null,
+         ownRuleLoan: ruleOf(row.fundedAt) === 'budget',
+         loanId: row.id,
+         askSource: false
+      });
+      trackRepay('repay_paid_elsewhere', { auto_pay: autoRepayLoanIds.includes(row.id), came_back: !last });
+      // Only when the loans list changes (a fresh read), not on every render.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [repayLoans, completion, isProcessing]);
+
    // Once the borrower's top-up lands, pre-fill the amount so the bottom nav Pay button
    // arms itself — they just tap once. Full amount when fully funded; partial balance when
    // only some USDC has arrived. Only when the add-funds helper is open and they haven't
@@ -1126,14 +1404,80 @@ export default function Repay() {
 
    // Paid in full: forget the saved step and the app's card.
    useEffect(() => {
-      if (!completion || !selectedLoanId) return;
-      clearStep(repayMemoryKey(selectedLoanId));
-      clearStep(repayGuideMemoryKey(selectedLoanId, fundSource));
-   }, [completion, selectedLoanId, fundSource]);
+      if (!completion) return;
+      // Every app's card, not only the last one picked: a card left behind would show the paid screen again later.
+      const paid = new Set([selectedLoanId, completion.loanId, ...selfPaidLoanIdsRef.current].filter((id): id is string => Boolean(id)));
+      for (const id of paid) {
+         clearStep(repayMemoryKey(id));
+         clearStep(repaySentMemoryKey(id));
+         for (const source of GUIDE_SOURCES) clearStep(repayGuideMemoryKey(id, source));
+      }
+      // A half-read Base check belongs to the loan just paid: the next one starts from the first card.
+      clearLessonSpot('repay');
+   }, [completion, selectedLoanId]);
+
+   // "I sent it" time (see repaySentMemoryKey), and a clock that moves while they wait on that card.
+   const [sentAt, setSentAt] = useState<number | null>(null);
+   const [guideRun, setGuideRun] = useState(0);
+   const [restartedEmpty, setRestartedEmpty] = useState(false);
+   const [sentClockMs, setSentClockMs] = useState(() => Date.now());
+   useEffect(() => {
+      setSentAt(selectedLoanId ? readStep<number>(repaySentMemoryKey(selectedLoanId)) : null);
+   }, [selectedLoanId]);
+   useEffect(() => {
+      if (sentAt === null) return;
+      setSentClockMs(Date.now());
+      const timer = window.setInterval(() => setSentClockMs(Date.now()), 30_000);
+      return () => window.clearInterval(timer);
+   }, [sentAt]);
+   const onGuideStep = (key: string) => {
+      if (!selectedLoanId) return;
+      const memory = repaySentMemoryKey(selectedLoanId);
+      if (key === 'final') {
+         setRestartedEmpty(false);
+         // Keep the first time (a reload resumes on this card and must not restart the 30 minutes).
+         const saved = readStep<number>(memory);
+         if (saved === null) {
+            const now = Date.now();
+            writeStep(memory, now);
+            setSentAt(now);
+         } else {
+            setSentAt(saved);
+         }
+      } else if (sentAt !== null) {
+         clearStep(memory);
+         setSentAt(null);
+      }
+   };
+   // Back to card 1 of the app's steps (resetSignal; saved cards cleared too). With an empty wallet the
+   // steps open under a "No USDC yet" banner, so the how-to is right there (owner 12-08).
+   const restartGuide = (from: 'tap' | 'auto' = 'tap') => {
+      if (!selectedLoanId) return;
+      // Every app's saved card for this loan: right after a reload `fundSource` can still be the default app.
+      for (const source of fundSources) clearStep(repayGuideMemoryKey(selectedLoanId, source.id));
+      clearStep(repaySentMemoryKey(selectedLoanId));
+      setSentAt(null);
+      setGuideRun((run) => run + 1);
+      setRestartedEmpty(usdcBalance !== null && usdcBalance < 0.01);
+      trackRepay('repay_guide_restart', { app: fundSource, from: from === 'auto' ? 'nothing_arrived_auto' : 'nothing_arrived' });
+      if (from === 'tap') window.scrollTo({ top: 0, behavior: 'smooth' });
+   };
+   // "I sent it" 30+ minutes ago and still $0: open the steps again by themselves (no tap needed).
+   useEffect(() => {
+      // After the saved step/app for this loan is back (restoredLoanId), so the right app's steps restart.
+      if (isWaltRepay || restoredLoanId !== selectedLoanId || wizardStep !== 'send') return;
+      if (sentAt === null || usdcBalance === null || usdcBalance >= 0.01) return;
+      if (sentClockMs - sentAt >= NOTHING_ARRIVED_AFTER_MS) restartGuide('auto');
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [isWaltRepay, restoredLoanId, selectedLoanId, wizardStep, sentAt, sentClockMs, usdcBalance]);
+   // Money came in: drop the banner.
+   useEffect(() => {
+      if (usdcBalance !== null && usdcBalance >= 0.01) setRestartedEmpty(false);
+   }, [usdcBalance]);
 
    // One event per step, so PostHog shows where people stop. `funded` = already had the USDC (one-tap Pay).
    const wizardFunded =
-      usdcBalance !== null && parsedRepaymentAmount > 0 && usdcBalance + 0.005 >= Math.min(parsedRepaymentAmount, selectedRemainingRounded);
+      usdcBalance !== null && parsedRepaymentAmount > 0 && usdcBalance + FUNDED_EPS >= Math.min(parsedRepaymentAmount, selectedRemainingRounded);
    useEffect(() => {
       if (isWaltRepay || !selectedLoanId || usdcBalance === null) return;
       trackRepay('repay_step', { step: wizardStep, funded: wizardFunded, source: wizardStep === 'amount' ? null : fundSource });
@@ -1186,7 +1530,7 @@ export default function Repay() {
       // a different wagmi wallet is connected (its balance isn't the one we read) and while the
       // balance is still loading (null).
       const payerIsMoodengWallet = method !== 'wallet' || areWalletAddressesEqual(account.address, repayWalletAddress);
-      if (payerIsMoodengWallet && usdcBalance !== null && usdcBalance + 0.005 < parsedRepaymentAmount) {
+      if (payerIsMoodengWallet && usdcBalance !== null && usdcBalance + FUNDED_EPS < parsedRepaymentAmount) {
          const have = usdcBalance < 0.01 ? 0 : usdcBalance;
          showToast(
             TOAST_TYPES.WARNING,
@@ -1222,7 +1566,7 @@ export default function Repay() {
          const remaining = getRemainingAmount(selectedLoan);
          const effectiveRepayment = Math.round(Math.min(parsedRepaymentAmount, remaining) * 1e6) / 1e6;
          const newRepaidAmount = toNumber(selectedLoan.repaidAmount) + effectiveRepayment;
-         const isFullyRepaid = newRepaidAmount >= toNumber(selectedLoan.totalRepaymentAmount) - 0.005;
+         const isFullyRepaid = newRepaidAmount >= borrowerTotal(selectedLoan) - 0.005; // fee discount: their side of the total
          const newRepaymentStatus = isFullyRepaid ? 'Paid' : 'Partial';
          const transferCoin = selectedLoan.coin?.trim() || 'USDC';
          const earnedTrustPoints = getEstimatedTrustPoints(selectedLoan, effectiveRepayment);
@@ -1240,13 +1584,13 @@ export default function Repay() {
                setShowCompletionDetails(false);
                setCompletion({
                   reason: selectedLoan.reason || 'your loan',
-                  paidAmount: toNumber(selectedLoan.totalRepaymentAmount),
+                  paidAmount: borrowerPaidTotal(selectedLoan),
                   coin: transferCoin,
                   trustPoints: earnedTrustPoints,
                   creditLevelUp: { toLevel: getCreditLevelNumber(demoNext), newLimit: demoNext }
                });
             } else {
-               const remainingAfter = Math.max(0, toNumber(selectedLoan.totalRepaymentAmount) - newRepaidAmount);
+               const remainingAfter = Math.max(0, borrowerTotal(selectedLoan) - newRepaidAmount);
                setPartialPaid({ paidAmount: effectiveRepayment, remaining: remainingAfter, coin: transferCoin });
             }
             return;
@@ -1270,6 +1614,8 @@ export default function Repay() {
             usdAmount: effectiveRepayment.toString(),
             loanId: selectedLoan.id,
             coin: transferCoin,
+            // Vault loans repaid from the Instant Wallet go straight into BitRepo's vault (no Pay vault step).
+            vault: vaultDirectRepay ? selectedLoan.vaultAddress : undefined,
             // On Base Pay approval (before confirmation): flip the overlay to "Confirming" and arm
             // reconciliation so an approved-but-unconfirmed repayment still records later.
             onSubmitted: (id) => {
@@ -1332,6 +1678,8 @@ export default function Repay() {
          // Payment cleared: surface the hash so the overlay flips from "Sending" to "Confirming"
          // while the DB catches up.
          paidTxHash = outcome.hash;
+         // Paid by this tap: its own paid screen (or the cancelled overlay) handles it, not the paid-elsewhere watch.
+         selfPaidLoanIdsRef.current.add(selectedLoan.id);
          setPendingTxHash(outcome.hash);
 
          // Server verifies the on-chain transfer before writing status — it returns the
@@ -1345,8 +1693,20 @@ export default function Repay() {
             })
          );
          const confirmedLoan = unwrapResult(confirmResult);
+         // The ceiling answer carries what is left of this month's growth: read it again after a repayment.
+         void queryClient.invalidateQueries({ queryKey: LIMIT_CEILING_QUERY_KEY });
+         // So is the usable limit and quest (my_pace, spec 6f): never kept across a repayment.
+         void queryClient.invalidateQueries({ queryKey: PACE_QUERY_KEY });
+         // And today's spin: a repayment can open its "+$1" slice (the paid screen's spin button reads it).
+         void queryClient.invalidateQueries({ queryKey: PANDESAL_KEYS.today });
+         // And the +$1 rule's month (used, left, the streak): the paid screen's card reads it again.
+         void queryClient.invalidateQueries({ queryKey: LIMIT_GROWTH_QUERY_KEY });
+         // And whether a raise now waits: until that is known the month's numbers stay hidden (hideWaitingRaise).
+         void queryClient.resetQueries({ queryKey: LIMIT_CLAIMS_QUERY_KEY });
          // The server says whether THIS repayment raised the limit (a full-limit loan, repaid in full).
          const serverLevelUp = confirmLoanPayment.fulfilled.match(confirmResult) ? confirmResult.meta.creditLevelUp : null;
+         // +$1 rule: what this repayment added (sent only while the rule is on; null otherwise = the paid screen as before).
+         const serverGrowth = confirmLoanPayment.fulfilled.match(confirmResult) ? confirmResult.meta.growth : null;
          // DB write landed — the reconciler has nothing left to finish for this payment.
          clearPendingBasePayment(outcome.hash);
          await dispatch(getUserLoans({ userId: user.id })).unwrap();
@@ -1369,25 +1729,61 @@ export default function Repay() {
             setShowCompletionDetails(false);
             setCompletion({
                reason: selectedLoan.reason || 'your loan',
-               paidAmount: toNumber(selectedLoan.totalRepaymentAmount),
+               paidAmount: borrowerPaidTotal(selectedLoan),
                coin: transferCoin,
                trustPoints: earnedTrustPoints,
-               creditLevelUp: serverLevelUp
-                  ? { toLevel: getCreditLevelNumber(serverLevelUp.toLimit), newLimit: serverLevelUp.toLimit }
-                  : null,
+               // A spin paid before day 3 waits (unlocksAt): no "new limit" yet, the spin card counts down.
+               // A raise that waits to be claimed (claim) has not moved the limit either: the claim card shows it.
+               creditLevelUp:
+                  serverLevelUp && !serverLevelUp.unlocksAt && !serverLevelUp.claim
+                     ? { toLevel: getCreditLevelNumber(serverLevelUp.toLimit), newLimit: serverLevelUp.toLimit }
+                     : null,
+               // Only when we know their rule (ceiling loaded). Decided per loan, not per borrower: a
+               // first-spin-ladder loan is never "too early"; a loan on their rule since the switch is too
+               // early in its first days (isTooEarlyRepay).
                fastRepayLimit:
-                  !serverLevelUp && isFastRepay(selectedLoan.fundedAt ?? null, new Date().toISOString())
+                  ceilingKnown &&
+                  !serverLevelUp &&
+                  isTooEarlyRepay(selectedLoan.fundedAt ?? null, new Date().toISOString(), selectedLoan.dueDate, selectedLoan.dueTimezone, {
+                     lowIncome: ruleOf(selectedLoan.fundedAt) !== 'step'
+                  })
                      ? user.cs || STARTING_CREDIT_LIMIT
-                     : null
+                     : null,
+               fastRepaySecondHalf: onSecondHalfRule(selectedLoan.fundedAt ?? null),
+               // Their NEXT loan pays any time (the first spin ladder, before the switch): no "next time, pay in
+               // the 2nd half" advice. On their rule since the switch that advice is exactly right.
+               fastRepayFactOnly: ruleOf(null) === 'old_spin',
+               limitSpin: Boolean(serverLevelUp?.spin),
+               graceHalf: serverLevelUp?.grace === true,
+               ownRuleLoan: ruleOf(selectedLoan.fundedAt) === 'budget',
+               loanId: selectedLoan.id,
+               growth: serverGrowth,
+               growthFlags: {
+                  plusOne: serverLevelUp?.plusOne === true,
+                  grace: serverLevelUp?.grace === true,
+                  spin: Boolean(serverLevelUp?.spin)
+               },
+               // Repaid before its 2nd half: one tap first (the payment above is already confirmed).
+               askSource: shouldAskRepaySource({
+                  switchOn: repaySourceOn,
+                  fullyRepaid: true,
+                  early: isRepaidBeforeSecondHalf({
+                     fundedAt: selectedLoan.fundedAt ?? null,
+                     dueDate: selectedLoan.dueDate,
+                     dueTimezone: selectedLoan.dueTimezone,
+                     paidAt: Date.now()
+                  }),
+                  indonesia: isWaltRepay || selectedLoan.market === 'ID'
+               })
             });
          } else {
             // Partial payment: the loan stays active, so acknowledge it inline instead of
             // the full-payoff screen.
             // The server's total (a rupiah-pegged loan is re-priced when a part payment lands).
-            const remainingAfter = Math.max(
-               0,
-               toNumber(confirmedLoan.totalRepaymentAmount ?? selectedLoan.totalRepaymentAmount) - toNumber(confirmedLoan.repaidAmount)
-            );
+            const remainingAfter = borrowerRemaining({
+               ...confirmedLoan,
+               totalRepaymentAmount: confirmedLoan.totalRepaymentAmount ?? selectedLoan.totalRepaymentAmount
+            });
             setPartialPaid({ paidAmount: effectiveRepayment, remaining: remainingAfter, coin: transferCoin });
          }
          // A short success buzz on devices that support it makes the payoff feel tactile.
@@ -1415,8 +1811,18 @@ export default function Repay() {
                'Your payment went through but we could not record it yet. We will keep retrying automatically — contact support if it does not update.'
             );
          } else {
-            console.error('Repayment failed:', error);
-            showToastByConfig(getToastKeyFromErrorCode(ERROR_CODES.TRANSACTION_FAILED));
+            // Auto-pay (or another tab) may have paid this loan a moment ago, which is why this send failed:
+            // read the loans again first. Paid = the paid-elsewhere watch shows the paid screen, no error.
+            const freshLoans = await dispatch(getUserLoans({ userId: user.id }))
+               .unwrap()
+               .catch(() => null);
+            const paidMeanwhile = Boolean(freshLoans?.some((loan) => loan.id === selectedLoan.id && loan.repaymentStatus === 'Paid'));
+            if (paidMeanwhile) {
+               trackRepay('repay_failed_but_paid', { auto_pay: autoRepayLoanIds.includes(selectedLoan.id) });
+            } else {
+               console.error('Repayment failed:', error);
+               showToastByConfig(getToastKeyFromErrorCode(ERROR_CODES.TRANSACTION_FAILED));
+            }
          }
       } finally {
          setIsProcessing(false);
@@ -1444,7 +1850,17 @@ export default function Repay() {
       usePreviewLoans,
       blockForInAppBase,
       usdcBalance,
-      repayWalletAddress
+      repayWalletAddress,
+      // The paid screen's "limit stays" note reads these: never from a stale closure.
+      ruleOf,
+      isTooEarlyRepay,
+      queryClient,
+      limitCeiling,
+      ceilingKnown,
+      // "Where did the money come from?" is decided in here too.
+      repaySourceOn,
+      isWaltRepay,
+      autoRepayLoanIds
    ]);
 
    const handleRepayRef = useRef(handleRepay);
@@ -1588,8 +2004,8 @@ export default function Repay() {
                // Local rails always show. Binance is added here ONLY for users detected
                // outside the Philippines (see the fundSources comment above for why) — it's
                // an added option abroad, never a replacement for the local rails.
-               // Whichever of Coins.ph/PDAX isn't the hero lives here; a suspended
-               // Coins.ph shows greyed out rather than disappearing.
+               // Coins.ph no longer exists (owner, 2026-12-06), so it isn't listed here at all —
+               // no greyed-out row, no "it'll be back" note.
                // Indonesian borrowers get only Pintu/Indodax here (see the fundSources comment).
                const otherSources = inIndonesia
                   ? INDONESIA_OTHER_SOURCE_IDS.map(getFundSource)
@@ -1599,7 +2015,6 @@ export default function Repay() {
                              source.id !== HERO_SOURCE_ID &&
                              (source.id === 'gcrypto' ||
                                 source.id === 'pdax' ||
-                                source.id === 'coinsph' ||
                                 (source.id === 'binance' && !inPhilippines))
                        )
                        .sort((a, b) => Number(isPausedSource(a.id)) - Number(isPausedSource(b.id)));
@@ -1690,11 +2105,9 @@ export default function Repay() {
             <p className="mt-1.5 truncate font-mono text-[22px] font-extrabold leading-tight text-[#1a1240] dark:text-white">
                {formatWalletAddressShort(repayWalletAddress)}
             </p>
-            {copiedAddress && (
-               <p className="mt-1.5 text-[12px] font-medium text-[#16a34a]">
+            {copiedAddress ? <p className="mt-1.5 text-[12px] font-medium text-[#16a34a]">
                   {activeSource.id === 'moneybees' ? 'Now open Moneybees below →' : 'Now paste it into the app below →'}
-               </p>
-            )}
+               </p> : null}
          </button>
          {/* Wrong-network sends lose funds and can't be recovered — make BASE unmissable
                                         at the exact moment the borrower copies the address to paste as a destination. */}
@@ -1856,25 +2269,31 @@ export default function Repay() {
          })()}
 
          {/* CTA button */}
-         <button
-            type="button"
-            onClick={() => {
-               if (!activeSource.deepLink) {
-                  window.open(activeSource.href, '_blank', 'noopener,noreferrer');
-                  return;
-               }
-               // Try app scheme; if app not installed the location change is a no-op,
-               // so fall back to the web URL after 1.5 s.
-               window.location.href = activeSource.deepLink;
-               setTimeout(() => {
-                  window.open(activeSource.href, '_blank', 'noopener,noreferrer');
-               }, 1500);
-            }}
-            className="inline-flex min-h-[52px] w-full items-center justify-center gap-1.5 rounded-[18px] bg-[linear-gradient(180deg,#ffe27a_0%,#ffbe1a_100%)] text-[17px] font-extrabold text-[#4a2a00] shadow-[0_4px_0_#d99a00] active:translate-y-[2px] active:shadow-[0_2px_0_#d99a00]"
-         >
-            {activeSource.action}
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
-         </button>
+         {openAppNote ? (
+            <p className="rounded-xl bg-[#f3effe] px-3.5 py-3 text-center text-[15px] font-bold leading-snug text-[#1a1240] dark:bg-[#1e1535] dark:text-white">
+               {openAppNote}
+            </p>
+         ) : (
+            <button
+               type="button"
+               onClick={() => {
+                  if (!activeSource.deepLink) {
+                     window.open(activeSource.href, '_blank', 'noopener,noreferrer');
+                     return;
+                  }
+                  // Try app scheme; if app not installed the location change is a no-op,
+                  // so fall back to the web URL after 1.5 s.
+                  window.location.href = activeSource.deepLink;
+                  setTimeout(() => {
+                     window.open(activeSource.href, '_blank', 'noopener,noreferrer');
+                  }, 1500);
+               }}
+               className="inline-flex min-h-[52px] w-full items-center justify-center gap-1.5 rounded-[18px] bg-[linear-gradient(180deg,#ffe27a_0%,#ffbe1a_100%)] text-[17px] font-extrabold text-[#4a2a00] shadow-[0_4px_0_#d99a00] active:translate-y-[2px] active:shadow-[0_2px_0_#d99a00]"
+            >
+               {activeSource.action}
+               <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            </button>
+         )}
 
          {/* Fee attribution — only for paid sources */}
          {(() => {
@@ -2063,18 +2482,119 @@ export default function Repay() {
       return <Navigate to="/lender/dashboard" replace />;
    }
 
+   // "Can't pay on time?" (switch reminder_answers) for the loan on screen. It hides itself unless the loan is due within
+   // 3 days or late, the switch is on for them and the server answered; never in Indonesia.
+   // With it, "We couldn't reach your number · Add a new number" when a caller marked their number wrong (the card's own
+   // state says so; switch reach_card): late borrowers come here, never to the loan form.
+   const cantPayCard =
+      selectedLoan && !inIndonesia ? (
+         <CantPayCard
+            loanId={selectedLoan.id}
+            daysToDue={daysToDueDay(currentDueDate(selectedLoan), new Date(), getLoanTimezone(selectedLoan))}
+            preview={usePreviewLoans ? cantPayPreviewFrom(location.search, selectedLoan.id) : undefined}
+            testAccount={user?.isTest === true}
+         />
+      ) : null;
+   // Dev preview only: /repay-preview?gate=1 shows the in-app-browser screen below.
+   const gatePreview = import.meta.env.DEV && usePreviewLoans && new URLSearchParams(location.search).get('gate') === '1';
+
    // In Facebook's in-app browser a Base-Account borrower can't complete the wallet handshake, so
    // replace the (doomed) repay form with the escape hatch. Not shown once a repayment succeeded.
-   if (blockForInAppBase && !completion) {
+   // People who follow moodeng.app/repay from a Messenger reminder land here, so the card is here too.
+   if ((blockForInAppBase || gatePreview) && !completion) {
       return (
          <main className="repay-page min-h-screen bg-md-neutral-200 px-4 pb-28 pt-10">
             <RepayInAppBrowserGate info={inApp} />
+            {cantPayCard ? <div className="mx-auto mt-4 w-full max-w-[440px]">{cantPayCard}</div> : null}
          </main>
       );
    }
 
    if (completion) {
       const hasMoreLoans = activeLoans.length > 0;
+
+      // Early repayment: "Where did the money come from?" first. The answer is saved in the background and
+      // the paid screen follows at once, whether the save works or not.
+      if (completion.askSource && completion.loanId) {
+         const repaidLoanId = completion.loanId;
+         return (
+            <RepaySourceCard
+               onPick={(source) => {
+                  void saveRepaySource(repaidLoanId, source);
+                  setCompletion((current) => (current ? { ...current, askSource: false } : current));
+               }}
+            />
+         );
+      }
+
+      // +$1 rule on (spec design-plus-one §2): hippo → "You're paid" → amount → the growth card → the carousel →
+      // medal / affiliate cards → buttons. One gold button: the carousel's spin slide makes the bottom one quiet.
+      if (!isWaltRepay && paidGrowthOn) {
+         const quietBottom = paidCarousel.slides.includes('spin');
+         const borrowAgain = () => navigate('/request-board', { state: { openLoanRequest: true } });
+         return (
+            <main className="repay-page min-h-screen bg-[#fffaf0] px-4 pb-32 pt-8 text-[#2b2116] dark:bg-[#100d17] dark:text-[#f5efe3]">
+               <div className="mx-auto flex w-full max-w-[440px] flex-col items-center gap-4 text-center" data-testid="paid-growth-screen">
+                  <img src={CONNECT_HIPPOS.approved} alt="" aria-hidden="true" className="h-[170px] w-auto select-none" draggable={false} />
+                  <h1 className="text-[30px] font-extrabold leading-[34px] tracking-[-0.02em]">You’re paid! 🎉</h1>
+                  <div className="flex flex-col items-center">
+                     <span className="text-[40px] font-extrabold leading-[44px]">
+                        {showPesos ? toPesos(completion.paidAmount) : `$${formatCurrency(completion.paidAmount)}`}
+                     </span>
+                     {showPesos ? (
+                        <span className="text-[16px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
+                           ${formatCurrency(completion.paidAmount)} {completion.coin}
+                        </span>
+                     ) : null}
+                  </div>
+                  <PaidGrowthCard
+                     growth={limitGrowth}
+                     paid={completion.growth ?? null}
+                     flags={completion.growthFlags}
+                     locale={locale}
+                     enabled={!usePreviewLoans}
+                     claimPreview={
+                        usePreviewLoans && completion.previewClaimTotal
+                           ? { total: completion.previewClaimTotal, newLimit: (limitGrowth?.limit ?? 15) }
+                           : null
+                     }
+                     spinPrompt={<LimitSpinPrompt className="w-full" enabled={!usePreviewLoans} />}
+                     borrowAgain={borrowAgainAmount}
+                  />
+                  <PaidCarousel
+                     slides={paidCarousel.slides}
+                     limitStreak={paidCarousel.limitStreak}
+                     spin={paidCarousel.spin}
+                     isPreview={usePreviewLoans}
+                     locale={locale}
+                  />
+                  {completion.trustPoints > 0 ? (
+                     <div className="flex w-full flex-col text-left">
+                        <DoneRow>+{completion.trustPoints} Pandesal points</DoneRow>
+                     </div>
+                  ) : null}
+                  {usePreviewLoans || completion.limitSpin ? null : <CapHandoff where="repay" />}
+                  <BakeryVisitLink enabled={!usePreviewLoans} />
+                  <EarlyPayerMedal isPreview={usePreviewLoans} loanIds={loans.map((loan) => loan.id)} />
+                  <AffiliateUnlockedCard isPreview={usePreviewLoans} />
+                  <div className="flex w-full flex-col gap-3">
+                     {hasMoreLoans ? (
+                        quietBottom ? (
+                           <SoftButton onClick={() => setCompletion(null)}>Pay next loan</SoftButton>
+                        ) : (
+                           <GoldButton onClick={() => setCompletion(null)}>Pay next loan</GoldButton>
+                        )
+                     ) : quietBottom ? (
+                        <SoftButton onClick={borrowAgain}>Borrow again</SoftButton>
+                     ) : (
+                        <GoldButton onClick={borrowAgain}>Borrow again</GoldButton>
+                     )}
+                     <SoftButton onClick={() => navigate('/dashboard')}>Home</SoftButton>
+                  </div>
+               </div>
+            </main>
+         );
+      }
 
       // Step-by-step repay: a big, clear "you're paid" with the next thing to do.
       if (!isWaltRepay) {
@@ -2093,24 +2613,72 @@ export default function Repay() {
                         </span>
                      ) : null}
                   </div>
+                  {thanksOnly ? <PaidThanks locale={locale} borrowAgain={borrowAgainAmount} /> : null}
                   <div className="flex w-full flex-col gap-2 text-left">
-                     {completion.creditLevelUp ? <DoneRow>New limit: ${completion.creditLevelUp.newLimit}</DoneRow> : null}
-                     {completion.fastRepayLimit ? (
+                     {completion.creditLevelUp && !completion.limitSpin ? <DoneRow>New limit: ${shownLimit(completion.creditLevelUp.newLimit)}</DoneRow> : null}
+                     {completion.graceHalf ? (
                         <p
                            className="rounded-[14px] bg-[#fff6dc] px-4 py-3 text-[14px] leading-[20px] text-[#6b4a00] dark:bg-[#3a2e10] dark:text-[#ffe27a]"
-                           data-testid="repay-fast-note"
+                           data-testid="repay-grace-note"
                         >
-                           <b>Your limit stays ${completion.fastRepayLimit}.</b> Loans paid back in under 2 days don’t count. Next time,
-                           keep it at least 2 days to level up.
+                           {LIMIT_GRACE_COPY.en.title}
                         </p>
+                     ) : null}
+                     {/* Repaid too early to grow (2026-12-02): no raise, play to grow. The card's gold button ("Spin now"
+                         while today's spin is left, else "Play now") is this screen's one gold button (Borrow again /
+                         Pay next loan turn quiet below). */}
+                     {completion.fastRepayLimit ? (
+                        <EarlyRepayPlayCard
+                           language={locale}
+                           enabled={!usePreviewLoans}
+                           spinButton
+                           preview={usePreviewLoans ? { quest: null, bump: null, spin: previewEarlySpin } : undefined}
+                        />
                      ) : null}
                      {completion.trustPoints > 0 ? <DoneRow>+{completion.trustPoints} Pandesal points</DoneRow> : null}
                   </div>
+                  {usePreviewLoans || completion.limitSpin ? null : <CapHandoff where="repay" />}
+                  {completion.limitSpin || completion.ownRuleLoan ? (
+                     // Nothing to show (read failed, or already watched): the new limit row instead, never neither.
+                     // (It also holds the claim card: a raise that waits for the "Claim" tap.)
+                     <LimitSpinPrompt
+                        className="w-full"
+                        enabled={!usePreviewLoans}
+                        fallback={
+                           completion.limitSpin && completion.creditLevelUp ? (
+                              <div className="flex w-full flex-col text-left">
+                                 <DoneRow>New limit: ${shownLimit(completion.creditLevelUp.newLimit)}</DoneRow>
+                              </div>
+                           ) : null
+                        }
+                     />
+                  ) : (
+                     // A raise earned earlier (or by this loan) that still waits to be claimed. Nothing when none.
+                     <LimitClaimCard className="w-full" enabled={!usePreviewLoans} />
+                  )}
+                  <BakeryVisitLink enabled={!usePreviewLoans} />
+                  {/* The daily loop's next goal / "You waited it out!" (spend on only; nothing otherwise). */}
+                  <TodayGoalLine className="w-full" enabled={!usePreviewLoans} growth={limitGrowth} />
+                  {/* Only when this payment earned a spin: Shark Chomp adds +$1 to it. */}
+                  {completion.limitSpin ? (
+                     <a href="/game" className="text-[15px] font-semibold text-[#6010D2] dark:text-[#C4B8FF]">
+                        Play Shark Chomp 🦈
+                     </a>
+                  ) : null}
                   <RepayStreakCelebration isPreview={usePreviewLoans} />
+                  {/* Fee discount: the Early Payer medal, only when this repayment just earned one. */}
+                  {/* Pandesal hook (contract CHANGES 11): a bakery coupon is not a loan → plain tag, no medal. */}
+                  <EarlyPayerMedal isPreview={usePreviewLoans} loanIds={loans.map((loan) => loan.id)} />
                   <AffiliateUnlockedCard isPreview={usePreviewLoans} />
                   <div className="flex w-full flex-col gap-3">
                      {hasMoreLoans ? (
-                        <GoldButton onClick={() => setCompletion(null)}>Pay next loan</GoldButton>
+                        completion.fastRepayLimit ? (
+                           <SoftButton onClick={() => setCompletion(null)}>Pay next loan</SoftButton>
+                        ) : (
+                           <GoldButton onClick={() => setCompletion(null)}>Pay next loan</GoldButton>
+                        )
+                     ) : completion.fastRepayLimit ? (
+                        <SoftButton onClick={() => navigate('/request-board', { state: { openLoanRequest: true } })}>Borrow again</SoftButton>
                      ) : (
                         <GoldButton onClick={() => navigate('/request-board', { state: { openLoanRequest: true } })}>
                            Borrow again
@@ -2122,6 +2690,22 @@ export default function Repay() {
             </main>
          );
       }
+
+      const waltLevelCard = completion.creditLevelUp ? (
+         <div className="mt-6 flex w-full items-center gap-3 rounded-md-lg bg-md-primary-100 px-4 py-4 text-left animate-[repaySuccessIn_0.4s_cubic-bezier(0.16,1,0.3,1)_0.2s_both]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md-pill bg-md-primary-1200 text-md-neutral-100">
+               <TrendingUp className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+               <p className="text-md-b3 font-semibold text-md-primary-1500">New borrowing limit</p>
+               <p className="mt-0.5 text-md-b2 font-semibold text-md-heading">Credit Level {completion.creditLevelUp.toLevel} unlocked</p>
+            </div>
+            <div className="shrink-0 text-right">
+               <p className="text-md-h4 font-semibold text-md-primary-1500">${shownLimit(completion.creditLevelUp.newLimit)}</p>
+               <p className="text-md-b3 font-medium text-md-neutral-1200">limit</p>
+            </div>
+         </div>
+      ) : null;
 
       return (
          <main className="repay-page min-h-screen bg-md-neutral-200 px-4 pb-32 pt-5 text-md-heading sm:px-6">
@@ -2143,24 +2727,19 @@ export default function Repay() {
                      </span>
                   ) : null}
 
-                  {completion.creditLevelUp ? (
-                     <div className="mt-6 flex w-full items-center gap-3 rounded-md-lg bg-md-primary-100 px-4 py-4 text-left animate-[repaySuccessIn_0.4s_cubic-bezier(0.16,1,0.3,1)_0.2s_both]">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md-pill bg-md-primary-1200 text-md-neutral-100">
-                           <TrendingUp className="h-5 w-5" aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                           <p className="text-md-b3 font-semibold text-md-primary-1500">New borrowing limit</p>
-                           <p className="mt-0.5 text-md-b2 font-semibold text-md-heading">
-                              Credit Level {completion.creditLevelUp.toLevel} unlocked
-                           </p>
-                        </div>
-                        <div className="shrink-0 text-right">
-                           <p className="text-md-h4 font-semibold text-md-primary-1500">${completion.creditLevelUp.newLimit}</p>
-                           <p className="text-md-b3 font-medium text-md-neutral-1200">limit</p>
-                        </div>
-                     </div>
-                  ) : null}
+                  {completion.limitSpin || completion.ownRuleLoan ? (
+                     // The raise came from a Limit Spin: the wheel (or its countdown), not a "level unlocked" number.
+                     // Nothing to show (read failed, or already watched): the level card instead, never neither.
+                     // (It also holds the claim card: a raise that waits for the "Claim" tap.)
+                     <LimitSpinPrompt className="mt-6 w-full" enabled={!usePreviewLoans} fallback={waltLevelCard} />
+                  ) : (
+                     <>
+                        {waltLevelCard}
+                        <LimitClaimCard className="mt-6 w-full" enabled={!usePreviewLoans} />
+                     </>
+                  )}
 
+                  {usePreviewLoans || completion.limitSpin ? null : <CapHandoff where="repay" className="mt-5" />}
                   <div className="mt-5 w-full empty:hidden">
                      <RepayStreakCelebration isPreview={usePreviewLoans} />
                   </div>
@@ -2276,76 +2855,182 @@ export default function Repay() {
             }
          `;
 
-   const howToVideoModal = showHowToVideo ? (
-      <div
-         className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4"
-         role="dialog"
-         aria-modal="true"
-         aria-label="How to repay"
-         onClick={() => setShowHowToVideo(false)}
-      >
-         <div className="relative w-full max-w-[360px]" onClick={(e) => e.stopPropagation()}>
-            <button
-               type="button"
-               onClick={() => setShowHowToVideo(false)}
-               className="absolute -top-12 right-0 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 focus:outline-none focus:ring-2 focus:ring-white/60"
-               aria-label="Close video"
-            >
-               <X className="h-5 w-5" aria-hidden="true" />
-            </button>
-            <div className="overflow-hidden rounded-2xl bg-black shadow-md-card" style={{ aspectRatio: '9 / 16' }}>
-               <iframe
-                  src="https://www.youtube.com/embed/Eu9JzDMOSmw?autoplay=1"
-                  title="How to repay a Moodeng loan"
-                  className="h-full w-full"
-                  style={{ border: 0 }}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                  allowFullScreen
-               />
-            </div>
-         </div>
-      </div>
-   ) : null;
-
    // ── Step-by-step repay (Philippines and everyone else; Indonesia-track borrowers use Walt above) ──
    if (!isWaltRepay && selectedLoan) {
       const payAmount = hasValidPayAmount ? Math.min(parsedRepaymentAmount, selectedRemainingRounded) : 0;
-      const amountShortfall = usdcBalance !== null ? Math.max(0, Math.round((payAmount - usdcBalance) * 100) / 100) : null;
-      const amountFunded = usdcBalance !== null && payAmount > 0 && usdcBalance + 0.005 >= payAmount;
+      const amountShortfall = usdcBalance !== null ? missingCents(payAmount, usdcBalance) : null;
+      const amountFunded = usdcBalance !== null && payAmount > 0 && usdcBalance + FUNDED_EPS >= payAmount;
       const clearsLoan = payAmount >= selectedRemainingRounded;
       // Enough USDC already: one screen, one tap (no steps).
       const quickPay = wizardStep === 'amount' && amountFunded;
       // Paying off a full-limit loan moves them up a tier ([[credit-leveling-rule]]).
       // Same rule the server applies when the loan is marked Paid (src/lib/creditLeveling.ts mirrors
       // supabase/functions/_shared/creditAndPoints.ts): a full-limit loan repaid in full → next tier.
+      const loanRule = ruleOf(selectedLoan.fundedAt);
       const progression = evaluateCreditProgression({
          currentLimit: user.cs,
          isVerified: isWorldIdVerified,
          repaidAmount: toNumber(selectedLoan.repaidAmount) + payAmount,
-         totalRepaymentAmount: toNumber(selectedLoan.totalRepaymentAmount),
+         totalRepaymentAmount: borrowerTotal(selectedLoan), // fee discount: paying their side closes the loan
          loanAmount: toNumber(selectedLoan.loanAmount),
          dueDate: selectedLoan.dueDate,
          dueTimezone: selectedLoan.dueTimezone,
          paidAt: new Date().toISOString(),
          fundedAt: selectedLoan.fundedAt ?? null,
-         joinedAt: user.createdAt ?? null
+         joinedAt: user.createdAt ?? null,
+         // Indonesia is exempt from the on-time requirement (the loan carries the borrower's market)
+         market: isIdTrackUser || selectedLoan.market === 'ID' ? 'ID' : null,
+         lowIncome: loanRule !== 'step'
       });
       const currentLimit = user.cs || STARTING_CREDIT_LIMIT;
-      const nextLimit = progression.shouldLevelUp ? progression.nextLimit : currentLimit;
-      // The 48-hour rule: paying now won't level them up — say so before they pay, with when it would.
+      const nowIso = new Date().toISOString();
+      const nowMs = Date.parse(nowIso);
+      // Their rule since the switch: where paying NOW falls for this loan (its first days: nothing; then one
+      // spin; from its 2nd half, on time: the limit grows; late: nothing), and what a held repayment adds.
+      // A number is only shown when their step and what is left of the month are known.
+      const ownRuleLoan = loanRule === 'budget';
+      const loanTz = getLoanTimezone(selectedLoan);
+      const secondHalfFrom = countsFromAt(selectedLoan.fundedAt, selectedLoan.dueDate, selectedLoan.dueTimezone);
+      const earnsFromMs = ownRuleLoan ? tierEarnsFrom(selectedLoan.fundedAt, limitCeilingRow?.earlyDays) : Number.NaN;
+      const growsFromMs = ownRuleLoan && secondHalfFrom ? Math.max(secondHalfFrom.getTime(), earnsFromMs) : Number.NaN;
+      const tierPhase = ownRuleLoan
+         ? tierPhaseAt({ now: nowMs, earnsFrom: earnsFromMs, growsFrom: growsFromMs, deadline: getDueDayEnd(selectedLoan.dueDate, loanTz).getTime() })
+         : null;
+      // Would this loan count at all (verified, a full-limit loan, paid in full)? Asked as if it were paid on
+      // its first growing day, so the answer does not depend on today.
+      const ownRuleCounts =
+         ownRuleLoan && Number.isFinite(growsFromMs)
+            ? evaluateCreditProgression({
+                 currentLimit: user.cs,
+                 isVerified: isWorldIdVerified,
+                 repaidAmount: toNumber(selectedLoan.repaidAmount) + payAmount,
+                 totalRepaymentAmount: borrowerTotal(selectedLoan), // fee discount: paying their side closes the loan (as in `progression` above)
+                 loanAmount: toNumber(selectedLoan.loanAmount),
+                 dueDate: selectedLoan.dueDate,
+                 dueTimezone: selectedLoan.dueTimezone,
+                 paidAt: new Date(growsFromMs).toISOString(),
+                 fundedAt: selectedLoan.fundedAt ?? null,
+                 joinedAt: user.createdAt ?? null,
+                 market: isIdTrackUser || selectedLoan.market === 'ID' ? 'ID' : null,
+                 lowIncome: true
+              }).shouldLevelUp
+            : false;
+      const tierOffer =
+         tierPhase && ownRuleCounts
+            ? getTierOffer({
+                 limit: currentLimit,
+                 ceiling: limitCeiling,
+                 budget: limitCeilingRow?.budget,
+                 budgetLeft: limitCeilingRow?.budgetLeft,
+                 step: limitCeilingRow?.step,
+                 phase: tierPhase
+              })
+            : null;
+      // A loan from before the switch keeps its rule, but a raise written after the switch is cut to their
+      // month and their step (oldRuleRaiseCap): paying now is when it is written.
+      const oldRuleCap = ownRuleLoan || gateClosed ? null : oldRuleRaiseCap(limitCeilingRow, nowMs);
+      const cappedNext = gateClosed
+         ? // Staging's next limit, word for word.
+           limitCeiling
+            ? stagingTiers.getIncomeNextLimit(currentLimit, limitCeiling, user.createdAt ?? null, selectedLoan.fundedAt ?? null)
+            : progression.nextLimit
+         : capOldRuleNext(
+              currentLimit,
+              limitCeiling
+                 ? getIncomeNextLimit(currentLimit, limitCeiling, user.createdAt ?? null, selectedLoan.fundedAt ?? null, loanRule)
+                 : progression.nextLimit,
+              oldRuleCap
+           );
+      // Their rule since the switch: a next limit only when paying NOW grows it (2nd half, on time) and the
+      // amount is known. Before that a repayment gets a spin at most, which promises nothing.
+      const tierNext = tierOffer && tierOffer.phase === 'full' ? tierNextLimit(currentLimit, tierOffer) : null;
+      const nextLimit = ownRuleLoan ? (tierNext ?? currentLimit) : !progression.shouldLevelUp ? currentLimit : cappedNext;
+      // A first-spin-ladder loan: the next limit is "$17 or more" (or their ceiling when that's all that fits).
+      const spinOffer =
+         progression.shouldLevelUp && loanRule === 'old_spin'
+            ? capSpinOffer(getSpinOffer(currentLimit, limitCeiling), currentLimit, oldRuleCap)
+            : null;
+      const tierChip = tierOffer ? tierNextLoanLine(currentLimit, tierOffer, locale, hideRaiseAmount) : null;
+      // Too early to grow the limit (the second-half rule; older loans the 48-hour one): say so before they
+      // pay, with when it would. (A loan on their rule since the switch has its own line below.)
+      // Not when this month's growth is used up: no date would raise it (and the server's answer may still be loading).
+      const monthGone = oldRuleCap !== null && limitCeilingRow?.budgetLeft != null && limitCeilingRow.budgetLeft < 1;
       const fastCountsFrom =
-         clearsLoan && isFastRepay(selectedLoan.fundedAt ?? null, new Date().toISOString()) ? countsFromAt(selectedLoan.fundedAt) : null;
+         !monthGone && ceilingKnown && clearsLoan && !ownRuleLoan && isTooEarlyRepay(selectedLoan.fundedAt ?? null, nowIso, selectedLoan.dueDate, selectedLoan.dueTimezone, {
+                     lowIncome: loanRule !== 'step'
+                  })
+            ? countsFromAt(selectedLoan.fundedAt, selectedLoan.dueDate, selectedLoan.dueTimezone, {
+                 lowIncome: loanRule !== 'step'
+              })
+            : null;
+      const fastSecondHalf =
+         onSecondHalfRule(selectedLoan.fundedAt ?? null) &&
+         !(fastCountsFrom && fastCountsFrom.getTime() === Date.parse(String(selectedLoan.fundedAt)) + EARLY_MIN_DAYS * 86_400_000);
       const fastNote = fastCountsFrom ? (
          <span className="text-[13px] font-medium leading-[17px] text-[#7a6a4f] dark:text-[#bfb29a]" data-testid="repay-fast-before-note">
             ⏳ Pay from{' '}
             {fastCountsFrom.toLocaleString('en-US', {
                month: 'short',
                day: 'numeric',
-               hour: 'numeric',
-               minute: '2-digit',
+               ...(fastSecondHalf ? {} : { hour: 'numeric', minute: '2-digit' }),
                timeZone: getLoanTimezone(selectedLoan)
             })}{' '}
-            to raise your limit — keep loans at least 2 days.
+            {loanRule === 'old_spin'
+               ? 'to earn a spin 🎡'
+               : // An older loan of someone whose next loan pays any time (first spin ladder): only this loan's
+                 // fact, no general rule (2nd half, 2 days) that isn't theirs.
+                 ruleOf(null) === 'old_spin'
+                 ? 'to raise your limit with this loan.'
+                 : fastSecondHalf
+                   ? 'to raise your limit: the 2nd half of your loan.'
+                   : 'to raise your limit — keep loans at least 2 days.'}
+         </span>
+      ) : null;
+      // Low-income spin ladder: paying any time earns the spin; it opens on day 3 at the earliest, and never
+      // less than 3 days after their previous spin (the date comes from the server, RepaySpinNote).
+      // Only with room under their ceiling (like the reward chip) and once the ceiling is known: at 35/35 there
+      // is no spin to earn. Not shown = RepaySpinNote isn't mounted, so its server read doesn't run.
+      // Gate closed: staging's own spin note, word for word (its unlock day: funded + 3 days).
+      const stagingSpinUnlock =
+         gateClosed && clearsLoan && progression.shouldLevelUp && stagingTiers.earnsLimitSpin(limitCeiling, user.createdAt, selectedLoan.fundedAt)
+            ? stagingTiers.limitSpinUnlockAt(selectedLoan.fundedAt)
+            : null;
+      const stagingSpinNote = stagingSpinUnlock ? (
+         <span className="text-[13px] font-medium leading-[17px] text-[#7a6a4f] dark:text-[#bfb29a]" data-testid="repay-spin-note">
+            🎡 <span>Paying earns a spin.</span>
+            {stagingSpinUnlock.getTime() > Date.now() ? (
+               <>
+                  {' '}
+                  <span>It unlocks</span>{' '}
+                  {stagingSpinUnlock.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: getLoanTimezone(selectedLoan) })}
+               </>
+            ) : null}
+         </span>
+      ) : null;
+      const spinNote = gateClosed ? stagingSpinNote : showRepaySpinNote({
+         ceilingKnown,
+         clearsLoan,
+         shouldLevelUp: progression.shouldLevelUp,
+         // The first spin ladder only. (A spin on their rule since the switch usually adds nothing: it is
+         // said in that rule's own line, never as "paying earns a spin".)
+         earnsSpin: loanRule === 'old_spin',
+         funded: Boolean(selectedLoan.fundedAt),
+         limit: currentLimit,
+         ceiling: limitCeiling
+      }) ? (
+         <RepaySpinNote loanId={selectedLoan.id} enabled={!usePreviewLoans} />
+      ) : null;
+      // Their rule since the switch, before the days that grow the limit: "Pay from Dec 25 to grow your limit.
+      // Pay now: one spin, no sure raise." (or, in the first days, "… Before Dec 15, paying adds nothing.").
+      // Only for a loan that would count and can still add something; nothing in the 2nd half or when late.
+      const shortDate = (at: number) => new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', timeZone: loanTz });
+      const tierLine =
+         ceilingKnown && clearsLoan && tierOffer?.canGrow && (tierOffer.phase === 'early' || tierOffer.phase === 'too_early')
+            ? tierAdviceLine(tierOffer.phase, { growsFrom: shortDate(growsFromMs), earnsFrom: shortDate(earnsFromMs) }, locale)
+            : null;
+      const tierNote = tierLine ? (
+         <span className="text-[13px] font-medium leading-[17px] text-[#7a6a4f] dark:text-[#bfb29a]" data-testid="repay-own-rule-note">
+            {tierLine}
          </span>
       ) : null;
       const goTo = (next: WizardStep) => {
@@ -2364,13 +3049,17 @@ export default function Repay() {
       };
       // PDAX: they type the pesos. Its price runs ~2% over the market rate and sending out costs a
       // little USDC, so round up with a buffer.
-      const pdaxPesos =
-         amountShortfall !== null && amountShortfall > 0
-            ? `₱${(Math.ceil(((amountShortfall + 0.5) * phpRate * 1.03) / 10) * 10).toLocaleString('en-PH')}`
-            : null;
+      const pdaxPesosValue =
+         amountShortfall !== null && amountShortfall > 0 ? Math.ceil(((amountShortfall + 0.5) * phpRate * 1.03) / 10) * 10 : null;
+      const pdaxPesos = pdaxPesosValue !== null ? `₱${pdaxPesosValue.toLocaleString('en-PH')}` : null;
+      const gcryptoBuy = amountShortfall !== null && amountShortfall > 0 ? suggestedGcryptoBuyAmount(amountShortfall) : null;
+      // Pesos to top up for that buy. GCash sells USDC a little over the market rate, so round up with a small
+      // cushion (₱10s); pesos left over just stay in their GCrypto.
+      const gcryptoPesos =
+         gcryptoBuy !== null && showPesos ? `₱${(Math.ceil((gcryptoBuy * phpRate * 1.02) / 10) * 10).toLocaleString('en-PH')}` : null;
       const buyTip = (() => {
          if (amountShortfall === null || amountShortfall <= 0) return null;
-         if (activeSource.id === 'gcrypto') return `Buy $${formatCurrency(suggestedGcryptoBuyAmount(amountShortfall))} USDC`;
+         if (activeSource.id === 'gcrypto' && gcryptoBuy !== null) return `Buy $${formatCurrency(gcryptoBuy)} USDC`;
          // PDAX: they type the pesos, so show pesos. PDAX's price runs ~2% over the market rate and
          // sending out costs a little USDC, so round up with a buffer.
          if (activeSource.id === 'pdax') return `Type ${pdaxPesos}`;
@@ -2378,37 +3067,54 @@ export default function Repay() {
          if (breakdown) return `Buy $${formatCurrency(getAmountToBuy(breakdown, amountShortfall))} USDC`;
          return `Buy a bit more than $${formatCurrency(amountShortfall)} USDC`;
       })();
-      // Under the "Buy …" header: the pesos for a dollar figure, and why it's less than the loan.
-      const buySubtitle = (() => {
-         if (amountShortfall === null || amountShortfall <= 0) return undefined;
-         const parts: string[] = [];
-         if (showPesos && activeSource.id === 'gcrypto') parts.push(`≈ ${toPesos(suggestedGcryptoBuyAmount(amountShortfall))}`);
-         if (usdcBalance !== null && usdcBalance >= 0.01) parts.push(`You have $${formatCurrency(usdcBalance)} already`);
-         parts.push('covers fees');
-         return parts.join(' · ');
+      const cents = (n: number) => Math.round(n * 100) / 100;
+      // GCrypto card "How much USDC to buy": the lines add up to the big number exactly. Balance not read yet:
+      // say so (never an empty card); Got it stays on, as the old guide never waited on the balance.
+      const howMuch =
+         activeSource.id === 'gcrypto' && usdcBalance === null ? (
+            <WaitRow>Checking your wallet…</WaitRow>
+         ) : activeSource.id === 'gcrypto' && gcryptoBuy !== null && amountShortfall !== null ? (
+            <BuyAmountBox
+               amount={formatCurrency(gcryptoBuy)}
+               unit="USDC"
+               sub={showPesos ? `≈ ${toPesos(gcryptoBuy)}` : undefined}
+               lines={[
+                  { label: 'You pay', value: `$${formatCurrency(payAmount)}` },
+                  ...(cents(payAmount - amountShortfall) >= 0.01
+                     ? [{ label: 'Already in your wallet', value: `−$${formatCurrency(cents(payAmount - amountShortfall))}` }]
+                     : []),
+                  {
+                     label: cents(gcryptoBuy - amountShortfall) > 0.01 ? 'Send fee + 1 USDC minimum' : 'GCrypto send fee',
+                     value: `+$${formatCurrency(cents(gcryptoBuy - amountShortfall))}`
+                  }
+               ]}
+            />
+         ) : null;
+      // The buy card's one thing to copy: the amount to type in the app (bare number, pastes straight in).
+      const buyField =
+         activeSource.id === 'gcrypto' && gcryptoBuy !== null ? (
+            <div className="flex flex-col gap-3">
+               <CopyAmountField
+                  label="Copy this amount"
+                  amount={formatCurrency(gcryptoBuy)}
+                  unit="USDC"
+                  copyText={gcryptoBuy.toFixed(2)}
+               />
+               <GcryptoBuyBoxes amount={formatCurrency(gcryptoBuy)} />
+            </div>
+         ) : activeSource.id === 'pdax' && pdaxPesosValue !== null ? (
+            <CopyAmountField
+               label="Type this in pesos, then Buy"
+               amount={pdaxPesosValue.toLocaleString('en-PH')}
+               unit="pesos"
+               copyText={String(pdaxPesosValue)}
+            />
+         ) : null;
+      // Left cell of the money box: "Due", or "Payment 1 of 2" on a split loan.
+      const dueLabel = (() => {
+         const next = currentMilestone(selectedLoan);
+         return next ? `Payment ${next.index + 1} of ${next.count}` : 'Due';
       })();
-      const backLink = (to: WizardStep) => (
-         <button
-            type="button"
-            onClick={() => goTo(to)}
-            className="mx-auto mt-1 text-[15px] font-bold text-[#8a7a5a] underline-offset-2 hover:underline dark:text-[#c9b98f]"
-         >
-            ← Back
-         </button>
-      );
-      const dueLine = (
-         <span
-            className={`inline-flex items-center gap-1.5 text-[15px] font-bold ${
-               isLoanOverdue(selectedLoan) || isLoanDueSoon(selectedLoan)
-                  ? 'text-red-600 dark:text-red-400'
-                  : 'text-[#7a6a4f] dark:text-[#bfb29a]'
-            }`}
-         >
-            <Clock className="size-4 shrink-0" aria-hidden="true" />
-            {getPaymentPrefix(selectedLoan)}
-            {isLoanOverdue(selectedLoan) ? 'Past due' : `Due ${getDueDateShortCopy(selectedLoan)} · ${getDueCountdownCopy(selectedLoan)}`}
-         </span>
-      );
       // Pesos big, dollars small (Indonesian-geo borrowers just see dollars).
       const bigMoney = (usd: number) => (
          <div className="flex flex-col items-center">
@@ -2432,12 +3138,33 @@ export default function Repay() {
             : null;
       const earlyRewardNote = rewardWindow ? (
          <span className="text-[13px] font-medium leading-[17px] text-[#7a6a4f] dark:text-[#bfb29a]" data-testid="repay-early-reward-note">
-            {getRewardRuleCopy(locale).countsFrom(rewardWindow.from)}
+            {getRewardRuleCopy(locale, rewardUnit).countsFrom(rewardWindow.from)}
          </span>
       ) : null;
+      // +$1 rule (spec design-plus-one §1): when on for them and this is the server's open loan, ONE card says
+      // what paying now / waiting earns, in place of the reward chip and the pay-rule notes below. Off = as before.
+      const growthActive = repayGrowthActive(limitGrowth, clearsLoan, selectedLoan.id);
+      const growthChoice = growthActive ? (
+         <RepayGrowthChoice growth={limitGrowth} locale={locale} paysInFull={clearsLoan} loanId={selectedLoan.id} />
+      ) : null;
+      const ruleNote = growthActive ? null : (fastNote ?? tierNote ?? spinNote);
       const rewardChip = clearsLoan ? (
          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff1c2] px-3 py-1.5 text-[15px] font-extrabold text-[#6b4a00] dark:bg-[#3a2e10] dark:text-[#ffe27a]">
-            🎁 {nextLimit > currentLimit ? `Next loan: up to $${nextLimit}` : 'Borrow again right after'}
+            🎁{' '}
+            {gateClosed
+               ? // Staging's chip, word for word (their rule is not known here, so no number while the amounts are hidden).
+                 nextLimit > currentLimit && !hideRaiseAmount
+                  ? `Next loan: up to $${nextLimit}`
+                  : 'Borrow again right after'
+               : !ceilingKnown || nextLimit <= currentLimit
+               ? 'Borrow again right after'
+               : tierChip
+                 ? tierChip
+                 : spinOffer?.canSpin
+                   ? spinNextLoanLine(spinOffer, locale, hideRaiseAmount)
+                   : hideRaiseAmount
+                     ? growsNowLine(locale)
+                     : `Next loan: up to $${nextLimit}`}
          </span>
       ) : null;
       // Two or more loans: simple tiles (name + amount), the picked one in gold.
@@ -2470,19 +3197,59 @@ export default function Repay() {
       // How much: full by default; "Pay less" opens a small box.
       const amountCard = (
          <>
-            <Card className="items-center !gap-2 py-5 text-center">
-               {bigMoney(payAmount)}
-               {clearsLoan ? (
-                  <span className="text-[15px] font-bold text-[#1f7a3d] dark:text-[#8fe3a8]">Clears your loan ✓</span>
-               ) : (
-                  <span className="text-[15px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
-                     {showPesos ? toPesos(selectedRemaining - payAmount) : `$${formatCurrency(selectedRemaining - payAmount)}`} left after
-                  </span>
-               )}
-               {dueLine}
-               {earlyRewardNote}
-               {fastNote}
-            </Card>
+            {/* The money box: flat brand purple like the wallet's Available balance card (owner 2026-12-05). */}
+            <section
+               className="rounded-[24px] bg-[#6010D2] px-5 py-[18px] text-white shadow-[0_2px_3px_rgba(60,10,140,0.18),0_10px_22px_rgba(96,16,210,0.22)]"
+               data-testid="repay-money-box"
+            >
+               <div className="flex items-center justify-between gap-2">
+                  <span className="text-[14px] font-semibold text-[#efe6ff]">You pay</span>
+                  {clearsLoan ? (
+                     <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 py-[3px] pl-1 pr-3 text-[13px] font-extrabold">
+                        <img src="/repay-story/seal.webp" alt="" aria-hidden="true" className="size-[26px]" />
+                        Clears your loan
+                     </span>
+                  ) : (
+                     <span className="inline-flex items-center rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[13px] font-extrabold">
+                        {showPesos ? toPesos(selectedRemaining - payAmount) : `$${formatCurrency(selectedRemaining - payAmount)}`} left after
+                     </span>
+                  )}
+               </div>
+               <div className="mt-2.5 text-[44px] font-extrabold leading-none tracking-[-0.025em] tabular-nums">
+                  {showPesos ? toPesos(payAmount) : `$${formatCurrency(payAmount)}`}
+               </div>
+               {showPesos ? (
+                  <div className="mt-1 text-[15px] font-semibold text-[#efe6ff] tabular-nums">${formatCurrency(payAmount)} USDC</div>
+               ) : null}
+               <div className="mt-4 grid grid-cols-2 border-t border-white/20 pt-3.5">
+                  <div className="min-w-0">
+                     <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#efe6ff]">
+                        <CalendarDays className="size-[15px]" aria-hidden="true" />
+                        {dueLabel}
+                     </div>
+                     <div className="mt-1 text-[17px] font-extrabold tabular-nums">{getDueDateShortCopy(selectedLoan)}</div>
+                  </div>
+                  <div className="min-w-0 border-l border-white/20 pl-4">
+                     <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#efe6ff]">
+                        <Clock className="size-[15px]" aria-hidden="true" />
+                        Time left
+                     </div>
+                     {isLoanOverdue(selectedLoan) || isLoanDueSoon(selectedLoan) ? (
+                        <span className="mt-1 inline-flex rounded-full bg-[#fff4d6] px-2.5 py-0.5 text-[14px] font-extrabold text-[#8a2a00] tabular-nums">
+                           {isLoanOverdue(selectedLoan) ? 'Past due' : getDueCountdownCopy(selectedLoan)}
+                        </span>
+                     ) : (
+                        <div className="mt-1 text-[17px] font-extrabold tabular-nums">{getDueCountdownCopy(selectedLoan)}</div>
+                     )}
+                  </div>
+               </div>
+            </section>
+            {earlyRewardNote || ruleNote ? (
+               <div className="flex flex-col items-center gap-1 text-center">
+                  {earlyRewardNote}
+                  {ruleNote}
+               </div>
+            ) : null}
             {payLess ? (
                <Card>
                   <label htmlFor="repay-less" className="text-[15px] font-bold">
@@ -2534,8 +3301,17 @@ export default function Repay() {
                Pay it all to unlock your account.
             </p>
          ) : null;
+      // Auto-pay is paying it: no Pay button (a tap now would send the money twice), just the wait.
+      const autoPayWaitCard = (
+         <div data-testid="repay-autopay-wait">
+            <Card className="items-center !gap-2 py-5 text-center">
+               <WaitRow>Auto-pay is paying it…</WaitRow>
+               <span className="text-[15px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">About 1 minute. No need to tap.</span>
+            </Card>
+         </div>
+      );
       // The gold Pay button, or "Sending… / Confirming…" while it runs.
-      const payControls = isProcessing ? (
+      const payControls = !isProcessing && autoPayWaiting ? autoPayWaitCard : isProcessing ? (
          <>
             <WaitRow>
                {pendingTxHash ? 'Confirming…' : activePaymentMethod === 'openfort' ? 'Sending…' : 'Approve it in your wallet'}
@@ -2596,32 +3372,20 @@ export default function Repay() {
                   {copiedAddress ? 'Copied' : 'Copy'}
                </span>
             </button>
-            {USDCBASE_PHOTO[activeSource.id] ? (
-               <div className="flex flex-col items-center gap-2">
-                  <p className="text-center text-[15px] font-extrabold text-[#b91c1c] dark:text-[#fca5a5]">{`⚠️ Pick ${baseCoinLabel(activeSource.id)}`}</p>
-                  <button
-                     type="button"
-                     onClick={() => setShowUsdcbasePhoto((open) => !open)}
-                     aria-expanded={showUsdcbasePhoto}
-                     className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[13px] font-bold text-[#b91c1c] ring-1 ring-[#fca5a5] dark:bg-[#2a0f0f] dark:text-[#fca5a5] dark:ring-[#7f1d1d]"
-                  >
-                     See it in {activeSource.label}
-                     <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showUsdcbasePhoto ? 'rotate-180' : ''}`} aria-hidden />
-                  </button>
-                  {showUsdcbasePhoto ? (
-                     <img
-                        src={USDCBASE_PHOTO[activeSource.id]}
-                        alt={`USDCBASE in ${activeSource.label}`}
-                        className="block max-h-[280px] w-full rounded-[14px] object-contain ring-1 ring-[#fca5a5] dark:ring-[#7f1d1d]"
-                     />
-                  ) : null}
-               </div>
-            ) : (
-               <p className="text-center text-[15px] font-extrabold text-[#b91c1c] dark:text-[#fca5a5]">⚠️ Base network only</p>
-            )}
+            <BaseOnlyBox
+               appLabel={activeSource.label}
+               img={BASE_SCREEN[activeSource.id]?.img}
+               alt={BASE_SCREEN[activeSource.id]?.alt}
+               lost={LOST_LINE}
+            />
          </div>
       ) : null;
       // Last card of the app guide: watch their wallet until the money lands.
+      // $0 in the wallet: say so the moment the page opens (owner 12-08: "tell him immediately"). Only in the
+      // first 30 min after "I sent it" do we also keep watching (their money may be on its way), and then
+      // "Show me how" is a small link, so someone whose money is coming isn't pushed to send twice.
+      const walletEmpty = usdcBalance !== null && usdcBalance < 0.01;
+      const justSent = sentAt !== null && sentClockMs - sentAt < NOTHING_ARRIVED_AFTER_MS;
       const arrivalCheck =
          usdcBalance === null ? (
             <WaitRow>Checking your wallet…</WaitRow>
@@ -2633,7 +3397,7 @@ export default function Repay() {
                   </div>
                ) : null}
                <DoneRow>${formatCurrency(usdcBalance)} USDC arrived</DoneRow>
-               <GoldButton onClick={() => goTo('pay')}>Next · Pay</GoldButton>
+               {autoPayWaiting ? autoPayWaitCard : <GoldButton onClick={() => goTo('pay')}>Next · Pay</GoldButton>}
             </>
          ) : moneyInOldWallet ? (
             <Card>
@@ -2645,9 +3409,44 @@ export default function Repay() {
                </p>
                <GoldButton onClick={() => openSupportChat('Repay: money in old wallet')}>Chat with us</GoldButton>
             </Card>
+         ) : walletEmpty ? (
+            <Card>
+               <StepHead image={CONNECT_HIPPOS.missed} title="No USDC yet" subtitle="Your Moodeng wallet is empty." />
+               <div className="flex flex-col items-center gap-1">
+                  <span className="text-[15px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">Send this to pay</span>
+                  {bigMoney(payAmount)}
+               </div>
+               {justSent ? (
+                  <>
+                     <WaitRow>Just sent it? Can take up to 30 minutes.</WaitRow>
+                     <button
+                        type="button"
+                        onClick={() => restartGuide()}
+                        className="mx-auto text-[14px] font-bold text-[#8a7a5a] underline underline-offset-2 dark:text-[#c9b98f]"
+                     >
+                        Didn’t send it? Show me how
+                     </button>
+                  </>
+               ) : (
+                  <>
+                     <GoldButton onClick={() => restartGuide()}>Show me how</GoldButton>
+                     <button
+                        type="button"
+                        onClick={() => openSupportChat('Repay: USDC not arrived')}
+                        className="mx-auto text-[14px] font-bold text-[#8a7a5a] underline underline-offset-2 dark:text-[#c9b98f]"
+                     >
+                        I already sent it
+                     </button>
+                  </>
+               )}
+            </Card>
          ) : (
             <Card>
-               <StepHead image="/hippos/sendstory/frame-d.webp" title="Waiting for your USDC" subtitle="Shows here by itself." />
+               <StepHead
+                  image="/hippos/sendstory/frame-d.webp"
+                  title="Waiting for your USDC"
+                  subtitle="Can take up to 30 minutes. Shows here by itself."
+               />
                {usdcBalance >= 0.01 ? (
                   <div>
                      <div className="mb-2 flex items-center justify-between text-[15px] font-bold">
@@ -2662,7 +3461,7 @@ export default function Repay() {
                      </div>
                   </div>
                ) : null}
-               <WaitRow>{usdcBalance >= 0.01 ? 'Waiting for the rest…' : 'Watching your wallet…'}</WaitRow>
+               <WaitRow>Waiting for the rest…</WaitRow>
                {usdcBalance >= 0.01 ? (
                   <SoftButton
                      onClick={() => {
@@ -2678,7 +3477,7 @@ export default function Repay() {
                   onClick={() => openSupportChat('Repay: USDC not arrived')}
                   className="mx-auto text-[14px] font-bold text-[#8a7a5a] underline underline-offset-2 dark:text-[#c9b98f]"
                >
-                  Not here after 10 minutes?
+                  Not here after 30 minutes?
                </button>
             </Card>
          );
@@ -2688,6 +3487,9 @@ export default function Repay() {
          ? [...INDONESIA_SOURCE_IDS]
          : (['gcrypto', 'pdax', 'coinsph', 'binance'] as const).filter((id) => !isPausedSource(id) && (id !== 'binance' || !inPhilippines));
       const tileLabel = (id: FundSourceId) => (id === 'gcrypto' ? 'GCash' : getFundSource(id).label);
+      // One plain line per app: where they buy (tickers like USDCBASE stay inside the app's own cards).
+      const sourceLine = (id: FundSourceId) =>
+         id === 'gcrypto' ? 'Buy USDC in GCrypto, inside GCash.' : `Buy USDC in the ${getFundSource(id).label} app.`;
       const tileLogo = (id: FundSourceId) => {
          const src = TILE_LOGO_SRC[id] ?? SOURCE_LOGO_SRC[id];
          return src ? (
@@ -2699,13 +3501,24 @@ export default function Repay() {
 
       return (
          <main className="repay-page min-h-screen bg-[#fffaf0] px-4 pb-32 pt-4 text-[#2b2116] dark:bg-[#100d17] dark:text-[#f5efe3]">
+            {/* Only on the first step: never mid-payment or after they come back from buying USDC. */}
+            {wizardStep === 'amount' && fastRepay.isOpen && fastRepay.notice ? (
+               <FastRepayCarousel locale={fastRepay.locale} notice={fastRepay.notice} onClose={fastRepay.close} where="repay" />
+            ) : null}
             <style>{repayPageCss}</style>
             <div className="mx-auto flex w-full max-w-[440px] flex-col gap-4">
                <header className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2">
                      <button
                         type="button"
-                        onClick={() => navigate(-1)}
+                        onClick={() => {
+                           // One back for the whole flow (the text "← Back" links are gone): the step before, or out
+                           // of Repay from step 1. Never mid-payment.
+                           if (isProcessing) return;
+                           const at = WIZARD_STEPS.indexOf(wizardStep);
+                           if (quickPay || at <= 0) navigate(-1);
+                           else goTo(WIZARD_STEPS[at - 1]);
+                        }}
                         aria-label="Go back"
                         className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#6b4a00] shadow-[0_2px_0_#f0e6c8] dark:bg-[#1a1524] dark:text-[#ffd36b] dark:shadow-none"
                      >
@@ -2713,18 +3526,31 @@ export default function Repay() {
                      </button>
                      <span className="truncate text-[20px] font-extrabold tracking-[-0.01em]">Repay</span>
                   </div>
-                  <button
-                     type="button"
-                     onClick={() => setShowHowToVideo(true)}
-                     className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#ecdfb8] bg-white px-3 py-1.5 text-[13px] font-bold text-[#6b4a00] dark:border-[#4a3d1c] dark:bg-[#1c1710] dark:text-[#ffd36b]"
-                  >
-                     <PlayCircle className="size-4" aria-hidden="true" />
-                     Watch how
-                  </button>
                </header>
 
-               {/* The 1-2-3-4 bar stays up during the app's own steps too, so they always know where they are. */}
-               {quickPay ? null : <RepayTrail step={wizardStep} onPick={goTo} />}
+               {/* Painted scene + caption + the 1-2-3-4 trail; stays up during the app's own steps too. */}
+               {quickPay ? null : (
+                  <RepayStoryHead
+                     step={wizardStep}
+                     onPick={goTo}
+                     {...(wizardStep === 'amount'
+                        ? { scene: '/repay-story/scene-amount.webp', title: 'How much to pay' }
+                        : wizardStep === 'source'
+                          ? { scene: '/repay-story/scene-source.webp', title: 'Which app do you use?' }
+                          : wizardStep === 'send'
+                            ? {
+                                 band: '/repay-story/scene-send-band.webp',
+                                 // The numbers live in the cards now (How much → Copy amount), one per card.
+                                 title: `Get USDC in ${activeSource.id === 'gcrypto' ? 'GCash' : activeSource.label}`
+                              }
+                            : { hippo: CONNECT_HIPPOS.approved, title: partialPaid ? 'Part paid' : 'Pay your loan' })}
+                  />
+               )}
+
+               {/* Auto-pay set up on this loan (migration 20261202013000): money they send in pays it for them. */}
+               {selectedLoan && autoRepayLoanIds.includes(selectedLoan.id) ? (
+                  <DoneRow>Auto-pay is on: money you send to your Moodeng wallet pays this loan for you.</DoneRow>
+               ) : null}
 
                {/* ── Enough USDC already: pay in one tap ───────────────────── */}
                {quickPay ? (
@@ -2733,7 +3559,7 @@ export default function Repay() {
                      <DoneRow>${formatCurrency(usdcBalance ?? 0)} USDC in your wallet</DoneRow>
                      {loanTiles}
                      {amountCard}
-                     {rewardChip ? <div className="flex justify-center">{rewardChip}</div> : null}
+                     {growthActive ? growthChoice : rewardChip ? <div className="flex justify-center">{rewardChip}</div> : null}
                      {overdueNote}
                      {payControls}
                   </>
@@ -2743,9 +3569,9 @@ export default function Repay() {
                {wizardStep === 'amount' && !quickPay ? (
                   <>
                      {partialPaidRow}
-                     <StepHead image={CONNECT_HIPPOS.cashout} title="You pay" />
                      {loanTiles}
                      {amountCard}
+                     {growthChoice}
                      <GoldButton disabled={!hasValidPayAmount} onClick={() => goTo('source')}>
                         Next
                      </GoldButton>
@@ -2756,61 +3582,104 @@ export default function Repay() {
                {wizardStep === 'source' ? (
                   <>
                      <DoneRow>Paying {showPesos ? toPesos(payAmount) : `$${formatCurrency(payAmount)}`}</DoneRow>
-                     <StepHead image="/hippos/thinking.png" title="Which app do you use?" />
                      {geoLoading ? (
                         <WaitRow>Loading…</WaitRow>
                      ) : (
-                        <div className="grid grid-cols-2 gap-3">
-                           {tileIds.map((id) => (
-                              <button
-                                 key={id}
-                                 type="button"
-                                 onClick={() => {
-                                    selectFundSource(id);
-                                    goTo('send');
-                                 }}
-                                 className="flex min-h-[112px] flex-col items-center justify-center gap-2 rounded-[20px] border-2 border-[#f0e6c8] bg-white text-[17px] font-extrabold shadow-[0_3px_0_#f0e6c8] transition active:translate-y-[2px] active:shadow-none dark:border-[#2e2638] dark:bg-[#1a1524] dark:shadow-none"
-                              >
-                                 {tileLogo(id)}
-                                 {tileLabel(id)}
-                              </button>
+                        <ul className="overflow-hidden rounded-[22px] border border-[#ece0c4] bg-white shadow-[0_1px_2px_rgba(60,40,10,0.06)] dark:border-[#2e2638] dark:bg-[#1a1524]">
+                           {tileIds.map((id, i) => (
+                              <li key={id} className={i > 0 ? 'border-t border-[#f1e8d6] dark:border-[#2e2638]' : undefined}>
+                                 <button
+                                    type="button"
+                                    onClick={() => {
+                                       selectFundSource(id);
+                                       goTo('send');
+                                    }}
+                                    className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition active:bg-[#fbf6ec] dark:active:bg-[#231c2e]"
+                                 >
+                                    {tileLogo(id)}
+                                    <span className="min-w-0 flex-1">
+                                       <span className="flex flex-wrap items-center gap-2 text-[17px] font-extrabold text-[#2a1d0e] dark:text-[#f5efe3]">
+                                          {tileLabel(id)}
+                                          {id === 'gcrypto' && inPhilippines ? (
+                                             <span className="rounded-full bg-[#e3f7ea] px-2 py-0.5 text-[12px] font-bold text-[#13703a] dark:bg-[#12301e] dark:text-[#8fe3a8]">
+                                                Most used
+                                             </span>
+                                          ) : null}
+                                       </span>
+                                       <span className="mt-0.5 block text-[14px] leading-[18px] text-[#6f5f40] dark:text-[#bfb29a]">{sourceLine(id)}</span>
+                                       <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] font-semibold text-[#6f5f40] dark:text-[#bfb29a]">
+                                          {id === 'gcrypto' ? <span>No new app</span> : null}
+                                          <span>{guideCardTotal(id)} steps</span>
+                                          {id === 'pdax' ? (
+                                             <span className="inline-flex items-center gap-1 text-[#8a4b00] dark:text-[#ffc46b]">
+                                                <Clock className="size-3.5" aria-hidden="true" />
+                                                New account? Up to 24h
+                                             </span>
+                                          ) : null}
+                                       </span>
+                                    </span>
+                                    <ChevronRight className="size-5 shrink-0 text-[#9a8a6a]" aria-hidden="true" />
+                                 </button>
+                              </li>
                            ))}
-                        </div>
+                        </ul>
                      )}
-                     {backLink('amount')}
+                     {inIndonesia ? null : <RepayHelpRow label="Not sure? Ask us" source="repay_pick_app" />}
                   </>
                ) : null}
 
                {/* ── 3. Follow the app's steps, one card at a time ─────────── */}
+               {wizardStep === 'send' && !amountFunded && restartedEmpty ? (
+                  <div className="flex items-center gap-3 rounded-[20px] border-2 border-[#f2c94c] bg-[#fff6dc] px-4 py-3 dark:border-[#6b5c40] dark:bg-[#2a220f]">
+                     <img src={CONNECT_HIPPOS.missed} alt="" aria-hidden="true" className="h-[64px] w-auto shrink-0 select-none" draggable={false} />
+                     <div className="min-w-0">
+                        <p className="text-[19px] font-extrabold leading-[23px]">No USDC yet</p>
+                        <p className="text-[15px] font-bold leading-[20px] text-[#7a6a4f] dark:text-[#bfb29a]">
+                           Your wallet is empty. Do these steps ↓
+                        </p>
+                     </div>
+                  </div>
+               ) : null}
                {wizardStep === 'send' ? (
-                  <>
-                     {/* One number: the header says exactly what to buy (the same figure as the Buy card), not
-                         the shortfall, so they never see $121 → $102.60 → $105.70 and wonder which is right. */}
-                     <StepHead
-                        image="/hippos/hippo-wallet.png"
-                        title={activeSource.id === 'pdax' && pdaxPesos ? `Buy ${pdaxPesos} of USDCBASE` : (buyTip ?? 'Add USDC')}
-                        subtitle={buySubtitle}
+                  amountFunded ? (
+                     arrivalCheck
+                  ) : (
+                     <AppGuideSteps
+                        key={activeSource.id}
+                        resetSignal={guideRun}
+                        appId={activeSource.id}
+                        appName={appName}
+                        appLogo={renderSourceLogo(activeSource.id)}
+                        path={FUND_SOURCE_PATHS[activeSource.id]}
+                        buyTip={buyTip}
+                        money={inIndonesia ? 'rupiah' : activeSource.id === 'binance' ? 'your money' : 'pesos'}
+                        openApp={openSourceApp}
+                        openAppNote={openAppNote}
+                        addressCard={addressCard ? <BaseAddressReveal>{addressCard}</BaseAddressReveal> : addressCard}
+                        finalStep={arrivalCheck}
+                        memoryKey={repayGuideMemoryKey(selectedLoan.id, activeSource.id)}
+                        onStep={(index, key) => {
+                           trackRepay('repay_guide_step', { app: activeSource.id, step: key, index });
+                           onGuideStep(key);
+                        }}
+                        howMuch={howMuch}
+                        buyField={buyField}
+                        topUp={activeSource.id === 'gcrypto' ? gcryptoPesos : activeSource.id === 'pdax' ? pdaxPesos : null}
+                        // Base games (quiz + basket, pinball the first time) stand in for the address card until
+                        // they're done: right before the address, never at the start of step 3 (owner 2026-12-05).
+                        // Off / Indonesia / failed: the card shows untouched. Still asking (a reload that resumes on this
+                        // card): wait for the answer (at most ~9 s: 4 s timeout, one retry) so the games aren't skipped.
+                        renderCopyCard={(card) =>
+                           baseLessonsQuery.isLoading && !inIndonesia && repayVariant(activeSource.id) ? (
+                              <WaitRow>Loading…</WaitRow>
+                           ) : (
+                              <BaseLessonGate key={activeSource.id} where="repay" app={inIndonesia ? null : repayVariant(activeSource.id)}>
+                                 {card}
+                              </BaseLessonGate>
+                           )
+                        }
                      />
-                     {amountFunded ? (
-                        arrivalCheck
-                     ) : (
-                        <AppGuideSteps
-                           key={activeSource.id}
-                           appId={activeSource.id}
-                           appName={appName}
-                           appLogo={renderSourceLogo(activeSource.id)}
-                           path={FUND_SOURCE_PATHS[activeSource.id]}
-                           buyTip={buyTip}
-                           money={inIndonesia ? 'rupiah' : activeSource.id === 'binance' ? 'your money' : 'pesos'}
-                           openApp={openSourceApp}
-                           addressCard={addressCard}
-                           finalStep={arrivalCheck}
-                           memoryKey={repayGuideMemoryKey(selectedLoan.id, activeSource.id)}
-                           onStep={(index, key) => trackRepay('repay_guide_step', { app: activeSource.id, step: key, index })}
-                        />
-                     )}
-                     {backLink('source')}
-                  </>
+                  )
                ) : null}
 
                {/* ── 4. Pay the moo-lender ─────────────────────────────── */}
@@ -2832,7 +3701,6 @@ export default function Repay() {
                      ) : (
                         <>
                            <DoneRow>${formatCurrency(usdcBalance ?? 0)} USDC in your wallet</DoneRow>
-                           <StepHead image={CONNECT_HIPPOS.approved} title="Pay your loan" />
                            <Card className="items-center !gap-2 py-5 text-center">
                               {bigMoney(payAmount)}
                               {clearsLoan ? (
@@ -2840,30 +3708,36 @@ export default function Repay() {
                               ) : null}
                               <span className="text-[15px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">Moodeng fee: ₱0</span>
                            </Card>
-                           {rewardChip ? <div className="flex justify-center">{rewardChip}</div> : null}
+                           {growthActive ? growthChoice : rewardChip ? <div className="flex justify-center">{rewardChip}</div> : null}
                            {overdueNote}
                            {usdcBalance !== null && !amountFunded ? (
                               <SoftButton onClick={() => goTo('source')}>Add ${formatCurrency(amountShortfall ?? 0)} first</SoftButton>
                            ) : (
                               payControls
                            )}
-                           {!isProcessing ? backLink('amount') : null}
                         </>
                      )}
                   </>
                ) : null}
 
-               <button
-                  type="button"
-                  onClick={() => openSupportChat('Repay')}
-                  className="mx-auto mt-2 inline-flex items-center gap-1.5 text-[15px] font-bold text-[#8a7a5a] dark:text-[#c9b98f]"
-               >
-                  <MessageCircle className="size-4" aria-hidden="true" />
-                  Stuck? Chat with us
-               </button>
+               {/* "Can't pay on time?" under the steps, on every step (also when the page resumes at a saved later step),
+                   but not while a payment is being sent. */}
+               {isProcessing ? null : cantPayCard}
+
+               {inIndonesia ? (
+                  <button
+                     type="button"
+                     onClick={() => openSupportChat('Repay')}
+                     className="mx-auto mt-2 inline-flex items-center gap-1.5 text-[15px] font-bold text-[#6f5f40] dark:text-[#c9b98f]"
+                  >
+                     <MessageCircle className="size-4" aria-hidden="true" />
+                     Stuck? Chat with us
+                  </button>
+               ) : wizardStep === 'source' && !quickPay ? null : (
+                  <RepayHelpRow source="repay_help" />
+               )}
                {verifyModal}
             </div>
-            {howToVideoModal}
          </main>
       );
    }
@@ -2885,15 +3759,9 @@ export default function Repay() {
                   </button>
                   <div>
                      <h1 className="text-md-h3 font-semibold text-md-heading">Repay</h1>
-                     <p className="mt-1 text-md-b2 text-md-neutral-1200">Choose a loan and enter an amount.</p>
-                     <button
-                        type="button"
-                        onClick={() => setShowHowToVideo(true)}
-                        className="mt-2 inline-flex items-center gap-1.5 rounded-md-pill border border-md-primary-300 bg-md-primary-100 px-3 py-1.5 text-md-b3 font-semibold text-md-primary-1200 transition hover:bg-md-primary-300/40 focus:outline-none focus:ring-2 focus:ring-md-primary-300"
-                     >
-                        <PlayCircle className="h-4 w-4" aria-hidden="true" />
-                        Watch how to repay
-                     </button>
+                     {selectedLoan ? (
+                        <p className="mt-1 text-md-b2 text-md-neutral-1200">Choose a loan and enter an amount.</p>
+                     ) : null}
                   </div>
                </div>
                <UserAvatar alt={user.displayName ?? user.username ?? 'Profile'} size={48} className="shadow-md-card" />
@@ -3110,8 +3978,7 @@ export default function Repay() {
             ) : null}
 
             {selectedLoan ? (
-               <>
-                  <section className="relative overflow-hidden rounded-md-xl border border-[#ede8fb] bg-white shadow-[0_8px_24px_rgba(96,16,210,0.07)] dark:border-[#3d2a60] dark:bg-[#1a1240]">
+               <section className="relative overflow-hidden rounded-md-xl border border-[#ede8fb] bg-white shadow-[0_8px_24px_rgba(96,16,210,0.07)] dark:border-[#3d2a60] dark:bg-[#1a1240]">
                      {isProcessing ? (
                         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-white/85 px-6 text-center backdrop-blur-sm">
                            <Loader2 className="h-8 w-8 animate-spin text-md-primary-1200" aria-hidden="true" />
@@ -3185,7 +4052,6 @@ export default function Repay() {
                         </span>
                      </div>
                   </section>
-               </>
             ) : (
                <section className="flex min-h-[430px] flex-col items-center justify-center px-6 text-center">
                   <h2 className="text-md-h5 font-semibold text-[#040033]">{emptyRepayState?.title ?? 'No repayments yet'}</h2>
@@ -3205,8 +4071,6 @@ export default function Repay() {
             )}
             {verifyModal}
          </div>
-
-         {howToVideoModal}
       </main>
    );
 }

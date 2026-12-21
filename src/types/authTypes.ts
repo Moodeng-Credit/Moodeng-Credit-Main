@@ -40,6 +40,10 @@ export interface User {
    displayName?: string;
    /** Their Facebook name, stored when they connect Messenger (server-written, read-only here). */
    facebookName?: string;
+   /** users.is_test: a team test account (switches in 'test' mode turn things on for these only). */
+   isTest?: boolean;
+   /** users.reach_at is set: they answered "How do we reach you?" before (the card back = their number was marked wrong). */
+   reachGiven?: boolean;
    googleId?: string;
    walletAddress?: string;
    walletChainId?: number;
@@ -109,6 +113,8 @@ export interface User {
    paydayType?: string;
    paydayStart?: number | null;
    paydayEnd?: number | null;
+   /** Exact payday(s), day of month (31 = last day). undefined/null = never told us; [] = "My pay day changes". */
+   paydayDays?: number[] | null;
    gapReasons?: string[];
    monthlyIncome?: string;
    monthlyExpenses?: string;

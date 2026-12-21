@@ -1,11 +1,11 @@
 import { Navigate, useParams } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
+import { useBakeryOn } from '@/views/pandesal/entry';
 import NeedMoreHelp from '@/views/support/components/NeedMoreHelp';
 import SupportHeader from '@/views/support/components/SupportHeader';
-import { getGuideForLocale } from '@/views/support/data/guides';
+import { getGuideForLocale, guideBodyWithBakery, PANDESAL_SPEND_GUIDE } from '@/views/support/data/guides';
 import HowCreditLevelsWork from '@/views/support/HowCreditLevelsWork';
-import QrCashoutGuide, { QR_CASHOUT_GUIDE_SLUG } from '@/views/support/QrCashoutGuide';
 
 const GUIDE_DETAIL_COPY = {
    en: {
@@ -45,6 +45,8 @@ export default function GuideDetail() {
    const { locale } = useLocalization();
    const copy = GUIDE_DETAIL_COPY[locale] ?? GUIDE_DETAIL_COPY.en;
    const guide = getGuideForLocale(slug, locale);
+   // The Pandesal guide's "never spent" line is untrue while the bakery is on for them: read only on that guide.
+   const bakeryOn = useBakeryOn(slug === PANDESAL_SPEND_GUIDE.slug);
 
    if (!guide) {
       return <Navigate to="/support/guides" replace />;
@@ -53,17 +55,6 @@ export default function GuideDetail() {
    // This guide gets a richer, SEO-optimized layout with custom graphics.
    if (slug === 'how-credit-levels-work') {
       return <HowCreditLevelsWork />;
-   }
-
-   if (slug === QR_CASHOUT_GUIDE_SLUG) {
-      return (
-         <div className="min-h-screen bg-md-neutral-200">
-            <div className="max-w-[440px] mx-auto pb-28 flex flex-col">
-               <SupportHeader title={copy.title} />
-               <QrCashoutGuide variant="app" />
-            </div>
-         </div>
-      );
    }
 
    return (
@@ -89,7 +80,9 @@ export default function GuideDetail() {
                   </div>
                </div>
 
-               <article className="flex flex-col gap-md-3 text-md-b1 text-md-neutral-1200 whitespace-pre-line">{guide.body}</article>
+               <article className="flex flex-col gap-md-3 text-md-b1 text-md-neutral-1200 whitespace-pre-line">
+                  {bakeryOn ? guideBodyWithBakery(guide, locale) : guide.body}
+               </article>
 
                <NeedMoreHelp />
             </div>

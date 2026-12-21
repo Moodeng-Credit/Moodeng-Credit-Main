@@ -11,6 +11,7 @@ import { sendEmail } from './email.ts';
 import { isPlaceholderEmail } from './placeholderEmail.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { buildPartialRepaymentPushPayload } from './pushMessages.ts';
+import { feeDiscountView } from './feeDiscountAmount.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -69,7 +70,7 @@ export const notifyBorrowerPartialRepayment = async (
       .maybeSingle();
    if (!user) return result;
 
-   const total = Number(loan.total_repayment_amount ?? 0);
+   const total = Number(feeDiscountView(loan).total_repayment_amount ?? 0); // fee discount: what the borrower pays in all
    const repaid = Number(loan.repaid_amount ?? 0);
    const copy = buildPartialRepaymentCopy({ name: user.username, paid: paidNow, repaid, total, dueDate: loan.due_date });
 

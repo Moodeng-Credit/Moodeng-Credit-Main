@@ -21,6 +21,9 @@ export type LenderLoan = FacilityLoan & {
    kycDate: string | null;
    vaultAddress: string | null; // drawn from the lender's vault (not the original advance)
    lenderWallet: string | null; // where the borrower repays
+   // Vault loan the borrower repaid to Moodeng's wallet, but the money hasn't been paid into the vault yet:
+   // still open to the lender (the vault on Base is the record for vault loans).
+   notYetInVault?: boolean;
 };
 
 export interface LenderReportData {
@@ -98,6 +101,26 @@ export async function loadLenderReport(password: string): Promise<{ data: Lender
       };
    });
    return { data: { facility, loans, ledger } };
+}
+
+// Vault loans follow the vault itself: a loan our records call repaid stays open while the vault still shows
+// money owed on it (the borrower paid Moodeng and it hasn't been passed into the vault).
+export function applyVaultState(data: LenderReportData, vault: Map<string, { left: number }>, today = manilaToday()): LenderReportData {
+   const loans = data.loans.map((loan): LenderLoan => {
+      if (!loan.vaultAddress || !loan.repaidDate) return loan;
+      const left = vault.get(loan.id)?.left ?? 0;
+      if (left <= 0) return loan;
+      return {
+         ...loan,
+         repaidDate: null,
+         principalRepaid: 0,
+         interestRepaid: 0,
+         outstanding: left,
+         status: loan.dueDate && loan.dueDate < today ? 'Late' : 'Current',
+         notYetInVault: true
+      };
+   });
+   return { ...data, loans };
 }
 
 export const periodsFor = (facility: CreditFacility, today = manilaToday()) => reportingPeriods(facility, today).reverse();

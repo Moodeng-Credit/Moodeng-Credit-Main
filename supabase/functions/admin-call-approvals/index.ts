@@ -1,20 +1,22 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { chatTokens, logAiUsage } from '../_shared/aiUsage.ts';
+import { ASK_MODEL, draftAsk } from '../_shared/askPapers.ts';
+import { toAskFacts } from '../_shared/askPapersDraft.ts';
 import { ATTENDANCE_COLUMNS, describeAttendance, zoomActiveForHost } from '../_shared/attendance.ts';
+import { loadCallBrief, makeCallBrief } from '../_shared/callBrief.ts';
+import { pickCallFollowups } from '../_shared/callFollowups.ts';
 import { checkCallForm } from '../_shared/callFormCheck.ts';
-import { getEffectiveCreditLimit, shiftCreditLevel } from '../_shared/creditAndPoints.ts';
+import { ladderGateOf, newStep, shiftRefused, stagingStep } from '../_shared/adminCreditLevel.ts';
+import { capLevelUpAtCeiling, toNumber } from '../_shared/creditAndPoints.ts';
+import { rerunLoanGrowth } from '../_shared/creditProgression.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { fbStepsSentForCall } from '../_shared/facebookSteps.ts';
 import { sendFacebookSteps } from '../_shared/facebookStepsSend.ts';
-import {
-   approveUser,
-   BORROWER_COLUMNS,
-   decideLoanAccess,
-   rejectUser,
-   REQUEST_COLUMNS,
-   who
-} from '../_shared/loanAccess.ts';
+import { approveUser, BORROWER_COLUMNS, decideLoanAccess, rejectUser, REQUEST_COLUMNS, stopNewLoans, who } from '../_shared/loanAccess.ts';
+import { screenFaceMedia } from '../_shared/screenFaces.ts';
+import { countedFacts, riskChecks, ruleVerdict, withPayLanding } from '../_shared/riskVerdict.ts';
 import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
 
 // Call approvals in the admin panel — the same decisions as the Telegram card's buttons and
@@ -33,12 +35,28 @@ import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
 //                                                             → { ok, summary }
 //   { action: 'reject_user', userId }  call sheet "Lend to them?" = 1: rejects their pending request (or
 //                                       them directly), same as Telegram's Reject  → { ok, summary }
+//   { action: 'turn_down_request', userId }  an approved borrower's request we won't fund: the kind "we can't offer
+//                                       you another loan" message, no new requests (loanAccess.stopNewLoans)  → { ok, summary }
 //   { action: 'send_fb_steps', userId } send the "add Emma + join the group" message now (call sheet
 //                                       button; also the only way on Cal Video calls)  → { ok, channel, sentAt }
+//   { action: 'followups', userId, notes, redFlags }  call sheet Done: what to ask them for next (Emma's
+//                                     fixed menu + the host's ask:/skip: lines; see _shared/callFollowups.ts)
+//   { action: 'ask_papers_draft', facts }  Admin → Requests → "Ask for what's missing": DeepSeek's note for them and
+//                                       which file may already be the paper; sends nothing (see _shared/askPapersDraft.ts)
 //   { action: 'check_form', userId }    re-run the AI form check on their latest call transcript
 //                                       (after the host edits the sheet)  → { ok, check }
+//   { action: 'faces', userIds }      profile picture + pre-screening intro video + photos per person, so
+//                                       the host knows the face before the call  → { faces: { [userId]: … } }
+//   { action: 'brief', userId, refresh?, peek? }  the AI's "say this back to them" summary of everything we
+//                                       know (saved; refresh makes a new one, peek never makes one)
+//                                       → { brief, createdAt } | { brief: null }
 //   { action: 'credit_level', userId, direction: 'up' | 'down' }  move their limit one ladder step
 //                                       (mistakes, early repay) → { ok, summary, cs }
+//   { action: 'rerun_growth', loanId }  run the growth step again for ONE fully paid loan, after its growth
+//                                       was held (paused, not approved, an error, an unreadable ceiling). A
+//                                       loan grows at most once, so pressing it twice is safe. Use this
+//                                       instead of raising a limit by hand (a hand raise leaves no marker on
+//                                       the loan). → { ok, outcome, summary, levelUp }
 // verify_jwt is on; the caller must also be an active admin.
 
 const CORS = {
@@ -74,6 +92,15 @@ type UserRow = {
    video_call_arrived_at: string | null;
    video_call_joined_at: string | null;
    video_call_left_at: string | null;
+};
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// The picture a sign-in provider gave us (or the avatar they uploaded). https links only.
+const profilePicture = (meta: Record<string, unknown> | null | undefined): string | null => {
+   for (const key of ['avatar_url', 'picture', 'photo_url']) {
+      const value = meta?.[key];
+      if (typeof value === 'string' && /^https:\/\//i.test(value)) return value;
+   }
+   return null;
 };
 type RequestRow = { id: string; user_id: string; kind: string; display_name: string | null; reason: string | null; created_at: string };
 
@@ -159,6 +186,144 @@ serve(async (req) => {
          return json({ rows });
       }
 
+      // What the borrower looks like, for the host before a call: their sign-in profile picture (Facebook /
+      // Google / TikTok login, when they used one), their pre-screening intro video and the photos they
+      // took there. Facebook does not give us a Page contact's photo, so this is the closest we have.
+      // Storage links are signed for an hour; the panel keeps them and asks again only for new people.
+      if (body.action === 'faces') {
+         const ids = [
+            ...new Set(
+               (Array.isArray(body.userIds) ? body.userIds : []).filter((v): v is string => typeof v === 'string' && UUID_RE.test(v))
+            )
+         ].slice(0, 40);
+         if (!ids.length) return json({ faces: {} });
+         const [{ data: screens, error: screensError }, { data: docs }, avatars] = await Promise.all([
+            svc
+               .from('pre_screenings')
+               .select('user_id, answers, income_files, created_at')
+               .in('user_id', ids)
+               .is('files_removed_at', null)
+               .order('created_at', { ascending: false }),
+            // Proof of income they sent (payslips, bank statements, Messenger photos), newest first.
+            svc
+               .from('income_documents')
+               .select('user_id, files, doc_type, created_at')
+               .in('user_id', ids)
+               .order('created_at', { ascending: false })
+               .limit(200),
+            Promise.all(
+               ids.map((id) =>
+                  svc.auth.admin.getUserById(id).then(
+                     (r) => [id, profilePicture(r.data?.user?.user_metadata)] as const,
+                     () => [id, null] as const
+                  )
+               )
+            )
+         ]);
+         if (screensError) throw new Error(screensError.message);
+         // Newest pre-screening per person.
+         const media = new Map<string, { clip: string | null; photos: { label: string; path: string }[] }>();
+         // Proof files per person: [bucket, path, label, mime]. Up to 8 each, newest first.
+         type ProofFile = { bucket: 'income-docs' | 'pre-screenings'; path: string; label: string; mime: string | null };
+         const proof = new Map<string, ProofFile[]>();
+         const addProof = (userId: string, file: ProofFile) => {
+            const list = proof.get(userId) ?? [];
+            if (list.length < 8 && !list.some((f) => f.path === file.path)) list.push(file);
+            proof.set(userId, list);
+         };
+         const fileList = (value: unknown) =>
+            (Array.isArray(value) ? value : []).filter(
+               (f): f is { path: string; name?: string; mime?: string } => Boolean(f) && typeof (f as { path?: unknown }).path === 'string'
+            );
+         for (const doc of (docs ?? []) as { user_id: string; files: unknown; doc_type: string | null }[]) {
+            for (const f of fileList(doc.files)) {
+               addProof(doc.user_id, {
+                  bucket: 'income-docs',
+                  path: f.path,
+                  label: (doc.doc_type || 'Proof').replace(/_/g, ' '),
+                  mime: f.mime ?? null
+               });
+            }
+         }
+         for (const row of (screens ?? []) as { user_id: string; income_files: unknown }[]) {
+            for (const f of fileList(row.income_files)) {
+               addProof(row.user_id, { bucket: 'pre-screenings', path: f.path, label: 'Pre-screen proof', mime: f.mime ?? null });
+            }
+         }
+         for (const row of (screens ?? []) as { user_id: string; answers: unknown }[]) {
+            if (media.has(row.user_id)) continue;
+            // Intro clip + their photos; the selfie after a typed intro comes first (screenFaces.ts).
+            media.set(row.user_id, screenFaceMedia(row.answers));
+         }
+         const allProof = [...proof.values()].flat();
+         const paths = [
+            ...[...media.values()].flatMap((m) => [...(m.clip ? [m.clip] : []), ...m.photos.map((ph) => ph.path)]),
+            ...allProof.filter((f) => f.bucket === 'pre-screenings').map((f) => f.path)
+         ];
+         const docPaths = allProof.filter((f) => f.bucket === 'income-docs').map((f) => f.path);
+         const signedByPath = new Map<string, string>();
+         const signedDocs = new Map<string, string>();
+         const [screenSigned, docSigned] = await Promise.all([
+            paths.length ? svc.storage.from('pre-screenings').createSignedUrls(paths, 3600) : Promise.resolve({ data: [] }),
+            docPaths.length ? svc.storage.from('income-docs').createSignedUrls(docPaths, 3600) : Promise.resolve({ data: [] })
+         ]);
+         for (const item of screenSigned.data ?? []) if (item.path && item.signedUrl) signedByPath.set(item.path, item.signedUrl);
+         for (const item of docSigned.data ?? []) if (item.path && item.signedUrl) signedDocs.set(item.path, item.signedUrl);
+         const avatarById = new Map(avatars);
+         const faces: Record<
+            string,
+            {
+               avatar: string | null;
+               clip: string | null;
+               photos: { label: string; url: string }[];
+               proof: { label: string; url: string; image: boolean }[];
+            }
+         > = {};
+         for (const id of ids) {
+            const m = media.get(id);
+            faces[id] = {
+               avatar: avatarById.get(id) ?? null,
+               clip: m?.clip ? (signedByPath.get(m.clip) ?? null) : null,
+               photos: (m?.photos ?? []).flatMap((ph) => {
+                  const url = signedByPath.get(ph.path);
+                  return url ? [{ label: ph.label, url }] : [];
+               }),
+               proof: (proof.get(id) ?? []).flatMap((f) => {
+                  const url = (f.bucket === 'income-docs' ? signedDocs : signedByPath).get(f.path);
+                  const image = f.mime ? f.mime.startsWith('image/') : /\.(jpe?g|png|webp|gif|heic)$/i.test(f.path);
+                  return url ? [{ label: f.label, url, image }] : [];
+               })
+            };
+         }
+         return json({ faces });
+      }
+
+      if (body.action === 'brief' && typeof body.userId === 'string' && UUID_RE.test(body.userId)) {
+         const saved = body.refresh === true ? null : await loadCallBrief(svc, body.userId);
+         if (saved) return json(saved);
+         if (body.peek === true) return json({ brief: null });
+         return json(await makeCallBrief(svc, body.userId));
+      }
+
+      // Truth funnel (call sheet + Admin → Users): the one risk check's rules, live — the same 12 checks the call
+      // post and Fund window use (_shared/riskVerdict.ts) — no AI and nothing saved, plus the last verdict the
+      // team was shown.
+      if (body.action === 'risk_checks' && typeof body.userId === 'string' && UUID_RE.test(body.userId)) {
+         const [{ data: facts, error: factsError }, { data: last }] = await Promise.all([
+            svc.rpc('risk_check_input_for', { p_user: body.userId }),
+            svc
+               .from('risk_verdicts')
+               .select('stage, loan_id, verdict, rule_verdict, ai, created_at')
+               .eq('user_id', body.userId)
+               .order('created_at', { ascending: false })
+               .limit(1)
+               .maybeSingle()
+         ]);
+         if (factsError) return json({ error: factsError.message }, 500);
+         const checks = facts ? riskChecks(await withPayLanding(svc, body.userId, await countedFacts(svc, body.userId, facts))) : [];
+         return json({ checks, rule_verdict: checks.length ? ruleVerdict(checks) : null, last: last ?? null });
+      }
+
       if (body.action === 'decide') {
          const decision = body.decision;
          if ((decision === 'attended' || decision === 'no_show') && typeof body.userId === 'string') {
@@ -189,8 +354,42 @@ serve(async (req) => {
             created_at: string | null;
          };
          const before = person.cs;
-         const shown = getEffectiveCreditLimit(before, true);
-         const next = shiftCreditLevel(before, body.direction, person.created_at);
+         // Ladder gate closed (the new functions not marked deployed): staging's button, unchanged (fix round
+         // 2026-11-30, gate closed = staging). Open or unreadable: the new ladder through admin_shift_limit.
+         const { data: gateRow, error: gateError } = await svc.from('ladder_deploy_state').select('functions_deployed_at').limit(1).maybeSingle();
+         if (ladderGateOf(gateRow as { functions_deployed_at?: string | null } | null, gateError) === 'closed') {
+            const old = stagingStep(before, body.direction, person.created_at);
+            if (old.next === old.shown) {
+               return json({
+                  ok: false,
+                  summary: `Already at the ${body.direction === 'up' ? 'top' : 'bottom'} ($${old.shown}) — nothing changed.`,
+                  cs: before
+               });
+            }
+            // Compare-and-set on the value we read, so a repayment level-up landing at the same moment
+            // isn't silently overwritten (same pattern as repaymentFollowUps.ts).
+            const update = svc.from('users').update({ cs: old.next }).eq('id', body.userId);
+            const { data: saved, error: saveError } = await (before === null ? update.is('cs', null) : update.eq('cs', before)).select('id');
+            if (saveError) return json(shiftRefused(saveError.message, before));
+            if (!saved?.length) return json({ ok: false, summary: 'Their limit just changed — reload and try again.' });
+            const summary = `Credit limit $${old.shown} → $${old.next} for ${who(person)}.`;
+            await postDiscord({ content: `🎚️ ${summary} (${decidedBy})` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
+            return json({ ok: true, summary, cs: old.next });
+         }
+         const { shown, next: step } = newStep(before, body.direction, person.created_at);
+         let next = step;
+         if (body.direction === 'up' && step > shown) {
+            // Never past their income ceiling (the same read the repayment path uses). Unreadable = no raise.
+            const { data: ceilingRow, error: ceilingError } = await svc.rpc('limit_ceiling_for', { p_user: person.id });
+            const ceiling = toNumber((ceilingRow as { ceiling?: number | string } | null)?.ceiling ?? 0);
+            if (ceilingError || !(ceiling > 0)) {
+               return json({ ok: false, summary: "Couldn't read their income ceiling, so nothing changed. Try again.", cs: before });
+            }
+            next = capLevelUpAtCeiling(shown, step, ceiling);
+            if (next === shown) {
+               return json({ ok: false, summary: `At their income ceiling ($${ceiling}). Raise the ceiling first.`, cs: before });
+            }
+         }
          if (next === shown) {
             return json({
                ok: false,
@@ -198,15 +397,77 @@ serve(async (req) => {
                cs: before
             });
          }
-         // Compare-and-set on the value we read, so a repayment level-up landing at the same moment
-         // isn't silently overwritten (same pattern as repaymentFollowUps.ts).
-         const update = svc.from('users').update({ cs: next }).eq('id', body.userId);
-         const { data: saved, error: saveError } = await (before === null ? update.is('cs', null) : update.eq('cs', before)).select('id');
-         if (saveError) throw new Error(saveError.message);
-         if (!saved?.length) return json({ ok: false, summary: 'Their limit just changed — reload and try again.' });
+         // The database writes it (public.admin_shift_limit): only if the limit is still the one we read, never
+         // past the ceiling, with an audit row, and a +1 is recorded as "used" for the monthly budget.
+         const { data: shifted, error: shiftError } = await svc.rpc('admin_shift_limit', {
+            p_user: body.userId,
+            p_expected_cs: before,
+            p_to: next,
+            p_actor: callerId,
+            p_note: decidedBy
+         });
+         // Refused (outside its whole 10–135, a raise past the ceiling…) or failed: a kind no, never a 500.
+         if (shiftError) return json(shiftRefused(shiftError.message, before));
+         const shift = (shifted ?? {}) as { status?: string; to?: number | string; ceiling?: number | string };
+         if (shift.status === 'changed') return json({ ok: false, summary: 'Their limit just changed — reload and try again.' });
+         if (shift.status === 'ceiling') {
+            return json({ ok: false, summary: `At their income ceiling ($${shift.ceiling ?? '?'}). Raise the ceiling first.`, cs: before });
+         }
+         if (shift.status !== 'applied') return json({ ok: false, summary: 'Nothing changed.', cs: before });
+         next = toNumber(shift.to ?? next);
          const summary = `Credit limit $${shown} → $${next} for ${who(person)}.`;
          await postDiscord({ content: `🎚️ ${summary} (${decidedBy})` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
          return json({ ok: true, summary, cs: next });
+      }
+
+      if (body.action === 'rerun_growth' && typeof body.loanId === 'string' && UUID_RE.test(body.loanId)) {
+         // Raising a limit: owners and admins only (support staff can use the rest of this function).
+         const { data: growthRole } = await svc
+            .from('admin_users')
+            .select('role')
+            .eq('user_id', callerId)
+            .eq('active', true)
+            .in('role', ['owner', 'admin'])
+            .maybeSingle();
+         if (!growthRole)
+            return json({ ok: false, outcome: 'refused', summary: 'Only an owner or admin can re-run growth. Nothing changed.' }, 403);
+         const alerts: string[] = [];
+         const result = await rerunLoanGrowth(svc, body.loanId, {
+            // The same channel the repayment path alerts on, marked as a re-run and who pressed it.
+            alert: async (content) => {
+               alerts.push(content);
+               await postDiscord({ content: `${content}\n(re-run by ${decidedBy})` }, { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] });
+            }
+         });
+         if (result.outcome === 'applied' || result.outcome === 'waiting') {
+            await postDiscord(
+               { content: `🔁 Growth re-run for loan ${body.loanId}: ${result.summary} (${decidedBy})` },
+               { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }
+            );
+         }
+         const { error: auditError } = await svc.from('admin_audit_logs').insert({
+            actor_user_id: callerId,
+            action: 'loan_growth_rerun',
+            target_table: 'loans',
+            target_id: body.loanId,
+            metadata: { loan_id: body.loanId, outcome: result.outcome, summary: result.summary, level_up: result.levelUp }
+         });
+         // The re-run itself is done either way; a missing audit row must not pass unnoticed.
+         if (auditError) {
+            console.error('[admin-call-approvals] rerun_growth audit insert failed:', auditError.message);
+            await postDiscord(
+               {
+                  content: `⚠️ Growth re-run for loan ${body.loanId} (${result.outcome}, by ${decidedBy}) could NOT be written to the audit log: ${auditError.message}`
+               },
+               { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }
+            );
+         }
+         return json({
+            ok: result.ok,
+            outcome: result.outcome,
+            summary: auditError ? `${result.summary} (Audit log not written: ${auditError.message})` : result.summary,
+            levelUp: result.levelUp
+         });
       }
 
       if (body.action === 'approve_user' && typeof body.userId === 'string') {
@@ -215,6 +476,26 @@ serve(async (req) => {
 
       if (body.action === 'reject_user' && typeof body.userId === 'string') {
          return json(await rejectUser(svc, body.userId, decidedBy));
+      }
+
+      // Admin → Requests, "Started, not sent" → Reject (2026-12-18): someone already approved is told, kindly, that we
+      // can't offer another loan, and can't send a new request. /reopen then /approve undoes it.
+      if (body.action === 'turn_down_request' && typeof body.userId === 'string' && UUID_RE.test(body.userId)) {
+         return json(await stopNewLoans(svc, body.userId, decidedBy, 'team_request'));
+      }
+
+      if (body.action === 'followups' && typeof body.userId === 'string' && UUID_RE.test(body.userId)) {
+         const notes = typeof body.notes === 'string' ? body.notes.slice(0, 6000) : '';
+         const redFlags = typeof body.redFlags === 'string' ? body.redFlags.slice(0, 3000) : '';
+         return json(await pickCallFollowups(svc, body.userId, notes, redFlags));
+      }
+
+      // Admin → Requests → "Ask for what's missing": a first draft of the note, and which file may already be the paper.
+      // Writes nothing and tells nobody: the Send is public.admin_ask_papers.
+      if (body.action === 'ask_papers_draft') {
+         const facts = toAskFacts(body.facts);
+         if (!facts) return json({ error: 'Nothing is missing.' }, 400);
+         return json(await draftAsk(Deno.env.get('DEEPSEEK_API_KEY'), facts, (answer) => logAiUsage('ask_papers', ASK_MODEL, chatTokens(answer))));
       }
 
       if (body.action === 'check_form' && typeof body.userId === 'string') {

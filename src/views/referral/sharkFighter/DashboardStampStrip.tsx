@@ -4,6 +4,7 @@ import { useSelector } from 'react-redux';
 import { EMPTY_INTEREST_REFUNDS, getMyInterestRefunds } from '@/lib/friendReferrals';
 import { isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import type { RootState } from '@/store/store';
+import { pandesalInviteOf } from '@/views/referral/inviteRewardCopy';
 import { MiniStampStrip } from '@/views/referral/sharkFighter/SharkFighterStamps';
 
 /** Dashboard entry to the Shark Fighter Card (replaced "Earn $5 per friend"). Sample stamps on previews. */
@@ -24,6 +25,7 @@ export default function DashboardStampStrip({ preview, onOpen }: { preview: bool
          bonusUsd={data.bonusUsd}
          unlocked={data.isAffiliate}
          onOpen={onOpen}
+         pandesal={pandesalInviteOf(data)}
       />
    );
 }

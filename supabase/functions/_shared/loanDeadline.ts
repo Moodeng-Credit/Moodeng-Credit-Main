@@ -128,6 +128,19 @@ export const zonedMidnightUtc = (year: number, month: number, day: number, zone:
 };
 
 /**
+ * `at` itself when it is 00:00 in `zone`, otherwise 00:00 of the NEXT day there. For replies that print a date
+ * alone ("pay from Dec 3"): a moment like "7 days after funding" (17:05) is never shown as a day starting before
+ * it. Same as getNextDayStartAt in src/lib/loanDeadline.ts.
+ */
+export const nextDayStartAt = (at: number, zoneIn: string | null | undefined): number => {
+   const zone = isUsableTimezone(zoneIn) ? zoneIn : DEFAULT_TIMEZONE;
+   const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date(at));
+   const get = (type: string) => Number(parts.find((part) => part.type === type)?.value);
+   const start = zonedMidnightUtc(get('year'), get('month'), get('day'), zone).getTime();
+   return start >= at ? start : zonedMidnightUtc(get('year'), get('month'), get('day') + 1, zone).getTime();
+};
+
+/**
  * The due day as an instant range in the borrower's zone: `start` is 00:00 on the due date,
  * `end` is 00:00 on the next day. The loan is overdue from `end` onward. The due date is read
  * as its calendar date in UTC, which is how it was written (midnight UTC).

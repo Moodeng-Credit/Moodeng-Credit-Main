@@ -5,21 +5,33 @@ import { Loader2 } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { useParams } from 'react-router-dom';
 
+import AboutYouStep from '@/components/aboutYou/AboutYouStep';
+import HouseholdPledgeStep from '@/components/aboutYou/HouseholdPledgeStep';
 import BrandedVideo from '@/components/BrandedVideo';
 import InviteCodeStep from '@/components/invite/InviteCodeStep';
+import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
 
 import { fetchPrescreenPath, PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate';
 
 import HippoStory, { preloadHippoStory } from '@/app/screen/HippoStory';
+import IntakeEnd from '@/app/screen/intake/IntakeEnd';
+import IntakeFlow, { type IntakeBoot } from '@/app/screen/intake/IntakeFlow';
 import LivePhoto, { type PhotoAnswer, type PhotoPreview } from '@/app/screen/LivePhoto';
 import MedicalBodyMap from '@/app/screen/MedicalBodyMap';
-import { expectMessengerPhotos, PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
+import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import RecordReadyCard from '@/app/screen/RecordReadyCard';
+import { SoundTest } from '@/app/screen/SoundTest';
 import { useLocalization } from '@/i18n/LocalizationProvider';
+import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
+import { householdPledgeDoneHere, householdPledgeDoneOnAccount } from '@/lib/householdPledge';
+import type { IntakeFinish } from '@/lib/intake/api';
+import { firstOpenCard, notYetReason, visibleAnswers } from '@/lib/intake/cards';
+import { loadIntakePictures } from '@/lib/intake/pictures';
 import { markCodeStepDone, shouldAskInviteCodeSignedIn, shouldAskInviteCodeSignedOut } from '@/lib/inviteCodeStep';
 import { EMPTY_MEDICAL, medicalAnswerText, type MedicalPick } from '@/lib/medicalPick';
+import { loadMicFilterTest, micForRecording, type MicGroup, swapMicFilter } from '@/lib/micFilterTest';
 import {
    isPersonalInviteCode,
    joinPrescreenPath,
@@ -32,6 +44,9 @@ import {
    clipHint,
    coachHint,
    docHint,
+   INTRO_SELFIE_FILE,
+   introSelfieDue,
+   isNoProof,
    MEDICAL_CHOICES,
    type MedicalChoice,
    minutesLeft,
@@ -39,9 +54,17 @@ import {
    planMoneyQuestions,
    PRESCREEN_CAPS,
    prescreenHippo,
-   saidNo
+   saidNo,
+   saveDraft,
+   sendHelp,
+   type SendProblem,
+   sendProblemOf,
+   unheardText
 } from '@/lib/prescreenV2';
+import { usePrivacyConsent } from '@/lib/privacyConsent';
+import { loadSoundTest, type SoundResult } from '@/lib/soundTest';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { browserRecorder, RECORDER_TIMESLICE_MS } from '@/lib/videoRecorder';
 import { audioContextCtor, joinChunks, wavBlob, wavFromMediaFile } from '@/lib/wavAudio';
 import type { RootState } from '@/store/store';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton, StepTrail } from '@/views/dashboard/components/connectKit';
@@ -66,6 +89,9 @@ export type ScreenStage =
    | 'video'
    | 'question'
    | 'proof'
+   // Income questions (prescreen_config.intake): src/app/screen/intake/. They take the proof stage's place.
+   | 'intake'
+   | 'intake_end'
    | 'sending'
    | 'done'
    | 'waiting'
@@ -98,6 +124,14 @@ export type ScreenPreview = {
    med?: boolean;
    /** A video answer sending (the hippo send story). */
    send?: boolean;
+   /** The "one thing to fix" note after a stopped send. */
+   fix?: boolean;
+   /** The selfie step after a typed intro (stage=question&q=0&selfie=1). */
+   selfie?: boolean;
+   /** "I couldn't hear you" on the intro: 1 = record again, 2 = type it (stage=question&q=0&unheard=1). */
+   unheard?: number;
+   /** The sound test before the first video (stage=question&q=0&sound=start|ok|none|hard). */
+   sound?: string;
 };
 
 type UploadedAnswer = PhotoAnswer & {
@@ -117,6 +151,31 @@ type Coached = { first: string; hint: string };
 // Typed answers: long enough to say something real, short enough to read on the call.
 const MIN_TEXT = 15;
 const minFor = (q: ScreenQuestion) => Math.max(1, q.min ?? MIN_TEXT);
+/**
+ * Same rule as pre_screening_submit: does this question have an answer the server will take?
+ * strict (picking up saved answers): optional and money questions they never reached still count as open.
+ */
+const isAnswered = (q: ScreenQuestion, answers: UploadedAnswer[], strict = false) => {
+   if (!strict && (q.optional || /^money_q/.test(q.id))) return true;
+   const a = answers.find((x) => x.q === q.id);
+   if (!a) return false;
+   // Picking up a typed intro that has no selfie yet (and no "I can't"): land on it, the selfie step shows.
+   if (strict && introSelfieDue(q, a)) return false;
+   if (a.skip && (q.optional || q.kind === 'photo')) return true;
+   if (q.kind === 'photo') return Boolean(a.photo || a.skip);
+   if (q.kind === 'doc') return Boolean(a.doc);
+   return Boolean(a.video || a.audio || (a.text ?? '').trim().length >= 2);
+};
+/** Our own words when the AI can't explain a stopped send (same as the server's sendHelpFallback). */
+const sendFallback = (problem: SendProblem, kind: string | null) => {
+   if (problem === 'bad_docs' || kind === 'proof') return 'Your proof of income didn’t reach us. Please add it again, then tap Send.';
+   if (problem === 'other' || problem === 'network' || !kind)
+      return 'Something went wrong on our side, not your phone. Please tap Next again. If it keeps happening, message us on Messenger.';
+   if (kind === 'photo') return 'Your photo didn’t reach us. Please take it again, then tap Next.';
+   if (kind === 'video') return 'Your video answer didn’t reach us. Please record it again, then tap Next.';
+   if (kind === 'doc') return 'This document didn’t reach us. Please send it again.';
+   return 'We didn’t get your answer to this question. Please answer it again, then tap Next.';
+};
 // A video answer typed because the camera wouldn't work here: about what they'd say in 20 seconds.
 const MIN_TYPED_INSTEAD = 20;
 // Once the camera wouldn't open on this page, the next questions offer typing straight away.
@@ -153,7 +212,7 @@ const SAMPLE_QUESTIONS: ScreenQuestion[] = [
       min: 1
    }
 ];
-// /screen-preview?stage=question&q=4…10 shows the v2 steps (photo=ready|live|review|expired, coach=1, med=1).
+// /screen-preview?stage=question&q=4…12 shows the v2 steps (photo=ready|live|review|expired, coach=1, med=1).
 // coach=1 also shows the AI's tip on the work permit step. send=1 shows a video answer sending.
 const SAMPLE_V2: ScreenQuestion[] = [
    { id: 'job', kind: 'job', text: 'What is your job?', hint: 'Like farmer, teacher, Grab driver, sari-sari store', min: 3 },
@@ -173,6 +232,21 @@ const SAMPLE_V2: ScreenQuestion[] = [
       text: 'Send a photo of your work permit or visa',
       hint: 'The page with your name and the end date.',
       optional: true
+   },
+   // Live in prescreen_config.v2_questions since 2026-12-03 (Emma): free time, then any money from it.
+   {
+      id: 'freetime',
+      kind: 'text',
+      text: 'What do you do in your free time?',
+      hint: 'Like basketball, church, TikTok, online games',
+      min: 3
+   },
+   {
+      id: 'freetime_money',
+      kind: 'text',
+      text: 'Do you earn anything from that, or from online games or entertainment?',
+      hint: 'If yes, from what and about how much a month? If no, just type "No".',
+      min: 1
    },
    { id: 'medical', kind: 'medical', text: 'Do you or your family have a medical problem?', hint: 'Type “no”, or what it is', min: 2 }
 ];
@@ -209,6 +283,8 @@ type SavedProgress = {
    plannedFor?: string | null;
    /** The job the money questions were planned for (or tried): once per job. */
    moneyFor?: string | null;
+   /** Income questions on: a reload picks up from the server's saved answers instead. */
+   intake?: boolean;
 };
 const readProgress = (token: string | undefined): SavedProgress | null => {
    try {
@@ -227,35 +303,51 @@ const writeProgress = (progress: SavedProgress | null) => {
    }
 };
 
+const FixNote = ({ text }: { text: string }) => (
+   <div
+      className="flex gap-3 rounded-[16px] border-2 border-[#f5c451] bg-[#fff8e6] px-4 py-3 dark:border-[#8a6a1f] dark:bg-[#2a2210]"
+      role="alert"
+   >
+      <span aria-hidden className="text-[22px] leading-none">
+         🦛
+      </span>
+      <div className="flex min-w-0 flex-col gap-1">
+         <p className="text-[15px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">Almost done! One thing to fix</p>
+         <p className="text-[14px] font-medium leading-snug text-[#594d65] dark:text-[#d9cfe8]">{text}</p>
+      </div>
+   </div>
+);
+
 const card = 'flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card';
 const fieldClass =
    'w-full rounded-[12px] border-2 border-[#e2dcee] bg-white px-3 py-2.5 text-[16px] text-[#3b2f4a] placeholder:text-[#b3a9c2] focus:border-[#7661f9] focus:outline-none dark:border-[#3a2d4f] dark:bg-[#1b1526] dark:text-[#f5f0ff]';
 const errorClass = 'text-center text-[14px] font-semibold text-[#c2410c]';
-
-const pickRecorderType = () => {
-   if (typeof MediaRecorder === 'undefined') return null;
-   return ['video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) ?? null;
-};
 
 const baseType = (type: string) => type.split(';')[0].trim().toLowerCase();
 const extensionFor = (type: string) => (type === 'video/webm' ? 'webm' : type === 'video/quicktime' ? 'mov' : 'mp4');
 
 // ── Recording one answer ────────────────────────────────────────────────────────────────────────────
 
-type Clip = { video: Blob | null; audio: Blob | null; seconds: number; url: string | null };
+/**
+ * mic: the choppy-audio test group it was recorded in (src/lib/micFilterTest.ts); missing = not in the test.
+ * filter: the noise filter it was recorded with (missing = the phone's own camera app).
+ */
+type Clip = { video: Blob | null; audio: Blob | null; seconds: number; url: string | null; mic?: MicGroup | null; filter?: MicGroup };
 type RecorderState = 'idle' | 'starting' | 'recording' | 'review';
 
 /**
  * One question: Record → Stop → watch it back → Next (or record again). Records in the page when the
  * browser allows it; otherwise (some in-app browsers) the same button opens the phone's own camera.
  */
-function AnswerRecorder({
+// HOOK income interview: exported so the interview's resume page records with the same recorder.
+export function AnswerRecorder({
    busy,
    onUse,
    previewState,
    maxSeconds = MAX_SECONDS,
    useLabel = 'Next',
-   onTypeInstead
+   onTypeInstead,
+   unheard = null
 }: {
    busy: boolean;
    onUse: (clip: Clip) => void;
@@ -265,7 +357,10 @@ function AnswerRecorder({
    useLabel?: string;
    /** Camera won't work in this browser (Messenger / Facebook): they type the answer instead. */
    onTypeInstead?: (text: string) => void;
+   /** Our AI made out no words in the last recording: what to say, right above the button they just tapped; twice = only the typing box. */
+   unheard?: { text: string; typeOnly: boolean } | null;
 }) {
+   const typeOnly = Boolean(unheard?.typeOnly);
    const [state, setState] = useState<RecorderState>(previewState ?? 'idle');
    const [clip, setClip] = useState<Clip | null>(null);
    const [left, setLeft] = useState(maxSeconds);
@@ -273,7 +368,7 @@ function AnswerRecorder({
    const [useCameraApp, setUseCameraApp] = useState(false);
    // The phone's own camera didn't open either (Messenger blocks it for some): never a dead end.
    const cameraApp = usePickerWatch();
-   const [typing, setTyping] = useState(false);
+   const [typing, setTyping] = useState(typeOnly);
    // The in-page camera never started (prompt ignored or stuck): offer the phone's camera or typing.
    const [stalled, setStalled] = useState(false);
    const canType = cameraApp.blocked || cameraBlockedHere || stalled;
@@ -315,9 +410,9 @@ function AnswerRecorder({
    const start = async () => {
       setError(null);
       dropClip();
-      const type = pickRecorderType();
+      const pick = browserRecorder();
       const Ctor = audioContextCtor();
-      if (useCameraApp || !type || !Ctor || !navigator.mediaDevices?.getUserMedia) {
+      if (useCameraApp || !pick || !Ctor || !navigator.mediaDevices?.getUserMedia) {
          setUseCameraApp(true);
          cameraApp.open(fileRef.current);
          return;
@@ -326,6 +421,8 @@ function AnswerRecorder({
       setState('starting');
       // Made inside the tap, before anything is awaited: phones only let sound start from a tap.
       const ctx = new Ctor();
+      // The choppy-audio test's group (null = test off, record as before), or the other filter after "I couldn't hear you".
+      const { audio: micAudio, filter, group: mic } = micForRecording();
       void ctx.resume().catch(() => undefined);
       let stream: MediaStream;
       let timedOut = false;
@@ -341,7 +438,7 @@ function AnswerRecorder({
       try {
          stream = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 640 } },
-            audio: { echoCancellation: true, noiseSuppression: true }
+            audio: micAudio
          });
       } catch (err) {
          window.clearTimeout(stallTimer);
@@ -378,7 +475,8 @@ function AnswerRecorder({
       silent.connect(ctx.destination);
 
       const parts: Blob[] = [];
-      const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 500_000, audioBitsPerSecond: 32_000 });
+      const type = pick.mimeType;
+      const recorder = new MediaRecorder(stream, pick.options);
       recorder.ondataavailable = (e) => {
          if (e.data.size) parts.push(e.data);
       };
@@ -411,14 +509,14 @@ function AnswerRecorder({
          // No sound, or only silence, came through the microphone tap: read it out of the clip instead.
          const heard = samples.some((v) => Math.abs(v) > 0.002);
          if (heard) {
-            setClip({ video, audio: wavBlob(samples, rate), seconds, url });
+            setClip({ video, audio: wavBlob(samples, rate), seconds, url, mic, filter });
             setState('review');
             return;
          }
          setReadingClip(true);
          setState('starting');
          void wavFromMediaFile(video).then((sound) => {
-            setClip({ video, audio: sound?.wav ?? null, seconds, url });
+            setClip({ video, audio: sound?.wav ?? null, seconds, url, mic, filter });
             setState('review');
          });
       };
@@ -433,7 +531,7 @@ function AnswerRecorder({
          }
       };
       setLeft(maxSeconds);
-      recorder.start(1000);
+      recorder.start(RECORDER_TIMESLICE_MS);
       setState('recording');
    };
 
@@ -466,7 +564,9 @@ function AnswerRecorder({
 
    return (
       <div className="flex flex-col gap-4">
-         <div className="relative mx-auto aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-[18px] bg-[#1b1230]">
+         <div
+            className={`relative mx-auto aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-[18px] bg-[#1b1230] ${typeOnly ? 'hidden' : ''}`}
+         >
             {state === 'review' && clip?.url ? (
                <video className="size-full object-cover" controls playsInline ref={reviewRef} src={clip.url} />
             ) : (
@@ -510,10 +610,18 @@ function AnswerRecorder({
             type="file"
          />
          {error ? <p className={errorClass}>{error}</p> : null}
+         {unheard && state !== 'review' ? (
+            <div
+               className="rounded-[14px] bg-[#fff6e0] px-4 py-3 text-[16px] font-bold leading-[22px] text-[#5a4300] dark:bg-[#2e2512] dark:text-[#f3dfa8]"
+               role="status"
+            >
+               {typeOnly ? '✍️' : '🔇'} {unheard.text}
+            </div>
+         ) : null}
 
          {typing && onTypeInstead ? (
             <div className="flex flex-col gap-3">
-               <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">Type your answer instead ✍️</p>
+               {typeOnly ? null : <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">Type your answer instead ✍️</p>}
                <textarea
                   aria-label="Your answer"
                   className={`${fieldClass} min-h-[140px] resize-none`}
@@ -528,13 +636,13 @@ function AnswerRecorder({
                >
                   {useLabel}
                </PrimaryButton>
-               <GhostButton onClick={() => setTyping(false)}>Try the camera again</GhostButton>
+               {typeOnly ? null : <GhostButton onClick={() => setTyping(false)}>Try the camera again</GhostButton>}
             </div>
          ) : null}
 
          {!typing && (state === 'idle' || state === 'starting') ? (
             <PrimaryButton disabled={state === 'starting'} onClick={() => void start()}>
-               {stalled && useCameraApp ? 'Use my phone’s camera' : 'Record my answer'}
+               {stalled && useCameraApp ? 'Use my phone’s camera' : unheard ? 'Record again' : 'Record my answer'}
             </PrimaryButton>
          ) : null}
          {/* Only once even the phone's own camera didn't open: a video answer stays the normal way. */}
@@ -588,8 +696,19 @@ const startRpc = async (args: { p_name: string | null; p_ref: string | null; p_b
 // ── The page ────────────────────────────────────────────────────────────────────────────────────────
 
 export default function PreScreeningPage({ preview }: { preview?: ScreenPreview }) {
+   // The choppy-audio test's switch (src/lib/micFilterTest.ts): asked once; off until the server says on.
+   useEffect(() => {
+      if (!preview) loadMicFilterTest();
+   }, [preview]);
+   // The sound test before the first video (src/lib/soundTest.ts): due once per visit, only when the server says on.
+   const [soundDue, setSoundDue] = useState(Boolean(preview?.sound));
+   useEffect(() => {
+      if (!preview) void loadSoundTest().then((on) => on && setSoundDue(true));
+   }, [preview]);
    const { code } = useParams<{ code?: string }>();
    const ref = code ?? new URLSearchParams(window.location.search).get('ref') ?? '';
+   // Data privacy consent (switch privacy_consent): once, before the first question. Off / unknown = today's page.
+   const privacy = usePrivacyConsent(!preview);
    const [stage, setStage] = useState<ScreenStage>(preview?.stage ?? 'loading');
    const [name, setName] = useState('');
    const [token, setToken] = useState<string | null>(null);
@@ -615,6 +734,24 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    // v2 (lib/prescreenV2.ts): the server added the job + medical questions to this one.
    const [v2, setV2] = useState(Boolean(preview));
    // The one hint each typed answer can get, with the first try (both are sent).
+   // A stopped send: which question (or 'proof') to fix, the plain reason, and "fixing" = after it, go to the
+   // next unanswered one and send, instead of walking every question again.
+   const [fixNote, setFixNote] = useState<{ q: string; text: string } | null>(
+      preview?.fix ? { q: 'job_photo1', text: 'Your photo at work didn’t reach us. Take it again, then tap Next.' } : null
+   );
+   const [fixing, setFixing] = useState(false);
+   // Picked up saved answers (another phone, a cleared page): Next skips what's already answered.
+   const [resumed, setResumed] = useState(false);
+   const [afterVideos, setAfterVideos] = useState<'question' | 'proof' | 'intake'>('question');
+   // Income questions: offered by the start call; the saved answers + reads; the phone's view of the end.
+   const [intakeOffered, setIntakeOffered] = useState(false);
+   // HOOK income interview: on only when the start reply says so (prescreen_config.interview); off = never mounted.
+   const [interviewOn, setInterviewOn] = useState(false);
+   // HOOK proof required: the send was refused without readable proof → the income step asks only for it.
+   const [needProof, setNeedProof] = useState(false);
+   const [intakeBoot, setIntakeBoot] = useState<IntakeBoot | null>(null);
+   const [intakeResult, setIntakeResult] = useState<IntakeFinish | null>(null);
+   const intakeEnd = useRef<IntakeFinish | null>(null);
    const [coached, setCoached] = useState<Record<string, Coached>>(
       preview?.coach
          ? { purpose: { first: 'For my bills this month', hint: 'Tell us which bills, like electricity or rent, so we understand.' } }
@@ -681,6 +818,11 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
            }
          : {}
    );
+   // Our AI made out no words in the intro: once = record again (with the other noise filter), twice =
+   // type it. `answer` = the last recording, kept with what they type so the team can listen.
+   const [unheard, setUnheard] = useState<Record<string, { times: number; answer: UploadedAnswer; hard?: boolean }>>(
+      preview?.unheard ? { intro: { times: preview.unheard, answer: { q: 'intro', video: null, audio: null, seconds: 0 } } } : {}
+   );
    const [docTip, setDocTip] = useState<Record<string, { path: string; mime: string; hint: string }>>(
       preview?.coach
          ? {
@@ -718,9 +860,34 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          coached,
          choices,
          plannedFor,
-         moneyFor
+         moneyFor,
+         ...(intakeBoot ? { intake: true } : {})
       });
-   }, [preview, token, stage, index, questions, askProof, typed, uploaded, uploadedDocs, v2, coached, choices, plannedFor, moneyFor]);
+   }, [
+      preview,
+      token,
+      stage,
+      index,
+      questions,
+      askProof,
+      typed,
+      uploaded,
+      uploadedDocs,
+      v2,
+      coached,
+      choices,
+      plannedFor,
+      moneyFor,
+      intakeBoot
+   ]);
+
+   // Saved on the server as they go (pre_screening_save): proof files and videos watched.
+   useEffect(() => {
+      if (!preview && token && uploadedDocs) saveDraft(token, { docs: uploadedDocs });
+   }, [preview, token, uploadedDocs]);
+   useEffect(() => {
+      if (!preview && token && watched.size) saveDraft(token, { videos: watched.size });
+   }, [preview, token, watched.size]);
 
    // One analytics event per screen they reach, so we see which step people stop at.
    const stepKey = stage === 'question' ? `q:${questions[index]?.id ?? index}` : stage;
@@ -752,6 +919,44 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       isAuthChecked &&
       !codeAnswered &&
       (signedIn ? shouldAskInviteCodeSignedIn(authUser) : shouldAskInviteCodeSignedOut());
+   // Then one "About you" card (gender, age, kids — src/lib/aboutYou.ts), once per person.
+   const [aboutAnswered, setAboutAnswered] = useState(false);
+   const [aboutOnAccount, setAboutOnAccount] = useState<boolean | null>(null);
+   useEffect(() => {
+      if (preview || !signedIn) return;
+      if (aboutYouDoneHere()) return setAboutOnAccount(true);
+      let live = true;
+      void aboutYouDoneOnAccount().then((done) => {
+         if (live) setAboutOnAccount(done);
+      });
+      return () => {
+         live = false;
+      };
+   }, [preview, signedIn]);
+   const askAbout = !preview && isAuthChecked && !askCode && !aboutAnswered && (signedIn ? aboutOnAccount === false : !aboutYouDoneHere());
+   // Then "Just you" (no mule accounts; people they live with tell us first — src/lib/householdPledge.ts), once.
+   const [pledgeAnswered, setPledgeAnswered] = useState(false);
+   const [pledgeOnAccount, setPledgeOnAccount] = useState<boolean | null>(null);
+   useEffect(() => {
+      if (preview || !signedIn) return;
+      if (householdPledgeDoneHere()) return setPledgeOnAccount(true);
+      let live = true;
+      void householdPledgeDoneOnAccount().then((done) => {
+         if (live) setPledgeOnAccount(done);
+      });
+      return () => {
+         live = false;
+      };
+   }, [preview, signedIn]);
+   const askPledge =
+      !preview &&
+      isAuthChecked &&
+      !askCode &&
+      !askAbout &&
+      // Signed in: wait for "About you" to load so the two cards keep their order.
+      !(signedIn && aboutOnAccount === null) &&
+      !pledgeAnswered &&
+      (signedIn ? pledgeOnAccount === false : !householdPledgeDoneHere());
    // The job they already gave at loan request (users.profession) fills in "What is your job?" once.
    // Only a starting value: empty or wrong, they just type, nothing waits on it.
    const jobPrefilled = useRef(false);
@@ -795,7 +1000,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const startForm = () => {
       const saved = readPreScreening();
       const progress = readProgress(saved?.token);
-      if (progress) {
+      if (progress && !progress.intake) {
          setToken(progress.token);
          setQuestions(progress.questions);
          setAskProof(progress.askProof);
@@ -819,6 +1024,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             questions?: ScreenQuestion[];
             proof?: boolean;
             v2?: boolean;
+            intake?: boolean;
+            interview?: boolean; // HOOK income interview
          } | null;
          if (rpcError || res?.status !== 'ready') {
             setStage('closed');
@@ -828,6 +1035,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          setAskProof(res.proof !== false);
          setQuestions(res.questions ?? []);
          setV2(res.v2 === true);
+         setIntakeOffered(res.intake === true);
+         setInterviewOn(res.interview === true); // HOOK income interview
          setStage('intro');
       });
    };
@@ -847,6 +1056,13 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          questions?: ScreenQuestion[];
          proof?: boolean;
          v2?: boolean;
+         draft?: UploadedAnswer[];
+         draft_docs?: UploadedDoc[] | null;
+         draft_videos?: number | null;
+         intake?: boolean;
+         interview?: boolean; // HOOK income interview
+         draft_intake?: IntakeBoot['answers'] | null;
+         intake_reads?: IntakeBoot['reads'] | null;
       } | null;
       if (rpcError)
          return setError(/bad_name/.test(rpcError.message) ? 'Please type your name.' : 'Something went wrong. Please try again.');
@@ -861,7 +1077,48 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       setVideoIndex(0);
       setQuestions(res.questions ?? []);
       setV2(res.v2 === true);
-      setStage(list.length ? 'video' : 'question');
+      const boot: IntakeBoot | null = res.intake ? { answers: res.draft_intake ?? {}, reads: res.intake_reads ?? {} } : null;
+      setIntakeOffered(Boolean(boot));
+      setInterviewOn(Boolean(boot) && res.interview === true); // HOOK income interview
+      setIntakeBoot(boot);
+      if (boot) void loadIntakePictures(); // HOOK intake pictures: asked now, so the first income card already knows
+      // Picked up with every income card answered: don't send them through the cards again after medical.
+      const doneWhy = boot ? notYetReason(visibleAnswers(boot.answers, boot.reads)) : null;
+      const doneBefore: IntakeFinish | null =
+         boot && !firstOpenCard(boot.answers, boot.reads) ? { notYet: doneWhy !== null, notYetReason: doneWhy } : null;
+      setIntakeResult(doneBefore);
+      intakeEnd.current = doneBefore;
+      const draft = Array.isArray(res.draft) ? res.draft : [];
+      if (!draft.length) return setStage(list.length ? 'video' : 'question');
+
+      // Their answers were saved as they went: pick up where they left off.
+      const qs = res.questions ?? [];
+      const answers = draft.map((a) => ({ ...a, video: a.video ?? null, audio: a.audio ?? null, seconds: a.seconds ?? 0 }));
+      const docsBack = Array.isArray(res.draft_docs) ? res.draft_docs : null;
+      const proofFirst = res.proof !== false && !docsBack;
+      setUploaded(answers);
+      setUploadedDocs(docsBack);
+      setTyped(Object.fromEntries(answers.filter((a) => typeof a.text === 'string').map((a) => [a.q, a.text as string])));
+      setChoices(Object.fromEntries(answers.filter((a) => a.choice).map((a) => [a.q, a.choice as MedicalChoice])));
+      const job = answers
+         .find((a) => qs.find((q) => q.id === a.q)?.kind === 'job')
+         ?.text?.trim()
+         .toLowerCase();
+      if (job && qs.some((q) => /^job_q/.test(q.id))) setPlannedFor(job);
+      if (job && qs.some((q) => /^money_q/.test(q.id))) setMoneyFor(job);
+      setResumed(true);
+      const gap = qs.findIndex((q) => !isAnswered(q, answers, true));
+      const at = gap >= 0 ? gap : Math.max(0, qs.length - 1);
+      const beforeMedical = gap < 0 || qs[gap].kind === 'medical';
+      const next: 'question' | 'proof' | 'intake' =
+         proofFirst && beforeMedical ? 'proof' : boot && beforeMedical && firstOpenCard(boot.answers, boot.reads) ? 'intake' : 'question';
+      setIndex(at);
+      setAfterVideos(next);
+      if ((res.draft_videos ?? 0) >= list.length) {
+         setWatched(new Set(list.map((v) => v.id)));
+         return setStage(next);
+      }
+      setStage(list.length ? 'video' : next);
    };
 
    const finish = async (answers: UploadedAnswer[], proof: UploadedDoc[]) => {
@@ -874,15 +1131,73 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          p_videos: videos.filter((v) => watched.has(v.id)).length
       });
       if (rpcError) {
-         setError(
-            askProof ? 'Could not send. Check your connection and try again.' : 'Could not send. Check your connection and tap Next again.'
-         );
+         // HOOK proof required: no readable proof yet → the proof ask (never an error screen).
+         if (intakeBoot && token && isNoProof(rpcError)) {
+            setError(null);
+            setIntakeResult(null);
+            intakeEnd.current = null;
+            setNeedProof(true);
+            setStage('intake');
+            return;
+         }
+         const { problem, q } = sendProblemOf(rpcError);
+         // Never got there: a real connection problem, so say that.
+         if (problem === 'network' || !token) {
+            setError(
+               askProof
+                  ? 'Could not send. Check your connection and try again.'
+                  : 'Could not send. Check your connection and tap Next again.'
+            );
+            setStage(askProof ? 'proof' : 'question');
+            return;
+         }
+         // The server stopped it and says which answer: explain it plainly (AI, else our words), bring the
+         // question list in line with the server's, and take them straight to that one.
+         const help = await sendHelp(token, problem, q, locale);
+         const list: ScreenQuestion[] = help?.questions
+            ? help.questions.map((sq) => ({ ...(questions.find((x) => x.id === sq.id) ?? {}), ...(sq as ScreenQuestion) }))
+            : questions;
+         const target = help?.q ?? q;
+         const at = target && target !== 'proof' ? list.findIndex((x) => x.id === target) : -1;
+         const kind = target === 'proof' ? 'proof' : at >= 0 ? (list[at].kind ?? 'video') : null;
+         const text = help?.message || sendFallback(problem, kind);
+         setQuestions(list);
+         setError(null);
+         if (at >= 0) {
+            // A file that never arrived is redone; a missing answer is answered for the first time.
+            const kept = answers.filter((a) => a.q !== target);
+            setUploaded(kept);
+            saveDraft(token, { drop: target });
+            setFixNote({ q: list[at].id, text });
+            setFixing(true);
+            setIndex(at);
+            setStage('question');
+            return;
+         }
+         // Income questions: the uploads live on the cards, so the fix is made there (Back to the upload card).
+         if ((target === 'proof' || problem === 'bad_docs') && intakeBoot) {
+            setError(text);
+            setIntakeResult(null);
+            intakeEnd.current = null;
+            setStage('intake');
+            return;
+         }
+         if (target === 'proof' || problem === 'bad_docs') {
+            setUploadedDocs(null);
+            setFixNote({ q: 'proof', text });
+            setFixing(true);
+            setStage('proof');
+            return;
+         }
+         setError(text);
          setStage(askProof ? 'proof' : 'question');
          return;
       }
+      setFixNote(null);
+      setFixing(false);
       if (token) savePreScreening(token, true);
       void queryClient.invalidateQueries({ queryKey: ['prescreen-path'] });
-      setStage(signedIn ? 'waiting' : 'done');
+      setStage(intakeEnd.current ? 'intake_end' : signedIn ? 'waiting' : 'done');
    };
 
    const addDocs = (list: FileList | null) => {
@@ -903,6 +1218,15 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
 
    // v2: the proof of income sits between the job and the medical question.
    const afterProof = (docsUp: UploadedDoc[]) => {
+      if (fixing) {
+         setFixNote(null);
+         const gap = questions.findIndex((q) => !isAnswered(q, uploaded));
+         if (gap >= 0) {
+            setIndex(gap);
+            return setStage('question');
+         }
+         return void finish(uploaded, docsUp);
+      }
       if (questions[index]?.kind === 'medical') return setStage('question');
       void finish(uploaded, docsUp);
    };
@@ -910,7 +1234,10 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const sendProof = async () => {
       if (preview) return questions[index]?.kind === 'medical' ? setStage('question') : setStage('done');
       // Already up (only the final send failed, or they came Back from the medical question): carry on.
-      if (uploadedDocs) return afterProof(uploadedDocs);
+      if (uploadedDocs) {
+         setError(null);
+         return afterProof(uploadedDocs);
+      }
       setBusy(true);
       setError(null);
       const storage = getSupabaseBrowserClient().storage.from('pre-screenings');
@@ -935,7 +1262,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    };
 
    // No proof right now (photos blocked, nothing to send): they still finish; the card says "No proof of
-   // income sent" and they can send it later on Messenger (DOCS) — George, 2026-11-21: never block a borrower here.
+   // income sent" and they can send it later on /documents — George, 2026-11-21: never block a borrower here.
    const skipProof = () => {
       if (preview) return questions[index]?.kind === 'medical' ? setStage('question') : setStage('done');
       setError(null);
@@ -946,13 +1273,40 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
 
    const goBack = () => {
       setError(null);
+      // Going back to look or edit: from here Next walks every question again, nothing skipped.
+      setResumed(false);
       if (stage === 'proof') {
          // v2: proof comes before the medical question, so Back goes to the job step before it.
          if (questions[index]?.kind === 'medical' && index > 0) setIndex(index - 1);
          return setStage('question');
       }
+      if (questions[index]?.kind === 'medical' && intakeBoot) return setStage('intake');
       if (questions[index]?.kind === 'medical' && askProof) return setStage('proof');
       if (index > 0) setIndex(index - 1);
+   };
+   // Income questions: Back on their first card goes to the question before them.
+   const leaveIntake = () => {
+      const med = questions.findIndex((q) => q.kind === 'medical');
+      setIndex(med > 0 ? med - 1 : Math.max(0, questions.length - 1));
+      setStage('question');
+   };
+   // Every income card answered: "Not yet" sends now (the server takes it without the medical question);
+   // anything else goes on to the medical question, then sends. The end screen shows after the send.
+   const afterIntake = (result: IntakeFinish, boot: IntakeBoot) => {
+      setIntakeBoot(boot);
+      setIntakeResult(result);
+      intakeEnd.current = result;
+      // HOOK proof required: the proof is in after a refused send: send again (every other answer is in).
+      if (needProof) {
+         setNeedProof(false);
+         return void finish(uploaded, []);
+      }
+      const med = questions.findIndex((q) => q.kind === 'medical');
+      if (!result.notYet && med >= 0) {
+         setIndex(med);
+         return setStage('question');
+      }
+      void finish(uploaded, []);
    };
    const backButton = <GhostButton onClick={goBack}>Back</GhostButton>;
 
@@ -963,6 +1317,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       if (
          v2 &&
          !preview &&
+         !fixing &&
+         !intakeBoot &&
          token &&
          beforeProof &&
          moneyFor !== (plannedFor ?? '') &&
@@ -994,20 +1350,42 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       setIndex(at);
    };
 
-   const goOn = (next: UploadedAnswer[], list: ScreenQuestion[], i: number) => {
+   const goOn = (next: UploadedAnswer[], list: ScreenQuestion[], from: number) => {
+      // Picked up saved answers: skip the ones already answered.
+      let i = from;
+      if (resumed) {
+         const open = list.findIndex((q, k) => k >= from && !isAnswered(q, next, true));
+         i = open >= 0 ? open : list.length;
+      }
+      // After a stopped send: the next answer still missing, else straight to sending.
+      if (fixing) {
+         setFixNote(null);
+         const gap = list.findIndex((q) => !isAnswered(q, next));
+         if (gap >= 0) {
+            // Still not enough for the server (like a one-letter answer): say so here, never a dead end.
+            if (list[gap].id === questions[index]?.id) setError('Please answer this one a little more, then tap Next.');
+            return setIndex(gap);
+         }
+         if (askProof && !uploadedDocs) return setStage('proof');
+         if (intakeBoot && !intakeResult) return setStage('intake');
+         return void finish(next, uploadedDocs ?? []);
+      }
       if (i < list.length) {
          setIndex(i);
          // v2: job first, then income, then the medical question.
          if (askProof && list[i].kind === 'medical' && !uploadedDocs) setStage('proof');
+         else if (intakeBoot && !intakeResult && list[i].kind === 'medical') setStage('intake');
          return;
       }
       if (askProof && !uploadedDocs) setStage('proof');
+      else if (intakeBoot && !intakeResult) setStage('intake');
       else void finish(next, uploadedDocs ?? []);
    };
 
    const save = (answer: UploadedAnswer) => {
       const next = [...uploaded.filter((a) => a.q !== answer.q), answer];
       setUploaded(next);
+      if (token && !preview) saveDraft(token, { answer });
       return next;
    };
    const blank = (q: string): UploadedAnswer => ({ q, video: null, audio: null, seconds: 0 });
@@ -1019,7 +1397,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const acceptText = async () => {
       const question = questions[index];
       const text = (typed[question.id] ?? '').trim().slice(0, MAX_TEXT);
-      if (text.length < minFor(question)) return setError('Please write a little more.');
+      // At least 2 letters, like pre_screening_submit: a one-letter answer was taken here, then stopped the send.
+      if (text.length < Math.max(2, minFor(question))) return setError('Please write a little more.');
       const choice = choices[question.id];
       if (question.kind === 'medical' && !saidNo(text) && !choice) return setError('Please pick one.');
       setError(null);
@@ -1063,8 +1442,10 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          // Answers to the old follow-ups don't fit the new job.
          kept = uploaded.filter((a) => list.some((q) => q.id === a.q) && !/^job_|^coe$|^work_permit$|^money_/.test(a.q));
       }
-      const next = [...kept.filter((a) => a.q !== question.id), { ...blank(question.id), text: job }];
+      const answer = { ...blank(question.id), text: job };
+      const next = [...kept.filter((a) => a.q !== question.id), answer];
       setUploaded(next);
+      if (token) saveDraft(token, { answer });
       nextAfter(next, list);
    };
 
@@ -1072,6 +1453,16 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       const question = questions[index];
       if (preview) return nextAfter(uploaded);
       nextAfter(save({ ...blank(question.id), ...answer }));
+   };
+
+   // The intro was typed (no camera for a video): one selfie, kept on the same answer as `photo`.
+   // "I can't take a selfie" goes on too (skip) — this step never stops anyone.
+   const acceptSelfie = (answer: PhotoAnswer) => {
+      const question = questions[index];
+      if (preview) return nextAfter(uploaded);
+      trackPrescreenStep('intro_selfie', { result: answer.photo ? 'sent' : 'skipped', reason: answer.skip_reason ?? null });
+      const typedIntro = uploaded.find((a) => a.q === question.id) ?? blank(question.id);
+      nextAfter(save({ ...typedIntro, ...answer }));
    };
 
    const sendCoe = async (skip: boolean) => {
@@ -1142,10 +1533,39 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          setError('Could not send. Check your connection and tap Next again.');
          return;
       }
+      // The choppy-audio test: which group this clip was recorded in, and where it is, to listen to both later.
+      if (clip.mic) trackPrescreenStep('mic_test', { group: clip.mic, video: answer.video, audio: answer.audio, seconds: answer.seconds });
       // First take of this answer: the AI looks and listens once and, if it can't be used (face not
       // visible, hard to hear, didn't answer), says kindly what would help. Never blocks, never twice.
+      // No words at all in the intro: they record again with the other noise filter, and that one is listened to as well;
+      // still no words = they type it. Our AI down or slow = they go on, as before.
       if (v2 && token && !clipTip[question.id]) {
-         const hint = await clipHint(token, question.id, answer.video ?? answer.audio!, locale);
+         const before = unheard[question.id]?.times ?? 0;
+         const check = await clipHint(token, question.id, answer.video ?? answer.audio!, locale, {
+            audio: answer.audio,
+            seconds: answer.seconds
+         });
+         if (before)
+            trackPrescreenStep('clip_unheard_again', {
+               q: question.id,
+               heard: !check.unheard,
+               ...(check.hard ? { hard: true } : {}),
+               filter: clip.filter ?? null
+            });
+         // Unclear a second time: there is a voice in it, so the clip is kept (never typed over); the team sees the sound check.
+         if (check.unheard && !(check.hard && before)) {
+            trackPrescreenStep('clip_unheard', {
+               q: question.id,
+               times: before + 1,
+               ...(check.hard ? { hard: true } : {}),
+               filter: clip.filter ?? null
+            });
+            swapMicFilter();
+            setUnheard((prev) => ({ ...prev, [question.id]: { times: before + 1, answer, ...(check.hard ? { hard: true } : {}) } }));
+            setBusy(false);
+            return;
+         }
+         const { hint } = check;
          if (hint) {
             setBusy(false);
             setClipTip((prev) => ({ ...prev, [question.id]: { hint, clip, answer } }));
@@ -1168,7 +1588,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       ...(videos.length ? ['Watch'] : []),
       'Answer',
       ...(v2 ? ['Job'] : []),
-      ...(askProof ? ['Income'] : []),
+      ...(askProof || intakeOffered ? ['Income'] : []),
       ...(v2 ? ['Health'] : []),
       'Done'
    ];
@@ -1188,13 +1608,32 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       <StepTrail current={step === 'end' ? trailSteps.length : Math.max(0, trailSteps.indexOf(step))} steps={trailSteps} />
    );
    const question = questions[index];
+   const unheardTimes = (question && unheard[question.id]?.times) || 0;
+   // Typed intro, no selfie yet: read from the saved answers, so a reload comes back to this step.
+   const selfieStep = preview
+      ? Boolean(preview.selfie) && question?.id === 'intro'
+      : introSelfieDue(
+           question,
+           uploaded.find((a) => a.q === question?.id)
+        );
    const video = videos[videoIndex];
    const nextVideo = () => {
       if (videoIndex + 1 < videos.length) setVideoIndex(videoIndex + 1);
-      else setStage('question');
+      else setStage(afterVideos);
    };
 
+   if (privacy.needed) {
+      return (
+         <PrivacyConsentCard
+            version={privacy.version}
+            where={signedIn ? 'prescreen' : code ? 'screen_code' : 'screen'}
+            onDone={privacy.done}
+         />
+      );
+   }
    if (askCode) return <InviteCodeStep onDone={() => setCodeAnswered(true)} signedIn={signedIn} source="screen" />;
+   if (askAbout) return <AboutYouStep onDone={() => setAboutAnswered(true)} signedIn={signedIn} source="screen" />;
+   if (askPledge) return <HouseholdPledgeStep onDone={() => setPledgeAnswered(true)} signedIn={signedIn} source="screen" />;
 
    return (
       <div className="min-h-screen bg-dv2-page">
@@ -1301,6 +1740,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                      {questions.some((q) => q.kind !== 'text') ? <li>🤳 Record a short video of yourself (camera needed)</li> : null}
                      {v2 ? <li>💼 Show us your job with your camera</li> : null}
                      {askProof ? <li>📄 Send 1 month of proof of income</li> : null}
+                     {intakeOffered ? <li>💰 A few taps about your money, and proof of your income</li> : null}
                      {v2 ? <li>🩺 One health question</li> : null}
                   </ul>
                   <div>
@@ -1343,20 +1783,31 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             {stage === 'question' && question ? (
                <div className={card} key={question.id}>
                   <ConnectHero
-                     image={prescreenHippo(question, { expired: Boolean(photoExpired[question.id]) })}
+                     image={prescreenHippo(selfieStep ? { id: question.id, kind: 'photo' } : question, {
+                        expired: Boolean(photoExpired[question.id])
+                     })}
                      subtitle={
-                        question.kind === 'photo'
-                           ? 'Take it now, or pick a photo from the last 2 months.'
-                           : `Question ${index + 1} of ${questions.length}${v2 && question.kind === 'medical' ? ' · Just tap to answer' : question.hint && question.kind !== 'video' && question.kind ? ` · ${question.hint}` : ''}`
+                        selfieStep
+                           ? 'So we know who we’ll meet on the call.'
+                           : question.kind === 'photo'
+                             ? 'Take it now, or pick a photo from the last 2 months.'
+                             : `Question ${index + 1} of ${questions.length}${v2 && question.kind === 'medical' ? ' · Just tap to answer' : question.hint && question.kind !== 'video' && question.kind ? ` · ${question.hint}` : ''}`
                      }
-                     title={question.kind === 'photo' && useAlt[question.id] && question.alt ? question.alt : question.text}
+                     title={
+                        selfieStep
+                           ? 'Take a quick selfie'
+                           : question.kind === 'photo' && useAlt[question.id] && question.alt
+                             ? question.alt
+                             : question.text
+                     }
                      trail={trail(stepOf(question))}
                   />
-                  {v2 && question.kind !== 'photo' ? (
+                  {v2 && question.kind !== 'photo' && !selfieStep ? (
                      <p className="-mt-1 text-center text-[13px] font-semibold text-[#8a7f99] dark:text-[#a89bb8]">
                         ⏱ About {minutesLeft(questions, index, askProof && !uploadedDocs)} min left
                      </p>
                   ) : null}
+                  {fixNote?.q === question.id ? <FixNote text={fixNote.text} /> : null}
                   {error ? <p className={errorClass}>{error}</p> : null}
                   {question.kind === 'text' || question.kind === 'medical' ? (
                      <>
@@ -1547,15 +1998,37 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                                    : 'Add my COE'}
                            </PrimaryButton>
                         )}
-                        {coePicker.blocked && !coeFile && !busy ? <PickerHelp onCamera={() => coeCamera.current?.click()} /> : null}
+                        {coePicker.blocked && !coeFile && !busy ? (
+                           <PickerHelp onCamera={() => coeCamera.current?.click()} place="pre_screening_coe" />
+                        ) : null}
                         {busy ? null : docTip[question.id] && !coeFile ? (
                            <GhostButton onClick={keepTippedDoc}>Continue with the one I sent</GhostButton>
                         ) : (
                            <GhostButton onClick={() => void sendCoe(true)}>I don’t have one</GhostButton>
                         )}
                      </>
+                  ) : selfieStep ? (
+                     <LivePhoto
+                        locale={locale}
+                        onDone={acceptSelfie}
+                        onUseAlt={() => undefined}
+                        preview={preview ? 'ready' : undefined}
+                        questionId={INTRO_SELFIE_FILE}
+                        selfie
+                        text="Look at the camera"
+                        token={token}
+                        useAlt={false}
+                     />
                   ) : !readyToRecord ? (
                      <RecordReadyCard onReady={markReadyToRecord} />
+                  ) : soundDue && question.id === 'intro' && (token || preview) && !unheardTimes && !clipTip[question.id] ? (
+                     // Before the first video: say one line, and a speech AI has to write it back.
+                     <SoundTest
+                        locale={locale}
+                        onDone={() => setSoundDue(false)}
+                        previewResult={preview?.sound && preview.sound !== 'start' ? (preview.sound as SoundResult) : undefined}
+                        token={token ?? ''}
+                     />
                   ) : (
                      <>
                         {/* 3) What to say, big and plain — the hint alone was easy to miss. */}
@@ -1573,15 +2046,37 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            </div>
                         ) : null}
                         <AnswerRecorder
+                           // A new recorder after each "I couldn't hear you": the old clip is gone, ready to record (or type).
+                           key={unheardTimes}
                            busy={busy || !!preview?.send}
                            maxSeconds={question.id === 'job_video' ? JOB_VIDEO_SECONDS : MAX_SECONDS}
                            onUse={(clip) => void acceptClip(clip)}
                            previewState={preview?.send || (preview?.coach && clipTip[question.id]) ? 'review' : undefined}
+                           unheard={
+                              unheardTimes && !clipTip[question.id]
+                                 ? { text: unheardText(unheardTimes, locale, unheard[question.id]?.hard), typeOnly: unheardTimes > 1 }
+                                 : null
+                           }
                            useLabel={clipTip[question.id] ? 'Use this one' : 'Next'}
                            onTypeInstead={(text) => {
-                              trackPrescreenStep('typed_instead', { q: question.id });
+                              trackPrescreenStep('typed_instead', { q: question.id, ...(unheardTimes ? { unheard: unheardTimes } : {}) });
                               if (preview) return nextAfter(uploaded);
-                              nextAfter(save({ ...blank(question.id), text: text.slice(0, MAX_TEXT) }));
+                              // Typed again after Back: the selfie they already took (or skipped) stays, so it is asked once.
+                              const before = question.id === 'intro' ? uploaded.find((a) => a.q === question.id) : undefined;
+                              const answer: UploadedAnswer = {
+                                 // The recording we could not hear stays with it: the team can watch, and no selfie is needed.
+                                 ...(unheard[question.id]?.answer ?? blank(question.id)),
+                                 text: text.slice(0, MAX_TEXT),
+                                 ...(before?.photo ? { photo: before.photo, source: before.source, taken_at: before.taken_at } : {}),
+                                 ...(before?.skip ? { skip: true, skip_reason: before.skip_reason } : {})
+                              };
+                              // Typed intro = no face yet: stay here for one selfie (acceptSelfie goes on).
+                              if (introSelfieDue(question, answer)) {
+                                 setError(null);
+                                 save(answer);
+                                 return;
+                              }
+                              nextAfter(save(answer));
                            }}
                         />
                         {index > 0 && !busy ? backButton : null}
@@ -1598,6 +2093,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                      title={v2 ? 'Now: proof of income' : 'Last step: proof of income'}
                      trail={trail('Income')}
                   />
+                  {fixNote?.q === 'proof' ? <FixNote text={fixNote.text} /> : null}
                   <ul className="flex flex-col gap-1.5 text-[15px] text-[#594d65] dark:text-[#d9cfe8]">
                      <li>📱 GCash, Maya or bank history (last 30 days)</li>
                      <li>🧾 or your payslip</li>
@@ -1707,12 +2203,10 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                         {proofPicker.blocked ? (
                            <PickerHelp
                               onCamera={() => proofCamera.current?.click()}
-                              messenger
-                              onSkip={() => {
-                                 void expectMessengerPhotos();
-                                 skipProof();
-                              }}
-                              skipLabel="Continue — I’ll send it on Messenger"
+                              onSkip={skipProof}
+                              place="pre_screening"
+                              sendLink
+                              skipLabel="Continue"
                            />
                         ) : (
                            <button
@@ -1727,6 +2221,29 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                   )}
                   {busy ? null : backButton}
                </div>
+            ) : null}
+
+            {stage === 'intake' && intakeBoot && error ? <p className={errorClass}>{error}</p> : null}
+            {stage === 'intake' && intakeBoot ? (
+               <IntakeFlow
+                  boot={intakeBoot}
+                  interview={interviewOn}
+                  locale={locale}
+                  needProof={needProof}
+                  onExitBack={leaveIntake}
+                  onFinish={afterIntake}
+                  recorder={AnswerRecorder}
+                  token={token}
+               />
+            ) : null}
+
+            {stage === 'intake_end' && intakeResult ? (
+               <IntakeEnd
+                  locale={locale}
+                  finish={intakeResult}
+                  onDone={() => (intakeResult.notYet ? window.location.assign('/dashboard') : setStage('waiting'))}
+                  token={token}
+               />
             ) : null}
 
             {stage === 'sending' ? (

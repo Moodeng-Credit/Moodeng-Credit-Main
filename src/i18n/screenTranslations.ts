@@ -1,3 +1,7 @@
+import { REPAY_SOURCE_FIL } from '@/lib/repaySourceCopy';
+import { SICK_FIL } from '@/lib/sickReason';
+import { WHY_NOW_FIL } from '@/lib/whyNowCopy';
+
 export const filipinoScreenTranslations: Record<string, string> = {
    '0% collateral': '0% collateral',
    '0% to 5%': '0% hanggang 5%',
@@ -451,7 +455,7 @@ export const filipinoScreenTranslations: Record<string, string> = {
       'Sumali sa Facebook Community namin. Makipag-connect sa ibang Moodeng Credit user',
    'Join Our Community': 'Sumali sa komunidad namin',
    'Microloans with USDC to BUILD YOUR CREDIT': 'Microloan sa USDC para BUMUO NG CREDIT MO',
-   'NO MORE LOAN SHARKS': 'WALA NANG LOAN SHARKS',
+   'NO MORE ILLEGAL OLAS': 'WALA NANG ILLEGAL OLA',
    'Start without a deposit, asset pledge, or bank-file gatekeeping. Verification and repayment behavior are what move you forward.':
       'Magsimula nang walang deposit, collateral, o hinihinging bank records. Ang verification at ang paraan mo ng pagbabayad ang magpapaangat sa iyo.',
    'Your standing comes from loans you repay in Moodeng, not contact-list pressure, hidden phone data, or who you already know.':
@@ -466,7 +470,7 @@ export const filipinoScreenTranslations: Record<string, string> = {
    'Which wallet does Moodeng use?': 'Anong wallet ang ginagamit ng Moodeng?',
    'What is USDC, and why does Moodeng use it?': 'Ano ang USDC, at bakit ito ginagamit ng Moodeng?',
    'Does Moodeng charge fees?': 'May fees ba ang Moodeng?',
-   'How does Moodeng help fight loan sharks?': 'Paano tumutulong ang Moodeng laban sa mga loan shark?',
+   'How does Moodeng help fight illegal OLAs and 5-6?': 'Paano tumutulong ang Moodeng laban sa illegal OLA at 5-6?',
    'What is a credit-building loan?': 'Ano ang credit-building loan?',
    'Can I get a small loan with Moodeng?': 'Puwede ba akong makakuha ng maliit na loan sa Moodeng?',
    'Moodeng Credit is a borrowing platform that lets you request short-term loans in USDC while earning Pandesal points linked to your wallet.':
@@ -531,7 +535,7 @@ export const filipinoScreenTranslations: Record<string, string> = {
    'Signing Out...': 'Nagsa-sign out...',
    'Sort By': 'I-sort ayon sa',
    Status: 'Status',
-   'Stories on fair credit, loan sharks, and trust': 'Mga kuwento tungkol sa patas na credit, mga loan shark, at tiwala',
+   'Stories on fair credit, illegal OLAs, and trust': 'Mga kuwento tungkol sa patas na credit, illegal OLA, at tiwala',
    'Transaction History': 'Transaction history',
    today: 'ngayong araw',
    Unknown: 'Hindi alam',
@@ -557,15 +561,15 @@ export const filipinoScreenTranslations: Record<string, string> = {
    'The rule': 'Ang rule',
    'Full limit': 'Buong limit',
    'On-time repayment': 'On-time na pagbabayad',
-   'If your limit is $15, a $15 credit-building loan can unlock $25. A smaller loan builds trust, but it does not level you up.':
-      'Kung $15 ang limit mo, puwedeng mag-unlock ng $25 ang $15 na credit-building loan. Bumubuo ng tiwala ang mas maliit na loan, pero hindi ka nito pinapa-level up.',
+   'Example: if your limit is $15, a $15 credit-building loan can unlock a higher limit. A smaller loan builds trust, but it does not level you up.':
+      'Halimbawa: kung $15 ang limit mo, puwedeng mag-unlock ng mas mataas na limit ang $15 na credit-building loan. Bumubuo ng tiwala ang mas maliit na loan, pero hindi ka nito pinapa-level up.',
    'How it works': 'Paano ito gumagana',
    'The level-up path is simple': 'Simple ang daan para mag-level up',
    'Credit Leveling rewards one specific pattern: a full-limit request followed by a clean repayment.':
       'Isang partikular na pattern lang ang nire-reward ng Credit Leveling: full-limit na request na sinusundan ng malinis na pagbabayad.',
    'Use the full current limit': 'Gamitin ang buong current limit',
-   'If your current level allows $15, the credit-building request is $15.':
-      'Kung $15 ang allowed sa current level mo, $15 ang credit-building request.',
+   'Example: if your current limit is $15, the credit-building request is $15.':
+      'Halimbawa: kung $15 ang current limit mo, $15 ang credit-building request.',
    'Repay the accepted terms on time': 'Bayaran on time ang tinanggap na terms',
    'The repayment has to match the funded loan and land before the due date.':
       'Dapat tugma ang bayad sa napondohang loan at pumasok ito bago ang due date.',
@@ -584,14 +588,12 @@ export const filipinoScreenTranslations: Record<string, string> = {
    'Start here': 'Magsimula dito',
    'Verify and make your first request': 'Mag-verify at gumawa ng unang request',
    'Next unlock': 'Susunod na unlock',
-   'Borrow $15 and repay funded terms on time': 'Humiram ng $15 at bayaran on time ang napondohang terms',
+   'Borrow your full limit and repay funded terms on time': 'Hiramin ang buong limit mo at bayaran on time ang napondohang terms',
    Locked: 'Naka-lock',
    'After that': 'Pagkatapos nito',
-   'Borrow $20 and repay funded terms on time': 'Humiram ng $20 at bayaran on time ang napondohang terms',
    'Keep building': 'Magpatuloy sa pagbuo',
-   'Borrow $40 and repay funded terms on time': 'Humiram ng $40 at bayaran on time ang napondohang terms',
    Examples: 'Mga halimbawa',
-   'If your current limit is $15': 'Kung $15 ang current limit mo',
+   'Example: if your current limit is $15': 'Halimbawa: kung $15 ang current limit mo',
    'The amount you request changes what kind of loan it is.': 'Ang halagang nire-request mo ang nagtatakda kung anong uri ng loan ito.',
    '$10 of $15': '$10 sa $15',
    '$15 of $15': '$15 sa $15',
@@ -600,7 +602,7 @@ export const filipinoScreenTranslations: Record<string, string> = {
    'Useful when you need less than your full limit. It can help moo-lenders trust you, but it does not raise your credit level.':
       'Magagamit ito kapag mas mababa sa buong limit mo ang kailangan mo. Makakatulong ito para magtiwala sa iyo ang mga moo-lender, pero hindi nito tinataas ang Credit Level mo.',
    'Credit-building loan': 'Credit-building loan',
-   'Can unlock $20': 'Puwedeng mag-unlock ng $20',
+   'Can unlock a higher limit': 'Puwedeng mag-unlock ng mas mataas na limit',
    'This is the level-up loan. You borrow your full current limit and repay the funded terms on time.':
       'Ito ang level-up loan. Hihiramin mo ang buong current limit mo at babayaran on time ang napondohang terms.',
    'Late or missed repayment': 'Huli o hindi nagawang bayad',
@@ -631,7 +633,7 @@ export const filipinoScreenTranslations: Record<string, string> = {
    '02 / Reputation': '02 / Reputasyon',
    '03 / Control': '03 / Kontrol',
    '04 / Portability': '04 / Portability',
-   "This is Moodeng's friend Mecha, taking down a loan shark!": 'Ito si Mecha, kaibigan ng Moodeng, habang pinapabagsak ang loan shark!',
+   "This is Moodeng's friend Mecha, taking down an illegal OLA shark!": 'Ito si Mecha, kaibigan ng Moodeng, habang pinapabagsak ang pating na illegal OLA!',
    'Why borrowing feels different': 'Bakit iba ang pakiramdam ng paghiram',
    'Direct moo-lender-to-borrower': 'Direkta mula moo-lender papunta sa borrower',
    'A moo-lender funds your request directly. Moodeng helps show the terms and record the repayment history without hiding the process behind a middle-man.':
@@ -956,7 +958,12 @@ export const filipinoScreenTranslations: Record<string, string> = {
       'Lalabas ang moo-lender diversity score kapag may sapat nang borrower history para ikumpara.',
    'Once this borrower receives funded loans, the moo-lender distribution will appear here.':
       'Kapag may napondohan nang loan ang borrower na ito, lalabas dito ang distribusyon ng mga moo-lender.',
-   'No funded loans have been recorded for this borrower yet.': 'Wala pang napondohang loan na naka-record para sa borrower na ito.'
+   'No funded loans have been recorded for this borrower yet.': 'Wala pang napondohang loan na naka-record para sa borrower na ito.',
+   // "Why now?" loan-request card (2026-11-29). Filipino NEEDS A NATIVE CHECK (see src/lib/whyNowCopy.ts).
+   ...WHY_NOW_FIL,
+   ...REPAY_SOURCE_FIL,
+   // "Someone is sick" loan-request questions (2026-12-15). Filipino NEEDS A NATIVE CHECK (src/lib/sickReason.ts).
+   ...SICK_FIL
 };
 
 export const indonesianScreenTranslations: Record<string, string> = {

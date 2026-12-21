@@ -1,15 +1,20 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { useQuery } from '@tanstack/react-query';
 import { Gift, Loader2, Lock, Sparkles } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import BrandedVideo from '@/components/BrandedVideo';
 
 import { useAnswerSpinCampaign, useRefreshSpinState, useSpinState, useSpinWheel } from '@/hooks/useSpinWheel';
 
+import SpinMoved from '@/app/spin/SpinMoved';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
+import { getSpinPageState } from '@/lib/campaignLucky';
 import {
    BLOCKED_TEXT,
+   earnGameSpin,
+   GAME_SPIN_TEXT,
    PRIZE_HEADLINE,
    SLICE_DEG,
    type SpinCampaign,
@@ -25,6 +30,8 @@ import { playSuccess } from '@/lib/uiSounds';
 import { VoucherClaimPopup } from '@/views/dashboard-v2/DashboardV2Rewards';
 import { ConfettiRain, CONNECT_HIPPOS } from '@/views/dashboard/components/connectKit';
 import { GoldButton, GoldLink } from '@/views/indonesia/ui';
+// Pandesal hook (contract "#3"): prizes won after the switch are claimed as Pandesal when the server says so.
+import { type SpinPandesal, useSpinPandesal } from '@/views/pandesal/entry';
 
 // moodeng.app/spin and moodeng.app/spin/CODE — Moo-Spin, the prize wheel.
 //   /spin/CODE  a Facebook post / video the team made in Admin → Spin wheel: read or watch it, answer
@@ -47,7 +54,7 @@ const youtubeId = (url: string | null): string | null => {
    return match ? match[1] : null;
 };
 
-/** Cash slices go grey when this week's pot has none left (team test spins ignore the pot). */
+/** Prize slices go grey when this week's pot has none left (team test spins ignore the pot). */
 const soldOut = (prize: SpinPrize, state: SpinState | undefined) => {
    if (!state || state.test) return false;
    if (prize === 'grab100') return state.potLeft.grab100 <= 0;
@@ -56,7 +63,17 @@ const soldOut = (prize: SpinPrize, state: SpinState | undefined) => {
    return false;
 };
 
-function Wheel({ rotation, spinning, state }: { rotation: number; spinning: boolean; state: SpinState | undefined }) {
+function Wheel({
+   rotation,
+   spinning,
+   state,
+   pdl = null
+}: {
+   rotation: number;
+   spinning: boolean;
+   state: SpinState | undefined;
+   pdl?: SpinPandesal | null;
+}) {
    const r = 150;
    const point = (deg: number, radius: number) => {
       const rad = ((deg - 90) * Math.PI) / 180;
@@ -97,10 +114,10 @@ function Wheel({ rotation, spinning, state }: { rotation: number; spinning: bool
                      />
                      <g transform={`rotate(${start + SLICE_DEG / 2} ${tx} ${ty})`}>
                         <text x={tx} y={ty - 2} textAnchor="middle" fontSize="24" fontWeight="900" fill={out ? '#8f879c' : slice.ink}>
-                           {slice.label}
+                           {pdl?.wheelLabel(slice.prize) ?? slice.label}
                         </text>
                         <text x={tx} y={ty + 17} textAnchor="middle" fontSize="12" fontWeight="700" fill={out ? '#8f879c' : slice.ink}>
-                           {out ? 'Sold out' : slice.sub}
+                           {out ? 'Sold out' : pdl?.wheelLabel(slice.prize) && slice.prize !== 'locked50' ? 'Pandesal' : slice.sub}
                         </text>
                      </g>
                   </g>
@@ -187,19 +204,33 @@ function CampaignCard({ campaign }: { campaign: SpinCampaign }) {
    );
 }
 
-function ResultSheet({ result, onClaim, onClose }: { result: SpinResult; onClaim: () => void; onClose: () => void }) {
+export function ResultSheet({
+   result,
+   onClaim,
+   onClose,
+   pdl = null
+}: {
+   result: SpinResult;
+   onClaim: () => void;
+   onClose: () => void;
+   pdl?: SpinPandesal | null;
+}) {
+   const pdlAmount = pdl?.wheelLabel(result.prize) ?? null;
    const win = result.prize === 'grab100' || result.prize === 'food50';
    const text = result.test
       ? 'Team test spin: nothing is sent.'
-      : result.prize === 'grab100'
-        ? 'GrabMart or 2 food links. Claim it in the next 14 days.'
-        : result.prize === 'food50'
-          ? 'Jollibee & more. Claim it in the next 14 days.'
-          : result.prize === 'locked50'
-            ? 'It unlocks when your next loan is repaid on time.'
-            : result.prize === 'extra'
-              ? `Your next spin opens ${result.nextAt ? whenLabel(result.nextAt) : 'tomorrow'}.`
-              : 'Watch our Facebook page for your next spin.';
+      : pdlAmount && win
+        ? // Pandesal mode: no brand, no voucher window (a Pandesal prize is not bound by the 14 days).
+          'Tap Claim to add it to your Pandesal.'
+        : result.prize === 'grab100'
+          ? 'GrabMart or 2 food links. Claim it in the next 14 days.'
+          : result.prize === 'food50'
+            ? 'Jollibee & more. Claim it in the next 14 days.'
+            : result.prize === 'locked50'
+              ? 'It unlocks when your next loan is repaid on time.'
+              : result.prize === 'extra'
+                ? `Your next spin opens ${result.nextAt ? whenLabel(result.nextAt) : 'tomorrow'}.`
+                : 'Watch our Facebook page for your next spin.';
    return (
       <div
          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/60 px-4 pb-6 sm:items-center"
@@ -213,11 +244,13 @@ function ResultSheet({ result, onClaim, onClose }: { result: SpinResult; onClaim
                alt=""
                className="mx-auto h-28 w-28 object-contain"
             />
-            <p className="text-[26px] font-black leading-8 text-[#3b2f4a] dark:text-[#f5f0ff]">{PRIZE_HEADLINE[result.prize]}</p>
+            <p className="text-[26px] font-black leading-8 text-[#3b2f4a] dark:text-[#f5f0ff]">
+               {pdlAmount ? `You won ${pdlAmount} Pandesal!` : PRIZE_HEADLINE[result.prize]}
+            </p>
             <p className="mt-1 text-[16px] leading-[22px] text-[#45556c] dark:text-[#cbbfdc]">{text}</p>
             <div className="mt-4">
                {win && !result.test ? (
-                  <GoldButton onClick={onClaim}>Claim my ₱{result.amountPhp}</GoldButton>
+                  <GoldButton onClick={onClaim}>{pdlAmount ? `Claim ${pdlAmount} Pandesal` : `Claim my ₱${result.amountPhp}`}</GoldButton>
                ) : (
                   <GoldButton onClick={onClose}>OK</GoldButton>
                )}
@@ -232,8 +265,36 @@ function ResultSheet({ result, onClaim, onClose }: { result: SpinResult; onClaim
    );
 }
 
-function PrizeRow({ win, onClaim }: { win: SpinWin; onClaim: () => void }) {
-   const name = win.prize === 'grab100' ? '₱100 voucher' : win.prize === 'locked50' ? '₱50 food (next loan)' : '₱50 food';
+/** "Left this week": peso prizes in vouchers mode; Pandesal amounts in Pandesal mode, or nothing when unknown. */
+const potLine = (pot: SpinState['potLeft'], pdl: SpinPandesal | null): string | null => {
+   if (!pdl?.pandesalMode) return ` Left this week: ₱100 GrabMart ×${pot.grab100}, ₱50 food ×${pot.food50}.`;
+   const big = pdl.prizeAmount('grab100');
+   const small = pdl.prizeAmount('food50');
+   if (!big || !small || typeof pot.grab100 !== 'number' || typeof pot.food50 !== 'number') return null;
+   return ` Left this week: ${big} Pandesal ×${pot.grab100}, ${small} Pandesal ×${pot.food50}.`;
+};
+
+export function PrizeRow({
+   win,
+   onClaim,
+   pandesal = null,
+   pandesalPrize = false
+}: {
+   win: SpinWin;
+   onClaim: () => void;
+   pandesal?: number | null;
+   /** A prize that is Pandesal (won after their cutover, Pandesal mode): never a peso amount, no voucher window. */
+   pandesalPrize?: boolean;
+}) {
+   const name = pandesalPrize
+      ? `${pandesal !== null ? `${pandesal} Pandesal` : 'Pandesal'}${win.prize === 'locked50' ? ' (after your next on-time repayment)' : ''}`
+      : pandesal !== null
+        ? `${pandesal} Pandesal`
+        : win.prize === 'grab100'
+          ? '₱100 voucher'
+          : win.prize === 'locked50'
+            ? '₱50 food (next loan)'
+            : '₱50 food';
    return (
       <li className="flex items-center gap-3 rounded-[16px] bg-white px-3 py-2.5 shadow-[0_1px_4px_rgba(80,60,120,0.12)] dark:bg-[#1b1428]">
          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#fff3c4] text-[#5a3a12]">
@@ -243,7 +304,7 @@ function PrizeRow({ win, onClaim }: { win: SpinWin; onClaim: () => void }) {
             <span className="block text-[16px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">{name}</span>
             <span className="block text-[13px] text-[#7b6b8c]">
                {win.status === 'claimable'
-                  ? win.expiresAt && win.prize !== 'locked50'
+                  ? win.expiresAt && win.prize !== 'locked50' && !pandesalPrize
                      ? `Claim by ${dayLabel(win.expiresAt)}`
                      : 'Ready to claim'
                   : win.status === 'locked'
@@ -262,14 +323,51 @@ function PrizeRow({ win, onClaim }: { win: SpinWin; onClaim: () => void }) {
                className="rounded-full px-4 py-2 text-[15px] font-extrabold text-[#4a2a00]"
                style={{ backgroundImage: 'linear-gradient(180deg, #ffe36b 0%, #ffc21a 100%)' }}
             >
-               Claim
+               {pandesal !== null ? `Claim ${pandesal}` : 'Claim'}
             </button>
          ) : null}
       </li>
    );
 }
 
+/**
+ * /spin and /spin/CODE. Moo-Spin is RETIRED for borrowers (spec 6s, 2026-11-30): only the team (active admins,
+ * spin_page_state.team) gets the wheel below, exactly as before, so it can be switched back; everyone else (and any
+ * failure, or signed out) gets "This has moved" - plus the campaign's lucky try when that is on for them. The
+ * /spin-preview sample is the team's page.
+ */
 export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
+   if (sample) return <SpinWheelPage sample={sample} />;
+   return <SpinGate />;
+}
+
+function SpinGate() {
+   const { code: rawCode } = useParams();
+   const code = rawCode
+      ? rawCode
+           .toUpperCase()
+           .replace(/[^A-Z0-9]/g, '')
+           .slice(0, 20)
+      : null;
+   const access = useQuery({
+      queryKey: ['spin-page-state', code ?? ''],
+      queryFn: () => getSpinPageState(code),
+      retry: false,
+      staleTime: 60_000
+   });
+   if (access.isLoading) {
+      return (
+         <main className="flex min-h-dvh items-center justify-center bg-[#faf7ff] dark:bg-[#171024]">
+            <Loader2 className="size-8 animate-spin text-[#6b55f7]" />
+         </main>
+      );
+   }
+   if (access.data?.team) return <SpinWheelPage />;
+   return <SpinMoved campaign={access.data?.campaign ?? null} />;
+}
+
+/** The Moo-Spin wheel page (the team's only, and the /spin-preview sample). */
+function SpinWheelPage({ sample }: { sample?: SpinState } = {}) {
    const { code: rawCode } = useParams();
    const code = rawCode
       ? rawCode
@@ -279,6 +377,26 @@ export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
       : null;
    const state = useSpinState(code, !sample);
    const refresh = useRefreshSpinState();
+   // /spin?game=1: back from Shark Chomp (level 3) — save their one game spin, then show it.
+   const [params] = useSearchParams();
+   const fromGame = params.get('game') === '1' && !sample;
+   const [gameNote, setGameNote] = useState<string | null>(null);
+   const earned = useRef(false);
+   useEffect(() => {
+      if (!fromGame || earned.current) return;
+      earned.current = true;
+      earnGameSpin()
+         .then((r) => {
+            setGameNote(GAME_SPIN_TEXT[r.saved ? 'saved' : r.had ? 'had' : (r.reason ?? 'no_call')]);
+            try {
+               if (r.saved || r.had) window.localStorage.setItem('md_chomp_spin', 'saved');
+            } catch {
+               /* private mode */
+            }
+            refresh();
+         })
+         .catch(() => setGameNote(null));
+   }, [fromGame, refresh]);
    const spin = useSpinWheel();
    const [rotation, setRotation] = useState(0);
    const [spinning, setSpinning] = useState(false);
@@ -287,6 +405,21 @@ export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
    const [error, setError] = useState<string | null>(null);
    const timer = useRef<number | null>(null);
    const data = sample ?? state.data;
+   const pdl = useSpinPandesal(!sample);
+   const [pdlClaimed, setPdlClaimed] = useState<Record<string, number>>({});
+   // A prize claimed as Pandesal (Pandesal mode): claim_pandesal, never the voucher form.
+   const claimPrize = (spinId: string, amountPhp: number, claimableIndex: number) => {
+      const c = pdl?.claimFor(claimableIndex, spinId) ?? null;
+      if (pdl && c) {
+         void pdl.claim(c).then((n) => {
+            if (n !== null) setPdlClaimed((old) => ({ ...old, [spinId]: n }));
+            refresh();
+         });
+         return;
+      }
+      // No Pandesal row for it: an old prize keeps the voucher form (vouchers mode, or "spin_win" still honoured).
+      if (!pdl || pdl.voucherStillOk) setClaiming({ spinId, amountPhp });
+   };
 
    const prizes = useMemo(() => (data?.prizes ?? []).filter((win) => win.status !== 'expired' || win.prize !== 'locked50'), [data]);
 
@@ -346,7 +479,9 @@ export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
                      <Sparkles className="size-4" /> Moo-Spin
                   </p>
                   <h1 className="text-[24px] font-black leading-7 text-[#3b2f4a] dark:text-[#f5f0ff]">{headline}</h1>
-                  <p className="text-[14px] text-[#7b6b8c]">Free food prizes. No catch.</p>
+                  <p className="text-[14px] text-[#7b6b8c]">
+                     {pdl?.pandesalMode ? 'Free Pandesal prizes. No catch.' : 'Free food prizes. No catch.'}
+                  </p>
                </div>
             </div>
 
@@ -360,7 +495,16 @@ export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
                </p>
             ) : data.blocked ? (
                <div className="flex flex-col gap-3 rounded-[24px] bg-white p-5 text-center shadow-[0_2px_10px_rgba(80,60,120,0.12)] dark:bg-[#1b1428]">
-                  <p className="text-[18px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">{BLOCKED_TEXT[data.blocked]}</p>
+                  {gameNote ? <p className="text-[16px] font-bold text-[#2f7a3a]">{gameNote}</p> : null}
+                  {data.gameSpin && (data.blocked === 'not_approved' || data.blocked === 'off') ? (
+                     <p className="text-[18px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">
+                        {data.blocked === 'not_approved'
+                           ? '🎟️ Your Shark Chomp spin is saved. It unlocks once you’re approved after your call.'
+                           : '🎟️ Your Shark Chomp spin is saved. Moo-Spin opens soon, we’ll let you know!'}
+                     </p>
+                  ) : (
+                     <p className="text-[18px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">{BLOCKED_TEXT[data.blocked]}</p>
+                  )}
                   {data.blocked === 'overdue' ? (
                      <GoldLink href="/repay">Repay now</GoldLink>
                   ) : (
@@ -371,6 +515,11 @@ export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
                </div>
             ) : (
                <>
+                  {gameNote ? (
+                     <p className="rounded-[16px] bg-white px-4 py-3 text-center text-[16px] font-bold text-[#2f7a3a] dark:bg-[#1b1428]">
+                        {gameNote}
+                     </p>
+                  ) : null}
                   {data.campaign ? <CampaignCard campaign={data.campaign} /> : null}
                   {data.campaignMissing ? (
                      <p className="rounded-[16px] bg-white px-4 py-3 text-center text-[15px] text-[#7b6b8c] dark:bg-[#1b1428]">
@@ -383,7 +532,7 @@ export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
                      </p>
                   ) : null}
 
-                  <Wheel rotation={rotation} spinning={spinning} state={data} />
+                  <Wheel rotation={rotation} spinning={spinning} state={data} pdl={pdl} />
 
                   {data.ready > 0 || spinning ? (
                      <GoldButton busy={spin.isPending || spinning} onClick={onSpin}>
@@ -410,16 +559,33 @@ export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
                      <section className="flex flex-col gap-2">
                         <h2 className="text-[17px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">My prizes</h2>
                         <ul className="flex flex-col gap-2">
-                           {prizes.map((win) => (
-                              <PrizeRow key={win.id} win={win} onClaim={() => setClaiming({ spinId: win.id, amountPhp: win.amountPhp })} />
-                           ))}
+                           {prizes.map((win) => {
+                              const ci = prizes.filter((w) => w.status === 'claimable').indexOf(win);
+                              const c = pdl && ci >= 0 ? pdl.claimFor(ci, win.id) : null;
+                              const done = pdlClaimed[win.id];
+                              // Pandesal mode: a prize won after their cutover is Pandesal (amount from the server); one
+                              // from before is still theirs as a voucher and keeps its voucher name.
+                              const pdlPrize = Boolean(pdl?.isPandesalPrize(win.createdAt));
+                              return (
+                                 <PrizeRow
+                                    key={win.id}
+                                    win={done !== undefined ? { ...win, status: 'claimed' } : win}
+                                    pandesal={done ?? c?.amount ?? (pdlPrize ? (pdl?.prizeAmount(win.prize) ?? null) : null)}
+                                    pandesalPrize={pdlPrize}
+                                    onClaim={() => claimPrize(win.id, win.amountPhp, ci)}
+                                 />
+                              );
+                           })}
                         </ul>
                      </section>
                   ) : null}
 
                   <p className="text-center text-[12px] leading-4 text-[#9a8fab]">
-                     Free to play. One cash prize per person every 30 days.
-                     {data.test ? null : ` Left this week: ₱100 ×${data.potLeft.grab100}, ₱50 ×${data.potLeft.food50}.`}
+                     {/* Never "cash" (owner: no real-money words, any mode). Pandesal mode: no peso amount on the page. */}
+                     {pdl?.pandesalMode
+                        ? 'Free to play. One big prize per person every 30 days.'
+                        : 'Free to play. One food prize per person every 30 days.'}
+                     {data.test ? null : potLine(data.potLeft, pdl)}
                   </p>
                </>
             )}
@@ -428,9 +594,18 @@ export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
          {result ? (
             <ResultSheet
                result={result}
+               pdl={pdl}
                onClose={() => setResult(null)}
                onClaim={() => {
-                  setClaiming({ spinId: result.spinId, amountPhp: result.amountPhp ?? 0 });
+                  // Pandesal mode: the newest spin_prize claim is this prize (read again after the spin).
+                  if (pdl) {
+                     const id = result.spinId;
+                     void pdl.claimNewest(id).then((n) => {
+                        if (n !== null) setPdlClaimed((old) => ({ ...old, [id]: n }));
+                        else if (pdl.voucherStillOk) setClaiming({ spinId: id, amountPhp: result.amountPhp ?? 0 });
+                        refresh();
+                     });
+                  } else setClaiming({ spinId: result.spinId, amountPhp: result.amountPhp ?? 0 });
                   setResult(null);
                }}
             />

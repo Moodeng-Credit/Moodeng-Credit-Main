@@ -2172,7 +2172,7 @@
 
             <section class="card" id="tickets" aria-labelledby="tickets-title">
                <h3 class="h2" id="tickets-title" style="font-size: 21px"><span data-l="fil">Ang wheel prizes mo 🎡</span><span data-l="en">Your wheel prizes 🎡</span></h3>
-               <p><span data-l="fil">Bawat tamang sagot = 1 spin ng wheel. 2 golden tickets = Grab draw. Kung kulang, pandesal points pa rin! I-claim sa dulo gamit ang TikTok mo.</span><span data-l="en">Every right answer = 1 spin of the wheel. 2 golden tickets = Grab draw. Not enough? You still get pandesal points! Claim at the end with your TikTok.</span></p>
+               <p><span data-l="fil">Bawat tamang sagot = 1 spin ng wheel. 2 golden tickets = +50 bonus na pandesal points. Kung kulang, pandesal points pa rin! I-claim sa dulo gamit ang TikTok mo.</span><span data-l="en">Every right answer = 1 spin of the wheel. 2 golden tickets = +50 bonus pandesal points. Not enough? You still get pandesal points! Claim at the end with your TikTok.</span></p>
                <div data-tickets></div>
                <button type="button" class="btn-lite" data-info="raffle"><span data-l="fil">Paano ang wheel at ang premyo?</span><span data-l="en">How do the wheel and prizes work?</span> <span class="i" aria-hidden="true">i</span></button>
             </section>
@@ -2640,7 +2640,7 @@
                }
             }
             // Prize wheel: each right quiz answer = 1 spin. Pandesal points, or a golden ticket.
-            // 2 golden tickets unlock the Grab draw; otherwise points are claimed when signing up. Saved so a refresh can't re-roll.
+            // 2 golden tickets unlock a +50 pandesal bonus (was a GrabFood draw until 2026-12-01: no vouchers any more); otherwise points are claimed when signing up. Saved so a refresh can't re-roll.
             var TIX_KEY = 'moodeng-stocks-wheel';
             var TICKETS_NEEDED = 2;
             var SEGS = [
@@ -2693,9 +2693,9 @@
                var enough = t.tickets >= TICKETS_NEEDED;
                var h = '<div class="prize-stats"><div><b>' + t.spins + '/' + QUIZ_TOTAL + '</b><span>spins</span></div><div><b>🥯 ' + t.pts + '</b><span>' + both('pandesal points', 'pandesal points') + '</span></div><div><b>🎟️ ' + t.tickets + '/' + TICKETS_NEEDED + '</b><span>' + both('golden tickets', 'golden tickets') + '</span></div></div>';
                if (enough) {
-                  h += '<div class="prize-win"><b>' + both('🎉 Naabot mo ang ' + TICKETS_NEEDED + ' golden tickets para sa Grab draw!', '🎉 You collected ' + TICKETS_NEEDED + ' golden tickets for the Grab draw!') + '</b><span>' + both('I-claim sa baba gamit ang TikTok mo.', 'Claim below with your TikTok.') + '</span></div>';
+                  h += '<div class="prize-win"><b>' + both('🎉 Naabot mo ang ' + TICKETS_NEEDED + ' golden tickets para sa +50 bonus!', '🎉 You collected ' + TICKETS_NEEDED + ' golden tickets for the +50 bonus!') + '</b><span>' + both('I-claim sa baba gamit ang TikTok mo.', 'Claim below with your TikTok.') + '</span></div>';
                } else {
-                  h += '<p class="prize-hint">' + both('Kulang pa ng ' + (TICKETS_NEEDED - t.tickets) + ' 🎟️ para sa Grab draw. Kahit hindi, may ' + t.pts + ' pandesal points ka pa rin!', 'You need ' + (TICKETS_NEEDED - t.tickets) + ' more 🎟️ for the Grab draw. Either way, you keep your ' + t.pts + ' pandesal points!') + '</p>';
+                  h += '<p class="prize-hint">' + both('Kulang pa ng ' + (TICKETS_NEEDED - t.tickets) + ' 🎟️ para sa +50 bonus. Kahit hindi, may ' + t.pts + ' pandesal points ka pa rin!', 'You need ' + (TICKETS_NEEDED - t.tickets) + ' more 🎟️ for the +50 bonus. Either way, you keep your ' + t.pts + ' pandesal points!') + '</p>';
                }
                h += claimHtml(t);
                box.innerHTML = h;
@@ -2857,7 +2857,7 @@
             }
             function resultText(g) {
                return g.kind === 'ticket'
-                  ? both('🎉 Golden ticket! 🎟️ Isa na sa Grab draw!', '🎉 Golden ticket! 🎟️ One step closer to the Grab draw!')
+                  ? both('🎉 Golden ticket! 🎟️ Isa na para sa +50 bonus!', '🎉 Golden ticket! 🎟️ One step closer to the +50 bonus!')
                   : both('🥯 +' + g.val + ' pandesal points!', '🥯 +' + g.val + ' pandesal points!');
             }
             // The quiz card shows a button; the wheel itself opens in the pop-up sheet.
@@ -2882,7 +2882,7 @@
                      wheelHtml() +
                      '<p class="game-title" data-wres>' + both('I-flick ang wheel o pindutin ang SPIN!', 'Flick the wheel or press SPIN!') + '</p>' +
                      '<button type="button" class="spin-btn" data-spin>' + both('SPIN! 🎡', 'SPIN! 🎡') + '</button>' +
-                     '<p class="small">' + both('Pandesal points o golden ticket. 2 tickets = Grab draw.', 'Pandesal points or a golden ticket. 2 tickets = Grab draw.') + '</p></div>'
+                     '<p class="small">' + both('Pandesal points o golden ticket. 2 tickets = +50 bonus.', 'Pandesal points or a golden ticket. 2 tickets = +50 bonus.') + '</p></div>'
                );
                var holder = dlgBody.querySelector('[data-wheel]');
                var btn = dlgBody.querySelector('[data-spin]');
@@ -3175,7 +3175,7 @@
                      both('Pwedeng lumabas ang pandesal points (+5, +10, +15, +20) o 🎟️ golden ticket.', 'It can land on pandesal points (+5, +10, +15, +20) or a 🎟️ golden ticket.') +
                      '</li></ul>' +
                      '<p class="big-math">🎁 ' +
-                     both('2 golden tickets = Grab draw (₱50 GrabFood voucher)', '2 golden tickets = Grab draw (₱50 GrabFood voucher)') +
+                     both('2 golden tickets = +50 bonus na pandesal points', '2 golden tickets = +50 bonus pandesal points') +
                      '</p>' +
                      p('Para i-claim ang prizes mo, mag-sign up gamit ang TikTok o i-type ang TikTok username mo sa Results pagkatapos ng huling spin. Isang beses lang ang claim. Kokontakin ka namin at iaanunsyo sa TikTok ang mananalo.', 'To claim your prizes, sign up with TikTok or type your TikTok username in Results after your last spin. You can claim once. We contact you and announce the winner on TikTok.') +
                      '<p class="big-math">🥯 ' +

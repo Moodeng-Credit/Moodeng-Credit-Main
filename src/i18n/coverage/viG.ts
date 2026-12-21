@@ -1,6 +1,28 @@
 // Vietnamese translations for on-screen English found by the full-code scan (round two), keyed by
 // the exact English text. Loaded on demand with the rest of this locale's coverage (see ./index.ts).
 export const vietnameseCoverageG: Record<string, string> = {
+   // Repay step 3: its title, and the pesos to put in. One amount teaches the rest (number templates in
+   // phraseTranslation.ts). Dec 2026. NEEDS A NATIVE CHECK.
+   'Get USDC in GCash': 'Lấy USDC trong GCash',
+   'Get USDC in PDAX': 'Lấy USDC trong PDAX',
+   'Get USDC in Binance': 'Lấy USDC trong Binance',
+   'Get USDC in Coins.ph': 'Lấy USDC trong Coins.ph',
+   'Get USDC in Moneybees': 'Lấy USDC trong Moneybees',
+   'Get USDC in Reku': 'Lấy USDC trong Reku',
+   'Get USDC in Tokocrypto': 'Lấy USDC trong Tokocrypto',
+   'Get USDC in Indodax': 'Lấy USDC trong Indodax',
+   'Get USDC in Pintu': 'Lấy USDC trong Pintu',
+   'Top up at least ₱1,120': 'Nạp ít nhất ₱1,120',
+   'Send at least ₱1,120': 'Gửi ít nhất ₱1,120',
+   // Repay guide inside Messenger and other in-app browsers: open the app yourself (Dec 2026). NEEDS A NATIVE CHECK.
+   'Open the GCash app on your phone, then come back here.':
+      'Mở ứng dụng GCash trên điện thoại, rồi quay lại đây.',
+   'Open the PDAX app on your phone, then come back here.':
+      'Mở ứng dụng PDAX trên điện thoại, rồi quay lại đây.',
+   'Open the Binance app on your phone, then come back here.':
+      'Mở ứng dụng Binance trên điện thoại, rồi quay lại đây.',
+   'Open the Coins.ph app on your phone, then come back here.':
+      'Mở ứng dụng Coins.ph trên điện thoại, rồi quay lại đây.',
    // src/views/account/AvatarUploadModal.tsx
    'or drag and drop': 'hoặc kéo và thả',
    'Purple avatar background': 'Nền ảnh đại diện màu tím',
@@ -25,14 +47,12 @@ export const vietnameseCoverageG: Record<string, string> = {
    'passkey removed': 'Đã gỡ passkey',
 
    // src/views/dashboard-v2/components/DashboardV2Banners.tsx
-   '₱100 đồ ăn Voucher: kumain kayong dalawa. Mag-refer.': 'Phiếu quà tặng đồ ăn ₱100: cả hai cùng được ăn. Hãy giới thiệu bạn bè.',
 
    // src/views/dashboard-v2/components/DashboardV2Popups.tsx
    '& Feed Moodeng': '& cho Moodeng ăn',
    'Keep going & Feed Moodeng': 'Tiếp tục & cho Moodeng ăn',
 
    // src/views/dashboard-v2/components/DashboardV2Sections.tsx
-   'Rookie tier voucher': 'Phiếu quà tặng cấp Rookie',
 
    // src/views/dashboard-v2/dashboardV2Model.ts
    'left to LV.1': 'nữa để lên LV.1',
@@ -453,6 +473,7 @@ export const vietnameseCoverageG: Record<string, string> = {
       'Vẫn chưa được? Chúng tôi sẽ gửi email cho bạn, và đội ngũ của chúng tôi sẽ giúp bạn hoàn tất.',
    // Added 2026-10-01: English that changed after the translation pass (full-limit rule, Coins.ph pause).
    "Repay a full-limit loan to unlock the next level.": "Trả hết khoản vay toàn hạn mức để mở khóa cấp tiếp theo.",
+   "Get verified to unlock LV.1.": "Xác minh để mở khóa LV.1.",
    "left to repay for LV.2": "còn phải trả để lên LV.2",
    "full-limit loan unlocks LV.2": "khoản vay toàn hạn mức sẽ mở khóa LV.2",
    "left to repay for LV.3": "còn phải trả để lên LV.3",
@@ -504,6 +525,11 @@ export const vietnameseCoverageG: Record<string, string> = {
    "Set up your wallet": "Thiết lập ví",
    "Your loans arrive here — it takes a few seconds.": "Khoản vay của bạn sẽ về đây — chỉ mất vài giây.",
    "See call details": "Xem chi tiết cuộc gọi",
+   "See your status": "Xem trạng thái",
+   "Not approved yet": "Chưa được duyệt",
+   "The team approves you after your 15-min call. Then you can apply. We’ll message you on Messenger.": "Đội ngũ sẽ duyệt bạn sau cuộc gọi 15 phút. Sau đó bạn có thể đăng ký. Chúng tôi sẽ nhắn bạn qua Messenger.",
+   "Waiting for team approval": "Đang chờ đội ngũ duyệt",
+   "You're not approved yet, so you can't send a request. The team approves you after your call.": "Bạn chưa được duyệt nên chưa thể gửi yêu cầu. Đội ngũ sẽ duyệt bạn sau cuộc gọi.",
    "Right after your 15-min call, you can apply for your loan.": "Ngay sau cuộc gọi 15 phút, bạn có thể đăng ký vay.",
    "So the team can reach you — we only use it to message you about your loan.": "Để đội ngũ liên hệ với bạn — chúng tôi chỉ dùng để nhắn tin về khoản vay của bạn.",
    "Tell us about you": "Giới thiệu về bạn",
@@ -557,7 +583,8 @@ export const vietnameseCoverageG: Record<string, string> = {
    // Credit ladder $15, $25, $35 … (Nov 2026).
    "full-limit loan unlocks a $25 limit": "khoản vay toàn hạn mức sẽ mở khóa hạn mức $25",
    "left to repay for a $25 limit": "còn phải trả để lên hạn mức $25",
-   "…and $10 more for each level after that.": "…và cộng thêm $10 cho mỗi hạng tiếp theo.",
+   "…and a bit more for each level after that. Your Dashboard shows your limit.":
+      "…và thêm một chút cho mỗi hạng tiếp theo. Bảng điều khiển hiển thị hạn mức của bạn.",
    "Top level for now": "Hạng cao nhất hiện tại",
    "Top level": "Hạng cao nhất",
    "Example: borrowing the full $25 limit to unlock the $35 level.": "Ví dụ: vay toàn bộ hạn mức $25 để mở khóa hạng $35.",
@@ -586,5 +613,104 @@ export const vietnameseCoverageG: Record<string, string> = {
    "Paste": "Dán",
    "You got your pesos! 🎉": "Bạn đã nhận được peso! 🎉",
    // src/views/repay (GCrypto repay: one buy number, USDC (Base), waiting help)
-   "Not here after 10 minutes?": "Sau 10 phút vẫn chưa thấy?"
+   "Not here after 10 minutes?": "Sau 10 phút vẫn chưa thấy?",
+   "Auto-pay is paying it…": "Tự động trả đang thanh toán…",
+   "About 1 minute. No need to tap.": "Khoảng 1 phút. Không cần bấm.",
+   "Can take up to 30 minutes. Shows here by itself.": "Có thể mất tới 30 phút. Sẽ tự hiện ở đây.",
+   "Not here after 30 minutes?": "Sau 30 phút vẫn chưa thấy?",
+   // Voucher-mode follow-up (Pandesal mode words, 2026-12-01): DRAFT, needs the native check.
+   "Early payments still get your usual Pandesal, but not the streak reward. Want it anyway? Message us.": "Trả sớm vẫn nhận Pandesal như thường lệ, nhưng không có phần thưởng chuỗi. Vẫn muốn nhận? Nhắn tin cho chúng tôi.",
+   "Streak Pandesal counts from": "Pandesal chuỗi được tính từ",
+   "We remind you before your due date, so you keep your streak and your Pandesal.": "Chúng tôi nhắc bạn trước ngày đến hạn, để bạn giữ được chuỗi và Pandesal của mình.",
+   "Repay your first loan on time to earn it": "Trả khoản vay đầu tiên đúng hạn để nhận phần thưởng này",
+   "Claimed: it’s in your Pandesal": "Đã nhận: đã vào Pandesal của bạn",
+   "Repay your loan first to claim it": "Hãy trả khoản vay trước để nhận",
+   "You can claim it a little later": "Bạn có thể nhận sau một chút",
+   "Free Pandesal prizes. No catch.": "Giải thưởng Pandesal miễn phí. Không có điều kiện ẩn.",
+   "Tap Claim to add it to your Pandesal.": "Nhấn Nhận để thêm vào Pandesal của bạn.",
+   "Spin the real Moo-Spin wheel for a chance at Pandesal. One spin per person.": "Quay vòng Moo-Spin thật để có cơ hội nhận Pandesal. Mỗi người một lượt.",
+   // Moo-Spin retired (spec 6s): the moved page and the campaign lucky try. DRAFT, needs the native check.
+   "This has moved": "Mục này đã chuyển",
+   "At Moodeng, a spin now always means your credit limit. You’ll find it on Home.": "Ở Moodeng, lượt quay giờ luôn là hạn mức tín dụng của bạn. Bạn sẽ thấy nó ở Trang chủ.",
+   "Go to Home": "Về Trang chủ",
+   "Read, then try your luck": "Đọc rồi thử vận may",
+   "Watch the video": "Xem video",
+   "I read it": "Tôi đã đọc",
+   "Not quite. Read it once more and try again.": "Chưa đúng. Đọc lại một lần nữa và thử lại.",
+   "No lucky try right now. Come back another day.": "Hiện chưa có lượt thử may mắn. Hãy quay lại vào hôm khác.",
+   "This post’s lucky try has ended.": "Lượt thử may mắn của bài này đã kết thúc.",
+   // Repay, the GCash and PDAX steps (Dec 2026). NEEDS A NATIVE CHECK.
+   "Copy this amount": "Sao chép số tiền này",
+   "In GCrypto, paste it in the bottom box": "Trong GCrypto, dán vào ô bên dưới",
+   "All paid": "Đã trả hết",
+   "You have nothing to pay right now. Thank you!": "Hiện bạn không có gì phải trả. Cảm ơn bạn!",
+   "Stuck? Ask us": "Bị kẹt? Hỏi chúng tôi",
+   "· step": "· bước",
+   "steps done": "bước đã xong",
+   "Show": "Xem",
+   "How much USDC to buy": "Cần mua bao nhiêu USDC",
+   "Already in your wallet": "Đã có trong ví",
+   "GCrypto send fee": "Phí gửi của GCrypto",
+   "Send fee + 1 USDC minimum": "Phí gửi + tối thiểu 1 USDC",
+   "Tap Trade, then Buy, then USDC (Base).": "Nhấn Trade, rồi Buy, rồi USDC (Base).",
+   "Copy amount": "Sao chép",
+   "Type this in pesos, then Buy": "Nhập số này bằng peso, rồi Buy",
+   "Send on Base only": "Chỉ gửi qua Base",
+   "it looks like this:": "trông như thế này:",
+   "Wrong network = money lost. We can't get it back.": "Sai mạng = mất tiền. Chúng tôi không lấy lại được.",
+   "arrived": "đã đến",
+   "Portfolio → Send → USDCBASE": "Portfolio → Send → USDCBASE",
+   "Open GCrypto, top up pesos": "Mở GCrypto, nạp peso",
+   "I topped up": "Tôi đã nạp",
+   "Buy USDC (Base)": "Mua USDC (Base)",
+   "I bought it": "Tôi đã mua",
+   "Copy your Moodeng address": "Sao chép địa chỉ Moodeng của bạn",
+   "I’ll pick USDC (Base) in GCrypto": "Tôi sẽ chọn USDC (Base) trong GCrypto",
+   "Copied, next": "Đã sao chép, tiếp",
+   "Paste it, tap MAX, Send": "Dán, nhấn MAX, Send",
+   "Check it says USDC (Base).": "Kiểm tra có ghi USDC (Base).",
+   "I tapped Send": "Tôi đã nhấn Send",
+   "You’ll see “processing”": "Bạn sẽ thấy “processing”",
+   "GCrypto emails you when it’s sent. Come back here.": "GCrypto sẽ email khi gửi xong. Hãy quay lại đây.",
+   "I sent it": "Tôi đã gửi",
+   "Waiting for your USDC": "Đang chờ USDC của bạn",
+   "Waiting for the rest…": "Đang chờ phần còn lại…",
+   "now instead": "ngay bây giờ",
+   "Open PDAX → Cash in": "Mở PDAX → Cash in",
+   "Copy your PDAX account number.": "Sao chép số tài khoản PDAX của bạn.",
+   "New to PDAX? Approval takes up to 24 hours.": "Mới dùng PDAX? Duyệt mất tối đa 24 giờ.",
+   "Send pesos to PDAX": "Gửi peso vào PDAX",
+   "Your bank or GCash → InstaPay → PDAX. Type the pesos, confirm.": "Ngân hàng hoặc GCash → InstaPay → PDAX. Nhập số peso, xác nhận.",
+   "I sent the pesos": "Tôi đã gửi peso",
+   "Markets → search “usdc” → USDCBASE/PHP": "Markets → tìm “usdc” → USDCBASE/PHP",
+   "Markets is at the bottom. Pick the one that says Base.": "Markets ở dưới cùng. Chọn mục có ghi Base.",
+   "Buy → type the pesos → Buy USDC": "Buy → nhập số peso → Buy USDC",
+   "Type it in pesos (₱), not USDC.": "Nhập bằng peso (₱), không phải USDC.",
+   "Says “Insufficient PHP Balance”? Cash in more pesos first.": "Báo “Insufficient PHP Balance”? Nạp thêm peso trước.",
+   "I’ll pick USDCBASE in PDAX": "Tôi sẽ chọn USDCBASE trong PDAX",
+   "Send is bottom right. Search “usdc”, tap USDCBASE.": "Send ở góc dưới bên phải. Tìm “usdc”, nhấn USDCBASE.",
+   "Paste your address, tap Max, Send": "Dán địa chỉ, nhấn Max, Send",
+   "PDAX may send a code to your email.": "PDAX có thể gửi mã tới email của bạn.",
+   "You’ll see “Your USDCBASE is on its way!”": "Bạn sẽ thấy “Your USDCBASE is on its way!”",
+   "USDCBASE only": "Chỉ USDCBASE",
+   // Your own request card: the yellow box and the Pay back label (Dec 2026). NEEDS A NATIVE CHECK.
+   "Pay back USDC": "Số USDC trả lại",
+   "Our team is checking your info": "Đội ngũ của chúng tôi đang kiểm tra thông tin của bạn",
+   "Our team is checking this amount": "Đội ngũ của chúng tôi đang kiểm tra số tiền này",
+   "We'll message you soon.": "Chúng tôi sẽ sớm nhắn tin cho bạn.",
+   "Your request is paused": "Yêu cầu của bạn đang tạm dừng",
+   "We need 1 thing from you": "Chúng tôi cần 1 thứ từ bạn",
+   "We need 2 things from you": "Chúng tôi cần 2 thứ từ bạn",
+   "Moo-lenders can't see this request until you send it.": "Người cho vay chưa thấy yêu cầu này cho đến khi bạn gửi.",
+   "Moo-lenders can't see this request until you send them.": "Người cho vay chưa thấy yêu cầu này cho đến khi bạn gửi đủ.",
+   "Waiting for your video call": "Đang chờ cuộc gọi video của bạn",
+   "Moo-lenders will see this request after your short video call with us. Haven't booked yet, or need a new time?": "Người cho vay sẽ thấy yêu cầu này sau cuộc gọi video ngắn với chúng tôi. Chưa đặt lịch, hoặc cần giờ khác?",
+   "On hold: book a new call to put it back": "Tạm giữ: đặt cuộc gọi mới để đưa yêu cầu trở lại",
+   "We missed you on your video call, so moo-lenders can't see this request for now. It goes straight back on the board once you've booked.": "Bạn đã lỡ cuộc gọi video nên người cho vay tạm thời không thấy yêu cầu này. Yêu cầu sẽ trở lại bảng ngay khi bạn đặt lịch.",
+   "Book or change your call": "Đặt hoặc đổi lịch gọi",
+   "Book a new call": "Đặt cuộc gọi mới",
+   // Loan form while another loan or request uses part of the limit (Dec 2026). NEEDS A NATIVE CHECK.
+   'Left to borrow: $': 'Còn có thể vay: $',
+   'You have $50 left to borrow right now.': 'Hiện bạn còn có thể vay $50.',
+   'What you can still borrow while your other loan or request is open.': 'Số tiền bạn còn có thể vay khi khoản vay hoặc yêu cầu khác vẫn đang mở.'
 };

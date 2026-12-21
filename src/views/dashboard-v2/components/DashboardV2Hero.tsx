@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { useFloatingParticles, useReplayClass } from '@/components/motion/TapDelight';
 import UserAvatar from '@/components/UserAvatar';
 
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { DASHBOARD_V2_ASSETS, getMoodengAsset, getTierTrackAsset } from '@/views/dashboard-v2/assets';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import { MOODENG_TIERS } from '@/views/dashboard-v2/dashboardV2Model';
@@ -16,6 +17,18 @@ interface DashboardV2HeroProps {
    model: DashboardV2Model;
    /** Sample states have no signed-in user, so they fall back to the design's placeholder avatar. */
    showRealAvatar: boolean;
+   /** Unverified: tapping the avatar + "Unverified" badge or "Verify to unlock" goes to their next
+    *  verification step (PostHog, Nov 2026: people tapped them and nothing happened). */
+   onVerify?: () => void;
+   /** Their next loan after a full-limit repay (income ladder, capped at their ceiling). */
+   nextLimit?: number;
+   /** Pandesal hook (contract CHANGES 32): "142 earned" under their tier while spending is on; unset = unchanged. */
+   pandesalEarnedLabel?: string | null;
+   /** The ladder gate is open (src/lib/ladderGate.ts). False (closed) = today's copy: "your first $15 loan". */
+   ladderLive?: boolean;
+   /** Moodeng's wardrobe: the outfit she wears (whole dressed art, same box and spot); unset = unchanged. Shown on
+    *  their own Moodeng only: browsing the other stages with the arrows shows the stage art as before. */
+   outfit?: { src: string; alt: string } | null;
 }
 
 // The hero is one illustrated scene, so it keeps the Figma frame's vertical positions (minus the
@@ -56,7 +69,19 @@ const CREDIT_BAR_MIN_PERCENT = 3;
  * is repaid). Five quick taps make it dizzy, with stars. PostHog had 5 people tapping the Moodeng
  * and 6 rapid-tapping the tier arrows beside it with nothing happening. No text is added.
  */
-function PettableMoodeng({ src, alt, mood, isLocked }: { src: string; alt: string; mood: MoodengMood; isLocked: boolean }) {
+function PettableMoodeng({
+   src,
+   alt,
+   mood,
+   isLocked,
+   top = CHARACTER_TOP[mood]
+}: {
+   src: string;
+   alt: string;
+   mood: MoodengMood;
+   isLocked: boolean;
+   top?: number;
+}) {
    const { ref, play } = useReplayClass<HTMLSpanElement>();
    const { burst, layer } = useFloatingParticles();
    const recentTaps = useRef<number[]>([]);
@@ -94,7 +119,7 @@ function PettableMoodeng({ src, alt, mood, isLocked }: { src: string; alt: strin
          onClick={handleTap}
          aria-label="Pet your Moodeng"
          className="absolute left-1/2 h-[164px] w-[164px] -translate-x-1/2 touch-manipulation select-none"
-         style={{ top: CHARACTER_TOP[mood] }}
+         style={{ top }}
       >
          <span ref={ref} className="block h-full w-full">
             <DesignImage
@@ -111,7 +136,35 @@ function PettableMoodeng({ src, alt, mood, isLocked }: { src: string; alt: strin
 
 const formatUsd = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
 
-export default function DashboardV2Hero({ model, showRealAvatar }: DashboardV2HeroProps) {
+export default function DashboardV2Hero({
+   model,
+   showRealAvatar,
+   onVerify,
+   nextLimit = 0,
+   pandesalEarnedLabel = null,
+   ladderLive = false,
+   outfit = null
+}: DashboardV2HeroProps) {
+   // No level numbers (2026-11-27): one number they can act on — the next loan, else their limit. With the raise
+   // amounts hidden (src/lib/raiseAmountHidden.ts) always the limit they have.
+   const hideAmount = useRaiseAmountHidden();
+   const showNext = !hideAmount && model.isVerified && nextLimit > model.creditLimit;
+   const heroAmount = model.isVerified ? (showNext ? nextLimit : model.creditLimit) : 15;
+   const heroLabel = !model.isVerified ? 'First loan' : showNext ? 'Next loan' : 'Limit';
+   const verifyTap = !model.isVerified ? onVerify : undefined;
+   const avatarColumn = (
+      <>
+         {showRealAvatar ? (
+            <UserAvatar size={63} alt={model.firstName} clickable={false} className="-mb-3.5" />
+         ) : (
+            <DesignImage src={DASHBOARD_V2_ASSETS.sampleAvatar} className="-mb-3.5 h-[63px] w-[63px] rounded-full object-cover" />
+         )}
+         <span className="relative flex h-5 w-full items-center justify-center gap-0.5 rounded-full border-[0.675px] border-[#c0b9c8] bg-[#efedf1] text-[14px] font-medium leading-none tracking-[-0.84px] text-[#7b6b8c]">
+            {model.isVerified ? <DesignImage src={DASHBOARD_V2_ASSETS.verified} className="h-3.5 w-3.5" /> : null}
+            {model.isVerified ? 'Verified' : 'Unverified'}
+         </span>
+      </>
+   );
    const currentTierIndex = Math.max(
       MOODENG_TIERS.findIndex((tier) => tier.id === model.tier),
       0
@@ -121,6 +174,7 @@ export default function DashboardV2Hero({ model, showRealAvatar }: DashboardV2He
    const [isCreditTipOpen, setIsCreditTipOpen] = useState(model.creditLevel === 0);
    const browsedTier = MOODENG_TIERS[browsedTierIndex] ?? MOODENG_TIERS[0];
    const markerX = getPandesalMarkerX(model.pandesal);
+   const dressed = outfit && browsedTierIndex === currentTierIndex ? outfit : null;
    const creditAvailable = Math.max(model.creditLimit - model.creditInUse, 0);
    const availablePercent = model.creditLimit > 0 ? (creditAvailable / model.creditLimit) * 100 : 0;
    const fillPercent = availablePercent > 0 ? Math.max(availablePercent, CREDIT_BAR_MIN_PERCENT) : 0;
@@ -141,17 +195,18 @@ export default function DashboardV2Hero({ model, showRealAvatar }: DashboardV2He
          {/* Greeting */}
          {/* right-[125px] keeps the greeting clear of Help + Home on narrow phones. */}
          <div className="absolute left-5 right-[125px] top-5 flex min-w-0 items-center gap-2.5">
-            <div className="flex w-[73px] shrink-0 flex-col items-center">
-               {showRealAvatar ? (
-                  <UserAvatar size={63} alt={model.firstName} clickable={false} className="-mb-3.5" />
-               ) : (
-                  <DesignImage src={DASHBOARD_V2_ASSETS.sampleAvatar} className="-mb-3.5 h-[63px] w-[63px] rounded-full object-cover" />
-               )}
-               <span className="relative flex h-5 w-full items-center justify-center gap-0.5 rounded-full border-[0.675px] border-[#c0b9c8] bg-[#efedf1] text-[14px] font-medium leading-none tracking-[-0.84px] text-[#7b6b8c]">
-                  {model.isVerified ? <DesignImage src={DASHBOARD_V2_ASSETS.verified} className="h-3.5 w-3.5" /> : null}
-                  {model.isVerified ? 'Verified' : 'Unverified'}
-               </span>
-            </div>
+            {verifyTap ? (
+               <button
+                  type="button"
+                  onClick={verifyTap}
+                  aria-label="Get verified"
+                  className="flex w-[73px] shrink-0 flex-col items-center transition-transform duration-150 active:scale-95"
+               >
+                  {avatarColumn}
+               </button>
+            ) : (
+               <div className="flex w-[73px] shrink-0 flex-col items-center">{avatarColumn}</div>
+            )}
             <div className="flex min-w-0 flex-col">
                <p className="truncate text-[clamp(18px,5.4vw,22px)] font-semibold leading-[1.2] text-dv2-scene">Hi {model.firstName}!</p>
                <p className="whitespace-nowrap text-[clamp(13px,4vw,16px)] leading-[18px] text-[#594d65]">
@@ -197,10 +252,13 @@ export default function DashboardV2Hero({ model, showRealAvatar }: DashboardV2He
 
          {/* Moodeng + tier browsing */}
          <PettableMoodeng
-            src={getMoodengAsset(browsedTier.id, model.mood)}
-            alt={`${browsedTier.label} Moodeng${browsedTierIndex > currentTierIndex ? ' (not reached yet)' : ''}`}
+            src={dressed ? dressed.src : getMoodengAsset(browsedTier.id, model.mood)}
+            alt={dressed ? dressed.alt : `${browsedTier.label} Moodeng${browsedTierIndex > currentTierIndex ? ' (not reached yet)' : ''}`}
             mood={model.mood}
             isLocked={browsedTierIndex > currentTierIndex}
+            // The dressed art stands with its feet on the box's bottom edge; the waiting (lying) stage art does not,
+            // so a dressed Moodeng takes the standing spot there.
+            top={dressed && model.mood === 'waiting' ? CHARACTER_TOP.repaid : CHARACTER_TOP[model.mood]}
          />
          <button
             type="button"
@@ -260,7 +318,7 @@ export default function DashboardV2Hero({ model, showRealAvatar }: DashboardV2He
                >
                   <span className="text-[16px] font-black leading-[10px]">{tier.label}</span>
                   <span className="whitespace-nowrap text-[clamp(12px,3.2vw,14px)] font-semibold leading-[18px]">
-                     {isCurrent ? model.pandesal : tier.minPandesal}pandesal
+                     {isCurrent && pandesalEarnedLabel ? pandesalEarnedLabel : <>{isCurrent ? model.pandesal : tier.minPandesal}pandesal</>}
                   </span>
                </div>
             );
@@ -270,15 +328,16 @@ export default function DashboardV2Hero({ model, showRealAvatar }: DashboardV2He
          <div className="absolute inset-x-5 top-[347px] flex items-end justify-between gap-2" data-tour-target="dashboard-credit-level">
             <div className="flex shrink-0 items-baseline gap-0.5">
                <span className="text-[clamp(28px,7.7vw,34px)] font-black italic leading-[1.2] tracking-[-0.68px] text-[#735dfa] dark:text-[#9d8cff]">
-                  LV{model.creditLevel}
+                  ${heroAmount}
                </span>
-               <span className="bg-gradient-to-r from-[#c3bbce] to-[#a78acf] bg-clip-text text-[clamp(16px,4.6vw,20px)] font-semibold leading-9 text-transparent">
-                  Credit Level
+               <span className="ml-1 bg-gradient-to-r from-[#c3bbce] to-[#a78acf] bg-clip-text text-[clamp(16px,4.6vw,20px)] font-semibold leading-9 text-transparent">
+                  {heroLabel}
                </span>
+               {/* The icon is 14px; the ::before gives it a ~38px tap area (PostHog: rage-taps on it). */}
                <button
                   type="button"
                   onClick={() => setIsCreditTipOpen((isOpen) => !isOpen)}
-                  className="ml-0.5 h-3.5 w-3.5 self-center"
+                  className="relative ml-0.5 h-3.5 w-3.5 self-center touch-manipulation before:absolute before:-inset-3 before:content-['']"
                   aria-label="About credit level"
                   aria-expanded={isCreditTipOpen}
                >
@@ -287,12 +346,19 @@ export default function DashboardV2Hero({ model, showRealAvatar }: DashboardV2He
             </div>
             <p className="min-w-0 whitespace-nowrap pb-2 text-right text-[clamp(14px,4.5vw,20px)] font-medium leading-4 tracking-[0.2px]">
                {/* Borrowing room, which is what a borrower actually needs here. Before a limit exists
-                   (unverified) it falls back to the "Verify to unlock LV.1" hint. */}
+                   (unverified) it falls back to the "Verify to unlock your first loan" hint. */}
                {model.creditLimit > 0 ? (
                   <>
                      <span className="text-[#4f36ef] dark:text-[#b3a6ff]">{formatUsd(creditAvailable)}</span>
                      <span className="text-[#c0b9c8] dark:text-[#8f819e]"> of {formatUsd(model.creditLimit)} left</span>
                   </>
+               ) : verifyTap ? (
+                  <button type="button" onClick={verifyTap} className="active:opacity-70">
+                     <span className="text-[#4f36ef] underline decoration-[#4f36ef]/40 underline-offset-4 dark:text-[#b3a6ff]">
+                        {model.creditHint.highlight}
+                     </span>
+                     <span className="text-[#c0b9c8] dark:text-[#8f819e]">{model.creditHint.rest}</span>
+                  </button>
                ) : (
                   <>
                      <span className="text-[#4f36ef] dark:text-[#b3a6ff]">{model.creditHint.highlight}</span>
@@ -320,7 +386,12 @@ export default function DashboardV2Hero({ model, showRealAvatar }: DashboardV2He
             <div className="absolute left-[calc(50%-43px)] top-[384px] z-10 w-[167px]" role="tooltip">
                <span className="absolute left-[17px] top-0 h-0 w-0 border-x-[7px] border-b-[8px] border-x-transparent border-b-[#34268e]/80" />
                <p className="mt-1.5 rounded-[10px] bg-[#34268e]/80 px-[7px] py-[6px] text-[14px] font-medium leading-[14px] text-white">
-                  Repay a full-limit loan to unlock the next level.
+                  {/* Unverified people can't borrow yet, so "repay a loan" was the wrong next step for them. */}
+                  {model.isVerified
+                     ? 'Pay back a full-limit loan in its best days to grow your limit.'
+                     : ladderLive
+                       ? 'Get verified to unlock your first loan.'
+                       : 'Get verified to unlock your first $15 loan.'}
                </p>
             </div>
          ) : null}

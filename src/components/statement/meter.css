@@ -1,0 +1,24 @@
+/* "Your approval chances" (ChancesMeter.tsx). Three zones: low (red-orange), okay (amber), good (green). */
+.cm{display:flex;flex-direction:column;gap:4px;padding:6px 10px 7px;border-radius:14px;background:rgba(255,255,255,.92);box-shadow:0 1px 3px rgba(59,47,74,.18);font-family:inherit;min-width:0}
+.cm-card{background:#f7f4fd;box-shadow:none}
+.cm-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;font-weight:800;letter-spacing:.02em;color:#594d65;line-height:1.2}
+.cm-zone{display:inline-flex;align-items:center;gap:3px;text-transform:uppercase;letter-spacing:.06em}
+.cm[data-zone=low] .cm-zone{color:#c2410c}
+.cm[data-zone=ok] .cm-zone{color:#a16207}
+.cm[data-zone=good] .cm-zone{color:#2f7a3a}
+.cm-bar{position:relative;height:8px;border-radius:999px;overflow:hidden;background:linear-gradient(90deg,#fde2dc 0 33.3%,#fdf0cf 33.3% 66.6%,#dcf3df 66.6% 100%)}
+.cm-bar u{position:absolute;left:0;top:0;bottom:0;border-radius:999px;transition:width .6s ease}
+.cm[data-zone=low] .cm-bar u{background:#e2553f}
+.cm[data-zone=ok] .cm-bar u{background:#e0a21b}
+.cm[data-zone=good] .cm-bar u{background:#3f9a4c}
+.cm-why{margin:0;font-size:12px;font-weight:700;line-height:1.3;color:#594d65}
+.cm-down .cm-zone i{color:#dc2626}
+.cm-down .cm-why{color:#b42318}
+.cm-up .cm-zone i{color:#2f7a3a}
+.cm-down{animation:cm-shake .45s ease 1}
+@keyframes cm-shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+@media (prefers-reduced-motion:reduce){.cm-down{animation:none}.cm-bar u{transition:none}}
+/* In the scene's top row (instead of the empty progress bar), beside the back button. */
+.ivx .nav .cm{flex:1}
+.dark .cm-card{background:#221a31}
+.dark .cm-card .cm-top,.dark .cm-card .cm-why{color:#d9cfe8}

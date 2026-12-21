@@ -39,6 +39,12 @@ const BATCH_MS = 5000;
 const POLL_MS = 30000;
 const POLL_MAX_MS = 5 * 60_000;
 const FLASH_MS = 6000;
+// An admin tab left open in the background keeps its live subscriptions (8 tables each), and while
+// anyone is subscribed the Realtime service polls the database about once a second, around the clock.
+// After this long hidden the tab lets go of its channel; it reconnects, and reloads every section
+// once, when the admin looks at it again. Switching to another app for a few minutes never drops it:
+// this is for tabs left open for hours.
+export const HIDDEN_RELEASE_MS = 10 * 60_000;
 
 export interface AdminLiveFlash {
    at: number;
@@ -193,42 +199,93 @@ export function AdminLiveProvider({ enabled = true, children }: { enabled?: bool
          pollDelay = POLL_MS;
       };
 
-      let channel = supabase.channel('admin-live');
-      for (const table of ADMIN_LIVE_TABLES) {
-         channel = channel.on('postgres_changes', { event: '*', schema: 'public', table }, (payload) => {
-            emit([table]);
-            const row = (payload.new && Object.keys(payload.new).length ? payload.new : payload.old) as Row;
-            const change = describeChange(table, row);
-            if (!change) return;
-            const at = Date.now();
-            const { actorId } = change;
-            if (actorId && !names.current.has(actorId)) {
-               void getUsername(actorId).then((name) => {
-                  names.current.set(actorId, name);
-                  flash(change.ids, { at, label: change.label, actorName: name, own: false });
-               });
-            }
-            flash(change.ids, { at, label: change.label, actorName: actorId ? (names.current.get(actorId) ?? null) : null, own: false });
-         });
-      }
-      channel.subscribe((status) => {
-         if (status === 'SUBSCRIBED') {
-            setConnected(true);
-            stopPolling();
-         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-            setConnected(false);
-            startPolling();
-         }
-      });
-      // Until the socket confirms, poll so nothing goes stale.
-      startPolling();
+      type Channel = ReturnType<typeof supabase.channel>;
+      let current: Channel | null = null;
+      let serial = 0;
 
-      return () => {
+      const open = () => {
+         if (current) return;
+         // A new topic each time: the client hands back the old channel for a topic that is still leaving.
+         serial += 1;
+         let channel = supabase.channel(serial === 1 ? 'admin-live' : `admin-live-${serial}`);
+         for (const table of ADMIN_LIVE_TABLES) {
+            channel = channel.on('postgres_changes', { event: '*', schema: 'public', table }, (payload) => {
+               emit([table]);
+               const row = (payload.new && Object.keys(payload.new).length ? payload.new : payload.old) as Row;
+               const change = describeChange(table, row);
+               if (!change) return;
+               const at = Date.now();
+               const { actorId } = change;
+               if (actorId && !names.current.has(actorId)) {
+                  void getUsername(actorId).then((name) => {
+                     names.current.set(actorId, name);
+                     flash(change.ids, { at, label: change.label, actorName: name, own: false });
+                  });
+               }
+               flash(change.ids, { at, label: change.label, actorName: actorId ? (names.current.get(actorId) ?? null) : null, own: false });
+            });
+         }
+         const opened = serial;
+         const mine = channel;
+         current = mine;
+         // Back after a break: nothing was heard while away, so reload every section ONCE, as soon as
+         // the channel answers (live again, so nothing after the reload is missed) or fails.
+         let catchUp = opened > 1;
+         mine.subscribe((status) => {
+            // A channel we let go of on purpose reports CLOSED: that must not start the fallback polling.
+            if (current !== mine || serial !== opened) return;
+            if (catchUp) {
+               catchUp = false;
+               for (const table of ADMIN_LIVE_TABLES) pending.current.add(table);
+               if (!timer.current) flush();
+            }
+            if (status === 'SUBSCRIBED') {
+               setConnected(true);
+               stopPolling();
+            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+               setConnected(false);
+               startPolling();
+            }
+         });
+         // Until the socket confirms, poll so nothing goes stale.
+         startPolling();
+      };
+
+      const release = () => {
+         const channel = current;
+         current = null;
          stopPolling();
-         if (timer.current) window.clearTimeout(timer.current);
+         if (!channel) return;
+         setConnected(false);
          void supabase.removeChannel(channel);
       };
-   }, [enabled, emit, flash]);
+
+      let hiddenTimer: number | null = null;
+      const onVisibility = () => {
+         if (document.visibilityState === 'hidden') {
+            if (hiddenTimer || !current) return;
+            hiddenTimer = window.setTimeout(() => {
+               hiddenTimer = null;
+               release();
+            }, HIDDEN_RELEASE_MS);
+            return;
+         }
+         if (hiddenTimer) window.clearTimeout(hiddenTimer);
+         hiddenTimer = null;
+         if (!current) open();
+      };
+
+      open();
+      onVisibility();
+      document.addEventListener('visibilitychange', onVisibility);
+
+      return () => {
+         document.removeEventListener('visibilitychange', onVisibility);
+         if (hiddenTimer) window.clearTimeout(hiddenTimer);
+         if (timer.current) window.clearTimeout(timer.current);
+         release();
+      };
+   }, [enabled, emit, flash, flush]);
 
    const subscribe = useCallback((listener: Listener) => {
       listeners.current.add(listener);

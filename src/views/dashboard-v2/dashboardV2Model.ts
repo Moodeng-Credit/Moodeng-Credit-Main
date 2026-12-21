@@ -1,8 +1,10 @@
 import { formatCurrency, formatNumber, toNumber } from '@/utils/decimalHelpers';
 
 import { getCreditLevelNumber, getCreditTrack, getNextCreditTier, MAX_CREDIT_LIMIT } from '@/config/creditTiers';
-import type { ClaimableVoucher, MyRewards, RepayStreak, VoucherClaimSummary, VoucherReward } from '@/lib/friendReferrals';
+import { getNextCreditTier as getNextCreditTierStaging } from '@/config/creditTiersStaging';
+import type { ClaimableVoucher, MyRewards, RepayStreak, VoucherReward } from '@/lib/friendReferrals';
 import { trustPointMilestoneRuleById } from '@/shared/points';
+import { borrowerRemaining } from '@/lib/feeDiscount';
 import type { Loan } from '@/types/loanTypes';
 import type { CreditLevelHint, DashboardV2Milestone, MoodengMood, MoodengTierId } from '@/views/dashboard-v2/types';
 import type { DashboardMilestone } from '@/views/dashboard/dashboardHelpers';
@@ -47,14 +49,14 @@ const streakLocale = (locale: string): StreakLocale => (locale === 'fil' ? 'fil'
 const STREAK_COPY: Record<
    StreakLocale,
    {
-      payFor: (php: number) => string;
-      payTodayFor: (php: number) => string;
+      payFor: (reward: string) => string;
+      payTodayFor: (reward: string) => string;
       keep: (streak: number) => string;
       grow: (streak: number) => string;
       title: (streak: number) => string;
       startTitle: string;
-      next: (php: number) => string;
-      toGo: (count: number, php: number) => string;
+      next: (reward: string) => string;
+      toGo: (count: number, reward: string) => string;
       allEarned: string;
       window: (from: string, to: string, reward: string) => string;
       earlyNote: string;
@@ -66,42 +68,78 @@ const STREAK_COPY: Record<
    }
 > = {
    en: {
-      payFor: (php) => `Pay on time → ₱${php} food`,
-      payTodayFor: (php) => `Pay today → ₱${php} food`,
+      payFor: (reward) => `Pay on time → ${reward}`,
+      payTodayFor: (reward) => `Pay today → ${reward}`,
       keep: (streak) => `Pay today to keep your 🔥 ${streak} streak`,
       grow: (streak) => `Pay on time → 🔥 streak ${streak}`,
       title: (streak) => `🔥 ${streak} on time in a row`,
       startTitle: 'Repay on time, eat on us',
-      next: (php) => `Next on-time payment → ₱${php} food`,
-      toGo: (count, php) => `${count} on-time payments to go → ₱${php} food`,
-      allEarned: 'Every streak treat earned. Keep it going!',
+      next: (reward) => `Next on-time payment → ${reward}`,
+      toGo: (count, reward) => `${count} on-time payments to go → ${reward}`,
+      allEarned: 'Every streak bonus earned. Keep it going!',
       window: (from, to, reward) => `Pay ${from} – ${to} → ${reward}`,
       earlyNote: 'Paying earlier is fine, but earns no reward',
       halfwayRule: 'Counts when you pay in the 2nd half of your loan',
       earlyPaidTitle: 'Paid early, thank you! 🎉',
       earlyPaidBody: "Early payments don't get the food reward. Want it anyway? Message us.",
       earlyPaidButton: 'Message us',
-      countsFrom: (from) => `🍗 Food reward counts from ${from}. Paying now is fine.`
+      countsFrom: (from) => `🍗 Food reward counts from ${from}.`
    },
    fil: {
-      payFor: (php) => `Magbayad on time → ₱${php} food`,
-      payTodayFor: (php) => `Magbayad ngayon → ₱${php} food`,
+      payFor: (reward) => `Magbayad on time → ${reward}`,
+      payTodayFor: (reward) => `Magbayad ngayon → ${reward}`,
       keep: (streak) => `Magbayad ngayon para hindi mawala ang 🔥 ${streak} streak mo`,
       grow: (streak) => `Magbayad on time → 🔥 streak ${streak}`,
       title: (streak) => `🔥 ${streak} sunod-sunod na on time`,
       startTitle: 'Magbayad on time, libre ang kain',
-      next: (php) => `Susunod na on-time na bayad → ₱${php} food`,
-      toGo: (count, php) => `${count} on-time na bayad pa → ₱${php} food`,
-      allEarned: 'Nakuha mo na lahat ng streak treat. Tuloy lang!',
+      next: (reward) => `Susunod na on-time na bayad → ${reward}`,
+      toGo: (count, reward) => `${count} on-time na bayad pa → ${reward}`,
+      allEarned: 'Nakuha mo na lahat ng streak bonus. Tuloy lang!',
       window: (from, to, reward) => `Magbayad ${from} – ${to} → ${reward}`,
       earlyNote: 'Puwedeng magbayad nang mas maaga, pero walang reward',
       halfwayRule: 'Bilang kapag nagbayad ka sa 2nd half ng loan mo',
       earlyPaidTitle: 'Maagang bayad, salamat! 🎉',
       earlyPaidBody: 'Walang food reward ang maagang bayad. Gusto mo pa rin? Mag-message sa amin.',
       earlyPaidButton: 'Mag-message sa amin',
-      countsFrom: (from) => `🍗 Bilang ang food reward simula ${from}. Okay lang magbayad ngayon.`
+      countsFrom: (from) => `🍗 Bilang ang food reward simula ${from}.`
    }
 };
+
+/**
+ * What a streak step pays, as the screens show it. 'php' = today's food voucher ("₱50 food"); 'pandesal' = the
+ * reward arrives as Pandesal to claim (pandesal contract, rewards_mode = "pandesal"): "15 Pandesal", amounts
+ * from the server by streak step (bakery_shelf().awards; after a repayment the real claim amount). Default php:
+ * every caller that passes nothing reads exactly as before.
+ */
+export type StreakRewardUnit =
+   | { kind: 'php' }
+   | {
+        kind: 'pandesal';
+        byStep: Partial<Record<number, number>>;
+        /** The growth rewards (Milestones), keyed by the Pandesal earned they need (my_pandesal().reward_amounts.grow). */
+        byPandesal?: Partial<Record<number, number>>;
+     };
+export const PHP_REWARD: StreakRewardUnit = { kind: 'php' };
+/** Pandesal, amounts not known yet (the read is loading or failed): "Pandesal" with no number. */
+export const PANDESAL_REWARD: StreakRewardUnit = { kind: 'pandesal', byStep: {} };
+export const streakRewardText = (php: number, step: number | null, unit: StreakRewardUnit = PHP_REWARD): string => {
+   if (unit.kind === 'php') return `₱${php} food`;
+   const n = step !== null ? unit.byStep[step] : undefined;
+   return n ? `${n} Pandesal` : 'Pandesal';
+};
+
+/**
+ * A milestone row's reward in Pandesal mode: "₱50 food voucher" (the 1st on-time repayment) becomes the Pandesal
+ * that replaces it (the server's amount for step 1). Vouchers mode, or any other reward: the row as it is. Pure.
+ */
+export const milestoneInMode = (milestone: DashboardV2Milestone, unit: StreakRewardUnit): DashboardV2Milestone => {
+   if (unit.kind !== 'pandesal' || !milestone.isVoucher) return milestone;
+   const php = /₱(\d+) food voucher/.exec(milestone.reward)?.[1];
+   return php ? { ...milestone, reward: streakRewardText(Number(php), 1, unit) } : milestone;
+};
+/** The row's picture: the coupon for a voucher in vouchers mode, the Pandesal once rewards are Pandesal. Pure. */
+export const milestoneIconIsCoupon = (milestone: Pick<DashboardV2Milestone, 'isVoucher'>, unit: StreakRewardUnit) =>
+   Boolean(milestone.isVoucher) && unit.kind !== 'pandesal';
 
 /** "Dec 1" in the loan's own zone. */
 const shortDate = (at: Date, zone?: string) => {
@@ -134,11 +172,18 @@ export const getRewardWindow = (
  * day it names the dates that count ("Pay Dec 1 – Dec 16 → ₱50 food"). Null for an overdue loan (the
  * streak is already gone) and for someone with no streak rewards.
  */
+/** What the next on-time payment earns: "₱50 food", or the streak it grows ("🔥 streak 2"). */
+export const getRepayRewardLabel = (streak: RepayStreak, unit: StreakRewardUnit = PHP_REWARD): string =>
+   streak.nextStep !== null && streak.toGo === 1 && streak.nextPhp
+      ? streakRewardText(streak.nextPhp, streak.nextStep, unit)
+      : `🔥 streak ${streak.current + 1}`;
+
 export const getRepayRewardLine = (
    streak: RepayStreak,
    daysRemaining: number,
    locale: string,
-   window: { from: string; to: string } | null = null
+   window: { from: string; to: string } | null = null,
+   unit: StreakRewardUnit = PHP_REWARD
 ): string | null => {
    if (daysRemaining < 0) return null;
    const copy = STREAK_COPY[streakLocale(locale)];
@@ -146,32 +191,65 @@ export const getRepayRewardLine = (
    const earnsVoucher = streak.nextStep !== null && streak.toGo === 1 && streak.nextPhp;
    if (!earnsVoucher && streak.nextStep === null && streak.current === 0) return null;
    if (window) {
-      return copy.window(window.from, window.to, earnsVoucher ? `₱${streak.nextPhp} food` : `🔥 streak ${streak.current + 1}`);
+      return copy.window(window.from, window.to, getRepayRewardLabel(streak, unit));
    }
-   if (earnsVoucher) return dueToday ? copy.payTodayFor(streak.nextPhp as number) : copy.payFor(streak.nextPhp as number);
+   if (earnsVoucher) {
+      const reward = streakRewardText(streak.nextPhp as number, streak.nextStep, unit);
+      return dueToday ? copy.payTodayFor(reward) : copy.payFor(reward);
+   }
    if (dueToday && streak.current > 0) return copy.keep(streak.current);
    return copy.grow(streak.current + 1);
 };
 
+/**
+ * Pandesal mode's words for the halfway rule (voucher-mode follow-up; Filipino is a DRAFT for the native check).
+ * What the database does (proved in supabase/tests/voucher_mode_copy.test.sql, section E): a repayment before the
+ * loan's halfway day still gets the usual on-time Pandesal (+10 earned), but not the streak reward (no first-on-time
+ * / 3 / 5 in a row Pandesal to claim, no streak step). So the words name the streak reward, never "no Pandesal".
+ */
+export const PANDESAL_RULE_COPY: Record<StreakLocale, { earlyNote: string; earlyPaidBody: string; countsFrom: (from: string) => string }> = {
+   en: {
+      earlyNote: 'Paying earlier is fine. You still get your usual Pandesal, but not the streak reward.',
+      earlyPaidBody: 'Early payments still get your usual Pandesal, but not the streak reward. Want it anyway? Message us.',
+      countsFrom: (from) => `🥖 Streak Pandesal counts from ${from}.`
+   },
+   fil: {
+      earlyNote: 'Puwedeng magbayad nang mas maaga. May karaniwang Pandesal ka pa rin, pero walang streak reward.',
+      earlyPaidBody:
+         'May karaniwang Pandesal ka pa rin sa maagang bayad, pero walang streak reward. Gusto mo pa rin? Mag-message sa amin.',
+      countsFrom: (from) => `🥖 Bilang ang streak Pandesal simula ${from}.`
+   }
+};
+
 /** Small print for the halfway rule: under an early loan's reward line, the streak card, the paid screen. */
-export const getRewardRuleCopy = (locale: string) => {
+export const getRewardRuleCopy = (locale: string, unit: StreakRewardUnit = PHP_REWARD) => {
    const copy = STREAK_COPY[streakLocale(locale)];
+   // The food reward lines become the streak's Pandesal in Pandesal mode; vouchers mode reads exactly as before.
+   const pdl = unit.kind === 'pandesal' ? PANDESAL_RULE_COPY[streakLocale(locale)] : null;
    return {
-      earlyNote: copy.earlyNote,
+      earlyNote: pdl ? pdl.earlyNote : copy.earlyNote,
       halfwayRule: copy.halfwayRule,
       earlyPaidTitle: copy.earlyPaidTitle,
-      earlyPaidBody: copy.earlyPaidBody,
+      earlyPaidBody: pdl ? pdl.earlyPaidBody : copy.earlyPaidBody,
       earlyPaidButton: copy.earlyPaidButton,
-      countsFrom: copy.countsFrom
+      countsFrom: pdl ? pdl.countsFrom : copy.countsFrom
    };
 };
 
 /** Title + caption for the streak card. */
-export const getStreakCardCopy = (streak: RepayStreak, locale: string): { title: string; caption: string } => {
+export const getStreakCardCopy = (
+   streak: RepayStreak,
+   locale: string,
+   unit: StreakRewardUnit = PHP_REWARD
+): { title: string; caption: string } => {
    const copy = STREAK_COPY[streakLocale(locale)];
-   const title = streak.current > 0 ? copy.title(streak.current) : copy.startTitle;
+   const pdl = unit.kind === 'pandesal';
+   // "Repay on time, eat on us" promises food: in Pandesal mode the start title says what it earns instead.
+   const start = pdl ? (streakLocale(locale) === 'fil' ? 'Magbayad on time, kumita ng Pandesal' : 'Pay on time, earn Pandesal') : copy.startTitle;
+   const title = streak.current > 0 ? copy.title(streak.current) : start;
    if (streak.nextStep === null || !streak.toGo || !streak.nextPhp) return { title, caption: copy.allEarned };
-   return { title, caption: streak.toGo === 1 ? copy.next(streak.nextPhp) : copy.toGo(streak.toGo, streak.nextPhp) };
+   const reward = streakRewardText(streak.nextPhp, streak.nextStep, unit);
+   return { title, caption: streak.toGo === 1 ? copy.next(reward) : copy.toGo(streak.toGo, reward) };
 };
 
 /** The streak card shows once there is a streak to grow or a streak reward left to earn. */
@@ -230,16 +308,22 @@ export const getCreditLevelProgress = ({
    creditLimit,
    isVerified,
    loans,
-   joinedAt
+   joinedAt,
+   ladderLive = false
 }: {
    creditLimit: number;
    isVerified: boolean;
    loans: Loan[];
    /** users.created_at: before October 2026 = Track A (the old ladder). */
    joinedAt?: string | null;
+   /**
+    * The ladder gate is open (src/lib/ladderGate.ts). False (the default, and while it is closed) = today's
+    * website: "Verify to unlock your $15 loan" and staging's next limit (creditTiersStaging).
+    */
+   ladderLive?: boolean;
 }): { level: number; progress: number; hint: CreditLevelHint } => {
    if (!isVerified || creditLimit <= 0) {
-      return { level: 0, progress: 0, hint: { highlight: 'Verify', rest: ' to unlock LV.1' } };
+      return { level: 0, progress: 0, hint: { highlight: 'Verify', rest: ladderLive ? ' to unlock your first loan' : ' to unlock your $15 loan' } };
    }
 
    const level = getCreditLevelNumber(creditLimit, getCreditTrack(joinedAt));
@@ -250,11 +334,12 @@ export const getCreditLevelProgress = ({
 
    const openLoan = findOpenFullLimitLoan(loans, creditLimit);
    // Name the amount it unlocks ("a $25 limit"): with $10 steps the amount says more than the level.
-   const nextLimit = ` a $${formatNumber(getNextCreditTier(creditLimit, joinedAt, openLoan?.fundedAt))} limit`;
+   const nextTier = ladderLive ? getNextCreditTier : getNextCreditTierStaging;
+   const nextLimit = ` a $${formatNumber(nextTier(creditLimit, joinedAt, openLoan?.fundedAt))} limit`;
    if (openLoan) {
       const total = toNumber(openLoan.totalRepaymentAmount);
       const repaid = toNumber(openLoan.repaidAmount);
-      const remaining = Math.max(total - repaid, 0);
+      const remaining = borrowerRemaining(openLoan); // total − repaid, less an attached fee discount
       const progress = total > 0 ? Math.min(Math.max(repaid / total, 0), 1) : 0;
       return { level, progress, hint: { highlight: `$${formatCurrency(remaining)}`, rest: ` left to repay for${nextLimit}` } };
    }
@@ -347,21 +432,6 @@ export const getVoucherState = (
    const claim = rewards.claims.find((item) => rewardsFor.includes(item.reward));
    return { state: claim ? claim.status : 'none', voucher: null };
 };
-
-/** How long the "Enjoy your Moo-meal!" card stays after the borrower taps "I got it". */
-const ENJOY_CARD_MS = 3 * 24 * 60 * 60 * 1000;
-
-/**
- * The claim the dashboard follows up on: the newest one being prepared, sent but not yet confirmed,
- * flagged as not received, or confirmed in the last 3 days. Null when there's nothing to say.
- */
-export const getVoucherFollowUp = (rewards: MyRewards, now = Date.now()): VoucherClaimSummary | null =>
-   rewards.claims.find((claim) => {
-      if (claim.status === 'pending') return true;
-      if (claim.status !== 'sent') return false;
-      if (!claim.receivedAt) return true;
-      return now - new Date(claim.receivedAt).getTime() < ENJOY_CARD_MS;
-   }) ?? null;
 
 export const OWN_VOUCHER: VoucherReward[] = ['first_on_time_repayment'];
 export const REFERRAL_VOUCHERS: VoucherReward[] = ['referral_invitee', 'referral_inviter'];

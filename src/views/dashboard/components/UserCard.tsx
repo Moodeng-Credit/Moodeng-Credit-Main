@@ -3,7 +3,7 @@ import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } fr
 import { describeSchedule } from '@/lib/repaymentSchedule';
 import { useConnectModal } from '@rainbow-me/rainbowkit';
 import { format, parseISO } from 'date-fns';
-import { BadgeCheck, ChevronRight, Clock, ExternalLink, Send, Share2, Sparkles, Trash2 } from 'lucide-react';
+import { BadgeCheck, ChevronRight, Clock, ExternalLink, Send, Pencil, Share2, Sparkles, Trash2 } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import { useAccount, useSwitchChain } from 'wagmi';
@@ -46,12 +46,17 @@ import { isIndonesianLoan } from '@/lib/loanMarket';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { isBaseWalletProvider, isOpenfortWalletProvider } from '@/lib/walletProvider';
 import { computePointsDelta, formatPointsMajor } from '@/shared/points';
+import { fetchUserProfiles } from '@/store/slices/authSlice';
 import { confirmLoanPayment, fetchLoans, type LoanSideEffectError } from '@/store/slices/loanSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import { ERROR_CODES } from '@/types/errorCodes';
 import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
+import { canEditLoanRequest } from '@/lib/editLoanRequest';
+import { borrowerPaidTotal } from '@/lib/feeDiscount';
+import { RequestByWord } from '@/i18n/SentenceLabels';
 import type { Loan } from '@/types/loanTypes';
 import LendChecklistModal from '@/views/dashboard/components/LendChecklistModal';
+import ParkedForInfo from '@/views/dashboard/components/ParkedForInfo';
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
 
 type UserCardProps = Loan & {
@@ -62,6 +67,8 @@ type UserCardProps = Loan & {
    isPreviewRequest?: boolean;
    isDeletingOwnRequest?: boolean;
    onDeleteOwnRequest?: (loan: Loan) => void;
+   /** Opens the edit sheet for your own pending request (Philippines only; see EditLoanRequestModal). */
+   onEditOwnRequest?: (loan: Loan) => void;
    forceTourBorrowerLink?: boolean;
    tourBorrowerUsername?: string;
    borrowerContextProfile?: BorrowerContextProfileData;
@@ -162,6 +169,7 @@ export default function UserCard(loan: UserCardProps) {
       isPreviewRequest = false,
       isDeletingOwnRequest = false,
       onDeleteOwnRequest,
+      onEditOwnRequest,
       forceTourBorrowerLink = false,
       tourBorrowerUsername,
       borrowerContextProfile,
@@ -227,6 +235,17 @@ export default function UserCard(loan: UserCardProps) {
    const userId = currentUserId || storeUserId;
    const userProfiles = useSelector((state: RootState) => state.auth.userProfiles);
    const borrowerProfile = borrowerUserId ? userProfiles[borrowerUserId] : undefined;
+   // The board loads profiles after the loan list; if that fetch missed (or a request arrived in
+   // between), this card showed "Unknown user" until the next 60s refresh. Fetch its own, twice at most.
+   const [profileTries, setProfileTries] = useState(0);
+   useEffect(() => {
+      if (!borrowerUserId || borrowerProfile || tourBorrowerUsername || profileTries >= 2) return;
+      const timer = window.setTimeout(() => {
+         setProfileTries((n) => n + 1);
+         void dispatch(fetchUserProfiles([borrowerUserId]));
+      }, profileTries === 0 ? 300 : 3000);
+      return () => window.clearTimeout(timer);
+   }, [borrowerUserId, borrowerProfile, tourBorrowerUsername, profileTries, dispatch]);
    // Unknown on the lender side: the loan list here is RLS-limited to the viewer's own loans, so
    // counting it made repeat borrowers look like first-timers. No server source exposes these yet.
    const borrowerFundedLoanCount: number | undefined = undefined;
@@ -241,7 +260,8 @@ export default function UserCard(loan: UserCardProps) {
       tourBorrowerUsername && (import.meta.env.DEV || isPreviewRequest || forceTourBorrowerLink || !borrowerProfile)
          ? `/user/${borrowerUsername}?demo=rich&lenderTourPreview=1&tourPreview=1`
          : `/user/${borrowerUsername}`;
-   const borrowerDisplayName = getSafeProfileText(borrowerProfile?.displayName) || borrowerUsername || 'Unknown user';
+   const borrowerDisplayName =
+      getSafeProfileText(borrowerProfile?.displayName) || borrowerUsername || (borrowerUserId && profileTries < 2 ? '…' : 'Unknown user');
    const due = parseISO(loanData.dueDate);
 
    const handleFetch = async () => {
@@ -328,7 +348,7 @@ export default function UserCard(loan: UserCardProps) {
             return;
          }
          if (liveLoan?.on_hold_since) {
-            showToast(TOAST_TYPES.WARNING, 'This request is paused', 'The borrower needs to book a new call before it can be funded.');
+            showToast(TOAST_TYPES.WARNING, 'This request is paused', 'It can’t be funded until the borrower finishes a step with our team.');
             void dispatch(fetchLoans());
             return;
          }
@@ -652,6 +672,16 @@ export default function UserCard(loan: UserCardProps) {
       .filter(Boolean)
       .join(' ');
 
+   const canEditOwnRequest = Boolean(canDeleteOwnRequest && onEditOwnRequest && canEditLoanRequest(loanData));
+   // The Share notch (team only) pushes Edit/Delete left, so the title has to make more room.
+   const showShare = isFundingAdmin && !isPreviewRequest;
+   const titleRoom = canEditOwnRequest ? (showShare ? 'pr-[112px]' : 'pr-20') : canDeleteOwnRequest ? (showShare ? 'pr-[72px]' : 'pr-10') : '';
+   const handleEditOwnRequest = (e: MouseEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onEditOwnRequest?.(loanData);
+   };
+
    const handleDeleteOwnRequest = (e: MouseEvent<HTMLButtonElement>) => {
       e.preventDefault();
       e.stopPropagation();
@@ -750,10 +780,9 @@ export default function UserCard(loan: UserCardProps) {
                </div>
             ) : null}
             {/* Top-right actions: Share (funding admins only — normal users never share, they just
-                open the link) as a corner notch, plus Delete on your own open request. The notch
+                open the link) as a corner notch, plus Edit + Delete on your own open request. The notch
                 follows the card's rounded corner; delete shifts left when the notch is present. */}
             {(() => {
-               const showShare = isFundingAdmin && !isPreviewRequest;
                if (!canDeleteOwnRequest && !showShare) return null;
                return (
                   <>
@@ -766,6 +795,18 @@ export default function UserCard(loan: UserCardProps) {
                            className="absolute right-0 top-0 z-10 flex h-[34px] w-10 items-center justify-center rounded-bl-[14px] rounded-tr-[24px] bg-[#faf8ff] pb-0.5 pl-1 text-md-primary-1200 transition hover:brightness-95 active:scale-[0.96] dark:bg-[#241b38] dark:text-[#c4a0ff]"
                         >
                            <Share2 className="size-[15px]" strokeWidth={2} />
+                        </button>
+                     ) : null}
+                     {canEditOwnRequest ? (
+                        <button
+                           type="button"
+                           onClick={handleEditOwnRequest}
+                           disabled={isDeletingOwnRequest}
+                           aria-label="Edit your loan request"
+                           title="Edit request"
+                           className={`absolute top-3 z-10 inline-flex size-8 items-center justify-center rounded-full border border-md-primary-900/30 bg-md-primary-100 text-md-primary-1200 shadow-[0_1px_3px_rgba(0,0,0,0.12)] transition active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 ${showShare ? 'right-[88px]' : 'right-12'}`}
+                        >
+                           <Pencil className="size-4" strokeWidth={2} />
                         </button>
                      ) : null}
                      {canDeleteOwnRequest ? (
@@ -783,17 +824,20 @@ export default function UserCard(loan: UserCardProps) {
                   </>
                );
             })()}
-            {/* Top: Loan Info + Amount Card */}
+            {/* Top: Loan Info + Amount Card. On your own request the Edit/Delete buttons sit beside the title, so
+                only the title makes room for them and the amounts go underneath, full width. */}
             <div
-               className={`flex gap-4 items-center ${canDeleteOwnRequest ? 'pr-10' : ''} ${isLenderCard && showDetails ? 'cursor-pointer' : ''}`}
+               className={`flex gap-4 ${canDeleteOwnRequest ? 'flex-col' : 'items-center'} ${isLenderCard && showDetails ? 'cursor-pointer' : ''}`}
                onClick={isLenderCard && showDetails ? () => setShowDetails(false) : undefined}
             >
                {/* Left: Loan Details */}
                <div className="flex-1 flex flex-col gap-2 min-w-0">
-                  <p className="text-md-h5 font-semibold text-md-heading">{loanReason}</p>
+                  <p className={`break-words text-md-h5 font-semibold text-md-heading ${titleRoom}`}>{loanReason}</p>
                   <div className="flex items-center gap-2 flex-wrap">
                      <p className="text-md-b3 text-md-neutral-700">
-                        <span>by </span>
+                        <span>
+                           <RequestByWord />{' '}
+                        </span>
                         {borrowerUsername ? (
                            isAuthenticated ? (
                               <Link to={borrowerDetailsHref} className="text-[#d0588b] underline">
@@ -809,12 +853,14 @@ export default function UserCard(loan: UserCardProps) {
                      <GoodStandingBadge isVerified={borrowerIsVerified === true} />
                      {isIndoLoan ? <IndonesiaBadge /> : null}
                   </div>
-                  {/* Network Badge */}
-                  <img src="/icons/base-account.svg" alt="Base" className="w-6 h-6 rounded-[3.4px]" />
-                  {/* Due Date */}
-                  <div className="flex items-center gap-1 text-md-b2 font-semibold">
-                     <span className="text-[#585858]">{loanData.repaymentSchedule ? 'Last payment' : 'Due On'}</span>
-                     <span className="text-md-red-600">{dueFormatted}</span>
+                  <div className={`flex gap-2 ${canDeleteOwnRequest ? 'items-center' : 'flex-col'}`}>
+                     {/* Network Badge */}
+                     <img src="/icons/base-account.svg" alt="Base" className="w-6 h-6 rounded-[3.4px]" />
+                     {/* Due Date */}
+                     <div className="flex items-center gap-1 text-md-b2 font-semibold">
+                        <span className="text-[#585858]">{loanData.repaymentSchedule ? 'Last payment' : 'Due On'}</span>
+                        <span className="text-md-red-600">{dueFormatted}</span>
+                     </div>
                   </div>
                   {loanData.repaymentSchedule ? (
                      <p className="text-md-b3 font-medium text-[#585858]">
@@ -823,15 +869,27 @@ export default function UserCard(loan: UserCardProps) {
                   ) : null}
                </div>
 
-               {/* Right: Amount Card */}
-               <div className="shrink-0 w-[134px] bg-white border border-[#f0f0f0] rounded-[12px] p-3 flex flex-col gap-5 self-stretch justify-center">
+               {/* Right (underneath on your own request): Amount Card */}
+               <div
+                  className={`shrink-0 bg-white border border-[#f0f0f0] rounded-[12px] p-3 ${canDeleteOwnRequest ? 'grid grid-cols-2 items-end gap-3' : 'flex w-[134px] flex-col gap-5 self-stretch justify-center'}`}
+               >
                   <div className="flex flex-col gap-1">
                      <p className="text-md-b3 font-medium text-[#585858]">Borrowing USDC</p>
                      <p className="text-[20px] leading-[1.2] tracking-[-0.04em] font-semibold text-md-heading">
                         ${formatCurrency(loanData.loanAmount)}
                      </p>
                   </div>
-                  <GetBackAmount loanAmount={loanData.loanAmount} totalRepaymentAmount={loanData.totalRepaymentAmount} />
+                  {isOwnLoan ? (
+                     // Their own request: what THEY pay back (less an attached fee discount, like the delete sheet), never the lender's "Get back" or profit.
+                     <div className="flex flex-col gap-1">
+                        <p className="text-md-b3 font-medium text-[#585858]">Pay back USDC</p>
+                        <p className="text-[20px] leading-[1.2] tracking-[-0.04em] font-semibold text-md-heading">
+                           ${formatCurrency(borrowerPaidTotal(loanData))}
+                        </p>
+                     </div>
+                  ) : (
+                     <GetBackAmount loanAmount={loanData.loanAmount} totalRepaymentAmount={loanData.totalRepaymentAmount} />
+                  )}
                </div>
             </div>
 
@@ -881,6 +939,8 @@ export default function UserCard(loan: UserCardProps) {
                            <p className="text-md-b2 font-semibold text-[#8a5300]">Our team is checking this amount</p>
                            <p className="text-md-b3 text-[#8a5300]">We&apos;ll message you soon.</p>
                         </>
+                     ) : loanData.onHoldReason === 'awaiting_proof' ? (
+                        <ParkedForInfo />
                      ) : loanData.onHoldReason === 'awaiting_call' ? (
                         <>
                            <p className="text-md-b2 font-semibold text-[#8a5300]">Waiting for your video call</p>
@@ -897,7 +957,7 @@ export default function UserCard(loan: UserCardProps) {
                            </p>
                         </>
                      )}
-                     {loanData.onHoldReason === 'over_cap' ? null : (
+                     {loanData.onHoldReason === 'over_cap' || loanData.onHoldReason === 'awaiting_proof' ? null : (
                         <button
                            type="button"
                            onClick={() => setShowRebook(true)}
@@ -1079,7 +1139,7 @@ function GoodStandingBadge({ isVerified }: { isVerified: boolean }) {
          ref={ref}
          type="button"
          onClick={handleTap}
-         className="relative inline-flex items-center justify-center px-md-1 py-md-0 rounded-[30px] border border-md-green-600 bg-[rgba(0,134,36,0.05)] [perspective:300px]"
+         className="relative inline-flex items-center justify-center px-md-1 py-md-0 rounded-[30px] border border-md-green-600 bg-[rgba(0,134,36,0.05)] text-md-b4 [perspective:300px]"
       >
          <FlipFace
             flipped={flipped}

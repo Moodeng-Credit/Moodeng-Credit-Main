@@ -1,0 +1,469 @@
+// deno test --no-check -A supabase/functions/_shared/incomeDocPhotos.test.ts
+// Photos of a money history sent as proof of income, read line by line for betting (2026-12-16): what each answer means
+// for the send, and the whole read with a made-up person, a stubbed DeepSeek and a stubbed Gemini.
+import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
+
+import {
+   flagsForOpinion,
+   GAMBLING_HOLD_FLAGS,
+   GAMBLING_MAYBE_FLAG,
+   GAMBLING_UNCHECKED_FLAG,
+   gamblingHeld,
+   isBackupFind,
+   keepBackupFinds,
+   photoFindings,
+   photosLeftUnchecked,
+   within,
+   withPhotoNotes
+} from './incomeDocPhotos.ts';
+import type { PhotoCheck } from './statementGambling.ts';
+
+for (const [k, v] of Object.entries({ SUPABASE_URL: 'https://stub.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'k', TELEGRAM_API_TOKEN: 't', SENDPULSE_API_KEY: 'sp' })) Deno.env.set(k, v);
+const { analyseIncomeDocument, askWhosePaper, gamblingCheck, GAMBLING_FLAG, reviewWithAnswers, scoreParts } = await import('./incomeDocs.ts');
+const { GAMBLING_DECIDED_BY } = await import('./incomeDocGambling.ts');
+const { incomePost } = await import('./incomePost.ts');
+
+// ── The answer → the flags ───────────────────────────────────────────────────────────────────────────────────
+const read = (over: Partial<PhotoCheck> = {}): PhotoCheck => ({ files: 2, ok: true, lines: 30, listed: [], ai: [], error: null, ...over });
+const at = { redCode: GAMBLING_FLAG, history: true, rowsFromPhotos: 20 };
+const codes = (f: { red: { code: string } | null; hold: Array<{ code: string }> }) => [f.red?.code ?? null, ...f.hold.map((x) => x.code)];
+
+Deno.test('found: a listed name on a photo is the same red flag as one in the rows', () => {
+   const f = photoFindings(null, read({ listed: [{ name: 'ArionPlay', count: 11 }] }), at);
+   assertEquals(codes(f), [GAMBLING_FLAG]);
+   assertEquals(f.red?.severity, 'red');
+   assertEquals(f.red?.detail, '🎰 Gambling in the history: 11 lines read on the photos (ArionPlay 11).');
+   assertEquals(withPhotoNotes(gamblingCheck(f.red), f), { ...gamblingCheck(f.red), photos: 'checked' });
+});
+
+Deno.test('found by both reads: one flag, the same name is not said twice', () => {
+   const rows = { code: GAMBLING_FLAG, severity: 'red' as const, detail: '🎰 Gambling in the history: 1 line (ArionPlay 1). PHP 100 out.' };
+   assertEquals(photoFindings(rows, read({ listed: [{ name: 'ArionPlay', count: 4 }] }), at).red, rows);
+   assertEquals(photoFindings(rows, read({ listed: [{ name: 'BingoPlus', count: 2 }] }), at).red?.detail, `${rows.detail} Also read on the photos: BingoPlus 2.`);
+   // The photos failed but the rows have betting: that decides, nothing else to say.
+   assertEquals(codes(photoFindings(rows, read({ ok: false, lines: 0 }), at)), [GAMBLING_FLAG]);
+});
+
+Deno.test('only the AI calls it betting, or only a general word is printed: for the team, never red', () => {
+   for (const check of [read({ ai: ['NewSite'] }), read({ listed: [{ name: 'casino', count: 1 }] })]) {
+      const f = photoFindings(null, check, at);
+      assertEquals(codes(f), [null, GAMBLING_MAYBE_FLAG]);
+      assertEquals(withPhotoNotes(gamblingCheck(null), f).status, 'warn');
+   }
+});
+
+Deno.test('clean: no flag, and the check passes', () => {
+   const f = photoFindings(null, read(), at);
+   assertEquals(codes(f), [null]);
+   assertEquals(withPhotoNotes(gamblingCheck(null), f), { ...gamblingCheck(null), photos: 'checked' });
+   // No photos at all (a PDF export): as before this check.
+   const none = photoFindings(null, null, at);
+   assertEquals([none.photos, withPhotoNotes(gamblingCheck(null), none)], [null, gamblingCheck(null)]);
+});
+
+Deno.test('failed read: said to the team, the check is not a ✅, and no points are taken off', () => {
+   // Failed, or it answered with no line at all for photos the other reader found rows on.
+   for (const check of [read({ ok: false, lines: 0, error: 'gemini 402' }), read({ lines: 0 })]) {
+      const f = photoFindings(null, check, at);
+      assertEquals(codes(f), [null, GAMBLING_UNCHECKED_FLAG]);
+      const c = withPhotoNotes(gamblingCheck(null), f);
+      assertEquals([c.status, c.photos], ['warn', 'not_checked']);
+      assert(/couldn’t be checked for gambling/.test(c.notes.join(' ')));
+      assert(gamblingHeld(f.hold));
+   }
+   const doc = { ...HISTORY, accounts: [] } as Any;
+   const points = (flags: Any[]) => scoreParts(doc, { months_covered: 1, monthly_income_usd: 300, income_in: 18000, total_in: 18000, regular_deposits: [] } as Any, flags);
+   const hold = [...GAMBLING_HOLD_FLAGS].map((code) => ({ code, severity: 'orange', detail: 'x' }));
+   assertEquals(points(hold), points([]));
+});
+
+Deno.test('a paper the reader did not take for a history: betting on a photo is for the team, a failed read says nothing', () => {
+   const slip = { ...at, history: false, rowsFromPhotos: 0 };
+   assertEquals(codes(photoFindings(null, read({ listed: [{ name: 'ArionPlay', count: 3 }] }), slip)), [null, GAMBLING_MAYBE_FLAG]);
+   assertEquals(codes(photoFindings(null, read({ ok: false, lines: 0 }), slip)), [null]);
+   assertEquals(photoFindings(null, read(), slip).photos, null);
+});
+
+Deno.test('a send whose photos were never read line by line is still open; a PDF or a checked one is not', () => {
+   const png = [{ path: 'u/a.png', mime: 'image/png' }];
+   assert(photosLeftUnchecked(png, [gamblingCheck(null)], GAMBLING_FLAG));
+   assert(photosLeftUnchecked(png, [{ ...gamblingCheck(null), photos: 'not_checked' }], GAMBLING_FLAG));
+   assert(!photosLeftUnchecked(png, [{ ...gamblingCheck(null), photos: 'checked' }], GAMBLING_FLAG));
+   assert(!photosLeftUnchecked([{ path: 'u/a.pdf', mime: 'application/pdf' }], [gamblingCheck(null)], GAMBLING_FLAG));
+});
+
+Deno.test('within: the answer, or null when it takes too long', async () => {
+   assertEquals(await within(Promise.resolve(1), 1000), 1);
+   assertEquals(await within(new Promise<number>(() => undefined), 5), null);
+});
+
+Deno.test('the short Discord post: "couldn’t be checked" is never the line that falls off the end', () => {
+   const other = ['short_history', 'old_document', 'one_big_deposit_x', 'deductions', 'no_regular', 'round'].map((code, i) => ({ code, severity: 'orange', detail: `Other note ${i}` }));
+   const hold = photoFindings(null, read({ ok: false, lines: 0 }), at).hold;
+   const post = incomePost({ who: 'Test', url: 'https://example.test', waiting: true, buttons: [], patch: { flags: [...other, ...hold] } });
+   assert(/couldn’t be checked for gambling/.test(post.checks[0]), post.checks[0]);
+});
+
+// ── The backup reader (2026-12-17) ───────────────────────────────────────────────────────────────────────────
+const down = read({ ok: false, lines: 0, error: 'gemini 402' });
+Deno.test('the backup reader saw a listed name: to look at, next to "not checked"; never the red flag', () => {
+   const f = photoFindings(null, { ...down, backup: { ok: true, names: ['BingoPlus', 'ArionPlay'] } }, at);
+   assertEquals([codes(f), f.photos], [[null, GAMBLING_MAYBE_FLAG, GAMBLING_UNCHECKED_FLAG], 'not_checked']);
+   assertEquals(f.hold[0].detail, '🎰 Our backup reader saw BingoPlus, ArionPlay on the photos. It can misread a word: please open them and look.');
+   assert(gamblingHeld(f.hold));
+   assertEquals(f.hold.map(isBackupFind), [true, false]);
+   assertEquals(withPhotoNotes(gamblingCheck(null), f).status, 'warn');
+   // Betting found for certain (in the rows, or by Gemini on another photo): that decides, nothing is added.
+   const rows = { code: GAMBLING_FLAG, severity: 'red' as const, detail: '🎰 Gambling in the history: 1 line (ArionPlay 1). PHP 100 out.' };
+   assertEquals(photoFindings(rows, { ...down, backup: { ok: true, names: ['BingoPlus'] } }, at), photoFindings(rows, down, at));
+   // Not a money history (a payslip of somebody who works at such a company): nothing.
+   assertEquals(codes(photoFindings(null, { ...down, backup: { ok: true, names: ['BingoPlus'] } }, { ...at, history: false })), [null]);
+});
+
+Deno.test('the backup reader saw no name: still "not checked", and it says what that reader can’t do', () => {
+   const clean = photoFindings(null, { ...down, backup: { ok: true, names: [] } }, at);
+   assertEquals([codes(clean), clean.photos], [[null, GAMBLING_UNCHECKED_FLAG], 'not_checked']);
+   assert(/couldn’t be checked for gambling by our main AI/.test(clean.hold[0].detail) && /saw no name from our list on them, but it can’t spot other sites/.test(clean.hold[0].detail));
+   // It could not read them all either: the words as they were.
+   assertEquals(photoFindings(null, { ...down, backup: { ok: false, names: [] } }, at), photoFindings(null, down, at));
+});
+
+Deno.test('the AI opinion, whose questions go to the borrower, gets the flags as if there were no backup reader', () => {
+   const other = { code: 'short_history', severity: 'orange' as const, detail: 'Only 20 days.' };
+   const before = [other, ...photoFindings(null, down, at).hold];
+   for (const names of [['BingoPlus'], []]) assertEquals(flagsForOpinion([other, ...photoFindings(null, { ...down, backup: { ok: true, names } }, at).hold]), before);
+   assertEquals([flagsForOpinion(null), flagsForOpinion([other])], [null, [other]]);
+});
+
+Deno.test('the photos checked again: what the backup reader saw stays, unless betting is found for certain', () => {
+   const old = photoFindings(null, { ...down, backup: { ok: true, names: ['BingoPlus'] } }, at).hold;
+   assertEquals(keepBackupFinds(photoFindings(null, read(), at), old).hold, [old[0]]);
+   assertEquals(keepBackupFinds({ red: null, hold: old }, old).hold, old);
+   const red = photoFindings(null, read({ listed: [{ name: 'BingoPlus', count: 2 }] }), at);
+   assertEquals(keepBackupFinds(red, old), red);
+});
+
+// ── The whole read ───────────────────────────────────────────────────────────────────────────────────────────
+// deno-lint-ignore no-explicit-any
+type Any = any;
+const U = '00000000-0000-4000-8000-000000000001';
+const D = (n: number) => `00000000-0000-4000-8000-0000000000d${n}`;
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7, 7]);
+const tx = (date: string, amount: number, description: string) => ({ date, amount, description, balance: null, page: 1, source_text: `${date} ${description} ${amount}` });
+const HISTORY = {
+   readable: true, unreadable_reason: null, doc_type: 'gcash_history', holder_name: 'Ana Cruz', institution: 'GCash', currency: 'PHP',
+   period_start: '2026-11-01', period_end: '2026-12-14', opening_balance: null, closing_balance: null, payslip: null, slips: [], fields: [],
+   transactions: [tx('2026-11-05', 9000, 'Received from Test Employer'), tx('2026-12-05', 9000, 'Received from Test Employer')],
+   visual_anomalies: [], id_numbers: []
+};
+const OPINION = { verdict: 'lend', note: 'LEAN LEND. Pay comes in every month.', direction: 'LEAN LEND', ask: [], questions: [], repay_chance: 88, reasons: [], mismatches: [] };
+const CLEAN = ['Received from Test Employer 9,000.00', 'Payment to Test Grocery 450.00'];
+const line = (text: string, betting = false, name: string | null = null) => ({ text, amount: 100, dir: 'out', betting, name });
+
+/** In memory, with real filters; anything else on the query is ignored. */
+const world = (over: { access?: string; docs?: Any[] } = {}) => {
+   const tables: Record<string, Any[]> = {
+      users: [{ id: U, username: 'ana', display_name: 'Ana Cruz', messenger_psid: null, preferred_locale: 'en', market: 'PH', loan_access_status: over.access ?? 'approved', account_status: 'active' }],
+      telegram_bot_settings: [{ key: 'kyc_alert_chat_id', value: '-1' }],
+      income_documents: over.docs ?? [send(1)]
+   };
+   const from = (table: string) => {
+      const tests: Array<(r: Any) => boolean> = [];
+      let patch: Any = null;
+      let ins: Any = null;
+      let one = false;
+      let cols: string[] | null = null;
+      const rows = () => (tables[table] ??= []);
+      const pick = (r: Any) => (cols ? Object.fromEntries(cols.map((c) => [c, r[c] ?? null])) : { ...r });
+      const run = () => {
+         if (ins) {
+            const made = { id: crypto.randomUUID(), created_at: new Date().toISOString(), ...ins };
+            rows().push(made);
+            return one ? made : [made];
+         }
+         const hit = rows().filter((r) => tests.every((t) => t(r)));
+         if (patch) for (const r of hit) Object.assign(r, patch);
+         return one ? (hit[0] ? pick(hit[0]) : null) : hit.map(pick);
+      };
+      const known: Any = {
+         select: (c?: string) => (cols = c && /^[\w\s,]+$/.test(c) ? c.split(',').map((x) => x.trim()) : null),
+         update: (p: Any) => (patch = p),
+         upsert: (r: Any) => (ins = r),
+         insert: (r: Any) => (ins = r),
+         eq: (k: string, v: unknown) => tests.push((r) => r[k] === v),
+         neq: (k: string, v: unknown) => tests.push((r) => r[k] !== v),
+         in: (k: string, v: unknown[]) => tests.push((r) => v.includes(r[k])),
+         is: (k: string, v: unknown) => tests.push((r) => (r[k] ?? null) === v),
+         maybeSingle: () => (one = true),
+         single: () => (one = true)
+      };
+      const b: Any = new Proxy({}, {
+         get: (_t, prop: string) =>
+            prop === 'then'
+               ? (ok: Any, bad: Any) => Promise.resolve().then(() => ({ data: run(), error: null, count: 0 })).then(ok, bad)
+               : (...args: Any[]) => (known[prop]?.(...args), b)
+      });
+      return b;
+   };
+   const svc = {
+      from,
+      rpc: (fn: string) => Promise.resolve({ data: fn === 'gemini_api_key' ? 'test-key' : null, error: null }),
+      auth: { admin: { getUserById: () => Promise.resolve({ data: { user: null } }) } },
+      storage: {
+         from: () => ({
+            download: () => Promise.resolve({ data: new Blob([PNG], { type: 'image/png' }), error: null }),
+            upload: () => Promise.resolve({ error: null }),
+            createSignedUrl: () => Promise.resolve({ data: { signedUrl: 'https://example.test/x' }, error: null })
+         })
+      }
+   } as Any;
+   return { svc, tables, doc: (n = 1) => tables.income_documents.find((d) => d.id === D(n)), user: () => tables.users[0] };
+};
+const send = (n: number, over: Any = {}) => ({
+   id: D(n), user_id: U, status: 'pending', note: null, decision: null, password_tries: 0, requested_amount: 20, requested_repay: 22, created_at: new Date().toISOString(),
+   files: [{ path: `${U}/a${n}.png`, name: 'a.png', mime: 'image/png' }], ...over
+});
+/** `gemini`: the lines it copies, or null when it is out of credit. `ocr`: what the backup reader copies (not given = it has no key). */
+const run = async (gemini: Any[] | null, fn: () => Promise<unknown>, history: Any = HISTORY, ocr?: string) => {
+   const sent: string[] = [];
+   const real = globalThis.fetch;
+   if (ocr !== undefined) Deno.env.set('DEEPSEEK_API_KEY', 'k');
+   globalThis.fetch = ((u: Any, i: Any) => {
+      const url = String(typeof u === 'string' ? u : (u.url ?? u));
+      const body = String(i?.body ?? '');
+      sent.push(`${url} ${body}`);
+      if (url.includes('generativelanguage')) {
+         if (!gemini) return Promise.resolve(new Response('{"error":{"code":402,"message":"credit"}}', { status: 402 }));
+         return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ lines: gemini }) }] } }] })));
+      }
+      if (url.includes('/tools/ocr')) return Promise.resolve(new Response(JSON.stringify({ page_count: 1, pages: [{ text: ocr, finish_reason: 'stop' }] })));
+      if (url.includes('deepseek')) {
+         const reader = body.includes('You read proof-of-income documents');
+         return Promise.resolve(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reader ? history : OPINION) }, finish_reason: 'stop' }] })));
+      }
+      return Promise.resolve(new Response('{"success":true,"ok":true,"data":{"access_token":"x"},"result":{"message_id":1}}'));
+   }) as Any;
+   try {
+      await fn();
+      await new Promise((r) => setTimeout(r, 300));
+   } finally {
+      globalThis.fetch = real;
+      Deno.env.delete('DEEPSEEK_API_KEY');
+   }
+   return sent;
+};
+const gemini = (sent: string[]) => sent.filter((s) => s.includes('generativelanguage'));
+const ocrReads = (sent: string[]) => sent.filter((s) => s.includes('/tools/ocr'));
+/** What the AI opinion and the borrower's questions were made from, and what went to the borrower. */
+const toOpinion = (sent: string[]) => sent.filter((s) => s.includes('/chat/completions')).join('\n');
+const toBorrower = (sent: string[]) => sent.filter((s) => /^https:\/\/[^/]*(sendpulse|resend|facebook)/.test(s)).join('\n');
+const toTeam = (sent: string[]) => sent.filter((s) => /api\.telegram\.org/.test(s)).join('\n');
+const check = (d: Any) => (d.checks ?? []).find((c: Any) => c.key === GAMBLING_FLAG);
+const flagsOf = (d: Any) => (d.flags ?? []).map((f: Any) => f.code).filter((c: string) => c.startsWith('gambling'));
+const e2e = (name: string, fn: () => Promise<void>) => Deno.test({ name, fn, sanitizeOps: false, sanitizeResources: false });
+
+e2e('whole read, clean photos: checked, and it can still approve itself', async () => {
+   const w = world();
+   const sent = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key'));
+   assertEquals(gemini(sent).length, 1);
+   assertEquals([check(w.doc()).status, check(w.doc()).photos, flagsOf(w.doc())], ['pass', 'checked', []]);
+   assertEquals(w.doc().decision, 'approved');
+});
+
+e2e('whole read, Gemini down: told to the team, not approved, nobody turned down', async () => {
+   const w = world({ access: 'pending' });
+   const sent = await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'));
+   assertEquals([check(w.doc()).status, check(w.doc()).photos, flagsOf(w.doc())], ['warn', 'not_checked', [GAMBLING_UNCHECKED_FLAG]]);
+   assertEquals([w.doc().decision ?? null, w.doc().verdict, w.user().loan_access_status], [null, 'needs_review', 'pending']);
+   assert(/couldn’t be checked for gambling/.test(toTeam(sent)));
+   assert(!/No gambling ✅|✅ No gambling/.test(toTeam(sent)));
+});
+
+e2e('whole read, a listed name only the photo read saw: the existing rule turns a new person down', async () => {
+   const w = world({ access: 'pending' });
+   await run([...CLEAN.map((t) => line(t)), line('Payment to ArionPlay 100.00', true, 'ArionPlay')], () => analyseIncomeDocument(w.svc, D(1), 'key'));
+   assertEquals([check(w.doc()).status, flagsOf(w.doc())], ['fail', [GAMBLING_FLAG]]);
+   assertEquals([w.doc().decision, w.doc().decided_by, w.user().loan_access_status], ['declined', GAMBLING_DECIDED_BY, 'rejected']);
+});
+
+e2e('whole read, a name only the AI calls betting: a flag, no reject, no approval', async () => {
+   const w = world({ access: 'pending' });
+   await run([...CLEAN.map((t) => line(t)), line('Payment to Test Lucky Site 100.00', true, 'Test Lucky Site')], () => analyseIncomeDocument(w.svc, D(1), 'key'));
+   assertEquals([check(w.doc()).status, flagsOf(w.doc())], ['warn', [GAMBLING_MAYBE_FLAG]]);
+   assertEquals([w.doc().decision ?? null, w.user().loan_access_status], [null, 'pending']);
+});
+
+e2e('a payslip photo with Gemini down: nothing about gambling, as before', async () => {
+   const w = world();
+   const slip = { ...HISTORY, doc_type: 'payslip', transactions: [], payslip: { employer: 'Test Employer', gross_pay: 18000, total_deductions: 1000, net_pay: 17000, deduction_sections: [] } };
+   await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), slip);
+   assertEquals([check(w.doc()) ?? null, flagsOf(w.doc())], [null, []]);
+});
+
+e2e('the same photo sent again after a failed check: the check is done now, and the old warning goes', async () => {
+   const w = world();
+   await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'));
+   w.tables.income_documents.push(send(2, { created_at: new Date(Date.now() + 1000).toISOString() }));
+   const sent = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(2), 'key'));
+   assertEquals(gemini(sent).length, 1);
+   assertEquals(sent.filter((s) => s.includes('You read proof-of-income documents')).length, 0);
+   assertEquals([check(w.doc(2)).status, check(w.doc(2)).photos, flagsOf(w.doc(2))], ['pass', 'checked', []]);
+   assert(!/couldn’t be checked for gambling/.test(w.doc(2).memo ?? ''));
+});
+
+e2e('their answers never approve a send whose photos were not checked', async () => {
+   const asked = (d: Any) => Object.assign(d, { questions: [{ id: 'q1', en: 'Who pays you?' }], answers: [{ id: 'q1', a: 'Test Employer' }], answered_at: new Date().toISOString(), answers_reviewed_at: null });
+   for (const [lines, decision] of [[null, null], [CLEAN.map((t) => line(t)), 'approved']] as const) {
+      const w = world();
+      await run(lines as Any, () => analyseIncomeDocument(w.svc, D(1), 'key'));
+      Object.assign(asked(w.doc()), { decision: null, decided_by: null });
+      const sent = await run(lines as Any, () => reviewWithAnswers(w.svc, D(1), 'key'));
+      assertEquals(w.doc().decision ?? null, decision);
+      assertEquals(/photos weren’t checked for gambling/.test(toTeam(sent)), decision === null);
+   }
+});
+
+// ── The backup reader in the whole read (2026-12-17) ─────────────────────────────────────────────────────────
+const BET = 'Payment to BingoPlus 500.00';
+
+e2e('backup reader, a listed name: a new person is NOT turned down, nothing is approved, only the team hears it', async () => {
+   // The same send by someone already with us would approve itself when its photos are clean (the first test above).
+   for (const access of ['pending', 'approved']) {
+      const w = world({ access });
+      const sent = await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), HISTORY, BET);
+      assertEquals(ocrReads(sent).length, 1);
+      assertEquals([check(w.doc()).status, check(w.doc()).photos, flagsOf(w.doc())], ['warn', 'not_checked', [GAMBLING_MAYBE_FLAG, GAMBLING_UNCHECKED_FLAG]]);
+      assertEquals([w.doc().decision ?? null, w.doc().decided_by ?? null, w.doc().verdict, w.doc().risk], [null, null, 'needs_review', 'orange']);
+      assertEquals([w.user().loan_access_status, w.user().account_status], [access, 'active']);
+      assert(/Our backup reader saw BingoPlus/.test(toTeam(sent)));
+      assert(toOpinion(sent).length > 0 && !/bingo|backup/i.test(toOpinion(sent)), 'the AI opinion was told');
+      assert(!/bingo|backup|gambl/i.test(toBorrower(sent) + JSON.stringify(w.doc().questions ?? null)));
+   }
+});
+
+e2e('backup reader, no listed name: still for the team, no automatic approval, the score as without it', async () => {
+   const [w, plain] = [world(), world()];
+   const sent = await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), HISTORY, CLEAN.join('\n'));
+   await run(null, () => analyseIncomeDocument(plain.svc, D(1), 'key'));
+   assertEquals([flagsOf(w.doc()), check(w.doc()).photos, w.doc().decision ?? null], [[GAMBLING_UNCHECKED_FLAG], 'not_checked', null]);
+   assertEquals([w.doc().score, w.doc().risk, w.doc().verdict], [plain.doc().score, plain.doc().risk, plain.doc().verdict]);
+   assert(/backup reader saw no name from our list/.test(toTeam(sent)) && !/✅ No gambling|No gambling ✅/.test(toTeam(sent)));
+   assert(!/backup/i.test(toOpinion(sent)));
+});
+
+e2e('backup reader: not asked when Gemini reads the photo, nor when the switch is off', async () => {
+   const ok = world();
+   assertEquals(ocrReads(await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(ok.svc, D(1), 'key'), HISTORY, BET)).length, 0);
+   assertEquals([flagsOf(ok.doc()), ok.doc().decision], [[], 'approved']);
+   const off = world();
+   off.tables.telegram_bot_settings.push({ key: 'gambling_backup_reader', value: 'off' });
+   assertEquals(ocrReads(await run(null, () => analyseIncomeDocument(off.svc, D(1), 'key'), HISTORY, BET)).length, 0);
+   assertEquals(flagsOf(off.doc()), [GAMBLING_UNCHECKED_FLAG]);
+});
+
+e2e('a payslip from a company on the betting list, Gemini down: nothing about gambling', async () => {
+   const w = world();
+   const slip = { ...HISTORY, doc_type: 'payslip', transactions: [], payslip: { employer: 'BingoPlus', gross_pay: 18000, total_deductions: 1000, net_pay: 17000, deduction_sections: [] } };
+   await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), slip, 'BingoPlus Payslip');
+   assertEquals([check(w.doc()) ?? null, flagsOf(w.doc())], [null, []]);
+});
+
+e2e('the same photo sent again, now Gemini reads it and finds nothing: the name stays for the team, no approval', async () => {
+   const w = world();
+   await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), HISTORY, BET);
+   w.tables.income_documents.push(send(2, { created_at: new Date(Date.now() + 1000).toISOString() }));
+   const sent = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(2), 'key'), HISTORY, BET);
+   assertEquals(ocrReads(sent).length, 0);
+   assertEquals([check(w.doc(2)).status, check(w.doc(2)).photos, flagsOf(w.doc(2))], ['warn', 'checked', [GAMBLING_MAYBE_FLAG]]);
+   assertEquals([w.doc(2).decision ?? null, w.doc(2).verdict], [null, 'needs_review']);
+   assertEquals((w.doc(2).memo.match(/Our backup reader saw BingoPlus/g) ?? []).length, 1);
+   assert(!/couldn’t be checked for gambling/.test(w.doc(2).memo));
+});
+
+e2e('the same photo sent again, both times only the backup reader: said once, nobody turned down', async () => {
+   const w = world({ access: 'pending' });
+   await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), HISTORY, BET);
+   w.tables.income_documents.push(send(2, { created_at: new Date(Date.now() + 1000).toISOString() }));
+   await run(null, () => analyseIncomeDocument(w.svc, D(2), 'key'), HISTORY, BET);
+   assertEquals(flagsOf(w.doc(2)), [GAMBLING_MAYBE_FLAG, GAMBLING_UNCHECKED_FLAG]);
+   assertEquals([w.doc(2).decision ?? null, w.user().loan_access_status], [null, 'pending']);
+});
+
+e2e('their answers never approve a send the backup reader flagged, and the AI that reads the answers is not told', async () => {
+   const w = world();
+   await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), HISTORY, BET);
+   Object.assign(w.doc(), { questions: [{ id: 'q1', en: 'Who pays you?' }], answers: [{ id: 'q1', a: 'Test Employer' }], answered_at: new Date().toISOString(), answers_reviewed_at: null });
+   const sent = await run(null, () => reviewWithAnswers(w.svc, D(1), 'key'), HISTORY, BET);
+   assertEquals([w.doc().decision ?? null, ocrReads(sent).length], [null, 0]);
+   assert(/photos weren’t checked for gambling/.test(toTeam(sent)));
+   assert(toOpinion(sent).length > 0 && !/bingo|backup/i.test(toOpinion(sent)));
+});
+
+// ── "Whose paper is this?" (whosePaper.ts) ───────────────────────────────────────────────────────────────────
+const SLIP = { ...HISTORY, doc_type: 'payslip', transactions: [], payslip: { employer: 'Test Employer', gross_pay: 18000, total_deductions: 1000, net_pay: 17000, deduction_sections: [] } };
+const ids = (d: Any) => (d.questions ?? []).map((q: Any) => q.id);
+const withId = (full_name: string, over: Any = {}) => {
+   const w = world(over);
+   w.tables.kyc_identities = [{ user_id: U, full_name, session_status: 'Approved' }];
+   return w;
+};
+
+e2e('a payslip in another name: the app asks whose it is, first, and not for "this payday"', async () => {
+   const w = withId('Ben Demo Santos');
+   await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), SLIP, 'Employee Name: Ana Cruz');
+   assertEquals([w.doc().extracted.name_read.says, w.doc().doc_checks.hold.includes('name_other')], ['other', true]);
+   assertEquals(ids(w.doc()), ['n1', 'p1', 'p2']);
+   assert(w.doc().questions[0].en.includes('Ana Cruz'));
+   assertEquals(w.doc().decision ?? null, null);
+   // Their own payslip: the questions as they were.
+   const own = withId('Ana Demo Cruz');
+   await run(null, () => analyseIncomeDocument(own.svc, D(1), 'key'), SLIP);
+   assertEquals(ids(own.doc()), ['p1', 'p2', 'p3']);
+});
+
+e2e('a history in another name is asked about too, red or not', async () => {
+   const w = withId('Ben Demo Santos');
+   await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key'), HISTORY, 'Account name: Ana Cruz');
+   assertEquals(ids(w.doc())[0], 'n1');
+});
+
+e2e('a name our first reader got wrong: read again, put right, and nobody is asked whose paper it is', async () => {
+   const w = withId('Anna Cruz');
+   const sent = await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), { ...SLIP, holder_name: 'Arna Cruiz' }, 'Employee Name: ANNA CRUZ');
+   assertEquals([w.doc().extracted.holder_name, w.doc().extracted.name_read.first, w.doc().doc_checks.name.level], ['ANNA CRUZ', 'Arna Cruiz', 'same']);
+   assert(!ids(w.doc()).includes('n1') && !(w.doc().flags ?? []).some((f: Any) => f.code === 'name_mismatch'));
+   assert(!/Cruiz/.test(toBorrower(sent)));
+});
+
+e2e('two reads that do not agree: for the team, not a question to the borrower', async () => {
+   const w = withId('Ben Demo Santos');
+   await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), SLIP, 'Employee Name: Lorna Reyes');
+   assertEquals([ids(w.doc()).includes('n1'), w.doc().doc_checks.hold.includes('name_unsure'), w.doc().decision ?? null], [false, true, null]);
+});
+
+e2e('their answer goes to the team with a new read, and never approves the paper by itself', async () => {
+   const doc = (holder: string) => ({
+      ...send(1), status: 'done', verdict: 'needs_review', doc_type: 'payslip', extracted: { ...SLIP, holder_name: holder }, metrics: {}, checks: [], score: 80,
+      // Found only after their ID check: a flag that does not make the paper red.
+      flags: [{ code: 'name_mismatch_after_id', severity: 'red', detail: 'x' }],
+      questions: [{ id: 'n1', team: 'Whose is it?', en: 'Whose is it?', local: null, kind: 'text' }], answers: [{ id: 'n1', a: 'It is my wife’s', at: '', via: 'page' }]
+   });
+   const w = withId('Ben Demo Santos', { docs: [doc('Ana Cruz')] });
+   w.tables.telegram_bot_settings.push({ key: 'income_doc_auto_lean_lend', value: 'on' });
+   const sent = await run(null, () => reviewWithAnswers(w.svc, D(1), 'key'));
+   assert(toTeam(sent).includes('It is my wife’s'));
+   assertEquals(w.doc().decision ?? null, null);
+   assert(w.doc().answers_reviewed_at);
+});
+
+e2e('asked about a paper from before: dry says it, then it is saved, and only once', async () => {
+   const done = { ...send(1), status: 'done', verdict: 'needs_review', doc_type: 'payslip', extracted: SLIP, questions: [{ id: 'p1' }], answers: [{ id: 'p1', a: 'No' }], answers_reviewed_at: 'x' };
+   const w = withId('Ben Demo Santos', { docs: [done] });
+   const dry = (await askWhosePaper(w.svc, D(1))) as Any;
+   assertEquals([dry.dry, dry.question.id, ids(w.doc())], [true, 'n1', ['p1']]);
+   await askWhosePaper(w.svc, D(1), false);
+   assertEquals([ids(w.doc()), w.doc().answers_reviewed_at, w.doc().answers.length], [['n1', 'p1'], null, 1]);
+   assertEquals(((await askWhosePaper(w.svc, D(1), false)) as Any).skipped, 'asked already, or decided');
+   const own = withId('Ana Demo Cruz', { docs: [{ ...done }] });
+   assertEquals(((await askWhosePaper(own.svc, D(1), false)) as Any).skipped, 'no other name on it');
+});

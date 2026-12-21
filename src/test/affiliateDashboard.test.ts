@@ -6,6 +6,7 @@ import {
    affiliateTotals,
    friendChecks,
    newPayouts,
+   nextAffiliatePayday,
    referralStage,
    referralStep,
    splitCodes
@@ -120,5 +121,111 @@ describe('affiliate dashboard', () => {
       expect(labels({ ...base, call_missed: true })).toEqual(['Missed the call']);
       expect(friendChecks({ ...base, access: 'approved', screening: 'validated' }, now).checks).toEqual([]);
       expect(friendChecks({ ...base, borrowed: true }, now).checks).toEqual([]);
+   });
+});
+
+describe('funded-friend rewards (pay on funding, paid on the 15th and 30th)', () => {
+   it('a funded friend is owed before they repay, then paid', () => {
+      const funded = { ...base, borrowed: true, funded_reward: true, payout_status: 'unpaid' as const };
+      expect(referralStage(funded)).toBe('owed');
+      expect(referralStage({ ...funded, payout_status: 'paid' })).toBe('paid');
+      const totals = affiliateTotals([funded]);
+      expect(totals.owed).toBe(10);
+      expect(totals.earned).toBe(10);
+      expect(totals.repaid).toBe(0);
+   });
+
+   it('an old-rule friend with a loan still waits for repayment', () => {
+      expect(referralStage({ ...base, borrowed: true })).toBe('borrowed');
+   });
+
+   it('picks the next payday in Bangkok time', () => {
+      const day = (iso: string) => nextAffiliatePayday(new Date(iso)).toISOString().slice(0, 10);
+      expect(day('2026-11-27T03:00:00Z')).toBe('2026-11-30');
+      expect(day('2026-12-15T03:00:00Z')).toBe('2026-12-15');
+      expect(day('2026-12-16T03:00:00Z')).toBe('2026-12-30');
+      expect(day('2026-12-31T03:00:00Z')).toBe('2027-01-15');
+      expect(day('2027-02-20T03:00:00Z')).toBe('2027-02-28');
+      // 23:30 UTC on the 15th is already the 16th in Bangkok.
+      expect(day('2026-12-15T23:30:00Z')).toBe('2026-12-30');
+   });
+});
+
+describe('overdue friends', () => {
+   it('parses rows and fills safe defaults', async () => {
+      const { parseAffiliateOverdue } = await import('@/lib/affiliateDashboard');
+      expect(parseAffiliateOverdue(null)).toEqual([]);
+      const rows = parseAffiliateOverdue([
+         {
+            first_name: 'Maria',
+            code: 'ZZ',
+            due_date: '2026-11-28',
+            days_late: 3,
+            owed: '22.00',
+            loans: 1,
+            facebook_url: 'https://www.facebook.com/x'
+         },
+         { first_name: '', days_late: 0, owed: -1 },
+         'junk'
+      ]);
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toMatchObject({ first_name: 'Maria', owed: 22, days_late: 3, facebook_url: 'https://www.facebook.com/x' });
+      expect(rows[1]).toMatchObject({ first_name: 'Friend', owed: 0, days_late: 1, loans: 1, full_name: null });
+      // Never a phone number, whatever the server sends.
+      expect(Object.keys(parseAffiliateOverdue([{ phone: '+639', whatsapp: '+639' }])[0])).not.toContain('phone');
+   });
+
+   it('says how many need a reminder', async () => {
+      const { overdueBadgeText } = await import('@/lib/affiliateDashboard');
+      expect(overdueBadgeText(1)).toBe('1 friend needs a reminder');
+      expect(overdueBadgeText(2)).toBe('2 friends need a reminder');
+   });
+});
+
+describe('due-soon friends', () => {
+   it('reads the list, keeps people with no WhatsApp, and cleans the number', async () => {
+      const { parseAffiliateDueSoon } = await import('@/lib/affiliateDashboard');
+      const rows = parseAffiliateDueSoon([
+         {
+            first_name: 'Maria',
+            full_name: 'Maria Santos',
+            whatsapp: '+63 917 000 0001',
+            code: 'BELLE',
+            due_date: '2026-12-12',
+            days_left: 1,
+            owed: '22',
+            loans: 1
+         },
+         { first_name: '', full_name: null, whatsapp: null, code: 'BELLE', due_date: '2026-12-18', days_left: 7, owed: 16.5, loans: 1 },
+         { first_name: 'Short', whatsapp: '12345', days_left: -2, owed: -1 },
+         null
+      ]);
+      expect(rows).toHaveLength(3);
+      expect(rows[0]).toMatchObject({ whatsapp: '639170000001', owed: 22, days_left: 1 });
+      expect(rows[1]).toMatchObject({ first_name: 'Friend', whatsapp: null });
+      expect(rows[2]).toMatchObject({ whatsapp: null, days_left: 0, owed: 0, loans: 1 });
+      expect(parseAffiliateDueSoon(null)).toEqual([]);
+      expect(parseAffiliateDueSoon({})).toEqual([]);
+   });
+
+   it('says when it is due and shows the number readably', async () => {
+      const { dueSoonText, whatsappDisplay } = await import('@/lib/affiliateDashboard');
+      expect(dueSoonText(0)).toBe('Due today');
+      expect(dueSoonText(1)).toBe('Due tomorrow');
+      expect(dueSoonText(4)).toBe('Due in 4 days');
+      expect(whatsappDisplay('639170000001')).toBe('+63 917 000 0001');
+      expect(whatsappDisplay('34600000001')).toBe('+34600000001');
+   });
+});
+
+describe('overdue friends: WhatsApp', () => {
+   it('keeps the number only when the server sends one', async () => {
+      const { parseAffiliateOverdue } = await import('@/lib/affiliateDashboard');
+      const rows = parseAffiliateOverdue([
+         { first_name: 'Jun', whatsapp: '+63 917 000 0002', due_date: '2026-11-24', days_late: 7, owed: 27.5, loans: 1 },
+         { first_name: 'Ana', whatsapp: null, due_date: '2026-11-29', days_late: 2, owed: 16.5, loans: 1 },
+         { first_name: 'Bo', due_date: '2026-11-29', days_late: 2, owed: 16.5, loans: 1 }
+      ]);
+      expect(rows.map((r) => r.whatsapp)).toEqual(['639170000002', null, null]);
    });
 });

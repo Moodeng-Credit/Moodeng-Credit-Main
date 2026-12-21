@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import Calendar from '@/views/profile/components/Calendar';
 import { STAT_CARDS_CONFIG } from '@/views/profile/components/tabs/constants';
 import CreditLevelCard from '@/views/profile/components/tabs/CreditLevelCard';
@@ -17,6 +18,10 @@ interface DashboardTabProps {
 const DashboardTab = ({ onPayLoansNow }: DashboardTabProps) => {
    const [activeRole, setActiveRole] = useState<RoleType>('borrower');
    const { stats, lenderDiversityScore, creditLevels, loanArrays } = useDashboardData(activeRole);
+   // The raise amounts hidden: the levels they have, not the next ones' dollars (nothing yet = the first one only).
+   const hideAmount = useRaiseAmountHidden();
+   const unlockedLevels = creditLevels.filter((level) => level.unlocked);
+   const shownLevels = !hideAmount ? creditLevels : unlockedLevels.length ? unlockedLevels : creditLevels.slice(0, 1);
 
    return (
       <section className="flex-1 overflow-auto p-6 space-y-6">
@@ -79,7 +84,7 @@ const DashboardTab = ({ onPayLoansNow }: DashboardTabProps) => {
                </button>
             </h2>
             <div className="flex gap-4 overflow-x-auto pb-2" style={{ scrollbarWidth: 'thin' }}>
-               {creditLevels.map((level) => (
+               {shownLevels.map((level) => (
                   <CreditLevelCard key={level.id} level={level} />
                ))}
             </div>

@@ -71,6 +71,18 @@ const zonedMidnight = (year: number, month: number, day: number, zone: string): 
    return new Date(instant);
 };
 
+/**
+ * `at` itself when it is 00:00 in `zone`, otherwise 00:00 of the NEXT day there. For screens that print a date
+ * alone ("pay from Dec 3"): a moment like "7 days after funding" (17:05) must never be shown as a day that starts
+ * before it.
+ */
+export const getNextDayStartAt = (at: number, zoneIn: string | null | undefined): number => {
+   const zone = isUsableTimezone(zoneIn) ? zoneIn : DEFAULT_LOAN_TIMEZONE;
+   const day = new Date(zonedDate(new Date(at), zone));
+   const start = zonedMidnight(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), zone).getTime();
+   return start >= at ? start : zonedMidnight(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate() + 1, zone).getTime();
+};
+
 /** The moment a loan becomes overdue: 00:00 on the day after its due date, in `zone`. */
 export const getDueDayEnd = (dueDate: string | Date, zone: string): Date => {
    const due = new Date(dueDate);
@@ -135,9 +147,16 @@ export const formatDeadlineForViewer = (
  * repayments are welcome but earn no reward. Mirrors app_private.loan_reward_from_at()
  * (migration 20261118121000_voucher_halfway_rule).
  */
-export const getRewardFromAt = (fundedAt: string | Date, dueDate: string | Date, zone: string): Date | null => {
+export const getRewardFromAt = (
+   fundedAt: string | Date,
+   dueDate: string | Date | null | undefined,
+   zoneIn: string | null | undefined
+): Date | null => {
    const funded = new Date(fundedAt).getTime();
-   if (Number.isNaN(funded) || Number.isNaN(new Date(dueDate).getTime())) return null;
+   // No due date = no answer (as the server's secondHalfStartAt); a zone the browser does not know = Manila
+   // (as the server and the database), never an exception.
+   if (Number.isNaN(funded) || !dueDate || Number.isNaN(new Date(dueDate).getTime())) return null;
+   const zone = isUsableTimezone(zoneIn) ? zoneIn : DEFAULT_LOAN_TIMEZONE;
    const halfway = new Date(funded + (getDueDayEnd(dueDate, zone).getTime() - funded) / 2);
    const day = new Date(zonedDate(halfway, zone));
    const dayStart = zonedMidnight(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), zone);

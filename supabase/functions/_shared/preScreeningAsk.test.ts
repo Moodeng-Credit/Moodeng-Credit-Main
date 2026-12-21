@@ -1,11 +1,18 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
+// ---- The papers rule inside the auto ✅ (migration 20261215220000_papers_rule) --------------------------------------
+import { fakeSvc } from './fakeSvc.test-helper.ts';
 import {
    autoAskThreshold,
+   autoDeclineDue,
+   autoGoodBar,
    bangkokHour,
    borrowerDaytime,
    cleanQuestions,
+   costsWhy,
    draftText,
+   earlierRounds,
+   gradeWarnings,
    isWaitingForReply,
    messengerText,
    needsNudge,
@@ -13,19 +20,16 @@ import {
    parseAskPrompt,
    plainRedFlags,
    reminderState,
+   shouldAskAgain,
    shouldAutoGood,
    splitTyped,
    teamDaytime,
    toAnswerRead,
    toRedFlags,
-   waitingOnThem,
-   autoDeclineDue,
-   costsWhy,
-   gradeWarnings,
-   autoGoodBar,
-   shouldAskAgain,
-   earlierRounds,
+   unheardIntroFlag,
+   waitingOnThem
 } from './preScreeningAsk.ts';
+import { autoGoodForTests, preScreeningSweep, redFlagsForTests, rowFieldsForTests } from './preScreeningAsk.ts';
 
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
@@ -111,7 +115,7 @@ Deno.test('sweep: nudge after 6h, before 20h, once, only with no reply', () => {
    assertEquals(needsNudge(base, sent + 7 * 3.6e6), true);
    assertEquals(needsNudge(base, sent + 21 * 3.6e6), false);
    assertEquals(needsNudge({ ...base, followup_nudged_at: 'y' }, sent + 7 * 3.6e6), false);
-   assertEquals(needsNudge({ ...base, followup_answers: [{ text: 'hi' }] }, sent + 7 * 3.6e6), false);
+   assertEquals(needsNudge({ ...base, followup_answers: [{ text: 'hi', at: new Date(sent).toISOString() }] }, sent + 7 * 3.6e6), false);
    assertEquals(waitingOnThem(base, sent + 23 * 3.6e6), true);
    assertEquals(waitingOnThem(base, sent + 25 * 3.6e6), false);
    assertEquals(reminderState(base, sent), 'asked on Messenger, no reply in 24 hours');
@@ -141,11 +145,26 @@ Deno.test('red flags: plain ones and the AI list', () => {
    ]);
    assertEquals(toRedFlags({ red_flags: [] }), []);
    assertEquals(toRedFlags('junk'), []);
+   assertEquals(toRedFlags({ red_flags: [{ code: 'self_issued_proof', why: 'CEO of own company' }, { code: 'no_real_need' }] }), [
+      'payslip from their own business (self-issued, not proof) (CEO of own company)',
+      'doesn’t need a small loan (big income / just testing us)'
+   ]);
 });
 
 Deno.test('auto-decline: high medical costs, AI-graded, answers add up, 2h after grading, no team decision', () => {
    const now = Date.parse('2026-11-21T12:00:00Z');
-   const high = { has_problem: true, who: 'mother', condition: 'dialysis', loan_for: 'ongoing' as const, chronic: true, size: 'large' as const, severity: 'high' as const, future_php_month: 10000, income_share: 0.67, note: '' };
+   const high = {
+      has_problem: true,
+      who: 'mother',
+      condition: 'dialysis',
+      loan_for: 'ongoing' as const,
+      chronic: true,
+      size: 'large' as const,
+      severity: 'high' as const,
+      future_php_month: 10000,
+      income_share: 0.67,
+      note: ''
+   };
    const row = { status: 'graded', user_id: 'u1', graded_at: '2026-11-21T09:30:00Z', medical: high };
    assertEquals(autoDeclineDue(row, now), true);
    assertEquals(autoDeclineDue({ ...row, graded_at: '2026-11-21T10:30:00Z' }, now), false); // only 1.5h
@@ -169,6 +188,8 @@ Deno.test('warnings: auto ✅ after replies only when they cleared every ⚠️'
 Deno.test('gradeWarnings: strings only, trimmed, deduped', () => {
    assertEquals(gradeWarnings({ flags: [' a ', 'a', '', 3, 'b'] }), ['a', 'b']);
    assertEquals(gradeWarnings(null), []);
+   // 👪 sign-up card notes are team-only: never hold an auto ✅ or get asked about.
+   assertEquals(gradeWarnings({ flags: ['👪 said 0 kids at sign-up, 3 kids later', 'b'] }), ['b']);
 });
 
 Deno.test('70 bar + 2nd round', () => {
@@ -183,4 +204,168 @@ Deno.test('70 bar + 2nd round', () => {
    assertEquals(shouldAskAgain({ ...r, answered_all: false }, 70, [], 0), false);
    assertEquals(earlierRounds({ _followups: [{ questions: [], answers: [], read: null, score: 1, at: '' }] }).length, 1);
    assertEquals(earlierRounds(null), []);
+});
+
+Deno.test('gambling auto turn-down: only names on the list count', async () => {
+   const { listedGamblingNames } = await import('./preScreeningAsk.ts');
+   const { GAMBLING_SEED } = await import('./intakeInterviewSignals.ts');
+   const checked = { pdfs: 1, images: 0, lines: 40, skipped: 0 };
+   // On the list (any spelling): counts.
+   assertEquals(
+      listedGamblingNames(
+         {
+            count: 3,
+            names: [
+               { name: 'BingoPlus', count: 2 },
+               { name: 'OK Bet', count: 1 }
+            ],
+            lines: [],
+            checked
+         },
+         GAMBLING_SEED
+      ),
+      ['BingoPlus', 'OK Bet']
+   );
+   // A site only the AI called betting (not on the list): the team decides, no automatic reject.
+   assertEquals(listedGamblingNames({ count: 1, names: [{ name: 'LuckyDuck88', count: 1 }], lines: [], checked }, GAMBLING_SEED), []);
+   // Pinduoduo is shopping.
+   assertEquals(listedGamblingNames({ count: 1, names: [{ name: 'Pinduoduo', count: 1 }], lines: [], checked }, GAMBLING_SEED), []);
+   // Nothing found, or the check couldn't run: nothing.
+   assertEquals(listedGamblingNames({ count: 0, names: [], lines: [], checked, error: 'gemini 402' }, GAMBLING_SEED), []);
+   assertEquals(listedGamblingNames(null, GAMBLING_SEED), []);
+});
+
+const PS = '6f1c2b0e-1a2b-4c3d-8e9f-0a1b2c3d4e5f';
+const papersCase = (switchValue: string | null, decided: string | null, papers: unknown) => {
+   const rpcs: string[] = [];
+   const svc = fakeSvc({
+      telegram_bot_settings: switchValue == null ? [] : [{ key: 'papers_rule', value: switchValue }],
+      pre_screenings: [{ id: PS, intake_flow: false, intake_result: null, team_decision: decided }]
+   });
+   svc.rpc = (fn) => (rpcs.push(fn), Promise.resolve({ data: papers, error: null }));
+   const sent: string[] = [];
+   const real = globalThis.fetch;
+   globalThis.fetch = ((_u: string, init?: RequestInit) => (
+      sent.push(String(init?.body ?? '')),
+      Promise.reject(new Error('offline'))
+   )) as typeof fetch;
+   // A stand-in Telegram address, so a team line reaches fetch (and is counted) instead of being dropped unsent.
+   const oldUrl = Deno.env.get('TELEGRAM_API_URL');
+   Deno.env.set('TELEGRAM_API_URL', 'http://127.0.0.1:9/telegram');
+   return {
+      svc,
+      rpcs,
+      sent,
+      restore: () => {
+         globalThis.fetch = real;
+         if (oldUrl == null) Deno.env.delete('TELEGRAM_API_URL');
+         else Deno.env.set('TELEGRAM_API_URL', oldUrl);
+      }
+   };
+};
+const row = { id: PS, user_id: 'u1' } as never;
+const card = { chat: -1, msg: 9 };
+
+Deno.test('papers rule off (missing / off / odd): no papers call, the ✅ step runs exactly as before', async () => {
+   for (const value of [null, 'off', 'yes']) {
+      // Someone already decided, so the ✅ step stops at its own "only if nobody decided first" write, as today.
+      const c = papersCase(value, 'good', { on: true, missing: ['The bill'], asked: true });
+      const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line');
+      c.restore();
+      assertEquals([r, c.rpcs, c.sent.length], [false, [], 0]);
+      assertEquals(
+         c.svc.writes.map((w) => `${w.table}:${w.op}`),
+         ['pre_screenings:update']
+      );
+   }
+});
+
+Deno.test('papers rule on, papers missing: no ✅ written, nothing to the borrower from here, one team line', async () => {
+   const c = papersCase('on', null, { on: true, missing: ['The bill'], asked: true, asked_before: false });
+   const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line');
+   c.restore();
+   assertEquals([r, c.rpcs, c.svc.writes.length], ['papers', ['papers_for_prescreen'], 0]);
+   assertEquals(c.sent.length, 1);
+   assertEquals(c.sent[0].includes('Papers missing: The bill') && c.sent[0].includes('"reply_to_message_id":9'), true);
+   assertEquals((c.svc.rows.pre_screenings[0] as { team_decision: string | null }).team_decision, null);
+});
+
+Deno.test('papers rule on, nothing missing: the ✅ step goes on to its write', async () => {
+   const c = papersCase('on', 'good', { on: true, missing: [] });
+   const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line');
+   c.restore();
+   assertEquals([r, c.rpcs, c.sent.length], [false, ['papers_for_prescreen'], 0]);
+   assertEquals(
+      c.svc.writes.map((w) => `${w.table}:${w.op}`),
+      ['pre_screenings:update']
+   );
+});
+
+// ---- The follow-up nudge skips anyone who got a "no papers" message today (signupNoPapers.ts, noPapersToday.ts) -------
+Deno.test('sweep: the 6-hour follow-up nudge skips someone who got a "no papers" message today', async () => {
+   const now = Date.parse('2026-11-19T05:00:00Z'); // 13:00 Manila, daytime
+   const ps = (id: string, userId: string) => ({
+      id,
+      name: `Person ${id}`,
+      user_id: userId,
+      score: 40,
+      status: 'graded',
+      graded_at: new Date(now - 8 * 3.6e6).toISOString(),
+      team_decision: null,
+      team_card: null,
+      followup_card: null,
+      followup_sent_at: new Date(now - 7 * 3.6e6).toISOString(),
+      followup_answers: [],
+      followup_nudged_at: null,
+      team_reminded_at: null,
+      asks: null,
+      medical: null
+   });
+   const base = fakeSvc({
+      telegram_bot_settings: [],
+      users: [],
+      pre_screenings: [ps('p1', 'u1'), ps('p2', 'u2')],
+      signup_no_papers_steps: [
+         { user_id: 'u1', step: 'day5', claimed_at: new Date(now - 3600_000).toISOString() },
+         // Listed for the team only (no message to them): does not count.
+         { user_id: 'u2', step: 'team', claimed_at: new Date(now - 3600_000).toISOString() }
+      ]
+   });
+   // The real queries also use lt / or; the stand-in lets them through.
+   const svc = {
+      ...base,
+      from: (t: string) => {
+         const b = base.from(t) as Record<string, unknown>;
+         b.lt = () => b;
+         b.or = () => b;
+         return b;
+      }
+   };
+   const res = await preScreeningSweep(svc as never, { dry: true, now });
+   assertEquals(res.nudged, ['Person p2']);
+});
+
+Deno.test('intro typed after "I couldn\'t hear you": a person watches the video before any ✅', () => {
+   const typed = { q: 'intro', text: 'I am a cashier, 30 years old.', video: 'tok/intro-1.mp4' };
+   assertEquals(unheardIntroFlag([{ q: 'purpose', text: 'bills' }, typed]), 'we could not hear their intro video, so they typed it: watch it first');
+   // A recorded intro, a typed one (camera blocked: the selfie covers it), another question, nothing: no flag.
+   assertEquals(unheardIntroFlag([{ ...typed, text: null }]), null);
+   assertEquals(unheardIntroFlag([{ ...typed, video: null }]), null);
+   assertEquals(unheardIntroFlag([{ ...typed, q: 'job_video' }]), null);
+   assertEquals(unheardIntroFlag(null), null);
+});
+
+Deno.test('that flag is really in the red flags the auto ✅ reads (and the row it reads has the answers)', async () => {
+   assertEquals(rowFieldsForTests.split(', ').includes('answers'), true);
+   const base = { id: PS, name: 'Test Person', user_id: null, questions: [], asks: null, grade: { score: 90, flags: [] }, score: 90 };
+   const real = globalThis.fetch;
+   globalThis.fetch = (() => Promise.reject(new Error('offline'))) as typeof fetch;
+   try {
+      const flagsFor = async (answers: unknown) =>
+         (await redFlagsForTests(fakeSvc({}) as never, { ...base, answers } as never)).filter((f) => f.includes('intro video'));
+      assertEquals((await flagsFor([{ q: 'intro', text: 'I am a cashier.', video: 'tok/intro-1.mp4' }])).length, 1);
+      assertEquals((await flagsFor([{ q: 'intro', text: null, video: 'tok/intro-1.mp4' }])).length, 0);
+   } finally {
+      globalThis.fetch = real;
+   }
 });

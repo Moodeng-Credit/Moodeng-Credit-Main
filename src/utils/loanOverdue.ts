@@ -27,6 +27,21 @@ export const isLoanPastDue = (
    return getLoanPastDueAt(dueDate, dueTimezone).getTime() <= now.getTime();
 };
 
+type OpenLoanFields = { loanStatus: string; repaymentStatus: string; refundedAt?: string | null };
+
+/** Funded and still owed (partly repaid counts), not refunded: the borrower dashboard's "active" loans. */
+export const isOpenFundedLoan = (loan: OpenLoanFields): boolean =>
+   loan.loanStatus === 'Lent' && loan.repaymentStatus !== 'Paid' && !loan.refundedAt;
+
+/**
+ * The borrower dashboard's "overdue": an open funded loan past its FINAL due date ({@link isLoanPastDue}
+ * on `dueDate`; a two-payment loan's late first part does not count here).
+ */
+export const isOpenOverdueLoan = (
+   loan: OpenLoanFields & { dueDate: string | Date | null | undefined; dueTimezone?: string | null },
+   now: Date = new Date()
+): boolean => isOpenFundedLoan(loan) && isLoanPastDue(loan.dueDate, now, loan.dueTimezone);
+
 /** Days we wait past the deadline before calling a loan "late" / "default" in public, in case of tech issues. */
 export const PUBLIC_LATE_GRACE_DAYS = 3;
 const PUBLIC_GRACE_MS = PUBLIC_LATE_GRACE_DAYS * 24 * 60 * 60 * 1000;

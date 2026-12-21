@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
 
 import { usePageSeo } from '@/hooks/usePageSeo';
+import { usePrivacyConsent } from '@/lib/privacyConsent';
 import {
    LEGAL_LAST_UPDATED,
    type LegalSection,
@@ -9,6 +10,7 @@ import {
    SUPPORT_EMAIL,
    termsSections
 } from '@/views/legal/legalContent';
+import { PH_NOTICE_SECTIONS } from '@/views/legal/privacyNoticePh';
 
 type LegalPageProps = {
    type: 'terms' | 'privacy';
@@ -68,7 +70,10 @@ export default function LegalPage({ type }: LegalPageProps) {
    const intro = isTerms
       ? 'These Terms explain the rules for using Moodeng Credit: who can use it, how borrowing and lending work, your responsibilities, and ours.'
       : 'This Privacy Policy explains what information Moodeng Credit collects, including from sign-in providers like TikTok, how we use and share it, how long we keep it, and your rights.';
-   const sections = isTerms ? termsSections : privacySections;
+   // The Philippine privacy notice (DRAFT, privacyNoticePh.ts) leads the policy only while the consent switch is on
+   // for the reader; off / unknown = exactly today's page.
+   const phNotice = usePrivacyConsent(!isTerms).on;
+   const sections = isTerms ? termsSections : phNotice ? [...PH_NOTICE_SECTIONS, ...privacySections] : privacySections;
    const alternateHref = isTerms ? '/privacy-policy' : '/terms';
    const alternateLabel = isTerms ? 'Privacy Policy' : 'Terms of Service';
 

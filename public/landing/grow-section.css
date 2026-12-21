@@ -1,0 +1,42 @@
+/* "Not just bills" (George, 2026-12-06): what a loan can start, beyond paying a bill. Shared by the
+   home page and its phone version, right after "For the gap before payday".
+   The three tiles are a real borrower's own video and photos of their peanut business, sent to us
+   on Messenger: only hands, food and a tablecloth are shown, no face, name or home. Captions say
+   only what the pictures show. */
+.grow { background: #fff6d6; color: #141216; padding: 68px 0 72px; overflow: hidden; }
+.grow-inner { width: min(100% - 40px, 1180px); margin: 0 auto; display: grid; gap: 30px; align-items: center; }
+@media (min-width: 900px) {
+   /* Desktop: words and the list on the left, the three tiles on the right. Phone: words, tiles, list. */
+   .grow-inner { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); column-gap: 64px; row-gap: 24px; }
+   .grow-story { grid-column: 2; grid-row: 1 / span 2; }
+   .grow-ideas { grid-column: 1; grid-row: 2; align-self: start; }
+   .grow-copy { align-self: end; }
+}
+.grow h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(1.9rem, 4.6vw, 3.2rem); line-height: 1.04; letter-spacing: -0.02em; text-wrap: balance; }
+.grow h2 em { font-style: normal; color: #5b21d6; }
+.grow-copy { display: grid; gap: 22px; align-content: start; }
+
+/* The real borrower's story: buy the stock, pack it, sell it. */
+.grow-story { display: grid; grid-template-columns: 1.1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; }
+@media (min-width: 900px) { .grow-story { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto; gap: 14px; } }
+.grow-tile { position: relative; margin: 0; border-radius: 20px; overflow: hidden; background: #e9dfc0; box-shadow: 0 14px 30px rgb(20 18 22 / 0.12); }
+.grow-tile:first-child { grid-row: span 2; }
+@media (min-width: 900px) {
+   .grow-tile:first-child { grid-row: auto; }
+   .grow-tile { aspect-ratio: 3 / 4.6; }
+   .grow-tile:nth-child(2) { transform: translateY(26px); }
+}
+.grow-tile video, .grow-tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@media (max-width: 899px) { .grow-tile:not(:first-child) { aspect-ratio: 1 / 1; } .grow-tile:first-child { min-height: 100%; } }
+.grow-step { position: absolute; left: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; background: #fff; padding: 5px 11px 5px 5px; font-size: 13px; font-weight: 800; box-shadow: 0 6px 14px rgb(20 18 22 / 0.16); }
+.grow-step i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #ffd43b; font-style: normal; font-size: 12px; }
+.grow-real { position: absolute; top: 10px; left: 10px; border-radius: 999px; background: #141216; color: #fff9ec; padding: 4px 10px; font-size: 12px; font-weight: 700; }
+
+.grow-quote { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(1.45rem, 3.4vw, 2.1rem); line-height: 1.1; letter-spacing: -0.02em; }
+.grow-quote mark { background: linear-gradient(transparent 58%, #ffd43b 58%); color: inherit; padding: 0 2px; }
+.grow-note { margin: -12px 0 0; font-size: 13.5px; color: #6b665c; }
+
+/* Other ways people move forward with a small loan: three short rows with drawn icons. */
+.grow-ideas { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.grow-ideas li { display: flex; align-items: center; gap: 12px; border-radius: 16px; background: #fff; padding: 12px 14px; font-size: 16px; font-weight: 700; line-height: 1.25; box-shadow: 0 6px 16px rgb(20 18 22 / 0.06); }
+.grow-ideas svg { flex: none; width: 36px; height: 36px; border-radius: 50%; background: #f1ebff; padding: 7px; box-sizing: border-box; stroke: #5b21d6; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

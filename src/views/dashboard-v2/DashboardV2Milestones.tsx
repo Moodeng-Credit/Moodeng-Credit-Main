@@ -13,13 +13,35 @@ import { VerifyIdentityBanner } from '@/views/dashboard-v2/components/DashboardV
 import { MilestonePopup } from '@/views/dashboard-v2/components/DashboardV2Popups';
 import { VoucherStatusPill } from '@/views/dashboard-v2/components/DashboardV2Sections';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
-import { getVoucherState, OWN_VOUCHER, STREAK_VOUCHERS, TIER_VOUCHERS, type VoucherState } from '@/views/dashboard-v2/dashboardV2Model';
+import {
+   getVoucherState,
+   milestoneIconIsCoupon,
+   milestoneInMode,
+   OWN_VOUCHER,
+   STREAK_VOUCHERS,
+   streakRewardText,
+   type StreakRewardUnit,
+   TIER_VOUCHERS,
+   type VoucherState
+} from '@/views/dashboard-v2/dashboardV2Model';
 import DashboardV2PreviewBar from '@/views/dashboard-v2/DashboardV2Preview';
 import { VoucherClaimPopup } from '@/views/dashboard-v2/DashboardV2Rewards';
 import type { DashboardV2Milestone } from '@/views/dashboard-v2/types';
 import { useDashboardV2Preview } from '@/views/dashboard-v2/useDashboardV2Preview';
+// Pandesal hook: the reward words follow voucher_rewards (renders today's words unless the server says pandesal).
+import { useStreakRewardUnit } from '@/views/pandesal/entry';
 
 const PRIMARY_GRADIENT = 'linear-gradient(77.58deg, #9584ff 0.5%, #6b55f7 98.16%)';
+
+/**
+ * A streak / growth row's reward in Pandesal mode: the server's number (streak steps by step, growth rows by the
+ * Pandesal they need: my_pandesal().reward_amounts), "Pandesal" alone while it is not known. Pure.
+ */
+export const pandesalRowReward = (row: { amountPhp: number; step: number | null; minPandesal: number | null }, unit: StreakRewardUnit) => {
+   if (unit.kind !== 'pandesal' || row.step !== null || row.minPandesal === null) return streakRewardText(row.amountPhp, row.step, unit);
+   const n = unit.byPandesal?.[row.minPandesal];
+   return n ? `${n} Pandesal` : 'Pandesal';
+};
 const HIGHLIGHT_ROW =
    'bg-gradient-to-r from-[rgba(255,206,27,0.36)] from-[10.88%] to-transparent to-[108.81%] dark:from-[rgba(255,206,27,0.16)]';
 
@@ -56,9 +78,10 @@ function MilestoneRowAction({
       return <VoucherStatusPill state={voucherState} onClaim={onClaim} />;
    }
 
+   // Done is a status, not a button: quiet grey text (purple "Done" got tapped as if it did something, Dec 2026).
    if (milestone.status === 'unlocked') {
       return (
-         <span className="flex w-[82px] shrink-0 items-center justify-center gap-1 text-[14px] font-semibold text-[#6b55f7] dark:text-[#b3a6ff]">
+         <span className="flex w-[82px] shrink-0 items-center justify-center gap-1 text-[13px] font-normal text-[#8a8494] dark:text-[#9a92a8]">
             <DesignImage src={DASHBOARD_V2_ASSETS.verified} className="h-4 w-4" />
             Done
          </span>
@@ -72,16 +95,22 @@ function MilestoneRowAction({
    );
 }
 
+// The pure helper lives in the model now (the dashboard's own milestones row uses it too); kept importable here.
+// eslint-disable-next-line react-refresh/only-export-components -- a re-export of a pure helper
+export { milestoneInMode };
+
 function MilestoneRow({
    milestone,
    onGet,
    onClaim,
-   voucherState
+   voucherState,
+   rewardUnit
 }: {
    milestone: DashboardV2Milestone;
    onGet: () => void;
    onClaim: () => void;
    voucherState: VoucherState;
+   rewardUnit: StreakRewardUnit;
 }) {
    const isHighlighted = milestone.isVoucher || milestone.isTopReward;
 
@@ -94,7 +123,7 @@ function MilestoneRow({
       >
          <div className="flex min-w-0 items-center gap-1">
             <DesignImage
-               src={milestone.isVoucher ? DASHBOARD_V2_ASSETS.coupon : DASHBOARD_V2_ASSETS.pandesal}
+               src={milestoneIconIsCoupon(milestone, rewardUnit) ? DASHBOARD_V2_ASSETS.coupon : DASHBOARD_V2_ASSETS.pandesal}
                className="h-10 w-10 shrink-0 object-contain"
             />
             <div className="min-w-0">
@@ -130,6 +159,8 @@ export default function DashboardV2Milestones() {
    const [claimingVoucher, setClaimingVoucher] = useState<ClaimableVoucher | null>(null);
    const ownVoucher = getVoucherState(model.rewards, OWN_VOUCHER, model.referralLoading);
    const streak = model.rewards.streak;
+   // Food voucher or Pandesal, as every other screen decides it (the Pandesal entry read; vouchers unless the server says pandesal).
+   const rewardUnit = useStreakRewardUnit(isReal);
    // The 1st on-time repayment is a milestone row above. Rising's voucher is retired: it only shows
    // for someone who can still claim it (or already did).
    const voucherRows = [
@@ -139,7 +170,8 @@ export default function DashboardV2Milestones() {
          label: '',
          amountPhp: voucher.amountPhp,
          isReached: streak.best >= voucher.step,
-         lockLabel: `${Math.min(streak.current, voucher.step)}/${voucher.step}`
+         lockLabel: `${Math.min(streak.current, voucher.step)}/${voucher.step}`,
+         minPandesal: null as number | null
       })),
       ...TIER_VOUCHERS.map((tier) => ({
          reward: tier.reward,
@@ -147,7 +179,8 @@ export default function DashboardV2Milestones() {
          label: tier.label,
          amountPhp: tier.amountPhp,
          isReached: model.pandesal >= tier.minPandesal,
-         lockLabel: String(tier.minPandesal)
+         lockLabel: String(tier.minPandesal),
+         minPandesal: tier.minPandesal as number | null
       }))
    ].filter((row) => row.reward !== 'tier_rising' || getVoucherState(model.rewards, [row.reward]).state !== 'none');
    const goal = model.pandesalGoal;
@@ -233,7 +266,8 @@ export default function DashboardV2Milestones() {
                         <Fragment key={milestone.id}>
                            {index > 0 ? <div className="h-px bg-[#ece9f1] dark:bg-[#2c2439]" aria-hidden="true" /> : null}
                            <MilestoneRow
-                              milestone={milestone}
+                              milestone={milestoneInMode(milestone, rewardUnit)}
+                              rewardUnit={rewardUnit}
                               onGet={() => setOpenMilestone(milestone)}
                               onClaim={() => setClaimingVoucher(ownVoucher.voucher)}
                               voucherState={ownVoucher.state}
@@ -244,7 +278,7 @@ export default function DashboardV2Milestones() {
 
                   {/* Food vouchers still ahead: the repay streak (3 and 5 in a row), then Prime / Apex. */}
                   <h2 className="mt-8 text-[20px] font-bold italic leading-6 text-[#594d65] dark:text-[#d9cfe6]">
-                     Grow Moodeng, eat on us
+                     {rewardUnit.kind === 'pandesal' ? 'Grow Moodeng, earn Pandesal' : 'Grow Moodeng, eat on us'}
                   </h2>
                   <div className="mt-3 rounded-[8px] bg-dv2-card px-1.5 py-2">
                      {voucherRows.map((tier, index) => {
@@ -259,15 +293,34 @@ export default function DashboardV2Milestones() {
                                     isReached && 'bg-gradient-to-r from-[#fff3c4] to-[#fffdf5] dark:from-[#3a3216] dark:to-dv2-card'
                                  )}
                               >
-                                 <DesignImage src={DASHBOARD_V2_ASSETS.coupon} className="h-10 w-10 shrink-0 object-contain" />
+                                 <DesignImage
+                                    src={rewardUnit.kind === 'pandesal' ? DASHBOARD_V2_ASSETS.pandesal : DASHBOARD_V2_ASSETS.coupon}
+                                    className="h-10 w-10 shrink-0 object-contain"
+                                 />
                                  <div className="min-w-0 flex-1">
                                     <p className="text-[18px] font-medium leading-6 text-[#833000] dark:text-[#ffc46b]">
                                        {tier.step ? <>Repay {tier.step} loans on time in a row</> : <>Grow Moodeng to {tier.label}</>}
                                     </p>
-                                    <p className="text-[16px] leading-[18px] text-[#f90]">Reward: ₱{tier.amountPhp} food voucher</p>
+                                    <p className="text-[16px] leading-[18px] text-[#f90]">
+                                       {/* Pandesal wording only when the server says so (voucher_rewards, my_pandesal().rewards_mode). */}
+                                       {rewardUnit.kind === 'pandesal' ? (
+                                          <>Reward: {pandesalRowReward(tier, rewardUnit)}</>
+                                       ) : (
+                                          <>Reward: ₱{tier.amountPhp} food voucher</>
+                                       )}
+                                    </p>
                                  </div>
                                  {tierVoucher.state !== 'none' ? (
                                     <VoucherStatusPill state={tierVoucher.state} onClaim={() => setClaimingVoucher(tierVoucher.voucher)} />
+                                 ) : rewardUnit.kind === 'pandesal' && isReached ? (
+                                    // Pandesal mode: a reached row is done (its Pandesal is claimed in the bakery), never locked.
+                                    <span
+                                       className="flex w-[82px] shrink-0 items-center justify-center gap-1 text-[13px] font-normal text-[#8a8494] dark:text-[#9a92a8]"
+                                       data-testid="milestone-row-done"
+                                    >
+                                       <DesignImage src={DASHBOARD_V2_ASSETS.verified} className="h-4 w-4" />
+                                       Done
+                                    </span>
                                  ) : (
                                     <span className="flex shrink-0 flex-col items-center text-[12px] font-semibold text-[#c0b9c8] dark:text-[#75688a]">
                                        <DesignImage src={DASHBOARD_V2_ASSETS.lock} className="h-5 w-5 object-contain" />
@@ -289,13 +342,19 @@ export default function DashboardV2Milestones() {
                isVerified={model.isVerified}
                onClose={() => setOpenMilestone(null)}
                onVerify={() => setIsVerifyOpen(true)}
+               rewardModeEnabled={isReal}
+               language={language}
             />
          ) : null}
          {claimingVoucher ? (
             <VoucherClaimPopup voucher={claimingVoucher} isPreview={!isReal} onClose={() => setClaimingVoucher(null)} />
          ) : null}
          {/* Same "Verify Yourself" chooser as onboarding, Milestones, the loan form and Repay. */}
-         <VerifyYourselfModal isOpen={isVerifyOpen} onClose={() => setIsVerifyOpen(false)} returnTo={`/dashboard/milestones${previewSearch}`} />
+         <VerifyYourselfModal
+            isOpen={isVerifyOpen}
+            onClose={() => setIsVerifyOpen(false)}
+            returnTo={`/dashboard/milestones${previewSearch}`}
+         />
       </div>
    );
 }

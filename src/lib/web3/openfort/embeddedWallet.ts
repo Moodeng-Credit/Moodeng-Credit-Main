@@ -6,7 +6,7 @@
 // wagmi/RainbowKit, so the Base rail is untouched.
 
 import { AccountTypeEnum, ChainTypeEnum, type EmbeddedAccount, EmbeddedState, type Provider, RecoveryMethod } from '@openfort/openfort-js';
-import { type Chain, createWalletClient, custom, erc20Abi, parseUnits } from 'viem';
+import { type Chain, createPublicClient, createWalletClient, custom, erc20Abi, http, parseAbi, parseUnits } from 'viem';
 import { base, baseSepolia } from 'viem/chains';
 
 import { getOpenfortClient } from '@/lib/web3/openfort/client';
@@ -155,6 +155,117 @@ const sendUsdcOnce = async ({ to, usdAmount }: { to: string; usdAmount: string }
    });
 };
 
+const VAULT_REPAY_ABI = parseAbi([
+   'function repay(string loanId, uint256 amount, bytes data)',
+   'function getLoan(string loanId) view returns (uint256 loanPrincipal, uint256 interest, uint256 dueDate, bool pastDue, uint256 totalDueLeft)'
+]);
+
+const vaultReader = () => createPublicClient({ chain: openfortChain, transport: http(openfortChains?.[openfortChain.id]) });
+
+/**
+ * Whether the vault still owes at least `usdAmount` on this loan. The vault reverts a repay on a loan it
+ * already counts as settled and only takes what it's owed, so when it owes less (someone already paid it
+ * in from the lending wallet) the repay goes to the lending wallet as before. A failed read says no.
+ */
+export const vaultOwesAtLeast = async ({
+   vault,
+   loanId,
+   usdAmount
+}: {
+   vault: string;
+   loanId: string;
+   usdAmount: string;
+}): Promise<boolean> => {
+   try {
+      const [, , , , totalDueLeft] = await vaultReader().readContract({
+         address: vault as `0x${string}`,
+         abi: VAULT_REPAY_ABI,
+         functionName: 'getLoan',
+         args: [loanId]
+      });
+      return totalDueLeft >= parseUnits(usdAmount, 6);
+   } catch {
+      return false;
+   }
+};
+
+/** A wallet client for the next send, gas set up the same way as sendUsdcOnce (paymaster or own ETH). */
+const sendingWalletClient = async (address: `0x${string}`) => {
+   const gasMode = await prepareInstantWalletGas();
+   const provider = await getEmbeddedProvider();
+   (provider as unknown as { updateFeeSponsorship?: (id: string | undefined) => void }).updateFeeSponsorship?.(
+      gasMode === 'self' ? undefined : OPENFORT_POLICY_ID || undefined
+   );
+   return createWalletClient({ account: address, chain: openfortChain, transport: custom(provider) });
+};
+
+// Repays a BitRepo vault loan straight into the vault: approve exactly the amount (skipped when the
+// allowance already covers it, e.g. a retry after the approve landed), then vault.repay(loanId). Two
+// sends, each with its own gas prep. Returns the repay tx hash; confirm-loan-payment finds the vault's
+// Repaid event for this loan in it.
+/**
+ * The vault repay failed before the repay itself was sent (only the approval at most), so no USDC
+ * moved: the caller can safely pay the lending wallet instead. Lost-signer errors pass through as-is.
+ */
+export class VaultRepayNotSentError extends Error {
+   constructor(readonly reason: unknown) {
+      super('The vault repayment was not sent.');
+   }
+}
+
+const repayVaultOnce = async ({
+   vault,
+   loanId,
+   usdAmount
+}: {
+   vault: string;
+   loanId: string;
+   usdAmount: string;
+}): Promise<`0x${string}`> => {
+   const usdc = getOpenfortUsdcAddress();
+   if (!usdc) throw new Error('USDC is not configured for the active chain.');
+   const account = await ensureEmbeddedWalletReady();
+   const owner = account.address as `0x${string}`;
+   const spender = vault as `0x${string}`;
+   const amount = parseUnits(usdAmount, 6);
+   let payer: Awaited<ReturnType<typeof sendingWalletClient>>;
+   try {
+      const reader = vaultReader();
+      const allowance = await reader.readContract({ address: usdc, abi: erc20Abi, functionName: 'allowance', args: [owner, spender] });
+      if (allowance < amount) {
+         const approver = await sendingWalletClient(owner);
+         const approveHash = await approver.writeContract({
+            address: usdc,
+            abi: erc20Abi,
+            functionName: 'approve',
+            args: [spender, amount]
+         });
+         const approved = await reader.waitForTransactionReceipt({ hash: approveHash });
+         if (approved.status !== 'success') throw new Error('The approval failed on-chain.');
+      }
+      payer = await sendingWalletClient(owner);
+   } catch (err) {
+      throw isLostSignerError(err) ? err : new VaultRepayNotSentError(err);
+   }
+   return payer.writeContract({ address: spender, abi: VAULT_REPAY_ABI, functionName: 'repay', args: [loanId, amount, '0x'] });
+};
+
+/** Like sendUsdcFromEmbeddedWallet (incl. the one lost-signer reset), but pays a vault loan into the vault. */
+export const repayVaultFromEmbeddedWallet = async (args: { vault: string; loanId: string; usdAmount: string }): Promise<`0x${string}`> => {
+   try {
+      return await repayVaultOnce(args);
+   } catch (err) {
+      if (!isLostSignerError(err)) throw err;
+      console.warn('[openfort] signer lost before the vault repay; resetting the wallet session and retrying once', err);
+   }
+   await resetEmbeddedSigner();
+   try {
+      return await repayVaultOnce(args);
+   } catch (err) {
+      throw isLostSignerError(err) ? new InstantWalletReconnectError(err) : err;
+   }
+};
+
 /**
  * Send USDC from the embedded smart account as a gasless, sponsored userOp.
  * Returns the transaction/userOp hash to store as the loan/withdrawal `hash`, matching
@@ -217,4 +328,68 @@ export const exportEmbeddedPrivateKey = async (): Promise<string> => {
 export const logoutEmbeddedWallet = async (): Promise<void> => {
    const openfort = getOpenfortClient();
    await openfort.auth.logout();
+};
+
+/**
+ * Auto-pay setup for one vault loan (migration 20261202013000_auto_repay.sql). Runs silently: the wallet is
+ * unlocked the same way a send does it (automatic recovery, no prompt), and only if it is the borrower's own:
+ *   1. approve the vault for what's still owed (skipped when the allowance already covers it);
+ *   2. grant Moodeng's session key an Openfort session that may call the VAULT CONTRACT ONLY, a few times,
+ *      until `validUntil`. It can't touch USDC directly, so the most it can ever do with their money is
+ *      vault.repay, up to the allowance from step 1.
+ * Returns the session id. Throws on any failure (the caller records it and tries again another day).
+ */
+export const grantAutoRepaySession = async (args: {
+   vault: string;
+   owedUsd: number;
+   sessionAddress: string;
+   validUntil: Date;
+   callLimit: number;
+   /** Their saved wallet: never set anything up on a different account. */
+   expectedAddress: string;
+}): Promise<{ sessionId: string; allowance: number }> => {
+   const account = await ensureEmbeddedWalletReady();
+   if (account.address.toLowerCase() !== args.expectedAddress.toLowerCase()) throw new Error('wallet on this device is not their saved wallet');
+   if (account.accountType !== AccountTypeEnum.SMART_ACCOUNT) throw new Error(`unsupported account type ${account.accountType}`);
+   const usdc = getOpenfortUsdcAddress();
+   if (!usdc) throw new Error('USDC is not configured for the active chain.');
+   const owner = account.address as `0x${string}`;
+   const spender = args.vault as `0x${string}`;
+   const amount = parseUnits(args.owedUsd.toFixed(6), 6);
+
+   const reader = vaultReader();
+   const allowance = await reader.readContract({ address: usdc, abi: erc20Abi, functionName: 'allowance', args: [owner, spender] });
+   if (allowance < amount) {
+      const approver = await sendingWalletClient(owner);
+      const approveHash = await approver.writeContract({ address: usdc, abi: erc20Abi, functionName: 'approve', args: [spender, amount] });
+      const approved = await reader.waitForTransactionReceipt({ hash: approveHash });
+      if (approved.status !== 'success') throw new Error('The approval failed on-chain.');
+   }
+
+   // Same gas setup as a send: the session registration is a userOp from their account.
+   const gasMode = await prepareInstantWalletGas();
+   const provider = await getEmbeddedProvider();
+   (provider as unknown as { updateFeeSponsorship?: (id: string | undefined) => void }).updateFeeSponsorship?.(
+      gasMode === 'self' ? undefined : OPENFORT_POLICY_ID || undefined
+   );
+   const expiry = Math.max(3600, Math.floor((args.validUntil.getTime() - Date.now()) / 1000));
+   const granted = (await provider.request({
+      method: 'wallet_grantPermissions',
+      params: [
+         {
+            signer: { type: 'account', data: { id: args.sessionAddress } },
+            expiry,
+            permissions: [
+               {
+                  type: 'contract-call',
+                  data: { address: spender, calls: [] },
+                  policies: [{ type: { custom: 'call-limit' }, data: { limit: args.callLimit } }]
+               }
+            ]
+         }
+      ]
+   })) as { permissionsContext?: string } | null;
+   const sessionId = granted?.permissionsContext ?? '';
+   if (!sessionId) throw new Error('Openfort returned no session id');
+   return { sessionId, allowance: Number(amount > allowance ? amount : allowance) / 1e6 };
 };

@@ -1,5 +1,6 @@
 import type { LocalizedText } from '@/components/mecha/stepContext';
 
+
 // The Moodeng help center content — the pre-arranged answers behind /help.
 //
 // SOURCE OF TRUTH. Every answer here is a condensed, faithful version of the
@@ -170,8 +171,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       subtitle: { en: 'Yes — this is built for small loans', fil: 'Oo — para dito ginawa ang Moodeng' },
       question: { en: 'Can I get a small loan with Moodeng?', fil: 'Puwede ba akong makakuha ng maliit na loan?' },
       intro: {
-         en: 'Yes — small loans are exactly what Moodeng is for. New borrowers start at a $15 limit, with no minimum amount, no subscription, and no fees. You request what you need up to your current limit, set the date and interest, and moo-lenders decide whether to fund you. Each full-limit loan you repay on time adds $10 to your limit, so you can start small and grow into larger loans only when you are ready.',
-         fil: 'Oo — para talaga sa maliliit na loan ginawa ang Moodeng. Nagsisimula ang mga bagong borrower sa $15 limit, walang minimum na halaga, walang subscription, at walang fee. Ire-request mo ang kailangan mo hanggang sa kasalukuyang limit mo, itatakda mo ang petsa at interes, at ang mga moo-lender ang magpapasya kung popondohan ka. Bawat full-limit na loan na nabayaran mo nang on time ay nagdadagdag ng $10 sa limit mo, kaya puwede kang magsimula sa maliit at kumuha lang ng mas malalaking loan kapag handa ka na.'
+         en: 'Yes — small loans are exactly what Moodeng is for. Your first loan is small, with no minimum amount, no subscription, and no fees. You request what you need up to your current limit (in the Philippines every loan is 30 days with a flat 10%), and moo-lenders decide whether to fund you. Pay on time and your limit can grow little by little, so you can start small and grow into larger loans only when you are ready.',
+         // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (the sentence about the limit)
+         fil: 'Oo — para talaga sa maliliit na loan ginawa ang Moodeng. Maliit ang una mong loan, walang minimum na halaga, walang subscription, at walang fee. Ire-request mo ang kailangan mo hanggang sa kasalukuyang limit mo (sa Pilipinas, 30 araw at flat na 10% ang bawat loan), at ang mga moo-lender ang magpapasya kung popondohan ka. Magbayad on time at puwedeng lumaki nang paunti-unti ang limit mo, kaya puwede kang magsimula sa maliit at kumuha lang ng mas malalaking loan kapag handa ka na.'
       },
       keywords: ['minimum', 'smallest', 'first loan amount']
    },
@@ -446,13 +448,13 @@ export const HELP_TOPICS: HelpTopic[] = [
       steps: {
          en: [
             'Open the Repay screen — it shows the exact amount and lets you copy the repayment address.',
-            "If you don't hold USDC yet, buy some on Binance P2P, Coins.ph (temporarily paused), PDAX, or GCrypto (GCash).",
+            "If you don't hold USDC yet, buy some on Binance P2P, PDAX, or GCrypto (GCash).",
             'Send the USDC to the repayment address, and choose Base as the network.',
             'You can pay in parts — the Repay screen has 25% / 50% / 75% / Full buttons, or a custom amount.'
          ],
          fil: [
             'Buksan ang Magbayad screen — ipinapakita nito ang eksaktong halaga at doon mo makokopya ang repayment address.',
-            'Kung wala ka pang USDC, bumili sa Binance P2P, Coins.ph (pansamantalang naka-pause), PDAX, o GCrypto (GCash).',
+            'Kung wala ka pang USDC, bumili sa Binance P2P, PDAX, o GCrypto (GCash).',
             'Ipadala ang USDC sa repayment address, at piliin ang Base bilang network.',
             'Puwede kang magbayad nang paunti-unti — may mga button na 25% / 50% / 75% / Buong halaga ang Magbayad screen, o puwede kang maglagay ng sariling halaga.'
          ]
@@ -473,12 +475,12 @@ export const HELP_TOPICS: HelpTopic[] = [
       question: { en: 'How do I add USDC to my wallet?', fil: 'Paano magdagdag ng USDC sa wallet ko?' },
       steps: {
          en: [
-            'Buy USDC on an exchange you use — Binance P2P, Coins.ph (temporarily paused), PDAX, or GCrypto (GCash).',
+            'Buy USDC on an exchange you use — Binance P2P, PDAX, or GCrypto (GCash).',
             'Withdraw / send it to your Moodeng wallet address.',
             'Always select USDC and the Base network when sending.'
          ],
          fil: [
-            'Bumili ng USDC sa exchange na ginagamit mo — Binance P2P, Coins.ph (pansamantalang naka-pause), PDAX, o GCrypto (GCash).',
+            'Bumili ng USDC sa exchange na ginagamit mo — Binance P2P, PDAX, o GCrypto (GCash).',
             'I-withdraw / ipadala ito sa Moodeng wallet address mo.',
             'Laging piliin ang USDC at ang Base network kapag nagpapadala.'
          ]
@@ -511,8 +513,8 @@ export const HELP_TOPICS: HelpTopic[] = [
       subtitle: { en: 'Yes, within your available limit', fil: "Oo, hangga't kasya sa limit" },
       question: { en: 'Can I have more than one loan at a time?', fil: 'Puwede bang higit sa isang loan nang sabay?' },
       intro: {
-         en: "Yes — you can have more than one active loan at the same time, as long as the new amount fits within your available credit limit. Your available limit is your current level's limit (it starts at $15) minus what you already owe on active loans. If your current loans already use your whole limit, repay some or all before requesting more. Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum, repay one first.",
-         fil: 'Oo — puwede kang magkaroon ng higit sa isang aktibong loan nang sabay, basta kasya ang bagong halaga sa available na limit mo. Ang available na limit ay ang limit ng kasalukuyang level mo (nagsisimula sa $15) bawas ang utang mo sa mga aktibong loan. Kung nagamit na ng mga kasalukuyang loan mo ang buong limit, bayaran muna ang ilan o lahat bago mag-request ulit. May mga account din na may limitasyon kung ilang loan ang puwedeng aktibo nang sabay — kung sinabi ng app na naabot mo na ang maximum, bayaran muna ang isa.'
+         en: "Yes — you can have more than one active loan at the same time, as long as the new amount fits within your available credit limit. Your available limit is your current limit minus what you already owe on active loans. If your current loans already use your whole limit, repay some or all before requesting more. Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum, repay one first.",
+         fil: 'Oo — puwede kang magkaroon ng higit sa isang aktibong loan nang sabay, basta kasya ang bagong halaga sa available na limit mo. Ang available na limit ay ang kasalukuyang limit mo bawas ang utang mo sa mga aktibong loan. Kung nagamit na ng mga kasalukuyang loan mo ang buong limit, bayaran muna ang ilan o lahat bago mag-request ulit. May mga account din na may limitasyon kung ilang loan ang puwedeng aktibo nang sabay — kung sinabi ng app na naabot mo na ang maximum, bayaran muna ang isa.'
       },
       keywords: ['two loans', 'multiple', 'second loan', 'at once']
    },
@@ -527,12 +529,12 @@ export const HELP_TOPICS: HelpTopic[] = [
       question: { en: 'How do I cash out to GCash or my bank?', fil: 'Paano mag-cash out sa GCash o sa bank ko?' },
       steps: {
          en: [
-            'Send your USDC to an exchange or service — GCrypto (GCash), Coins.ph (temporarily paused), PDAX, or Binance P2P.',
+            'Send your USDC to an exchange or service — GCrypto (GCash), PDAX, or Binance P2P.',
             'When sending, always choose Base as the network.',
             'Sell the USDC there, then withdraw pesos to your bank or e-wallet.'
          ],
          fil: [
-            'Ipadala ang USDC mo sa exchange o serbisyo — GCrypto (GCash), Coins.ph (pansamantalang naka-pause), PDAX, o Binance P2P.',
+            'Ipadala ang USDC mo sa exchange o serbisyo — GCrypto (GCash), PDAX, o Binance P2P.',
             'Kapag nagpapadala, laging piliin ang Base bilang network.',
             'Ibenta ang USDC doon, tapos i-withdraw ang piso sa bank o e-wallet mo.'
          ]
@@ -555,10 +557,10 @@ export const HELP_TOPICS: HelpTopic[] = [
       subtitle: { en: 'Moodeng charges $0; exchanges have a small fee', fil: '$0 sa Moodeng; may maliit na fee ang exchange' },
       question: { en: 'How much does it cost to cash out?', fil: 'Magkano ang gastos sa pag-cash out?' },
       intro: {
-         en: "Moodeng itself charges $0 — the only cost is the exchange's conversion fee. Coins.ph is the cheapest route we've found in the Philippines: about 0.70% for a full round trip. For a $15 loan taken out and repaid, the all-in cost through Coins.ph is roughly ₱6.50 (about $0.10) — a small trading fee each way, a free PESONet bank cash-out, and the tiny network fee. If you want the pesos instantly, InstaPay adds a flat ₱5 (round trip ≈ ₱11.50, about $0.19). Other services build their margin into the rate, so they usually cost more. Note: Coins.ph is temporarily paused (suspended by the Philippine government) — until it's back, PDAX is the cheapest option we recommend.",
-         fil: '$0 ang singil ng Moodeng mismo — ang tanging gastos ay ang conversion fee ng exchange. Ang Coins.ph ang pinakamura na nakita namin sa Pilipinas: mga 0.70% para sa buong round trip. Sa $15 na loan na hiniram at binayaran, ang all-in na gastos sa Coins.ph ay mga ₱6.50 (mga $0.10) — maliit na trading fee bawat direksyon, libreng PESONet bank cash-out, at maliit na network fee. Kung gusto mo agad ang piso, may flat na ₱5 ang InstaPay (round trip ≈ ₱11.50, mga $0.19). Sa ibang serbisyo, kasama na sa rate ang margin nila, kaya kadalasan mas mahal. Paalala: pansamantalang naka-pause ang Coins.ph (sinuspinde ng gobyerno) — habang wala pa ito, PDAX ang pinakamurang inirerekomenda namin.'
+         en: "Moodeng itself charges $0. The only cost is the fee or rate of the service you cash out with, and it differs by service. GCrypto (GCash) shows no fee in the cash-out list. Check the amount in that app before you confirm.",
+         fil: '$0 ang singil ng Moodeng mismo. Ang tanging gastos ay ang fee o rate ng serbisyong gagamitin mo sa pag-cash out, at iba-iba ito bawat serbisyo. Walang fee ang GCrypto (GCash) sa cash-out list. Tingnan ang halaga sa app na iyon bago mo i-confirm.'
       },
-      keywords: ['cash out cost', 'fee', 'how much', 'coins.ph fee', 'instapay']
+      keywords: ['cash out cost', 'fee', 'how much', 'instapay']
    },
 
    // ─── Credit & Trust Score ─────────────────────────────────────────────────
@@ -584,11 +586,12 @@ export const HELP_TOPICS: HelpTopic[] = [
       category: 'credit',
       emoji: '🎚️',
       title: { en: 'What is a Credit Level?', fil: 'Ano ang Credit Level?' },
-      subtitle: { en: 'Start at $15, add $10 each level', fil: 'Simula sa $15, dagdag $10 bawat level' },
+      subtitle: { en: 'Start small and grow as you repay', fil: 'Simula sa maliit, tumataas habang nagbabayad ka' },
       question: { en: 'What is a Credit Level and how do I move up?', fil: 'Ano ang Credit Level at paano ako aakyat ng level?' },
       intro: {
-         en: 'Credit Levels control how much you can borrow at a time. Everyone starts at Level 1 with a $15 limit. You move up by completing a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. Each one adds $10 to your limit: $15, then $25, then $35, and so on.',
-         fil: 'Kinokontrol ng Credit Level kung magkano ang puwede mong hiramin sa isang pagkakataon. Lahat ay nagsisimula sa Level 1 na may $15 limit. Tumataas ka sa pamamagitan ng Credit-Building Loan — loan sa buong kasalukuyang limit mo, binayaran nang buo at on time. Bawat isa ay nagdadagdag ng $10 sa limit mo: $15, tapos $25, tapos $35, at tuloy-tuloy.'
+         en: 'Credit Levels control how much you can borrow at a time. Your first limit is small. It can grow when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. It grows little by little, and your Dashboard shows your limit and the best days to pay.',
+         // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (the sentences about the limit)
+         fil: 'Kinokontrol ng Credit Level kung magkano ang puwede mong hiramin sa isang pagkakataon. Maliit ang una mong limit. Puwede itong lumaki kapag natapos mo ang Credit-Building Loan — loan sa buong kasalukuyang limit mo, binayaran nang buo at on time. Paunti-unti itong lumalaki, at nasa Dashboard mo ang limit mo at ang pinakamagandang araw para magbayad.'
       },
       guide: { path: '/learn/how-credit-levels-work', label: { en: 'How Credit Levels work', fil: 'Paano gumagana ang Credit Level' } },
       keywords: ['credit level', 'limit', 'level up', 'increase limit']
@@ -598,19 +601,21 @@ export const HELP_TOPICS: HelpTopic[] = [
       category: 'credit',
       emoji: '📈',
       title: { en: 'Grow my credit limit', fil: 'Palakihin ang credit limit' },
-      subtitle: { en: 'From $15 upward', fil: 'Mula $15 pataas' },
+      // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
+      subtitle: { en: 'Little by little, when you pay on time', fil: 'Paunti-unti, kapag on time ang bayad mo' },
       question: { en: 'How do I increase my credit limit?', fil: 'Paano ko mapapataas ang credit limit ko?' },
       steps: {
          en: [
-            'Repay on time. On-time repayment earns Pandesal points, and repaying a full-limit loan on time moves you up a level.',
+            'Repay on time. On-time repayment earns Pandesal points, and repaying a full-limit loan on time can move you up a level.',
             'To move up a level, take a Credit-Building Loan — a loan at your full current limit — and repay it in full and on time.',
-            'You start at $15. Each full-limit loan you repay adds $10.',
+            'Your first limit is small. Pay on time and it can grow, little by little. Your Dashboard shows it.',
             'A referral code tells us who invited you — entered at the start of the loan application.'
          ],
          fil: [
-            'Magbayad on time. Nagdadagdag ng Pandesal points ang on-time na bayad, at kapag nabayaran mo nang on time ang full-limit na loan, aakyat ka ng isang level.',
+            // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (this line and the third)
+            'Magbayad on time. Nagdadagdag ng Pandesal points ang on-time na bayad, at kapag nabayaran mo nang on time ang full-limit na loan, puwede kang umakyat ng isang level.',
             'Para tumaas ng level, kumuha ng Credit-Building Loan — loan sa buong kasalukuyang limit — at bayaran nang buo at on time.',
-            'Magsisimula ka sa $15. Bawat full-limit na loan na nabayaran mo ay dagdag na $10.',
+            'Maliit ang una mong limit. Magbayad on time at puwede itong lumaki, paunti-unti. Nasa Dashboard mo ito.',
             'Sinasabi ng referral code kung sino ang nag-invite sa iyo — inilalagay sa simula ng loan application.'
          ]
       },

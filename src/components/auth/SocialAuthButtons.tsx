@@ -5,15 +5,15 @@ import posthog from 'posthog-js';
 import LineLoginButton from '@/components/LineLoginButton';
 import TikTokLoginButton from '@/components/TikTokLoginButton';
 
-import LastUsedBadge from './LastUsedBadge';
-import TelegramLoginTile from './TelegramLoginTile';
-
 import { getAuthRedirectUrl } from '@/lib/authRedirect';
-import { isFacebookFamilyApp, isFacebookLoginEnabled } from '@/lib/facebookAuth';
+import { isFacebookLoginEnabled, isFacebookPrimaryHere } from '@/lib/facebookAuth';
 import { buildAndroidIntentUrl, detectInAppBrowser, isFacebookInApp, openInSafari, watchForFailedHandOff } from '@/lib/inAppBrowser';
 import { getLastUsedAuth, setLastUsedAuth } from '@/lib/lastUsedAuth';
-import { isTikTokButtonVisible } from '@/lib/tiktokAuth';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
+import { isTikTokButtonVisible } from '@/lib/tiktokAuth';
+
+import LastUsedBadge from './LastUsedBadge';
+import TelegramLoginTile from './TelegramLoginTile';
 
 interface SocialAuthButtonsProps {
    isSignUp: boolean;
@@ -22,6 +22,13 @@ interface SocialAuthButtonsProps {
    onTelegramAuth: (authData: Record<string, string>) => void;
    /** The page already shows the big Facebook button elsewhere (sign-up puts it above email). */
    hideFacebook?: boolean;
+   /**
+    * Philippines (+63 page): Google is the only extra tile on sign-up (Telegram stays on sign-in for the few
+    * who signed up with it; LINE and TikTok go — 2 and 1 accounts ever, 2026-11-24).
+    */
+   philippines?: boolean;
+   /** Sign-in's short look: the small tiles sit centered under the Facebook button / number box. */
+   centered?: boolean;
 }
 
 const btnBase =
@@ -62,17 +69,17 @@ export function useTikTokPrimary(): boolean {
    return useMemo(() => detectInAppBrowser().appName === 'TikTok' && isTikTokButtonVisible(), []);
 }
 
-/** True when "Continue with Facebook" should be the main button on this page (Facebook/Messenger/Instagram's browser). */
+/** True when "Continue with Facebook" is the main button on this page (normal browsers + Facebook/Messenger/Instagram). */
 export function useFacebookPrimary(): boolean {
-   return useMemo(() => isFacebookLoginEnabled() && isFacebookFamilyApp(detectInAppBrowser()), []);
+   return useMemo(() => isFacebookPrimaryHere(detectInAppBrowser()), []);
 }
 
 /**
  * Facebook login through Supabase Auth's Facebook provider (OAuth redirect, returns via /auth/confirm).
- * 'full' is the main button inside Facebook's own browser, where the person is already signed in to
- * Facebook; 'tile' is the small square next to Telegram/LINE everywhere else.
+ * 'full' is the main button (normal browsers + Facebook/Messenger/Instagram, see isFacebookPrimaryHere);
+ * 'tile' is the small square next to Telegram/LINE inside other apps' browsers.
  */
-export function FacebookAuthButton({ isSignUp, variant }: { isSignUp: boolean; variant: 'full' | 'tile' }) {
+export function FacebookAuthButton({ isSignUp, variant, bold = false }: { isSignUp: boolean; variant: 'full' | 'tile'; bold?: boolean }) {
    const [isLoading, setIsLoading] = useState(false);
    const [error, setError] = useState('');
    const lastUsed = useMemo(() => getLastUsedAuth(), []);
@@ -144,23 +151,32 @@ export function FacebookAuthButton({ isSignUp, variant }: { isSignUp: boolean; v
             type="button"
             onClick={handleClick}
             disabled={isLoading}
-            className={`${btnBase} bg-[#1877F2] font-semibold shadow-[0px_2px_4px_rgba(27,28,29,0.04)] ${isLoading ? 'opacity-60 cursor-not-allowed' : ''}`}
+            className={`${bold ? btnBase.replace('rounded-xl', 'rounded-2xl') : btnBase} font-semibold shadow-[0px_2px_4px_rgba(27,28,29,0.04)] ${
+               bold
+                  ? 'border border-[#1877F2] bg-[#1877F2]'
+                  : 'border border-[#B5ACBE] bg-[#FDFCFD] dark:border-[#40354F] dark:bg-[#17121F]'
+            } ${isLoading ? 'opacity-60 cursor-not-allowed' : ''}`}
          >
-            <FacebookLogo size={24} color="#FFFFFF" />
+            {/* White with the blue "f" where a purple Sign In button sits below (George, 2026-11-24: a full blue
+                button fought it). Solid Facebook blue (bold) where the form under it is quiet, so Facebook is
+                the one obvious choice: Philippines +63 page and Facebook/Messenger (facebookLeadsCodeLayout). */}
+            <FacebookLogo size={24} color={bold ? '#FFFFFF' : '#1877F2'} />
             <span
-               className="min-w-0 truncate text-base font-semibold tracking-[-0.02em] text-white"
+               className={`min-w-0 truncate tracking-[-0.02em] ${bold ? 'text-[17px] font-bold text-white' : 'text-base font-semibold text-[#141218] dark:text-[#F8F4FF]'}`}
                style={{ fontFamily: 'SF Pro Display, sans-serif' }}
             >
                {isLoading ? 'Opening Facebook...' : label}
             </span>
          </button>
          {lastUsed === 'facebook' && <LastUsedBadge className="-top-2 right-3" />}
+         {/* Filipino borrowers fear lending apps that shame them to their contacts: answer it before the tap. */}
+         <p className="mt-2 text-center text-[13px] leading-5 text-[#70617F] dark:text-[#A89BB8]">We never post or message your friends.</p>
          {errorLine}
       </div>
    );
 }
 
-export function SocialAuthButtons({ isSignUp, hideFacebook = false }: SocialAuthButtonsProps) {
+export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines = false, centered = false }: SocialAuthButtonsProps) {
    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
    const [isGoogleLoading, setIsGoogleLoading] = useState(false);
    const [googleError, setGoogleError] = useState('');
@@ -177,7 +193,9 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false }: SocialAuth
    const googleAsLine = googleInApp && isFacebookInApp(inApp);
    const handOffBrowser = inApp.os === 'ios' ? 'Safari' : 'Chrome';
    const facebookEnabled = useMemo(() => isFacebookLoginEnabled(), []);
-   const facebookPrimary = facebookEnabled && isFacebookFamilyApp(inApp);
+   const facebookPrimary = useMemo(() => isFacebookPrimaryHere(inApp), [inApp]);
+   // Facebook first: where Facebook leads, Google is a small tile under it instead of a full-width button.
+   const googleAsTile = facebookPrimary && !googleInApp;
    // TikTok's own browser: the person is already signed in to TikTok, so its tile stays (Telegram/LINE don't).
    const tiktokInApp = useTikTokPrimary();
 
@@ -188,9 +206,12 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false }: SocialAuth
         : 'Sign In with Google';
    // Facebook stays hidden until it is switched on (VITE_FACEBOOK_LOGIN_ENABLED): no grayed "Soon" tile.
 
-   useEffect(() => () => {
-      stopWatchingRef.current?.();
-   }, []);
+   useEffect(
+      () => () => {
+         stopWatchingRef.current?.();
+      },
+      []
+   );
 
    const trackInAppGoogle = (event: string) => {
       if (!import.meta.env.PROD) return;
@@ -248,7 +269,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false }: SocialAuth
 
    return (
       <div className="flex w-full max-w-[400px] min-w-0 flex-col gap-4">
-         {/* Facebook's own browser: the person is already signed in to Facebook, so it leads */}
+         {/* Facebook first: one person rarely has two Facebook accounts (anyone can make a new Gmail) */}
          {facebookPrimary && !hideFacebook ? <FacebookAuthButton isSignUp={isSignUp} variant="full" /> : null}
 
          {/* Google inside an app's browser: hand off to Chrome/Safari, where Google sign-in works */}
@@ -282,7 +303,11 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false }: SocialAuth
                   ) : (
                      <>
                         Google sign-in doesn&apos;t work inside {inApp.appName ?? 'this app'}.{' '}
-                        {facebookPrimary ? 'Facebook and email work here.' : tiktokInApp ? 'TikTok and email work here.' : 'Email works here.'}
+                        {facebookPrimary
+                           ? 'Facebook and email work here.'
+                           : tiktokInApp
+                             ? 'TikTok and email work here.'
+                             : 'Email works here.'}
                      </>
                   )}
                </p>
@@ -290,7 +315,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false }: SocialAuth
          ) : null}
 
          {/* Google: uses Supabase OAuth redirect flow */}
-         {clientId && !googleInApp && (
+         {clientId && !googleInApp && !googleAsTile && (
             <div className="relative w-full">
                <button
                   type="button"
@@ -317,30 +342,64 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false }: SocialAuth
              an app's browser (Facebook, Messenger, Instagram…): there it's phone or email only, and the
              form says "Signed up with Telegram or LINE? Open in Chrome" (George, 2026-10-15).
              Exception: inside TikTok's browser the TikTok tile still shows, on its own. */}
-         <div className={inApp.isInApp && !tiktokInApp ? 'hidden' : 'flex w-full min-w-0 items-center justify-start gap-3'}>
+         <div
+            className={
+               inApp.isInApp && !tiktokInApp
+                  ? 'hidden'
+                  : `flex w-full min-w-0 items-center gap-3 ${centered ? 'justify-center' : 'justify-start'}`
+            }
+         >
+            {/* Google as a small tile when Facebook leads */}
+            {clientId && googleAsTile ? (
+               <div className="relative">
+                  <button
+                     type="button"
+                     onClick={handleGoogleClick}
+                     disabled={isGoogleLoading}
+                     aria-label={googleLabel}
+                     title={googleLabel}
+                     className={`flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#B5ACBE] bg-[#FDFCFD] shadow-[0px_2px_4px_rgba(27,28,29,0.04)] transition-opacity hover:opacity-95 dark:border-[#40354F] dark:bg-[#17121F] ${
+                        isGoogleLoading ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+                     }`}
+                  >
+                     <GoogleLogo />
+                  </button>
+                  {lastUsed === 'google' && <LastUsedBadge size="sm" className="-top-2 left-1/2 -translate-x-1/2" />}
+               </div>
+            ) : null}
+
             {inApp.isInApp ? null : (
                <>
-                  {/* Telegram: plain icon tile that redirects to Telegram OAuth (no embedded widget) */}
-                  <div className="relative">
-                     <TelegramLoginTile />
-                     {lastUsed === 'telegram' && <LastUsedBadge size="sm" className="-top-2 left-1/2 -translate-x-1/2" />}
-                  </div>
+                  {/* Telegram: plain icon tile that redirects to Telegram OAuth (no embedded widget). Not on the
+                      Philippines sign-up (Indonesia signs up with Telegram at /id). */}
+                  {philippines && isSignUp ? null : (
+                     <div className="relative">
+                        <TelegramLoginTile />
+                        {lastUsed === 'telegram' && <LastUsedBadge size="sm" className="-top-2 left-1/2 -translate-x-1/2" />}
+                     </div>
+                  )}
 
-                  {/* LINE: redirects to LINE Login OAuth, handled by the line-login edge fn */}
-                  <div className="relative">
-                     <LineLoginButton isSignUp={isSignUp} iconOnly />
-                     {lastUsed === 'line' && <LastUsedBadge size="sm" className="-top-2 left-1/2 -translate-x-1/2" />}
-                  </div>
+                  {/* LINE: sign-in only, for the 2 accounts made with it (none since Oct 2026); not in the Philippines.
+                      Redirects to LINE Login OAuth, handled by the line-login edge fn. */}
+                  {isSignUp || philippines ? null : (
+                     <div className="relative">
+                        <LineLoginButton isSignUp={isSignUp} iconOnly />
+                        {lastUsed === 'line' && <LastUsedBadge size="sm" className="-top-2 left-1/2 -translate-x-1/2" />}
+                     </div>
+                  )}
                </>
             )}
 
-            {/* TikTok: redirects to TikTok Login Kit, handled by the tiktok-login edge fn (hidden until the app is approved / ?tiktok=1) */}
-            <div className="relative">
-               <TikTokLoginButton isSignUp={isSignUp} iconOnly />
-               {lastUsed === 'tiktok' && <LastUsedBadge size="sm" className="-top-2 left-1/2 -translate-x-1/2" />}
-            </div>
+            {/* TikTok: redirects to TikTok Login Kit, handled by the tiktok-login edge fn (hidden until the app is approved / ?tiktok=1).
+                Philippines page: only inside TikTok's own browser. */}
+            {philippines && !tiktokInApp ? null : (
+               <div className="relative">
+                  <TikTokLoginButton isSignUp={isSignUp} iconOnly />
+                  {lastUsed === 'tiktok' && <LastUsedBadge size="sm" className="-top-2 left-1/2 -translate-x-1/2" />}
+               </div>
+            )}
 
-            {/* Facebook: a live tile once enabled (the big button above when inside Facebook); hidden until then */}
+            {/* Facebook: a small tile only inside other apps' browsers (the big button above everywhere else) */}
             {facebookEnabled && !facebookPrimary ? <FacebookAuthButton isSignUp={isSignUp} variant="tile" /> : null}
          </div>
 

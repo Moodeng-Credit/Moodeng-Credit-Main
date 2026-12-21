@@ -1,0 +1,177 @@
+// Statement step (spec 3.11 update): which of the last 30 days the borrower's statement files cover.
+// Coverage counts the days a document SPANS (its printed period, else its first and last row), not days with
+// a transaction: a quiet account never reaches 28 "active" days (HANDOFF section 7). Known weakness, stated
+// on the team card: a range proves the document spans those days, not that every row is shown (a cropped
+// screenshot). Calendar-month statements are fine: this month + last month together cover the window.
+// Dates are Manila days (Asia/Manila, UTC+8, no DST). Pure: no Deno, no npm, so vitest imports it too.
+
+export type Range = { from: string; to: string };
+export type Coverage = {
+   /** Covered days inside the last `lookbackDays`, capped at `windowDays`. */
+   days: number;
+   /** days ≥ minDays AND the last covered day is within RECENT_DAYS of today (the most recent week is shown). */
+   complete: boolean;
+   /** Every day of the last `windowDays` is covered. */
+   all: boolean;
+   /** Covered runs inside the window, oldest first. */
+   seen: Range[];
+   /** Missing runs inside the window, oldest first. */
+   need: Range[];
+   window: Range;
+};
+export const WINDOW_DAYS = 30;
+export const LOOKBACK_DAYS = 35;
+export const MIN_DAYS_DEFAULT = 28;
+export const REFRESH_DAYS_DEFAULT = 30;
+/** The last covered day must be within this many days of today (Manila) for "complete" (the last week is never all missing). */
+export const RECENT_DAYS = 7;
+
+/**
+ * QUIET DAYS between two pages (Jed, BPI, 2026-12-14): one screenshot ends on 23 Nov, the next starts on 25 Nov,
+ * and nothing happened on the 24th, so no page can ever "span" it. A gap of at most this many days with covered
+ * days on BOTH sides counts as covered. Longer gaps, and the days before the first or after the last page, never do.
+ */
+export const QUIET_GAP_DAYS = 3;
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
+const dayNo = (iso: string) => Math.round(Date.parse(`${iso}T00:00:00Z`) / DAY_MS);
+const isoOf = (n: number) => new Date(n * DAY_MS).toISOString().slice(0, 10);
+export const isIsoDay = (v: unknown): v is string => typeof v === 'string' && ISO.test(v) && Number.isFinite(Date.parse(`${v}T00:00:00Z`));
+export const addDays = (iso: string, n: number) => isoOf(dayNo(iso) + n);
+export const daysBetween = (a: string, b: string) => dayNo(b) - dayNo(a);
+
+/** Today in Manila (UTC+8), as YYYY-MM-DD. */
+export const manilaToday = (now: Date | number = Date.now()) => new Date((typeof now === 'number' ? now : now.getTime()) + 8 * 3_600_000).toISOString().slice(0, 10);
+
+/**
+ * A MISREAD YEAR IN THE PAST (2026-12-02: one GCash screenshot of 28 Nov to 2 Dec was read as "28 Nov 2025" to
+ * "2 Dec 2026", so one photo counted as the whole month and the history passed with about a week shown). On a
+ * PHOTO, rows before a gap of more than this many days are strays, not history: only the rows after the last such
+ * gap count, and a printed start more than this many days before them is not used. A PDF keeps its printed period
+ * and all its rows (a quiet account's three-month statement with one row last week is real).
+ */
+export const STRAY_GAP_DAYS = 60;
+/** The longest one photo can span with no rows to back it (the migration 20261221110000 uses the same). */
+export const PHOTO_MAX_SPAN_DAYS = 120;
+
+/**
+ * One file's range: the statement's printed period when it has one, else its first and last row date.
+ * Dates after today are cut to today (a misread year); on a photo, stray early dates are not used
+ * (STRAY_GAP_DAYS); a range with no usable date is null. Pure.
+ */
+export const fileRange = (
+   period: { start?: string | null; end?: string | null },
+   rowDates: readonly string[],
+   today: string,
+   opts: { photo?: boolean } = {}
+): Range | null => {
+   let rows = rowDates.map((d) => String(d).slice(0, 10)).filter(isIsoDay).sort();
+   let start = isIsoDay(period.start) ? period.start : null;
+   if (opts.photo) {
+      let keep = 0;
+      for (let i = 1; i < rows.length; i++) if (dayNo(rows[i]) - dayNo(rows[i - 1]) > STRAY_GAP_DAYS) keep = i;
+      rows = rows.slice(keep);
+      if (start && rows.length && dayNo(rows[0]) - dayNo(start) > STRAY_GAP_DAYS) start = null;
+      // No rows to check it with: no phone screen shows four months, so a printed start that far back is not used.
+      if (start && !rows.length && isIsoDay(period.end) && dayNo(period.end) - dayNo(start) > PHOTO_MAX_SPAN_DAYS) start = null;
+   }
+   let from = start ?? rows[0] ?? null;
+   let to = isIsoDay(period.end) ? period.end : (rows[rows.length - 1] ?? null);
+   if (!from && to) from = to;
+   if (!to && from) to = from;
+   if (!from || !to) return null;
+   if (from > to) [from, to] = [to, from];
+   if (from > today) return null;
+   if (to > today) to = today;
+   return { from, to };
+};
+
+const runs = (days: number[], on: Set<number>, want: boolean): Range[] => {
+   const out: Range[] = [];
+   let start: number | null = null;
+   for (let i = 0; i <= days.length; i++) {
+      const hit = i < days.length && on.has(days[i]) === want;
+      if (hit && start === null) start = days[i];
+      if (!hit && start !== null) {
+         out.push({ from: isoOf(start), to: isoOf(days[i - 1]) });
+         start = null;
+      }
+   }
+   return out;
+};
+
+/** Which of the last `windowDays` days (ending today, Manila) the files cover. Pure. */
+export const coverageOf = (
+   files: ReadonlyArray<Range | null>,
+   today: string,
+   opts: { minDays?: number; windowDays?: number; lookbackDays?: number; quietGapDays?: number } = {}
+): Coverage => {
+   const windowDays = opts.windowDays ?? WINDOW_DAYS;
+   const lookback = Math.max(windowDays, opts.lookbackDays ?? LOOKBACK_DAYS);
+   const minDays = Math.min(windowDays, Math.max(1, opts.minDays ?? MIN_DAYS_DEFAULT));
+   const t = dayNo(today);
+   const covered = new Set<number>();
+   for (const f of files) {
+      if (!f || !isIsoDay(f.from) || !isIsoDay(f.to)) continue;
+      const a = Math.max(dayNo(f.from), t - lookback + 1);
+      const b = Math.min(dayNo(f.to), t);
+      for (let d = a; d <= b; d++) covered.add(d);
+   }
+   // Quiet days between two pages: a short gap with covered days on both sides is covered.
+   const quiet = Math.max(0, opts.quietGapDays ?? QUIET_GAP_DAYS);
+   const sorted = [...covered].sort((x, y) => x - y);
+   for (let i = 1; i < sorted.length; i++) {
+      const gap = sorted[i] - sorted[i - 1] - 1;
+      if (gap > 0 && gap <= quiet) for (let d = sorted[i - 1] + 1; d < sorted[i]; d++) covered.add(d);
+   }
+   const windowList = Array.from({ length: windowDays }, (_, i) => t - windowDays + 1 + i);
+   const days = Math.min(windowDays, covered.size);
+   const last = covered.size ? Math.max(...covered) : Number.NEGATIVE_INFINITY;
+   return {
+      days,
+      complete: days >= minDays && last >= t - (RECENT_DAYS - 1),
+      all: windowList.every((d) => covered.has(d)),
+      seen: runs(windowList, covered, true),
+      need: runs(windowList, covered, false),
+      window: { from: isoOf(windowList[0]), to: today }
+   };
+};
+
+/** A file that lies wholly before the window (last month's statement only). Pure. */
+export const isOld = (r: Range | null, today: string, windowDays = WINDOW_DAYS) => Boolean(r && r.to < addDays(today, -(windowDays - 1)));
+
+/** The two longest runs, back in date order (the sentence names at most two). Pure. */
+export const twoLongest = (list: Range[]): Range[] =>
+   list.length <= 2
+      ? list
+      : [...list]
+           .sort((a, b) => daysBetween(b.from, b.to) - daysBetween(a.from, a.to) || a.from.localeCompare(b.from))
+           .slice(0, 2)
+           .sort((a, b) => a.from.localeCompare(b.from));
+
+/** Is a statement submitted at `submittedAt` still fresh `now` (fewer than `refreshDays` days old)? Pure. */
+export const isFresh = (submittedAt: string | null | undefined, now: number, refreshDays = REFRESH_DAYS_DEFAULT) => {
+   const at = submittedAt ? Date.parse(submittedAt) : Number.NaN;
+   return Number.isFinite(at) && now - at < Math.max(1, refreshDays) * DAY_MS;
+};
+
+/** A statement that covers fewer days than this cannot stand in for a month of income. */
+export const PROOF_MIN_DAYS = 14;
+/** A statement whose last row is older than this many days cannot stand in for the income proof. */
+export const PROOF_MAX_AGE_DAYS = 14;
+export type Thin = { why: 'short' | 'old'; days: number };
+/**
+ * TOO THIN TO BE THE PROOF (2026-12-13: six screenshots of two days, a month old, were read as "about ₱39,808 a
+ * month" and counted as proven income). `spanDays` = days from the first row to the last, `lastDay` = the last
+ * row's date. Short wins over old (days = the days covered); old: days = how long ago it ends. Null = fine. Pure.
+ */
+export const thinStatement = (spanDays: number | null | undefined, lastDay: string | null | undefined, today: string): Thin | null => {
+   const span = Number.isFinite(spanDays) ? Math.max(0, Math.round(spanDays as number)) : 0;
+   if (span < PROOF_MIN_DAYS) return { why: 'short', days: span };
+   if (lastDay && isIsoDay(lastDay) && isIsoDay(today)) {
+      const age = dayNo(today) - dayNo(lastDay);
+      if (age > PROOF_MAX_AGE_DAYS) return { why: 'old', days: age };
+   }
+   return null;
+};

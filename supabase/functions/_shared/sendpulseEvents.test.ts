@@ -22,14 +22,18 @@ Deno.test('a first-time "Get Started" without a code', () => {
          contactId: 'sp-contact-1',
          contactName: 'Aya Albarracin',
          codes: [],
+         typedCodes: [],
          at: Date.parse('2026-09-29T07:22:40Z'),
          fromPerson: true,
          text: null,
          hasAttachment: false,
          imageUrls: [],
+         videoUrls: [],
+         fileUrls: [],
          isButtonTap: false,
          isPostback: false,
-         payload: null
+         payload: null,
+         mid: null
       }
    ]);
 });
@@ -45,6 +49,21 @@ Deno.test('codes from a typed message, the raw info, or the mdng_code the link s
    assertEquals(parseSendPulseEvents([info], NOW)[0].codes, ['MDNG-95BC0D']);
    const variable = { ...subscribe, contact: { ...subscribe.contact, variables: { mdng_code: 'MDNG-4CC380' } } };
    assertEquals(parseSendPulseEvents([variable], NOW)[0].codes, ['MDNG-4CC380']);
+});
+
+Deno.test('the saved mdng_code is not a typed code: a later "YES" is still just YES', () => {
+   const yes = {
+      ...subscribe,
+      title: 'incoming_message',
+      contact: { ...subscribe.contact, last_message: 'YES', variables: { mdng_code: 'MDNG-4CC380' } },
+      info: { message: { channel_data: { message: { text: 'YES', attachments: [] } } } }
+   };
+   const [event] = parseSendPulseEvents([yes], NOW);
+   assertEquals(event.text, 'YES');
+   assertEquals(event.codes, ['MDNG-4CC380']);
+   assertEquals(event.typedCodes, []);
+   const typed = { ...yes, contact: { ...yes.contact, last_message: 'MDNG-3D66AD' }, info: {} };
+   assertEquals(parseSendPulseEvents([typed], NOW)[0].typedCodes, ['MDNG-3D66AD']);
 });
 
 Deno.test("the bot's own outgoing messages never count as the person", () => {
@@ -120,6 +139,26 @@ Deno.test('what the person wrote: platform text first, then last_message; attach
       }
    };
    assertEquals(parseSendPulseEvents([photos], NOW)[0].imageUrls, ['https://scontent.xx.fbcdn.net/v/a.jpg?x=1', 'https://scontent.xx.fbcdn.net/v/b.jpg?x=2']);
+   assertEquals(parseSendPulseEvents([photos], NOW)[0].fileUrls, []);
+   // A PDF sent in the chat: type "file" (shape seen in messenger_contact_events, 2026-11-29).
+   const pdf = {
+      ...photos,
+      info: { message: { channel_data: { message: { attachments: [{ type: 'file', payload: { url: 'https://cdn.fbsbx.com/v/t59/statement.pdf?x=1', title: null } }] } } } }
+   };
+   const parsed = parseSendPulseEvents([pdf], NOW)[0];
+   assertEquals([parsed.fileUrls, parsed.imageUrls, parsed.hasAttachment], [['https://cdn.fbsbx.com/v/t59/statement.pdf?x=1'], [], true]);
+
+   // The 👍 like is an "image" sticker: never a photo, and it reads as a typed 👍 (2026-11-25).
+   const sticker = (id: string) => ({
+      ...subscribe,
+      title: 'incoming_message',
+      contact: { ...subscribe.contact, last_message: 'https://scontent.xx.fbcdn.net/v/like.png' },
+      info: { message: { channel_data: { message: { attachments: [{ type: 'image', payload: { url: 'https://scontent.xx.fbcdn.net/v/s.png', sticker_id: id } }] } } } }
+   });
+   const [like] = parseSendPulseEvents([sticker('369239263222822')], NOW);
+   assertEquals([like.text, like.hasAttachment, like.imageUrls], ['👍', false, []]);
+   const [other] = parseSendPulseEvents([sticker('126361874215276')], NOW);
+   assertEquals([other.hasAttachment, other.imageUrls], [true, []]);
 
    const tap = { ...subscribe, title: 'incoming_message', info: { message: { channel_data: { postback: { payload: 'GET_STARTED' } } } } };
    assertEquals(parseSendPulseEvents([tap], NOW)[0].isButtonTap, true);
@@ -137,4 +176,20 @@ Deno.test('what the person wrote: platform text first, then last_message; attach
 
    // A subscribe never carries text, even though last_message is set.
    assertEquals(parseSendPulseEvents([subscribe], NOW)[0].text, null);
+});
+
+Deno.test('a video they sent: Messenger’s shape (type video, payload.url) gives its URL; anything else gives none', () => {
+   const vid = (attachments: unknown[]) => ({
+      ...subscribe,
+      title: 'incoming_message',
+      contact: { ...subscribe.contact, last_message: null },
+      info: { message: { channel_data: { message: { attachments } } } }
+   });
+   const a = parseSendPulseEvents([vid([{ type: 'video', payload: { url: 'https://video.xx.fbcdn.net/v/t42/a.mp4?x=1' } }])], NOW)[0];
+   assertEquals([a.hasAttachment, a.videoUrls, a.imageUrls], [true, ['https://video.xx.fbcdn.net/v/t42/a.mp4?x=1'], []]);
+   // No URL, or not https: an attachment we cannot use (the bot then asks them to type instead).
+   const b = parseSendPulseEvents([vid([{ type: 'video' }, { type: 'video', payload: { url: 'http://x/a.mp4' } }])], NOW)[0];
+   assertEquals([b.hasAttachment, b.videoUrls], [true, []]);
+   const c = parseSendPulseEvents([vid([{ type: 'file', payload: { url: 'https://cdn.fbsbx.com/v/a.mov' } }])], NOW)[0];
+   assertEquals([c.hasAttachment, c.videoUrls, c.imageUrls], [true, [], []]);
 });

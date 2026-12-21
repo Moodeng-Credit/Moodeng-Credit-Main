@@ -20,6 +20,8 @@ export interface AffiliateCode {
    is_active: boolean;
    /** The borrower's own invite code (link /invite/CODE), not a team-made one. */
    personal?: boolean;
+   /** New friends on this code earn the payout when their loan is funded (paid on the 15th and 30th). */
+   pay_on_funding?: boolean;
 }
 
 export type AffiliatePayoutStatus = 'unpaid' | 'paid' | 'voucher' | null;
@@ -37,6 +39,12 @@ export interface AffiliateReferral {
    friend_referral_id?: string | null;
    borrowed: boolean;
    repaid: boolean;
+   /** Earned when their loan was funded (pay_on_funding code, joined after the switch) — not on repayment. */
+   funded_reward?: boolean;
+   /** Personal code, invite_reward = pandesal (20261201120000): the Pandesal this friend earned you (only when they did). */
+   pandesal?: number | null;
+   /** ...and whether you claimed it. */
+   pandesal_claimed?: boolean;
    /** They repaid, but only a loan that doesn't count (held under 24h, or funded by you). */
    repaid_not_counted?: boolean;
    /** They repaid, but paid every loan off more than 2 weeks before it was due — too early to count (no $5). */
@@ -129,6 +137,31 @@ export interface AffiliateClaim {
    created_at: string;
 }
 
+/** What a closed partner still sees: money already sent. Unpaid money is never in it (it would say a friend repaid). */
+export interface AffiliateClosedSummary {
+   endedAt: string;
+   paidFriends: number;
+   sent: number;
+   payments: Array<{ amount: number; tx_hash: string | null; sent_at: string }>;
+}
+
+const parseClosedSummary = (raw: unknown): AffiliateClosedSummary | null => {
+   if (!raw || typeof raw !== 'object') return null;
+   const s = raw as Record<string, unknown>;
+   if (typeof s.ended_at !== 'string') return null;
+   const payments = Array.isArray(s.payments) ? (s.payments as Array<Record<string, unknown>>) : [];
+   return {
+      endedAt: s.ended_at,
+      paidFriends: Number(s.paid_friends) || 0,
+      sent: Number(s.sent) || 0,
+      payments: payments.map((p) => ({
+         amount: Number(p.amount) || 0,
+         tx_hash: typeof p.tx_hash === 'string' ? p.tx_hash : null,
+         sent_at: String(p.sent_at)
+      }))
+   };
+};
+
 export interface AffiliateDashboardData {
    codes: AffiliateCode[];
    referrals: AffiliateReferral[];
@@ -139,15 +172,30 @@ export interface AffiliateDashboardData {
    paused: boolean;
    /** Take a $5 as a voucher instead (Giftaway on, Philippines only). */
    voucher: { available: boolean; amountPhp: number };
+   /** The team turned this person's dashboard off (app_private.affiliate_dashboard_off): no friends, no codes. */
+   closed?: boolean;
+   /** Closed only: the frozen totals (app_private.affiliate_closed_summary). Never anything about a friend. */
+   closedSummary?: AffiliateClosedSummary | null;
    /** Set only when an admin opens someone else's dashboard (admin_affiliate_dashboard). */
    viewing?: { id: string; username: string | null; display_name: string | null } | null;
 }
 
 /** locked = their friend repaid, but the $5 waits until they repay a loan themself. */
 export type AffiliateStage =
-   'paid' | 'owed' | 'voucher' | 'locked' | 'repaid' | 'too_early' | 'borrowed' | 'approved' | 'rejected' | 'checking' | 'signed_up';
+   | 'paid'
+   | 'owed'
+   | 'voucher'
+   | 'locked'
+   | 'repaid'
+   | 'too_early'
+   | 'borrowed'
+   | 'approved'
+   | 'rejected'
+   | 'checking'
+   | 'signed_up';
 
 export function referralStage(r: AffiliateReferral, unlocked = true): AffiliateStage {
+   if (r.funded_reward && r.payout_status) return r.payout_status === 'paid' ? 'paid' : 'owed';
    if (r.repaid && r.claimed) return 'repaid';
    if (r.repaid) {
       if (r.payout_status === 'paid') return 'paid';
@@ -183,6 +231,8 @@ export function affiliateTotals(referrals: AffiliateReferral[], unlocked = true)
       if (r.repaid) {
          totals.repaid += 1;
          totals.earned += amount;
+      } else if (r.funded_reward && r.payout_status) {
+         totals.earned += amount;
       }
       // A $5 taken as a voucher counts as paid: it's theirs, just not in USDC.
       if (stage === 'paid' || stage === 'voucher') totals.paid += amount;
@@ -190,6 +240,22 @@ export function affiliateTotals(referrals: AffiliateReferral[], unlocked = true)
       if ((stage === 'borrowed' || stage === 'locked') && !r.claimed) totals.pending += amount;
    }
    return totals;
+}
+
+/**
+ * Next payday for funded-friend rewards, in Bangkok: the 15th, or the 30th (the last day in February);
+ * after the 30th it's the next month's 15th. Mirrors app_private.affiliate_payday.
+ */
+export function nextAffiliatePayday(now: Date = new Date()): Date {
+   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: 'numeric', day: 'numeric' })
+      .formatToParts(now)
+      .reduce<Record<string, number>>((acc, p) => (p.type === 'literal' ? acc : { ...acc, [p.type]: Number(p.value) }), {});
+   const { year, month, day } = parts;
+   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+   const late = Math.min(30, lastDay);
+   if (day <= 15) return new Date(Date.UTC(year, month - 1, 15));
+   if (day <= late) return new Date(Date.UTC(year, month - 1, late));
+   return new Date(Date.UTC(year, month, 15));
 }
 
 /**
@@ -266,6 +332,8 @@ export function parseAffiliateDashboard(data: unknown): AffiliateDashboardData {
          available: raw.voucher?.available === true,
          amountPhp: Number(raw.voucher?.amountPhp) || AFFILIATE_VOUCHER_PHP
       },
+      closed: raw.closed === true,
+      closedSummary: parseClosedSummary((raw as { closed_summary?: unknown }).closed_summary),
       viewing: raw.viewing ?? null
    };
 }
@@ -306,6 +374,187 @@ export async function fetchAdminAffiliateDashboard(who: string): Promise<Affilia
    if (error) throw error;
    return parseAffiliateDashboard(data);
 }
+
+/** A friend on one of your team-made codes whose loan is past its deadline (app_private.affiliate_overdue_for). */
+export interface AffiliateOverdueFriend {
+   first_name: string;
+   full_name?: string | null;
+   username?: string | null;
+   facebook_name?: string | null;
+   facebook_url?: string | null;
+   /** Digits only; set only for codes the team switched contacts on for (referral_codes.share_due_contacts). */
+   whatsapp?: string | null;
+   code: string;
+   /** Last day they could pay on time (YYYY-MM-DD, the loan's own timezone). */
+   due_date: string;
+   days_late: number;
+   /** Still owed on their past-due loans, USD. */
+   owed: number;
+   loans: number;
+}
+
+/** A phone number as digits only, or null when it is missing or too short to be one. */
+function whatsappDigits(value: unknown): string | null {
+   const digits = typeof value === 'string' ? value.replace(/\D/g, '') : '';
+   return digits.length >= 8 ? digits : null;
+}
+
+export function parseAffiliateOverdue(data: unknown): AffiliateOverdueFriend[] {
+   if (!Array.isArray(data)) return [];
+   return data
+      .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object')
+      .map((r) => ({
+         first_name: typeof r.first_name === 'string' && r.first_name ? r.first_name : 'Friend',
+         full_name: typeof r.full_name === 'string' ? r.full_name : null,
+         username: typeof r.username === 'string' ? r.username : null,
+         facebook_name: typeof r.facebook_name === 'string' ? r.facebook_name : null,
+         facebook_url: typeof r.facebook_url === 'string' ? r.facebook_url : null,
+         whatsapp: whatsappDigits(r.whatsapp),
+         code: typeof r.code === 'string' ? r.code : '',
+         due_date: typeof r.due_date === 'string' ? r.due_date : '',
+         days_late: Math.max(1, Number(r.days_late) || 1),
+         owed: Math.max(0, Number(r.owed) || 0),
+         loans: Math.max(1, Number(r.loans) || 1)
+      }));
+}
+
+/** Yours, or (admin, read-only) the person at /affiliate?user=… */
+export async function fetchAffiliateOverdue(who?: string): Promise<AffiliateOverdueFriend[]> {
+   const supabase = getSupabaseBrowserClient();
+   const { data, error } = who
+      ? await supabase.rpc('admin_affiliate_overdue_friends', { p_who: who })
+      : await supabase.rpc('my_affiliate_overdue_friends');
+   if (error) throw error;
+   return parseAffiliateOverdue(data);
+}
+
+/** "2 friends need a reminder" */
+export function overdueBadgeText(n: number): string {
+   return n === 1 ? '1 friend needs a reminder' : `${n} friends need a reminder`;
+}
+
+export const AFFILIATE_OVERDUE_SAMPLE: AffiliateOverdueFriend[] = [
+   {
+      first_name: 'Jun',
+      full_name: 'Jun Reyes',
+      username: 'junreyes',
+      facebook_name: 'Jun Reyes',
+      facebook_url: null,
+      whatsapp: '639170000002',
+      code: 'BELLE',
+      due_date: '2026-11-24',
+      days_late: 7,
+      owed: 27.5,
+      loans: 1
+   },
+   {
+      first_name: 'Ana',
+      full_name: 'Ana Cruz',
+      username: null,
+      facebook_name: 'Ana Cruz',
+      facebook_url: 'https://www.facebook.com/example.ana',
+      code: 'BELLE',
+      due_date: '2026-11-29',
+      days_late: 2,
+      owed: 16.5,
+      loans: 1
+   }
+];
+
+/**
+ * A friend on one of your codes with a payment due in the next 10 days (app_private.affiliate_due_soon_for).
+ * Only codes the team switched on (referral_codes.share_due_contacts) return anyone; the only list with phone numbers.
+ */
+export interface AffiliateDueSoonFriend {
+   first_name: string;
+   full_name?: string | null;
+   username?: string | null;
+   facebook_name?: string | null;
+   facebook_url?: string | null;
+   /** Digits only (e.g. 639170000001), or null when they gave none. */
+   whatsapp: string | null;
+   code: string;
+   /** Last day they can pay on time (YYYY-MM-DD, the loan's own timezone). */
+   due_date: string;
+   /** 0 = due today, 1 = tomorrow… */
+   days_left: number;
+   /** Still owed on their loans due in the window, USD. */
+   owed: number;
+   loans: number;
+}
+
+export function parseAffiliateDueSoon(data: unknown): AffiliateDueSoonFriend[] {
+   if (!Array.isArray(data)) return [];
+   return data
+      .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object')
+      .map((r) => {
+         const digits = typeof r.whatsapp === 'string' ? r.whatsapp.replace(/\D/g, '') : '';
+         return {
+            first_name: typeof r.first_name === 'string' && r.first_name ? r.first_name : 'Friend',
+            full_name: typeof r.full_name === 'string' ? r.full_name : null,
+            username: typeof r.username === 'string' ? r.username : null,
+            facebook_name: typeof r.facebook_name === 'string' ? r.facebook_name : null,
+            facebook_url: typeof r.facebook_url === 'string' ? r.facebook_url : null,
+            whatsapp: digits.length >= 8 ? digits : null,
+            code: typeof r.code === 'string' ? r.code : '',
+            due_date: typeof r.due_date === 'string' ? r.due_date : '',
+            days_left: Math.max(0, Number(r.days_left) || 0),
+            owed: Math.max(0, Number(r.owed) || 0),
+            loans: Math.max(1, Number(r.loans) || 1)
+         };
+      });
+}
+
+/** Yours, or (admin, read-only) the person at /affiliate?user=… */
+export async function fetchAffiliateDueSoon(who?: string): Promise<AffiliateDueSoonFriend[]> {
+   const supabase = getSupabaseBrowserClient();
+   const { data, error } = who
+      ? await supabase.rpc('admin_affiliate_due_soon_friends', { p_who: who })
+      : await supabase.rpc('my_affiliate_due_soon_friends');
+   if (error) throw error;
+   return parseAffiliateDueSoon(data);
+}
+
+/** "Due today" / "Due tomorrow" / "Due in 4 days" */
+export function dueSoonText(daysLeft: number): string {
+   if (daysLeft <= 0) return 'Due today';
+   return daysLeft === 1 ? 'Due tomorrow' : `Due in ${daysLeft} days`;
+}
+
+/** +63 917 000 0001 for a Philippine number, +<digits> for any other. */
+export function whatsappDisplay(digits: string): string {
+   const ph = /^63(\d{3})(\d{3})(\d{4})$/.exec(digits);
+   return ph ? `+63 ${ph[1]} ${ph[2]} ${ph[3]}` : `+${digits}`;
+}
+
+export const AFFILIATE_DUE_SOON_SAMPLE: AffiliateDueSoonFriend[] = [
+   {
+      first_name: 'Maria',
+      full_name: 'Maria Santos',
+      username: 'mariasantos',
+      facebook_name: 'Maria Santos',
+      facebook_url: null,
+      whatsapp: '639170000001',
+      code: 'BELLE',
+      due_date: '2026-12-12',
+      days_left: 1,
+      owed: 22,
+      loans: 1
+   },
+   {
+      first_name: 'Paolo',
+      full_name: 'Paolo Garcia',
+      username: null,
+      facebook_name: 'Paolo Garcia',
+      facebook_url: 'https://www.facebook.com/example.paolo',
+      whatsapp: null,
+      code: 'BELLE',
+      due_date: '2026-12-18',
+      days_left: 7,
+      owed: 16.5,
+      loans: 1
+   }
+];
 
 export async function submitReferralClaim(friendName: string, friendContact: string, facebookUrl = ''): Promise<void> {
    const { error } = await getSupabaseBrowserClient().rpc('submit_referral_claim', {

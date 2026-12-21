@@ -40,7 +40,10 @@ import { sendFacebookSteps } from './facebookStepsSend.ts';
 import { loadNeedsIdCheck } from './preKycGate.ts';
 import { testAccountRow } from './testAccount.ts';
 import { idApprovalBlock, type IdEvent, isIdTrackUser, sendIdTelegram } from './idTrack.ts';
+import { ladderGateOf } from './adminCreditLevel.ts';
 import { autoRejectForStrikes, loadCallStrikes, REJECT_LABEL, type StrikeReason, strikeVerdict } from './callStrikes.ts';
+import { CLOSED_WORDS, closedBody, closedKindOf, type ClosedLoan } from './closedWords.ts';
+import { HOME_HOLD_BODY, HOME_HOLD_TITLE, isOnLinkedHold } from './linkedHoldGate.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -308,7 +311,7 @@ const BORROWER_MESSAGES = {
    // Emma's "Post-meeting recap".
    approved: {
       title: "🎉 You're approved!",
-      body: 'Great meeting you! Tap to request your first $15 loan.\n⚠️ Pay on time: missed payments are flagged and close your account.\nPS: reply here with your other social media so we can reach you.',
+      body: 'Great meeting you! Tap to request your first loan.\n⚠️ Pay on time: missed payments are flagged and close your account.\nPS: reply here with your other social media so we can reach you.',
       url: APPLY_URL
    },
    // Rejected after the call. Rejected is final, so no "contact Emma for funding" line; invite them
@@ -343,11 +346,59 @@ const BORROWER_MESSAGES = {
       body: "Thank you for your answers. We're sorry, we can't offer you a loan right now: your monthly costs are high compared with your income, and we don't want a loan to make things harder for you. We wish you all the best 🦛",
       url: SITE_URL
    },
+   // Income questions said "Not yet" (student, nothing coming in, an allowance). Kind, no amounts, no other
+   // lenders: come back when there is money they earn or that comes in every month.
+   rejected_not_yet: {
+      title: 'Not yet',
+      body: "Thank you for your answers. Our loans need money you earn, or money that comes in every month. Come back when you have that — we'd love to help then. 🦛",
+      url: SITE_URL
+   },
    // Same person as an account we already turned down. Says nothing about how we know.
    rejected_linked: {
-      title: 'About your Moodeng application',
-      body: "We're sorry, we can't offer you a loan, so your application has been closed.",
+      title: CLOSED_WORDS.applied.title,
+      body: closedBody('applied'),
       url: SITE_URL
+   },
+   // A new sign-up who never sent a money paper after two reminders (signupNoPapers.ts). Words from GAPS2.md C.
+   rejected_no_papers: {
+      title: 'About your Moodeng application',
+      body: "We closed your application because we didn't get your papers. Thank you for your time.",
+      url: SITE_URL
+   },
+   // Someone we already approved or lent to, stopped from new loans (gambling in their history, stopNewLoans).
+   // Never says why. Which one is picked from their loans (closedWords.ts): repaid everything, still owing
+   // (asked to repay it), or approved but never borrowed.
+   no_new_loans: {
+      title: CLOSED_WORDS.repaid.title,
+      body: closedBody('repaid'),
+      url: SITE_URL
+   },
+   no_new_loans_never_borrowed: {
+      title: CLOSED_WORDS.applied.title,
+      body: closedBody('applied'),
+      url: SITE_URL
+   },
+   no_new_loans_owing: {
+      title: CLOSED_WORDS.owing.title,
+      body: closedBody('owing'),
+      url: `${SITE_URL}/repay`
+   },
+   // One new borrower per home (linkedHold.ts): someone they live with is still new. Never names who.
+   linked_hold: {
+      title: 'Not yet 🦛',
+      body: "We start with one borrower per home. Once the first one has repaid on time, we'll message you to book your call.",
+      url: SITE_URL
+   },
+   // The same hold when someone in their home was turned down for sending no papers: no loan to wait for.
+   linked_hold_home: {
+      title: HOME_HOLD_TITLE,
+      body: HOME_HOLD_BODY,
+      url: SITE_URL
+   },
+   linked_hold_released: {
+      title: 'You can continue 🦛',
+      body: 'Good news — you can book your call with our team now.',
+      url: CONNECT_URL
    },
    rejected_reschedules: {
       title: 'About your Moodeng application',
@@ -408,19 +459,28 @@ const STRIKE_MESSAGE: Record<StrikeReason, BorrowerMessageKind> = {
    missed_calls: 'rejected_missed_calls',
    too_many_reschedules: 'rejected_reschedules',
    income_costs: 'rejected_income',
-   linked_account: 'rejected_linked'
+   linked_account: 'rejected_linked',
+   no_income: 'rejected_not_yet',
+   // Gambling in their history: closed, and nothing about how we know (the same words as a linked account).
+   gambling: 'rejected_linked',
+   no_papers: 'rejected_no_papers'
 };
 // What the borrower is told on a reject: the strike reason, else before/after the call.
 const rejectMessage = (preCall: boolean, strikeReason?: StrikeReason | null): BorrowerMessageKind =>
    strikeReason ? STRIKE_MESSAGE[strikeReason] : preCall ? 'rejected_pre_call' : 'rejected';
 type BorrowerMessage = { title: string; body: string; url: string };
+/** What a turned-down borrower is told (before any pre-KYC swap): for tests of the automatic reasons. */
+export const rejectedMessageFor = (preCall: boolean, strikeReason?: StrikeReason | null) => {
+   const kind = rejectMessage(preCall, strikeReason);
+   return { kind, message: BORROWER_MESSAGES[kind], preKycSwap: Boolean(PRE_KYC_MESSAGES[kind]) };
+};
 
 // Pre-KYC gate: the borrower isn't ID-verified yet, so approval unlocks ID verification (not the
 // loan), and anything that sends them back sends them to book again on /onboarding/connect.
 const PRE_KYC_MESSAGES: Partial<Record<BorrowerMessageKind, BorrowerMessage>> = {
    approved: {
       title: "🎉 You're approved!",
-      body: 'Great meeting you! Tap to request your first $15 loan (last step: a 2-min ID check).\n⚠️ Pay on time: missed payments are flagged and close your account.',
+      body: 'Great meeting you! Tap to request your first loan (last step: a 2-min ID check).\n⚠️ Pay on time: missed payments are flagged and close your account.',
       url: APPLY_URL
    },
    no_show: {
@@ -449,28 +509,27 @@ const PRE_KYC_MESSAGES: Partial<Record<BorrowerMessageKind, BorrowerMessage>> = 
 // window, and the call can be days after they connected).
 const PRE_KYC_EMAIL: ReadonlySet<BorrowerMessageKind> = new Set(['approved', 'no_show']);
 
-// Sent on Messenger after the approval message: one card, three buttons (was a wall of links).
+// Sent on Messenger after the approval message: one card (was a wall of links).
+// No Coins.ph videos: it is gone (George, 2026-12-16). There is no newer repay video yet.
 export const APPROVED_VIDEOS_CARD: MessengerCard = {
-   title: '📺 3 one-minute videos',
-   subtitle: 'Before your first loan: start, cash out, repay.',
+   title: '📺 2 short videos',
+   subtitle: 'Before your first loan: start, cash out.',
    button: { title: '▶️ Get started', url: 'https://www.youtube.com/shorts/G4hibvp-T9g' },
-   moreButtons: [
-      { title: '▶️ Cash out', url: 'https://www.youtube.com/watch?v=SMasdjEpDkg' },
-      { title: '▶️ Repay', url: 'https://www.youtube.com/watch?v=Eu9JzDMOSmw' }
-   ]
+   moreButtons: [{ title: '▶️ Cash out (PDAX)', url: 'https://www.youtube.com/shorts/IyObBHW3Sbg' }]
 };
 // Titles from Moodeng Credit's YouTube channel (kept for the email/Telegram text versions).
 export const APPROVED_VIDEOS_TEXT =
-   '📺 3 quick videos before your first loan:\n\n' +
+   '📺 2 quick videos before your first loan:\n\n' +
    '1️⃣ How to get started on Moodeng (6 simple steps)\nhttps://www.youtube.com/shorts/G4hibvp-T9g\n\n' +
-   '2️⃣ How to cash out your loan via Coins.ph\nhttps://www.youtube.com/watch?v=SMasdjEpDkg\n\n' +
-   '3️⃣ How to repay your loan in 1 minute (Coins.ph)\nhttps://www.youtube.com/watch?v=Eu9JzDMOSmw\n\n' +
+   '2️⃣ How to cash out your loan via PDAX\nhttps://www.youtube.com/shorts/IyObBHW3Sbg\n\n' +
    'Questions? Just reply here 🦛';
 
 // The button under the message: same wording on Messenger and Telegram.
 const ctaLabel = (msg: BorrowerMessage, kind: BorrowerMessageKind) =>
    msg.url === VERIFY_URL
       ? 'Verify my ID'
+      : kind === 'linked_hold_released'
+        ? 'Book my call'
       : msg.url === CONNECT_URL || kind === 'no_show' || kind === 'call_cancelled' || kind === 'spot_released'
         ? 'Pick a new time'
         : kind === 'approved'
@@ -491,13 +550,14 @@ export const buildApprovedWhatsAppTemplate = (firstName: string | null | undefin
 
 // Indonesia track: every kind in Bahasa on Telegram (their one channel), always — whatever
 // notif_account_activity says. The English Telegram copy below is skipped for them.
-const ID_EVENT: Record<BorrowerMessageKind, IdEvent> = {
+const ID_EVENT: Partial<Record<BorrowerMessageKind, IdEvent>> = {
    approved: 'access_approved',
    rejected: 'access_rejected',
    rejected_pre_call: 'access_rejected',
    rejected_missed_calls: 'access_rejected',
    rejected_reschedules: 'access_rejected',
    rejected_income: 'access_rejected',
+   rejected_not_yet: 'access_rejected',
    rejected_linked: 'access_rejected',
    no_show: 'call_no_show',
    call_cancelled: 'call_cancelled',
@@ -509,19 +569,59 @@ const ID_EVENT: Record<BorrowerMessageKind, IdEvent> = {
    expired: 'access_expired'
 };
 
-export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow, requestedKind: BorrowerMessageKind) => {
+/**
+ * Their own first-loan amount (whole US dollars), or null when we can't be sure of it: the lookup failed,
+ * no group on file (members from before the groups), or the group is only the default for someone who
+ * never gave their income (which is also what a missing account reads as). Null = say no number at all.
+ */
+export const knownFirstLoanUsd = async (svc: SupabaseClient, userId: string): Promise<number | null> => {
+   try {
+      const { data, error } = await svc.rpc('limit_ceiling_for', { p_user: userId });
+      if (error) return null;
+      const ladder = data as { start?: number | string; group?: string | null; source?: string; answered?: boolean } | null;
+      if (!ladder?.group || (ladder.source === 'sign_up' && ladder.answered !== true)) return null;
+      const start = Number(ladder.start);
+      return Number.isInteger(start) && start > 0 ? start : null;
+   } catch {
+      return null;
+   }
+};
+/** Staging's approved message named this amount for everyone; it still does while the ladder gate is closed. */
+export const STAGING_FIRST_LOAN_USD = 15;
+/** Is the ladder gate positively closed (ladder_deploy_state.functions_deployed_at unset, or no such table yet)? */
+export const approvalGateClosed = async (svc: SupabaseClient): Promise<boolean> => {
+   try {
+      const { data, error } = await svc.from('ladder_deploy_state').select('functions_deployed_at').limit(1).maybeSingle();
+      return ladderGateOf(data as { functions_deployed_at?: string | null } | null, error) === 'closed';
+   } catch {
+      return false;
+   }
+};
+/** "your first loan" → "your first $10 loan" (their own amount), for the approved message. */
+export const withFirstLoanAmount = (body: string, usd: number) => body.replace('your first loan', () => `your first $${usd} loan`);
+
+/** Tells the borrower; answers the channels that took it (push, Messenger, Telegram, email). */
+export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow, requestedKind: BorrowerMessageKind): Promise<{ ways: string[] }> => {
+   const ways: string[] = [];
    const idTrack = await isIdTrackUser(svc, borrower.id);
    // The other-lenders list is Philippine apps: Indonesia-track people keep the plain closed message.
    const kind: BorrowerMessageKind = requestedKind === 'rejected_pre_call' && idTrack ? 'rejected' : requestedKind;
    // No button under the pre-call or automatic rejections: there's nothing for them to do on Moodeng.
    const noButton =
-      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_linked';
-   if (idTrack) await sendIdTelegram(svc, borrower.id, ID_EVENT[kind]);
+      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_not_yet' || kind === 'rejected_linked' || kind === 'rejected_no_papers' || kind === 'no_new_loans' || kind === 'no_new_loans_never_borrowed' || kind === 'linked_hold' || kind === 'linked_hold_home';
+   const idEvent = ID_EVENT[kind];
+   if (idTrack && idEvent) await sendIdTelegram(svc, borrower.id, idEvent);
    const preKycMsg = PRE_KYC_MESSAGES[kind] && (await loadNeedsIdCheck(svc, borrower.id, borrower)) ? PRE_KYC_MESSAGES[kind] : undefined;
-   const msg: BorrowerMessage = preKycMsg ?? BORROWER_MESSAGES[kind];
+   const baseMsg: BorrowerMessage = preKycMsg ?? BORROWER_MESSAGES[kind];
+   // "Your first loan" carries their own amount only when their group is known; otherwise no number.
+   // Ladder gate CLOSED: staging's exact text, "your first $15 loan", for everyone (final review 2026-11-30).
+   const gateClosed = kind === 'approved' ? await approvalGateClosed(svc) : false;
+   const firstLoanUsd = gateClosed ? STAGING_FIRST_LOAN_USD : kind === 'approved' && !idTrack ? await knownFirstLoanUsd(svc, borrower.id) : null;
+   const msg: BorrowerMessage = firstLoanUsd ? { ...baseMsg, body: withFirstLoanAmount(baseMsg.body, firstLoanUsd) } : baseMsg;
    if (preKycMsg && PRE_KYC_EMAIL.has(kind) && borrower.email) {
       try {
          await sendEmail(borrower.email, msg.title, `${msg.body}\n\n${msg.url}`);
+         ways.push('email');
       } catch (err) {
          console.error('loanAccess: email failed for', borrower.id, err instanceof Error ? err.message : err);
       }
@@ -535,7 +635,8 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
          tag: 'loan-access',
          requireInteraction: kind === 'approved'
       });
-      await sendPushToUser(svc, borrower.id, buildPayload, { urgency: 'high' });
+      const pushed = await sendPushToUser(svc, borrower.id, buildPayload, { urgency: 'high' });
+      if ((pushed as { sent?: number } | undefined)?.sent) ways.push('push');
    } catch (err) {
       console.error('loanAccess: push failed for', borrower.id, err instanceof Error ? err.message : err);
    }
@@ -545,6 +646,7 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
       text: `${msg.title}\n${msg.body}`,
       ...(noButton ? {} : { card: { title: '👉 Next step', button: { title: ctaLabel(msg, kind), url: msg.url } } })
    });
+   if (messenger.ok) ways.push('Messenger');
    if (!messenger.ok && messenger.reason !== 'no_contact') console.log('loanAccess: messenger skipped for', borrower.id, messenger.reason);
    // Approved but Messenger couldn't tell them (outside its 24h window): the WhatsApp template.
    if (kind === 'approved' && !messenger.ok && borrower.whatsapp_contact_id && borrower.notif_whatsapp !== false) {
@@ -572,10 +674,10 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
       }));
       if (!steps.ok) console.log('loanAccess: facebook steps not sent for', borrower.id, steps.reason);
    }
-   // Approved: the how-to videos right after, so they know how to get started, cash out and repay
+   // Approved: the how-to videos right after, so they know how to get started and cash out
    // before their first loan (George, 2026-10-13).
    if (kind === 'approved' && messenger.ok) {
-      const videos = await sendMessengerMessage(borrower.messenger_psid, { text: '📺 Watch these first (1 min each) 👇', card: APPROVED_VIDEOS_CARD });
+      const videos = await sendMessengerMessage(borrower.messenger_psid, { text: '📺 Watch these first (1 min or less) 👇', card: APPROVED_VIDEOS_CARD });
       if (!videos.ok) console.log('loanAccess: approval videos skipped for', borrower.id, videos.reason);
    }
 
@@ -602,10 +704,12 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
                ]
             ]
          });
+         ways.push('Telegram');
       } catch (err) {
          console.error('loanAccess: telegram failed for', borrower.id, err instanceof Error ? err.message : err);
       }
    }
+   return { ways };
 };
 
 // ---- Decide (admin Approve / Reject) ----------------------------------------------------------
@@ -807,8 +911,22 @@ export const rejectUser = async (
    svc: SupabaseClient,
    userId: string,
    decidedBy: string,
-   opts: { strikeReason?: StrikeReason | null } = {}
-): Promise<{ ok: boolean; summary: string }> => {
+   // flipped: the database already set them to rejected, in the same transaction as its own checks
+   // (signup_no_papers_reject); only what follows a reject happens here: cards, call, message, Discord.
+   opts: { strikeReason?: StrikeReason | null; flipped?: boolean } = {}
+): Promise<{ ok: boolean; summary: string; ways?: string[] }> => {
+   if (opts.flipped) {
+      const { data: flipped, error: flippedError } = await svc
+         .from('users')
+         .select(BORROWER_COLUMNS)
+         .eq('id', userId)
+         .eq('loan_access_status', 'rejected')
+         .eq('loan_access_reject_reason', opts.strikeReason ?? '')
+         .maybeSingle();
+      if (flippedError) throw new Error(flippedError.message);
+      if (!flipped) return { ok: false, summary: 'Not rejected: nothing to tell them.' };
+      return afterReject(svc, userId, flipped as BorrowerRow, decidedBy, opts);
+   }
    const { data: pending } = await svc
       .from('loan_access_requests')
       .select('id')
@@ -843,6 +961,17 @@ export const rejectUser = async (
       };
    }
 
+   return afterReject(svc, userId, borrower as BorrowerRow, decidedBy, opts);
+};
+
+/** What follows a reject with no pending request: cards stamped, a booked call cancelled, their message, Discord. */
+const afterReject = async (
+   svc: SupabaseClient,
+   userId: string,
+   borrower: BorrowerRow,
+   decidedBy: string,
+   opts: { strikeReason?: StrikeReason | null }
+): Promise<{ ok: boolean; summary: string; ways: string[] }> => {
    await stampDecisionCards(
       svc,
       'loan_access',
@@ -860,10 +989,48 @@ export const rejectUser = async (
       callNote = '\n⚠️ Their booked call was NOT cancelled — cancel it on Cal.com.';
    }
    const preCall = await isBeforeAnyCall(svc, borrower as BorrowerRow);
-   await notifyBorrower(svc, borrower as BorrowerRow, rejectMessage(preCall, opts.strikeReason));
+   const told = await notifyBorrower(svc, borrower as BorrowerRow, rejectMessage(preCall, opts.strikeReason));
    const summary = `🚫 Rejected${opts.strikeReason ? ' automatically' : ''} ${who(borrower as BorrowerRow)} — by ${decidedBy}${callNote}`;
    await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
-   return { ok: true, summary };
+   return { ok: true, summary, ways: told.ways };
+};
+
+/**
+ * No new loans for someone we already approved or lent to (George 2026-12-13: gambling in their history, "if
+ * someone wants a new loan"). rejectUser never undoes an approval; this does, on purpose: loan access goes to
+ * 'rejected' (the loans insert then refuses a new request), with the reason on the user. Their open loan is not
+ * touched: they are told it stays the same and to repay it. /reopen then /approve undoes it (reopen also
+ * stops the rule from firing on them again). No change when already rejected.
+ * reason 'team_request' (2026-12-18): the team turned down a request from Admin → Requests ("Started, not sent"),
+ * with the same kind words (George: "Send kind message").
+ */
+export const stopNewLoans = async (
+   svc: SupabaseClient,
+   userId: string,
+   decidedBy: string,
+   reason: StrikeReason | 'team_request'
+): Promise<{ ok: boolean; summary: string; owing: boolean }> => {
+   const { data: borrower, error } = await svc
+      .from('users')
+      .update({ loan_access_status: 'rejected', loan_access_reject_reason: reason })
+      .eq('id', userId)
+      .or('loan_access_status.is.null,loan_access_status.neq.rejected')
+      .select(BORROWER_COLUMNS)
+      .maybeSingle();
+   if (error) throw new Error(error.message);
+   if (!borrower) return { ok: false, summary: 'Already rejected, or not found: nothing changed.', owing: false };
+   const { data: loans, error: loansError } = await svc
+      .from('loans')
+      .select('loan_status, repayment_status, refunded_at, offplatform_settled_at')
+      .eq('borrower_user_id', userId)
+      .eq('loan_status', 'Lent');
+   // Unread loans: say the careful thing (the message that asks them to repay).
+   const closed = loansError ? 'owing' : closedKindOf((loans ?? []) as ClosedLoan[]);
+   const owing = closed === 'owing';
+   await notifyBorrower(svc, borrower as BorrowerRow, owing ? 'no_new_loans_owing' : closed === 'repaid' ? 'no_new_loans' : 'no_new_loans_never_borrowed');
+   const summary = `🚫 No new loans${reason === 'team_request' ? ' (request turned down)' : ' (automatic)'} for ${who(borrower as BorrowerRow)} — by ${decidedBy}${owing ? '. They still have a loan to repay.' : ''}`;
+   await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
+   return { ok: true, summary, owing };
 };
 
 // ---- After a Reject: for good / for now / approve after all ------------------------------------
@@ -1016,7 +1183,19 @@ export const reopenLoanAccess = async (svc: SupabaseClient, userId: string, by: 
       .select('id, username, email, display_name')
       .maybeSingle();
    if (error) throw new Error(error.message);
-   if (!reopened) return { ok: false, summary: "They aren't rejected — nothing to reopen." };
+   if (!reopened) {
+      // On the one-borrower-per-home hold (linkedHold.ts): /reopen lets them go now, and the hold never comes back.
+      if (await isOnLinkedHold(svc, userId)) {
+         const now = new Date().toISOString();
+         await svc.from('linked_account_alerts').update({ hold_released_at: now, team_cleared_at: now }).eq('user_id', userId);
+         const { data: held } = await svc.from('users').select(BORROWER_COLUMNS).eq('id', userId).maybeSingle();
+         if (held) await notifyBorrower(svc, held as BorrowerRow, 'linked_hold_released');
+         const summary = `▶️ Hold lifted: ${held ? who(held as BorrowerRow) : userId} — they were told they can book their call. — by ${by}`;
+         await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
+         return { ok: true, summary };
+      }
+      return { ok: false, summary: "They aren't rejected or on hold — nothing to reopen." };
+   }
    // The team let them back in: the linked-accounts auto-reject leaves them alone from now on.
    await svc.from('linked_account_alerts').upsert({ user_id: userId, team_cleared_at: new Date().toISOString() });
    await stampDecisionCards(svc, 'loan_access', userId, { header: `🔓 REOPENED — ${personName(reopened)} can book a call and ask again`, by });

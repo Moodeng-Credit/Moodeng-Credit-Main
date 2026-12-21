@@ -131,7 +131,9 @@ function StandardTab({ tab, isActive, isBorrower, isLocked }: { tab: NavTab; isA
    );
 }
 
-export default function BottomNav() {
+/** payOnly: no tabs, only the Pay button a page sets (overdue borrowers on /repay: every tab led back to
+ *  /account-restricted). Renders nothing when the page sets none. See src/lib/bottomNavMode.ts. */
+export default function BottomNav({ payOnly = false }: { payOnly?: boolean }) {
    const isBorrower = useIsBorrower();
    const userRole = useSelector((state: RootState) => state.auth.user?.userRole);
    const userId = useSelector((state: RootState) => state.auth.user?.id);
@@ -144,6 +146,22 @@ export default function BottomNav() {
    const borrowerTabs = showCashOut ? BORROWER_TABS.map((tab) => (tab.path === '/repay' ? CASH_OUT_TAB : tab)) : BORROWER_TABS;
    const navItems: NavItem[] = activePrimaryAction ? REPAY_ACTION_TABS : isBorrower ? borrowerTabs : LENDER_TABS;
    const needsRoleSelection = !userRole;
+
+   if (payOnly) {
+      if (!activePrimaryAction) return null;
+      return (
+         <nav
+            aria-label="Pay"
+            className="bottom-nav-shell fixed left-1/2 z-50 w-[calc(100%-40px)] max-w-[400px] -translate-x-1/2 overflow-visible rounded-md-pill bg-md-neutral-100 px-5 py-3 shadow-md-nav"
+         >
+            <div className="relative h-[60px]">
+               <div className="pointer-events-none absolute bottom-1 left-1/2 z-50 w-20 -translate-x-1/2">
+                  <PrimaryActionSlot action={activePrimaryAction} />
+               </div>
+            </div>
+         </nav>
+      );
+   }
 
    return (
       <nav className="bottom-nav-shell fixed left-1/2 z-50 w-[calc(100%-40px)] max-w-[400px] -translate-x-1/2 overflow-visible rounded-md-pill bg-md-neutral-100 px-5 py-3 shadow-md-nav">

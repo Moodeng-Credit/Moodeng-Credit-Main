@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { buildGrade, otherNamesFrom, verdictFor } from './preScreening.ts';
+import { aboutYouFrom, buildGrade, carriedPdfRead, lockedPdfFacts, lockedPdfState, otherNamesFrom, verdictFor } from './preScreening.ts';
 
 const QUESTIONS = [
    { id: 'work', text: 'Job?' },
@@ -137,7 +137,7 @@ Deno.test('pre-screening: no proof of income sent = no income part', () => {
    assertEquals(grade.flags, []);
 });
 
-import { confirmText, parsePreScreeningCallback, parseReasonPrompt, reasonFromConfirm } from './preScreeningDecision.ts';
+import { borrowerLine, confirmText, parsePreScreeningCallback, parseReasonPrompt, reasonFromConfirm } from './preScreeningDecision.ts';
 
 Deno.test('pre-screening: decision buttons parse, and nothing else does', () => {
    const id = '0df3967b-1633-48ed-a5a6-17df9940e020';
@@ -207,4 +207,119 @@ Deno.test('❌ Other: typed reason round-trips through the prompt tag and confir
 Deno.test('otherNamesFrom: account and Facebook names that differ from the typed name', () => {
    assertEquals(otherNamesFrom('Juan Dela Cruz', ['AJ Lee', 'AJ Lee', null]), ['AJ Lee']);
    assertEquals(otherNamesFrom('Juan Dela Cruz', ['juan  dela cruz', '', undefined]), []);
+});
+
+Deno.test('aboutYouFrom: the sign-up card answers for the story check', () => {
+   assertEquals(aboutYouFrom({ about_gender: 'female', about_age: 27, about_kids: 2 }), { gender: 'woman', age: 27, kids: '2' });
+   assertEquals(aboutYouFrom({ about_gender: 'male', about_age: 40, about_kids: 5 })?.kids, '5 or more');
+   assertEquals(aboutYouFrom({ about_gender: 'female', about_age: 27, about_kids: 0 })?.kids, '0');
+   assertEquals(aboutYouFrom({ about_gender: null, about_age: 27, about_kids: 1 }), null);
+   assertEquals(aboutYouFrom(null), null);
+});
+
+// The card's links survive a keyboard that is rebuilt from scratch (auto ✅ / auto ❌): ▶️ Watch the answers
+// always, 💰 Income check only when the income questions were asked.
+Deno.test('card links: Watch the answers always, Income check only when the income questions were asked', async () => {
+   const { autoGoodRows, autoNotFitRows, preScreeningLinkRows } = await import('./preScreening.ts');
+   const id = '00000000-0000-0000-0000-000000000001';
+   const urls = (rows: Array<Array<{ text: string; url?: string }>>) => rows.flat().filter((b) => b.url).map((b) => `${b.text} ${b.url}`);
+   const watch = `https://moodeng.app/admin/pre-screening?screen=${id}`;
+   const check = `💰 Income check https://moodeng.app/admin/income-checks/${id}`;
+   for (const rows of [preScreeningLinkRows(id, true), autoGoodRows(id, true), autoNotFitRows(id, true)]) {
+      const list = urls(rows as Array<Array<{ text: string; url?: string }>>);
+      if (list.length !== 2 || !list[0].endsWith(watch) || list[1] !== check) throw new Error(`both links expected, got ${JSON.stringify(list)}`);
+   }
+   for (const rows of [preScreeningLinkRows(id), autoGoodRows(id), autoNotFitRows(id, false)]) {
+      const list = urls(rows as Array<Array<{ text: string; url?: string }>>);
+      if (list.length !== 1 || !list[0].endsWith(watch)) throw new Error(`only the answers link expected, got ${JSON.stringify(list)}`);
+   }
+   // the auto ✅ card keeps its overrule button first
+   const first = autoGoodRows(id, true)[0][0] as { callback_data?: string };
+   if (first.callback_data !== `ps:no:${id}`) throw new Error('overrule button missing');
+});
+
+// 👤 Open profile (adminProfile.ts): on every keyboard built from scratch once they have an account, beside
+// ▶️ Watch the answers (or on its own row next to the long auto ❌ button); none before sign-up.
+Deno.test('card links: 👤 Open profile once they have an account, kept on the auto ✅ / ❌ keyboards', async () => {
+   const { autoGoodRows, autoNotFitRows, preScreeningLinkRows } = await import('./preScreening.ts');
+   const id = '00000000-0000-0000-0000-000000000001';
+   const user = '00000000-0000-4000-8000-0000000000aa';
+   const profile = { text: '👤 Open profile', url: `https://moodeng.app/admin/user/${user}` };
+   assertEquals(preScreeningLinkRows(id, false, user), [[{ text: '▶️ Watch the answers', url: `https://moodeng.app/admin/pre-screening?screen=${id}` }, profile]]);
+   assertEquals(autoGoodRows(id, true, user)[1][1], profile);
+   assertEquals(autoGoodRows(id, true, user).length, 3);
+   // The long auto ❌ link stays alone; the profile button sits beside the short 💰 Income check, or on its own row.
+   assertEquals(autoNotFitRows(id, true, user)[1][1], profile);
+   assertEquals(autoNotFitRows(id, false, user)[1], [profile]);
+   for (const rows of [preScreeningLinkRows(id, true, null), autoGoodRows(id, true), autoNotFitRows(id, false, undefined)]) {
+      assertEquals(rows.flat().some((b) => b.text === '👤 Open profile'), false);
+   }
+});
+
+// ── locked proof-of-income PDF opened with the password they sent on Messenger ─────────────────────────────
+const LOCKED = { passwords: {}, stillLocked: ['statement.pdf'], unlock: null };
+
+Deno.test('lockedPdfState: nothing opens it → locked, "could not open" (the ask goes out)', () => {
+   const s = lockedPdfState(LOCKED, undefined, false);
+   assertEquals([s.locked, s.how, s.stillLocked], [true, 'failed', ['statement.pdf']]);
+});
+
+Deno.test('lockedPdfState: the password they typed opens it → not locked, "typed", password for the reader only', () => {
+   const s = lockedPdfState(LOCKED, { 'statement.pdf': 'pw-1' }, false);
+   assertEquals([s.locked, s.how, s.stillLocked, s.passwords], [false, 'typed', [], { 'statement.pdf': 'pw-1' }]);
+});
+
+Deno.test('lockedPdfState: a re-grade after it was opened (read on the row) → not locked again, no second ask', () => {
+   const s = lockedPdfState(LOCKED, undefined, true);
+   assertEquals([s.locked, s.how], [false, 'typed']);
+});
+
+Deno.test('lockedPdfState: the published-rule password still wins and says "standard"', () => {
+   const s = lockedPdfState({ passwords: { 'statement.pdf': 'rule' }, stillLocked: [], unlock: 'standard' }, { 'statement.pdf': 'typed' }, false);
+   assertEquals([s.locked, s.how, s.passwords], [false, 'standard', { 'statement.pdf': 'rule' }]);
+});
+
+Deno.test('lockedPdfState: two locked files, the typed password opens one → the other still counts as locked', () => {
+   const s = lockedPdfState({ passwords: {}, stillLocked: ['a.pdf', 'b.pdf'], unlock: null }, { 'a.pdf': 'pw' }, false);
+   assertEquals([s.locked, s.how, s.stillLocked], [true, 'typed', ['b.pdf']]);
+});
+
+const OPENED_READ = {
+   readable: true,
+   problem: null,
+   doc_type: 'gcash_history' as const,
+   holder_name: null,
+   institution: 'GCash',
+   currency: 'PHP',
+   period_start: '2026-10-31',
+   period_end: '2026-11-28',
+   months_covered: 0.95,
+   transactions: 120,
+   monthly_in: 30000,
+   monthly_income_usd: 500,
+   net_pay: null,
+   warnings: []
+};
+
+Deno.test('carriedPdfRead: only a readable read that the typed password got', () => {
+   const income = { files: 1, read: OPENED_READ, score: null, note: '' };
+   const base = { overall: 80, verdict: 'good' as const, summary: '', unheard: 0, answers: [] };
+   assertEquals(carriedPdfRead({ ...base, income, pdf_unlocked_at: '2026-11-30T13:15:15Z' } as never)?.monthly_in, 30000);
+   assertEquals(carriedPdfRead({ ...base, income } as never), null);
+   assertEquals(carriedPdfRead({ ...base, income: { ...income, read: { ...OPENED_READ, readable: false } }, pdf_unlocked_at: 'x' } as never), null);
+   assertEquals(carriedPdfRead(null), null);
+});
+
+Deno.test('lockedPdfFacts: what Gemini is told is the read only', () => {
+   const facts = lockedPdfFacts(OPENED_READ as never);
+   assertEquals(Object.keys(facts).includes('problem'), false);
+   assertEquals([facts.doc_type, facts.monthly_in], ['gcash_history', 30000]);
+});
+
+Deno.test('pre-screening: borrower line on a decided card', () => {
+   assertEquals(borrowerLine(true, 1, 1), '👤 Already a borrower — 1 loan, repaid · can borrow');
+   assertEquals(borrowerLine(true, 3, 2), '👤 Already a borrower — 3 loans, 2 repaid · can borrow');
+   assertEquals(borrowerLine(false, 2, 2), '👤 Already a borrower — 2 loans, all repaid');
+   assertEquals(borrowerLine(true, 0, 0), '🔓 Already approved to borrow (no loan yet)');
+   assertEquals(borrowerLine(false, 0, 0), null);
 });

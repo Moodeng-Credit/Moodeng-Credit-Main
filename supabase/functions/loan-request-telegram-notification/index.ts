@@ -2,8 +2,21 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { adminUserUrl } from '../_shared/adminCards.ts';
+import { withProfileButton } from '../_shared/adminProfile.ts';
 import { capStatus } from '../_shared/loanCap.ts';
+import { fundingLinksNote, loadFundingLinks } from '../_shared/fundingLinks.ts';
+import { householdRequestLines, loadHousehold } from '../_shared/householdLinks.ts';
+import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
+import { postReminderAnswerCard } from '../_shared/reminderAnswers.ts';
+import { sickFollowUp } from '../_shared/sickReason.ts';
+import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
+import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: statement step
+import { readSwitches, rememberRequestCard, repeatRequestLines, whyNowFollowUp } from '../_shared/repeatAutoEligibleLoad.ts';
 import { postDiscord } from '../_shared/discord.ts';
+import { loadDoubtLines } from '../_shared/notAddingUpLoad.ts';
+import { loadPaydayGap } from '../_shared/paydayGap.ts';
+import { loadPayRouteLines } from '../_shared/payRouteLine.ts';
+import { tier1RequestNote } from '../_shared/incomeLadder.ts';
 import { buildTelegramLoanRequestMessage } from '../_shared/telegramLoanNotifications.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { sendIdTelegram } from '../_shared/idTrack.ts';
@@ -49,6 +62,24 @@ const authorizeInternalRequest = async (supabase: SupabaseClient, req: Request) 
    }
 
    return { authorized: true, status: 200, error: null };
+};
+
+/** A signed-in, active Moodeng admin (as in admin-loan-notify). */
+const isAdminCaller = async (supabase: SupabaseClient, req: Request): Promise<boolean> => {
+   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+   // A user's session is a JWT; anything else is not worth asking the auth server about.
+   if (token.split('.').length !== 3) return false;
+   const { data, error } = await supabase.auth.getUser(token);
+   const id = data?.user?.id;
+   if (error || !id) return false;
+   const { data: admin } = await supabase
+      .from('admin_users')
+      .select('user_id')
+      .eq('user_id', id)
+      .eq('active', true)
+      .in('role', ['owner', 'admin', 'support'])
+      .maybeSingle();
+   return Boolean(admin);
 };
 
 const INCOME_DOCS_URL = 'https://moodeng.app/admin/income-docs';
@@ -106,7 +137,10 @@ serve(async (req) => {
 
    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
    const authorization = await authorizeInternalRequest(supabase, req);
-   if (!authorization.authorized) {
+   // Admin → Loan requests shows the team's post about a request. An admin's own sign-in may only READ it: below, their
+   // call is always a dry run, so it can never post to Telegram or Discord.
+   const readOnly = !authorization.authorized && (await isAdminCaller(supabase, req));
+   if (!authorization.authorized && !readOnly) {
       return new Response(JSON.stringify({ error: authorization.error }), {
          status: authorization.status,
          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
@@ -114,7 +148,48 @@ serve(async (req) => {
    }
 
    try {
-      const { loanId, dryRun = false, mock = false } = await req.json().catch(() => ({}));
+      const body = await req.json().catch(() => ({}));
+      const { loanId } = body;
+      const mock = !readOnly && Boolean(body.mock);
+      const action = readOnly ? undefined : body.action;
+      const dryRun = readOnly || Boolean(body.dryRun);
+
+      // The borrower just saved their "Why now?" answer (save_loan_request_context, switch why_now_card):
+      // post it under the request's team card and refresh the stored verdict. Switch off → nothing.
+      if (action === 'why_now') {
+         if (!loanId) {
+            return new Response(JSON.stringify({ error: 'loanId is required' }), { status: 400, headers: corsHeaders });
+         }
+         const result = await whyNowFollowUp(supabase, loanId, {
+            send: (chatId, text, replyTo) => sendTelegramMessage(chatId, text, replyTo ? { replyToMessageId: replyTo } : {}),
+            cap: (id) => capStatus(supabase, id)
+         });
+         return new Response(JSON.stringify(result), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      // Their answers to "someone is sick" (save_loan_sick_answers): one line under the request's team card. Team only.
+      if (action === 'sick_answers') {
+         if (!loanId) {
+            return new Response(JSON.stringify({ error: 'loanId is required' }), { status: 400, headers: corsHeaders });
+         }
+         const result = await sickFollowUp(supabase, loanId, {
+            send: (chatId, text, replyTo) => sendTelegramMessage(chatId, text, replyTo ? { replyToMessageId: replyTo } : {})
+         });
+         return new Response(JSON.stringify(result), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      // "Can't pay on time?" — a new "I need more days" / "Call me" (the reminder_answers trigger, migration
+      // 20261220130000): one short card to the admins' channel with ✅ Done. dryRun returns the text only.
+      if (action === 'reminder_answer') {
+         const answerId = typeof body.answerId === 'string' ? body.answerId : '';
+         const result = await postReminderAnswerCard(
+            supabase,
+            answerId,
+            (chatId, text, keyboard) => sendTelegramMessage(chatId, text, { inlineKeyboard: keyboard }),
+            dryRun
+         );
+         return new Response(JSON.stringify(result), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
 
       if (mock) {
          const mockLoan = {
@@ -176,7 +251,8 @@ serve(async (req) => {
          return new Response(JSON.stringify({ error: 'Loan not found' }), { status: 404, headers: corsHeaders });
       }
 
-      if (loan.loan_status !== 'Requested') {
+      // A dry run sends nothing, so it may also build the post of a past loan: how the team reads the whole card between requests.
+      if (loan.loan_status !== 'Requested' && !dryRun) {
          return new Response(JSON.stringify({ message: 'Loan is not an active request.' }), { status: 200, headers: corsHeaders });
       }
 
@@ -196,7 +272,7 @@ serve(async (req) => {
 
       const loanUrl = buildLoanUrl(loan.id);
       // A request on hold isn't shown to lenders yet: tell the team why, and don't broadcast it.
-      const cap = loan.on_hold_reason === 'over_cap' ? await capStatus(supabase, loan.id).catch(() => null) : null;
+      const cap = loan.borrower_user_id ? await capStatus(supabase, loan.id).catch(() => null) : null;
       const holdNote =
          loan.on_hold_since && loan.on_hold_reason === 'over_cap'
             ? `🚧 OVER THEIR CAP: cap $${cap?.cap ?? '?'}, $${cap?.inUse ?? '?'} already in use, asking $${loan.loan_amount}.` +
@@ -204,13 +280,57 @@ serve(async (req) => {
               '\nHidden from lenders. To fund it: Fund on the board → Override → write why.\n\n'
             : loan.on_hold_since && loan.on_hold_reason === 'awaiting_call'
             ? '⏸ On hold until their video call: not shown to lenders. It goes live (and lenders are pinged) when you tap ✅ Showed up.\n\n'
+            : loan.on_hold_since && loan.on_hold_reason === 'awaiting_proof'
+            ? '⏸ PARKED: they have not sent the info we asked for (or it is not reviewed yet). Not on the board. It goes up when you tap ✅ Looks good in Admin → Proof requests.\n\n'
             : loan.on_hold_since
               ? '⏸ On hold (missed their video call): not shown to lenders until they book a new call.\n\n'
               : '';
       const message = holdNote + buildTelegramLoanRequestMessage(loan, history ?? [], borrower, loanUrl);
       // Admin copy (team Telegram + Discord) also says what proof of income they sent; the lender copy doesn't.
       const income = loan.borrower_user_id ? await incomeProofLine(supabase, loan.borrower_user_id).catch(() => null) : null;
-      const adminMessage = income ? `${income.line}\n\n${message}` : message;
+      // Soft cap: the request still goes to lenders and the borrower isn't told; only the team copy says so.
+      const softCapNote =
+         cap?.soft && cap.over
+            ? `⚠️ OVER THEIR SOFT CAP: cap $${cap.cap}, $${cap.inUse} already in use, asking $${loan.loan_amount}.` +
+              (cap.note ? ` Cap note: ${cap.note}` : '') +
+              '\nStill shown to lenders and the borrower is not told. Check before anyone funds it.\n\n'
+            : '';
+      // Observe-only lines (switches repeat_autofund / why_now_card; both off → none, card unchanged).
+      const switches = loan.borrower_user_id ? await readSwitches(supabase).catch(() => null) : null;
+      const repeatLines = await repeatRequestLines(supabase, loan, cap, { dry: Boolean(dryRun), ...(switches ? { switches } : {}) });
+      // Payday gap (2026-12-01): same "waiting for salary" reason, asked again right after repaying, a payment
+      // that eats a big part of one payday. Team-only, never blocks.
+      const autoLines = [...(await loadPaydayGap(supabase, loan)), ...repeatLines];
+      // Tier 1 (proven income under ₱10,000): flagged for the team's harsh check; never blocked, never shown to
+      // the borrower or to lenders. Indonesia has no tiers. A failed read says nothing rather than guess.
+      let tierInfo: { group?: string | null; tier1_pass?: boolean | null } | null = null;
+      if (loan.borrower_user_id && loan.market !== 'ID') {
+         try {
+            const { data: ceilingRow, error: ceilingError } = await supabase.rpc('limit_ceiling_for', { p_user: loan.borrower_user_id });
+            if (!ceilingError) tierInfo = (ceilingRow ?? null) as { group?: string | null; tier1_pass?: boolean | null } | null;
+         } catch {
+            tierInfo = null;
+         }
+      }
+      // HOOK statement step (switch statement_required): 🧾 the 30-day history line; links the fresh statement to this
+      // request. Not asked (switch off, test list, Indonesia) → no line. No fresh one (an old app) → said, never blocked.
+      const statement = await statementForRequest(supabase, loan.borrower_user_id, dryRun ? null : loan.id);
+      // Final check: other accounts on the same WhatsApp / Facebook / phone / cash-out address (mule case 12-01).
+      const fundingLinks = loan.borrower_user_id ? await loadFundingLinks(supabase, loan.borrower_user_id) : [];
+      const linksNote = fundingLinksNote(fundingLinks);
+      // 🏠 Someone else in their home has an open loan, a request or an application (team copy only).
+      const homeLines = householdRequestLines(
+         await loadHousehold(supabase, loan.borrower_user_id),
+         (fundingLinks ?? []).map((l) => l.user_id)
+      );
+      // 💰 "How do you get paid?": what they said and what their history shows (team copy only). Nothing until they answer.
+      const payLines = await loadPayRouteLines(supabase, loan.borrower_user_id);
+      const teamCopy = (extra: string[]) =>
+         composeAdminMessage(linksNote + tier1RequestNote(tierInfo) + softCapNote, income?.line, [...homeLines, ...payLines, ...autoLines, ...(statement.line ? [statement.line] : []), ...extra], message);
+      // 🔎 What they said against their own papers: the same lines as the box on their profile (notAddingUp.ts). Left out
+      // when the post would get too long for Telegram (4,096): the request itself must always go out.
+      const doubts = await loadDoubtLines(supabase, loan.borrower_user_id);
+      const adminMessage = teamCopy(teamCopy(doubts).length <= 3900 ? doubts : []);
 
       if (dryRun) {
          return new Response(JSON.stringify({ message, adminMessage, loanUrl }), {
@@ -224,9 +344,31 @@ serve(async (req) => {
       //    Both are best-effort so neither can block the other or the lender broadcast below.
       const adminChatId = await getSetting(supabase, 'kyc_alert_chat_id');
       if (adminChatId) {
-         await sendTelegramMessage(adminChatId, adminMessage, {
-            inlineKeyboard: [[{ text: 'View request', url: loanUrl }, ...(income?.doc ? [{ text: '📄 Income proof', url: INCOME_DOCS_URL }] : [])]]
+         const sent = await sendTelegramMessage(adminChatId, adminMessage, {
+            // 👤 Open profile: where each "doesn't add up" line opens the paper it came from.
+            inlineKeyboard: withProfileButton(
+               [[{ text: 'View request', url: loanUrl }, ...(income?.doc ? [{ text: '📄 Income proof', url: INCOME_DOCS_URL }] : [])]],
+               loan.borrower_user_id
+            )
          }).catch((err) => console.error('loan-request admin Telegram failed:', err instanceof Error ? err.message : err));
+         // Why-now on: keep the card's id so the answer can be posted as a reply under it.
+         if (switches?.whyNow && sent) await rememberRequestCard(supabase, loan.id, adminChatId, sent);
+         // FINAL warning before funding: the one risk check (_shared/riskVerdict.ts) as a reply under the card.
+         // Saved with this loan, so the Fund window shows the same read. Never blocks the request.
+         if (loan.borrower_user_id) {
+            try {
+               const v = await runRiskVerdict(supabase, loan.borrower_user_id, { stage: 'pre_fund', loanId: loan.id });
+               if (v) {
+                  const who = borrower?.username ? `@${borrower.username}` : null;
+                  await sendTelegramMessage(adminChatId, riskVerdictText(v, who), {
+                     replyToMessageId: (sent as { message_id?: number } | null)?.message_id,
+                     aboutUserIds: [loan.borrower_user_id]
+                  });
+               }
+            } catch (err) {
+               console.error('loan-request: risk check failed', err instanceof Error ? err.message : err);
+            }
+         }
       }
       await postDiscord(
          {

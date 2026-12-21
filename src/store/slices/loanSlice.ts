@@ -1,8 +1,10 @@
 import type { PayloadAction } from '@reduxjs/toolkit';
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
+import { parseRepayGrowth, type RepayGrowth } from '@/lib/limitGrowth';
 import { getLoanRequestCooldownMessage, type LoanRequestRepostStatus } from '@/lib/loanRequestRepostStatus';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { fetchMyLoanFeeDiscounts, withMyFeeDiscounts } from '@/lib/myLoanFeeDiscounts';
 import { parseRepaymentSchedule } from '@/lib/repaymentSchedule';
 import type { Database, Json } from '@/lib/supabase/types';
 import { fetchUser } from '@/store/slices/authSlice';
@@ -20,7 +22,21 @@ export type LoanSideEffectError = {
 };
 
 /** Reported by confirm-loan-payment when a repayment raised the borrower's credit limit. */
-export type CreditLevelUp = { fromLimit: number; toLimit: number };
+// unlocksAt: a Limit Spin paid before day 3 waits until then (the limit isn't raised yet).
+// `claim`: the raise was EARNED and waits for the borrower's "Claim" tap (spec 6p): the stored limit has not
+// moved; fromLimit / toLimit are the limit they have earned before and after. Same shape as the server's
+// CreditLevelUp (supabase/functions/_shared/creditProgression.ts).
+// grace: paid late but within 48 hours after the end of the due day: this raise is half the on-time step.
+// plusOne: the +$1 for an on-time repayment that earned no raise of its own (migration 20261206190000).
+export type CreditLevelUp = {
+   fromLimit: number;
+   toLimit: number;
+   spin?: boolean;
+   unlocksAt?: string;
+   claim?: boolean;
+   grace?: true;
+   plusOne?: true;
+};
 
 /** Thrown when the payment is confirmed-pending on-chain (HTTP 202) — caller should retry later, NOT treat as failure. */
 export class PaymentNotConfirmedError extends Error {
@@ -52,6 +68,7 @@ const mapSupabaseLoanToLoan = (row: LoanRow): Loan => ({
    trackingId: row.tracking_id,
    borrowerWallet: row.borrower_wallet ?? undefined,
    lenderWallet: row.lender_wallet ?? undefined,
+   vaultAddress: (row as { vault_address?: string | null }).vault_address ?? undefined,
    borrowerUser: row.borrower_user_id ?? undefined,
    lenderUser: row.lender_user_id ?? undefined,
    loanAmount: row.loan_amount,
@@ -88,7 +105,11 @@ const mapSupabaseLoanToLoan = (row: LoanRow): Loan => ({
    market: (row as { market?: string | null }).market === 'ID' ? 'ID' : undefined,
    ...mapIdrPeg(row as IdrPegRow),
    repaymentSchedule: parseRepaymentSchedule((row as { repayment_schedule?: unknown }).repayment_schedule) ?? undefined,
-   repaymentScheduleLateAt: (row as { repayment_schedule_late_at?: string | null }).repayment_schedule_late_at ?? undefined
+   repaymentScheduleLateAt: (row as { repayment_schedule_late_at?: string | null }).repayment_schedule_late_at ?? undefined,
+   // Fee discount (src/lib/feeDiscount.ts): merged on by withMyFeeDiscounts for the viewer's own loans only.
+   // Absent on every loan while the switch is off.
+   feeDiscountAmount: Number((row as { fee_discount_amount?: number | string | null }).fee_discount_amount ?? 0) || undefined,
+   feeDiscountState: (row as { fee_discount_state?: string | null }).fee_discount_state ?? undefined
 });
 
 const initialState: LoanState = {
@@ -136,9 +157,10 @@ export const createLoan = createAsyncThunk('loans/create', async (loanData: Crea
    const trackingId = `LOAN-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
 
    // repay_idr: Indonesia rupiah peg — the server sets the USD total from it (enforce_new_loan_terms).
-   const loanInsert: LoanInsert & { repay_idr?: number; repayment_schedule?: Json } = {
+   const loanInsert: LoanInsert & { repay_idr?: number; repayment_schedule?: Json; salary_day?: string } = {
       ...(loanData.repayIdr != null ? { repay_idr: loanData.repayIdr } : {}),
       ...(loanData.repaymentSchedule?.length ? { repayment_schedule: loanData.repaymentSchedule as unknown as Json } : {}),
+      ...(loanData.salaryDay ? { salary_day: loanData.salaryDay } : {}),
       tracking_id: trackingId,
       borrower_wallet: loanData.borrowerWallet || null,
       borrower_user_id: loanData.borrowerUserId || null,
@@ -165,19 +187,23 @@ export const createLoan = createAsyncThunk('loans/create', async (loanData: Crea
 
    trackMetaEvent('SubmitApplication', { value: loanData.loanAmount, currency: 'USD' });
 
-   return mapSupabaseLoanToLoan(data);
+   // A held fee discount is bound to the request by the insert trigger (team-only table): read it back.
+   const [withDiscount] = await withMyFeeDiscounts<LoanRow>(supabase, [data]);
+   return mapSupabaseLoanToLoan(withDiscount ?? data);
 });
 
 export const fetchLoans = createAsyncThunk('loans/fetch', async () => {
    const supabase = supabaseClient();
 
+   // Fee discounts: only on the signed-in person's own loans (borrowed or funded); nobody else's. Asked in parallel.
+   const discounts = fetchMyLoanFeeDiscounts(supabase);
    const { data, error } = await supabase.from('loans').select('*').order('created_at', { ascending: false });
 
    if (error) {
       throw new Error(error.message);
    }
 
-   return (data || []).map(mapSupabaseLoanToLoan);
+   return (await withMyFeeDiscounts<LoanRow>(supabase, data || [], discounts)).map(mapSupabaseLoanToLoan);
 });
 
 export const getLenderRepaidCount = createAsyncThunk('loans/getLenderRepaidCount', async (lenderUserId: string) => {
@@ -220,6 +246,7 @@ export const getUserLoans = createAsyncThunk(
          return [];
       }
 
+      const discounts = fetchMyLoanFeeDiscounts(supabase);
       const { data, error } = await supabase
          .from('loans')
          .select('*')
@@ -230,7 +257,7 @@ export const getUserLoans = createAsyncThunk(
          throw new Error(error.message);
       }
 
-      return (data || []).map(mapSupabaseLoanToLoan);
+      return (await withMyFeeDiscounts<LoanRow>(supabase, data || [], discounts)).map(mapSupabaseLoanToLoan);
    }
 );
 
@@ -338,7 +365,7 @@ export const { clearError, addLoan, updateLoan } = loanSlice.actions;
 export const confirmLoanPayment = createAsyncThunk<
    Loan,
    { loanId: string; hash: string; method: 'wallet' | 'base'; action: 'fund' | 'repay' | 'return-interest' },
-   { fulfilledMeta: { sideEffectErrors: LoanSideEffectError[]; creditLevelUp: CreditLevelUp | null } }
+   { fulfilledMeta: { sideEffectErrors: LoanSideEffectError[]; creditLevelUp: CreditLevelUp | null; growth: RepayGrowth | null } }
 >('loans/confirmPayment', async ({ loanId, hash, method, action }, { dispatch, fulfillWithValue }) => {
    const supabase = supabaseClient();
 
@@ -385,7 +412,9 @@ export const confirmLoanPayment = createAsyncThunk<
       sideEffectErrors: (data.sideEffectErrors as LoanSideEffectError[]) ?? [],
       // Set by the server only when this repayment actually raised the limit (exact, unlike comparing
       // before/after limits in the app, which a referral or admin edit in between could fake).
-      creditLevelUp: (data.creditLevelUp as CreditLevelUp | null | undefined) ?? null
+      creditLevelUp: (data.creditLevelUp as CreditLevelUp | null | undefined) ?? null,
+      // +$1 per on-time repayment: what this repayment added (0 allowed) and why not; null while that rule is off.
+      growth: parseRepayGrowth(data.growth)
    });
 });
 

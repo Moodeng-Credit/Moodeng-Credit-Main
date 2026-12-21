@@ -1,0 +1,1989 @@
+{
+ "note": "Made-up test statement. Not a real person, number or account.",
+ "seed": 20261107,
+ "holder_name": "JUAN DELA CRUZ",
+ "holder_number": "09170000000",
+ "period_start": "2026-11-01",
+ "period_end": "2026-11-30",
+ "order": "oldest_first",
+ "opening_balance": 214.35,
+ "ending_balance": 5439.98,
+ "total_debit": 131502.98,
+ "total_credit": 136728.61,
+ "lowest_balance": 5.47,
+ "highest_balance": 47447.29,
+ "rows_per_page": [
+  26,
+  30,
+  30,
+  30,
+  14
+ ],
+ "rows_per_shot": [
+  64,
+  68
+ ],
+ "overlap_rows": 2,
+ "files": [
+  "gcash-statement-shot1.jpg",
+  "gcash-statement-shot2.jpg"
+ ],
+ "full_quality_files": [
+  "gcash-statement-shot1-full.png",
+  "gcash-statement-shot2-full.png"
+ ],
+ "rows": [
+  {
+   "n": 1,
+   "date_time": "2026-11-01 11:18 AM",
+   "date": "2026-11-01",
+   "description": "Transfer from 09009261841 to 09170000000",
+   "reference": "7472487163264",
+   "amount": 1911.66,
+   "debit": null,
+   "credit": 1911.66,
+   "balance": 2126.01,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 2,
+   "date_time": "2026-11-01 01:31 PM",
+   "date": "2026-11-01",
+   "description": "Transfer from 09009261841 to 09170000000",
+   "reference": "4144991676788",
+   "amount": 2016.74,
+   "debit": null,
+   "credit": 2016.74,
+   "balance": 4142.75,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 3,
+   "date_time": "2026-11-01 04:10 PM",
+   "date": "2026-11-01",
+   "description": "Transfer from 09170000000 to 09003842202",
+   "reference": "9161792527651",
+   "amount": -4106,
+   "debit": 4106,
+   "credit": null,
+   "balance": 36.75,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 4,
+   "date_time": "2026-11-01 06:31 PM",
+   "date": "2026-11-01",
+   "description": "Transfer from 09002235292 to 09170000000",
+   "reference": "7519566118484",
+   "amount": 112.91,
+   "debit": null,
+   "credit": 112.91,
+   "balance": 149.66,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 5,
+   "date_time": "2026-11-01 10:27 PM",
+   "date": "2026-11-01",
+   "description": "Transfer from 09003135029 to 09170000000",
+   "reference": "8019174888031",
+   "amount": 1199.69,
+   "debit": null,
+   "credit": 1199.69,
+   "balance": 1349.35,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 6,
+   "date_time": "2026-11-01 11:52 PM",
+   "date": "2026-11-01",
+   "description": "Transfer from 09170000000 to 09003842202",
+   "reference": "3176328588975",
+   "amount": -1286,
+   "debit": 1286,
+   "credit": null,
+   "balance": 63.35,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 7,
+   "date_time": "2026-11-02 06:28 AM",
+   "date": "2026-11-02",
+   "description": "Transfer from 09009261841 to 09170000000",
+   "reference": "4907256938749",
+   "amount": 384,
+   "debit": null,
+   "credit": 384,
+   "balance": 447.35,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 8,
+   "date_time": "2026-11-03 02:02 AM",
+   "date": "2026-11-03",
+   "description": "Payment to Jollibee",
+   "reference": "4689773162826",
+   "amount": -319,
+   "debit": 319,
+   "credit": null,
+   "balance": 128.35,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 9,
+   "date_time": "2026-11-03 05:29 AM",
+   "date": "2026-11-03",
+   "description": "Transfer from 09007246167 to 09170000000",
+   "reference": "5538209001300",
+   "amount": 981.96,
+   "debit": null,
+   "credit": 981.96,
+   "balance": 1110.31,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 10,
+   "date_time": "2026-11-03 12:11 PM",
+   "date": "2026-11-03",
+   "description": "Received GCash from UnionBank with account ending in 1960",
+   "reference": "1016836585244",
+   "amount": 18500,
+   "debit": null,
+   "credit": 18500,
+   "balance": 19610.31,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 11,
+   "date_time": "2026-11-04 01:40 AM",
+   "date": "2026-11-04",
+   "description": "Transfer from 09009744252 to 09170000000",
+   "reference": "9693945620208",
+   "amount": 364,
+   "debit": null,
+   "credit": 364,
+   "balance": 19974.31,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 12,
+   "date_time": "2026-11-04 02:46 PM",
+   "date": "2026-11-04",
+   "description": "Transfer from 09170000000 to 09009261841",
+   "reference": "6833721898030",
+   "amount": -6991,
+   "debit": 6991,
+   "credit": null,
+   "balance": 12983.31,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 13,
+   "date_time": "2026-11-04 04:12 PM",
+   "date": "2026-11-04",
+   "description": "Transfer from 09007373009 to 09170000000",
+   "reference": "4748756745131",
+   "amount": 1826.3,
+   "debit": null,
+   "credit": 1826.3,
+   "balance": 14809.61,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 14,
+   "date_time": "2026-11-04 10:07 PM",
+   "date": "2026-11-04",
+   "description": "Transfer from 09170000000 to 09002898564",
+   "reference": "9896488295402",
+   "amount": -758.93,
+   "debit": 758.93,
+   "credit": null,
+   "balance": 14050.68,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 15,
+   "date_time": "2026-11-04 10:16 PM",
+   "date": "2026-11-04",
+   "description": "Transfer from 09002234259 to 09170000000",
+   "reference": "2325453861616",
+   "amount": 323,
+   "debit": null,
+   "credit": 323,
+   "balance": 14373.68,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 16,
+   "date_time": "2026-11-05 04:03 AM",
+   "date": "2026-11-05",
+   "description": "Bills Payment to PLDT",
+   "reference": "6143550888635",
+   "amount": -787.35,
+   "debit": 787.35,
+   "credit": null,
+   "balance": 13586.33,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 17,
+   "date_time": "2026-11-05 06:47 AM",
+   "date": "2026-11-05",
+   "description": "Transfer from 09170000000 to 09006556442",
+   "reference": "7484526517800",
+   "amount": -2946,
+   "debit": 2946,
+   "credit": null,
+   "balance": 10640.33,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 18,
+   "date_time": "2026-11-05 06:49 AM",
+   "date": "2026-11-05",
+   "description": "Transfer from 09170000000 to 09007079867",
+   "reference": "2453205410623",
+   "amount": -2968,
+   "debit": 2968,
+   "credit": null,
+   "balance": 7672.33,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 19,
+   "date_time": "2026-11-05 08:14 PM",
+   "date": "2026-11-05",
+   "description": "Payment to Shopee",
+   "reference": "8347217674367",
+   "amount": -1355,
+   "debit": 1355,
+   "credit": null,
+   "balance": 6317.33,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 20,
+   "date_time": "2026-11-06 03:27 PM",
+   "date": "2026-11-06",
+   "description": "Transfer from 09170000000 to 09005705922",
+   "reference": "2903432008810",
+   "amount": -251,
+   "debit": 251,
+   "credit": null,
+   "balance": 6066.33,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 21,
+   "date_time": "2026-11-06 03:29 PM",
+   "date": "2026-11-06",
+   "description": "Transfer from 09170000000 to 09005793609",
+   "reference": "5347931477939",
+   "amount": -6039,
+   "debit": 6039,
+   "credit": null,
+   "balance": 27.33,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 22,
+   "date_time": "2026-11-06 09:57 PM",
+   "date": "2026-11-06",
+   "description": "Bills Payment to Maynilad",
+   "reference": "3616512493463",
+   "amount": -21.86,
+   "debit": 21.86,
+   "credit": null,
+   "balance": 5.47,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 23,
+   "date_time": "2026-11-07 01:14 AM",
+   "date": "2026-11-07",
+   "description": "Transfer from 09006556442 to 09170000000",
+   "reference": "9906228882027",
+   "amount": 887.56,
+   "debit": null,
+   "credit": 887.56,
+   "balance": 893.03,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 24,
+   "date_time": "2026-11-07 02:03 AM",
+   "date": "2026-11-07",
+   "description": "Bills Payment to PLDT",
+   "reference": "9101132146082",
+   "amount": -579,
+   "debit": 579,
+   "credit": null,
+   "balance": 314.03,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 25,
+   "date_time": "2026-11-07 02:25 AM",
+   "date": "2026-11-07",
+   "description": "Transfer from 09007238236 to 09170000000",
+   "reference": "6823252868140",
+   "amount": 1418.26,
+   "debit": null,
+   "credit": 1418.26,
+   "balance": 1732.29,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 26,
+   "date_time": "2026-11-07 08:36 AM",
+   "date": "2026-11-07",
+   "description": "Transfer from 09002898564 to 09170000000",
+   "reference": "7132453186204",
+   "amount": 217.86,
+   "debit": null,
+   "credit": 217.86,
+   "balance": 1950.15,
+   "page": 1,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 27,
+   "date_time": "2026-11-07 09:08 AM",
+   "date": "2026-11-07",
+   "description": "Bills Payment to Converge",
+   "reference": "8540010594530",
+   "amount": -660,
+   "debit": 660,
+   "credit": null,
+   "balance": 1290.15,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 28,
+   "date_time": "2026-11-08 06:51 AM",
+   "date": "2026-11-08",
+   "description": "Payment to SM Supermarket",
+   "reference": "1200900612631",
+   "amount": -1032,
+   "debit": 1032,
+   "credit": null,
+   "balance": 258.15,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 29,
+   "date_time": "2026-11-08 10:20 AM",
+   "date": "2026-11-08",
+   "description": "Transfer from 09003777301 to 09170000000",
+   "reference": "5115332513814",
+   "amount": 469.32,
+   "debit": null,
+   "credit": 469.32,
+   "balance": 727.47,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 30,
+   "date_time": "2026-11-08 03:53 PM",
+   "date": "2026-11-08",
+   "description": "Payment to Shopee",
+   "reference": "8795329930493",
+   "amount": -581.98,
+   "debit": 581.98,
+   "credit": null,
+   "balance": 145.49,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 31,
+   "date_time": "2026-11-08 05:06 PM",
+   "date": "2026-11-08",
+   "description": "Bills Payment to Meralco",
+   "reference": "3206145614618",
+   "amount": -116.39,
+   "debit": 116.39,
+   "credit": null,
+   "balance": 29.1,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 32,
+   "date_time": "2026-11-08 06:20 PM",
+   "date": "2026-11-08",
+   "description": "Transfer from 09005793609 to 09170000000",
+   "reference": "9433943528914",
+   "amount": 1429,
+   "debit": null,
+   "credit": 1429,
+   "balance": 1458.1,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 33,
+   "date_time": "2026-11-08 08:22 PM",
+   "date": "2026-11-08",
+   "description": "Transfer from 09008534466 to 09170000000",
+   "reference": "7827601282624",
+   "amount": 781.1,
+   "debit": null,
+   "credit": 781.1,
+   "balance": 2239.2,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 34,
+   "date_time": "2026-11-08 11:45 PM",
+   "date": "2026-11-08",
+   "description": "Payment to Shopee",
+   "reference": "9131450549466",
+   "amount": -1329.29,
+   "debit": 1329.29,
+   "credit": null,
+   "balance": 909.91,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 35,
+   "date_time": "2026-11-09 04:21 AM",
+   "date": "2026-11-09",
+   "description": "Cash-in from Robinsons Supermarket",
+   "reference": "6624544879654",
+   "amount": 1140.59,
+   "debit": null,
+   "credit": 1140.59,
+   "balance": 2050.5,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 36,
+   "date_time": "2026-11-09 04:50 AM",
+   "date": "2026-11-09",
+   "description": "Transfer from 09170000000 to 09003135029",
+   "reference": "7392623392399",
+   "amount": -1279,
+   "debit": 1279,
+   "credit": null,
+   "balance": 771.5,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 37,
+   "date_time": "2026-11-09 04:55 AM",
+   "date": "2026-11-09",
+   "description": "Transfer from 09006556442 to 09170000000",
+   "reference": "4533541089389",
+   "amount": 160.99,
+   "debit": null,
+   "credit": 160.99,
+   "balance": 932.49,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 38,
+   "date_time": "2026-11-09 04:56 PM",
+   "date": "2026-11-09",
+   "description": "Bills Payment to Maynilad",
+   "reference": "4584915359970",
+   "amount": -745.99,
+   "debit": 745.99,
+   "credit": null,
+   "balance": 186.5,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 39,
+   "date_time": "2026-11-09 05:19 PM",
+   "date": "2026-11-09",
+   "description": "Transfer from 09003133791 to 09170000000",
+   "reference": "6505993643775",
+   "amount": 925,
+   "debit": null,
+   "credit": 925,
+   "balance": 1111.5,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 40,
+   "date_time": "2026-11-10 12:30 AM",
+   "date": "2026-11-10",
+   "description": "Payment to Grab",
+   "reference": "6915391629328",
+   "amount": -256.21,
+   "debit": 256.21,
+   "credit": null,
+   "balance": 855.29,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 41,
+   "date_time": "2026-11-10 02:57 AM",
+   "date": "2026-11-10",
+   "description": "Cash-in from Palawan Pawnshop",
+   "reference": "3020831109024",
+   "amount": 1842,
+   "debit": null,
+   "credit": 1842,
+   "balance": 2697.29,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 42,
+   "date_time": "2026-11-10 06:37 AM",
+   "date": "2026-11-10",
+   "description": "Received GCash from BDO with account ending in 9517",
+   "reference": "3175332142505",
+   "amount": 44750,
+   "debit": null,
+   "credit": 44750,
+   "balance": 47447.29,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 43,
+   "date_time": "2026-11-10 07:51 AM",
+   "date": "2026-11-10",
+   "description": "Transfer from 09170000000 to 09001743685",
+   "reference": "2303564604138",
+   "amount": -5403.41,
+   "debit": 5403.41,
+   "credit": null,
+   "balance": 42043.88,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 44,
+   "date_time": "2026-11-10 04:30 PM",
+   "date": "2026-11-10",
+   "description": "Bills Payment to Maynilad",
+   "reference": "4755366428289",
+   "amount": -2240.39,
+   "debit": 2240.39,
+   "credit": null,
+   "balance": 39803.49,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 45,
+   "date_time": "2026-11-10 09:59 PM",
+   "date": "2026-11-10",
+   "description": "Transfer from 09170000000 to 09009744252",
+   "reference": "5120668038725",
+   "amount": -6134,
+   "debit": 6134,
+   "credit": null,
+   "balance": 33669.49,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 46,
+   "date_time": "2026-11-10 11:21 PM",
+   "date": "2026-11-10",
+   "description": "Transfer from 09170000000 to 09002235292",
+   "reference": "4144217350520",
+   "amount": -2025.81,
+   "debit": 2025.81,
+   "credit": null,
+   "balance": 31643.68,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 47,
+   "date_time": "2026-11-11 09:48 AM",
+   "date": "2026-11-11",
+   "description": "Transfer from 09005752212 to 09170000000",
+   "reference": "2500714364694",
+   "amount": 1104,
+   "debit": null,
+   "credit": 1104,
+   "balance": 32747.68,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 48,
+   "date_time": "2026-11-11 10:35 AM",
+   "date": "2026-11-11",
+   "description": "Transfer from 09170000000 to 09008890412",
+   "reference": "2865387257188",
+   "amount": -6511,
+   "debit": 6511,
+   "credit": null,
+   "balance": 26236.68,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 49,
+   "date_time": "2026-11-11 02:26 PM",
+   "date": "2026-11-11",
+   "description": "Transfer from 09170000000 to 09005793609",
+   "reference": "5444524014135",
+   "amount": -3161,
+   "debit": 3161,
+   "credit": null,
+   "balance": 23075.68,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 50,
+   "date_time": "2026-11-11 04:07 PM",
+   "date": "2026-11-11",
+   "description": "Buy Load",
+   "reference": "7287619282724",
+   "amount": -300,
+   "debit": 300,
+   "credit": null,
+   "balance": 22775.68,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 51,
+   "date_time": "2026-11-11 07:09 PM",
+   "date": "2026-11-11",
+   "description": "Transfer from 09170000000 to 09002898564",
+   "reference": "8506591414101",
+   "amount": -3224,
+   "debit": 3224,
+   "credit": null,
+   "balance": 19551.68,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 52,
+   "date_time": "2026-11-11 08:48 PM",
+   "date": "2026-11-11",
+   "description": "Buy Load",
+   "reference": "6921858312329",
+   "amount": -100,
+   "debit": 100,
+   "credit": null,
+   "balance": 19451.68,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 53,
+   "date_time": "2026-11-12 07:20 AM",
+   "date": "2026-11-12",
+   "description": "Payment to Mercury Drug",
+   "reference": "6557003993773",
+   "amount": -1658,
+   "debit": 1658,
+   "credit": null,
+   "balance": 17793.68,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 54,
+   "date_time": "2026-11-12 01:16 PM",
+   "date": "2026-11-12",
+   "description": "Transfer from 09170000000 to 09009261841",
+   "reference": "1287883021635",
+   "amount": -4071.04,
+   "debit": 4071.04,
+   "credit": null,
+   "balance": 13722.64,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 55,
+   "date_time": "2026-11-12 03:43 PM",
+   "date": "2026-11-12",
+   "description": "Transfer from 09009473166 to 09170000000",
+   "reference": "7800406936323",
+   "amount": 177.29,
+   "debit": null,
+   "credit": 177.29,
+   "balance": 13899.93,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 56,
+   "date_time": "2026-11-12 06:16 PM",
+   "date": "2026-11-12",
+   "description": "Cash-in from 7-Eleven",
+   "reference": "5640744817676",
+   "amount": 1586.05,
+   "debit": null,
+   "credit": 1586.05,
+   "balance": 15485.98,
+   "page": 2,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 57,
+   "date_time": "2026-11-12 07:16 PM",
+   "date": "2026-11-12",
+   "description": "Transfer from 09170000000 to 09009261841",
+   "reference": "4607449444942",
+   "amount": -4189.29,
+   "debit": 4189.29,
+   "credit": null,
+   "balance": 11296.69,
+   "page": 3,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 58,
+   "date_time": "2026-11-13 03:33 AM",
+   "date": "2026-11-13",
+   "description": "Transfer from 09009473166 to 09170000000",
+   "reference": "1829715521307",
+   "amount": 1477.51,
+   "debit": null,
+   "credit": 1477.51,
+   "balance": 12774.2,
+   "page": 3,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 59,
+   "date_time": "2026-11-13 06:54 AM",
+   "date": "2026-11-13",
+   "description": "Transfer from 09009744252 to 09170000000",
+   "reference": "3947470800718",
+   "amount": 396.48,
+   "debit": null,
+   "credit": 396.48,
+   "balance": 13170.68,
+   "page": 3,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 60,
+   "date_time": "2026-11-13 05:09 PM",
+   "date": "2026-11-13",
+   "description": "Transfer from 09007238236 to 09170000000",
+   "reference": "9155961679760",
+   "amount": 1803,
+   "debit": null,
+   "credit": 1803,
+   "balance": 14973.68,
+   "page": 3,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 61,
+   "date_time": "2026-11-14 02:03 PM",
+   "date": "2026-11-14",
+   "description": "Cash-in from Palawan Pawnshop",
+   "reference": "5514549840474",
+   "amount": 572.73,
+   "debit": null,
+   "credit": 572.73,
+   "balance": 15546.41,
+   "page": 3,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 62,
+   "date_time": "2026-11-14 03:54 PM",
+   "date": "2026-11-14",
+   "description": "Transfer from 09170000000 to 09006592928",
+   "reference": "9226281455717",
+   "amount": -2360.19,
+   "debit": 2360.19,
+   "credit": null,
+   "balance": 13186.22,
+   "page": 3,
+   "shots": [
+    1
+   ]
+  },
+  {
+   "n": 63,
+   "date_time": "2026-11-15 01:06 AM",
+   "date": "2026-11-15",
+   "description": "Payment to Puregold",
+   "reference": "6385421174112",
+   "amount": -1330.6,
+   "debit": 1330.6,
+   "credit": null,
+   "balance": 11855.62,
+   "page": 3,
+   "shots": [
+    1,
+    2
+   ]
+  },
+  {
+   "n": 64,
+   "date_time": "2026-11-15 02:16 AM",
+   "date": "2026-11-15",
+   "description": "Transfer from 09170000000 to 09005705922",
+   "reference": "3611523912753",
+   "amount": -2998,
+   "debit": 2998,
+   "credit": null,
+   "balance": 8857.62,
+   "page": 3,
+   "shots": [
+    1,
+    2
+   ]
+  },
+  {
+   "n": 65,
+   "date_time": "2026-11-15 08:01 AM",
+   "date": "2026-11-15",
+   "description": "Transfer from 09005705922 to 09170000000",
+   "reference": "2596079084789",
+   "amount": 1953,
+   "debit": null,
+   "credit": 1953,
+   "balance": 10810.62,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 66,
+   "date_time": "2026-11-15 07:14 PM",
+   "date": "2026-11-15",
+   "description": "Buy Load",
+   "reference": "9935964322416",
+   "amount": -50,
+   "debit": 50,
+   "credit": null,
+   "balance": 10760.62,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 67,
+   "date_time": "2026-11-16 05:46 AM",
+   "date": "2026-11-16",
+   "description": "Transfer from 09170000000 to 09002235292",
+   "reference": "2010665668873",
+   "amount": -1797.36,
+   "debit": 1797.36,
+   "credit": null,
+   "balance": 8963.26,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 68,
+   "date_time": "2026-11-16 08:51 AM",
+   "date": "2026-11-16",
+   "description": "Transfer from 09001743685 to 09170000000",
+   "reference": "2592583234654",
+   "amount": 1055.43,
+   "debit": null,
+   "credit": 1055.43,
+   "balance": 10018.69,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 69,
+   "date_time": "2026-11-16 08:01 PM",
+   "date": "2026-11-16",
+   "description": "Transfer from 09002235292 to 09170000000",
+   "reference": "8479398185154",
+   "amount": 601.81,
+   "debit": null,
+   "credit": 601.81,
+   "balance": 10620.5,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 70,
+   "date_time": "2026-11-16 08:34 PM",
+   "date": "2026-11-16",
+   "description": "Payment to Mercury Drug",
+   "reference": "6591240262612",
+   "amount": -487.4,
+   "debit": 487.4,
+   "credit": null,
+   "balance": 10133.1,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 71,
+   "date_time": "2026-11-17 07:23 AM",
+   "date": "2026-11-17",
+   "description": "Transfer from 09170000000 to 09007246167",
+   "reference": "9583751390455",
+   "amount": -2771.59,
+   "debit": 2771.59,
+   "credit": null,
+   "balance": 7361.51,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 72,
+   "date_time": "2026-11-17 01:23 PM",
+   "date": "2026-11-17",
+   "description": "Transfer from 09170000000 to 09009473166",
+   "reference": "6350545943249",
+   "amount": -7324,
+   "debit": 7324,
+   "credit": null,
+   "balance": 37.51,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 73,
+   "date_time": "2026-11-17 02:07 PM",
+   "date": "2026-11-17",
+   "description": "Cash-in from Robinsons Supermarket",
+   "reference": "3896488667232",
+   "amount": 1912,
+   "debit": null,
+   "credit": 1912,
+   "balance": 1949.51,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 74,
+   "date_time": "2026-11-17 03:37 PM",
+   "date": "2026-11-17",
+   "description": "Transfer from 09170000000 to 09009261841",
+   "reference": "8731283695437",
+   "amount": -1169,
+   "debit": 1169,
+   "credit": null,
+   "balance": 780.51,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 75,
+   "date_time": "2026-11-17 06:40 PM",
+   "date": "2026-11-17",
+   "description": "Cash-in from Palawan Pawnshop",
+   "reference": "2532848162110",
+   "amount": 348.05,
+   "debit": null,
+   "credit": 348.05,
+   "balance": 1128.56,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 76,
+   "date_time": "2026-11-17 06:59 PM",
+   "date": "2026-11-17",
+   "description": "Cash-in from Robinsons Supermarket",
+   "reference": "7479441708419",
+   "amount": 426.44,
+   "debit": null,
+   "credit": 426.44,
+   "balance": 1555,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 77,
+   "date_time": "2026-11-17 11:12 PM",
+   "date": "2026-11-17",
+   "description": "Payment to Angkas",
+   "reference": "6311701661674",
+   "amount": -840,
+   "debit": 840,
+   "credit": null,
+   "balance": 715,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 78,
+   "date_time": "2026-11-18 08:04 AM",
+   "date": "2026-11-18",
+   "description": "Received GCash from Landbank with account ending in 9336",
+   "reference": "2421855259221",
+   "amount": 12096.85,
+   "debit": null,
+   "credit": 12096.85,
+   "balance": 12811.85,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 79,
+   "date_time": "2026-11-18 12:06 PM",
+   "date": "2026-11-18",
+   "description": "Bills Payment to Globe Postpaid",
+   "reference": "4300673175370",
+   "amount": -842.15,
+   "debit": 842.15,
+   "credit": null,
+   "balance": 11969.7,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 80,
+   "date_time": "2026-11-18 01:27 PM",
+   "date": "2026-11-18",
+   "description": "Cash-in from Robinsons Supermarket",
+   "reference": "2450768372742",
+   "amount": 812,
+   "debit": null,
+   "credit": 812,
+   "balance": 12781.7,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 81,
+   "date_time": "2026-11-18 08:24 PM",
+   "date": "2026-11-18",
+   "description": "Cash-in from Palawan Pawnshop",
+   "reference": "6683719934197",
+   "amount": 1120,
+   "debit": null,
+   "credit": 1120,
+   "balance": 13901.7,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 82,
+   "date_time": "2026-11-18 10:02 PM",
+   "date": "2026-11-18",
+   "description": "Payment to Jollibee",
+   "reference": "7606027551693",
+   "amount": -1776,
+   "debit": 1776,
+   "credit": null,
+   "balance": 12125.7,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 83,
+   "date_time": "2026-11-18 11:16 PM",
+   "date": "2026-11-18",
+   "description": "Cash-in from Puregold",
+   "reference": "7846609483007",
+   "amount": 1531,
+   "debit": null,
+   "credit": 1531,
+   "balance": 13656.7,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 84,
+   "date_time": "2026-11-19 04:17 AM",
+   "date": "2026-11-19",
+   "description": "Transfer from 09005705922 to 09170000000",
+   "reference": "3136892335722",
+   "amount": 250,
+   "debit": null,
+   "credit": 250,
+   "balance": 13906.7,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 85,
+   "date_time": "2026-11-19 05:39 AM",
+   "date": "2026-11-19",
+   "description": "Transfer from 09005793609 to 09170000000",
+   "reference": "3903608972672",
+   "amount": 1077,
+   "debit": null,
+   "credit": 1077,
+   "balance": 14983.7,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 86,
+   "date_time": "2026-11-19 10:35 AM",
+   "date": "2026-11-19",
+   "description": "Payment to Grab",
+   "reference": "5953681624727",
+   "amount": -1258.66,
+   "debit": 1258.66,
+   "credit": null,
+   "balance": 13725.04,
+   "page": 3,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 87,
+   "date_time": "2026-11-19 12:05 PM",
+   "date": "2026-11-19",
+   "description": "Transfer from 09009473166 to 09170000000",
+   "reference": "4496695226524",
+   "amount": 156.06,
+   "debit": null,
+   "credit": 156.06,
+   "balance": 13881.1,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 88,
+   "date_time": "2026-11-19 05:35 PM",
+   "date": "2026-11-19",
+   "description": "Transfer from 09006592928 to 09170000000",
+   "reference": "3148279936052",
+   "amount": 1255.77,
+   "debit": null,
+   "credit": 1255.77,
+   "balance": 15136.87,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 89,
+   "date_time": "2026-11-19 08:42 PM",
+   "date": "2026-11-19",
+   "description": "Payment to Puregold",
+   "reference": "4608412594301",
+   "amount": -627.09,
+   "debit": 627.09,
+   "credit": null,
+   "balance": 14509.78,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 90,
+   "date_time": "2026-11-19 10:30 PM",
+   "date": "2026-11-19",
+   "description": "Transfer from 09170000000 to 09006923615",
+   "reference": "4139425263740",
+   "amount": -1712,
+   "debit": 1712,
+   "credit": null,
+   "balance": 12797.78,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 91,
+   "date_time": "2026-11-20 04:14 AM",
+   "date": "2026-11-20",
+   "description": "Buy Load",
+   "reference": "6906070951372",
+   "amount": -100,
+   "debit": 100,
+   "credit": null,
+   "balance": 12697.78,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 92,
+   "date_time": "2026-11-20 05:59 AM",
+   "date": "2026-11-20",
+   "description": "Transfer from 09170000000 to 09006923615",
+   "reference": "3876234253402",
+   "amount": -1305,
+   "debit": 1305,
+   "credit": null,
+   "balance": 11392.78,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 93,
+   "date_time": "2026-11-20 08:06 AM",
+   "date": "2026-11-20",
+   "description": "Transfer from 09005752212 to 09170000000",
+   "reference": "2265274070901",
+   "amount": 822,
+   "debit": null,
+   "credit": 822,
+   "balance": 12214.78,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 94,
+   "date_time": "2026-11-20 04:21 PM",
+   "date": "2026-11-20",
+   "description": "Cash-in from Palawan Pawnshop",
+   "reference": "5753656280925",
+   "amount": 798.77,
+   "debit": null,
+   "credit": 798.77,
+   "balance": 13013.55,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 95,
+   "date_time": "2026-11-20 09:31 PM",
+   "date": "2026-11-20",
+   "description": "Transfer from 09170000000 to 09003777301",
+   "reference": "7285341970622",
+   "amount": -2168.05,
+   "debit": 2168.05,
+   "credit": null,
+   "balance": 10845.5,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 96,
+   "date_time": "2026-11-21 01:21 AM",
+   "date": "2026-11-21",
+   "description": "Transfer from 09170000000 to 09008534466",
+   "reference": "9127083121333",
+   "amount": -414,
+   "debit": 414,
+   "credit": null,
+   "balance": 10431.5,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 97,
+   "date_time": "2026-11-21 04:54 AM",
+   "date": "2026-11-21",
+   "description": "Transfer from 09009473166 to 09170000000",
+   "reference": "4306030258536",
+   "amount": 1349,
+   "debit": null,
+   "credit": 1349,
+   "balance": 11780.5,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 98,
+   "date_time": "2026-11-21 10:52 AM",
+   "date": "2026-11-21",
+   "description": "Transfer from 09170000000 to 09007246167",
+   "reference": "8028946639271",
+   "amount": -597.14,
+   "debit": 597.14,
+   "credit": null,
+   "balance": 11183.36,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 99,
+   "date_time": "2026-11-21 10:40 PM",
+   "date": "2026-11-21",
+   "description": "Cash-in from Robinsons Supermarket",
+   "reference": "9725954852998",
+   "amount": 742,
+   "debit": null,
+   "credit": 742,
+   "balance": 11925.36,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 100,
+   "date_time": "2026-11-21 11:52 PM",
+   "date": "2026-11-21",
+   "description": "Bills Payment to Meralco",
+   "reference": "1824472189415",
+   "amount": -1890,
+   "debit": 1890,
+   "credit": null,
+   "balance": 10035.36,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 101,
+   "date_time": "2026-11-22 03:28 AM",
+   "date": "2026-11-22",
+   "description": "Transfer from 09007238236 to 09170000000",
+   "reference": "4937242581276",
+   "amount": 2127,
+   "debit": null,
+   "credit": 2127,
+   "balance": 12162.36,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 102,
+   "date_time": "2026-11-22 05:09 PM",
+   "date": "2026-11-22",
+   "description": "Cash-in from Puregold",
+   "reference": "7331604322418",
+   "amount": 1957,
+   "debit": null,
+   "credit": 1957,
+   "balance": 14119.36,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 103,
+   "date_time": "2026-11-23 12:16 AM",
+   "date": "2026-11-23",
+   "description": "Transfer from 09005705922 to 09170000000",
+   "reference": "9148075944976",
+   "amount": 140.52,
+   "debit": null,
+   "credit": 140.52,
+   "balance": 14259.88,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 104,
+   "date_time": "2026-11-23 05:58 AM",
+   "date": "2026-11-23",
+   "description": "Transfer from 09170000000 to 09005752212",
+   "reference": "4984440114581",
+   "amount": -446.77,
+   "debit": 446.77,
+   "credit": null,
+   "balance": 13813.11,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 105,
+   "date_time": "2026-11-23 01:31 PM",
+   "date": "2026-11-23",
+   "description": "Received GCash from BDO with account ending in 6468",
+   "reference": "4831705894554",
+   "amount": 9521.64,
+   "debit": null,
+   "credit": 9521.64,
+   "balance": 23334.75,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 106,
+   "date_time": "2026-11-23 11:12 PM",
+   "date": "2026-11-23",
+   "description": "Transfer from 09002234259 to 09170000000",
+   "reference": "7683798346668",
+   "amount": 295,
+   "debit": null,
+   "credit": 295,
+   "balance": 23629.75,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 107,
+   "date_time": "2026-11-24 04:54 AM",
+   "date": "2026-11-24",
+   "description": "Bills Payment to Converge",
+   "reference": "5832596216583",
+   "amount": -1646,
+   "debit": 1646,
+   "credit": null,
+   "balance": 21983.75,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 108,
+   "date_time": "2026-11-24 12:42 PM",
+   "date": "2026-11-24",
+   "description": "Cash-in from Puregold",
+   "reference": "5991691130446",
+   "amount": 699,
+   "debit": null,
+   "credit": 699,
+   "balance": 22682.75,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 109,
+   "date_time": "2026-11-25 02:23 AM",
+   "date": "2026-11-25",
+   "description": "Transfer from 09004344009 to 09170000000",
+   "reference": "4437064967583",
+   "amount": 1164.44,
+   "debit": null,
+   "credit": 1164.44,
+   "balance": 23847.19,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 110,
+   "date_time": "2026-11-25 04:20 AM",
+   "date": "2026-11-25",
+   "description": "Payment to Mercury Drug",
+   "reference": "5287940531503",
+   "amount": -1727.34,
+   "debit": 1727.34,
+   "credit": null,
+   "balance": 22119.85,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 111,
+   "date_time": "2026-11-25 06:02 AM",
+   "date": "2026-11-25",
+   "description": "Transfer from 09009261841 to 09170000000",
+   "reference": "1011788903735",
+   "amount": 1116,
+   "debit": null,
+   "credit": 1116,
+   "balance": 23235.85,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 112,
+   "date_time": "2026-11-25 01:33 PM",
+   "date": "2026-11-25",
+   "description": "Transfer from 09170000000 to 09008534466",
+   "reference": "9316402935888",
+   "amount": -1302,
+   "debit": 1302,
+   "credit": null,
+   "balance": 21933.85,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 113,
+   "date_time": "2026-11-25 02:57 PM",
+   "date": "2026-11-25",
+   "description": "Buy Load",
+   "reference": "7341282762354",
+   "amount": -100,
+   "debit": 100,
+   "credit": null,
+   "balance": 21833.85,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 114,
+   "date_time": "2026-11-25 07:04 PM",
+   "date": "2026-11-25",
+   "description": "Transfer from 09170000000 to 09005793609",
+   "reference": "5960422951728",
+   "amount": -127,
+   "debit": 127,
+   "credit": null,
+   "balance": 21706.85,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 115,
+   "date_time": "2026-11-26 05:10 AM",
+   "date": "2026-11-26",
+   "description": "Transfer from 09170000000 to 09002235292",
+   "reference": "6313117061974",
+   "amount": -1444,
+   "debit": 1444,
+   "credit": null,
+   "balance": 20262.85,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 116,
+   "date_time": "2026-11-26 06:27 AM",
+   "date": "2026-11-26",
+   "description": "Cash-in from Robinsons Supermarket",
+   "reference": "3739771836670",
+   "amount": 758,
+   "debit": null,
+   "credit": 758,
+   "balance": 21020.85,
+   "page": 4,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 117,
+   "date_time": "2026-11-26 07:40 AM",
+   "date": "2026-11-26",
+   "description": "Transfer from 09170000000 to 09002234259",
+   "reference": "1750561740016",
+   "amount": -5370.1,
+   "debit": 5370.1,
+   "credit": null,
+   "balance": 15650.75,
+   "page": 5,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 118,
+   "date_time": "2026-11-26 11:12 AM",
+   "date": "2026-11-26",
+   "description": "Payment to Grab",
+   "reference": "1614651168463",
+   "amount": -1240,
+   "debit": 1240,
+   "credit": null,
+   "balance": 14410.75,
+   "page": 5,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 119,
+   "date_time": "2026-11-27 06:39 AM",
+   "date": "2026-11-27",
+   "description": "Cash-in from Puregold",
+   "reference": "4878533853683",
+   "amount": 235.59,
+   "debit": null,
+   "credit": 235.59,
+   "balance": 14646.34,
+   "page": 5,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 120,
+   "date_time": "2026-11-27 07:38 AM",
+   "date": "2026-11-27",
+   "description": "Transfer from 09170000000 to 09009744252",
+   "reference": "6387091606389",
+   "amount": -477.91,
+   "debit": 477.91,
+   "credit": null,
+   "balance": 14168.43,
+   "page": 5,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 121,
+   "date_time": "2026-11-27 09:08 AM",
+   "date": "2026-11-27",
+   "description": "Cash-in from Puregold",
+   "reference": "7060733649181",
+   "amount": 484,
+   "debit": null,
+   "credit": 484,
+   "balance": 14652.43,
+   "page": 5,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 122,
+   "date_time": "2026-11-27 07:49 PM",
+   "date": "2026-11-27",
+   "description": "Transfer from 09006556442 to 09170000000",
+   "reference": "9352272170828",
+   "amount": 597,
+   "debit": null,
+   "credit": 597,
+   "balance": 15249.43,
+   "page": 5,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 123,
+   "date_time": "2026-11-28 06:55 AM",
+   "date": "2026-11-28",
+   "description": "Transfer from 09001743685 to 09170000000",
+   "reference": "3293483002111",
+   "amount": 567.24,
+   "debit": null,
+   "credit": 567.24,
+   "balance": 15816.67,
+   "page": 5,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 124,
+   "date_time": "2026-11-28 07:06 AM",
+   "date": "2026-11-28",
+   "description": "Bills Payment to Globe Postpaid",
+   "reference": "7219407410593",
+   "amount": -1567,
+   "debit": 1567,
+   "credit": null,
+   "balance": 14249.67,
+   "page": 5,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 125,
+   "date_time": "2026-11-28 02:55 PM",
+   "date": "2026-11-28",
+   "description": "Bills Payment to Converge",
+   "reference": "3720440160483",
+   "amount": -1046,
+   "debit": 1046,
+   "credit": null,
+   "balance": 13203.67,
+   "page": 5,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 126,
+   "date_time": "2026-11-29 11:45 AM",
+   "date": "2026-11-29",
+   "description": "Payment to Mercury Drug",
+   "reference": "5873098162934",
+   "amount": -1598,
+   "debit": 1598,
+   "credit": null,
+   "balance": 11605.67,
+   "page": 5,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 127,
+   "date_time": "2026-11-29 11:50 AM",
+   "date": "2026-11-29",
+   "description": "Transfer from 09170000000 to 09003135029",
+   "reference": "3372053593862",
+   "amount": -2023,
+   "debit": 2023,
+   "credit": null,
+   "balance": 9582.67,
+   "page": 5,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 128,
+   "date_time": "2026-11-29 06:09 PM",
+   "date": "2026-11-29",
+   "description": "Bills Payment to Converge",
+   "reference": "2995669480413",
+   "amount": -1511,
+   "debit": 1511,
+   "credit": null,
+   "balance": 8071.67,
+   "page": 5,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 129,
+   "date_time": "2026-11-30 04:35 AM",
+   "date": "2026-11-30",
+   "description": "Bills Payment to Converge",
+   "reference": "4601158018456",
+   "amount": -1919.9,
+   "debit": 1919.9,
+   "credit": null,
+   "balance": 6151.77,
+   "page": 5,
+   "shots": [
+    2
+   ]
+  },
+  {
+   "n": 130,
+   "date_time": "2026-11-30 09:18 AM",
+   "date": "2026-11-30",
+   "description": "Payment to Lazada",
+   "reference": "5825026400387",
+   "amount": -711.79,
+   "debit": 711.79,
+   "credit": null,
+   "balance": 5439.98,
+   "page": 5,
+   "shots": [
+    2
+   ]
+  }
+ ]
+}

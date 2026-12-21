@@ -150,21 +150,28 @@ const needsReplyOk = (startsAt: string) => Date.parse(startsAt) - Date.now() > N
 
 // Right after booking — the borrower just tapped through Messenger, so the 24h window is open.
 // offerQuestions: booked on the website (no Messenger bot answers yet) → the bot's questions, on request.
-export const sendBookedMessenger = (u: CallUser, offerQuestions = false) => {
-   if (!u.video_call_starts_at) return Promise.resolve({ ok: false as const, reason: 'no_call' });
+// lessonLine: "3 things to know before your call" (switch call_lesson, _shared/callLesson.ts); undefined = today's text.
+export const bookedMessengerText = (u: CallUser & { video_call_starts_at: string }, offerQuestions = false, lessonLine?: string) => {
    const when = formatCallTime(u.video_call_starts_at, u.video_call_timezone);
    // Emma's "Confirm the initial meeting" script, with this booking's own join link.
    // Every call sits on Emma's calendar with George invited, and whoever's free takes it.
    const withWhom = 'George or Emma from Moodeng';
    const link = u.video_call_join_url ? `Join on Zoom: ${u.video_call_join_url}` : 'The Zoom link is in your email.';
    // Short and friendly (George, 2026-10-29): the old version read like a compliance notice.
+   return (
+      `📅 You're booked! 15-min video call with ${withWhom}\n🗓️ ${when}\n${link}\n\n` +
+      'Bring 🪪 your original ID or passport and 📷 camera on. That\'s it!\n\n' +
+      `${CONFIRM_NOTICE}\n${needsReplyOk(u.video_call_starts_at) ? `${REPLY_OK_NOTICE}\n` : ''}\n` +
+      (offerQuestions ? '💬 Help Emma get ready: type QUESTIONS for a few quick ones (2 min).\n\n' : '') +
+      (lessonLine ? `${lessonLine}\n\n` : '') +
+      'After the call, add Emma on Facebook so we can fund you: https://www.facebook.com/emmamoodengcredit'
+   );
+};
+
+export const sendBookedMessenger = (u: CallUser, offerQuestions = false, lessonLine?: string) => {
+   if (!u.video_call_starts_at) return Promise.resolve({ ok: false as const, reason: 'no_call' });
    return sendMessengerMessage(u.messenger_psid, {
-      text:
-         `📅 You're booked! 15-min video call with ${withWhom}\n🗓️ ${when}\n${link}\n\n` +
-         'Bring 🪪 your original ID or passport and 📷 camera on. That\'s it!\n\n' +
-         `${CONFIRM_NOTICE}\n${needsReplyOk(u.video_call_starts_at) ? `${REPLY_OK_NOTICE}\n` : ''}\n` +
-         (offerQuestions ? '💬 Help Emma get ready: type QUESTIONS for a few quick ones (2 min).\n\n' : '') +
-         'After the call, add Emma on Facebook so we can fund you: https://www.facebook.com/emmamoodengcredit',
+      text: bookedMessengerText({ ...u, video_call_starts_at: u.video_call_starts_at }, offerQuestions, lessonLine),
       card: callCard('Will you make it?', u, { calendar: true })
    });
 };
@@ -203,14 +210,19 @@ export const sendMovedSoonerMessenger = (u: CallUser, hostName: string) => {
 
 // Day-before (stage 1) and hour-before (stage 2). Only lands if we're still inside the 24h window
 // (sendMessengerMessage checks); push + Telegram cover the rest.
-export const sendReminderMessenger = (u: CallUser, stage: 1 | 2) => {
-   if (!u.video_call_starts_at) return Promise.resolve({ ok: false as const, reason: 'no_call' });
+// lessonLine (day-before only): "3 things to know before your call" (switch call_lesson); undefined = today's text.
+export const reminderMessengerText = (u: CallUser & { video_call_starts_at: string }, stage: 1 | 2, lessonLine?: string) => {
    const when = formatCallTime(u.video_call_starts_at, u.video_call_timezone);
    // Emma's "Remind the initial meeting" script.
-   const text =
-      stage === 2
-         ? `⏰ Starting soon: ${when}\n${u.video_call_join_url ? `Join: ${u.video_call_join_url}` : 'The Zoom link is in your email.'}\n🪪 Have your ID ready and 📷 video on.`
-         : `👋 Reminder: your call is ${when} on Zoom.\n👉 Reply OK to keep your spot.\n⏰ Then 1 hour before, tap ✅ here.`;
+   return stage === 2
+      ? `⏰ Starting soon: ${when}\n${u.video_call_join_url ? `Join: ${u.video_call_join_url}` : 'The Zoom link is in your email.'}\n🪪 Have your ID ready and 📷 video on.`
+      : `👋 Reminder: your call is ${when} on Zoom.\n👉 Reply OK to keep your spot.\n⏩ Want it sooner? Tap 🔄 Change time below, there may be a time today.\n⏰ Then 1 hour before, tap ✅ here.` +
+           (lessonLine ? `\n${lessonLine}` : '');
+};
+
+export const sendReminderMessenger = (u: CallUser, stage: 1 | 2, lessonLine?: string) => {
+   if (!u.video_call_starts_at) return Promise.resolve({ ok: false as const, reason: 'no_call' });
+   const text = reminderMessengerText({ ...u, video_call_starts_at: u.video_call_starts_at }, stage, lessonLine);
    return sendMessengerMessage(u.messenger_psid, {
       text,
       card: callCard('Still coming?', u)
@@ -239,11 +251,25 @@ export const sendConfirmedMessenger = (u: CallUser) => {
    });
 };
 
-// At the start time — the single most effective no-show nudge.
-export const sendStartingMessenger = (u: CallUser) => {
+// Shark Chomp, the wait game: a short link (George 2026-11-28: "the link is super long"),
+// moodeng.app/game/CODE with CODE = the call's start time in seconds, base 36 (≈ moodeng.app/game/tm8x3k),
+// for the page's countdown. No Zoom link in it: the same message has one, and signed in the page reads theirs.
+export const buildWaitGameUrl = (u: Pick<CallUser, 'video_call_starts_at' | 'video_call_join_url'>) => {
+   const site = (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('MOODENG_APP_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(/\/$/, '');
+   const at = u.video_call_starts_at ? Date.parse(u.video_call_starts_at) : Number.NaN;
+   return Number.isFinite(at) ? `${site}/game/${Math.floor(at / 1000).toString(36)}` : `${site}/game`;
+};
+
+// The 30 / 15 / 5-minute countdown (video-call-reminders), each with a sorry for the nagging
+// (George 2026-11-25). minutes = real minutes left; 0 → "starting now".
+export const sendCountdownMessenger = (u: CallUser, minutes: number, gameLine?: string) => {
    if (!u.video_call_starts_at) return Promise.resolve({ ok: false as const, reason: 'no_call' });
+   const head = minutes <= 0 ? "👋 We're starting now!" : `⏰ Your call starts in ${minutes} minute${minutes === 1 ? '' : 's'}!`;
+   // 10+ minutes to go: a little game to pass the time (moodeng.app/chomp), with the countdown + Join.
+   // gameLine comes from video-call-reminders (gameInvite: mentions the Moo-Spin while it's on).
+   const game = minutes >= 10 ? `\n\n${gameLine ?? `🦈 Bored waiting? Play Shark Chomp: ${buildWaitGameUrl(u)}`}` : '';
    return sendMessengerMessage(u.messenger_psid, {
-      text: `👋 We're starting now! ${joinLine(u)}`
+      text: `${head} ${joinLine(u)}\n🪪 Have your ID ready and 📷 video on.${game}\n\nSorry for all the reminders 🙏 we just don't want you to miss your call!`
    });
 };
 

@@ -9,21 +9,12 @@ import { CONNECT_HIPPOS, ConnectHero, GhostButton } from '@/views/dashboard/comp
 
 // moodeng.app/sms-test?t=<token> — the link the team sends people to test whether Sprint SMS texts reach
 // their phone. They type their number + network, we text a 6-digit code (Sprint only), and if they type it
-// back they get a ₱50 food link right here. "I didn't get it" shows after a minute and is logged too.
+// back they see a thank-you (no prize since 2026-12-01: rewards are Pandesal now and testers have no account). "I didn't get it" shows after a minute and is logged too.
 // Everything runs in the database (sms_test_* in 20261109150000_sms_test_page.sql), which also posts each
 // result to Discord #rewards. No sign-in: the token in the link is the key.
 
 export type SmsTestStage =
-   | 'loading'
-   | 'bad_link'
-   | 'closed'
-   | 'fully_tested'
-   | 'form'
-   | 'covered'
-   | 'code'
-   | 'won'
-   | 'not_received'
-   | 'already_done';
+   'loading' | 'bad_link' | 'closed' | 'fully_tested' | 'form' | 'covered' | 'code' | 'won' | 'not_received' | 'already_done';
 export type SmsTestPreview = { stage: SmsTestStage; link?: string | null; owed?: boolean; phone?: string; done?: string[] };
 
 // Only the networks UniSMS can't reach. Globe (with TM/GOMO) and DITO already get codes, so a Globe or
@@ -110,14 +101,12 @@ export default function SmsTestPage({ preview }: { preview?: SmsTestPreview } = 
    const [stage, setStage] = useState<SmsTestStage>(preview?.stage ?? 'loading');
    const [phone, setPhone] = useState(preview?.phone ?? '');
    const [network, setNetwork] = useState<string>('');
-   // Networks someone already got a code on: greyed out, no more ₱50 for them.
+   // Networks someone already got a code on: greyed out.
    const [done, setDone] = useState<string[]>(preview?.done ?? []);
    const [name, setName] = useState('');
    const [testId, setTestId] = useState<string | null>(null);
    const [code, setCode] = useState('');
    const [sender, setSender] = useState<string>('');
-   const [link, setLink] = useState<string | null>(preview?.link ?? null);
-   const [owed, setOwed] = useState(preview?.owed ?? false);
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const [secondsSinceSend, setSecondsSinceSend] = useState(0);
@@ -185,8 +174,6 @@ export default function SmsTestPage({ preview }: { preview?: SmsTestPreview } = 
       if (!r) return;
       if (r.ok) {
          if (r.already_rewarded) return setStage('already_done');
-         setLink(r.link ?? null);
-         setOwed(Boolean(r.owed));
          setStage('won');
       } else if (r.error === 'wrong_code') {
          setError(`${ERRORS.wrong_code}${typeof r.tries_left === 'number' ? ` (${Math.max(0, r.tries_left)} tries left)` : ''}`);
@@ -248,7 +235,7 @@ export default function SmsTestPage({ preview }: { preview?: SmsTestPreview } = 
                   <ConnectHero
                      image={CONNECT_HIPPOS.connected}
                      title="You already did this!"
-                     subtitle="This number already got its ₱50. Thank you for helping!"
+                     subtitle="This number was already tested. Thank you for helping!"
                   />
                </div>
             ) : null}
@@ -257,8 +244,8 @@ export default function SmsTestPage({ preview }: { preview?: SmsTestPreview } = 
                <div className={card}>
                   <ConnectHero
                      image={CONNECT_HIPPOS.hello}
-                     title="Smart, TNT or Sun? Get ₱50"
-                     subtitle="We text you a code. Type it here and get a ₱50 food voucher."
+                     title="Smart, TNT or Sun? Help us test"
+                     subtitle="We text you a code. Type it here so we know it reached you."
                   />
                   <div>
                      <label className={label} htmlFor="sms-test-phone">
@@ -374,7 +361,7 @@ export default function SmsTestPage({ preview }: { preview?: SmsTestPreview } = 
                   </div>
                   {error ? <p className="text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
                   <GoldButton disabled={!canCheck} onClick={() => void checkCode()}>
-                     {busy ? <Loader2 aria-label="Checking" className="mx-auto size-5 animate-spin" /> : 'Get my ₱50'}
+                     {busy ? <Loader2 aria-label="Checking" className="mx-auto size-5 animate-spin" /> : 'Check my code'}
                   </GoldButton>
                   {waitLeft > 0 ? (
                      <p className="text-center text-[14px] text-[#8a7c9c] dark:text-[#a99cbb]">No text yet? Wait {waitLeft}s…</p>
@@ -388,24 +375,12 @@ export default function SmsTestPage({ preview }: { preview?: SmsTestPreview } = 
 
             {stage === 'won' ? (
                <div className={card}>
-                  <ConnectHero image={CONNECT_HIPPOS.approved} title="It worked! Thank you 🎉" subtitle="Here’s your ₱50 food voucher." />
-                  {link ? (
-                     <>
-                        <a className={goldClass} href={link} rel="noreferrer" target="_blank">
-                           Open my ₱50 voucher
-                        </a>
-                        <p className="text-center text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
-                           Pick Jollibee, Chowking, Greenwich, Mang Inasal or Red Ribbon. Save this link — it works for a year.
-                        </p>
-                        <p className="break-all rounded-[12px] bg-[#f8f1ff] px-3 py-2 text-center text-[13px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
-                           {link}
-                        </p>
-                     </>
-                  ) : (
-                     <p className="text-center text-[15px] leading-[21px] text-[#594d65] dark:text-[#d9cfe8]">
-                        {owed ? 'Our team will send your ₱50 voucher to you soon.' : 'Thank you for helping!'}
-                     </p>
-                  )}
+                  <ConnectHero
+                     image={CONNECT_HIPPOS.approved}
+                     title="It worked! Thank you 🎉"
+                     subtitle="Thanks for helping us test our texts."
+                  />
+                  <p className="text-center text-[15px] leading-[21px] text-[#594d65] dark:text-[#d9cfe8]">Thank you for helping!</p>
                </div>
             ) : null}
 

@@ -138,16 +138,21 @@ export function hasGeneratedUsername(username: string | null | undefined): boole
 /**
  * Phone sign-ups aren't asked for a username: once they give a name (onboarding bio, loan form,
  * settings), their made-up handle is swapped for one built from it — "María Santos" → mariasantos,
- * then mariasantos2, mariasantos3… if taken. Empty when the name has nothing usable (e.g. "Jo", 김).
+ * then mariasantos2, mariasantos3… if taken. A long name uses first + last word ("Juan Miguel
+ * Ramos Villanueva" → juanvillanueva). Empty when the name has nothing usable (e.g. "Jo", 김).
+ * The database does the same with Facebook names (app_private.username_from_name): keep in step.
  */
 export function usernameCandidatesFromName(name: string, count = 8): string[] {
-   const base = name
-      .normalize('NFD')
+   const words = name
+      .normalize('NFKD')
       .replace(/\p{M}/gu, '')
       .toLowerCase()
-      .replace(/[^a-z0-9]/g, '')
-      .slice(0, 18);
-   if (base.length < 3 || hasGeneratedUsername(base)) return [];
+      .split(/\s+/)
+      .map((w) => w.replace(/[^a-z0-9]/g, ''))
+      .filter(Boolean);
+   const full = words.join('');
+   const base = (full.length > 18 && words.length > 1 ? words[0] + words[words.length - 1] : full).slice(0, 18);
+   if (base.length < 3 || base.startsWith('moodeng')) return [];
    return [base, ...Array.from({ length: count - 1 }, (_, i) => `${base}${i + 2}`)];
 }
 
@@ -172,9 +177,18 @@ export function isGuestEmail(email?: string | null): boolean {
    return /^guest_[^@]+@moodeng\.app$/i.test((email ?? '').trim());
 }
 
-/** Placeholder addresses for accounts that signed up without an email (Telegram, LINE, TikTok, phone, guests). */
+/**
+ * Facebook sign-ups whose Facebook has no email (phone-registered Facebook, or they didn't share it):
+ * public.users.email is NOT NULL, so they get this placeholder. Without it the profile row was never
+ * made and the role page failed (a real borrower, 2026-11-24). Built from the account id.
+ */
+export function facebookPlaceholderEmail(userId: string): string {
+   return `facebook_${userId.replace(/-/g, '')}@moodeng.app`;
+}
+
+/** Placeholder addresses for accounts that signed up without an email (Telegram, LINE, TikTok, phone, guests, Facebook). */
 export function isPlaceholderEmail(email?: string | null): boolean {
-   return /^(telegram|line|tiktok|phone|guest)_[^@]+@moodeng\.(app|credit)$/i.test((email ?? '').trim());
+   return /^(telegram|line|tiktok|phone|guest|facebook)_[^@]+@moodeng\.(app|credit)$/i.test((email ?? '').trim());
 }
 
 /** TikTok sign-ups: the tiktok-login edge fn gives them tiktok_<hash>@moodeng.app (TikTok shares no email). */

@@ -6,6 +6,8 @@ import { dueDayBounds, formatDeadlineForTeam, loanTimezone } from '../_shared/lo
 import { getTeamTimezone, loadBorrowerTimezones } from '../_shared/loanDueTeamFeed.ts';
 import { buildConnectEmail } from '../_shared/loanNotifications.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { borrowerOwes } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
 
 // Usernames, names and admin-typed reasons go into the HTML email: escape them.
 const escapeHtml = (value: string) =>
@@ -80,11 +82,12 @@ serve(async (req) => {
    if (kind !== 'extension' && kind !== 'nudge' && kind !== 'connect') return json({ error: 'Invalid kind' }, 400);
    if (!loanId) return json({ error: 'Missing loanId' }, 400);
 
-   const { data: loan, error: loanError } = await supabase
+   const { data: loanRow, error: loanError } = await supabase
       .from('loans')
-      .select('id, tracking_id, borrower_user_id, loan_amount, total_repayment_amount, repaid_amount, due_date, due_timezone')
+      .select('*' /* the fee discount is merged on below (loan_fee_discounts) */)
       .eq('id', loanId)
       .maybeSingle();
+   const loan = await withFeeDiscount(supabase, loanRow);
    if (loanError || !loan) return json({ error: 'Loan not found' }, 404);
 
    const borrowerId = loan.borrower_user_id;
@@ -96,7 +99,7 @@ serve(async (req) => {
       .eq('id', borrowerId)
       .maybeSingle();
 
-   const outstanding = Math.max(0, Number(loan.total_repayment_amount || 0) - Number(loan.repaid_amount || 0));
+   const outstanding = borrowerOwes(loan); // total − repaid (− an attached fee discount)
    const dueLabel = shortDate(loan.due_date);
    // The due day ends at midnight in the borrower's zone (saved on the loan). The team sees that
    // moment on the borrower's clock and on its own; the borrower just sees the date.

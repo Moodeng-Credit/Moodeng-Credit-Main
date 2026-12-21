@@ -3,8 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, FileText, Loader2, Lock, MessageCircle, Plus, X } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
-import { useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
+import '@/components/papersGuide/papersGuide.css';
+import ListNotReceipt from '@/components/statement/ListNotReceipt';
 
+import { fetchIncomeDocFacts, useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
+
+import { type ClosedAccount, fetchClosedAccount } from '@/app/documents/closedAccount';
+import { ClosedCard } from '@/app/documents/ClosedCard';
 import { DocExample } from '@/app/documents/DocExample';
 import {
    askFor,
@@ -12,6 +17,7 @@ import {
    type EarnId,
    kindsFor,
    moreNeededHint,
+   SEND_DIRECT,
    sendNote,
    slotCount,
    tooSmallToRead
@@ -27,12 +33,14 @@ import {
    MAX_BYTES,
    MAX_FILES,
    PHOTO_ACCEPT,
+   sendIncomeDocPassword,
    uploadIncomeDocuments
 } from '@/app/documents/incomeDocUpload';
 import HippoStory from '@/app/screen/HippoStory';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
-import { type IncomeDocStep, stepFor } from '@/lib/incomeDocSteps';
+import { isStaleIncomeReview } from '@/lib/incomeAsk';
+import { type IncomeDocStep, stepAsk, stepFor } from '@/lib/incomeDocSteps';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 import { GoldButton } from '@/views/indonesia/ui';
 
@@ -42,12 +50,16 @@ import { GoldButton } from '@/views/indonesia/ui';
 //   sending    each file ticks off as it uploads
 //   checking   Sent ✓ → Reading → Checking, while the AI reads it (get_my_income_document = checking)
 //   resend     "Let's try that again" with the exact fix — the automatic checks found something they can
-//              fix (blurry, locked PDF, wrong document, too old, too short); no team decision needed
+//              fix (blurry, wrong document, too old, too short); no team decision needed.
+//              A locked PDF (sent here or in the Messenger chat) gets a password box instead: the password is
+//              tried on the file we hold and, when it opens, the read starts again ("checking")
 //   in_review  first the AI's questions about it, if any ("1 quick question", one at a time; answers go
 //              to the team with a fresh AI read), then "We'll let you know within 24 hours" + send DOCS
 //              to us on Messenger (opens Meta's 24h window so the bot / team can reach them there)
 //   approved   / declined (with the team's reason) — what they see when they come back, and what the
 //              push / Messenger / Telegram message opens
+//   closed     we can't lend to them (loan access rejected): a kind, final answer and nothing to send, instead of
+//              any of the above, wherever their last send stands (ClosedCard)
 // Files go to the private income-docs bucket; submit_income_document() records the send and pings the
 // team. Borrowers never see scores or flags — only the stage and, if declined, the team's reason.
 
@@ -58,16 +70,15 @@ const CHECKING_MAX_MS = 150_000;
 // What they type to the Page so Messenger lets us write back (messengerIncomeDocReply.ts).
 const DOCS_WORD = 'DOCS';
 
-export type DocumentsPhase = 'loading' | 'pick' | 'sending' | 'checking' | 'resend' | 'in_review' | 'approved' | 'declined';
+export type DocumentsPhase = 'loading' | 'pick' | 'sending' | 'checking' | 'resend' | 'in_review' | 'approved' | 'declined' | 'closed';
 
 // What to fix, by the reason code the checks return (incomeDocs.ts RESEND_TEXT says the same).
 const RESEND_FIX: Record<string, string> = {
-   password_protected: 'Your PDF is locked with a password, so we can’t open it. Please send screenshots of your history instead.',
+   password_protected: 'We couldn’t open your PDF: it is locked with a password. Please send screenshots of your history instead.',
    scanned_pdf: 'We couldn’t read your PDF. Please send screenshots of your history instead.',
    unsupported_file: 'We couldn’t open that photo type. Please send a screenshot or a JPG/PNG photo instead.',
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',
-   not_financial:
-      'This doesn’t look like proof of income. Please send one of the examples shown: a payslip, your earnings screen, or your GCash or Maya history.',
+   not_financial: 'This isn’t a money paper. Send your payslip, or your GCash or bank history.',
    old_document: 'This is more than 2 months old. Please send your latest one.',
    short_history: 'This shows less than 2 months. Please send your last 2–3 months of history.',
    no_income: 'We couldn’t see money coming in. Please send a history or statement that shows the money you receive.'
@@ -107,6 +118,8 @@ export default function DocumentsPage({
    preview?: {
       phase: DocumentsPhase;
       reason?: string;
+      /** With phase resend + reason password_protected: the "that didn't open it" line, with this many tries left. */
+      wrongLeft?: number;
       checkingStep?: 1 | 2 | 3;
       fileNames?: string[];
       sentAt?: number;
@@ -115,9 +128,14 @@ export default function DocumentsPage({
       kind?: string;
       step?: IncomeDocStep;
       questions?: IncomeDocQuestion[];
+      /** With back=loan and phase in_review: the "doesn't show enough" card. */
+      weak?: boolean;
+      /** With phase closed. */
+      closed?: ClosedAccount;
    };
 } = {}) {
    const [phase, setPhase] = useState<DocumentsPhase>(preview?.phase ?? 'loading');
+   const [closed, setClosed] = useState<ClosedAccount | null>(preview?.closed ?? null);
    const [picked, setPicked] = useState<Picked[]>([]);
    const [note, setNote] = useState('');
    const [noteOpen, setNoteOpen] = useState(false);
@@ -131,6 +149,11 @@ export default function DocumentsPage({
    const [sentAt, setSentAt] = useState<number | null>(preview?.sentAt ?? null);
    const [fileCount, setFileCount] = useState<number>(preview?.fileCount ?? 0);
    const [error, setError] = useState<string | null>(null);
+   // The locked-PDF card's password box: what they typed (never kept past this card), and how the last try went.
+   const [pdfPassword, setPdfPassword] = useState('');
+   const [pdfBusy, setPdfBusy] = useState(false);
+   const [pdfWrongLeft, setPdfWrongLeft] = useState<number | null>(preview?.wrongLeft ?? null);
+   const [pdfFailed, setPdfFailed] = useState(false);
    // The AI's open questions about their latest send, answered one at a time before "in review".
    const [docId, setDocId] = useState<string | null>(null);
    const [questions, setQuestions] = useState<IncomeDocQuestion[]>(preview?.questions ?? []);
@@ -154,6 +177,11 @@ export default function DocumentsPage({
    const fromLoan = searchParams.get('back') === 'loan';
    // Journey v2 (/onboarding/verify): back to their steps once it's sent.
    const fromVerify = searchParams.get('back') === 'verify';
+   // Sent here by the income ask (fromLoan, or the dashboard card's ?again=1).
+   const askAgain = fromLoan || searchParams.get('again') === '1';
+   // Sent by a dashboard card that names one document (?send=payslip …): straight to sending it, unless the page has
+   // its own question waiting (e.g. "send the other payslip"), which then comes first.
+   const sendDirect = askAgain ? (SEND_DIRECT[searchParams.get('send') ?? ''] ?? null) : null;
    // The amount they're asking for (from the loan form): sent along so the checks use that step,
    // and used to say exactly what to send.
    const requestedAmount = Number(searchParams.get('amount')) || null;
@@ -168,14 +196,43 @@ export default function DocumentsPage({
       if (!fromVerify || !sentThisVisit || preview || questionTotal > 0) return;
       if (phase === 'checking' || phase === 'in_review' || phase === 'approved') navigate('/onboarding/verify', { replace: true });
    }, [fromVerify, navigate, phase, preview, questionTotal, sentThisVisit]);
+   // From the loan form a send only opens the request when it's USEFUL (team-approved, or read by the AI with
+   // a score at the threshold and no fake signs: get_income_doc_requirement). Once it's read, ask the server;
+   // a weak one gets "send a clearer one" here (weakSend) instead of a loop through the form. Checked before
+   // the AI's questions (the score is set when it's read and answers don't change it), so nobody answers
+   // questions about a document that won't count. A read that failed on our side gets its own words.
+   const [usefulCheck, setUsefulCheck] = useState<{ id: string; weak: boolean; failed: boolean } | null>(null);
+   useEffect(() => {
+      if (!fromLoan || preview || phase !== 'in_review' || !docId) return;
+      if (usefulCheck?.id === docId) return;
+      let live = true;
+      void fetchIncomeDocFacts().then((facts) => {
+         if (!live) return;
+         const latest = facts.latest?.id === docId ? facts.latest : null;
+         setUsefulCheck({
+            id: docId,
+            weak: Boolean(latest && (latest.read || latest.failed) && !latest.useful),
+            failed: Boolean(latest?.failed)
+         });
+      });
+      return () => {
+         live = false;
+      };
+   }, [docId, fromLoan, phase, preview, usefulCheck?.id]);
+   // From the loan form, the questions wait until the check is back.
+   const usefulPending = fromLoan && !preview && phase === 'in_review' && usefulCheck?.id !== docId;
+   const weakSend = fromLoan && phase === 'in_review' && (preview?.weak ?? (usefulCheck?.id === docId && usefulCheck.weak));
+   const weakFailed = weakSend && usefulCheck?.failed === true;
    useEffect(() => {
       if (!fromLoan || !sentThisVisit || preview) return;
       if (phase !== 'in_review' && phase !== 'approved') return;
       // The AI has questions: they answer first (and then go back with the button, so they also see the
       // Messenger step).
       if (questionTotal > 0) return;
+      // In review: only once the server says it counts (a weak one stays here, see weakSend).
+      if (phase === 'in_review' && !(usefulCheck?.id === docId && !usefulCheck.weak)) return;
       navigate(loanPath, { replace: true });
-   }, [fromLoan, navigate, phase, preview, questionTotal, sentThisVisit]);
+   }, [docId, fromLoan, navigate, phase, preview, questionTotal, sentThisVisit, usefulCheck]);
    const { steps } = useIncomeDocFacts(requestedAmount != null);
    const step = preview?.step ?? (requestedAmount != null ? stepFor(requestedAmount, steps) : null);
    const monthsNeeded = step?.months ?? 0;
@@ -189,21 +246,47 @@ export default function DocumentsPage({
       if (kinds.length <= 1) setEarnId(null);
    };
 
-   const showStatus = useCallback((status: Status) => {
-      if (!status) return setPhase('pick');
-      setReason(status.reason);
-      setSentAt(Date.parse(status.sent_at));
-      setFileCount(status.file_count);
-      setDocId(status.id);
-      setQuestions(status.questions);
-      setQuestionTotal(status.questions.length);
-      setPhase(status.stage);
-   }, []);
+   // Turned down → the closed card, whatever their last send says (a declined or in-review send would ask them for
+   // more, or promise a reply). Asked again each time a status is shown: the read itself can be what closed it.
+   const showStatus = useCallback(
+      async (status: Status, closedCheck: Promise<ClosedAccount | null> = fetchClosedAccount()) => {
+         const turnedDown = await closedCheck;
+         if (turnedDown) {
+            setClosed(turnedDown);
+            setPhase('closed');
+            return;
+         }
+         const direct = sendDirect && (!status || status.questions.length === 0) ? sendDirect : null;
+         if (direct) {
+            setEarnId(direct.earn);
+            setKindId(direct.kind);
+         }
+         if (!status) return setPhase('pick');
+         setReason(status.reason);
+         setSentAt(Date.parse(status.sent_at));
+         setFileCount(status.file_count);
+         setDocId(status.id);
+         setQuestions(status.questions);
+         setQuestionTotal(status.questions.length);
+         // Left checking / in review 3+ days with nothing for them to answer: the team never decided it, so
+         // the income ask (incomeAsk) asks again. Coming from that ask (the loan form, or the dashboard card's
+         // ?again=1), land on "send a document", not on "the team is reviewing". Anywhere else (registration
+         // included) the status screen stays as it was.
+         const stale =
+            askAgain &&
+            (status.stage === 'checking' || status.stage === 'in_review') &&
+            status.questions.length === 0 &&
+            isStaleIncomeReview(status.sent_at);
+         setPhase(stale || direct ? 'pick' : status.stage);
+      },
+      [askAgain, sendDirect]
+   );
 
    // Where is their latest send? (Skipped in design previews.)
    useEffect(() => {
       if (preview) return;
-      void fetchIncomeDocStatus().then(showStatus);
+      const closedCheck = fetchClosedAccount();
+      void fetchIncomeDocStatus().then((status) => showStatus(status, closedCheck));
    }, [preview, showStatus]);
 
    // While the AI reads: tick "Reading" → "Checking" for the feel of progress, and move on to
@@ -216,11 +299,13 @@ export default function DocumentsPage({
          const status = await fetchIncomeDocStatus();
          if (status && status.stage !== 'checking') {
             setCheckingStep(3);
-            window.setTimeout(() => showStatus(status), 900);
+            window.setTimeout(() => void showStatus(status), 900);
             window.clearInterval(poll);
          } else if (Date.now() - startedAt > CHECKING_MAX_MS) {
-            setPhase('in_review');
             window.clearInterval(poll);
+            const turnedDown = await fetchClosedAccount();
+            setClosed(turnedDown);
+            setPhase(turnedDown ? 'closed' : 'in_review');
          }
       }, POLL_MS);
       return () => {
@@ -261,8 +346,8 @@ export default function DocumentsPage({
    );
    const openPicker = () => picker.open(inputRef.current);
 
-   // Photos blocked → they send it on Messenger (PickerHelp countdown). The server files Messenger photos as
-   // their proof (messengerPhotoIntake.ts, within ~3 min), so keep checking and move on once it lands.
+   // Photos blocked → they add it in Chrome / Safari on their send page (SendInBrowser). It becomes the same kind of
+   // send as from here, so keep checking and move on once it lands.
    useEffect(() => {
       if (!picker.blocked || phase !== 'pick' || preview) return;
       const since = Date.now();
@@ -272,7 +357,7 @@ export default function DocumentsPage({
             window.clearInterval(poll);
             picker.setBlocked(false);
             setSentThisVisit(true);
-            showStatus(status);
+            void showStatus(status);
          }
       }, 10_000);
       const stop = window.setTimeout(() => window.clearInterval(poll), 30 * 60_000);
@@ -347,6 +432,32 @@ export default function DocumentsPage({
       setPhase('pick');
    };
 
+   // The locked PDF's password: tried on the file we hold. Opened → the read starts again; wrong → tries left.
+   const tryPdfPassword = async () => {
+      const typed = pdfPassword.trim();
+      if (!typed || pdfBusy || !docId) return;
+      setPdfBusy(true);
+      setPdfFailed(false);
+      const reply = await sendIncomeDocPassword(docId, typed);
+      setPdfBusy(false);
+      if ('opened' in reply && reply.opened) {
+         setPdfPassword('');
+         setPdfWrongLeft(null);
+         setCheckingStep(1);
+         setPhase('checking');
+      } else if ('opened' in reply) {
+         setPdfPassword('');
+         setPdfWrongLeft(reply.left);
+      } else if (reply.gone) {
+         // Already opened or decided somewhere else: show where it is now.
+         void fetchIncomeDocStatus().then((status) => showStatus(status));
+      } else {
+         setPdfFailed(true);
+      }
+   };
+   // The password box shows while tries are left; after the last wrong one the card asks for screenshots.
+   const askPdfPassword = phase === 'resend' && reason === 'password_protected' && pdfWrongLeft !== 0;
+
    const facebookButton = (
       <a
          className="flex min-h-[48px] items-center justify-center gap-2 rounded-[16px] border-2 border-[#e2dcee] bg-white px-4 text-[15px] font-bold text-[#6b55f7] dark:border-[#3a2d4f] dark:bg-transparent dark:text-[#b4a6ff]"
@@ -385,13 +496,15 @@ export default function DocumentsPage({
                   <ChevronLeft className="h-6 w-6" strokeWidth={2} />
                </Link>
                <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">
-                  Proof of income
+                  {phase === 'closed' ? 'Your account' : 'Proof of income'}
                </h1>
             </header>
 
             {phase === 'loading' ? (
                <div className="mt-4 h-[220px] animate-pulse rounded-[16px] bg-[#ece9f1] dark:bg-dv2-card" aria-busy="true" />
             ) : null}
+
+            {phase === 'closed' && closed ? <ClosedCard closed={closed} /> : null}
 
             {phase === 'pick' && !earn ? (
                <div className="flex flex-col gap-3 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
@@ -412,7 +525,11 @@ export default function DocumentsPage({
 
             {phase === 'pick' && earn && !kind ? (
                <div className="flex flex-col gap-3 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
-                  <ConnectHero image={CONNECT_HIPPOS.cashout} title="What can you send?" subtitle="Any one of these works." />
+                  <ConnectHero
+                     image={CONNECT_HIPPOS.cashout}
+                     title="What can you send?"
+                     subtitle="Send your pay paper and your money history."
+                  />
                   {kinds.map((k, i) => (
                      <ChoiceRow
                         key={k.id}
@@ -420,6 +537,7 @@ export default function DocumentsPage({
                         emoji={k.emoji}
                         title={k.title}
                         hint={k.hint}
+                        job={k.job ? JOB_TAG[k.job](earn.id) : undefined}
                         onClick={() => setKindId(k.id)}
                      />
                   ))}
@@ -430,6 +548,11 @@ export default function DocumentsPage({
             {phase === 'pick' && earn && kind ? (
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                   <ConnectHero image={CONNECT_HIPPOS.cashout} title={kind.title} subtitle={askFor(kind, monthsNeeded)} />
+                  {kind.id === 'wallet_history' ? (
+                     <div className="pgx">
+                        <ListNotReceipt lang="en" />
+                     </div>
+                  ) : null}
                   <DocExample spec={kind.example} mustShow={kind.mustShow} />
 
                   <ul className="grid grid-cols-3 gap-2">
@@ -510,7 +633,9 @@ export default function DocumentsPage({
                      }}
                      type="file"
                   />
-                  {picker.blocked && !good.length ? <PickerHelp onCamera={() => cameraRef.current?.click()} messenger /> : null}
+                  {picker.blocked && !good.length ? (
+                     <PickerHelp onCamera={() => cameraRef.current?.click()} place="documents" sendLink waiting />
+                  ) : null}
 
                   {picked.some((p) => p.warn) ? (
                      <p className="text-[14px] font-semibold leading-[19px] text-[#8a5a00] dark:text-[#f5c542]">
@@ -615,7 +740,7 @@ export default function DocumentsPage({
             ) : null}
 
             {/* Approved by itself (a small step) still asks the payslip questions: approval doesn't wait on them. */}
-            {(phase === 'in_review' || phase === 'approved') && currentQuestion ? (
+            {(phase === 'in_review' || phase === 'approved') && currentQuestion && !weakSend && !usefulPending ? (
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                   <ConnectHero
                      image={phase === 'approved' ? CONNECT_HIPPOS.approved : CONNECT_HIPPOS.waiting}
@@ -676,7 +801,9 @@ export default function DocumentsPage({
                            )}
                            <span className="truncate">{answerPhoto ? answerPhoto.name : 'Add screenshot'}</span>
                         </button>
-                        {answerPicker.blocked && !answerPhoto ? <PickerHelp onCamera={() => answerCameraRef.current?.click()} /> : null}
+                        {answerPicker.blocked && !answerPhoto ? (
+                           <PickerHelp onCamera={() => answerCameraRef.current?.click()} place="documents_answer" />
+                        ) : null}
                      </>
                   ) : (
                      <textarea
@@ -731,7 +858,29 @@ export default function DocumentsPage({
                </div>
             ) : null}
 
-            {phase === 'in_review' && !currentQuestion ? (
+            {weakSend ? (
+               <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
+                  <ConnectHero
+                     image={CONNECT_HIPPOS.missed}
+                     title={weakFailed ? 'Sorry, please send it again' : 'Let’s try a clearer one'}
+                     subtitle={
+                        weakFailed
+                           ? 'We couldn’t read your document — the problem was on our side.'
+                           : 'We couldn’t confirm your income from this document for this loan.'
+                     }
+                  />
+                  <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
+                     <b>What to send:</b>{' '}
+                     {step
+                        ? `${stepAsk(step).charAt(0).toUpperCase()}${stepAsk(step).slice(1)}, showing your name and the money you receive.`
+                        : 'Your latest payslip, or your GCash, Maya or bank history showing your name and the money you receive.'}
+                  </div>
+                  <PrimaryButton onClick={startOver}>Send another document</PrimaryButton>
+                  {facebookButton}
+               </div>
+            ) : null}
+
+            {phase === 'in_review' && !currentQuestion && !weakSend && !usefulPending ? (
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                   <ConnectHero
                      image={CONNECT_HIPPOS.waiting}
@@ -801,7 +950,60 @@ export default function DocumentsPage({
                </div>
             ) : null}
 
-            {phase === 'resend' ? (
+            {askPdfPassword ? (
+               <form
+                  // Never recorded: the password is typed in plain sight (ph-no-capture: PostHog, data-clarity-mask: Clarity).
+                  className="ph-no-capture flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card"
+                  data-clarity-mask="true"
+                  data-testid="pdf-password-card"
+                  onSubmit={(e) => {
+                     e.preventDefault();
+                     void tryPdfPassword();
+                  }}
+               >
+                  <ConnectHero
+                     image={CONNECT_HIPPOS.missed}
+                     title="Your PDF is locked 🔒"
+                     subtitle="Type its password and we’ll open it."
+                  />
+                  <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
+                     <b>From GCash?</b> It is your surname in small letters + the last 4 digits of your number. Example: delacruz1234
+                  </div>
+                  <input
+                     aria-label="PDF password"
+                     autoCapitalize="none"
+                     autoComplete="off"
+                     autoCorrect="off"
+                     className="min-h-[54px] w-full rounded-[16px] border-2 border-[#e2dcee] bg-white px-4 text-[17px] text-[#3b2f4a] outline-none focus:border-[#6b55f7] dark:border-[#3a2d4f] dark:bg-[#1a1426] dark:text-[#f5f0ff]"
+                     data-lpignore="true"
+                     name="income-file-code"
+                     onChange={(e) => setPdfPassword(e.target.value)}
+                     placeholder="PDF password"
+                     spellCheck={false}
+                     type="text"
+                     value={pdfPassword}
+                  />
+                  {pdfWrongLeft != null ? (
+                     <p className="text-[15px] font-semibold leading-[20px] text-[#c0392b] dark:text-[#f2a39b]" role="alert">
+                        That didn’t open it. {pdfWrongLeft} {pdfWrongLeft === 1 ? 'try' : 'tries'} left.
+                     </p>
+                  ) : pdfFailed ? (
+                     <p className="text-[15px] font-semibold leading-[20px] text-[#c0392b] dark:text-[#f2a39b]" role="alert">
+                        We couldn’t check it. Please try again.
+                     </p>
+                  ) : (
+                     <p className="text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
+                        Used once to open this file. We never save it.
+                     </p>
+                  )}
+                  <GoldButton busy={pdfBusy} disabled={!pdfPassword.trim()} type="submit">
+                     Open my PDF
+                  </GoldButton>
+                  <GhostButton onClick={startOver}>Send screenshots instead</GhostButton>
+               </form>
+            ) : null}
+
+            {phase === 'resend' && !askPdfPassword ? (
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                   <ConnectHero
                      image={CONNECT_HIPPOS.missed}
@@ -829,7 +1031,7 @@ export default function DocumentsPage({
                </div>
             ) : null}
 
-            {(phase === 'in_review' || phase === 'approved') && !currentQuestion ? (
+            {(phase === 'in_review' || phase === 'approved') && !currentQuestion && !weakSend ? (
                <button className="text-center text-[14px] font-semibold text-[#7b6b8c] underline" onClick={startOver} type="button">
                   Send another document
                </button>
@@ -848,11 +1050,28 @@ export function DocumentsPreview() {
       : undefined;
    // &phase=checking|in_review|approved (with &back=loan for the loan form's last step) shows the later screens.
    const phaseParam = params.get('phase');
-   const phase: DocumentsPhase = phaseParam === 'checking' || phaseParam === 'in_review' || phaseParam === 'approved' ? phaseParam : 'pick';
+   // &phase=closed&closed=repaid|owing|applied|unknown (&later=1: closed only for now).
+   const closed = phaseParam === 'closed' ? ((params.get('closed') as ClosedAccount['kind'] | null) ?? 'applied') : null;
+   // &phase=weak&back=loan: the "doesn't show enough" card a weak send gets from the loan form.
+   const weak = phaseParam === 'weak';
+   const phase: DocumentsPhase = closed
+      ? 'closed'
+      : phaseParam === 'checking' || phaseParam === 'in_review' || phaseParam === 'approved' || phaseParam === 'resend'
+        ? phaseParam
+        : weak
+          ? 'in_review'
+          : 'pick';
    return (
       <DocumentsPage
          preview={{
             phase,
+            // &phase=resend&reason=password_protected (&left=4 after a wrong try, &left=0 after the last one).
+            ...(phase === 'resend' ? { reason: params.get('reason') ?? 'unreadable' } : {}),
+            ...(params.has('left') ? { wrongLeft: Number(params.get('left')) } : {}),
+            ...(weak ? { weak: true } : {}),
+            ...(closed
+               ? { closed: { kind: closed, retryAt: params.has('later') ? new Date(Date.now() + 30 * 86_400_000).toISOString() : null } }
+               : {}),
             earn: (params.get('earn') as EarnId | null) ?? undefined,
             kind: params.get('kind') ?? undefined,
             step,
@@ -890,17 +1109,26 @@ export function DocumentsPreview() {
    );
 }
 
+// The same words as the loan form's "Says vs lands" card (@/lib/papersGuide): which job each document does.
+const JOB_TAG: Record<'says' | 'lands', (earn: string) => string> = {
+   says: (earn) => (earn === 'job' ? 'Says your pay' : 'Says what you earn'),
+   lands: () => 'Shows it land'
+};
+
 function ChoiceRow({
    emoji,
    title,
    hint,
    badge,
+   job,
    onClick
 }: {
    emoji: string;
    title: string;
    hint?: string;
    badge?: string;
+   /** "Says your pay" / "Shows it land". */
+   job?: string;
    onClick: () => void;
 }) {
    return (
@@ -923,6 +1151,11 @@ function ChoiceRow({
                ) : null}
             </span>
             {hint ? <span className="text-[14px] leading-[18px] text-[#7b6b8c] dark:text-[#b9abcc]">{hint}</span> : null}
+            {job ? (
+               <span className="mt-1 self-start rounded-[8px] bg-[#f3ecff] px-[7px] py-0.5 text-[12px] font-bold leading-[16px] text-[#6b55f7] dark:bg-[#2a1740] dark:text-[#b4a6ff]">
+                  {job}
+               </span>
+            ) : null}
          </span>
          <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-[#a49cb5]" strokeWidth={2.5} />
       </button>

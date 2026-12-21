@@ -1,6 +1,16 @@
-import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
+import { assertEquals, assertThrows } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { clipWarnings, lyingDown, SETTING_CUT_MAX, settingCut, settingIssues, toClipCheck, toIncomeRead } from './geminiPreScreen.ts';
+import {
+   clipWarnings,
+   gradeWithGemini,
+   lyingDown,
+   parseGeminiJson,
+   SETTING_CUT_MAX,
+   settingCut,
+   settingIssues,
+   toClipCheck,
+   toIncomeRead
+} from './geminiPreScreen.ts';
 
 Deno.test('toIncomeRead: unreadable keeps the reason, drops the type', () => {
    const r = toIncomeRead({ readable: false, problem: 'Blurry photo', doc_type: 'payslip' });
@@ -73,4 +83,62 @@ Deno.test('lyingDown: any counted clip, not the job video', () => {
 Deno.test('settingIssues: a messy room they did not bother about costs points', () => {
    assertEquals(settingCut({ a: toClipCheck({ messy: true, place: 'indoors' }) }), { points: 4, reasons: ["messy room they didn't bother about"] });
    assertEquals(settingIssues(toClipCheck({ messy: false, place: 'indoors' })), []);
+});
+
+Deno.test('parseGeminiJson: good JSON as is; a dropped comma between properties is put back', () => {
+   assertEquals(parseGeminiJson('{"a": 1}'), { a: 1 } as never);
+   const broken = '{\n  "summary": "Works at KFC."\n  "repay_chance": 80,\n  "flags": []\n  "reasons": ["x"]\n}';
+   assertEquals(parseGeminiJson(broken), { summary: 'Works at KFC.', repay_chance: 80, flags: [], reasons: ['x'] } as never);
+   // Commas inside a string are never touched.
+   assertEquals(parseGeminiJson('{"note": "said \\"hi\\"\\n"}'), { note: 'said "hi"\n' } as never);
+   assertThrows(() => parseGeminiJson('not json at all'));
+});
+
+type Sent = { parts: Array<{ text?: string; inlineData?: { mimeType: string } }> };
+const stubGemini = async (replies: string[], run: (sent: Sent[]) => Promise<void>) => {
+   const real = globalThis.fetch;
+   const sent: Sent[] = [];
+   let n = 0;
+   globalThis.fetch = ((_url: unknown, init?: { body?: string }) => {
+      sent.push(JSON.parse(init?.body ?? '{}').contents[0]);
+      const text = replies[Math.min(n++, replies.length - 1)];
+      return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 }));
+   }) as typeof fetch;
+   try {
+      await run(sent);
+   } finally {
+      globalThis.fetch = real;
+   }
+};
+const intro = { id: 'intro', text: 'Introduce yourself in English.' };
+const good = JSON.stringify({ answers: [{ q: 'intro', transcript: 'Hi, my name is Ana.', seen: null, score: 8, note: 'ok' }], flags: [], summary: 's' });
+
+Deno.test('gradeWithGemini: an intro with only its sound (video never uploaded) is sent as audio and heard', async () => {
+   await stubGemini([good], async (sent) => {
+      const r = await gradeWithGemini('k', {
+         name: 'Ana',
+         questions: [intro],
+         answers: [{ q: 'intro', text: null, video: null, audio: { mime: 'audio/wav', bytes: new Uint8Array([1, 2, 3]) } }],
+         incomeFiles: [],
+         examples: []
+      });
+      assertEquals(r.transcripts.intro, 'Hi, my name is Ana.');
+      assertEquals(r.seen.intro, null);
+      assertEquals(sent[0].parts.some((p) => p.inlineData?.mimeType === 'audio/wav'), true);
+      assertEquals(sent[0].parts[0].text?.includes('sound only'), true);
+   });
+});
+
+Deno.test('gradeWithGemini: a reply that is not JSON is asked for once more instead of dropping to the backup grader', async () => {
+   await stubGemini(['{"answers": [ oops', '{"answers": [ oops', '{"answers": [ oops', good], async (sent) => {
+      const r = await gradeWithGemini('k', {
+         name: 'Ana',
+         questions: [intro],
+         answers: [{ q: 'intro', text: null, video: { mime: 'video/mp4', bytes: new Uint8Array([1]) } }],
+         incomeFiles: [],
+         examples: []
+      });
+      assertEquals(r.transcripts.intro, 'Hi, my name is Ana.');
+      assertEquals(sent.length, 6);
+   });
 });

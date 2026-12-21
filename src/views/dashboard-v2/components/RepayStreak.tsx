@@ -15,18 +15,30 @@ import {
    getRewardRuleCopy,
    getStreakCardCopy,
    hasStreakToShow,
+   PHP_REWARD,
    STREAK_LENGTH,
-   STREAK_VOUCHERS
+   STREAK_VOUCHERS,
+   type StreakRewardUnit
 } from '@/views/dashboard-v2/dashboardV2Model';
 import { VoucherClaimPopup } from '@/views/dashboard-v2/DashboardV2Rewards';
 import type { DashboardV2Due } from '@/views/dashboard-v2/types';
+// Pandesal hook (contract "#2"): streak rewards read as Pandesal, and are claimed as Pandesal, when the server says so.
+import { StreakPandesalClaim, useStreakRewardUnit } from '@/views/pandesal/entry';
+import ShareWinButton from '@/views/shareWins/ShareWinButton';
+
+/** Under a paying step: "₱50" (vouchers) or "+15" Pandesal (contract "#2"; blank while the amount is unknown). */
+const stepLabel = (php: number, step: number, unit: StreakRewardUnit) => {
+   if (unit.kind === 'php') return `₱${php}`;
+   const n = unit.byStep[step];
+   return n ? `+${n}` : '';
+};
 
 // Green, not gold: the success screen already has its one gold button (Pay next loan / Borrow again).
 const CLAIM_BUTTON =
    'flex h-[44px] w-full items-center justify-center rounded-full bg-[#3c8248] text-[16px] font-bold text-white shadow-[0_2px_1px_rgba(63,89,79,0.4)] active:scale-[0.98]';
 
 /** One dot per on-time repayment, with the food voucher under the steps that pay one. */
-export function StreakSteps({ streak }: { streak: RepayStreak }) {
+export function StreakSteps({ streak, unit = PHP_REWARD }: { streak: RepayStreak; unit?: StreakRewardUnit }) {
    return (
       <ol className="flex items-start" aria-label={`${streak.current} on time in a row`}>
          {Array.from({ length: STREAK_LENGTH }, (_, index) => {
@@ -53,7 +65,7 @@ export function StreakSteps({ streak }: { streak: RepayStreak }) {
                      />
                   </div>
                   <span className={clsx('h-4 text-[12px] font-bold leading-4', voucher ? 'text-[#3c8248]' : 'text-transparent')}>
-                     {voucher ? `₱${voucher.amountPhp}` : '·'}
+                     {voucher ? stepLabel(voucher.amountPhp, step, unit) : '·'}
                   </span>
                </li>
             );
@@ -62,22 +74,116 @@ export function StreakSteps({ streak }: { streak: RepayStreak }) {
    );
 }
 
-/** Dashboard: the streak and what the next on-time repayment brings, above the loans that are due. */
-export function RepayStreakCard({ streak }: { streak: RepayStreak }) {
-   const { locale } = useLocalization();
-   if (!hasStreakToShow(streak)) return null;
-   const copy = getStreakCardCopy(streak, locale);
+/** The tracker's dots: small, purple when done, the ₱ voucher under the steps that pay one. */
+function TrackerSteps({ streak, unit = PHP_REWARD }: { streak: RepayStreak; unit?: StreakRewardUnit }) {
    return (
-      <div
-         className="mt-3 flex flex-col gap-2 rounded-[8px] px-3 py-3"
-         style={{ backgroundImage: 'linear-gradient(90deg, #fff3a3 0%, #ffe27a 100%)' }}
-         data-testid="repay-streak-card"
-      >
-         <p className="text-[18px] font-black italic leading-6 text-[#3c8248]">{copy.title}</p>
-         <StreakSteps streak={streak} />
-         <p className="text-[14px] font-medium leading-[18px] text-[#6f7d1d]">{copy.caption}</p>
-         {streak.nextStep !== null ? (
-            <p className="text-[12px] leading-[16px] text-[#6f7d1d]">{getRewardRuleCopy(locale).halfwayRule}</p>
+      <ol className="flex items-start" aria-label={`${streak.current} on time in a row`}>
+         {Array.from({ length: STREAK_LENGTH }, (_, index) => {
+            const step = index + 1;
+            const voucher = STREAK_VOUCHERS.find((item) => item.step === step);
+            const isDone = step <= streak.current;
+            const isNext = step === streak.current + 1;
+            return (
+               <li key={step} className="flex flex-1 flex-col items-center gap-1">
+                  <div className="flex w-full items-center">
+                     <span
+                        className={clsx(
+                           'h-[2px] flex-1',
+                           index === 0 ? 'bg-transparent' : isDone ? 'bg-[#6010D2]' : 'bg-[#E7E0F0] dark:bg-[#3A2F55]'
+                        )}
+                     />
+                     <span
+                        className={clsx(
+                           'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold',
+                           isDone
+                              ? 'bg-[#6010D2] text-white'
+                              : isNext
+                                ? 'border-2 border-[#6010D2] bg-white text-[#6010D2] dark:bg-dv2-page dark:text-[#C4B8FF]'
+                                : 'border border-[#E7E0F0] bg-white text-[#A89BB8] dark:border-[#3A2F55] dark:bg-dv2-page'
+                        )}
+                     >
+                        {isDone ? <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" /> : step}
+                     </span>
+                     <span
+                        className={clsx(
+                           'h-[2px] flex-1',
+                           step === STREAK_LENGTH
+                              ? 'bg-transparent'
+                              : step < streak.current
+                                ? 'bg-[#6010D2]'
+                                : 'bg-[#E7E0F0] dark:bg-[#3A2F55]'
+                        )}
+                     />
+                  </div>
+                  <span
+                     className={clsx(
+                        'h-4 text-[11px] font-semibold leading-4',
+                        voucher ? 'text-[#B07A00] dark:text-[#F5C451]' : 'text-transparent'
+                     )}
+                  >
+                     {voucher ? stepLabel(voucher.amountPhp, step, unit) : '·'}
+                  </span>
+               </li>
+            );
+         })}
+      </ol>
+   );
+}
+
+const TRACKER_COPY = {
+   en: {
+      title: 'Pay on time',
+      inARow: (n: number) => `🔥 ${n} in a row`,
+      limit: (from: number, to: number) => `Repay your full $${from} → $${to} limit`
+   },
+   fil: {
+      title: 'Magbayad on time',
+      inARow: (n: number) => `🔥 ${n} sunod-sunod`,
+      limit: (from: number, to: number) => `Bayaran ang buong $${from} → $${to} limit`
+   }
+};
+
+/**
+ * Dashboard "Pay on time" tracker (Abby, 2026-11-26: show what paying on time gets you, on the home
+ * screen). Two real perks only — the next food voucher and the next credit limit; the price stays the
+ * same for everyone, so it never promises a cheaper loan. Crisp white card like the sign-in screen.
+ */
+export function RepayStreakCard({ streak, limit = 0, nextLimit = 0 }: { streak: RepayStreak; limit?: number; nextLimit?: number }) {
+   const { locale } = useLocalization();
+   const showStreak = hasStreakToShow(streak);
+   const showLimit = limit > 0 && nextLimit > limit;
+   const unit = useStreakRewardUnit(showStreak);
+   if (!showStreak && !showLimit) return null;
+   const copy = getStreakCardCopy(streak, locale, unit);
+   const t = TRACKER_COPY[locale === 'fil' ? 'fil' : 'en'];
+   return (
+      <div className="mt-3 flex flex-col gap-3 rounded-[18px] bg-[#FAF7FF] px-4 py-4 dark:bg-dv2-page" data-testid="repay-streak-card">
+         <div className="flex items-center gap-2">
+            <img src="/auth-screen.png" alt="" aria-hidden="true" className="h-7 w-7 object-contain" />
+            <p className="text-[17px] font-bold leading-6 tracking-[-0.03em] text-[#040033] dark:text-[#F0EAFF]">{t.title}</p>
+            {streak.current > 0 ? (
+               <span className="ml-auto rounded-full bg-[#F3EEFB] px-2.5 py-1 text-[12px] font-semibold leading-none text-[#6010D2] dark:bg-[#2A2138] dark:text-[#C4B8FF]">
+                  {t.inARow(streak.current)}
+               </span>
+            ) : null}
+         </div>
+         {showStreak ? <TrackerSteps streak={streak} unit={unit} /> : null}
+         <ul className="flex flex-col gap-1.5 text-[14px] leading-[18px] tracking-[-0.01em] text-[#40344F] dark:text-[#D9CFEA]">
+            {showStreak ? (
+               <li className="flex items-start gap-2">
+                  <span aria-hidden="true">{unit.kind === 'pandesal' ? '🥖' : '🍗'}</span>
+                  <span>{copy.caption}</span>
+               </li>
+            ) : null}
+            {showLimit ? (
+               <li className="flex items-start gap-2">
+                  <span aria-hidden="true">⬆️</span>
+                  <span>{t.limit(limit, nextLimit)}</span>
+               </li>
+            ) : null}
+         </ul>
+         {showStreak && streak.nextStep !== null ? (
+            <p className="text-[12px] leading-[16px] text-[#70617F] dark:text-[#A89BB8]">{getRewardRuleCopy(locale).halfwayRule}</p>
          ) : null}
       </div>
    );
@@ -89,9 +195,9 @@ const earlyRewardHref = () =>
       ? EXTERNAL_LINKS.support.messengerLoginCodeAndroid
       : EXTERNAL_LINKS.support.messengerEarlyReward;
 
-/** Repaid before the loan's halfway day: say plainly there's no food reward, and how to ask for it. */
-function EarlyPaidCard({ locale }: { locale: string }) {
-   const copy = getRewardRuleCopy(locale);
+/** Repaid before the loan's halfway day: say plainly there's no food reward (Pandesal mode: no streak reward), and how to ask for it. */
+function EarlyPaidCard({ locale, unit = PHP_REWARD }: { locale: string; unit?: StreakRewardUnit }) {
+   const copy = getRewardRuleCopy(locale, unit);
    return (
       <section
          className="flex w-full flex-col gap-3 rounded-[16px] px-4 py-4 text-left"
@@ -136,7 +242,7 @@ export function AddDueToCalendar({ due, rewardLine }: { due: DashboardV2Due; rew
          download={link.download}
          target={link.download ? undefined : '_blank'}
          rel="noreferrer"
-         className="flex h-[34px] shrink-0 items-center gap-1 rounded-full border border-[#d9d2ee] bg-white px-2.5 text-[13px] font-semibold text-[#5640e0] active:scale-[0.97] dark:border-[#3a2f55] dark:bg-dv2-page dark:text-[#c4b8ff]"
+         className="flex h-[34px] shrink-0 items-center gap-1 rounded-full bg-[#F3EEFB] px-3 text-[13px] font-semibold text-[#5640e0] transition-transform duration-150 active:scale-[0.94] dark:bg-[#2A2138] dark:text-[#c4b8ff]"
       >
          <CalendarPlus className="h-4 w-4" aria-hidden="true" />
          Add to calendar
@@ -144,11 +250,13 @@ export function AddDueToCalendar({ due, rewardLine }: { due: DashboardV2Due; rew
    );
 }
 
-// Preview / demo repayments never touch the database, so the celebration shows a sample.
+// Preview / demo repayments never touch the database, so the celebration shows a sample. Vouchers ended on
+// 2026-12-03 (rewards are Pandesal for everyone), so the sample is the Pandesal card borrowers see: no food voucher.
 const SAMPLE_AFTER_REPAY: Pick<MyRewards, 'streak' | 'claimable'> = {
    streak: { current: 1, best: 1, nextStep: 3, toGo: 2, nextPhp: 50 },
-   claimable: [{ reward: 'first_on_time_repayment', friendReferralId: null, amountPhp: 50 }]
+   claimable: []
 };
+const SAMPLE_PANDESAL_UNIT: StreakRewardUnit = { kind: 'pandesal', byStep: { 1: 10, 3: 15, 5: 25 } };
 
 const SAMPLE_EARLY_REPAY: Pick<MyRewards, 'streak' | 'claimable'> = {
    streak: {
@@ -162,10 +270,27 @@ const SAMPLE_EARLY_REPAY: Pick<MyRewards, 'streak' | 'claimable'> = {
    claimable: []
 };
 
+/** share_wins: the quiet link under the streak card (green like the card's words). */
+const SHARE_WIN_LINK =
+   'inline-flex min-h-[44px] items-center justify-center self-center px-2 text-[15px] font-semibold text-[#3c8248] underline underline-offset-[3px]';
+
 /**
  * Right after a repayment: the streak it built and, when it earned a food voucher, the button to claim
  * it on the spot (the reward used to arrive as a bot message the next morning).
  */
+/**
+ * Whether RepayStreakCelebration has anything to show (same reads, same rules), so a carousel can leave its
+ * slide out instead of an empty one (spec design-plus-one §2.3).
+ */
+export function useRepayStreakCelebrationVisible({ isPreview = false, enabled = true }: { isPreview?: boolean; enabled?: boolean }): boolean {
+   const live = useRewardsAfterRepayment(enabled && !isPreview);
+   if (!enabled) return false;
+   if (isPreview) return true;
+   if (!live.isReady) return false;
+   const voucher = live.rewards.claimable[0] ?? null;
+   return Boolean(voucher) || live.rewards.streak.earlyPaid || hasStreakToShow(live.rewards.streak);
+}
+
 export function RepayStreakCelebration({ isPreview = false }: { isPreview?: boolean }) {
    const { locale } = useLocalization();
    const live = useRewardsAfterRepayment(!isPreview);
@@ -176,12 +301,14 @@ export function RepayStreakCelebration({ isPreview = false }: { isPreview?: bool
    const rewards = isPreview ? (previewEarly ? SAMPLE_EARLY_REPAY : SAMPLE_AFTER_REPAY) : live.rewards;
    const isReady = isPreview || live.isReady;
    const voucher = rewards.claimable[0] ?? null;
+   const liveUnit = useStreakRewardUnit(!isPreview);
+   const unit = isPreview && !previewEarly ? SAMPLE_PANDESAL_UNIT : liveUnit;
 
    if (!isReady) return null;
    // Paid before halfway and nothing to claim: no streak dots, just why there's no reward.
-   if (rewards.streak.earlyPaid && !voucher) return <EarlyPaidCard locale={locale} />;
+   if (rewards.streak.earlyPaid && !voucher) return <EarlyPaidCard locale={locale} unit={unit} />;
    if (!hasStreakToShow(rewards.streak) && !voucher) return null;
-   const copy = getStreakCardCopy(rewards.streak, locale);
+   const copy = getStreakCardCopy(rewards.streak, locale, unit);
 
    return (
       <section
@@ -190,11 +317,16 @@ export function RepayStreakCelebration({ isPreview = false }: { isPreview?: bool
          aria-label="Your repay streak"
       >
          <p className="text-[20px] font-black italic leading-6 text-[#3c8248]">{copy.title}</p>
-         <StreakSteps streak={rewards.streak} />
+         <StreakSteps streak={rewards.streak} unit={unit} />
          {voucher ? (
             <button type="button" onClick={() => setClaiming(voucher)} className={CLAIM_BUTTON}>
                Claim ₱{voucher.amountPhp} food
             </button>
+         ) : unit.kind === 'pandesal' ? (
+            <>
+               <StreakPandesalClaim enabled={!isPreview} className={CLAIM_BUTTON} />
+               <p className="text-[14px] font-medium leading-[18px] text-[#6f7d1d]">{copy.caption}</p>
+            </>
          ) : (
             <p className="text-[14px] font-medium leading-[18px] text-[#6f7d1d]">{copy.caption}</p>
          )}
@@ -202,6 +334,10 @@ export function RepayStreakCelebration({ isPreview = false }: { isPreview?: bool
             <p className="text-[12px] leading-[16px] text-[#6f7d1d]">
                Late payments and payments before your loan&apos;s halfway day don&apos;t count.
             </p>
+         ) : null}
+         {/* share_wins: one quiet "Share my win" (a promise kept), never a pop-up; nothing when the switch is off. */}
+         {rewards.streak.current >= 1 ? (
+            <ShareWinButton moment={{ kind: 'streak', n: rewards.streak.current }} enabled={!isPreview} className={SHARE_WIN_LINK} />
          ) : null}
          {claiming ? <VoucherClaimPopup voucher={claiming} isPreview={isPreview} onClose={() => setClaiming(null)} /> : null}
       </section>

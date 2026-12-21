@@ -36,6 +36,7 @@ type EligibilityByMilestone = Record<string, boolean>;
 
 // Same ladder as creditAndPoints.ts: $15 start, $135 top.
 const STARTING_CREDIT_LIMIT = 15;
+const MIN_CREDIT_LIMIT = 10;
 const MAX_CREDIT_LIMIT = 135;
 // Level 3 on the ladder ($15, $25, $35): the "Reach Credit Level 3" milestone. Same as
 // private.is_trust_milestone_complete in the database.
@@ -207,7 +208,9 @@ export const calculateTrustPointRewardDelta = ({
    // A loan this projection marks repaid hasn't had its limit recorded yet: record the borrower's
    // current limit on it, as record_loan_payment will (an unverified borrower has none).
    const paidBefore = new Set(beforeLoans.filter((loan) => isPaid(loan) && isFullyRepaid(loan)).map((loan) => loan.id).filter(Boolean));
-   const currentLimit = Math.min(Math.max(toNumber(user.cs), STARTING_CREDIT_LIMIT), MAX_CREDIT_LIMIT);
+   // As record_loan_payment records it: none saved = $15, never under $10 (creditAndPoints getEffectiveCreditLimit).
+   const savedLimit = toNumber(user.cs);
+   const currentLimit = savedLimit > 0 ? Math.min(Math.max(savedLimit, MIN_CREDIT_LIMIT), MAX_CREDIT_LIMIT) : STARTING_CREDIT_LIMIT;
    const projectedAfter = afterLoans.map((loan) =>
       isVerifiedUser(user) && loan.id && !paidBefore.has(loan.id) && isPaid(loan) && isFullyRepaid(loan) && !hasRecordedLimit(loan)
          ? { ...loan, credit_limit_at_repayment: currentLimit }

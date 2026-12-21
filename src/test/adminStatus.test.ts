@@ -73,12 +73,12 @@ describe('history events', () => {
             status: 'approved',
             created_at: '2026-10-01T00:00:00Z',
             decided_at: '2026-10-02T00:00:00Z',
-            decided_by: 'a1'
+            decided_by: '00000000-0000-4000-8000-0000000000a1'
          }
       ]);
       expect(events.map((e) => [e.label, e.actorId])).toEqual([
          ['Asked for access', null],
-         ['Approved', 'a1']
+         ['Approved', '00000000-0000-4000-8000-0000000000a1']
       ]);
    });
 

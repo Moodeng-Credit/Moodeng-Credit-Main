@@ -1,0 +1,23 @@
+{
+  "_note": "Server texts in vouchers mode, copied from release/tiers-data-games 944d1362c BEFORE the voucher-mode-copy follow-up. Vouchers mode and any lookup failure must keep producing exactly these.",
+  "spinReplyText.campaign": "🎡 Your Moo-Spin is waiting! Read the post, answer 1 question, then spin for free food.",
+  "spinReplyText.plain": "🎡 Moo-Spin! Tap below to see your spins and prizes.",
+  "spinCard.title": "Moo-Spin 🎡 Free food prizes",
+  "spinCard.button": "Spin now",
+  "gameInvite.on.text": "🦈 While you wait: play Shark Chomp! Clear level 3 to win a Moo-Spin, with a chance at a food voucher 🎟️ https://moodeng.app/chomp?c=X",
+  "gameInvite.on.button": "🦈 Play & win a Moo-Spin",
+  "gameInvite.off.text": "🦈 Bored waiting? Play Shark Chomp: https://moodeng.app/chomp?c=X",
+  "gameInvite.off.button": "🦈 Play Shark Chomp while you wait",
+  "repaidTimingLines.early": [
+    "⏱ Held 1d 16h of 30d · ⏩ paid early (rewards count from their Dec 1)",
+    "No food voucher for this one. If they ask for it: /unlockreward @maria"
+  ],
+  "repaidTimingLines.earlyNoHandle": [
+    "⏱ Held 1d 16h of 30d · ⏩ paid early",
+    "No food voucher for this one. If they ask for it: /unlockreward @username"
+  ],
+  "repaidTimingLines.onTime": ["⏱ Held 20d of 30d"],
+  "unlockReward.usage": "Usage: /unlockreward @username — counts their latest early repayment for food vouchers",
+  "unlockReward.claimable": "They can claim it in the app now (streak_3): Rewards → Claim. Tell them on Messenger.",
+  "unlockReward.none": "It counts toward their streak, but no voucher is claimable yet."
+}

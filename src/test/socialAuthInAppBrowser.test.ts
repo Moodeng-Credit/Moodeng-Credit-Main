@@ -82,10 +82,10 @@ describe('Google sign-in inside an app browser', () => {
    it.each([
       ['Chrome on Android', CHROME_ANDROID_UA],
       ['Safari on iPhone', SAFARI_IOS_UA]
-   ])('%s keeps the normal Google button', async (_name, ua) => {
+   ])('%s keeps a normal Google button (a small tile under Facebook)', async (_name, ua) => {
       await renderWith(ua);
       expect(hasGoogleButton()).toBe(true);
-      expect(container.textContent).toContain('Sign Up with Google');
+      expect(container.querySelector('button[aria-label="Sign Up with Google"]')).not.toBeNull();
       expect(container.textContent).not.toContain('open in Chrome');
       expect(container.textContent).not.toContain('Google sign-in works in');
    });
@@ -129,7 +129,8 @@ describe('Continue with Facebook', () => {
       Object.defineProperty(window.navigator, 'userAgent', { value: originalUA, configurable: true });
    });
 
-   it('is not shown at all while the flag is off (no grayed "coming soon" tile)', async () => {
+   it('is hidden everywhere with the VITE_FACEBOOK_LOGIN_ENABLED=false kill switch (no grayed "coming soon" tile)', async () => {
+      vi.stubEnv('VITE_FACEBOOK_LOGIN_ENABLED', 'false');
       await renderWith(FB_ANDROID_UA);
       expect(facebookButtons()).toHaveLength(0);
       expect(container.textContent).not.toContain('Continue with Facebook');
@@ -137,7 +138,6 @@ describe('Continue with Facebook', () => {
    });
 
    it("inside Facebook's browser it is the main button, first on the page, and starts Supabase's Facebook OAuth", async () => {
-      vi.stubEnv('VITE_FACEBOOK_LOGIN_ENABLED', 'true');
       await renderWith(FB_IOS_UA, false);
       const buttons = facebookButtons();
       expect(buttons).toHaveLength(1);
@@ -153,25 +153,40 @@ describe('Continue with Facebook', () => {
       expect(localStorage.getItem('moodeng:last-auth-method')).toBe('facebook');
    });
 
-   it('in a normal browser it is a live tile next to the others, under Google', async () => {
-      vi.stubEnv('VITE_FACEBOOK_LOGIN_ENABLED', 'true');
+   it('in a normal browser it is the main button, with Google as a small tile under it (on by default, no env flag)', async () => {
       await renderWith(CHROME_ANDROID_UA);
-      const [tile] = facebookButtons();
-      expect(tile.getAttribute('aria-label')).toBe('Continue with Facebook');
-      expect(tile.hasAttribute('aria-disabled')).toBe(false);
-      expect(container.textContent).toContain('Sign Up with Google');
-      await act(async () => tile.click());
+      const buttons = facebookButtons();
+      expect(buttons).toHaveLength(1);
+      expect(buttons[0].textContent).toContain('Continue with Facebook');
+      expect(container.querySelector('button, a')).toBe(buttons[0]);
+      const googleTile = container.querySelector('button[aria-label="Sign Up with Google"]') as HTMLButtonElement;
+      expect(googleTile.textContent).toBe('');
+      expect(buttons[0].compareDocumentPosition(googleTile) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      await act(async () => buttons[0].click());
       expect(signInWithOAuth).toHaveBeenCalledWith(expect.objectContaining({ provider: 'facebook' }));
+      await act(async () => googleTile.click());
+      expect(signInWithOAuth).toHaveBeenCalledWith(expect.objectContaining({ provider: 'google' }));
    });
 
-   it('testers can switch it on with ?facebook=1 before the env flag is set', async () => {
-      window.history.replaceState(null, '', '/sign-up?facebook=1');
-      await renderWith(CHROME_ANDROID_UA);
-      expect(facebookButtons()[0].getAttribute('aria-label')).toBe('Continue with Facebook');
-      window.history.replaceState(null, '', '/sign-up?facebook=0');
+   it("other apps' browsers (LINE) keep Facebook as a small tile: Facebook blocks its login in their web views", async () => {
+      await renderWith(
+         'Mozilla/5.0 (Linux; Android 13; SM-A145F; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/125.0.0.0 Mobile Safari/537.36 Line/14.10.0'
+      );
+      const { detectInAppBrowser } = await import('@/lib/inAppBrowser');
+      expect(detectInAppBrowser().appName).toBe('LINE');
+      expect(container.textContent).not.toContain('Continue with Facebook');
+   });
+
+   it('?facebook=0 hides it in this browser only, ?facebook=1 brings it back', async () => {
       const { isFacebookLoginEnabled } = await import('@/lib/facebookAuth');
+      window.history.replaceState(null, '', '/sign-in?facebook=0');
       expect(isFacebookLoginEnabled()).toBe(false);
+      window.history.replaceState(null, '', '/sign-in');
+      expect(isFacebookLoginEnabled()).toBe(false);
+      window.history.replaceState(null, '', '/sign-in?facebook=1');
+      expect(isFacebookLoginEnabled()).toBe(true);
       window.history.replaceState(null, '', '/');
+      expect(isFacebookLoginEnabled()).toBe(true);
    });
 });
 

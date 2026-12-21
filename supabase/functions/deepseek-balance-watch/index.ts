@@ -1,23 +1,20 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import {
+   DEEPSEEK_CREDIT_KEY,
+   type DeepSeekCreditState,
+   deepSeekCreditStep,
+   deepSeekCreditText,
+   parseDeepSeekCredit
+} from '../_shared/deepseekCredit.ts';
 import { isServerCaller } from '../_shared/internalAuth.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 
-// Hourly credit watch for the shared DeepSeek account (Mecha support-chat +
-// check-loan-input). Alerts the admin KYC Telegram group when the balance drops
-// to 25% of its high-water mark — i.e. a quarter of the tank left — so credits
-// get topped up BEFORE the AI features degrade (the reactive dead-API alert in
-// _shared/deepseekAlert.ts is the last line, this is the early warning).
-//
-// "100%" self-calibrates: the peak balance is tracked in telegram_bot_settings,
-// so every top-up raises the peak and re-arms the alert automatically.
-// Scheduled via pg_cron (see migration *_deepseek_balance_watch_cron.sql).
+// Hourly credit watch for the shared DeepSeek account. Warns the admin KYC Telegram group when a quarter or less of the
+// last top-up is left, and once more when the account is empty. When to warn: _shared/deepseekCredit.ts. The alert in
+// _shared/deepseekAlert.ts fires only after a call has failed. Scheduled via pg_cron (*_deepseek_balance_watch_cron.sql).
 
-const LOW_FRACTION = 0.25;
-
-const PEAK_KEY = 'deepseek_balance_peak';
-const ALERTED_KEY = 'deepseek_low_alerted';
 const CHAT_KEY = 'kyc_alert_chat_id';
 
 const jsonResponse = (body: Record<string, unknown>, status = 200) =>
@@ -49,45 +46,43 @@ serve(async (req) => {
       if (!Number.isFinite(balance)) return jsonResponse({ ok: false, error: 'unparseable_balance' });
       const currency = info?.currency ?? 'USD';
 
-      const getSetting = async (key: string): Promise<string> => {
-         const { data: row } = await supabase.from('telegram_bot_settings').select('value').eq('key', key).maybeSingle();
-         return ((row as { value?: string } | null)?.value ?? '').trim();
+      const { data: rows, error: unread } = await supabase
+         .from('telegram_bot_settings')
+         .select('key, value')
+         .in('key', [DEEPSEEK_CREDIT_KEY, CHAT_KEY]);
+      // Without what we knew, an old warning would be posted again.
+      if (unread) throw new Error(unread.message);
+      const setting = (key: string) =>
+         ((rows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === key)?.value ?? '';
+      const save = async (state: DeepSeekCreditState) => {
+         const { error } = await supabase
+            .from('telegram_bot_settings')
+            .upsert({ key: DEEPSEEK_CREDIT_KEY, value: JSON.stringify(state) }, { onConflict: 'key' });
+         if (error) throw new Error(error.message);
       };
-      const setSetting = async (key: string, value: string): Promise<void> => {
-         await supabase.from('telegram_bot_settings').upsert({ key, value }, { onConflict: 'key' });
-      };
 
-      const storedPeak = Number.parseFloat(await getSetting(PEAK_KEY));
-      const alerted = (await getSetting(ALERTED_KEY)) === '1';
+      const { level, warn, seen, next } = deepSeekCreditStep(
+         parseDeepSeekCredit(setting(DEEPSEEK_CREDIT_KEY)),
+         balance,
+         data?.is_available !== false
+      );
+      const chatId = setting(CHAT_KEY).trim();
+      if (warn && !chatId) console.error('deepseek-balance-watch: kyc_alert_chat_id not set — cannot alert');
+      const post = chatId ? warn : null;
 
-      // Balance above the stored peak = a top-up happened. New 100%, re-arm.
-      if (!Number.isFinite(storedPeak) || balance > storedPeak) {
-         await setSetting(PEAK_KEY, balance.toFixed(2));
-         if (alerted) await setSetting(ALERTED_KEY, '');
-         console.log(JSON.stringify({ evt: 'deepseek_balance_peak', peak: balance, currency }));
-         return jsonResponse({ ok: true, balance, peak: balance, pct: 100, alerted: false });
-      }
-
-      const pct = storedPeak > 0 ? (balance / storedPeak) * 100 : 0;
-
-      if (pct <= LOW_FRACTION * 100 && !alerted) {
-         const chatId = await getSetting(CHAT_KEY);
-         if (chatId) {
-            await sendTelegramMessage(
-               chatId,
-               `🔋 <b>DeepSeek credits at ${pct.toFixed(0)}%</b> — a quarter of the tank left.\n` +
-                  `Balance: ${balance.toFixed(2)} ${currency} (of a ${storedPeak.toFixed(2)} ${currency} top-up)\n` +
-                  `Mecha and the loan-reason check run on this account — top up before it runs dry.\n\n` +
-                  `https://platform.deepseek.com`
-            );
-            await setSetting(ALERTED_KEY, '1');
-            console.log(JSON.stringify({ evt: 'deepseek_low_balance_alert', balance, peak: storedPeak, pct }));
-         } else {
-            console.error('deepseek-balance-watch: kyc_alert_chat_id not set — cannot alert');
+      // Saved before posting: a save that fails must not mean the same post every hour.
+      await save(post ? next : seen);
+      if (post) {
+         try {
+            await sendTelegramMessage(chatId, deepSeekCreditText(post, balance, seen.full, currency));
+         } catch (err) {
+            await save(seen);
+            throw err;
          }
+         console.log(JSON.stringify({ evt: 'deepseek_credit_alert', warn: post, balance, full: seen.full }));
       }
 
-      return jsonResponse({ ok: true, balance, peak: storedPeak, pct: Math.round(pct), alerted: alerted || pct <= LOW_FRACTION * 100 });
+      return jsonResponse({ ok: true, balance, full: seen.full, level, posted: post });
    } catch (err) {
       console.error('deepseek-balance-watch error:', err);
       return jsonResponse({ ok: false, error: 'exception' }, 500);

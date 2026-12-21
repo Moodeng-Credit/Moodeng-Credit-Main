@@ -25,6 +25,11 @@ export type DocKind = {
    example: DocExampleSpec;
    /** The three things that must show, when they differ from name / dates / money in. */
    mustShow?: string[];
+   /**
+    * Its job, as on the loan form's "Says vs lands" card: says = a paper that SAYS the pay · lands = a history where
+    * the money LANDS. None = neither (a permit, a receipt).
+    */
+   job?: 'says' | 'lands';
 };
 
 export type EarnType = { id: EarnId; emoji: string; label: string; kinds: DocKind[] };
@@ -37,6 +42,7 @@ const walletHistory = (hint: string): DocKind => ({
    emoji: '📱',
    title: 'GCash or Maya history',
    hint,
+   job: 'lands',
    askRecent: 'Screenshots of your recent transaction history.',
    askMonths: 'Screenshots of your last 2–3 months of transaction history.',
    example: {
@@ -63,14 +69,17 @@ export const EARN_TYPES: EarnType[] = [
             hint: 'From your employer',
             askRecent: 'A photo or screenshot of your latest payslip.',
             askMonths: 'Your last 2–3 payslips.',
+            job: 'says',
+            // Both halves of the month: one Oct 1–15 alone taught the mistake (one half-month payslip sent).
+            mustShow: ['Your name', 'Whole month', 'Net pay'],
             example: {
-               header: 'Payslip',
+               header: 'Payslips · whole month',
                rows: [
-                  { date: 'Oct 1–15', label: 'Gross pay', amount: '₱10,500' },
-                  { date: '', label: 'Deductions', amount: '−₱1,200' },
-                  { date: '', label: 'Net pay', amount: '₱9,300' }
+                  { date: 'Oct 1–15', label: 'Net pay', amount: '₱9,300' },
+                  { date: 'Oct 16–31', label: 'Net pay', amount: '₱9,300' },
+                  { date: '', label: 'Whole month', amount: '₱18,600' }
                ],
-               wrong: CROPPED
+               wrong: { big: '1–15', small: 'One half', caption: 'Not only one half' }
             }
          },
          {
@@ -100,6 +109,7 @@ export const EARN_TYPES: EarnType[] = [
       kinds: [
          {
             id: 'gig_earnings',
+            job: 'says',
             emoji: '🛵',
             title: 'Earnings screen',
             hint: 'Grab, Lalamove, foodpanda, Angkas',
@@ -125,6 +135,7 @@ export const EARN_TYPES: EarnType[] = [
       kinds: [
          {
             id: 'seller_payout',
+            job: 'says',
             emoji: '🛍️',
             title: 'Shop income screen',
             hint: 'Shopee, Lazada, TikTok Shop',
@@ -176,6 +187,7 @@ export const EARN_TYPES: EarnType[] = [
       kinds: [
          {
             id: 'freelance_earnings',
+            job: 'says',
             emoji: '💻',
             title: 'Earnings screen',
             hint: 'Upwork, OnlineJobs',
@@ -193,6 +205,7 @@ export const EARN_TYPES: EarnType[] = [
          },
          {
             id: 'payout_history',
+            job: 'lands',
             emoji: '💸',
             title: 'PayPal, Wise or Payoneer',
             hint: 'Your payment history',
@@ -243,6 +256,7 @@ export const EARN_TYPES: EarnType[] = [
          walletHistory('Showing money coming in'),
          {
             id: 'bank_statement',
+            job: 'lands',
             emoji: '🏦',
             title: 'Bank statement',
             hint: 'From your bank app or branch',
@@ -263,6 +277,16 @@ export const EARN_TYPES: EarnType[] = [
 ];
 
 /** The documents that fit this way of earning; ones that can't show months are left out when months are needed. Pure. */
+/**
+ * ?send=<document> (the dashboard's "Help Moodeng say yes" cards): open the page straight on sending that one
+ * document. Only these; anything else is ignored.
+ */
+export const SEND_DIRECT: Readonly<Record<string, { earn: EarnId; kind: string }>> = {
+   payslip: { earn: 'job', kind: 'payslip' },
+   wallet_history: { earn: 'job', kind: 'wallet_history' },
+   bank_statement: { earn: 'other', kind: 'bank_statement' }
+};
+
 export const kindsFor = (earn: EarnType, monthsNeeded: number) => earn.kinds.filter((k) => monthsNeeded <= 0 || k.askMonths != null);
 
 /** What to send for this document at this step. Pure. */

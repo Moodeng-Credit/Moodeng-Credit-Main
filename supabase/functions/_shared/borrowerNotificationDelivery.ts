@@ -11,6 +11,8 @@ import {
 import { CASH_OUT_BUTTON, type CashOutLang, cashOutQuestion } from './messengerCashOutHelp.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { buildRepayRewardLine } from './repayReward.ts';
+import { CANT_PAY_LINE, cantPayLine, REMINDER_TAP_TITLES } from './reminderAnswerWords.ts';
+import { logWhatsAppContact } from './whatsappContactLog.ts';
 import {
    buildDuePushPayload,
    buildFundedPushPayload,
@@ -114,7 +116,7 @@ export const buildViberReminderText = (
 
 /** Telegram/LINE/phone sign-ups get a placeholder address nobody reads (telegram_<id>@moodeng.app, line_<id>@…, phone_<id>@…). */
 export const isPlaceholderEmail = (email: string | null | undefined): boolean =>
-   /^(telegram|line|phone|guest|tiktok)_[^@]+@moodeng\.(app|credit)$/i.test((email ?? '').trim());
+   /^(telegram|line|phone|guest|tiktok|facebook)_[^@]+@moodeng\.(app|credit)$/i.test((email ?? '').trim());
 
 export type BorrowerNotificationDeliveryResult = {
    emailSent: boolean;
@@ -155,10 +157,10 @@ export const buildMessengerContent = (
          return {
             text:
                `🎉 Welcome to the community, Moo-borrower! Your first loan is funded: ${formatUsdcAmount(loan.loan_amount)} USDC (on Base) has been sent to your wallet.\n\n` +
-               `${repay}${due ? ` by ${due}` : ''} to build your record and level up to bigger loans. We're cheering for you! 🦛`,
+               `${repay}${due ? ` by ${due}` : ''} to build your record. Pay on time and your limit can grow, little by little. We're cheering for you! 🦛`,
             card: {
                title: 'Welcome, Moo-borrower! 🎉',
-               subtitle: 'Your first loan is funded. Repay on time to level up.',
+               subtitle: 'Your first loan is funded. Repay on time and your limit can grow.',
                imageUrl: MOO_BORROWER_POSTER_URL,
                button: { title: 'Open Moodeng', url: dashboardUrl ?? 'https://moodeng.app' },
                moreButtons: [CASH_OUT_BUTTON]
@@ -169,7 +171,7 @@ export const buildMessengerContent = (
       return {
          text:
             `🎉 Great news, your loan is funded! ${formatUsdcAmount(loan.loan_amount)} USDC (on Base) has been sent to your wallet.\n\n` +
-            `${repay}${due ? ` by ${due}` : ''} to build your repayment record. Tip: borrow your full limit and repay it to unlock bigger loans.`,
+            `${repay}${due ? ` by ${due}` : ''} to build your repayment record. Tip: borrow your full limit and pay on time, and your limit can grow.`,
          card: { title: 'Your loan is funded', button: { title: 'Open Moodeng', url: dashboardUrl ?? 'https://moodeng.app' }, moreButtons: [CASH_OUT_BUTTON] },
          followUpText
       };
@@ -184,6 +186,10 @@ export const buildMessengerContent = (
 
    return null;
 };
+
+/** The push copy with "Can't pay on time? Tell us: moodeng.app/repay" under it, when the switch is on for them. Pure. */
+export const withCantPayLine = (payload: PushPayload, on: boolean, locale: string = 'en'): PushPayload =>
+   on && payload ? { ...payload, body: `${payload.body}\n${cantPayLine(locale)}` } : payload;
 
 /** True when no earlier funded (non-test) loan exists for this borrower. */
 export const isFirstFundedLoan = async (supabase: any, loan: LoanNotificationLoan): Promise<boolean> => {
@@ -306,8 +312,16 @@ export const sendBorrowerLoanNotification = async (
        * no Supabase client to hand, in which case behaviour is unchanged.
        */
       push?: { supabase: any; userId: string };
+      /**
+       * Switch reminder_answers is on for this person (the caller decides, _shared/reminderAnswerWords.ts). The due /
+       * overdue reminders then close with "Can't pay on time? Tell us: moodeng.app/repay" in the email and push, and in
+       * Messenger that line comes as its own last message with the taps "I'll pay on time" / "I need more days" /
+       * "Call me" (handled in sendpulse-events). Omitted or false = exactly as before.
+       */
+      reminderAnswers?: boolean;
    } = { telegramEnabled: false }
 ): Promise<BorrowerNotificationDeliveryResult> => {
+   const answerable = options.reminderAnswers === true && REMINDER_TYPES.includes(type);
    // Indonesia track: Telegram is their one channel, so these always go out there, in Bahasa —
    // whatever the global borrower_notifications_enabled switch or their notification toggles say.
    const idEvent = ID_LOAN_EVENT[type];
@@ -369,7 +383,7 @@ export const sendBorrowerLoanNotification = async (
 
    if (recipientEmail) {
       try {
-         const { subject, text, html } = buildLoanNotificationEmail(type, loan, recipient, aggregate);
+         const { subject, text, html } = buildLoanNotificationEmail(type, loan, recipient, aggregate, { cantPayLine: answerable });
          await sendEmail(recipientEmail, subject, text, html);
          emailSent = true;
       } catch (error) {
@@ -417,7 +431,7 @@ export const sendBorrowerLoanNotification = async (
          const result = await sendPushToUser(
             options.push.supabase,
             options.push.userId,
-            (locale) => buildPushPayloadForType(type, loan, aggregate, locale) as PushPayload,
+            (locale) => withCantPayLine(buildPushPayloadForType(type, loan, aggregate, locale) as PushPayload, answerable, locale),
             { urgency: type === 'overdue' || type === 'final_reminder' ? 'high' : 'normal' }
          );
          pushSent = result.sent > 0;
@@ -445,6 +459,11 @@ export const sendBorrowerLoanNotification = async (
    if (recipient.messenger_psid && messengerContent) {
       const result = await sendMessengerMessage(recipient.messenger_psid, { text: messengerContent.text, card: messengerContent.card });
       messengerSent = result.ok;
+      // Inside the window only (the send above went out): the closing line, last, so its taps stay under it.
+      if (result.ok && answerable) {
+         const taps = await sendMessengerMessage(recipient.messenger_psid, { text: CANT_PAY_LINE, quickReplies: REMINDER_TAP_TITLES });
+         console.log(`[borrowerNotification] Messenger "can't pay" taps → ${taps.ok ? 'sent' : `not sent (${taps.reason})`}`);
+      }
       if (result.ok && messengerContent.followUpText) {
          const followUp = await sendMessengerMessage(recipient.messenger_psid, { text: messengerContent.followUpText });
          console.log(`[borrowerNotification] Messenger cash-out question → ${followUp.ok ? 'sent' : `not sent (${followUp.reason})`}`);
@@ -457,19 +476,22 @@ export const sendBorrowerLoanNotification = async (
    }
 
    // WhatsApp, for borrowers who opted in by sending their code to our business number (usually because
-   // notifications can't work on their phone, e.g. Facebook's in-app browser). Push goes first: "due
-   // tomorrow" only goes to WhatsApp when no push landed; "due today" and "overdue" go to both, since
-   // those are the ones that matter. Off until the kill switch is on (templates approved). Additive,
-   // like push and Messenger: never fails the other channels.
+   // notifications can't work on their phone, e.g. Facebook's in-app browser). "Due tomorrow", "due
+   // today" and "overdue" all go to WhatsApp, even when a push landed: a push Google accepted is often
+   // never seen (2026-12-02, a borrower due the next morning got push only and no WhatsApp). Off until
+   // the kill switch is on (templates approved). Additive, like push and Messenger: never fails the
+   // other channels.
    const whatsappTemplate =
       recipient.whatsapp_contact_id && recipient.notif_whatsapp !== false && options.push?.supabase
          ? buildWhatsAppReminderTemplate(type, recipient, aggregate)
          : null;
-   if (whatsappTemplate && !(type === 'final_reminder' && pushSent)) {
+   if (whatsappTemplate) {
       const enabled = await getTelegramBotSettingEnabled(options.push!.supabase, BORROWER_WHATSAPP_SETTING_KEY).catch(() => false);
       if (enabled) {
          const result = await sendWhatsAppTemplate(recipient.whatsapp_contact_id, whatsappTemplate);
          whatsappSent = result.ok;
+         // When we wrote (no text; off unless whatsapp_reply_log = 'on'), so silence can be measured.
+         if (result.ok) await logWhatsAppContact(options.push!.supabase, { contactId: recipient.whatsapp_contact_id, direction: 'out', kind: 'template' });
          console.log(`[borrowerNotification] WhatsApp "${type}" (${whatsappTemplate.name}) → ${result.ok ? 'sent' : `not sent (${result.reason})`}`);
       }
    }
@@ -484,7 +506,8 @@ export const sendBorrowerLoanNotification = async (
       }
    }
 
-   // Viber, for borrowers who confirmed a Viber number (no WhatsApp). Same push-first rule as WhatsApp.
+   // Viber, for borrowers who confirmed a Viber number (no WhatsApp). Push goes first: "due tomorrow"
+   // only goes to Viber when no push landed.
    // Queued, not sent: the relay picks it up within a minute while it runs, and the watchdog tells the
    // team if it doesn't. Off until borrower_viber_enabled is on.
    const viberText =

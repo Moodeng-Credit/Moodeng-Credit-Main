@@ -3,7 +3,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { useCallLesson } from '@/hooks/useCallLesson';
 import { JOURNEY_V2_PATH, needsJourneyV2, needsPrescreen, PRESCREEN_PATH, usePreKycGate } from '@/hooks/usePreKycGate';
+import { useVideoQuestions } from '@/hooks/useVideoQuestions';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import { callLessonDue } from '@/lib/callLesson';
 import { hasWalletAddressOnAccount } from '@/lib/walletProvider';
 import { ID_PATHS } from '@/lib/idTrack';
 import { isTikTokAccountEmail } from '@/lib/phoneAuth';
@@ -15,11 +19,16 @@ import type { AppDispatch, RootState } from '@/store/store';
 import type { User } from '@/types/authTypes';
 import { ApprovedNextSteps, CONNECT_HIPPOS, StepCelebration, StepTrail } from '@/views/dashboard/components/connectKit';
 import ConnectStep, { type ConnectPage, LoanAccessPendingCard, LoanAccessRejectedCard } from '@/views/dashboard/components/ConnectStep';
+import ConnectLoading from '@/views/onboarding/ConnectLoading';
 import GrowingWalletHippo from '@/views/onboarding/GrowingWalletHippo';
 import OnboardingBio from '@/views/onboarding/OnboardingBio';
 import { OnboardingHeader } from '@/views/onboarding/OnboardingHeader';
 import TikTokPhoneStep, { wasTikTokPhoneSkipped } from '@/views/onboarding/TikTokPhoneStep';
 import { useIdTrackStatus } from '@/views/indonesia/idFlow';
+import CallLessonStep from '@/views/onboarding/CallLessonStep';
+import VideoAnswersStep from '@/views/dashboard/components/VideoAnswersStep';
+
+import type { ClosedKind } from '../../../supabase/functions/_shared/closedWords';
 
 // /onboarding/connect — the pre-KYC gate (src/hooks/usePreKycGate.ts). After the wallet, a new
 // borrower connects Messenger, fills in their bio (work, payday, income — shown to the team on the
@@ -69,7 +78,7 @@ export default function ConnectBeforeKyc() {
          : previewPendingView === 'review'
            ? new Date(Date.now() - 2 * 3600000).toISOString()
            : undefined;
-   // Dev preview: ?view=rejected (for good) and ?view=rejected-for-now (with a retry day).
+   // Dev preview: ?view=rejected (for good; &closed=repaid|owing|applied|unknown) and ?view=rejected-for-now (with a retry day).
    const previewView = isPreview ? new URLSearchParams(location.search).get('view') : null;
    const isRejected = isPreview ? previewView === 'rejected' || previewView === 'rejected-for-now' : user?.loanAccessStatus === 'rejected';
 
@@ -115,11 +124,33 @@ export default function ConnectBeforeKyc() {
    // Indonesia track: its own, longer onboarding (/id/onboarding) replaces this one.
    const idTrack = useIdTrackStatus();
 
-   if (!user) return null;
-   if (!isPreview && idTrack.isLoading) return null;
+   // "3 things to know before your call" (switch call_lesson): once per person, right before the booking.
+   // Off (or the switch RPC failing) = this screen exactly as before.
+   const lesson = useCallLesson(isPreview ? null : user?.id);
+   const [lessonClosed, setLessonClosed] = useState(false);
+   // A slow answer never holds the calendar back: after 1.5s it opens as today, and the lesson waits for another visit.
+   useEffect(() => {
+      if (!lesson.isLoading) return;
+      const timer = window.setTimeout(() => setLessonClosed(true), 1500);
+      return () => window.clearTimeout(timer);
+   }, [lesson.isLoading]);
+
+   // Surprise video questions (switch video_questions): passed the pre-screening, so their papers are read; three short
+   // answers on camera before they book. Off, done, or the check failing = this screen exactly as before.
+   const locale = useOptionalLocalization()?.locale;
+   const videoQuestions = useVideoQuestions(goalOnFile ? user?.id : null);
+   const [videosClosed, setVideosClosed] = useState(false);
+   useEffect(() => {
+      if (!videoQuestions.isLoading) return;
+      const timer = window.setTimeout(() => setVideosClosed(true), 5000);
+      return () => window.clearTimeout(timer);
+   }, [videoQuestions.isLoading]);
+
+   if (!user) return <ConnectLoading />;
+   if (!isPreview && idTrack.isLoading) return <ConnectLoading />;
    if (!isPreview && idTrack.isIndo) return <Navigate replace to={ID_PATHS.onboarding} />;
    if (!user.userRole) return <Navigate replace to="/onboarding/role" />;
-   if (isLoading) return null;
+   if (isLoading) return <ConnectLoading />;
    // Through onboarding (the team approved them, or the gate is off): straight to the loan form —
    // the ID check is the last step of sending their first request.
    if (!isGated) return <Navigate replace state={{ openLoanRequest: true }} to="/request-board" />;
@@ -133,7 +164,40 @@ export default function ConnectBeforeKyc() {
          return <Navigate replace state={{ returnTo: 'connect' }} to="/onboarding/wallet" />;
       }
    }
-   if (isTikTok && phoneState === 'checking') return null;
+   if (isTikTok && phoneState === 'checking') return <ConnectLoading />;
+
+   const atBooking = page === 'call' && !isPending && !isRejected && !isPreview;
+   if (atBooking && videoQuestions.isLoading && !videosClosed) return <ConnectLoading />;
+   if (atBooking && videoQuestions.due && !videosClosed) {
+      return (
+         <div className="connect-ui mx-auto flex w-full max-w-[440px] flex-col bg-white dark:bg-[#100d17]">
+            <VideoAnswersStep
+               context="new"
+               language={locale === 'fil' ? 'fil' : 'en'}
+               onDone={(answered) => {
+                  if (answered) videoQuestions.markDone();
+                  setVideosClosed(true);
+               }}
+            />
+         </div>
+      );
+   }
+   if (atBooking && lesson.isLoading && !lessonClosed) return null;
+   if (atBooking && !lessonClosed && callLessonDue(lesson.state, user.id)) {
+      // Before the calendar (not after): booking is the screen's natural end, and the lesson ends on "your call
+      // booking opens here". Skip is one tap and lands on the calendar (2026-11-23: steps before it cost a booking).
+      return (
+         <div className="connect-ui mx-auto flex w-full max-w-[440px] flex-col bg-white dark:bg-[#100d17]">
+            <CallLessonStep
+               grows={lesson.state?.on === true ? lesson.state.grows : true}
+               onDone={() => setLessonClosed(true)}
+               onSkip={() => setLessonClosed(true)}
+               userId={user.id}
+               where="registration"
+            />
+         </div>
+      );
+   }
 
    // Book call: one screen tall, so the time picker scrolls inside and its button stays pinned at the
    // bottom (VideoCallStep). A page that grew pushed "I'll be ready" below the fold (2026-11-23).
@@ -173,7 +237,11 @@ export default function ConnectBeforeKyc() {
          ) : isPreview && new URLSearchParams(location.search).get('view') === 'about' ? (
             <OnboardingBio onBack={() => undefined} onDone={() => undefined} user={user} />
          ) : isRejected ? (
-            <LoanAccessRejectedCard onClose={() => navigate('/request-board')} retryAt={previewView === 'rejected-for-now' ? new Date(Date.now() + 30 * 86400000).toISOString() : user.loanAccessRetryAt} />
+            <LoanAccessRejectedCard
+               onClose={() => navigate('/request-board')}
+               previewKind={isPreview ? ((searchParams.get('closed') as ClosedKind | null) ?? 'applied') : undefined}
+               retryAt={previewView === 'rejected-for-now' ? new Date(Date.now() + 30 * 86400000).toISOString() : user.loanAccessRetryAt}
+            />
          ) : isPending ? (
             <LoanAccessPendingCard
                closeLabel="Look around meanwhile"

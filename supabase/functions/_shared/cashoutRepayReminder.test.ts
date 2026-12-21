@@ -35,7 +35,7 @@ Deno.test('pickNextRepay: two-payment loan asks for the next part', () => {
 Deno.test('repayLine: due date ahead vs overdue', () => {
    assertEquals(
       repayLine({ amount: 16.5, dueIso: '2026-12-05T00:00:00.000Z' }, now),
-      "Don't forget: repay 16.5 USDC by Dec 5, 2026 to level up to bigger loans."
+      "Don't forget: repay 16.5 USDC by Dec 5, 2026. Pay on time and your limit can grow."
    );
    // Due today is not overdue yet.
    assert(repayLine({ amount: 16.5, dueIso: '2026-11-21T00:00:00.000Z' }, now).startsWith("Don't forget"));

@@ -1,0 +1,43 @@
+/* Header and footer of the desktop home page (George, 2026-11-29): half Tilt, half MAKE by KBank.
+   Tilt: the header is part of the dark first screen (no bar, no line), links left, logo in the
+   middle, Log in and the yellow button right. MAKE: round, soft and a little playful; once you
+   scroll, the header turns into a floating cream pill. The footer is one big rounded dark card. */
+.site-header { border-bottom: 0; background: #141216; box-shadow: none; transition: padding 0.35s ease, background-color 0.35s ease; }
+.site-header .container { min-height: 72px; border-radius: 999px; transition: background-color 0.35s ease, box-shadow 0.35s ease, min-height 0.35s ease, padding 0.35s ease; }
+.site-header .brand span::after { content: none; }
+.site-header .brand span { font-size: 1.12rem; letter-spacing: -0.03em; }
+.site-header .brand img { border: 0; border-radius: 50%; background: #ffd43b; padding: 4px; box-shadow: none; transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.site-header .brand:hover img { transform: rotate(-14deg) scale(1.14); }
+.site-header .desktop-nav a { border: 0; color: rgb(255 249 236 / 0.86); font-size: 0.93rem; font-weight: 600; transition: background-color 0.2s ease, color 0.2s ease, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.site-header .desktop-nav a:hover { background: rgb(255 249 236 / 0.12); color: #fff9ec; transform: translateY(-2px); }
+.site-header .header-actions .button { border: 0; border-radius: 999px; background: #ffd43b; color: #141216; font-size: 0.93rem; font-weight: 700; text-transform: none; letter-spacing: 0; transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.site-header .header-actions .button:hover { transform: scale(1.06) rotate(-1.5deg); }
+.site-header .header-actions .button.secondary { background: rgb(255 249 236 / 0.12); color: #fff9ec; }
+@media (min-width: 1100px) {
+   .site-header .container { display: grid; grid-template-columns: 1fr auto 1fr; }
+   .site-header .desktop-nav { order: 1; margin: 0; justify-self: start; }
+   .site-header .brand { order: 2; }
+   .site-header .header-actions { order: 3; margin: 0; justify-self: end; }
+}
+/* After scrolling: a floating cream pill. */
+.site-header.is-floating { background: transparent; padding: 10px 14px 0; pointer-events: none; }
+.site-header.is-floating .container { pointer-events: auto; min-height: 60px; padding-inline: 18px; background: rgb(255 253 248 / 0.92); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 12px 34px rgb(20 18 22 / 0.14), 0 0 0 1px rgb(20 18 22 / 0.06); }
+.site-header.is-floating .brand, .site-header.is-floating .desktop-nav a { color: #141216; }
+.site-header.is-floating .desktop-nav a:hover { background: rgb(20 18 22 / 0.07); color: #141216; }
+.site-header.is-floating .header-actions .button.secondary { background: rgb(20 18 22 / 0.07); color: #141216; }
+.site-header.is-floating .menu-button { color: #141216; }
+
+/* Footer: one rounded dark card with the logo popping over its top edge. */
+.site-footer { position: relative; margin: 0 12px 12px; border-radius: 40px; background: #141216; padding-block: 76px 28px; }
+body { background: #fffdf8; }
+.site-footer::before { content: ''; position: absolute; top: -34px; left: 50%; width: 68px; height: 68px; margin-left: -34px; border-radius: 50%; border: 6px solid #fffdf8; background: #ffd43b url('/landing/assets/brand/moodeng-logo-small.png') center / 70% no-repeat; animation: chrome-bob 3.4s ease-in-out infinite alternate; }
+@keyframes chrome-bob { from { transform: translateY(0) rotate(-5deg); } to { transform: translateY(-8px) rotate(5deg); } }
+.site-footer .footer-brand .brand { font-size: 1.5rem; letter-spacing: -0.03em; }
+.site-footer .footer-brand .brand img { display: none; }
+.site-footer .footer-brand p { color: rgb(255 249 236 / 0.7); }
+.site-footer .footer-links h2 { color: #ffd43b; font-size: 0.82rem; letter-spacing: 0; text-transform: none; }
+.site-footer .footer-links a { color: rgb(255 249 236 / 0.86); font-weight: 600; transition: color 0.2s ease, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.site-footer .footer-links a:hover { color: #ffd43b; transform: translateX(5px); }
+.site-footer .footer-fine { border-top-color: rgb(255 249 236 / 0.14); color: rgb(255 249 236 / 0.55); }
+.footer-go { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; min-height: 48px; padding: 0 22px; border-radius: 999px; background: #ffd43b; color: #141216; font-size: 15.5px; font-weight: 700; text-decoration: none; transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.footer-go:hover { transform: scale(1.06) rotate(-1.5deg); }

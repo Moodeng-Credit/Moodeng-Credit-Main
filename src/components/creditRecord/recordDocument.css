@@ -1,0 +1,388 @@
+/* The shared credit record page (moodeng.app/r/<code>) and her own "See all" view: one sheet of paper to
+   read. It carries its own look (cream, paper, near-black ink, one yellow) and does not follow the app's
+   light / dark theme: a landlord or employer reads it like a document, and it prints on one sheet. */
+.rp {
+   --d: 'Gabarito', 'Figtree', -apple-system, BlinkMacSystemFont, sans-serif;
+   min-height: 100dvh;
+   padding: 18px 0 44px;
+   background: #f6f2e8;
+   color: #141216;
+   font-family:
+      'Figtree',
+      -apple-system,
+      BlinkMacSystemFont,
+      'Segoe UI',
+      sans-serif;
+   -webkit-font-smoothing: antialiased;
+   -webkit-text-size-adjust: 100%;
+}
+.rp-in {
+   width: min(100% - 28px, 620px);
+   margin: 0 auto;
+}
+.rp-bar {
+   display: flex;
+   align-items: center;
+   gap: 10px;
+   margin: 0;
+   padding: 4px 4px 14px;
+   font-size: 14px;
+   font-weight: 700;
+   color: #45413a;
+}
+.rp-bar img {
+   width: 30px;
+   height: 30px;
+   border-radius: 50%;
+   background: #ffd43b;
+}
+.rp-bar b {
+   font-family: var(--d);
+   font-size: 1.05rem;
+   font-weight: 800;
+   color: #141216;
+}
+.rp-bar > span {
+   margin-left: auto;
+}
+.rp-back {
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
+   min-height: 44px;
+   margin: 0 0 4px -6px;
+   padding: 0 10px 0 6px;
+   border-radius: 999px;
+   font-size: 15px;
+   font-weight: 700;
+   color: #141216;
+}
+.rp-back:focus-visible,
+.rp-act:focus-visible,
+.rp-out a:focus-visible {
+   outline: 2px solid #141216;
+   outline-offset: 2px;
+}
+
+.rp-doc {
+   border-radius: 22px;
+   background: #fffdf8;
+   padding: 22px 20px 20px;
+   box-shadow:
+      0 1px 0 #e3dccb,
+      0 24px 50px rgb(20 18 22 / 0.1);
+}
+.rp-kind {
+   display: flex;
+   align-items: center;
+   gap: 10px;
+   margin: 0;
+   font-size: 14px;
+   font-weight: 800;
+}
+.rp-sample {
+   margin-left: auto;
+   flex: none;
+   border: 1.5px solid #141216;
+   border-radius: 999px;
+   padding: 2px 9px;
+   font-size: 11.5px;
+   font-weight: 800;
+}
+.rp-name {
+   margin: 16px 0 0;
+   font-family: var(--d);
+   font-size: clamp(2rem, 8.4vw, 2.9rem);
+   font-weight: 800;
+   line-height: 1;
+   letter-spacing: -0.02em;
+   overflow-wrap: anywhere;
+}
+.rp-tags {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px;
+   margin: 12px 0 0;
+   padding: 0;
+   list-style: none;
+   font-size: 13.5px;
+   font-weight: 700;
+}
+.rp-tags li {
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
+   border: 1.5px solid #141216;
+   border-radius: 999px;
+   padding: 4px 11px 4px 8px;
+}
+.rp-tags li.plain {
+   border-color: #e3dccb;
+   padding-left: 11px;
+   color: #45413a;
+}
+.rp-ic {
+   width: 17px;
+   height: 17px;
+   flex: none;
+   fill: none;
+   stroke: currentColor;
+   stroke-width: 1.8;
+   stroke-linecap: round;
+   stroke-linejoin: round;
+}
+.rp-say {
+   margin: 26px 0 0;
+   font-family: var(--d);
+   font-size: clamp(1.9rem, 8vw, 2.7rem);
+   font-weight: 800;
+   line-height: 1.05;
+   letter-spacing: -0.02em;
+}
+.rp-say mark {
+   background: linear-gradient(transparent 58%, #ffd43b 58%);
+   color: inherit;
+   padding: 0 2px;
+   white-space: nowrap;
+}
+.rp-seals {
+   --crs-size: 44px;
+   display: grid;
+   grid-template-columns: repeat(6, minmax(0, 1fr));
+   gap: 12px 4px;
+   margin: 20px 0 0;
+   padding: 0;
+   list-style: none;
+}
+.rp-seals li {
+   display: grid;
+   justify-items: center;
+   gap: 5px;
+   font-size: 11px;
+   font-weight: 700;
+   color: #6b665c;
+   white-space: nowrap;
+   font-variant-numeric: tabular-nums;
+}
+.rp-seals .crs {
+   color: #141216;
+}
+.rp-sr {
+   position: absolute;
+   width: 1px;
+   height: 1px;
+   overflow: hidden;
+   clip: rect(0 0 0 0);
+   white-space: nowrap;
+}
+.rp-rows {
+   margin: 22px 0 0;
+}
+.rp-rows div {
+   display: flex;
+   align-items: baseline;
+   justify-content: space-between;
+   gap: 16px;
+   border-top: 1px solid #e3dccb;
+   padding: 12px 0;
+   font-size: 16px;
+}
+.rp-rows dt {
+   font-weight: 600;
+   color: #45413a;
+}
+.rp-rows dd {
+   margin: 0;
+   font-weight: 800;
+   font-variant-numeric: tabular-nums;
+   text-align: right;
+}
+.rp-rows dd small {
+   display: block;
+   font-size: 13px;
+   font-weight: 600;
+   color: #6b665c;
+}
+
+.rp-read {
+   margin: 22px 0 0;
+   border-radius: 16px;
+   background: #f6f2e8;
+   padding: 16px 18px;
+}
+.rp-read h2 {
+   margin: 0;
+   font-size: 15px;
+   font-weight: 800;
+}
+.rp-read ul {
+   display: grid;
+   gap: 10px;
+   margin: 12px 0 0;
+   padding: 0;
+   list-style: none;
+   font-size: 14.5px;
+   line-height: 1.4;
+   color: #45413a;
+}
+.rp-read li {
+   display: grid;
+   grid-template-columns: 40px minmax(0, 1fr);
+   gap: 10px;
+   align-items: center;
+}
+.rp-read b,
+.rp-read .crs {
+   color: #141216;
+}
+.rp-read i {
+   display: grid;
+   place-items: center;
+   justify-self: center;
+   width: 30px;
+   height: 30px;
+   border: 2px solid #141216;
+   border-radius: 50%;
+   font-style: normal;
+   font-size: 15px;
+   font-weight: 800;
+   color: #141216;
+}
+
+.rp-fine {
+   margin: 20px 0 0;
+   font-size: 13.5px;
+   line-height: 1.5;
+   color: #45413a;
+}
+.rp-fine b {
+   color: #141216;
+}
+.rp-proof {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr) auto;
+   gap: 14px;
+   align-items: center;
+   margin: 18px 0 0;
+   border-top: 2px dashed #e3dccb;
+   padding-top: 16px;
+   font-size: 13.5px;
+   line-height: 1.45;
+   color: #45413a;
+}
+.rp-proof p {
+   margin: 0;
+}
+.rp-proof b {
+   display: block;
+   font-size: 14.5px;
+   color: #141216;
+}
+.rp-proof .u {
+   font-weight: 800;
+   color: #141216;
+   white-space: nowrap;
+}
+.rp-qr {
+   padding: 7px;
+   border: 1.5px solid #141216;
+   border-radius: 10px;
+   background: #fff;
+   line-height: 0;
+}
+.rp-qr svg {
+   display: block;
+   width: 78px;
+   height: 78px;
+}
+
+/* One neutral line: an unknown code and a link she turned off look the same. */
+.rp-none {
+   margin: 0;
+   font-size: 17px;
+   font-weight: 700;
+   line-height: 1.4;
+}
+.rp-wait {
+   min-height: 320px;
+}
+.rp-act {
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   width: 100%;
+   min-height: 48px;
+   margin: 16px 0 0;
+   border-radius: 16px;
+   background: #141216;
+   color: #fffdf8;
+   font-size: 16px;
+   font-weight: 700;
+}
+
+.rp-out {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 6px 16px;
+   margin: 20px 4px 0;
+   font-size: 14px;
+   font-weight: 600;
+   color: #45413a;
+}
+.rp-out a {
+   color: #141216;
+   font-weight: 800;
+   text-decoration: underline;
+   text-decoration-thickness: 2px;
+   text-underline-offset: 4px;
+   text-decoration-color: #ffd43b;
+}
+
+@media (min-width: 760px) {
+   .rp {
+      padding: 34px 0 72px;
+   }
+   .rp-doc {
+      padding: 40px 44px 36px;
+      border-radius: 28px;
+   }
+   .rp-seals {
+      --crs-size: 62px;
+      gap: 18px 4px;
+   }
+   .rp-seals li {
+      font-size: 13.5px;
+      gap: 8px;
+   }
+   .rp-rows div {
+      font-size: 17px;
+      padding: 14px 0;
+   }
+   .rp-read {
+      padding: 20px 24px;
+   }
+   .rp-read ul {
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 18px;
+   }
+   .rp-read li {
+      align-items: start;
+   }
+}
+
+@media print {
+   .rp {
+      min-height: 0;
+      padding: 0;
+      background: #fff;
+   }
+   .rp-doc {
+      box-shadow: none;
+   }
+   .rp-out,
+   .rp-back,
+   .rp-act {
+      display: none;
+   }
+}

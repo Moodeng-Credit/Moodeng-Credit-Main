@@ -25,9 +25,11 @@ import MenuGuide from '@/components/MenuGuide';
 import MessengerSwitchGuide from '@/components/MessengerSwitchGuide';
 import { detectInAppBrowser, metaIosHost, setInAppNoticeHidden } from '@/lib/inAppBrowser';
 import { buildArmedUrl, copyTextFromTap, stripFbCode } from '@/lib/inAppHandoff';
+import { loadMessengerLinkStyle } from '@/lib/messengerLinkStyle';
 import { getLastPushFailure, type PushFailure } from '@/lib/push/webPushClient';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { playSuccess } from '@/lib/uiSounds';
+import { useReplayClass } from '@/components/motion/TapDelight';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, LockedStepCard, OptionCard, PrimaryButton, StepLabel } from '@/views/dashboard/components/connectKit';
 import DesktopMessengerCard from '@/views/dashboard/components/DesktopMessengerCard';
 import NotificationsUnblockGuide from '@/views/dashboard/components/NotificationsUnblockGuide';
@@ -332,7 +334,12 @@ export default function ContactsStep({
    // own after sign-in): the site can't ask again, so a tap only ever said "blocked" and Continue stayed
    // locked. A borrower on 2026-10-13 tapped ~30 times over 17 minutes. Reminders become optional
    // here, the card says how to unblock, and Messenger and email still reach them.
-   const pushBlocked = push.isSupported && push.permission === 'denied';
+   // Some Android phones (Oppo, 2026-11-30) answer "denied" when asked while the site setting still reads
+   // "ask" (notifications off for Chrome itself), so pushBlocked never turned true: reminders stayed
+   // Required and Continue stayed locked after "Continue without reminders". A refused ask counts as
+   // blocked until the page reloads (a reload after fixing phone settings asks again as normal).
+   const [pushRefused, setPushRefused] = useState(false);
+   const pushBlocked = push.isSupported && push.permission !== 'granted' && (push.permission === 'denied' || pushRefused);
    // Allowed, but this phone can't actually subscribe (Chrome's push service unreachable — e.g. no
    // working Google Play services). Every tap returns 'failed' before reaching our server, so
    // Continue stayed locked: a borrower on 2026-10-15 tapped 22 times, gave up before booking her
@@ -403,15 +410,15 @@ export default function ContactsStep({
       };
    }, []);
    const pushCantWork = !push.isSupported || pushBlocked || pushUnavailable;
-   const offerWhatsAppReminders = whatsappRemindersEnabled && pushCantWork && !isGuest;
+   // Sign-up asks for Facebook only (George, 2026-12-13): Messenger is all we need to book the call,
+   // and every WhatsApp confirm is one more SendPulse contact. WhatsApp is asked after the team's ✅,
+   // at the loan request (requireAllLines) and on moodeng.app/connect. Indonesia keeps WhatsApp first.
+   const signUpFacebookOnly = source === 'connect' && !indoCountry;
+   const offerWhatsAppReminders = whatsappRemindersEnabled && pushCantWork && !isGuest && !signUpFacebookOnly;
    // Loan request with a line missing: WhatsApp is its own required line (not just a reminder fallback),
    // shown even where push works, with no "I don't have WhatsApp" way out. Push stays as it was.
-   // Onboarding too (George, 2026-11-15, "make it the priority"): every new borrower connects WhatsApp
-   // after Facebook, no skip, so the 1-hour ✅ and reminders reach them when Messenger's 24h window has
-   // closed. Push stays a bonus on top. Not Indonesia (WhatsApp is already step 1 there, with its own
-   // way out) and not no-code guests (they can't get back from WhatsApp to the Facebook tab, #1387).
-   const onboardingWhatsApp = source === 'connect' && !indoCountry;
-   const requireWhatsAppLine = (requireAllLines || onboardingWhatsApp) && whatsappRemindersEnabled && !isGuest;
+   // Not no-code guests (they can't get back from WhatsApp to the Facebook tab, #1387).
+   const requireWhatsAppLine = requireAllLines && whatsappRemindersEnabled && !isGuest;
    // requireReminders: where push can't work, WhatsApp becomes required, with "I don't have WhatsApp" as
    // the way out so nobody is locked in (2026-10-13: ~30 taps on a reminder that could never turn on).
    // Without the WhatsApp card on, there's nothing else to ask for, so it's the old rule.
@@ -506,6 +513,7 @@ export default function ContactsStep({
          ...(failure ? { failure_stage: failure.stage, error_name: failure.errorName, error_message: failure.errorMessage } : {})
       });
       if (outcome === 'permission-denied') {
+         setPushRefused(true);
          // Blocked in the browser: show how to unblock (the card now opens the guide), Continue stays open.
          setGuideStillBlocked(showUnblockGuide);
          setShowUnblockGuide(true);
@@ -552,9 +560,9 @@ export default function ContactsStep({
             return;
          }
          if (!iosMessenger) return;
-         const { data: code, error } = await requestMessengerCode();
+         const [{ data: code, error }, linkStyle] = await Promise.all([requestMessengerCode(), loadMessengerLinkStyle()]);
          if (cancelled || error || !code) return;
-         setPreparedMessenger({ code: String(code), link: buildMessengerVerifyLink(String(code)), at: Date.now() });
+         setPreparedMessenger({ code: String(code), link: buildMessengerVerifyLink(String(code), linkStyle), at: Date.now() });
       })();
       return () => {
          cancelled = true;
@@ -964,7 +972,7 @@ export default function ContactsStep({
             channel === 'whatsapp' ? await getSupabaseBrowserClient().rpc('start_whatsapp_verification') : await requestMessengerCode();
          if (error || !code) throw error ?? new Error('No code returned');
 
-         const link = channel === 'whatsapp' ? buildWhatsAppVerifyLink(code) : buildMessengerVerifyLink(String(code));
+         const link = channel === 'whatsapp' ? buildWhatsAppVerifyLink(code) : buildMessengerVerifyLink(String(code), await loadMessengerLinkStyle());
          if (channel === 'messenger' && iosMessenger) {
             // iOS without a prepared code (it failed or went stale): opening now, from script, would land
             // in a new tab. Make the card the real link instead and ask for one more tap.
@@ -1089,6 +1097,19 @@ export default function ContactsStep({
    const onboardingPage = source === 'connect';
    const pinContinue = onboardingPage && (canContinue || continueTurnsOnPush);
 
+   // A green "done" card does nothing by itself, and people tap it to find out what's next (PostHog,
+   // Nov 2026: 13 people a week). So the tap shakes the next thing to do: Continue once it can be
+   // tapped, otherwise the reminders card still waiting below.
+   const continueNudge = useReplayClass<HTMLDivElement>();
+   const remindersNudge = useReplayClass<HTMLDivElement>();
+   const pointAtNextStep = (card: string) => {
+      const toContinue = canContinue || continueTurnsOnPush || !remindersNudge.ref.current?.childElementCount;
+      track('contact_done_card_tapped', { source, card, next: toContinue ? 'continue' : 'reminders' });
+      const target = toContinue ? continueNudge : remindersNudge;
+      target.ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      target.play('connect-shake');
+   };
+
    return (
       <div
          className={`flex flex-1 flex-col gap-4 px-5 pt-5 text-md-b2 text-md-heading ${
@@ -1134,6 +1155,7 @@ export default function ContactsStep({
          {facebookLocked ? (
             <LockedStepCard
                hint="Unlocks after step 1"
+               onTap={() => track('contact_locked_card_tapped', { source, card: 'facebook' })}
                icon={<Facebook aria-hidden="true" className="size-9 text-[#0866FF]" strokeWidth={2} />}
                title="Connect Facebook"
             />
@@ -1171,6 +1193,7 @@ export default function ContactsStep({
                      doneLabel="Verified"
                      icon={<i aria-hidden="true" className="fab fa-whatsapp text-[38px] leading-none text-[#25D366]" />}
                      onClick={() => handleVerify('whatsapp')}
+                     onDoneTap={() => pointAtNextStep('whatsapp')}
                      subtitle={startingChannel === 'whatsapp' ? 'Opening WhatsApp…' : 'Just hit send — nothing to type'}
                      title="WhatsApp"
                   />
@@ -1535,6 +1558,7 @@ export default function ContactsStep({
                      disabled={startingChannel !== null}
                      done={messengerVerified}
                      doneLabel="Verified"
+                     onDoneTap={() => pointAtNextStep('messenger')}
                      href={iosMessenger && preparedMessenger ? preparedMessenger.link : undefined}
                      icon={<Facebook aria-hidden="true" className="size-9 text-[#0866FF]" strokeWidth={2} />}
                      onClick={iosMessenger && preparedMessenger ? tapPreparedMessenger : () => void handleVerify('messenger')}
@@ -1569,6 +1593,7 @@ export default function ContactsStep({
          {hasReminderStep && !contactVerified ? (
             <LockedStepCard
                hint={indoWhatsAppFirst ? 'Unlocks after step 2' : 'Unlocks after step 1'}
+               onTap={() => track('contact_locked_card_tapped', { source, card: 'reminders' })}
                icon={
                   offerWhatsAppReminders || requireWhatsAppLine ? (
                      <i aria-hidden="true" className="fab fa-whatsapp text-[38px] leading-none text-[#25D366]" />
@@ -1579,50 +1604,53 @@ export default function ContactsStep({
                title={offerWhatsAppReminders || requireWhatsAppLine ? 'Get reminders on WhatsApp' : 'Turn on reminders'}
             />
          ) : null}
-         {showPushCard ? (
-            // Just confirmed Facebook in onboarding: this is the one tap left, so it shakes and says so.
-            <div className={nudgeReminders ? 'connect-shake' : undefined}>
-               <OptionCard
-                  badge={pushBlocked || pushUnavailable ? 'Optional' : 'Required'}
-                  disabled={push.isBusy}
-                  done={pushOn}
-                  doneLabel="On"
-                  icon={<BellRing aria-hidden="true" className="size-9 text-[#6b55f7]" strokeWidth={2} />}
-                  onClick={() => {
-                     if (pushBlocked) {
-                        track('contact_push_guide_opened', { source });
-                        setGuideStillBlocked(false);
-                        setShowUnblockGuide(true);
-                        return;
+         {/* The reminders still to do: shaken when someone taps a green done card above (pointAtNextStep). */}
+         <div className="flex flex-col gap-4 empty:hidden" ref={remindersNudge.ref}>
+            {showPushCard ? (
+               // Just confirmed Facebook in onboarding: this is the one tap left, so it shakes and says so.
+               <div className={nudgeReminders ? 'connect-shake' : undefined}>
+                  <OptionCard
+                     badge={pushBlocked || pushUnavailable ? 'Optional' : 'Required'}
+                     disabled={push.isBusy}
+                     done={pushOn}
+                     doneLabel="On"
+                     icon={<BellRing aria-hidden="true" className="size-9 text-[#6b55f7]" strokeWidth={2} />}
+                     onClick={() => {
+                        if (pushBlocked) {
+                           track('contact_push_guide_opened', { source });
+                           setGuideStillBlocked(false);
+                           setShowUnblockGuide(true);
+                           return;
+                        }
+                        void handleEnablePush();
+                     }}
+                     subtitle={
+                        push.isBusy
+                           ? 'Turning on…'
+                           : pushBlocked
+                             ? 'Blocked in your browser. Tap to see how to turn it on.'
+                             : pushUnavailable
+                             ? requireReminders
+                                ? 'Not working on this phone.'
+                                : 'Not working on this phone. You can continue — we’ll remind you on Messenger and email.'
+                             : nudgeReminders
+                             ? 'One more tap: the button below, then Allow.'
+                             : 'We remind you before your due date'
                      }
-                     void handleEnablePush();
-                  }}
-                  subtitle={
-                     push.isBusy
-                        ? 'Turning on…'
-                        : pushBlocked
-                          ? 'Blocked in your browser. Tap to see how to turn it on.'
-                          : pushUnavailable
-                          ? requireReminders
-                             ? 'Not working on this phone.'
-                             : 'Not working on this phone. You can continue — we’ll remind you on Messenger and email.'
-                          : nudgeReminders
-                          ? 'One more tap: the button below, then Allow.'
-                          : 'We remind you before your due date'
-                  }
-                  title="Turn on reminders"
+                     title="Turn on reminders"
+                  />
+               </div>
+            ) : null}
+            {showWhatsAppCard ? (
+               <WhatsAppRemindersCard
+                  onVerified={() => setWhatsappVerified(true)}
+                  required={requireWhatsAppLine || (remindersMandatory && !skippedNoWhatsApp)}
+                  source={source}
+                  userId={userId}
+                  verified={whatsappVerified}
                />
-            </div>
-         ) : null}
-         {showWhatsAppCard ? (
-            <WhatsAppRemindersCard
-               onVerified={() => setWhatsappVerified(true)}
-               required={requireWhatsAppLine || (remindersMandatory && !skippedNoWhatsApp)}
-               source={source}
-               userId={userId}
-               verified={whatsappVerified}
-            />
-         ) : null}
+            ) : null}
+         </div>
          {/* Viber first: far more used in the Philippines than Telegram. */}
          {showViberCard ? <ViberRemindersCard onVerified={() => setViberVerified(true)} source={source} verified={viberVerified} /> : null}
          {showTelegramCard ? (
@@ -1661,6 +1689,7 @@ export default function ContactsStep({
          />
 
          <div
+            ref={continueNudge.ref}
             className={`mt-auto flex flex-col gap-1 pt-2 ${
                pinContinue
                   ? 'sticky bottom-0 z-10 -mx-5 bg-white px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-10px_16px_-6px_rgba(89,77,101,0.12)] dark:bg-[#100d17]'

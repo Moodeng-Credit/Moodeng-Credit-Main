@@ -1,0 +1,122 @@
+[
+   {
+      "case": "reaches payday + 7",
+      "start": "2026-11-01",
+      "end": "2026-11-27",
+      "payday": "2026-11-20",
+      "sent": "2026-12-15",
+      "covers": true
+   },
+   {
+      "case": "last transaction 3 days before payday + 7, sent later",
+      "start": "2026-11-01",
+      "end": "2026-11-24",
+      "payday": "2026-11-20",
+      "sent": "2026-11-30",
+      "covers": true
+   },
+   {
+      "case": "last transaction 4 days before payday + 7",
+      "start": "2026-11-01",
+      "end": "2026-11-23",
+      "payday": "2026-11-20",
+      "sent": "2026-11-30",
+      "covers": false
+   },
+   {
+      "case": "sent payday + 3, last transaction on payday",
+      "start": "2026-11-01",
+      "end": "2026-11-20",
+      "payday": "2026-11-20",
+      "sent": "2026-11-23",
+      "covers": true
+   },
+   {
+      "case": "sent payday + 3, last transaction before payday",
+      "start": "2026-11-01",
+      "end": "2026-11-19",
+      "payday": "2026-11-20",
+      "sent": "2026-11-23",
+      "covers": false
+   },
+   {
+      "case": "sent payday + 5, last transaction 3 days before that",
+      "start": "2026-11-01",
+      "end": "2026-11-22",
+      "payday": "2026-11-20",
+      "sent": "2026-11-25",
+      "covers": true
+   },
+   {
+      "case": "sent payday + 5, last transaction 4 days before that",
+      "start": "2026-11-01",
+      "end": "2026-11-21",
+      "payday": "2026-11-20",
+      "sent": "2026-11-25",
+      "covers": false
+   },
+   {
+      "case": "sent payday + 2: too early to show anything",
+      "start": "2026-11-01",
+      "end": "2026-11-22",
+      "payday": "2026-11-20",
+      "sent": "2026-11-22",
+      "covers": false
+   },
+   {
+      "case": "sent the day before payday + 7, last transaction that day",
+      "start": "2026-11-01",
+      "end": "2026-11-26",
+      "payday": "2026-11-20",
+      "sent": "2026-11-26",
+      "covers": true
+   },
+   {
+      "case": "starts after payday",
+      "start": "2026-11-21",
+      "end": "2026-12-15",
+      "payday": "2026-11-20",
+      "sent": "2026-12-15",
+      "covers": false
+   },
+   {
+      "case": "starts on payday",
+      "start": "2026-11-20",
+      "end": "2026-12-15",
+      "payday": "2026-11-20",
+      "sent": "2026-12-15",
+      "covers": true
+   },
+   {
+      "case": "the month end: 28 November",
+      "start": "2026-11-01",
+      "end": "2026-12-02",
+      "payday": "2026-11-28",
+      "sent": "2026-12-15",
+      "covers": true
+   },
+   {
+      "case": "the month end, one day short",
+      "start": "2026-11-01",
+      "end": "2026-12-01",
+      "payday": "2026-11-28",
+      "sent": "2026-12-15",
+      "covers": false
+   },
+   {
+      "case": "no first day",
+      "start": null,
+      "end": "2026-12-15",
+      "payday": "2026-11-20",
+      "sent": "2026-12-15",
+      "covers": false
+   },
+   {
+      "case": "no last day",
+      "start": "2026-11-01",
+      "end": null,
+      "payday": "2026-11-20",
+      "sent": "2026-12-15",
+      "covers": false
+   }
+]

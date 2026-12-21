@@ -78,8 +78,8 @@ export const filipinoCoverageLanding: Record<string, string> = {
    // src/views/landing/sections/FinancialInclusionSection.tsx
    'POWER TOOLS FOR FINANCIAL INCLUSION': 'MGA POWER TOOL PARA SA FINANCIAL INCLUSION',
    'BEST WAY TO BUILD CREDIT': 'PINAKAMAHUSAY NA PARAAN PARA BUMUO NG CREDIT',
-   'Direct Moo-lender-to-Borrower $15 microloans. Unlock more credit when you repay.':
-      '$15 na microloan, direkta mula moo-lender papunta sa borrower. Mag-unlock ng mas malaking credit kapag nagbayad ka.',
+   'Direct Moo-lender-to-Borrower small loans. Unlock more credit when you repay.':
+      'Maliliit na loan, direkta mula moo-lender papunta sa borrower. Mag-unlock ng mas malaking credit kapag nagbayad ka.',
    'CHEAPER LOANS': 'MAS MURANG LOAN',
    'Enjoy lower rates as your credit score improves': 'Mas mababang rate habang gumaganda ang credit score mo',
    'MICRO-LOAN MANAGEMENT': 'PAG-MANAGE NG MICROLOAN',

@@ -3,6 +3,8 @@
 // the loan_notifications row is claimed first (unique per loan + type), so the two callers of
 // loan-funded-notification (confirm-loan-payment and the app) can't both post it.
 
+import { feeDiscountTeamNote } from './feeDiscountAmount.ts';
+import { withFeeDiscount, withFeeDiscounts } from './feeDiscountRows.ts';
 import { adminUserUrl } from './adminCards.ts';
 import { postDiscord } from './discord.ts';
 import { dueDayBounds, formatDeadlineForTeam, localHour, loanTimezone } from './loanDeadline.ts';
@@ -11,6 +13,7 @@ import { buildTxExplorerLink, getLoanOutstandingAmount } from './loanNotificatio
 import { getMessengerContact, messengerDisplayName } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { idFlag } from './idTrack.ts';
+import { loadGraceTeamLines } from './rewardTiming.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -36,8 +39,10 @@ type TeamFeedLoan = {
    market?: string | null;
 };
 
-const LOAN_COLUMNS =
-   'id, tracking_id, borrower_user_id, lender_user_id, loan_amount, total_repayment_amount, repaid_amount, due_date, due_timezone, hash, is_test, loan_status, repayment_status, funded_at, market';
+// '*': the fields below. The fee discount (loan_fee_discounts, team only) is merged on after each read.
+// id, tracking_id, borrower_user_id, lender_user_id, loan_amount, total_repayment_amount, repaid_amount, due_date,
+// due_timezone, hash, is_test, loan_status, repayment_status, funded_at, market
+const LOAN_COLUMNS = '*';
 
 const siteUrl = () => (Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(/\/$/, '');
 const usdc = (amount: number | null | undefined) => `${Number(amount ?? 0).toFixed(2)} USDC`;
@@ -87,7 +92,7 @@ const loadPeople = async (svc: SupabaseClient, loan: TeamFeedLoan) => {
 
 const loadLoan = async (svc: SupabaseClient, loanId: string): Promise<TeamFeedLoan | null> => {
    const { data } = await svc.from('loans').select(LOAN_COLUMNS).eq('id', loanId).maybeSingle();
-   return (data as TeamFeedLoan | null) ?? null;
+   return ((await withFeeDiscount(svc, data as TeamFeedLoan | null)) as TeamFeedLoan | null) ?? null;
 };
 
 /** "💰 Loan funded" → #loans Discord + admin Telegram. Never throws. */
@@ -108,7 +113,7 @@ export const postLoanFundedToTeam = async (svc: SupabaseClient, loanId: string):
       const lines = [
          `💰 ${idFlag(loan.market)}${await borrowerLabel(borrower)} was funded ${usdc(loan.loan_amount)} by ${handle(lender)}`,
          `${loan.tracking_id ?? loan.id}`,
-         `↩️ Repays ${usdc(loan.total_repayment_amount)}`,
+         `↩️ Repays ${usdc(loan.total_repayment_amount)}${feeDiscountTeamNote(loan)}`,
          `⏳ Due ${due}`,
          tx ? `🔗 ${tx}` : ''
       ].filter(Boolean);
@@ -163,8 +168,10 @@ export const postLoanRepaidToTeam = async (svc: SupabaseClient, loanId: string):
       const hashes = loan.hash ?? [];
       const tx = buildTxExplorerLink(hashes.at(-1));
       const description = [
-         `✅ ${idFlag(loan.market)}${await borrowerLabel(borrower)} repaid ${usdc(loan.repaid_amount ?? loan.total_repayment_amount)} to ${handle(lender)}`,
+         `✅ ${idFlag(loan.market)}${await borrowerLabel(borrower)} repaid ${usdc(loan.repaid_amount ?? loan.total_repayment_amount)}${feeDiscountTeamNote(loan)} to ${handle(lender)}`,
          `${loan.tracking_id ?? loan.id}`,
+         // Paid late but within the 48-hour grace: half step (the growth step ran before this post).
+         ...(await loadGraceTeamLines(svc, loan.id)),
          tx ? `🔗 ${tx}` : ''
       ]
          .filter(Boolean)
@@ -207,7 +214,7 @@ export const postPartialRepaymentToTeam = async (svc: SupabaseClient, loanId: st
       const lines = [
          `🟡 ${idFlag(loan.market)}${await borrowerLabel(borrower)} paid ${usdc(paidNow)} to ${handle(lender)} (partial)`,
          `${loan.tracking_id ?? loan.id}`,
-         `💵 ${usdc(repaid)} of ${usdc(total)} paid · ${usdc(Math.max(total - repaid, 0))} left`,
+         `💵 ${usdc(repaid)} of ${usdc(total)} paid · ${usdc(Math.max(total - repaid, 0))} left${feeDiscountTeamNote(loan)}`,
          `⏳ Due ${due}`,
          quick ? '⚠️ Paid within 3 days of funding: may be an accidental tap. Check in with them.' : '',
          tx ? `🔗 ${tx}` : ''
@@ -300,7 +307,7 @@ export const postUpcomingDueDigest = async (svc: SupabaseClient, now: Date = new
          .gte('due_date', new Date(now.getTime() - 2 * DAY_MS).toISOString())
          .lte('due_date', new Date(now.getTime() + (DIGEST_DAYS + 1) * DAY_MS).toISOString());
       if (loansError) throw new Error(loansError.message);
-      const candidates = ((data ?? []) as TeamFeedLoan[]).filter((loan) => !loan.is_test && loan.borrower_user_id && loan.due_date);
+      const candidates = (await withFeeDiscounts(svc, (data ?? []) as TeamFeedLoan[])).filter((loan) => !loan.is_test && loan.borrower_user_id && loan.due_date);
       if (!candidates.length) return 0;
 
       const zones = await loadBorrowerTimezones(svc, candidates.map((loan) => loan.borrower_user_id as string)).catch(

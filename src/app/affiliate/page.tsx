@@ -2,41 +2,63 @@ import { useEffect, useState } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Check, ChevronDown, ChevronLeft, Copy, Download, Facebook, Lock, Share2, UserPlus } from 'lucide-react';
+import { BellRing, Check, ChevronDown, ChevronLeft, Copy, Download, Facebook, Lock, MessageCircle, Share2, UserPlus } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { AffiliatePayoutPanel } from '@/app/admin/AffiliatePayCard';
+import { useLocalization } from '@/i18n';
 import {
+   AFFILIATE_DUE_SOON_SAMPLE,
+   AFFILIATE_OVERDUE_SAMPLE,
    AFFILIATE_PERSONAL_SAMPLE,
    AFFILIATE_SAMPLE,
    type AffiliateCheck,
    type AffiliateCheckTone,
    type AffiliateClaim,
+   type AffiliateClosedSummary,
    type AffiliateCode,
    type AffiliateDashboardData,
+   type AffiliateDueSoonFriend,
    affiliateMilestones,
+   type AffiliateOverdueFriend,
    type AffiliateReferral,
    type AffiliateStage,
    affiliateTotals,
    claimErrorText,
+   dueSoonText,
    fetchAdminAffiliateDashboard,
    fetchAffiliateDashboard,
+   fetchAffiliateDueSoon,
+   fetchAffiliateOverdue,
    fetchAffiliatePayments,
    friendChecks,
    newPayouts,
+   nextAffiliatePayday,
+   overdueBadgeText,
    referralStage,
    referralStep,
    splitCodes,
-   submitReferralClaim
+   submitReferralClaim,
+   whatsappDisplay
 } from '@/lib/affiliateDashboard';
-import { EMPTY_INTEREST_REFUNDS, getMyInterestRefunds } from '@/lib/friendReferrals';
+import {
+   type AffiliateInvoiceState,
+   fetchMyAffiliateInvoice,
+   invoiceCardMode,
+   invoiceErrorText,
+   invoiceMonthName,
+   submitAffiliateInvoice
+} from '@/lib/affiliateInvoice';
+import { EMPTY_INTEREST_REFUNDS, getMyInterestRefunds, type MyInterestRefunds } from '@/lib/friendReferrals';
 import { txExplorerUrl } from '@/lib/txExplorer';
 import type { RootState } from '@/store/store';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import { buildInviteLink } from '@/views/dashboard-v2/dashboardV2Model';
 import { ShareSheet, VoucherClaimPopup } from '@/views/dashboard-v2/DashboardV2Rewards';
+import InvitePandesalClaim from '@/views/referral/InvitePandesalClaim';
+import { type InviteLang, inviteLang, inviteText, pandesalInviteOf, rowPandesalAmount } from '@/views/referral/inviteRewardCopy';
 import HowToInvite from '@/views/referral/sharkFighter/HowToInvite';
 import { inviteMessage } from '@/views/referral/sharkFighter/inviteMessage';
 import { SharkFighterCard } from '@/views/referral/sharkFighter/SharkFighterStamps';
@@ -92,7 +114,7 @@ function useCopy() {
 
 /* ---------- 1 · Hero ---------- */
 
-function Hero({ payout }: { payout: number }) {
+function Hero({ payout, onFunding = false, big, sub }: { payout: number; onFunding?: boolean; big?: string; sub?: string }) {
    const backPath = useBackPath();
    return (
       <section
@@ -113,9 +135,11 @@ function Hero({ payout }: { payout: number }) {
                className="text-[44px] font-black italic leading-none tracking-[-1px] text-white"
                style={{ textShadow: '0 3px 0 rgba(91,68,230,0.35)' }}
             >
-               EARN {money(payout)}
+               {big ?? `EARN ${money(payout)}`}
             </p>
-            <p className="mt-1 text-[20px] font-extrabold italic leading-6 text-white">for every friend who repays</p>
+            <p className="mt-1 text-[20px] font-extrabold italic leading-6 text-white">
+               {sub ?? (onFunding ? 'for every friend we fund' : 'for every friend who repays')}
+            </p>
          </div>
          <img
             src={DASHBOARD_V2_ASSETS.affiliateHero}
@@ -139,7 +163,16 @@ const GUIDE_STEPS: Array<[string, string]> = [
    ['🎉', 'You earn your reward. We send it to your Moodeng wallet.']
 ];
 
-function HowItWorks({ payout, open }: { payout: number; open: boolean }) {
+// Codes that pay when the friend is funded (Mahjid's deal, 2026-11-27).
+const FUNDED_GUIDE_STEPS: Array<[string, string]> = [
+   ['📣', 'Share your code. Tap Share, or show your QR poster.'],
+   ['📝', 'Your friend signs up with your code and gets approved.'],
+   ['💸', 'We check them and send their first loan.'],
+   ['🎉', 'You earn your reward. We pay on the 15th and the 30th of every month.']
+];
+
+function HowItWorks({ payout, open, onFunding = false }: { payout: number; open: boolean; onFunding?: boolean }) {
+   const steps = onFunding ? FUNDED_GUIDE_STEPS : GUIDE_STEPS;
    return (
       <details
          open={open}
@@ -150,7 +183,7 @@ function HowItWorks({ payout, open }: { payout: number; open: boolean }) {
             <ChevronDown className="h-5 w-5 transition-transform group-open:rotate-180" />
          </summary>
          <ol className="mt-3 flex flex-col gap-2">
-            {GUIDE_STEPS.map(([icon, text], i) => (
+            {steps.map(([icon, text], i) => (
                <li key={text} className="flex gap-3 text-[15px] font-medium leading-6 text-[#594d65] dark:text-[#d9cfe6]">
                   <span className="shrink-0" aria-hidden>
                      {icon}
@@ -185,12 +218,15 @@ function CodeCard({
    main,
    others,
    unlocked,
-   onShare
+   onShare,
+   pdl = null
 }: {
    main: AffiliateCode;
    others: AffiliateCode[];
    unlocked: boolean;
    onShare: () => void;
+   /** invite_reward = pandesal (personal code): the stub in Pandesal; null = unchanged. */
+   pdl?: { big: string; unit: string } | null;
 }) {
    const { copied, copy } = useCopy();
    const [showOthers, setShowOthers] = useState(false);
@@ -237,10 +273,10 @@ function CodeCard({
                <div className="relative flex flex-1 flex-col items-center justify-center rounded-[14px] bg-gradient-to-b from-white to-[#ece8ff] px-2 py-2 text-center">
                   {!unlocked ? <Lock className="absolute right-2 top-2 h-3.5 w-3.5 text-[#8b7afa]" aria-label="Locked" /> : null}
                   <span className={clsx('text-[30px] font-black italic leading-8', unlocked ? 'text-[#6b55f7]' : 'text-[#b9aeff]')}>
-                     {money(main.payout_amount)}
+                     {pdl ? pdl.big : money(main.payout_amount)}
                   </span>
                   <span className="text-[11px] font-semibold uppercase leading-3 tracking-wide text-[#8b7afa]">
-                     {unlocked ? 'for you, per friend who repays' : 'unlocks when you repay a loan'}
+                     {unlocked ? (pdl ? pdl.unit : 'for you, per friend who repays') : 'unlocks when you repay a loan'}
                   </span>
                </div>
                {main.boost_amount > 0 ? (
@@ -551,7 +587,7 @@ function StepTrack({ step, tone, flag }: { step: 1 | 2 | 3 | 4; tone: 'purple' |
 }
 
 /** Their Facebook (a link to the profile, or a Facebook search for their name) and @username, so you know who it is. */
-function FriendWho({ r }: { r: AffiliateReferral }) {
+function FriendWho({ r }: { r: Pick<AffiliateReferral, 'facebook_url' | 'facebook_name' | 'username'> }) {
    const fbHref = r.facebook_url
       ? r.facebook_url
       : r.facebook_name
@@ -590,7 +626,16 @@ const PILL: Record<AffiliateStage, string> = {
    signed_up: 'bg-[#f1eff4] text-[#7b6b8c] dark:bg-[#2a2235] dark:text-[#cfc4dd]'
 };
 
-function pillText(r: AffiliateReferral, stage: AffiliateStage) {
+/** A personal-code friend rewarded (or to be rewarded) in Pandesal: its amount and the reader's language. */
+type RowPandesal = { n: number; lang: InviteLang } | null;
+
+const noRowPandesal = (): RowPandesal => null;
+
+function pillText(r: AffiliateReferral, stage: AffiliateStage, pdl: RowPandesal = null) {
+   if (pdl) {
+      if (stage === 'owed' || (stage === 'repaid' && r.personal)) return inviteText(pdl.lang, 'pill', { n: pdl.n });
+      if (stage === 'locked') return inviteText(pdl.lang, 'pillLocked', { n: pdl.n });
+   }
    if (stage === 'paid') return `Paid ${money(r.payout_amount)}`;
    if (stage === 'voucher') return r.voucher_status === 'sent' ? 'Voucher sent' : 'Voucher coming';
    if (stage === 'owed') return `${money(r.payout_amount)} owed`;
@@ -630,11 +675,28 @@ function FriendChecks({ checks }: { checks: AffiliateCheck[] }) {
    );
 }
 
-function hintText(r: AffiliateReferral, stage: AffiliateStage, paused: boolean, todo: string | null = null) {
+function hintText(r: AffiliateReferral, stage: AffiliateStage, paused: boolean, todo: string | null = null, pdl: RowPandesal = null) {
+   if (pdl) {
+      const n = { n: pdl.n };
+      if (stage === 'owed' || stage === 'repaid')
+         return r.pandesal_claimed
+            ? inviteText(pdl.lang, 'hintGot', n)
+            : r.pandesal != null
+              ? inviteText(pdl.lang, 'hintWaiting', n)
+              : inviteText(pdl.lang, 'hintLocked', n);
+      if (stage === 'locked') return inviteText(pdl.lang, 'hintLocked', n);
+      if (stage === 'too_early') return inviteText(pdl.lang, 'hintEarly', n);
+      if (stage === 'borrowed' && !r.claimed && !r.repaid_not_counted) return inviteText(pdl.lang, 'hintBorrowed', n);
+   }
    if (todo && (stage === 'signed_up' || stage === 'checking')) return r.added_by_you ? `Added by you · ${todo}` : todo;
    if (stage === 'paid') return r.paid_at ? `We paid you on ${shortDate(r.paid_at)}` : 'We paid you';
    if (stage === 'voucher') return `₱${r.voucher_php ?? 250} food voucher instead of ${money(r.payout_amount)}`;
-   if (stage === 'owed') return paused ? 'Repay your loan first — then we send it' : 'They repaid — we’ll send your money';
+   if (stage === 'owed') {
+      if (paused) return 'Repay your loan first — then we send it';
+      if (r.funded_reward)
+         return `Their loan is out — we pay you on ${nextAffiliatePayday().toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })}`;
+      return 'They repaid — we’ll send your money';
+   }
    if (stage === 'locked') return 'Repay a loan yourself to unlock it';
    if (stage === 'rejected') return 'Not approved by our team — they can’t borrow';
    if (stage === 'too_early')
@@ -654,7 +716,8 @@ function FriendRow({
    unlocked,
    paused,
    voucherPhp,
-   onVoucher
+   onVoucher,
+   pdl = null
 }: {
    r: AffiliateReferral;
    index: number;
@@ -664,8 +727,12 @@ function FriendRow({
    /** Set when this owed $5 can be taken as a voucher instead. */
    voucherPhp: number | null;
    onVoucher: (r: AffiliateReferral) => void;
+   /** Personal friend in Pandesal mode (or already rewarded in Pandesal); null = money, unchanged. */
+   pdl?: RowPandesal;
 }) {
-   const stage = referralStage(r, unlocked);
+   const realStage = referralStage(r, unlocked);
+   // Pandesal is never "money owed to you": the gold owed look is for money only.
+   const stage = pdl && realStage === 'owed' ? 'repaid' : realStage;
    const { checks, todo } = friendChecks(r);
    const tone = stage === 'owed' ? 'gold' : stage === 'paid' || stage === 'repaid' || stage === 'voucher' ? 'green' : 'purple';
    const canVoucher =
@@ -697,7 +764,9 @@ function FriendRow({
                </p>
                <FriendWho r={r} />
             </div>
-            <span className={clsx('shrink-0 rounded-full px-3 py-1 text-[13px] font-semibold', PILL[stage])}>{pillText(r, stage)}</span>
+            <span className={clsx('shrink-0 rounded-full px-3 py-1 text-[13px] font-semibold', PILL[stage])}>
+               {pillText(r, realStage, pdl)}
+            </span>
          </div>
          <StepTrack
             step={referralStep(r)}
@@ -721,7 +790,7 @@ function FriendRow({
                     : 'text-[#7b6b8c] dark:text-[#a99cba]'
             )}
          >
-            {hintText(r, stage, paused, todo)}
+            {hintText(r, realStage, paused, todo, pdl)}
          </p>
          {canVoucher ? (
             <button
@@ -744,7 +813,9 @@ function Friends({
    paused,
    voucherPhp,
    onVoucher,
-   onShare
+   onShare,
+   rowPandesal = noRowPandesal,
+   pdlLine = null
 }: {
    referrals: AffiliateReferral[];
    showCode: boolean;
@@ -754,12 +825,22 @@ function Friends({
    voucherPhp: number | null;
    onVoucher: (r: AffiliateReferral) => void;
    onShare: () => void;
+   /** Which rows are Pandesal (personal friends in Pandesal mode); default none. */
+   rowPandesal?: (r: AffiliateReferral) => RowPandesal;
+   /** Pandesal mode: the header and the empty-state lines; null = unchanged. */
+   pdlLine?: { head: string; empty: string } | null;
 }) {
    return (
       <section className="mt-6" aria-label="Your friends">
          <h2 className="text-[20px] font-bold italic leading-6 text-[#594d65] dark:text-[#d9cfe6]">Your Friends</h2>
          <p className="mt-1 text-[13px] leading-4 text-[#7b6b8c] dark:text-[#a99cba]">
-            Signed up → Approved → Has a loan → Repaid = <b className="text-[#6b55f7] dark:text-[#b3a6ff]">{money(payout)} for you</b>
+            {pdlLine ? (
+               pdlLine.head
+            ) : (
+               <>
+                  Signed up → Approved → Has a loan → Repaid = <b className="text-[#6b55f7] dark:text-[#b3a6ff]">{money(payout)} for you</b>
+               </>
+            )}
          </p>
          <p className="mt-1 text-[13px] font-medium leading-4 text-orange-700 dark:text-orange-300">
             ⏱ Repaid counts only in the last 2 weeks before it’s due. Paying earlier doesn’t count.
@@ -776,6 +857,7 @@ function Friends({
                      paused={paused}
                      voucherPhp={voucherPhp}
                      onVoucher={onVoucher}
+                     pdl={rowPandesal(r)}
                   />
                ))}
             </ul>
@@ -784,7 +866,7 @@ function Friends({
             <div className="mt-3 flex flex-col items-center rounded-[14px] bg-dv2-card px-5 py-6 text-center">
                <img src={DASHBOARD_V2_ASSETS.emptyMoodeng} alt="" className="h-[110px] w-auto" />
                <p className="mt-3 text-[17px] font-semibold text-[#594d65] dark:text-[#e6def2]">
-                  Share your code to earn your first {money(payout)}
+                  {pdlLine ? pdlLine.empty : `Share your code to earn your first ${money(payout)}`}
                </p>
                <button
                   type="button"
@@ -807,13 +889,16 @@ function ClaimFriend({
    claims,
    sample,
    personal,
-   payout
+   payout,
+   pdlNote = null
 }: {
    claims: AffiliateClaim[];
    sample: boolean;
    /** Personal code: an approved friend can earn the payout. Team-made code: tracking only. */
    personal: boolean;
    payout: number;
+   /** Pandesal mode (personal code): the note in Pandesal; null = unchanged. */
+   pdlNote?: string | null;
 }) {
    const queryClient = useQueryClient();
    const [open, setOpen] = useState(false);
@@ -842,9 +927,11 @@ function ClaimFriend({
             <div className="rounded-[14px] bg-dv2-card p-4">
                <p className="text-[16px] font-semibold text-[#594d65] dark:text-[#e6def2]">Friend didn&apos;t type your code?</p>
                <p className="mt-1 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#a99cba]">
-                  {personal
-                     ? `We'll find them. If they joined in the last 30 days, you earn ${money(payout)} when they repay.`
-                     : 'We’ll find them and show them in your list so you can follow along. Only friends who typed your code earn you money.'}
+                  {personal && pdlNote
+                     ? pdlNote
+                     : personal
+                       ? `We'll find them. If they joined in the last 30 days, you earn ${money(payout)} when they repay.`
+                       : 'We’ll find them and show them in your list so you can follow along. Only friends who typed your code earn you money.'}
                </p>
                <form
                   className="mt-3 flex flex-col gap-2"
@@ -937,6 +1024,92 @@ function ClaimFriend({
    );
 }
 
+/* ---------- Monthly invoice (25th → 5th: send us what we owe you) ---------- */
+
+const shortWallet = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
+
+function MonthlyInvoice({ state, sample }: { state: AffiliateInvoiceState; sample: boolean }) {
+   const queryClient = useQueryClient();
+   const [justSent, setJustSent] = useState(false);
+   const mutation = useMutation({
+      mutationFn: () => (sample ? Promise.resolve() : submitAffiliateInvoice('')),
+      onSuccess: () => {
+         setJustSent(true);
+         void queryClient.invalidateQueries({ queryKey: ['affiliate-invoice'] });
+      }
+   });
+   const mode = justSent ? 'sent' : invoiceCardMode(state);
+   if (mode === 'hidden') return null;
+
+   if (mode === 'waiting') {
+      return (
+         <p className="mt-3 px-1 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#a99cba]">
+            🧾 Send us your invoice from the 25th. We pay at the end of the month.
+         </p>
+      );
+   }
+
+   if (mode === 'sent') {
+      const latest = state.invoices[0];
+      const month = latest ? invoiceMonthName(latest.month) : state.openMonth ? invoiceMonthName(state.openMonth) : '';
+      const paid = !justSent && latest?.paid;
+      return (
+         <section
+            className={clsx(
+               'mt-4 rounded-[14px] px-4 py-3 text-[14px] font-medium leading-5',
+               paid
+                  ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-200'
+                  : 'bg-[#f1eefe] text-[#4b3db8] dark:bg-[#2a2442] dark:text-[#c9bfff]'
+            )}
+            aria-label="Your invoice"
+         >
+            {paid
+               ? `✅ ${month} invoice paid — ${money(latest.amount)}.`
+               : `🧾 ${month} invoice sent${latest && !justSent ? ` — ${money(latest.amount)}` : ''}. We’ll pay you soon.`}
+         </section>
+      );
+   }
+
+   const month = invoiceMonthName(state.openMonth ?? '');
+   const errorText = mutation.error ? invoiceErrorText((mutation.error as { message?: string }).message) : null;
+   return (
+      <section className="mt-4 rounded-[14px] bg-dv2-card p-4" aria-label="Send your invoice">
+         <h3 className="text-[17px] font-bold text-[#594d65] dark:text-[#e6def2]">🧾 Your {month} invoice</h3>
+         <p className="mt-1 text-[30px] font-bold leading-9 text-[#e39b12]">{money(state.amount)}</p>
+         <ul className="mt-2 flex flex-col gap-1 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#a99cba]">
+            {state.items.slice(0, 8).map((i) => (
+               <li key={i.id} className="flex justify-between gap-3">
+                  <span className="truncate">{i.label}</span>
+                  <span className="shrink-0">{money(i.amount)}</span>
+               </li>
+            ))}
+            {state.items.length > 8 ? <li>…and {state.items.length - 8} more</li> : null}
+            {state.ahead > 0 ? (
+               <li className="flex justify-between gap-3">
+                  <span>Already paid ahead</span>
+                  <span className="shrink-0">−{money(state.ahead)}</span>
+               </li>
+            ) : null}
+         </ul>
+         <p className="mt-2 text-[13px] text-[#7b6b8c] dark:text-[#a99cba]">
+            {state.walletAddress
+               ? `Paid in USDC to your Moodeng wallet ${shortWallet(state.walletAddress)}`
+               : 'Paid in USDC to your Moodeng wallet'}
+         </p>
+         {errorText ? <p className="mt-2 text-[14px] text-red-600 dark:text-red-400">{errorText}</p> : null}
+         <button
+            type="button"
+            onClick={() => mutation.mutate()}
+            disabled={mutation.isPending}
+            className="mt-3 h-[48px] w-full rounded-full text-[16px] font-semibold text-white disabled:opacity-50"
+            style={{ backgroundImage: PURPLE_GRADIENT }}
+         >
+            {mutation.isPending ? 'Sending…' : 'Send my invoice'}
+         </button>
+      </section>
+   );
+}
+
 /* ---------- Money we sent (each transfer, and what's paid ahead) ---------- */
 
 function PaymentsSent({
@@ -987,6 +1160,43 @@ function PaymentsSent({
    );
 }
 
+/* ---------- Closed partner: frozen totals, never a friend's name or loan ---------- */
+
+function ClosedSummary({ summary }: { summary: AffiliateClosedSummary }) {
+   const ended = new Date(summary.endedAt).toLocaleDateString('en-US', {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'Asia/Bangkok'
+   });
+   const cells = [
+      { label: 'Paid to you', value: money(summary.sent) },
+      { label: summary.paidFriends === 1 ? 'Friend paid for' : 'Friends paid for', value: String(summary.paidFriends) }
+   ];
+   return (
+      <>
+         <section className="mt-8 rounded-[14px] bg-dv2-card p-5 text-center">
+            <p className="text-[20px] font-semibold text-[#594d65] dark:text-[#e6def2]">Your partner program has ended</p>
+            <p className="mt-2 text-[15px] leading-5 text-[#45556c] dark:text-[#b9adc9]">
+               It ended on {ended}. There are no new earnings after that.
+            </p>
+         </section>
+         <section className="mt-4 flex rounded-[14px] bg-dv2-card px-2 py-4" aria-label="Your totals">
+            {cells.map((c, i) => (
+               <div key={c.label} className={clsx('flex-1 px-2', i > 0 && 'border-l border-[#ece9f1] dark:border-[#2c2439]')}>
+                  <p className="text-[26px] font-bold leading-8 text-[#6b55f7] dark:text-[#b3a6ff]">{c.value}</p>
+                  <p className="text-[13px] font-medium leading-4 text-[#7b6b8c] dark:text-[#cfc4dd]">{c.label}</p>
+               </div>
+            ))}
+         </section>
+         {summary.payments.length > 0 ? <PaymentsSent payments={summary.payments} aheadLeft={0} payout={0} /> : null}
+         <p className="mt-4 px-1 text-center text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#a99cba]">
+            We can&apos;t share anything about other people&apos;s accounts. Your own loan and repayments work as usual.
+         </p>
+      </>
+   );
+}
+
 /* ---------- 11 · "You got paid" pop-up ---------- */
 
 function PaidPopup({ amount, count, onClose }: { amount: number; count: number; onClose: () => void }) {
@@ -1024,6 +1234,122 @@ function PaidPopup({ amount, count, onClose }: { amount: number; count: number; 
 }
 
 /* ---------- Admin view ---------- */
+
+const OVERDUE_ID = 'overdue-friends';
+const dueDay = (ymd: string) =>
+   ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
+
+/** Top of the page: "2 friends need a reminder" — taps down to the list. */
+function OverdueBadge({ count }: { count: number }) {
+   return (
+      <a
+         href={`#${OVERDUE_ID}`}
+         onClick={(e) => {
+            e.preventDefault();
+            document.getElementById(OVERDUE_ID)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+         }}
+         className="mt-3 flex items-center justify-center gap-2 rounded-full bg-[#fff1e6] px-4 py-2 text-[15px] font-semibold text-[#c2410c] dark:bg-[#3a2516] dark:text-[#fdba74]"
+      >
+         <BellRing className="h-4 w-4 shrink-0" aria-hidden />
+         {overdueBadgeText(count)}
+      </a>
+   );
+}
+
+/** Friends on your code whose loan is past due, worst first. Only ever your own people (affiliate_overdue_for). */
+function OverdueFriends({ friends }: { friends: AffiliateOverdueFriend[] }) {
+   return (
+      <section id={OVERDUE_ID} className="mt-6 scroll-mt-4">
+         <h2 className="text-[20px] font-bold italic leading-6 text-[#594d65] dark:text-[#d9cfe6]">Overdue Friends</h2>
+         <div className="mt-3 overflow-hidden rounded-[14px] bg-dv2-card">
+            {friends.map((f, i) => (
+               <div
+                  key={`${f.username ?? f.full_name ?? f.first_name}-${f.due_date}-${f.owed}`}
+                  className={clsx(
+                     'flex items-start justify-between gap-3 px-4 py-3',
+                     i > 0 && 'border-t border-[#efeaf4] dark:border-[#3a3046]'
+                  )}
+               >
+                  <div className="min-w-0">
+                     <p className="truncate text-[16px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">{f.full_name || f.first_name}</p>
+                     <FriendWho r={f} />
+                     {f.whatsapp ? (
+                        <a
+                           href={`https://wa.me/${f.whatsapp}`}
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           className="mt-1 inline-flex items-center gap-1 text-[13px] font-medium leading-4 text-[#128c7e] dark:text-[#5fd3bf]"
+                        >
+                           <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                           WhatsApp {whatsappDisplay(f.whatsapp)}
+                        </a>
+                     ) : null}
+                     <p className="mt-1 text-[13px] leading-4 text-[#7b6b8c] dark:text-[#a99cba]">Was due {dueDay(f.due_date)}</p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                     <p className="text-[16px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">{money(f.owed)}</p>
+                     <p className="mt-0.5 text-[13px] font-semibold text-[#c2410c] dark:text-[#fdba74]">
+                        {f.days_late === 1 ? '1 day late' : `${f.days_late} days late`}
+                     </p>
+                  </div>
+               </div>
+            ))}
+         </div>
+         <p className="mt-2 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#a99cba]">
+            Remind them kindly to repay in the app. Never share or post their debt publicly.
+         </p>
+      </section>
+   );
+}
+
+/**
+ * Friends on your code with a payment due in the next 10 days, soonest first, with how to reach them.
+ * Only for codes the team switched on (affiliate_due_soon_for); everyone else gets an empty list and sees nothing.
+ */
+function DueSoonFriends({ friends }: { friends: AffiliateDueSoonFriend[] }) {
+   return (
+      <section className="mt-6">
+         <h2 className="text-[20px] font-bold italic leading-6 text-[#594d65] dark:text-[#d9cfe6]">Due in the next 10 days</h2>
+         <div className="mt-3 overflow-hidden rounded-[14px] bg-dv2-card">
+            {friends.map((f, i) => (
+               <div
+                  key={`${f.username ?? f.full_name ?? f.first_name}-${f.due_date}-${f.owed}`}
+                  className={clsx(
+                     'flex items-start justify-between gap-3 px-4 py-3',
+                     i > 0 && 'border-t border-[#efeaf4] dark:border-[#3a3046]'
+                  )}
+               >
+                  <div className="min-w-0">
+                     <p className="truncate text-[16px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">{f.full_name || f.first_name}</p>
+                     <FriendWho r={f} />
+                     {f.whatsapp ? (
+                        <a
+                           href={`https://wa.me/${f.whatsapp}`}
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           className="mt-1 inline-flex items-center gap-1 text-[13px] font-medium leading-4 text-[#128c7e] dark:text-[#5fd3bf]"
+                        >
+                           <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                           WhatsApp {whatsappDisplay(f.whatsapp)}
+                        </a>
+                     ) : (
+                        <p className="mt-1 text-[13px] leading-4 text-[#7b6b8c] dark:text-[#a99cba]">No WhatsApp number</p>
+                     )}
+                  </div>
+                  <div className="shrink-0 text-right">
+                     <p className="text-[16px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">{money(f.owed)}</p>
+                     <p className="mt-0.5 text-[13px] font-semibold text-[#6b55f7] dark:text-[#b3a6ff]">{dueSoonText(f.days_left)}</p>
+                     <p className="mt-0.5 text-[13px] leading-4 text-[#7b6b8c] dark:text-[#a99cba]">{dueDay(f.due_date)}</p>
+                  </div>
+               </div>
+            ))}
+         </div>
+         <p className="mt-2 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#a99cba]">
+            Remind them kindly to repay in the Moodeng app. Never share their number or their debt with anyone.
+         </p>
+      </section>
+   );
+}
 
 function AdminViewBanner({ viewing, who }: { viewing: AffiliateDashboardData['viewing']; who: string }) {
    const name = viewing?.display_name?.trim() || (viewing?.username ? `@${viewing.username}` : who);
@@ -1064,7 +1390,22 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
       ? {
            ...(searchParams.get('as') === 'belle' ? AFFILIATE_SAMPLE : AFFILIATE_PERSONAL_SAMPLE),
            ...(searchParams.get('locked') === '1' ? { unlocked: false } : {}),
-           ...(searchParams.get('paused') === '1' ? { paused: true } : {})
+           ...(searchParams.get('paused') === '1' ? { paused: true } : {}),
+           // ?closed=1: the frozen page of a partner whose program ended.
+           ...(searchParams.get('closed') === '1'
+              ? {
+                   closed: true,
+                   closedSummary: {
+                      endedAt: '2026-12-01T05:00:00Z',
+                      paidFriends: 4,
+                      sent: 20,
+                      payments: [
+                         { amount: 15, tx_hash: '0x' + 'b'.repeat(64), sent_at: '2026-11-30T05:00:00Z' },
+                         { amount: 5, tx_hash: '0x' + 'a'.repeat(64), sent_at: '2026-11-15T05:00:00Z' }
+                      ]
+                   }
+                }
+              : {})
         }
       : null;
    const { data, isLoading, error } = sampleData ? { data: sampleData, isLoading: false, error: null } : query;
@@ -1072,7 +1413,38 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
    const codes = data?.codes ?? [];
    const unlocked = data?.unlocked ?? true;
    const paused = data?.paused ?? false;
-   const totals = affiliateTotals(referrals, unlocked);
+   // Shark Fighter Card (everyday borrowers' personal code): stamps + bonus from get_my_interest_refunds.
+   const stampsQuery = useQuery({
+      queryKey: ['friend-referrals', 'interest-refunds', 'affiliate-page'],
+      queryFn: getMyInterestRefunds,
+      staleTime: 30_000,
+      enabled: !sample && !adminView
+   });
+   // /affiliate-preview?pandesal=1: the personal card with invite_reward = pandesal (one friend waiting to claim).
+   const stampData: MyInterestRefunds = sample
+      ? searchParams.get('pandesal') === '1'
+         ? {
+              ...EMPTY_INTEREST_REFUNDS,
+              stamps: 3,
+              isAffiliate: true,
+              inviteReward: 'pandesal',
+              pandesalWaiting: [{ id: 'sample-invite', kind: 'invite_friend', amount: EMPTY_INTEREST_REFUNDS.rewardPandesal }]
+           }
+         : { ...EMPTY_INTEREST_REFUNDS, stamps: 3 }
+      : (stampsQuery.data ?? EMPTY_INTEREST_REFUNDS);
+   // invite_reward = pandesal: personal friends earn Pandesal, not money. A friend already rewarded in Pandesal
+   // stays Pandesal whatever the switch says now; one already paid (or owed) money stays money.
+   const { locale } = useLocalization();
+   const lang = inviteLang(locale);
+   const pdlInvite = pandesalInviteOf(stampData);
+   const rowPandesal = (r: AffiliateReferral): RowPandesal => {
+      const n = rowPandesalAmount(r, pdlInvite);
+      return n == null ? null : { n, lang };
+   };
+   const totals = affiliateTotals(
+      referrals.filter((r) => rowPandesal(r) === null),
+      unlocked
+   );
    const paymentsQuery = useQuery({
       queryKey: ['affiliate-payments', viewAs],
       queryFn: () => fetchAffiliatePayments(viewAs || undefined),
@@ -1095,20 +1467,65 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
    const aheadLeft = Math.max(0, ahead - totals.owed);
    const shownPaid = Math.max(totals.paid, sent?.sent ?? 0);
    const { main, others } = splitCodes(codes, referrals);
+   // Monthly invoice: partners (not everyday borrowers' $2 codes) send us what we owe them at month end.
+   const invoiceQuery = useQuery({
+      queryKey: ['affiliate-invoice'],
+      queryFn: fetchMyAffiliateInvoice,
+      staleTime: 30_000,
+      retry: false,
+      enabled: !sample && !adminView
+   });
+   // /affiliate-preview?invoice=1 shows a sample invoice ready to send.
+   const invoiceState: AffiliateInvoiceState | undefined =
+      sample && searchParams.get('invoice') === '1'
+         ? {
+              openMonth: '2026-11-01',
+              owed: 15,
+              ahead: 0,
+              amount: 15,
+              items: [
+                 { source: 'code', id: 's1', amount: 5, label: 'BELLE: Maria repaid', at: '' },
+                 { source: 'code', id: 's2', amount: 5, label: 'BELLE: Jun repaid', at: '' },
+                 { source: 'code', id: 's3', amount: 5, label: 'BELLE: Ana repaid', at: '' }
+              ],
+              walletAddress: '0x' + 'b'.repeat(40),
+              invoices: []
+           }
+         : invoiceQuery.data;
+   // Friends on your team-made codes who are past due (your own people only; personal invite codes not included).
+   const overdueQuery = useQuery({
+      queryKey: ['affiliate-overdue', viewAs],
+      queryFn: () => fetchAffiliateOverdue(viewAs || undefined),
+      staleTime: 60_000,
+      retry: false,
+      enabled: !sample
+   });
+   // /affiliate-preview?overdue=1 shows two made-up late friends.
+   const overdue: AffiliateOverdueFriend[] = sample
+      ? searchParams.get('overdue') === '1'
+         ? AFFILIATE_OVERDUE_SAMPLE
+         : []
+      : (overdueQuery.data ?? []);
+   // Friends with a payment due in the next 10 days, with contacts; empty unless the team switched it on for the code.
+   const dueSoonQuery = useQuery({
+      queryKey: ['affiliate-due-soon', viewAs],
+      queryFn: () => fetchAffiliateDueSoon(viewAs || undefined),
+      staleTime: 60_000,
+      retry: false,
+      enabled: !sample
+   });
+   // /affiliate-preview?duesoon=1 shows two made-up friends.
+   const dueSoon: AffiliateDueSoonFriend[] = sample
+      ? searchParams.get('duesoon') === '1'
+         ? AFFILIATE_DUE_SOON_SAMPLE
+         : []
+      : (dueSoonQuery.data ?? []);
    const queryClient = useQueryClient();
    const [voucherFor, setVoucherFor] = useState<AffiliateReferral | null>(null);
    const voucherPhp = !adminView && data?.voucher.available ? data.voucher.amountPhp : null;
 
    const [sharing, setSharing] = useState(false);
    const [shareCopied, setShareCopied] = useState(false);
-   // Shark Fighter Card (everyday borrowers' personal code): stamps + bonus from get_my_interest_refunds.
-   const stampsQuery = useQuery({
-      queryKey: ['friend-referrals', 'interest-refunds', 'affiliate-page'],
-      queryFn: getMyInterestRefunds,
-      staleTime: 30_000,
-      enabled: !sample && !adminView
-   });
-   const stampData = sample ? { ...EMPTY_INTEREST_REFUNDS, stamps: 3 } : (stampsQuery.data ?? EMPTY_INTEREST_REFUNDS);
    const [paidPopup, setPaidPopup] = useState<{ amount: number; count: number; latest: string } | null>(null);
 
    useEffect(() => {
@@ -1136,6 +1553,7 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
         ? `Need a small loan? Try Moodeng Credit. Join with my link (code ${main.code}):`
         : `I use Moodeng Credit for small loans. Join with my link (code ${main.code}):`;
    const isShark = main?.personal === true && !isAffiliateOnly;
+   const sharkPdl = isShark ? pdlInvite : null;
    const copyInviteMessage = () => {
       if (!main) return;
       void navigator.clipboard?.writeText(inviteMessage(main.code, shareLink)).then(() => {
@@ -1143,6 +1561,37 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
          window.setTimeout(() => setShareCopied(false), 1500);
       });
    };
+
+   if (data?.closed && !adminView) {
+      return (
+         <div className="min-h-screen bg-dv2-page">
+            <div className="mx-auto max-w-[440px] px-5 pb-28">
+               <header className="relative flex h-16 items-end justify-center pb-1">
+                  <Link
+                     to={backPath}
+                     className="absolute bottom-1 left-0 text-[#594d65] dark:text-[#d9cfe6]"
+                     aria-label="Back to dashboard"
+                  >
+                     <ChevronLeft className="h-6 w-6" strokeWidth={2} />
+                  </Link>
+                  <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">
+                     Affiliate dashboard
+                  </h1>
+               </header>
+               {data.closedSummary ? (
+                  <ClosedSummary summary={data.closedSummary} />
+               ) : (
+                  <div className="mt-8 rounded-[12px] bg-dv2-card p-5 text-center">
+                     <p className="text-[20px] font-semibold text-[#594d65] dark:text-[#e6def2]">This page is closed</p>
+                     <p className="mt-2 text-[15px] leading-5 text-[#45556c] dark:text-[#b9adc9]">
+                        Your own loan and repayments work as usual.
+                     </p>
+                  </div>
+               )}
+            </div>
+         </div>
+      );
+   }
 
    if (isLoading || error || !main) {
       return (
@@ -1192,8 +1641,20 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
          <div className="mx-auto max-w-[440px] px-5 pb-28">
             <h1 className="sr-only">Moo affiliate</h1>
             {adminView ? <AdminViewBanner viewing={data?.viewing ?? null} who={viewAs} /> : null}
-            <Hero payout={main.payout_amount} />
-            <CodeCard main={main} others={others} unlocked={unlocked || !main.personal} onShare={() => setSharing(true)} />
+            {overdue.length ? <OverdueBadge count={overdue.length} /> : null}
+            <Hero
+               payout={main.payout_amount}
+               onFunding={main.pay_on_funding === true}
+               big={sharkPdl ? inviteText(lang, 'heroBig', { n: sharkPdl.perFriend }) : undefined}
+               sub={sharkPdl ? inviteText(lang, 'heroSub') : undefined}
+            />
+            <CodeCard
+               main={main}
+               others={others}
+               unlocked={unlocked || !main.personal}
+               onShare={() => setSharing(true)}
+               pdl={sharkPdl ? { big: String(sharkPdl.perFriend), unit: inviteText(lang, 'stubUnit') } : null}
+            />
             {isShark ? (
                <SharkFighterCard
                   stamps={stampData.stamps}
@@ -1202,6 +1663,8 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
                   bonusUsd={stampData.bonusUsd}
                   bonusesEarned={stampData.bonusesEarned}
                   unlocked={unlocked}
+                  pandesal={sharkPdl}
+                  claim={sharkPdl ? <InvitePandesalClaim waiting={stampData.pandesalWaiting} /> : null}
                />
             ) : null}
             {adminView ? null : isShark ? (
@@ -1211,13 +1674,21 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
                   rewardUsd={main.payout_amount}
                   onShare={() => setSharing(true)}
                   onCopy={copyInviteMessage}
+                  pandesal={sharkPdl}
                />
             ) : (
-               <HowItWorks payout={main.payout_amount} open={isAffiliateOnly || referrals.length === 0} />
+               <HowItWorks
+                  payout={main.payout_amount}
+                  open={isAffiliateOnly || referrals.length === 0}
+                  onFunding={main.pay_on_funding === true}
+               />
             )}
             <PosterQr code={main.code} />
             <MoneyRow owed={shownOwed} pending={totals.pending} paid={shownPaid} paused={paused} />
+            {invoiceState && !isShark ? <MonthlyInvoice state={invoiceState} sample={sample} /> : null}
             {sent?.payments.length ? <PaymentsSent payments={sent.payments} aheadLeft={aheadLeft} payout={main.payout_amount} /> : null}
+            {overdue.length ? <OverdueFriends friends={overdue} /> : null}
+            {dueSoon.length ? <DueSoonFriends friends={dueSoon} /> : null}
             <Friends
                referrals={referrals}
                showCode={codes.length > 1}
@@ -1227,11 +1698,26 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
                voucherPhp={voucherPhp}
                onVoucher={setVoucherFor}
                onShare={() => setSharing(true)}
+               rowPandesal={rowPandesal}
+               pdlLine={
+                  sharkPdl
+                     ? {
+                          head: inviteText(lang, 'friendsHead', { n: sharkPdl.perFriend }),
+                          empty: inviteText(lang, 'friendsEmpty', { n: sharkPdl.perFriend })
+                       }
+                     : null
+               }
             />
             <Milestones referrals={referrals} />
             {adminView && data?.viewing?.id ? <AffiliatePayoutPanel userId={data.viewing.id} /> : null}
             {adminView ? null : (
-               <ClaimFriend claims={data?.claims ?? []} sample={sample} personal={main.personal === true} payout={main.payout_amount} />
+               <ClaimFriend
+                  claims={data?.claims ?? []}
+                  sample={sample}
+                  personal={main.personal === true}
+                  payout={main.payout_amount}
+                  pdlNote={sharkPdl ? inviteText(lang, 'addFriendNote', { n: sharkPdl.perFriend }) : null}
+               />
             )}
          </div>
 
@@ -1250,7 +1736,9 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
             <ShareSheet
                link={shareLink}
                text={
-                  isShark ? `Uy! Try mo Moodeng Credit 🦛 maliit na loan, mababa interest, walang 5-6 😤 Code ko: ${main.code}` : shareText
+                  isShark
+                     ? `Uy! Try mo Moodeng Credit 🦛 maliit na loan, mababa interest, hindi illegal OLA, walang 5-6 😤 Code ko: ${main.code}`
+                     : shareText
                }
                title="Small loans on Moodeng Credit"
                copyText={isShark ? inviteMessage(main.code, shareLink) : `${shareText} ${shareLink}`}

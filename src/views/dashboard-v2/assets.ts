@@ -31,9 +31,8 @@ export const DASHBOARD_V2_ASSETS = {
    firstLoanTitle: `${BASE}/title-first-loan.png`, // title ("Post Your First Loan")
    emptyMoodeng: `${BASE}/empty-moodeng.png`, // pic_empty
    verifyHippo: `${BASE}/verify-hippo.png`, // hippo with ID card, cut from verify_popup (card bg #f8f1ff)
-   // Invite ("FREE MEAL for both of you") — invite_1 export. The sample code is baked into invite-bg at 30,418.
-   inviteBackground: `${BASE}/invite-bg.png`, // bg_2 (440×735)
-   // Affiliate dashboard hero: the two high-five hippos cut from invite-bg (rows 282–742), no "FREE MEAL" words.
+   // Affiliate dashboard hero: the two high-five hippos cut from the old invite art (rows 282–742), no "FREE MEAL" words.
+   // (The invite art itself, "FREE MEAL / ₱100 voucher each", was removed with its page: no referral voucher since 2026-11-01.)
    affiliateHero: `${BASE}/affiliate-hero.jpg`,
    back: `${BASE}/icon-back.png`, // btn_back
    shareClose: `${BASE}/icon-share-close.png`, // btn_share_close
@@ -49,7 +48,6 @@ export const DASHBOARD_V2_ASSETS = {
    // Banners are exported whole (440px frame incl. 20px side margins, copy baked in).
    verifyBanner: `${BASE}/banner-verify.png`, // banner_1
    connectWalletBanner: `${BASE}/banner-connect-wallet.png`, // banner_2
-   voucherBanner: `${BASE}/banner-voucher.png`, // banner_3
    // Moo-Menu hippos (generated art, cut out to transparent PNG). Basket and envelope still to come.
    mooMenuChef: `${BASE}/moo-menu-chef.png`,
    mooFriedChicken: `${BASE}/moo-fried-chicken.png`,
@@ -61,8 +59,7 @@ export const DASHBOARD_V2_ASSETS = {
    foodGreenwich: `${BASE}/food-greenwich.png`,
    foodMangInasal: `${BASE}/food-manginasal.png`,
    foodRedRibbon: `${BASE}/food-redribbon.png`,
-   foodGrabMart: `${BASE}/food-grabmart.png`,
-   voucherBannerFood: `${BASE}/banner-voucher-food.png` // right side of banner_3 (no copy), for the English banner
+   foodGrabMart: `${BASE}/food-grabmart.png`
 } as const;
 
 /** process_bar_{tier} — 440×28 track with the current tier's node highlighted. */

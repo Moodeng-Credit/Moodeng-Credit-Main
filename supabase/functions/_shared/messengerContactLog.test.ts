@@ -90,3 +90,80 @@ Deno.test('rememberMessengerContact: links the borrower once they are known', as
    assertEquals(rows.get('c2')?.user_id, 'user-1');
    assertEquals(rows.get('c2')?.facebook_name, 'Ana');
 });
+
+// A tiny stand-in for the users / messenger_contact_events calls logMessengerContact makes.
+const fakeUsersDb = (users: Array<{ id: string; messenger_psid: string | null; facebook_name: string | null; video_call_starts_at: string | null }>) => {
+   const events: Array<Record<string, unknown>> = [];
+   const svc = {
+      from: (table: string) => {
+         if (table === 'messenger_contact_events') return { insert: (row: Record<string, unknown>) => (events.push(row), Promise.resolve({ error: null })) };
+         const pick = (id: string) => users.filter((u) => u.messenger_psid === id);
+         return {
+            select: () => ({ eq: (_c: string, id: string) => ({ order: () => ({ limit: () => Promise.resolve({ data: pick(id) }) }) }) }),
+            update: (patch: { messenger_psid: string }) => ({
+               eq: (_c: string, id: string) => ({
+                  select: () => {
+                     const hit = pick(id);
+                     for (const u of hit) u.messenger_psid = patch.messenger_psid;
+                     return Promise.resolve({ data: hit, error: null });
+                  }
+               })
+            })
+         };
+      }
+   };
+   return { svc, events };
+};
+const fromSender = (senderId: string) => ({ info: { message: { channel_data: { sender_id: senderId } } } });
+
+Deno.test('logMessengerContact: someone confirmed through our own app is recognised when SendPulse first reports them', async () => {
+   const { logMessengerContact } = await import('./messengerContactLog.ts');
+   const users = [{ id: 'user-own-app', messenger_psid: '36467993596124868', facebook_name: 'Test Borrower', video_call_starts_at: null }];
+   const { svc, events } = fakeUsersDb(users);
+   const known = await logMessengerContact(svc, 'sp-contact-new', 'message', Date.now(), fromSender('36467993596124868'));
+   assertEquals(known, { userId: 'user-own-app', facebookName: 'Test Borrower' });
+   // Their SendPulse contact id is on file from now on, and the message is logged as theirs.
+   assertEquals(users[0].messenger_psid, 'sp-contact-new');
+   assertEquals(events[0].user_id, 'user-own-app');
+});
+
+Deno.test('logMessengerContact: a stranger stays a stranger, and a SendPulse id on file is never replaced', async () => {
+   const { logMessengerContact } = await import('./messengerContactLog.ts');
+   const users = [{ id: 'user-sp', messenger_psid: 'sp-contact-old', facebook_name: null, video_call_starts_at: null }];
+   const { svc } = fakeUsersDb(users);
+   assertEquals(await logMessengerContact(svc, 'sp-contact-other', 'message', Date.now(), fromSender('22222222222222222')), null);
+   assertEquals(await logMessengerContact(svc, 'sp-contact-other', 'message', Date.now(), null), null);
+   assertEquals(users[0].messenger_psid, 'sp-contact-old');
+});
+
+// ---- claiming a chat's rows, and what it does to "last seen" (our own stop flag depends on it) ----
+// A stand-in that keeps what was written to messenger_contacts.
+const fakeClaimDb = () => {
+   const upserts: Array<Record<string, unknown>> = [];
+   const done = { is: () => Promise.resolve({ error: null }) };
+   const svc = {
+      from: (table: string) =>
+         table === 'messenger_contacts'
+            ? { upsert: (row: Record<string, unknown>) => (upserts.push(row), Promise.resolve({ error: null })) }
+            : { update: () => ({ eq: () => done }) }
+   };
+   return { svc, upserts };
+};
+
+Deno.test('claiming rows on a confirmation moves "last seen" to now: they just wrote', async () => {
+   const { claimContactRows } = await import('./messengerContactLog.ts');
+   const { svc, upserts } = fakeClaimDb();
+   await claimContactRows(svc, 'user-1', 'c9');
+   assertEquals([upserts.length, upserts[0].contact_id, upserts[0].user_id, typeof upserts[0].last_seen_at], [1, 'c9', 'user-1', 'string']);
+});
+
+Deno.test('a history sync claims rows without touching "last seen", so a stop flag survives it', async () => {
+   const { claimContactRows } = await import('./messengerContactLog.ts');
+   const { isStopped } = await import('./messengerOwnOnly.ts');
+   const { svc, upserts } = fakeClaimDb();
+   await claimContactRows(svc, 'user-1', 'c9', { wroteNow: false });
+   assertEquals(['last_seen_at' in upserts[0], upserts[0].user_id], [false, 'user-1']);
+   // The row as it stays: stopped an hour ago, last wrote yesterday. Still stopped after the sync.
+   const row = { ghosted: false, stoppedAt: '2026-12-20T11:00:00Z', lastSeenAt: '2026-12-19T09:00:00Z' };
+   assertEquals(isStopped({ ...row, lastSeenAt: (upserts[0].last_seen_at as string | undefined) ?? row.lastSeenAt }), true);
+});

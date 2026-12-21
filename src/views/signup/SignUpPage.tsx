@@ -5,6 +5,8 @@ import posthog from 'posthog-js';
 import { useDispatch } from 'react-redux';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
+import AboutYouStep from '@/components/aboutYou/AboutYouStep';
+import HouseholdPledgeStep from '@/components/aboutYou/HouseholdPledgeStep';
 import {
    AuthFooter,
    AuthInputField,
@@ -16,12 +18,16 @@ import {
    useFacebookPrimary
 } from '@/components/auth';
 import InviteCodeStep from '@/components/invite/InviteCodeStep';
+import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
 import Loading from '@/components/Loading';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 
 import { useSignedInRedirect } from '@/hooks/useSignedInRedirect';
 
+import { usePrivacyConsent } from '@/lib/privacyConsent';
+import { aboutYouDoneHere } from '@/lib/aboutYou';
+import { householdPledgeDoneHere } from '@/lib/householdPledge';
 import { buildEmailConfirmationPath } from '@/lib/authPaths';
 import { detectInAppBrowser, isFacebookInApp } from '@/lib/inAppBrowser';
 import { cleanInviteInput, parkInviteCode, shouldAskInviteCodeSignedOut } from '@/lib/inviteCodeStep';
@@ -81,11 +87,20 @@ export default function SignUpPage() {
       }
       return !hasIdTrackIntent() && shouldAskInviteCodeSignedOut();
    });
+   // Then one "About you" card: gender, age, kids (src/lib/aboutYou.ts), saved after sign-up.
+   const [askAbout, setAskAbout] = useState(() => !aboutYouDoneHere());
+   // Then "Just you": no mule accounts, people they live with tell us first (src/lib/householdPledge.ts).
+   const [askPledge, setAskPledge] = useState(() => !householdPledgeDoneHere());
+   // Data privacy consent (switch privacy_consent): once, before the first question. Off / unknown = today's page.
+   const privacy = usePrivacyConsent();
    // Already signed in (often a guest whose Facebook page reloaded): straight to their next step.
    const redirectingSignedIn = useSignedInRedirect();
    if (redirectingSignedIn) return <Loading />;
+   if (privacy.needed) return <PrivacyConsentCard version={privacy.version} where="signup" onDone={privacy.done} />;
    // Signed-in people never reach it: useSignedInRedirect sends them on first.
    if (askCode) return <InviteCodeStep onDone={() => setAskCode(false)} signedIn={false} source="signup" />;
+   if (askAbout) return <AboutYouStep onDone={() => setAskAbout(false)} signedIn={false} source="signup" />;
+   if (askPledge) return <HouseholdPledgeStep onDone={() => setAskPledge(false)} signedIn={false} source="signup" />;
    return (
       <>
          {/* From Indonesia: the Telegram sign-up at /id (other methods stay below). */}

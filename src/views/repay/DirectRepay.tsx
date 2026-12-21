@@ -5,9 +5,11 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useLoanData } from '@/hooks/useLoanData';
 import { confirmLoanPayment, PaymentNotConfirmedError } from '@/store/slices/loanSlice';
 import type { AppDispatch, RootState } from '@/store/store';
+import { borrowerRemaining } from '@/lib/feeDiscount';
+import { copyTextFromTap } from '@/lib/inAppHandoff';
 import type { Loan } from '@/types/loanTypes';
 import { parseDateSafely } from '@/utils/dateFormatters';
-import { formatCurrency, toNumber } from '@/utils/decimalHelpers';
+import { formatCurrency } from '@/utils/decimalHelpers';
 import { Card, DoneRow, ErrorText, GoldButton, StepHead } from '@/views/indonesia/ui';
 
 // /repay for a borrower whose wallet the team paused (users.wallet_suspended). No wallet, no
@@ -17,7 +19,8 @@ import { Card, DoneRow, ErrorText, GoldButton, StepHead } from '@/views/indonesi
 
 const HASH_RE = /0x[a-fA-F0-9]{64}/;
 
-const remainingOf = (loan: Loan) => Math.max(0, toNumber(loan.totalRepaymentAmount) - toNumber(loan.repaidAmount));
+// total − repaid, less an attached fee discount (src/lib/feeDiscount.ts)
+const remainingOf = (loan: Loan) => borrowerRemaining(loan);
 
 const PREVIEW_LOAN = {
    id: 'preview',
@@ -56,12 +59,10 @@ export default function DirectRepay({ preview = false }: { preview?: boolean }) 
    const [done, setDone] = useState<number | null>(null);
 
    const copy = async () => {
-      try {
-         await navigator.clipboard.writeText(to);
-         setCopied(true);
-      } catch {
-         setError('Could not copy. Press and hold the address to copy it.');
-      }
+      // Old copy command first, then the clipboard API: some phone browsers refuse the clipboard API.
+      const result = await copyTextFromTap(to);
+      if (result.ok) setCopied(true);
+      else setError('Could not copy. Press and hold the address to copy it.');
    };
 
    const submit = async () => {

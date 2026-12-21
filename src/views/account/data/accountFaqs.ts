@@ -42,7 +42,7 @@ export const BORROWER_FAQS: AccountFAQItem[] = [
    {
       id: 'convert-loan-to-bank',
       question: 'How do I convert my loan into my local bank account?',
-      answer: `Send your USDC to an exchange or local service — Binance P2P, Coins.ph (temporarily paused), PDAX, GCrypto (GCash), and more — sell it there, and withdraw the local currency straight to your bank or e-wallet.
+      answer: `Send your USDC to an exchange or local service — Binance P2P, PDAX, GCrypto (GCash), and more — sell it there, and withdraw the local currency straight to your bank or e-wallet.
 
 The key detail: always choose Base as the network when sending USDC. The full guide has a video walkthrough and step-by-step instructions for each service.`,
       readMorePath: '/academy/money/withdraw',
@@ -51,9 +51,9 @@ The key detail: always choose Base as the network when sending USDC. The full gu
    {
       id: 'how-to-repay',
       question: 'How do I repay my loan?',
-      answer: `Open the Repay screen — it shows the exact amount due and the repayment address. Send USDC there from any wallet, exchange, or local service. If you don't hold USDC yet, buy it first (Binance P2P, Coins.ph (temporarily paused), PDAX, GCrypto, and more) — always on the Base network.
+      answer: `Open the Repay screen — it shows the exact amount due and the repayment address. Send USDC there from any wallet, exchange, or local service. If you don't hold USDC yet, buy it first (Binance P2P, PDAX, GCrypto, and more) — always on the Base network.
 
-Repay before the due date — on-time repayment builds your Pandesal points, and repaying a loan at your full limit on time unlocks the next Credit Level. The full guide walks through each way to repay.`,
+Pay by the due date — on-time repayment builds your Pandesal points. Borrow your full limit and pay it back on time, and your limit can grow. Your Dashboard shows the best days to pay. The full guide walks through each way to repay.`,
       readMorePath: '/academy/money/repay',
       readMoreLabel: 'Read the full guide'
    },
@@ -73,7 +73,7 @@ So if you want to grow your reputation quickly, Trust-Building Loans are a great
 
 If your limit is $20 and you only borrow $15, that doesn't count toward the next level — even if you repay it perfectly. The system needs to see you can handle the full limit before it raises the ceiling.
 
-Each step adds $10: $15, then $25, then $35, and so on. One step at a time: borrow your max, repay on time, repeat.`
+One step at a time: borrow your full limit, repay it on time, repeat. Your limit can grow, little by little. Your Dashboard shows your limit and the best days to pay.`
    }
 ];
 
@@ -116,7 +116,7 @@ You can track all your active loans and repayment statuses from your Moo-lender 
    {
       id: 'when-do-i-get-repaid',
       question: 'When do I get repaid?',
-      answer: `The due date is set by the borrower when they post their request — you'll see it clearly on the loan card before you fund, so you always know the timeline upfront.
+      answer: `In the Philippines every loan is 30 days and pays back a flat 10% (fund $15, get $16.50 back). The due date is on the loan card before you fund, so you always know the timeline upfront.
 
 Once the loan is due, the borrower repays directly to your wallet — usually your Base Account (or your Instant Wallet, if you use one). You can track the status of all your active loans on your Moo-lender Dashboard.`
    }
@@ -154,7 +154,7 @@ const FILIPINO_BORROWER_FAQS: AccountFAQItem[] = [
    {
       id: 'convert-loan-to-bank',
       question: 'Paano ko maililipat ang loan ko sa local bank account ko?',
-      answer: `Ipadala ang USDC mo sa isang exchange o local service — Binance P2P, Coins.ph (pansamantalang naka-pause), PDAX, GCrypto (GCash), at iba pa — ibenta ito roon, at i-withdraw ang local currency diretso sa bank o e-wallet mo.
+      answer: `Ipadala ang USDC mo sa isang exchange o local service — Binance P2P, PDAX, GCrypto (GCash), at iba pa — ibenta ito roon, at i-withdraw ang local currency diretso sa bank o e-wallet mo.
 
 Ang pinakamahalaga: laging piliin ang Base bilang network kapag nagpapadala ng USDC. Nasa buong gabay ang video walkthrough at step-by-step na instructions para sa bawat serbisyo.`,
       readMorePath: '/academy/money/withdraw',
@@ -163,9 +163,9 @@ Ang pinakamahalaga: laging piliin ang Base bilang network kapag nagpapadala ng U
    {
       id: 'how-to-repay',
       question: 'Paano ko babayaran ang loan ko?',
-      answer: `Buksan ang Magbayad screen — makikita mo roon ang eksaktong halagang dapat bayaran at ang repayment address. Magpadala ng USDC doon mula sa kahit anong wallet, exchange, o local service. Kung wala ka pang USDC, bumili muna (Binance P2P, Coins.ph (pansamantalang naka-pause), PDAX, GCrypto, at iba pa) — laging sa Base network.
+      answer: `Buksan ang Magbayad screen — makikita mo roon ang eksaktong halagang dapat bayaran at ang repayment address. Magpadala ng USDC doon mula sa kahit anong wallet, exchange, o local service. Kung wala ka pang USDC, bumili muna (Binance P2P, PDAX, GCrypto, at iba pa) — laging sa Base network.
 
-Magbayad bago ang due date — nagdadagdag ng Pandesal points ang bayad na on time, at kapag nabayaran mo nang on time ang loan na katumbas ng buong limit mo, maa-unlock ang susunod na Credit Level. Nasa buong gabay ang bawat paraan ng pagbabayad.`,
+Magbayad hanggang sa due date — nagdadagdag ng Pandesal points ang bayad na on time. Hiramin ang buong limit mo at bayaran ito on time, at puwedeng lumaki ang limit mo. Nasa Dashboard mo ang pinakamagandang araw para magbayad. Nasa buong gabay ang bawat paraan ng pagbabayad.`,
       readMorePath: '/academy/money/repay',
       readMoreLabel: 'Basahin ang buong gabay'
    },
@@ -185,7 +185,7 @@ Kaya kung gusto mong mabilis na mapalago ang reputasyon mo, magandang paraan ang
 
 Kung $20 ang limit mo at $15 lang ang hiniram mo, hindi iyon bibilang para sa susunod na level — kahit perpekto pa ang pagbabayad mo. Kailangang makita ng system na kaya mo ang buong limit bago nito itaas ang limit mo.
 
-Bawat hakbang ay dagdag na $10: $15, tapos $25, tapos $35, at tuloy-tuloy. Paisa-isang hakbang lang: hiramin ang max mo, magbayad on time, at ulitin.`
+Paisa-isang hakbang lang: hiramin ang max mo, magbayad on time, at ulitin. Laging nasa Dashboard mo ang limit mo.`
    }
 ];
 
@@ -296,7 +296,7 @@ Jadi, jika kamu ingin cepat membangun reputasi, Trust-Building Loan adalah cara 
 
 Jika limit kamu $20 dan kamu hanya meminjam $15, pinjaman itu tidak dihitung untuk naik ke level berikutnya, meskipun kamu melunasinya dengan sempurna. Sistem perlu melihat bahwa kamu sanggup menangani limit penuh sebelum menaikkan batasnya.
 
-Setiap langkah menambah $10: $15, lalu $25, lalu $35, dan seterusnya. Naik satu langkah setiap kali: pinjam sebesar limit maksimum, bayar kembali tepat waktu, lalu ulangi.`
+Naik satu langkah setiap kali: pinjam sebesar limit maksimum, bayar kembali tepat waktu, lalu ulangi. Dashboard kamu selalu menampilkan limit kamu.`
    }
 ];
 
@@ -407,7 +407,7 @@ const THAI_BORROWER_FAQS: AccountFAQItem[] = [
 
 หากวงเงินของคุณคือ $20 แต่คุณยืมเพียง $15 เงินกู้นั้นจะไม่นับรวมในการเลื่อนระดับถัดไป แม้คุณจะชำระคืนครบถ้วนตรงเวลาก็ตาม ระบบต้องเห็นว่าคุณจัดการเงินกู้เต็มวงเงินได้ก่อน จึงจะเพิ่มเพดานวงเงินให้
 
-แต่ละขั้นเพิ่มขึ้น $10: $15 แล้ว $25 แล้ว $35 ต่อไปเรื่อย ๆ ค่อย ๆ ไปทีละขั้น: ยืมเต็มวงเงิน ชำระคืนตรงเวลา แล้วทำซ้ำ`
+ค่อย ๆ ไปทีละขั้น: ยืมเต็มวงเงิน ชำระคืนตรงเวลา แล้วทำซ้ำ Dashboard ของคุณจะแสดงวงเงินของคุณเสมอ`
    }
 ];
 
@@ -518,7 +518,7 @@ Vì vậy, nếu bạn muốn nhanh chóng xây dựng uy tín, Trust-Building L
 
 Nếu hạn mức của bạn là $20 mà bạn chỉ vay $15, khoản đó không được tính để lên hạng tiếp theo — kể cả khi bạn trả đầy đủ, đúng hạn. Hệ thống cần thấy bạn quản lý được toàn bộ hạn mức trước khi nâng hạn mức.
 
-Mỗi bậc cộng thêm $10: $15, rồi $25, rồi $35, và cứ thế tiếp tục. Từng bước một: vay tối đa hạn mức, trả đúng hạn, rồi lặp lại.`
+Từng bước một: vay tối đa hạn mức, trả đúng hạn, rồi lặp lại. Dashboard luôn hiển thị hạn mức của bạn.`
    }
 ];
 
@@ -566,6 +566,7 @@ Khi khoản vay đến hạn, người vay sẽ trả trực tiếp vào ví c�
    }
 ];
 
+/** The Account page's FAQs in their language. */
 export function getAccountFaqsForLocale(locale: string, isLender: boolean): AccountFAQItem[] {
    const sharedFaqs =
       locale === 'fil'

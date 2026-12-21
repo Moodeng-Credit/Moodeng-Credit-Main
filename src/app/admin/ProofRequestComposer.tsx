@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import { Check, Plus, X } from 'lucide-react';
+
 import { createProofRequest, latestOpenProofLink } from '@/app/admin/adminSupabase';
+import { INPUT, MAIN_BUTTON, QUIET_BUTTON, TEXT_LINK } from '@/app/admin/call/callParts';
 import {
    customItemId,
    MAX_ITEMS,
@@ -20,38 +23,35 @@ import {
 // right away, and ready to copy into the chat too. If they already have a link that still works, it's
 // shown at the top to copy again, so nobody makes a second one by accident. Used from the Call sheet and Admin → Proof requests.
 
-const inputClass =
-   'w-full rounded-md border border-[#e3e3e3] bg-white px-2.5 py-1.5 text-[14px] text-[#1f1f1f] placeholder:text-[#b3b3b3] focus:border-[#6b55f7] focus:outline-none focus:ring-2 focus:ring-[#6b55f7]/20';
-
 type Custom = ProofItem & { draft: true };
 
 function Tick({ on, onClick, title, hint }: { on: boolean; onClick: () => void; title: string; hint?: string | null }) {
    return (
       <button
          aria-pressed={on}
-         className={`flex w-full items-start gap-2 rounded-md border px-2.5 py-1.5 text-left text-[13px] leading-[17px] transition ${
-            on ? 'border-[#6b55f7] bg-[#f4f1ff]' : 'border-[#e3e3e3] bg-white hover:bg-[#fafafa]'
+         className={`flex w-full items-start gap-2 rounded-md border px-2.5 py-1.5 text-left text-sm leading-snug ${
+            on ? 'border-[#6d3cff] bg-[#f4f1ff]' : 'border-[#d9d0f0] bg-white hover:bg-[#fafafa]'
          }`}
          onClick={onClick}
          type="button"
       >
          <span
-            className={`mt-px grid size-[16px] shrink-0 place-items-center rounded border text-[10px] font-bold ${
-               on ? 'border-[#6b55f7] bg-[#6b55f7] text-white' : 'border-[#d4d4d4]'
+            className={`mt-px grid size-[16px] shrink-0 place-items-center rounded border ${
+               on ? 'border-[#6d3cff] bg-[#6d3cff] text-white' : 'border-[#8f82a6]'
             }`}
          >
-            {on ? '✓' : ''}
+            {on ? <Check aria-hidden="true" className="size-3" strokeWidth={3} /> : null}
          </span>
          <span className="min-w-0">
-            <span className="font-semibold text-[#1f1f1f]">{title}</span>
-            {hint ? <span className="block text-[12px] text-[#8a8a8a]">{hint}</span> : null}
+            <span className="font-semibold text-[#1c1530]">{title}</span>
+            {hint ? <span className="block text-[13px] text-[#6b6280]">{hint}</span> : null}
          </span>
       </button>
    );
 }
 
 /** The borrower's link in a read-only field, with Copy link and the ready-made Messenger message. */
-function LinkBox({ token, firstName }: { token: string; firstName: string | null }) {
+export function LinkBox({ token, firstName }: { token: string; firstName: string | null }) {
    // 'manual' = the browser blocked copying, so the text is selected and they press ⌘C / Ctrl+C.
    const [copied, setCopied] = useState<{ what: 'link' | 'message'; how: 'done' | 'manual' } | null>(null);
    const linkRef = useRef<HTMLInputElement>(null);
@@ -70,13 +70,13 @@ function LinkBox({ token, firstName }: { token: string; firstName: string | null
       window.setTimeout(() => setCopied(null), how === 'done' ? 1800 : 4000);
    };
    const label = (what: 'link' | 'message', idle: string) =>
-      copied?.what === what ? (copied.how === 'done' ? 'Copied ✓' : 'Selected — press ⌘C / Ctrl+C') : idle;
+      copied?.what === what ? (copied.how === 'done' ? 'Copied' : 'Selected. Press ⌘C or Ctrl+C') : idle;
    return (
       <div className="space-y-3">
          <div className="flex items-center gap-2">
             <input
                aria-label="Their link"
-               className={`${inputClass} font-mono text-[13px]`}
+               className={`${INPUT} font-mono text-[13px]`}
                onFocus={(e) => e.currentTarget.select()}
                readOnly
                ref={linkRef}
@@ -91,16 +91,16 @@ function LinkBox({ token, firstName }: { token: string; firstName: string | null
             </button>
          </div>
          <div>
-            <p className="mb-1 text-[12px] font-semibold text-[#7a7a7a]">Or paste this in your Messenger / WhatsApp chat with them:</p>
+            <p className="mb-1 text-[13px] font-semibold text-[#6b6280]">Or paste this in your Messenger / WhatsApp chat with them:</p>
             <textarea
                aria-label="Message with their link"
-               className={`${inputClass} h-[92px] resize-none text-[13px]`}
+               className={`${INPUT} h-[92px] resize-none text-[13px]`}
                readOnly
                ref={messageRef}
                value={proofLinkMessage(firstName, token)}
             />
             <button
-               className="mt-1 rounded-md border border-[#e3e3e3] px-3 py-1 text-[13px] font-semibold"
+               className="mt-1 rounded-md border border-[#d9d0f0] px-3 py-1 text-[13px] font-semibold"
                onClick={() => void copy('message')}
                type="button"
             >
@@ -176,7 +176,7 @@ export default function ProofRequestComposer({
    return (
       <div
          aria-modal="true"
-         className="fixed inset-0 z-[90] flex items-start justify-center overflow-y-auto bg-black/40 px-3 py-6 text-[#1f1f1f]"
+         className="fixed inset-0 z-[90] flex items-start justify-center overflow-y-auto bg-black/40 px-3 py-6 text-[#1c1530]"
          onClick={onClose}
          role="dialog"
       >
@@ -184,11 +184,11 @@ export default function ProofRequestComposer({
             <div className="flex items-start justify-between gap-3">
                <div>
                   <h2 className="text-[18px] font-bold">Ask {name} for proof</h2>
-                  <p className="text-[13px] text-[#7a7a7a]">
-                     Pick what they told you on the call. They get one link — no sign-in, no automatic checks.
+                  <p className="text-[13px] text-[#6b6280]">
+                     Pick what they told you on the call. They get one link: no sign-in, no automatic checks.
                   </p>
                </div>
-               <button className="rounded-md border border-[#e3e3e3] px-2.5 py-1 text-[13px] font-semibold" onClick={onClose} type="button">
+               <button className={QUIET_BUTTON} onClick={onClose} type="button">
                   {made ? 'Done' : 'Cancel'}
                </button>
             </div>
@@ -197,11 +197,11 @@ export default function ProofRequestComposer({
                <div className="mt-4 space-y-3">
                   <p className="rounded-md bg-[#eefbf2] p-3 text-[14px] font-semibold text-[#1f6b33]">
                      {send
-                        ? '✅ Link made — sending it to them on Messenger, Telegram and app notifications (whichever they have). You can also copy it below.'
-                        : '✅ Link made — not sent. Copy it below and send it to them yourself.'}
+                        ? 'Link made. Sending it to them on Messenger, Telegram and app notifications (whichever they have). You can also copy it below.'
+                        : 'Link made, not sent. Copy it below and send it to them yourself.'}
                   </p>
                   <LinkBox firstName={firstName ?? null} token={made.token} />
-                  <p className="text-[12px] text-[#9a9a9a]">
+                  <p className="text-[13px] text-[#6b6280]">
                      You’ll get a ping in the KYC Telegram group and Discord #kyc when they send it. Review in Admin → People → Proof
                      requests.
                   </p>
@@ -211,22 +211,16 @@ export default function ProofRequestComposer({
                   {existing ? (
                      <section className="rounded-lg border border-[#d9d2ff] bg-[#f7f5ff] p-3">
                         <p className="text-[14px] font-bold">They already have a link that works</p>
-                        <p className="mb-2 text-[12px] text-[#7a7a7a]">{openProofLinkStatus(existing)}</p>
+                        <p className="mb-2 text-[13px] text-[#6b6280]">{openProofLinkStatus(existing)}</p>
                         <LinkBox firstName={firstName ?? null} token={existing.token} />
-                        <p className="mt-2 text-[12px] text-[#7a7a7a]">Need to ask for something different? Make a new link below.</p>
+                        <p className="mt-2 text-[13px] text-[#6b6280]">Need to ask for something different? Make a new link below.</p>
                      </section>
                   ) : null}
                   <section>
-                     <p className="mb-1.5 text-[13px] font-bold uppercase tracking-wide text-[#6b55f7]">Proof to upload</p>
+                     <p className="mb-2 text-[15px] font-bold text-[#1c1530]">Proof to upload</p>
                      <div className="grid gap-1.5 sm:grid-cols-2">
                         {PROOF_PRESETS.map((p) => (
-                           <Tick
-                              hint={p.hint}
-                              key={p.id}
-                              on={picked.includes(p.id)}
-                              onClick={() => toggle(p.id)}
-                              title={`${p.emoji} ${p.label}`}
-                           />
+                           <Tick hint={p.hint} key={p.id} on={picked.includes(p.id)} onClick={() => toggle(p.id)} title={p.label} />
                         ))}
                      </div>
                      {customs
@@ -234,14 +228,14 @@ export default function ProofRequestComposer({
                         .map((c) => (
                            <div className="mt-1.5 grid grid-cols-[1fr_1fr_auto] gap-1.5" key={c.id}>
                               <input
-                                 className={inputClass}
+                                 className={INPUT}
                                  maxLength={140}
                                  onChange={(e) => editCustom(c.id, { label: e.target.value })}
                                  placeholder="What to send, e.g. Your PRC license"
                                  value={c.label}
                               />
                               <input
-                                 className={inputClass}
+                                 className={INPUT}
                                  maxLength={200}
                                  onChange={(e) => editCustom(c.id, { hint: e.target.value })}
                                  placeholder="Hint (optional)"
@@ -249,21 +243,25 @@ export default function ProofRequestComposer({
                               />
                               <button
                                  aria-label="Remove"
-                                 className="px-2 text-[#9a9a9a]"
+                                 className="grid min-h-9 w-9 place-items-center rounded-lg text-[#6b6280] hover:bg-[#f6f3fc]"
                                  onClick={() => setCustoms((x) => x.filter((y) => y.id !== c.id))}
                                  type="button"
                               >
-                                 ✕
+                                 <X aria-hidden="true" className="size-4" />
                               </button>
                            </div>
                         ))}
-                     <button className="mt-1.5 text-[13px] font-semibold text-[#6b55f7]" onClick={() => addCustom('proof')} type="button">
-                        + Something else to upload
+                     <button
+                        className={`mt-2 inline-flex items-center gap-1 text-sm ${TEXT_LINK}`}
+                        onClick={() => addCustom('proof')}
+                        type="button"
+                     >
+                        <Plus aria-hidden="true" className="size-4" /> Something else to upload
                      </button>
                   </section>
 
                   <section>
-                     <p className="mb-1.5 text-[13px] font-bold uppercase tracking-wide text-[#6b55f7]">Questions to answer</p>
+                     <p className="mb-2 text-[15px] font-bold text-[#1c1530]">Questions to answer</p>
                      <div className="grid gap-1.5 sm:grid-cols-2">
                         {QUESTION_PRESETS.map((q) => (
                            <Tick key={q.id} on={picked.includes(q.id)} onClick={() => toggle(q.id)} title={q.label} />
@@ -274,7 +272,7 @@ export default function ProofRequestComposer({
                         .map((c) => (
                            <div className="mt-1.5 grid grid-cols-[1fr_auto] gap-1.5" key={c.id}>
                               <input
-                                 className={inputClass}
+                                 className={INPUT}
                                  maxLength={140}
                                  onChange={(e) => editCustom(c.id, { label: e.target.value })}
                                  placeholder="Your question"
@@ -282,32 +280,32 @@ export default function ProofRequestComposer({
                               />
                               <button
                                  aria-label="Remove"
-                                 className="px-2 text-[#9a9a9a]"
+                                 className="grid min-h-9 w-9 place-items-center rounded-lg text-[#6b6280] hover:bg-[#f6f3fc]"
                                  onClick={() => setCustoms((x) => x.filter((y) => y.id !== c.id))}
                                  type="button"
                               >
-                                 ✕
+                                 <X aria-hidden="true" className="size-4" />
                               </button>
                            </div>
                         ))}
                      <button
-                        className="mt-1.5 text-[13px] font-semibold text-[#6b55f7]"
+                        className={`mt-2 inline-flex items-center gap-1 text-sm ${TEXT_LINK}`}
                         onClick={() => addCustom('question')}
                         type="button"
                      >
-                        + Your own question
+                        <Plus aria-hidden="true" className="size-4" /> Your own question
                      </button>
                   </section>
 
                   <section>
-                     <p className="mb-1.5 text-[13px] font-bold uppercase tracking-wide text-[#6b55f7]">
-                        Note to them <span className="font-normal normal-case text-[#9a9a9a]">optional, shown at the top</span>
+                     <p className="mb-2 text-[15px] font-bold text-[#1c1530]">
+                        Note to them <span className="font-normal text-[#6b6280]">(optional, shown at the top)</span>
                      </p>
                      <textarea
-                        className={`${inputClass} h-[64px] resize-none`}
+                        className={`${INPUT} h-[64px] resize-none`}
                         maxLength={500}
                         onChange={(e) => setMessage(e.target.value)}
-                        placeholder="e.g. You said you work as a nurse in Dubai — please send your visa and a payslip so we can approve you."
+                        placeholder="e.g. You said you work as a nurse in Dubai. Please send your visa and a payslip so we can approve you."
                         value={message}
                      />
                   </section>
@@ -321,7 +319,7 @@ export default function ProofRequestComposer({
                   {tooMany ? <p className="text-[13px] font-semibold text-[#b42318]">Max {MAX_ITEMS} things in one link.</p> : null}
 
                   <button
-                     className="h-10 w-full rounded-md bg-[#6b55f7] text-[15px] font-bold text-white disabled:opacity-40"
+                     className={`w-full ${MAIN_BUTTON}`}
                      disabled={busy || existing === undefined || !items.length || tooMany}
                      onClick={() => void create()}
                      type="button"
@@ -332,8 +330,8 @@ export default function ProofRequestComposer({
                           ? 'Checking for a link they already have…'
                           : items.length
                             ? existing
-                               ? `Make a new link · ${items.length} ${items.length === 1 ? 'thing' : 'things'}`
-                               : `Make the link · ${items.length} ${items.length === 1 ? 'thing' : 'things'}`
+                               ? `Make a new link for ${items.length} ${items.length === 1 ? 'thing' : 'things'}`
+                               : `Make the link for ${items.length} ${items.length === 1 ? 'thing' : 'things'}`
                             : 'Pick at least one thing'}
                   </button>
                </div>

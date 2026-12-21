@@ -40,7 +40,7 @@ describe('repay streak: loan card', () => {
          caption: '2 on-time payments to go → ₱50 food'
       });
       expect(getStreakCardCopy(streak({ current: 6, best: 6, nextStep: null, toGo: null, nextPhp: null }), 'en').caption).toBe(
-         'Every streak treat earned. Keep it going!'
+         'Every streak bonus earned. Keep it going!'
       );
    });
 

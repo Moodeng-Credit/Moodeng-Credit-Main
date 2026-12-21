@@ -19,6 +19,8 @@ import { fetchUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
+import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
+import { usePrivacyConsent } from '@/lib/privacyConsent';
 
 /*
  * moodeng.app/partner/TOKEN — the affiliate-only sign-up link (lib/affiliateInvite). Signed out: what
@@ -43,6 +45,8 @@ export default function PartnerInvitePage() {
    const signedIn = Boolean(user?.id);
    const [claimError, setClaimError] = useState<string | null>(null);
    const claimStarted = useRef(false);
+   // Data privacy consent (switch privacy_consent): once, before they start (signed out). Off / unknown = as today.
+   const privacy = usePrivacyConsent(!signedIn);
 
    const invite = useQuery({
       queryKey: ['affiliate-invite', token, user?.id ?? null],
@@ -116,6 +120,8 @@ export default function PartnerInvitePage() {
          </Shell>
       );
    }
+
+   if (privacy.needed) return <PrivacyConsentCard version={privacy.version} where="partner" onDone={privacy.done} />;
 
    const name = info?.label?.trim();
    const payout = `$${info?.payout ?? 5}`;

@@ -20,4 +20,14 @@ describe('admin navigation', () => {
       }
       expect(isAdminTab('nope')).toBe(false);
    });
+
+   it('opens on Home, with the daily tools ahead of the rarely used ones', () => {
+      expect(navGroups[0].items.map((item) => item.id)).toEqual(['home']);
+      expect(navGroups[1].items[0].id).toBe('calls');
+      // Old demos live in the last area, not among the daily tools.
+      const last = navGroups[navGroups.length - 1];
+      for (const tab of ALL_ADMIN_TABS.filter((id) => id.startsWith('demo-'))) {
+         expect(last.items.some((item) => item.id === tab)).toBe(true);
+      }
+   });
 });

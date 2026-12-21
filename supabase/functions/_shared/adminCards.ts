@@ -46,7 +46,12 @@ export type AdminCardKind =
    | 'loan'
    | 'referral_payout'
    | 'referral_claim'
-   | 'interest_refund';
+   | 'interest_refund'
+   | 'affiliate_invoice'
+   // Discord only (Telegram's copies are stamped by their own tap): the pre-screening card (ref = pre_screenings id)
+   // and a proof of income that waits for the team (ref = income_documents id).
+   | 'prescreen'
+   | 'income_doc';
 
 export type CardLink = { text: string; url: string };
 
@@ -233,7 +238,7 @@ const stampRef = async (ref: MessageRef, stamp: CardStamp) => {
    }
    if (!ref.webhook_key) return false;
    const original: DiscordPayload = ref.original_payload?.embeds?.length
-      ? { content: ref.original_payload.content, embeds: ref.original_payload.embeds }
+      ? { content: ref.original_payload.content, embeds: ref.original_payload.embeds, components: ref.original_payload.components }
       : { content: ref.original_payload?.content ?? ref.original_text ?? '' };
    return await editDiscordMessage(
       ref.webhook_key,

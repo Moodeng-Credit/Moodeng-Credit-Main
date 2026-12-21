@@ -1,14 +1,16 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 import posthog from 'posthog-js';
 import { useSelector } from 'react-redux';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
+import { AccountMergeGate } from '@/components/AccountMergeGate';
 import { AdminGuard } from '@/components/AdminGuard';
 import { PendingCodeBanner } from '@/components/auth/PendingCodeBanner';
 import BottomNav from '@/components/BottomNav';
 import { BottomNavActionProvider } from '@/components/BottomNavActionContext';
+import { DuplicateAccountGate } from '@/components/DuplicateAccountGate';
 import { ExpiredLoanRequestNotifier } from '@/components/ExpiredLoanRequestNotifier';
 import Footer from '@/components/Footer';
 import { LenderFundingPrompt } from '@/components/funding/LenderFundingPrompt';
@@ -19,6 +21,7 @@ import InAppBrowserNotice from '@/components/InAppBrowserNotice';
 import { LandingSessionCookie } from '@/components/landing/LandingSessionCookie';
 import { WalletLoadingOverlay } from '@/components/loading/WalletLoadingOverlay';
 import MarketingPageShell from '@/components/marketing/MarketingPageShell';
+import { NewUserPauseGate, NewUserPauseScreen } from '@/components/NewUserPauseGate';
 import { JourneyNudge } from '@/components/onboarding/JourneyNudge';
 import OpenInBrowserPrompt from '@/components/OpenInBrowserPrompt';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
@@ -29,15 +32,16 @@ import { KycDeclinedNotifier } from '@/components/verification/KycDeclinedNotifi
 import { VerificationUnsuccessfulModal } from '@/components/verification/VerificationUnsuccessfulModal';
 import { VerifiedCelebrationNotifier } from '@/components/verification/VerifiedCelebrationNotifier';
 
+import { useCardSwitchesLoader } from '@/hooks/useCardSwitches';
 import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
+import { useEvidenceSwitchesLoader } from '@/hooks/useEvidenceSwitches';
 import { usePendingInviteRedemption } from '@/hooks/useFriendReferrals';
+import { useMustConnect } from '@/hooks/useMustConnect';
 import { usePostLoginReturn } from '@/hooks/usePostLoginReturn';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useRecordDeviceTimezone } from '@/hooks/useRecordDeviceTimezone';
 
 import AccountRestrictedPage from '@/app/account-restricted/page';
-import AdminPanel from '@/app/admin/page';
-import PricingHealthPreview from '@/app/admin/PricingHealthPreview';
 import AffiliateDashboardPage from '@/app/affiliate/page';
 import AuthSuccess from '@/app/auth-success/page';
 import AuthConfirm from '@/app/auth/confirm/page';
@@ -49,11 +53,14 @@ import AuthVerifyCode from '@/app/auth/verify-code/page';
 import Benefits from '@/app/benefits/page';
 import BlogDetailPage from '@/app/blogs/[slug]/page';
 import BlogsPage from '@/app/blogs/page';
+import SharkChompRoute from '@/app/chomp/SharkChompRoute';
 import ConnectLinesPreview from '@/app/connect/ConnectLinesPreview';
 import ConnectLinesPage from '@/app/connect/page';
+import CreatorApplyPage from '@/app/creator/page';
 import CreditLevelingGuidePage from '@/app/credit-leveling-guide/page';
 import DataDeletionPage from '@/app/data-deletion/page';
 import DocumentsPage, { DocumentsPreview } from '@/app/documents/page';
+import FollowUpPage from '@/app/follow-up/page';
 import ForgotPassword from '@/app/forgot-password/page';
 import Guide from '@/app/guide/page';
 import HelpPage from '@/app/help/page';
@@ -70,6 +77,7 @@ import LenderSupportedPage from '@/app/lender/supported/page';
 import Login from '@/app/login/page';
 import MfaChallengePage from '@/app/mfa-challenge/page';
 import MilestonesPage from '@/app/milestones/page';
+import MoneyQuizPage from '@/app/money-quiz/page';
 import CongratulationsPage from '@/app/onboarding/congratulations/page';
 import ConnectBeforeKycPage from '@/app/onboarding/connect/page';
 import WalletBlocked from '@/app/onboarding/wallet/blocked/page';
@@ -84,11 +92,22 @@ import PrivacyPolicyPage from '@/app/privacy-policy/page';
 import PrivacyPage from '@/app/privacy/page';
 import Profile from '@/app/profile/page';
 import ProofRequestPage from '@/app/proof/page';
-import { PROOF_PAGE_SAMPLE } from '@/app/proof/sample';
+import {
+   PROOF_PAGE_ASKED_AGAIN_SAMPLE,
+   PROOF_PAGE_LINK_LOCKED_SAMPLE,
+   PROOF_PAGE_LOCKED_SAMPLE,
+   PROOF_PAGE_LOCKED_SENT_SAMPLE,
+   PROOF_PAGE_PAPERS_READY_SAMPLE,
+   PROOF_PAGE_PAPERS_SAMPLE,
+   PROOF_PAGE_QUESTIONS_SAMPLE,
+   PROOF_PAGE_SAMPLE
+} from '@/app/proof/sample';
 import ResetPassword from '@/app/reset-password/page';
 import RoleSelection from '@/app/role-selection/page';
 import type { PhotoPreview } from '@/app/screen/LivePhoto';
 import PreScreeningPage, { type ScreenStage } from '@/app/screen/page';
+import SendPage from '@/app/send/page';
+import { SEND_PAGE_SAMPLES } from '@/app/send/sample';
 import SignOutPage from '@/app/sign-out/page';
 import SignUp from '@/app/signup/page';
 import Simple from '@/app/simple/page';
@@ -104,7 +123,6 @@ import SupportUpdatesPage from '@/app/support/updates/page';
 import TeamPage from '@/app/team/page';
 import TermsPage from '@/app/terms/page';
 import Test from '@/app/test/page';
-import PayQrPage from '@/app/testqr/page';
 import UnsubscribePage from '@/app/unsubscribe/page';
 import UserLenderDiversityPage from '@/app/user/[username]/lender-diversity/page';
 import UserProfile from '@/app/user/[username]/page';
@@ -114,9 +132,14 @@ import DiditVerification from '@/app/verify-didit/page';
 import WorldIdVerification from '@/app/verify-world-id/page';
 import VerifyFlow from '@/app/verify/page';
 import WhyLend from '@/app/whylend/page';
+import { saveParkedAboutYou } from '@/lib/aboutYou';
 import { clarityEvent, clarityTag, identifyClarity, isClarityEnabled, signupMethodLabel } from '@/lib/analytics/clarity';
 import { describeBrowser, recordSignupContext, recordSignupSource } from '@/lib/attribution';
+import { decideBottomNav } from '@/lib/bottomNavMode';
+import { MY_RECORD_SAMPLES, RECORD_PAGE_SAMPLES } from '@/lib/creditRecordSample';
+import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
 import { trackNewAccount } from '@/lib/metaPixel';
+import { MUST_CONNECT_ROUTES } from '@/lib/mustConnectGate';
 import { claimPreScreening, joinPrescreenPath, redeemParkedTeamCode } from '@/lib/preScreening';
 import { SPIN_PREVIEW_STATE } from '@/lib/spinWheel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -132,23 +155,49 @@ import CreditLineLenderPage from '@/views/creditline/CreditLineLenderPage';
 import RepaidCreditLinePage from '@/views/creditline/RepaidCreditLinePage';
 import DashboardV2 from '@/views/dashboard-v2/DashboardV2';
 import DashboardV2Milestones from '@/views/dashboard-v2/DashboardV2Milestones';
-import { DashboardV2InviteLanding, DashboardV2Referral } from '@/views/dashboard-v2/DashboardV2Rewards';
+import { DashboardV2InviteLanding } from '@/views/dashboard-v2/DashboardV2Rewards';
+import IncomeAskPreview from '@/views/dashboard-v2/IncomeAskPreview';
+import InfoNeededPreview from '@/views/dashboard-v2/InfoNeededPreview';
+import NextLoanPreview from '@/views/dashboard-v2/NextLoanPreview';
+import PapersStepPreview from '@/views/dashboard-v2/PapersStepPreview';
+import PayRoutePreview from '@/views/dashboard-v2/PayRoutePreview';
+import ReachPreview from '@/views/dashboard-v2/ReachPreview';
+import { PreviewParamsRoute } from '@/views/dashboard-v2/previewParams';
+import VideoAnswersPreview from '@/views/dashboard-v2/VideoAnswersPreview';
 import LoanRequestPreview from '@/views/dashboard/LoanRequestPreview';
 import RequestBoard from '@/views/dashboard/RequestBoard';
 import WhatsAppRemindersPreview from '@/views/dashboard/WhatsAppRemindersPreview';
 import FundWalletPreview from '@/views/fund/FundWalletPreview';
 import IdLanding from '@/views/indonesia/IdLanding';
 import IdOnboarding, { IdOnboardingPreview } from '@/views/indonesia/IdOnboarding';
-import MoneyHub from '@/views/money/MoneyHub';
 import ContinuePage from '@/views/onboarding/ContinuePage';
 import MessengerHandoff from '@/views/onboarding/MessengerHandoff';
 import VerifyFirst from '@/views/onboarding/VerifyFirst';
+import TodayPreview from '@/views/pandesal/TodayPreview';
 import DirectRepay, { WalletPaused, WalletSuspendedGate } from '@/views/repay/DirectRepay';
 import Repay from '@/views/repay/Repay';
 import TransactionDetail from '@/views/transactions/TransactionDetail';
 import TransactionHistory from '@/views/transactions/TransactionHistory';
 import CashoutFaceCheck from '@/views/withdraw/CashoutFaceCheck';
 import Withdraw from '@/views/withdraw/Withdraw';
+
+// Base lessons hook: the Play list loads as its own chunk.
+const BasePlayPage = lazy(() => import('@/views/baseLessons/BasePlayPage'));
+// Pandesal hook: Moodeng's Panaderya and "While you wait" load as their own chunks.
+const BakeryPage = lazy(() => import('@/views/pandesal/BakeryPage'));
+const WaitHubPage = lazy(() => import('@/views/pandesal/WaitHubPage'));
+
+// The team pages load as their own chunks, only when someone opens /admin (review 2026-11-30, S9): the tier
+// names, the tier table and its peso edges live in them and must not be in what every borrower downloads.
+// Never import anything from '@/app/admin' that leads to the tier table (src/app/admin/ladderTiers.ts)
+// statically from here or from borrower code. Keep this list the same as ADMIN_ROUTE_ROOTS in vite.config.ts
+// (it names their built files admin-*): src/test/bundleNoTiers.test.ts checks both, and
+// `pnpm run check:bundle` checks the built files.
+const AdminPanel = lazy(() => import('@/app/admin/page'));
+const UserDossierPage = lazy(() => import('@/app/admin/user/UserDossierPage'));
+const IncomeCheckDetailPage = lazy(() => import('@/app/admin/incomeCheck/IncomeCheckDetailPage'));
+const LessonsPreviewPage = lazy(() => import('@/app/admin/LessonsPreviewPage'));
+const CallTodayPreview = lazy(() => import('@/views/dashboard-v2/CallTodayPreview'));
 
 function Layout({ children }: { children: React.ReactNode }) {
    return (
@@ -159,6 +208,9 @@ function Layout({ children }: { children: React.ReactNode }) {
       </div>
    );
 }
+
+// Tansan hook: caps + fiesta games (/play, /play/cap) load as their own chunk.
+const TansanPage = lazy(() => import('@/views/tansan/TansanPage'));
 
 const BOTTOM_NAV_ROUTES = [
    '/request-board',
@@ -205,6 +257,15 @@ const canShowPreviewRoutes = () => {
    return window.location.hostname.endsWith('.vercel.app');
 };
 
+// Income interview's own page: loaded only when its link is opened (with the interview's styles and art).
+const InterviewResumePage = lazy(() => import('@/app/screen/InterviewResumePage'));
+const HistoryGuidePage = lazy(() => import('@/app/screen/HistoryGuidePage'));
+// "3 things to know before your call" on its own page (the call messages' link): its own chunk.
+const BeforeYourCallPage = lazy(() => import('@/app/before-your-call/page'));
+// Credit record (switch 'credit_record', off by default): the shared page and her own "See all" page.
+const CreditRecordPage = lazy(() => import('@/app/r/page'));
+const MyRecordPage = lazy(() => import('@/app/record/page'));
+
 export default function App() {
    const location = useLocation();
    const isPosthogEnabled = import.meta.env.PROD && Boolean(import.meta.env.VITE_PUBLIC_POSTHOG_KEY);
@@ -216,6 +277,10 @@ export default function App() {
    const queryClient = useQueryClient();
    // A new loan's due day is measured in the borrower's own time zone, so keep it current.
    useRecordDeviceTimezone(user?.id);
+   // Runtime card switches (cards_v2, which_loan_card): off unless the team turned them on for this person.
+   useCardSwitchesLoader(user?.id);
+   // Runtime evidence switches (evidence_signup / _business / _apps_recording / _dashboard): off unless turned on.
+   useEvidenceSwitchesLoader(user?.id);
    const userLoansFetchedAt = useSelector((state: RootState) => state.loans.userLoansFetchedAt);
    const isAuthenticated = Boolean(user?.id && username);
    const shouldCheckDefaultedBorrower = isAuthChecked && isAuthenticated;
@@ -232,20 +297,30 @@ export default function App() {
    // A watchlisted (blocked) borrower still owes their lender: let them reach /repay for any open loan.
    const canRepayWhileBlocked = user?.accountStatus === 'blocked' && (defaultedBorrower.support.openAmount ?? 0) > 0 && isOnRepayRoute;
    const shouldShowAccountSupport = isAccountRestricted || isDefaultedBorrower;
+   // Missing Messenger or WhatsApp: the home pages send them to /connect (never /repay; see lib/mustConnectGate).
+   const mustConnectLines = useMustConnect(shouldCheckDefaultedBorrower && defaultedBorrower.checked ? shouldShowAccountSupport : null);
    const isUserDetailRoute = location.pathname.includes('/progress-history') || location.pathname.includes('/lender-diversity');
    const accountSettingsParams = new URLSearchParams(location.search);
    const isAccountSettingsDetail =
       location.pathname === '/account/settings' && (accountSettingsParams.has('section') || accountSettingsParams.has('edit'));
    const showPreviewRoutes = canShowPreviewRoutes();
-   const showBottomNav =
+   const isBottomNavRoute =
       Boolean(user?.id) &&
       !isAccountSettingsDetail &&
-      (!shouldShowAccountSupport || canRepayWhileDefaulted || canRepayWhileBlocked) &&
       (BOTTOM_NAV_ROUTES.includes(location.pathname) ||
          (location.pathname.startsWith('/user/') && !isUserDetailRoute) ||
          location.pathname.startsWith('/support') ||
          location.pathname === '/help' ||
          location.pathname.startsWith('/history/'));
+   // Overdue / blocked borrowers on /repay get no tabs (each one led back to /account-restricted): see decideBottomNav.
+   const bottomNavMode = decideBottomNav({
+      onNavRoute: isBottomNavRoute,
+      restricted: shouldShowAccountSupport,
+      repayOnlyHere: canRepayWhileDefaulted || canRepayWhileBlocked,
+      overdueCheckPending: shouldCheckDefaultedBorrower && !defaultedBorrower.checked,
+      onRepay: location.pathname === '/repay'
+   });
+   const showBottomNav = bottomNavMode !== 'none';
 
    useEffect(() => {
       if (!isPosthogEnabled) {
@@ -265,6 +340,10 @@ export default function App() {
          claimPreScreening(user.id);
          // Came from a team-code pre-screening link (moodeng.app/screen/MAHJID): attach that code.
          void redeemParkedTeamCode(user.createdAt);
+         // Answered "About you" before the account existed: save it now.
+         void saveParkedAboutYou();
+         // Answered "Just you" (no mule accounts / household) before the account existed: save it now.
+         void saveParkedHouseholdPledge();
          // Came from an affiliate's pre-screening link: Facebook → pre-screening → team ✅ → wallet.
          void joinPrescreenPath().then((joined) => {
             if (joined) void queryClient.invalidateQueries({ queryKey: ['prescreen-path'] });
@@ -343,6 +422,10 @@ export default function App() {
       return <Navigate to="/account-restricted" replace />;
    }
 
+   if (mustConnectLines && MUST_CONNECT_ROUTES.includes(location.pathname)) {
+      return <Navigate to="/connect" replace />;
+   }
+
    return (
       <BottomNavActionProvider key={location.pathname}>
          <InAppBrowserNotice />
@@ -352,6 +435,12 @@ export default function App() {
          <SafariHelpSheet />
          {/* Guests (email-first sign-up) confirm their email + set a password after connecting Facebook. */}
          <GuestAccountGate />
+         {/* Two accounts, one person: "You already have a Moodeng account" (switch duplicate_account_help). */}
+         <DuplicateAccountGate />
+         {/* New sign-ups paused until NEW_USER_PAUSE_UNTIL: Moodeng's maintenance screen for anyone not approved yet. */}
+         <NewUserPauseGate />
+         {/* Approved on another account? Move this Facebook there (switch account_merge). */}
+         <AccountMergeGate />
          {/* Back after Facebook killed the page mid-sign-in: one tap to the code screen. */}
          <PendingCodeBanner />
          {/* Tells the static home page whether to show "Continue where you left off" or "Sign out". */}
@@ -467,6 +556,12 @@ export default function App() {
                }
             />
             {import.meta.env.DEV ? <Route path="/onboarding/start-preview" element={<OnboardingWelcome />} /> : null}
+            {showPreviewRoutes ? (
+               <Route
+                  path="/new-user-pause-preview"
+                  element={<NewUserPauseScreen lang={new URLSearchParams(window.location.search).get('lang') === 'fil' ? 'fil' : 'en'} />}
+               />
+            ) : null}
             {import.meta.env.DEV ? <Route path="/onboarding/wallet-preview" element={<WalletConnect />} /> : null}
             {import.meta.env.DEV ? <Route path="/onboarding/wallet-connected-preview" element={<WalletConnected />} /> : null}
             {import.meta.env.DEV ? <Route path="/onboarding/wallet-blocked-preview" element={<WalletBlocked />} /> : null}
@@ -479,18 +574,24 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/fund-wallet-preview" element={<FundWalletPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/loan-request-preview" element={<LoanRequestPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/whatsapp-reminders-preview" element={<WhatsAppRemindersPreview />} /> : null}
-            {import.meta.env.DEV ? <Route path="/admin/pricing-preview" element={<PricingHealthPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/next-loan-preview" element={<NextLoanPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/video-answers-preview" element={<VideoAnswersPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/income-ask-preview" element={<IncomeAskPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/info-needed-preview" element={<InfoNeededPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/papers-step-preview" element={<PapersStepPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/pay-route-preview" element={<PayRoutePreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/reach-preview" element={<ReachPreview />} /> : null}
+            {import.meta.env.DEV ? (
+               <Route
+                  path="/call-today-preview"
+                  element={
+                     <Suspense fallback={null}>
+                        <CallTodayPreview />
+                     </Suspense>
+                  }
+               />
+            ) : null}
             {import.meta.env.DEV ? <Route path="/history-preview" element={<TransactionDetail />} /> : null}
-
-            {/* Stableyard store-QR payment field test (admins + stableyard_qr_testers) */}
-            <Route
-               path="/testqr"
-               element={
-                  <ProtectedRoute>
-                     <PayQrPage />
-                  </ProtectedRoute>
-               }
-            />
 
             {/* Verification */}
             <Route
@@ -569,12 +670,71 @@ export default function App() {
                }
             />
             {import.meta.env.DEV ? <Route path="/affiliate-preview" element={<AffiliateDashboardPage sample />} /> : null}
+            {/* Team helper's follow-up page: overdue, due soon and new borrowers with contacts (app_private.followup_helpers). */}
+            <Route
+               path="/follow-up"
+               element={
+                  <ProtectedRoute>
+                     <FollowUpPage />
+                  </ProtectedRoute>
+               }
+            />
+            {import.meta.env.DEV ? <Route path="/follow-up-preview" element={<FollowUpPage sample />} /> : null}
+            {import.meta.env.DEV ? <Route path="/today-preview" element={<TodayPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/documents-preview" element={<DocumentsPreview />} /> : null}
             <Route
                path="/documents"
                element={
                   <ProtectedRoute>
                      <DocumentsPage />
+                  </ProtectedRoute>
+               }
+            />
+            {/* Public: Shark Chomp. /game/CODE is the short link the call reminders send (CODE = the call's
+                start time); /chomp?at=&join= is the old long one, still working. */}
+            <Route path="/game" element={<SharkChompRoute />} />
+            <Route path="/game/:code" element={<SharkChompRoute />} />
+            <Route path="/chomp" element={<SharkChompRoute />} />
+            {/* Public: "3 things to know before your call" (switch call_lesson links to it; the page itself always plays). */}
+            <Route
+               path="/before-your-call"
+               element={
+                  <Suspense fallback={null}>
+                     <BeforeYourCallPage />
+                  </Suspense>
+               }
+            />
+            {/* Tansan hook: the fiesta ground and peel-your-cap (signed-in borrowers; off = back to the dashboard). */}
+            <Route
+               path="/play"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <TansanPage />
+                        </Suspense>
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            <Route
+               path="/play/cap"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <TansanPage startAt="cap" />
+                        </Suspense>
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            {/* The money quiz: one of the "earn a higher limit" quests (spec 6f, src/lib/pace.ts). */}
+            <Route
+               path="/money-quiz"
+               element={
+                  <ProtectedRoute>
+                     <MoneyQuizPage />
                   </ProtectedRoute>
                }
             />
@@ -596,16 +756,111 @@ export default function App() {
                }
             />
             {showPreviewRoutes ? <Route path="/spin-preview" element={<SpinPage sample={SPIN_PREVIEW_STATE} />} /> : null}
+            {/* Public: add papers with no sign-in, from Chrome / Safari or the Messenger chat's link (moodeng.app/send/TOKEN). */}
+            <Route path="/send/:token" element={<SendPage />} />
+            {showPreviewRoutes
+               ? Object.entries(SEND_PAGE_SAMPLES).map(([name, sample]) => (
+                    <Route element={<SendPage key={name} preview={sample} />} key={name} path={`/send-preview/${name}`} />
+                 ))
+               : null}
+            {/* Public: a worker's shared credit record (moodeng.app/r/CODE). An unknown or turned-off code, and the
+                switch being off, all show one neutral line. It never links to /user/:username. */}
+            <Route
+               path="/r/:code"
+               element={
+                  <Suspense fallback={null}>
+                     <CreditRecordPage />
+                  </Suspense>
+               }
+            />
+            {showPreviewRoutes
+               ? Object.entries(RECORD_PAGE_SAMPLES).map(([name, sample]) => (
+                    <Route
+                       element={
+                          <Suspense fallback={null}>
+                             <CreditRecordPage key={name} preview={sample} />
+                          </Suspense>
+                       }
+                       key={name}
+                       path={`/r-preview/${name}`}
+                    />
+                 ))
+               : null}
+            {showPreviewRoutes ? (
+               <Route
+                  path="/record-preview"
+                  element={
+                     <Suspense fallback={null}>
+                        <MyRecordPage preview={MY_RECORD_SAMPLES.shared} />
+                     </Suspense>
+                  }
+               />
+            ) : null}
+            {/* Her own record as others see it ("See all" on the home card). */}
+            <Route
+               path="/record"
+               element={
+                  <ProtectedRoute>
+                     <Suspense fallback={null}>
+                        <MyRecordPage />
+                     </Suspense>
+                  </ProtectedRoute>
+               }
+            />
             {/* Public: the proof link the team sends a new applicant after their call (moodeng.app/proof/TOKEN). */}
             <Route path="/proof/:token" element={<ProofRequestPage />} />
             {showPreviewRoutes ? <Route path="/proof-preview" element={<ProofRequestPage preview={PROOF_PAGE_SAMPLE} />} /> : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/asked-again" element={<ProofRequestPage preview={PROOF_PAGE_ASKED_AGAIN_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/questions" element={<ProofRequestPage preview={PROOF_PAGE_QUESTIONS_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/locked-sent" element={<ProofRequestPage preview={PROOF_PAGE_LOCKED_SENT_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/link-locked" element={<ProofRequestPage preview={PROOF_PAGE_LINK_LOCKED_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/locked" element={<ProofRequestPage preview={PROOF_PAGE_LOCKED_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/papers" element={<ProofRequestPage preview={PROOF_PAGE_PAPERS_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/papers-ready" element={<ProofRequestPage preview={PROOF_PAGE_PAPERS_READY_SAMPLE} />} />
+            ) : null}
             {/* Public: the Sprint SMS test link the team sends testers (moodeng.app/sms-test?t=TOKEN). */}
             <Route path="/sms-test" element={<SmsTestPage />} />
             {/* Public: the optional pre-screening link affiliates send (moodeng.app/screen/CODE). */}
             {/* Public: the affiliate-only sign-up link the team makes on /admin (moodeng.app/partner/TOKEN). */}
             <Route path="/partner/:token" element={<PartnerInvitePage />} />
+            {/* Public: creators apply to be affiliates (moodeng.app/creator); approved ones get a /partner link. */}
+            <Route path="/creator" element={<CreatorApplyPage />} />
             <Route path="/screen" element={<PreScreeningPage />} />
             <Route path="/screen/:code" element={<PreScreeningPage />} />
+            {/* Public: how to get a 30-day money history out of their app (the interview's Messenger help links here). */}
+            {['/guide/history', '/guide/history/:token'].map((path) => (
+               <Route
+                  element={
+                     <Suspense fallback={null}>
+                        <HistoryGuidePage />
+                     </Suspense>
+                  }
+                  key={path}
+                  path={path}
+               />
+            ))}
+            {/* Income interview: the link from Messenger and the help rounds (token-based, like the pre-screening itself). */}
+            <Route
+               path="/screen-interview/:token"
+               element={
+                  <Suspense fallback={null}>
+                     <InterviewResumePage />
+                  </Suspense>
+               }
+            />
             {import.meta.env.DEV ? (
                <Route
                   path="/screen-preview"
@@ -619,7 +874,15 @@ export default function App() {
                            photo: (new URLSearchParams(window.location.search).get('photo') as PhotoPreview | null) ?? undefined,
                            coach: new URLSearchParams(window.location.search).get('coach') === '1',
                            med: new URLSearchParams(window.location.search).get('med') === '1',
-                           send: new URLSearchParams(window.location.search).get('send') === '1'
+                           send: new URLSearchParams(window.location.search).get('send') === '1',
+                           // fix=1: the "one thing to fix" note after a stopped send.
+                           fix: new URLSearchParams(window.location.search).get('fix') === '1',
+                           // selfie=1 (with q=0): the selfie step after a typed intro.
+                           selfie: new URLSearchParams(window.location.search).get('selfie') === '1',
+                           // unheard=1|2 (with q=0): "I couldn't hear you", record again | type it.
+                           unheard: Number(new URLSearchParams(window.location.search).get('unheard') ?? 0),
+                           // sound=start|ok|none|hard (with q=0): the sound test before the first video.
+                           sound: new URLSearchParams(window.location.search).get('sound') ?? undefined
                         }}
                      />
                   }
@@ -640,11 +903,27 @@ export default function App() {
                   }
                />
             ) : null}
-            <Route path="/dashboard-v2-preview" element={<DashboardV2 />} />
+            {/* Dedicated preview routes opt IN to the sample-data params (?state= …); the real /dashboard never does. */}
+            <Route
+               path="/dashboard-v2-preview"
+               element={
+                  <PreviewParamsRoute>
+                     <DashboardV2 />
+                  </PreviewParamsRoute>
+               }
+            />
             {/* Mock borrower dashboard (two loans, $15 + $20) for Emma's video — sample data only, never writes. */}
             <Route path="/borrower-demo" element={<Navigate to="/dashboard-v2-preview?state=demo" replace />} />
-            <Route path="/dashboard-v2-preview/milestones" element={<DashboardV2Milestones />} />
-            <Route path="/dashboard-v2-preview/refer" element={<DashboardV2Referral />} />
+            <Route
+               path="/dashboard-v2-preview/milestones"
+               element={
+                  <PreviewParamsRoute>
+                     <DashboardV2Milestones />
+                  </PreviewParamsRoute>
+               }
+            />
+            {/* The old "₱100 voucher each" invite page is gone (no referral voucher since 2026-11-01): the one affiliate page. */}
+            <Route path="/dashboard-v2-preview/refer" element={<Navigate to="/affiliate" replace />} />
             <Route path="/dashboard-v2-preview/invite/:code" element={<DashboardV2InviteLanding />} />
             {/* Public: the friend-invite link people share (moodeng.app/invite/CODE). */}
             <Route path="/invite/:code" element={<DashboardV2InviteLanding />} />
@@ -676,19 +955,6 @@ export default function App() {
                }
             />
             {showPreviewRoutes ? <Route path="/withdraw-preview" element={<Withdraw />} /> : null}
-            <Route
-               path="/money"
-               element={
-                  <ProtectedRoute>
-                     <RoleGuard>
-                        <WalletSuspendedGate paused={<WalletPaused />}>
-                           <MoneyHub />
-                        </WalletSuspendedGate>
-                     </RoleGuard>
-                  </ProtectedRoute>
-               }
-            />
-            {showPreviewRoutes ? <Route path="/money-preview" element={<MoneyHub />} /> : null}
             <Route
                path="/withdraw/face-check"
                element={
@@ -811,6 +1077,42 @@ export default function App() {
                   </ProtectedRoute>
                }
             />
+            {/* Base lessons hook: the Play list (three Base games, replay for fun), opened from Account. */}
+            <Route
+               path="/base-games"
+               element={
+                  <ProtectedRoute>
+                     <Suspense fallback={null}>
+                        <BasePlayPage />
+                     </Suspense>
+                  </ProtectedRoute>
+               }
+            />
+            {/* Pandesal hook: the bakery and the hub (signed-in borrowers; each page shows "closed" when its switch is off). */}
+            <Route
+               path="/bakery"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <BakeryPage />
+                        </Suspense>
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            <Route
+               path="/while-you-wait"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <WaitHubPage />
+                        </Suspense>
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
             <Route
                path="/account/settings"
                element={
@@ -820,12 +1122,47 @@ export default function App() {
                }
             />
 
+            {/* Admin → Users → click a name: one person's whole account */}
+            <Route
+               path="/admin/user/:userId"
+               element={
+                  <AdminGuard>
+                     <Suspense fallback={null}>
+                        <UserDossierPage />
+                     </Suspense>
+                  </AdminGuard>
+               }
+            />
+            {/* Admin → Risk → Income check → one applicant (the list is the /admin/income-checks tab) */}
+            <Route
+               path="/admin/income-checks/:id"
+               element={
+                  <AdminGuard>
+                     <Suspense fallback={null}>
+                        <IncomeCheckDetailPage />
+                     </Suspense>
+                  </AdminGuard>
+               }
+            />
+            {/* Team-only preview of the borrower lessons (static page in public/lessons/) */}
+            <Route
+               path="/admin/lessons-preview"
+               element={
+                  <AdminGuard>
+                     <Suspense fallback={null}>
+                        <LessonsPreviewPage />
+                     </Suspense>
+                  </AdminGuard>
+               }
+            />
             {/* Admin — :tab? makes every panel tab linkable (/admin/relay, /admin/points, …) */}
             <Route
                path="/admin/:tab?"
                element={
                   <AdminGuard>
-                     <AdminPanel />
+                     <Suspense fallback={null}>
+                        <AdminPanel />
+                     </Suspense>
                   </AdminGuard>
                }
             />
@@ -1056,7 +1393,7 @@ export default function App() {
             <Route path="*" element={<Navigate to={user?.id && username ? '/' : '/request-board'} replace />} />
          </Routes>
          <JourneyNudge bottomNavVisible={showBottomNav} />
-         {showBottomNav ? <BottomNav /> : null}
+         {showBottomNav ? <BottomNav payOnly={bottomNavMode === 'pay-only'} /> : null}
       </BottomNavActionProvider>
    );
 }

@@ -1,5 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { type ScheduleView, reminderRowCounts, reminderView } from '../_shared/repaymentSchedule.ts';
+import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import {
@@ -16,6 +18,7 @@ import { sumRemainingIdr } from '../_shared/fxRates.ts';
 import { dueDayBounds, loanTimezone, localHour, QUIET_HOURS_END, resolveTimezone } from '../_shared/loanDeadline.ts';
 import { loadBorrowerTimezones, postDueTeamFeed } from '../_shared/loanDueTeamFeed.ts';
 import { loadPushSubscriptions } from '../_shared/pushDelivery.ts';
+import { loadReminderAnswerPeople, sendFromHour } from '../_shared/reminderAnswerWords.ts';
 import {
    calculateTrustPointRewardDelta,
    markLoansRepaid
@@ -305,7 +308,7 @@ serve(async (req) => {
    const { data: loanRows, error } = await supabase
       .from('loans')
       .select(
-         'id, tracking_id, borrower_user_id, loan_amount, total_repayment_amount, repaid_amount, due_date, due_timezone, funded_at, lender_user_id, repayment_status, market, repay_idr, repaid_idr, repayment_schedule'
+         '*' /* the fee discount is merged on below (loan_fee_discounts) */
       )
       .eq('loan_status', 'Lent')
       .in('repayment_status', ['Unpaid', 'Partial'])
@@ -317,7 +320,7 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: corsHeaders });
    }
 
-   const loans = (loanRows ?? []).map((loan) => reminderView(loan));
+   const loans = (await withFeeDiscounts(supabase, loanRows ?? [])).map((loan) => reminderView(feeDiscountView(loan))); // fee discount: the borrower's side
 
    // `due_date < now` only says the due day has BEGUN (it is midnight UTC of that date). A loan is
    // overdue once the due day has ENDED in the borrower's own timezone.
@@ -354,6 +357,8 @@ serve(async (req) => {
    }
 
    let sentCount = 0;
+   // Switch reminder_answers (off = empty): who gets "Can't pay on time?", and who works nights.
+   const answerPeople = await loadReminderAnswerPeople(supabase, Array.from(borrowerBuckets.keys()));
 
    for (const [borrowerId, borrowerLoans] of borrowerBuckets.entries()) {
       // One borrower's failed send must not stop the run for everyone after them (or the team post).
@@ -363,8 +368,10 @@ serve(async (req) => {
             continue;
          }
 
-         // Hold until the borrower's local morning; nothing is recorded, so the next run retries.
-         if (localHour(referenceDate, zoneFor(borrowerId)) < QUIET_HOURS_END) {
+         // Hold until the borrower's local morning; nothing is recorded, so the next run retries. Night shift (the
+         // reach card, switch reminder_answers): until 17:00 their time.
+         const answers = answerPeople.get(borrowerId);
+         if (localHour(referenceDate, zoneFor(borrowerId)) < sendFromHour(QUIET_HOURS_END, answers?.night === true)) {
             continue;
          }
 
@@ -421,7 +428,8 @@ serve(async (req) => {
             {
                telegramEnabled,
                notifEnabled: borrower.notif_transaction_activity !== false,
-               push: { supabase, userId: borrower.id }
+               push: { supabase, userId: borrower.id },
+               reminderAnswers: answers?.on === true
             }
          );
 

@@ -1,3 +1,4 @@
+import { feeDiscountTeamNote } from './feeDiscountAmount.ts';
 import { buildRepayRewardLine, type RepayRewardPreview } from './repayReward.ts';
 
 export type LoanNotificationType =
@@ -38,6 +39,10 @@ export type LoanNotificationLoan = {
    /** Indonesia rupiah peg: the fixed rupiah owed and the rupiah repaid so far (null = not pegged). */
    repay_idr?: number | string | null;
    repaid_idr?: number | string | null;
+   /** Fee discount (_shared/feeDiscountAmount.ts). The note is set on the copy a borrower / lender text is built from. */
+   fee_discount_amount?: number | string | null;
+   fee_discount_state?: string | null;
+   fee_discount_note?: string | null;
 };
 
 export type LoanNotificationRecipient = {
@@ -470,7 +475,7 @@ const REMINDER_TYPES: LoanNotificationType[] = ['urgent_reminder', 'final_remind
 const DECORATIVE_DETAIL_LABELS = new Set(['Account status', 'Repayment benefit']);
 const CONTACTS_NOTE = 'To make sure our reminders reach your inbox, add support@moodeng.app to your contacts.';
 
-const buildPlainReminderHtml = (content: EmailContent, recipient: LoanNotificationRecipient) => {
+const buildPlainReminderHtml = (content: EmailContent, recipient: LoanNotificationRecipient, cantPayLine = false) => {
    const rows = [
       `${escapeHtml(content.amountLabel)}: <strong>${escapeHtml(content.amountValue)}</strong>`,
       ...content.details.filter((row) => !DECORATIVE_DETAIL_LABELS.has(row.label)).map((row) => `${escapeHtml(row.label)}: ${escapeHtml(row.value)}`)
@@ -482,7 +487,10 @@ const buildPlainReminderHtml = (content: EmailContent, recipient: LoanNotificati
     ${paragraph(`Hi ${escapeHtml(getRecipientName(recipient))},`)}
     ${paragraph(`${escapeHtml(content.title)}. ${escapeHtml(content.intro)}`)}
     ${paragraph(rows.join('<br />'))}
-    ${paragraph(`<a href="${escapeHtml(content.ctaHref)}" style="color:#6010d2;font-weight:600;">${escapeHtml(content.ctaLabel)}</a>`)}
+    ${paragraph(`<a href="${escapeHtml(content.ctaHref)}" style="color:#6010d2;font-weight:600;">${escapeHtml(content.ctaLabel)}</a>`)}${
+       // Switch on: one more line. Off: nothing at all, not even a new line (the email stays byte-identical).
+       cantPayLine ? `\n    ${paragraph('Can’t pay on time? Tell us: <a href="https://moodeng.app/repay" style="color:#6010d2;font-weight:600;">moodeng.app/repay</a>')}` : ''
+    }
     ${paragraph("Need more time or stuck on something? Just reply to this email and we'll help.")}
     ${paragraph('Moodeng Credit<br />support@moodeng.app')}
     ${paragraph(escapeHtml(CONTACTS_NOTE), 'margin:24px 0 0;font-size:12px;line-height:18px;color:#77738a;')}
@@ -835,6 +843,7 @@ const buildRepaymentReceivedContent = (loan: LoanNotificationLoan, recipient: Lo
    const text = normalizeNotificationText(`Hi ${getRecipientName(recipient)},
 Your repayment for loan ${loan.tracking_id} was received.
 Amount repaid: ${amountRepaid}
+${loan.fee_discount_note ?? ''}
 Paid on: ${formattedPaidDate}
 Original due date: ${formattedDueDate}
 ${trustPointHighlight.textLine}
@@ -845,7 +854,7 @@ For help, contact support@moodeng.app`);
    return {
       subject: 'Your repayment was received',
       title: 'Your repayment was received',
-      intro: 'Thanks for repaying your Moodeng loan.',
+      intro: loan.fee_discount_note ? `Thanks for repaying your Moodeng loan. ${loan.fee_discount_note}.` : 'Thanks for repaying your Moodeng loan.',
       amountLabel: 'Amount repaid',
       amountValue: amountRepaid,
       details: [
@@ -947,7 +956,9 @@ export const buildLoanNotificationEmail = (
    type: LoanNotificationType,
    loan: LoanNotificationLoan | null,
    recipient: LoanNotificationRecipient,
-   aggregate?: LoanNotificationAggregate
+   aggregate?: LoanNotificationAggregate,
+   /** Switch reminder_answers on for them: the reminders close with "Can't pay on time? Tell us: moodeng.app/repay". */
+   { cantPayLine = false }: { cantPayLine?: boolean } = {}
 ) => {
    let content: EmailContent;
 
@@ -984,8 +995,8 @@ export const buildLoanNotificationEmail = (
    if (REMINDER_TYPES.includes(type)) {
       return {
          subject: content.subject,
-         text: `${content.text}\nNeed more time? Just reply to this email.\n${CONTACTS_NOTE}`,
-         html: buildPlainReminderHtml(content, recipient)
+         text: `${content.text}\n${cantPayLine ? 'Can’t pay on time? Tell us: moodeng.app/repay\n' : ''}Need more time? Just reply to this email.\n${CONTACTS_NOTE}`,
+         html: buildPlainReminderHtml(content, recipient, cantPayLine)
       };
    }
 
@@ -1133,6 +1144,7 @@ export const buildLenderRepaymentTelegram = (
 
    const text = normalizeNotificationText(`Repayment received
 Hi ${name}, ${borrowerName} repaid ${amountRepaid} for ${loan.tracking_id}.
+${loan.fee_discount_note ?? ''}
 ${destinationLine}
 ${verifyLine}
 Thanks for supporting the Moodeng community.
@@ -1172,6 +1184,7 @@ export const buildLenderRepaymentEmail = (
 
    const text = normalizeNotificationText(`Hi ${getRecipientName(lender)},
 ${borrowerName} repaid ${amountRepaid} for loan ${loan.tracking_id}.
+${loan.fee_discount_note ?? ''}
 Paid on: ${formattedPaidDate}
 ${fundingWallet ? `Sent to your funding wallet ${fundingWallet} — the wallet you used for this loan.` : ''}
 ${explorerLink ? `Verify on-chain: ${explorerLink}` : ''}
@@ -1181,7 +1194,7 @@ For help, contact support@moodeng.app`);
    const content: EmailContent = {
       subject: `${borrowerName} repaid your loan`,
       title: 'You got repaid',
-      intro: `${borrowerName} repaid loan ${loan.tracking_id} in full. Thanks for supporting the Moodeng community.`,
+      intro: `${borrowerName} repaid loan ${loan.tracking_id} in full. ${loan.fee_discount_note ? `${loan.fee_discount_note} ` : ''}Thanks for supporting the Moodeng community.`,
       amountLabel: 'Amount repaid',
       amountValue: amountRepaid,
       details,
@@ -1237,7 +1250,7 @@ export const buildRepaymentTeamFeedMessage = (
    const facebookLine = fbName || fbUrl ? `Facebook: ${[fbName, fbUrl].filter(Boolean).join(' — ')}` : '';
 
    const text = normalizeNotificationText(`✅ ${loan.market === 'ID' ? '🇮🇩 ' : ''}Loan repaid
-${handleName(borrower)} repaid ${amountRepaid} for ${loan.tracking_id}.
+${handleName(borrower)} repaid ${amountRepaid}${feeDiscountTeamNote(loan)} for ${loan.tracking_id}.
 ${facebookLine}
 Lender: ${handleName(lender)}
 ${walletLine}

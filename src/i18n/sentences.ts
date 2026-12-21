@@ -12,6 +12,9 @@ interface Sentences {
    fundedLoanBody: (name: string) => string;
    transferAddress: (exchange: string) => string;
    quizRestartConfirm: string;
+   // The word before the borrower's name on a request card ("by Maria"). Its own entry: the page-wide "by"
+   // means "no later than" (the delete sheet's due date), which read wrongly here in Bahasa, Thai and Vietnamese.
+   requestBy: string;
 }
 
 export const SENTENCES: Record<LocaleCode, Sentences> = {
@@ -22,7 +25,8 @@ export const SENTENCES: Record<LocaleCode, Sentences> = {
       fundLoanTitle: (name) => `Fund ${name}’s loan`,
       fundedLoanBody: (name) => `You funded ${name}’s loan. If they repay, the repayment is automatically sent to your wallet.`,
       transferAddress: (exchange) => `Your ${exchange} transfer address`,
-      quizRestartConfirm: 'Switching reward type will restart the quiz from question 1. Continue?'
+      quizRestartConfirm: 'Switching reward type will restart the quiz from question 1. Continue?',
+      requestBy: 'by'
    },
    fil: {
       uniqueLenders: (count) => `${count} magkakaibang lender`,
@@ -31,7 +35,8 @@ export const SENTENCES: Record<LocaleCode, Sentences> = {
       fundLoanTitle: (name) => `Pondohan ang loan ni ${name}`,
       fundedLoanBody: (name) => `Pinondohan mo ang loan ni ${name}. Kapag nagbayad sila, awtomatikong ipapadala ang bayad sa wallet mo.`,
       transferAddress: (exchange) => `Ang ${exchange} transfer address mo`,
-      quizRestartConfirm: 'Kapag pinalitan mo ang uri ng reward, magsisimula ulit ang quiz sa unang tanong. Ituloy?'
+      quizRestartConfirm: 'Kapag pinalitan mo ang uri ng reward, magsisimula ulit ang quiz sa unang tanong. Ituloy?',
+      requestBy: 'by'
    },
    id: {
       uniqueLenders: (count) => `${count} pemberi pinjaman berbeda`,
@@ -40,7 +45,8 @@ export const SENTENCES: Record<LocaleCode, Sentences> = {
       fundLoanTitle: (name) => `Danai pinjaman ${name}`,
       fundedLoanBody: (name) => `Kamu telah mendanai pinjaman ${name}. Jika mereka membayar, pembayarannya otomatis dikirim ke dompetmu.`,
       transferAddress: (exchange) => `Alamat transfer ${exchange} kamu`,
-      quizRestartConfirm: 'Mengganti jenis hadiah akan memulai ulang kuis dari pertanyaan pertama. Lanjutkan?'
+      quizRestartConfirm: 'Mengganti jenis hadiah akan memulai ulang kuis dari pertanyaan pertama. Lanjutkan?',
+      requestBy: 'oleh'
    },
    th: {
       uniqueLenders: (count) => `ผู้ให้กู้ที่ไม่ซ้ำกัน ${count} ราย`,
@@ -49,7 +55,8 @@ export const SENTENCES: Record<LocaleCode, Sentences> = {
       fundLoanTitle: (name) => `ปล่อยกู้ให้ ${name}`,
       fundedLoanBody: (name) => `คุณได้ปล่อยกู้ให้ ${name} แล้ว เมื่อผู้ยืมชำระคืน เงินจะถูกส่งเข้ากระเป๋าเงินของคุณโดยอัตโนมัติ`,
       transferAddress: (exchange) => `ที่อยู่สำหรับโอนของ ${exchange}`,
-      quizRestartConfirm: 'การเปลี่ยนประเภทรางวัลจะเริ่มแบบทดสอบใหม่ตั้งแต่ข้อแรก ต้องการดำเนินการต่อไหม?'
+      quizRestartConfirm: 'การเปลี่ยนประเภทรางวัลจะเริ่มแบบทดสอบใหม่ตั้งแต่ข้อแรก ต้องการดำเนินการต่อไหม?',
+      requestBy: 'โดย'
    },
    vi: {
       uniqueLenders: (count) => `${count} người cho vay khác nhau`,
@@ -58,7 +65,8 @@ export const SENTENCES: Record<LocaleCode, Sentences> = {
       fundLoanTitle: (name) => `Cấp vốn cho khoản vay của ${name}`,
       fundedLoanBody: (name) => `Bạn đã cấp vốn cho khoản vay của ${name}. Khi họ trả nợ, tiền sẽ tự động được gửi vào ví của bạn.`,
       transferAddress: (exchange) => `Địa chỉ chuyển tiền ${exchange} của bạn`,
-      quizRestartConfirm: 'Đổi loại phần thưởng sẽ bắt đầu lại bài kiểm tra từ câu 1. Tiếp tục?'
+      quizRestartConfirm: 'Đổi loại phần thưởng sẽ bắt đầu lại bài kiểm tra từ câu 1. Tiếp tục?',
+      requestBy: 'của'
    }
 };
 

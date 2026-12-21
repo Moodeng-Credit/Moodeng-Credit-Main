@@ -1,3 +1,4 @@
+import { runFeeDiscountTick } from '../_shared/feeDiscountHandler.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -6,13 +7,20 @@ import { postDiscord } from '../_shared/discord.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { collectGateDigest, formatGateDigest } from '../_shared/gateDigest.ts';
 import { runBookCallNudges } from '../_shared/bookCallNudge.ts';
+import { runIntakeRemindLater } from '../_shared/intakeRemindLater.ts';
+import { runPrescreenStartNudges } from '../_shared/prescreenStartNudge.ts';
+import { runSignupNoPapers } from '../_shared/signupNoPapers.ts';
+import { runPaceLevel2Alerts } from '../_shared/paceTeamAlert.ts';
+import { runFeedReminders } from '../_shared/feedReminder.ts';
 import { cancelUpcomingCall } from '../_shared/callCancel.ts';
+import { cancelAndOfferRebook } from '../_shared/callRebook.ts';
 import { approveUser, BORROWER_COLUMNS, decideRejectFollowUp, getAdminChatId, ghostUser, notifyAdminsOfRequest, notifyBorrower, PAGE_INBOX_URL, rejectUser, REQUEST_COLUMNS, shortId, SITE_URL, unghostUser, who } from '../_shared/loanAccess.ts';
 import { needsPreKycGate } from '../_shared/preKycGate.ts';
 import { isIdStep, loadIdStatus, notifyIdNextStep, sendIdTelegram } from '../_shared/idTrack.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { checkFacebookProfile } from '../_shared/facebookProfileCheck.ts';
 import { getMessengerContact } from '../_shared/sendpulse.ts';
+import { liveDbPingDeps, newDbPingMemory, runDbPing } from '../_shared/dbPing.ts';
 
 // Connect → Approve → Apply (docs/HANDOFF_BORROWER_VERIFICATION.md §13).
 //
@@ -36,6 +44,18 @@ import { getMessengerContact } from '../_shared/sendpulse.ts';
 //   action=book_nudge (hourly cron) — passed the pre-screening but no call booked: up to two
 //                                   reminders (Messenger + push + text), 09:00–21:00 Manila
 //                                   (_shared/bookCallNudge.ts). Claimed per reminder, so extra calls are harmless.
+//                                   The same run posts the pace engine's first-time "level 2" team line
+//                                   (_shared/paceTeamAlert.ts; pace_state.told_at, any hour, switch-independent).
+//                                   The same run sends "Moodeng is hungry" (_shared/feedReminder.ts; switch
+//                                   feed_reminder, default off).
+//   action=start_nudge (hourly cron) — connected Facebook but never sent the pre-screening: up to two
+//                                   reminders (Messenger + push + text + WhatsApp), 09:00–21:00 Manila
+//                                   (_shared/prescreenStartNudge.ts). Claimed per reminder, like book_nudge.
+//                                   The same run sends the income questions' "Remind me later" (30 days
+//                                   after a Not yet; _shared/intakeRemindLater.ts).
+//                                   And new sign-ups who sent no papers: day 2 / day 5 reminders, day 7 turn-down
+//                                   (_shared/signupNoPapers.ts; switch signup_no_papers, default off).
+//   {"signup_no_papers": true, "dry": true} (server only) — that rule alone: who would get what, sends nothing.
 //   action=id_step (borrower JWT, Indonesia track) — the app finished a step it saves itself; the
 //                                   bot says "✅ done — next: …" on Telegram (_shared/idTrack.ts).
 //   action=cancel_rejected_calls (server only) — cancels calls still booked by rejected people.
@@ -47,6 +67,11 @@ import { getMessengerContact } from '../_shared/sendpulse.ts';
 //   action=referral_alert (DB trigger on redeem) — posts "🎟️ code X used by …" to the admin
 //                                   Telegram + Discord. Deduped by referral_redemptions.alerted_at,
 //                                   so it can only ever fire once per real redemption.
+//   action=db_ping (public key, Mac launchd every 3 min) {state?, prev_timeout?} — times one tiny
+//                                   database read; over 5 s or failed → "⚠️ Database is not answering"
+//                                   to the team Telegram without touching the database (≤1 per 30 min),
+//                                   then one "✅ answering again". Returns {ok, ms, alerted?, recovered?,
+//                                   state} only — never data, never caller text (_shared/dbPing.ts).
 //
 // The decision itself happens in telegram-webhook (buttons or /approve /reject).
 // verify_jwt stays on (project default): every caller needs a valid project token, and submit
@@ -63,6 +88,9 @@ const CORS = {
 };
 const json = (body: Record<string, unknown>, status = 200) =>
    new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+
+// db_ping's own memory: a second layer only (workers are short-lived; the Mac carries the signed state).
+const dbPingMemory = newDbPingMemory();
 
 const MAX_REASON = 500;
 const MAX_NAME = 80;
@@ -390,16 +418,85 @@ serve(async (req) => {
    const body = ((await req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
 
    try {
+      // First, before anything that reads the database: the outside-the-database alarm.
+      if (body.action === 'db_ping') {
+         const res = await runDbPing({ state: body.state, prev_timeout: body.prev_timeout }, liveDbPingDeps(svc, SERVICE_KEY), dbPingMemory);
+         return json(res);
+      }
       if (body.action === 'submit') return await submit(req, svc, body);
       if (body.action === 'expire') return await expire(svc);
       if (body.action === 'referral_alert') return await referralAlert(svc, body);
       if (body.action === 'gate_digest') return await gateDigest(req, svc);
       if (body.action === 'book_nudge') {
          if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);
-         return json(await runBookCallNudges(svc, Date.now(), { dry: body.dry === true }));
+         // Three jobs ride on this hourly run. Each one is on its own: a failure in one never stops the others,
+         // and never fails the reminders.
+         const nudges = await runBookCallNudges(svc, Date.now(), { dry: body.dry === true });
+         // The pace engine's first-time level-2 line to the team (_shared/paceTeamAlert.ts).
+         let pace: unknown;
+         try {
+            pace = await runPaceLevel2Alerts(svc, { dry: body.dry === true });
+         } catch (err) {
+            pace = { ok: false, told: 0, error: err instanceof Error ? err.message : String(err) };
+         }
+         // Fee discount (spec 6k): retries waiting top-ups, repairs half-finished closes, tells lenders and
+         // re-alerts the team once a day. Does nothing when nothing is waiting; skipped on a dry run.
+         let feeDiscount: unknown = null;
+         if (body.dry !== true) {
+            try {
+               feeDiscount = await runFeeDiscountTick(svc);
+            } catch (err) {
+               console.error('book_nudge: fee discount tick failed', err);
+               feeDiscount = { ok: false, error: err instanceof Error ? err.message : String(err) };
+            }
+         }
+         // PANDESAL ECONOMY HOOK (spec 6q): "Moodeng is hungry", once a day per person, switch feed_reminder (default
+         // off; _shared/feedReminder.ts). On its own: it never breaks the jobs above.
+         let feed: unknown;
+         try {
+            feed = await runFeedReminders(svc, { dry: body.dry === true });
+         } catch (err) {
+            console.error('book_nudge: feed reminders failed', err);
+            feed = { ok: false, sent: 0, error: err instanceof Error ? err.message : String(err) };
+         }
+         return json({ ...nudges, pace, ...(feeDiscount ? { fee_discount: feeDiscount } : {}), feed });
+      }
+      if (body.action === 'start_nudge') {
+         if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);
+         const started = await runPrescreenStartNudges(svc, Date.now(), { dry: body.dry === true });
+         // Same hourly run: "Remind me later" from the income questions' Not yet screen, 30 days on
+         // (_shared/intakeRemindLater.ts). On its own: it never breaks the reminders above.
+         let intakeRemind: unknown;
+         try {
+            intakeRemind = await runIntakeRemindLater(svc, Date.now(), { dry: body.dry === true });
+         } catch (err) {
+            console.error('start_nudge: intake remind later failed', err);
+            intakeRemind = { ok: false, error: err instanceof Error ? err.message : String(err) };
+         }
+         // Same hourly run: new sign-ups who sent no papers (_shared/signupNoPapers.ts). On its own as well.
+         let noPapers: unknown;
+         try {
+            noPapers = await runSignupNoPapers(svc, { dry: body.dry === true });
+         } catch (err) {
+            console.error('start_nudge: signup no papers failed', err);
+            noPapers = { ok: false, error: err instanceof Error ? err.message : String(err) };
+         }
+         return json({ ...started, intake_remind: intakeRemind, no_papers: noPapers });
+      }
+      if (body.signup_no_papers === true) {
+         if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);
+         return json(await runSignupNoPapers(svc, { dry: body.dry === true }));
       }
       if (body.action === 'id_step') return await idStep(req, svc, body);
       if (body.action === 'cancel_rejected_calls') return await cancelRejectedCalls(req, svc);
+      if (body.action === 'rebook_call') {
+         // Cancel their booked call and send the booking link again (they picked the wrong time).
+         // offer: false = cancel only, nothing sent to them.
+         if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);
+         if (typeof body.user_id !== 'string') return json({ ok: false, error: 'user_id required' }, 400);
+         const by = typeof body.by === 'string' && body.by.trim() ? body.by.trim().slice(0, 60) : 'team';
+         return json(await cancelAndOfferRebook(svc, body.user_id, by, { offer: body.offer !== false }));
+      }
       if (body.action === 'reject_user') {
          if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);
          if (typeof body.user_id !== 'string') return json({ ok: false, error: 'user_id required' }, 400);

@@ -1,0 +1,204 @@
+import { chipClass, labelClass } from '@/components/aboutYou/familyParts';
+
+// The peso box, the No / Yes row and the tap chip shared by the "Your pay" card (PayStep) and the "Your money now"
+// card (MoneyNowStep): one look for every money question a returning borrower answers over the request form.
+
+/** The most a peso box takes: 7 digits. */
+export const digits = (text: string) => text.replace(/\D/g, '').slice(0, 7);
+export const withCommas = (text: string) => text.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+export const chip = (on: boolean) =>
+   `min-h-12 rounded-[14px] border-2 px-3 py-1.5 text-[15px] leading-tight font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff] ${chipClass(on)}`;
+
+/** The question over a row: bold words and an optional grey line under them. */
+export function Label({ text, hint }: { text: string; hint?: string }) {
+   return (
+      <span className={labelClass}>
+         {text}
+         {hint ? <span className="block text-[12px] font-semibold text-[#8c7fa3]">{hint}</span> : null}
+      </span>
+   );
+}
+
+/** A peso box: digits only, commas as they type, the number pad on a phone. */
+export function Peso({
+   label,
+   hint,
+   value,
+   onChange,
+   invalid,
+   disabled,
+   prefilled,
+   testId
+}: {
+   label?: string;
+   hint?: string;
+   value: string;
+   onChange: (v: string) => void;
+   invalid?: boolean;
+   disabled?: boolean;
+   /** We filled it in: the first tap selects the number, so typing replaces it and is not added after it. */
+   prefilled?: boolean;
+   testId: string;
+}) {
+   return (
+      <label className="flex flex-col gap-2" data-testid={testId}>
+         {label ? <Label hint={hint} text={label} /> : null}
+         <span
+            className={`flex items-center gap-2 rounded-[14px] border-2 bg-white px-4 py-2.5 focus-within:border-[#7661f9] dark:bg-[#1b1526] ${
+               invalid ? 'border-[#c2410c]' : 'border-[#e2dcee] dark:border-[#3a2d4f]'
+            } ${disabled ? 'opacity-50' : ''}`}
+         >
+            <span className="text-[20px] font-extrabold text-[#a99fb6]">₱</span>
+            <input
+               aria-invalid={invalid}
+               aria-label={label ? undefined : hint}
+               className="w-full min-w-0 bg-transparent text-[22px] font-extrabold text-[#3b2f4a] outline-none placeholder:text-[#c9bef9] dark:text-[#f5f0ff]"
+               disabled={disabled}
+               enterKeyHint="done"
+               inputMode="numeric"
+               onChange={(event) => onChange(digits(event.target.value))}
+               // A box low on the screen: keep it (and the button under it) above the phone's keyboard.
+               onFocus={(event) => {
+                  const el = event.currentTarget;
+                  if (prefilled) setTimeout(() => el.select(), 0); // after the tap has placed its cursor
+                  setTimeout(() => el.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 300);
+               }}
+               placeholder="0"
+               value={withCommas(value)}
+            />
+         </span>
+      </label>
+   );
+}
+
+const COLS = { 2: 'grid-cols-2', 3: 'grid-cols-3', 7: 'grid-cols-7' } as const;
+
+/** One pick from a list, as tap chips (two columns; an odd last chip takes the whole row). */
+export function ChoiceChips<T extends string | number>({
+   label,
+   hint,
+   options,
+   value,
+   onPick,
+   testId,
+   cols = 2
+}: {
+   label: string;
+   hint?: string;
+   options: ReadonlyArray<{ id: T; text: string }>;
+   value: T | null | undefined;
+   onPick: (id: T) => void;
+   testId: string;
+   cols?: 2 | 3 | 7;
+}) {
+   return (
+      <div className="flex flex-col gap-2" data-testid={testId}>
+         <Label hint={hint} text={label} />
+         <div aria-label={label} className={`grid ${cols === 7 ? 'gap-1.5' : 'gap-2'} ${COLS[cols]}`} role="radiogroup">
+            {options.map((o, i) => (
+               <button
+                  aria-checked={value === o.id}
+                  className={`${chip(value === o.id)} ${cols === 7 ? 'px-0' : ''} ${
+                     cols === 2 && options.length % 2 === 1 && i === options.length - 1 ? 'col-span-2' : ''
+                  }`}
+                  key={String(o.id)}
+                  onClick={() => onPick(o.id)}
+                  role="radio"
+                  type="button"
+               >
+                  {o.text}
+               </button>
+            ))}
+         </div>
+      </div>
+   );
+}
+
+export type YesAmountValue = { yes: boolean | null; text: string };
+
+/** A No / Yes row; Yes opens one amount. */
+export function YesAmount({
+   label,
+   hint,
+   ask,
+   words,
+   value,
+   onChange,
+   testId
+}: {
+   label: string;
+   hint?: string;
+   ask: string;
+   /** The two chips' words. */
+   words: { no: string; yes: string };
+   value: YesAmountValue;
+   onChange: (v: YesAmountValue) => void;
+   testId: string;
+}) {
+   return (
+      <div className="flex flex-col gap-2" data-testid={testId}>
+         <Label hint={hint} text={label} />
+         <div aria-label={label} className="grid grid-cols-2 gap-2" role="radiogroup">
+            {[false, true].map((yes) => (
+               <button
+                  aria-checked={value.yes === yes}
+                  className={chip(value.yes === yes)}
+                  key={String(yes)}
+                  onClick={() => onChange({ yes, text: yes ? value.text : '' })}
+                  role="radio"
+                  type="button"
+               >
+                  {yes ? words.yes : words.no}
+               </button>
+            ))}
+         </div>
+         {value.yes ? (
+            <Peso label={ask} onChange={(text) => onChange({ yes: true, text })} testId={`${testId}-amount`} value={value.text} />
+         ) : null}
+      </div>
+   );
+}
+
+/** A typed name: plain text, 16px so a phone does not zoom in. */
+export function NameBox({
+   label,
+   hint,
+   value,
+   onChange,
+   bad,
+   testId,
+   maxLength
+}: {
+   label: string;
+   hint?: string;
+   value: string;
+   onChange: (v: string) => void;
+   bad?: string | null;
+   testId: string;
+   maxLength: number;
+}) {
+   return (
+      <label className="flex flex-col gap-2" data-testid={testId}>
+         <Label hint={hint} text={label} />
+         <input
+            aria-invalid={Boolean(bad)}
+            autoCapitalize="words"
+            autoComplete="off"
+            className={`min-h-[52px] w-full rounded-[14px] border-2 bg-white px-4 text-[18px] font-bold text-[#3b2f4a] outline-none focus:border-[#7661f9] dark:bg-[#1b1526] dark:text-[#f5f0ff] ${
+               bad ? 'border-[#c2410c]' : 'border-[#e2dcee] dark:border-[#3a2d4f]'
+            }`}
+            enterKeyHint="done"
+            maxLength={maxLength}
+            onChange={(e) => onChange(e.target.value)}
+            onFocus={(event) => {
+               const el = event.currentTarget;
+               setTimeout(() => el.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 300);
+            }}
+            type="text"
+            value={value}
+         />
+         {bad ? <span className="text-[13px] font-semibold text-[#c2410c]" role="alert">{bad}</span> : null}
+      </label>
+   );
+}

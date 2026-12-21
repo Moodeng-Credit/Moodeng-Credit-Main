@@ -761,6 +761,12 @@ export const filipinoCoverageF: Record<string, string> = {
    'e.g. tutoring, delivery, market trading': 'hal. tutoring, delivery, pagtitinda sa palengke',
    No: 'Hindi',
    Yes: 'Oo',
+   // Proof link, under a bill (app/proof/page.tsx). FIL: native check
+   'Is your name on it?': 'Pangalan mo ba ang nakalagay?',
+   'Whose name, and how are you related?': 'Kaninong pangalan, at kaano-ano mo siya?',
+   'Maria Cruz, my mother': 'Maria Cruz, nanay ko',
+   'That’s okay. Family or landlord is fine.': 'Okay lang. Pwede ang pamilya o may-ari ng bahay.',
+   'Tell us whose name is on it.': 'Sabihin kung kaninong pangalan ang nakalagay.',
    'e.g. tutoring on weekends': 'hal. tutoring tuwing weekend',
    'Save bio info': 'I-save ang bio info',
 
@@ -783,6 +789,8 @@ export const filipinoCoverageF: Record<string, string> = {
 
    // src/views/dashboard-v2/dashboardV2Model.ts
    'to unlock LV.1': 'para ma-unlock ang LV.1',
+   ' to unlock your $15 loan': ' para ma-unlock ang $15 loan mo',
+   'to unlock your $15 loan': 'para ma-unlock ang $15 loan mo',
    'level reached': 'level na ang naabot mo',
    Paused: 'Naka-pause',
    '· repay on time to resume': '· magbayad on time para magpatuloy',
@@ -792,6 +800,7 @@ export const filipinoCoverageF: Record<string, string> = {
    'Become a trusted borrower': 'Maging trusted na borrower',
    // Added 2026-10-01: English that changed after the translation pass (full-limit rule, Coins.ph pause).
    "Repay a full-limit loan to unlock the next level.": "Bayaran nang buo ang full-limit loan para ma-unlock ang susunod na level.",
+   "Get verified to unlock LV.1.": "Magpa-verify para ma-unlock ang LV.1.",
    "left to repay for LV.2": "na lang ang babayaran para sa LV.2",
    "full-limit loan unlocks LV.2": "na full-limit loan ang magbubukas ng LV.2",
    "left to repay for LV.3": "na lang ang babayaran para sa LV.3",

@@ -6,16 +6,23 @@ import { useNavigate } from 'react-router-dom';
 
 import IouPointHistoryModal from '@/components/IouPointHistoryModal';
 import UserAvatar from '@/components/UserAvatar';
+import GoVerifyButton from '@/components/verification/GoVerifyButton';
 
 import { type LocaleCode, useLocalization } from '@/i18n';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { useLoanToRepay } from '@/lib/walletMoneyIn';
 import { formatPointsMajor } from '@/shared/points';
 import { logoutUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import { getAccountFaqsForLocale } from '@/views/account/data/accountFaqs';
 import WalletActivity from '@/views/account/WalletActivity';
 import WalletBalanceCard from '@/views/account/WalletBalanceCard';
+// Base lessons hook: "Play: Base games" row, shown only while the base_lessons switch is on for this account.
+import BasePlayRow from '@/views/baseLessons/BasePlayRow';
+// Play entry: "Games" row, shown only while the fiesta games (or the hub) are on for this account.
+import { GamesAccountRow } from '@/views/pandesal/entry';
+import InviteEarnLabel from '@/views/referral/InviteEarnLabel';
 
 // TODO: Replace with YouTube video URL when available
 const CREDIT_GUIDE_URL = '/credit-leveling-guide';
@@ -32,6 +39,8 @@ const ICON_MASK_BASE: React.CSSProperties = {
 const ACCOUNT_ITEMS = [
    { id: 'settings', path: '/account/settings', icon: '/icons/account-settings-3d.png' },
    { id: 'loanHistory', path: '/history', icon: '/icons/loan-history-3d.png' },
+   // Always reachable (George 2026-12-02): before this, /documents only showed up in limit cards and the loan form.
+   { id: 'income', path: '/documents?again=1', icon: '/icons/balance-coin-3d.png' },
    // Moo affiliate: every borrower has a code ($5 per friend who repays).
    { id: 'affiliate', path: '/affiliate', icon: '/icons/hippo-repaid-coin-3d.png' }
 ] as const;
@@ -86,6 +95,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Account Settings',
          loanHistory: 'View Loan Transaction History',
+         income: 'Send proof of income',
          affiliate: 'Earn $5 per friend'
       },
       contactItems: {
@@ -114,6 +124,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Mga setting ng account',
          loanHistory: 'Tingnan ang history ng mga loan transaction',
+         income: 'Ipadala ang proof of income',
          affiliate: 'Kumita ng $5 bawat kaibigan'
       },
       contactItems: {
@@ -142,6 +153,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Pengaturan akun',
          loanHistory: 'Lihat riwayat transaksi pinjaman',
+         income: 'Kirim bukti penghasilan',
          affiliate: 'Dapat $5 per teman'
       },
       contactItems: {
@@ -170,6 +182,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'การตั้งค่าบัญชี',
          loanHistory: 'ดูประวัติธุรกรรมเงินกู้',
+         income: 'ส่งหลักฐานรายได้',
          affiliate: 'รับ $5 ต่อเพื่อนหนึ่งคน'
       },
       contactItems: {
@@ -198,6 +211,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Cài đặt tài khoản',
          loanHistory: 'Xem lịch sử giao dịch khoản vay',
+         income: 'Gửi bằng chứng thu nhập',
          affiliate: 'Nhận $5 cho mỗi người bạn'
       },
       contactItems: {
@@ -289,6 +303,8 @@ export default function Account() {
    const displayName = user?.displayName || user?.username || 'User';
    const hasWallet = Boolean(user?.walletAddress);
    const isLender = user?.userRole === 'lender';
+   // The wallet card below needs to know if a borrower owes (Add money → /repay); this page doesn't read loans otherwise.
+   useLoanToRepay({ fetchIfMissing: !isLender && hasWallet });
    const isVerified = isUserVerified(user);
    const copy = ACCOUNT_COPY[locale];
    const walletSetupLabel = isLender ? copy.connectWallet : copy.addBaseWallet;
@@ -360,10 +376,18 @@ export default function Account() {
                      ) : (
                         // Soft amber pill on one line: the old red box wrapped "Not / Verified" onto two
                         // lines next to the header buttons and read like an error.
-                        <span className="inline-flex w-fit items-center gap-1.5 whitespace-nowrap rounded-full bg-[#fff4e0] px-2.5 py-0.5">
+                        // Tappable: it takes them to their next verification step (people tapped it).
+                        <GoVerifyButton
+                           ariaLabel={copy.notVerified}
+                           className="inline-flex w-fit items-center gap-1.5 whitespace-nowrap rounded-full bg-[#fff4e0] px-2.5 py-0.5 active:scale-95"
+                           where="account"
+                        >
                            <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-[#e08a00]" />
                            <span className="text-[13px] font-semibold text-[#9a5b00]">{copy.notVerified}</span>
-                        </span>
+                           <span aria-hidden="true" className="text-[13px] font-bold leading-none text-[#9a5b00]">
+                              ›
+                           </span>
+                        </GoVerifyButton>
                      )}
                   </div>
                </div>
@@ -421,7 +445,7 @@ export default function Account() {
                {/* Account Information */}
                <div className="flex flex-col gap-3">
                   <p className="text-md-b2 font-medium text-md-neutral-700">{copy.accountInformation}</p>
-                  {ACCOUNT_ITEMS.map((item) => (
+                  {ACCOUNT_ITEMS.filter((item) => item.id !== 'income' || !isLender).map((item) => (
                      <button
                         key={item.id}
                         type="button"
@@ -431,7 +455,7 @@ export default function Account() {
                         <span className="flex items-center gap-3">
                            <RowIcon src={item.icon} />
                            <span className="text-md-b1 font-medium text-md-neutral-1900 tracking-[-0.02em]">
-                              {copy.accountItems[item.id]}
+                              {item.id === 'affiliate' ? <InviteEarnLabel cash={copy.accountItems.affiliate} /> : copy.accountItems[item.id]}
                            </span>
                         </span>
                         <ChevronRight />
@@ -473,6 +497,8 @@ export default function Account() {
                         <PlayIcon />
                      </button>
                   ) : null}
+                  {!isLender ? <BasePlayRow /> : null}
+                  {!isLender ? <GamesAccountRow /> : null}
 
                   {/* FAQ accordion */}
                   {faqs.map((item) => {

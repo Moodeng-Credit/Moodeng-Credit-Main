@@ -1,5 +1,12 @@
+import type { MoneyLoan } from '@/app/admin/adminHomeModel';
+import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
+import { messengerReadByUser, type MessengerReadState } from '@/app/admin/messengerReadModel';
 import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/calendarModel';
 import type { FormCheck } from '@/app/admin/callFormCheck';
+import { openPdfCopy } from '@/app/admin/openPdfCopy';
+import type { PaperCheck } from '@/app/admin/paperCheckLines';
+import type { PipelineFacts } from '@/app/admin/requestPipeline';
+import type { UnsentWhy } from '@/app/admin/unsentWhy';
 import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone, isPastDueDay } from '@/lib/loanDeadline';
 import type { OpenProofLink, ProofAnswers, ProofItem } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
@@ -62,6 +69,9 @@ export interface AdminDirectoryUser {
    id: string;
    username: string;
    email: string | null;
+   // Real name: Facebook sign-ups have a placeholder username (user-xxxxxx), so search matches these too.
+   display_name: string | null;
+   facebook_name: string | null;
    wallet_address: string | null;
    wallet_provider: string | null;
    wallet_connector_name: string | null;
@@ -163,6 +173,8 @@ export interface AdminLoanRequestReview {
 }
 
 export interface AdminLoanRequest extends AdminLoanRecord {
+   /** Why lenders can't see it yet ('awaiting_proof', 'awaiting_call', 'over_cap'…); null = on the board. */
+   hold: string | null;
    review: AdminLoanRequestReview | null;
 }
 
@@ -461,6 +473,8 @@ async function buildDirectoryRows(
          id: row.id,
          username: row.username ?? 'Unnamed user',
          email: row.email ?? null,
+         display_name: row.display_name ?? null,
+         facebook_name: row.facebook_name ?? null,
          wallet_address: row.wallet_address ?? null,
          wallet_provider: row.wallet_provider ?? null,
          wallet_connector_name: row.wallet_connector_name ?? null,
@@ -608,6 +622,48 @@ async function getAdminOverviewByCount(): Promise<AdminOverview> {
    };
 }
 
+/**
+ * Two small counts for Admin → Home, matching each tool's own "to check" number: the tools list the latest
+ * 100 rows, so these read the decision columns of the same 100 and count the undecided ones. 0 if a read fails.
+ */
+export async function getAdminHomeQueueCounts(): Promise<{ preScreenings: number; incomeDocs: number }> {
+   const supabase = getSupabaseBrowserClient();
+   const [screens, docs] = await Promise.all([
+      optionalOk<AnyRow[]>(
+         supabase.from('pre_screenings').select('team_decision').neq('status', 'open').order('created_at', { ascending: false }).limit(100),
+         []
+      ),
+      optionalOk<AnyRow[]>(
+         supabase
+            .from('income_documents')
+            .select('decision, verdict, risk, user:users!income_documents_user_id_fkey(loan_access_status)')
+            .order('created_at', { ascending: false })
+            .limit(100),
+         []
+      )
+   ]);
+   return {
+      preScreenings: screens.filter((row) => !row.team_decision).length,
+      incomeDocs: docs.filter((row) => incomeDocWaiting(row as Parameters<typeof incomeDocWaiting>[0])).length
+   };
+}
+
+/** Real loans (no test, no refunded) with just what Admin → Home needs to add up money with borrowers. */
+export async function getAdminHomeLoans(): Promise<MoneyLoan[]> {
+   return optionalOk<MoneyLoan[]>(
+      getSupabaseBrowserClient()
+         .from('loans')
+         .select('borrower_user_id, total_repayment_amount, repaid_amount, repayment_status, funded_at, due_date')
+         .eq('is_test', false)
+         .is('refunded_at', null)
+         .limit(5000),
+      []
+   );
+}
+
+/** The directory loads the newest accounts up to this many (admin_directory_bundle); past it, sums are partial. */
+export const ADMIN_DIRECTORY_CAP = 2000;
+
 export async function getLatestAdminIntegrityRun(): Promise<AdminIntegrityRun | null> {
    return optionalOk<AdminIntegrityRun | null>(
       getSupabaseBrowserClient()
@@ -661,14 +717,16 @@ async function listAdminDirectoryUsersByTable(search?: string): Promise<AdminDir
    let query = supabase
       .from('users')
       .select(
-         'id,username,email,wallet_address,wallet_provider,wallet_connector_name,wallet_chain_id,user_role,account_status,is_world_id,is_didit,messenger_verified_at,messenger_psid,whatsapp_verified_at,loan_access_status,video_call_starts_at,video_call_outcome,didit_id_status,didit_submitted_at,cs,mal,nal,created_at,updated_at'
+         'id,username,email,wallet_address,wallet_provider,wallet_connector_name,wallet_chain_id,user_role,account_status,is_world_id,is_didit,messenger_verified_at,messenger_psid,whatsapp_verified_at,loan_access_status,video_call_starts_at,video_call_outcome,didit_id_status,didit_submitted_at,cs,mal,nal,created_at,updated_at,display_name,facebook_name'
       )
       .order('created_at', { ascending: false })
       .limit(2000);
    const trimmedSearch = search?.trim();
 
    if (trimmedSearch) {
-      query = query.or(`username.ilike.%${trimmedSearch}%,wallet_address.ilike.%${trimmedSearch}%,email.ilike.%${trimmedSearch}%`);
+      query = query.or(
+         `username.ilike.%${trimmedSearch}%,wallet_address.ilike.%${trimmedSearch}%,email.ilike.%${trimmedSearch}%,display_name.ilike.%${trimmedSearch}%,facebook_name.ilike.%${trimmedSearch}%`
+      );
    }
 
    const users = await requireOk<AnyRow[]>(query);
@@ -744,7 +802,7 @@ export async function listAdminLoanRequests(): Promise<AdminLoanRequest[]> {
             .eq('loan_status', 'Requested')
             .order('created_at', { ascending: false })
             .limit(100),
-      ',market'
+      ',market,on_hold_since,on_hold_reason'
    );
 
    const userIds = rows.flatMap((loan) => [loan.borrower_user_id, loan.lender_user_id].filter(Boolean));
@@ -757,8 +815,19 @@ export async function listAdminLoanRequests(): Promise<AdminLoanRequest[]> {
 
    return rows.map((row) => ({
       ...mapLoan(row, usersById),
+      hold: row.on_hold_since ? (row.on_hold_reason ?? 'on_hold') : null,
       review: reviewsByLoanId.get(row.id) ?? null
    }));
+}
+
+/** The team's Telegram post about a request, built again from today's facts. Reading only: nothing is sent. */
+export async function getLoanRequestPost(loanId: string): Promise<string> {
+   const { data, error } = await getSupabaseBrowserClient().functions.invoke('loan-request-telegram-notification', {
+      body: { loanId, dryRun: true }
+   });
+   const post = (data as { adminMessage?: unknown } | null)?.adminMessage;
+   if (error || typeof post !== 'string') throw new Error(error?.message || 'No post came back.');
+   return post;
 }
 
 // Loan explorer — every loan, filterable by lifecycle state.
@@ -820,6 +889,10 @@ export interface ComingDueParty {
    email: string | null;
    telegram_username: string | null;
    wallet_address: string | null;
+   /** How to reach them: WhatsApp number as saved, and their Facebook name / profile link. */
+   whatsapp_number?: string | null;
+   facebook_name?: string | null;
+   facebook_profile_url?: string | null;
 }
 
 export interface ComingDueLoan {
@@ -888,7 +961,10 @@ export async function listComingDueLoans({ includeTest = false, limit = 500 }: {
    const contactsById = new Map<string, ComingDueParty>();
    if (userIds.length) {
       const contacts = await requireOk<AnyRow[]>(
-         supabase.from('users').select('id,username,email,telegram_username,wallet_address').in('id', userIds)
+         supabase
+            .from('users')
+            .select('id,username,email,telegram_username,wallet_address,whatsapp_number,facebook_name,facebook_profile_url')
+            .in('id', userIds)
       );
       for (const contact of contacts) {
          contactsById.set(contact.id, {
@@ -896,7 +972,10 @@ export async function listComingDueLoans({ includeTest = false, limit = 500 }: {
             username: contact.username ?? null,
             email: contact.email ?? null,
             telegram_username: contact.telegram_username ?? null,
-            wallet_address: contact.wallet_address ?? null
+            wallet_address: contact.wallet_address ?? null,
+            whatsapp_number: contact.whatsapp_number ?? null,
+            facebook_name: contact.facebook_name ?? null,
+            facebook_profile_url: contact.facebook_profile_url ?? null
          });
       }
    }
@@ -1560,47 +1639,8 @@ export async function listAdminDefaultCases(): Promise<AdminDefaultCase[]> {
    return [...fromRecovery, ...fromOverdueLoans].sort((a, b) => b.days_late - a.days_late);
 }
 
-export async function findUserByUsername(username: string): Promise<AdminDirectoryUser | null> {
-   const normalizedUsername = username.trim();
-   if (!normalizedUsername) return null;
 
-   const rows = await listAdminDirectoryUsers(normalizedUsername);
-   return rows.find((row) => row.username.toLowerCase() === normalizedUsername.toLowerCase()) ?? null;
-}
 
-export async function sendNoticeToUsers(
-   recipientUserIds: string[],
-   notice: NoticeTemplateInput,
-   createdBy?: string | null
-): Promise<AnyRow[]> {
-   const uniqueRecipientUserIds = [...new Set(recipientUserIds.filter(Boolean))];
-   if (!uniqueRecipientUserIds.length) return [];
-
-   return requireOk(
-      getSupabaseBrowserClient()
-         .from('admin_user_notices')
-         .insert(
-            uniqueRecipientUserIds.map((recipientUserId) => ({
-               recipient_user_id: recipientUserId,
-               audience: notice.audience,
-               notice_type: notice.notice_type,
-               title: notice.title,
-               body: notice.body,
-               metadata: notice.metadata ?? {},
-               created_by: createdBy ?? null
-            }))
-         )
-         .select()
-   );
-}
-
-export async function sendNoticeToUsername(username: string, notice: NoticeTemplateInput, createdBy?: string | null) {
-   const recipient = await findUserByUsername(username);
-   if (!recipient) throw new Error(`Could not find user "${username}".`);
-
-   const [sentNotice] = await sendNoticeToUsers([recipient.id], notice, createdBy);
-   return sentNotice;
-}
 
 export async function logAdminAction(input: {
    action: string;
@@ -1658,6 +1698,15 @@ export async function upsertLoanRequestReview(input: {
          .select()
          .single()
    );
+}
+
+// Removed by mistake in #2116 while still used by the two ...ByUsername writes below.
+async function findUserByUsername(username: string): Promise<AdminDirectoryUser | null> {
+   const normalizedUsername = username.trim();
+   if (!normalizedUsername) return null;
+
+   const rows = await listAdminDirectoryUsers(normalizedUsername);
+   return rows.find((row) => row.username.toLowerCase() === normalizedUsername.toLowerCase()) ?? null;
 }
 
 export async function upsertRiskProfileByUsername(input: {
@@ -2252,26 +2301,6 @@ export interface AdminVoucherClaim {
    links: string[];
 }
 
-export async function listVoucherClaims(): Promise<AdminVoucherClaim[]> {
-   const supabase = getSupabaseBrowserClient();
-   const data = (await requireOk(
-      supabase
-         .from('voucher_claims')
-         .select(
-            'id, user_id, reward, amount_php, brand, full_name, mobile, email, status, admin_note, sent_at, received_at, receipt_issue_at, created_at, users(username, email), voucher_codes(code, assigned_at)'
-         )
-         .order('created_at', { ascending: false })
-   )) as AnyRow[] | null;
-   return (data ?? []).map((row) => ({
-      ...row,
-      amount_php: toNumber(row.amount_php),
-      username: (Array.isArray(row.users) ? row.users[0]?.username : row.users?.username) ?? null,
-      account_email: (Array.isArray(row.users) ? row.users[0]?.email : row.users?.email) ?? null,
-      links: ((row.voucher_codes ?? []) as Array<{ code: string; assigned_at: string | null }>)
-         .sort((a, b) => (a.assigned_at ?? '').localeCompare(b.assigned_at ?? ''))
-         .map((code) => code.code)
-   })) as AdminVoucherClaim[];
-}
 
 // Vouchers a borrower has earned but not claimed yet (admin_unclaimed_vouchers RPC).
 export interface AdminUnclaimedVoucher {
@@ -2284,11 +2313,6 @@ export interface AdminUnclaimedVoucher {
    amount_php: number;
 }
 
-export async function listUnclaimedVouchers(): Promise<AdminUnclaimedVoucher[]> {
-   const supabase = getSupabaseBrowserClient();
-   const data = (await requireOk(supabase.rpc('admin_unclaimed_vouchers'))) as AnyRow[] | null;
-   return (data ?? []).map((row) => ({ ...row, amount_php: toNumber(row.amount_php) })) as AdminUnclaimedVoucher[];
-}
 
 // Where a voucher borrower is (KYC + recent logins) and their Facebook (admin_voucher_contacts RPC).
 // A GrabFood PH voucher is useless outside the Philippines, so the tab flags anyone logging in abroad.
@@ -2305,12 +2329,6 @@ export interface AdminVoucherContact {
    messenger_verified: boolean;
 }
 
-export async function listVoucherContacts(userIds: string[]): Promise<AdminVoucherContact[]> {
-   if (userIds.length === 0) return [];
-   const supabase = getSupabaseBrowserClient();
-   const data = (await requireOk(supabase.rpc('admin_voucher_contacts', { p_user_ids: userIds }))) as AnyRow[] | null;
-   return (data ?? []).map((row) => ({ ...row, login_countries: row.login_countries ?? [] })) as AdminVoucherContact[];
-}
 
 // Food voucher link stock (voucher_codes). Links are never read back to the browser: admins add them
 // and see counts; voucher-claim-telegram-notification hands them to claims and emails them.
@@ -2320,47 +2338,9 @@ export interface VoucherCodeStock {
    used: number;
 }
 
-export async function getVoucherCodeStock(): Promise<VoucherCodeStock[]> {
-   const data = (await requireOk(getSupabaseBrowserClient().rpc('admin_voucher_code_stock'))) as AnyRow[] | null;
-   return (data ?? []).map((row) => ({
-      amount_php: toNumber(row.amount_php),
-      available: toNumber(row.available),
-      used: toNumber(row.used)
-   }));
-}
 
-export async function addVoucherCodes(
-   amountPhp: number,
-   codes: string[],
-   source?: string | null
-): Promise<{ added: number; skipped: number }> {
-   const result = (await requireOk(
-      getSupabaseBrowserClient().rpc('admin_add_voucher_codes', { p_amount_php: amountPhp, p_codes: codes, p_source: source ?? null })
-   )) as AnyRow | null;
-   return { added: toNumber(result?.added), skipped: toNumber(result?.skipped) };
-}
 
-/** Send a pending claim now: Xoxo links from the stock, else Bitrefill. `retry` = nothing changed. */
-export async function sendVoucherCodeForClaim(claimId: string): Promise<{ ok: boolean; summary: string; retry?: boolean }> {
-   const { data, error } = await getSupabaseBrowserClient().functions.invoke('voucher-claim-telegram-notification', {
-      body: { claimId, event: 'admin_send' }
-   });
-   if (error) throw new Error(error.message || 'Could not send the voucher.');
-   if (data?.error) throw new Error(String(data.error));
-   return data as { ok: boolean; summary: string; retry?: boolean };
-}
 
-export async function updateVoucherClaimStatus(id: string, status: AdminVoucherClaimStatus, adminNote?: string | null): Promise<void> {
-   const supabase = getSupabaseBrowserClient();
-   const { data, error } = await supabase
-      .from('voucher_claims')
-      .update({ status, admin_note: adminNote ?? null, sent_at: status === 'sent' ? new Date().toISOString() : null })
-      .eq('id', id)
-      .select('id');
-   if (error) throw error;
-   // RLS hides rows it refuses to update, so "no error" alone does not mean it worked.
-   if (!data || data.length === 0) throw new Error('Claim was not updated (not found or not allowed).');
-}
 
 // ---------------------------------------------------------------------------
 // Whitelist management (fraud_detection_whitelist) — RLS allows admin write.
@@ -2735,6 +2715,8 @@ export interface BorrowerContactRow {
    accountStatus: string | null;
    // How due-date reminders reach them (admin_reminder_reach); undefined until loaded.
    reminders?: AdminReminderReach;
+   // Did they read our last Messenger message (admin_messenger_read_states); undefined when not known.
+   messengerRead?: MessengerReadState;
 }
 
 export interface AdminReminderReach {
@@ -2815,7 +2797,7 @@ export async function listBorrowerContacts(): Promise<BorrowerContactRow[]> {
    );
    const borrowers = users.filter((u) => !u.is_test);
    const ids = borrowers.map((u) => u.id);
-   const [loans, kyc, contacts, reach] = await Promise.all([
+   const [loans, kyc, contacts, reach, readStates] = await Promise.all([
       queryByIdChunks(ids, (chunk) =>
          requireOk<AnyRow[]>(
             supabase
@@ -2838,8 +2820,11 @@ export async function listBorrowerContacts(): Promise<BorrowerContactRow[]> {
             []
          )
       ),
-      optionalOk<AnyRow[]>(supabase.rpc('admin_reminder_reach'), [])
+      optionalOk<AnyRow[]>(supabase.rpc('admin_reminder_reach'), []),
+      // Empty until the read-state migration is applied; the list works without it.
+      optionalOk<AnyRow[]>(supabase.rpc('admin_messenger_read_states'), [])
    ]);
+   const readByUser = messengerReadByUser(readStates);
    const reachByUser = new Map<string, AdminReminderReach>();
    for (const x of reach) {
       reachByUser.set(x.user_id, {
@@ -2859,7 +2844,8 @@ export async function listBorrowerContacts(): Promise<BorrowerContactRow[]> {
    return buildBorrowerContactRows(borrowers, loans, kyc).map((r) => ({
       ...r,
       messengerContactDates: datesByUser.get(r.id) ?? [],
-      reminders: reachByUser.get(r.id)
+      reminders: reachByUser.get(r.id),
+      messengerRead: readByUser.get(r.id)
    }));
 }
 
@@ -3093,6 +3079,8 @@ export async function sendAdminEmail(input: {
    subject: string;
    message: string;
    dedupeKey?: string;
+   // Default true on the server: each copy cc's Emma + George.
+   ccTeam?: boolean;
 }): Promise<{ sent: number; skipped: number; failed: number; results: AdminEmailResult[] }> {
    const { data, error } = await getSupabaseBrowserClient().functions.invoke('admin-send-email', {
       body: { action: 'send', ...input }
@@ -3311,7 +3299,7 @@ export type AdminCallDecision =
 let callApprovalsCache: { at: number; rows: Promise<AdminCallApprovalRow[]> } | null = null;
 
 async function invokeAdminCallApprovals<T>(body: Record<string, unknown>): Promise<T> {
-   if (body.action !== 'list') callApprovalsCache = null;
+   if (!['list', 'faces', 'brief', 'followups', 'risk_checks', 'ask_papers_draft'].includes(String(body.action))) callApprovalsCache = null;
    const { data, error } = await getSupabaseBrowserClient().functions.invoke('admin-call-approvals', { body });
    if (error) {
       const ctx = (error as { context?: Response }).context;
@@ -3321,6 +3309,33 @@ async function invokeAdminCallApprovals<T>(body: Record<string, unknown>): Promi
    const result = data as T & { error?: string };
    if (result?.error) throw new Error(result.error);
    return result;
+}
+
+/** One of the risk check's 12 checks (supabase/functions/_shared/riskVerdict.ts). */
+export interface AdminRiskCheck {
+   key: string;
+   title: string;
+   status: 'ok' | 'watch' | 'stop' | 'none';
+   lines: string[];
+}
+export interface AdminRiskChecks {
+   checks: AdminRiskCheck[];
+   rule_verdict: 'go' | 'careful' | 'stop' | null;
+   /** The last verdict posted to the team (call post, request card or Fund window). */
+   last: {
+      stage: 'pre_call' | 'pre_fund' | 'manual';
+      /** The request it was made for. Missing on an older server. */
+      loan_id?: string | null;
+      verdict: 'go' | 'careful' | 'stop';
+      rule_verdict: string;
+      ai: { summary?: string; worries?: string[]; ask_on_call?: string[]; error?: string } | null;
+      created_at: string;
+   } | null;
+}
+
+/** The risk check's rules run live for one person (no AI, nothing saved): the truth funnel's layers. */
+export async function getRiskChecks(userId: string): Promise<AdminRiskChecks> {
+   return invokeAdminCallApprovals<AdminRiskChecks>({ action: 'risk_checks', userId });
 }
 
 export async function getAdminCallApprovals({ maxAgeMs = 2000 }: { maxAgeMs?: number } = {}): Promise<AdminCallApprovalRow[]> {
@@ -3334,6 +3349,61 @@ export async function getAdminCallApprovals({ maxAgeMs = 2000 }: { maxAgeMs?: nu
       if (callApprovalsCache === entry) callApprovalsCache = null;
    });
    return rows;
+}
+
+/** What a borrower looks like: sign-in profile picture, pre-screening intro video, photos they took. */
+export interface AdminCallFace {
+   avatar: string | null;
+   clip: string | null;
+   photos: { label: string; url: string }[];
+   /** Proof of income they sent (payslips, statements); image=false for PDFs and other files. */
+   proof?: { label: string; url: string; image: boolean }[];
+}
+
+// Storage links are signed for an hour; keep each person's for 25 min so pictures don't reload on
+// every list refresh, and only ask the server for people we don't have yet. Screens ask again every
+// 26 min (CallFaces), so a link on screen is never older than about 51 min.
+const FACE_TTL_MS = 25 * 60_000;
+const callFaceCache = new Map<string, { at: number; face: AdminCallFace }>();
+
+export async function getAdminCallFaces(userIds: string[]): Promise<Record<string, AdminCallFace>> {
+   const now = Date.now();
+   const out: Record<string, AdminCallFace> = {};
+   const missing: string[] = [];
+   for (const id of new Set(userIds)) {
+      const hit = callFaceCache.get(id);
+      if (hit && now - hit.at < FACE_TTL_MS) out[id] = hit.face;
+      else missing.push(id);
+   }
+   for (let i = 0; i < missing.length; i += 40) {
+      const { faces } = await invokeAdminCallApprovals<{ faces: Record<string, AdminCallFace> }>({ action: 'faces', userIds: missing.slice(i, i + 40) });
+      for (const [id, face] of Object.entries(faces ?? {})) {
+         callFaceCache.set(id, { at: now, face });
+         out[id] = face;
+      }
+   }
+   return out;
+}
+
+/** The AI's read-back for the host: what the borrower told us, as sentences to confirm on the call. */
+export interface AdminCallBrief {
+   headline: string;
+   say_back: string[];
+   ask: string[];
+   watch: string[];
+}
+
+// 'peek' returns the saved brief or null without writing one; 'refresh' writes a new one.
+export async function getAdminCallBrief(
+   userId: string,
+   mode: 'make' | 'peek' | 'refresh' = 'make'
+): Promise<{ brief: AdminCallBrief; createdAt: string } | null> {
+   const result = await invokeAdminCallApprovals<{ brief: AdminCallBrief | null; createdAt?: string }>({
+      action: 'brief',
+      userId,
+      ...(mode === 'peek' ? { peek: true } : mode === 'refresh' ? { refresh: true } : {})
+   });
+   return result.brief ? { brief: result.brief, createdAt: result.createdAt ?? '' } : null;
 }
 
 export async function decideAdminCall(input: AdminCallDecision): Promise<{ ok: boolean; summary: string }> {
@@ -3359,10 +3429,31 @@ export async function rejectAdminUser(userId: string): Promise<{ ok: boolean; su
    return invokeAdminCallApprovals<{ ok: boolean; summary: string }>({ action: 'reject_user', userId });
 }
 
+/** Reject from "Started, not sent": the kind "we can't offer you another loan" message, and no new requests. */
+export async function turnDownRequest(userId: string): Promise<{ ok: boolean; summary: string; owing?: boolean }> {
+   return invokeAdminCallApprovals<{ ok: boolean; summary: string; owing?: boolean }>({ action: 'turn_down_request', userId });
+}
+
 // Re-run the AI form check on the borrower's latest call transcript (after the host edits the sheet).
 export async function recheckAdminCallForm(userId: string): Promise<FormCheck> {
    const result = await invokeAdminCallApprovals<{ ok: boolean; check: FormCheck }>({ action: 'check_form', userId });
    return result.check;
+}
+
+// Call sheet Done: what to ask them for next. Only Emma's fixed menu (bank statement always; whole-month
+// payslips, GScore, the bill when needed) plus the host's own "ask:" lines — the AI never writes questions.
+export type CallFollowupSuggestion = {
+   item: ProofItem;
+   ask: boolean;
+   why: string;
+   from: 'always' | 'ai' | 'guess' | 'host' | 'skipped';
+};
+export async function getCallFollowups(
+   userId: string,
+   notes: string,
+   redFlags: string
+): Promise<{ suggestions: CallFollowupSuggestion[]; unknownSkips: string[]; ai: boolean }> {
+   return invokeAdminCallApprovals({ action: 'followups', userId, notes, redFlags });
 }
 
 // Send the "add Emma + join the group" message now (Messenger, else Telegram). Throws with a plain
@@ -3402,7 +3493,13 @@ export interface AdminIncomeDocument {
    repay_chance?: number | null;
    repay_reasons?: string[] | null;
    flags: AdminIncomeDocFlag[];
-   extracted: { currency?: string | null; transactions?: AdminIncomeDocRow[] } | null;
+   extracted: {
+      institution?: string | null;
+      currency?: string | null;
+      transactions?: AdminIncomeDocRow[];
+      /** Other bank or wallet accounts in the same send, each read on its own (docAccounts.ts). */
+      accounts?: Array<{ institution?: string | null; currency?: string | null; transactions?: AdminIncomeDocRow[] }>;
+   } | null;
    error: string | null;
    created_at: string;
    decision: 'approved' | 'declined' | null;
@@ -3419,11 +3516,15 @@ export interface AdminIncomeDocument {
    questions: Array<{ id: string; team: string; en: string; local: string | null; kind: 'text' | 'file' }> | null;
    answers: Array<{ id: string; a: string; at: string; via: 'page' | 'messenger' }> | null;
    messenger_confirmed_at: string | null;
-   user: { id: string; username: string | null; display_name: string | null; monthly_income: string | null } | null;
+   /** The loan that was open when it was read (null when they had none), and the files' hashes (same picture = same hash). */
+   loan_id?: string | null;
+   file_hashes?: string[] | null;
+   user: { id: string; username: string | null; display_name: string | null; monthly_income: string | null; loan_access_status?: string | null } | null;
 }
 
+
 const INCOME_DOC_SELECT =
-   'id, files, note, status, doc_type, risk, score, memo, ai_note, repay_chance, repay_reasons, flags, extracted, error, created_at, decision, decision_reason, decided_at, decided_by, notified_at, verdict, resend_reason, checks, requested_amount, tier, questions, answers, messenger_confirmed_at, user:users!income_documents_user_id_fkey(id, username, display_name, monthly_income)';
+   'id, files, note, status, doc_type, risk, score, memo, ai_note, repay_chance, repay_reasons, flags, extracted, error, created_at, decision, decision_reason, decided_at, decided_by, notified_at, verdict, resend_reason, checks, requested_amount, tier, questions, answers, messenger_confirmed_at, loan_id, file_hashes, user:users!income_documents_user_id_fkey(id, username, display_name, monthly_income, loan_access_status)';
 
 export async function listIncomeDocuments(): Promise<AdminIncomeDocument[]> {
    const supabase = getSupabaseBrowserClient();
@@ -3446,13 +3547,32 @@ export async function listIncomeDocumentsForUser(userId: string): Promise<AdminI
    return (data ?? []) as unknown as AdminIncomeDocument[];
 }
 
+/**
+ * What these people sent back since `since` (ISO): asked-for proof links sent back, and proof of income from the
+ * page or Messenger. One small read each, for the calls list "📥 new" badge.
+ */
+export async function listSentBackSince(userIds: string[], since: string): Promise<Array<{ userId: string; at: string }>> {
+   if (!userIds.length) return [];
+   const supabase = getSupabaseBrowserClient();
+   const [links, docs] = await Promise.all([
+      requireOk(supabase.from('proof_requests').select('user_id, submitted_at').in('user_id', userIds).gte('submitted_at', since).limit(500)),
+      requireOk(supabase.from('income_documents').select('user_id, created_at').in('user_id', userIds).gte('created_at', since).limit(500))
+   ]);
+   return [
+      ...((links ?? []) as Array<{ user_id: string; submitted_at: string }>).map((r) => ({ userId: r.user_id, at: r.submitted_at })),
+      ...((docs ?? []) as Array<{ user_id: string; created_at: string }>).map((r) => ({ userId: r.user_id, at: r.created_at }))
+   ];
+}
+
 export async function decideIncomeDocument(id: string, decision: 'approved' | 'declined', reason: string | null): Promise<void> {
    await requireOk(getSupabaseBrowserClient().rpc('decide_income_document', { p_id: id, p_decision: decision, p_reason: reason }));
 }
 
 /** A 10-minute link to one uploaded file (private bucket; admins can read it). */
 export async function incomeDocumentUrl(storagePath: string): Promise<string> {
-   const { data, error } = await getSupabaseBrowserClient().storage.from('income-docs').createSignedUrl(storagePath, 600);
+   // A history sent at sign-up lives with the pre-screening files (a 32-hex folder), not with the income documents.
+   const bucket = /^[0-9a-f]{32}\//.test(storagePath) ? 'pre-screenings' : 'income-docs';
+   const { data, error } = await getSupabaseBrowserClient().storage.from(bucket).createSignedUrl(await openPdfCopy(bucket, storagePath), 600);
    if (error || !data?.signedUrl) throw error ?? new Error('No link');
    return data.signedUrl;
 }
@@ -3472,20 +3592,18 @@ export interface AdminLoanRequestDraft {
    user: { id: string; username: string | null; display_name: string | null } | null;
 }
 
-export async function listUnsentLoanRequestDrafts(days = 14): Promise<AdminLoanRequestDraft[]> {
+export async function listUnsentLoanRequestDrafts(days = 7, userId?: string): Promise<AdminLoanRequestDraft[]> {
    const supabase = getSupabaseBrowserClient();
    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-   const drafts = ((await requireOk(
-      supabase
-         .from('loan_request_drafts')
-         .select(
-            'user_id, amount, repay, reason, due_date, stopped_at, started_at, updated_at, user:users!loan_request_drafts_user_id_fkey(id, username, display_name)'
-         )
-         .is('sent_at', null)
-         .gte('updated_at', since)
-         .order('updated_at', { ascending: false })
-         .limit(200)
-   )) ?? []) as unknown as AdminLoanRequestDraft[];
+   let query = supabase
+      .from('loan_request_drafts')
+      .select(
+         'user_id, amount, repay, reason, due_date, stopped_at, started_at, updated_at, user:users!loan_request_drafts_user_id_fkey(id, username, display_name)'
+      )
+      .is('sent_at', null)
+      .gte('updated_at', since);
+   if (userId) query = query.eq('user_id', userId);
+   const drafts = ((await requireOk(query.order('updated_at', { ascending: false }).limit(200))) ?? []) as unknown as AdminLoanRequestDraft[];
    if (!drafts.length) return drafts;
    const loans = ((await requireOk(
       supabase
@@ -3500,6 +3618,50 @@ export async function listUnsentLoanRequestDrafts(days = 14): Promise<AdminLoanR
    return drafts.filter(
       (d) => !loans.some((l) => l.borrower_user_id === d.user_id && new Date(l.created_at).getTime() >= new Date(d.updated_at).getTime())
    );
+}
+
+/** Why each person has not sent (or what happened to what they sent): public.admin_unsent_why. user id → facts. */
+export async function adminUnsentWhy(userIds: string[]): Promise<Record<string, UnsentWhy>> {
+   if (!userIds.length) return {};
+   const [data, checks] = await Promise.all([
+      requireOk(getSupabaseBrowserClient().rpc('admin_unsent_why' as never, { p_users: userIds } as never)),
+      adminPaperChecks(userIds)
+   ]);
+   const rows = ((data as Record<string, UnsentWhy> | null) ?? {}) as Record<string, UnsentWhy>;
+   return Object.fromEntries(Object.entries(rows).map(([id, w]) => [id, checks[id] ? { ...w, checks: checks[id] } : w]));
+}
+
+/** What the paper checks found on each person's papers (public.admin_paper_checks). An extra: the page works without it. */
+async function adminPaperChecks(userIds: string[]): Promise<Record<string, PaperCheck[]>> {
+   try {
+      const data = await requireOk(getSupabaseBrowserClient().rpc('admin_paper_checks' as never, { p_users: userIds } as never));
+      return (data as { people?: Record<string, PaperCheck[]> } | null)?.people ?? {};
+   } catch (err) {
+      console.warn('paper checks not loaded', err);
+      return {};
+   }
+}
+
+/** Approve from "Started, not sent": the team's papers pass (public.papers_pass_set, one loan, 7 days). A request parked
+ * for papers goes on the board at once; an unsent one may be sent without more papers. The borrower is not told. */
+export async function giveRequestPass(userId: string, reason: string): Promise<void> {
+   await adminRequestApprove(userId, reason);
+}
+
+/** Every request in motion, one row per person (public.admin_request_pipeline). */
+export async function listRequestPipeline(days = 7): Promise<PipelineFacts[]> {
+   const data = await requireOk(getSupabaseBrowserClient().rpc('admin_request_pipeline' as never, { p_days: days } as never));
+   const rows = ((data as PipelineFacts[] | null) ?? []) as PipelineFacts[];
+   const checks = rows.length ? await adminPaperChecks(rows.map((r) => r.user_id)) : {};
+   return rows.map((r) => (checks[r.user_id] ? { ...r, checks: checks[r.user_id] } : r));
+}
+
+export type RequestApproveResult = { ok: boolean; pass_given: boolean; links_ok: number; request: { id: string; hold: string | null } | null };
+/** Approve (public.admin_request_approve): the papers pass when a paper is still not done, "Looks good" on every team
+ * link still waiting, then the hold is checked again. A parked request goes on the board unless something else holds it. */
+export async function adminRequestApprove(userId: string, reason: string): Promise<RequestApproveResult> {
+   const data = await requireOk(getSupabaseBrowserClient().rpc('admin_request_approve' as never, { p_user: userId, p_reason: reason } as never));
+   return data as RequestApproveResult;
 }
 
 // Proof requests: after a call, ask a new applicant to back up what they said with one link
@@ -3524,11 +3686,31 @@ export interface AdminProofRequest {
    review_note: string | null;
    reviewed_at: string | null;
    reviewed_by: string | null;
+   /** Call follow-ups only: the AI's read of what they sent (never a decision). */
+   ai_read?: {
+      lines: string[];
+      worry: 'none' | 'some' | 'serious';
+      at?: string;
+      /** The backup AI's name when it wrote this read; not set = Gemini. */
+      by?: string;
+      /** The sums and the payday match, worked out by code (edge proofChecks.ts), not by the AI. */
+      checks?: Array<{ tone: 'good' | 'warn' | 'note'; text: string; ask?: string }>;
+   } | null;
+   /** The AI's questions about what they sent, and their answers (edge proofQuestions.ts). `past` = earlier sends. */
+   ai_ask?: (ProofAskRound & { past?: ProofAskRound[] }) | null;
+   /** Links of the papers rule: every paper checked. `file` (income-docs) = sent on the loan form, our AI could not read it. */
+   papers?: Array<{ id: string; label?: string; file?: string | null }> | null;
    user: { id: string; username: string | null; display_name: string | null } | null;
 }
 
+export type ProofAskRound = {
+   list?: Array<{ id: string; en: string; team?: string }>;
+   answers?: Array<{ id: string; a?: string; files?: number }>;
+   done_at?: string;
+};
+
 const PROOF_REQUEST_SELECT =
-   'id, token, items, message, status, answers, files, created_by, created_at, expires_at, sent_at, sent_via, opened_at, submitted_at, submit_count, review, review_note, reviewed_at, reviewed_by, user:users!proof_requests_user_id_fkey(id, username, display_name)';
+   'id, token, items, message, status, answers, files, created_by, created_at, expires_at, sent_at, sent_via, opened_at, submitted_at, submit_count, review, review_note, reviewed_at, reviewed_by, ai_read, ai_ask, papers, user:users!proof_requests_user_id_fkey(id, username, display_name)';
 
 export async function listProofRequests(userId?: string): Promise<AdminProofRequest[]> {
    let query = getSupabaseBrowserClient()
@@ -3538,6 +3720,19 @@ export async function listProofRequests(userId?: string): Promise<AdminProofRequ
       .limit(150);
    if (userId) query = query.eq('user_id', userId);
    return ((await requireOk(query)) ?? []) as unknown as AdminProofRequest[];
+}
+
+/** Loan requests kept off the board until the info comes in (on_hold_reason 'awaiting_proof'): borrower id → amount. */
+export async function listParkedForInfo(): Promise<Record<string, number>> {
+   const rows = (await requireOk(
+      getSupabaseBrowserClient()
+         .from('loans')
+         .select('borrower_user_id, loan_amount')
+         .eq('loan_status', 'Requested')
+         .eq('on_hold_reason', 'awaiting_proof')
+         .limit(200)
+   )) as Array<{ borrower_user_id: string | null; loan_amount: number | string }> | null;
+   return Object.fromEntries((rows ?? []).map((l) => [l.borrower_user_id ?? '', Number(l.loan_amount)]));
 }
 
 /** Their newest link that still works (open, not expired), so the admin can copy it again instead of making a new one. */
@@ -3573,6 +3768,23 @@ export async function createProofRequest(input: {
    return data as { id: string; token: string };
 }
 
+export type AskDraft = {
+   /** false = the AI did not answer: plain words, and nothing said about their files. */
+   ai: boolean;
+   message: string;
+   notes: Array<{ paper: string; kind: 'sent' | 'said'; file?: number; words: string }>;
+};
+/** DeepSeek's draft for "Ask for what's missing": a note for them, and files that may already be the paper. Sends nothing. */
+export const draftAskPapers = (facts: unknown): Promise<AskDraft> => invokeAdminCallApprovals({ action: 'ask_papers_draft', facts });
+
+/** Ask for the ticked papers on one link, and tell them. The server checks again what is really missing. */
+export async function askForPapers(userId: string, papers: string[], message: string): Promise<{ asked: string; remove_at: string | null }> {
+   const data = await requireOk(
+      getSupabaseBrowserClient().rpc('admin_ask_papers' as never, { p_user: userId, p_papers: papers, p_message: message.trim() || null } as never)
+   );
+   return data as { asked: string; remove_at: string | null };
+}
+
 export async function resendProofRequest(id: string): Promise<void> {
    await requireOk(getSupabaseBrowserClient().rpc('send_proof_request', { p_id: id }));
 }
@@ -3583,7 +3795,7 @@ export async function reviewProofRequest(id: string, review: 'ok' | 'ask_again',
 }
 
 export async function proofFileUrl(storagePath: string): Promise<string> {
-   const { data, error } = await getSupabaseBrowserClient().storage.from('proof-requests').createSignedUrl(storagePath, 600);
+   const { data, error } = await getSupabaseBrowserClient().storage.from('proof-requests').createSignedUrl(await openPdfCopy('proof-requests', storagePath), 600);
    if (error || !data?.signedUrl) throw error ?? new Error('No link');
    return data.signedUrl;
 }

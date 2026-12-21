@@ -38,6 +38,7 @@ import {
    shortId
 } from '../_shared/loanAccess.ts';
 import { handleBlockCallback } from '../_shared/blockForGood.ts';
+import { handleReminderAnswerDone } from '../_shared/reminderAnswers.ts';
 import { markMessengerVerified, messengerVerifiedStamp, parseMessengerVerifyCallback } from '../_shared/messengerStuckAlert.ts';
 import { payoutWalletStatus } from '../_shared/idPayoutWallet.ts';
 import { findIdUserByTelegram, handleIdBotCallback, handleIdMenuMessage, handleIdWaltAddressMessage } from '../_shared/idBot.ts';
@@ -58,6 +59,8 @@ import { handleCancelStep, parseCancelCallback } from '../_shared/callCancel.ts'
 import { parseOutcomeCallback, recordCallOutcome } from '../_shared/videoCallOutcome.ts';
 import { buildPayoutCallback, markPayoutPaid, parsePayoutCallback } from '../_shared/referralPayouts.ts';
 import { decideVoucherClaim, parseMessengerNudgeCallback, parseVoucherCallback, sendNudgeOnMessenger } from '../_shared/voucherClaims.ts';
+import { unlockRewardLines } from '../_shared/rewardTiming.ts';
+import { loadRewardUnits } from '../_shared/voucherRewardsMode.ts';
 import {
    callTelegramApi,
    closeTelegramForumTopic,
@@ -836,7 +839,8 @@ const handleUnlockRewardCommand = async (supabase: SupabaseClient, message: Tele
    const chatId = message.chat.id;
    const arg = (match[1] ?? '').trim().replace(/^@/, '');
    if (!arg) {
-      await sendTelegramMessage(chatId, 'Usage: /unlockreward @username — counts their latest early repayment for food vouchers');
+      const { data: mode } = await supabase.from('telegram_bot_settings').select('value').eq('key', 'voucher_rewards').maybeSingle();
+      await sendTelegramMessage(chatId, unlockRewardLines.usage(mode?.value === 'pandesal'));
       return true;
    }
    const { data: user } = /^[0-9a-f-]{36}$/i.test(arg)
@@ -858,13 +862,13 @@ const handleUnlockRewardCommand = async (supabase: SupabaseClient, message: Tele
       return true;
    }
    const claimable = result.claimable ?? [];
+   // Food voucher or Pandesal for this borrower (never throws: any failure = the voucher wording).
+   const pandesal = (await loadRewardUnits(supabase, [user.id])).get(user.id)?.kind === 'pandesal';
    await sendTelegramMessage(
       chatId,
       [
          `🔓 Early repayment ${result.trackingId ?? ''} now counts for ${who} — by ${adminHandle(message.from)}`,
-         claimable.length
-            ? `They can claim it in the app now (${claimable.join(', ')}): Rewards → Claim. Tell them on Messenger.`
-            : 'It counts toward their streak, but no voucher is claimable yet.'
+         unlockRewardLines.result(claimable, pandesal)
       ].join('\n')
    );
    return true;
@@ -1439,17 +1443,22 @@ serve(async (req) => {
          const teamChatId = await getTeamChatId(supabase);
          const kycChatId = await getSetting(supabase, 'kyc_alert_chat_id');
          // Proof of income: ✅ Approve / ❌ Reject under a result that waits for the team (pi:).
-         if (await handleIncomeDocCallback(supabase, update.callback_query, [teamChatId, kycChatId].filter(Boolean).map(String))) {
+         // The Pre Screening group too: a proof-of-income result posted under a pre-screening card carries the buttons.
+         const prescreenChatId = await getSetting(supabase, 'prescreen_chat_id');
+         if (await handleIncomeDocCallback(supabase, update.callback_query, [teamChatId, kycChatId, prescreenChatId].filter(Boolean).map(String))) {
             return jsonResponse({ message: 'Income document callback handled' });
          }
          // Pre-screening card: ✅ Good fit / ❌ Not a fit (ps:).
-         const prescreenChatId = await getSetting(supabase, 'prescreen_chat_id');
          if (await handlePreScreeningCallback(supabase, update.callback_query, [teamChatId, kycChatId, prescreenChatId].filter(Boolean).map(String))) {
             return jsonResponse({ message: 'Pre-screening decision handled' });
          }
          // 🚫 Block for good under a "linked to bad accounts" note (bk:).
          if (await handleBlockCallback(supabase, update.callback_query, [teamChatId, kycChatId, prescreenChatId].filter(Boolean).map(String))) {
             return jsonResponse({ message: 'Block for good handled' });
+         }
+         // ✅ Done under a "Can't pay on time?" card (ra:): the borrower got their answer.
+         if (await handleReminderAnswerDone(supabase, update.callback_query, [teamChatId, kycChatId].filter(Boolean).map(String))) {
+            return jsonResponse({ message: 'Reminder answer done' });
          }
          // Pre-screening card: 💬 Ask more and its draft (pq:).
          if (await handlePreScreeningAskCallback(supabase, update.callback_query, [teamChatId, kycChatId, prescreenChatId].filter(Boolean).map(String))) {
@@ -1604,7 +1613,14 @@ serve(async (req) => {
       const isAdminChannel = [teamChatId, kycChatId, idChatId].some((id) => id && String(message.chat.id) === String(id));
 
       // Proof of income: a reply to "✍️ Why reject?" is the reject reason (team + KYC chats).
-      if (message.reply_to_message && (await handleIncomeDocReasonReply(supabase, message, [teamChatId, kycChatId].filter(Boolean).map(String)))) {
+      if (
+         message.reply_to_message &&
+         (await handleIncomeDocReasonReply(
+            supabase,
+            message,
+            [teamChatId, kycChatId, await getSetting(supabase, 'prescreen_chat_id')].filter(Boolean).map(String)
+         ))
+      ) {
          return jsonResponse({ message: 'Income document reason handled' });
       }
 

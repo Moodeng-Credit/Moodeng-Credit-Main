@@ -1,0 +1,1952 @@
+[
+ {
+  "id": "ind-01",
+  "band": "u10",
+  "truth": {
+   "kept": 6000,
+   "source": "sell",
+   "payday": "d1530",
+   "household": "few",
+   "debts": 0,
+   "work": "market vendor"
+  },
+  "say": {
+   "kept": [
+    "mga 6k po lng naiiwan kc may renta pa",
+    "6000"
+   ],
+   "source": [
+    "tindera po sa palengke",
+    "tindera"
+   ],
+   "payday": [
+    "kinsenas po",
+    "every 15 and 30"
+   ],
+   "debts": [
+    "wala po",
+    "none"
+   ],
+   "household": [
+    "asawa ko tska 1 anak",
+    "my husband and 1 kid"
+   ],
+   "proof_own": [
+    "opo akin po yan",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-02",
+  "band": "u10",
+  "truth": {
+   "kept": 5500,
+   "source": "sell",
+   "payday": "day",
+   "household": "many",
+   "debts": 1000,
+   "work": "fish vendor"
+  },
+  "say": {
+   "kept": [
+    "250 a day more or less",
+    "mga 5500 sa isang buwan po"
+   ],
+   "source": [
+    "nagtitinda ng isda",
+    "fish vendor po"
+   ],
+   "payday": [
+    "araw araw po",
+    "daily, pag may benta"
+   ],
+   "debts": [
+    "meron 1k sa 5-6 kada buwan",
+    "1000"
+   ],
+   "household": [
+    "asawa at 3 anak ko po",
+    "wife and 3 kids"
+   ],
+   "proof_own": [
+    "akin po",
+    "mine, this month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-03",
+  "band": "u10",
+  "truth": {
+   "kept": 8000,
+   "source": "family",
+   "payday": "changes",
+   "household": "few",
+   "debts": 0,
+   "work": "housewife"
+  },
+  "say": {
+   "kept": [
+    "depende po yan sa padala ng asawa ko, mga 8k",
+    "8000 po"
+   ],
+   "source": [
+    "asawa ko nagpapadala po",
+    "my husband sends money"
+   ],
+   "payday": [
+    "di po sigurado, minsan 2 weeks minsan 1 month",
+    "irregular po"
+   ],
+   "debts": [
+    "wala po kami utang",
+    "none"
+   ],
+   "household": [
+    "ako lng at anak ko 1",
+    "me and my 1 child"
+   ],
+   "proof_own": [
+    "sa asawa ko po yung patunay, last month",
+    "husband's name, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-04",
+  "band": "u10",
+  "truth": {
+   "kept": 4500,
+   "source": "sell",
+   "payday": "week",
+   "household": "few",
+   "debts": 500,
+   "work": "online seller"
+  },
+  "say": {
+   "kept": [
+    "ano po ibig sabihin ng naiiwan? profit po ba",
+    "4500 po monthly profit"
+   ],
+   "source": [
+    "nag oonline sell po ako sa fb",
+    "I sell clothes online"
+   ],
+   "payday": [
+    "every sat po",
+    "every Saturday"
+   ],
+   "debts": [
+    "500 po sa shopee paylater",
+    "500"
+   ],
+   "household": [
+    "boyfriend ko lang po",
+    "my partner and 1 baby"
+   ],
+   "proof_own": [
+    "opo",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "second_try"
+ },
+ {
+  "id": "ind-05",
+  "band": "u10",
+  "truth": {
+   "kept": 9000,
+   "source": "job",
+   "payday": "end",
+   "household": "many",
+   "debts": 2000,
+   "work": "factory worker"
+  },
+  "say": {
+   "kept": [
+    "mga 9k lng kc kulang pa sa pamilya",
+    "9000"
+   ],
+   "source": [
+    "factory po ako sa laguna",
+    "I work in a factory"
+   ],
+   "payday": [
+    "once a month po end of month",
+    "end of the month"
+   ],
+   "debts": [
+    "2k po sa lending app monthly",
+    "2000"
+   ],
+   "household": [
+    "5 po kami umaasa, asawa 3 anak at nanay",
+    "wife 3 kids and my mom"
+   ],
+   "proof_own": [
+    "akin po payslip last month",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-06",
+  "band": "u10",
+  "truth": {
+   "kept": 7000,
+   "source": "pension",
+   "payday": "end",
+   "household": "me",
+   "debts": 0,
+   "work": "SSS pensioner"
+  },
+  "say": {
+   "kept": [
+    "tama na po yan",
+    "bahala na po"
+   ],
+   "source": [
+    "pension",
+    "po sa SSS"
+   ],
+   "payday": [
+    "pag dumating na",
+    "ewan ko po minsan late"
+   ],
+   "debts": [
+    "wala na",
+    "wala"
+   ],
+   "household": [
+    "ako lng po",
+    "just me"
+   ],
+   "proof_own": [
+    "opo",
+    "yes"
+   ]
+  },
+  "difficulty": "hard"
+ },
+ {
+  "id": "ind-07",
+  "band": "u10",
+  "truth": {
+   "kept": 5000,
+   "source": "job",
+   "payday": "week",
+   "household": "few",
+   "debts": 0,
+   "work": "kasambahay"
+  },
+  "say": {
+   "kept": [
+    "sweldo ko po 1250 kada linggo",
+    "mga 5000 po lahat"
+   ],
+   "source": [
+    "kasambahay po ako",
+    "I work as a maid"
+   ],
+   "payday": [
+    "sweldo po every sunday",
+    "every Sunday"
+   ],
+   "debts": [
+    "wala po",
+    "none"
+   ],
+   "household": [
+    "nagpapadala po ako sa nanay at kapatid",
+    "my mom and 1 sister"
+   ],
+   "proof_own": [
+    "akin po yan",
+    "mine, this month"
+   ]
+  },
+  "difficulty": "second_try"
+ },
+ {
+  "id": "ind-08",
+  "band": "u10",
+  "truth": {
+   "kept": 6500,
+   "source": "sell",
+   "payday": "day",
+   "household": "many",
+   "debts": 1500,
+   "work": "tricycle driver"
+  },
+  "say": {
+   "kept": [
+    "boundary muna bago uwi, mga 300 lng ang uwi ko per day",
+    "mga 6500 po"
+   ],
+   "source": [
+    "tricycle driver ako sir",
+    "I drive a tricycle"
+   ],
+   "payday": [
+    "araw araw sir",
+    "daily"
+   ],
+   "debts": [
+    "1500 hulugan sa tricycle",
+    "1500"
+   ],
+   "household": [
+    "asawa 2 anak tska nanay",
+    "wife 2 kids and mother"
+   ],
+   "proof_own": [
+    "opo sakin yan",
+    "mine, this month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-09",
+  "band": "u10",
+  "truth": {
+   "kept": 9500,
+   "source": "job",
+   "payday": "d1530",
+   "household": "few",
+   "debts": 1200,
+   "work": "saleslady"
+  },
+  "say": {
+   "kept": [
+    "bakit po ba kailangan yan?",
+    "mga 9500 po"
+   ],
+   "source": [
+    "saleslady sa mall",
+    "I work at a store"
+   ],
+   "payday": [
+    "kinsenas",
+    "15 and 30"
+   ],
+   "debts": [
+    "1200 po sa hulugan ng phone",
+    "1200"
+   ],
+   "household": [
+    "anak ko lng po 1",
+    "my 1 child"
+   ],
+   "proof_own": [
+    "akin po yan",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "second_try"
+ },
+ {
+  "id": "ind-10",
+  "band": "u10",
+  "truth": {
+   "kept": 4200,
+   "source": "family",
+   "payday": "changes",
+   "household": "many",
+   "debts": 0,
+   "work": "housewife"
+  },
+  "say": {
+   "kept": [
+    "wala pong sigurado",
+    "kunti lng"
+   ],
+   "source": [
+    "dun sa mister ko po",
+    "hubby"
+   ],
+   "payday": [
+    "minsan lng",
+    "depende"
+   ],
+   "debts": [
+    "di ko po alam",
+    "wala po"
+   ],
+   "household": [
+    "madami po kami",
+    "family po"
+   ],
+   "proof_own": [
+    "opo",
+    "sakin yan"
+   ]
+  },
+  "difficulty": "hard"
+ },
+ {
+  "id": "ind-11",
+  "band": "b10_12",
+  "truth": {
+   "kept": 10500,
+   "source": "job",
+   "payday": "d1530",
+   "household": "me",
+   "debts": 0,
+   "work": "security guard"
+  },
+  "say": {
+   "kept": [
+    "10.5k ung kinsenas ko 5k+ lng",
+    "10500 po"
+   ],
+   "source": [
+    "guard po ako",
+    "security guard"
+   ],
+   "payday": [
+    "kinsenas po kada 15 at 30",
+    "15 and 30"
+   ],
+   "debts": [
+    "wala",
+    "none"
+   ],
+   "household": [
+    "ako lang",
+    "just me, single"
+   ],
+   "proof_own": [
+    "pangalan ko po yan, last month",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-12",
+  "band": "b10_12",
+  "truth": {
+   "kept": 11000,
+   "source": "sell",
+   "payday": "week",
+   "household": "many",
+   "debts": 2000,
+   "work": "carinderia owner"
+  },
+  "say": {
+   "kept": [
+    "mga 11k siguro pag tinally ko, may kita naman",
+    "11000 more or less"
+   ],
+   "source": [
+    "carinderia po namin",
+    "I run a small eatery"
+   ],
+   "payday": [
+    "weekly lng po",
+    "every week"
+   ],
+   "debts": [
+    "2k kada buwan bumbay",
+    "2000"
+   ],
+   "household": [
+    "4 po anak ko at asawa",
+    "my wife and 4 kids"
+   ],
+   "proof_own": [
+    "akin po",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-13",
+  "band": "b10_12",
+  "truth": {
+   "kept": 12000,
+   "source": "job",
+   "payday": "end",
+   "household": "few",
+   "debts": 0,
+   "work": "teacher aide"
+  },
+  "say": {
+   "kept": [
+    "12k po",
+    "12000"
+   ],
+   "source": [
+    "teacher aide sa private school",
+    "I work in a school"
+   ],
+   "payday": [
+    "sweldo end of month po",
+    "once a month, end of month"
+   ],
+   "debts": [
+    "wala naman",
+    "none"
+   ],
+   "household": [
+    "asawa ko 1 anak",
+    "my wife and 1 son"
+   ],
+   "proof_own": [
+    "opo akin, nov",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-14",
+  "band": "b10_12",
+  "truth": {
+   "kept": 10000,
+   "source": "family",
+   "payday": "changes",
+   "household": "few",
+   "debts": 0,
+   "work": "remittance recipient"
+  },
+  "say": {
+   "kept": [
+    "padala ni ate yan galing abroad",
+    "10k monthly po"
+   ],
+   "source": [
+    "kapatid ko po sa abroad",
+    "my sister abroad sends money"
+   ],
+   "payday": [
+    "di sakto po",
+    "irregular, when she can"
+   ],
+   "debts": [
+    "wala po",
+    "none"
+   ],
+   "household": [
+    "anak ko po 2",
+    "my 2 kids"
+   ],
+   "proof_own": [
+    "opo sa akin",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "second_try"
+ },
+ {
+  "id": "ind-15",
+  "band": "b10_12",
+  "truth": {
+   "kept": 11500,
+   "source": "job",
+   "payday": "week",
+   "household": "few",
+   "debts": 800,
+   "work": "construction worker"
+  },
+  "say": {
+   "kept": [
+    "2800 per week boss",
+    "mga 11.5k isang buwan"
+   ],
+   "source": [
+    "construction po ako",
+    "construction worker"
+   ],
+   "payday": [
+    "weekly po every sat",
+    "every Saturday"
+   ],
+   "debts": [
+    "800 sa gcash loan",
+    "800"
+   ],
+   "household": [
+    "asawa tska anak",
+    "wife and 1 kid"
+   ],
+   "proof_own": [
+    "pangalan ko po",
+    "mine, this month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-16",
+  "band": "b10_12",
+  "truth": {
+   "kept": 10800,
+   "source": "sell",
+   "payday": "day",
+   "household": "me",
+   "debts": 0,
+   "work": "delivery rider"
+  },
+  "say": {
+   "kept": [
+    "rider po ako 450 per day pero may gas pa",
+    "mga 10800 po naiuuwi ko"
+   ],
+   "source": [
+    "rider sa foodpanda",
+    "I am a delivery rider"
+   ],
+   "payday": [
+    "daily po pumapasok sa gcash",
+    "daily"
+   ],
+   "debts": [
+    "wala",
+    "none"
+   ],
+   "household": [
+    "solo lng po ako",
+    "just me"
+   ],
+   "proof_own": [
+    "akin po",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-17",
+  "band": "b10_12",
+  "truth": {
+   "kept": 11200,
+   "source": "job",
+   "payday": "d1530",
+   "household": "many",
+   "debts": 3000,
+   "work": "cashier"
+  },
+  "say": {
+   "kept": [
+    "kulang po lagi hehe",
+    "11200 lng po"
+   ],
+   "source": [
+    "cashier sa grocery",
+    "cashier"
+   ],
+   "payday": [
+    "tuwing 15 at 30 po",
+    "15 and 30"
+   ],
+   "debts": [
+    "3k po sa mga utang kada buwan",
+    "3000"
+   ],
+   "household": [
+    "nanay tatay at 2 kapatid",
+    "my parents and 2 siblings"
+   ],
+   "proof_own": [
+    "sa akin po, nov payslip",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "second_try"
+ },
+ {
+  "id": "ind-18",
+  "band": "b10_12",
+  "truth": {
+   "kept": 10200,
+   "source": "pension",
+   "payday": "end",
+   "household": "few",
+   "debts": 0,
+   "work": "SSS pensioner"
+  },
+  "say": {
+   "kept": [
+    "pension lng po",
+    "sapat na po"
+   ],
+   "source": [
+    "senior po ako",
+    "pensioner"
+   ],
+   "payday": [
+    "kapag may pumasok",
+    "hindi ko alam"
+   ],
+   "debts": [
+    "wala na po",
+    "wala"
+   ],
+   "household": [
+    "apo ko po",
+    "family"
+   ],
+   "proof_own": [
+    "opo",
+    "yes po"
+   ]
+  },
+  "difficulty": "hard"
+ },
+ {
+  "id": "ind-19",
+  "band": "b10_12",
+  "truth": {
+   "kept": 11800,
+   "source": "sell",
+   "payday": "changes",
+   "household": "few",
+   "debts": 1500,
+   "work": "freelance VA"
+  },
+  "say": {
+   "kept": [
+    "depende sa client mga 11-12k",
+    "11800"
+   ],
+   "source": [
+    "freelance po, virtual assistant",
+    "VA po ako online"
+   ],
+   "payday": [
+    "pag nag invoice ako, hindi fixed",
+    "irregular"
+   ],
+   "debts": [
+    "1500 po kada buwan sa credit card",
+    "1500"
+   ],
+   "household": [
+    "partner ko lng at pusa haha",
+    "my partner and mom"
+   ],
+   "proof_own": [
+    "opo yung invoice ko, last month",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-20",
+  "band": "b10_12",
+  "truth": {
+   "kept": 12000,
+   "source": "job",
+   "payday": "d1530",
+   "household": "me",
+   "debts": 500,
+   "work": "call center trainee"
+  },
+  "say": {
+   "kept": [
+    "12000 pero bawas pa tax",
+    "exactly 12000"
+   ],
+   "source": [
+    "call center po",
+    "bpo agent"
+   ],
+   "payday": [
+    "every 15 and 30 po",
+    "15 and 30"
+   ],
+   "debts": [
+    "500 lng sa tabby",
+    "500"
+   ],
+   "household": [
+    "sarili ko lng po",
+    "only me"
+   ],
+   "proof_own": [
+    "akin po",
+    "mine, this month"
+   ]
+  },
+  "difficulty": "second_try"
+ },
+ {
+  "id": "ind-21",
+  "band": "b12_14",
+  "truth": {
+   "kept": 12500,
+   "source": "job",
+   "payday": "end",
+   "household": "few",
+   "debts": 0,
+   "work": "factory operator"
+  },
+  "say": {
+   "kept": [
+    "12,500 po net",
+    "mga 12500"
+   ],
+   "source": [
+    "factory operator po",
+    "I work in a factory"
+   ],
+   "payday": [
+    "monthly po sa katapusan",
+    "end of month"
+   ],
+   "debts": [
+    "wala po",
+    "none"
+   ],
+   "household": [
+    "asawa ko po",
+    "my wife"
+   ],
+   "proof_own": [
+    "sakin po payslip",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-22",
+  "band": "b12_14",
+  "truth": {
+   "kept": 13000,
+   "source": "sell",
+   "payday": "week",
+   "household": "many",
+   "debts": 2500,
+   "work": "market vendor"
+  },
+  "say": {
+   "kept": [
+    "mga 3k per week siguro",
+    "13k a month"
+   ],
+   "source": [
+    "nagtitinda po sa palengke",
+    "I sell vegetables"
+   ],
+   "payday": [
+    "weekly po",
+    "every week"
+   ],
+   "debts": [
+    "2500 kada buwan 5-6",
+    "2500"
+   ],
+   "household": [
+    "asawa 3 anak at lola",
+    "wife 3 kids and grandma"
+   ],
+   "proof_own": [
+    "akin po",
+    "mine, this month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-23",
+  "band": "b12_14",
+  "truth": {
+   "kept": 13500,
+   "source": "job",
+   "payday": "d1530",
+   "household": "me",
+   "debts": 1000,
+   "work": "cashier"
+  },
+  "say": {
+   "kept": [
+    "kinsenas 6.7k so mga 13500 kada buwan",
+    "13500"
+   ],
+   "source": [
+    "cashier po sa pharmacy",
+    "cashier"
+   ],
+   "payday": [
+    "15 at 30 po",
+    "15 and 30"
+   ],
+   "debts": [
+    "1k sa sloan",
+    "1000"
+   ],
+   "household": [
+    "ako lng",
+    "just me"
+   ],
+   "proof_own": [
+    "akin po payslip nov",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-24",
+  "band": "b12_14",
+  "truth": {
+   "kept": 12200,
+   "source": "sell",
+   "payday": "day",
+   "household": "few",
+   "debts": 0,
+   "work": "tricycle driver"
+  },
+  "say": {
+   "kept": [
+    "hmmm basta may pang gastos kami",
+    "mga 400 per day, 12200 po"
+   ],
+   "source": [
+    "driver po ako ng tricycle",
+    "tricycle driver"
+   ],
+   "payday": [
+    "araw araw",
+    "daily"
+   ],
+   "debts": [
+    "wala",
+    "none"
+   ],
+   "household": [
+    "asawa po tska 1 anak",
+    "wife and 1 kid"
+   ],
+   "proof_own": [
+    "akin po",
+    "mine, this month"
+   ]
+  },
+  "difficulty": "second_try"
+ },
+ {
+  "id": "ind-25",
+  "band": "b12_14",
+  "truth": {
+   "kept": 14000,
+   "source": "job",
+   "payday": "end",
+   "household": "few",
+   "debts": 1800,
+   "work": "nurse aide"
+  },
+  "say": {
+   "kept": [
+    "14k po monthly",
+    "14000"
+   ],
+   "source": [
+    "nurse aide po sa ospital",
+    "I work in a hospital"
+   ],
+   "payday": [
+    "end of month po",
+    "once a month"
+   ],
+   "debts": [
+    "1800 po hulog sa motor",
+    "1800"
+   ],
+   "household": [
+    "anak 2",
+    "my 2 kids"
+   ],
+   "proof_own": [
+    "opo akin",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-26",
+  "band": "b12_14",
+  "truth": {
+   "kept": 12800,
+   "source": "family",
+   "payday": "changes",
+   "household": "many",
+   "debts": 0,
+   "work": "housewife"
+  },
+  "say": {
+   "kept": [
+    "sapat lang",
+    "hindi ko po alam eh"
+   ],
+   "source": [
+    "asawa",
+    "kuya ko po"
+   ],
+   "payday": [
+    "kung kailan sila magpadala",
+    "hindi po fixed"
+   ],
+   "debts": [
+    "wala",
+    "ayoko po sabihin"
+   ],
+   "household": [
+    "pamilya ko po",
+    "madami"
+   ],
+   "proof_own": [
+    "opo",
+    "sakin"
+   ]
+  },
+  "difficulty": "hard"
+ },
+ {
+  "id": "ind-27",
+  "band": "b12_14",
+  "truth": {
+   "kept": 13200,
+   "source": "sell",
+   "payday": "changes",
+   "household": "me",
+   "debts": 0,
+   "work": "online seller"
+  },
+  "say": {
+   "kept": [
+    "Nasa 13k pag maganda benta",
+    "13200 average"
+   ],
+   "source": [
+    "online seller po ako sa tiktok",
+    "I sell on tiktok shop"
+   ],
+   "payday": [
+    "pag nabayaran ng shopee, kada ilang araw",
+    "changes, depends on orders"
+   ],
+   "debts": [
+    "wala po",
+    "none"
+   ],
+   "household": [
+    "ako lang po nakatira",
+    "only me"
+   ],
+   "proof_own": [
+    "akin po account",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-28",
+  "band": "b12_14",
+  "truth": {
+   "kept": 12600,
+   "source": "job",
+   "payday": "week",
+   "household": "few",
+   "debts": 0,
+   "work": "waiter"
+  },
+  "say": {
+   "kept": [
+    "sweldo po",
+    "3150 per week"
+   ],
+   "source": [
+    "waiter sa resto",
+    "waiter"
+   ],
+   "payday": [
+    "every friday",
+    "every Friday"
+   ],
+   "debts": [
+    "wala",
+    "none"
+   ],
+   "household": [
+    "partner ko",
+    "my partner and her son"
+   ],
+   "proof_own": [
+    "sakin po",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "second_try"
+ },
+ {
+  "id": "ind-29",
+  "band": "b12_14",
+  "truth": {
+   "kept": 13800,
+   "source": "pension",
+   "payday": "end",
+   "household": "few",
+   "debts": 0,
+   "work": "GSIS pensioner"
+  },
+  "say": {
+   "kept": [
+    "13.8k po pension ko",
+    "13800"
+   ],
+   "source": [
+    "pension po galing GSIS",
+    "pension"
+   ],
+   "payday": [
+    "monthly po bago mag 5",
+    "once a month"
+   ],
+   "debts": [
+    "wala",
+    "none"
+   ],
+   "household": [
+    "asawa ko po",
+    "my wife"
+   ],
+   "proof_own": [
+    "akin po",
+    "mine, this month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-30",
+  "band": "b12_14",
+  "truth": {
+   "kept": 12400,
+   "source": "job",
+   "payday": "d1530",
+   "household": "many",
+   "debts": 2000,
+   "work": "mall staff"
+  },
+  "say": {
+   "kept": [
+    "di ko po alam eh iba iba",
+    "lagi po kulang"
+   ],
+   "source": [
+    "sa mall po",
+    "dun sa work"
+   ],
+   "payday": [
+    "minsan 15 minsan late",
+    "hindi po"
+   ],
+   "debts": [
+    "meron po",
+    "di ko po alam"
+   ],
+   "household": [
+    "pamilya ko po",
+    "madami po"
+   ],
+   "proof_own": [
+    "opo",
+    "yes"
+   ]
+  },
+  "difficulty": "hard"
+ },
+ {
+  "id": "ind-31",
+  "band": "b14_20",
+  "truth": {
+   "kept": 15000,
+   "source": "job",
+   "payday": "end",
+   "household": "few",
+   "debts": 0,
+   "work": "call center agent"
+  },
+  "say": {
+   "kept": [
+    "15k",
+    "15000 po net"
+   ],
+   "source": [
+    "call center agent",
+    "bpo po"
+   ],
+   "payday": [
+    "end of month po",
+    "monthly, end of month"
+   ],
+   "debts": [
+    "wala",
+    "none"
+   ],
+   "household": [
+    "partner ko at baby",
+    "partner and 1 baby"
+   ],
+   "proof_own": [
+    "akin po",
+    "mine, this month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-32",
+  "band": "b14_20",
+  "truth": {
+   "kept": 16000,
+   "source": "sell",
+   "payday": "day",
+   "household": "many",
+   "debts": 3000,
+   "work": "grab driver"
+  },
+  "say": {
+   "kept": [
+    "average 650 pesos a day after gas",
+    "mga 16k per month"
+   ],
+   "source": [
+    "grab driver po ako",
+    "I drive for grab"
+   ],
+   "payday": [
+    "daily po",
+    "daily, every day"
+   ],
+   "debts": [
+    "3k po sa hulog ng kotse",
+    "3000"
+   ],
+   "household": [
+    "asawa 3 anak",
+    "wife and 3 kids"
+   ],
+   "proof_own": [
+    "akin",
+    "mine, this month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-33",
+  "band": "b14_20",
+  "truth": {
+   "kept": 18000,
+   "source": "job",
+   "payday": "d1530",
+   "household": "me",
+   "debts": 2500,
+   "work": "bank teller"
+  },
+  "say": {
+   "kept": [
+    "9k kinsenas so 18k",
+    "18000"
+   ],
+   "source": [
+    "bank po ako",
+    "teller sa bangko"
+   ],
+   "payday": [
+    "kinsenas",
+    "15 and 30"
+   ],
+   "debts": [
+    "2500 po sa personal loan",
+    "2500"
+   ],
+   "household": [
+    "wala po, mag isa ako",
+    "just me"
+   ],
+   "proof_own": [
+    "akin po payslip",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-34",
+  "band": "b14_20",
+  "truth": {
+   "kept": 14500,
+   "source": "sell",
+   "payday": "week",
+   "household": "few",
+   "debts": 0,
+   "work": "sari-sari owner"
+  },
+  "say": {
+   "kept": [
+    "mga 14.5k kasama na ung puhunan",
+    "14500 po"
+   ],
+   "source": [
+    "sari sari store po",
+    "I own a small store"
+   ],
+   "payday": [
+    "weekly po pag bumibili ng paninda",
+    "weekly"
+   ],
+   "debts": [
+    "wala po kami",
+    "none"
+   ],
+   "household": [
+    "asawa ko at anak",
+    "wife and 1 child"
+   ],
+   "proof_own": [
+    "akin po",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-35",
+  "band": "b14_20",
+  "truth": {
+   "kept": 19000,
+   "source": "job",
+   "payday": "end",
+   "household": "many",
+   "debts": 4000,
+   "work": "nurse"
+  },
+  "say": {
+   "kept": [
+    "nako po medyo malaki",
+    "19k po"
+   ],
+   "source": [
+    "nurse po",
+    "I work as a nurse"
+   ],
+   "payday": [
+    "katapusan po",
+    "end of month"
+   ],
+   "debts": [
+    "4k po sa housing loan",
+    "4000"
+   ],
+   "household": [
+    "3 po anak ko tska asawa",
+    "wife and 3 kids"
+   ],
+   "proof_own": [
+    "akin po",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "second_try"
+ },
+ {
+  "id": "ind-36",
+  "band": "b14_20",
+  "truth": {
+   "kept": 17000,
+   "source": "family",
+   "payday": "changes",
+   "household": "few",
+   "debts": 0,
+   "work": "housewife"
+  },
+  "say": {
+   "kept": [
+    "mga 17k padala ng asawa",
+    "17000"
+   ],
+   "source": [
+    "asawa ko po OFW",
+    "my husband works abroad"
+   ],
+   "payday": [
+    "di po sigurado minsan 1 month",
+    "irregular"
+   ],
+   "debts": [
+    "wala po",
+    "none"
+   ],
+   "household": [
+    "2 anak ko",
+    "my 2 kids"
+   ],
+   "proof_own": [
+    "sa asawa ko po pangalan",
+    "husband's name, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-37",
+  "band": "b14_20",
+  "truth": {
+   "kept": 20000,
+   "source": "sell",
+   "payday": "changes",
+   "household": "me",
+   "debts": 0,
+   "work": "freelance designer"
+  },
+  "say": {
+   "kept": [
+    "20k lang po minsan 18",
+    "20000 about"
+   ],
+   "source": [
+    "freelance graphic designer po",
+    "freelancer"
+   ],
+   "payday": [
+    "depende sa client po",
+    "changes"
+   ],
+   "debts": [
+    "wala",
+    "none"
+   ],
+   "household": [
+    "ako lng",
+    "just me"
+   ],
+   "proof_own": [
+    "akin po invoice ko",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-38",
+  "band": "b14_20",
+  "truth": {
+   "kept": 15500,
+   "source": "job",
+   "payday": "d1530",
+   "household": "few",
+   "debts": 1000,
+   "work": "warehouse staff"
+  },
+  "say": {
+   "kept": [
+    "okay naman po",
+    "15500 po"
+   ],
+   "source": [
+    "warehouse po",
+    "warehouse staff"
+   ],
+   "payday": [
+    "15 30",
+    "every 15 and 30"
+   ],
+   "debts": [
+    "1000 po",
+    "1000"
+   ],
+   "household": [
+    "asawa at 1 anak",
+    "wife and 1 kid"
+   ],
+   "proof_own": [
+    "akin po",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "second_try"
+ },
+ {
+  "id": "ind-39",
+  "band": "b14_20",
+  "truth": {
+   "kept": 14200,
+   "source": "sell",
+   "payday": "day",
+   "household": "me",
+   "debts": 0,
+   "work": "delivery rider"
+  },
+  "say": {
+   "kept": [
+    "di ko sure",
+    "pabago bago po"
+   ],
+   "source": [
+    "rider",
+    "sa app"
+   ],
+   "payday": [
+    "ewan po",
+    "pag may order"
+   ],
+   "debts": [
+    "wala",
+    "wala po"
+   ],
+   "household": [
+    "solo",
+    "ako lang"
+   ],
+   "proof_own": [
+    "opo",
+    "ok"
+   ]
+  },
+  "difficulty": "hard"
+ },
+ {
+  "id": "ind-40",
+  "band": "b14_20",
+  "truth": {
+   "kept": 18500,
+   "source": "pension",
+   "payday": "end",
+   "household": "me",
+   "debts": 0,
+   "work": "retired government"
+  },
+  "say": {
+   "kept": [
+    "pension",
+    "18500 po"
+   ],
+   "source": [
+    "retired po ako",
+    "pension from GSIS"
+   ],
+   "payday": [
+    "monthly po",
+    "once a month"
+   ],
+   "debts": [
+    "wala na po",
+    "none"
+   ],
+   "household": [
+    "mag isa na lng po ako",
+    "just me"
+   ],
+   "proof_own": [
+    "akin po",
+    "mine, this month"
+   ]
+  },
+  "difficulty": "second_try"
+ },
+ {
+  "id": "ind-41",
+  "band": "o20",
+  "truth": {
+   "kept": 25000,
+   "source": "job",
+   "payday": "end",
+   "household": "few",
+   "debts": 3000,
+   "work": "call center agent"
+  },
+  "say": {
+   "kept": [
+    "around 25k",
+    "25000 net"
+   ],
+   "source": [
+    "bpo po sa makati",
+    "call center agent"
+   ],
+   "payday": [
+    "monthly lng po, last day",
+    "end of month"
+   ],
+   "debts": [
+    "3k credit card",
+    "3000"
+   ],
+   "household": [
+    "wife ko and 1 baby",
+    "wife and 1 kid"
+   ],
+   "proof_own": [
+    "mine po",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-42",
+  "band": "o20",
+  "truth": {
+   "kept": 30000,
+   "source": "sell",
+   "payday": "changes",
+   "household": "many",
+   "debts": 5000,
+   "work": "store owner"
+  },
+  "say": {
+   "kept": [
+    "di ko po alam eh mga 30k siguro pag malakas",
+    "30000 average"
+   ],
+   "source": [
+    "may tindahan po kami",
+    "own store"
+   ],
+   "payday": [
+    "araw araw may pasok pero iba iba",
+    "changes, depends on sales"
+   ],
+   "debts": [
+    "5k po utang sa supplier",
+    "5000"
+   ],
+   "household": [
+    "asawa 3 anak 1 pamangkin",
+    "wife 3 kids and nephew"
+   ],
+   "proof_own": [
+    "akin po",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-43",
+  "band": "o20",
+  "truth": {
+   "kept": 22000,
+   "source": "job",
+   "payday": "d1530",
+   "household": "me",
+   "debts": 0,
+   "work": "engineer"
+  },
+  "say": {
+   "kept": [
+    "11k kinsenas",
+    "22000"
+   ],
+   "source": [
+    "engineer po sa construction firm",
+    "civil engineer"
+   ],
+   "payday": [
+    "every 15th and 30th",
+    "15 and 30"
+   ],
+   "debts": [
+    "wala",
+    "none"
+   ],
+   "household": [
+    "ako lang",
+    "only me"
+   ],
+   "proof_own": [
+    "akin po payslip",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-44",
+  "band": "o20",
+  "truth": {
+   "kept": 40000,
+   "source": "sell",
+   "payday": "week",
+   "household": "few",
+   "debts": 8000,
+   "work": "restaurant owner"
+  },
+  "say": {
+   "kept": [
+    "40k po siguro, 10k per week",
+    "40000 monthly"
+   ],
+   "source": [
+    "resto po namin",
+    "I own a small restaurant"
+   ],
+   "payday": [
+    "weekly po",
+    "every week"
+   ],
+   "debts": [
+    "8k po sa bangko kada buwan",
+    "8000"
+   ],
+   "household": [
+    "asawa ko po at anak",
+    "wife and 1 child"
+   ],
+   "proof_own": [
+    "opo akin",
+    "mine, this month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-45",
+  "band": "o20",
+  "truth": {
+   "kept": 21000,
+   "source": "family",
+   "payday": "changes",
+   "household": "few",
+   "debts": 0,
+   "work": "remittance recipient"
+  },
+  "say": {
+   "kept": [
+    "ate ko nag papadala 21k",
+    "21000 monthly more or less"
+   ],
+   "source": [
+    "kapatid ko po abroad",
+    "my sister abroad"
+   ],
+   "payday": [
+    "di fixed po",
+    "irregular"
+   ],
+   "debts": [
+    "wala po",
+    "none"
+   ],
+   "household": [
+    "nanay ko at ako",
+    "my mother"
+   ],
+   "proof_own": [
+    "sa kanya po, last month",
+    "her name, last month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-46",
+  "band": "o20",
+  "truth": {
+   "kept": 35000,
+   "source": "job",
+   "payday": "end",
+   "household": "many",
+   "debts": 6000,
+   "work": "teacher"
+  },
+  "say": {
+   "kept": [
+    "bakit po ba?",
+    "35000 po"
+   ],
+   "source": [
+    "teacher po sa public school",
+    "teacher"
+   ],
+   "payday": [
+    "monthly po",
+    "end of month"
+   ],
+   "debts": [
+    "6k po sa DepEd loan",
+    "6000"
+   ],
+   "household": [
+    "asawa 3 anak",
+    "wife and 3 kids"
+   ],
+   "proof_own": [
+    "akin po",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "second_try"
+ },
+ {
+  "id": "ind-47",
+  "band": "o20",
+  "truth": {
+   "kept": 28000,
+   "source": "sell",
+   "payday": "day",
+   "household": "few",
+   "debts": 0,
+   "work": "grab driver"
+  },
+  "say": {
+   "kept": [
+    "1000 per day net",
+    "mga 28k a month"
+   ],
+   "source": [
+    "grab driver",
+    "I drive grab"
+   ],
+   "payday": [
+    "daily sa gcash",
+    "daily"
+   ],
+   "debts": [
+    "wala",
+    "none"
+   ],
+   "household": [
+    "asawa at anak",
+    "wife and daughter"
+   ],
+   "proof_own": [
+    "akin",
+    "mine, this month"
+   ]
+  },
+  "difficulty": "messy"
+ },
+ {
+  "id": "ind-48",
+  "band": "o20",
+  "truth": {
+   "kept": 45000,
+   "source": "sell",
+   "payday": "changes",
+   "household": "me",
+   "debts": 10000,
+   "work": "freelance developer"
+  },
+  "say": {
+   "kept": [
+    "depende",
+    "varies"
+   ],
+   "source": [
+    "freelance",
+    "online work"
+   ],
+   "payday": [
+    "di fixed",
+    "pag nabayaran ng client"
+   ],
+   "debts": [
+    "meron",
+    "ayoko sabihin"
+   ],
+   "household": [
+    "ako",
+    "personal"
+   ],
+   "proof_own": [
+    "opo",
+    "yes"
+   ]
+  },
+  "difficulty": "hard"
+ },
+ {
+  "id": "ind-49",
+  "band": "o20",
+  "truth": {
+   "kept": 24000,
+   "source": "job",
+   "payday": "d1530",
+   "household": "few",
+   "debts": 2000,
+   "work": "nurse"
+  },
+  "say": {
+   "kept": [
+    "hmm kinsenas",
+    "24k po"
+   ],
+   "source": [
+    "nurse sa ospital",
+    "nurse"
+   ],
+   "payday": [
+    "kinsenas po",
+    "15 and 30"
+   ],
+   "debts": [
+    "2k po",
+    "2000"
+   ],
+   "household": [
+    "asawa ko po",
+    "my husband"
+   ],
+   "proof_own": [
+    "akin po",
+    "mine, last month"
+   ]
+  },
+  "difficulty": "second_try"
+ },
+ {
+  "id": "ind-50",
+  "band": "o20",
+  "truth": {
+   "kept": 20500,
+   "source": "pension",
+   "payday": "end",
+   "household": "many",
+   "debts": 0,
+   "work": "retired seaman"
+  },
+  "say": {
+   "kept": [
+    "ok na po",
+    "may pension po"
+   ],
+   "source": [
+    "retire na po ako",
+    "pension"
+   ],
+   "payday": [
+    "pag dumating",
+    "hindi po sigurado"
+   ],
+   "debts": [
+    "wala",
+    "di na"
+   ],
+   "household": [
+    "pamilya ko po",
+    "madami po"
+   ],
+   "proof_own": [
+    "opo",
+    "yes"
+   ]
+  },
+  "difficulty": "hard"
+ }
+]

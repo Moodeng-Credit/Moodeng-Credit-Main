@@ -17,6 +17,7 @@ import { PAGE_INBOX_URL, SITE_URL } from './loanAccess.ts';
 import { lastOutgoingMessengerAt, type MessengerCard, sendMessengerMessage, sendTikTokText, TIKTOK_INBOX_URL } from './sendpulse.ts';
 import type { TelegramInlineKeyboard } from './telegram.ts';
 import { alertTeam, pingTeam, postToTicket } from './supportTickets.ts';
+import { smartAckText } from './messengerSmartAck.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -73,7 +74,7 @@ const AUTO_REPLY: Record<BotLocale, { hi: (name: string | null) => string; onlin
       offline:
          "Thanks for your message! Our team is offline right now (10 PM – 10 AM Thai time). We'll reply right here after 10 AM Thai time (11 AM Philippine time).",
       borrow: 'Interested in borrowing? Here is how your first loan works:',
-      card: { title: 'Your first loan in 6 steps', subtitle: 'Your first loan is $15. Moodeng adds $0.', button: 'Get your first loan' }
+      card: { title: 'Your first loan in 6 steps', subtitle: 'Your first loan is small. Moodeng adds $0.', button: 'Get your first loan' }
    },
    fil: {
       hi: (name) => (name ? `Hi ${name}! 👋` : 'Hi! 👋'),
@@ -81,7 +82,7 @@ const AUTO_REPLY: Record<BotLocale, { hi: (name: string | null) => string; onlin
       offline:
          'Salamat sa mensahe mo! Offline ang team ngayon (10 PM – 10 AM oras sa Thailand). Sasagot kami dito pagkalipas ng 10 AM oras sa Thailand (11 AM oras sa Pilipinas).',
       borrow: 'Gusto mo bang humiram? Ganito gumagana ang unang loan mo:',
-      card: { title: 'Unang loan mo sa 6 na hakbang', subtitle: '$15 ang unang loan mo. Walang dagdag na singil.', button: 'Kunin ang unang loan' }
+      card: { title: 'Unang loan mo sa 6 na hakbang', subtitle: 'Maliit ang unang loan mo. Walang dagdag na singil.', button: 'Kunin ang unang loan' }
    }
 };
 
@@ -137,6 +138,7 @@ export type IncomeDocSummary = {
    resend_reason: string | null;
    decision: string | null;
    risk: string | null;
+   flags?: Array<{ code?: string; severity?: string }> | null;
 };
 
 const agoText = (ms: number) => {
@@ -144,6 +146,15 @@ const agoText = (ms: number) => {
    if (minutes < 60) return `${minutes} min ago`;
    const hours = Math.round(minutes / 60);
    return hours < 48 ? `${hours}h ago` : `${Math.round(hours / 24)} days ago`;
+};
+
+/** The red badge text for an income proof: gambling alone is not "fraud signs". Pure. */
+export const incomeDocRedText = (risk: string | null, flags: IncomeDocSummary['flags']): string => {
+   if (risk !== 'red') return '';
+   const red = Array.isArray(flags) ? flags.filter((f) => f?.severity === 'red') : [];
+   const gambling = red.some((f) => f.code === 'gambling');
+   const fraud = red.some((f) => f.code !== 'gambling') || !gambling;
+   return ` · ${[fraud ? '🚨 fraud signs' : null, gambling ? '🎰 gambling' : null].filter(Boolean).join(' · ')}`;
 };
 
 /** One line for the ticket and the ping. Pure. */
@@ -160,13 +171,13 @@ export const formatIncomeDocStatus = (doc: IncomeDocSummary, now: number) => {
                : doc.verdict === 'looks_good'
                  ? '✅ looks good, waiting for your decision'
                  : 'being read';
-   return `📄 Proof of income · sent ${agoText(now - Date.parse(doc.created_at))} · ${state}${doc.risk === 'red' ? ' · 🚨 fraud signs' : ''}`;
+   return `📄 Proof of income · sent ${agoText(now - Date.parse(doc.created_at))} · ${state}${incomeDocRedText(doc.risk, doc.flags)}`;
 };
 
 const loadIncomeDocStatus = async (svc: Svc, userId: string, now: number): Promise<string | null> => {
    const { data } = await svc
       .from('income_documents')
-      .select('created_at, status, verdict, resend_reason, decision, risk')
+      .select('created_at, status, verdict, resend_reason, decision, risk, flags')
       .eq('user_id', userId)
       .gte('created_at', new Date(now - INCOME_DOC_LOOKBACK_MS).toISOString())
       .order('created_at', { ascending: false })
@@ -355,7 +366,16 @@ const ATTACHMENT_NOTE = '📎 Sent a photo or file on Messenger — open the Pag
 
 export const openMessengerTicket = async (
    svc: Svc,
-   input: { contactId: string; facebookName: string | null; userId: string | null; text: string | null; hasAttachment: boolean; at: number }
+   input: {
+      contactId: string;
+      facebookName: string | null;
+      userId: string | null;
+      text: string | null;
+      hasAttachment: boolean;
+      at: number;
+      /** A hidden PDF password (pdfPasswordReply.ts): no AI reply and no stuck check on the placeholder. */
+      hidden?: boolean;
+   }
 ) => {
    const { data: borrowerRow } = input.userId
       ? await svc.from('users').select('id, username, email, display_name, cs').eq('id', input.userId).maybeSingle()
@@ -389,7 +409,7 @@ export const openMessengerTicket = async (
       const ping = buildMessengerPing({ facebookName: input.facebookName, borrower, body, startsConversation, incomeDoc });
       await pingTeam(svc, ping.text, ping.keyboard, 'messenger_alert_chat_id');
    }
-   if (borrower && looksStuck(input.text)) await maybeAlertStuck(svc, conversation.id, borrower, body, incomeDoc, input.at);
+   if (borrower && !input.hidden && looksStuck(input.text)) await maybeAlertStuck(svc, conversation.id, borrower, body, incomeDoc, input.at);
 
    // No "we're offline" auto-reply while someone is mid-chat with them: a team member typing in
    // SendPulse never touches our conversation row, so check what was actually sent (Oct 28: the
@@ -415,7 +435,21 @@ export const openMessengerTicket = async (
          (contactRow as { locale?: string | null } | null)?.locale ?? (accountRow as { preferred_locale?: string | null } | null)?.preferred_locale
       );
       const withImage = registered ? false : await cardImageAvailable(borrowCardImage(locale));
-      const reply = buildAutoReply({ at: input.at, firstName: input.facebookName?.split(' ')[0] ?? null, registered, locale, withImage });
+      const firstName = input.facebookName?.split(' ')[0] ?? null;
+      let reply = buildAutoReply({ at: input.at, firstName, registered, locale, withImage });
+      // A borrower gets a reply to what they actually wrote (messengerSmartAck.ts); the canned one if the AI can't.
+      if (borrower && !input.hidden) {
+         const smart = await smartAckText(svc, {
+            userId: borrower.id,
+            conversationId: conversation.id,
+            firstName,
+            locale,
+            online: isTeamOnline(input.at),
+            latest: [input.text?.trim(), input.hasAttachment ? '(sent a photo)' : null].filter(Boolean).join('\n'),
+            at: input.at
+         });
+         if (smart) reply = { text: smart };
+      }
       const sent = await sendMessengerMessage(input.contactId, reply);
       if (sent.ok) {
          await svc.from('widget_messages').insert({ conversation_id: conversation.id, sender: 'system', body: reply.text, channel_delivered_at: new Date().toISOString() });
@@ -447,7 +481,7 @@ export const relayAgentReply = async (svc: Svc, messageId: string): Promise<{ ok
    if (!contactId) return { ok: false, reason: 'not_messenger' };
    const onTikTok = (conv as { channel?: string | null }).channel === 'tiktok';
 
-   const sent = onTikTok ? await sendTikTokText(contactId, message.body) : await sendMessengerMessage(contactId, { text: message.body });
+   const sent = onTikTok ? await sendTikTokText(contactId, message.body) : await sendMessengerMessage(contactId, { text: message.body, humanAgent: true });
    if (sent.ok) return { ok: true };
 
    await svc.from('widget_messages').update({ channel_delivered_at: null, channel_error: sent.reason }).eq('id', message.id);
@@ -465,9 +499,15 @@ export const relayAgentReply = async (svc: Svc, messageId: string): Promise<{ ok
       return { ok: false, reason: sent.reason };
    }
    const why =
-      sent.reason === 'send_failed'
-         ? "Messenger refused it — most likely it's been more than 24 hours since they last wrote (Meta's rule)."
-         : `SendPulse said: ${sent.reason}.`;
+      sent.reason === 'outside_7_days'
+         ? "It's been more than 7 days since they last wrote, and Discord replies only reach people up to 7 days after their last message."
+         : sent.reason === 'send_failed'
+           ? 'Messenger refused it.'
+           : sent.reason === 'no_psid'
+             ? "We don't hold this person's Facebook id, so our app cannot message them."
+             : sent.reason === 'unsubscribed'
+               ? 'They asked for no more messages, or they are ghosted.'
+               : `The send said: ${sent.reason}.`;
    await alertTeam(
       svc,
       `⚠️ A Discord reply to ${who} was NOT delivered on Messenger. ${why}\nReply from the Page inbox instead.\n> ${message.body.slice(0, 300)}`,

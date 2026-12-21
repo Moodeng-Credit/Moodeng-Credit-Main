@@ -143,15 +143,9 @@ export const filipinoCoverageB: Record<string, string> = {
    'Next level': 'Susunod na level',
    'Current maximum': 'Kasalukuyang maximum',
    'Credit Leveling Guide | Moodeng Credit': 'Gabay sa Credit Leveling | Moodeng Credit',
-   'How Moodeng credit levels work: repay a full-limit loan on time to unlock the next level, from $15 up to $140, plus trust-building vs credit-building loans.':
-      'Paano gumagana ang Credit Level sa Moodeng: bayaran on time ang loan na katumbas ng buong limit mo para ma-unlock ang susunod na level, mula $15 hanggang $140, at ang pagkakaiba ng trust-building at credit-building loan.',
    'Main credit leveling rule': 'Pangunahing rule ng credit leveling',
    'How credit leveling works': 'Paano gumagana ang credit leveling',
    'Credit level progression': 'Pag-akyat ng Credit Level',
-   'Borrow $60 and repay funded terms on time': 'Humiram ng $60 at bayaran on time ang napondohang terms',
-   'Borrow $80 and repay funded terms on time': 'Humiram ng $80 at bayaran on time ang napondohang terms',
-   'Borrow $100 and repay funded terms on time': 'Humiram ng $100 at bayaran on time ang napondohang terms',
-   'Borrow $120 and repay funded terms on time': 'Humiram ng $120 at bayaran on time ang napondohang terms',
 
    // src/views/dashboard-v2/DashboardV2.tsx
    'Feed Moodeng Pandesal to grow your trust: verifying, repaying on time and milestones earn it, and Moodeng grows from Rookie to Apex.':
@@ -173,6 +167,8 @@ export const filipinoCoverageB: Record<string, string> = {
    'Your first one unlocks when you post a request': 'Mabubuksan ang una mo kapag nag-post ka ng request',
    'Grow Trust with feeding': 'Pakainin para lumago ang tiwala',
    'Grow Moodeng, eat on us': 'Palakihin si Moodeng, libre namin ang kain',
+   // Pandesal mode (fix round 2026-11-30): DRAFT, needs the native check.
+   'Grow Moodeng, earn Pandesal': 'Palakihin si Moodeng, kumita ng Pandesal',
    'Back to dashboard': 'Bumalik sa Dashboard',
    'Loading milestones': 'Naglo-load ang mga milestone',
    'Reputation milestones': 'Mga milestone ng reputasyon',
@@ -185,30 +181,19 @@ export const filipinoCoverageB: Record<string, string> = {
    'Sign in to see your real data': 'Mag-sign in para makita ang totoong data mo',
 
    // src/views/dashboard-v2/DashboardV2Rewards.tsx
-   'Voucher Unlocked!': 'Na-unlock ang voucher!',
    Claim: 'I-claim',
    Invite: 'Mag-invite',
-   'You both get a ₱100 voucher once your friend repays their first loan on time. Claim yours here or on your dashboard.':
-      'Pareho kayong makakakuha ng ₱100 voucher kapag nabayaran ng kaibigan mo on time ang una niyang loan. I-claim ang sa iyo rito o sa Dashboard mo.',
    'Borrow small, build your credit': 'Humiram nang maliit, buuin ang credit mo',
    'Small person-to-person loans with one amount, one date, and no Moodeng fees.':
       'Maliliit na loan mula tao sa tao: isang halaga, isang petsa, at walang fee mula sa Moodeng.',
    'Join Moodeng': 'Sumali sa Moodeng',
    'Tell us where to send your food voucher.': 'Sabihin sa amin kung saan ipapadala ang food voucher code mo.',
-   'Thanks for inviting them. Where should we send your voucher code?':
-      'Salamat sa pag-invite sa kanila. Saan namin ipapadala ang voucher code mo?',
-   'Thanks for joining with a friend. Where should we send your voucher code?':
-      'Salamat sa pagsali kasama ang kaibigan mo. Saan namin ipapadala ang voucher code mo?',
    'Full name': 'Buong pangalan',
    'Mobile number': 'Mobile number',
    Embed: 'I-embed',
    'Close share': 'Isara ang share',
    'More share options': 'Iba pang paraan ng pag-share',
-   'Free meal for both of you: a ₱100 voucher for you and a ₱100 voucher for your friend.':
-      'Libreng kain para sa inyong dalawa: ₱100 voucher para sa iyo at ₱100 voucher para sa kaibigan mo.',
    'You repaid on time. Treat yourself!': 'Nakapagbayad ka on time. I-treat mo ang sarili mo!',
-   'Your friend repaid on time. Free meal!': 'Nakapagbayad on time ang kaibigan mo. Libreng kain!',
-   'You repaid on time. Free meal!': 'Nakapagbayad ka on time. Libreng kain!',
    'Moodeng grew to Rising. Treat yourself!': 'Lumaki si Moodeng hanggang Rising. I-treat mo ang sarili mo!',
    'Moodeng grew to Prime. Treat yourself!': 'Lumaki si Moodeng hanggang Prime. I-treat mo ang sarili mo!',
    'Moodeng reached Apex. Feast time!': 'Naabot ni Moodeng ang Apex. Handaan na!',
@@ -222,17 +207,14 @@ export const filipinoCoverageB: Record<string, string> = {
    'Mobile number (GCash)': 'Mobile number (GCash)',
    'Email (optional)': 'Email (optional)',
    'Send My Voucher': 'Ipadala ang voucher ko',
-   'Free meal for both of us — Moodeng Credit': 'Libreng kain para sa ating dalawa — Moodeng Credit',
    Rejected: 'Tinanggihan',
    'Unavailable right now': 'Hindi available ngayon',
    'Friends joined:': 'Mga kaibigang sumali:',
    '· Repaid on time:': '· Nagbayad on time:',
    "You're invited by": 'Nag-imbita sa iyo:',
    'a friend': 'isang kaibigan',
-   '₱100 food voucher each': 'Tig-₱100 food voucher',
    'When you repay your first loan on time, you and': 'Kapag nabayaran mo on time ang una mong loan, ikaw at',
    'your friend': 'ang kaibigan mo',
-   'both get one.': 'ay parehong makakakuha nito.',
    'Already have an account?': 'May account ka na?',
 
    // src/views/dashboard-v2/components/DashboardV2Banners.tsx
@@ -629,6 +611,28 @@ export const filipinoCoverageB: Record<string, string> = {
    'Join the Moodeng borrower group on Facebook or Telegram so we can introduce you to great moo-lenders.':
       'Sumali sa Moodeng borrower group sa Facebook o Telegram para maipakilala ka namin sa mahuhusay na moo-lender.',
    'Join on Telegram': 'Sumali sa Telegram',
+   'Request sent': 'Naipadala na ang request',
+   "Moo-lenders review every request. Once they've looked at yours, they may fund it. This can take some time.":
+      'Sinusuri ng mga moo-lender ang bawat request. Kapag natingnan na nila ang sa iyo, puwede nila itong pondohan. Puwedeng tumagal ito nang kaunti.',
+   'Meet moo-lenders in our group': 'Kilalanin ang mga moo-lender sa group namin',
+   'Questions? Message us': 'May tanong? Mag-message sa amin',
+   'Emma & George · Moodeng team': 'Emma & George · Moodeng team',
+   "We've passed it to our moo-lenders.": 'Naipasa na namin ito sa mga moo-lender namin.',
+   "We've passed it to moo-lenders.": 'Naipasa na namin sa mga moo-lender.',
+   "We'll get back to you.": 'Babalikan ka namin.',
+   'Join our group': 'Sumali sa group namin',
+   'Message us': 'Mag-message sa amin',
+   "They review every request and may fund it. It can take some time. We'll get back to you.":
+      'Sinusuri nila ang bawat request at puwede nila itong pondohan. Puwedeng tumagal ito. Babalikan ka namin.',
+   // src/components/verification/VerifyYourselfModal.tsx (accepted IDs)
+   'Verify with your ID': 'Mag-verify gamit ang ID mo',
+   'IDs that work': 'Mga ID na puwede',
+   "My ID isn't listed": 'Wala sa listahan ang ID ko',
+   'Continue with my ID': 'Ituloy gamit ang ID ko',
+   'A photo of your ID and a quick selfie.': 'Isang litrato ng ID mo at mabilis na selfie.',
+   'No ID like these?': 'Walang ganitong ID?',
+   // src/views/dashboard/components/LoanRequestModal.tsx (fixed terms)
+   '30 days to pay. On time = a bigger limit next time.': '30 araw para magbayad. On time = mas mataas na limit sa susunod.',
    'Join on Facebook': 'Sumali sa Facebook',
 
    // src/views/dashboard/components/TrustScoreSection.tsx
@@ -808,5 +812,35 @@ export const filipinoCoverageB: Record<string, string> = {
    'This is where the borrower sets the amount, repayment, date, and reason. Sending it is when their ID gets checked.':
       'Dito ilalagay ng borrower ang amount, bayad, petsa, at dahilan. Pagpadala nito, saka iche-check ang ID nila.',
    'New borrowers set up, have a short call with the team, then fill in a request. A quick ID check is the last step of sending it.':
-      'Ang bagong borrower ay mag-se-set up, may maikling call sa team, tapos magfi-fill in ng request. Ang mabilis na ID check ang huling hakbang bago ito maipadala.'
+      'Ang bagong borrower ay mag-se-set up, may maikling call sa team, tapos magfi-fill in ng request. Ang mabilis na ID check ang huling hakbang bago ito maipadala.',
+   // Second-half rule (2026-11-27): Repay screen before and after paying early.
+   'Only payments in the 2nd half of a loan grow it. Next time, borrow your full limit and pay in the 2nd half.':
+      'Ang bayad lang sa 2nd half ng loan ang nagpapalaki nito. Sa susunod, hiramin ang buong limit mo at magbayad sa 2nd half.',
+   'to raise your limit: the 2nd half of your loan.': 'para tumaas ang limit mo: ang 2nd half ng loan mo.',
+   'Pay in the 2nd half of your loan': 'Magbayad sa 2nd half ng loan mo',
+   // Home header without level numbers (2026-11-27).
+   'Next loan': 'Susunod na loan',
+   // Limit Spin (2026-11-27).
+   // Pay anytime, spin on day 3 (2026-11-28).
+   'Your spin unlocks': 'Magbubukas ang spin mo sa',
+   'Your spin is almost ready': 'Malapit nang ma-ready ang spin mo',
+   'Play Shark Chomp while you wait 🦈': 'Laruin ang Shark Chomp habang naghihintay 🦈',
+   'Beat level 3 of Shark Chomp: +$1 on your spin 🦈': 'Talunin ang level 3 ng Shark Chomp: +$1 sa spin mo 🦈',
+   'Paying earns a spin.': 'May spin ka kapag nagbayad.',
+   'It unlocks': 'Magbubukas sa',
+   'to earn a spin 🎡': 'para may spin ka 🎡',
+   'Play Shark Chomp 🦈': 'Laruin ang Shark Chomp 🦈',
+   'First loan': 'Unang loan',
+   'Pay back a full-limit loan in its best days to grow your limit.':
+      'Bayaran ang full-limit loan sa pinakamagandang araw nito para tumaas ang limit mo.',
+   'Get verified to unlock your first $15 loan.': 'Magpa-verify para ma-unlock ang una mong $15 loan.',
+   'When should you pay to grow your limit?': 'Kailan ka dapat magbayad para tumaas ang limit mo?',
+   'Right after you borrow': 'Agad pagkatapos manghiram',
+   'In the 2nd half of your loan': 'Sa 2nd half ng loan mo',
+   'A week after the due date': 'Isang linggo pagkatapos ng due date',
+   'Any time at all': 'Kahit kailan',
+   'Yes — pay in the 2nd half of your loan, by the due day. Your limit grows after that.':
+      'Tama — magbayad sa 2nd half ng loan mo, hanggang sa due day. Tataas ang limit mo pagkatapos.',
+   'Not quite — only payments in the 2nd half of your loan, by the due day, grow your limit.':
+      'Hindi pa — ang bayad lang sa 2nd half ng loan mo, hanggang sa due day, ang nagpapataas ng limit mo.'
 };

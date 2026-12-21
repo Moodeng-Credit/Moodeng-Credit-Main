@@ -159,6 +159,8 @@ export async function recordAdminFunding(payload: {
 /** Per-borrower cap check for a loan (admin-fund-loan cap_status). */
 export interface LoanCapStatus {
    capped: boolean;
+   /** Soft cap: warn the team, never block or tell the borrower. */
+   soft?: boolean;
    cap: number | null;
    note: string | null;
    inUse: number;
@@ -172,6 +174,87 @@ export async function getLoanCapStatus(loanId: string): Promise<LoanCapStatus> {
    const { data, error } = await supabase.functions.invoke('admin-fund-loan', { body: { action: 'cap_status', loanId } });
    if (error) throw new Error(error.message || 'Could not check the cap');
    return data as LoanCapStatus;
+}
+
+/** Another account that shares a WhatsApp / Facebook / phone / wallet / cash-out address / ID with the borrower. */
+export interface FundingLink {
+   user_id: string;
+   username: string | null;
+   name: string | null;
+   status: string | null;
+   via: string[];
+   loans: number;
+   owed: number;
+}
+
+/** Final check before funding (admin-fund-loan linked_status). */
+export async function getLoanFundingLinks(loanId: string): Promise<FundingLink[]> {
+   const supabase = getSupabaseBrowserClient();
+   const { data, error } = await supabase.functions.invoke('admin-fund-loan', { body: { action: 'linked_status', loanId } });
+   if (error || !Array.isArray(data?.links)) throw new Error(data?.error || error?.message || 'Could not check other accounts');
+   return data.links as FundingLink[];
+}
+
+/** One check in the risk verdict (supabase/functions/_shared/riskVerdict.ts). */
+export interface RiskCheck {
+   key: string;
+   title: string;
+   status: 'ok' | 'watch' | 'stop' | 'none';
+   lines: string[];
+}
+
+/** The one risk check for a borrower: every check 1 by 1, a rule verdict, and the AI's read (it may raise it). */
+export interface RiskVerdict {
+   stage: 'pre_call' | 'pre_fund' | 'manual';
+   verdict: 'go' | 'careful' | 'stop';
+   rule_verdict: 'go' | 'careful' | 'stop';
+   checks: RiskCheck[];
+   ai: { verdict?: string | null; summary?: string; worries?: string[]; ask_on_call?: string[]; error?: string } | null;
+   at: string;
+}
+
+/** The risk check saved under the request card (≤12 h), or a fresh one (fresh = "Run the check again"). Null = off / test account. */
+export async function getLoanRiskVerdict(loanId: string, fresh = false): Promise<RiskVerdict | null> {
+   const supabase = getSupabaseBrowserClient();
+   const { data, error } = await supabase.functions.invoke('admin-fund-loan', { body: { action: 'risk_verdict', loanId, fresh } });
+   if (error || !data || data.error) throw new Error(data?.error || error?.message || 'Could not run the risk check');
+   return (data.verdict ?? null) as RiskVerdict | null;
+}
+
+/** Info the team asked this borrower for (proof link) that isn't settled yet. Read live, right before funding. */
+export interface ProofAsk {
+   state: 'open' | 'submitted';
+   /** What we asked for. */
+   labels: string[];
+   /** ... but nothing new from them: our system asked for one more paper by itself. */
+   ours?: boolean;
+   /** What our system finds of those papers (an older database sends none). Its view, not a fact: one upload can hold several. */
+   team_view?: { missing?: string[]; in?: string[]; unsure?: string[] } | null;
+   asked_by: string | null;
+   asked_at: string;
+   opened_at: string | null;
+   submitted_at: string | null;
+   /** When the request is removed on its own (null = it won't be). */
+   remove_at: string | null;
+   /** Something came in since, on any way in, and nobody checked it yet: the request is not removed until someone does. */
+   elsewhere?: boolean;
+   fund_anyway: { reason: string; by: string | null; at: string } | null;
+}
+
+/** Null = nothing asked, or all reviewed. 'gone' = the request was removed or already funded. */
+export async function getLoanProofAsk(loanId: string): Promise<ProofAsk | 'gone' | null> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('proof_ask_for_loan' as never, { p_loan: loanId } as never);
+   if (error) throw new Error(error.message || 'Could not check the info we asked for');
+   const row = data as (ProofAsk & { gone?: boolean }) | null;
+   return row?.gone ? 'gone' : row;
+}
+
+/** Fund THIS loan without the info, with a reason (saved, posted to the team, and the request is no longer removed on its own). */
+export async function fundWithoutProof(loanId: string, reason: string): Promise<ProofAsk | 'gone' | null> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('fund_without_proof' as never, { p_loan: loanId, p_reason: reason } as never);
+   if (error) throw new Error(error.message || 'Could not save your reason');
+   const row = data as (ProofAsk & { gone?: boolean }) | null;
+   return row?.gone ? 'gone' : row;
 }
 
 /** Override a borrower's cap for this loan, with a reason (saved and posted to the team). */

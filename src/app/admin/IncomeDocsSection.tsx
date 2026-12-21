@@ -2,13 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import {
-   type AdminIncomeDocument,
-   decideIncomeDocument,
-   incomeDocumentUrl,
-   listIncomeDocuments,
-   listIncomeDocumentsForUser
-} from '@/app/admin/adminSupabase';
+import { type AdminIncomeDocument, decideIncomeDocument, incomeDocumentUrl, listIncomeDocuments } from '@/app/admin/adminSupabase';
+import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
+import { redLabels } from '@/app/admin/incomeDocRedLabel';
+import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
+
+import { claimedIncome, isPlacedBand } from '../../../supabase/functions/_shared/saidPay';
 
 const personLabel = (p: AdminIncomeDocument['user']) =>
    p ? p.display_name?.trim() || (p.username ? `@${p.username}` : 'Unknown') : 'Deleted account';
@@ -28,7 +27,17 @@ const VERDICT_BADGE: Record<string, { label: string; className: string }> = {
    resend: { label: '↩️ Asked to resend', className: 'bg-[#3a2d4f] text-[#cfc6dd]' }
 };
 
-const CHECK_ICON: Record<string, string> = { pass: '✅', warn: '🟠', fail: '🔴', skip: '➖' };
+// ✅ = the paper shows it, ⚪ = not shown yet (supabase/functions/_shared/incomeCard.ts).
+const CHECK_ICON: Record<string, string> = { pass: '✅', warn: '🟠', fail: '🔴', skip: '⚪' };
+/** "Looks good" may not stand next to a part of the proof that is still missing. */
+const verdictBadge = (doc: AdminIncomeDocument) =>
+   doc.verdict === 'looks_good' &&
+   !doc.decision &&
+   doc.checks?.some((c) => c.status === 'skip' && (c.key === 'income' || c.key === 'recent'))
+      ? { label: '⏳ Not proven yet', className: 'bg-amber-500 text-black' }
+      : doc.verdict
+        ? VERDICT_BADGE[doc.verdict]
+        : null;
 
 const bkk = (iso: string) =>
    new Date(iso).toLocaleString('en-US', { timeZone: 'Asia/Bangkok', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -100,7 +109,20 @@ function DocPreviews({ files, onOpen }: { files: AdminIncomeDocument['files']; o
  * With `userId`: only that borrower's sends, decided ones too (call sheet + their account in Admin → Users),
  * so the team sees every proof and the AI's read while deciding the case. Team-only, never shown to them.
  */
-export default function IncomeDocsSection({ userId }: { userId?: string } = {}) {
+export default function IncomeDocsSection({
+   userId,
+   since,
+   newSince,
+   onCount
+}: {
+   userId?: string;
+   /** Call sheet: sends after this time (ms) get a NEW tag. */
+   newSince?: number;
+   /** With `userId`: only sends at/after this time (ISO), and nothing at all when there are none. */
+   since?: string;
+   /** How many sends are shown, once loaded (the call sheet's "Since the call" card). */
+   onCount?: (n: number) => void;
+} = {}) {
    const [docs, setDocs] = useState<AdminIncomeDocument[]>([]);
    const [loading, setLoading] = useState(true);
    const [error, setError] = useState<string | null>(null);
@@ -115,7 +137,7 @@ export default function IncomeDocsSection({ userId }: { userId?: string } = {}) 
    const load = useCallback(async () => {
       setLoading(true);
       try {
-         setDocs(await (userId ? listIncomeDocumentsForUser(userId) : listIncomeDocuments()));
+         setDocs(await (userId ? sharedIncomeDocs(userId) : listIncomeDocuments()));
          setError(null);
       } catch (err) {
          setError(errorMessage(err));
@@ -152,27 +174,41 @@ export default function IncomeDocsSection({ userId }: { userId?: string } = {}) 
       }
    }, []);
 
-   // Yours to decide: no decision yet, and not already sent back to the borrower to fix.
-   // Sent back to the borrower but with fraud signs (risk red) stays on the list.
-   const toReview = docs.filter((d) => !d.decision && (d.verdict !== 'resend' || d.risk === 'red'));
+   // Yours to decide: no decision yet, not already sent back to the borrower to fix, and not from an
+   // account already rejected. Sent back to the borrower but with fraud signs (risk red) stays on the list.
+   const toReview = docs.filter(incomeDocWaiting);
+   const rejectedAccount = (d: AdminIncomeDocument) => d.user?.loan_access_status === 'rejected';
    // Sent back to fix: still listed (newest first, like everything else) so the upload can be seen
    // and approved anyway, but not counted as "to review".
-   const resent = docs.filter((d) => !d.decision && d.verdict === 'resend' && d.risk !== 'red');
+   const resent = docs.filter((d) => !d.decision && !rejectedAccount(d) && d.verdict === 'resend' && d.risk !== 'red');
    const focused = docs.find((d) => d.id === focusId);
+   const sinceMs = since ? Date.parse(since) : NaN;
    const shown = userId
-      ? docs
-      : [...(focused ? [focused] : []), ...(showReviewed ? docs : docs.filter((d) => !d.decision)).filter((d) => d !== focused)];
+      ? Number.isNaN(sinceMs)
+         ? docs
+         : docs.filter((d) => Date.parse(d.created_at) >= sinceMs)
+      : [
+           ...(focused ? [focused] : []),
+           ...(showReviewed ? docs : docs.filter((d) => !d.decision && !rejectedAccount(d))).filter((d) => d !== focused)
+        ];
+
+   useEffect(() => {
+      if (!loading) onCount?.(shown.length);
+   }, [loading, shown.length, onCount]);
 
    useEffect(() => {
       if (focused) document.getElementById(`income-doc-${focused.id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
    }, [focused]);
+
+   if (since && !shown.length) return null;
 
    return (
       <section className="space-y-4">
          {userId ? (
             <div className="flex items-center justify-between gap-3">
                <p className="text-sm font-black uppercase text-[#a89bb8]">
-                  Proof of income · team only{docs.length ? ` (${docs.length} ${docs.length === 1 ? 'send' : 'sends'})` : ''}
+                  {since ? 'Proof of income (page or Messenger)' : 'Proof of income · team only'}
+                  {shown.length ? ` (${shown.length} ${shown.length === 1 ? 'send' : 'sends'})` : ''}
                </p>
                <button
                   type="button"
@@ -203,7 +239,7 @@ export default function IncomeDocsSection({ userId }: { userId?: string } = {}) 
                      onClick={() => setShowReviewed((v) => !v)}
                      className="rounded-full bg-[#241044] px-4 py-1.5 text-sm font-black text-[#a89bb8]"
                   >
-                     {showReviewed ? 'Hide decided' : 'Show decided too'}
+                     {showReviewed ? 'Hide decided' : 'Show decided + rejected too'}
                   </button>
                   <button
                      type="button"
@@ -222,8 +258,9 @@ export default function IncomeDocsSection({ userId }: { userId?: string } = {}) 
 
          <ul className="space-y-3">
             {shown.map((doc) => {
-               const rows = doc.extracted?.transactions ?? [];
-               const currency = doc.extracted?.currency ?? 'PHP';
+               // Two accounts in one send: each has its own table, its own currency and its own T1, T2…
+               const accounts = [doc.extracted, ...(doc.extracted?.accounts ?? [])].flatMap((a) => (a?.transactions?.length ? [a] : []));
+               const rowCount = accounts.reduce((n, a) => n + (a.transactions?.length ?? 0), 0);
                return (
                   <li
                      key={doc.id}
@@ -233,12 +270,18 @@ export default function IncomeDocsSection({ userId }: { userId?: string } = {}) 
                      <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
                            <p className="text-lg font-black text-white">
-                              {doc.risk === 'red' ? (
+                              {newSince !== undefined && Date.parse(doc.created_at) > newSince ? (
+                                 <span className="mr-2 rounded-lg bg-[#f5c542] px-2 py-0.5 text-sm font-black text-[#1c0a3a]">NEW</span>
+                              ) : null}
+                              {redLabels(doc.risk, doc.flags).fraud ? (
                                  <span className="mr-2 rounded-lg bg-red-600 px-2 py-0.5 text-sm text-white">🚨 Fraud signs</span>
                               ) : null}
-                              {doc.verdict ? (
-                                 <span className={`mr-2 rounded-lg px-2 py-0.5 text-sm ${VERDICT_BADGE[doc.verdict].className}`}>
-                                    {VERDICT_BADGE[doc.verdict].label}
+                              {redLabels(doc.risk, doc.flags).gambling ? (
+                                 <span className="mr-2 rounded-lg bg-red-600 px-2 py-0.5 text-sm text-white">🎰 Gambling</span>
+                              ) : null}
+                              {verdictBadge(doc) ? (
+                                 <span className={`mr-2 rounded-lg px-2 py-0.5 text-sm ${verdictBadge(doc)?.className}`}>
+                                    {verdictBadge(doc)?.label}
                                  </span>
                               ) : null}
                               {doc.score != null ? <span className="mr-2 rounded-lg bg-white/10 px-2 py-0.5">{doc.score}/100</span> : null}
@@ -246,26 +289,34 @@ export default function IncomeDocsSection({ userId }: { userId?: string } = {}) 
                            </p>
                            <p className="text-sm font-medium text-[#a89bb8]">
                               {(doc.doc_type ?? 'document').replace(/_/g, ' ')} · sent {bkk(doc.created_at)}
-                              {doc.note === 'Sent on Messenger' ? ' 💬' : ''}
+                              {doc.note?.startsWith('Sent on Messenger')
+                                 ? doc.note.endsWith('unasked')
+                                    ? ' 💬 (sent unasked)'
+                                    : ' 💬'
+                                 : ''}
                               {doc.requested_amount ? ` · asking $${Number(doc.requested_amount)}` : ''}
                               {doc.tier
                                  ? ` · $${doc.tier.min} step (${doc.tier.months ? `${doc.tier.months}+ months` : 'any recent'}${doc.tier.fresh ? ', fresh' : ''}${doc.tier.maxShare != null ? `, repay ≤${Math.round(doc.tier.maxShare * 100)}%` : ''}${doc.tier.liveCall ? ', live GCash on call' : ''}${doc.tier.autoApprove ? ', approves itself if every check passes' : ''})`
                                  : ''}
                               {doc.note ? ` · “${doc.note}”` : ''}
-                              {doc.user?.monthly_income ? ` · bio says ${doc.user.monthly_income}/month` : ''}
+                              {doc.user?.monthly_income
+                                 ? isPlacedBand(doc.user.monthly_income)
+                                    ? ` · we placed them at ${claimedIncome(doc.user.monthly_income)?.label} a month`
+                                    : ` · they said ${claimedIncome(doc.user.monthly_income)?.label ?? doc.user.monthly_income} a month`
+                                 : ''}
                               {doc.decision
                                  ? ` · ${doc.decision === 'approved' ? '✅ approved' : '❌ declined'} by ${doc.decided_by ?? 'admin'}${doc.notified_at ? ' · borrower told' : ''}`
                                  : ''}
                            </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                           {rows.length ? (
+                           {rowCount ? (
                               <button
                                  type="button"
                                  onClick={() => setOpenRows((cur) => (cur === doc.id ? null : doc.id))}
                                  className="rounded-xl bg-[#241044] px-3 py-1.5 text-sm font-black text-[#cfc6dd]"
                               >
-                                 {openRows === doc.id ? 'Hide rows' : `Rows (${rows.length})`}
+                                 {openRows === doc.id ? 'Hide rows' : `Rows (${rowCount})`}
                               </button>
                            ) : null}
                            <button
@@ -293,11 +344,11 @@ export default function IncomeDocsSection({ userId }: { userId?: string } = {}) 
                            {doc.checks.map((c) => (
                               <li
                                  key={c.key}
-                                 className="rounded-lg bg-white/5 px-3 py-1.5 text-sm text-[#e8e0f2]"
+                                 className="rounded-lg bg-white/5 px-3 py-1.5 [overflow-wrap:anywhere] text-sm text-[#e8e0f2]"
                                  title={c.notes.join('\n')}
                               >
                                  {CHECK_ICON[c.status]} <b>{c.label}</b>
-                                 {c.status === 'skip' ? (
+                                 {c.status === 'skip' && !c.notes[0] ? (
                                     <span className="block text-xs text-[#a89bb8]">Not checked — couldn’t read it</span>
                                  ) : null}
                                  {c.status !== 'pass' && c.notes[0] ? (
@@ -313,9 +364,9 @@ export default function IncomeDocsSection({ userId }: { userId?: string } = {}) 
                         </p>
                      ) : null}
                      {doc.status === 'done' && doc.memo ? (
-                        <p className="mt-3 whitespace-pre-line text-[15px] leading-6 text-[#e8e0f2]">{doc.memo}</p>
+                        <p className="mt-3 whitespace-pre-line [overflow-wrap:anywhere] text-[15px] leading-6 text-[#e8e0f2]">{doc.memo}</p>
                      ) : (
-                        <p className="mt-3 text-sm font-bold text-[#cfc6dd]">
+                        <p className="mt-3 [overflow-wrap:anywhere] text-sm font-bold text-[#cfc6dd]">
                            {doc.status === 'failed' ? `⚠️ ${doc.error}` : STATUS_LINE[doc.status]}
                         </p>
                      )}
@@ -356,12 +407,6 @@ export default function IncomeDocsSection({ userId }: { userId?: string } = {}) 
                      {doc.ai_note ? (
                         <p className="mt-2 rounded-xl bg-white/5 px-3 py-2 text-[15px] leading-6 text-[#e8e0f2]">🤖 {doc.ai_note}</p>
                      ) : null}
-                     {doc.repay_chance != null ? (
-                        <p className="mt-1 text-sm text-[#cfc6dd]">
-                           🎯 AI: {doc.repay_chance}% chance of repaying on time
-                           {doc.repay_reasons?.length ? ` — ${doc.repay_reasons.join('; ')}` : ''}
-                        </p>
-                     ) : null}
                      {doc.questions?.length ? (
                         <div className="mt-2 flex flex-col gap-2 rounded-xl bg-white/5 px-3 py-2 text-[15px] leading-6 text-[#e8e0f2]">
                            <p className="text-sm font-semibold text-[#a89bb8]">
@@ -395,41 +440,53 @@ export default function IncomeDocsSection({ userId }: { userId?: string } = {}) 
 
                      {openRows === doc.id ? (
                         <div className="mt-3 overflow-x-auto">
-                           <table className="w-full min-w-[560px] text-left text-sm">
-                              <thead className="text-[#a89bb8]">
-                                 <tr>
-                                    <th className="py-1 pr-2">#</th>
-                                    <th className="py-1 pr-2">Date</th>
-                                    <th className="py-1 pr-2">Description</th>
-                                    <th className="py-1 pr-2 text-right">Amount</th>
-                                    <th className="py-1 pr-2 text-right">Balance</th>
-                                    <th className="py-1">Read from (page)</th>
-                                 </tr>
-                              </thead>
-                              <tbody>
-                                 {rows.map((row, i) => (
-                                    // Rows are a fixed list read once from the file; position is their id ([T4]).
-                                    // eslint-disable-next-line react/no-array-index-key
-                                    <tr key={i} className="border-t border-[#3a2d4f] text-[#e8e0f2]">
-                                       <td className="py-1 pr-2 font-mono text-[#a89bb8]">T{i + 1}</td>
-                                       <td className="whitespace-nowrap py-1 pr-2">{row.date}</td>
-                                       <td className="py-1 pr-2">{row.description}</td>
-                                       <td
-                                          className={`py-1 pr-2 text-right font-mono ${row.amount > 0 ? 'text-emerald-300' : 'text-[#cfc6dd]'}`}
-                                       >
-                                          {row.amount > 0 ? '+' : ''}
-                                          {row.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} {currency}
-                                       </td>
-                                       <td className="py-1 pr-2 text-right font-mono">
-                                          {row.balance?.toLocaleString('en-US', { maximumFractionDigits: 2 }) ?? '—'}
-                                       </td>
-                                       <td className="py-1 font-mono text-xs text-[#a89bb8]">
-                                          “{row.source_text}” (p{row.page})
-                                       </td>
-                                    </tr>
-                                 ))}
-                              </tbody>
-                           </table>
+                           {accounts.map((account, n) => (
+                              // A fixed list read once from the files; position is the account's id.
+                              // eslint-disable-next-line react/no-array-index-key
+                              <div key={n} className={n ? 'mt-5' : undefined}>
+                                 {accounts.length > 1 ? (
+                                    <p className="mb-1 text-sm font-black text-white">
+                                       {account.institution ?? `Account ${n + 1}`} ({account.currency ?? 'currency not printed'})
+                                    </p>
+                                 ) : null}
+                                 <table className="w-full min-w-[560px] text-left text-sm">
+                                    <thead className="text-[#a89bb8]">
+                                       <tr>
+                                          <th className="py-1 pr-2">#</th>
+                                          <th className="py-1 pr-2">Date</th>
+                                          <th className="py-1 pr-2">Description</th>
+                                          <th className="py-1 pr-2 text-right">Amount</th>
+                                          <th className="py-1 pr-2 text-right">Balance</th>
+                                          <th className="py-1">Read from (page)</th>
+                                       </tr>
+                                    </thead>
+                                    <tbody>
+                                       {(account.transactions ?? []).map((row, i) => (
+                                          // Rows are a fixed list read once from the file; position is their id ([T4]).
+                                          // eslint-disable-next-line react/no-array-index-key
+                                          <tr key={i} className="border-t border-[#3a2d4f] text-[#e8e0f2]">
+                                             <td className="py-1 pr-2 font-mono text-[#a89bb8]">T{i + 1}</td>
+                                             <td className="whitespace-nowrap py-1 pr-2">{row.date}</td>
+                                             <td className="py-1 pr-2">{row.description}</td>
+                                             <td
+                                                className={`py-1 pr-2 text-right font-mono ${row.amount > 0 ? 'text-emerald-300' : 'text-[#cfc6dd]'}`}
+                                             >
+                                                {row.amount > 0 ? '+' : ''}
+                                                {row.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })}{' '}
+                                                {account.currency ?? 'PHP'}
+                                             </td>
+                                             <td className="py-1 pr-2 text-right font-mono">
+                                                {row.balance?.toLocaleString('en-US', { maximumFractionDigits: 2 }) ?? '—'}
+                                             </td>
+                                             <td className="py-1 font-mono text-xs text-[#a89bb8]">
+                                                “{row.source_text}” (p{row.page})
+                                             </td>
+                                          </tr>
+                                       ))}
+                                    </tbody>
+                                 </table>
+                              </div>
+                           ))}
                         </div>
                      ) : null}
                   </li>

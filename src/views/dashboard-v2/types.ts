@@ -30,8 +30,14 @@ export interface DashboardV2Due {
    deadline: string;
    /** From when paying it counts for food vouchers (the loan's halfway day), ISO; null when unknown. */
    rewardFrom?: string | null;
+   /** End of the loan's FINAL due day (a two-payment loan's last part): the limit window ends here. */
+   finalDeadline?: string | null;
    /** The zone its due day is measured in, for showing dates. */
    zone?: string;
+   /** When the money was sent, ISO (repaying within 48h of this never raises the limit). */
+   fundedAt?: string | null;
+   /** Amount borrowed, USD (a full-limit loan is the one that levels up). */
+   principal?: number;
    lenderName: string;
    isOverdue: boolean;
 }
@@ -51,8 +57,10 @@ export interface DashboardV2Model {
    tier: MoodengTierId;
    mood: MoodengMood;
    creditLevel: number;
-   /** Current borrowing limit in USD (0 until verified). */
+   /** Current borrowing limit in USD (0 until verified). The usable one: never above my_pace's limit (spec 6f). */
    creditLimit: number;
+   /** my_pace's limit is below the stored one (or has not answered yet): show the limit, never a "next loan" promise. */
+   paceCapped?: boolean;
    /** How much of the limit open loans and live requests are using right now, in USD. */
    creditInUse: number;
    creditHint: CreditLevelHint;

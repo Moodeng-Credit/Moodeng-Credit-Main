@@ -1,7 +1,8 @@
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
 import { isPreviewHost } from '@/lib/previewHost';
+import { arePreviewParamsAllowed, usePreviewParamsOptIn } from '@/views/dashboard-v2/previewParams';
 import { SAMPLE_STATES } from '@/views/dashboard-v2/sampleStates';
 import type { DashboardV2Language, DashboardV2Model, DashboardV2PreviewState } from '@/views/dashboard-v2/types';
 import { useDashboardV2Model } from '@/views/dashboard-v2/useDashboardV2Model';
@@ -28,14 +29,21 @@ export interface DashboardV2PreviewContext {
    language: DashboardV2Language;
    /** Carries the preview state + language onto links between preview pages. */
    previewSearch: string;
+   /** Sample-data query params (?state=, ?ceiling=, ?fast=1, ?limit, ?rates=1) apply here: never on the live /dashboard. */
+   previewParams: boolean;
 }
 
 /** Real data when signed in ("My data"), otherwise the Figma sample for the chosen state. */
 export function useDashboardV2Preview(): DashboardV2PreviewContext {
    const [searchParams] = useSearchParams();
+   const { pathname } = useLocation();
    const { locale } = useLocalization();
    const { model: realModel, isSignedIn, isReady } = useDashboardV2Model();
-   const requestedState = searchParams.get('state');
+   // On the live site's real dashboard, ?state= is ignored: a signed-in borrower always sees their own data.
+   // Only a dedicated preview route (App.tsx <PreviewParamsRoute>) opts in.
+   const optIn = usePreviewParamsOptIn();
+   const previewParams = arePreviewParamsAllowed({ optIn, previewHost: isPreviewHost(), pathname });
+   const requestedState = previewParams ? searchParams.get('state') : null;
    const previewState: DashboardV2PreviewState = isPreviewState(requestedState) ? requestedState : isSignedIn ? 'real' : 'verified';
    const isReal = previewState === 'real' && isSignedIn;
    // Follow the language the user picked in the app: Filipino copy only for Filipino, English for
@@ -54,6 +62,7 @@ export function useDashboardV2Preview(): DashboardV2PreviewContext {
       isSignedIn,
       isReady,
       language,
-      previewSearch
+      previewSearch,
+      previewParams
    };
 }

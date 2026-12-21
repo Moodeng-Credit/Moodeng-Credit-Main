@@ -1,6 +1,6 @@
 'use client';
 
-export type DemoKey = 'platform' | 'monday' | 'map' | 'console' | 'spec';
+export type DemoKey = 'platform';
 
 type DemoPage = {
    key: DemoKey;
@@ -19,39 +19,6 @@ const demoPages: Record<DemoKey, DemoPage> = {
       blurb:
          'The full B2B product, both sides of the vault. A Moodeng view (Overview, Integration, Underwriting, Marketplace, Vault, Traction) and a Partner Lender portal (Dashboard, Draw Funds, Loan Book) — switch with the toggle top-right. On brand, gamified lender milestones, no live data.',
       tip: 'Toggle Moodeng / Partner Lender top-right. Every tab, button, animation and the Draw flow are live in-page. Open full screen to present it as its own page.'
-   },
-   monday: {
-      key: 'monday',
-      file: '/demo-b2b/monday-problem.html',
-      title: 'The Monday Problem',
-      blurb:
-         'The pain, almost wordless. A lender with every peso already lent, 412 approved applicants waiting, and a funding market that refuses on eligibility rather than price. Ends on the return-on-equity swing.',
-      tip: 'Arrow keys move between the three scenes. The Kasama / Bahay toggle switches lender — Bahay is the one nobody will quote.'
-   },
-   map: {
-      key: 'map',
-      file: '/demo-b2b/facility-console.html?view=map',
-      title: 'Pool map',
-      blurb:
-         'Every loan in the facility drawn as one cell, grouped by the week it was originated. Colour is state, a dashed border means it is excluded from the borrowing base, and old vintages carry a watch flag.',
-      tip: 'The most visual screen. Hover any cell to inspect the loan, click to pin it. Scroll down to watch the vintages age from green to red.'
-   },
-   console: {
-      key: 'console',
-      file: '/demo-b2b/facility-console.html?view=overview',
-      title: 'Facility console',
-      blurb:
-         'The product a partner lender would log into. Borrowing base waterfall, covenant tests, reporting calendar, debt service schedule and draw requests, all wired to live in-page state.',
-      tip: 'Start on the suspended draw: submit the overdue certificate, then draw. Prepaying principal puts availability back up.'
-   },
-   spec: {
-      key: 'spec',
-      file: '/demo-b2b/facility-spec.html',
-      title: 'Facility build spec',
-      blurb:
-         'What has to exist before the demo stops being a mock: two tables, three edge functions, and the commercial decisions still open.',
-      tip: 'Internal. Not for the video — this is the engineering follow-up.',
-      internal: true
    }
 };
 

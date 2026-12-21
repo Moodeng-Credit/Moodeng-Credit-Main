@@ -1,6 +1,6 @@
 import { type ChangeEvent, type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ChevronDown, LoaderCircle } from 'lucide-react';
+import { ArrowRight, ChevronDown, LoaderCircle } from 'lucide-react';
 import posthog from 'posthog-js';
 import { useDispatch } from 'react-redux';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -16,6 +16,7 @@ import {
    SIGNUP_RESEND_STORAGE_KEY,
    SMS_RESEND_STORAGE_KEY
 } from '@/lib/authPaths';
+import { isFacebookPrimaryHere } from '@/lib/facebookAuth';
 import { buildAndroidIntentUrl, type InAppBrowserInfo, isFacebookInApp, openInSafari, setInAppNoticeHidden } from '@/lib/inAppBrowser';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { getLastUsedAuth } from '@/lib/lastUsedAuth';
@@ -36,6 +37,15 @@ type Props = {
    initialPhone?: string;
    /** Sign-in only: show "Use password instead" for people who set a password. */
    onUsePassword?: () => void;
+   /** Outlined (not solid purple) submit: a bold Facebook button above is the main choice. */
+   quietSubmit?: boolean;
+   /**
+    * Sign-in's short look (George, 2026-11-25): no label or helper line, the phone box sends with an arrow
+    * inside it and shows "Globe ✓" / "DITO ✓" in the box. Warnings and errors still show below.
+    */
+   compact?: boolean;
+   /** Told which box shows (phone or email), on mount and on every switch. */
+   onChannelChange?: (channel: OtpChannel) => void;
 };
 
 // Same screen a brand-new account lands on after verifying a code.
@@ -71,7 +81,17 @@ export function pickInitialChannel(options: {
  * it; typing a letter or "@" switches to email, digits to phone. Sign-up creates the account;
  * sign-in never does. The code screen is /auth/verify-code.
  */
-export function PasswordlessAuthForm({ mode, inApp, initialEmail = '', initialChannel, initialPhone = '', onUsePassword }: Props) {
+export function PasswordlessAuthForm({
+   mode,
+   inApp,
+   initialEmail = '',
+   initialChannel,
+   initialPhone = '',
+   onUsePassword,
+   quietSubmit = false,
+   compact = false,
+   onChannelChange
+}: Props) {
    const navigate = useNavigate();
    const dispatch = useDispatch<AppDispatch>();
    const [searchParams] = useSearchParams();
@@ -99,7 +119,9 @@ export function PasswordlessAuthForm({ mode, inApp, initialEmail = '', initialCh
    const facebookInApp = isFacebookInApp(inApp);
    const isSms = channel === 'sms';
    // Email-first sign-up (guest account, no code until after Facebook) — in-app browsers only,
-   // behind the guest_signup_enabled setting.
+   // behind the guest_signup_enabled setting. Not where "Continue with Facebook" leads (Facebook/Messenger/
+   // Instagram since 2026-11-24): 0 of 24 guests made in Nov were approved and guests can't sign in again
+   // outside Facebook, so there the email box sends a real code instead. The Facebook kill switch brings guests back.
    const [guestSignupEnabled, setGuestSignupEnabled] = useState(false);
    const [emailTaken, setEmailTaken] = useState(false);
    // UniSMS's shared sender can't text Smart, TNT or Sun numbers, so a Smart-looking prefix goes
@@ -107,8 +129,18 @@ export function PasswordlessAuthForm({ mode, inApp, initialEmail = '', initialCh
    const phoneCheck = isSms ? checkPhPhone(value) : null;
    const network = phoneCheck?.kind === 'ok' ? phNetwork(phoneCheck.e164) : null;
    const smartBlocked = network === 'smart';
+   const networkOk = network === 'globe' || network === 'dito';
+   // Compact box: the send button is an arrow inside it, for phone and email alike (Smart numbers get
+   // "Log in with email" instead). Purple once what's typed can be sent.
+   const compactArrow = compact && !smartBlocked;
+   const readyToSend = isSms ? phoneCheck?.kind === 'ok' : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+   // "Use phone number instead" is for the Philippines (SMS codes are PH-only): left off the compact email box elsewhere.
+   const offerSwitch = smsEnabled && !smartBlocked && (!compact || isSms || isLikelyPhilippines());
    useEffect(() => {
-      if (mode !== 'signup' || !inApp.isInApp) return;
+      onChannelChange?.(channel);
+   }, [channel, onChannelChange]);
+   useEffect(() => {
+      if (mode !== 'signup' || !inApp.isInApp || isFacebookPrimaryHere(inApp)) return;
       let cancelled = false;
       void Promise.resolve(getSupabaseBrowserClient().rpc('get_guest_signup_enabled'))
          .then(({ data }) => {
@@ -296,10 +328,15 @@ export function PasswordlessAuthForm({ mode, inApp, initialEmail = '', initialCh
 
    return (
       <form onSubmit={handleSubmit} className="flex w-full max-w-[400px] flex-col gap-3" noValidate>
-         <label htmlFor="otp-input" className="text-base font-semibold tracking-[-0.02em] text-[#040033] dark:text-[#F8F4FF]">
+         <label
+            htmlFor="otp-input"
+            className={compact ? 'sr-only' : 'text-base font-semibold tracking-[-0.02em] text-[#040033] dark:text-[#F8F4FF]'}
+         >
             {isSms ? 'Mobile number' : 'Email address'}
          </label>
-         <div className="flex h-14 items-center gap-2 rounded-2xl border border-[#B5ACBE] bg-[#FBFAFD] pl-1.5 pr-4 shadow-[0_2px_4px_rgba(27,28,29,0.04)] focus-within:border-[#8336F0] dark:border-[#3D2D5A] dark:bg-[#1E1530]">
+         <div
+            className={`flex h-14 items-center gap-2 rounded-2xl border border-[#B5ACBE] bg-[#FBFAFD] pl-1.5 ${compactArrow ? 'pr-1.5' : 'pr-4'} shadow-[0_2px_4px_rgba(27,28,29,0.04)] focus-within:border-[#8336F0] dark:border-[#3D2D5A] dark:bg-[#1E1530]`}
+         >
             <button
                type="button"
                onClick={() => (smsEnabled ? switchTo(isSms ? 'email' : 'sms') : undefined)}
@@ -309,7 +346,8 @@ export function PasswordlessAuthForm({ mode, inApp, initialEmail = '', initialCh
             >
                {isSms ? <PhFlag /> : <span aria-hidden>✉️</span>}
                {isSms ? <span>+63</span> : null}
-               {smsEnabled ? <ChevronDown className="h-4 w-4 text-[#70617F]" aria-hidden /> : null}
+               {/* Compact phone box: no ▾ ("Use email instead" sits right under it), so the number has room. */}
+               {smsEnabled && !compactArrow ? <ChevronDown className="h-4 w-4 text-[#70617F]" aria-hidden /> : null}
             </button>
             <input
                id="otp-input"
@@ -323,8 +361,30 @@ export function PasswordlessAuthForm({ mode, inApp, initialEmail = '', initialCh
                aria-describedby="otp-help"
                className="min-w-0 flex-1 bg-transparent text-base text-[#040033] outline-none placeholder:text-[#70617F] dark:text-[#F0EAFF] dark:placeholder:text-[#6B5880]"
             />
+            {compactArrow && networkOk ? (
+               <span className="shrink-0 whitespace-nowrap rounded-full bg-[#E9F6EE] px-1.5 py-0.5 text-[11px] font-bold text-[#1B5E36] dark:bg-[#12301F] dark:text-[#8FE0AE]">
+                  {network === 'globe' ? 'Globe ✓' : 'DITO ✓'}
+               </span>
+            ) : null}
+            {compactArrow ? (
+               <button
+                  key="arrow-submit"
+                  type="submit"
+                  disabled={isSending}
+                  aria-label={isSms ? 'Text me a code' : 'Email me a code'}
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white transition-opacity hover:opacity-95 disabled:opacity-70 ${
+                     readyToSend ? 'bg-[#6010D2]' : 'bg-[#CFC6DA] dark:bg-[#3D2D5A]'
+                  }`}
+               >
+                  {isSending ? (
+                     <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden />
+                  ) : (
+                     <ArrowRight className="h-5 w-5" aria-hidden />
+                  )}
+               </button>
+            ) : null}
          </div>
-         {isSms && (network === 'globe' || network === 'dito') ? (
+         {compact && !smartBlocked ? null : isSms && networkOk ? (
             <p
                id="otp-help"
                role="status"
@@ -410,25 +470,36 @@ export function PasswordlessAuthForm({ mode, inApp, initialEmail = '', initialCh
             >
                {mode === 'signup' ? 'Sign up with email' : 'Log in with email'}
             </button>
-         ) : (
+         ) : compactArrow ? null : (
             <button
                key="submit"
                type="submit"
                disabled={isSending}
-               className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-base font-semibold tracking-[-0.02em] text-[#FDFCFD] transition-opacity hover:opacity-95 disabled:opacity-70"
-               style={{ backgroundColor: '#6010D2' }}
+               className={`flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-base font-semibold tracking-[-0.02em] transition-opacity hover:opacity-95 disabled:opacity-70 ${
+                  quietSubmit
+                     ? 'border-2 border-[#6010D2] bg-transparent text-[#6010D2] dark:border-[#C084FC] dark:text-[#C084FC]'
+                     : 'bg-[#6010D2] text-[#FDFCFD]'
+               }`}
             >
                {isSending ? <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden /> : null}
-               {isSending ? 'Sending…' : mode === 'signup' ? 'Continue' : isSms ? 'Text me a code' : 'Email me a code'}
+               {isSending
+                  ? 'Sending…'
+                  : mode === 'signup'
+                    ? 'Continue'
+                    : isSms
+                      ? 'Text me a code'
+                      : compact
+                        ? 'Send code'
+                        : 'Email me a code'}
             </button>
          )}
 
          {/* One line of "instead" links: phone screen offers email; email screen offers phone and,
              on sign-in, a password (passwords go with an email). */}
-         {(smsEnabled && !smartBlocked) || (onUsePassword && !isSms) ? (
+         {offerSwitch || (onUsePassword && !isSms) ? (
             <p className="self-center text-center text-sm text-[#70617F] dark:text-[#A89BB8]">
                Use{' '}
-               {smsEnabled && !smartBlocked ? (
+               {offerSwitch ? (
                   <button
                      type="button"
                      onClick={() => switchTo(isSms ? 'email' : 'sms')}
@@ -437,7 +508,7 @@ export function PasswordlessAuthForm({ mode, inApp, initialEmail = '', initialCh
                      {isSms ? 'email' : 'phone number'}
                   </button>
                ) : null}
-               {smsEnabled && !smartBlocked && onUsePassword && !isSms ? ' or ' : null}
+               {offerSwitch && onUsePassword && !isSms ? ' or ' : null}
                {onUsePassword && !isSms ? (
                   <button
                      type="button"

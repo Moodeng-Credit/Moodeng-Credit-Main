@@ -2,16 +2,21 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { Check, CircleCheck, Ear, ExternalLink, Paperclip, TriangleAlert, Video } from 'lucide-react';
+import { Link } from 'react-router-dom';
+
 import { type AdminCallApprovalRow, recheckAdminCallForm, rejectAdminUser, sendAdminCallFacebookSteps } from '@/app/admin/adminSupabase';
-import IndonesiaContactCard from '@/app/admin/IndonesiaContactCard';
-import SocialHandlesLine from '@/app/admin/SocialHandlesLine';
+import { Fold, INPUT, MAIN_BUTTON, Part, Question, QUIET_BUTTON, Segments, TEXT_LINK, Tick } from '@/app/admin/call/callParts';
+import CallBriefCard from '@/app/admin/CallBrief';
+import { FaceStrip, useCallFaces } from '@/app/admin/CallFaces';
+import CallFollowupsPanel from '@/app/admin/CallFollowupsPanel';
 import { type CheckField, currentVerdict, type FormCheck, tallyCheck } from '@/app/admin/callFormCheck';
+import CallSentBack from '@/app/admin/CallSentBack';
 import {
    type BotAnswers,
    type CallScreening,
    type CallSheetProfile,
    type CallTranscript,
-   CASH_VIDEOS,
    EXCHANGES,
    influencerFor,
    INFLUENCERS,
@@ -27,8 +32,22 @@ import {
    saveLoanCap,
    type ScreeningAnswers
 } from '@/app/admin/callSheetData';
+import IndonesiaContactCard from '@/app/admin/IndonesiaContactCard';
+import InterviewVideosBlock from '@/app/admin/InterviewVideosBlock';
 import ProofHistory from '@/app/admin/ProofHistory';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
+import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
+import { AMBITION_LABEL, JOB_TIME_LABEL } from '@/app/admin/scorecard/scorecardModel';
+import { sharedDossier } from '@/app/admin/sharedLoads';
+import SocialHandlesLine from '@/app/admin/SocialHandlesLine';
+import TruthFunnel from '@/app/admin/TruthFunnel';
+import FilesSection from '@/app/admin/user/files/FilesSection';
+import { CARD } from '@/app/admin/user/pageParts';
+import { newestDataAt } from '@/app/admin/user/userDossierModel';
+import VideoAnswersBlock from '@/app/admin/VideoAnswersBlock';
+import { JOB_START_BANDS, type JobStartBand } from '@/lib/evidence/claims';
+
+import { saidPayText } from '../../../supabase/functions/_shared/saidPay';
 
 // Admin → Call approvals → Call sheet: everything the host needs on a borrower's onboarding call in
 // one place — who they are (bio, checks, loans), the screening questions to fill in while talking
@@ -37,79 +56,49 @@ import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
 
 const money = (n: number) => `$${n.toFixed(n % 1 ? 2 : 0)}`;
 const label = (v: string | null | undefined) => (v ? v.replace(/_/g, ' ') : '—');
-const income = (v: string | null) => (v ? (v.endsWith('_plus') ? `$${v.replace('_plus', '+')}` : `$${v.replace('_', '–')}`) : '—');
+/** A dollar band's code in words: "150_300" → "$150–300". */
+const dollars = (v: string | null) =>
+   !v
+      ? '—'
+      : v.endsWith('_plus')
+        ? `$${v.replace('_plus', '+')}`
+        : v.startsWith('under_')
+          ? `Under $${v.slice(6)}`
+          : `$${v.replace('_', '–')}`;
 const AUTOSAVE_MS = 1200;
-
-// Tally-style building blocks, compact so the whole sheet fits on one screen: a numbered question with an
-// inline hint, a soft input, a lettered choice row.
-function Question({ n, title, hint, children }: { n: number; title: string; hint?: string; children: React.ReactNode }) {
-   return (
-      <section>
-         <p className="text-[14px] font-semibold leading-[18px] text-[#1f1f1f]">
-            <span className="mr-1.5 text-[12px] font-medium text-[#6b55f7]">{n} →</span>
-            {title}
-            {hint ? <span className="ml-1.5 font-normal text-[#9a9a9a]">{hint}</span> : null}
-         </p>
-         <div className="mt-1">{children}</div>
-      </section>
-   );
-}
-
-const inputClass =
-   'w-full rounded-md border border-[#e3e3e3] bg-white px-2.5 py-1.5 text-[14px] text-[#1f1f1f] placeholder:text-[#b3b3b3] focus:border-[#6b55f7] focus:outline-none focus:ring-2 focus:ring-[#6b55f7]/20';
-
-function Choice({
-   letter,
-   selected,
-   onClick,
-   children
-}: {
-   letter: string;
-   selected: boolean;
-   onClick: () => void;
-   children: React.ReactNode;
-}) {
-   return (
-      <button
-         aria-pressed={selected}
-         className={`flex w-full items-start gap-2 rounded-md border px-2 py-1.5 text-left text-[13px] leading-[17px] transition ${
-            selected ? 'border-[#6b55f7] bg-[#f4f1ff] text-[#1f1f1f]' : 'border-[#e3e3e3] bg-white text-[#37352f] hover:bg-[#fafafa]'
-         }`}
-         onClick={onClick}
-         type="button"
-      >
-         <span
-            className={`grid size-[18px] shrink-0 place-items-center rounded border text-[10px] font-semibold ${
-               selected ? 'border-[#6b55f7] bg-[#6b55f7] text-white' : 'border-[#d4d4d4] text-[#7a7a7a]'
-            }`}
-         >
-            {selected ? '✓' : letter}
-         </span>
-         <span className="min-w-0 flex-1">{children}</span>
-      </button>
-   );
-}
+/** Zoom can miss a join (another link, another account). When the team marked them as showed up, the line says both. */
+const attendanceSaid = (row: Pick<AdminCallApprovalRow, 'attendance' | 'outcome'>) =>
+   row.attendance && row.outcome === 'attended' && !row.attendance.startsWith('✅')
+      ? `${row.attendance.replace(/\.$/, '')} (the team marked them as showed up)`
+      : row.attendance;
 
 const RISK_TONE: Record<string, string> = {
-   low: 'bg-[#e7f6ec] text-[#1f7a3d]',
-   medium: 'bg-[#fff4e0] text-[#9a5b00]',
+   low: 'bg-[#e7f6ec] text-[#17663a]',
+   medium: 'bg-[#fff4e0] text-[#8a5200]',
    high: 'bg-[#fde8e8] text-[#b42318]'
 };
 
 function TranscriptBlock({ transcript }: { transcript: CallTranscript | null }) {
-   if (!transcript) {
+   if (!transcript)
       return (
-         <section className="rounded-xl border border-dashed border-[#e3e3e3] p-5 text-[15px] text-[#7a7a7a]">
-            <b className="text-[#1f1f1f]">Call transcript & AI risk summary</b> — appears here a few minutes after a recorded Zoom call
-            ends.
-         </section>
+         <Part title="Call transcript">
+            <p className="text-sm text-[#6b6280]">
+               The transcript and the AI&apos;s summary show here a few minutes after a recorded Zoom call ends.
+            </p>
+         </Part>
       );
-   }
    const s = transcript.summary;
-   const list = (title: string, items?: string[]) =>
+   const fact = (title: string, text?: string | null) =>
+      text ? (
+         <div>
+            <dt className="font-semibold text-[#1c1530]">{title}</dt>
+            <dd>{text}</dd>
+         </div>
+      ) : null;
+   const list = (title: string, items?: string[], tone = 'text-[#1c1530]') =>
       items?.length ? (
          <div>
-            <p className="font-semibold text-[#1f1f1f]">{title}</p>
+            <h3 className={`font-semibold ${tone}`}>{title}</h3>
             <ul className="ml-5 list-disc">
                {items.map((item) => (
                   <li key={item}>{item}</li>
@@ -118,57 +107,41 @@ function TranscriptBlock({ transcript }: { transcript: CallTranscript | null }) 
          </div>
       ) : null;
    return (
-      <section className="space-y-3 rounded-xl border border-[#e3e3e3] bg-white p-5 text-[15px] text-[#37352f]">
-         <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-[18px] font-semibold text-[#1f1f1f]">AI risk summary</h3>
+      <Part hint="What the AI heard. A second pair of ears, not a decision." title="Call transcript">
+         <div className="max-w-prose space-y-4 text-[15px] leading-relaxed text-[#3d3353]">
             {transcript.riskLevel ? (
-               <span className={`rounded-full px-2 py-0.5 text-[12px] font-semibold uppercase ${RISK_TONE[transcript.riskLevel]}`}>
+               <span
+                  className={`inline-block rounded-md px-2 py-0.5 text-[13px] font-semibold first-letter:uppercase ${RISK_TONE[transcript.riskLevel]}`}
+               >
                   {transcript.riskLevel} risk
                </span>
             ) : null}
-            <span className="text-[13px] text-[#9a9a9a]">a second pair of ears, not a decision</span>
+            {s ? (
+               <>
+                  {s.summary ? <p className="text-[#1c1530]">{s.summary}</p> : null}
+                  <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                     {fact('Loan use', s.loan_use)}
+                     {fact('Repayment plan', s.repayment_plan)}
+                     {fact('Work and income', s.income_and_work)}
+                     {fact('Matches their bio?', s.consistency_with_bio)}
+                  </dl>
+                  {list('Red flags', s.red_flags, 'text-[#b42318]')}
+                  {list('Good signs', s.positives, 'text-[#17663a]')}
+                  {list('Ask next time', s.follow_up_questions)}
+               </>
+            ) : (
+               <p className="text-[#8a5200]">
+                  {transcript.summaryError ? `The summary failed: ${transcript.summaryError}` : 'The summary is being written…'}
+               </p>
+            )}
          </div>
-         {s ? (
-            <>
-               {s.summary ? <p className="text-[16px] text-[#1f1f1f]">{s.summary}</p> : null}
-               <div className="grid gap-2 sm:grid-cols-2">
-                  {s.loan_use ? (
-                     <p>
-                        <b>Loan use:</b> {s.loan_use}
-                     </p>
-                  ) : null}
-                  {s.repayment_plan ? (
-                     <p>
-                        <b>Repayment plan:</b> {s.repayment_plan}
-                     </p>
-                  ) : null}
-                  {s.income_and_work ? (
-                     <p>
-                        <b>Work & income:</b> {s.income_and_work}
-                     </p>
-                  ) : null}
-                  {s.consistency_with_bio ? (
-                     <p>
-                        <b>Matches their bio?</b> {s.consistency_with_bio}
-                     </p>
-                  ) : null}
-               </div>
-               {list('🚩 Red flags', s.red_flags)}
-               {list('👍 Positives', s.positives)}
-               {list('Ask next time', s.follow_up_questions)}
-            </>
-         ) : (
-            <p className="text-[#9a5b00]">
-               {transcript.summaryError ? `Summary failed: ${transcript.summaryError}` : 'Summary is being written…'}
-            </p>
-         )}
          <details>
-            <summary className="cursor-pointer font-semibold text-[#6b55f7]">Full transcript</summary>
-            <pre className="mt-2 max-h-[360px] overflow-y-auto whitespace-pre-wrap rounded-lg bg-[#fafafa] p-3 font-sans text-[14px]">
+            <summary className={`cursor-pointer text-[15px] ${TEXT_LINK}`}>Full transcript</summary>
+            <pre className="mt-2 max-h-[360px] overflow-y-auto whitespace-pre-wrap rounded-lg bg-[#f6f3fc] p-3 font-sans text-sm">
                {transcript.transcript}
             </pre>
          </details>
-      </section>
+      </Part>
    );
 }
 
@@ -194,37 +167,40 @@ function CheckLine({
    const said = fc ? showValue(fc.ai) : '';
    const quote = fc?.evidence ? `“${fc.evidence}”` : undefined;
    const use = (
-      <button className="ml-1.5 font-semibold text-[#6b55f7] underline" onClick={onUse} type="button">
+      <button className={`ml-1.5 ${TEXT_LINK}`} onClick={onUse} type="button">
          Use this
       </button>
    );
-   const line = (tone: string, children: React.ReactNode) => (
-      <p className={`mt-1 text-[12px] leading-[16px] ${tone}`} title={quote}>
-         {children}
+   const line = (tone: string, children: React.ReactNode, Icon?: typeof Check) => (
+      <p className={`mt-1 flex items-start gap-1.5 text-[13px] leading-snug ${tone}`} title={quote}>
+         {Icon ? <Icon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" /> : null}
+         <span>{children}</span>
       </p>
    );
    switch (verdict) {
       case 'match':
-         return line('text-[#1f7a3d]', '✓ Matches the call');
+         return line('text-[#17663a]', 'Matches the call', Check);
       case 'differs':
          return line(
-            'text-[#9a5b00]',
+            'text-[#8a5200]',
             <>
-               ⚠ The call says “{said}”{use}
-            </>
+               The call says “{said}”{use}
+            </>,
+            TriangleAlert
          );
       case 'ai_only':
          return line(
-            'text-[#5b47d6]',
+            'text-[#3d3353]',
             <>
-               ➕ Heard on the call{said ? `: “${said}”` : ''}
+               Heard on the call{said ? `: “${said}”` : ''}
                {use}
-            </>
+            </>,
+            Ear
          );
       case 'not_in_call':
-         return line('font-semibold text-[#b42318]', '⚠ Ticked, but not heard on the call');
+         return line('font-semibold text-[#b42318]', 'Ticked, but not heard on the call', TriangleAlert);
       case 'stale':
-         return line('text-[#9a9a9a]', 'Changed since the check — press Re-check');
+         return line('text-[#6b6280]', 'Changed since the check. Press Check again');
       default:
          return null;
    }
@@ -244,117 +220,111 @@ function FormCheckBar({
    if (!transcript) return null;
    const check = transcript.formCheck;
    const recheck = (
-      <button
-         className="rounded-md border border-[#e3e3e3] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#37352f] disabled:opacity-50"
-         disabled={busy}
-         onClick={onRecheck}
-         type="button"
-      >
-         {busy ? 'Checking…' : 'Re-check'}
+      <button className={QUIET_BUTTON} disabled={busy} onClick={onRecheck} type="button">
+         {busy ? 'Checking…' : 'Check again'}
       </button>
    );
-   if (!check) {
+   const box = 'flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-white px-5 py-4 text-sm text-[#3d3353]';
+   if (!check)
       return (
-         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-[#e3e3e3] px-3 py-2 text-[13px] text-[#7a7a7a]">
-            <span>
-               <b className="text-[#1f1f1f]">Call check</b> ·{' '}
-               {transcript.formCheckError ? `didn't run: ${transcript.formCheckError}` : 'comparing the form with the call…'}
-            </span>
+         <div className={`${box} border-[#e7e1f4]`}>
+            <p>
+               {transcript.formCheckError
+                  ? `The check of this form against the call did not run: ${transcript.formCheckError}`
+                  : 'Comparing this form with the call…'}
+            </p>
             {recheck}
          </div>
       );
-   }
    const t = tallyCheck(check, answers);
    const at = transcript.formCheckedAt
       ? new Date(transcript.formCheckedAt).toLocaleTimeString('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' })
       : null;
-   const tone = t.mismatch ? 'border-[#f5c99b] bg-[#fff8ef]' : 'border-[#cdebd7] bg-[#f3fbf6]';
+   const Icon = t.mismatch ? TriangleAlert : CircleCheck;
    return (
-      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-[13px] text-[#37352f] ${tone}`}>
-         <b className="text-[#1f1f1f]">{t.mismatch ? `⚠ ${t.mismatch} don't match the call` : '✓ Form matches the call'}</b>
-         <span>
-            {t.match} match{t.aiOnly ? ` · ${t.aiOnly} heard on the call but blank here` : ''}
-            {t.stale ? ` · ${t.stale} changed since the check` : ''}
-         </span>
-         {check.summary ? <span className="text-[#7a7a7a]">{check.summary}</span> : null}
-         <span className="ml-auto text-[12px] text-[#9a9a9a]">{at ? `checked ${at}` : ''}</span>
+      <div className={`${box} ${t.mismatch ? 'border-[#f0c48f]' : 'border-[#e7e1f4]'}`}>
+         <div className="min-w-0 flex-1">
+            <p className={`flex items-center gap-1.5 text-[15px] font-bold ${t.mismatch ? 'text-[#8a5200]' : 'text-[#17663a]'}`}>
+               <Icon aria-hidden="true" className="size-4 shrink-0" />
+               {t.mismatch
+                  ? `${t.mismatch} ${t.mismatch === 1 ? 'answer does' : 'answers do'} not match the call`
+                  : 'The form matches the call'}
+            </p>
+            <p>
+               {[
+                  `${t.match} match`,
+                  t.aiOnly ? `${t.aiOnly} heard on the call but blank here` : null,
+                  t.stale ? `${t.stale} changed since the check` : null,
+                  at ? `checked ${at}` : null
+               ]
+                  .filter(Boolean)
+                  .join(', ')}
+            </p>
+            {check.summary ? <p className="text-[#6b6280]">{check.summary}</p> : null}
+         </div>
          {recheck}
       </div>
    );
 }
 
-function ProfileCard({ profile }: { profile: CallSheetProfile }) {
-   const funded = profile.loans.filter((l) => l.status === 'Lent');
-   const repaid = funded.filter((l) => l.repayment === 'Paid').length;
+// What they filled in themselves. ID, repayment and papers are on the evidence card; liveness is not, so it stays here.
+function ProfileCard({ profile, signUp }: { profile: CallSheetProfile; signUp: unknown }) {
    const latest = profile.loans[0];
-   const chip = (on: boolean, text: string) => (
-      <span
-         className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${on ? 'bg-[#e7f6ec] text-[#1f7a3d]' : 'bg-[#ececea] text-[#7a7a7a]'}`}
-      >
-         {text}
-      </span>
-   );
+   const facts: Array<[string, React.ReactNode]> = [
+      [
+         'Facebook',
+         profile.facebookName || profile.facebookProfileUrl ? (
+            <a
+               className={TEXT_LINK}
+               href={
+                  profile.facebookProfileUrl ??
+                  `https://www.facebook.com/search/people/?q=${encodeURIComponent(profile.facebookName ?? '')}`
+               }
+               key="facebook"
+               rel="noopener noreferrer"
+               target="_blank"
+               title={profile.facebookProfileUrl ? 'Open their Facebook profile' : 'Search Facebook for this name'}
+            >
+               {profile.facebookName ?? 'Open profile'}
+            </a>
+         ) : (
+            'Not connected'
+         )
+      ],
+      ['Job', `${profile.profession ?? 'Not given'}${profile.incomeType ? ` (${label(profile.incomeType)})` : ''}`],
+      ['Pay, they said', saidPayText(profile.monthlyIncome, signUp) ?? dollars(profile.monthlyIncome)],
+      ['Costs a month', dollars(profile.monthlyExpenses)],
+      ['Gaps', profile.gapReasons.length ? profile.gapReasons.map(label).join(', ') : null],
+      [
+         'Joined',
+         `${profile.createdAt ? new Date(profile.createdAt).toLocaleDateString() : '—'}${profile.referralCode ? `, with code ${profile.referralCode}` : ''}`
+      ],
+      ['Liveness', profile.liveness ? 'Passed' : 'Not done'],
+      [
+         'Latest loan',
+         latest
+            ? `${money(latest.amount)}, repay ${money(latest.repay)}, ${latest.status === 'Lent' ? (latest.repayment === 'Paid' ? 'repaid' : 'active') : latest.status.toLowerCase()}${latest.reason ? `: “${latest.reason.slice(0, 70)}”` : ''}`
+            : null
+      ]
+   ];
    return (
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-[#f7f7f5] px-3 py-2 text-[13px] text-[#37352f]">
-         <span className="flex flex-wrap gap-1">
-            {chip(profile.facebookVerified, `Facebook ${profile.facebookVerified ? '✓' : '—'}`)}
-            {chip(profile.idVerified, `ID ${profile.idVerified ? '✓' : 'not yet'}`)}
-            {chip(profile.liveness, `Liveness ${profile.liveness ? '✓' : '—'}`)}
-            {chip(repaid > 0, funded.length ? `${funded.length} loans · ${repaid} repaid` : 'No loans yet')}
-         </span>
-         <span>
-            <b>Facebook:</b>{' '}
-            {profile.facebookName ? (
-               <a
-                  className="font-semibold text-[#6c5ce7] underline"
-                  href={
-                     profile.facebookProfileUrl ??
-                     `https://www.facebook.com/search/people/?q=${encodeURIComponent(profile.facebookName)}`
-                  }
-                  rel="noopener noreferrer"
-                  target="_blank"
-                  title={profile.facebookProfileUrl ? 'Open their Facebook profile' : 'Search Facebook for this name'}
-               >
-                  {profile.facebookName}
-               </a>
-            ) : profile.facebookProfileUrl ? (
-               <a className="text-[#6c5ce7] underline" href={profile.facebookProfileUrl} rel="noopener noreferrer" target="_blank">
-                  profile
-               </a>
-            ) : (
-               <span className="text-[#9a9a9a]">not connected</span>
-            )}
-         </span>
-         <span>
-            <b>Job:</b> {profile.profession ?? '—'} ({label(profile.incomeType)})
-         </span>
-         <span>
-            <b>Income:</b> {income(profile.monthlyIncome)}/mo · exp. {income(profile.monthlyExpenses)}
-         </span>
-         {profile.gapReasons.length ? (
-            <span>
-               <b>Gaps:</b> {profile.gapReasons.map(label).join(', ')}
-            </span>
-         ) : null}
-         <span>
-            <b>Joined:</b> {profile.createdAt ? new Date(profile.createdAt).toLocaleDateString() : '—'}
-            {profile.referralCode ? ` · ref ${profile.referralCode}` : ''}
-         </span>
-         {latest ? (
-            <span className="text-[#5a5a5a]">
-               <b className="text-[#37352f]">Latest:</b> {money(latest.amount)} → {money(latest.repay)} ·{' '}
-               {latest.status === 'Lent' ? (latest.repayment === 'Paid' ? 'repaid' : 'active') : latest.status.toLowerCase()}
-               {latest.reason ? ` · “${latest.reason.slice(0, 70)}”` : ''}
-            </span>
-         ) : null}
-      </div>
+      <dl className="text-sm">
+         {facts.map(([name, value]) =>
+            value ? (
+               <div className="flex gap-3 border-t border-[#e7e1f4] py-1.5 first:border-t-0" key={name}>
+                  <dt className="w-28 shrink-0 text-[#6b6280]">{name}</dt>
+                  <dd className="min-w-0 flex-1 break-words font-medium text-[#1c1530]">{value}</dd>
+               </div>
+            ) : null
+         )}
+      </dl>
    );
 }
 
-const FIT: Record<string, { icon: string; className: string }> = {
-   good: { icon: '🟢', className: 'bg-[#e7f6ec] text-[#1f7a3d]' },
-   talk: { icon: '🟡', className: 'bg-[#fff6db] text-[#8a6100]' },
-   review: { icon: '🔴', className: 'bg-[#fde8e8] text-[#b42318]' }
+const FIT: Record<string, string> = {
+   good: 'bg-[#e7f6ec] text-[#17663a]',
+   talk: 'bg-[#fff4e0] text-[#8a5200]',
+   review: 'bg-[#fde8e8] text-[#b42318]'
 };
 const LANG: Record<string, string> = { en: 'English', fil: 'Filipino', id: 'Bahasa Indonesia' };
 const when = (iso: string) =>
@@ -364,54 +334,59 @@ const when = (iso: string) =>
 function BotAnswersCard({ records }: { records: BotAnswers[] }) {
    if (!records.length) return null;
    return (
-      <section className="space-y-2 rounded-lg border border-[#e3e3e3] bg-white px-3 py-2.5 text-[13px] text-[#37352f]">
+      <section className="space-y-5 rounded-2xl border border-[#e7e1f4] bg-white p-5 text-sm text-[#3d3353]">
          {records.map((r) => (
-            <div key={r.id} className="space-y-1.5">
-               <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <b className="text-[14px] text-[#1f1f1f]">
+            <div className="space-y-2" key={r.id}>
+               <div>
+                  <h2 className="text-[15px] font-bold text-[#1c1530]">
                      {r.kind === 'held_off'
-                        ? '⏸️ Held off by the Messenger bot'
+                        ? 'Held off by the Messenger bot'
                         : r.kind === 'stalled'
-                          ? '🕓 Stopped partway in the Messenger bot'
-                          : '💬 Answers to the Messenger bot'}
-                  </b>
-                  <span className="text-[#9a9a9a]">
-                     {when(r.createdAt)}
-                     {r.lang ? ` · in ${LANG[r.lang] ?? r.lang}` : ''}
-                     {r.holdingAt ? ` · was holding ${when(r.holdingAt)}` : ''}
-                  </span>
-                  {r.fitVerdict ? (
-                     <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${FIT[r.fitVerdict]?.className ?? ''}`}
-                        title="Rules-based note, not a decision"
-                     >
-                        {FIT[r.fitVerdict]?.icon} Fit: {r.fitVerdict} — {r.fitReason}
-                     </span>
-                  ) : null}
-               </p>
+                          ? 'Stopped partway in the Messenger bot'
+                          : 'Answers to the Messenger bot'}
+                  </h2>
+                  <p className="text-[13px] text-[#6b6280]">
+                     {[
+                        when(r.createdAt),
+                        r.lang ? `in ${LANG[r.lang] ?? r.lang}` : null,
+                        r.holdingAt ? `was holding ${when(r.holdingAt)}` : null
+                     ]
+                        .filter(Boolean)
+                        .join(', ')}
+                  </p>
+               </div>
+               {r.fitVerdict ? (
+                  <p
+                     className={`rounded-md px-2 py-1 text-[13px] font-semibold ${FIT[r.fitVerdict] ?? ''}`}
+                     title="A note made by rules, not a decision"
+                  >
+                     Fit: {r.fitVerdict}. {r.fitReason}
+                  </p>
+               ) : null}
                {r.kind === 'held_off' ? (
-                  <p className="text-[#5a5a5a]">
+                  <p>
                      Didn&apos;t answer “{r.heldOffQuestion}” twice ({r.heldOffValue}).{' '}
                      {r.items.length ? 'What they answered before that:' : ''}
                   </p>
                ) : r.kind === 'stalled' ? (
-                  <p className="text-[#5a5a5a]">
+                  <p>
                      Stopped at “{r.heldOffQuestion}” and got one nudge. {r.items.length ? 'What they answered before that:' : ''}
                   </p>
                ) : null}
                {r.items.length ? (
-                  <dl className="grid gap-x-6 gap-y-0.5 sm:grid-cols-2">
+                  <dl>
                      {r.items.map((it) => (
-                        <div key={it.q} className="flex gap-1.5">
-                           <dt className="text-[#7a7a7a]">{it.q.replace(/\s*\((just type it|tap the main one)\)\s*$/, '')}</dt>
-                           <dd className="font-semibold text-[#1f1f1f]">{it.a}</dd>
+                        <div className="border-t border-[#e7e1f4] py-1.5 first:border-t-0" key={it.q}>
+                           <dt className="text-[13px] text-[#6b6280]">{it.q.replace(/\s*\((just type it|tap the main one)\)\s*$/, '')}</dt>
+                           <dd className="font-medium text-[#1c1530]">{it.a}</dd>
                         </div>
                      ))}
                   </dl>
                ) : null}
                {r.checks.map((c) => (
-                  <p key={c} className="text-[#8a6100]">
-                     ⚠️ {c}
+                  <p className="flex items-start gap-1.5 text-[13px] text-[#8a5200]" key={c}>
+                     <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                     {c}
                   </p>
                ))}
             </div>
@@ -426,6 +401,7 @@ function LoanCapBox({ userId }: { userId: string }) {
    const [cap, setCap] = useState<LoanCap | null | undefined>(undefined);
    const [amount, setAmount] = useState('');
    const [note, setNote] = useState('');
+   const [soft, setSoft] = useState(false);
    const [busy, setBusy] = useState(false);
    const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -437,8 +413,12 @@ function LoanCapBox({ userId }: { userId: string }) {
             setCap(c);
             setAmount(c ? String(c.capUsd) : '');
             setNote(c?.note ?? '');
+            setSoft(c?.soft ?? false);
          })
-         .catch((err) => !cancelled && (setCap(null), setMsg({ ok: false, text: err instanceof Error ? err.message : 'Could not load the cap.' })));
+         .catch(
+            (err) =>
+               !cancelled && (setCap(null), setMsg({ ok: false, text: err instanceof Error ? err.message : 'Could not load the cap.' }))
+         );
       return () => {
          cancelled = true;
       };
@@ -460,31 +440,42 @@ function LoanCapBox({ userId }: { userId: string }) {
       }
    };
    const value = Number(amount);
-   const changed = cap ? value !== cap.capUsd || note.trim() !== cap.note : amount.trim() !== '';
+   const changed = cap ? value !== cap.capUsd || note.trim() !== cap.note || soft !== cap.soft : amount.trim() !== '';
 
-   if (cap === undefined) return <p className="text-[13px] text-[#9b9a97]">Loading…</p>;
+   if (cap === undefined) return <p className="text-sm text-[#6b6280]">Loading…</p>;
    return (
-      <div className="space-y-1.5">
-         <div className="flex gap-1.5">
+      <div className="space-y-2.5">
+         <div className="flex gap-2">
             <div className="relative w-[110px] shrink-0">
-               <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[14px] text-[#9b9a97]">$</span>
+               <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[15px] text-[#6b6280]">$</span>
                <input
                   aria-label="Cap in USD"
-                  className={`${inputClass} pl-6`}
+                  className={`${INPUT} pl-7`}
                   inputMode="decimal"
                   onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
                   placeholder="none"
                   value={amount}
                />
             </div>
-            <input aria-label="Why capped" className={inputClass} onChange={(e) => setNote(e.target.value)} placeholder="Why (the team sees this)" value={note} />
+            <input
+               aria-label="Why capped"
+               className={INPUT}
+               onChange={(e) => setNote(e.target.value)}
+               placeholder="Why (the team sees this)"
+               value={note}
+            />
          </div>
-         <div className="flex gap-1.5">
+         <div className="flex gap-2">
             <button
-               className="h-9 flex-1 rounded-md bg-[#6b55f7] text-[14px] font-semibold text-white transition hover:brightness-110 disabled:opacity-40"
+               className={QUIET_BUTTON}
                disabled={busy || !changed || !(value > 0)}
                onClick={() =>
-                  void run(() => saveLoanCap(userId, value, note), `Capped at $${value}`, { capUsd: value, note: note.trim(), setAt: new Date().toISOString() })
+                  void run(() => saveLoanCap(userId, value, note, soft), `${soft ? 'Soft cap' : 'Capped'} at $${value}`, {
+                     capUsd: value,
+                     note: note.trim(),
+                     soft,
+                     setAt: new Date().toISOString()
+                  })
                }
                type="button"
             >
@@ -492,16 +483,22 @@ function LoanCapBox({ userId }: { userId: string }) {
             </button>
             {cap ? (
                <button
-                  className="h-9 rounded-md border border-[#e3e3e3] px-3 text-[14px] font-semibold text-[#37352f] hover:bg-[#fafafa] disabled:opacity-40"
+                  className={QUIET_BUTTON}
                   disabled={busy}
-                  onClick={() => void run(() => removeLoanCap(userId), 'Cap removed', null).then((ok) => ok && (setAmount(''), setNote('')))}
+                  onClick={() =>
+                     void run(() => removeLoanCap(userId), 'Cap removed', null).then((ok) => ok && (setAmount(''), setNote('')))
+                  }
                   type="button"
                >
                   Remove
                </button>
             ) : null}
          </div>
-         {msg ? <p className={`text-[13px] ${msg.ok ? 'text-[#0f7b3f]' : 'text-[#b42318]'}`}>{msg.text}</p> : null}
+         <label className="flex items-center gap-2 text-sm text-[#3d3353]">
+            <input checked={soft} onChange={(e) => setSoft(e.target.checked)} type="checkbox" />
+            Soft cap: do not hold the request or tell them, only alert the team
+         </label>
+         {msg ? <p className={`text-[13px] ${msg.ok ? 'text-[#17663a]' : 'text-[#b42318]'}`}>{msg.text}</p> : null}
       </div>
    );
 }
@@ -517,19 +514,35 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
    const [status, setStatus] = useState<'idle' | 'dirty' | 'saving' | 'saved'>('idle');
    const [transcript, setTranscript] = useState<CallTranscript | null>(null);
    const [botAnswers, setBotAnswers] = useState<BotAnswers[]>([]);
+   // A brief written before their latest loan or paper says so, as on the person page.
+   const [newestAt, setNewestAt] = useState<string | null>(null);
    const [rechecking, setRechecking] = useState(false);
    const [askingProof, setAskingProof] = useState(false);
+   // Done → "Ask them for these?" (call follow-ups: Emma's fixed asks + the host's ask: lines).
+   const [followingUp, setFollowingUp] = useState(false);
    const [fbStepsSentAt, setFbStepsSentAt] = useState<string | null>(row.fbStepsSentAt ?? null);
    const [sendingFbSteps, setSendingFbSteps] = useState(false);
    const [rejectNote, setRejectNote] = useState('');
    const [referralMsg, setReferralMsg] = useState<{ ok: boolean; text: string } | null>(null);
+   /** Their sign-up answers, from the same dossier the scorecard reads: what they said they earn (saidPay.ts). */
+   const [signUp, setSignUp] = useState<unknown>(null);
    const savingRef = useRef(false);
+   const questionsRef = useRef<HTMLDivElement>(null);
    const idRef = useRef<string | null>(null);
 
    useEffect(() => {
       let cancelled = false;
       void loadCallTranscript(row.userId).then((t) => !cancelled && setTranscript(t));
       void loadBotAnswers(row.userId).then((b) => !cancelled && setBotAnswers(b));
+      setNewestAt(null);
+      setSignUp(null);
+      sharedDossier(row.userId)
+         .then((d) => {
+            if (cancelled) return;
+            setNewestAt(d ? newestDataAt(d) : null);
+            setSignUp((d?.user.loan_checkin as { sign_up?: unknown } | null | undefined)?.sign_up ?? null);
+         })
+         .catch(() => undefined);
       loadCallSheet(row.userId, row.callStartsAt)
          .then(({ profile: p, screening: s }) => {
             if (cancelled) return;
@@ -548,10 +561,12 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
    }, [row.userId, row.callStartsAt]);
 
    useEffect(() => {
-      const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !askingProof && onClose();
+      // Esc closes what is on top first: with one of their files open, it closes the file, never the sheet under it.
+      const onKey = (e: KeyboardEvent) =>
+         e.key === 'Escape' && !askingProof && !followingUp && !document.querySelector('dialog[open]') && onClose();
       window.addEventListener('keydown', onKey);
       return () => window.removeEventListener('keydown', onKey);
-   }, [onClose, askingProof]);
+   }, [onClose, askingProof, followingUp]);
 
    const touch = () => setStatus('dirty');
    const set = <K extends keyof ScreeningAnswers>(key: K, value: ScreeningAnswers[K]) => {
@@ -573,6 +588,11 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
       }
    };
    const referredBy = answers.referredBy ?? influencerFor(profile?.referralCode ?? null) ?? '';
+
+   // Ambition is a plain 1-5 note for the scorecard: its own setter, never the lend score's (1 there rejects).
+   const pickAmbition = (n: number) => set('ambition', answers.ambition === n ? undefined : n);
+   // How long in this job: a plain note for the scorecard, same idea (tap again clears; never rejects, no confirm).
+   const pickJobTime = (b: JobStartBand) => set('jobTime', answers.jobTime === b ? undefined : b);
 
    const toggleExchange = (name: string) =>
       set(
@@ -691,15 +711,13 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
    );
 
    const name = profile?.displayName || profile?.username || row.name;
+   const face = useCallFaces([row.userId])[row.userId];
    const sheetUsername = profile?.username || row.username;
    const sheetFacebook = profile?.facebookName || row.facebookName;
-   // Title shows every name they go by, so the team can match them to Facebook / Messenger.
-   const aliases = [sheetUsername && sheetUsername !== name ? `@${sheetUsername}` : null, sheetFacebook ? `FB: ${sheetFacebook}` : null]
-      .filter(Boolean)
-      .join(' · ');
    const checks = [
       Boolean(answers.fullName?.trim()),
       Boolean(answers.role?.trim()),
+      answers.jobTime != null,
       Boolean(answers.facebookUrl?.trim()),
       Boolean(answers.tiktokUrl?.trim()),
       Boolean(answers.referral?.trim()),
@@ -708,291 +726,423 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
       Boolean(answers.showedCashInOut),
       Boolean(answers.informedTerms),
       Boolean(answers.addedEmma),
+      answers.ambition != null,
       score !== null
    ];
-   const progress = checks.filter(Boolean).length / checks.length;
+   const answered = checks.filter(Boolean).length;
 
    const statusText =
       status === 'saving'
          ? 'Saving…'
          : status === 'saved'
-           ? 'Saved ✓'
+           ? 'Saved'
            : status === 'dirty'
              ? 'Editing…'
              : screening?.updatedAt
-               ? `Saved ${new Date(screening.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+               ? `Saved ${when(screening.updatedAt)}`
                : 'Not saved yet';
 
+   // Opened from their page: the call the saved sheet is for. Nothing is said about a call until that is read.
+   const callAt = row.callStartsAt ?? screening?.callStartsAt ?? null;
+   const hasFace = Boolean(face && (face.avatar || face.clip || face.photos.length || face.proof?.length));
+   const oneToFive = [1, 2, 3, 4, 5];
+
    return (
-      <div aria-modal="true" className="fixed inset-0 z-[80] overflow-y-auto bg-white text-[#1f1f1f]" role="dialog">
-         {/* Header + progress, pinned. Everything below is laid out to fit one laptop screen. */}
-         <div className="sticky top-0 z-10 border-b border-[#f0f0f0] bg-white/95 backdrop-blur">
-            <div className="h-1 bg-[#f0f0f0]">
-               <div className="h-1 bg-[#6b55f7] transition-all" style={{ width: `${Math.round(progress * 100)}%` }} />
-            </div>
-            <div className="mx-auto flex max-w-[1100px] flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2">
-               <h1 className="min-w-0 truncate text-[18px] font-bold">{name}</h1>
-               {aliases ? <span className="min-w-0 truncate text-[14px] font-semibold text-[#37352f]">{aliases}</span> : null}
-               <span className="text-[13px] text-[#7a7a7a]">
-                  {row.callStartsAt
-                     ? new Date(row.callStartsAt).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
-                     : 'No call booked'}
-                  {row.host ? ` · with ${row.host}` : ''}
-                  {row.attendance ? ` · ${row.attendance}` : ''}
-               </span>
-               <span className="ml-auto text-[12px] text-[#9a9a9a]">{statusText}</span>
-               {row.joinUrl && !row.outcome ? (
-                  <a
-                     className="rounded-md bg-[#0b5cff] px-2.5 py-1 text-[13px] font-semibold text-white no-underline"
-                     href={row.joinUrl}
-                     rel="noreferrer"
-                     target="_blank"
+      <div
+         aria-label={`Call with ${name}`}
+         aria-modal="true"
+         className="fixed inset-0 z-[80] overflow-y-auto bg-[#f6f3fc] text-[#1c1530]"
+         role="dialog"
+      >
+         <header className="sticky top-0 z-10 border-b border-[#e7e1f4] bg-white">
+            <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-5 gap-y-2 px-5 py-2.5">
+               <div className="min-w-0 flex-1 basis-64">
+                  <h1 className="truncate text-lg font-bold leading-tight">
+                     {/* New tab: leaving the sheet mid-call would lose unsaved notes. */}
+                     <Link
+                        className="rounded text-[#1c1530] no-underline hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6d3cff]"
+                        rel="noopener"
+                        target="_blank"
+                        title="Open everything about this person (new tab)"
+                        to={`/admin/user/${row.userId}`}
+                     >
+                        {name}
+                        <ExternalLink aria-hidden="true" className="ml-1.5 inline size-3.5 text-[#6b6280]" />
+                     </Link>
+                  </h1>
+                  <p className="truncate text-[13px] text-[#6b6280]">
+                     {[
+                        callAt
+                           ? new Date(callAt).toLocaleString(undefined, {
+                                weekday: 'short',
+                                month: 'short',
+                                day: 'numeric',
+                                hour: 'numeric',
+                                minute: '2-digit'
+                             })
+                           : screening && !screening.id
+                             ? 'No call booked'
+                             : null,
+                        row.host ? `with ${row.host}` : null,
+                        attendanceSaid(row),
+                        sheetUsername && sheetUsername !== name ? `@${sheetUsername}` : null,
+                        sheetFacebook ? `Facebook: ${sheetFacebook}` : null
+                     ]
+                        .filter(Boolean)
+                        .join(', ')}
+                  </p>
+               </div>
+               <p aria-live="polite" className="text-[13px] text-[#6b6280]">
+                  <span className="font-semibold text-[#1c1530]">
+                     {answered} of {checks.length}
+                  </span>{' '}
+                  filled in. {statusText}
+                  {/* On a phone the two sides are one long column, with what we know about them first. */}
+                  <button
+                     className={`ml-3 lg:hidden ${TEXT_LINK}`}
+                     onClick={() => questionsRef.current?.scrollIntoView({ block: 'start' })}
+                     type="button"
                   >
-                     🎥 Join Zoom
-                  </a>
-               ) : null}
-               <button
-                  className="rounded-md border border-[#6b55f7] px-2.5 py-1 text-[13px] font-semibold text-[#6b55f7]"
-                  onClick={() => setAskingProof(true)}
-                  title="Send them a link to upload proof of what they said (work ID, visa, business…)"
-                  type="button"
-               >
-                  📎 Ask for proof
-               </button>
-               <button
-                  className="rounded-md bg-[#1f1f1f] px-3 py-1 text-[13px] font-semibold text-white disabled:opacity-50"
-                  disabled={status === 'saving'}
-                  onClick={async () => {
-                     await save();
-                     onClose();
-                  }}
-                  type="button"
-               >
-                  Done
-               </button>
-               <button
-                  className="rounded-md border border-[#e3e3e3] px-2.5 py-1 text-[13px] font-semibold text-[#37352f]"
-                  onClick={onClose}
-                  type="button"
-               >
-                  Close
-               </button>
+                     Go to the questions
+                  </button>
+               </p>
+               <div className="flex flex-wrap gap-1.5 sm:gap-2">
+                  {row.joinUrl && !row.outcome ? (
+                     <a className={MAIN_BUTTON} href={row.joinUrl} rel="noreferrer" target="_blank">
+                        <Video aria-hidden="true" className="size-4" /> Join Zoom
+                     </a>
+                  ) : null}
+                  <button
+                     className={QUIET_BUTTON}
+                     onClick={() => setAskingProof(true)}
+                     title="Send them a link to upload proof of what they said (work ID, visa, business…)"
+                     type="button"
+                  >
+                     <Paperclip aria-hidden="true" className="hidden size-4 text-[#6b6280] sm:block" /> Ask for proof
+                  </button>
+                  <button
+                     className="inline-flex min-h-9 items-center justify-center rounded-lg bg-[#1f1f1f] px-4 text-[13px] font-semibold text-white hover:bg-[#3a3a3a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6d3cff] disabled:opacity-50"
+                     disabled={status === 'saving'}
+                     onClick={async () => {
+                        await save();
+                        // Rejected (1) or no-show: nothing to ask. Otherwise show what to ask them for before closing.
+                        if (score === 1 || row.outcome === 'no_show') onClose();
+                        else setFollowingUp(true);
+                     }}
+                     title="Save, then see what to ask them for next (bank statement, payslips, GScore, the bill, your ask: lines)"
+                     type="button"
+                  >
+                     Done
+                  </button>
+                  <button className={QUIET_BUTTON} onClick={onClose} type="button">
+                     Close
+                  </button>
+               </div>
             </div>
-         </div>
+         </header>
 
-         <div className="mx-auto max-w-[1100px] px-5 pb-10 pt-3">
-            {error ? <p className="mb-2 rounded-md bg-[#fde8e8] p-2 text-[13px] font-semibold text-[#b42318]">{error}</p> : null}
-            {!profile && !error ? <p className="mt-6 text-[#7a7a7a]">Loading…</p> : null}
+         <div className="mx-auto max-w-[1400px] px-5 pb-4 pt-5">
+            {error ? (
+               <p className="mb-4 rounded-lg bg-[#fde8e8] px-4 py-3 text-sm font-semibold text-[#b42318]" role="alert">
+                  {error}
+               </p>
+            ) : null}
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,27rem)_minmax(0,1fr)] lg:items-start">
+               {/* Left: who they are and what we can prove. Stays in view while the host fills in the right side. */}
+               <aside
+                  aria-label="About them"
+                  className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-92px)] lg:overflow-y-auto lg:pr-1"
+               >
+                  <CallBriefCard light newestDataAt={newestAt} userId={row.userId} />
+                  {/* Papers, pay landing, paydays, bills, gambling and what is left. Shares its reads with the funnel. */}
+                  <BorrowerScorecard
+                     ambitionOverride={profile ? (answers.ambition ?? null) : undefined}
+                     jobTimeOverride={profile ? (answers.jobTime ?? null) : undefined}
+                     userId={row.userId}
+                  />
+                  {/* What they sent since the call (asked-for proof + proof of income). Hidden when there is nothing. */}
+                  <CallSentBack callStartsAt={row.callStartsAt} userId={row.userId} />
+                  <div className={CARD}>
+                     <FilesSection narrow userId={row.userId} />
+                  </div>
+                  {hasFace ? (
+                     <section className="rounded-2xl border border-[#e7e1f4] bg-white p-5">
+                        <h2 className="mb-3 text-lg font-bold leading-tight text-[#1c1530]">Who you&apos;re meeting</h2>
+                        <FaceStrip face={face} light />
+                     </section>
+                  ) : null}
+                  {/* What they recorded in the pre-screening, question by question. Hidden when there is nothing. */}
+                  <InterviewVideosBlock userId={row.userId} />
+                  {/* Three surprise questions about their own papers, answered on camera before the call. */}
+                  <VideoAnswersBlock userId={row.userId} />
+                  {/* What they told us vs each check of it, down to paying back. */}
+                  <TruthFunnel userId={row.userId} />
+                  {profile ? (
+                     <>
+                        <Fold startOpen title="What they filled in">
+                           <ProfileCard profile={profile} signUp={signUp} />
+                           <div className="mt-2 empty:hidden">
+                              <SocialHandlesLine userId={row.userId} />
+                           </div>
+                        </Fold>
+                        {/* Indonesia track: how to reach them (WhatsApp/Telegram/Facebook), Walt address, KYC + income doc. */}
+                        <IndonesiaContactCard userId={row.userId} />
+                        <BotAnswersCard records={botAnswers} />
+                        {/* Every proof they ever sent (income docs, pre-screening, proof requests) with the AI's read: team only. */}
+                        <Fold title="Full AI reads of their proof and answers">
+                           <ProofHistory userId={row.userId} />
+                        </Fold>
+                     </>
+                  ) : null}
+               </aside>
 
-            {profile ? (
-               <div className="space-y-3">
-                  <ProfileCard profile={profile} />
-                  {/* Indonesia track: how to reach them (WhatsApp/Telegram/Facebook), Walt address, KYC + income doc. */}
-                  <IndonesiaContactCard userId={row.userId} />
-                  <SocialHandlesLine userId={row.userId} />
-                  <BotAnswersCard records={botAnswers} />
-                  {/* Every proof they ever sent (income docs, pre-screening, proof requests) with the AI's read: team only. */}
-                  <ProofHistory userId={row.userId} />
-                  <FormCheckBar answers={answers} busy={rechecking} onRecheck={() => void recheck()} transcript={transcript} />
+               {/* Right: the call itself, in the order it happens. */}
+               <div className="min-w-0 scroll-mt-40 space-y-5 pb-8" ref={questionsRef}>
+                  {!profile && !error ? (
+                     <div
+                        aria-busy="true"
+                        aria-label="Loading the call sheet"
+                        className="space-y-4 rounded-2xl border border-[#e7e1f4] bg-white p-5"
+                     >
+                        {[0, 1, 2, 3].map((i) => (
+                           <div className="h-10 animate-pulse rounded-lg bg-[#efeafb] motion-reduce:animate-none" key={i} />
+                        ))}
+                     </div>
+                  ) : null}
+                  {profile ? (
+                     <>
+                        <FormCheckBar answers={answers} busy={rechecking} onRecheck={() => void recheck()} transcript={transcript} />
+                        <Part hint="Read the brief back to them and fix anything that is wrong." title="Confirm who they are">
+                           <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+                              <Question title="Full name">
+                                 <input
+                                    aria-label="Full name"
+                                    className={INPUT}
+                                    onChange={(e) => set('fullName', e.target.value)}
+                                    placeholder="Their name"
+                                    value={answers.fullName ?? ''}
+                                 />
+                                 {checkLine('fullName')}
+                              </Question>
+                              <Question title="What do they do?">
+                                 <input
+                                    aria-label="What do they do?"
+                                    className={INPUT}
+                                    onChange={(e) => set('role', e.target.value)}
+                                    placeholder="Job or specialty"
+                                    value={answers.role ?? ''}
+                                 />
+                                 {checkLine('role')}
+                              </Question>
+                              {/* Said on the call, not proven: a paper's start date wins on the scorecard. Never rejects. */}
+                              <div className="sm:col-span-2">
+                                 <Question hint="What they tell you. A paper can correct it later." title="How long in this job?">
+                                    <Segments
+                                       onPick={pickJobTime}
+                                       options={JOB_START_BANDS.map((b) => ({
+                                          value: b,
+                                          label: JOB_TIME_LABEL[b],
+                                          testId: `job-time-${b}`
+                                       }))}
+                                       value={answers.jobTime}
+                                    />
+                                 </Question>
+                              </div>
+                              <Question title="Facebook">
+                                 <input
+                                    aria-label="Facebook"
+                                    className={INPUT}
+                                    onChange={(e) => set('facebookUrl', e.target.value)}
+                                    placeholder="facebook.com/…"
+                                    value={answers.facebookUrl ?? ''}
+                                 />
+                                 {checkLine('facebookUrl')}
+                              </Question>
+                              <Question title="TikTok">
+                                 <input
+                                    aria-label="TikTok"
+                                    className={INPUT}
+                                    onChange={(e) => set('tiktokUrl', e.target.value)}
+                                    placeholder="tiktok.com/@…"
+                                    value={answers.tiktokUrl ?? ''}
+                                 />
+                                 {checkLine('tiktokUrl')}
+                              </Question>
+                              <Question title="Referred by">
+                                 <select
+                                    aria-label="Referred by"
+                                    className={INPUT}
+                                    onChange={(e) => void pickReferrer(e.target.value)}
+                                    value={referredBy}
+                                 >
+                                    <option value="">Pick one</option>
+                                    {INFLUENCERS.map((i) => (
+                                       <option key={i.code} value={i.code}>
+                                          {i.label}
+                                       </option>
+                                    ))}
+                                    <option value="other">Someone else / nobody</option>
+                                 </select>
+                                 {referralMsg ? (
+                                    <p className={`mt-1 text-[13px] ${referralMsg.ok ? 'text-[#17663a]' : 'text-[#b42318]'}`}>
+                                       {referralMsg.text}
+                                    </p>
+                                 ) : null}
+                              </Question>
+                              <Question title="How do they know us?">
+                                 <input
+                                    aria-label="How do they know us?"
+                                    className={INPUT}
+                                    onChange={(e) => set('referral', e.target.value)}
+                                    placeholder="e.g. Saw a Facebook poster"
+                                    value={answers.referral ?? ''}
+                                 />
+                                 {checkLine('referral')}
+                              </Question>
+                           </div>
+                        </Part>
 
-                  <div className="grid gap-x-6 gap-y-3 lg:grid-cols-2">
-                     <div className="space-y-2.5">
-                        <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
-                           <Question n={1} title="Full name">
-                              <input
-                                 className={inputClass}
-                                 onChange={(e) => set('fullName', e.target.value)}
-                                 placeholder="Their name"
-                                 value={answers.fullName ?? ''}
+                        <Part title="The loan">
+                           <Question title="Loan today: how would they use it for an immediate win?">
+                              <textarea
+                                 aria-label="How would they use the loan?"
+                                 className={`${INPUT} h-[76px] resize-y`}
+                                 onChange={(e) => set('loanUse', e.target.value)}
+                                 placeholder="Their words"
+                                 value={answers.loanUse ?? ''}
                               />
-                              {checkLine('fullName')}
+                              {checkLine('loanUse')}
                            </Question>
-                           <Question n={2} title="What do they do?">
-                              <input
-                                 className={inputClass}
-                                 onChange={(e) => set('role', e.target.value)}
-                                 placeholder="Role / specialty"
-                                 value={answers.role ?? ''}
-                              />
-                              {checkLine('role')}
+                           <Question hint="Pick all they use." title="Local exchange they use">
+                              <div className="flex flex-wrap gap-2">
+                                 {EXCHANGES.map((ex) => {
+                                    const on = (answers.exchanges ?? []).includes(ex);
+                                    return (
+                                       <button
+                                          aria-pressed={on}
+                                          className={`min-h-9 rounded-lg border px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#6d3cff] ${on ? 'border-[#6d3cff] bg-[#6d3cff] text-white' : 'border-[#d9d0f0] text-[#1c1530] hover:bg-[#f6f3fc]'}`}
+                                          key={ex}
+                                          onClick={() => toggleExchange(ex)}
+                                          type="button"
+                                       >
+                                          {ex}
+                                       </button>
+                                    );
+                                 })}
+                              </div>
+                              {checkLine('exchanges')}
                            </Question>
-                           <Question n={3} title="Facebook">
-                              <input
-                                 className={inputClass}
-                                 onChange={(e) => set('facebookUrl', e.target.value)}
-                                 placeholder="facebook.com/…"
-                                 value={answers.facebookUrl ?? ''}
-                              />
-                              {checkLine('facebookUrl')}
-                           </Question>
-                           <Question n={4} title="TikTok">
-                              <input
-                                 className={inputClass}
-                                 onChange={(e) => set('tiktokUrl', e.target.value)}
-                                 placeholder="tiktok.com/@…"
-                                 value={answers.tiktokUrl ?? ''}
-                              />
-                              {checkLine('tiktokUrl')}
-                           </Question>
-                        </div>
-                        <Question n={5} title="How do they know us?" hint="referred by / where they saw us">
-                           <label className="mb-2 flex items-center gap-2 text-[14px] font-semibold">
-                              Referred by
-                              <select
-                                 className={inputClass.replace('w-full', 'w-auto')}
-                                 onChange={(e) => void pickReferrer(e.target.value)}
-                                 value={referredBy}
+                        </Part>
+
+                        <Part hint="Tick each one as you cover it." title="Before you hang up">
+                           <div>
+                              <Tick
+                                 on={Boolean(answers.showedCashInOut)}
+                                 onToggle={() => set('showedCashInOut', !answers.showedCashInOut)}
+                                 title="Showed how to cash out and repay"
                               >
-                                 <option value="">—</option>
-                                 {INFLUENCERS.map((i) => (
-                                    <option key={i.code} value={i.code}>
-                                       {i.label}
-                                    </option>
-                                 ))}
-                                 <option value="other">Someone else / nobody</option>
-                              </select>
-                           </label>
-                           {referralMsg ? (
-                              <p className={`mb-2 text-[13px] ${referralMsg.ok ? 'text-[#0f7b3f]' : 'text-[#b42318]'}`}>{referralMsg.text}</p>
-                           ) : null}
-                           <input
-                              className={inputClass}
-                              onChange={(e) => set('referral', e.target.value)}
-                              placeholder="e.g. Saw a Facebook poster"
-                              value={answers.referral ?? ''}
-                           />
-                           {checkLine('referral')}
-                        </Question>
-                        <Question n={6} title="Loan today: how would they use it for an immediate win?">
-                           <textarea
-                              className={`${inputClass} h-[64px] resize-none`}
-                              onChange={(e) => set('loanUse', e.target.value)}
-                              placeholder="Their words"
-                              value={answers.loanUse ?? ''}
-                           />
-                           {checkLine('loanUse')}
-                        </Question>
-                        <Question n={7} title="Local exchange they use">
-                           <div className="flex flex-wrap gap-1.5">
-                              {EXCHANGES.map((ex) => {
-                                 const on = (answers.exchanges ?? []).includes(ex);
-                                 return (
+                                 {formCheck ? checkLine('showedCashInOut') : null}
+                              </Tick>
+                              <Tick
+                                 on={Boolean(answers.informedTerms)}
+                                 onToggle={() => set('informedTerms', !answers.informedTerms)}
+                                 title="Explained the repayment terms: a default is flagged right away and means a permanent ban across all affiliated platforms"
+                              >
+                                 {formCheck ? checkLine('informedTerms') : null}
+                              </Tick>
+                              <Tick
+                                 on={Boolean(answers.addedEmma)}
+                                 onToggle={() => set('addedEmma', !answers.addedEmma)}
+                                 title="Added Emma Moodeng and Voices Against Unfair Loan on Facebook"
+                              >
+                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-[#6b6280]">
                                     <button
-                                       aria-pressed={on}
-                                       className={`rounded-full border px-2.5 py-0.5 text-[12px] font-medium ${on ? 'border-[#6b55f7] bg-[#6b55f7] text-white' : 'border-[#e3e3e3] text-[#37352f] hover:bg-[#fafafa]'}`}
-                                       key={ex}
-                                       onClick={() => toggleExchange(ex)}
+                                       className={QUIET_BUTTON}
+                                       disabled={sendingFbSteps}
+                                       onClick={() => void sendFbSteps()}
                                        type="button"
                                     >
-                                       {on ? '✓ ' : ''}
-                                       {ex}
+                                       {sendingFbSteps ? 'Sending…' : fbStepsSentAt ? 'Send again' : 'Send Facebook steps'}
                                     </button>
-                                 );
-                              })}
+                                    <span>
+                                       {fbStepsSentAt
+                                          ? `Links sent ${new Date(fbStepsSentAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}. Accept both on Facebook, then tick.`
+                                          : 'Not sent yet. Sends the two links to their Messenger.'}
+                                    </span>
+                                 </div>
+                                 {checkLine('addedEmma')}
+                              </Tick>
                            </div>
-                           {checkLine('exchanges')}
-                        </Question>
-                     </div>
+                        </Part>
 
-                     <div className="space-y-2.5">
-                        <Question n={8} title="Before you finish, cover these">
-                           <div className="space-y-1.5">
-                              <Choice
-                                 letter="A"
-                                 onClick={() => set('showedCashInOut', !answers.showedCashInOut)}
-                                 selected={Boolean(answers.showedCashInOut)}
-                              >
-                                 Showed how to cash out and repay ·{' '}
-                                 {CASH_VIDEOS.map((v, i) => (
-                                    <a
-                                       className="font-semibold text-[#6b55f7] underline"
-                                       href={v.url}
-                                       key={v.url}
-                                       onClick={(e) => e.stopPropagation()}
-                                       rel="noreferrer"
-                                       target="_blank"
-                                    >
-                                       {i ? ' · ' : ''}▶ {v.label}
-                                    </a>
-                                 ))}
-                              </Choice>
-                              {checkLine('showedCashInOut')}
-                              <Choice
-                                 letter="B"
-                                 onClick={() => set('informedTerms', !answers.informedTerms)}
-                                 selected={Boolean(answers.informedTerms)}
-                              >
-                                 Explained the repayment terms: a default is flagged right away and means a permanent ban across all
-                                 affiliated platforms
-                              </Choice>
-                              {checkLine('informedTerms')}
-                              <Choice letter="C" onClick={() => set('addedEmma', !answers.addedEmma)} selected={Boolean(answers.addedEmma)}>
-                                 Added Emma Moodeng and Voices Against Unfair Loan on Facebook
-                              </Choice>
-                              <div className="flex items-center gap-2 pl-7 text-[11px] text-[#6f6f6f]">
-                                 <button
-                                    className="rounded-md border border-[#d9d4ff] bg-[#f4f1ff] px-2 py-1 font-semibold text-[#6b55f7] disabled:opacity-50"
-                                    disabled={sendingFbSteps}
-                                    onClick={() => void sendFbSteps()}
-                                    type="button"
-                                 >
-                                    {sendingFbSteps ? 'Sending…' : fbStepsSentAt ? 'Send again' : 'Send Facebook steps'}
-                                 </button>
-                                 <span>
-                                    {fbStepsSentAt
-                                       ? `Links sent ${new Date(fbStepsSentAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}. Accept both on Facebook, then tick.`
-                                       : 'Not sent yet. Sends the two links to their Messenger.'}
-                                 </span>
-                              </div>
-                              {checkLine('addedEmma')}
-                           </div>
-                        </Question>
-                        <div className="grid grid-cols-2 gap-x-3">
-                           <Question n={9} title="Notes">
+                        <Part title="Your decision">
+                           <Question title="Notes">
                               <textarea
-                                 className={`${inputClass} h-[76px] resize-none`}
+                                 aria-label="Notes"
+                                 className={`${INPUT} h-[180px] min-h-[96px] resize-y`}
                                  onChange={(e) => (setNotes(e.target.value), touch())}
                                  value={notes}
                               />
+                              <p className="mt-1 text-[13px] text-[#6b6280]">
+                                 Start a line with <b className="font-semibold text-[#1c1530]">ask:</b> to send it to them as written. Write{' '}
+                                 <b className="font-semibold text-[#1c1530]">skip: bank statement</b> to not ask for it.
+                              </p>
                            </Question>
-                           <Question n={10} title="Red flags" hint="if any">
+                           <Question title="Red flags, if any">
                               <textarea
-                                 className={`${inputClass} h-[76px] resize-none`}
+                                 aria-label="Red flags"
+                                 className={`${INPUT} h-[76px] min-h-[60px] resize-y`}
                                  onChange={(e) => (setRedFlags(e.target.value), touch())}
                                  value={redFlags}
                               />
                            </Question>
-                        </div>
-                        <Question n={11} title="Lend to them?" hint="1 = reject · 5 = great">
-                           <div className="flex gap-1.5">
-                              {[1, 2, 3, 4, 5].map((n) => (
-                                 <button
-                                    aria-pressed={score === n}
-                                    className={`h-9 flex-1 rounded-md border text-[15px] font-semibold transition ${
-                                       score === n
-                                          ? 'border-[#6b55f7] bg-[#6b55f7] text-white'
-                                          : 'border-[#e3e3e3] bg-white text-[#37352f] hover:bg-[#fafafa]'
-                                    }`}
-                                    key={n}
-                                    onClick={() => void pickScore(n)}
-                                    type="button"
-                                 >
-                                    {n}
-                                 </button>
-                              ))}
-                           </div>
-                           {rejectNote ? <p className="mt-1.5 whitespace-pre-line text-[13px] text-[#b42318]">{rejectNote}</p> : null}
-                        </Question>
-                        <Question n={12} title="Loan cap" hint="optional · asking above it needs a team override">
-                           <LoanCapBox userId={row.userId} />
-                        </Question>
-                     </div>
-                  </div>
-
-                  <TranscriptBlock transcript={transcript} />
+                           <Question hint="Are they trying to build something? 1 is no plan, 5 is already building." title="Ambition">
+                              <Segments
+                                 onPick={pickAmbition}
+                                 options={oneToFive.map((n) => ({
+                                    value: n,
+                                    label: n,
+                                    name: `Ambition ${n}: ${AMBITION_LABEL[n]}`,
+                                    testId: `ambition-${n}`
+                                 }))}
+                                 value={answers.ambition}
+                              />
+                              <p className="mt-1 text-[13px] text-[#6b6280]" data-testid="ambition-label">
+                                 {answers.ambition ? AMBITION_LABEL[answers.ambition] : 'Not rated'}
+                              </p>
+                           </Question>
+                           <Question
+                              hint="1 rejects them, 5 is great. For the rest, also mark Showed up on the Calls screen."
+                              title="Lend to them?"
+                           >
+                              <Segments
+                                 onPick={(n) => void pickScore(n)}
+                                 options={oneToFive.map((n) => ({ value: n, label: n, name: n === 1 ? '1: reject' : undefined }))}
+                                 value={score}
+                              />
+                              {rejectNote ? <p className="mt-1.5 whitespace-pre-line text-sm text-[#b42318]">{rejectNote}</p> : null}
+                           </Question>
+                           <Question hint="Optional. Asking for more than this needs a team override." title="Loan cap">
+                              <LoanCapBox userId={row.userId} />
+                           </Question>
+                        </Part>
+                        <TranscriptBlock transcript={transcript} />
+                     </>
+                  ) : null}
                </div>
-            ) : null}
+            </div>
          </div>
+         {followingUp ? (
+            <CallFollowupsPanel
+               firstName={(answers.fullName || profile?.displayName || '').trim().split(/\s+/)[0] || null}
+               name={name}
+               notes={notes}
+               onBack={() => setFollowingUp(false)}
+               onFinish={onClose}
+               redFlags={redFlags}
+               userId={row.userId}
+            />
+         ) : null}
          {askingProof ? (
             <ProofRequestComposer
                firstName={(answers.fullName || profile?.displayName || '').trim().split(/\s+/)[0] || null}

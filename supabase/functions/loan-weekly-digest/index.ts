@@ -22,9 +22,55 @@ import type {
 
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { billingLines, fetchDeepSeekBalance } from '../_shared/billingAlerts.ts';
+import { getSendPulseBalance } from '../_shared/sendpulse.ts';
 import { type AiCostSummary, aiCostLines, buildSignalReport, type SignalRow } from '../_shared/signalReport.ts';
-import { bangkokWeek, buildTeamLoansDue, type TeamDueLoan } from '../_shared/teamLoansDue.ts';
+import { bangkokDay, bangkokWeek, buildTeamLoansDue } from '../_shared/teamLoansDue.ts';
+import { loadTeamDueRows } from '../_shared/teamLoansDueRows.ts';
+import { callTodayText, loadCallToday } from '../_shared/reminderAnswers.ts';
+import { callQueueMorning, callQueueOn, loadCallQueueCount } from '../_shared/callQueue.ts';
+import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
 import { buildUnsentRequestMessage, UNSENT_ADMIN_URL, UNSENT_IDLE_MINUTES, UNSENT_MAX_AGE_HOURS } from '../_shared/unsentLoanRequests.ts';
+import { checkBackupCredit, checkGeminiCredit } from '../_shared/geminiCredit.ts';
+import { BILLS_ADMIN_URL, buildBillsText, type BillsDueRow } from '../_shared/billsDigest.ts';
+import { readVaultLoansDue } from '../_shared/billsDigestRead.ts';
+import { ALCHEMY_BASE_URL } from '../_shared/usdcTransfer.ts';
+import { VAULT_ADDRESS } from '../_shared/vaultWatch.ts';
+import { liveLessons, loadBaseRate, reviewBorrower } from '../_shared/borrowerAiReview.ts';
+import { runBrainLearn } from '../_shared/aiBrainLearn.ts';
+import { runUploadLearn } from '../_shared/uploadLessons.ts';
+
+// One batch of AI borrower reads: at most `limit` (default 8, max 40) and at most ~110 seconds, 3 at a
+// time. Skips (returns at once) when the switch is off, unless force.
+// deno-lint-ignore no-explicit-any
+const runReviewBatch = async (svc: any, body: Record<string, unknown>) => {
+   if (body.force !== true) {
+      const { data: sw } = await svc.from('telegram_bot_settings').select('value').eq('key', 'ai_review_batch').maybeSingle();
+      if (sw?.value !== 'on') return { ok: true, skipped: 'switched_off' };
+   }
+   const limit = Math.max(1, Math.min(40, Number(body.limit) || 8));
+   const days = Math.max(1, Math.min(60, Number(body.days) || 7));
+   const { data: due, error } = await svc.rpc('borrower_reviews_due', { p_limit: limit, p_days: days });
+   if (error) throw new Error(error.message);
+   const ids = ((due ?? []) as Array<{ user_id: string }>).map((r) => r.user_id);
+   if (body.dry === true || !ids.length) return { ok: true, due: ids.length, dry: body.dry === true };
+   const [lessons, baseRate] = await Promise.all([liveLessons(svc), loadBaseRate(svc)]);
+   const started = Date.now();
+   let done = 0;
+   const failed: string[] = [];
+   const queue = [...ids];
+   const worker = async () => {
+      while (queue.length && Date.now() - started < 110_000) {
+         const id = queue.shift() as string;
+         const res = await reviewBorrower(svc, id, { madeBy: 'batch', lessons, baseRate });
+         if (res.ok) done += 1;
+         else failed.push(`${id.slice(0, 8)}: ${res.error}`);
+      }
+   };
+   await Promise.all([worker(), worker(), worker()]);
+   return { ok: true, due: ids.length, done, failed, left: queue.length };
+};
 
 const corsHeaders = {
    'Access-Control-Allow-Origin': '*',
@@ -109,57 +155,97 @@ const sendUnsentRequestAlerts = async (supabase: SupabaseClient, test: boolean) 
    return { ok: true, sent, skipped, candidates: drafts?.length ?? 0 };
 };
 
-// { event: 'team_due', force? }: the weekly team list of unpaid loans due this week + still overdue,
-// to telegram_bot_settings.loans_due_chat_id (cron Mondays 09:00 Bangkok). Once per week: the week
-// sent is remembered in loans_due_last_week, so a repeat call that week does nothing unless forced.
-const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean) => {
+// { event: 'team_due', force?, dry? }: the daily team list of unpaid loans due in the next 7 days + still
+// overdue, to telegram_bot_settings.loans_due_chat_id (cron daily 09:00 Bangkok). Once per Bangkok day:
+// the day sent is remembered in loans_due_last_day, so a repeat call that day does nothing unless forced.
+// dry = return the text without sending. The "what predicts repayment" report still goes once a week
+// (first send of each week, i.e. Mondays), tracked in loans_due_last_week.
+const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = false) => {
    const now = new Date();
    const week = bangkokWeek(now);
-   const { data: settings } = await supabase.from('telegram_bot_settings').select('key, value').in('key', ['loans_due_chat_id', 'loans_due_last_week']);
+   const today = bangkokDay(now);
+   const { data: settings } = await supabase
+      .from('telegram_bot_settings')
+      .select('key, value')
+      .in('key', ['loans_due_chat_id', 'loans_due_last_week', 'loans_due_last_day']);
    const setting = (key: string) => (settings ?? []).find((row: { key: string }) => row.key === key)?.value as string | undefined;
    const chatId = setting('loans_due_chat_id');
    if (!chatId) return { ok: false, error: 'loans_due_chat_id is not set' };
-   if (!force && setting('loans_due_last_week') === week.key) return { ok: true, skipped: 'already sent this week' };
+   if (!force && !dry && setting('loans_due_last_day') === today.key) return { ok: true, skipped: 'already sent today' };
 
-   const { data: loans, error } = await supabase
-      .from('loans')
-      .select('due_date, total_repayment_amount, repaid_amount, on_hold_since, borrower_user_id, market')
-      .eq('loan_status', 'Lent')
-      .eq('repayment_status', 'Unpaid')
-      .not('is_test', 'is', true)
-      .is('refunded_at', null)
-      .is('offplatform_settled_at', null)
-      .not('due_date', 'is', null)
-      .lt('due_date', week.end.toISOString());
-   if (error) throw new Error(error.message);
-   const ids = [...new Set((loans ?? []).map((loan: { borrower_user_id: string | null }) => loan.borrower_user_id).filter(Boolean))];
-   const { data: users } = ids.length
-      ? await supabase.from('users').select('id, display_name, username, facebook_name, messenger_psid').in('id', ids)
-      : { data: [] };
-   const byId = new Map((users ?? []).map((user: { id: string }) => [user.id, user]));
-   const rows: TeamDueLoan[] = (loans ?? []).map((loan: any) => {
-      const user: any = byId.get(loan.borrower_user_id) ?? {};
-      return {
-         dueDate: loan.due_date,
-         owedUsd: getLoanOutstandingAmount(loan),
-         // 🇮🇩 = Indonesia track.
-         name: `${loan.market === 'ID' ? '🇮🇩 ' : ''}${String(user.display_name ?? '').trim() || user.username || 'Someone'}`,
-         username: user.username ?? null,
-         facebookName: user.facebook_name ?? null,
-         messengerContactId: user.messenger_psid ?? null,
-         onHold: Boolean(loan.on_hold_since)
-      };
-   });
+   const rows = await loadTeamDueRows(supabase, now);
 
-   const { text, keyboard } = buildTeamLoansDue(rows, now);
+   const built = buildTeamLoansDue(rows, now);
+   const keyboard = built.keyboard;
+   // Balances of the paid services that stop us when they run dry (SendPulse lapsed 2026-12-01).
+   const [sendpulseUsd, deepseek] = await Promise.all([getSendPulseBalance(), fetchDeepSeekBalance()]);
+   const billing = billingLines(sendpulseUsd, deepseek).join('\n');
+   const withBilling = `${built.text}\n\n${billing}`;
+   // A long due list leaves no room: then the balances go as their own message right after.
+   const fits = withBilling.length <= 4096;
+   const text = fits ? withBilling : built.text;
+   // "📞 Call today" (switch reminder_answers): late 3+ days with no reply on the lines we can see since the due day
+   // (again after 7 days). Its own message right after the list, so a long list never cuts it, and read only after the
+   // list went out (switch off = no read at all). Marked as listed only after it went out.
+   // While the "Call today" page is on (switch call_queue), the list is the page: one line with the count and its link
+   // (the count unreadable: the line without it, never the old list), and nothing is marked as listed (the page keeps
+   // its own "tried today"). Off = exactly as before.
+   const queueOn = await callQueueOn(supabase);
+   const morning = callQueueMorning(queueOn, queueOn ? await loadCallQueueCount(supabase) : null);
+   if (dry) {
+      const dryCall = morning.oldList ? callTodayText(await loadCallToday(supabase)) : morning.line;
+      return { ok: true, dry: true, day: today.key, loans: rows.length, text: fits ? text : `${text}\n\n---\n${billing}`, call_today: dryCall };
+   }
    await sendTelegramMessage(chatId, text, keyboard.length ? { inlineKeyboard: keyboard } : {});
-   await supabase.from('telegram_bot_settings').upsert({ key: 'loans_due_last_week', value: week.key }, { onConflict: 'key' });
-   // Then the weekly "what predicts repayment" report, to the same chat. Never breaks the due list.
-   const report = await sendSignalReport(supabase, chatId, false).catch((err) => {
-      console.error('signal report failed', err instanceof Error ? err.message : err);
-      return { ok: false };
-   });
-   return { ok: true, week: week.key, loans: rows.length, signal_report: report.ok };
+   if (!fits) await sendTelegramMessage(chatId, billing).catch((err) => console.error('billing line failed', err instanceof Error ? err.message : err));
+   if (morning.line) {
+      await sendTelegramMessage(chatId, morning.line).catch((err) => console.error('call page line failed', err instanceof Error ? err.message : err));
+   }
+   const callRows = morning.oldList ? await loadCallToday(supabase) : [];
+   const callText = callTodayText(callRows);
+   if (callText) {
+      try {
+         await sendTelegramMessage(chatId, callText.length > 4000 ? `${callText.slice(0, 3990)}\n…` : callText);
+         const { error: markError } = await supabase.rpc('call_today_mark', { p_loans: callRows.map((r) => r.loan_id) });
+         if (markError) console.error('call_today_mark failed', markError.message);
+      } catch (err) {
+         console.error('call today list failed', err instanceof Error ? err.message : err);
+      }
+   }
+   await supabase.from('telegram_bot_settings').upsert({ key: 'loans_due_last_day', value: today.key }, { onConflict: 'key' });
+   // Then, once a week, the "what predicts repayment" report to the same chat. Never breaks the due list.
+   let signalReport: boolean | null = null;
+   if (setting('loans_due_last_week') !== week.key) {
+      await supabase.from('telegram_bot_settings').upsert({ key: 'loans_due_last_week', value: week.key }, { onConflict: 'key' });
+      const report = await sendSignalReport(supabase, chatId, false).catch((err) => {
+         console.error('signal report failed', err instanceof Error ? err.message : err);
+         return { ok: false };
+      });
+      signalReport = report.ok;
+   }
+   return { ok: true, day: today.key, loans: rows.length, signal_report: signalReport };
+};
+
+// { event: 'bills', dry? }: Sundays 18:00 Bangkok, what the team owes now (BitRepo vault loans borrowers
+// repaid that the vault still shows late, affiliate payouts whose payday came, lenders whose borrower is
+// 7+ days late) to loans_due_chat_id with a button to Admin → Finance → Bills. Nothing due = no message.
+const sendBillsDue = async (supabase: SupabaseClient, dry: boolean) => {
+   const { data, error } = await supabase.rpc('bills_due_for_digest');
+   if (error) throw new Error(`bills_due: ${error.message}`);
+   const due = data as BillsDueRow;
+   const vault = await readVaultLoansDue(
+      Deno.env.get('BASE_RPC_URL')?.trim() || ALCHEMY_BASE_URL,
+      VAULT_ADDRESS,
+      due.vault_loans.map((r) => r.id)
+   );
+   const text = buildBillsText(due, vault);
+   if (!text) return { ok: true, skipped: 'nothing due' };
+   if (dry) return { ok: true, dry: true, text };
+   const { data: chat } = await supabase.from('telegram_bot_settings').select('value').eq('key', 'loans_due_chat_id').maybeSingle();
+   const chatId = (chat?.value as string | undefined)?.trim();
+   if (!chatId) return { ok: false, error: 'loans_due_chat_id is not set' };
+   await sendTelegramMessage(chatId, text, { inlineKeyboard: [[{ text: 'Open Bills', url: BILLS_ADMIN_URL }]] });
+   return { ok: true, sent: true };
 };
 
 // { event: 'signal_report', dry? }: which signals at funding (AI pre-screen, income doc, call, referral…)
@@ -342,12 +428,24 @@ serve(async (req) => {
    const body = await req.json().catch(() => ({}));
    if (body.event === 'unsent_requests') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      // This runs every 15 minutes, so it also watches the credit of Gemini (once an hour) and the backup AI. Never throws.
+      if (body.test !== true) await Promise.all([checkGeminiCredit(svc), checkBackupCredit(svc)]);
       try {
          return new Response(JSON.stringify(await sendUnsentRequestAlerts(svc, body.test === true)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       } catch (err) {
          console.error('unsent_requests failed', err instanceof Error ? err.message : err);
          return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
       }
+   }
+   // Gemini's credit now, without saving or posting.
+   if (body.event === 'gemini_credit') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return new Response(JSON.stringify(await checkGeminiCredit(svc, { dry: true })), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+   }
+   // The same for the backup AI.
+   if (body.event === 'backup_credit') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return new Response(JSON.stringify(await checkBackupCredit(svc, { dry: true })), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
    }
    if (body.event === 'signal_report') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
@@ -361,10 +459,53 @@ serve(async (req) => {
          return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
       }
    }
+   // AI borrower reads (_shared/borrowerAiReview.ts): a few borrowers per call, never-read first, then
+   // anyone whose last read is older than a week. pg_cron 'ai-review-batch' (switch ai_review_batch);
+   // {force:true} runs with the switch off (a one-off run), {dry:true} only counts who is due.
+   if (body.event === 'ai_review_batch') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      try {
+         return new Response(JSON.stringify(await runReviewBatch(svc, body)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      } catch (err) {
+         console.error('ai_review_batch failed', err instanceof Error ? err.message : err);
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+      }
+   }
+   // The AI brain's weekly learning (_shared/aiBrainLearn.ts): proposes lessons from finished loans and posts
+   // them to the team chat; nothing goes live until approved in Admin → AI brain. {dry:true} = no save, no post.
+   if (body.event === 'ai_brain_learn') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      try {
+         return new Response(JSON.stringify(await runBrainLearn(svc, { dry: body.dry === true })), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      } catch (err) {
+         console.error('ai_brain_learn failed', err instanceof Error ? err.message : err);
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+      }
+   }
+   // Daily learning from refused uploads (_shared/uploadLessons.ts): wording lessons go live for the Messenger
+   // reply, proof rules are only proposed. {dry:true} = no save, no post; {force:true} = run with nothing new.
+   if (body.event === 'upload_lessons_learn') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      try {
+         return new Response(JSON.stringify(await runUploadLearn(svc, { dry: body.dry === true, force: body.force === true })), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      } catch (err) {
+         console.error('upload_lessons_learn failed', err instanceof Error ? err.message : err);
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+      }
+   }
+   if (body.event === 'bills') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      try {
+         return new Response(JSON.stringify(await sendBillsDue(svc, body.dry === true)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      } catch (err) {
+         console.error('bills failed', err instanceof Error ? err.message : err);
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+      }
+   }
    if (body.event === 'team_due') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       try {
-         return new Response(JSON.stringify(await sendTeamLoansDue(svc, body.force === true)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+         return new Response(JSON.stringify(await sendTeamLoansDue(svc, body.force === true, body.dry === true)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       } catch (err) {
          console.error('team_due failed', err instanceof Error ? err.message : err);
          return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
@@ -377,10 +518,10 @@ serve(async (req) => {
 
    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
 
-   const { data: loans, error } = await supabase
+   const { data: loanRows, error } = await supabase
       .from('loans')
       .select(
-         'id, tracking_id, borrower_user_id, loan_amount, total_repayment_amount, repaid_amount, due_date, funded_at, lender_user_id, repayment_status'
+         '*' /* the fee discount is merged on below (loan_fee_discounts) */
       )
       .eq('loan_status', 'Lent')
       .in('repayment_status', ['Unpaid', 'Partial']);
@@ -388,6 +529,7 @@ serve(async (req) => {
    if (error) {
       return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: corsHeaders });
    }
+   const loans = await withFeeDiscounts(supabase, loanRows ?? []);
 
    const borrowerIds = Array.from(new Set((loans ?? []).map((loan) => loan.borrower_user_id).filter(Boolean))) as string[];
    const borrowers = await loadBorrowers(supabase, borrowerIds);
@@ -402,7 +544,7 @@ serve(async (req) => {
       }
 
       const bucket = borrowerBuckets.get(loan.borrower_user_id) ?? [];
-      bucket.push(loan);
+      bucket.push(feeDiscountView(loan)); // fee discount: the borrower's side
       borrowerBuckets.set(loan.borrower_user_id, bucket);
    }
 

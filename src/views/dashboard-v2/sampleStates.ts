@@ -52,7 +52,7 @@ export const SAMPLE_STATES: Record<Exclude<DashboardV2PreviewState, 'real'>, Das
       creditLevel: 0,
       creditLimit: 0,
       creditInUse: 0,
-      creditHint: { highlight: 'Verify', rest: ' to unlock LV.1' },
+      creditHint: { highlight: 'Verify', rest: ' to unlock your $15 loan' },
       summary: { repaymentsTotal: 0, active: 0, pending: 0, defaulted: 0 },
       dues: [],
       hasOverdue: false
@@ -75,6 +75,9 @@ export const SAMPLE_STATES: Record<Exclude<DashboardV2PreviewState, 'real'>, Das
             daysRemaining: 5,
             deadline: sampleDeadline(5),
             rewardFrom: sampleDeadline(1),
+            // A full-limit $15 loan in its last week: the "Your next loan" card shows "best days".
+            fundedAt: sampleDeadline(-25),
+            principal: 15,
             lenderName: 'Maricar Cruz',
             isOverdue: false
          },

@@ -31,7 +31,6 @@ export type Market = {
    id: MarketId;
    zone: string; // default IANA zone when we don't know theirs
    cur: string; // currency prefix
-   firstLoan: string; // the first $15 loan in local money
    // Upper bounds of each money question's ranges (the last button is "more than the last bound").
    bounds: { income: number[]; leftover: number[]; sales: number[]; debtAmt: number[] };
    // A bare number under this could mean thousands ("5" for ₱5k): ask instead of guessing.
@@ -43,18 +42,16 @@ export const MARKETS: Record<MarketId, Market> = {
       id: 'PH',
       zone: 'Asia/Manila',
       cur: '₱',
-      firstLoan: '₱870',
       bounds: { income: [5000, 10000, 20000, 40000], leftover: [500, 1000, 3000], sales: [1000, 3000, 7000], debtAmt: [5000, 20000, 50000] },
       bareMin: 100
    },
    // Rupiah ranges set 2026-11-01 from Indonesian wages (provincial minimum ~Rp2–5.4jt a month), rounded to
-   // what people say out loud; $15 ≈ Rp250rb. Not yet checked by the team: change the bounds here if they
+   // what people say out loud. Not yet checked by the team: change the bounds here if they
    // don't fit the borrowers we see.
    ID: {
       id: 'ID',
       zone: 'Asia/Jakarta',
       cur: 'Rp',
-      firstLoan: 'Rp250rb',
       bounds: { income: [2_000_000, 4_000_000, 6_000_000, 10_000_000], leftover: [200_000, 500_000, 1_000_000], sales: [500_000, 1_000_000, 3_000_000], debtAmt: [1_000_000, 5_000_000, 15_000_000] },
       // "500" for a range question means 500rb: anything under Rp10.000 is asked, not guessed.
       bareMin: 10_000
@@ -300,8 +297,9 @@ const T: Record<string, Record<'en' | 'fil', Text>> = {
    // No "of N": how many follow-ups apply depends on their answers, and a total that changes confuses.
    question: { en: (n, q) => `Question ${n} · ${q}`, fil: (n, q) => `Tanong ${n} · ${q}` },
    expectations: {
-      en: (l) => `Thanks! 🙏 Before you confirm, so it's clear 👇\n\n• Your first loan is small: $15 (about ${l}).\n• Your limit grows step by step: each loan repaid on time unlocks the next level. It takes a few loans, not a few days.\n• It can't be rushed, but if you pay on time, Moodeng grows with you 🦛`,
-      fil: (l) => `Salamat! 🙏 Bago mo i-confirm, para malinaw 👇\n\n• Maliit ang unang loan: $15 (mga ${l}).\n• Tumataas ang limit mo nang paunti-unti: bawat loan na nabayaran sa oras, may susunod na level. Ilang loan ito, hindi ilang araw.\n• Hindi ito mapapabilis, pero kapag on time ka, lalaki kasama mo ang Moodeng 🦛`
+      // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (the Filipino line about the limit)
+      en: `Thanks! 🙏 Before you confirm, so it's clear 👇\n\n• Your first loan is small.\n• Pay on time, at least 7 days after you get the loan, and your limit can grow little by little. It takes a few loans, not a few days.\n• It can't be rushed, but if you pay on time, Moodeng grows with you 🦛`,
+      fil: `Salamat! 🙏 Bago mo i-confirm, para malinaw 👇\n\n• Maliit ang unang loan mo.\n• Magbayad sa oras, hindi bababa sa 7 araw matapos mong makuha ang loan, at puwedeng tumaas ang limit mo nang paunti-unti. Ilang loan ito, hindi ilang araw.\n• Hindi ito mapapabilis, pero kapag on time ka, lalaki kasama mo ang Moodeng 🦛`
    },
    gotIt: { en: '👍 Got it', fil: '👍 Naiintindihan ko' },
    confirmTime: {
@@ -391,7 +389,7 @@ const ID_TEXT: Record<string, Text> = {
    none: 'Maaf, kalender kami penuh minggu ini. Tim kami akan mengirim pesan dengan jadwalnya 🙏',
    holding: (w, h) => `⏳ Aku tahan ${w} dengan ${h} untukmu.\n\nBeberapa pertanyaan singkat dulu supaya ${h} bisa bersiap (sekitar 2 menit). Kisaran saja cukup, dan semuanya hanya untuk tim kami 🔒`,
    question: (n, q) => `Pertanyaan ${n} · ${q}`,
-   expectations: (l) => `Terima kasih! 🙏 Sebelum kamu konfirmasi, supaya jelas 👇\n\n• Pinjaman pertamamu kecil: $15 (sekitar ${l}).\n• Limitmu naik bertahap: setiap pinjaman yang dibayar tepat waktu membuka level berikutnya. Butuh beberapa pinjaman, bukan beberapa hari.\n• Tidak bisa dipercepat, tapi kalau kamu bayar tepat waktu, Moodeng tumbuh bersamamu 🦛`,
+   expectations: `Terima kasih! 🙏 Sebelum kamu konfirmasi, supaya jelas 👇\n\n• Pinjaman pertamamu kecil.\n• Limitmu naik bertahap: setiap pinjaman yang dibayar tepat waktu membuka level berikutnya. Butuh beberapa pinjaman, bukan beberapa hari.\n• Tidak bisa dipercepat, tapi kalau kamu bayar tepat waktu, Moodeng tumbuh bersamamu 🦛`,
    gotIt: '👍 Mengerti',
    confirmTime: (w, h) => `✅ LANGKAH TERAKHIR: KONFIRMASI PANGGILANMU\n\n📅 ${w}\n👤 dengan ${h} · 🎥 Zoom · 15 menit\n\nSatu aturan: 1 jam sebelumnya, aku akan kirim tombol ✅ I'll be there. Ketuk tombol itu, atau panggilan dibatalkan.\n\n👉 Ketik YES untuk konfirmasi panggilanmu.`,
    sayYes: 'Ketik YES untuk konfirmasi jam ini, atau ketuk 🕐 Jam lain.',
@@ -531,9 +529,9 @@ export const questions = (m: Market): Record<string, Question> => ({
    },
    debtAmt: { en: 'About how much in total?', fil: 'Mga magkano lahat?', id: 'Kira-kira totalnya berapa?', money: 'debtAmt', opts: rangeOpts(m.bounds.debtAmt, m) },
    loanUse: {
-      en: `What would ${m.firstLoan} (our first $15 loan) help with? (just type it)`,
-      fil: `Saan makakatulong ang ${m.firstLoan} (unang $15 loan namin)? (i-type lang)`,
-      id: `${m.firstLoan} (pinjaman pertama $15 kami) akan membantu untuk apa? (ketik saja)`,
+      en: 'Your first loan is small. What would it help with? (just type it)',
+      fil: 'Maliit ang unang loan mo. Saan ito makakatulong? (i-type lang)',
+      id: 'Pinjaman pertamamu kecil. Akan membantu untuk apa? (ketik saja)',
       free: true
    },
    repay: {
@@ -580,9 +578,9 @@ export const fitCheck = (a: Record<string, string>): Fit => {
    const noIncome = is(a.work, 'between') && (is(a.moneyNow, 'none') || !a.moneyNow);
    const deepTrouble = is(a.leftover, 'short') && is(a.debt, 'several') && is(a.repay, 'not sure');
    if (noIncome) return { verdict: 'review', reason: 'no current work or income — ask how they would repay' };
-   if (deepTrouble) return { verdict: 'review', reason: "runs short, owes several places, unsure when they'd repay — check $15 really helps" };
+   if (deepTrouble) return { verdict: 'review', reason: "runs short, owes several places, unsure when they'd repay — check a small first loan really helps" };
    const talk = is(a.leftover, 'short') || is(a.debt, '5-6', 'lending app', 'several') || is(a.billTrouble, 'most');
-   return talk ? { verdict: 'talk', reason: 'tight money or existing debts — ask how they would repay' } : { verdict: 'good', reason: 'has income and a small gap a $15 loan can cover' };
+   return talk ? { verdict: 'talk', reason: 'tight money or existing debts — ask how they would repay' } : { verdict: 'good', reason: 'has income and a small gap a small first loan can cover' };
 };
 
 /** Things to ask about when the chat answers don't match their app bio. */
@@ -629,6 +627,51 @@ export const bookedCallIntent = (text: string): 'cancel' | 'change' | null => {
    if (CANCEL.test(n) && !looksLikeTime(n)) return 'cancel';
    if (RESCHEDULE.test(n) || (CANCEL.test(n) && looksLikeTime(n))) return 'change';
    return null;
+};
+// "Tomorrow can I?", "we do tomorrow", "can we do Friday instead?" from someone with a booked call on another
+// day: they want to move it. Money talk ("I'll pay tomorrow", "send it tomorrow") isn't about the call.
+const DAY_OFFSET: Array<[RegExp, number]> = [
+   [/\b(today|tonight|ngayon|ngayong araw|mamaya|sekarang|hari ini|nanti malam)\b/, 0],
+   [/\b(tomorrow|tmrw|tmr|bukas|besok)\b/, 1],
+   [/\b(day after tomorrow|sa makalawa|makalawa|lusa)\b/, 2]
+];
+const WEEKDAY_RES: Array<[RegExp, number]> = [
+   [/\b(sun|sunday|linggo|minggu)\b/, 0],
+   [/\b(mon|monday|lunes|senin)\b/, 1],
+   [/\b(tue|tues|tuesday|martes|selasa)\b/, 2],
+   [/\b(wed|weds|wednesday|miyerkules|miyerkoles|rabu)\b/, 3],
+   [/\b(thu|thur|thurs|thursday|huwebes|kamis)\b/, 4],
+   [/\b(fri|friday|biyernes|jumat)\b/, 5],
+   [/\b(sat|saturday|sabado|sabtu)\b/, 6]
+];
+/** The date a message names ("tomorrow", "bukas", "Friday"), counted from today (YYYY-MM-DD, their zone). Pure. */
+export const namedDate = (text: string, today: string): string | null => {
+   const n = norm(text);
+   // Longest first: "day after tomorrow" also contains "tomorrow".
+   for (const [re, off] of [...DAY_OFFSET].reverse()) if (re.test(n)) return addDays(today, off);
+   for (const [re, wd] of WEEKDAY_RES) {
+      if (!re.test(n)) continue;
+      const now = new Date(`${today}T00:00:00Z`).getUTCDay();
+      return addDays(today, (wd - now + 7) % 7);
+   }
+   return null;
+};
+const MONEY_TALK =
+   /\b(pay|paid|payment|repay\w*|bayad|babayaran|magbabayad|loan|utang|send|sent|padala|ipapadala|docs?|document\w*|photo|picture|proof|payslip|salary|sahod|sweldo|bayar|kirim)\b/;
+const NOT_CALL_DAY = /\b(payday|work\w*|trabaho|shift|duty|off|submit\w*|id|class|school|pasok|sahod|sweldo|kerja|gajian)\b/;
+const OTHER_TIME = /\b(another|other|ibang|iba ?ng) (day|time|araw|oras)\b|\bjam lain\b|\bhari lain\b/;
+/**
+ * Someone whose call is booked for bookedDate asks to have it on another day ("Tomorrow can I?", "We do
+ * tomorrow", "can I reschedule?"). Short chat messages only, not money talk. Pure.
+ */
+export const wantsMovedCall = (text: string, today: string, bookedDate: string): boolean => {
+   const n = norm(text);
+   if (words(n).length > 15 || MONEY_TALK.test(n)) return false;
+   if (RESCHEDULE.test(n) || OTHER_TIME.test(n)) return true;
+   // Just a day ("Tomorrow can I?", "We do tomorrow"): short messages only, not about work or payday.
+   if (words(n).length > 6 || NOT_CALL_DAY.test(n)) return false;
+   const day = namedDate(n, today);
+   return day !== null && day !== bookedDate && day >= today;
 };
 const YES_WORDS = new Set(['yes', 'yeah', 'yea', 'yep', 'yup', 'ye', 'oo', 'opo', 'oho', 'sige', 'ok', 'okay', 'okey', 'oki', 'k', 'sure', 'confirm', 'confirmed', 'go', 'game', 'ya', 'iya', 'g', 'oke', 'baik', 'siap', 'boleh', 'bisa', 'betul', 'benar', 'setuju']);
 const THANKS = new Set(['thanks', 'thank', 'thankyou', 'ty', 'tysm', 'thx', 'tnx', 'salamat', 'maraming', 'makasih', 'terima', 'kasih']);
@@ -1075,12 +1118,12 @@ const askNext = (t: Turn) => {
 const finishQuiz = (t: Turn) => {
    t.st.quizDone = true;
    t.events.push({ type: 'answers', answers: { ...t.st.answers }, fit: fitCheck(t.st.answers) });
-   const text = say(t, 'expectations', t.m.firstLoan);
+   const text = say(t, 'expectations');
    // Already booked (website booker answering after): no "before you confirm".
    send(t, t.st.booked ? `${say(t, 'expectBookedHead')}${text.slice(text.indexOf('\n'))}` : text, [{ title: say(t, 'gotIt'), payload: 'gotit' }]);
    t.st.step = 'expect';
 };
-/** After the $15 note: confirm the held time, or (already booked) just thanks. */
+/** After the small-first-loan note: confirm the held time, or (already booked) just thanks. */
 const afterExpect = (t: Turn) => {
    t.events.push({ type: 'expectations' });
    if (!t.st.booked || !t.st.mine) return askFinalConfirm(t);

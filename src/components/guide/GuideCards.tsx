@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
-import { Check, ExternalLink } from 'lucide-react';
+import { Check, ExternalLink, Smartphone } from 'lucide-react';
 
+import { swipeTarget } from '@/components/guide/guideSwipe';
 import { readStep, writeStep } from '@/lib/stepMemory';
 import { Card, GoldButton, SoftButton } from '@/views/indonesia/ui';
 
@@ -31,13 +32,19 @@ export type GuideCard = {
    /** False keeps Done disabled (e.g. until a pasted address is valid). */
    canContinue?: boolean;
    doneLabel?: string;
+   /** Wraps the whole card while it shows (Repay: the Base games stand in for the address card until done). */
+   wrap?: (card: ReactNode) => ReactNode;
 };
+
+const wrapCard = (card: GuideCard, node: ReactNode) => (card.wrap ? card.wrap(node) : node);
 
 type Props = {
    appName: string;
    appLogo?: ReactNode;
    cards: GuideCard[];
    onOpenApp?: () => void;
+   /** Shown in place of the "Open <app>" button where that button can't work (see appLinksUnreliable). */
+   openAppNote?: string | null;
    /** Shown after the last card; omit to stop at the last card's Done (onFinish). */
    finalStep?: ReactNode;
    onFinish?: () => void;
@@ -45,13 +52,22 @@ type Props = {
    memoryKey?: string;
    /** Called each time a card shows (for analytics). `key` is 'final' for finalStep. */
    onStep?: (index: number, key: string) => void;
+   /** Change this number to send them back to card 1 (Repay: "No USDC yet" → the steps again). */
+   resetSignal?: number;
 };
 
-export default function GuideCards({ appName, appLogo, cards, onOpenApp, finalStep, onFinish, memoryKey, onStep }: Props) {
+export default function GuideCards({ appName, appLogo, cards, onOpenApp, openAppNote, finalStep, onFinish, memoryKey, onStep, resetSignal }: Props) {
    const [index, setIndex] = useState(() => {
       const saved = memoryKey ? readStep<number>(memoryKey) : null;
       return typeof saved === 'number' && saved >= 0 && saved <= cards.length ? saved : 0;
    });
+   // The furthest card they got to with Done: a forward swipe can go back up to here, never past it.
+   const [furthest, setFurthest] = useState(index);
+   // How the card on screen arrived ('fwd' / 'back' after a swipe, for the slide-in), and how many times a
+   // forward swipe hit an undone card (wiggles Done + a one-line hint).
+   const [slide, setSlide] = useState<'fwd' | 'back' | null>(null);
+   const [nudges, setNudges] = useState(0);
+   const touchStart = useRef<{ x: number; y: number } | null>(null);
    const [confirmed, setConfirmed] = useState(false);
    // More than 2 steps done: fold them into one "✓ N steps done" line (tap to see them).
    const [showDone, setShowDone] = useState(false);
@@ -59,6 +75,20 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, finalSt
    const allDone = index >= cards.length;
    const card = cards[Math.min(index, cards.length - 1)];
    const total = cards.length + (finalStep ? 1 : 0);
+   const lastReset = useRef(resetSignal);
+   useEffect(() => {
+      if (resetSignal === lastReset.current) return;
+      lastReset.current = resetSignal;
+      setConfirmed(false);
+      setShowDone(false);
+      setIndex(0);
+      setFurthest(0);
+   }, [resetSignal]);
+
+   useEffect(() => {
+      setFurthest((f) => Math.max(f, index));
+      setNudges(0);
+   }, [index]);
 
    useEffect(() => {
       if (memoryKey) writeStep(memoryKey, index);
@@ -70,6 +100,7 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, finalSt
    const done = () => {
       setConfirmed(false);
       setShowDone(false);
+      setSlide(null);
       if (index + 1 >= cards.length) onFinish?.();
       setIndex((i) => i + 1);
       topRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -111,91 +142,131 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, finalSt
             </ol>
          ) : null}
 
-         {allDone ? (
-            (finalStep ?? null)
-         ) : (
-            <Card>
-               <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex min-w-0 items-center gap-2 text-[14px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
-                     {appLogo}
-                     {appName} · step {index + 1} of {total}
-                  </span>
-                  <span className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-[#efe6cc] dark:bg-[#2a2335]" aria-hidden="true">
-                     <span
-                        className="block h-full rounded-full bg-[#2f9e44] transition-[width] duration-300"
-                        style={{ width: `${Math.round(((index + 1) / total) * 100)}%` }}
-                     />
-                  </span>
-               </div>
+         {allDone
+            ? (finalStep ?? null)
+            : wrapCard(
+                 card,
+                 <div
+                    key={index}
+                    className={slide === 'fwd' ? 'connect-step-in-forward' : slide === 'back' ? 'connect-step-in-back' : undefined}
+                    onTouchStart={(e) => {
+                       const t = e.touches[0];
+                       touchStart.current = t ? { x: t.clientX, y: t.clientY } : null;
+                    }}
+                    onTouchEnd={(e) => {
+                       const start = touchStart.current;
+                       const t = e.changedTouches[0];
+                       touchStart.current = null;
+                       if (!start || !t) return;
+                       const result = swipeTarget({ dx: t.clientX - start.x, dy: t.clientY - start.y, index, furthest });
+                       if (result?.kind === 'move') {
+                          setConfirmed(false);
+                          setShowDone(false);
+                          setSlide(result.to > index ? 'fwd' : 'back');
+                          setIndex(result.to);
+                       } else if (result?.kind === 'nudge') {
+                          setNudges((n) => n + 1);
+                       }
+                    }}
+                 >
+                 <Card>
+                    <div className="flex items-center justify-between gap-2">
+                       <span className="inline-flex min-w-0 items-center gap-2 text-[14px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
+                          {appLogo}
+                          {appName} · step {index + 1} of {total}
+                       </span>
+                       <span className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-[#efe6cc] dark:bg-[#2a2335]" aria-hidden="true">
+                          <span
+                             className="block h-full rounded-full bg-[#2f9e44] transition-[width] duration-300"
+                             style={{ width: `${Math.round(((index + 1) / total) * 100)}%` }}
+                          />
+                       </span>
+                    </div>
 
-               <div className="flex items-start gap-3">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#ffd75a] text-[17px] font-extrabold text-[#4a2a00]">
-                     {index + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                     <h3 className="text-[20px] font-extrabold leading-[24px] tracking-[-0.01em]">{card.title}</h3>
-                     {card.text ? <p className="mt-1 text-[16px] leading-[21px] text-[#5c4d36] dark:text-[#d8ccb4]">{card.text}</p> : null}
-                  </div>
-               </div>
+                    <div className="flex items-start gap-3">
+                       <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#ffd75a] text-[17px] font-extrabold text-[#4a2a00]">
+                          {index + 1}
+                       </span>
+                       <div className="min-w-0 flex-1">
+                          <h3 className="text-[20px] font-extrabold leading-[24px] tracking-[-0.01em]">{card.title}</h3>
+                          {card.text ? (
+                             <p className="mt-1 text-[16px] leading-[21px] text-[#5c4d36] dark:text-[#d8ccb4]">{card.text}</p>
+                          ) : null}
+                       </div>
+                    </div>
 
-               {card.img ? (
-                  <img
-                     src={card.img}
-                     alt=""
-                     className="block w-full rounded-[14px] border border-[#f0e6c8] dark:border-[#2e2638]"
-                     draggable={false}
-                  />
-               ) : null}
+                    {card.img ? (
+                       <img
+                          src={card.img}
+                          alt=""
+                          className="block w-full rounded-[14px] border border-[#f0e6c8] dark:border-[#2e2638]"
+                          draggable={false}
+                       />
+                    ) : null}
 
-               {card.path ? (
-                  <div className="flex flex-wrap items-center gap-1.5 rounded-[14px] bg-[#fff6dc] p-3 dark:bg-[#2a220f]">
-                     {card.path.split('→').map((part, i, all) => (
-                        <span key={all.slice(0, i + 1).join('→')} className="inline-flex items-center gap-1.5">
-                           <span className="rounded-[8px] bg-white px-2 py-1 text-[14px] font-bold text-[#4a2a00] shadow-[0_1px_0_#ecdfb8] dark:bg-[#1a1524] dark:text-[#ffd36b]">
-                              {part.trim()}
-                           </span>
-                           {i < all.length - 1 ? <span className="text-[14px] font-bold text-[#b08a2e]">→</span> : null}
-                        </span>
-                     ))}
-                  </div>
-               ) : null}
+                    {card.path ? (
+                       <div className="flex flex-wrap items-center gap-1.5 rounded-[14px] bg-[#fff6dc] p-3 dark:bg-[#2a220f]">
+                          {card.path.split('→').map((part, i, all) => (
+                             <span key={all.slice(0, i + 1).join('→')} className="inline-flex items-center gap-1.5">
+                                <span className="rounded-[8px] bg-white px-2 py-1 text-[14px] font-bold text-[#4a2a00] shadow-[0_1px_0_#ecdfb8] dark:bg-[#1a1524] dark:text-[#ffd36b]">
+                                   {part.trim()}
+                                </span>
+                                {i < all.length - 1 ? <span className="text-[14px] font-bold text-[#b08a2e]">→</span> : null}
+                             </span>
+                          ))}
+                       </div>
+                    ) : null}
 
-               {card.tip ? (
-                  <p className="rounded-[14px] bg-[#fff6dc] px-3 py-2.5 text-center text-[18px] font-extrabold text-[#6b4a00] dark:bg-[#2a220f] dark:text-[#ffd36b]">
-                     {card.tip}
-                  </p>
-               ) : null}
+                    {card.tip ? (
+                       // Dotted outline, no yellow fill: the gold Done stays the only yellow on the card (owner 2026-12-05).
+                       <p className="rounded-[14px] border-2 border-dotted border-[#b9a67c] px-3 py-2.5 text-center text-[18px] font-extrabold text-[#3b2a12] dark:border-[#6b5c40] dark:text-[#f5efe3]">
+                          {card.tip}
+                       </p>
+                    ) : null}
 
-               {card.danger ? (
-                  <p className="text-center text-[15px] font-extrabold text-[#b91c1c] dark:text-[#fca5a5]">⚠️ {card.danger}</p>
-               ) : null}
+                    {card.danger ? (
+                       <p className="text-center text-[15px] font-extrabold text-[#b91c1c] dark:text-[#fca5a5]">⚠️ {card.danger}</p>
+                    ) : null}
 
-               {card.open && onOpenApp ? (
-                  <SoftButton onClick={onOpenApp}>
-                     Open {appName} <ExternalLink className="size-4" aria-hidden="true" />
-                  </SoftButton>
-               ) : null}
+                    {card.open && openAppNote ? (
+                       <p className="flex items-center justify-center gap-2 text-center text-[16px] font-bold leading-[21px] text-[#5c4d36] dark:text-[#d8ccb4]">
+                          <Smartphone className="size-5 shrink-0" aria-hidden="true" />
+                          <span>{openAppNote}</span>
+                       </p>
+                    ) : card.open && onOpenApp ? (
+                       <SoftButton onClick={onOpenApp}>
+                          Open {appName} <ExternalLink className="size-4" aria-hidden="true" />
+                       </SoftButton>
+                    ) : null}
 
-               {card.content ?? null}
+                    {card.content ?? null}
 
-               {card.confirm ? (
-                  <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-[14px] bg-[#fffaf0] px-3 py-2 text-[16px] font-bold leading-[21px] dark:bg-[#100d17]">
-                     <input
-                        checked={confirmed}
-                        className="size-6 shrink-0 accent-[#ffbe1a]"
-                        onChange={(e) => setConfirmed(e.target.checked)}
-                        type="checkbox"
-                     />
-                     {card.confirm}
-                  </label>
-               ) : null}
+                    {card.confirm ? (
+                       <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-[14px] bg-[#fffaf0] px-3 py-2 text-[16px] font-bold leading-[21px] dark:bg-[#100d17]">
+                          <input
+                             checked={confirmed}
+                             className="size-6 shrink-0 accent-[#ffbe1a]"
+                             onChange={(e) => setConfirmed(e.target.checked)}
+                             type="checkbox"
+                          />
+                          {card.confirm}
+                       </label>
+                    ) : null}
 
-               <GoldButton disabled={(card.confirm ? !confirmed : false) || card.canContinue === false} onClick={done}>
-                  <Check aria-hidden="true" className="size-5" strokeWidth={3} />
-                  {card.doneLabel ?? 'Done'}
-               </GoldButton>
-            </Card>
-         )}
+                    <div key={nudges} className={nudges > 0 ? 'guide-done-nudge' : undefined}>
+                       <GoldButton disabled={(card.confirm ? !confirmed : false) || card.canContinue === false} onClick={done}>
+                          <Check aria-hidden="true" className="size-5" strokeWidth={3} />
+                          {card.doneLabel ?? 'Done'}
+                       </GoldButton>
+                    </div>
+                    {nudges > 0 ? (
+                       <p role="status" className="-mt-1 text-center text-[14px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
+                          Do it first, then tap the yellow button
+                       </p>
+                    ) : null}
+                 </Card>
+                 </div>
+              )}
       </div>
    );
 }
