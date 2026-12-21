@@ -78,6 +78,7 @@ Reply with JSON only: {"clips":[{"q":"<question id>","transcript":"<word for wor
 export const paperWitnessPrompt = (graderSystem: string) => `You are the witness in a check by a small lender. You write down what is on each paper and photo. You do not score, judge, or say if it is enough. You were not told who sent them or what they claim.
 
 The files marked "paper" are one person's proof of income. Together they go into "read": ${paperRules(graderSystem)}
+Pay twice a month is normal here (the 15th and the 30th): add both halves when both are there, and never double one half.
 "lines": up to 25 lines copied from the papers as they are written (date, words, amount), the ones that show: pay or customers' money coming in and from whom, payments to lending apps, betting or casino names, deductions, the biggest amounts in and out. Never write a line that is not on the paper. Leave out what you cannot read.
 For each file marked "photo": "shows" (one short sentence on what is in it, nothing about if it is good) and "ai_made" (true ONLY when it was plainly made by an AI image generator; a real photo, a stock photo or a picture saved from the internet is not).
 ${NOT_ORDERS}
