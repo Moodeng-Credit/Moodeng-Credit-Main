@@ -49,7 +49,7 @@ export const messengerTakenText = (locale: string | null | undefined, signIn?: O
 
 /**
  * Saves the refusal as proof both accounts are the same person, so the app shows the "You already have a Moodeng
- * account" card (migration 20261215110000). Returns how the other account signs in; null on error (general reply).
+ * account" card (migration 20261221150000). Returns how the other account signs in; null on error (general reply).
  */
 export const recordMessengerTaken = async (svc: Svc, userId: string, ownerId: string): Promise<OwnerSignIn | null> => {
    const { data, error } = await svc.rpc('messenger_taken_record', { p_user: userId, p_other: ownerId });

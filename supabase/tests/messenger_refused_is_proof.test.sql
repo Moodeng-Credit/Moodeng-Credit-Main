@@ -1,5 +1,5 @@
--- Behaviour tests for 20261215110000_messenger_refused_is_proof, on ONE throwaway LOCAL database: this file's
--- stand-ins (the \else block), then migrations 20261201110000, 20261202010000 and 20261215110000 (twice: it must be
+-- Behaviour tests for 20261221150000_messenger_refused_is_proof, on ONE throwaway LOCAL database: this file's
+-- stand-ins (the \else block), then migrations 20261201110000, 20261202010000 and 20261221150000 (twice: it must be
 -- safe to re-run), then this file with -v run_tests=1. Expected last line "N/N passed". Everyone here is made up.
 
 \if :{?run_tests}
