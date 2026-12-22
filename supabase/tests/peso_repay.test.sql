@@ -40,6 +40,7 @@ insert into public.users (id, username, display_name, wallet_address, is_test)
 select pg_temp.u(n), 'user' || n, 'Person ' || n, '0x' || lpad(n::text, 40, '0'), n = 15
 from unnest(array[1, 2, 90, 11, 12, 13, 14, 15]) n;
 insert into public.admins (user_id) values (pg_temp.u(90));
+insert into public.admin_users (user_id, role, active) values (pg_temp.u(90), 'admin', true);
 insert into app_private.followup_helpers (user_id) values (pg_temp.u(1)), (pg_temp.u(2));
 -- 11 late, 12 due in 3 days, 13 due in 25 days (on no list), 15 a test user late.
 insert into public.loans (id, borrower_user_id, loan_status, repayment_status, loan_amount, total_repayment_amount, repaid_amount,
@@ -185,6 +186,40 @@ select pg_temp.as_user(1);
 select pg_temp.ok('unsigned contract: no helper part', public.my_peso_repays() = '{"enabled": false}'::jsonb);
 delete from app_private.followup_contract_versions;
 
+-- Paused while she still holds pesos: she keeps those rows and can finish them, and nothing else.
+create or replace function pg_temp.paused_ok() returns boolean language plpgsql as $$
+begin
+  perform pg_temp.as_user(1);
+  return (select j->>'enabled' = 'true' and j->>'paused' = 'true' from (select public.my_peso_repays() j) x)
+    and not pg_temp.fails(1, $q$select public.followup_repay_target(md5(pg_temp.u(13)::text || 'followup'))$q$)
+    and pg_temp.fails(1, $q$select public.followup_repay_target(md5(pg_temp.u(12)::text || 'followup'))$q$);
+end $$;
+select pg_temp.as_user(1);
+select pg_temp.ok('on and signed: not paused', public.my_peso_repays()->>'paused' = 'false');
+select pg_temp.mode('off');
+select pg_temp.ok('switch off: she keeps the open ones only', pg_temp.paused_ok());
+select pg_temp.as_user(2);
+select pg_temp.ok('switch off: a helper with none has nothing', public.my_peso_repays() = '{"enabled": false}'::jsonb);
+select pg_temp.as_user(12);
+select pg_temp.ok('switch off: no new payments', public.peso_repay_options() = '{"enabled": false}'::jsonb);
+select pg_temp.mode('on');
+insert into app_private.peso_repay_terms (title, body, company_signer) values ('Pesos 3', repeat('Words here. ', 30), 'Sample Person');
+select pg_temp.ok('newer text: she keeps the open ones only', pg_temp.paused_ok());
+delete from app_private.peso_repay_terms where title = 'Pesos 3';
+update app_private.peso_repay_payees set active = false;
+select pg_temp.as_user(12);
+select pg_temp.ok('payee inactive: no new payments', public.peso_repay_options() = '{"enabled": false}'::jsonb);
+select pg_temp.as_user(1);
+select pg_temp.ok('payee inactive: her page as before', public.my_peso_repays()->>'paused' = 'false');
+update app_private.peso_repay_payees set active = true;
+select pg_temp.mode('off');
+select pg_temp.ok('switch off: she can still finish one', not pg_temp.fails(1,
+  $q$select public.mark_peso_repay((select id from app_private.peso_repays where loan_id = pg_temp.u(513)), 'received')$q$)
+  and not pg_temp.fails(1, $q$select public.mark_peso_repay((select id from app_private.peso_repays where loan_id = pg_temp.u(513)), 'usdc_sent', '0x' || repeat('B', 64))$q$)
+  and not pg_temp.fails(1, $q$select public.mark_peso_repay((select id from app_private.peso_repays where status = 'received'), 'usdc_sent', '0x' || repeat('C', 64))$q$));
+select pg_temp.as_user(1);
+select pg_temp.ok('all done: nothing left on her page', public.my_peso_repays() = '{"enabled": false}'::jsonb);
+
 -- Test mode: test users and admins only.
 select pg_temp.mode('test');
 select pg_temp.as_user(12);
@@ -195,6 +230,16 @@ select pg_temp.as_user(1);
 select pg_temp.ok('test: a helper sees nothing', public.my_peso_repays() = '{"enabled": false}'::jsonb);
 select pg_temp.as_user(90);
 select pg_temp.ok('test: an admin sees all', (select jsonb_array_length(public.my_peso_repays()->'rows') >= 1));
+-- An admin's own account as the payee: only in test mode, before any helper signed.
+delete from app_private.peso_repay_signatures;
+select pg_temp.as_user(15);
+select pg_temp.ok('test: an unsigned helper''s details never show', public.peso_repay_options() = '{"enabled": false}'::jsonb);
+insert into app_private.peso_repay_payees (helper_user_id, method, provider, account_name, account_number, approved_by)
+values (pg_temp.u(90), 'gcash', 'GCash', 'Admin One', '09180000000', pg_temp.u(90));
+select pg_temp.ok('test: an admin''s own details show to a test user', public.peso_repay_options()->'payee'->>'account_name' = 'Admin One');
+select pg_temp.mode('on');
+select pg_temp.as_user(12);
+select pg_temp.ok('on: an unsigned admin''s details do not show', public.peso_repay_options() = '{"enabled": false}'::jsonb);
 
 reset role;
 select pg_temp.ok('the tables are closed to app users',
@@ -211,6 +256,7 @@ select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
 -- Extra stand-ins (after the ones in followup_board.test.sql).
 alter table public.loans add column if not exists borrower_wallet text;
 create table if not exists public.telegram_bot_settings (key text primary key, value text);
+create table if not exists public.admin_users (user_id uuid, role text, active boolean);
 create table if not exists public.auto_repay_grants (
   id bigint generated always as identity primary key, loan_id uuid, status text, valid_until timestamptz);
 grant usage on schema public to authenticated, anon;

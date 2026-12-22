@@ -39,6 +39,8 @@ describe('peso repay', () => {
       const mine = parseMyPesoRepays({ enabled: true, rows: [{ id: 3, key: 'k', name: 'Ana', amount_php: 966, status: 'weird' }] });
       expect(mine.enabled && mine.rows[0].status).toBe('sent');
       expect(parseMyPesoRepays({ enabled: false })).toEqual({ enabled: false });
+      expect(parseMyPesoRepays({ enabled: true, paused: true, rows: [] })).toEqual({ enabled: true, paused: true, rows: [] });
+      expect(parseMyPesoRepays({ enabled: true, rows: [] })).toMatchObject({ paused: false });
       expect(() => parseRepayTarget({ wallet: 'nope' })).toThrow();
       expect(parseRepayTarget({ wallet: `0x${'a'.repeat(40)}`, owed: '17', total_left: 22, auto_pay: true })).toEqual({
          wallet: `0x${'a'.repeat(40)}`,

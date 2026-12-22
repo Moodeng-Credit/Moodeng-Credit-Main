@@ -43,7 +43,8 @@ export interface PesoRepayRow {
    usdc_tx: string | null;
 }
 
-export type MyPesoRepays = { enabled: false } | { enabled: true; rows: PesoRepayRow[] };
+/** paused = no new payments; she only finishes the open rows (no "Repay for them" on other cards). */
+export type MyPesoRepays = { enabled: false } | { enabled: true; paused: boolean; rows: PesoRepayRow[] };
 
 export interface RepayTarget {
    wallet: string;
@@ -103,6 +104,7 @@ export function parseMyPesoRepays(data: unknown): MyPesoRepays {
    if (o.enabled !== true) return { enabled: false };
    return {
       enabled: true,
+      paused: o.paused === true,
       rows: (Array.isArray(o.rows) ? o.rows : []).map((r) => {
          const x = obj(r);
          return {

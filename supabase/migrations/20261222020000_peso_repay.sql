@@ -18,14 +18,17 @@
 --   test = only test users see the borrower option, only admins see the helper part. on = everyone.
 --   peso_repay_rate: pesos per $1 the borrower pays (her rate, fees included). Missing or not a number = off.
 --
+-- PAUSE  Set her payee row active = false: no new payments, and she can still finish the ones she has. The switch off or a
+--   newer text also stops new payments and "Repay for them"; open payments stay on her page until they are done.
+--
 -- PAYEE DETAILS (app_private.peso_repay_payees) are added by hand after George has checked them with her, and only
 -- the newest approved, active row is shown. Never edit a row in place: add a new one and set the old one inactive,
 -- so what borrowers were shown is kept.
 --   insert into app_private.peso_repay_payees (helper_user_id, method, provider, account_name, account_number, approved_by)
 --   values ('<helper user id>', 'gcash', 'GCash', '<name on the account>', '<number>', '<admin user id>');
 --
--- THE ADD-ON SHE SIGNS (app_private.peso_repay_terms). Her work contract says "never take money from a borrower,
--- never give your own GCash, never pay a loan for someone", so this needs its own signed text. It is separate on
+-- THE ADD-ON SHE SIGNS (app_private.peso_repay_terms). Her work contract does not allow handling
+-- borrowers' money, so this needs its own signed text. It is separate on
 -- purpose: a new version of the work contract would lock her lists until she signs, this one doesn't. While no
 -- text is added she sees nothing. Once it is added, /follow-up shows her a card, the picture of how it works and
 -- the text to sign. She can leave it: her work and pay stay the same. NOBODY'S GCASH IS SHOWN TO A BORROWER, AND NO
@@ -37,12 +40,12 @@
 -- Needs 20261220030000_followup_board.sql and 20261220150000_followup_contract.sql. Changes no existing function.
 -- Rollback: drop function public.peso_repay_options(); drop function public.peso_repay_sent(uuid, numeric, text);
 --   drop function public.my_peso_repays(); drop function public.followup_repay_target(text);
---   drop function public.mark_peso_repay(bigint, text, text); drop function app_private.peso_repay_helper_ok(uuid);
+--   drop function public.mark_peso_repay(bigint, text, text); drop function app_private.peso_repay_access(uuid);
 --   drop function app_private.peso_repay_mode();
 --   drop function app_private.peso_repay_rate(); drop table app_private.peso_repay_reveals;
 --   drop table app_private.peso_repays; drop table app_private.peso_repay_payees;
 --   drop function public.my_peso_offer(); drop function public.sign_peso_offer(integer, text, text, text);
---   drop function app_private.peso_repay_signed(uuid); drop function app_private.peso_repay_terms_for(uuid);
+--   drop function app_private.peso_repay_payee_ok(uuid); drop function app_private.peso_repay_signed(uuid); drop function app_private.peso_repay_terms_for(uuid);
 --   drop function app_private.peso_repay_terms_body(uuid, integer);
 --   drop table app_private.peso_repay_signatures; drop table app_private.peso_repay_terms;
 --   delete from public.telegram_bot_settings where key in ('peso_repay', 'peso_repay_rate');
@@ -290,6 +293,21 @@ $$;
 revoke all on function public.sign_peso_offer(integer, text, text, text) from public, anon;
 grant execute on function public.sign_peso_offer(integer, text, text, text) to authenticated;
 
+-- May this person's details be shown? They signed the newest add-on, or it is an active admin's own account while the
+-- switch is on test (so the first real payment can be tried before a helper has signed).
+create or replace function app_private.peso_repay_payee_ok(p_user uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public', 'pg_temp'
+as $$
+  select app_private.peso_repay_signed(p_user)
+      or (app_private.peso_repay_mode() = 'test'
+          and exists (select 1 from public.admin_users a where a.user_id = p_user and a.active and a.role in ('owner', 'admin')))
+$$;
+revoke all on function app_private.peso_repay_payee_ok(uuid) from public, anon, authenticated;
+
 -- Borrower: what the "Pay with GCash or bank" card shows. {enabled:false} when off, no rate or no approved details.
 --   {enabled, rate, payee: {method, provider, account_name, account_number}, open: [{loan_id, amount_php, status, sent_at}]}
 create or replace function public.peso_repay_options()
@@ -310,7 +328,7 @@ begin
     return jsonb_build_object('enabled', false);
   end if;
   select * into v_payee from app_private.peso_repay_payees p
-  where p.active and p.approved_by is not null and p.helper_user_id <> v_me and app_private.peso_repay_signed(p.helper_user_id)
+  where p.active and p.approved_by is not null and p.helper_user_id <> v_me and app_private.peso_repay_payee_ok(p.helper_user_id)
   order by p.approved_at desc, p.id desc limit 1;
   if v_payee.id is null then
     return jsonb_build_object('enabled', false);
@@ -366,7 +384,7 @@ begin
     raise exception 'already waiting' using errcode = '23505';
   end if;
   select p.id into v_payee from app_private.peso_repay_payees p
-  where p.active and p.approved_by is not null and p.helper_user_id <> v_me and app_private.peso_repay_signed(p.helper_user_id)
+  where p.active and p.approved_by is not null and p.helper_user_id <> v_me and app_private.peso_repay_payee_ok(p.helper_user_id)
   order by p.approved_at desc, p.id desc limit 1;
   insert into app_private.peso_repays (loan_id, borrower_user_id, payee_id, amount_php, owed_usd, rate, usd, reference)
   values (p_loan_id, v_me, v_payee, round(p_amount_php, 2), v_owed, v_rate,
@@ -379,10 +397,14 @@ $$;
 revoke all on function public.peso_repay_sent(uuid, numeric, text) from public, anon;
 grant execute on function public.peso_repay_sent(uuid, numeric, text) to authenticated;
 
--- Who may use the helper part: a helper who signed the add-on (and her work contract, when there is one), or an admin.
--- 'on' = helpers and admins, 'test' = admins only.
-create or replace function app_private.peso_repay_helper_ok(v_me uuid)
-returns boolean
+-- What one person may do in the helper part:
+--   'full'  a helper who signed the add-on (and her work contract, when there is one) while the switch is on; an admin
+--           while it is on or test.
+--   'open'  peso payments are paused (switch off or test, or a newer text not signed yet) but she still holds or waits
+--           for pesos: she keeps those rows and can finish them. No "Repay for them" on other cards. Same for an admin.
+--   null    nothing.
+create or replace function app_private.peso_repay_access(v_me uuid)
+returns text
 language plpgsql
 stable
 security definer
@@ -390,28 +412,36 @@ set search_path to 'public', 'pg_temp'
 as $$
 declare
   v_mode text := app_private.peso_repay_mode();
+  v_admin boolean := app_private.is_moodeng_admin();
   v_contract jsonb;
 begin
-  if v_me is null or v_mode = 'off' then
-    return false;
+  if v_me is null then
+    return null;
   end if;
-  if app_private.is_moodeng_admin() then
-    return true;
+  if not v_admin then
+    if not exists (select 1 from app_private.followup_helpers h where h.user_id = v_me) then
+      return null;
+    end if;
+    v_contract := app_private.followup_contract_for(v_me);
+    if (v_contract->>'enabled')::boolean and not (v_contract->>'signed')::boolean then
+      return null;
+    end if;
   end if;
-  if v_mode <> 'on' or not exists (select 1 from app_private.followup_helpers h where h.user_id = v_me) then
-    return false;
+  if (v_admin and v_mode <> 'off') or (v_mode = 'on' and app_private.peso_repay_signed(v_me)) then
+    return 'full';
   end if;
-  if not app_private.peso_repay_signed(v_me) then
-    return false;
+  if exists (select 1 from app_private.peso_repays r
+             join app_private.peso_repay_payees p on p.id = r.payee_id
+             where r.status in ('sent', 'received') and (v_admin or p.helper_user_id = v_me)) then
+    return 'open';
   end if;
-  v_contract := app_private.followup_contract_for(v_me);
-  return not ((v_contract->>'enabled')::boolean and not (v_contract->>'signed')::boolean);
+  return null;
 end;
 $$;
-revoke all on function app_private.peso_repay_helper_ok(uuid) from public, anon, authenticated;
+revoke all on function app_private.peso_repay_access(uuid) from public, anon, authenticated;
 
 -- Helper: "Pesos in". Requests paid to HER details (an admin sees all), open ones plus the last 7 days.
---   {enabled, rows: [{id, key, name, amount_php, owed_usd, rate, reference, status, sent_at, checked_at, usdc_tx}]}
+--   {enabled, paused, rows: [{id, key, name, amount_php, owed_usd, rate, reference, status, sent_at, checked_at, usdc_tx}]}
 -- key = the same opaque card key as the board, so the page can open "Repay for them" for that person.
 create or replace function public.my_peso_repays()
 returns jsonb
@@ -424,10 +454,10 @@ declare
   v_me uuid := auth.uid();
   v_admin boolean := app_private.is_moodeng_admin();
 begin
-  if not app_private.peso_repay_helper_ok(v_me) then
+  if app_private.peso_repay_access(v_me) is null then
     return jsonb_build_object('enabled', false);
   end if;
-  return jsonb_build_object('enabled', true, 'rows', coalesce((
+  return jsonb_build_object('enabled', true, 'paused', app_private.peso_repay_access(v_me) = 'open', 'rows', coalesce((
     select jsonb_agg(jsonb_build_object(
              'id', r.id, 'key', md5(r.borrower_user_id::text || 'followup'),
              'name', coalesce(nullif(trim(u.display_name), ''), nullif(trim(u.username), ''), 'Borrower'),
@@ -461,13 +491,13 @@ declare
   v_left numeric;
   v_loan public.loans%rowtype;
 begin
-  if not app_private.peso_repay_helper_ok(v_me) then
+  if app_private.peso_repay_access(v_me) is null then
     raise exception 'not allowed' using errcode = '42501';
   end if;
   select o.user_id, round(sum(o.owed) filter (where o.is_overdue or o.is_soon), 2), round(sum(o.total_left), 2)
     into v_user, v_owed, v_left
   from app_private.followup_open_loans(v_me) o
-  where (o.is_overdue or o.is_soon or o.is_new) and md5(o.user_id::text || 'followup') = p_key
+  where app_private.peso_repay_access(v_me) = 'full' and (o.is_overdue or o.is_soon or o.is_new) and md5(o.user_id::text || 'followup') = p_key
   group by o.user_id
   limit 1;
   -- Not on her lists (due later), but waiting on pesos they sent to her: she still has to send their USDC.
@@ -523,7 +553,7 @@ declare
   v_me uuid := auth.uid();
   v_row app_private.peso_repays%rowtype;
 begin
-  if not app_private.peso_repay_helper_ok(v_me) then
+  if app_private.peso_repay_access(v_me) is null then
     raise exception 'not allowed' using errcode = '42501';
   end if;
   select r.* into v_row from app_private.peso_repays r

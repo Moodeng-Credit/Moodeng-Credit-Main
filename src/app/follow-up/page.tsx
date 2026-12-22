@@ -1150,7 +1150,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
         ? null
         : (offerQuery.data ?? null);
    const pesoRows = samplePesos ? pesoSampleRows() : pesos.data?.enabled ? pesos.data.rows : [];
-   const pesoRepayOn = samplePesos || (!readOnly && Boolean(pesos.data?.enabled));
+   const pesoRepayOn = samplePesos || (!readOnly && Boolean(pesos.data?.enabled && !pesos.data.paused));
    // The Contract tab exists only when there is a contract; an old link to it falls back to Overdue.
    // The Calls tab is hers alone: the admin's read-only view has the admin "Call today" page.
    const tab: Tab = (askedTab === 'contract' && !board?.contract && !offer) || (askedTab === 'calls' && readOnly) ? 'overdue' : askedTab;
