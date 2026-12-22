@@ -45,6 +45,7 @@ import { ensureAllowedChain } from '@/lib/ensureAllowedChain';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { isIndonesianLoan } from '@/lib/loanMarket';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { VISITOR_BORROWER_NAME } from '@/lib/visitor';
 import { isBaseWalletProvider, isOpenfortWalletProvider } from '@/lib/walletProvider';
 import { computePointsDelta, formatPointsMajor } from '@/shared/points';
 import { fetchUserProfiles } from '@/store/slices/authSlice';
@@ -269,8 +270,11 @@ export default function UserCard(loan: UserCardProps) {
       tourBorrowerUsername && (import.meta.env.DEV || isPreviewRequest || forceTourBorrowerLink || !borrowerProfile)
          ? `/user/${borrowerUsername}?demo=rich&lenderTourPreview=1&tourPreview=1`
          : `/user/${borrowerUsername}`;
+   // A visitor with no account gets requests without the borrower (no id, so no name to look up).
    const borrowerDisplayName =
-      getSafeProfileText(borrowerProfile?.displayName) || borrowerUsername || (borrowerUserId && profileTries < 2 ? '…' : 'Unknown user');
+      getSafeProfileText(borrowerProfile?.displayName) ||
+      borrowerUsername ||
+      (!borrowerUserId ? VISITOR_BORROWER_NAME : profileTries < 2 ? '…' : 'Unknown user');
    const due = parseISO(loanData.dueDate);
 
    const handleFetch = async () => {
@@ -317,6 +321,12 @@ export default function UserCard(loan: UserCardProps) {
 
          if (loanData.borrowerUser === userId) {
             showToastByConfig(getToastKeyFromErrorCode(ERROR_CODES.LOAN_SELF_LENDING_NOT_ALLOWED));
+            return;
+         }
+
+         // A guest session gets requests without the borrower (no name, no wallet): nothing to send money to yet.
+         if (!loanData.borrowerUser && !loanData.borrowerWallet) {
+            showToast(TOAST_TYPES.INFO, 'Confirm your email first', 'You can fund a request once your email is confirmed.');
             return;
          }
 

@@ -47,6 +47,7 @@ import { LENDER_GUIDED_TOUR_ID, markGuidedTourCompleted, shouldShowGuidedTour } 
 import { isCurrentUserAdmin } from '@/lib/isCurrentUserAdmin';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { type ProfileUnavailableReason, whyProfileUnavailable } from '@/lib/visitor';
 import { fetchUserProfiles, getUserProfile } from '@/store/slices/authSlice';
 import { getUserLoans } from '@/store/slices/loanSlice';
 import type { AppDispatch, RootState } from '@/store/store';
@@ -60,6 +61,7 @@ import { buildReputationMilestones, isLoanPaidOnTime } from '@/views/dashboard/d
 import { useTrustPointTotal } from '@/views/dashboard/useTrustPointTotal';
 import { buildCreditLevels } from '@/views/profile/components/tabs/useDashboardData';
 import { OwnFirstRewardCard } from '@/views/user-profile/OwnFirstRewardCard';
+import ProfileUnavailable from '@/views/user-profile/ProfileUnavailable';
 
 import {
    DEMO_BORROWER_INSIGHTS_LOANS,
@@ -79,6 +81,7 @@ const UserProfile = () => {
    const { username } = useParams();
    const [searchParams] = useSearchParams();
    const [profileUser, setProfileUser] = useState<User | null>(null);
+   const [unavailable, setUnavailable] = useState<ProfileUnavailableReason | null>(null);
    const [isLoanMixSheetOpen, setIsLoanMixSheetOpen] = useState(false);
    const [isCreditLevelSheetOpen, setIsCreditLevelSheetOpen] = useState(false);
    const [isDefaultHistorySheetOpen, setIsDefaultHistorySheetOpen] = useState(false);
@@ -160,8 +163,16 @@ const UserProfile = () => {
    useEffect(() => {
       if (!username || isDemoMode) return;
       const loadProfile = async () => {
+         setUnavailable(null);
+         let fetchedUser: User;
          try {
-            const { user: fetchedUser } = await dispatch(getUserProfile(username)).unwrap();
+            ({ user: fetchedUser } = await dispatch(getUserProfile(username)).unwrap());
+         } catch {
+            // No such person, or a visitor with no account (the server gives them no profiles).
+            setUnavailable(await whyProfileUnavailable());
+            return;
+         }
+         try {
             // public_user_profiles blanks the credit limit, which made every borrower read as LV1 here.
             // Fill in the real limit so this page matches the dashboard.
             const { data: credit } = await getSupabaseBrowserClient()
@@ -186,6 +197,7 @@ const UserProfile = () => {
       }
    }, [dispatch, isDemoMode, loans]);
 
+   if (unavailable && !isDemoMode) return <ProfileUnavailable reason={unavailable} />;
    if (!resolvedUser || !loans) return <Loading />;
 
    const memberSince = formatDate(parseDateSafely(resolvedUser.createdAt).toISOString());
