@@ -352,8 +352,8 @@ export const filipinoCoverageC: Record<string, string> = {
       'Ang Credit Level mo ang borrowing limit mo. Maliit ang una mong limit — at lumalaki ito nang kaunti tuwing nababayaran mo on time ang isang full-limit loan.',
    'Deep dive': 'Mas malalim na paliwanag',
    'Credit limit climbing across four levels': 'Umaakyat na credit limit sa apat na level',
-   'Each Credit-Building Loan repaid on time steps your limit up to the next level.':
-      'Bawat Credit-Building Loan na nabayaran on time ay nag-aakyat ng limit mo sa susunod na level.',
+   'After each Credit-Building Loan repaid on time, your limit will probably go up.':
+      'Pagkatapos ng bawat Credit-Building Loan na nabayaran on time, malamang tataas ang limit mo.',
    'The basics': 'Ang basics',
    'Three things to know': 'Tatlong dapat malaman',
    'Credit Levels reward one clear pattern: borrow your full limit, repay it on time, unlock the next limit.':
@@ -362,8 +362,8 @@ export const filipinoCoverageC: Record<string, string> = {
    'Everyone starts at Level 1. Each successful Credit-Building Loan unlocks the next borrowing limit.':
       'Lahat ay nagsisimula sa Level 1. Bawat matagumpay na Credit-Building Loan ay nag-a-unlock ng susunod na borrowing limit.',
    'Repay on time, and the next level unlocks itself.': 'Magbayad on time, at kusang ma-a-unlock ang susunod na level.',
-   'Request a loan, repay it by the due date, and your limit steps up automatically — your borrowing power compounds with every clean repayment.':
-      'Mag-request ng loan, bayaran ito bago ang due date, at awtomatikong tataas ang limit mo — lumalaki ang borrowing power mo sa bawat malinis na bayad.',
+   'Borrow your full limit, repay it by the due date, and your limit will probably go up, little by little.':
+      'Hiramin ang buong limit mo, bayaran ito bago ang due date, at malamang tataas ang limit mo, paunti-unti.',
    'Two kinds of loan': 'Dalawang uri ng loan',
    'Trust-Building vs Credit-Building': 'Trust-Building vs Credit-Building',
    'Moodeng has two loan types. Both earn you Pandesal points — but only a full-limit Credit-Building Loan raises your borrowing limit.':
@@ -432,8 +432,8 @@ export const filipinoCoverageC: Record<string, string> = {
    'A Credit Level is your borrowing limit. Your first limit is small, and it grows as you complete Credit-Building Loans.':
       'Ang Credit Level ay ang borrowing limit mo. Maliit ang una mong limit, at lumalaki ito habang natatapos mo ang mga Credit-Building Loan.',
    'How do I move to the next level?': 'Paano ako makakapunta sa susunod na level?',
-   'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your limit.':
-      'Kumuha ng Credit-Building Loan sa buo mong kasalukuyang limit at bayaran ito nang buo at on time, sa 2nd half ng loan. Tataas ang limit mo pagkatapos ng bawat isa, at laging nasa Dashboard mo ang limit mo.',
+   'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit will probably go up after each one, and your Dashboard always shows your limit.':
+      'Kumuha ng Credit-Building Loan sa buo mong kasalukuyang limit at bayaran ito nang buo at on time, sa 2nd half ng loan. Malamang tataas ang limit mo pagkatapos ng bawat isa, at laging nasa Dashboard mo ang limit mo.',
    'Your limit is on your Dashboard': 'Nasa Dashboard mo ang limit mo',
    'Does borrowing a small amount level me up?': 'Puwede ba akong mag-level up sa paghiram ng maliit na halaga?',
    'No. Borrowing below your limit is a Trust-Building Loan. It improves your reputation with moo-lenders but does not raise your Credit Level. Only a full-limit Credit-Building Loan advances you.':
@@ -464,8 +464,8 @@ export const filipinoCoverageC: Record<string, string> = {
    'Close, but no. Your first limit is small, and it grows as you pay on time.':
       'Muntik na, pero hindi. Maliit ang una mong limit, at lumalaki ito habang nagbabayad ka on time.',
    'Which loan actually levels you up?': 'Aling loan talaga ang nagpapa-level up sa iyo?',
-   'Exactly — only a full-limit Credit-Building Loan, repaid on time, bumps your cap.':
-      'Tama — full-limit na Credit-Building Loan lang, na nabayaran on time, ang nagpapataas ng limit mo.',
+   'Exactly — after a full-limit Credit-Building Loan, repaid on time, your limit will probably go up.':
+      'Tama — pagkatapos ng full-limit na Credit-Building Loan na nabayaran on time, malamang tataas ang limit mo.',
    'Nice try! Only a full-limit Credit-Building Loan raises your level.':
       'Muntik na! Full-limit na Credit-Building Loan lang ang nagpapataas ng level mo.',
    'Example: your limit is $25. You borrow $10 and repay on time. What happens?':

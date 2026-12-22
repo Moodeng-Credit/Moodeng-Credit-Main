@@ -438,8 +438,8 @@ export const thaiCoverageF: Record<string, string> = {
    Unpaid: 'ยังไม่ชำระ',
 
    // src/views/academy/moneyGuideTopics.tsx
-   'Always repay before the due date — on-time repayment builds your Pandesal points, and repaying a full-limit loan on time unlocks the next Credit Level. And always choose Base as the network.':
-      'ชำระคืนก่อนวันครบกำหนดเสมอ การชำระคืนตรงเวลาช่วยเพิ่มแต้ม Pandesal และการชำระคืนเงินกู้เต็มวงเงินตรงเวลาจะปลดล็อกระดับเครดิตถัดไป และเลือกเครือข่าย Base ทุกครั้ง',
+   'Always repay before the due date — on-time repayment builds your Pandesal points, and after a full-limit loan repaid on time, your limit will probably go up. And always choose Base as the network.':
+      'ชำระคืนก่อนวันครบกำหนดเสมอ การชำระคืนตรงเวลาช่วยเพิ่มแต้ม Pandesal และเมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น และเลือกเครือข่าย Base ทุกครั้ง',
 
    // src/views/account/Account.tsx
    User: 'ผู้ใช้',

@@ -847,5 +847,6 @@ export const thaiCoverageG: Record<string, string> = {
       'นี่คือจำนวนที่คุณยืมได้ตอนนี้ เส้นแสดงว่ายังเหลือว่างอยู่เท่าไร',
    // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
    'Pay back a full-limit loan in its best days and your limit will probably go up.':
-      'ชำระเงินกู้เต็มวงเงินในช่วงวันที่ดีที่สุด แล้ววงเงินของคุณน่าจะเพิ่มขึ้น'
+      'ชำระเงินกู้เต็มวงเงินในช่วงวันที่ดีที่สุด แล้ววงเงินของคุณน่าจะเพิ่มขึ้น',
+   'Probably goes up': 'น่าจะเพิ่มขึ้น'
 };

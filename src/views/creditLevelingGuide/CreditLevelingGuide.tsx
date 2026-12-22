@@ -29,7 +29,7 @@ const examples = [
    {
       title: 'Credit-building loan',
       amount: '$15 of $15',
-      result: 'Can unlock a higher limit',
+      result: 'Your limit will probably go up',
       body: 'This is the level-up loan. You borrow your full current limit and repay the funded terms on time.',
       tone: 'credit'
    },
@@ -63,7 +63,7 @@ const howItWorks = [
    {
       step: '03',
       title: 'Unlock the next level',
-      body: 'A clean repayment can move you to the next borrowing limit. Smaller loans still build trust.'
+      body: 'After a clean repayment, your limit will probably go up. Smaller loans still build trust.'
    }
 ];
 
@@ -117,7 +117,7 @@ export default function CreditLevelingGuide(): JSX.Element {
                <h1>How to unlock your next Credit Level</h1>
                <p>
                   Credit Leveling is not a list of buttons to press. It is one simple rule: use your full current limit,
-                  repay the funded terms on time, then unlock the next limit.
+                  repay the funded terms on time, then your limit will probably go up.
                </p>
                <div className="credit-leveling-hero__actions">
                   <Link to="/request-board">See Request Board</Link>
@@ -132,9 +132,9 @@ export default function CreditLevelingGuide(): JSX.Element {
                   <b>+</b>
                   <strong>On-time repayment</strong>
                   <b>=</b>
-                  <strong>Next level</strong>
+                  <strong>Probably goes up</strong>
                </div>
-               <p>Example: if your limit is $15, a $15 credit-building loan can unlock a higher limit. A smaller loan builds trust, but it does not level you up.</p>
+               <p>Example: if your limit is $15, after a $15 credit-building loan repaid on time, your limit will probably go up. A smaller loan builds trust, but it does not level you up.</p>
             </div>
          </section>
 
@@ -161,7 +161,7 @@ export default function CreditLevelingGuide(): JSX.Element {
             <div className="credit-leveling-section__header">
                <div className="credit-leveling-kicker">Credit ladder</div>
                <h2>Your limit grows one level at a time</h2>
-               <p>Everyone starts small. Each successful credit-building loan unlocks the next borrowing limit.</p>
+               <p>Everyone starts small. After each successful credit-building loan, your limit will probably go up.</p>
             </div>
             <div className="credit-leveling-ladder" aria-label="Credit level progression">
                {levels.map((item, index) => (

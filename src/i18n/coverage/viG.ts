@@ -718,5 +718,6 @@ export const vietnameseCoverageG: Record<string, string> = {
       'Đây là số tiền bạn có thể vay ngay bây giờ. Đường kẻ cho biết còn trống bao nhiêu.',
    // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
    'Pay back a full-limit loan in its best days and your limit will probably go up.':
-      'Trả khoản vay đủ hạn mức vào những ngày tốt nhất và hạn mức của bạn nhiều khả năng sẽ tăng.'
+      'Trả khoản vay đủ hạn mức vào những ngày tốt nhất và hạn mức của bạn nhiều khả năng sẽ tăng.',
+   'Probably goes up': 'Nhiều khả năng sẽ tăng'
 };

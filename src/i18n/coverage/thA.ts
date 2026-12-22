@@ -716,7 +716,7 @@ export const thaiCoverageA: Record<string, string> = {
    'Any request above your $15 credit limit becomes a credit-building loan.':
       'คำขอใดๆ ที่สูงกว่าวงเงินกู้ $15 ของคุณจะกลายเป็น Credit-Building Loan',
    '$20 is above your $15 limit': '$20 สูงกว่าวงเงิน $15 ของคุณ',
-   'Can increase your next limit': 'สามารถเพิ่มวงเงินถัดไปของคุณได้',
+   'Your limit will probably go up': 'วงเงินของคุณน่าจะเพิ่มขึ้น',
    'Best when repayment is clear': 'ดีที่สุดเมื่อชำระคืนชัดเจน',
    'Borrow amount': 'จำนวนเงินที่ยืม',
    'Payback amount': 'จำนวนเงินที่ต้องชำระคืน',
@@ -765,8 +765,8 @@ export const thaiCoverageA: Record<string, string> = {
    'Pay back the agreed amount on time. Moodeng tracks repayment progress clearly in your account.':
       'ชำระเงินตามจำนวนที่ตกลงไว้ตรงเวลา Moodeng จะติดตามความคืบหน้าการชำระคืนอย่างชัดเจนในบัญชีของคุณ',
    'Grow your next limit': 'เพิ่มวงเงินถัดไปของคุณ',
-   'Full-limit loans repaid on time can unlock the next level, helping you build a visible credit record.':
-      'เงินกู้เต็มวงเงินที่ชำระคืนตรงเวลาสามารถปลดล็อกระดับถัดไป ช่วยให้คุณสร้างประวัติเครดิตที่มองเห็นได้ชัดเจน',
+   'After a full-limit loan repaid on time, your limit will probably go up, helping you build a visible credit record.':
+      'เมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น และช่วยให้คุณสร้างประวัติเครดิตที่มองเห็นได้ชัดเจน',
    'Level up': 'เลื่อนระดับ',
    Quiz: 'แบบทดสอบ',
    'Why do borrowers verify with World ID?': 'ทำไมผู้ยืมต้องยืนยันตัวตนด้วย World ID',
@@ -784,8 +784,8 @@ export const thaiCoverageA: Record<string, string> = {
    'Nice! Repaying is super important on Moodeng. On-time repayment helps your trust record, keeps moo-lenders confident, and can unlock better borrowing limits over time.':
       'เยี่ยม! การชำระคืนสำคัญมากบน Moodeng การชำระตรงเวลาช่วยเสริมประวัติความน่าเชื่อถือของคุณ ทำให้ Moo-lender มั่นใจ และสามารถปลดล็อกวงเงินกู้ที่ดีขึ้นเมื่อเวลาผ่านไป',
    'This is how you grow.': 'นี่คือวิธีที่คุณจะเติบโต',
-   'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit can grow.':
-      'Mecha บอกว่า: เงินกู้เต็มวงเงินที่ชำระคืนตรงเวลาคือวิธีที่ผู้ยืมสร้างประวัติเครดิตที่แข็งแกร่งขึ้น รักษาการชำระคืนให้สะอาด แล้ววงเงินถัดไปของคุณจะเพิ่มขึ้นได้',
+   'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit will probably be higher.':
+      'Mecha บอกว่า: เงินกู้เต็มวงเงินที่ชำระคืนตรงเวลาคือวิธีที่ผู้ยืมสร้างประวัติเครดิตที่แข็งแกร่งขึ้น รักษาการชำระคืนให้สะอาด แล้ววงเงินถัดไปของคุณน่าจะสูงขึ้น',
    'A step-by-step walkthrough of the Moodeng borrower flow — sign up, verify, set up your Instant Wallet (or connect a Base Account), request a loan, repay, and grow your credit limit.':
       'คำแนะนำทีละขั้นตอนสำหรับผู้ยืมของ Moodeng ตั้งแต่สมัครสมาชิก ยืนยันตัวตน ตั้งค่า Instant Wallet (หรือเชื่อมต่อ Base Account) ขอเงินกู้ ชำระคืน และเพิ่มวงเงินกู้ของคุณ',
    'Close message': 'ปิดข้อความ',

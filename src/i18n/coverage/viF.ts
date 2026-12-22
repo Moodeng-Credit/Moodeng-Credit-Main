@@ -105,8 +105,8 @@ export const vietnameseCoverageF: Record<string, string> = {
    'You scored 3 of 5. Score 4 of 5 to unlock Academy score.': 'Bạn trả lời đúng 3/5 câu. Cần đúng 4/5 câu để mở khóa điểm Học viện.',
 
    // src/views/academy/moneyGuideTopics.tsx
-   'Always repay before the due date — on-time repayment builds your Pandesal points, and repaying a full-limit loan on time unlocks the next Credit Level. And always choose Base as the network.':
-      'Luôn trả nợ trước ngày đến hạn — trả đúng hạn giúp bạn tích điểm Pandesal, và trả đúng hạn một khoản vay bằng toàn bộ hạn mức sẽ mở khóa Hạng tín dụng tiếp theo. Và luôn chọn mạng Base.',
+   'Always repay before the due date — on-time repayment builds your Pandesal points, and after a full-limit loan repaid on time, your limit will probably go up. And always choose Base as the network.':
+      'Luôn trả nợ trước ngày đến hạn — trả đúng hạn giúp bạn tích điểm Pandesal, và sau khi trả đúng hạn một khoản vay bằng toàn bộ hạn mức, hạn mức của bạn nhiều khả năng sẽ tăng. Và luôn chọn mạng Base.',
 
    // src/views/account/Account.tsx
    User: 'Người dùng',

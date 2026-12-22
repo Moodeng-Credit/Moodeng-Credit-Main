@@ -694,8 +694,8 @@ export const indonesianCoverageC: Record<string, string> = {
       'Level Kredit kamu adalah limit pinjamanmu. Limit pertamamu kecil — dan naik sedikit setiap kali kamu membayar kembali pinjaman senilai limit penuh tepat waktu.',
    'Deep dive': 'Bahas lebih dalam',
    'Credit limit climbing across four levels': 'Limit kredit naik melewati empat level',
-   'Each Credit-Building Loan repaid on time steps your limit up to the next level.':
-      'Setiap Credit-Building Loan yang dibayar tepat waktu menaikkan limitmu ke level berikutnya.',
+   'After each Credit-Building Loan repaid on time, your limit will probably go up.':
+      'Setelah setiap Credit-Building Loan yang dibayar tepat waktu, limitmu kemungkinan akan naik.',
    'The basics': 'Dasar-dasarnya',
    'Three things to know': 'Tiga hal yang perlu kamu tahu',
    'Credit Levels reward one clear pattern: borrow your full limit, repay it on time, unlock the next limit.':
@@ -704,8 +704,8 @@ export const indonesianCoverageC: Record<string, string> = {
    'Everyone starts at Level 1. Each successful Credit-Building Loan unlocks the next borrowing limit.':
       'Semua orang mulai dari Level 1. Setiap Credit-Building Loan yang berhasil membuka limit pinjaman berikutnya.',
    'Repay on time, and the next level unlocks itself.': 'Bayar kembali tepat waktu, dan level berikutnya otomatis terbuka.',
-   'Request a loan, repay it by the due date, and your limit steps up automatically — your borrowing power compounds with every clean repayment.':
-      'Ajukan pinjaman, bayar kembali sebelum jatuh tempo, dan limitmu naik otomatis — daya pinjammu terus bertambah dengan setiap pembayaran yang lancar.',
+   'Borrow your full limit, repay it by the due date, and your limit will probably go up, little by little.':
+      'Pinjam sebesar limit penuhmu, bayar kembali sebelum jatuh tempo, dan limitmu kemungkinan akan naik, sedikit demi sedikit.',
    'Two kinds of loan': 'Dua jenis pinjaman',
    'Trust-Building vs Credit-Building': 'Trust-Building vs Credit-Building',
    'Moodeng has two loan types. Both earn you Pandesal points — but only a full-limit Credit-Building Loan raises your borrowing limit.':
@@ -773,8 +773,8 @@ export const indonesianCoverageC: Record<string, string> = {
    'How do I move to the next level?': 'Bagaimana cara naik ke level berikutnya?',
    'Take a Credit-Building Loan at your full current limit and repay it in full by the due day. Your Dashboard always shows your limit and the best days to pay.':
       'Ambil Credit-Building Loan sebesar limit penuhmu saat ini dan lunasi penuh paling lambat pada tanggal jatuh tempo. Dashboard selalu menunjukkan limitmu dan hari terbaik untuk membayar.',
-   'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your limit.':
-      'Ambil Credit-Building Loan sebesar limit penuhmu saat ini dan lunasi penuh serta tepat waktu, di paruh kedua masa pinjaman. Limitmu naik setelah setiap pinjaman, dan Dashboard selalu menunjukkan limitmu.',
+   'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit will probably go up after each one, and your Dashboard always shows your limit.':
+      'Ambil Credit-Building Loan sebesar limit penuhmu saat ini dan lunasi penuh serta tepat waktu, di paruh kedua masa pinjaman. Limitmu kemungkinan akan naik setelah setiap pinjaman, dan Dashboard selalu menunjukkan limitmu.',
    'Does borrowing a small amount level me up?': 'Apakah meminjam jumlah kecil bisa menaikkan levelku?',
    'No. Borrowing below your limit is a Trust-Building Loan. It improves your reputation with moo-lenders but does not raise your Credit Level. Only a full-limit Credit-Building Loan advances you.':
       'Tidak. Meminjam di bawah limitmu disebut Trust-Building Loan. Ini meningkatkan reputasimu di mata moo-lender, tetapi tidak menaikkan Level Kredit-mu. Hanya Credit-Building Loan senilai limit penuh yang menaikkan levelmu.',
@@ -803,8 +803,8 @@ export const indonesianCoverageC: Record<string, string> = {
    'Close, but no. Your first limit is small, and it grows as you pay on time.':
       'Hampir benar, tapi belum tepat. Limit pertamamu kecil, dan naik saat kamu membayar tepat waktu.',
    'Which loan actually levels you up?': 'Pinjaman mana yang benar-benar menaikkan levelmu?',
-   'Exactly — only a full-limit Credit-Building Loan, repaid on time, bumps your cap.':
-      'Betul — hanya Credit-Building Loan senilai limit penuh yang dibayar tepat waktu yang menaikkan batas atasmu.',
+   'Exactly — after a full-limit Credit-Building Loan, repaid on time, your limit will probably go up.':
+      'Betul — setelah Credit-Building Loan senilai limit penuh yang dibayar tepat waktu, limitmu kemungkinan akan naik.',
    'Nice try! Only a full-limit Credit-Building Loan raises your level.':
       'Hampir! Hanya Credit-Building Loan senilai limit penuh yang menaikkan levelmu.',
    'Example: your limit is $25. You borrow $10 and repay on time. What happens?':

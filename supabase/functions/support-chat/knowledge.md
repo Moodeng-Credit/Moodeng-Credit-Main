@@ -22,7 +22,7 @@ Your Pandesal points aren't locked inside one app. They're designed to reflect y
 
 You post a loan request from the Request Board with the amount you need (up to your current limit) and the reason. In the Philippines every loan is the same: 30 days and a flat 10% (example: borrow $15, pay back $16.50). You only choose the amount.
 
-Moo-lenders browse open requests and choose which to fund. Once a moo-lender funds you, USDC is transferred directly to your wallet. You repay by the due date from any wallet that holds USDC. Borrow your full limit and pay it back on time, and your limit can grow. Your Dashboard shows the best days to pay.
+Moo-lenders browse open requests and choose which to fund. Once a moo-lender funds you, USDC is transferred directly to your wallet. You repay by the due date from any wallet that holds USDC. Borrow your full limit and pay it back on time, and your limit will probably go up. Your Dashboard shows the best days to pay.
 
 ### What are Pandesal points and how are they calculated?
 
@@ -34,7 +34,7 @@ They go up with on-time, in-full repayments and drop with late payments or defau
 
 Credit Levels control how much you can borrow at a time.
 
-You start at Level 1 with a small limit. Each full, on-time repayment of a Credit-Building loan raises your limit and unlocks the next level. Your Dashboard always shows your limit.
+You start at Level 1 with a small limit. Repay a full-limit Credit-Building loan in full and on time, and your limit will probably go up to the next level. Your Dashboard always shows your limit.
 
 ### Which wallet does Moodeng use?
 
@@ -64,7 +64,7 @@ How do we keep things free? We don't take a cut. Our future business model is th
 
 Illegal OLAs (online lending apps) and 5-6 lenders charge 20–100% interest a week, threaten borrowers, and trap people in debt cycles. Lenders like these are a global problem. Hundreds of millions of unbanked and underbanked people have nowhere else to turn for emergency cash, and end up paying multiples of what they borrowed, over and over.
 
-Moodeng Credit is built as a fairer alternative. Every loan has the same simple price, a flat 10% for 30 days, shown before you ask — no hidden charges, no compounding tricks, and a late payment doesn't grow what you owe. Small starter loans match what borrowers actually need for short-term emergencies, paired with a credit-building system that grows your limit as you prove reliability.
+Moodeng Credit is built as a fairer alternative. Every loan has the same simple price, a flat 10% for 30 days, shown before you ask — no hidden charges, no compounding tricks, and a late payment doesn't grow what you owe. Small starter loans match what borrowers actually need for short-term emergencies, paired with a credit-building system: as you prove reliability, your limit will probably go up.
 
 There's no collateral and no bank account required — just a quick identity check (an ID photo and a selfie, or World ID) and a wallet (Moodeng's Instant Wallet, set up from your login, or a Base Account if you prefer). Anyone with a phone can access loans. And your reputation travels with you (linked to your wallet and verified identity), so you build genuine credit history that moo-lenders trust — instead of staying stuck in a cycle.
 
@@ -74,7 +74,7 @@ We don't claim to replace banks for everyone. But for the people currently using
 
 A credit-building loan is a loan you take out specifically to grow your credit limit on Moodeng. To qualify as one, the loan must be at your full current Credit Level limit — not below it.
 
-Here's how it works. You start at Credit Level 1 with a small borrowing limit. Borrow your full limit and repay it on time, and your limit can grow, little by little. Your Dashboard always shows your limit and the best days to pay.
+Here's how it works. You start at Credit Level 1 with a small borrowing limit. Borrow your full limit and repay it on time, and your limit will probably go up, little by little. Your Dashboard always shows your limit and the best days to pay.
 
 Smaller loans below your full limit are called Trust-Building Loans. Those still help — they grow your repayment record and reputation with moo-lenders — but they don't raise your Credit Level. So if your goal is to build credit and unlock larger loans, you specifically want to take out and repay full-limit Credit-Building Loans.
 
@@ -86,7 +86,7 @@ Yes — small loans are exactly what Moodeng is built for. New borrowers start w
 
 There are no minimum loan amounts, no monthly subscriptions, no setup costs, and no fees. You request what you need (up to your current Credit Level limit); in the Philippines every loan is 30 days with a flat 10%, and moo-lenders decide whether to fund you.
 
-Repay a full-limit loan on time and your limit can grow, little by little. So you can start small to test the platform with low stakes, build your reputation, and grow into larger loans only as you're ready.
+Repay a full-limit loan on time and your limit will probably go up, little by little. So you can start small to test the platform with low stakes, build your reputation, and grow into larger loans only as you're ready.
 
 ## Account FAQ — everyone
 
@@ -122,7 +122,7 @@ The key detail: always choose Base as the network when sending USDC. The full gu
 
 Open the Repay screen — it shows the exact amount due and the repayment address. Send USDC there from any wallet, exchange, or local service. If you don't hold USDC yet, buy it first (Binance P2P, PDAX, GCrypto, and more) — always on the Base network.
 
-Pay by the due date — on-time repayment builds your Pandesal points. Borrow your full limit and pay it back on time, and your limit can grow. Your Dashboard shows the best days to pay. The full guide walks through each way to repay.
+Pay by the due date — on-time repayment builds your Pandesal points. Borrow your full limit and pay it back on time, and your limit will probably go up. Your Dashboard shows the best days to pay. The full guide walks through each way to repay.
 
 ### Can I borrow below my credit limit?
 
@@ -138,7 +138,7 @@ Your credit limit will probably go up when you borrow your full limit and repay 
 
 If your limit is $20 and you only borrow $15, that doesn't count toward the next level — even if you repay it perfectly. The system needs to see you can handle the full limit before it raises the ceiling.
 
-One step at a time: borrow your full limit, repay it on time, repeat. Your limit can grow, little by little. Your Dashboard shows your limit and the best days to pay.
+One step at a time: borrow your full limit, repay it on time, repeat. Your limit will probably go up, little by little. Your Dashboard shows your limit and the best days to pay.
 
 ## Account FAQ — lenders
 
@@ -215,7 +215,7 @@ Your Pandesal points stay in your Moodeng account. Pay on time, earn Pandesal, g
 
 Credit Levels determine how much you can borrow at a time.
 
-You start at Level 1 with a small limit. As you borrow and fully repay, each full-limit loan you repay on time raises your limit and unlocks a new level. Your Dashboard always shows your limit.
+You start at Level 1 with a small limit. Each time you repay a full-limit loan in full and on time, your limit will probably go up to a new level. Your Dashboard always shows your limit.
 
 You only advance by completing a Credit-Building Loan: a loan at your full current limit, repaid in full and on time.
 
@@ -225,7 +225,7 @@ Moodeng Credit supports two kinds of loans:
 
 Trust-Building Loans are smaller loans below your current limit. They help you demonstrate reliable repayment but don't increase your limit.
 
-Credit-Building Loans are full-limit loans. Repaying one on time raises your limit and unlocks the next Credit Level.
+Credit-Building Loans are full-limit loans. Repay one on time and your limit will probably go up to the next Credit Level.
 
 Most borrowers use both — Trust-Building Loans to keep their repayment record active, Credit-Building Loans to grow their limit over time.
 
@@ -250,7 +250,7 @@ Submitting your repayment on or before the scheduled deadline is the most effect
 When you repay on time, the following benefits are applied to your profile:
 
 - More Pandesal Points: Your Pandesal points increase for either Credit-Building or Trust-Building loans, reflecting your reliability to the community.
-- Credit Limit Progression: For Credit-Building loans, your current borrowing limit increases, successfully unlocking the next credit level (your Dashboard shows your limit).
+- Credit Limit Progression: After a Credit-Building loan, your borrowing limit will probably go up to the next credit level (your Dashboard shows your limit).
 - Verified Lending History: Your successful repayment history becomes visible to potential moo-lenders, significantly streamlining the funding process for your future requests.
 
 Repayment Scoring Breakdown
@@ -527,7 +527,7 @@ Longer editorial pieces on predatory lending, borrower dignity, and fair credit 
 
 ## Credit Leveling Guide (`/credit-leveling-guide`)
 
-A dedicated page explaining the same thing as "How Credit Levels work" (start small; the Dashboard shows your limit). The rule in one line: **full limit + on-time repayment = next level.** Borrowing below your limit builds trust but not your limit; borrowing your full limit and repaying it on time unlocks the next one; paying extra never skips a level.
+A dedicated page explaining the same thing as "How Credit Levels work" (start small; the Dashboard shows your limit). The rule in one line: **full limit + on-time repayment = your limit will probably go up.** Borrowing below your limit builds trust but not your limit; paying extra never skips a level.
 
 ## Reputation Milestones / Pandesal points (`/milestones`)
 

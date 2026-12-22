@@ -1165,22 +1165,22 @@ export const filipinoCoverageG: Record<string, string> = {
    "⚠️ Pick USDC (Base) / USDCBASE": "⚠️ Pumili ng USDC (Base) / USDCBASE",
    // ── The credit ladder copy pass (2026-11-30): only what is true for everyone. ──
    // NEEDS A NATIVE SPEAKER CHECK (2026-11-30): every line from here to the end of this block.
-   'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small. Pay on time and it can grow, little by little. Learn what a Credit-Building Loan is.':
-      'Ang Credit Levels ang nagtatakda kung magkano ang puwede mong hiramin sa Moodeng Credit. Maliit ang una mong limit. Magbayad on time at puwede itong lumaki, paunti-unti. Alamin kung ano ang Credit-Building Loan.',
-   'Your Credit Level is your borrowing limit. Your first limit is small. Pay on time and it can grow, little by little.':
-      'Ang Credit Level mo ang borrowing limit mo. Maliit ang una mong limit. Magbayad on time at puwede itong lumaki, paunti-unti.',
-   'A Credit Level is your borrowing limit. Your first limit is small. Pay on time and it can grow, little by little.':
-      'Ang Credit Level ang borrowing limit mo. Maliit ang una mong limit. Magbayad on time at puwede itong lumaki, paunti-unti.',
-   'Everyone starts small. Repay a Credit-Building Loan on time and your limit can grow.':
-      'Lahat ay nagsisimula sa maliit. Bayaran on time ang Credit-Building Loan at puwedeng lumaki ang limit mo.',
-   'Repay on time, and your limit can grow.': 'Magbayad on time, at puwedeng lumaki ang limit mo.',
-   'A full-limit loan repaid on time can raise your limit.': 'Puwedeng tumaas ang limit mo kapag nabayaran on time ang full-limit loan.',
+   'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little. Learn what a Credit-Building Loan is.':
+      'Ang Credit Levels ang nagtatakda kung magkano ang puwede mong hiramin sa Moodeng Credit. Maliit ang una mong limit. Hiramin ang buong limit mo, magbayad on time, at malamang tataas ito, paunti-unti. Alamin kung ano ang Credit-Building Loan.',
+   'Your Credit Level is your borrowing limit. Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little.':
+      'Ang Credit Level mo ang borrowing limit mo. Maliit ang una mong limit. Hiramin ang buong limit mo, magbayad on time, at malamang tataas ito, paunti-unti.',
+   'A Credit Level is your borrowing limit. Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little.':
+      'Ang Credit Level ang borrowing limit mo. Maliit ang una mong limit. Hiramin ang buong limit mo, magbayad on time, at malamang tataas ito, paunti-unti.',
+   'Everyone starts small. Repay a Credit-Building Loan on time and your limit will probably go up.':
+      'Lahat ay nagsisimula sa maliit. Bayaran on time ang Credit-Building Loan at malamang tataas ang limit mo.',
+   'Repay a full-limit loan on time, and your limit will probably go up.': 'Bayaran on time ang full-limit loan, at malamang tataas ang limit mo.',
+   'Repay a full-limit loan on time and your limit will probably go up.': 'Malamang tataas ang limit mo kapag nabayaran on time ang full-limit loan.',
    'Your Dashboard shows the best days to pay.': 'Nasa Dashboard mo ang pinakamagandang araw para magbayad.',
-   'Your first limit is small. Pay on time and it can grow, little by little. Your Dashboard shows it.':
-      'Maliit ang una mong limit. Magbayad on time at puwede itong lumaki, paunti-unti. Nasa Dashboard mo ito.',
-   'Credit Levels reward one clear pattern: borrow your full limit and repay it on time. Then your limit can grow.':
-      'Isang bagay lang ang binibigyan ng reward ng Credit Levels: hiramin ang buong limit mo at bayaran ito on time. Saka puwedeng lumaki ang limit mo.',
-   'Can grow': 'Puwedeng lumaki',
+   'Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little. Your Dashboard shows it.':
+      'Maliit ang una mong limit. Hiramin ang buong limit mo, magbayad on time, at malamang tataas ito, paunti-unti. Nasa Dashboard mo ito.',
+   'Credit Levels reward one clear pattern: borrow your full limit and repay it on time. Then your limit will probably go up.':
+      'Isang bagay lang ang binibigyan ng reward ng Credit Levels: hiramin ang buong limit mo at bayaran ito on time. Malamang tataas ang limit mo pagkatapos.',
+   'Probably goes up': 'Malamang tataas',
    'First limit': 'Unang limit',
    'Next limit': 'Susunod na limit',
    'After that': 'Pagkatapos noon',

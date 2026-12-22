@@ -85,7 +85,7 @@ export const indonesianCoverageB: Record<string, string> = {
       'Berguna saat kamu butuh kurang dari limit penuhmu. Pinjaman ini bisa membantu moo-lender percaya padamu, tetapi tidak menaikkan Level Kredit kamu.',
    'Credit-building loan': 'Credit-Building Loan',
    '$15 of $15': '$15 dari $15',
-   'Can unlock a higher limit': 'Bisa membuka limit yang lebih tinggi',
+   'Your limit will probably go up': 'Limitmu kemungkinan akan naik',
    'This is the level-up loan. You borrow your full current limit and repay the funded terms on time.':
       'Inilah pinjaman untuk naik level. Kamu meminjam sebesar limit penuhmu saat ini dan membayar kembali sesuai ketentuan tepat waktu.',
    'Late or missed repayment': 'Pembayaran terlambat atau terlewat',
@@ -107,30 +107,30 @@ export const indonesianCoverageB: Record<string, string> = {
    'The repayment has to match the funded loan and land before the due date.':
       'Pembayaran kembali harus sesuai dengan pinjaman yang didanai dan diterima sebelum jatuh tempo.',
    'Unlock the next level': 'Buka level berikutnya',
-   'A clean repayment can move you to the next borrowing limit. Smaller loans still build trust.':
-      'Pembayaran kembali yang lancar bisa menaikkanmu ke limit pinjaman berikutnya. Pinjaman yang lebih kecil tetap membangun kepercayaan.',
+   'After a clean repayment, your limit will probably go up. Smaller loans still build trust.':
+      'Setelah pembayaran kembali yang lancar, limitmu kemungkinan akan naik. Pinjaman yang lebih kecil tetap membangun kepercayaan.',
    'Credit Leveling Guide | Moodeng Credit': 'Panduan Naik Level Kredit | Moodeng Credit',
    'How Moodeng credit levels work: your first limit is small and it grows a little each time you repay a full-limit loan on time, plus trust-building vs credit-building loans.':
       'Cara kerja level kredit Moodeng: limit pertamamu kecil dan naik sedikit setiap kali kamu melunasi pinjaman batas penuh tepat waktu, plus pinjaman trust-building vs credit-building.',
    'How to unlock your next Credit Level': 'Cara membuka Level Kredit berikutnya',
-   'Credit Leveling is not a list of buttons to press. It is one simple rule: use your full current limit, repay the funded terms on time, then unlock the next limit.':
-      'Naik Level Kredit bukan soal menekan serangkaian tombol. Aturannya cuma satu: pakai limit penuhmu saat ini, bayar kembali sesuai ketentuan tepat waktu, lalu buka limit berikutnya.',
+   'Credit Leveling is not a list of buttons to press. It is one simple rule: use your full current limit, repay the funded terms on time, then your limit will probably go up.':
+      'Naik Level Kredit bukan soal menekan serangkaian tombol. Aturannya cuma satu: pakai limit penuhmu saat ini, bayar kembali sesuai ketentuan tepat waktu, lalu limitmu kemungkinan akan naik.',
    'Back to Academy': 'Kembali ke Akademi',
    'Main credit leveling rule': 'Aturan utama naik Level Kredit',
    'The rule': 'Aturannya',
    'Full limit': 'Limit penuh',
    'On-time repayment': 'Pembayaran tepat waktu',
    'Next level': 'Level berikutnya',
-   'Example: if your limit is $15, a $15 credit-building loan can unlock a higher limit. A smaller loan builds trust, but it does not level you up.':
-      'Contoh: jika limit kamu $15, Credit-Building Loan sebesar $15 bisa membuka limit yang lebih tinggi. Pinjaman yang lebih kecil membangun kepercayaan, tetapi tidak menaikkan level kamu.',
+   'Example: if your limit is $15, after a $15 credit-building loan repaid on time, your limit will probably go up. A smaller loan builds trust, but it does not level you up.':
+      'Contoh: jika limit kamu $15, setelah Credit-Building Loan sebesar $15 dibayar tepat waktu, limitmu kemungkinan akan naik. Pinjaman yang lebih kecil membangun kepercayaan, tetapi tidak menaikkan level kamu.',
    'The level-up path is simple': 'Jalan naik level itu sederhana',
    'Credit Leveling rewards one specific pattern: a full-limit request followed by a clean repayment.':
       'Naik Level Kredit menghargai satu pola khusus: permintaan sebesar limit penuh, lalu pembayaran kembali yang lancar.',
    'How credit leveling works': 'Cara kerja naik Level Kredit',
    'Credit ladder': 'Tangga kredit',
    'Your limit grows one level at a time': 'Limit kamu naik satu level setiap kali',
-   'Everyone starts small. Each successful credit-building loan unlocks the next borrowing limit.':
-      'Semua orang mulai dari kecil. Setiap Credit-Building Loan yang berhasil membuka limit pinjaman berikutnya.',
+   'Everyone starts small. After each successful credit-building loan, your limit will probably go up.':
+      'Semua orang mulai dari kecil. Setelah setiap Credit-Building Loan yang berhasil, limitmu kemungkinan akan naik.',
    'Credit level progression': 'Tahapan Level Kredit',
    Examples: 'Contoh',
    'Example: if your current limit is $15': 'Contoh: jika limit kamu saat ini $15',
@@ -1050,8 +1050,8 @@ export const indonesianCoverageB: Record<string, string> = {
    'What is Moodeng Credit?': 'Apa itu Moodeng Credit?',
    'Small USDC loans that build your credit': 'Pinjaman USDC kecil yang membangun kreditmu',
    'What is Moodeng Credit and how does it work?': 'Apa itu Moodeng Credit dan bagaimana cara kerjanya?',
-   'Moodeng Credit lets you request short-term loans in USDC while earning Pandesal points linked to your wallet. You post a request, a moo-lender funds it directly to your wallet, and you repay on or before the date you set. Every on-time repayment earns Pandesal points, and repaying a loan at your full limit on time unlocks a higher credit limit — so you start small and grow as you prove reliable. Your reputation is tied to your wallet, so it travels with you rather than being locked inside one app.':
-      'Dengan Moodeng Credit, kamu bisa mengajukan pinjaman jangka pendek dalam USDC sambil mengumpulkan poin Pandesal yang terhubung ke dompetmu. Kamu memposting permintaan, seorang moo-lender mendanainya langsung ke dompetmu, dan kamu membayar kembali pada atau sebelum tanggal yang kamu tentukan. Setiap pembayaran kembali tepat waktu menghasilkan poin Pandesal, dan membayar kembali pinjaman sebesar limit penuhmu tepat waktu membuka limit kredit yang lebih tinggi — jadi kamu mulai dari kecil dan tumbuh seiring kamu membuktikan bisa diandalkan. Reputasimu terhubung ke dompetmu, sehingga ia ikut ke mana pun kamu pergi, bukan terkunci di dalam satu aplikasi saja.',
+   'Moodeng Credit lets you request short-term loans in USDC while earning Pandesal points linked to your wallet. You post a request, a moo-lender funds it directly to your wallet, and you repay on or before the date you set. Every on-time repayment earns Pandesal points, and after a loan at your full limit repaid on time, your limit will probably go up — so you start small and grow as you prove reliable. Your reputation is tied to your wallet, so it travels with you rather than being locked inside one app.':
+      'Dengan Moodeng Credit, kamu bisa mengajukan pinjaman jangka pendek dalam USDC sambil mengumpulkan poin Pandesal yang terhubung ke dompetmu. Kamu memposting permintaan, seorang moo-lender mendanainya langsung ke dompetmu, dan kamu membayar kembali pada atau sebelum tanggal yang kamu tentukan. Setiap pembayaran kembali tepat waktu menghasilkan poin Pandesal, dan setelah pinjaman sebesar limit penuhmu dibayar tepat waktu, limitmu kemungkinan akan naik — jadi kamu mulai dari kecil dan tumbuh seiring kamu membuktikan bisa diandalkan. Reputasimu terhubung ke dompetmu, sehingga ia ikut ke mana pun kamu pergi, bukan terkunci di dalam satu aplikasi saja.',
    'Request your first loan': 'Ajukan pinjaman pertamamu',
    'Account → wallet → verify → request': 'Akun → dompet → verifikasi → permintaan',
    'How do I request my first loan?': 'Bagaimana cara mengajukan pinjaman pertamaku?',
@@ -1135,8 +1135,8 @@ export const indonesianCoverageB: Record<string, string> = {
    'How do I repay my loan?': 'Bagaimana cara membayar kembali pinjamanku?',
    'Open the Repay screen — it shows the exact amount and lets you copy the repayment address.':
       'Buka layar Bayar — di sana ditampilkan jumlah persisnya dan kamu bisa menyalin alamat pembayarannya.',
-   'Always select Base as the network — the wrong network can lose the funds. Repaying before the due date earns Pandesal points, and repaying a full-limit loan on time unlocks the next Credit Level.':
-      'Selalu pilih Base sebagai jaringannya — jaringan yang salah bisa membuat dananya hilang. Membayar kembali sebelum jatuh tempo menghasilkan poin Pandesal, dan membayar kembali pinjaman sebesar limit penuh tepat waktu membuka Level Kredit berikutnya.',
+   'Always select Base as the network — the wrong network can lose the funds. Repaying before the due date earns Pandesal points, and after a full-limit loan repaid on time, your limit will probably go up.':
+      'Selalu pilih Base sebagai jaringannya — jaringan yang salah bisa membuat dananya hilang. Membayar kembali sebelum jatuh tempo menghasilkan poin Pandesal, dan setelah pinjaman sebesar limit penuh dibayar tepat waktu, limitmu kemungkinan akan naik.',
    'Ways to repay your loan': 'Cara-cara membayar kembali pinjamanmu',
    'Add USDC to your wallet': 'Tambah USDC ke dompetmu',
    'Buy on an exchange, send on Base': 'Beli di exchange, kirim di Base',
@@ -1180,8 +1180,8 @@ export const indonesianCoverageB: Record<string, string> = {
    'Credit-Building vs Trust-Building loans': 'Credit-Building Loan vs Trust-Building Loan',
    'Which one raises your limit': 'Mana yang menaikkan limitmu',
    "What's the difference between Credit-Building and Trust-Building loans?": 'Apa bedanya Credit-Building Loan dan Trust-Building Loan?',
-   'There are two kinds of loans. A Credit-Building Loan is at your full current limit — repaying one on time raises your limit and unlocks the next level. A Trust-Building Loan is any smaller loan below your limit; it still grows your repayment record and reputation with moo-lenders, but it does not raise your Credit Level. Most borrowers use both — trust loans to keep activity healthy, credit loans to grow the limit.':
-      'Ada dua jenis pinjaman. Credit-Building Loan adalah pinjaman sebesar limit penuhmu saat ini — membayar kembali tepat waktu menaikkan limitmu dan membuka level berikutnya. Trust-Building Loan adalah pinjaman lebih kecil di bawah limitmu; pinjaman ini tetap membangun riwayat pembayaran dan reputasimu di mata moo-lender, tetapi tidak menaikkan Level Kredit-mu. Kebanyakan peminjam memakai keduanya — Trust-Building Loan untuk menjaga aktivitas tetap sehat, Credit-Building Loan untuk menaikkan limit.',
+   'There are two kinds of loans. A Credit-Building Loan is at your full current limit — repay one on time and your limit will probably go up. A Trust-Building Loan is any smaller loan below your limit; it still grows your repayment record and reputation with moo-lenders, but it does not raise your Credit Level. Most borrowers use both — trust loans to keep activity healthy, credit loans to grow the limit.':
+      'Ada dua jenis pinjaman. Credit-Building Loan adalah pinjaman sebesar limit penuhmu saat ini — bayar kembali tepat waktu dan limitmu kemungkinan akan naik. Trust-Building Loan adalah pinjaman lebih kecil di bawah limitmu; pinjaman ini tetap membangun riwayat pembayaran dan reputasimu di mata moo-lender, tetapi tidak menaikkan Level Kredit-mu. Kebanyakan peminjam memakai keduanya — Trust-Building Loan untuk menjaga aktivitas tetap sehat, Credit-Building Loan untuk menaikkan limit.',
    'How repayments affect your points': 'Bagaimana pembayaran kembali memengaruhi poinmu',
    'On-time full = the most points': 'Lunas tepat waktu = poin paling banyak',
    'How do repayments affect my Pandesal points?': 'Bagaimana pembayaran kembali memengaruhi poin Pandesal-ku?',

@@ -815,5 +815,6 @@ export const indonesianCoverageG: Record<string, string> = {
       'Ini jumlah yang bisa kamu pinjam sekarang. Garisnya menunjukkan berapa yang masih tersedia.',
    // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
    'Pay back a full-limit loan in its best days and your limit will probably go up.':
-      'Lunasi pinjaman sebesar limit penuhmu di hari terbaiknya, dan limitmu kemungkinan besar naik.'
+      'Lunasi pinjaman sebesar limit penuhmu di hari terbaiknya, dan limitmu kemungkinan besar naik.',
+   'Probably goes up': 'Kemungkinan naik'
 };

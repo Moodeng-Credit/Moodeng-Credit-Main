@@ -51,7 +51,7 @@ Your Pandesal points stay in your Moodeng account. Pay on time, earn Pandesal, g
       lastUpdated: 'Jun 9, 2026',
       body: `Credit Levels determine how much you can borrow at a time.
 
-You start at Level 1 with a small limit. As you borrow and fully repay, each full-limit loan you repay on time raises your limit and unlocks a new level. Your Dashboard always shows your limit.
+You start at Level 1 with a small limit. Each time you repay a full-limit loan in full and on time, your limit will probably go up to a new level. Your Dashboard always shows your limit.
 
 You only advance by completing a Credit-Building Loan: a loan at your full current limit, repaid in full and on time.`
    },
@@ -63,7 +63,7 @@ You only advance by completing a Credit-Building Loan: a loan at your full curre
 
 Trust-Building Loans are smaller loans below your current limit. They help you demonstrate reliable repayment but don't increase your limit.
 
-Credit-Building Loans are full-limit loans. Repaying one on time raises your limit and unlocks the next Credit Level.
+Credit-Building Loans are full-limit loans. Repay one on time and your limit will probably go up to the next Credit Level.
 
 Most borrowers use both — Trust-Building Loans to keep their repayment record active, Credit-Building Loans to grow their limit over time.`
    },
@@ -92,7 +92,7 @@ Scoring Breakdown
 When you repay on time, the following benefits are applied to your profile:
 
 - More Pandesal Points: Your Pandesal points increase for either Credit-Building or Trust-Building loans, reflecting your reliability to the community.
-- Credit Limit Progression: For Credit-Building loans, your current borrowing limit increases, successfully unlocking the next credit level (your Dashboard shows your limit).
+- Credit Limit Progression: After a Credit-Building loan, your borrowing limit will probably go up to the next credit level (your Dashboard shows your limit).
 - Verified Lending History: Your successful repayment history becomes visible to potential moo-lenders, significantly streamlining the funding process for your future requests.
 
 Repayment Scoring Breakdown
@@ -210,6 +210,7 @@ From the Account screen, you can update your display name, manage your email, ch
    }
 ];
 
+// The "will probably go up" lines, in every language below: NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
 const FILIPINO_GUIDES: Record<string, LocalizedGuideArticle> = {
    'how-to-request-your-first-loan': {
       title: 'Paano mag-request ng unang loan mo',
@@ -251,7 +252,7 @@ Nasa Moodeng account mo ang Pandesal points mo. Magbayad on time, mag-ipon ng Pa
       lastUpdated: 'Hunyo 9, 2026',
       body: `Tinutukoy ng Credit Level mo kung magkano ang puwede mong hiramin sa isang pagkakataon.
 
-Magsisimula ka sa Level 1 na may maliit na limit. Habang humihiram ka at nagbabayad nang buo, bawat full-limit na loan na nabayaran mo on time ay nagpapataas ng limit mo at nag-a-unlock ng bagong level. Laging nasa Dashboard mo ang limit mo.
+Magsisimula ka sa Level 1 na may maliit na limit. Tuwing nababayaran mo nang buo at on time ang full-limit na loan, malamang tataas ang limit mo sa bagong level. Laging nasa Dashboard mo ang limit mo.
 
 Aakyat ka lang ng level kapag nakumpleto mo ang isang Credit-Building Loan: loan na katumbas ng buong current limit mo, na binayaran nang buo at on time.`
    },
@@ -262,7 +263,7 @@ Aakyat ka lang ng level kapag nakumpleto mo ang isang Credit-Building Loan: loan
 
 Ang mga Trust-Building Loan ay mas maliliit na loan na mas mababa sa current limit mo. Tinutulungan ka nitong ipakita na maaasahan ka sa pagbabayad, pero hindi nito tinataas ang limit mo.
 
-Ang mga Credit-Building Loan ay mga loan na katumbas ng buong limit mo. Kapag nabayaran mo on time ang isa sa mga ito, tataas ang limit mo at maa-unlock ang susunod na Credit Level.
+Ang mga Credit-Building Loan ay mga loan na katumbas ng buong limit mo. Kapag nabayaran mo on time ang isa sa mga ito, malamang tataas ang limit mo sa susunod na Credit Level.
 
 Karamihan ng mga borrower ay gumagamit ng dalawa — Trust-Building Loan para manatiling aktibo ang record nila ng pagbabayad, at Credit-Building Loan para unti-unting palakihin ang limit nila.`
    },
@@ -289,7 +290,7 @@ Paano binibilang ang points
 Kapag nagbayad ka on time, ito ang mga benepisyong makukuha ng profile mo:
 
 - Mas maraming Pandesal points: Tumataas ang Pandesal points mo para sa Credit-Building o Trust-Building loan, na nagpapakita sa komunidad na maaasahan ka.
-- Pagtaas ng credit limit: Para sa Credit-Building Loan, tataas ang current borrowing limit mo at maa-unlock ang susunod na Credit Level (nasa Dashboard mo ang limit mo).
+- Pagtaas ng credit limit: Pagkatapos ng Credit-Building Loan, malamang tataas ang borrowing limit mo sa susunod na Credit Level (nasa Dashboard mo ang limit mo).
 - Verified na lending history: Makikita ng mga posibleng moo-lender ang matagumpay mong repayment history, kaya mas mabilis mapondohan ang mga susunod mong request.
 
 Paano binibilang ang points sa pagbabayad
@@ -442,7 +443,7 @@ Karena poin Pandesal tertaut ke dompet kamu, poin ini ikut ke mana pun kamu perg
       lastUpdated: '9 Juni 2026',
       body: `Level Kredit menentukan berapa banyak yang bisa kamu pinjam dalam satu waktu.
 
-Kamu mulai di Level 1 dengan limit kecil. Saat kamu meminjam dan melunasi pinjaman, setiap pinjaman sebesar limit penuh yang kamu lunasi tepat waktu menaikkan limit kamu dan membuka level baru. Dashboard kamu selalu menampilkan limit kamu.
+Kamu mulai di Level 1 dengan limit kecil. Setiap kali kamu melunasi pinjaman sebesar limit penuh tepat waktu, limit kamu kemungkinan besar naik ke level baru. Dashboard kamu selalu menampilkan limit kamu.
 
 Kamu hanya bisa naik level dengan menyelesaikan Credit-Building Loan: pinjaman sebesar limit penuh kamu saat ini, yang dibayar kembali secara penuh dan tepat waktu.`
    },
@@ -453,7 +454,7 @@ Kamu hanya bisa naik level dengan menyelesaikan Credit-Building Loan: pinjaman s
 
 Trust-Building Loan adalah pinjaman yang lebih kecil, di bawah limit kamu saat ini. Pinjaman ini membantu kamu menunjukkan bahwa kamu membayar kembali dengan andal, tetapi tidak menaikkan limit kamu.
 
-Credit-Building Loan adalah pinjaman sebesar limit penuh. Melunasinya tepat waktu akan menaikkan limit kamu dan membuka Level Kredit berikutnya.
+Credit-Building Loan adalah pinjaman sebesar limit penuh. Lunasi tepat waktu dan limit kamu kemungkinan besar naik ke Level Kredit berikutnya.
 
 Sebagian besar peminjam memakai keduanya: Trust-Building Loan untuk menjaga aktivitas tetap sehat, dan Credit-Building Loan untuk menaikkan limit dari waktu ke waktu.`
    },
@@ -480,7 +481,7 @@ Rincian poin
 Saat kamu membayar kembali tepat waktu, manfaat berikut diterapkan ke profil kamu:
 
 - Poin Pandesal bertambah: Poin Pandesal kamu naik, baik untuk Credit-Building Loan maupun Trust-Building Loan, sebagai cerminan keandalan kamu di mata komunitas.
-- Kenaikan limit kredit: Untuk Credit-Building Loan, limit pinjaman kamu saat ini naik dan Level Kredit berikutnya terbuka.
+- Kenaikan limit kredit: Setelah Credit-Building Loan, limit pinjaman kamu kemungkinan besar naik ke Level Kredit berikutnya.
 - Riwayat pinjaman terverifikasi: Riwayat pembayaran kembali kamu yang berhasil terlihat oleh calon pemberi pinjaman, sehingga permintaan kamu berikutnya jauh lebih mudah didanai.
 
 Rincian poin pembayaran kembali
@@ -628,7 +629,7 @@ const THAI_GUIDES: Record<string, LocalizedGuideArticle> = {
       lastUpdated: '9 มิ.ย. 2026',
       body: `ระดับเครดิตกำหนดว่าคุณยืมได้มากเท่าใดในแต่ละครั้ง
 
-วงเงินแรกของคุณมีขนาดเล็ก เมื่อคุณยืมและชำระคืนครบถ้วน เงินกู้เต็มวงเงินแต่ละครั้งที่ชำระคืนตรงเวลาจะเพิ่มวงเงินของคุณทีละนิดและปลดล็อกระดับใหม่ Dashboard ของคุณจะแสดงวงเงินของคุณเสมอ
+วงเงินแรกของคุณมีขนาดเล็ก เมื่อคุณยืมและชำระคืนครบถ้วน ทุกครั้งที่ชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้นทีละนิดสู่ระดับใหม่ Dashboard ของคุณจะแสดงวงเงินของคุณเสมอ
 
 คุณจะเลื่อนระดับได้ด้วยการทำ Credit-Building Loan ให้สำเร็จเท่านั้น นั่นคือเงินกู้เต็มวงเงินปัจจุบันที่ชำระคืนครบเต็มจำนวนและตรงเวลา`
    },
@@ -639,7 +640,7 @@ const THAI_GUIDES: Record<string, LocalizedGuideArticle> = {
 
 Trust-Building Loan คือเงินกู้ขนาดเล็กที่ต่ำกว่าวงเงินปัจจุบันของคุณ ช่วยแสดงให้เห็นว่าคุณชำระคืนได้อย่างน่าเชื่อถือ แต่ไม่ได้เพิ่มวงเงิน
 
-Credit-Building Loan คือเงินกู้เต็มวงเงิน เมื่อชำระคืนตรงเวลา วงเงินของคุณจะเพิ่มขึ้นและปลดล็อกระดับเครดิตถัดไป
+Credit-Building Loan คือเงินกู้เต็มวงเงิน เมื่อชำระคืนตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้นสู่ระดับเครดิตถัดไป
 
 ผู้ยืมส่วนใหญ่ใช้ทั้งสองแบบ: ใช้ Trust-Building Loan เพื่อรักษาความต่อเนื่องของประวัติการชำระคืน และใช้ Credit-Building Loan เพื่อเพิ่มวงเงินไปเรื่อย ๆ`
    },
@@ -666,7 +667,7 @@ Credit-Building Loan คือเงินกู้เต็มวงเงิ�
 เมื่อคุณชำระคืนตรงเวลา โปรไฟล์ของคุณจะได้รับประโยชน์ดังนี้:
 
 - แต้ม Pandesal เพิ่มขึ้น: แต้ม Pandesal ของคุณจะเพิ่มขึ้นทั้งจาก Credit-Building Loan และ Trust-Building Loan สะท้อนความน่าเชื่อถือของคุณต่อชุมชน
-- วงเงินเพิ่มขึ้น: สำหรับ Credit-Building Loan วงเงินกู้ปัจจุบันของคุณจะเพิ่มขึ้นและปลดล็อกระดับเครดิตถัดไป
+- วงเงินเพิ่มขึ้น: หลังจาก Credit-Building Loan วงเงินของคุณน่าจะเพิ่มขึ้นสู่ระดับเครดิตถัดไป
 - ประวัติการกู้ยืมที่ตรวจสอบได้: ประวัติการชำระคืนที่ดีของคุณจะแสดงให้ผู้ให้กู้ที่สนใจเห็น ช่วยให้คำขอครั้งต่อไปได้รับการปล่อยกู้ง่ายขึ้นมาก
 
 การคิดแต้มจากการชำระคืน
@@ -811,7 +812,7 @@ Vì điểm Pandesal gắn với ví của bạn, điểm sẽ luôn đi cùng b
       lastUpdated: '9 tháng 6, 2026',
       body: `Hạng tín dụng xác định số tiền tối đa bạn có thể vay mỗi lần.
 
-Hạn mức đầu tiên của bạn nhỏ. Khi bạn vay và trả đủ, mỗi khoản vay bằng toàn bộ hạn mức mà bạn trả đúng hạn sẽ giúp hạn mức tăng thêm một chút và mở khóa hạng mới. Dashboard luôn hiển thị hạn mức của bạn.
+Hạn mức đầu tiên của bạn nhỏ. Mỗi khi bạn trả đủ và đúng hạn một khoản vay bằng toàn bộ hạn mức, hạn mức của bạn nhiều khả năng sẽ tăng thêm một chút lên hạng mới. Dashboard luôn hiển thị hạn mức của bạn.
 
 Bạn chỉ lên hạng khi hoàn thành một Credit-Building Loan (khoản vay xây dựng tín dụng): khoản vay bằng toàn bộ hạn mức hiện tại, được trả đủ và đúng hạn.`
    },
@@ -822,7 +823,7 @@ Bạn chỉ lên hạng khi hoàn thành một Credit-Building Loan (khoản vay
 
 Trust-Building Loan (khoản vay xây dựng niềm tin) là các khoản vay nhỏ hơn hạn mức hiện tại của bạn. Chúng giúp bạn chứng minh mình trả nợ đáng tin cậy, nhưng không làm tăng hạn mức.
 
-Credit-Building Loan (khoản vay xây dựng tín dụng) là khoản vay bằng toàn bộ hạn mức. Trả đúng hạn một khoản vay như vậy sẽ nâng hạn mức và mở khóa Hạng tín dụng tiếp theo.
+Credit-Building Loan (khoản vay xây dựng tín dụng) là khoản vay bằng toàn bộ hạn mức. Trả đúng hạn một khoản vay như vậy và hạn mức của bạn nhiều khả năng sẽ tăng lên Hạng tín dụng tiếp theo.
 
 Hầu hết người vay dùng cả hai: khoản vay xây dựng niềm tin để duy trì hoạt động đều đặn, và khoản vay xây dựng tín dụng để tăng hạn mức theo thời gian.`
    },
@@ -849,7 +850,7 @@ Cách tính điểm
 Khi bạn trả đúng hạn, hồ sơ của bạn nhận được các lợi ích sau:
 
 - Thêm điểm Pandesal: Điểm Pandesal của bạn tăng lên với cả Credit-Building Loan lẫn Trust-Building Loan, thể hiện sự đáng tin cậy của bạn với cộng đồng.
-- Tăng hạn mức tín dụng: Với Credit-Building Loan, hạn mức vay hiện tại của bạn sẽ tăng, mở khóa Hạng tín dụng tiếp theo.
+- Tăng hạn mức tín dụng: Sau Credit-Building Loan, hạn mức của bạn nhiều khả năng sẽ tăng lên Hạng tín dụng tiếp theo.
 - Lịch sử vay được xác thực: Lịch sử trả nợ thành công của bạn hiển thị với những người cho vay tiềm năng, giúp các yêu cầu vay sau này được cấp vốn nhanh chóng hơn nhiều.
 
 Cách tính điểm trả nợ

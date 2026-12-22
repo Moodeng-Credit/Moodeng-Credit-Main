@@ -18,7 +18,7 @@ export type CreditLevelsVariant = 'support' | 'public';
 
 const PAGE_TITLE = 'How Credit Levels Work on Moodeng Credit';
 const PAGE_DESCRIPTION =
-   'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small. Pay on time and it can grow, little by little. Learn what a Credit-Building Loan is.';
+   'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little. Learn what a Credit-Building Loan is.';
 // The public marketing route is the canonical home for this content so search
 // engines index one URL even though it also renders inside the in-app support area.
 const CANONICAL_PATH = '/learn/how-credit-levels-work';
@@ -46,7 +46,7 @@ const pillars = [
       icon: 'trending',
       eyebrow: 'How you grow',
       title: 'Repay your full limit',
-      lead: 'A full-limit loan repaid on time can raise your limit.',
+      lead: 'Repay a full-limit loan on time and your limit will probably go up.',
       detail: 'Your Dashboard shows the best days to pay.',
       shot: 'apply' as const
    },
@@ -54,7 +54,7 @@ const pillars = [
       icon: 'stairs',
       eyebrow: 'The pace',
       title: 'One level at a time',
-      lead: 'Your first limit is small. Pay on time and it can grow, little by little. Your Dashboard shows it.',
+      lead: 'Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little. Your Dashboard shows it.',
       detail: 'No skipping or buying ahead — each level is earned from the one before.',
       shot: 'levelup' as const
    }
@@ -77,7 +77,7 @@ const loanTypes = [
       title: 'Credit-Building Loan',
       altName: 'also called a Credit Growth Loan',
       definition: 'A loan for your full current limit. The level-up loan.',
-      effectLimit: 'Can grow',
+      effectLimit: 'Probably goes up',
       effectTrust: 'Goes up',
       useWhen: 'you’re ready to grow your limit and sure you can repay on time.'
    }
@@ -112,7 +112,7 @@ const relatedGuides = [
 const faqsFor = (timing: TimingCopy) => [
    {
       q: 'What is a Credit Level on Moodeng?',
-      a: 'A Credit Level is your borrowing limit. Your first limit is small. Pay on time and it can grow, little by little.'
+      a: 'A Credit Level is your borrowing limit. Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little.'
    },
    {
       q: 'How do I move to the next level?',
@@ -164,7 +164,7 @@ const quizFor = (timing: TimingCopy): QuizQuestion[] => [
       q: 'Which loan actually levels you up?',
       options: ['Any small loan', 'A full-limit Credit-Building Loan', 'Paying a fee', 'Logging in daily'],
       answer: 1,
-      correctLine: 'Exactly — only a full-limit Credit-Building Loan, repaid on time, bumps your cap.',
+      correctLine: 'Exactly — after a full-limit Credit-Building Loan, repaid on time, your limit will probably go up.',
       wrongLine: 'Nice try! Only a full-limit Credit-Building Loan raises your level.'
    },
    {
@@ -586,7 +586,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                   <span className="hclw-meta-pill">Updated Jun 2026 · 5 min read</span>
                </div>
                <h1>How Credit Levels work</h1>
-               <p>Your Credit Level is your borrowing limit. Your first limit is small. Pay on time and it can grow, little by little.</p>
+               <p>Your Credit Level is your borrowing limit. Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little.</p>
                <div className="credit-leveling-hero__actions">
                   <Link to="/request-board">Request a loan</Link>
                   <Link to="/credit-leveling-guide">Deep dive</Link>
@@ -622,7 +622,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                      </g>
                   ))}
                </svg>
-               <figcaption>Each Credit-Building Loan repaid on time steps your limit up to the next level.</figcaption>
+               <figcaption>After each Credit-Building Loan repaid on time, your limit will probably go up.</figcaption>
             </figure>
          </section>
 
@@ -631,7 +631,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                <div className="credit-leveling-section__header">
                   <div className="credit-leveling-kicker">The basics</div>
                   <h2>Three things to know</h2>
-                  <p>Credit Levels reward one clear pattern: borrow your full limit and repay it on time. Then your limit can grow.</p>
+                  <p>Credit Levels reward one clear pattern: borrow your full limit and repay it on time. Then your limit will probably go up.</p>
                </div>
                <img src="/hippos/thinking.png" alt="" className="hclw-section-mascot" loading="lazy" />
             </div>
@@ -659,7 +659,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                <div className="credit-leveling-section__header">
                   <div className="credit-leveling-kicker">The ladder</div>
                   <h2>Your limit grows one level at a time</h2>
-                  <p>Everyone starts small. Repay a Credit-Building Loan on time and your limit can grow.</p>
+                  <p>Everyone starts small. Repay a Credit-Building Loan on time and your limit will probably go up.</p>
                </div>
                <img src="/hippos/sitting-down-pointing-hippo.png" alt="" className="hclw-section-mascot" loading="lazy" />
             </div>
@@ -680,15 +680,14 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
             <p className="credit-leveling-ladder__more">…and a bit more for each level after that. Your Dashboard shows your limit.</p>
 
             <figure className="hclw-scene">
-               <p className="hclw-scene__lead">Repay on time, and your limit can grow.</p>
+               <p className="hclw-scene__lead">Repay a full-limit loan on time, and your limit will probably go up.</p>
                <img
                   src="/hippos/credit-building-scene.png"
                   alt="A borrower hippo at a Moodeng kiosk following the credit-building flow: request, repay on time, then level up"
                   loading="lazy"
                />
                <figcaption>
-                  Request a loan, repay it by the due date, and your limit steps up automatically — your borrowing power compounds with
-                  every clean repayment.
+                  Borrow your full limit, repay it by the due date, and your limit will probably go up, little by little.
                </figcaption>
             </figure>
          </section>

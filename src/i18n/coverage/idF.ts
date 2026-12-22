@@ -501,8 +501,8 @@ export const indonesianCoverageF: Record<string, string> = {
    'National ID verification is currently supported for': 'Verifikasi KTP saat ini didukung untuk',
 
    // src/views/academy/moneyGuideTopics.tsx
-   'Always repay before the due date — on-time repayment builds your Pandesal points, and repaying a full-limit loan on time unlocks the next Credit Level. And always choose Base as the network.':
-      'Selalu bayar kembali sebelum jatuh tempo — pembayaran kembali tepat waktu menambah poin Pandesal kamu, dan melunasi pinjaman senilai limit penuh tepat waktu membuka Level Kredit berikutnya. Dan selalu pilih Base sebagai jaringannya.',
+   'Always repay before the due date — on-time repayment builds your Pandesal points, and after a full-limit loan repaid on time, your limit will probably go up. And always choose Base as the network.':
+      'Selalu bayar kembali sebelum jatuh tempo — pembayaran kembali tepat waktu menambah poin Pandesal kamu, dan setelah pinjaman senilai limit penuh dilunasi tepat waktu, limitmu kemungkinan akan naik. Dan selalu pilih Base sebagai jaringannya.',
 
    // src/views/account/Account.tsx
    User: 'Pengguna',

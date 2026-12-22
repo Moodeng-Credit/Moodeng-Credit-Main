@@ -95,23 +95,23 @@ export const thaiCoverageB: Record<string, string> = {
 
    // src/views/creditLevelingGuide/CreditLevelingGuide.tsx
    'How to unlock your next Credit Level': 'วิธีปลดล็อกระดับเครดิตถัดไปของคุณ',
-   'Credit Leveling is not a list of buttons to press. It is one simple rule: use your full current limit, repay the funded terms on time, then unlock the next limit.':
-      'การเพิ่มระดับเครดิตไม่ใช่การกดปุ่มตามรายการ แต่มีกฎง่าย ๆ ข้อเดียว: ใช้วงเงินปัจจุบันให้เต็มจำนวน ชำระคืนตามเงื่อนไขของเงินกู้ที่ได้รับให้ตรงเวลา แล้วปลดล็อกวงเงินถัดไป',
+   'Credit Leveling is not a list of buttons to press. It is one simple rule: use your full current limit, repay the funded terms on time, then your limit will probably go up.':
+      'การเพิ่มระดับเครดิตไม่ใช่การกดปุ่มตามรายการ แต่มีกฎง่าย ๆ ข้อเดียว: ใช้วงเงินปัจจุบันให้เต็มจำนวน ชำระคืนตามเงื่อนไขของเงินกู้ที่ได้รับให้ตรงเวลา แล้ววงเงินของคุณน่าจะเพิ่มขึ้น',
    'Back to Academy': 'กลับไปที่อะคาเดมี',
    'See Request Board': 'ดูกระดานคำขอ',
    'The rule': 'กฎ',
    'Full limit': 'เต็มวงเงิน',
    'On-time repayment': 'ชำระคืนตรงเวลา',
    'Next level': 'ระดับถัดไป',
-   'Example: if your limit is $15, a $15 credit-building loan can unlock a higher limit. A smaller loan builds trust, but it does not level you up.':
-      'ตัวอย่าง: หากวงเงินของคุณคือ $15 การกู้ Credit-Building Loan จำนวน $15 จะปลดล็อกวงเงินที่สูงขึ้นได้ เงินกู้ที่น้อยกว่านั้นช่วยสร้างความน่าเชื่อถือ แต่ไม่ได้เพิ่มระดับของคุณ',
+   'Example: if your limit is $15, after a $15 credit-building loan repaid on time, your limit will probably go up. A smaller loan builds trust, but it does not level you up.':
+      'ตัวอย่าง: หากวงเงินของคุณคือ $15 เมื่อชำระคืน Credit-Building Loan จำนวน $15 ตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น เงินกู้ที่น้อยกว่านั้นช่วยสร้างความน่าเชื่อถือ แต่ไม่ได้เพิ่มระดับของคุณ',
    'The level-up path is simple': 'เส้นทางการเพิ่มระดับนั้นง่าย',
    'Credit Leveling rewards one specific pattern: a full-limit request followed by a clean repayment.':
       'การเพิ่มระดับเครดิตให้รางวัลกับรูปแบบเดียว: ขอกู้เต็มวงเงิน แล้วชำระคืนครบถ้วนตรงเวลา',
    'Credit ladder': 'บันไดเครดิต',
    'Your limit grows one level at a time': 'วงเงินของคุณเพิ่มขึ้นทีละระดับ',
-   'Everyone starts small. Each successful credit-building loan unlocks the next borrowing limit.':
-      'ทุกคนเริ่มจากวงเงินเล็ก ๆ ทุกครั้งที่ Credit-Building Loan สำเร็จ คุณจะปลดล็อกวงเงินกู้ถัดไป',
+   'Everyone starts small. After each successful credit-building loan, your limit will probably go up.':
+      'ทุกคนเริ่มจากวงเงินเล็ก ๆ ทุกครั้งที่ Credit-Building Loan สำเร็จ วงเงินของคุณน่าจะเพิ่มขึ้น',
    Examples: 'ตัวอย่าง',
    'Example: if your current limit is $15': 'ตัวอย่าง: หากวงเงินปัจจุบันของคุณคือ $15',
    'The amount you request changes what kind of loan it is.': 'จำนวนเงินที่คุณขอเป็นตัวกำหนดว่าเงินกู้นั้นเป็นประเภทใด',
@@ -132,7 +132,7 @@ export const thaiCoverageB: Record<string, string> = {
    'Useful when you need less than your full limit. It can help moo-lenders trust you, but it does not raise your credit level.':
       'เหมาะเมื่อคุณต้องการเงินน้อยกว่าวงเงินเต็ม ช่วยให้ Moo-lender ไว้วางใจคุณมากขึ้น แต่ไม่ได้เพิ่มระดับเครดิตของคุณ',
    '$15 of $15': '$15 จาก $15',
-   'Can unlock a higher limit': 'ปลดล็อกวงเงินที่สูงขึ้นได้',
+   'Your limit will probably go up': 'วงเงินของคุณน่าจะเพิ่มขึ้น',
    'This is the level-up loan. You borrow your full current limit and repay the funded terms on time.':
       'นี่คือเงินกู้สำหรับเพิ่มระดับ คุณยืมเต็มวงเงินปัจจุบันและชำระคืนตามเงื่อนไขของเงินกู้ที่ได้รับให้ตรงเวลา',
    'Late or missed repayment': 'ชำระคืนล่าช้าหรือไม่ได้ชำระ',
@@ -152,8 +152,8 @@ export const thaiCoverageB: Record<string, string> = {
    'The repayment has to match the funded loan and land before the due date.':
       'ยอดชำระคืนต้องตรงกับเงินกู้ที่ได้รับ และต้องชำระให้เสร็จก่อนวันครบกำหนด',
    'Unlock the next level': 'ปลดล็อกระดับถัดไป',
-   'A clean repayment can move you to the next borrowing limit. Smaller loans still build trust.':
-      'การชำระคืนครบถ้วนตรงเวลาจะพาคุณไปสู่วงเงินกู้ถัดไป ส่วนเงินกู้ที่น้อยกว่านั้นก็ยังช่วยสร้างความน่าเชื่อถือ',
+   'After a clean repayment, your limit will probably go up. Smaller loans still build trust.':
+      'เมื่อชำระคืนครบถ้วนตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น ส่วนเงินกู้ที่น้อยกว่านั้นก็ยังช่วยสร้างความน่าเชื่อถือ',
    'Credit Leveling Guide | Moodeng Credit': 'คู่มือการเพิ่มระดับเครดิต | Moodeng Credit',
    'How Moodeng credit levels work: your first limit is small and it grows a little each time you repay a full-limit loan on time, plus trust-building vs credit-building loans.':
       'ระดับเครดิตของ Moodeng ทำงานอย่างไร: วงเงินแรกของคุณจะน้อย และจะเพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระคืนเงินกู้เต็มวงเงินตรงเวลา พร้อมเงินกู้ trust-building และ credit-building',
@@ -1125,8 +1125,8 @@ export const thaiCoverageB: Record<string, string> = {
    'What is Moodeng Credit?': 'Moodeng Credit คืออะไร?',
    'Small USDC loans that build your credit': 'เงินกู้ USDC จำนวนน้อยที่ช่วยสร้างเครดิตของคุณ',
    'What is Moodeng Credit and how does it work?': 'Moodeng Credit คืออะไร และทำงานอย่างไร?',
-   'Moodeng Credit lets you request short-term loans in USDC while earning Pandesal points linked to your wallet. You post a request, a moo-lender funds it directly to your wallet, and you repay on or before the date you set. Every on-time repayment earns Pandesal points, and repaying a loan at your full limit on time unlocks a higher credit limit — so you start small and grow as you prove reliable. Your reputation is tied to your wallet, so it travels with you rather than being locked inside one app.':
-      'Moodeng Credit ให้คุณขอเงินกู้ระยะสั้นเป็น USDC พร้อมสะสมแต้ม Pandesal ที่ผูกกับกระเป๋าเงินของคุณ คุณโพสต์คำขอ Moo-lender ปล่อยกู้เข้ากระเป๋าเงินของคุณโดยตรง แล้วคุณชำระคืนภายในวันที่คุณกำหนดหรือก่อนหน้านั้น การชำระคืนตรงเวลาทุกครั้งจะได้รับแต้ม Pandesal และการชำระคืนเงินกู้เต็มวงเงินตรงเวลาจะปลดล็อกวงเงินที่สูงขึ้น คุณจึงเริ่มจากจำนวนน้อยแล้วค่อย ๆ เติบโตเมื่อพิสูจน์ได้ว่าเชื่อถือได้ ความน่าเชื่อถือของคุณผูกกับกระเป๋าเงิน จึงติดตัวคุณไปทุกที่ ไม่ได้ถูกล็อกไว้ในแอปใดแอปหนึ่ง',
+   'Moodeng Credit lets you request short-term loans in USDC while earning Pandesal points linked to your wallet. You post a request, a moo-lender funds it directly to your wallet, and you repay on or before the date you set. Every on-time repayment earns Pandesal points, and after a loan at your full limit repaid on time, your limit will probably go up — so you start small and grow as you prove reliable. Your reputation is tied to your wallet, so it travels with you rather than being locked inside one app.':
+      'Moodeng Credit ให้คุณขอเงินกู้ระยะสั้นเป็น USDC พร้อมสะสมแต้ม Pandesal ที่ผูกกับกระเป๋าเงินของคุณ คุณโพสต์คำขอ Moo-lender ปล่อยกู้เข้ากระเป๋าเงินของคุณโดยตรง แล้วคุณชำระคืนภายในวันที่คุณกำหนดหรือก่อนหน้านั้น การชำระคืนตรงเวลาทุกครั้งจะได้รับแต้ม Pandesal และเมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น คุณจึงเริ่มจากจำนวนน้อยแล้วค่อย ๆ เติบโตเมื่อพิสูจน์ได้ว่าเชื่อถือได้ ความน่าเชื่อถือของคุณผูกกับกระเป๋าเงิน จึงติดตัวคุณไปทุกที่ ไม่ได้ถูกล็อกไว้ในแอปใดแอปหนึ่ง',
    'Request your first loan': 'ขอเงินกู้ครั้งแรกของคุณ',
    'Account → wallet → verify → request': 'บัญชี → กระเป๋าเงิน → ยืนยันตัวตน → ส่งคำขอ',
    'How do I request my first loan?': 'ฉันจะขอเงินกู้ครั้งแรกได้อย่างไร?',
@@ -1363,8 +1363,8 @@ export const thaiCoverageB: Record<string, string> = {
    'How do I repay my loan?': 'ฉันจะชำระคืนเงินกู้ได้อย่างไร',
    'Open the Repay screen — it shows the exact amount and lets you copy the repayment address.':
       'เปิดหน้าจอชำระคืน หน้านี้จะแสดงจำนวนเงินที่ต้องชำระพอดีและให้คุณคัดลอกที่อยู่สำหรับชำระคืนได้',
-   'Always select Base as the network — the wrong network can lose the funds. Repaying before the due date earns Pandesal points, and repaying a full-limit loan on time unlocks the next Credit Level.':
-      'เลือกเครือข่าย Base เสมอ — เครือข่ายที่ผิดอาจทำให้เงินสูญหาย การชำระคืนก่อนวันครบกำหนดจะได้รับแต้ม Pandesal และการชำระคืนเงินกู้เต็มวงเงินตรงเวลาจะปลดล็อกระดับเครดิตถัดไป',
+   'Always select Base as the network — the wrong network can lose the funds. Repaying before the due date earns Pandesal points, and after a full-limit loan repaid on time, your limit will probably go up.':
+      'เลือกเครือข่าย Base เสมอ — เครือข่ายที่ผิดอาจทำให้เงินสูญหาย การชำระคืนก่อนวันครบกำหนดจะได้รับแต้ม Pandesal และเมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น',
    'Ways to repay your loan': 'วิธีชำระคืนเงินกู้ของคุณ',
    'Add USDC to your wallet': 'เติม USDC เข้ากระเป๋าเงินของคุณ',
    'Buy on an exchange, send on Base': 'ซื้อจากแพลตฟอร์มแลกเปลี่ยน แล้วส่งบนเครือข่าย Base',
@@ -1414,8 +1414,8 @@ export const thaiCoverageB: Record<string, string> = {
    'Credit-Building vs Trust-Building loans': 'Credit-Building Loan กับ Trust-Building Loan',
    'Which one raises your limit': 'แบบไหนที่เพิ่มวงเงินของคุณ',
    "What's the difference between Credit-Building and Trust-Building loans?": 'Credit-Building Loan กับ Trust-Building Loan ต่างกันอย่างไร',
-   'There are two kinds of loans. A Credit-Building Loan is at your full current limit — repaying one on time raises your limit and unlocks the next level. A Trust-Building Loan is any smaller loan below your limit; it still grows your repayment record and reputation with moo-lenders, but it does not raise your Credit Level. Most borrowers use both — trust loans to keep activity healthy, credit loans to grow the limit.':
-      'มีเงินกู้อยู่สองแบบ Credit-Building Loan คือเงินกู้เต็มวงเงินปัจจุบันของคุณ — การชำระคืนตรงเวลาจะเพิ่มวงเงินและปลดล็อกระดับถัดไป ส่วน Trust-Building Loan คือเงินกู้จำนวนใดก็ได้ที่ต่ำกว่าวงเงินของคุณ ซึ่งยังคงช่วยสร้างประวัติการชำระคืนและความน่าเชื่อถือกับ Moo-lender แต่ไม่ได้เพิ่มระดับเครดิตของคุณ ผู้ยืมส่วนใหญ่ใช้ทั้งสองแบบ — Trust-Building Loan เพื่อให้กิจกรรมของบัญชียังคงดีอยู่ และ Credit-Building Loan เพื่อเพิ่มวงเงิน',
+   'There are two kinds of loans. A Credit-Building Loan is at your full current limit — repay one on time and your limit will probably go up. A Trust-Building Loan is any smaller loan below your limit; it still grows your repayment record and reputation with moo-lenders, but it does not raise your Credit Level. Most borrowers use both — trust loans to keep activity healthy, credit loans to grow the limit.':
+      'มีเงินกู้อยู่สองแบบ Credit-Building Loan คือเงินกู้เต็มวงเงินปัจจุบันของคุณ — เมื่อชำระคืนตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น ส่วน Trust-Building Loan คือเงินกู้จำนวนใดก็ได้ที่ต่ำกว่าวงเงินของคุณ ซึ่งยังคงช่วยสร้างประวัติการชำระคืนและความน่าเชื่อถือกับ Moo-lender แต่ไม่ได้เพิ่มระดับเครดิตของคุณ ผู้ยืมส่วนใหญ่ใช้ทั้งสองแบบ — Trust-Building Loan เพื่อให้กิจกรรมของบัญชียังคงดีอยู่ และ Credit-Building Loan เพื่อเพิ่มวงเงิน',
    'How repayments affect your points': 'การชำระคืนส่งผลต่อแต้มของคุณอย่างไร',
    'On-time full = the most points': 'ชำระเต็มจำนวนตรงเวลา = แต้มมากที่สุด',
    'How do repayments affect my Pandesal points?': 'การชำระคืนส่งผลต่อแต้ม Pandesal ของฉันอย่างไร',

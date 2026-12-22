@@ -75,21 +75,21 @@ export const TIMING_COPY: Record<TimingRule, TimingCopy> = {
    second_half: {
       tip: 'Pay in the 2nd half of your loan, by the due day. Paying in the first half is okay, but it won’t grow your limit.',
       faqAnswer:
-         'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your limit.',
+         'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit will probably go up after each one, and your Dashboard always shows your limit.',
       quiz: {
          q: 'When should you pay to grow your limit?',
          options: ['Right after you borrow', 'In the 2nd half of your loan', 'A week after the due date', 'Any time at all'],
          answer: 1,
-         correctLine: 'Yes — pay in the 2nd half of your loan, by the due day. Your limit grows after that.',
+         correctLine: 'Yes — pay in the 2nd half of your loan, by the due day. Then your limit will probably go up.',
          wrongLine: 'Not quite — only payments in the 2nd half of your loan, by the due day, grow your limit.'
       }
    },
    anytime: {
       // The first spin ladder only (loans funded before the switch). No spin and no amount is promised here:
       // the Dashboard shows what a repayment adds.
-      tip: 'Pay any time, by the due day. Paying back full-limit loans grows your limit a little.',
+      tip: 'Pay any time, by the due day. Pay back a full-limit loan and your limit will probably go up a little.',
       faqAnswer:
-         'Take a Credit-Building Loan at your full current limit and repay it in full, any time by the due day. Your limit grows a little, and your Dashboard shows your best days to pay.',
+         'Take a Credit-Building Loan at your full current limit and repay it in full, any time by the due day. Your limit will probably go up a little, and your Dashboard shows your best days to pay.',
       quiz: {
          q: 'When should you pay to grow your limit?',
          options: ['Only on weekends', 'Any time, by the due day', 'A week after the due date', 'Never'],

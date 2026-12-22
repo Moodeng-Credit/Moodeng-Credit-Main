@@ -555,14 +555,14 @@ export const filipinoScreenTranslations: Record<string, string> = {
    'Your transactions will appear here once you start lending.': 'Lalabas dito ang mga transaksyon mo kapag nagsimula ka nang magpahiram.',
 
    'How to unlock your next Credit Level': 'Paano i-unlock ang susunod mong Credit Level',
-   'Credit Leveling is not a list of buttons to press. It is one simple rule: use your full current limit, repay the funded terms on time, then unlock the next limit.':
-      'Hindi listahan ng mga button na pipindutin ang Credit Leveling. Isa lang ang simpleng rule: gamitin ang buong current limit mo, bayaran on time ang napondohang terms, tapos i-unlock ang susunod na limit.',
+   'Credit Leveling is not a list of buttons to press. It is one simple rule: use your full current limit, repay the funded terms on time, then your limit will probably go up.':
+      'Hindi listahan ng mga button na pipindutin ang Credit Leveling. Isa lang ang simpleng rule: gamitin ang buong current limit mo, bayaran on time ang napondohang terms, tapos malamang tataas ang limit mo.',
    'Back to Academy': 'Bumalik sa Academy',
    'The rule': 'Ang rule',
    'Full limit': 'Buong limit',
    'On-time repayment': 'On-time na pagbabayad',
-   'Example: if your limit is $15, a $15 credit-building loan can unlock a higher limit. A smaller loan builds trust, but it does not level you up.':
-      'Halimbawa: kung $15 ang limit mo, puwedeng mag-unlock ng mas mataas na limit ang $15 na credit-building loan. Bumubuo ng tiwala ang mas maliit na loan, pero hindi ka nito pinapa-level up.',
+   'Example: if your limit is $15, after a $15 credit-building loan repaid on time, your limit will probably go up. A smaller loan builds trust, but it does not level you up.':
+      'Halimbawa: kung $15 ang limit mo, malamang tataas ang limit mo pagkatapos ng $15 na credit-building loan na nabayaran on time. Bumubuo ng tiwala ang mas maliit na loan, pero hindi ka nito pinapa-level up.',
    'How it works': 'Paano ito gumagana',
    'The level-up path is simple': 'Simple ang daan para mag-level up',
    'Credit Leveling rewards one specific pattern: a full-limit request followed by a clean repayment.':
@@ -574,12 +574,12 @@ export const filipinoScreenTranslations: Record<string, string> = {
    'The repayment has to match the funded loan and land before the due date.':
       'Dapat tugma ang bayad sa napondohang loan at pumasok ito bago ang due date.',
    'Unlock the next level': 'I-unlock ang susunod na level',
-   'A clean repayment can move you to the next borrowing limit. Smaller loans still build trust.':
-      'Puwede kang iakyat ng malinis na pagbabayad sa susunod na borrowing limit. Bumubuo pa rin ng tiwala ang mas maliliit na loan.',
+   'After a clean repayment, your limit will probably go up. Smaller loans still build trust.':
+      'Pagkatapos ng malinis na pagbabayad, malamang tataas ang limit mo. Bumubuo pa rin ng tiwala ang mas maliliit na loan.',
    'Credit ladder': 'Credit ladder',
    'Your limit grows one level at a time': 'Isa-isang level ang pagtaas ng limit mo',
-   'Everyone starts small. Each successful credit-building loan unlocks the next borrowing limit.':
-      'Lahat nagsisimula sa maliit. Bawat matagumpay na credit-building loan ay nag-a-unlock ng susunod na borrowing limit.',
+   'Everyone starts small. After each successful credit-building loan, your limit will probably go up.':
+      'Lahat nagsisimula sa maliit. Pagkatapos ng bawat matagumpay na credit-building loan, malamang tataas ang limit mo.',
    'Level 1': 'Level 1',
    'Level 2': 'Level 2',
    'Level 3': 'Level 3',
@@ -602,7 +602,7 @@ export const filipinoScreenTranslations: Record<string, string> = {
    'Useful when you need less than your full limit. It can help moo-lenders trust you, but it does not raise your credit level.':
       'Magagamit ito kapag mas mababa sa buong limit mo ang kailangan mo. Makakatulong ito para magtiwala sa iyo ang mga moo-lender, pero hindi nito tinataas ang Credit Level mo.',
    'Credit-building loan': 'Credit-building loan',
-   'Can unlock a higher limit': 'Puwedeng mag-unlock ng mas mataas na limit',
+   'Your limit will probably go up': 'Malamang tataas ang limit mo',
    'This is the level-up loan. You borrow your full current limit and repay the funded terms on time.':
       'Ito ang level-up loan. Hihiramin mo ang buong current limit mo at babayaran on time ang napondohang terms.',
    'Late or missed repayment': 'Huli o hindi nagawang bayad',
