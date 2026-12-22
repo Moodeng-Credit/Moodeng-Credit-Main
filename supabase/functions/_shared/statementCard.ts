@@ -23,6 +23,7 @@
 // card when it is in that chat, else on its own (no Pre Screening chat → kyc_alert_chat_id, like preScreening.ts).
 // The loan request card (with its 🧾 line) goes to kyc_alert_chat_id: when the chat we would post to is that same
 // chat, a loan-request statement is not posted a second time there.
+import { type BetSize, statementBet } from './betSize.ts';
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
 import { rejectForGambling } from './incomeDocGambling.ts';
 import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
@@ -41,7 +42,7 @@ export type CardStatement = {
    source_app?: string | null;
    route?: string | null;
    alternative?: string | null;
-   files?: Array<MarkedFile & { pages?: number | null }> | null;
+   files?: Array<MarkedFile & { pages?: number | null; bet?: BetSize | null }> | null;
    income_in_php?: number | null;
    date_from?: string | null;
    date_to?: string | null;
@@ -212,7 +213,7 @@ export const postStatementCard = async (svc: Svc, id: string): Promise<Statement
             .select('username, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
             .eq('id', s.user_id)
             .maybeSingle();
-         gamblingLine = (await rejectForGambling(svc, s.user_id, who, 'money history'))?.line ?? null;
+         gamblingLine = (await rejectForGambling(svc, s.user_id, who, 'money history', statementBet(s)))?.line ?? null;
       }
 
       const [{ data: settings }, { data: user }, ps] = await Promise.all([

@@ -7,7 +7,7 @@ import { capStatus } from '../_shared/loanCap.ts';
 import { fundingLinksNote, loadFundingLinks } from '../_shared/fundingLinks.ts';
 import { householdRequestLines, loadHousehold } from '../_shared/householdLinks.ts';
 import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
-import { loadDecline, observeLine, runRequestDecline } from '../_shared/requestDecline.ts';
+import { loadDecline, observeLine, runRequestDecline, teamCheckNote } from '../_shared/requestDecline.ts';
 import { postReminderAnswerCard } from '../_shared/reminderAnswers.ts';
 import { postDueMovedLine } from '../_shared/dueMove.ts';
 import { postPaidExtendedLine } from '../_shared/paidExtension.ts';
@@ -321,6 +321,8 @@ serve(async (req) => {
             ? '⏸ On hold until their video call: not shown to lenders. It goes live (and lenders are pinged) when you tap ✅ Showed up.\n\n'
             : loan.on_hold_since && loan.on_hold_reason === 'awaiting_proof'
             ? '⏸ PARKED: they have not sent the info we asked for (or it is not reviewed yet). Not on the board. It goes up when you tap ✅ Looks good in Admin → Proof requests.\n\n'
+            : loan.on_hold_since && loan.on_hold_reason === 'team_check'
+            ? teamCheckNote(declineRow)
             : loan.on_hold_since
               ? '⏸ On hold (missed their video call): not shown to lenders until they book a new call.\n\n'
               : '';

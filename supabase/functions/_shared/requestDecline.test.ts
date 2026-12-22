@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { borrowerText, type DeclineRow, observeLine, runRequestDecline, type Senders, teamText } from './requestDecline.ts';
+import { borrowerText, type DeclineRow, observeLine, runRequestDecline, type Senders, teamCheckNote, teamText } from './requestDecline.ts';
 
 const row = (over: Partial<DeclineRow> = {}): DeclineRow => ({
    id: 'd1',
@@ -140,4 +140,11 @@ Deno.test('observe rows and dry runs change nothing', async () => {
    assert(dry.borrower && dry.team);
    assertEquals(s.log.length, 0);
    assert(!b.calls.some((c) => c.op !== 'select'));
+});
+
+Deno.test('a little betting: the team card says how much and what to do, and it is not called turned down', () => {
+   const t = teamCheckNote({ reasons: ['small_betting'], facts: { bet_php: 100, bet_names: ['Play Zone'] } });
+   for (const w of ['WAITING FOR YOU', 'Betting in their history (₱100 · Play Zone)', 'you decide', 'Approve']) assert(t.includes(w), w);
+   assert(teamCheckNote({ reasons: ['small_betting'], facts: { bet_open: 10 } }).includes('amount not read'));
+   assert(teamCheckNote(null).includes('A person has to look first'));
 });

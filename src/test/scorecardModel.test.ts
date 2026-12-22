@@ -271,6 +271,12 @@ describe('must 1: no gambling', () => {
       });
    });
 
+   it('under ₱1,000 on a statement is a warning; ₱1,000, or an amount nobody read, is not cleared', () => {
+      const fact = (over: object) => cellOf(build({ evidence: evidence({ statements: [statement(over)] }) }), 'gambling').score;
+      expect(fact({ bet_total_php: 100, bet_names: ['LuckyTestBet'] })).toBe(50);
+      expect(fact({ bet_total_php: 1000, bet_names: ['LuckyTestBet'] })).toBe(0);
+   });
+
    it('the LOWEST source wins: a red gambling flag on an income document beats a clean statement', () => {
       const card = build({
          evidence: evidence({ statements: [statement()] }),
@@ -279,18 +285,18 @@ describe('must 1: no gambling', () => {
       expect(cellOf(card, 'gambling')).toMatchObject({ score: 0, fact: 'Gambling in the history: 3 lines (TestCasino 3)' });
    });
 
-   it('only a red gambling flag counts; an orange one or another code does not', () => {
+   it('a little betting on a paper (orange, under ₱1,000) is a warning, not a no; another code does not count', () => {
       const card = build({
          incomeDocs: [
             doc({
                flags: [
-                  { code: 'gambling', severity: 'orange', detail: 'maybe' },
+                  { code: 'gambling', severity: 'orange', detail: '🎰 Gambling in the history: 1 line (TestCasino). Bet: ₱80.' },
                   { code: 'name_mismatch', severity: 'red' }
                ]
             })
          ]
       });
-      expect(cellOf(card, 'gambling').score).toBeNull();
+      expect(cellOf(card, 'gambling').score).toBe(50);
    });
 
    it('a 🎰 "in their answers" pre-screening line caps the number at 50, gives 50 alone, and never lowers it under another source', () => {
@@ -307,7 +313,7 @@ describe('must 1: no gambling', () => {
       expect(cellOf(alone, 'gambling').score).toBe(50);
       const lower = build({
          dossier: dossier({ prescreens: [graded({ flags: [line] })] }),
-         evidence: evidence({ statements: [statement({ bet_total_php: 500 })] })
+         evidence: evidence({ statements: [statement({ bet_total_php: 5000 })] })
       });
       expect(cellOf(lower, 'gambling').score).toBe(0);
    });
@@ -800,7 +806,7 @@ describe('AI reads (public.borrower_ai_reads): used only where nobody tapped, ne
       const cases: Array<Partial<ScorecardInput>> = [
          {},
          { dossier: sheet({ ambition: 2, jobTime: 'lt4' }, { income_docs: [payslip] }) },
-         { dossier: dossier({}, { monthly_income: '200_400' }), evidence: evidence({ statements: [statement({ bet_total_php: 900 })] }) }
+         { dossier: dossier({}, { monthly_income: '200_400' }), evidence: evidence({ statements: [statement({ bet_total_php: 9000 })] }) }
       ];
       for (const c of cases) {
          const plain = build(c);
@@ -1021,7 +1027,7 @@ describe('track record', () => {
 
 describe('header', () => {
    it('a weak must hides "Go" (card only); Careful and Stop still show beside it', () => {
-      const gambler = { evidence: evidence({ statements: [statement({ bet_total_php: 900, bet_names: ['TestBingo'] })] }) };
+      const gambler = { evidence: evidence({ statements: [statement({ bet_total_php: 9000, bet_names: ['TestBingo'] })] }) };
       const go = build({ ...gambler, risk: risk([], 'go') });
       expect(cellOf(go, 'gambling').score).toBe(0);
       expect(go.verdict).toBe('go');
@@ -1047,7 +1053,7 @@ describe('header', () => {
       const d = dossier({
          call_screenings: [{ answers: { ambition: 1 }, created_at: iso(DAY) } as unknown as Dossier['call_screenings'][number]]
       });
-      const card = build({ dossier: d, evidence: evidence({ statements: [statement({ bet_total_php: 900 })] }) });
+      const card = build({ dossier: d, evidence: evidence({ statements: [statement({ bet_total_php: 9000 })] }) });
       expect(weakMustText(card.weakMusts)).toBe('Fails musts: gambling, ambition');
       expect(weakMustText(['job and income'])).toBe('Fails a must: job and income');
       expect(weakMustText(['ambition'])).toBe('Fails a must: ambition');

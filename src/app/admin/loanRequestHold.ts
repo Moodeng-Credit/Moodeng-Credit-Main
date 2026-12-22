@@ -6,6 +6,7 @@ const HOLD: Record<string, { badge: string; text: string }> = {
       text: 'Lenders can’t see it yet. They still owe us something we asked for, or nobody has looked at what they sent.'
    },
    awaiting_call: { badge: 'Waiting for the call', text: 'Lenders can’t see it yet. It goes up once their video call is marked as done.' },
+   team_check: { badge: 'A person must look', text: 'Lenders can’t see it. Their history shows a little betting: approve it or remove it in Requests.' },
    over_cap: { badge: 'Over their cap', text: 'Lenders can’t see it. They asked for more than their cap allows.' }
 };
 

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { betWords, smallBetNote } from './betSize.ts';
 import { postDiscord } from './discord.ts';
 import { sendEmail } from './email.ts';
 import { sendPushToUser } from './pushDelivery.ts';
@@ -14,7 +15,7 @@ import { sendTelegramMessage } from './telegram.ts';
 // declined / failed", never say gambling. "Paid in cash and the pay is not in your history" can be fixed, so it says what
 // would change it. Words for this new case are NOT approved by George yet (PR description says so).
 
-export type DeclineReason = 'gambling' | 'cash_not_landed';
+export type DeclineReason = 'gambling' | 'cash_not_landed' | 'small_betting';
 export type DeclineRow = {
    id: string;
    user_id: string;
@@ -22,8 +23,9 @@ export type DeclineRow = {
    tracking_id: string | null;
    amount: number | string | null;
    reasons: string[];
-   facts: { bet_names?: string[]; gambling_papers?: number; gambling_prescreens?: number; payday?: string } | null;
-   mode: 'observe' | 'on';
+   facts: { bet_names?: string[]; gambling_papers?: number; gambling_prescreens?: number; payday?: string; bet_php?: number; bet_open?: number } | null;
+   /** hold: a little betting (betSize.ts). The request waits for a person; the borrower is told nothing about why. */
+   mode: 'observe' | 'on' | 'hold';
    created_at: string;
    told_at: string | null;
 };
@@ -54,13 +56,14 @@ export const borrowerText = (row: Pick<DeclineRow, 'reasons' | 'amount'>): { tit
 export const reasonLines = (row: Pick<DeclineRow, 'reasons' | 'facts'>): string[] => {
    const f = row.facts ?? {};
    const out: string[] = [];
-   if (has(row, 'gambling')) {
+   if (has(row, 'gambling') || has(row, 'small_betting')) {
       const where = [
+         f.bet_php != null || f.bet_open ? betWords({ php: Number(f.bet_php) || 0, open: Number(f.bet_open) || 0 }) : null,
          f.bet_names?.length ? f.bet_names.join(', ') : null,
          f.gambling_papers ? `${f.gambling_papers} paper${f.gambling_papers === 1 ? '' : 's'} flagged` : null,
          f.gambling_prescreens ? 'pre-screening' : null
       ].filter(Boolean);
-      out.push(`🎰 Gambling in their history${where.length ? ` (${where.join(' · ')})` : ''}`);
+      out.push(`🎰 ${has(row, 'gambling') ? 'Gambling' : 'Betting'} in their history${where.length ? ` (${where.join(' · ')})` : ''}`);
    }
    if (has(row, 'cash_not_landed')) out.push(`💵 Said "paid in cash" and their pay is not in their history${f.payday ? ` (payday ${f.payday})` : ''}`);
    return out;
@@ -78,6 +81,11 @@ export const teamText = (row: DeclineRow, who: string, sent: string[], quiet = f
 
 /** The line under the team card while the switch is on observe (nothing happens to the request). Pure. */
 export const observeLine = (row: Pick<DeclineRow, 'reasons' | 'facts'>) => `👀 Would be declined (switch on observe): ${reasonLines(row).join(' · ')}`;
+
+/** Above the team's request card when a little betting keeps the request off the board (on_hold_reason 'team_check'). Pure. */
+export const teamCheckNote = (row: Pick<DeclineRow, 'reasons' | 'facts'> | null): string =>
+   `⏸ WAITING FOR YOU, not shown to lenders.\n${row ? `${reasonLines(row).join('\n')}\n${smallBetNote()}` : 'A person has to look first.'}\n` +
+   'Admin → Requests: Approve puts it on the board, or remove it. The borrower only sees that we are checking.\n\n';
 
 type Borrower = {
    id: string;

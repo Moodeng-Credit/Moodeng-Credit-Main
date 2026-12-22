@@ -235,8 +235,10 @@ export function signupMap(row: SignupRow): PersonMap {
          .map((b) => (typeof b === 'string' ? b : text(obj(b).name)))
          .filter(Boolean)
          .join(', ');
+   // How much was bet is saved since 2026-12-22 (betSize.ts); a grade from before it was under the old rule.
+   const small = typeof obj(betting.bet).php === 'number' && (obj(betting.bet).php as number) < 1000;
    if (typeof betting.count === 'number' && betting.count > 0)
-      put('bet', `${named(betting.names) || 'Betting'} (${betting.count} line${betting.count === 1 ? '' : 's'})`);
+      put(small ? 'betsmall' : 'bet', `${named(betting.names) || 'Betting'} (${betting.count} line${betting.count === 1 ? '' : 's'})`);
    if (named(betting.ai_names)) put('betai', named(betting.ai_names));
    const check = obj(g.goal_check);
    for (const goal of arr(check.goals).map(obj)) {
@@ -429,6 +431,8 @@ export function requestMap(f: PipelineFacts, docs: DocRow[], declines: DeclineRo
    const declined = declines.filter(
       (d) => d.user_id === f.user_id && d.mode === 'on' && asked !== null && Date.parse(d.created_at) >= asked
    );
+   // A little betting: the request waits for a person (on_hold_reason 'team_check').
+   if (req?.hold === 'team_check') add('d_betsmall', 'account', 'This request waits for you: a little betting in their history.');
    for (const d of declined) {
       if (d.reasons.includes('gambling')) add('d_bet', 'account', 'This request was turned down for betting.');
       if (d.reasons.includes('cash_not_landed')) add('d_cash', 'account', 'This request was turned down: the cash pay never landed.');

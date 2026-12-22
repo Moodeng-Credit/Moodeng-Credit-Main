@@ -10,6 +10,7 @@
 //     scan counted as a checked PDF with nothing found).
 // Every line goes through the team's merchant list (telegram_bot_settings.gambling_merchants, matchGambling);
 // a line the AI marks as betting counts too (new sites aren't on the list yet).
+import { amountOnLine, type BetSize, betWords, isSmallBetting, sizeOfLines } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
@@ -26,7 +27,7 @@ export type GamblingFile = { name: string; mime: string; bytes: Uint8Array };
  * One betting line: the name it matched, the line as printed (account numbers cut), and who found it. `ai_only`: no
  * name on the team's list is printed on it, only the AI calls it betting.
  */
-export type GamblingHit = { name: string; line: string; from: 'pdf_text' | 'ai_read'; ai_only?: true };
+export type GamblingHit = { name: string; line: string; from: 'pdf_text' | 'ai_read'; ai_only?: true; amount?: number | null; dir?: string | null; when?: string | null };
 export type StatementGambling = {
    /** Betting lines found. */
    count: number;
@@ -42,6 +43,8 @@ export type StatementGambling = {
    unread?: string[];
    /** The names in `names` that only the AI calls betting (no listed name printed on any of their lines). */
    ai_names?: string[];
+   /** How much was bet on the listed names' lines (betSize.ts). Absent on a grade from before 2026-12-22. */
+   bet?: BetSize;
 };
 
 const LINE_MAX = 160;
@@ -82,7 +85,7 @@ export const gamblingInLines = (lines: readonly string[], merchants: readonly st
       const line = cleanLine(raw);
       if (!line) continue;
       const name = gamblingName(line, merchants, ownNames);
-      if (name) hits.push({ name, line, from: 'pdf_text' });
+      if (name) hits.push({ name, line, from: 'pdf_text', amount: amountOnLine(line) });
    }
    return hits;
 };
@@ -94,17 +97,31 @@ export const summarizeGambling = (hits: readonly GamblingHit[], checked: Stateme
    const names = [...by.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count }));
    const printed = new Set(hits.filter((h) => !h.ai_only).map((h) => h.name));
    const aiNames = names.map((n) => n.name).filter((n) => !printed.has(n));
-   return { count: hits.length, names, lines: hits.slice(0, 8).map((h) => h.line), checked, ...(error ? { error } : {}), ...(aiNames.length ? { ai_names: aiNames } : {}) };
+   const listed = hits.filter((h) => !h.ai_only);
+   return {
+      count: hits.length,
+      names,
+      lines: hits.slice(0, 8).map((h) => h.line),
+      checked,
+      ...(error ? { error } : {}),
+      ...(aiNames.length ? { ai_names: aiNames } : {}),
+      ...(listed.length ? { bet: sizeOfLines(listed) } : {})
+   };
 };
 
-/** "🎰 Gambling in their statement: GameZone ×26, BingoPlus ×3 (31 lines)" or null. Pure. */
+/**
+ * "🎰 Gambling in their statement: GameZone ×26, BingoPlus ×3 (31 lines)" or null. Under ₱1,000 in all, or an amount
+ * nobody could read, says so instead: that is a warning, not a turn-down (betSize.ts). Pure.
+ */
 export const gamblingRedFlag = (g: StatementGambling | null | undefined): string | null => {
    if (!g?.count) return null;
    const names = g.names
       .slice(0, 4)
       .map((n) => (n.count > 1 ? `${n.name} ×${n.count}` : n.name))
       .join(', ');
-   return `🎰 Gambling in their statement: ${names} (${g.count} line${g.count === 1 ? '' : 's'})`;
+   const lines = `${g.count} line${g.count === 1 ? '' : 's'}`;
+   if (g.bet && isSmallBetting(g.bet)) return `🎰 ${g.bet.php > 0 ? 'Small betting' : 'Betting'} in their statement: ${names} (${lines}, ${betWords(g.bet)})`;
+   return `🎰 Gambling in their statement: ${names} (${lines}${g.bet ? `, ${betWords(g.bet)}` : ''})`;
 };
 
 /** For the card when nothing was found but something couldn't be checked. Pure. */
@@ -191,12 +208,12 @@ export const scanPages = (f: GamblingFile, max = SCAN_PAGES_MAX): { pages: Gambl
 
 export const LINES_PROMPT = `You get screenshots or photos of a Philippine or Indonesian e-wallet or bank history (GCash, Maya, GoTyme, SeaBank, a bank app) a loan applicant sent us. Take your time and look at every screenshot fully, top to bottom.
 Copy EVERY transaction line you can see, in order, into "lines": "text" = the description exactly as printed (the merchant, app or person, e.g. "Payment to Gamezone OLWP", "Received GCash from Gamemaster Integrated Inc", "Cash In via BingoPlus"), without dates, amounts or reference numbers. Keep it short: one entry per line, nothing else.
-Set "betting": true on a line that is money to or from online gambling or gaming: a casino, betting, e-sabong, bingo, lotto, slots, color game or e-games site or app, or the company behind one (e.g. BingoPlus, ArenaPlus, Casino Plus, OKBet, GameZone / Gamemaster, Playmate Leisure, ArionPlay, Solaire Online, Okada Online, PeryaGame, Lucky Cola, JILI, PHLWin, Bet88, 747Live, DigiPlus), and put that site's name in "name". Winnings paid out by such a site count too.
+Set "betting": true on a line that is money to or from online gambling or gaming: a casino, betting, e-sabong, bingo, lotto, slots, color game or e-games site or app, or the company behind one (e.g. BingoPlus, ArenaPlus, Casino Plus, OKBet, GameZone / Gamemaster, Playmate Leisure, ArionPlay, Solaire Online, Okada Online, PeryaGame, Lucky Cola, JILI, PHLWin, Bet88, 747Live, DigiPlus), and put that site's name in "name". Winnings paid out by such a site count too. On a betting line only, also give "amount": the pesos printed for that line as a plain number (null when you can't read it, never the balance), "dir": "out" when the money went to the site, "in" when it came back from it, and "when": the date and time printed for it, or null.
 Never mark as betting: shops, food, load, bills, banks and e-wallet transfers, payment gateways on their own (Starpay, PayMongo, ECPay, Bancnet), people's names, or mobile game top-ups unless they are casino or betting games.
 Not a transaction history (a payslip, an ID, a chat): "lines": [].
 Reply with only json: {"lines":[{"text":"...","betting":false,"name":null}]}`;
 
-type AiLine = { text: string; amount: number | null; dir: string | null; betting: boolean; name: string | null };
+type AiLine = { text: string; amount: number | null; dir: string | null; betting: boolean; name: string | null; when?: string | null };
 
 /** The AI's reply → clean lines. Pure. */
 export const toAiLines = (raw: unknown): AiLine[] => {
@@ -210,7 +227,8 @@ export const toAiLines = (raw: unknown): AiLine[] => {
             amount: typeof o.amount === 'number' && Number.isFinite(o.amount) ? o.amount : null,
             dir: typeof o.dir === 'string' ? o.dir : null,
             betting: o.betting === true,
-            name: typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, 60) : null
+            name: typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, 60) : null,
+            ...(typeof o.when === 'string' && o.when.trim() ? { when: o.when.trim().slice(0, 40) } : {})
          };
       })
       .filter((l) => l.text)
@@ -243,10 +261,11 @@ export const aiLineHits = (lines: readonly AiLine[], merchants: readonly string[
       .map((l): GamblingHit | null => {
          const line = cleanLine(l.text);
          const listed = gamblingName(line, merchants, ownNames);
-         if (listed) return { name: listed, line, from: 'ai_read' };
+         const said = { ...(l.amount != null ? { amount: l.amount } : {}), ...(l.dir ? { dir: l.dir } : {}), ...(l.when ? { when: l.when } : {}) };
+         if (listed) return { name: listed, line, from: 'ai_read', ...said };
          // The AI says betting but no listed name: count it only with a site name that isn't the borrower.
          if (l.betting && l.name && !ownNames.some((n) => squash(n) && squash(l.name as string).includes(squash(n)))) {
-            return { name: l.name, line, from: 'ai_read', ai_only: true };
+            return { name: l.name, line, from: 'ai_read', ai_only: true, ...said };
          }
          return null;
       })
@@ -458,6 +477,8 @@ export type PhotoCheck = {
    listed: Array<{ name: string; count: number }>;
    /** Names only the AI calls betting: a flag for the team, never an automatic reject. */
    ai: string[];
+   /** How much was bet on the listed names' lines (betSize.ts). */
+   bet?: BetSize;
    /** Why it was not fully read, for the log. */
    error: string | null;
    /**
@@ -521,6 +542,7 @@ export async function checkPhotosForGambling(opts: {
          lines: g.checked.lines,
          listed: g.names.filter((n) => !ai.has(n.name)),
          ai: [...ai],
+         ...(g.bet ? { bet: g.bet } : {}),
          error,
          ...(unread !== undefined ? { unread: { names: unread, only: !g.checked.skipped && !g.checked.unread_scans && !passedOver } } : {})
       };

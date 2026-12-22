@@ -204,7 +204,7 @@ Deno.test('gambling found: a red line and a post, nobody is turned down, and no 
    const { posts, urls } = await world(() => go(db.svc));
    const g = gradeOf(db.row);
    assertEquals([g.gambling?.count, g.gambling?.names], [2, [{ name: 'BingoPlus', count: 2 }]]);
-   assertEquals(g.flags, ['🎰 Gambling in their statement: BingoPlus ×2 (2 lines)', 'a note about the video']);
+   assertEquals(g.flags, ['🎰 Betting in their statement: BingoPlus ×2 (2 lines, amount not read)', 'a note about the video']);
    assertEquals([db.row.team_decision, db.row.score, db.row.status], [null, 85, 'graded']);
    // Only the pre-screening was written, and only these columns: no account, no message to them.
    for (const w of db.writes.filter((x) => x.table !== 'ai_usage')) {
@@ -608,7 +608,7 @@ Deno.test('Gemini’s last try when the backup reader has read them: no "still c
    // Gemini finds the same name: its own line, and the backup reader's is not said twice.
    const both = dbWith(person({ grade: grade({ gambling_backup: { at: ago(60), history: { ok: true, names: ['BingoPlus'], tries: 1 } } }) }), { files: { 'tok/a.jpg': 'Payment to BingoPlus' } });
    await world(() => go(both.svc));
-   assertEquals(gradeOf(both.row).flags, ['🎰 Gambling in their statement: BingoPlus (1 line)', 'a note about the video']);
+   assertEquals(gradeOf(both.row).flags, ['🎰 Betting in their statement: BingoPlus (1 line, amount not read)', 'a note about the video']);
    // Gemini reads it and sees nothing: what the backup reader saw is not wiped away.
    const only = dbWith(person({ grade: grade({ gambling_backup: { at: ago(60), history: { ok: true, names: ['BingoPlus'], tries: 1 } } }) }));
    const r = await world(() => go(only.svc));

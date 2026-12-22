@@ -36,6 +36,8 @@ export type PipelineFacts = {
       created_at: string;
       hold: string | null;
       hold_since: string | null;
+      /** Why a person has to look ('team_check'): what was bet, from public.request_declines. */
+      check?: { bet_php?: number | null; bet_open?: number | null; bet_names?: string[] | null } | null;
    } | null;
    link: {
       id: string;
@@ -483,6 +485,29 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
             approve: null,
             canClose: false,
             closesItself: true
+         };
+      }
+      // A little betting, under ₱1,000 in all or an amount nobody could read: a person decides (request_decline).
+      if (req.hold === 'team_check') {
+         const php = Number(req.check?.bet_php ?? 0);
+         const names = (req.check?.bet_names ?? []).slice(0, 3).join(', ');
+         const bet = `${php > 0 ? `₱${Math.round(php).toLocaleString('en-US')}${req.check?.bet_open ? ' or more' : ''} of betting` : 'betting, amount not read'}${names ? ` (${names})` : ''}`;
+         return {
+            ...base,
+            stage: 'our_check',
+            whose: 'us',
+            since: req.hold_since,
+            headline: `Sent ${money(req.amount)}, off the board. Their history shows ${bet}: you decide.`,
+            steps: steps({
+               form,
+               papers: [papersState(false), papersWords, null],
+               sent,
+               check: ['now', 'A little betting: a person must decide', req.hold_since],
+               board: ['todo', '', null],
+               funded: ['todo', '', null]
+            }),
+            approve: parkedApprove,
+            canClose: false
          };
       }
       if (req.hold === 'over_cap') {

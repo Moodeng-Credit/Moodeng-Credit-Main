@@ -33,6 +33,18 @@ describe('pipelineRow', () => {
       expect(r.linkLines).toContain('Sent back Dec 17, 10:44 PM');
    });
 
+   it('a little betting: off the board, our move, the row says how much, Approve puts it on the board', () => {
+      const bea = PIPELINE_FIXTURES.find((x) => x.user_id === 'u-bea');
+      if (!bea?.request) throw new Error('u-bea');
+      const of = (check: object | null) => pipelineRow({ ...bea, link: null, request: { ...bea.request!, hold: 'team_check', check } }, FIXTURE_NOW);
+      const r = of({ bet_php: 100, bet_names: ['Test Bet'] });
+      expect([r.stage, r.whose, r.canClose, r.requestId]).toEqual(['our_check', 'us', false, 'L-bea']);
+      expect(r.headline).toContain('₱100 of betting (Test Bet): you decide');
+      expect(r.approve?.label).toBe('Approve: put it on the board');
+      expect(of({ bet_open: 10 }).headline).toContain('betting, amount not read');
+      expect(of(null).headline).toContain('you decide');
+   });
+
    it('sent and parked, we asked and they have not answered: their move', () => {
       const r = row('u-cris');
       expect(r.stage).toBe('papers');

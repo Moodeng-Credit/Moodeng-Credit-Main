@@ -14,6 +14,7 @@
 // same way /documents reads it (incomeDocs.readIncomeProof), and one last AI pass looks at the answers
 // and the document together (does the job/income they said match what the document shows, does the
 // name match). The grade is advice only — nothing in onboarding checks it.
+import { BETS_SETTING_KEY, isSmallBetting, smallBetsUnder } from './betSize.ts';
 import { gapsForPreScreening } from './proofGaps.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -875,12 +876,13 @@ async function missingLines(svc: SupabaseClient, row: Row, grade: PreScreenGrade
  * the document_scans setting (documentScans.ts) and the income_definitions setting (incomeDefinitions.ts). Never
  * throws: unreadable = the seed, scans off and definitions off.
  */
-async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: readonly string[]; scans: boolean; definitions: boolean; photos: boolean; refuseCutOff?: true; refuseUnread?: true; garbled?: true }> {
+async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: readonly string[]; betsUnder?: number; scans: boolean; definitions: boolean; photos: boolean; refuseCutOff?: true; refuseUnread?: true; garbled?: true }> {
    try {
-      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY]);
+      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', BETS_SETTING_KEY, DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY]);
       const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
       return {
          merchants: gamblingMerchantsFrom(rows.find((r) => r.key === 'gambling_merchants')?.value),
+         betsUnder: smallBetsUnder(rows.find((r) => r.key === BETS_SETTING_KEY)?.value),
          scans: scansOnValue(rows.find((r) => r.key === DOCUMENT_SCANS_KEY)?.value),
          definitions: incomeDefinitionsFromRows(rows),
          photos: photoReaderOnValue(rows.find((r) => r.key === PHOTO_READER_KEY)?.value),
@@ -1372,8 +1374,9 @@ export async function gradePreScreening(
    // A re-grade that can't open the locked PDF again keeps what the earlier check found in it.
    const gamblingNow = keepEarlierGambling(gambling, row.grade?.gambling);
    // Goal check on: names on the team's gambling list (what turns someone down) also keep the score down, whoever graded.
+   // Not a little betting, under ₱1,000 in all (betSize.ts): that is a line for the team and no automatic ✅.
    const goalsCount = late ? !!row.grade?.goal_check : await byGoals;
-   const bets = goalsCount && gamblingNow?.count ? listedGamblingNames(gamblingNow, await merchants).length > 0 : false;
+   const bets = goalsCount && gamblingNow?.count ? !isSmallBetting(gamblingNow.bet, (await settings).betsUnder) && listedGamblingNames(gamblingNow, await merchants).length > 0 : false;
    if (bets && goalCheck && !('failed' in goalCheck)) goalCheck = { ...goalCheck, goals: notProof(goalCheck.goals, ['repay'], BET_AWAY) };
    const beforeBets = capForPermit(applyUrgency(afterLying, urgency), permit);
    const overall = bets && beforeBets != null ? Math.min(beforeBets, GAMBLING_CAP) : beforeBets;
