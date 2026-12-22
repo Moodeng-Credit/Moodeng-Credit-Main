@@ -39,10 +39,19 @@ export const isHistoryItem = (item: Item | undefined): boolean =>
 const HAS_DAY = /\b20\d\d-\d\d-\d\d\b|\b\d{1,2}\/\d{1,2}\/(?:20)?\d\d\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}\b|\b\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i;
 const HAS_MONEY = /\d\.\d{2}(?!\d)/;
 /**
- * A list of dated amounts. A payslip of someone who works AT a casino prints the name too, and is not betting. Pure.
+ * A list of dated amounts, or a short one that says what it is ("GCash Transaction History" with two rows). A payslip of
+ * someone who works AT a casino prints the name too, and is not betting. Pure.
  */
-export const looksLikeHistory = (lines: readonly string[]): boolean => lines.filter((l) => HAS_DAY.test(l) && HAS_MONEY.test(l)).length >= 3;
+export const looksLikeHistory = (lines: readonly string[]): boolean => {
+   const rows = lines.filter((l) => HAS_DAY.test(l) && HAS_MONEY.test(l)).length;
+   return rows >= 3 || (rows > 0 && lines.some((l) => /transactions? history|statement of account|account statement/i.test(l)));
+};
 
+/** With nothing found, the post is about the history we asked for, not whichever file came first. */
+const historyPaths = (row: { items: Item[]; files: FileRow[] }): string[] => {
+   const history = row.files.filter((f) => isHistoryItem((row.items ?? []).find((i) => i.id === f.item)));
+   return (history.length ? history : row.files).slice(0, 1).map((f) => f.path);
+};
 const uniq = <T>(v: T[]) => [...new Set(v)];
 
 /** What one send shows → what is kept on the request. The biggest history counts, never the sum (betSize.ts). Pure. */
@@ -123,7 +132,7 @@ export const findBets = async (svc: Svc, row: { id: string; user_id: string; ite
       const history = isHistoryItem(row.items.find((i) => i.id === f.item));
       const mime = (f.mime ?? '').toLowerCase();
       if ((f.size ?? 0) > MAX_BYTES) {
-         if (history) unread.push(`${label} is too big`);
+         if (history) unread.push('a file is too big');
          continue;
       }
       const { data } = await svc.storage.from('proof-requests').download(f.path);
@@ -131,7 +140,7 @@ export const findBets = async (svc: Svc, row: { id: string; user_id: string; ite
       if (bytes && isLocked(bytes))
          bytes = await openedPdf(svc, { bucket: 'proof-requests', path: f.path, userId: row.user_id, source: 'proof_request', sourceId: row.id, bytes });
       if (!bytes) {
-         if (history) unread.push(`${label} could not be opened`);
+         if (history) unread.push('a file could not be opened');
          continue;
       }
       // The same file sent twice is one history.
@@ -143,7 +152,7 @@ export const findBets = async (svc: Svc, row: { id: string; user_id: string; ite
          const lines = await pdfLines(bytes);
          // Not a list of dated amounts (a payslip, a contract): a name on it is not a bet.
          if (lines && hasPdfText(lines) && !looksLikeHistory(lines)) {
-            if (history) unread.push(`${label} does not read as a history`);
+            if (history) unread.push('a file does not look like a history');
             continue;
          }
          // A scan somewhere we did not ask for a history: the AI's own read of the link looks at it.
@@ -235,7 +244,7 @@ export const checkProofBets = async (svc: Svc, id: string, opts: { dry?: boolean
       ]);
       const done = !opts.dry && !told && find.counts ? await rejectForGambling(svc, row.user_id, user, 'proof link history', { php: find.php, open: find.open }) : null;
       if (done) find.done = done.done;
-      const asked = askedWords(row, find.paths.length ? find.paths : (row.files as FileRow[]).map((f) => f.path));
+      const asked = askedWords(row, find.paths.length ? find.paths : historyPaths(row));
       const handle = user?.username ? `@${user.username}` : null;
       const who = [user?.display_name?.trim(), handle && `(${handle})`].filter(Boolean).join(' ') || row.user_id.slice(0, 8);
       const post = betPost(find, who, { asked, done: done?.line, request: loan ? { amount: loan.loan_amount } : null });
