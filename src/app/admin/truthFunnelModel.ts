@@ -284,6 +284,8 @@ export function truthFunnel(
 }
 
 const FAKE_LINE = /^fake \/ someone else.s signs: /;
+/** Said by the worries themselves, each with its own evidence. */
+const WEAK_LINE = /^weak signs, not proof of a fake: /;
 /** A saved line without the scores: the person page shows evidence, not scores (George, 2026-12-16). */
 const noScores = (line: string) =>
    line
@@ -300,10 +302,13 @@ function withWorries(step: TruthStep, worries: Worry[] | null | undefined): Trut
    const code = (l: string) => (/\bai (label|generator)\b/.test(l) ? AI_TITLE : 'It may be a fake or someone else’s paper');
    const sources = step.sources?.map((c) => ({
       ...c,
-      lines: c.lines.flatMap((l) => (FAKE_LINE.test(l) ? (worries ? [] : [code(l)]) : [noScores(l)]))
+      lines: c.lines.flatMap((l) =>
+         FAKE_LINE.test(l) ? (worries ? [] : [code(l)]) : WEAK_LINE.test(l) && worries?.length ? [] : [noScores(l)]
+      )
    }));
    const reasons = step.reasons?.flatMap((l) => {
       const text = l.replace(/^\S+ /, '');
+      if (WEAK_LINE.test(text) && worries?.length) return [];
       return FAKE_LINE.test(text) ? (worries ? [] : [`🔴 ${code(text)}`]) : /^\d+ sends?: latest/.test(text) ? [] : [noScores(l)];
    });
    const next = { ...step, ...(sources ? { sources } : {}), ...(reasons ? { reasons } : {}) };

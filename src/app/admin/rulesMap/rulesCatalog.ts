@@ -557,7 +557,7 @@ export const RULES: Rule[] = [
       name: 'Edited, or used before',
       when: 'Signs of editing, an AI tool’s mark, sums that do not add up, or the same file from another account.',
       effect: 'hold',
-      then: 'The paper waits for a person.',
+      then: 'The paper waits for a person. The risk check says STOP only with proof: an AI tool’s mark in the file, a repeated GCash number, or the same file, rows or ID number from another account. An odd photo size, an editing app or a file saved again is only “look at it”.',
       on: isOn('paper_checks')
    },
    {
