@@ -125,6 +125,9 @@ describe('words', () => {
       );
       expect(paperFixLine({ id: 'papers_bill', code: 'wrong_paper', days: null }, 'en')).toBe('This isn’t a bill. Send the bill.');
       expect(paperFixLine({ id: 'papers_history', code: 'locked_pdf', days: null }, 'en')).toBe('This PDF is locked. Type its password.');
+      expect(paperFixLine({ id: 'papers_history', code: 'cut_off', days: null }, 'en')).toBe(
+         'The amounts are cut off. Send the PDF file itself, or the whole page.'
+      );
       expect(paperFixLine({ id: 'papers_payslips', code: 'wrong_paper', days: null, label: 'Proof of what you earn' }, 'en')).toBe(
          'This doesn’t show what you earn. Send your earnings or sales.'
       );
