@@ -22,8 +22,20 @@ import {
    rowWords,
    STEP_LABELS
 } from '@/app/admin/requestPipeline';
+import RulesMap from '@/app/admin/rulesMap/RulesMap';
 import { BUTTON } from '@/app/admin/user/pageParts';
 
+// What stands next to a name in the rules map's list.
+const MAP_NOTE: Record<PipelineRow['stage'], string> = {
+   our_check: 'waits for you',
+   papers: 'waits for papers',
+   not_sent: 'not sent yet',
+   call: 'waits for the call',
+   board: 'lenders can see it',
+   blocked: 'cannot borrow now',
+   funded: 'funded',
+   removed: 'removed'
+};
 const TABS = [
    { key: 'open', label: 'Open', groups: ['us', 'borrower', 'board'] },
    { key: 'us', label: 'Needs you', groups: ['us'] },
@@ -115,6 +127,17 @@ export default function RequestPipelineSection({
 
    const rows = useMemo(() => facts.map((f) => pipelineRow(f, now)), [facts, now]);
    const groups = useMemo(() => groupRows(rows.filter((r) => inTab(tab, r))), [rows, tab]);
+   // The rules map: whoever still has something open first, then the finished ones.
+   const mapPeople = useMemo(
+      () =>
+         groupRows(rows)
+            .flatMap((g) => g.rows)
+            .flatMap((r) => {
+               const f = facts.find((x) => x.user_id === r.userId);
+               return f ? [{ id: r.userId, name: r.name, note: MAP_NOTE[r.stage], facts: f }] : [];
+            }),
+      [rows, facts]
+   );
    const row = open ? (rows.find((r) => r.userId === open) ?? null) : null;
    const indonesian = facts.some((f) => f.user_id === open && f.market === 'ID');
    // Known counts only: a failed first read must not look like nobody is waiting.
@@ -173,6 +196,7 @@ export default function RequestPipelineSection({
 
    return (
       <section>
+         <RulesMap side="loan" people={mapPeople} />
          <div className="flex items-center justify-between gap-3">
             <h2 className="text-xl font-semibold">Loan requests</h2>
             {given ? null : (
