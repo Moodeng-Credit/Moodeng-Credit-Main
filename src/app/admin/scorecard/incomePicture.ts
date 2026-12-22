@@ -158,7 +158,10 @@ function slipFromDoc(doc: PictureDoc): SlipRead | null {
    if (!p) return null;
    const lines = cleanLines(p.deduction_lines);
    // The days of this one payslip, not of every payslip in the send.
-   const days = slipPeriod(ex as Parameters<typeof slipPeriod>[0]);
+   // One payslip listed: its own dates, not the read's, which can run on to the day it was printed.
+   const listed = list(ex.slips).map(obj);
+   const only = listed.length === 1 && str(listed[0].period_start) && str(listed[0].period_end) ? listed[0] : null;
+   const days = only ?? slipPeriod(ex as Parameters<typeof slipPeriod>[0]);
    const from = str(days.period_start);
    const to = str(days.period_end);
    const month = monthFromDoc(doc);
@@ -422,14 +425,14 @@ export function buildIncomePicture(input: PictureInput): IncomePicture | null {
    // Pay on a paper in somebody else's name is not their pay.
    const theirs = docs.filter((d) => !d.other_name);
    const papers = theirs.map(slipFromDoc).filter((s): s is SlipRead => s !== null);
-   // The scan of a send with several payslips has one payslip's pay next to the days of them all: the paper's own
-   // read knows which days are whose.
+   // A scan can have one payslip's pay next to the days of every paper in the send: the paper's own read knows which
+   // days are whose.
    const scanned = scans
       .map(slipFromScan)
       .filter((s): s is SlipRead => s !== null)
       .map((s) => {
-         const same = papers.find((p) => p.month && s.net != null && p.net != null && Math.abs(p.net - s.net) <= 1);
-         return same ? { ...s, period: same.period, periodDays: same.periodDays, month: same.month } : s;
+         const same = papers.find((p) => p.periodDays != null && s.net != null && p.net != null && Math.abs(p.net - s.net) <= 1);
+         return same ? { ...s, period: same.period, periodDays: same.periodDays, ...(same.month ? { month: same.month } : {}) } : s;
       });
    const reads = [...papers, ...scanned];
    const { payslip, unreadable } = bestPayslip(reads);

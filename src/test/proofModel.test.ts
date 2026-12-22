@@ -159,7 +159,7 @@ describe('job', () => {
    });
 
    it.each([
-      ['another person’s name', payslip({}, { holder_name: 'Dante Villamor Cruz' }), 'look', /another person’s name/],
+      ['another person’s name', payslip({}, { holder_name: 'Dante Villamor Cruz' }), 'ask', /another person’s name/],
       ['a photo with an AI stamp', payslip({ risk: 'red', flags: [STAMP] }), 'look', /the photo file says AI made it/],
       ['a payslip whose sum is off', payslip({ risk: 'red', flags: [SUM_OFF] }), 'part', /sum does not add up/],
       ['no name on it', payslip({}, { holder_name: null }), 'part', /no name on it/],
@@ -197,7 +197,7 @@ describe('job', () => {
    it('does not take a certificate for a job that ended', () => {
       const fields = [{ key: 'remarks', label: 'Remarks', value: 'Resigned', source_text: 'Resigned' }];
       const { job } = boxes({ docs: [doc({ doc_type: 'other', metrics: { pay_papers: [certificate()] }, extracted: { fields } })] });
-      expect(job.state).toBe('look');
+      expect(job.state).toBe('ask');
       expect(job.line).toMatch(/the job has ended/);
    });
 
@@ -228,13 +228,24 @@ describe('income', () => {
       expect(income.todo).toBe('A GCash or bank history where that pay arrives.');
    });
 
-   it('does not match when the pay is not in the history on payday', () => {
+   it('is a question, not a red mark, when the pay is not in the history on payday', () => {
       const landing = { status: 'not_landed' };
       const { income } = boxes({
          d: person({ user: { screening_papers: { ...papers, landing } } }),
          docs: [payslip(), history(900, 'Cash in')]
       });
-      expect(income).toMatchObject({ state: 'look', word: 'Does not match' });
+      expect(income).toMatchObject({ state: 'ask', word: 'Ask about it' });
+   });
+
+   it('puts what they typed next to the month on their payslip', () => {
+      const typed = (net: number) => {
+         const pay_answers = { gross: 20000, net, loans: [], loan_month: 0, months_left: null, advance: 0, paluwagan: 0, remit: 0 };
+         const d = person({ user: { screening_papers: papers, pay_answers } as never });
+         return boxes({ d, docs: [payslip(), history(14000)] }).income;
+      };
+      expect(typed(3000)).toMatchObject({ state: 'ask', line: 'They typed ₱3,000 a month, the payslip shows ₱14,000' });
+      expect(facts(typed(3000))).toContain('They told us: ₱3,000 a month received');
+      expect(typed(13500).state).toBe('proven');
    });
 
    it('a paper with an AI stamp proves no pay, also when the money arrives', () => {
@@ -249,8 +260,8 @@ describe('income', () => {
          d: person({ user: { screening_papers: papers } }),
          docs: [payslip({}, { holder_name: 'Dante Villamor Cruz' })]
       });
-      expect(income.state).toBe('look');
-      expect(facts(income)).toMatch(/look: A paper says it: .*another person’s name/);
+      expect(income.state).toBe('ask');
+      expect(facts(income)).toMatch(/ask: A paper says it: .*another person’s name/);
    });
 
    it('says when a person must look, and when the check did not load', () => {
