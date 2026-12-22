@@ -169,12 +169,15 @@ create table if not exists app_private.followup_mahjid_calls (
   helper_user_id uuid not null references public.users(id) on delete cascade,
   user_id uuid not null references public.users(id) on delete cascade,
   -- 'contacted' = someone on the team already talked to them, set by hand: the row then has no call button. To add one:
-  --   insert into app_private.followup_mahjid_calls (helper_user_id, user_id, result) values ('<team member>', '<person>', 'contacted');
+  --   insert into app_private.followup_mahjid_calls (helper_user_id, user_id, result, by_name)
+  --   values ('<team member>', '<person>', 'contacted', 'Name');
   result text not null check (result in ('paid_outside', 'not_paid', 'no_answer', 'wrong_number', 'contacted')),
   -- Only for paid_outside, as they told her: pesos and the day.
   amount_php numeric check (amount_php is null or (amount_php > 0 and amount_php <= 1000000)),
   paid_on date,
   note text check (note is null or char_length(note) <= 500),
+  -- The name to show, for a row set by hand; null = the caller's own first name.
+  by_name text check (char_length(btrim(by_name)) between 1 and 40),
   created_at timestamptz not null default now()
 );
 create index if not exists followup_mahjid_calls_user_idx on app_private.followup_mahjid_calls (user_id, created_at desc, id desc);
@@ -264,7 +267,7 @@ begin
         'team_note', (select tn.note from app_private.followup_team_notes tn where tn.user_id = u.id),
         'result', lc.result, 'amount_php', lc.amount_php, 'paid_on', lc.paid_on, 'note', lc.note, 'called_at', lc.created_at,
         'by', case when lc.id is null then null when lc.helper_user_id = v_me and lc.result <> 'contacted' then 'You' else (
-          select coalesce(nullif(split_part(trim(hu.display_name), ' ', 1), ''), nullif(trim(hu.username), ''), 'Team')
+          select coalesce(lc.by_name, nullif(split_part(trim(hu.display_name), ' ', 1), ''), nullif(trim(hu.username), ''), 'Team')
           from public.users hu where hu.id = lc.helper_user_id) end,
         'tries', (select count(distinct (m.created_at at time zone 'Asia/Manila')::date) from app_private.followup_mahjid_calls m where m.user_id = u.id)
       ) order by (ol.user_id is null), ol.due_on, (u.whatsapp_number is null), u.created_at, u.id)

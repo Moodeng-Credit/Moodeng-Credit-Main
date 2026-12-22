@@ -35,7 +35,8 @@ insert into app_private.followup_helpers (user_id) values (pg_temp.u(200));
 insert into app_private.followup_hidden (user_id) values (pg_temp.u(208));
 select pg_temp.loan(201, -3); select pg_temp.loan(202, 5); select pg_temp.loan(205, 25); select pg_temp.loan(209, 1);
 -- 209 did not use his code and 205 did: both already contacted by the team (210).
-insert into app_private.followup_mahjid_calls (helper_user_id, user_id, result) values (pg_temp.u(210), pg_temp.u(209), 'contacted'), (pg_temp.u(210), pg_temp.u(205), 'contacted');
+insert into app_private.followup_mahjid_calls (helper_user_id, user_id, result, by_name) values
+  (pg_temp.u(210), pg_temp.u(209), 'contacted', null), (pg_temp.u(210), pg_temp.u(205), 'contacted', 'Hana');
 
 select pg_temp.me(200);
 create temp table l as select r, n from jsonb_array_elements(public.followup_mahjid_list() -> 'rows') with ordinality x(r, n);
@@ -44,7 +45,7 @@ select pg_temp.ok('his people with a loan first, soonest due first, then the res
 select pg_temp.ok('what a late one owes', (select (r ->> 'owed')::numeric = 16.5 and (r ->> 'days_late')::int = 3 and r ->> 'phone' = '639170000201' and (r ->> 'phone_ok')::boolean from l where r ->> 'username' = 'p201'));
 select pg_temp.ok('no loan: nothing owed', (select r -> 'owed' = 'null'::jsonb and r -> 'result' = 'null'::jsonb from l where r ->> 'username' = 'p203'));
 select pg_temp.ok('no user id goes out', not exists (select 1 from l where r::text like '%00000000-0000%'));
-select pg_temp.ok('already contacted: says who', pg_temp.row_of(209) ->> 'by' = 'Person210' and pg_temp.row_of(209) ->> 'result' = 'contacted');
+select pg_temp.ok('already contacted: says who', pg_temp.row_of(209) ->> 'by' = 'Person210' and pg_temp.row_of(209) ->> 'result' = 'contacted' and pg_temp.row_of(205) ->> 'by' = 'Hana');
 select pg_temp.ok('already contacted: cannot be saved over', pg_temp.fails(format('select public.followup_mahjid_save(%L, ''not_paid'')', pg_temp.k(209)), 'P0002'));
 
 select public.followup_mahjid_save(pg_temp.k(201), 'paid_outside', 1060, (now() at time zone 'Asia/Manila')::date, ' by GCash ');
