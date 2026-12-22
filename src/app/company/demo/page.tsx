@@ -3,7 +3,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import CompanyApp from '@/components/agency/CompanyApp';
 import { useRecordPageHead } from '@/components/creditRecord/useRecordPageHead';
 
-import type { CompanyActions, CompanyPage, LateReply, RowReply, SentReply, StaffReply } from '@/lib/agency/company';
+import type { CompanyActions, CompanyPage, LateReply, LimitReply, RowReply, SentReply, StaffReply } from '@/lib/agency/company';
 import { applyDemo, type DemoAction, demoPage } from '@/lib/agency/demo';
 import { manilaToday } from '@/lib/creditRecord';
 
@@ -17,7 +17,7 @@ export default function CompanyDemoPage({ today, startAt }: { today?: string; st
    const [round, setRound] = useState(0);
    const [page, setPage] = useState<CompanyPage>(() => demoPage(today ?? manilaToday()));
    const latest = useRef(page);
-   useRecordPageHead('Company page demo | Moodeng Credit');
+   useRecordPageHead('Company page demo | Moodeng Credit', { typefaces: false });
 
    const tap = useCallback(async (action: DemoAction) => {
       await pause(260);
@@ -35,7 +35,8 @@ export default function CompanyDemoPage({ today, startAt }: { today?: string; st
          setRow: async (key, take, reason) => (await tap({ type: 'row', key, take, reason })) as RowReply,
          payLate: async (listKey, newDay) => (await tap({ type: 'late', listKey, newDay })) as LateReply,
          markSent: async (listKey, sentOn, total, reference) =>
-            (await tap({ type: 'sent', listKey, sentOn, total, reference })) as SentReply
+            (await tap({ type: 'sent', listKey, sentOn, total, reference })) as SentReply,
+         setLimit: async (limit) => (await tap({ type: 'limit', limit })) as LimitReply
       }),
       [tap]
    );

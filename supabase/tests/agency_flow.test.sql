@@ -3,7 +3,7 @@
 -- supabase/tests/agency_flow.sh:
 --   1. reminder_answers.test.sql + move_due_date_base.sql (stand-ins), 20261220110000, 130000, 200000, 210000, 20261221220000
 --   2. this file (the \else block: what the agency flow reads on top, and the made-up people)
---   3. 20261223040000 TWICE, then this file with -v run_tests=1. Expected last line "N/N passed".
+--   3. 20261223040000 and 20261223050000 (a company limit, lists in pesos) TWICE, then this file with -v run_tests=1. Expected last line "N/N passed".
 -- Made-up companies, people and numbers only. Dates are relative to today in Manila.
 
 \if :{?run_tests}
@@ -128,7 +128,7 @@ select pg_temp.check('off: a company action is closed', public.agency_confirm_st
 select pg_temp.as_user(101);
 select pg_temp.check('off: nothing for the person', public.my_agency() = '{"on": false}'::jsonb
   and public.agency_code_check(:'a_code') = '{"ok": false, "off": true}'::jsonb
-  and public.agency_join(:'a_code', '2026-12-22')->>'status' = 'off');
+  and public.agency_join(:'a_code', '2026-12-22 limit')->>'status' = 'off');
 select pg_temp.check('off: nothing saved', not exists (select 1 from app_private.employer_workers) and not exists (select 1 from app_private.employer_events where kind = 'asked'));
 select pg_temp.as_user(7);
 select pg_temp.check('off: the team board still opens', public.admin_agency_board()->>'mode' = 'off'
@@ -137,12 +137,12 @@ select pg_temp.check('off: the team board still opens', public.admin_agency_boar
 -- ── Switch on test: test companies and test people only ─────────────────────────────────────────────────────────
 select pg_temp.sw('agency_flow', 'test');
 select pg_temp.as_user(101);
-select pg_temp.check('test: a normal person is off', public.my_agency() = '{"on": false}'::jsonb and public.agency_join(:'a_code', '2026-12-22')->>'status' = 'off');
+select pg_temp.check('test: a normal person is off', public.my_agency() = '{"on": false}'::jsonb and public.agency_join(:'a_code', '2026-12-22 limit')->>'status' = 'off');
 select pg_temp.check('test: a normal company''s link is closed', public.agency_page(:'tok_a')->>'ok' = 'false');
 select pg_temp.as_user(105);
 select pg_temp.check('test: a test person is on', public.my_agency()->>'on' = 'true' and public.my_agency()->>'state' = 'none');
-select pg_temp.check('test: a normal company''s code does nothing', public.agency_join(:'a_code', '2026-12-22')->>'status' = 'wrong_code');
-select pg_temp.check('test: the test company works', public.agency_join(:'t_code', '2026-12-22')->>'status' = 'asked'
+select pg_temp.check('test: a normal company''s code does nothing', public.agency_join(:'a_code', '2026-12-22 limit')->>'status' = 'wrong_code');
+select pg_temp.check('test: the test company works', public.agency_join(:'t_code', '2026-12-22 limit')->>'status' = 'asked'
   and public.agency_page(:'tok_t')->>'ok' = 'true' and jsonb_array_length(public.agency_page(:'tok_t')->'staff') = 1);
 select pg_temp.sw('agency_flow', 'garbage');
 select pg_temp.check('anything unexpected = off', app_private.agency_mode() = 'off' and public.agency_page(:'tok_t')->>'ok' = 'false');
@@ -158,7 +158,7 @@ select pg_temp.as_user(104);
 select set_config('request.jwt.claim.is_anonymous', 'true', false) \g /dev/null
 select pg_temp.check('a guest session: no card, no company name for a code, nothing stored', public.my_agency() = '{"on": false}'::jsonb
   and public.agency_code_check(:'a_code') = '{"ok": false, "off": true}'::jsonb
-  and public.agency_join(:'a_code', '2026-12-22')->>'status' = 'off'
+  and public.agency_join(:'a_code', '2026-12-22 limit')->>'status' = 'off'
   and not exists (select 1 from app_private.employer_workers w where w.user_id = pg_temp.u(104))
   and not exists (select 1 from app_private.employer_pay_consents c where c.user_id = pg_temp.u(104)));
 select set_config('request.jwt.claim.is_anonymous', '', false) \g /dev/null
@@ -177,50 +177,51 @@ select pg_temp.check('no company to join yet: no card', :'no_company_no_card'::b
 select pg_temp.check('only a test company exists: a normal person still gets no card', :'only_test_company_no_card'::boolean
   and public.my_agency()->>'state' = 'none');
 select pg_temp.as_user(107);
-select pg_temp.check('a lender cannot join', public.agency_join(:'a_code', '2026-12-22')->>'status' = 'off');
+select pg_temp.check('a lender cannot join', public.agency_join(:'a_code', '2026-12-22 limit')->>'status' = 'off');
 select pg_temp.as_user(108);
-select pg_temp.check('Indonesia: off', public.my_agency() = '{"on": false}'::jsonb and public.agency_join(:'a_code', '2026-12-22')->>'status' = 'off');
+select pg_temp.check('Indonesia: off', public.my_agency() = '{"on": false}'::jsonb and public.agency_join(:'a_code', '2026-12-22 limit')->>'status' = 'off');
 select pg_temp.as_user(104);
-select pg_temp.check('a test company takes test people only', public.agency_join(:'t_code', '2026-12-22')->>'status' = 'wrong_code');
+select pg_temp.check('a test company takes test people only', public.agency_join(:'t_code', '2026-12-22 limit')->>'status' = 'wrong_code');
 -- Five wrong codes in an hour, then even the right one is refused
 select pg_temp.as_user(109);
 select public.agency_code_check('WRONG' || g) from generate_series(1, 5) g \g /dev/null
 select pg_temp.check('5 wrong codes: locked for an hour', public.agency_code_check(:'a_code')->>'ok' = 'false'
-  and public.agency_join(:'a_code', '2026-12-22')->>'status' = 'wrong_code');
+  and public.agency_join(:'a_code', '2026-12-22 limit')->>'status' = 'wrong_code');
 select pg_temp.check('5 wrong codes: nothing saved', not exists (select 1 from app_private.employer_workers where user_id = pg_temp.u(109)));
 
 -- The words, and the yes
 select pg_temp.as_user(101);
 select public.agency_code_check(lower(substr(:'a_code', 1, 4)) || ' - ' || substr(:'a_code', 5)) as cc \gset
 select pg_temp.check('code check: the company and the exact words', (:'cc'::jsonb)->>'ok' = 'true' and (:'cc'::jsonb)->>'company' = 'Northwind Staffing'
-  and (:'cc'::jsonb)->>'version' = '2026-12-22' and (:'cc'::jsonb)->>'auto' = 'false'
+  and (:'cc'::jsonb)->>'version' = '2026-12-22 limit' and (:'cc'::jsonb)->>'auto' = 'false'
   and (:'cc'::jsonb)->>'wording' = 'I agree that Northwind Staffing takes each Moodeng repayment from my pay on pay day and sends it to Moodeng. '
+     || 'If Northwind Staffing limits how much comes out on one pay day, I pay the rest myself. '
      || 'Northwind Staffing sees my name, the amount and the date. It never sees why I borrow, my papers or my record. '
      || 'If my pay is late or not enough, I still pay Moodeng myself. I can turn this off at any time.', :'cc');
 select pg_temp.check('code check: only these keys', pg_temp.keys(:'cc'::jsonb) = 'auto,company,ok,version,wording', pg_temp.keys(:'cc'::jsonb));
 select public.agency_join(:'a_code', '2026-01-01') as old_words \gset
-select pg_temp.check('a yes to older words is not saved', (:'old_words'::jsonb)->>'status' = 'changed' and (:'old_words'::jsonb)->>'version' = '2026-12-22'
+select pg_temp.check('a yes to older words is not saved', (:'old_words'::jsonb)->>'status' = 'changed' and (:'old_words'::jsonb)->>'version' = '2026-12-22 limit'
   and (:'old_words'::jsonb)->>'wording' like 'I agree that Northwind Staffing%'
   and not exists (select 1 from app_private.employer_workers where user_id = pg_temp.u(101))
   and not exists (select 1 from app_private.employer_pay_consents where user_id = pg_temp.u(101)), :'old_words');
 delete from net.calls;
-select pg_temp.check('join: asked', public.agency_join(:'a_code', '2026-12-22')->>'status' = 'asked');
-select pg_temp.check('consent stored: when, the exact words, which wording', (select c.wording = (:'cc'::jsonb)->>'wording' and c.wording_version = '2026-12-22'
+select pg_temp.check('join: asked', public.agency_join(:'a_code', '2026-12-22 limit')->>'status' = 'asked');
+select pg_temp.check('consent stored: when, the exact words, which wording', (select c.wording = (:'cc'::jsonb)->>'wording' and c.wording_version = '2026-12-22 limit'
      and c.agreed_at > now() - interval '1 minute' and c.withdrawn_at is null and w.status = 'asked' and w.employer_id = :'a_id'
    from app_private.employer_pay_consents c join app_private.employer_workers w on w.id = c.worker_id where c.user_id = pg_temp.u(101)));
 select pg_temp.check('join: the team is told', pg_temp.team_lines() like '%Mara Dela Cruz asked Northwind Staffing%', pg_temp.team_lines());
-select pg_temp.check('join twice: already', public.agency_join(:'a_code', '2026-12-22')->>'status' = 'already'
-  and public.agency_join(:'b_code', '2026-12-22')->>'status' = 'already');
+select pg_temp.check('join twice: already', public.agency_join(:'a_code', '2026-12-22 limit')->>'status' = 'already'
+  and public.agency_join(:'b_code', '2026-12-22 limit')->>'status' = 'already');
 select pg_temp.check('join twice: still one link, one consent', (select count(*) from app_private.employer_workers where user_id = pg_temp.u(101)) = 1
   and (select count(*) from app_private.employer_pay_consents where user_id = pg_temp.u(101)) = 1);
 select pg_temp.check('my_agency: asked, with my words', public.my_agency()->>'state' = 'asked' and public.my_agency()->>'company' = 'Northwind Staffing'
   and public.my_agency()->'consent'->>'wording' like 'I agree that Northwind Staffing%' and public.my_agency()->'loans' = '[]'::jsonb);
 -- The others join
-select set_config('request.jwt.claim.sub', pg_temp.u(n)::text, false), public.agency_join(:'a_code', '2026-12-22')
+select set_config('request.jwt.claim.sub', pg_temp.u(n)::text, false), public.agency_join(:'a_code', '2026-12-22 limit')
   from unnest(array[102, 106, 110, 111, 112, 113, 114, 115, 116]) n \g /dev/null
 select pg_temp.as_user(103);
 -- A company that pays in USDC takes nothing and sends nothing, so its people agree to other words
-select public.agency_code_check(:'b_code') as cu, public.agency_join(:'b_code', '2026-12-22') as bank_words \gset
+select public.agency_code_check(:'b_code') as cu, public.agency_join(:'b_code', '2026-12-22 limit') as bank_words \gset
 select pg_temp.check('USDC company: its own words', (:'cu'::jsonb)->>'auto' = 'true' and (:'cu'::jsonb)->>'version' = '2026-12-22 usdc'
   and (:'cu'::jsonb)->>'wording' = 'I agree that each Moodeng repayment comes out of my Moodeng wallet by itself when Blue Harbor BPO pays me on pay day. '
      || 'Blue Harbor BPO sees my name, the amount and the date. It never sees why I borrow, my papers or my record. '
@@ -250,7 +251,7 @@ select pg_temp.check('everyone who asked is there once', (select count(*) = 12 a
 -- ── What the company sees: staff ────────────────────────────────────────────────────────────────────────────────
 select public.agency_page(:'tok_a') as pa \gset
 select pg_temp.check('page: only these keys', pg_temp.keys(:'pa'::jsonb) = 'activity,company,contact,ok,paydays,rules,staff,today'
-  and pg_temp.keys((:'pa'::jsonb)->'company') = 'name,pay_note,pay_rail,payday_days,staff_code' and pg_temp.keys((:'pa'::jsonb)->'contact') = 'name'
+  and pg_temp.keys((:'pa'::jsonb)->'company') = 'currency,limit,name,pay_note,pay_rail,payday_days,staff_code' and pg_temp.keys((:'pa'::jsonb)->'contact') = 'name'
   and (:'pa'::jsonb)->'company'->>'pay_note' = 'Wise to Moodeng (details by email)'
   and pg_temp.keys((:'pa'::jsonb)->'rules') = 'move_max_days,sent_days', pg_temp.keys(:'pa'::jsonb));
 select pg_temp.check('page: a staff row is key, name, status, when asked, pay day', (select bool_and(pg_temp.keys(e) = 'asked_on,key,name,payday_days,status' and e->>'key' ~ '^k[0-9a-f]{32}$')
@@ -340,8 +341,8 @@ select pg_temp.check('due before the pay day: they pay it themselves, on no list
 select pg_temp.check('the list: one per pay day', (select string_agg(((e->>'pay_on')::date - pg_temp.today())::text, ',' order by (e->>'pay_on')::date)
   from jsonb_array_elements((:'pa'::jsonb)->'paydays') e) = '-3,5', ((:'pa'::jsonb)->'paydays')::text);
 select pg_temp.pd(:'tok_a', 5) as p5 \gset
-select pg_temp.check('the list: only these keys', pg_temp.keys(:'p5'::jsonb) = 'auto,can_move,can_send,key,landed_on,new_pay_on,pay_on,rows,sent_on,sent_ref,status,total'
-  and (select bool_and(pg_temp.keys(r) = 'amount,key,name,reason,status') from jsonb_array_elements((:'p5'::jsonb)->'rows') r), pg_temp.keys(:'p5'::jsonb));
+select pg_temp.check('the list: only these keys', pg_temp.keys(:'p5'::jsonb) = 'auto,can_move,can_send,currency,key,landed_on,new_pay_on,pay_on,rate,rows,sent_on,sent_ref,status,total,waiting'
+  and (select bool_and(pg_temp.keys(r) = 'amount,key,name,reason,status,usd') from jsonb_array_elements((:'p5'::jsonb)->'rows') r), pg_temp.keys(:'p5'::jsonb));
 select pg_temp.check('the list: name and what is left to pay', (select string_agg(r->>'name' || ' ' || (r->>'amount') || ' ' || (r->>'status'), ', ' order by r->>'name')
   from jsonb_array_elements((:'p5'::jsonb)->'rows') r) = 'Mara Dela Cruz 55.00 take, Noel Santos 22.00 take, Xia Perez 20.00 take, Yan Gomez 30.00 take, Zed Bautista 40.00 take',
   ((:'p5'::jsonb)->'rows')::text);
@@ -544,10 +545,10 @@ select pg_temp.check('landed: a day in the future or odd money is refused', pg_t
   and pg_temp.err(format('select public.admin_agency_landed(%L, %L, -1, null)', :'pdm3_id', pg_temp.today())) = '22023'
   and pg_temp.err(format('select public.admin_agency_landed(%L, %L, 1.234, null)', :'pdm3_id', pg_temp.today())) = '22023');
 select pg_temp.check('landed: short', public.admin_agency_landed(:'pdm3_id', pg_temp.today(), 20, 'bank fee?')
-  = jsonb_build_object('status', 'landed', 'expected', 25.00, 'received', 20, 'diff', -5.00, 'match', 'short', 'days_late', 3));
+  = jsonb_build_object('status', 'landed', 'expected', 25.00, 'received', 20, 'diff', -5.00, 'match', 'short', 'days_late', 3, 'currency', 'USD'));
 select pg_temp.check('landed: over', public.admin_agency_landed(:'pdm3_id', pg_temp.today(), 30)->>'match' = 'over');
 select pg_temp.check('landed: matched, 3 days after the planned pay day', public.admin_agency_landed(:'pdm3_id', pg_temp.today(), 25)
-  = jsonb_build_object('status', 'landed', 'expected', 25.00, 'received', 25, 'diff', 0.00, 'match', 'matched', 'days_late', 3));
+  = jsonb_build_object('status', 'landed', 'expected', 25.00, 'received', 25, 'diff', 0.00, 'match', 'matched', 'days_late', 3, 'currency', 'USD'));
 select pg_temp.check('landed: no loan is marked paid by it, the last answer is the one kept', (select repayment_status = 'Unpaid' and repaid_amount = 0 from public.loans where id = pg_temp.l(208))
   and (select landed_on = pg_temp.today() and landed_amount = 25 and expected_amount = 25 and landed_by = pg_temp.u(7) from app_private.employer_paydays where id = :'pdm3_id'));
 select pg_temp.check('late-pay log: landed, 3 days late', (select (e->>'days_late')::int = 3 and e->>'landed' = 'yes' and (e->>'landed_amount')::numeric = 25
@@ -646,7 +647,7 @@ select pg_temp.check('a link can be made again', public.agency_page(:'tok_a3')->
 select public.admin_agency_save_employer(:'a_id', 'Northwind Staffing', 'bank', array[15, 31], false, false, null, null) \g /dev/null
 select pg_temp.as_user(104);
 select pg_temp.check('a company switched off: link closed, code dead, staff code kept', public.agency_page(:'tok_a3')->>'ok' = 'false'
-  and public.agency_join(:'a_code', '2026-12-22')->>'status' = 'wrong_code'
+  and public.agency_join(:'a_code', '2026-12-22 limit')->>'status' = 'wrong_code'
   and (select staff_code = :'a_code' and not active from app_private.employers where id = :'a_id'));
 
 -- ── Switch off again: everything stops, nothing new is tagged or moved ──────────────────────────────────────────
@@ -664,6 +665,155 @@ select pg_temp.check('every move left a team extension row and nothing else chan
   and not exists (select 1 from app_private.employer_due_moves m join public.loan_extensions e on e.id = m.extension_id
                    where e.previous_due_date <> m.previous_due_date or e.new_due_date <> m.new_due_date or e.days_extended <> m.days),
   (select count(*)::text from app_private.employer_due_moves));
+
+-- ── 20261223050000: a company limit, and lists in pesos ─────────────────────────────────────────────────────────
+select pg_temp.sw('agency_flow', 'on');
+insert into public.users (id, username, display_name, market, is_test, user_role)
+  select pg_temp.u(n), 'u' || n || '_x', name, 'PH', false, 'borrower'
+    from (values (120, 'Ana Reyes'), (121, 'Bong Tan'), (122, 'Cora Diaz'), (123, 'Dino Uy'), (124, 'Ella Go'), (125, 'Faye Lim')) v (n, name);
+select pg_temp.as_user(7);
+select pg_temp.check('save company: the old call is gone, the new one takes the old arguments', to_regprocedure('public.admin_agency_save_employer(uuid,text,text,integer[],boolean,boolean,text,text)') is null
+  and has_function_privilege('authenticated', 'public.admin_agency_save_employer(uuid,text,text,integer[],boolean,boolean,text,text,text,numeric)', 'execute')
+  and not has_function_privilege('anon', 'public.admin_agency_save_employer(uuid,text,text,integer[],boolean,boolean,text,text,text,numeric)', 'execute'));
+select pg_temp.check('the limit call: open to a link holder, who needs no account', has_function_privilege('anon', 'public.agency_set_limit(text,numeric,text)', 'execute'));
+select r->>'id' as p_id, r->>'staff_code' as p_code from public.admin_agency_save_employer(null, 'Lakeside Support', 'bank', array[15, 31], false, true, null, null, 'PHP', null) r \gset
+select r->>'id' as d_id, r->>'staff_code' as d_code from public.admin_agency_save_employer(null, 'Dollar Desk', 'wise', array[15, 31], false, true, null, null, 'USD', 20) r \gset
+select r->>'token' as tok_p from public.admin_agency_new_link(:'p_id', null, 'Lea Cruz', null) r \gset
+select r->>'token' as tok_d from public.admin_agency_new_link(:'d_id', null, 'Dan Yu', null) r \gset
+select pg_temp.check('new company: pesos, and dollars with a limit', (select string_agg(list_currency || ' ' || coalesce(max_per_payday::text, '-'), ', ' order by name) from app_private.employers where id in (:'p_id', :'d_id')) = 'USD 20.00, PHP -',
+  (select string_agg(list_currency || ' ' || coalesce(max_per_payday::text, '-'), ', ' order by name) from app_private.employers where id in (:'p_id', :'d_id')));
+select set_config('request.jwt.claim.sub', pg_temp.u(n)::text, false), public.agency_join(:'p_code', '2026-12-22 limit') from unnest(array[120, 121, 122]) n \g /dev/null
+select set_config('request.jwt.claim.sub', pg_temp.u(n)::text, false), public.agency_join(:'d_code', '2026-12-22 limit') from unnest(array[123, 124]) n \g /dev/null
+update app_private.employer_pay_consents set agreed_at = now() - interval '20 days' where user_id = any (array[pg_temp.u(120), pg_temp.u(121), pg_temp.u(122), pg_temp.u(123), pg_temp.u(124)]);
+select public.agency_confirm_staff(:'tok_p', pg_temp.staff_key(:'tok_p', n), true, array[pg_temp.dom(5)]) from unnest(array['Ana Reyes', 'Bong Tan', 'Cora Diaz']) n \g /dev/null
+select public.agency_confirm_staff(:'tok_d', pg_temp.staff_key(:'tok_d', n), true, array[pg_temp.dom(5)]) from unnest(array['Dino Uy', 'Ella Go']) n \g /dev/null
+select pg_temp.loan(230, 120, 16.5, 7);
+select pg_temp.loan(231, 121, 27.5, 7);
+select pg_temp.loan(232, 122, 22, 6);                       -- Cora: two loans on one pay day, this one is due first
+select pg_temp.loan(233, 122, 11, 8);
+select pg_temp.loan(234, 123, 33, 7);
+select pg_temp.loan(235, 124, 11, 7);
+
+-- The rate: only ours, only fresh, only when two sources agree
+select pg_temp.check('rate: none saved, none made up', not exists (select 1 from app_private.agency_php_rate()));
+insert into public.fx_daily_snapshots (snapshot_date, currency, venue, mid) values (pg_temp.today(), 'IDR', 'ecb', 16000), (pg_temp.today(), 'PHP', 'ecb', 64.279);
+select pg_temp.check('rate: one source is not enough', not exists (select 1 from app_private.agency_php_rate()));
+insert into public.fx_daily_snapshots (snapshot_date, currency, venue, mid) values (pg_temp.today(), 'PHP', 'coins_ph', 71);
+select pg_temp.check('rate: two sources that do not agree are not used', not exists (select 1 from app_private.agency_php_rate()));
+insert into public.fx_daily_snapshots (snapshot_date, currency, venue, mid) values (pg_temp.today() - 8, 'PHP', 'ecb', 64), (pg_temp.today() - 8, 'PHP', 'coinbase', 64);
+select pg_temp.check('rate: older than a week is not used', not exists (select 1 from app_private.agency_php_rate()));
+
+select pg_temp.pd(:'tok_p', 5) as w5 \gset
+select pg_temp.check('no rate: the list waits, nothing to send', (:'w5'::jsonb->>'waiting')::boolean and not (:'w5'::jsonb->>'can_send')::boolean and :'w5'::jsonb->>'rate' is null
+  and public.agency_mark_sent(:'tok_p', :'w5'::jsonb->>'key', pg_temp.today(), 77)->>'status' = 'waiting'
+  and not exists (select 1 from app_private.employer_paydays where employer_id = :'p_id' and (fx_rate is not null or sent_at is not null)), :'w5');
+select pg_temp.as_user(120);
+select pg_temp.check('no rate: the person''s card waits too', (public.my_agency()->'loans'->0->>'waiting')::boolean and (public.my_agency()->'loans'->0->>'amount')::numeric = 16.5);
+select pg_temp.check('no rate: a dollar list does not wait', not (pg_temp.pd(:'tok_d', 5)->>'waiting')::boolean and (pg_temp.pd(:'tok_d', 5)->>'can_send')::boolean);
+
+insert into public.fx_daily_snapshots (snapshot_date, currency, venue, mid) values (pg_temp.today() - 1, 'PHP', 'ecb', 64.279), (pg_temp.today() - 1, 'PHP', 'coins_ph', 64.24), (pg_temp.today() - 1, 'PHP', 'coinbase', 64.2267);
+select pg_temp.check('rate: the middle one, from the newest good day', (select rate = 64.24 and rate_on = pg_temp.today() - 1 from app_private.agency_php_rate()), (select rate::text from app_private.agency_php_rate()));
+select pg_temp.pd(:'tok_p', 5) as q5 \gset
+select pg_temp.check('pesos: whole pesos per person, the total is their sum', :'q5'::jsonb->>'currency' = 'PHP' and (:'q5'::jsonb->>'rate')::numeric = 64.24 and not (:'q5'::jsonb->>'waiting')::boolean
+  and (select string_agg(r->>'name' || ' ' || (r->>'amount') || ' ' || (r->>'usd'), ', ' order by r->>'name', (r->>'amount')::numeric desc) from jsonb_array_elements(:'q5'::jsonb->'rows') r)
+      = 'Ana Reyes 1060 16.50, Bong Tan 1767 27.50, Cora Diaz 1413 22.00, Cora Diaz 707 11.00' and (:'q5'::jsonb->>'total')::numeric = 4947, :'q5');
+update public.fx_daily_snapshots set mid = 60 where currency = 'PHP';
+select pg_temp.check('pesos: a new rate does not touch a list that has one', (pg_temp.pd(:'tok_p', 5)->>'total')::numeric = 4947 and (pg_temp.pd(:'tok_p', 5)->>'rate')::numeric = 64.24
+  and (select rate from app_private.agency_php_rate()) = 60);
+select pg_temp.check('pesos: loans stay in dollars', (select total_repayment_amount = 16.5 and repaid_amount = 0 from public.loans where id = pg_temp.l(230)));
+
+-- The limit
+select pg_temp.check('limit: bad ones refused', (select bool_and(pg_temp.err(format('select public.agency_set_limit(%L, %s, %L)', :'tok_p', v, 'PHP')) = '22023') from unnest(array['0', '-5', '49', '1500.5', '500001', '''NaN''']) v)
+  and pg_temp.err(format('select public.agency_set_limit(%L, 0.5, %L)', :'tok_d', 'USD')) = '22023' and pg_temp.err(format('select public.agency_set_limit(%L, 10.555, %L)', :'tok_d', 'USD')) = '22023');
+select pg_temp.check('limit: typed in the wrong money, closed link, USDC: nothing saved', public.agency_set_limit(:'tok_p', 1500, 'USD')->>'status' = 'changed'
+  and public.agency_set_limit(:'tok_p', 1500, null)->>'status' = 'changed' and public.agency_set_limit('nope', 1500, 'PHP')->>'status' = 'closed'
+  and public.agency_set_limit(:'tok_b', 1500, 'USD')->>'status' = 'auto'
+  and (select count(*) from app_private.employers where max_per_payday is not null) = 1);
+delete from net.calls;
+select pg_temp.check('limit: saved', public.agency_set_limit(:'tok_p', 1500, 'PHP') = '{"status": "saved", "limit": 1500}'::jsonb);
+select pg_temp.check('limit: the team is told', pg_temp.team_lines() like '%Lakeside Support set a limit: at most ₱1,500 from one person''s pay each pay day.%', pg_temp.team_lines());
+select pg_temp.pd(:'tok_p', 5) as l5 \gset
+-- Cora: 1,413 for the loan due first, then only 87 of the 707
+select pg_temp.check('limit: per person, the loan due first goes first', (select string_agg(r->>'name' || ' ' || (r->>'amount') || ' ' || (r->>'usd'), ', ' order by r->>'name', (r->>'amount')::numeric desc) from jsonb_array_elements(:'l5'::jsonb->'rows') r)
+      = 'Ana Reyes 1060 16.50, Bong Tan 1500 23.35, Cora Diaz 1413 22.00, Cora Diaz 87 1.35' and (:'l5'::jsonb->>'total')::numeric = 4060, :'l5');
+select pg_temp.check('limit: the company is not told that someone owes more', pg_temp.keys(:'l5'::jsonb->'rows'->0) = 'amount,key,name,reason,status,usd'
+  and position('27.5' in :'l5') = 0 and position('1767' in :'l5') = 0 and pg_temp.leaks(public.agency_page(:'tok_p')::text) is null);
+select pg_temp.as_user(121);
+select public.my_agency()->'loans'->0 as bl \gset
+select pg_temp.check('limit: the person sees what comes off and what they pay', (:'bl'::jsonb->>'take')::numeric = 1500 and (:'bl'::jsonb->>'take_usd')::numeric = 23.35 and (:'bl'::jsonb->>'rest')::numeric = 4.15
+  and :'bl'::jsonb->>'currency' = 'PHP' and (:'bl'::jsonb->>'amount')::numeric = 27.5 and (:'bl'::jsonb->>'due_on')::date = pg_temp.today() + 7, :'bl');
+select pg_temp.check('limit: 1,413 uses it up, the other loan leaves the company''s list', public.agency_set_limit(:'tok_p', 1413, 'PHP')->>'status' = 'saved'
+  and jsonb_array_length(pg_temp.pd(:'tok_p', 5)->'rows') = 3 and (pg_temp.pd(:'tok_p', 5)->>'total')::numeric = 1060 + 1413 + 1413, pg_temp.pd(:'tok_p', 5)::text);
+select pg_temp.as_user(122);
+select pg_temp.check('limit: that person pays the other one', (select string_agg((l->>'take') || '/' || (l->>'rest'), ', ' order by l->>'due_on') from jsonb_array_elements(public.my_agency()->'loans') l) = '1413/0.00, 0/11.00',
+  (select string_agg((l->>'take') || '/' || (l->>'rest'), ', ' order by l->>'due_on') from jsonb_array_elements(public.my_agency()->'loans') l));
+select pg_temp.check('limit: could not take the first one, so the second gets the room', public.agency_row_state(:'tok_p', (select r->>'key' from jsonb_array_elements(pg_temp.pd(:'tok_p', 5)->'rows') r where r->>'name' = 'Cora Diaz'), false, 'no_pay')->>'status' = 'not_taken'
+  and (select string_agg((r->>'status') || ' ' || coalesce(r->>'amount', '-'), ', ' order by r->>'status') from jsonb_array_elements(pg_temp.pd(:'tok_p', 5)->'rows') r where r->>'name' = 'Cora Diaz') = 'not_taken -, take 707');
+select public.agency_row_state(:'tok_p', (select r->>'key' from jsonb_array_elements(pg_temp.pd(:'tok_p', 5)->'rows') r where r->>'status' = 'not_taken'), true) \g /dev/null
+select pg_temp.check('limit off: the full amounts again', public.agency_set_limit(:'tok_p', null, 'PHP') = '{"status": "saved", "limit": null}'::jsonb and (pg_temp.pd(:'tok_p', 5)->>'total')::numeric = 4947
+  and pg_temp.team_lines() like '%Lakeside Support took its limit off.%');
+select public.agency_set_limit(:'tok_p', 1500, 'PHP')->>'status' as again1 \gset
+select public.agency_set_limit(:'tok_p', 1500, 'PHP')->>'status' as again2 \gset
+select pg_temp.check('limit: the same one again is not logged twice', :'again1' = 'saved' and :'again2' = 'saved'
+  and (select count(*) from app_private.employer_events where employer_id = :'p_id' and kind = 'limit_set') = 4,
+  (select count(*)::text from app_private.employer_events where employer_id = :'p_id' and kind = 'limit_set'));
+select pg_temp.check('limit: on the page and in its activity', public.agency_page(:'tok_p')->'company'->>'limit' = '1500' and public.agency_page(:'tok_p')->'company'->>'currency' = 'PHP'
+  and public.agency_page(:'tok_p')->'activity'->0 @> '{"kind": "limit_set", "by": "You", "info": {"amount": 1500, "currency": "PHP"}}', (public.agency_page(:'tok_p')->'activity'->0)::text);
+select pg_temp.check('limit in dollars: 20 of 33, the rest is theirs', (pg_temp.pd(:'tok_d', 5)->>'total')::numeric = 31 and pg_temp.pd(:'tok_d', 5)->>'currency' = 'USD' and pg_temp.pd_row(:'tok_d', 5, 'Dino Uy')->>'usd' is null
+  and (pg_temp.pd_row(:'tok_d', 5, 'Dino Uy')->>'amount')::numeric = 20, pg_temp.pd(:'tok_d', 5)::text);
+
+-- Sent, then nothing about it changes
+delete from net.calls;
+select pg_temp.check('sent: an old total is refused, with the right one', public.agency_mark_sent(:'tok_p', :'l5'::jsonb->>'key', pg_temp.today(), 4947) = '{"status": "changed", "total": 4060}'::jsonb);
+select public.agency_mark_sent(:'tok_p', :'l5'::jsonb->>'key', pg_temp.today(), 4060, 'BDO 1') as s1 \gset
+select pg_temp.check('sent: in pesos', :'s1'::jsonb->>'status' = 'sent' and (:'s1'::jsonb->>'amount')::numeric = 4060
+  and (select sent_amount = 4060 and fx_rate = 64.24 from app_private.employer_paydays where employer_id = :'p_id' and pay_on = pg_temp.today() + 5), :'s1');
+select pg_temp.check('sent: the team sees pesos, dollars and the rate', pg_temp.team_lines() like '%sent ₱4,060 ($63.20 at ₱64.24)%2 loans are over the company limit: the person pays the rest.%', pg_temp.team_lines());
+select public.agency_set_limit(:'tok_p', 500, 'PHP') \g /dev/null
+select pg_temp.check('sent: a later limit does not change it', (pg_temp.pd(:'tok_p', 5)->>'total')::numeric = 4060 and pg_temp.pd(:'tok_p', 5)->>'status' = 'sent' and (pg_temp.pd_row(:'tok_p', 5, 'Bong Tan')->>'amount')::numeric = 1500);
+select pg_temp.as_user(121);
+select pg_temp.check('sent: the person still pays their part', (public.my_agency()->'loans'->0->>'rest')::numeric = 4.15 and (public.my_agency()->'loans'->0->>'take')::numeric = 1500);
+update public.loans set repaid_amount = 4.15, repayment_status = 'Partial' where id = pg_temp.l(231);
+select pg_temp.check('they paid their part first: nothing left for them', (public.my_agency()->'loans'->0->>'rest')::numeric = 0, (public.my_agency()->'loans'->0)::text);
+update public.loans set repaid_amount = 23.35 where id = pg_temp.l(231);
+select pg_temp.check('the company''s part is on the loan: only theirs is left', (public.my_agency()->'loans'->0->>'rest')::numeric = 4.15, (public.my_agency()->'loans'->0)::text);
+update public.loans set repaid_amount = 27.5, repayment_status = 'Paid', repaid_at = now() where id = pg_temp.l(231);
+select pg_temp.check('sent: the total stays when a loan is paid', (pg_temp.pd(:'tok_p', 5)->>'total')::numeric = 4060 and pg_temp.pd_row(:'tok_p', 5, 'Bong Tan')->>'status' = 'done');
+
+-- The team
+select pg_temp.as_user(7);
+select e as pb from jsonb_array_elements(public.admin_agency_board()->'paydays') e where e->>'employer_id' = :'p_id' and (e->>'pay_on')::date = pg_temp.today() + 5 \gset
+select pg_temp.check('board: the list''s money, rate and parts', :'pb'::jsonb->>'currency' = 'PHP' and (:'pb'::jsonb->>'rate')::numeric = 64.24 and (:'pb'::jsonb->>'sent_amount')::numeric = 4060
+  and exists (select 1 from jsonb_array_elements(:'pb'::jsonb->'rows') r where r->>'name' = 'Cora Diaz' and (r->>'take')::numeric = 87 and (r->>'take_usd')::numeric = 1.35 and (r->>'rest')::numeric = 9.65)
+  and (select (e->>'limit')::numeric = 500 and e->>'currency' = 'PHP' from jsonb_array_elements(public.admin_agency_board()->'employers') e where e->>'id' = :'p_id'), :'pb');
+select public.admin_agency_landed((:'pb'::jsonb->>'id')::uuid, pg_temp.today(), 4050) as ld \gset
+select pg_temp.check('landed: compared in pesos', :'ld'::jsonb @> '{"expected": 4060, "received": 4050, "diff": -10.00, "match": "short", "currency": "PHP"}', :'ld');
+select e as db from jsonb_array_elements(public.admin_agency_board()->'paydays') e where e->>'employer_id' = :'d_id' and (e->>'pay_on')::date = pg_temp.today() + 5 \gset
+select public.admin_agency_landed((:'db'::jsonb->>'id')::uuid, pg_temp.today(), 31) as ld2 \gset
+select pg_temp.check('landed without "sent": compared with the list, limit counted, amounts kept', :'ld2'::jsonb @> '{"expected": 31, "match": "matched", "currency": "USD"}'
+  and (select sent_take = 20 and sent_owed = 33 from app_private.employer_loans where loan_id = pg_temp.l(234)));
+-- An app from before this change saves a company without the two new answers
+select public.admin_agency_save_employer(p_id => :'p_id', p_name => 'Lakeside Support', p_pay_rail => 'bank', p_payday_days => array[15, 31], p_is_test => false, p_active => true, p_note => null, p_pay_note => 'BDO') \g /dev/null
+select pg_temp.check('an older app: pesos and the limit stay', (select list_currency = 'PHP' and max_per_payday = 500 and pay_note = 'BDO' from app_private.employers where id = :'p_id'));
+insert into public.fx_daily_snapshots (snapshot_date, currency, venue, mid) values (pg_temp.today(), 'PHP', 'coinbase', 60) on conflict do nothing;
+select pg_temp.as_user(125);
+select public.agency_join(:'p_code', '2026-12-22 limit') \g /dev/null
+update app_private.employer_pay_consents set agreed_at = now() - interval '20 days' where user_id = pg_temp.u(125);
+select public.agency_confirm_staff(:'tok_p', pg_temp.staff_key(:'tok_p', 'Faye Lim'), true, array[pg_temp.dom(6)]) \g /dev/null
+select pg_temp.loan(236, 125, 10, 8);
+select pg_temp.check('the next list: its own rate', (pg_temp.pd(:'tok_p', 6)->>'rate')::numeric = 60 and (pg_temp.pd(:'tok_p', 6)->>'total')::numeric = 500, pg_temp.pd(:'tok_p', 6)::text);
+select pg_temp.as_user(7);
+select public.admin_agency_save_employer(:'p_id', 'Lakeside Support', 'bank', array[15, 31], false, true, null, null, 'USD', 5) \g /dev/null
+select pg_temp.check('to dollars: open lists follow, the landed one keeps its pesos', pg_temp.pd(:'tok_p', 6)->>'currency' = 'USD' and (pg_temp.pd(:'tok_p', 6)->>'total')::numeric = 5
+  and pg_temp.pd(:'tok_p', 5)->>'currency' = 'PHP' and (pg_temp.pd(:'tok_p', 5)->>'total')::numeric = 4060, (public.agency_page(:'tok_p')->'paydays')::text);
+select pg_temp.check('the team''s limit is in the activity as Moodeng''s', public.agency_page(:'tok_p')->'activity'->0 @> '{"kind": "limit_set", "by": "Moodeng", "info": {"amount": 5, "currency": "USD"}}');
+select public.admin_agency_save_employer(null, 'Coin Co', 'usdc', null, false, true, null, null, 'PHP', 900)->>'id' as coin_id \gset
+select pg_temp.check('USDC: no limit, no pesos', (select list_currency = 'USD' and max_per_payday is null from app_private.employers where id = :'coin_id')
+  and pg_temp.err('update app_private.employers set max_per_payday = 5 where pay_rail = ''usdc''') = '23514');
+select pg_temp.check('save company: other money or a bad limit refused', pg_temp.err('select public.admin_agency_save_employer(null, ''Good Name'', ''bank'', null, false, true, null, null, ''EUR'', null)') = '22023'
+  and pg_temp.err('select public.admin_agency_save_employer(null, ''Good Name'', ''bank'', null, false, true, null, null, ''PHP'', 20)') = '22023');
+select pg_temp.sw('agency_flow', 'off');
+select pg_temp.check('off: the limit call is closed too', public.agency_set_limit(:'tok_p', 100, 'USD')->>'status' = 'closed');
 
 select name, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;

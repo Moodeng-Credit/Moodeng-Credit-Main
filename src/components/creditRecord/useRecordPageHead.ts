@@ -7,8 +7,9 @@ const FONT_HREF = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400..90
  * The record page's own <head>: never indexed, sends no referrer (the link's code stays out of other sites'
  * logs), its own title and its two typefaces. Everything is put back when the page is left.
  * vercel.json sends the same two rules as headers for /r/<code>.
+ * `typefaces: false` = a page in the app's own typeface (the company page), so nothing is loaded for it.
  */
-export function useRecordPageHead(title = 'Credit record | Moodeng Credit') {
+export function useRecordPageHead(title = 'Credit record | Moodeng Credit', { typefaces = true }: { typefaces?: boolean } = {}) {
    useEffect(() => {
       const previousTitle = document.title;
       document.title = title;
@@ -29,7 +30,7 @@ export function useRecordPageHead(title = 'Credit record | Moodeng Credit') {
       const restoreRobots = setMeta('robots', 'noindex, nofollow, noarchive');
       const restoreReferrer = setMeta('referrer', 'no-referrer');
 
-      if (!document.getElementById(FONT_LINK_ID)) {
+      if (typefaces && !document.getElementById(FONT_LINK_ID)) {
          const link = document.createElement('link');
          link.id = FONT_LINK_ID;
          link.rel = 'stylesheet';
@@ -43,5 +44,5 @@ export function useRecordPageHead(title = 'Credit record | Moodeng Credit') {
          restoreRobots();
          restoreReferrer();
       };
-   }, [title]);
+   }, [title, typefaces]);
 }

@@ -14,7 +14,7 @@ import { companyLine, fetchMyAgency, loanLine, MY_AGENCY_QUERY_KEY, type MyAgenc
 //
 // Switch: 'agency_flow' (off by default). While it is off public.my_agency() answers {on:false} and this card
 // renders nothing. Not a money action, so the button is purple. English only for now (data-i18n-skip).
-// Previews: /dashboard-v2-preview?agency=none|asked|on|empty|moved|nottaken|self|declined.
+// Previews: /dashboard-v2-preview?agency=none|asked|on|dollars|limit|waiting|empty|moved|nottaken|self|declined.
 
 const PayFromPaySheet = lazy(() => import('@/views/dashboard-v2/components/PayFromPaySheet'));
 

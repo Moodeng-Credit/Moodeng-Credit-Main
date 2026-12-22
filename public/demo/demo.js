@@ -19,9 +19,11 @@
    var stamp = function (cls) {
       return '<span class="stamp ' + (cls || '') + '"><svg class="stamp-bg" aria-hidden="true"><use href="#seal"/></svg>' + icon('tick') + '</span>';
    };
-   var money = function (n) {
-      return '$' + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-   };
+   var grouped = function (text) { return text.replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
+   var dollars = function (n) { return '$' + grouped(n.toFixed(2)); };
+   // Lists are in pesos, except for a company that pays in USDC.
+   var inPesos = function () { return state.way !== 'usdc'; };
+   var money = function (n) { return inPesos() ? '₱' + grouped(String(Math.round(n))) : dollars(n); };
    var initials = function (name) {
       var words = name.replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/);
       return ((words[0] || 'Y')[0] + (words[1] ? words[1][0] : '')).toUpperCase();
@@ -56,11 +58,14 @@
    var LOAN = 15;
    var BACK = 16.5;
    var PEOPLE = [
-      { key: 'kristine', name: 'Kristine Dizon', pay: 310, owes: BACK },
-      { key: 'paolo', name: 'Paolo Santos', pay: 420, owes: 27.5 },
-      { key: 'joy', name: 'Joy Ramos', pay: 295, owes: 16.5 },
-      { key: 'ben', name: 'Ben Aquino', pay: 330, owes: 0 }
+      { key: 'kristine', name: 'Kristine Dizon', usd: 310, php: 20000, owes: BACK },
+      { key: 'paolo', name: 'Paolo Santos', usd: 420, php: 27000, owes: 27.5 },
+      { key: 'joy', name: 'Joy Ramos', usd: 295, php: 19000, owes: 16.5 },
+      { key: 'ben', name: 'Ben Aquino', usd: 330, php: 21000, owes: 0 }
    ];
+   // Pesos to 1 dollar, and the limits to try: the most from one person's pay, each payday.
+   var RATE = 64.24;
+   var LIMITS = [1000, 2000, 3000, 0];
    var CODE = 'NW7K-4M2Q';
 
    // ── How a company pays today. `by`: what they do with the list ('copy' | 'auto'). ─────────────
@@ -135,7 +140,7 @@
          id: 'confirm', nav: 'You confirm', flag: 'confirmed', side: 'company', tab: 'staff',
          title: 'You confirm they work with you.',
          text: 'Tap <b>Confirm</b>. It is one more signal for us. We still check every person ourselves.',
-         done: 'Done. You confirm each person only once.'
+         done: 'Done, and only once per person.', limit: ' You can also set a limit: the most that comes out of one person’s pay.'
       },
       {
          id: 'borrow', nav: 'They borrow', flag: 'borrowed', side: 'phone',
@@ -155,7 +160,7 @@
       {
          id: 'send', nav: 'One transfer', flag: 'sent', side: 'company', tab: 'lists',
          title: 'One transfer closes the list.',
-         text: 'Take the amounts from pay and send us one total. Then tap <b>Mark as sent</b>.',
+         text: 'Take the amounts from pay and send us one total, in pesos. Then tap <b>Mark as sent</b>.',
          done: 'When it lands, each person is paid up. Kristine gets her first on-time stamp.'
       },
       { id: 'both', nav: 'What you both get', title: 'What you both get.' }
@@ -170,6 +175,8 @@
       company: clean(params.get('for')),
       way: WAYS[params.get('pay')] ? params.get('pay') : 'sheet',
       at: 0, tab: 'staff', view: 'phone', popup: false, checking: false, toast: '',
+      // 0 = no limit. A list that was sent keeps the limit it was sent with.
+      limit: 3000, sentLimit: 3000, picking: false,
       joined: false, confirmed: false, borrowed: false, copied: false, moved: 0, sent: false, landed: false
    };
    var timers = [];
@@ -185,8 +192,20 @@
       return PEOPLE.filter(function (p) { return p.owes && (p.key !== 'kristine' || state.borrowed); });
    };
    var total = function () {
-      return onList().reduce(function (sum, p) { return sum + p.owes; }, 0);
+      return onList().reduce(function (sum, p) { return sum + takes(p); }, 0);
    };
+   // What comes out of a person's pay: whole pesos, never more than the limit. They pay the rest themselves.
+   var takes = function (p) {
+      if (!inPesos()) return p.owes;
+      var limit = state.sent ? state.sentLimit : state.limit;
+      var whole = Math.round(p.owes * RATE);
+      return limit ? Math.min(whole, limit) : whole;
+   };
+   var rest = function (p) {
+      var whole = Math.round(p.owes * RATE);
+      return !inPesos() || takes(p) === whole ? 0 : p.owes - Math.round(takes(p) / RATE * 100) / 100;
+   };
+   var payOf = function (p) { return inPesos() ? p.php : p.usd; };
 
    var words = function () {
       var s = step();
@@ -199,7 +218,7 @@
             done: s.done.replace('When it lands, each', 'Each')
          };
       }
-      return { title: s.title, text: s.text, done: s.done, auto: auto };
+      return { title: s.title, text: s.text, done: s.done + (s.limit && inPesos() ? s.limit : ''), auto: auto };
    };
 
    // ── The company's page ────────────────────────────────────────────────────────────────────────
@@ -215,9 +234,22 @@
                ? '<span class="acts"><button type="button" class="btn btn--go" data-act="confirm">Confirm</button><button type="button" class="btn" data-act="notus">Not with us</button></span>'
                : '<span class="pill pill--ok">' + icon('tick') + 'Confirmed</span>') + '</li>';
       }).join('');
-      return '<div class="head"><b>Staff</b>' + (waiting ? '<span class="pill pill--due">1 waiting for you</span>' : '<span class="pill pill--ok">All confirmed</span>') + '</div>' +
-         '<div class="code"><small>Staff code</small><b>' + CODE + '</b><span>Your staff type this in the Moodeng app to ask you.</span></div>' +
-         '<ul class="rows">' + rows + '</ul>';
+      return '<div class="facts' + (inPesos() ? '' : ' facts--one') + '"><div class="card fact"><small>Staff code</small><b class="fact-code">' + CODE + '</b><span>Your staff type this in the app to ask you.</span></div>' + limitCard() + '</div>' +
+         '<div class="card"><div class="head"><b>Staff</b>' + (waiting ? '<span class="pill pill--due">1 waiting for you</span>' : '<span class="pill pill--ok">All confirmed</span>') + '</div>' +
+         '<ul class="rows">' + rows + '</ul></div>';
+   }
+
+   // The most that comes out of one person's pay on one payday. Paying in USDC: each repayment comes out whole.
+   function limitCard() {
+      if (!inPesos()) return '';
+      return '<div class="card fact fact--limit"><small>Most from one person’s pay</small><b>' + (state.limit ? money(state.limit) : 'No limit') + '</b>' +
+         '<button type="button" class="btn" data-act="limit" aria-expanded="' + state.picking + '">Change</button>' +
+         (state.picking
+            ? '<p class="limits">' + LIMITS.map(function (n) {
+                 return '<button type="button" class="btn" data-act="pick" data-n="' + n + '" aria-pressed="' + (n === state.limit) + '">' + (n ? money(n) : 'No limit') + '</button>';
+              }).join('') + '</p>'
+            : '') +
+         '<span>Each payday. They pay the rest themselves.</span></div>';
    }
 
    function listsTab() {
@@ -226,10 +258,11 @@
       var chip = state.sent
          ? '<span class="pill pill--ok">' + icon('tick') + (state.landed ? 'Paid' : 'Sent') + '</span>'
          : '<span class="pill pill--due">Due in ' + days + ' days</span>';
-      var date = state.moved ? '<s>' + longDay(payday) + '</s><em>' + longDay(state.moved) + '</em>' : longDay(payday);
+      var date = (state.moved ? '<s>' + longDay(payday) + '</s>' : '') + '<b>' + longDay(listDay()) + '</b>';
       var rows = onList().map(function (p) {
          return '<li' + (p.key === 'kristine' ? ' class="is-new"' : '') + '>' + avatar(p.name) + '<span class="who">' + p.name + '<small>' +
-            (state.landed ? 'Paid' : usdc ? 'Comes out by itself' : state.sent ? 'Taken from pay' : 'Take from pay') + '</small></span><span class="amt">' + money(p.owes) + '</span></li>';
+            (state.landed ? 'Paid' : usdc ? 'Comes out by itself' : state.sent ? 'Taken from pay' : 'Take from pay') + '</small></span><span class="amt">' + money(takes(p)) +
+            (inPesos() ? '<small>' + dollars(p.owes - rest(p)) + '</small>' : '') + '</span></li>';
       }).join('');
       var popup = state.popup && !state.moved
          ? '<div class="popup"><b>New payday</b><p>' + [1, 2, 3, 4].map(function (n) {
@@ -241,13 +274,14 @@
          if (way().by === 'copy') tools += '<button type="button" class="btn" data-act="copy">' + icon(state.copied ? 'tick' : 'copy') + (state.copied ? 'Copied' : 'Copy list') + '</button>';
          if (!state.moved) tools += '<button type="button" class="btn" data-act="late" aria-expanded="' + state.popup + '">Pay will be late</button>';
       }
-      var foot = usdc
-         ? '<div class="sum"><span>Comes out by itself<b>' + money(total()) + '</b></span></div><p class="fine">You pay in USDC, so there is nothing to send.</p>'
-         : '<div class="sum"><span>' + (state.sent ? 'Sent to Moodeng' : 'Send to Moodeng') + '<b>' + money(total()) + '</b></span>' +
-           (state.sent ? '<span class="pill pill--ok">' + icon('tick') + 'Sent, ' + shortDay(listDay()) + '</span>' : '<button type="button" class="btn btn--go btn--big" data-act="send">Mark as sent</button>') + '</div>' +
-           (state.sent ? '' : '<p class="fine">One transfer for the whole list. Your Moodeng contact gives you the account to send to.</p>');
-      return '<div class="head"><b>Payday list</b><span class="date">' + date + '</span>' + chip + '</div>' +
-         (tools ? '<div class="tools">' + tools + '</div>' : '') + popup + '<ul class="rows">' + rows + '</ul>' + foot;
+      var title = usdc ? 'Comes out by itself' : state.sent ? 'Sent to Moodeng' : 'Send to Moodeng';
+      return '<div class="card"><p class="next"><b>' + title + '</b>' + chip + '</p>' +
+         '<div class="sum"><p class="big">' + money(total()) + '</p><p class="by"><small>Payday</small>' + date + '</p></div>' +
+         '<p class="fine">' + (usdc ? 'You pay in USDC, so there is nothing to send.' : '₱' + RATE + ' to $1, fixed for this list') + '</p>' +
+         (usdc || state.sent ? '' : '<button type="button" class="gold" data-act="send">Mark as sent</button>') +
+         (tools ? '<div class="tools">' + tools + '</div>' : '') + popup + '</div>' +
+         '<div class="card"><div class="head"><b>Payday list</b></div><ul class="rows">' + rows + '</ul></div>' +
+         (usdc || state.sent ? '' : '<p class="fine fine--foot">One transfer for the whole list. Your Moodeng contact gives you the account to send to.</p>');
    }
 
    function activityTab() {
@@ -256,24 +290,34 @@
       add(true, 'You confirmed Ben Aquino');
       add(state.joined, 'Kristine Dizon asked you to confirm them');
       add(state.confirmed, 'You confirmed Kristine Dizon');
+      add(inPesos() && state.limit !== 3000, state.limit ? 'You set a limit: ' + money(state.limit) + ' from one person’s pay, each payday' : 'You took the limit off');
       add(state.moved, 'You moved payday to ' + longDay(state.moved));
       add(state.sent && state.way !== 'usdc', 'You marked ' + money(total()) + ' as sent');
       add(state.landed, state.way === 'usdc' ? 'Repayments came out on payday, ' + money(total()) : money(total()) + ' landed at Moodeng');
-      return '<div class="head"><b>Activity</b></div><ul class="log">' + log.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
+      return '<div class="card"><div class="head"><b>Activity</b></div><ul class="log">' + log.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul></div>';
    }
 
    function companyPane() {
       var tabs = [['staff', 'Staff'], ['lists', 'Payday lists'], ['activity', 'Activity']];
       var body = state.tab === 'staff' ? staffTab() : state.tab === 'lists' ? listsTab() : activityTab();
       return '<div class="win"><p class="bar"><i></i><i></i><i></i><span class="url">' + icon('lock') + 'moodeng.app/company</span></p>' +
-         '<div class="win-top"><span class="brand"><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" width="26" height="26" />Moodeng</span>' +
-         '<span class="co"><i>' + esc(initials(company())) + '</i><span>' + esc(company()) + '</span></span>' +
-         '<div class="tabs" role="group" aria-label="Your page">' + tabs.map(function (t) {
+         '<div class="scene"><i>' + esc(initials(company())) + '</i><p><b>' + esc(company()) + '</b><span>Paid on the 15th and the 30th</span></p>' +
+         '<img src="/dashboard-v2/moodeng-rookie-2.png" alt="" width="96" height="96" /></div>' +
+         '<div class="sheet"><div class="tabs" role="group" aria-label="Your page">' + tabs.map(function (t) {
             var badge = t[0] === 'staff' && state.joined && !state.confirmed ? '<em>1</em>' : '';
             return '<button type="button" data-act="tab" data-tab="' + t[0] + '" aria-pressed="' + (state.tab === t[0]) + '">' + t[1] + badge + '</button>';
-         }).join('') + '</div></div>' +
-         '<div class="win-body" data-scroll="win">' + body + '<p class="never">' + icon('hidden') + 'You never see why they borrow.</p></div>' +
+         }).join('') + '</div>' +
+         '<div class="win-body" data-scroll="win">' + body + '<p class="never">' + icon('hidden') + 'You never see why they borrow.</p></div></div>' +
          (state.toast ? '<p class="toast" role="status">' + icon('tick') + '<span>' + esc(state.toast) + '</span></p>' : '') + '</div>';
+   }
+
+   // Her loan on her phone: all of it, what comes out of her pay, and what a limit leaves for her to pay.
+   function payBack(day) {
+      var her = PEOPLE[0];
+      var left = rest(her);
+      var line = function (dt, dd) { return '<div><dt>' + dt + '</dt><dd>' + dd + '</dd></div>'; };
+      return '<dl class="ph-foot">' + line('You pay back', dollars(her.owes)) +
+         line('Out of your pay, ' + shortDay(day), money(takes(her))) + (left ? line('You pay yourself', dollars(left)) : '') + '</dl>';
    }
 
    // ── Kristine's phone ──────────────────────────────────────────────────────────────────────────
@@ -282,7 +326,7 @@
       var body;
       if (!state.joined) {
          body = '<p class="ph-code"><span>Staff code</span><b>' + CODE + '</b></p><h3>' + name + '</h3><p class="ph-label">Read this first</p>' +
-            '<p class="ph-read">' + (state.way === 'usdc' ? 'I agree that each Moodeng repayment comes out of my Moodeng wallet by itself when ' + name + ' pays me on payday.' : 'I agree that ' + name + ' takes each Moodeng repayment from my pay on payday and sends it to Moodeng.') + ' They see my name, the amount and the date. Never why I borrow, my papers or my record. If my pay is late or not enough, I still pay Moodeng myself. I can turn this off at any time.</p>' +
+            '<p class="ph-read">' + (state.way === 'usdc' ? 'I agree that each Moodeng repayment comes out of my Moodeng wallet by itself when ' + name + ' pays me on payday.' : 'I agree that ' + name + ' takes each Moodeng repayment from my pay on payday and sends it to Moodeng. If ' + name + ' limits how much comes out on one payday, I pay the rest myself.') + ' They see my name, the amount and the date. Never why I borrow, my papers or my record. If my pay is late or not enough, I still pay Moodeng myself. I can turn this off at any time.</p>' +
             '<button type="button" class="ph-btn" data-act="join">I agree</button>';
       } else if (!state.confirmed) {
          body = '<div class="ph-mid"><span class="ph-wait">' + icon('clock') + '</span><h3>Waiting for your company</h3><p>' + name + ' confirms that you work there.</p></div>';
@@ -297,10 +341,10 @@
          body = '<div class="ph-mid ph-mid--won">' + stamp('stamp--xl') + '<h3>Paid on time</h3><p class="ph-say">1 loan repaid. 1 on time.</p><p>This record is yours. You choose who sees it.</p></div>';
       } else if (state.moved) {
          body = '<div class="ph-mid"><span class="ph-wait">' + icon('clock') + '</span><h3>New date: ' + longDay(state.moved) + '</h3><p>' + theirs(name) + ' payday moved, so your due date moved too. You are not late.</p></div>' +
-            '<dl class="ph-foot"><div><dt>You pay back</dt><dd>$16.50</dd></div></dl>';
+            payBack(state.moved);
       } else {
          body = '<div class="ph-mid"><span class="ph-yes">' + icon('tick') + '</span><h3>$15.00 is on its way</h3><p>Lent by Moodeng.</p></div>' +
-            '<dl class="ph-foot"><div><dt>You pay back</dt><dd>$16.50</dd></div><div><dt>Comes out of your pay</dt><dd>' + shortDay(payday) + '</dd></div></dl>';
+            payBack(payday);
       }
       return '<div class="phone"><p class="ph-top"><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" width="24" height="24" />Moodeng<span aria-hidden="true">KD</span></p><div class="ph-body">' + body + '</div></div>';
    }
@@ -315,8 +359,8 @@
          body = '<table class="grid"><thead><tr><th></th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead><tbody>' +
             '<tr class="grid-h"><th>1</th><td>Name</td><td>Pay</td><td class="new">' + (on ? '<span>Moodeng</span>' : '') + '</td><td>They get</td></tr>' +
             people.map(function (p, i) {
-               return '<tr style="--i:' + (i + 1) + '"><th>' + (i + 2) + '</th><td>' + p.name.split(' ')[0] + '</td><td>' + p.pay.toFixed(2) + '</td><td class="new">' +
-                  (on && p.owes ? '<span>' + p.owes.toFixed(2) + '</span>' : '') + '</td><td>' + (p.pay - (on ? p.owes : 0)).toFixed(2) + '</td></tr>';
+               return '<tr style="--i:' + (i + 1) + '"><th>' + (i + 2) + '</th><td>' + p.name.split(' ')[0] + '</td><td>' + grouped(String(p.php)) + '</td><td class="new">' +
+                  (on && p.owes ? '<span>' + grouped(String(takes(p))) + '</span>' : '') + '</td><td>' + grouped(String(p.php - (on && p.owes ? takes(p) : 0))) + '</td></tr>';
             }).join('') +
             [6, 7, 8].map(function (n) { return '<tr><th>' + n + '</th><td></td><td></td><td class="new"></td><td></td></tr>'; }).join('') + '</tbody></table>';
       } else {
@@ -325,9 +369,9 @@
          var title = pays ? 'To send, ' + shortDay(payday) : usdc ? 'Paid out, ' + shortDay(payday) : 'Payroll, ' + shortDay(payday);
          body = '<div class="sys"><p class="sys-h"><b>' + title + '</b><span>' + people.length + ' people</span></p><ul>' + people.map(function (p, i) {
             var minus = on && p.owes
-               ? '<small class="cut" style="--i:' + (i + 1) + '">' + (usdc ? money(p.owes) + ' goes back by itself' : pays ? 'Less ' + money(p.owes) + ' for Moodeng' : 'Deduction, Moodeng: ' + money(p.owes)) + '</small>'
+               ? '<small class="cut" style="--i:' + (i + 1) + '">' + (usdc ? money(takes(p)) + ' goes back by itself' : pays ? 'Less ' + money(takes(p)) + ' for Moodeng' : 'Deduction, Moodeng: ' + money(takes(p))) + '</small>'
                : '<small>' + (usdc ? 'USDC' : 'Full pay') + '</small>';
-            return '<li><span class="who">' + p.name + minus + '</span><span class="amt">' + money(p.pay - (on && !usdc ? p.owes : 0)) + '</span></li>';
+            return '<li><span class="who">' + p.name + minus + '</span><span class="amt">' + money(payOf(p) - (on && !usdc && p.owes ? takes(p) : 0)) + '</span></li>';
          }).join('') +
             (on && pays ? '<li class="to-us cut" style="--i:5"><span class="who">Moodeng Credit<small>One transfer for the whole list</small></span><span class="amt">' + money(total()) + '</span></li>' : '') +
             '</ul></div>';
@@ -340,9 +384,9 @@
       var w = way();
       return '<div class="link-pic"><div class="node"><span class="node-i">' + icon(w.icon) + '</span><b>' + esc(company()) + '</b><small>' + w.name + '</small></div>' +
          '<div class="wires"><p class="wire wire--in"><i></i><span>Payday list</span><small>Name, amount, date</small></p><p class="wire wire--out"><i></i><span>' + (state.way === 'usdc' ? 'Repayments' : 'One transfer') + '</span><small>' + (state.way === 'usdc' ? 'Come out by themselves' : 'For the whole list') + '</small></p></div>' +
-         '<div class="node node--us"><span class="node-i"><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" width="44" height="44" /></span><b>Moodeng</b><small>Checks and lends</small></div></div>' +
-         '<p class="link-line">' + w.line + '</p><ol class="link-steps">' + w.steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' +
-         '<p class="link-note">' + (w.together ? 'This one is not ready-made. We build it with you.' : 'Nothing to install.') + '</p>';
+         '<div class="node node--us"><img src="/demo/hippo-letter.png" alt="" width="104" height="104" /><b>Moodeng</b><small>Checks and lends</small></div></div>' +
+         '<div class="link-card"><p class="link-line">' + w.line + '</p><ol class="link-steps">' + w.steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' +
+         '<p class="link-note">' + (w.together ? 'This one is not ready-made. We build it with you.' : 'Nothing to install.') + '</p></div>';
    }
    function startScreen() {
       return '<section class="start"><div class="start-form"><p class="logo"><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" width="36" height="36" />Moodeng Credit</p>' +
@@ -388,6 +432,7 @@
          row('It is free.', 'Your staff pay 10% per loan. You pay nothing.') +
          row('You stop being the bank.', 'They ask us for a loan, not you for an advance. Nothing leaves your cash.') +
          row('Your payroll stays as it is.', way().kept) +
+         (inPesos() ? row('You set the limit.', 'You choose the most that comes out of one person’s pay. They pay the rest themselves.') : '') +
          row('A late client is easier.', 'You move the payday, and every date moves with it.') + '</ul>' +
          '<div class="record record--work"><p>Your work for this payday</p><p class="record-say">' + way().work + '</p></div></section>' +
          '<section class="both-staff"><h3>Your staff</h3><ul>' +
@@ -461,10 +506,12 @@
          if (!flag) return;
          var yes = i < state.at;
          // A payday only moves if someone moved it.
+         if (flag === 'sent' && yes && !state.sent) state.sentLimit = state.limit;
          state[flag] = flag === 'moved' ? (yes ? state.moved : 0) : yes;
       });
       state.landed = state.sent;
       state.popup = false;
+      state.picking = false;
       state.checking = false;
       state.toast = '';
       if (step().tab) state.tab = step().tab;
@@ -485,7 +532,7 @@
       if (i !== state.at) go(i);
    }
    function copyText() {
-      var text = onList().map(function (p) { return p.name + '\t' + p.owes.toFixed(2); }).join('\n');
+      var text = onList().map(function (p) { return p.name + '\t' + takes(p); }).join('\n');
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(function () {});
    }
 
@@ -497,6 +544,12 @@
          case 'next': return isDone() ? go(state.at + 1) : showMe();
          case 'view': state.view = el.dataset.view; return draw();
          case 'tab': state.tab = el.dataset.tab; return draw();
+         case 'limit': state.picking = !state.picking; return draw();
+         case 'pick':
+            state.limit = Number(el.dataset.n);
+            state.picking = false;
+            toast(state.limit ? 'Saved: at most ' + money(state.limit) + ' per person, each payday.' : 'No limit. Your open lists show the full amounts.');
+            return draw();
          case 'join': follow('join'); state.joined = true; state.tab = 'staff'; return draw();
          case 'notus': toast('Then she is not on your lists. She pays Moodeng herself.'); return draw();
          case 'confirm': follow('confirm'); state.confirmed = true; toast('Kristine is confirmed.'); return draw();
@@ -521,6 +574,7 @@
          case 'send':
             follow('send');
             if (state.sent) return;
+            state.sentLimit = state.limit;
             state.sent = true;
             state.landed = state.way === 'usdc';
             toast(state.way === 'usdc' ? 'Payday. Every repayment came out by itself.' : 'Thank you. This page shows when it lands.');

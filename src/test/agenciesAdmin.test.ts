@@ -14,6 +14,8 @@ import {
    latePayByCompany,
    lateText,
    listActions,
+   listMoney,
+   listsLine,
    manilaDay,
    moveRange,
    moveReplyNote,
@@ -81,9 +83,27 @@ describe('words and checks', () => {
          '3 moved, 1 already late and left alone, 0 at their limit.'
       );
       expect(moveReplyNote({ status: 'too_far', from: '2026-12-16', to: '2027-01-14' }).text).toBe('Pick a day from 16 Dec to 14 Jan.');
-      const landed = { status: 'landed', expected: 71.5, received: 66, diff: -5.5, days_late: 0 } as const;
+      const landed = { status: 'landed', currency: 'USD', expected: 71.5, received: 66, diff: -5.5, days_late: 0 } as const;
       expect(landedReplyNote({ ...landed, match: 'short' }).text).toBe('Short by $5.50. This marks no loan as paid.');
       expect(landedReplyNote({ ...landed, received: null, diff: null, match: 'none' }).text).toContain('This marks no loan as paid.');
+      const inPesos = { ...landed, currency: 'PHP', expected: 4594, received: 4569, diff: -25 } as const;
+      expect(landedReplyNote({ ...inPesos, match: 'short' }).text).toBe('Short by ₱25. This marks no loan as paid.');
+   });
+
+   it('says which money a list is in, and the limit', () => {
+      expect(listsLine({ pay_rail: 'bank', currency: 'PHP', limit: 3000 })).toBe(
+         "Philippine pesos · at most ₱3,000 from one person's pay each pay day"
+      );
+      expect(listsLine({ pay_rail: 'wise', currency: 'USD', limit: null })).toBe('US dollars · no limit');
+      expect(listsLine({ pay_rail: 'usdc', currency: 'USD', limit: null })).toBeNull();
+      expect(listMoney(2827, 44, 'PHP')).toBe('₱2,827 ($44.00)');
+      expect(listMoney(44, 44, 'USD')).toBe('$44.00');
+      expect(eventText({ kind: 'limit_set', detail: { from: null, to: 3000, currency: 'PHP' } })).toBe(
+         "Set the limit: ₱3,000 from one person's pay each pay day"
+      );
+      expect(eventText({ kind: 'limit_set', detail: { from: 3000, to: null, currency: 'PHP' } })).toBe('Took the limit off');
+      expect(eventText({ kind: 'sent', detail: { amount: 4767, currency: 'PHP' } })).toBe('Marked ₱4,767 as sent');
+      expect(parseAmount('₱4,767')).toBe(4767);
    });
 
    it('says how late a list is only when that is known', () => {
@@ -143,7 +163,18 @@ describe('the sample board', () => {
          expect([e.asked, e.confirmed]).toEqual(['asked', 'confirmed'].map((s) => mine.filter((w) => w.status === s).length));
       }
       for (const p of board.paydays) {
-         expect(p.to_take).toBe(p.rows.filter((r) => r.state === 'listed' && !r.paid).reduce((sum, r) => sum + r.amount, 0));
+         const listed = p.rows.filter((r) => r.state === 'listed' && !r.paid);
+         expect(p.to_take).toBeCloseTo(
+            listed.reduce((sum, r) => sum + (r.take ?? NaN), 0),
+            2
+         );
+         expect(p.to_take_usd).toBeCloseTo(
+            listed.reduce((sum, r) => sum + (r.take_usd ?? NaN), 0),
+            2
+         );
+         // What comes out of pay plus what the person pays is all they owe; off the list nothing is taken.
+         for (const r of listed) expect((r.take_usd ?? NaN) + (r.rest ?? NaN)).toBeCloseTo(r.amount, 2);
+         for (const r of p.rows.filter((x) => !listed.includes(x))) expect(r.take).toBeNull();
          for (const day of [p.sent_on, p.landed_on, p.last_paid_on]) expect((day ?? today) <= today).toBe(true);
       }
       expect(new Set(board.paydays.map((p) => p.landed))).toEqual(new Set(['yes', 'paid', 'no', 'not yet']));
@@ -240,6 +271,49 @@ describe('the screen', () => {
       await settle(() => expect(rpc.mock.calls.filter(([name]) => name === 'admin_agency_board')).toHaveLength(2));
       expect(JSON.stringify(client.getQueryData(AGENCY_BOARD_QUERY_KEY))).not.toContain(token);
       expect(client.getMutationCache().getAll()).toHaveLength(0);
+   });
+
+   it("saves a company's money and limit, empties the limit when the money changes, and sends none for USDC", async () => {
+      rpc.mockImplementation(async (name: string) => ({
+         data: name === 'admin_agency_board' ? agencyBoardSample(TODAY) : { id: 'sample-northwind', staff_code: 'SAMP3NWS' },
+         error: null
+      }));
+      await showLive();
+      await settle(() => button('Edit'));
+      const card = () => [...host.querySelectorAll('article')].find((a) => a.textContent?.includes('Northwind Support Co.'))!;
+      expect(card().textContent).toContain("Philippine pesos · at most ₱3,000 from one person's pay each pay day");
+      await act(async () => button('Edit', card()).click());
+      const form = () => [...host.querySelectorAll('article')].find((a) => a.textContent?.includes('Money on its lists'))!;
+      const field = (label: string) =>
+         [...form().querySelectorAll('label')]
+            .find((l) => l.textContent?.startsWith(label))!
+            .querySelector<HTMLInputElement | HTMLSelectElement>('input, select')!;
+      const type = (label: string, value: string) =>
+         act(async () => {
+            const el = field(label);
+            const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+            Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
+            el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+         });
+      const LIMIT = 'Most from one person';
+      expect(field(LIMIT).value).toBe('3000');
+      await type(LIMIT, '12');
+      expect(form().textContent).toContain('Whole pesos from ₱50 to ₱500,000.');
+      expect(button('Save', form()).disabled).toBe(true);
+      await type('Money on its lists', 'USD');
+      expect(field(LIMIT).value).toBe('');
+      await type(LIMIT, '40.50');
+      await act(async () => button('Save', form()).click());
+      const saves = () => rpc.mock.calls.filter(([name]) => name === 'admin_agency_save_employer').map(([, args]) => args);
+      await settle(() => expect(saves()).toHaveLength(1));
+      expect(saves()[0]).toMatchObject({ p_id: 'sample-northwind', p_pay_rail: 'bank', p_currency: 'USD', p_limit: 40.5 });
+      await settle(() => button('Edit', card()));
+      await act(async () => button('Edit', card()).click());
+      await type('How it pays', 'usdc');
+      expect(form()).toBeUndefined();
+      await act(async () => button('Save', card()).click());
+      await settle(() => expect(saves()).toHaveLength(2));
+      expect(saves()[1]).toMatchObject({ p_pay_rail: 'usdc', p_currency: 'USD', p_limit: null });
    });
 
    it("shows the server's words when an action or the read fails", async () => {

@@ -1,12 +1,14 @@
 // The public demo of the company page: moodeng.app/company/demo. A made-up company, made-up staff and made-up
 // amounts. It never asks the server anything and never saves anything: every tap changes a copy in memory, and
 // a reload starts again. It follows the same rules as the real page (one move per pay day, at most 7 days;
-// "sent" once, for the list's total), so what a company tries here is what it gets.
+// "sent" once, for the list's total; whole pesos at one fixed rate; one limit per person per pay day), so what a company tries here is what it gets.
 import {
    type ActivityItem,
    addDays,
    type CompanyPage,
    type LateReply,
+   type LimitReply,
+   type ListCurrency,
    listDay,
    type ListRow,
    type NotTakenReason,
@@ -40,7 +42,22 @@ export const paydaysAround = (today: string, days: number[] = DEMO_PAYDAYS): { b
    return { before: sorted.filter((d) => d < today).pop() ?? addDays(today, -15), next: sorted.filter((d) => d >= today) };
 };
 
-const row = (key: string, name: string, amount: number): ListRow => ({ key, name, status: 'take', amount, reason: null });
+/** The sample's rate: pesos to 1 dollar. */
+export const DEMO_RATE = 64.24;
+const DEMO_LIMIT = 3000;
+/** What each made-up repayment is, in dollars. */
+const demoAmounts: Record<string, number> = { 'r-1-joy': 16.5, 'r-1-paolo': 27.5, 'r-1-liza': 16.5, 'r-2-ben': 22, 'r-2-liza': 16.5 };
+const row = (key: string, name: string): ListRow => ({ key, name, status: 'take', amount: null, usd: null, reason: null });
+/** What comes off pay for each row, the way the server works it out: whole pesos, never more than the limit.
+ *  (One loan per person on each made-up list.) */
+const withTakes = (rows: ListRow[], limit: number | null): ListRow[] =>
+   rows.map((r) => {
+      if (r.status !== 'take') return r;
+      const owed = demoAmounts[r.key] ?? 0;
+      const whole = Math.round(owed * DEMO_RATE);
+      const amount = limit === null ? whole : Math.min(whole, limit);
+      return { ...r, amount, usd: amount === whole ? owed : Math.round((amount / DEMO_RATE) * 100) / 100 };
+   });
 const sum = (rows: ListRow[]): number =>
    Math.round(rows.reduce((total, r) => total + (r.status === 'take' ? (r.amount ?? 0) : 0), 0) * 100) / 100;
 const at = (day: string, time: string): string => `${day}T${time}:00+08:00`;
@@ -52,6 +69,7 @@ const blank = {
    moved: null,
    late: null,
    amount: null,
+   currency: 'PHP' as ListCurrency,
    sentOn: null,
    landedOn: null,
    reason: null
@@ -62,16 +80,20 @@ export const demoPage = (today: string): CompanyPage => {
    const { before, next } = paydaysAround(today);
    const [first, second] = next;
    const paidRows: ListRow[] = [
-      { key: 'r-0-joy', name: 'Joy Ramos', status: 'done', amount: null, reason: null },
-      { key: 'r-0-paolo', name: 'Paolo Santos', status: 'done', amount: null, reason: null }
+      { key: 'r-0-joy', name: 'Joy Ramos', status: 'done', amount: null, usd: null, reason: null },
+      { key: 'r-0-paolo', name: 'Paolo Santos', status: 'done', amount: null, usd: null, reason: null }
    ];
-   const firstRows = [row('r-1-joy', 'Joy Ramos', 16.5), row('r-1-paolo', 'Paolo Santos', 27.5), row('r-1-liza', 'Liza Navarro', 16.5)];
-   const secondRows = [row('r-2-ben', 'Ben Aquino', 22), row('r-2-liza', 'Liza Navarro', 16.5)];
+   const firstRows = withTakes(
+      [row('r-1-joy', 'Joy Ramos'), row('r-1-paolo', 'Paolo Santos'), row('r-1-liza', 'Liza Navarro')],
+      DEMO_LIMIT
+   );
+   const secondRows = withTakes([row('r-2-ben', 'Ben Aquino'), row('r-2-liza', 'Liza Navarro')], DEMO_LIMIT);
+   const pesos = { currency: 'PHP' as const, rate: DEMO_RATE, waiting: false };
    const activity: ActivityItem[] = [
       { ...blank, at: at(addDays(today, -1), '09:12'), kind: 'asked', name: 'Marco Villanueva', by: 'Staff' },
       { ...blank, at: at(addDays(today, -2), '16:40'), kind: 'asked', name: 'Kristine Dizon', by: 'Staff' },
       { ...blank, at: at(addDays(before, 1), '10:05'), kind: 'landed', by: 'Moodeng', landedOn: addDays(before, 1) },
-      { ...blank, at: at(before, '14:22'), kind: 'sent', by: 'You', amount: 44, sentOn: before },
+      { ...blank, at: at(before, '14:22'), kind: 'sent', by: 'You', amount: 2827, sentOn: before },
       { ...blank, at: at(addDays(before, -9), '11:30'), kind: 'confirmed', name: 'Liza Navarro', by: 'You' },
       { ...blank, at: at(addDays(before, -12), '08:47'), kind: 'confirmed', name: 'Ben Aquino', by: 'You' }
    ];
@@ -79,10 +101,12 @@ export const demoPage = (today: string): CompanyPage => {
       today,
       company: {
          name: DEMO_COMPANY,
-         payRail: 'wise',
+         payRail: 'bank',
          staffCode: 'NW7K4M2Q',
          paydayDays: DEMO_PAYDAYS,
-         payNote: 'One transfer for the whole list. Your Moodeng contact gives you the account to send to.'
+         payNote: 'One transfer for the whole list. Your Moodeng contact gives you the account to send to.',
+         currency: 'PHP',
+         limit: DEMO_LIMIT
       },
       contactName: 'Sample',
       rules: { moveMaxDays: 7, sentDays: 3 },
@@ -106,6 +130,7 @@ export const demoPage = (today: string): CompanyPage => {
             sentOn: null,
             sentRef: null,
             landedOn: null,
+            ...pesos,
             total: sum(firstRows),
             rows: firstRows
          },
@@ -120,6 +145,7 @@ export const demoPage = (today: string): CompanyPage => {
             sentOn: null,
             sentRef: null,
             landedOn: null,
+            ...pesos,
             total: sum(secondRows),
             rows: secondRows
          },
@@ -134,7 +160,8 @@ export const demoPage = (today: string): CompanyPage => {
             sentOn: before,
             sentRef: null,
             landedOn: addDays(before, 1),
-            total: 0,
+            ...pesos,
+            total: 2827,
             rows: paidRows
          }
       ],
@@ -149,9 +176,10 @@ export type DemoAction =
    | { type: 'left'; key: string }
    | { type: 'row'; key: string; take: boolean; reason: NotTakenReason | null }
    | { type: 'late'; listKey: string; newDay: string }
-   | { type: 'sent'; listKey: string; sentOn: string; total: number; reference: string };
+   | { type: 'sent'; listKey: string; sentOn: string; total: number; reference: string }
+   | { type: 'limit'; limit: number | null };
 
-export type DemoReply = StaffReply | RowReply | LateReply | SentReply;
+export type DemoReply = StaffReply | RowReply | LateReply | SentReply | LimitReply;
 
 const note = (page: CompanyPage, now: string, item: Partial<ActivityItem> & Pick<ActivityItem, 'kind'>): ActivityItem[] => [
    { ...blank, by: 'You', at: now, ...item },
@@ -195,7 +223,7 @@ export const applyDemo = (page: CompanyPage, action: DemoAction, now: string): {
                   if (list.status !== 'open') return list;
                   const rows = list.rows.map((r) =>
                      r.name === person.name && r.status !== 'done'
-                        ? { ...r, status: 'do_not_take' as const, amount: null, reason: null }
+                        ? { ...r, status: 'do_not_take' as const, amount: null, usd: null, reason: null }
                         : r
                   );
                   return { ...list, rows, total: sum(rows) };
@@ -210,13 +238,15 @@ export const applyDemo = (page: CompanyPage, action: DemoAction, now: string): {
          const found = list?.rows.find((r) => r.key === action.key);
          if (!list || !found) return { page, reply: 'not_found' };
          if (list.status !== 'open' || (found.status !== 'take' && found.status !== 'not_taken')) return { page, reply: 'closed' };
-         const amounts = demoAmounts[action.key];
-         const rows = list.rows.map((r) =>
-            r.key === action.key
-               ? action.take
-                  ? { ...r, status: 'take' as const, amount: amounts ?? r.amount, reason: null }
-                  : { ...r, status: 'not_taken' as const, amount: null, reason: action.reason ?? 'other' }
-               : r
+         const rows = withTakes(
+            list.rows.map((r) =>
+               r.key === action.key
+                  ? action.take
+                     ? { ...r, status: 'take' as const, reason: null }
+                     : { ...r, status: 'not_taken' as const, amount: null, usd: null, reason: action.reason ?? 'other' }
+                  : r
+            ),
+            page.company.limit
          );
          return {
             page: {
@@ -272,8 +302,22 @@ export const applyDemo = (page: CompanyPage, action: DemoAction, now: string): {
             reply: { status: 'sent', amount: list.total }
          };
       }
+      case 'limit': {
+         if (action.limit === page.company.limit) return { page, reply: 'saved' };
+         return {
+            page: {
+               ...page,
+               company: { ...page.company, limit: action.limit },
+               // It counts on every list that was not sent yet.
+               paydays: page.paydays.map((list) => {
+                  if (list.status !== 'open') return list;
+                  const rows = withTakes(list.rows, action.limit);
+                  return { ...list, rows, total: sum(rows) };
+               }),
+               activity: note(page, now, { kind: 'limit_set', amount: action.limit })
+            },
+            reply: 'saved'
+         };
+      }
    }
 };
-
-/** What each made-up repayment is, so "Undo" puts the same amount back. */
-const demoAmounts: Record<string, number> = { 'r-1-joy': 16.5, 'r-1-paolo': 27.5, 'r-1-liza': 16.5, 'r-2-ben': 22, 'r-2-liza': 16.5 };

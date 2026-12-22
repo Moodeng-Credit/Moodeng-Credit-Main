@@ -10,7 +10,7 @@ import type {
    LandedReply,
    MoveReply
 } from '@/lib/agency/admin';
-import { addDays, money, paydaysLabel, type PayRail, shortDay, type StaffStatus } from '@/lib/agency/company';
+import { addDays, limitText, type ListCurrency, money, paydaysLabel, type PayRail, shortDay, type StaffStatus } from '@/lib/agency/company';
 
 export type NoteTone = 'good' | 'warn' | 'bad';
 export type Note = { tone: NoteTone; text: string };
@@ -24,6 +24,22 @@ export const RAILS: Array<{ id: PayRail; label: string }> = [
    { id: 'other', label: 'Other' }
 ];
 export const railLabel = (rail: PayRail): string => RAILS.find((r) => r.id === rail)?.label ?? rail;
+
+export const CURRENCIES: Array<{ id: ListCurrency; label: string }> = [
+   { id: 'USD', label: 'US dollars' },
+   { id: 'PHP', label: 'Philippine pesos' }
+];
+/** "Philippine pesos · at most ₱3,000 from one person's pay each pay day". USDC: nothing to say. */
+export const listsLine = (e: { pay_rail: PayRail; currency: ListCurrency; limit: number | null }): string | null =>
+   e.pay_rail === 'usdc'
+      ? null
+      : `${CURRENCIES.find((c) => c.id === e.currency)?.label} · ${
+           e.limit === null ? 'no limit' : `at most ${limitText(e.limit, e.currency)} from one person's pay each pay day`
+        }`;
+
+/** An amount on a list: "$44.00", or on a peso list "₱2,827 ($44.00)". */
+export const listMoney = (amount: number | null, usd: number | null, currency: ListCurrency): string =>
+   currency === 'PHP' && usd !== null ? `${money(amount, 'PHP')} (${money(usd)})` : money(amount, currency);
 
 export const MODE_LINE: Record<AgencyBoard['mode'], string> = {
    off: 'Nobody sees any of this.',
@@ -72,7 +88,7 @@ export const daysFromPicks = (picks: readonly string[]): number[] =>
 
 /** '' = not given (null). Text that is not an amount with at most 2 decimals = undefined. */
 export const parseAmount = (text: string): number | null | undefined => {
-   const clean = text.replace(/[$,\s]/g, '');
+   const clean = text.replace(/[$₱,\s]/g, '');
    if (!clean) return null;
    return /^\d+(\.\d{1,2})?$/.test(clean) ? Number(clean) : undefined;
 };
@@ -171,12 +187,12 @@ export const moveReplyNote = (reply: MoveReply): Note => {
 
 export const MARKS_NOTHING_PAID = 'This marks no loan as paid.';
 export const landedReplyNote = (reply: LandedReply): Note => {
-   const gap = money(Math.abs(reply.diff ?? 0));
+   const gap = money(Math.abs(reply.diff ?? 0), reply.currency);
    const text = {
       matched: 'Matched.',
       short: `Short by ${gap}.`,
       over: `Over by ${gap}.`,
-      none: `Saved without an amount. We expected ${money(reply.expected)}.`
+      none: `Saved without an amount. We expected ${money(reply.expected, reply.currency)}.`
    }[reply.match];
    return { tone: reply.match === 'matched' || reply.match === 'none' ? 'good' : 'warn', text: `${text} ${MARKS_NOTHING_PAID}` };
 };
@@ -235,6 +251,7 @@ export const eventText = (event: Pick<AgencyEvent, 'kind' | 'detail'>): string =
    const detail = event.detail ?? {};
    const day = (key: string) => (typeof detail[key] === 'string' ? shortDay(detail[key] as string) : '');
    const num = (key: string) => (typeof detail[key] === 'number' ? (detail[key] as number) : null);
+   const currency: ListCurrency = detail.currency === 'PHP' ? 'PHP' : 'USD';
    switch (event.kind) {
       case 'asked':
          return 'Asked the company to confirm them';
@@ -260,14 +277,18 @@ export const eventText = (event: Pick<AgencyEvent, 'kind' | 'detail'>): string =
          return `Moved the pay day${days}${moved == null ? '' : `, ${plural(moved, 'due date')} moved`}`;
       }
       case 'sent':
-         return `Marked ${num('amount') == null ? 'the total' : money(num('amount'))} as sent${day('sent_on') ? ` on ${day('sent_on')}` : ''}`;
+         return `Marked ${num('amount') == null ? 'the total' : money(num('amount'), currency)} as sent${day('sent_on') ? ` on ${day('sent_on')}` : ''}`;
       case 'landed': {
          const [received, expected] = [num('received'), num('expected')];
-         const sum = received == null ? '' : `: ${money(received)}${expected == null ? '' : ` of ${money(expected)}`}`;
+         const sum = received == null ? '' : `: ${money(received, currency)}${expected == null ? '' : ` of ${money(expected, currency)}`}`;
          return `Marked the transfer as landed${day('landed_on') ? ` on ${day('landed_on')}` : ''}${sum}`;
       }
       case 'no_pay':
          return 'Marked that the pay did not come';
+      case 'limit_set': {
+         const limit = num('to');
+         return limit == null ? 'Took the limit off' : `Set the limit: ${limitText(limit, currency)} from one person's pay each pay day`;
+      }
       case 'employer_added':
          return 'Added the company';
       case 'employer_changed':
