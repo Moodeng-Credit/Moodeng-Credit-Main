@@ -21,6 +21,7 @@ import {
    fundedAgo,
    isEveningCallTime,
    leftInAll,
+   mahjidLabel,
    manilaDay,
    markWrongNumber,
    NOT_ALLOWED,
@@ -140,6 +141,19 @@ describe('parseFollowUpBoard', () => {
          ]
       });
       expect(b.overdue.map((r) => r.team_note)).toEqual(['Refuses to pay.', null, null, null]);
+   });
+
+   it('mahjid: every card says yes or no; an older server says nothing', () => {
+      const rows = { overdue: [{ key: 'a' }, { key: 'b' }], due_soon: [{ key: 'c' }], new_funded: [{ key: 'd' }] };
+      const b = parseFollowUpBoard({ allowed: true, ...rows, mahjid: ['a', 'd'] });
+      expect([...b.overdue, ...b.due_soon, ...b.new_funded].map((r) => mahjidLabel(r.by_mahjid))).toEqual([
+         'Referred by Mahjid',
+         'Not from Mahjid',
+         'Not from Mahjid',
+         'Referred by Mahjid'
+      ]);
+      expect(mahjidLabel(parseFollowUpBoard({ allowed: true, ...rows }).overdue[0].by_mahjid)).toBeNull();
+      expect(mahjidLabel(parseFollowUpBoard({ allowed: true, ...rows, mahjid: null }).overdue[0].by_mahjid)).toBeNull();
    });
 
    it('drops a half-sent done block', () => {

@@ -91,6 +91,8 @@ export interface FollowUpRow {
    wrong_number: boolean;
    /** A short note the team set on this person (shown on the card), or null. Never sent to the borrower. */
    team_note?: string | null;
+   /** Signed up with Mahjid's code (true) or not (false). Unset when the server did not say. */
+   by_mahjid?: boolean;
    /** Missed earlier today: one more call this evening (the server decides, app_private.followup_call_again). */
    call_again?: boolean;
    /** The viewer's own call today that has no result yet (its contact id), even when they sent a message after it. */
@@ -405,8 +407,10 @@ export function parseFollowUpBoard(data: unknown): FollowUpBoard {
    const openCalls = o.open_calls && typeof o.open_calls === 'object' ? (o.open_calls as Record<string, unknown>) : {};
    const stuck = o.stuck && typeof o.stuck === 'object' ? (o.stuck as Record<string, unknown>) : {};
    const extend = o.extend && typeof o.extend === 'object' ? (o.extend as Record<string, unknown>) : {};
+   const mahjid = Array.isArray(o.mahjid) ? new Set(o.mahjid) : null;
+   const withOrigin = (rows: FollowUpRow[]) => (mahjid ? rows.map((r) => ({ ...r, by_mahjid: mahjid.has(r.key) })) : rows);
    const mark = (rows: FollowUpRow[]) =>
-      rows.map((row) => {
+      withOrigin(rows).map((row) => {
          const openCall = idOrNull(openCalls[row.key]);
          const stuckDays = count(stuck[row.key]);
          const offer = parseExtend(extend[row.key], row);
@@ -421,7 +425,7 @@ export function parseFollowUpBoard(data: unknown): FollowUpBoard {
       contract,
       overdue: mark(parseRows(o.overdue)),
       due_soon: mark(parseRows(o.due_soon)),
-      new_funded: parseRows(o.new_funded),
+      new_funded: withOrigin(parseRows(o.new_funded)),
       done: thisMonth && lastMonth ? { this_month: thisMonth, last_month: lastMonth } : null,
       log: parseLog(o.log),
       pay: parsePay(o.pay),
@@ -663,6 +667,10 @@ export function dueWhen(daysLeft: number): string {
 }
 
 const dollars = (n: number) => (Number.isInteger(n) ? `$${n}` : usd(n));
+
+/** "Referred by Mahjid" / "Not from Mahjid", or null when the server did not say. Team only, never in a message. */
+export const mahjidLabel = (byMahjid: boolean | undefined): string | null =>
+   byMahjid === undefined ? null : byMahjid ? 'Referred by Mahjid' : 'Not from Mahjid';
 
 /** "1 week for $1 or 1 month for $3", or null when they can't extend now. */
 export function extendChoices(row: Pick<FollowUpRow, 'extend'>): string | null {
@@ -1307,6 +1315,7 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          contacts: 4,
          tries: 3,
          stuck_days: 3,
+         by_mahjid: true,
          loans_repaid: 3,
          loans_repaid_late: 1,
          borrowed_date: '2026-11-17',
@@ -1323,6 +1332,7 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          owed: 16.5,
          due_date: '2026-12-19',
          days_late: 1,
+         by_mahjid: false,
          borrowed_date: '2026-11-19',
          borrowed_amount: 15
       }),

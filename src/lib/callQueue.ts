@@ -40,6 +40,8 @@ export type CallRow = {
    promised_on: string | null;
    /** "due" rows: 0 = today, 1 = tomorrow, 2 (the loan's own timezone, as on the Soon card). */
    days_left?: number;
+   /** Signed up with Mahjid's code or not; only on the follow-up helper's Calls tab (20261223090000). */
+   by_mahjid?: boolean;
 };
 /** over30: loans late and silent for more than 30 days: not rows, only counted at the end of the page. */
 export type CallQueueState = { allowed: boolean; on: boolean; rows: CallRow[]; over30?: number };
@@ -93,6 +95,7 @@ export const callQueueStateFrom = (v: unknown): CallQueueState => {
                  whatsapp: r.whatsapp === true,
                  tried: Math.max(0, Math.trunc(num(r.tried) ?? 0)),
                  promised_on: str(r.promised_on),
+                 ...(typeof r.mahjid === 'boolean' ? { by_mahjid: r.mahjid } : {}),
                  ...(kind === 'due' ? { days_left: Math.max(0, Math.trunc(num(r.days_left) ?? 0)) } : {})
               }
            ];

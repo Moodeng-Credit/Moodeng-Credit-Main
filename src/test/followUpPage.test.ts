@@ -57,7 +57,7 @@ describe('follow-up page (sample)', () => {
       container = document.createElement('div');
       document.body.appendChild(container);
       root = createRoot(container);
-      await renderAt('/follow-up-preview');
+      await renderAt('/follow-up-preview?tab=overdue');
    });
 
    afterEach(() => {
@@ -296,6 +296,9 @@ describe('follow-up page (sample, contract not signed yet)', () => {
       await click(button('Sign and start'));
       expect(text()).not.toContain('Before you start');
       expect(container.querySelector('[aria-label="Your pay"]')).not.toBeNull();
+      // The page opens on the Mahjid call list; her other lists are one tap away.
+      expect(container.querySelector('[data-testid="mahjid-calls"]')).not.toBeNull();
+      await click(container.querySelector<HTMLElement>('[role="tab"]')!);
       expect(text()).toContain('Testa Sampleton');
       await click(button('Contract'));
       expect(container.querySelector('[aria-label="Your contract"]')!.textContent).toContain('Signed by Hana Maria Helper');
@@ -436,7 +439,7 @@ describe("follow-up page (admin's own page: everyone's updates)", () => {
    const card = (name: string) => Array.from(container.querySelectorAll('li')).find((li) => li.textContent?.includes(name))!;
 
    it('cards say who made the contact and whose note it is', async () => {
-      await open('/follow-up');
+      await open('/follow-up?tab=overdue');
       expect(card('Ana Sample').textContent).toContain('Called today · No answer · by Hana');
       expect(card('Ana Sample').textContent).toMatch(/Hana's note \([^)]+\): Rang twice/);
       expect(card('Ben Sample').textContent).toContain('Called today · by you');
@@ -444,7 +447,7 @@ describe("follow-up page (admin's own page: everyone's updates)", () => {
    });
 
    it('"Add what happened" only on your own contact', async () => {
-      await open('/follow-up');
+      await open('/follow-up?tab=overdue');
       expect(card('Ben Sample').textContent).toContain('Add what happened');
       expect(card('Cy Sample').textContent).toContain('by Hana');
       expect(card('Cy Sample').textContent).not.toContain('Add what happened');
@@ -459,7 +462,7 @@ describe("follow-up page (admin's own page: everyone's updates)", () => {
 
    it("says so when the team's updates could not load", async () => {
       team = { data: null, error: { code: '500' } };
-      await open('/follow-up');
+      await open('/follow-up?tab=overdue');
       expect(text()).toContain("Could not load the team's updates");
       expect(text()).toContain('Ana Sample');
    });
@@ -524,7 +527,7 @@ describe('follow-up page: "Call again this evening"', () => {
             createElement(
                QueryClientProvider,
                { client },
-               createElement(MemoryRouter, { initialEntries: ['/follow-up'] }, createElement(FollowUpPage))
+               createElement(MemoryRouter, { initialEntries: ['/follow-up?tab=overdue'] }, createElement(FollowUpPage))
             )
          );
       });
@@ -588,7 +591,7 @@ describe('follow-up page: a call with no result saved', () => {
       container = document.createElement('div');
       document.body.appendChild(container);
       root = createRoot(container);
-      await renderAt('/follow-up-preview');
+      await renderAt('/follow-up-preview?tab=overdue');
    });
    afterEach(() => {
       act(() => root.unmount());
