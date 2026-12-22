@@ -52,6 +52,15 @@ describe('help texts: one answer to "when should I pay?"', () => {
       expect(bot).not.toMatch(A_RULE);
    });
 
+   // Owner, 2026-12-22: the chat said "pwedeng tumaas" in Filipino where English said "probably".
+   it('the support bot says "probably" in Filipino too, and names the card that is on the home screen', () => {
+      expect(read('supabase/functions/support-chat/index.ts')).toContain('malamang tataas ang limit mo');
+      const bot = read('supabase/functions/support-chat/knowledge.md');
+      expect(bot).toContain('at malamang tataas ang limit mo');
+      expect(bot).not.toContain('**Your next loan**');
+      expect(bot).toContain('**Next payment** card');
+   });
+
    it('the tier rule reads the same neutral words as a signed-out reader', () => {
       const ladder = { mode: 'budget', prior: 'spin', budget: 5, budgetLeft: 5, step: 5, prizes: [1, 2], earlyDays: 7 } as const;
       const now = LADDER5_FROM + 24 * 3_600_000;
