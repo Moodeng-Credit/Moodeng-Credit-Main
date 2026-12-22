@@ -2,3 +2,5 @@
 node_modules
 src/generated
 .env
+# Sorting its imports changes how pages look (see the note in the file).
+src/styles/pageStyles.ts

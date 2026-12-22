@@ -1,7 +1,5 @@
 import type { PaymentStatus } from '@base-org/account';
 
-import { getBasePaymentStatus } from '@/lib/basePay';
-
 /**
  * Base Pay's `pay()` returns only after the popup is approved, then we poll for on-chain
  * confirmation. If that poll times out (approved but not yet confirmed in our window) or the tab
@@ -169,6 +167,9 @@ export async function reconcilePendingBasePayments(
       if (method === 'base') {
          let status: PaymentStatus | null;
          try {
+            // Loaded only here: this file runs for every visitor, and the payment SDK is ~325 KB that only
+            // someone with an unfinished payment needs. If it won't load, the catch below handles it.
+            const { getBasePaymentStatus } = await import('@/lib/basePay');
             status = await getBasePaymentStatus(entry.id);
          } catch {
             // No status endpoint answered. Past the bundlers' short memory, let the server verify it

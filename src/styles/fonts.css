@@ -1,0 +1,183 @@
+/*
+ * SF Pro Display, the app's main font. Same files and host as the stylesheet we used to @import from jsdelivr,
+ * written out here for two reasons: an @import holds back the whole page until a second server answers, and that
+ * stylesheet had no font-display, so text stayed invisible while the font downloaded. `swap` shows text at once.
+ */
+@font-face {
+   font-family: 'SF Pro Display';
+   src:
+      local('SF Pro Display Thin'),
+      local('SFProDisplay-Thin'),
+      url('https://cdn.jsdelivr.net/npm/@qpokychuk/sf-pro-display@1.0.2/src/SFProDisplay-Thin.woff2') format('woff2');
+   font-weight: 100;
+   font-style: normal;
+   font-display: swap;
+}
+
+@font-face {
+   font-family: 'SF Pro Display';
+   src:
+      local('SF Pro Display Ultralight'),
+      local('SFProDisplay-Ultralight'),
+      url('https://cdn.jsdelivr.net/npm/@qpokychuk/sf-pro-display@1.0.2/src/SFProDisplay-Ultralight.woff2') format('woff2');
+   font-weight: 200;
+   font-style: normal;
+   font-display: swap;
+}
+
+@font-face {
+   font-family: 'SF Pro Display';
+   src:
+      local('SF Pro Display Regular'),
+      local('SFProDisplay-Regular'),
+      url('https://cdn.jsdelivr.net/npm/@qpokychuk/sf-pro-display@1.0.2/src/SFProDisplay-Regular.woff2') format('woff2');
+   font-weight: 400;
+   font-style: normal;
+   font-display: swap;
+}
+
+@font-face {
+   font-family: 'SF Pro Display';
+   src:
+      local('SF Pro Display Medium'),
+      local('SFProDisplay-Medium'),
+      url('https://cdn.jsdelivr.net/npm/@qpokychuk/sf-pro-display@1.0.2/src/SFProDisplay-Medium.woff2') format('woff2');
+   font-weight: 500;
+   font-style: normal;
+   font-display: swap;
+}
+
+@font-face {
+   font-family: 'SF Pro Display';
+   src:
+      local('SF Pro Display Semibold'),
+      local('SFProDisplay-Semibold'),
+      url('https://cdn.jsdelivr.net/npm/@qpokychuk/sf-pro-display@1.0.2/src/SFProDisplay-Semibold.woff2') format('woff2');
+   font-weight: 600;
+   font-style: normal;
+   font-display: swap;
+}
+
+@font-face {
+   font-family: 'SF Pro Display';
+   src:
+      local('SF Pro Display Bold'),
+      local('SFProDisplay-Bold'),
+      url('https://cdn.jsdelivr.net/npm/@qpokychuk/sf-pro-display@1.0.2/src/SFProDisplay-Bold.woff2') format('woff2');
+   font-weight: 700;
+   font-style: normal;
+   font-display: swap;
+}
+
+@font-face {
+   font-family: 'SF Pro Display';
+   src:
+      local('SF Pro Display Black'),
+      local('SFProDisplay-Black'),
+      url('https://cdn.jsdelivr.net/npm/@qpokychuk/sf-pro-display@1.0.2/src/SFProDisplay-Black.woff2') format('woff2');
+   font-weight: 900;
+   font-style: normal;
+   font-display: swap;
+}
+
+@font-face {
+   font-family: 'SF Pro Display';
+   src:
+      local('SF Pro Display ThinItalic'),
+      local('SFProDisplay-ThinItalic'),
+      url('https://cdn.jsdelivr.net/npm/@qpokychuk/sf-pro-display@1.0.2/src/SFProDisplay-ThinItalic.woff2') format('woff2');
+   font-weight: 100;
+   font-style: italic;
+   font-display: swap;
+}
+
+@font-face {
+   font-family: 'SF Pro Display';
+   src:
+      local('SF Pro Display LightItalic'),
+      local('SFProDisplay-LightItalic'),
+      url('https://cdn.jsdelivr.net/npm/@qpokychuk/sf-pro-display@1.0.2/src/SFProDisplay-LightItalic.woff2') format('woff2');
+   font-weight: 200;
+   font-style: italic;
+   font-display: swap;
+}
+
+@font-face {
+   font-family: 'SF Pro Display';
+   src:
+      local('SF Pro Display Regular Italic'),
+      local('SFProDisplay-RegularItalic'),
+      url('https://cdn.jsdelivr.net/npm/@qpokychuk/sf-pro-display@1.0.2/src/SFProDisplay-RegularItalic.woff2') format('woff2');
+   font-weight: 400;
+   font-style: italic;
+   font-display: swap;
+}
+
+@font-face {
+   font-family: 'SF Pro Display';
+   src:
+      local('SF Pro Display MediumItalic'),
+      local('SFProDisplay-MediumItalic'),
+      url('https://cdn.jsdelivr.net/npm/@qpokychuk/sf-pro-display@1.0.2/src/SFProDisplay-MediumItalic.woff2') format('woff2');
+   font-weight: 500;
+   font-style: italic;
+   font-display: swap;
+}
+
+@font-face {
+   font-family: 'SF Pro Display';
+   src:
+      local('SF Pro Display SemiboldItalic'),
+      local('SFProDisplay-SemiboldItalic'),
+      url('https://cdn.jsdelivr.net/npm/@qpokychuk/sf-pro-display@1.0.2/src/SFProDisplay-SemiboldItalic.woff2') format('woff2');
+   font-weight: 600;
+   font-style: italic;
+   font-display: swap;
+}
+
+@font-face {
+   font-family: 'SF Pro Display';
+   src:
+      local('SF Pro Display BoldItalic'),
+      local('SFProDisplay-BoldItalic'),
+      url('https://cdn.jsdelivr.net/npm/@qpokychuk/sf-pro-display@1.0.2/src/SFProDisplay-BoldItalic.woff2') format('woff2');
+   font-weight: 700;
+   font-style: italic;
+   font-display: swap;
+}
+
+@font-face {
+   font-family: 'SF Pro Display';
+   src:
+      local('SF Pro Display HeavyItalic'),
+      local('SFProDisplay-HeavyItalic'),
+      url('https://cdn.jsdelivr.net/npm/@qpokychuk/sf-pro-display@1.0.2/src/SFProDisplay-HeavyItalic.woff2') format('woff2');
+   font-weight: 900;
+   font-style: italic;
+   font-display: swap;
+}
+
+/*
+ * What Android shows until SF Pro arrives: the phone's own Roboto, resized to take the same room (widths and line
+ * height measured in Chrome 2026-12-23), so lines don't re-wrap when the font swaps in. iPhones have no Roboto and
+ * fall through to their system font, which is already SF.
+ */
+@font-face {
+   font-family: 'SF Pro Fallback';
+   src: local('Roboto'), local('Roboto Regular'), local('Roboto-Regular');
+   font-weight: 100 500;
+   size-adjust: 94%;
+   ascent-override: 101%;
+   descent-override: 25.5%;
+   line-gap-override: 0%;
+}
+
+@font-face {
+   font-family: 'SF Pro Fallback';
+   src: local('Roboto Bold'), local('Roboto-Bold');
+   font-weight: 600 900;
+   size-adjust: 100%;
+   ascent-override: 95%;
+   descent-override: 24%;
+   line-gap-override: 0%;
+}

@@ -19,6 +19,8 @@ import { stashTelegramCallback } from '@/lib/telegramCallbackStash';
 import { applyThemeMode, getStoredThemeMode } from '@/lib/themeMode';
 
 import App from './App.tsx';
+// Before globals.css, on purpose: see the note in that file.
+import '@/styles/pageStyles';
 import './globals.css';
 import { captureFirstTouch } from '@/lib/attribution';
 import { hasStoredSession, resolveFbCodeAddress } from '@/lib/inAppHandoff';
