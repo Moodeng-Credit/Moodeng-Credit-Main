@@ -1,4 +1,4 @@
--- Local test for 20261221120000_paper_cut_off_words.sql (paper_cut_off_words.sh): a stand-in paper_states with the
+-- Local test for 20261222130000_paper_cut_off_words.sql (paper_cut_off_words.sh): a stand-in paper_states with the
 -- live function's resend-reason lines; the patch adds 'cut_off' once, and running it twice changes nothing.
 create schema if not exists app_private;
 create function app_private.paper_states(p_user uuid, p_reason text) returns jsonb language plpgsql as $f$

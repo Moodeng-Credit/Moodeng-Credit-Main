@@ -1,7 +1,9 @@
 // A money list with the amount columns cut off is refused (George, 2026-12-21). incomeDocs.moneyCutOff.
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { type Extracted, mergeExtracted, MONEY_CUT_OFF_REASON, moneyCutOff, normalizeExtracted } from './incomeDocs.ts';
+import { type Extracted, mergeExtracted, MONEY_CUT_OFF_REASON, moneyCutOff, normalizeExtracted, readerSystem, readIncomeDoc } from './incomeDocs.ts';
+import { setMainAi } from './mainAi.ts';
+import { makePhotoReader, PHOTO_NOTE } from './photoReader.ts';
 import { classifyRead } from './statementRead.ts';
 
 const row = (date: string, description: string, amount: number | null) => ({ date, description, amount, balance: null, page: 1, source_text: `${date} ${description}` });
@@ -63,3 +65,73 @@ Deno.test('the borrower is asked for the whole page, not a clearer photo', async
    assert(/cut off/.test(RESEND_TEXT.cut_off) && /PDF file/.test(RESEND_TEXT.cut_off) && /whole page/.test(RESEND_TEXT.cut_off) && /balance/.test(RESEND_TEXT.cut_off));
    assert(!/light|clearer|retake/i.test(RESEND_TEXT.cut_off));
 });
+
+// ---- The Gemini photo reader (made-up papers, faked answers) ----
+// deno-lint-ignore no-explicit-any
+type Any = any;
+const goodRows = Array.from({ length: 6 }, (_, i) => ({ ...row(`2026-11-${10 + i}`, `Received ${i}`, 500 + i), balance: 1000 + i, reference: `100${i}`, time: '06:53 PM' }));
+const good = (extra: Record<string, unknown> = {}) => gcash({ transactions: goodRows, printed: { total_debit: null, total_credit: null, ending_balance: null }, ...extra });
+const cutPage = gcash({ money_cut_off: true, transactions: cutRows });
+/** One Gemini answer per photo, picked by the photo's last byte (1 = the first). */
+const readPhotosOf = async (answers: unknown[], opts: Any = {}) => {
+   setMainAi({ gemini: false, key: null });
+   const prompts: string[] = [];
+   const fetchImpl = ((_u: Any, init: Any) => {
+      const body = JSON.parse(String(init.body));
+      prompts.push(body.systemInstruction.parts[0].text);
+      const at = atob(body.contents[0].parts.find((p: Any) => p.inlineData).inlineData.data).charCodeAt(3);
+      return Promise.resolve(Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(answers[at - 1]) }] } }], usageMetadata: {} }));
+   }) as typeof fetch;
+   const files = answers.map((_, i) => ({ name: `p${i + 1}.jpg`, mime: 'image/jpeg', bytes: new Uint8Array([0xff, 0xd8, 0xff, i + 1]) }));
+   const photoReader = makePhotoReader({ key: () => Promise.resolve('k'), fetchImpl, alert: () => Promise.resolve() });
+   return { ...(await readIncomeDoc('ds', files, { splitAccounts: true, photoReader, ...opts })), prompts };
+};
+
+Deno.test('Gemini photo reader: its prompt asks for the mark, says when it is false, and that readable does not change', async () => {
+   const { prompts } = await readPhotosOf([good()]);
+   assert(prompts[0].includes(readerSystem(PHOTO_NOTE)));
+   for (const words of ['- money_cut_off: an extra mark, only for a GCash, Maya or bank transaction history', 'one part of a longer list, a last screen with a few rows', 'Always false for any other paper (payslip, bill, receipt, ID)', 'decide readable the way you would without it', '"money_cut_off":false'])
+      assert(prompts[0].includes(words), words);
+});
+
+Deno.test('Gemini photo reader: a marked photo is refused as cut off, down to the statement card', async () => {
+   const { read, doc } = await readPhotosOf([cutPage]);
+   assertEquals([read.readable, read.problem, doc?.money_cut_off, doc?.read_by, doc?.money_cut_off === true], [false, MONEY_CUT_OFF_REASON, true, 'gemini-3.8-flash', true]);
+   const c = classifyRead({ read, doc }, { accountNames: [] });
+   assertEquals([c.problem, c.cut], ['unreadable', true]);
+   // The reader may call such a page unreadable itself: still the cut-off ask. A blurry photo keeps its own.
+   const own = await readPhotosOf([gcash({ readable: false, unreadable_reason: 'amount column not visible', money_cut_off: true, transactions: [] })]);
+   assertEquals(own.read.problem, MONEY_CUT_OFF_REASON);
+   const blurry = await readPhotosOf([gcash({ readable: false, unreadable_reason: 'too blurry', money_cut_off: true, transactions: [] })]);
+   assertEquals([blurry.read.problem, blurry.doc?.money_cut_off === true], ['too blurry', false]);
+});
+
+Deno.test('Gemini photo reader: a complete history, and one ending in a short last screen, are not refused', async () => {
+   for (const pages of [[good()], [good(), gcash({ money_cut_off: false, transactions: [row('2026-11-20', 'Received', 90)] })]]) {
+      const { read, doc } = await readPhotosOf(pages);
+      assertEquals([read.readable, doc?.money_cut_off, doc?.transactions.length], [true, undefined, pages.length === 1 ? 6 : 7]);
+   }
+});
+
+Deno.test('several good pages + one cut page: the whole send is refused, wherever the cut page is', async () => {
+   const page = (i: number) => gcash({ transactions: goodRows.map((r) => ({ ...r, date: `2026-1${i}-05`, description: `p${i}` })) });
+   for (const pages of [[page(0), page(1), cutPage], [cutPage, page(0), page(1)]]) {
+      const { doc } = await readPhotosOf(pages);
+      assertEquals([doc?.money_cut_off === true, doc?.transactions.length], [true, 0]);
+   }
+   assert((await readPhotosOf([cutPage, cutPage])).doc?.money_cut_off === true);
+   // Next to another account of theirs, and next to a half payslip (which is read again together): refused too.
+   const bank = gcash({ doc_type: 'bank_statement', institution: 'Sample Bank', currency: 'SAR', transactions: goodRows });
+   assert((await readPhotosOf([page(0), bank, cutPage])).doc?.money_cut_off === true);
+   const half = { readable: true, doc_type: 'payslip', payslip: { employer: 'Sample Co', gross_pay: 10_000, net_pay: null } };
+   assert((await readPhotosOf([half, cutPage])).doc?.money_cut_off === true);
+});
+
+Deno.test('a mark on a payslip, a bill or an ID means nothing, alone or among good pages', async () => {
+   for (const doc_type of ['payslip', 'other', 'remittance', 'gig_earnings']) {
+      const odd = { readable: true, doc_type, money_cut_off: true, transactions: cutRows };
+      const { read, doc } = await readPhotosOf([good(), odd]);
+      assertEquals([doc_type, read.readable, doc?.money_cut_off], [doc_type, true, undefined]);
+   }
+});
+

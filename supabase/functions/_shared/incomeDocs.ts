@@ -231,7 +231,7 @@ Copy what the document says. Never guess or fill in a number that is not printed
 - fields: other key facts printed (account number last 4 digits only, employer, pay period, permit number, address). Never copy a full account or ID number.
 - period_start / period_end: the statement or pay period as printed, or the first and last transaction dates, YYYY-MM-DD.
 - visual_anomalies: only things you can actually see that suggest editing: mixed fonts or sizes within one column, misaligned digits, numbers pasted over a different background, blurred amounts next to sharp text, a layout that does not match the institution's real format. Empty if none. Never put arithmetic or order here: a running balance that does not follow, balances that repeat (a charge and its reversal), rows listed newest first or out of date order. Code checks the balances itself. A screenshot that is cut off, cropped, or partly covered by a button or pop-up is not editing either.
-- money_cut_off: true when a list of money in and out has its amount, debit, credit or balance columns cut off, cropped, hidden or only partly showing (for example the page ends right after the reference number, or only a digit or two of each amount shows at the edge), so how much each row was can't be read. Else false. When true, still list every row with its date and description, and set amount null: never take the digit or two left at the cut edge as the amount.
+- money_cut_off: an extra mark, only for a GCash, Maya or bank transaction history. True when its amount, debit, credit or balance columns are cut off, cropped, hidden or only partly showing (for example the page ends right after the reference number, or only a digit or two of each amount shows at the edge), so how much each row was can't be read. Then still list every row with its date and description, and set amount null: never take the digit or two left at the cut edge as the amount. False when the amounts show: a page that is only one part of a longer list, a last screen with a few rows, a first or last row cut by the top or bottom of the screen, or an app that prints no balance is normal. Always false for any other paper (payslip, bill, receipt, ID). This mark changes nothing else: decide readable the way you would without it.
 - Before you call a total wrong, do the math the way payroll does. Rows like Late, Tardiness, Undertime, Absence, Cash advance or Loan are SUBTRACTED from pay even when the template lists them under Earnings without a minus sign (e.g. Basic 6,600 + Overtime 546.56 − Late 426.65 + COLA 500 = 7,219.91, printed as 7,220). Totals rounded to the whole peso are fine. Only report a total that is off by more than 1 after trying that.
 - A payslip from a small branch often shows a franchise brand's logo (Generika, Mercury Drug, 7-Eleven, Jollibee…) next to the owner's own company name (e.g. "ALIOA DRUGSTORE OPC"): that is one employer, not a mismatch. Put the company name in employer and mention the brand in institution.
 - If you cannot read it (blank, not a financial document, password-protected, too blurry), set readable false, say why in unreadable_reason, and leave the lists empty.
@@ -1810,10 +1810,14 @@ export const moneyCutOff = (raw: Record<string, unknown>): boolean => {
 
 const DOC_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement', 'payslip', 'remittance', 'business_permit', 'gig_earnings', 'seller_payout', 'freelance_earnings', 'sss_contributions', 'other']);
 
+/** The mark on one answer: also when the reader calls the page unreadable, unless that is for a blurry or dark photo. Pure. */
+const cutOffMark = (raw: Record<string, unknown>): boolean =>
+   moneyCutOff(raw) && (raw.readable !== false || (raw.money_cut_off === true && !/blur|dark|glare|unclear|too small/i.test(String(raw.unreadable_reason ?? ''))));
+
 /** Make whatever came back match Extracted exactly (JSON mode has no schema). Pure. */
 export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: boolean } = {}): Extracted => {
    const p = raw.payslip as Record<string, unknown> | null | undefined;
-   const cut = raw.readable !== false && moneyCutOff(raw);
+   const cut = cutOffMark(raw);
    if (cut) return { ...normalizeExtracted({ ...raw, money_cut_off: false, transactions: [] }, opts), readable: false, unreadable_reason: MONEY_CUT_OFF_REASON, money_cut_off: true };
    return {
       readable: raw.readable !== false,
@@ -2112,7 +2116,8 @@ const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number
    const together = async () => [pagesInSend(norm((await reader.read(photos, { ...opts, together: true }))[0]), from, photos.length)];
    if (few && extraSystem.includes(PAYSLIP_RECHECK_NOTE)) return together();
    const alone = (await reader.read(photos, opts)).map((raw, i) => onPage(norm(raw), from + i + 1));
-   return few && alone.some(halfPayslip) ? together() : alone;
+   // A refused page is an answer about this send: a second read of all the photos as one payslip must not lose it.
+   return few && !alone.some((p) => p.money_cut_off) && alone.some(halfPayslip) ? together() : alone;
 };
 
 const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
