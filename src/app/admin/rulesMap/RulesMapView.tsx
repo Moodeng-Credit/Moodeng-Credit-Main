@@ -40,10 +40,12 @@ const TONE = {
 } as const;
 
 type Box = { id: string; name: string; small?: string; icon: LucideIcon; dot: string; edge: string; faded?: boolean; opens?: boolean };
+/** `end`: how it ended, and the boxes that led there. Only for one person. */
+type Drawn = { boxes: Map<string, Box>; cards: Map<string, Card>; root: Branch; end?: { id: string; from: string[] } };
 type Card = { title: string; tag?: string; rows: Array<{ label?: string; words: string }> };
 
 /** Every rule, by what it is about. */
-function allRules(side: 'new' | 'loan', open: ReadonlySet<string>, only: Effect | null, s: Switches | null) {
+function allRules(side: 'new' | 'loan', open: ReadonlySet<string>, only: Effect | null, s: Switches | null): Drawn {
    const boxes = new Map<string, Box>();
    const cards = new Map<string, Card>();
    const branches: Branch[] = [];
@@ -82,7 +84,7 @@ function allRules(side: 'new' | 'loan', open: ReadonlySet<string>, only: Effect 
       title: name,
       rows: [{ words: 'Tap a group to see its rules, then a rule to see when it goes off and what happens.' }]
    });
-   return { boxes, cards, root: { id: 'root', children: branches } as Branch };
+   return { boxes, cards, root: { id: 'root', children: branches } };
 }
 const ruleBox = (r: Rule, id: string, s: Switches | null): Box => {
    const off = ruleOn(r, s) === false;
@@ -106,7 +108,7 @@ const ruleCard = (r: Rule, s: Switches | null): Card => ({
 });
 
 /** One person: what they sent, the rules it set off, how it ended. */
-function onePerson(p: PersonMap, s: Switches | null) {
+function onePerson(p: PersonMap, s: Switches | null): Drawn {
    const boxes = new Map<string, Box>();
    const cards = new Map<string, Card>();
    const branches: Branch[] = [];
@@ -174,7 +176,7 @@ function onePerson(p: PersonMap, s: Switches | null) {
             : [])
       ]
    });
-   return { boxes, cards, root: { id: 'root', children: branches } as Branch, end: { id: 'end', from: toEnd.length ? toEnd : ['root'] } };
+   return { boxes, cards, root: { id: 'root', children: branches }, end: { id: 'end', from: toEnd.length ? toEnd : ['root'] } };
 }
 
 export default function RulesMapView(props: MapPeople) {
@@ -237,7 +239,7 @@ export default function RulesMapView(props: MapPeople) {
       const dims = small ? { w: 148, h: 56, gapX: 28, gapY: 10 } : { w: 196, h: 52, gapX: 56, gapY: 12 };
       return {
          ...drawn,
-         layout: layoutMap(drawn.root, dims, { bothSides: !shown && wide >= 960, end: 'end' in drawn ? drawn.end : undefined })
+         layout: layoutMap(drawn.root, dims, { bothSides: !shown && wide >= 960, end: drawn.end })
       };
    }, [shown, side, open, only, switches, small, wide]);
    const at = cards.has(picked) ? picked : 'root';
