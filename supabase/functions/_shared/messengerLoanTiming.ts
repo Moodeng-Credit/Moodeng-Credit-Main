@@ -22,6 +22,7 @@
 // A cheap word check first, then Gemini says which one it is (no AI answer → a person handles it). Early repays
 // and quick re-borrows are flagged to the team (⚠️ may be gaming the limit). Every message still becomes
 // a support ticket; extension / can't-pay / problems aren't answered here at all.
+import { askToPay } from './paidScammerHold.ts';
 import { countsFromAt, fullRaiseFromAt, growthRuleFor, isEarlyRuleForAll, ladderGroup, secondHalfStartAt } from './creditAndPoints.ts';
 import type { GrowthRule } from './creditAndPoints.ts';
 import { borrowerOwes, type FeeDiscountLoan } from './feeDiscountAmount.ts';
@@ -336,9 +337,11 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
             .order('created_at', { ascending: false })
             .limit(6)
       ]);
-      type L = { repayment_schedule?: unknown; funded_at: string | null; due_date: string | null; due_timezone: string | null; due_moved_days?: number | null; total_repayment_amount: number | string | null; repaid_amount: number | string | null; repayment_status: string | null; loan_status: string | null; repaid_at: string | null };
+      type L = { repayment_schedule?: unknown; funded_at: string | null; due_date: string | null; due_timezone: string | null; due_moved_days?: number | null; total_repayment_amount: number | string | null; repaid_amount: number | string | null; repayment_status: string | null; loan_status: string | null; repaid_at: string | null; on_hold_reason?: string | null };
       const rows = await withFeeDiscounts(svc, (loans ?? []) as L[]);
       const openRows = rows.filter((l) => l.loan_status === 'Lent' && l.repayment_status !== 'Paid');
+      // They already paid someone who pretended to be us: never told how or when to pay. A person answers.
+      if (openRows.some((l) => !askToPay(l))) return false;
       const openRow = openRows[0];
       const split = Boolean(openRow?.repayment_schedule);
       // "How can I increase my limit?": how theirs grows, and send proof of income here (not Indonesia: Telegram).

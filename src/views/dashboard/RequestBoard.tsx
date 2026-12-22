@@ -14,7 +14,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, FileText, HelpCircle, LoaderCircle, Menu, Search, X } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAccount } from 'wagmi';
 
 import FamilyStep, { useFamilyCard } from '@/components/aboutYou/FamilyStep';
@@ -61,6 +61,7 @@ import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { maximumRepayment } from '@/lib/loanPricing';
 import { openLoanFirst } from '@/lib/openLoanFirst';
+import { isPaidToScammer } from '@/lib/paidScammerHold';
 import { availableAfterFreshPace, capUsableLimit } from '@/lib/pace';
 import { fetchHasRepaidLoan, HAS_REPAID_LOAN_QUERY_KEY, useWhichLoanCardEnabled, whichLoanModel, whichLoanView } from '@/lib/whichLoan';
 import {
@@ -3080,7 +3081,10 @@ function RequestBoard$() {
             </div>
          )}
 
-         {showModal && payFirst ? (
+         {/* Paid someone who pretended to be us: the Repay page says they don't have to pay, never "pay this first". */}
+         {showModal && payFirst && borrowerCreditLoans.some(isPaidToScammer) ? (
+            <Navigate to="/repay" replace />
+         ) : showModal && payFirst ? (
             <OpenLoanFirstCard
                open={payFirst}
                onClose={handleCloseModal}

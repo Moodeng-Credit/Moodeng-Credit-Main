@@ -14,6 +14,7 @@
 // Every arrival is logged in public.wallet_arrivals and posted to the team (cash-out alert chat).
 // Switch telegram_bot_settings.wallet_arrival_nudge: off | test (is_test accounts only) | on. Dry run sends
 // nothing and writes nothing, whatever the switch says.
+import { askToPay } from './paidScammerHold.ts';
 import { autoPayUserIds } from './autoRepayRun.ts';
 import { DEFAULT_CASHOUT_ALERT_CHAT_ID } from './cashoutAlert.ts';
 import { pickNextRepay } from './cashoutRepayReminder.ts';
@@ -137,7 +138,7 @@ export const runWalletArrivals = async (
       .is('offplatform_settled_at', null)
       .limit(1000);
    if (loanErr) return { ok: false, reason: `loans: ${loanErr.message}` };
-   const loans = (await withFeeDiscounts(svc, (loanData ?? []) as LoanRow[])) as LoanRow[];
+   const loans = (await withFeeDiscounts(svc, ((loanData ?? []) as LoanRow[]).filter(askToPay))) as LoanRow[];
    const owing = new Map<string, LoanRow[]>();
    for (const l of loans) {
       if (l.repayment_status === 'Paid' || openLoanOwed(l as never) <= 0.005) continue;

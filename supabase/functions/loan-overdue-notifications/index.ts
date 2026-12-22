@@ -1,3 +1,4 @@
+import { askToPay } from '../_shared/paidScammerHold.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { type ScheduleView, reminderRowCounts, reminderView } from '../_shared/repaymentSchedule.ts';
 import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
@@ -320,7 +321,7 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: corsHeaders });
    }
 
-   const loans = (await withFeeDiscounts(supabase, loanRows ?? [])).map((loan) => reminderView(feeDiscountView(loan))); // fee discount: the borrower's side
+   const loans = (await withFeeDiscounts(supabase, (loanRows ?? []).filter(askToPay))).map((loan) => reminderView(feeDiscountView(loan))); // fee discount: the borrower's side
 
    // `due_date < now` only says the due day has BEGUN (it is midnight UTC of that date). A loan is
    // overdue once the due day has ENDED in the borrower's own timezone.
