@@ -13,6 +13,7 @@
 import { moneyIn } from './heardCompare.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
 import { MEDICAL_PROMPT } from './prescreenV2.ts';
+import { namesMatch } from './proofGaps.ts';
 
 export const GOAL_CHECK_KEY = 'goal_check';
 export const goalCheckOnValue = (v: unknown): boolean => v === 'on';
@@ -171,7 +172,7 @@ export const provenProblems = (raw: unknown, sources: Sources): { kept: Problem[
 };
 
 const SECOND = 'paper, second reading';
-/** Our two readings of one paper differ: the team looks, the borrower is never asked and never flagged for it. */
+/** Our two readings of one paper differ: the team looks. The borrower never sees the two numbers; goalFlags only says the income is not shown yet. */
 export const ourMisread = (p: Pick<Problem, 'other'>): boolean => p.other.where === SECOND;
 const MISREAD = 'One of the two readings may be wrong.';
 /** Two separate reads of the same papers: where their numbers or dates are not the same. */
@@ -258,8 +259,11 @@ export const bothSides = (p: Pick<Problem, 'one' | 'other'>): string =>
 
 const FITS = 'does not fit: ';
 const OPEN = 'not clear yet, ask: ';
-/** Written by checkFlags: the card says these in its own lines. */
-export const isCheckFlag = (f: string): boolean => f.startsWith(FITS) || f.startsWith(OPEN);
+const NOT_SHOWN = 'Not shown yet: ';
+const NOT_CLEAR = 'Not clear yet, ';
+const NO_FIT = 'Does not fit, ';
+/** Written by checkFlags and goalFlags: the card says these in its own lines. */
+export const isCheckFlag = (f: string): boolean => [FITS, OPEN, NOT_SHOWN, NOT_CLEAR, NO_FIT].some((x) => f.startsWith(x));
 /**
  * The judge's flags, plus what the check itself must not lose: an upheld problem is always on the card, and ONE open
  * question is asked (a plain line in the flags is what the Messenger questions are written from; preScreeningAsk.ts).
@@ -269,4 +273,70 @@ export const checkFlags = (flags: unknown, problems: RuledProblem[]): string[] =
    const upheld = problems.filter((p) => p.ruling === 'upheld' && !ourMisread(p));
    const ask = problems.find((p) => p.ruling === 'cant_tell' && p.ask)?.ask;
    return [...(upheld.length && !own.length ? upheld.slice(0, 2).map((p) => `${FITS}${bothSides(p)}`) : own.slice(0, 5)), ...(ask ? [`${OPEN}${ask}`] : [])];
+};
+
+/**
+ * A goal that is not proven is always a warning on the grade: warnings stop the automatic yes and are what the Messenger
+ * questions are written from (preScreeningAsk.ts gradeWarnings). One line for everything not shown, one for each goal
+ * that is not clear or does not fit. `have` = the flags already there: what they say is not said again. Pure.
+ */
+export const goalFlags = (c: Pick<GoalCheck, 'goals' | 'problems'>, have: readonly string[] = []): string[] => {
+   const missing: Array<{ goal: Goal; because: string | null }> = [];
+   const lines: string[] = [];
+   for (const g of c.goals) {
+      if (g.result === 'proven') continue;
+      const open = c.problems.filter((p) => p.goal === g.goal && p.ruling !== 'not_upheld');
+      const theirs = open.filter((p) => !ourMisread(p));
+      // Only our own two readings differ: what they earn is not known yet, but what we misread is never put to them.
+      if (g.result === 'missing' || (open.length && !theirs.length)) {
+         missing.push({ goal: g.goal, because: g.result === 'missing' ? g.because : null });
+         continue;
+      }
+      const p = theirs.find((x) => (g.result === 'contradicted' ? x.ruling === 'upheld' : true));
+      const because = p ? bothSides(p) : g.because;
+      const said = have.some((f) => f.includes(because) || (!!p && ((!!p.ask && f === `${OPEN}${p.ask}`) || (quoteIn(f, p.one.says) && quoteIn(f, p.other.says)))));
+      if (!said) lines.push(`${g.result === 'contradicted' ? NO_FIT : NOT_CLEAR}${GOAL_WORDS[g.goal]}: ${because}`);
+   }
+   if (!missing.length) return lines;
+   const why = missing.find((m) => m.because)?.because ?? 'We could not read it for sure.';
+   return [`${NOT_SHOWN}${missing.map((m) => GOAL_WORDS[m.goal]).join(', ')}. ${why}`, ...lines];
+};
+
+const WEAK = 4;
+/** Under this many days a paper does not show a whole month (the same room as proofGaps.ts: 5 days). */
+const WHOLE_MONTH_DAYS = 25;
+/** Papers that should show a month. A receipt, a permit or a contributions record has a short period or none. */
+const SHOWS_A_MONTH = /^payslip$|_(history|statement|earnings|payout)$/;
+/**
+ * Warnings the usual grader writes into its flags by itself. The judge only flags what was upheld, so these are worked
+ * out here from what was read and scored: a paper nobody could read, another name on it, part of a month, signs of
+ * editing, and an answer or paper with a low score. Pure.
+ */
+export const evidenceFlags = (
+   e: {
+      names: string[];
+      questions: ReadonlyArray<{ id: string; text: string }>;
+      answers: ReadonlyArray<{ q: string; score: number | null; note: string }>;
+      income: { score: number | null; note: string; read: IncomeProofRead | null } | null;
+   },
+   have: readonly string[] = []
+): string[] => {
+   const out: string[] = [];
+   const read = e.income?.read;
+   if (read && !read.readable) out.push(`The proof of income could not be read${read.problem ? `: ${str(read.problem, 120)}` : ''}`);
+   if (read?.readable) {
+      const holder = read.holder_name?.trim();
+      if (holder && !e.names.some((n) => namesMatch(holder, n)) && !have.some((f) => quoteIn(f, holder))) out.push(`The proof of income is in another name: ${str(holder, 80)}`);
+      const days = (Date.parse(read.period_end ?? '') - Date.parse(read.period_start ?? '')) / 86_400_000 + 1;
+      const part = SHOWS_A_MONTH.test(read.doc_type ?? '') && (days > 0 ? days < WHOLE_MONTH_DAYS : read.months_covered != null && read.months_covered < 0.8);
+      if (part && !have.some((f) => /part of the month|half-month|whole month/i.test(f)))
+         out.push(`only part of the month shown${days > 0 ? ` (${read.period_start} to ${read.period_end})` : ''}, ask for the whole month`);
+      if (read.warnings.length) out.push(`Something looks off on the proof of income: ${str(read.warnings[0], 140)}`);
+      if (e.income?.score != null && e.income.score <= WEAK) out.push(`The proof of income is weak: ${str(e.income.note, 160) || 'low score'}`);
+   }
+   for (const a of e.answers) {
+      if (a.score == null || a.score > WEAK) continue;
+      out.push(`Weak answer to “${str(e.questions.find((q) => q.id === a.q)?.text ?? a.q, 60)}”: ${str(a.note, 120) || 'low score'}`);
+   }
+   return out;
 };
