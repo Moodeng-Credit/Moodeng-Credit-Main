@@ -23,6 +23,7 @@ import {
    usd,
    whenText
 } from '@/lib/callQueue';
+import { missedCallComesBack } from '@/lib/followUpBoard';
 
 // Money → Call today (/admin/call-today; switch call_queue). Phone-first: the person calling holds the phone. One row
 // per borrower: the number is the row's one big button (tap to call); after the call one tap says what happened.
@@ -308,7 +309,9 @@ export default function CallTodaySection({ preview, helper = false }: { preview?
                ? `${row.name}: already paid.`
                : outcome === 'reached'
                  ? `${row.name}: off the list until ${shortDay(day ?? today)}.`
-                 : `${row.name}: back tomorrow.`
+                 : helper && missedCallComesBack()
+                   ? `${row.name}: call again this evening, from your Overdue or Soon list.`
+                   : `${row.name}: back tomorrow.`
          );
       } else if (status === 'off') {
          setReached(null);

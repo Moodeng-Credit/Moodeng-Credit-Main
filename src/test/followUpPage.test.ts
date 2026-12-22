@@ -81,7 +81,7 @@ describe('follow-up page (sample)', () => {
       // Counts on the first three (whole list), none on Calls, Log or Contract.
       expect(tabs).toEqual(['Overdue5', 'Soon4', 'New1', 'Calls', 'Log', 'Contract']);
       expect(text()).toContain('Tried 3 times · last: no answer (yesterday)');
-      expect(text()).toContain('No answer 3 days. Try Facebook, or tell the team.');
+      expect(text()).toContain('No answer on 3 days. Try a Facebook message.');
       expect(text()).toMatch(/Said [A-Z][a-z]{2} \d+, not paid yet/);
       expect(text()).toContain('Wrong number: tell the team');
       // Call buttons use tel: links.
@@ -104,6 +104,21 @@ describe('follow-up page (sample)', () => {
       expect(text()).toContain('Nemo Nocontact');
       expect(text()).toContain('Repaid after');
       expect(rpc).not.toHaveBeenCalled();
+   });
+
+   it('finds a person on any list by name or number, and says who is left today', async () => {
+      expect(container.querySelector('[data-testid="follow-up-today"]')!.textContent).toMatch(/^\d+ left today/);
+      const box = container.querySelector<HTMLInputElement>('input[type="search"]')!;
+      const headings = () => Array.from(container.querySelectorAll('[role="tabpanel"] h2')).map((h) => h.textContent);
+      await typeInto(box, '0917 000 0001');
+      expect(headings()).toEqual(['Overdue']);
+      expect(text()).toContain('Testa Sampleton');
+      expect(text()).not.toContain('Mocky Placeholder');
+      await typeInto(box, 'zzz');
+      expect(text()).toContain('Nobody on your lists with that name or number');
+      await typeInto(box, '');
+      expect(headings()).toContain('Their pay day passed');
+      expect(headings()).toContain('The team takes over');
    });
 
    it('Skip after a tap moves the card under Done today', async () => {
@@ -522,6 +537,21 @@ describe('follow-up page: "Call again this evening"', () => {
    });
    it('comes first at 5 PM', async () => {
       expect(await sectionsAt('2026-12-22T17:00:00+08:00')).toEqual(['Call again this evening', 'Overdue']);
+   });
+   it('Calls tab: a missed call before 3 PM comes back this evening, not tomorrow', async () => {
+      vi.setSystemTime(new Date('2026-12-22T10:00:00+08:00'));
+      await renderAt('/follow-up-preview?tab=calls');
+      const tapFirst = () =>
+         click(
+            Array.from(container.querySelectorAll<HTMLElement>('[data-testid="call-row"] button')).find(
+               (b) => b.textContent === 'No answer'
+            )!
+         );
+      await tapFirst();
+      expect(text()).toContain('call again this evening, from your Overdue or Soon list.');
+      vi.setSystemTime(new Date('2026-12-22T15:00:00+08:00'));
+      await tapFirst();
+      expect(text()).toContain('back tomorrow.');
    });
    it('is Done today after 8 PM', async () => {
       expect(await sectionsAt('2026-12-22T20:00:00+08:00')).toEqual(['Overdue', 'Done today']);

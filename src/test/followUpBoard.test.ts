@@ -429,13 +429,11 @@ describe('contactLine', () => {
    });
 
    it('3+ days of no answer: a hint, with Facebook only when there is one', () => {
-      const base = contacted({ tries: 3, last_result: 'no_answer' });
-      expect(contactLine(base, NOW)?.hint).toBe('No answer 3 days. Tell the team.');
-      expect(contactLine({ ...base, facebook_name: 'Testa S' }, NOW)?.hint).toBe('No answer 3 days. Try Facebook, or tell the team.');
-      expect(contactLine({ ...base, tries: 4, facebook_url: 'https://www.facebook.com/x' }, NOW)?.hint).toBe(
-         'No answer 4 days. Try Facebook, or tell the team.'
-      );
-      expect(contactLine({ ...base, tries: 2 }, NOW)?.hint).toBeNull();
+      // The server counts the days with no answer; her tries (messages too) do not decide.
+      const base = contacted({ tries: 5, last_result: 'no_answer', stuck_days: 3 });
+      expect(contactLine(base, NOW)?.hint).toBe('No answer on 3 days.');
+      expect(contactLine({ ...base, facebook_name: 'Testa S' }, NOW)?.hint).toBe('No answer on 3 days. Try a Facebook message.');
+      expect(contactLine({ ...base, stuck_days: 0 }, NOW)?.hint).toBeNull();
       expect(contactLine({ ...base, last_result: 'talked' }, NOW)?.hint).toBeNull();
    });
 
@@ -461,11 +459,19 @@ describe('card order', () => {
       const f = contacted({ key: 'f', contacted_today: false, last_result: 'will_pay', last_promise_date: '2026-12-19' });
       const g = contacted({ key: 'g', last_result: 'no_answer' });
       const s = splitRows([a, b, c, d, e, f, g], NOW);
-      expect(s.top.map((r) => r.key)).toEqual(['a', 'd', 'f']);
+      expect(s.top.map((r) => r.key)).toEqual(['a', 'd']);
+      expect(s.broken.map((r) => r.key)).toEqual(['f']);
       expect(s.waiting.map((r) => r.key)).toEqual(['c', 'e']);
-      expect(s.doneToday.map((r) => r.key)).toEqual(['b', 'g']);
-      expect(cardSection(f, NOW)).toBe('top');
+      expect(s.done_today.map((r) => r.key)).toEqual(['b', 'g']);
       expect(cardSection(c, NOW)).toBe('waiting');
+   });
+
+   it('nobody could reach them: with the team, unless contacted today', () => {
+      const off = { contacted_today: false, last_result: 'no_answer' as const };
+      expect(cardSection(contacted({ ...off, stuck_days: 3 }), NOW)).toBe('team');
+      expect(cardSection(contacted({ ...off, wrong_number: true }), NOW)).toBe('team');
+      expect(cardSection(contacted({ stuck_days: 3, last_result: 'no_answer' }), NOW)).toBe('done_today');
+      expect(cardSection(contacted(off), NOW)).toBe('top');
    });
 
    it('"Call again this evening": missed today, until 8 PM Manila, and gone after the second call', () => {

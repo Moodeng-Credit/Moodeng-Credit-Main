@@ -22,6 +22,7 @@ import {
    contractBlocks,
    doneCountsLine,
    fetchFollowUpBoard,
+   findRows,
    FOLLOW_UP_RESULTS,
    FOLLOW_UP_SAMPLE,
    FOLLOW_UP_SAMPLE_CONTRACT,
@@ -54,6 +55,7 @@ import {
    splitRows,
    summaryLines,
    tidyName,
+   todayCounts,
    whatsAppLink,
    whatsAppTextLink
 } from '@/lib/followUpBoard';
@@ -83,6 +85,9 @@ const TABS: { kind: Tab; label: string; title: string; empty: string }[] = [
    // Only shown when there is a contract for this person.
    { kind: 'contract', label: 'Contract', title: 'Your contract', empty: '' }
 ];
+
+const TAB_NAME: Record<FollowUpKind, string> = { overdue: 'Overdue', soon: 'Due soon', new: 'New' };
+const LISTS: readonly FollowUpKind[] = ['overdue', 'soon', 'new'];
 
 const isTab = (v: string | null): v is Tab =>
    v === 'overdue' || v === 'soon' || v === 'new' || v === 'calls' || v === 'log' || v === 'contract';
@@ -1113,6 +1118,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
            : FOLLOW_UP_SAMPLE
    );
    const localId = useRef(10_000);
+   const [search, setSearch] = useState('');
    const queryClient = useQueryClient();
    // Per account (and per viewed helper), so the next person to sign in on this phone never sees a cached board.
    const queryKey = ['follow-up-board', userId ?? 'none', who ?? ''];
@@ -1133,6 +1139,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const setTab = (kind: Tab) => {
       const next = new URLSearchParams(searchParams);
       next.set('tab', kind);
+      setSearch('');
       setSearchParams(next, { replace: true });
       // Leaving Calls: her taps there are contacts now, so her lists, log and pay are read again.
       if (tab === 'calls' && kind !== 'calls' && !sample) void query.refetch();
@@ -1307,6 +1314,27 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
             actions={actions}
          />
       ) : null;
+   // Nobody could reach them. On the admin's page they come before the normal list; a helper leaves them for now.
+   const everyone = board.team === 'all';
+   const team =
+      split && listTab ? (
+         <Group
+            title={everyone ? 'Your turn' : 'The team takes over'}
+            hint={
+               everyone
+                  ? 'No answer on 3 days, or a wrong number. The helper is not calling them now.'
+                  : 'No answer on 3 days, or a wrong number. No calls to them for now.'
+            }
+            rows={split.team}
+            kind={listTab}
+            actions={actions}
+         />
+      ) : null;
+   const counts = listTab ? todayCounts(rowsOf(board, listTab)) : null;
+   // Someone calls her back: find them on any list.
+   const searching = !!listTab && search.trim().length >= 2;
+   const found = searching ? LISTS.map((kind) => ({ kind, rows: findRows(rowsOf(board, kind), search) })) : [];
+   const canSearch = !!listTab && LISTS.some((kind) => rowsOf(board, kind).length > 0);
    const isEmpty = tab === 'contract' || tab === 'calls' ? false : listTab ? rowsOf(board, listTab).length === 0 : board.log.length === 0;
 
    return (
@@ -1366,7 +1394,24 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                   Too {badTime} to call now. Call between 10 AM and 8 PM, Philippine time.
                </p>
             ) : null}
-            {eveningElsewhere > 0 && otherTab ? (
+            {canSearch ? (
+               <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Find a name or number"
+                  aria-label="Find a name or number"
+                  autoComplete="off"
+                  className="mt-4 block min-h-[46px] w-full rounded-full border border-[#d9d0ff] bg-white px-5 text-[16px] text-[#2f2540] placeholder:text-[#8b7fa0] focus:border-[#6b55f7] focus:outline-none dark:border-[#4a3f5a] dark:bg-[#1c1727] dark:text-[#e6def2]"
+               />
+            ) : null}
+            {counts && !searching && counts.left + counts.done > 0 ? (
+               <p className={clsx('mt-3 px-1 text-[14px] font-semibold tabular-nums', MUTED)} data-testid="follow-up-today">
+                  {counts.left > 0 ? `${counts.left} left today` : 'All done for today'}
+                  {counts.done > 0 ? ` · ${counts.done} done` : ''}
+               </p>
+            ) : null}
+            {eveningElsewhere > 0 && otherTab && !searching ? (
                <button type="button" onClick={() => setTab(otherTab)} className={clsx(TEXT_BUTTON, 'mt-3 px-1')}>
                   {eveningElsewhere} more to call again on {otherTab === 'soon' ? 'Soon' : 'Overdue'}
                </button>
@@ -1385,6 +1430,14 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                      }
                   />
                </div>
+            ) : searching ? (
+               found.some((f) => f.rows.length) ? (
+                  found.map((f) => <Group key={f.kind} title={TAB_NAME[f.kind]} rows={f.rows} kind={f.kind} actions={actions} />)
+               ) : (
+                  <p className="mt-6 rounded-[14px] bg-dv2-card p-5 text-center text-[16px] text-[#594d65] dark:text-[#d9cfe6]">
+                     Nobody on your lists with that name or number
+                  </p>
+               )
             ) : isEmpty ? (
                <p className="mt-6 rounded-[14px] bg-dv2-card p-5 text-center text-[16px] text-[#594d65] dark:text-[#d9cfe6]">
                   {current.empty}
@@ -1406,6 +1459,14 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                      unsaved
                   />
                   {eveningFirst ? evening : null}
+                  {everyone ? team : null}
+                  <Group
+                     title="Their pay day passed"
+                     hint="They said they would pay, and did not. Call them first and ask for a new day."
+                     rows={split.broken}
+                     kind={listTab}
+                     actions={actions}
+                  />
                   {listTab === 'soon' ? (
                      <>
                         <Group
@@ -1425,8 +1486,9 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                      <Group title={current.title} rows={split.top} kind={listTab} actions={actions} />
                   )}
                   {eveningFirst ? null : evening}
+                  {everyone ? null : team}
                   <Group title="Waiting for their pay day" rows={split.waiting} kind={listTab} actions={actions} />
-                  <Group title="Done today" rows={split.doneToday} kind={listTab} actions={actions} done />
+                  <Group title="Done today" rows={split.done_today} kind={listTab} actions={actions} done />
                </>
             ) : null}
          </div>
