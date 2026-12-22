@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getPayWindow } from '@/views/dashboard-v2/components/NextLoanCard';
+import { getPayWindow } from '@/views/dashboard-v2/payWindow';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;

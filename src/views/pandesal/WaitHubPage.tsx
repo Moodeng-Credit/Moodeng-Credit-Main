@@ -13,6 +13,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useCallLesson } from '@/hooks/useCallLesson';
 import { useLocalization } from '@/i18n';
 import { CALL_LESSON_PATH } from '@/lib/callLesson';
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import { PANDESAL_KEYS, useOnce, usePandesalApi, useStill } from '@/views/pandesal/apiContext';
 import { PDL_ART } from '@/views/pandesal/art';
@@ -318,6 +319,7 @@ export function WaitHubView({ phpRate, initialView, extraTile }: { phpRate: numb
    const location = useLocation();
    const still = useStill();
    const once = useOnce();
+   const hideAmount = useRaiseAmountHidden();
    const fromSpin = (location.state as { from?: string } | null)?.from === 'spin';
    const hubQ = useQuery({
       queryKey: PANDESAL_KEYS.hub,
@@ -772,7 +774,7 @@ export function WaitHubView({ phpRate, initialView, extraTile }: { phpRate: numb
                            onClick={() => navigate('/dashboard')}
                         >
                            <img src={PDL_ART('gift')} alt="" draggable={false} />
-                           <span>{ht(lang, 'waiting', { a: money(h.limitClaims.total) })}</span>
+                           <span>{hideAmount ? ht(lang, 'hWaiting') : ht(lang, 'waiting', { a: money(h.limitClaims.total) })}</span>
                         </button>
                      ) : null}
                      {feedClaim ? (

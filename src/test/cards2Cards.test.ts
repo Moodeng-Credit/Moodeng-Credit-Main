@@ -16,6 +16,7 @@ import SpinRestingCard from '@/components/cards2/SpinRestingCard';
 import { FeeDiscountLine } from '@/components/feeDiscount/FeeDiscountLine';
 
 import { whichLoanView } from '@/lib/whichLoan';
+import '@/test/showRaiseAmounts';
 import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
 import LimitSpinWheel, { FIRST_LADDER_SLICE_VALUES } from '@/views/dashboard-v2/components/LimitSpinWheel';
 import { getLostSpinView, tierWheelSlices } from '@/views/dashboard-v2/limitSpinDisplay';
@@ -104,7 +105,7 @@ afterEach(() => {
 });
 
 describe('A1 your limit grew (claim card)', () => {
-   it.each(LANGS)('claim, then the tap: old number pushed out by the server’s new one, path walks (%s)', async (lang) => {
+   it.each(LANGS)('claim, then the tap: the dial ends on the server’s new limit (%s)', async (lang) => {
       state.locale = lang;
       await mount(createElement(LimitClaimCard));
       expect(q('[data-testid="limit-claim-card"]')).not.toBeNull();
@@ -113,15 +114,15 @@ describe('A1 your limit grew (claim card)', () => {
       // How much is never said before the tap (George, 2026-12-17).
       expect(q('[data-testid="cards2-tag"]')?.textContent).toBe('+$?');
       expect(container.textContent).not.toMatch(/\$\d/);
-      expect(q('[data-testid="cards2-sign"]')).toBeNull();
       await click(button);
       const done = q('[data-testid="limit-claim-done"]');
       expect(done?.getAttribute('data-state')).toBe('after');
       expect(done?.className).toContain(' on');
-      expect(q('[data-sign] .old')?.textContent).toBe('$15');
-      expect(q('[data-sign] .new')?.textContent).toBe('$25');
-      // (25 − 10) / (45 − 10): their own top, from the lowest limit.
-      expect(q('[data-testid="cards2-path"]')?.getAttribute('data-p')).toBe('0.429');
+      expect(q('[data-testid="cards2-tag"]')?.textContent).toBe('+$10');
+      expect(q('[data-testid="growing-dial-number"]')?.textContent).toBe('$25');
+      expect(q('[data-testid="limit-dial"]')?.getAttribute('data-fraction')).toBe('1.000');
+      // The amounts are shown in this suite, and still never how high it can go ($45).
+      expect(container.innerHTML).not.toContain('$45');
       expect(container.textContent).toContain(lang === 'en' ? 'Your limit grew.' : 'Lumaki ang limit mo.');
       expect(container.textContent).toContain(lang === 'en' ? 'New limit: $25' : 'Bagong limit: $25');
       expectClean(container.textContent ?? '');
@@ -158,7 +159,7 @@ describe('A1 your limit grew (claim card)', () => {
       expect(q('[data-testid="cards2-nice"]')?.textContent).toBe('Nice');
    });
 
-   it('nothing claimed (another tab): no celebration; no top known: no path', async () => {
+   it('nothing claimed (another tab): no celebration; no top known: the same card', async () => {
       state.claimAnswer = null;
       await mount(createElement(LimitClaimCard));
       await click(q('[data-testid="limit-claim-button"]'));
@@ -171,8 +172,7 @@ describe('A1 your limit grew (claim card)', () => {
       state.ceiling = null;
       await mount(createElement(LimitClaimCard));
       await click(q('[data-testid="limit-claim-button"]'));
-      expect(q('[data-sign] .new')?.textContent).toBe('$18');
-      expect(q('[data-testid="cards2-path"]')).toBeNull();
+      expect(q('[data-testid="growing-dial-number"]')?.textContent).toBe('$18');
    });
 
    it('with motion, the moment plays once after the answer', async () => {

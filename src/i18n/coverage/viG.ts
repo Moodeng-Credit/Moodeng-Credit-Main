@@ -712,5 +712,11 @@ export const vietnameseCoverageG: Record<string, string> = {
    // Loan form while another loan or request uses part of the limit (Dec 2026). NEEDS A NATIVE CHECK.
    'Left to borrow: $': 'Còn có thể vay: $',
    'You have $50 left to borrow right now.': 'Hiện bạn còn có thể vay $50.',
-   'What you can still borrow while your other loan or request is open.': 'Số tiền bạn còn có thể vay khi khoản vay hoặc yêu cầu khác vẫn đang mở.'
+   'What you can still borrow while your other loan or request is open.': 'Số tiền bạn còn có thể vay khi khoản vay hoặc yêu cầu khác vẫn đang mở.',
+   // The borrower home's limit dial (its tour step and tip). NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   'This is how much you can borrow right now. The line shows how much of it is free.':
+      'Đây là số tiền bạn có thể vay ngay bây giờ. Đường kẻ cho biết còn trống bao nhiêu.',
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   'Pay back a full-limit loan in its best days and your limit will probably go up.':
+      'Trả khoản vay đủ hạn mức vào những ngày tốt nhất và hạn mức của bạn nhiều khả năng sẽ tăng.'
 };

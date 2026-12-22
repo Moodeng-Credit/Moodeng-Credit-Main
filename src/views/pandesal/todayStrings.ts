@@ -39,6 +39,17 @@ export const TODAY_STRINGS = {
       fil: "Sa'yo ang +$1! Naka-save ito at papasok kapag puwede na."
    },
    missionWon: { en: '+${a} on your limit! Claim it on your dashboard.', fil: '+${a} sa limit mo! I-claim sa dashboard mo.' },
+   // raise_amount_hidden (owner, 2026-12-22): a raise that still waits is said without the dollars.
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   hMissionSaved: {
+      en: 'A limit boost is yours! It is saved and lands when it can.',
+      fil: "Sa'yo ang dagdag sa limit! Naka-save ito at papasok kapag puwede na."
+   },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   hMissionWon: {
+      en: 'A limit boost is waiting! Claim it on your dashboard.',
+      fil: 'May naghihintay na dagdag sa limit mo! I-claim sa dashboard mo.'
+   },
    missionMiss: {
       en: 'Not this time. Your luck grows when you play.',
       fil: 'Hindi pa ngayon. Lumalakas ang swerte mo kapag naglalaro ka.'
@@ -76,6 +87,8 @@ export const TODAY_STRINGS = {
    wTitleExtra: { en: 'Extra spin for paying early!', fil: 'Extra spin dahil maaga kang nagbayad!' },
    wBody: { en: 'Spin for Pandesal.', fil: 'I-spin para sa Pandesal.' },
    wBodyLimit: { en: 'Spin for Pandesal or +$1 limit.', fil: 'I-spin para sa Pandesal o +$1 limit.' },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   hwBodyLimit: { en: 'Spin for Pandesal or a limit boost.', fil: 'I-spin para sa Pandesal o dagdag sa limit.' },
    wResult: { en: 'Nice spin!', fil: 'Ang galing!' },
    wPandesal: { en: 'Pandesal', fil: 'Pandesal' },
    wPlay: { en: 'Play a game', fil: 'Maglaro' },
@@ -86,6 +99,7 @@ export const TODAY_STRINGS = {
    wLimitWon: { en: 'limit! 🎉', fil: 'limit! 🎉' },
    wLimitPaced: { en: 'You can borrow ${a} more now.', fil: 'Puwede ka nang humiram ng ${a} pa.' },
    wLimitClaim: { en: 'Claim +${a}', fil: 'I-claim ang +${a}' },
+   hwLimitClaim: { en: 'Claim', fil: 'I-claim' },
    wLimitClaimed: { en: 'Your limit is now ${a}', fil: 'Ang limit mo ay ${a} na' },
    wLimitWeek: { en: 'More limit spins on {d}', fil: 'May limit spins ulit sa {d}' },
    wLimitRepay: { en: 'Repay a loan on time to unlock limit spins', fil: 'Magbayad nang on time para ma-unlock ang limit spins' },
@@ -93,6 +107,8 @@ export const TODAY_STRINGS = {
    // NEEDS A NATIVE SPEAKER CHECK (2026-12-03): fil.
    wLimitUsed: { en: 'Limit spins are used up for now', fil: 'Ubos na ang limit spins sa ngayon' },
    spinGotLimit: { en: '+${a} limit', fil: '+${a} limit' },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   hSpinGotLimit: { en: 'Limit boost', fil: 'Dagdag sa limit' },
    failed: { en: 'That did not work. Tap again.', fil: 'Hindi gumana. I-tap ulit.' },
    busy: { en: 'One moment…', fil: 'Sandali lang…' }
 } satisfies Record<string, Pair>;

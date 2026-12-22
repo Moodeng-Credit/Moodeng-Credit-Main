@@ -134,7 +134,7 @@ So if you want to grow your reputation quickly, Trust-Building Loans are a great
 
 ### How do I increase my credit limit?
 
-Your credit limit goes up when you borrow your full limit and repay it on time. These are called Credit-Building Loans.
+Your credit limit will probably go up when you borrow your full limit and repay it on time. These are called Credit-Building Loans.
 
 If your limit is $20 and you only borrow $15, that doesn't count toward the next level — even if you repay it perfectly. The system needs to see you can handle the full limit before it raises the ceiling.
 
@@ -158,7 +158,7 @@ Each person can only verify one account, so the borrower profile and repayment h
 
 ### How do borrowers increase their credit limit?
 
-Borrowers increase their credit limit by taking out a Credit-Building Loan and borrowing their full current limit. If they repay that full-limit loan on time, they level up and unlock a higher credit limit.
+Borrowers increase their credit limit by taking out a Credit-Building Loan and borrowing their full current limit. If they repay that full-limit loan on time, their credit limit will probably go up.
 
 If they borrow below their limit, it is a Trust-Building Loan instead. That does not level them up, but it helps build a stronger repayment record and better borrower stats on the platform.
 

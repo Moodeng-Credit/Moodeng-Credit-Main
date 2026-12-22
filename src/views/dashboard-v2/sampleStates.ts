@@ -95,6 +95,21 @@ export const SAMPLE_STATES: Record<Exclude<DashboardV2PreviewState, 'real'>, Das
       showWithdraw: true,
       rewards: { ...EMPTY_REWARDS, streak: { current: 0, best: 0, nextStep: 1, toGo: 1, nextPhp: 50 } }
    },
+   // Verified, nothing borrowed: the full line, "Nothing to pay" and "Request a loan".
+   noLoan: {
+      ...SAMPLE_BASE,
+      isVerified: true,
+      pandesal: 30,
+      mood: 'repaid',
+      creditLevel: 1,
+      creditLimit: 15,
+      creditInUse: 0,
+      creditHint: { highlight: '$15', rest: ' full-limit loan unlocks LV.2' },
+      summary: { repaymentsTotal: 1, active: 0, pending: 0, defaulted: 0 },
+      dues: [],
+      hasOverdue: false,
+      rewards: { ...EMPTY_REWARDS, streak: { current: 0, best: 0, nextStep: 1, toGo: 1, nextPhp: 50 } }
+   },
    defaulted: {
       ...SAMPLE_BASE,
       isVerified: true,
@@ -106,7 +121,7 @@ export const SAMPLE_STATES: Record<Exclude<DashboardV2PreviewState, 'real'>, Das
       creditHint: { highlight: '$15', rest: ' full-limit loan unlocks LV.2' },
       summary: { repaymentsTotal: 1, active: 5, pending: 1.68, defaulted: 3 },
       dues: [
-         { id: 'sample-due-0', amount: 3, daysRemaining: 0, deadline: sampleDeadline(0), lenderName: 'Maricar Cruz', isOverdue: true },
+         { id: 'sample-due-0', amount: 3, daysRemaining: -3, deadline: sampleDeadline(-3), lenderName: 'Maricar Cruz', isOverdue: true },
          { id: 'sample-due-1', amount: 5, daysRemaining: 5, deadline: sampleDeadline(5), lenderName: 'Maricar Cruz', isOverdue: false },
          {
             id: 'sample-due-2',

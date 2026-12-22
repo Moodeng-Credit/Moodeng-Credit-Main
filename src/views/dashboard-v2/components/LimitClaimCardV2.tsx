@@ -4,7 +4,6 @@ import { cards2Copy } from '@/components/cards2/copy';
 import LimitGrewCard from '@/components/cards2/LimitGrewCard';
 
 import { useBorrowAgain } from '@/hooks/useBorrowAgain';
-import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { useClaimLimitIncrease, useLimitClaims } from '@/hooks/useLimitClaims';
 
 import { useLocalization } from '@/i18n';
@@ -15,12 +14,13 @@ import {
    type LimitClaimWait,
    LimitClaimWaiting
 } from '@/views/dashboard-v2/components/LimitClaimCard';
+import { useCurrentLimit } from '@/views/dashboard-v2/currentLimit';
 import ShareWinButton, { ShareWinCard } from '@/views/shareWins/ShareWinButton';
 
 // Cards v2 (switch cards_v2) look of the limit claim card: the same data path as LimitClaimCard (the server's
-// total waiting, ONE "Claim" tap, the limit the server answered), drawn as card A1. The old number on
-// the sign is the server's answer minus what it claimed; nothing is worked out here. Their own top (the path)
-// only once their ceiling is known.
+// total waiting, ONE "Claim" tap, the limit the server answered), drawn as card A1. The number
+// the line starts from is the server's answer minus what it claimed; nothing is worked out here, and how high the limit
+// can go is never shown.
 // After the tap: "Request a new loan" when a request would be taken right now (public.my_borrow_again). Any missing
 // papers are asked by the loan form itself (papers step), never here (George, 2026-12-17).
 
@@ -40,7 +40,7 @@ export default function LimitClaimCardV2({
    const { locale } = useLocalization();
    const { claims } = useLimitClaims(enabled);
    const claim = useClaimLimitIncrease();
-   const { ceiling, known } = useLimitCeilingState(enabled);
+   const current = useCurrentLimit();
    const [result, setResult] = useState<{ claimed: number; newLimit: number } | null>(null);
    const [answer, setAnswer] = useState<{ claimedLimit: number | null; wait: LimitClaimWait | null }>({ claimedLimit: null, wait: null });
    const [closed, setClosed] = useState(false);
@@ -86,7 +86,7 @@ export default function LimitClaimCardV2({
          <LimitGrewCard
             className={className}
             copy={copy}
-            top={known && ceiling ? ceiling.ceiling : null}
+            current={current}
             onClaim={onClaim}
             onNice={() => setClosed(true)}
             onRequest={canRequest ? () => window.location.assign(LOAN_FORM_HREF) : null}

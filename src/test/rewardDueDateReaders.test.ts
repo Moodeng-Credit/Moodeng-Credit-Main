@@ -199,7 +199,6 @@ describe('V2 web readers: a moved loan reads like the unmoved one; nothing moved
       expect(fast).toContain('rewardDueDate: loanRewardDueDate(loan),');
       expect(fast).toContain('getRewardFromAt(loan.fundedAt, loanRewardDueDate(loan), zone)');
       expect(read('src/views/dashboard-v2/useDashboardV2Model.ts')).toContain('getRewardFromAt(loan.fundedAt, loanRewardDueDate(loan), getLoanTimezone(loan))');
-      expect(read('src/views/dashboard-v2/DashboardV2.tsx')).toContain('countsFromAt(openFullLimitLoan.fundedAt, loanRewardDueDate(openFullLimitLoan)');
       // The app's loans are read whole (select '*'), so due_moved_days arrives without naming it.
       expect(read('src/store/slices/loanSlice.ts')).toContain("supabase.from('loans').select('*')");
    });

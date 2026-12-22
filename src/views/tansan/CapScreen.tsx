@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ASSET } from '@/views/tansan/config';
 import { easeInOut, fullLength, grabEdge, passedAuto, PEEL, peelDir, type Pt, startEdge } from '@/views/tansan/sims/peel';
 import { tone } from '@/views/tansan/sound';
-import type { TansanT } from '@/views/tansan/strings';
+import { goldCapMark, type TansanT } from '@/views/tansan/strings';
 import type { CapRow, PeelResult, TansanApi } from '@/views/tansan/types';
 
 const HUES = [0, 55, 100, 262];
@@ -105,7 +105,7 @@ function paint(cv: HTMLCanvasElement, r: PeelResult, f: Fold, t: TansanT, redraw
    const fam = 'ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",system-ui,sans-serif';
    if (gold) {
       x.font = `900 104px ${fam}`;
-      x.fillText(`+$${r.golden?.amount ?? 1}`, c, c - 16);
+      x.fillText(goldCapMark(r.golden), c, c - 16);
       x.font = `800 34px ${fam}`;
       x.fillText(t('goldPrint'), c, c + 62);
    } else {

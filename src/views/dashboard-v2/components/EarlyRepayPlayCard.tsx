@@ -2,8 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 
 import { usePace } from '@/hooks/usePace';
 
-import { EARLY_PLAY_COPY, EARLY_PLAY_SPIN_PATH, earlyPlayLanguage, earlyPlayView, earlySpinKind, type EarlySpinKind } from '@/lib/earlyRepayPlay';
+import { EARLY_PLAY_SPIN_PATH, earlyPlayView, earlySpinKind, type EarlySpinKind, earlySpinLabel } from '@/lib/earlyRepayPlay';
 import { fetchMyPaceBump, type PaceQuest } from '@/lib/pace';
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { usePlayEntry } from '@/views/pandesal/entry';
 import { useTodayState } from '@/views/pandesal/TodayCard';
 
@@ -41,6 +42,7 @@ export default function EarlyRepayPlayCard({
    spinOnly?: { title: string; body: string; kind: 'limit' | 'plain' };
 }) {
    const reads = enabled && !spinOnly;
+   const hideAmount = useRaiseAmountHidden();
    const { pace } = usePace(reads);
    const { data: bump } = useQuery({
       queryKey: EARLY_PLAY_BUMP_KEY,
@@ -51,20 +53,20 @@ export default function EarlyRepayPlayCard({
    });
    const play = usePlayEntry(reads);
    const today = useTodayState(reads && spinButton);
-   const spinCopy = EARLY_PLAY_COPY[earlyPlayLanguage(language)];
    const view = spinOnly
       ? {
            title: spinOnly.title,
            body: spinOnly.body,
            quest: null,
-           play: { label: spinOnly.kind === 'limit' ? spinCopy.spinLimit : spinCopy.spin, to: EARLY_PLAY_SPIN_PATH }
+           play: { label: earlySpinLabel(spinOnly.kind, language, hideAmount), to: EARLY_PLAY_SPIN_PATH }
         }
       : earlyPlayView({
       language,
       quest: preview ? (preview.quest ?? null) : (pace?.quest ?? null),
       bump: preview ? (preview.bump ?? null) : (bump ?? null),
       playTo: preview ? (preview.playTo ?? null) : (play?.to ?? null),
-      spin: !spinButton ? null : preview ? (preview.spin ?? null) : earlySpinKind(today)
+      spin: !spinButton ? null : preview ? (preview.spin ?? null) : earlySpinKind(today),
+      hideAmount
    });
    return (
       <section

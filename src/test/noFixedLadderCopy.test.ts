@@ -265,7 +265,7 @@ describe('no tier name and no "tier" in what a borrower reads', () => {
       expect(ruleFiles.length).toBeGreaterThan(20);
       for (const must of [
          'limitSpinDisplay.ts',
-         'NextLoanCard.tsx',
+         'homeCopy.ts',
          'LimitSpinWheel.tsx',
          'LimitClaimCard.tsx',
          'Repay.tsx',

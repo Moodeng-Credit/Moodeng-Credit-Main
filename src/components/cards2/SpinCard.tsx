@@ -5,7 +5,6 @@ import {
    Cards2Card,
    MoodengPose,
    PaintedHeader,
-   PathProgress,
    prefersReducedMotion,
    PurpleButton,
    QuietButton,
@@ -13,7 +12,9 @@ import {
    WoodenSign
 } from '@/components/cards2/primitives';
 import SpinWheelSvg, { type WheelValue } from '@/components/cards2/SpinWheelSvg';
+import GrowingLimitDial from '@/components/limitDial/GrowingLimitDial';
 
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { afterSpinSave, getSpinResultView, pickLandingSlices } from '@/views/dashboard-v2/limitSpinDisplay';
 // Pandesal hub hook (spec 6q): a missed spin hands off to "While you wait" when the hub is on.
 import { LostSpinHandoff } from '@/views/pandesal/entry';
@@ -27,6 +28,8 @@ import CapHandoff from '@/views/tansan/CapHandoffLazy';
 // wooden sign (pushed to the new number only when the raise does not wait for the Claim tap); a miss reads
 // "Try again next time". No sound, no vibration. Reduced motion: no turning, the
 // end state at once.
+// raise_amount_hidden: no dollars on the slices until it lands (a star instead); the slice it lands on, the ticket, the
+// sign and the line under the art (GrowingLimitDial) show the amount. Never how high the limit can go.
 
 export type SpinCardProps = {
    sliceValues?: ReadonlyArray<WheelValue> | null;
@@ -52,7 +55,6 @@ const AGAIN_CHANCE = 0.35;
 const TURNS = 3;
 const SPIN_MS = 1400;
 const BIG_WIN = 5;
-const PATH_START = 10;
 const BACKGROUNDS = ['bg-spin-a', 'bg-spin-b', 'bg-spin-c'] as const;
 const CONFETTI = ['#6b55f7', '#ffd34d', '#34a853', '#ff8fb8', '#4492f1'];
 
@@ -89,7 +91,10 @@ export default function SpinCard({
    const [retried, setRetried] = useState(false);
    const [angle, setAngle] = useState(0);
    const [relabel, setRelabel] = useState<{ index: number; value: number } | null>(null);
+   const [landedOn, setLandedOn] = useState<number | null>(null);
+   const hideAmount = useRaiseAmountHidden();
    const [on, setOn] = useState(false);
+   const still = useMemo(() => prefersReducedMotion(), []);
    const [busy, setBusy] = useState(false);
    const [saveFailed, setSaveFailed] = useState(false);
    const failures = useRef(0);
@@ -116,7 +121,7 @@ export default function SpinCard({
       },
       []
    );
-   // The result plays once: the sign pushes and the pin walks a beat after it lands.
+   // The result plays once: the sign pushes and the line moves a beat after it lands.
    useEffect(() => {
       if (!done) return;
       if (prefersReducedMotion()) {
@@ -158,6 +163,7 @@ export default function SpinCard({
             setPhase('again');
             return;
          }
+         setLandedOn(index);
          setPhase('done');
       };
       setPhase('spinning');
@@ -238,7 +244,6 @@ export default function SpinCard({
    const title = done ? (lost ? lost.title : copy.niceSpin) : phase === 'again' ? copy.oneMore : copy.spinReady;
    const winText = `+$${amount > 0 ? amount : bonus}`;
    const state = done ? 'after' : phase === 'again' ? 'again' : phase === 'spinning' ? 'spinning' : 'before';
-   const top = ceilingKnown && ceiling ? ceiling : null;
 
    return (
       <div className="w-full" data-testid="limit-spin">
@@ -267,7 +272,13 @@ export default function SpinCard({
                            data-testid="cards2-wheel"
                            data-angle={angle.toFixed(1)}
                         >
-                           <SpinWheelSvg values={values} againWord={copy.again} relabel={relabel} />
+                           <SpinWheelSvg
+                              values={values}
+                              againWord={copy.again}
+                              relabel={relabel}
+                              hideAmounts={hideAmount}
+                              landed={landedOn}
+                           />
                         </div>
                         <button
                            type="button"
@@ -317,15 +328,21 @@ export default function SpinCard({
                ) : null}
             </PaintedHeader>
             <div className="body">
-               <PathProgress
-                  start={Math.min(PATH_START, fromLimit)}
-                  from={fromLimit}
-                  to={toLimit}
-                  top={top}
-                  moved={limitMoved && on}
-                  topWord={copy.top}
-                  ariaLabel={copy.pathAria(limitMoved && on ? toLimit : fromLimit, top ?? toLimit)}
-               />
+               {/* The limit moved: the same line as on the home, back to the old limit and forward to the new one. Not on a
+                   miss, nor while the raise waits for Claim (that card shows it). */}
+               {limitMoved ? (
+                  <GrowingLimitDial
+                     label={copy.yourLimit}
+                     doneLabel={copy.limitIs}
+                     current={fromLimit}
+                     from={fromLimit > 0 ? fromLimit : null}
+                     to={toLimit}
+                     play={on}
+                     still={still}
+                     // Its paper is cream in dark mode too.
+                     lightPaper
+                  />
+               ) : null}
                {!done ? (
                   <p className="hint" data-testid="cards2-spin-hint">
                      {copy.spinFinger}{' '}

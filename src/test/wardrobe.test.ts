@@ -103,7 +103,9 @@ const check = (name: string, markup: string) => {
 };
 const fixture = (name: string) => readFileSync(FIX + name, 'utf8');
 
-// Fixtures captured from the untouched origin/staging tree (CAPTURE=1, before any wardrobe edit); never re-capture.
+// Fixtures captured from the untouched origin/staging tree (CAPTURE=1, before any wardrobe edit); the two dashboard-base
+// ones once more when the home was redrawn on purpose ("credit line dial", 2026-12-22). Never re-capture to make a red
+// test green.
 describe('wardrobe switch off: bakery and dashboard are exactly the base branch', () => {
    for (const locale of ['en', 'fil'] as const) {
       for (const preset of ['base', 'rich', 'owner']) {

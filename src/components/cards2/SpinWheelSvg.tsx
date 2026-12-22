@@ -9,10 +9,21 @@ const CREAM = ['#fff7df', '#ffe7a6'];
 const MID = ['#d8ccff', '#cfe8ff'];
 const AGAIN = '#bfecd3';
 const TOP = '#ff7f4c';
+/** A winning slice while the amounts are hidden (raise_amount_hidden). Reads the same at any turn of the wheel. */
+export const WIN_MARK = '★';
 
 const pol = (r: number, deg: number): [string, string] => {
    const a = ((deg - 90) * Math.PI) / 180;
    return [(r * Math.cos(a)).toFixed(2), (r * Math.sin(a)).toFixed(2)];
+};
+
+/** Amounts hidden: every winning slice looks alike (cream, soft, cream…), so no colour says which one is bigger. */
+const evenFills = (values: readonly WheelValue[]) => {
+   const soft = [...CREAM, ...MID];
+   let next = 0;
+   return values.map((value) =>
+      value === 'again' ? { fill: AGAIN, ink: '#1d6b47', top: false } : { fill: soft[next++ % soft.length], ink: INK, top: false }
+   );
 };
 
 /** Colour by rank among the numbers on this wheel: the biggest is coral, the smallest cream, the rest soft. */
@@ -35,7 +46,9 @@ export default function SpinWheelSvg({
    againWord,
    relabel,
    dim = false,
-   blank = false
+   blank = false,
+   hideAmounts = false,
+   landed = null
 }: {
    values: readonly WheelValue[];
    againWord: string;
@@ -44,10 +57,14 @@ export default function SpinWheelSvg({
    dim?: boolean;
    /** No words on the slices (the resting wheel: no amounts are promised while it waits). */
    blank?: boolean;
+   /** raise_amount_hidden: a star on the winning slices, no dollars, until the wheel has landed. */
+   hideAmounts?: boolean;
+   /** The slice it stopped on (null = still turning): its amount shows. */
+   landed?: number | null;
 }) {
    const n = Math.max(values.length, 1);
    const u = 360 / n;
-   const fills = fillsFor(values);
+   const fills = hideAmounts ? evenFills(values) : fillsFor(values);
    const narrow = u < 59;
    return (
       <svg
@@ -64,7 +81,7 @@ export default function SpinWheelSvg({
             const p0 = pol(92, a0);
             const p1 = pol(92, a1);
             const { fill, ink, top } = fills[index];
-            const label = value === 'again' ? againWord : `+$${value}`;
+            const label = value === 'again' ? againWord : hideAmounts && landed !== index ? WIN_MARK : `+$${value}`;
             return (
                <g key={index} data-slice={index} data-value={String(value)}>
                   <path

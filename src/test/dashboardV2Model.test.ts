@@ -10,12 +10,7 @@ import { EMPTY_REWARDS, isValidInviteCode, normalizeInviteCode, parseMyRewards }
 import { type Loan, LoanStatus, RepaymentStatus } from '@/types/loanTypes';
 import DashboardV2Hero from '@/views/dashboard-v2/components/DashboardV2Hero';
 import { MilestonePopup } from '@/views/dashboard-v2/components/DashboardV2Popups';
-import {
-   LoanSummarySection,
-   MilestonesSection,
-   RewardsWaitingCard,
-   UpcomingDuesSection
-} from '@/views/dashboard-v2/components/DashboardV2Sections';
+import { RewardsWaitingCard } from '@/views/dashboard-v2/components/DashboardV2Sections';
 import {
    buildInviteLink,
    getCreditLevelProgress,
@@ -28,6 +23,7 @@ import {
    toDashboardV2MilestoneList,
    toDashboardV2Milestones
 } from '@/views/dashboard-v2/dashboardV2Model';
+import { homeCopy } from '@/views/dashboard-v2/homeCopy';
 import { SAMPLE_STATES } from '@/views/dashboard-v2/sampleStates';
 import type { DashboardMilestone } from '@/views/dashboard/dashboardHelpers';
 
@@ -169,37 +165,21 @@ describe('dashboard v2 sample states render', () => {
    const render = (element: ReturnType<typeof createElement>) =>
       renderToStaticMarkup(createElement(LocalizationProvider, null, createElement(MemoryRouter, null, element)));
 
-   it('renders the hero for each design state', () => {
-      const unverifiedHero = render(createElement(DashboardV2Hero, { model: SAMPLE_STATES.unverified, showRealAvatar: false }));
-      expect(unverifiedHero).toContain('First loan');
-      // Gate closed (the default): today's copy, word for word (switches-off review V3).
-      expect(unverifiedHero).toContain(' to unlock your $15 loan');
-      expect(unverifiedHero).toContain('Get verified to unlock your first $15 loan.');
-      const openHero = render(createElement(DashboardV2Hero, { model: SAMPLE_STATES.unverified, showRealAvatar: false, ladderLive: true }));
-      expect(openHero).toContain('Get verified to unlock your first loan.');
-      // Verified: the top-right shows borrowing room ($15 limit − $6.68 in use).
-      const verifiedHero = render(createElement(DashboardV2Hero, { model: SAMPLE_STATES.verified, showRealAvatar: false }));
-      expect(verifiedHero).toContain('$8.32');
-      expect(verifiedHero).toContain(' of $15 left');
-   });
-
-   it('renders the overdue row with Pay Now and empty dues copy', () => {
-      expect(render(createElement(UpcomingDuesSection, { model: SAMPLE_STATES.defaulted }))).toContain('Pay Now');
-      expect(render(createElement(UpcomingDuesSection, { model: SAMPLE_STATES.unverified }))).toContain('No Active Loans');
-   });
-
-   it('renders milestones and loan summary values', () => {
-      expect(
+   it('the scene: verified or not, and the words over Moodeng never name an amount', () => {
+      const scene = (state: 'unverified' | 'verified') =>
          render(
-            createElement(MilestonesSection, {
-               model: SAMPLE_STATES.verified,
-               allMilestonesHref: '/x',
-               onGet: () => undefined,
-               onClaim: () => undefined
+            createElement(DashboardV2Hero, {
+               model: SAMPLE_STATES[state],
+               copy: homeCopy('en'),
+               showRealAvatar: false,
+               onVerify: () => undefined,
+               tiersOpen: false,
+               onTiersOpenChange: () => undefined
             })
-         )
-      ).toContain('Post your first loan request');
-      expect(render(createElement(LoanSummarySection, { model: SAMPLE_STATES.defaulted }))).toContain('3.00');
+         );
+      expect(scene('unverified')).toContain('Unverified');
+      expect(scene('verified')).toContain('Verified');
+      for (const state of ['unverified', 'verified'] as const) expect(scene(state).replace(/<[^>]+>/g, ' ')).not.toMatch(/\$/);
    });
 
    it('shows every waiting reward with how to claim', () => {

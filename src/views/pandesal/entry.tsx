@@ -8,6 +8,7 @@ import { QueryClient, QueryClientContext, useQuery, useQueryClient } from '@tans
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { PANDESAL_REWARD, PHP_REWARD, type StreakRewardUnit } from '@/views/dashboard-v2/dashboardV2Model';
 import { PANDESAL_KEYS, useEntryState, useOnce, usePandesalApi } from '@/views/pandesal/apiContext';
 import { PDL_ART } from '@/views/pandesal/art';
@@ -19,12 +20,13 @@ import { wornOutfit } from '@/views/pandesal/wardrobe';
 export const BAKERY_PATH = '/bakery';
 export const WAIT_HUB_PATH = '/while-you-wait';
 
-/** Dashboard: the Pandesal basket chip "42 · Trade" with a "+$1 ready" / "Claim" badge. */
+/** Dashboard: the Pandesal basket chip "42 · Trade" with a "+$1 ready" / "Claim" badge ("Boost ready" while raises are hidden). */
 export function PandesalBasketChip({ className = '' }: { className?: string }) {
    const { locale } = useLocalization();
    const navigate = useNavigate();
    const api = usePandesalApi();
-   const chip = chipView(useEntryState(), pdlLang(locale));
+   const hideAmount = useRaiseAmountHidden();
+   const chip = chipView(useEntryState(), pdlLang(locale), hideAmount);
    if (!chip) return null;
    return (
       <div className={`flex justify-end ${className}`} data-testid="pandesal-chip-row">
@@ -275,14 +277,15 @@ export function BakeryVisitLink({ enabled = true }: { enabled?: boolean }) {
    );
 }
 
-/** Limit card: the quiet "Want +$1? Trade Pandesal". */
+/** Limit card: the quiet "Want +$1? Trade Pandesal" ("Want a small boost?" while raises are hidden). */
 export function TradePandesalLink() {
    const { locale } = useLocalization();
+   const hideAmount = useRaiseAmountHidden();
    const entry = useEntryState();
    if (!entry?.bakery) return null;
    return (
       <Link to={BAKERY_PATH} className={`${QUIET_LINK} self-start px-0 text-[14px]`} data-testid="trade-pandesal-link">
-         {bt(pdlLang(locale), 'want', { a: money(entry.limitStep) })}
+         {hideAmount ? bt(pdlLang(locale), 'hWant') : bt(pdlLang(locale), 'want', { a: money(entry.limitStep) })}
       </Link>
    );
 }

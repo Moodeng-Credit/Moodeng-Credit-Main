@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { HouseRoom } from '@/app/chomp/page';
 import { type LevelReward, parseChompPandesal, parseLevelReward } from '@/lib/chompRewards';
+import '@/test/showRaiseAmounts';
 import { PandesalApiProvider } from '@/views/pandesal/apiContext';
 import { createMockPandesalApi, makeWorld } from '@/views/pandesal/mockApi';
 import { HUB_STRINGS } from '@/views/pandesal/strings';

@@ -1,5 +1,6 @@
 // Moodeng's Panaderya: what each screen SHOWS, worked out from the server's answers in one pure place (no React,
 // no network). The server decides prices, amounts, caps and whether a trade happens; nothing here changes them.
+import { isRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { bt, money, type PdlLang } from '@/views/pandesal/strings';
 import type {
    BakeryItem,
@@ -29,15 +30,19 @@ export const rollSprites = (n: number) => (n <= 0 ? 0 : Math.min(MAX_ROLLS, Math
 
 export const itemById = (s: BakeryState, id: ItemId): BakeryItem | null => s.items.find((it) => it.id === id) ?? null;
 
-export const itemName = (lang: PdlLang, id: ItemId, amount = SHELF_DOLLARS): string => {
-   if (id === 'limit') return bt(lang, 'n_limit', { a: money(amount) });
+/**
+ * `hideAmount` (here and below) = switch raise_amount_hidden: how much the limit grows, and how high it can go, show
+ * only once it has landed. The price in Pandesal always shows.
+ */
+export const itemName = (lang: PdlLang, id: ItemId, amount = SHELF_DOLLARS, hideAmount: boolean = isRaiseAmountHidden()): string => {
+   if (id === 'limit') return hideAmount ? bt(lang, 'hn_limit') : bt(lang, 'n_limit', { a: money(amount) });
    if (id === 'fee') return bt(lang, 'n_fee', { a: money(amount) });
    return bt(lang, id === 'spin' ? 'n_spin' : 'n_lucky');
 };
 
 /** The number painted on the item's art (sign / ticket / tag); null = the art carries no number (the wheel). */
-export const itemArtLabel = (id: ItemId, amount = SHELF_DOLLARS): string | null =>
-   id === 'limit' ? `+$${money(amount)}` : id === 'fee' ? `−$${money(amount)}` : id === 'lucky' ? '★' : null;
+export const itemArtLabel = (id: ItemId, amount = SHELF_DOLLARS, hideAmount: boolean = isRaiseAmountHidden()): string | null =>
+   id === 'limit' ? (hideAmount ? '↑' : `+$${money(amount)}`) : id === 'fee' ? `−$${money(amount)}` : id === 'lucky' ? '★' : null;
 
 /** "Jan 20" / "Ene 20" from the server's Manila day (YYYY-MM-DD); null when it is not a day. */
 const MONTHS: Record<PdlLang, string[]> = {
@@ -58,7 +63,8 @@ export const dayLabel = (lang: PdlLang, day: string | null | undefined): string 
 export const reasonText = (
    lang: PdlLang,
    it: Pick<BakeryItem, 'reason'> & Partial<Pick<BakeryItem, 'why' | 'backOn' | 'winsCap'>>,
-   prize = SHELF_DOLLARS
+   prize = SHELF_DOLLARS,
+   hideAmount: boolean = isRaiseAmountHidden()
 ): string => {
    if (it.why === 'soon') return bt(lang, 'soon');
    const d = dayLabel(lang, it.backOn);
@@ -74,7 +80,8 @@ export const reasonText = (
       case 'tried_today':
          return bt(lang, 'r_tried');
       default:
-         if (it.why === 'wins' && d && it.winsCap) return bt(lang, 'r_wins', { n: it.winsCap, a: money(prize), d });
+         if (it.why === 'wins' && d && it.winsCap)
+            return hideAmount ? bt(lang, 'hr_wins', { n: it.winsCap, d }) : bt(lang, 'r_wins', { n: it.winsCap, a: money(prize), d });
          if (it.why === 'have_one') return bt(lang, 'r_haveOne');
          if (it.why === 'monthly' && d) return bt(lang, 'r_monthly', { d });
          return bt(lang, 'notNow');
@@ -112,24 +119,27 @@ export type CardView = {
    dim: boolean;
 };
 
-export const cardView = (s: BakeryState, item: BakeryItem, lang: PdlLang): CardView => {
+export const cardView = (s: BakeryState, item: BakeryItem, lang: PdlLang, hideAmount: boolean = isRaiseAmountHidden()): CardView => {
    const prize = givesOf(s, 'limit');
    const amount = item.gives ?? SHELF_DOLLARS;
    const soon = !item.available && item.why === 'soon';
    const state: CardState = soon ? 'soon' : !item.available ? 'blocked' : item.canAfford ? 'ok' : 'short';
-   const month = item.id === 'limit' && !soon ? s.month : null;
+   // The month's cap says how far the limit can go: left out while raises are hidden.
+   const month = item.id === 'limit' && !soon && !hideAmount ? s.month : null;
    const pays = s.hint;
    return {
       id: item.id,
       state,
-      name: itemName(lang, item.id, amount),
-      art: itemArtLabel(item.id, amount),
+      name: itemName(lang, item.id, amount, hideAmount),
+      art: itemArtLabel(item.id, amount, hideAmount),
       price: item.reason === 'at_top' ? null : item.price,
       explain:
          item.id === 'fee'
             ? bt(lang, 'x_fee', { a: money(amount) })
             : item.id === 'lucky'
-              ? bt(lang, 'x_lucky', { a: money(prize) })
+              ? hideAmount
+                 ? bt(lang, 'hx_lucky')
+                 : bt(lang, 'x_lucky', { a: money(prize) })
               : null,
       monthLine: month ? bt(lang, 'month', { u: money(month.used), c: money(month.cap) }) : null,
       pips: month && month.cap <= 12 ? { filled: month.used, total: month.cap } : null,
@@ -139,7 +149,7 @@ export const cardView = (s: BakeryState, item: BakeryItem, lang: PdlLang): CardV
                ? bt(lang, 'pay1')
                : bt(lang, 'payN', { n: pays })
             : null,
-      status: state === 'blocked' || state === 'soon' ? reasonText(lang, item, prize) : null,
+      status: state === 'blocked' || state === 'soon' ? reasonText(lang, item, prize, hideAmount) : null,
       gap:
          // The gap shows whenever they don't have enough, also next to a "Coming soon" / why line (the owner's 13 of 30).
          !item.canAfford && item.need > 0 && item.reason !== 'at_top'
@@ -155,10 +165,10 @@ export const cardView = (s: BakeryState, item: BakeryItem, lang: PdlLang): CardV
  * The shelf's cards in shelf order. The Moo-Spin is retired for borrowers (spec 6s): never shown, whatever an
  * older server sends. An item the server says this person can NEVER buy (why 'never') is hidden.
  */
-export const shelfCards = (s: BakeryState, lang: PdlLang): CardView[] =>
+export const shelfCards = (s: BakeryState, lang: PdlLang, hideAmount: boolean = isRaiseAmountHidden()): CardView[] =>
    SHELF_ORDER.map((id) => itemById(s, id))
       .filter((it): it is BakeryItem => it !== null && !(!it.available && it.why === 'never'))
-      .map((it) => cardView(s, it, lang));
+      .map((it) => cardView(s, it, lang, hideAmount));
 
 /** Can this item be picked? The server's own shelf answer; the trade call checks again. */
 export const canPick = (s: BakeryState, id: ItemId): { ok: true } | { ok: false; reason: TradeRefusal; need: number | null } => {
@@ -170,13 +180,22 @@ export const canPick = (s: BakeryState, id: ItemId): { ok: true } | { ok: false;
 };
 
 export type CounterView = { title: string; price: number; button: string; hint: string; left: string; art: string | null };
-export const counterView = (s: BakeryState, id: ItemId, armed: boolean, lang: PdlLang): CounterView | null => {
+export const counterView = (
+   s: BakeryState,
+   id: ItemId,
+   armed: boolean,
+   lang: PdlLang,
+   hideAmount: boolean = isRaiseAmountHidden()
+): CounterView | null => {
    const item = itemById(s, id);
    if (!item) return null;
    return {
-      title: bt(lang, 'ask', { n: item.price, item: itemName(lang, id, item.gives ?? SHELF_DOLLARS) }),
+      title: bt(lang, 'ask', {
+         n: item.price,
+         item: id === 'limit' && hideAmount ? bt(lang, 'hn_limitAsk') : itemName(lang, id, item.gives ?? SHELF_DOLLARS, hideAmount)
+      }),
       price: item.price,
-      art: itemArtLabel(id, item.gives ?? SHELF_DOLLARS),
+      art: itemArtLabel(id, item.gives ?? SHELF_DOLLARS, hideAmount),
       button: bt(lang, 'trade', { n: item.price }),
       hint: bt(lang, armed ? 'again' : 'hold'),
       left: bt(lang, 'left', { n: Math.max(0, s.spend - item.price) })
@@ -192,7 +211,14 @@ export type DoneView =
    | { kind: 'lucky_claim'; say: string; button: string; amount: number }
    | { kind: 'lucky_won'; say: string; limit: number | null };
 
-export const doneView = (res: Extract<TradeResult, { ok: true }>, before: BakeryState, lang: PdlLang): DoneView => {
+export const doneView = (
+   res: Extract<TradeResult, { ok: true }>,
+   before: BakeryState,
+   lang: PdlLang,
+   hideAmount: boolean = isRaiseAmountHidden()
+): DoneView => {
+   // Their new limit shows (it has landed); how high it can still go does not.
+   const top = hideAmount ? null : before.top;
    const r = res.result;
    if (r?.item === 'limit')
       return {
@@ -200,8 +226,8 @@ export const doneView = (res: Extract<TradeResult, { ok: true }>, before: Bakery
          say: bt(lang, 'd_limit'),
          from: before.limit,
          to: r.newLimit,
-         of: before.top !== null ? bt(lang, 'of', { l: money(r.newLimit), c: money(before.top) }) : null,
-         top: before.top
+         of: top !== null ? bt(lang, 'of', { l: money(r.newLimit), c: money(top) }) : null,
+         top
       };
    if (r?.item === 'fee') return { kind: 'fee', say: bt(lang, 'd_fee', { a: money(r.amount) }), art: itemArtLabel('fee', r.amount) ?? '' };
    if (r?.item === 'lucky') {
@@ -211,16 +237,16 @@ export const doneView = (res: Extract<TradeResult, { ok: true }>, before: Bakery
       if (l.outcome === 'claim')
          return {
             kind: 'lucky_claim',
-            say: bt(lang, 'luckyWon', { a: money(amount) }),
-            button: bt(lang, 'claimLimit', { a: money(amount) }),
+            say: hideAmount ? bt(lang, 'hLuckyWon') : bt(lang, 'luckyWon', { a: money(amount) }),
+            button: hideAmount ? bt(lang, 'hClaimLimit') : bt(lang, 'claimLimit', { a: money(amount) }),
             amount
          };
-      if (l.outcome === 'banked') return { kind: 'lucky_won', say: bt(lang, 'luckyKept', { a: money(amount) }), limit: null };
+      if (l.outcome === 'banked')
+         return { kind: 'lucky_won', say: hideAmount ? bt(lang, 'hLuckyKept') : bt(lang, 'luckyKept', { a: money(amount) }), limit: null };
       return { kind: 'lucky_won', say: bt(lang, 'luckyWon', { a: money(amount) }), limit: l.limit };
    }
    if (res.item === 'spin' || r?.item === 'spin') return { kind: 'spin', say: bt(lang, 'd_spin') };
-   if (res.item === 'limit')
-      return { kind: 'limit', say: bt(lang, 'd_limit'), from: before.limit, to: before.limit, of: null, top: before.top };
+   if (res.item === 'limit') return { kind: 'limit', say: bt(lang, 'd_limit'), from: before.limit, to: before.limit, of: null, top };
    if (res.item === 'fee') return { kind: 'fee', say: bt(lang, 'd_fee', { a: money(SHELF_DOLLARS) }), art: itemArtLabel('fee') ?? '' };
    return { kind: 'lucky_miss', say: bt(lang, 'luckyMiss') };
 };
@@ -309,13 +335,20 @@ export const entryFrom = (summary: PandesalSummary | null, shelf: BakeryState | 
 };
 
 /** The dashboard's basket chip (null = not drawn). */
-export const chipView = (e: EntryState | null, lang: PdlLang) => {
+export const chipView = (e: EntryState | null, lang: PdlLang, hideAmount: boolean = isRaiseAmountHidden()) => {
    if (!e || !e.bakery) return null;
    const badgeKind = e.rewardWaiting ? ('claim' as const) : e.limitReady ? ('ready' as const) : null;
    return {
       label: bt(lang, 'chip', { n: e.spend }),
       aria: bt(lang, 'chipAria', { n: e.spend }),
-      badge: badgeKind === 'claim' ? bt(lang, 'claimBadge') : badgeKind === 'ready' ? bt(lang, 'ready', { a: money(e.limitStep) }) : null,
+      badge:
+         badgeKind === 'claim'
+            ? bt(lang, 'claimBadge')
+            : badgeKind === 'ready'
+              ? hideAmount
+                 ? bt(lang, 'hReady')
+                 : bt(lang, 'ready', { a: money(e.limitStep) })
+              : null,
       badgeKind
    };
 };

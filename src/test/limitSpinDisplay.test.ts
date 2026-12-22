@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import '@/test/showRaiseAmounts';
 
 import { EARLY_MIN_DAYS, getCreditTrack, INCOME_LADDER_FROM, LADDER5_FROM } from '@/config/creditTiers';
-import { getNextLoanCopyMode, getPayWindow, isPayAnytimeLoan } from '@/views/dashboard-v2/components/NextLoanCard';
+import { getPayWindow, isPayAnytimeLoan } from '@/views/dashboard-v2/payWindow';
 import {
    afterSpinSave,
    capOldRuleNext,
@@ -275,44 +275,35 @@ describe('repay page: "It unlocks …" only from the server’s spaced date (my_
    });
 });
 
-describe('"Your next loan": which words the card may use (fixes 3, 7)', () => {
+describe('which rule a loan is on, and whether it can still grow the limit (fixes 3, 7)', () => {
    const fundedAfter = new Date(INCOME_LADDER_FROM + HOUR).toISOString();
    const fundedBefore = new Date(INCOME_LADDER_FROM - 2 * DAY).toISOString();
 
-   // [case, ceiling, joined, due, principal, limit, rulesKnown] → mode
+   // [case, ceiling, joined, due, limit] → [a pay-anytime loan, room under their ceiling]
    it.each([
-      ['Track B, ceiling 35, loan funded after the cutoff', 35, TRACK_B, { fundedAt: fundedAfter }, 15, 15, true, 'spin'],
-      ['Track B, ceiling 35, no loan out', 35, TRACK_B, null, null, 15, true, 'spin'],
-      ['33 / 35 (room 2)', 35, TRACK_B, { fundedAt: fundedAfter }, 33, 33, true, 'spin'],
-      ['34 / 35 (room 1)', 35, TRACK_B, { fundedAt: fundedAfter }, 34, 34, true, 'spin'],
-      ['35 / 35: at the ceiling, nothing to earn', 35, TRACK_B, { fundedAt: fundedAfter }, 35, 35, true, 'neutral'],
-      ['limit above the ceiling', 35, TRACK_B, { fundedAt: fundedAfter }, 45, 45, true, 'neutral'],
-      ['loan smaller than the limit', 35, TRACK_B, { fundedAt: fundedAfter }, 10, 15, true, 'neutral'],
-      ['team ceiling 25', 25, TRACK_B, { fundedAt: fundedAfter }, 15, 15, true, 'spin'],
-      ['team ceiling 30, at it', 30, TRACK_B, { fundedAt: fundedAfter }, 30, 30, true, 'neutral'],
-      ['ceiling 35 but the loan was funded before the cutoff', 35, TRACK_B, { fundedAt: fundedBefore }, 15, 15, true, 'plain'],
-      ['ceiling 60', 60, TRACK_B, { fundedAt: fundedAfter }, 15, 15, true, 'plain'],
-      ['ceiling 60, no loan out', 60, TRACK_B, null, null, 15, true, 'plain'],
-      ['ceiling 140', 140, TRACK_B, { fundedAt: fundedAfter }, 40, 40, true, 'plain'],
-      ['Track A with ceiling 35', 35, TRACK_A, { fundedAt: fundedAfter }, 15, 15, true, 'plain'],
-      ['Track A with ceiling 35, no loan out', 35, TRACK_A, null, null, 15, true, 'plain'],
-      ['ceiling not loaded yet', null, TRACK_B, { fundedAt: fundedAfter }, 15, 15, false, 'neutral'],
-      ['ceiling not loaded yet, no loan out', null, TRACK_B, null, null, 15, false, 'neutral']
-   ])('%s → %s', (_name, ceiling, joined, due, principal, limit, rulesKnown, expected) => {
+      ['Track B, ceiling 35, loan funded after the cutoff', 35, TRACK_B, { fundedAt: fundedAfter }, 15, true, true],
+      ['Track B, ceiling 35, no loan out', 35, TRACK_B, null, 15, true, true],
+      ['33 / 35 (room 2)', 35, TRACK_B, { fundedAt: fundedAfter }, 33, true, true],
+      ['34 / 35 (room 1)', 35, TRACK_B, { fundedAt: fundedAfter }, 34, true, true],
+      ['35 / 35: at the ceiling, nothing to earn', 35, TRACK_B, { fundedAt: fundedAfter }, 35, true, false],
+      ['limit above the ceiling', 35, TRACK_B, { fundedAt: fundedAfter }, 45, true, false],
+      ['team ceiling 25', 25, TRACK_B, { fundedAt: fundedAfter }, 15, true, true],
+      ['team ceiling 30, at it', 30, TRACK_B, { fundedAt: fundedAfter }, 30, true, false],
+      ['ceiling 35 but the loan was funded before the cutoff', 35, TRACK_B, { fundedAt: fundedBefore }, 15, false, true],
+      ['ceiling 60', 60, TRACK_B, { fundedAt: fundedAfter }, 15, false, true],
+      ['ceiling 60, no loan out', 60, TRACK_B, null, 15, false, true],
+      ['ceiling 140', 140, TRACK_B, { fundedAt: fundedAfter }, 40, false, true],
+      ['Track A with ceiling 35', 35, TRACK_A, { fundedAt: fundedAfter }, 15, false, true],
+      ['Track A with ceiling 35, no loan out', 35, TRACK_A, null, 15, false, true]
+   ])('%s', (_name, ceiling, joined, due, limit, payAnytime, canGrow) => {
       const ladder = firstLadder(ceiling, joined);
       const spinLoan = ruleForLoan(ladder, due?.fundedAt ?? null, FIRST_LADDER_DAY) === 'old_spin';
+      expect(spinLoan).toBe(payAnytime);
       // The older helper agrees for a borrower who was on that ladder.
       if (ladder?.prior === 'spin') expect(isPayAnytimeLoan(true, due)).toBe(spinLoan);
       const offer = getSpinOffer(limit, ceiling);
-      const nextLimit = ladder?.prior === 'spin' ? offer.nextLimit : Math.min(limit + 10, ceiling ?? limit + 10);
-      const mode = getNextLoanCopyMode({
-         rulesKnown,
-         spinLoan,
-         isFullLimit: principal === null ? true : principal >= limit - 0.01,
-         canGrow: nextLimit > limit,
-         canSpin: offer.canSpin
-      });
-      expect(mode).toBe(expected);
+      expect((ladder?.prior === 'spin' ? offer.nextLimit : Math.min(limit + 10, ceiling)) > limit).toBe(canGrow);
+      if (payAnytime) expect(offer.canSpin).toBe(canGrow);
    });
 
    it('a loan with no funding date is never treated as pay-anytime', () => {
@@ -808,30 +799,8 @@ describe('their rule since the switch: what the card may promise', () => {
    });
 });
 
-describe('their rule since the switch: which words "Your next loan" may use', () => {
-   const mode = (o: Partial<Parameters<typeof getNextLoanCopyMode>[0]>) =>
-      getNextLoanCopyMode({
-         rulesKnown: true,
-         spinLoan: false,
-         isFullLimit: true,
-         canGrow: true,
-         canSpin: true,
-         budgetLoan: true,
-         budgetCanGrow: true,
-         ...o
-      });
-   it('its own words only for a full-limit loan that can still add to the month', () => {
-      expect(mode({})).toBe('budget');
-      expect(mode({ budgetCanGrow: false })).toBe('neutral');
-      expect(mode({ isFullLimit: false })).toBe('neutral');
-      expect(mode({ rulesKnown: false })).toBe('neutral');
-   });
-   it("such a loan never gets the +$10 wording or the first spin ladder's", () => {
-      expect(mode({ spinLoan: true })).toBe('budget');
-      expect(mode({ budgetCanGrow: false, spinLoan: true })).toBe('neutral');
-      expect(mode({ budgetLoan: false })).toBe('plain');
-   });
-   it('the strip turns green at the 2nd half (when the limit grows), not on day 3 and not on day 7', () => {
+describe('their rule since the switch: the days that grow the limit', () => {
+   it('the best days start at the 2nd half (when the limit grows), not on day 3 and not on day 7', () => {
       const funded = LADDER5_FROM + 6 * HOUR;
       const deadline = funded + 30 * DAY;
       const due = {

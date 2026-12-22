@@ -3,7 +3,6 @@ import type { MoodengMood, MoodengTierId } from '@/views/dashboard-v2/types';
 /**
  * Art for the new borrower dashboard, from the designer's "slicing" export of the Figma file
  * "New Dashboard for Borrowers" (file key pH4XxcQZ985EtDuwkLY6H1), kept in `public/dashboard-v2/`.
- * The curved sheet and tabbed card shapes are drawn in code — see DashboardV2Graphics.
  */
 const BASE = '/dashboard-v2';
 

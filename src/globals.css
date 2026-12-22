@@ -164,6 +164,21 @@ html.dark {
    }
 }
 
+/* The limit dial (src/components/limitDial): its end dot blinks once when a claimed limit has arrived. */
+@keyframes limit-dial-pulse {
+   50% {
+      transform: scale(1.9);
+   }
+}
+.limit-dial-pulse {
+   animation: limit-dial-pulse 0.3s cubic-bezier(0.16, 1, 0.3, 1) 1;
+}
+@media (prefers-reduced-motion: reduce) {
+   .limit-dial-pulse {
+      animation: none;
+   }
+}
+
 /* Light mode paints its own page. Left blank, a phone or computer in dark mode filled it with black
    behind light-mode text and boxes (sign-in/sign-up looked half-dark, 2026-10-21). */
 html:not(.dark) {

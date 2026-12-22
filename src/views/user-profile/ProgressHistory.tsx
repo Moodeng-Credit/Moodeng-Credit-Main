@@ -28,6 +28,8 @@ import Loading from '@/components/Loading';
 import { useThemeMode } from '@/components/ThemeModeProvider';
 import { PLACEHOLDER_AVATAR } from '@/components/UserAvatar';
 
+import { useLimitClaims } from '@/hooks/useLimitClaims';
+
 import { formatDate, parseDateSafely } from '@/utils/dateFormatters';
 import { formatNumber, toNumber } from '@/utils/decimalHelpers';
 import { getLoanPastDueAt, isLoanPastDue, isPublicDefault, wasRepaidPublicLate } from '@/utils/loanOverdue';
@@ -36,6 +38,7 @@ import { getPastNextCreditTier, isLegacyJoiner, LADDER5_FROM, MAX_CREDIT_LIMIT }
 import { getEffectiveCreditLimit, getFullLimitLoans } from '@/lib/creditLeveling';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { useLadderLive } from '@/lib/ladderGate';
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { type ProfileUnavailableReason, whyProfileUnavailable } from '@/lib/visitor';
 import { fetchUserProfiles, getUserProfile } from '@/store/slices/authSlice';
 import { getUserLoans } from '@/store/slices/loanSlice';
@@ -266,8 +269,14 @@ const ON_TIME_TO_GROW_FROM = Date.parse('2026-11-30T00:00:00+07:00');
  * `ladderLive` = the ladder gate is open (src/lib/ladderGate.ts). Closed (the default) = today's website: the
  * server grows limits with staging's code, where a repaid full-limit loan grows the limit late or not, and
  * the event reads "Unlocked Level N: a $X limit." as before.
+ * `hideAbove`: a raise waits for its Claim, so no "Credit Limit Unlocked" row above this limit (null = every row).
  */
-export function buildBorrowerTimelineEvents(borrower: User, loans: Loan[], ladderLive = false): BorrowerTimelineEvent[] {
+export function buildBorrowerTimelineEvents(
+   borrower: User,
+   loans: Loan[],
+   ladderLive = false,
+   hideAbove: number | null = null
+): BorrowerTimelineEvent[] {
    const events: BorrowerTimelineEvent[] = [
       {
          id: `${borrower.id}-started`,
@@ -418,7 +427,8 @@ export function buildBorrowerTimelineEvents(borrower: User, loans: Loan[], ladde
             !ladderLive || legacy || (paidDate.getTime() < LADDER5_FROM && (isOnTime || paidDate.getTime() < ON_TIME_TO_GROW_FROM));
          if (growthKnown && limitBefore !== undefined && limitBefore < MAX_CREDIT_LIMIT) {
             const nextLimit = getPastNextCreditTier(limitBefore, loan.repaidAt ?? loan.updatedAt, borrower.createdAt);
-            if (nextLimit > limitBefore) {
+            // Their raise still waits for the Claim tap: no row says the number before it is theirs.
+            if (nextLimit > limitBefore && (hideAbove === null || nextLimit <= hideAbove)) {
                events.push({
                   id: `${loan.id}-credit-unlocked-${nextLimit}`,
                   type: 'credit_limit_unlocked',
@@ -529,9 +539,15 @@ export default function ProgressHistory() {
    }, [dispatch, isDemoTimeline, username]);
 
    const ladderLive = useLadderLive();
+   // raise_amount_hidden, their own page: while a raise waits to be claimed (or we can't tell yet), nothing above the
+   // limit they hold now is said to have been reached.
+   const hideAmount = useRaiseAmountHidden();
+   const isOwn = !isDemoTimeline && Boolean(user?.id) && borrower?.id === user?.id;
+   const { claims, known: claimsKnown } = useLimitClaims(hideAmount && isOwn);
+   const hideAbove = hideAmount && isOwn && (!claimsKnown || claims.total > 0) ? toNumber(borrower?.cs) : null;
    const events = useMemo(
-      () => (borrower ? buildBorrowerTimelineEvents(borrower, timelineLoans, ladderLive) : []),
-      [borrower, timelineLoans, ladderLive]
+      () => (borrower ? buildBorrowerTimelineEvents(borrower, timelineLoans, ladderLive, hideAbove) : []),
+      [borrower, timelineLoans, ladderLive, hideAbove]
    );
 
    if (unavailable && !isDemoTimeline) return <ProfileUnavailable reason={unavailable} />;

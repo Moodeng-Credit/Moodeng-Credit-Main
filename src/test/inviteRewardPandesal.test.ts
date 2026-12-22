@@ -20,7 +20,7 @@ import InvitePandesalClaim from '@/views/referral/InvitePandesalClaim';
 import InvitePerkText from '@/views/referral/InvitePerkText';
 import { INVITE_STRINGS, inviteText, pandesalInviteOf, rowPandesalAmount } from '@/views/referral/inviteRewardCopy';
 import HowToInvite from '@/views/referral/sharkFighter/HowToInvite';
-import { MiniStampStrip, SharkFighterCard } from '@/views/referral/sharkFighter/SharkFighterStamps';
+import { SharkFighterCard, SharkFighterRow } from '@/views/referral/sharkFighter/SharkFighterStamps';
 
 // invite_reward = pandesal (20261201120000): the personal-code reward reads in Pandesal everywhere, never as money;
 // partner codes and money already owed stay money. Cash mode = untouched (src/test/inviteShareOff.test.ts).
@@ -126,8 +126,8 @@ describe('Pandesal mode on every invite screen', () => {
       expect(markup).toContain('id="claim-slot"');
       expect(text(markup)).not.toMatch(/\$/);
    });
-   it('dashboard strip, how to invite, earn card: Pandesal, no dollar', () => {
-      const strip = html(createElement(MiniStampStrip, { stamps: 3, every: 10, rewardUsd: 2, bonusUsd: 20, unlocked: true, onOpen: () => undefined, pandesal: PDL }));
+   it('home row, how to invite, earn card: Pandesal, no dollar', () => {
+      const strip = html(createElement(SharkFighterRow, { stamps: 3, every: 10, rewardUsd: 2, bonusUsd: 20, unlocked: true, onOpen: () => undefined, pandesal: PDL }));
       expect(strip).toContain('3 of 10 · 30 Pandesal each');
       expect(strip).not.toMatch(/\$/);
       const how = html(createElement(HowToInvite, { code: 'C', link: 'https://moodeng.app/r/C', rewardUsd: 2, onShare: () => undefined, onCopy: () => undefined, pandesal: PDL }));
