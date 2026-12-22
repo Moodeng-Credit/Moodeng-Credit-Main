@@ -21,6 +21,8 @@ import {
    type ContractBlock,
    contractBlocks,
    doneCountsLine,
+   extendChoices,
+   extendDetails,
    fetchFollowUpBoard,
    findRows,
    FOLLOW_UP_RESULTS,
@@ -48,6 +50,7 @@ import {
    resultWords,
    rowParts,
    saveFollowUpResult,
+   shortDay,
    signedWhen,
    signErrorKind,
    signFollowUpContract,
@@ -456,7 +459,7 @@ const NO_ANSWER_NOTES = ['Cannot be reached', 'Rang, no answer'] as const;
 
 const NOT_SAVED = 'This contact is not saved yet. Check your internet, then tap Save. Or close without saving.';
 
-function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions }) {
+function ResultPicker({ picker, actions, extend }: { picker: Picker; actions: Actions; extend: string | null }) {
    const today = manilaDay();
    const [result, setResult] = useState<FollowUpResult | null>(null);
    const [day, setDay] = useState(addDays(today, 1));
@@ -581,6 +584,11 @@ function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions })
                ))}
             </div>
          ) : null}
+         {result === 'cant_pay' && extend ? (
+            <p className="mt-3 text-[14px] leading-5 text-[#45556c] dark:text-[#b9adc9]" data-testid="follow-up-tell-extend">
+               Did you tell them they can extend? <span className="font-semibold">{extend}</span>, in the app.
+            </p>
+         ) : null}
          {result === 'will_pay' ? (
             <label className="mt-3 block text-[14px] text-[#45556c] dark:text-[#b9adc9]">
                Which day?
@@ -655,6 +663,7 @@ function RowCard({
    const by = contactBy(row);
    const open = actions.picker?.key === row.key ? actions.picker : null;
    const parts = rowParts(row, kind);
+   const canExtend = kind === 'soon' ? extendDetails(row) : [];
    const resultId = row.open_call_id ?? row.last_contact_id;
    const under = [parts.sub, kind !== 'new' ? leftInAll(row) : null, row.loans > 1 ? `${row.loans} loans` : null]
       .filter(Boolean)
@@ -697,6 +706,16 @@ function RowCard({
                </p>
             ))}
          </div>
+         {canExtend.length ? (
+            <div className="mt-2 text-[13px] leading-[18px] text-[#45556c] dark:text-[#b9adc9]" data-testid="follow-up-extend">
+               <p className="font-semibold">Can extend in the app until {shortDay(row.due_date)}</p>
+               {canExtend.map((l) => (
+                  <p key={l} className="tabular-nums">
+                     {l}
+                  </p>
+               ))}
+            </div>
+         ) : null}
          {line ? (
             <div className="mt-2 text-[14px] leading-5">
                <p className={clsx('font-semibold', line.warn ? WARN : 'text-[#45556c] dark:text-[#b9adc9]')}>
@@ -729,7 +748,7 @@ function RowCard({
             </button>
          ) : null}
          <ContactButtons row={row} kind={kind} actions={actions} quiet={unsaved} />
-         {open && !actions.readOnly ? <ResultPicker key={row.key} picker={open} actions={actions} /> : null}
+         {open && !actions.readOnly ? <ResultPicker key={row.key} picker={open} actions={actions} extend={extendChoices(row)} /> : null}
       </li>
    );
 }

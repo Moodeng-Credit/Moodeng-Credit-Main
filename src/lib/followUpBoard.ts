@@ -97,10 +97,23 @@ export interface FollowUpRow {
    open_call_id?: number | null;
    /** Days with no answer (by anyone's calls) since they last answered, from 3 up: the team takes over for a week. */
    stuck_days?: number;
+   /** They can tap "Extend my due date" in the app now: what it costs. Unset when they can't. */
+   extend?: FollowUpExtend | null;
    /** Admin's own page only: who made the latest contact ("You" or a name). Unset on a helper's page. */
    last_by?: string | null;
    /** Admin's own page only: who wrote `my_last_note` ("You" or a name). */
    note_by?: string | null;
+}
+
+/** One paid choice: the fee, the new due day and what they pay then (USD). */
+export interface FollowUpExtendChoice {
+   fee: number;
+   newDueOn: string;
+   owedAfter: number;
+}
+export interface FollowUpExtend {
+   week: FollowUpExtendChoice | null;
+   month: FollowUpExtendChoice | null;
 }
 
 export interface FollowUpDoneCounts {
@@ -267,6 +280,22 @@ function parseRows(data: unknown): FollowUpRow[] {
       });
 }
 
+function parseExtendChoice(v: unknown): FollowUpExtendChoice | null {
+   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+   const o = v as Record<string, unknown>;
+   const choice = { fee: money(o.fee), newDueOn: ymd(o.new_due_on), owedAfter: money(o.owed_after) };
+   return choice.fee > 0 && choice.newDueOn && choice.owedAfter > 0 ? choice : null;
+}
+
+/** The offer for this card, or null: another loan's offer, or several open loans, would not match what the card says. */
+function parseExtend(v: unknown, row: FollowUpRow): FollowUpExtend | null {
+   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+   const o = v as Record<string, unknown>;
+   if (row.loans > 1 || !row.due_date || ymd(o.due_on) !== row.due_date) return null;
+   const offer = { week: parseExtendChoice(o.week), month: parseExtendChoice(o.month) };
+   return offer.week || offer.month ? offer : null;
+}
+
 function parseCounts(v: unknown): FollowUpDoneCounts | null {
    if (!v || typeof v !== 'object') return null;
    const o = v as Record<string, unknown>;
@@ -375,12 +404,14 @@ export function parseFollowUpBoard(data: unknown): FollowUpBoard {
    const again = new Set(Array.isArray(o.call_again) ? o.call_again : []);
    const openCalls = o.open_calls && typeof o.open_calls === 'object' ? (o.open_calls as Record<string, unknown>) : {};
    const stuck = o.stuck && typeof o.stuck === 'object' ? (o.stuck as Record<string, unknown>) : {};
+   const extend = o.extend && typeof o.extend === 'object' ? (o.extend as Record<string, unknown>) : {};
    const mark = (rows: FollowUpRow[]) =>
       rows.map((row) => {
          const openCall = idOrNull(openCalls[row.key]);
          const stuckDays = count(stuck[row.key]);
-         if (!again.has(row.key) && openCall === null && !stuckDays) return row;
-         return { ...row, call_again: again.has(row.key), open_call_id: openCall, stuck_days: stuckDays };
+         const offer = parseExtend(extend[row.key], row);
+         if (!again.has(row.key) && openCall === null && !stuckDays && !offer) return row;
+         return { ...row, call_again: again.has(row.key), open_call_id: openCall, stuck_days: stuckDays, extend: offer };
       });
    return {
       allowed: true,
@@ -631,6 +662,22 @@ export function dueWhen(daysLeft: number): string {
    return daysLeft === 1 ? 'tomorrow' : `in ${daysLeft} days`;
 }
 
+const dollars = (n: number) => (Number.isInteger(n) ? `$${n}` : usd(n));
+
+/** "1 week for $1 or 1 month for $3", or null when they can't extend now. */
+export function extendChoices(row: Pick<FollowUpRow, 'extend'>): string | null {
+   const { week, month } = row.extend ?? { week: null, month: null };
+   const parts = [week && `1 week for ${dollars(week.fee)}`, month && `1 month for ${dollars(month.fee)}`].filter(Boolean);
+   return parts.length ? parts.join(' or ') : null;
+}
+
+/** What each choice means, for her: "1 week: +$1, pays $17.50 by Jan 2". */
+export function extendDetails(row: Pick<FollowUpRow, 'extend'>): string[] {
+   const line = (name: string, c: FollowUpExtendChoice | null | undefined) =>
+      c ? [`${name}: +${dollars(c.fee)}, pays ${usd(c.owedAfter)} by ${shortDay(c.newDueOn)}`] : [];
+   return [...line('1 week', row.extend?.week), ...line('1 month', row.extend?.month)];
+}
+
 /**
  * Ready messages she can send or copy, for each tab. Plain: never a limit, a raise or a threat. The first one is
  * what the main WhatsApp button sends. A number that may not be theirs gets only the neutral hello.
@@ -663,6 +710,7 @@ export function followUpMessages(row: FollowUpRow, kind: FollowUpKind): FollowUp
       ];
    }
    if (kind === 'soon') {
+      const choices = extendChoices(row);
       return [
          {
             id: 'reminder',
@@ -678,7 +726,16 @@ export function followUpMessages(row: FollowUpRow, kind: FollowUpKind): FollowUp
             id: 'taglish',
             label: 'Taglish',
             text: `Hi ${name}, Moodeng team po ito. Paalala lang po: due po yung ${owed} ninyo sa ${date}. Pwede po magbayad sa moodeng.app. Salamat po!`
-         }
+         },
+         ...(choices
+            ? [
+                 {
+                    id: 'extend',
+                    label: "If they can't pay on time",
+                    text: `Hi ${name}, this is the Moodeng team. If you can't pay by ${date}, you can extend: ${choices}. Open moodeng.app, find "Can't pay on time?" and tap "Extend my due date". Please do it by ${date}.`
+                 }
+              ]
+            : [])
       ];
    }
    return [
@@ -717,6 +774,8 @@ export function callLines(row: FollowUpRow, kind: FollowUpKind): string[] | null
       lines.push(`Your payment of ${usd(row.owed)} was due on ${shortDay(row.due_date)}.`, 'What day can you pay?');
    } else if (kind === 'soon') {
       lines.push(`Your payment of ${usd(row.owed)} is due ${dueWhen(row.days_left)}.`, 'What day can you pay?');
+      const choices = extendChoices(row);
+      if (choices) lines.push(`If they can't pay on time: You can extend in the app, ${choices}.`);
    } else {
       lines.push('Your loan is in your Moodeng wallet. Do you need help to cash out?');
    }
@@ -1332,6 +1391,10 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          owed: 29,
          due_date: '2026-12-20',
          days_left: 0,
+         extend: {
+            week: { fee: 1, newDueOn: '2026-12-27', owedAfter: 30 },
+            month: { fee: 4, newDueOn: '2027-01-19', owedAfter: 33 }
+         },
          loans_repaid: 1,
          borrowed_date: '2026-11-20',
          borrowed_amount: 25
