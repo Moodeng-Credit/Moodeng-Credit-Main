@@ -81,7 +81,7 @@ describe('follow-up page (sample)', () => {
       // Counts on the first three (whole list), none on Calls, Log or Contract.
       expect(tabs).toEqual(['Overdue5', 'Soon4', 'New1', 'Calls', 'Log', 'Contract']);
       expect(text()).toContain('Tried 3 times · last: no answer (yesterday)');
-      expect(text()).toContain('No answer 3 days. Try Facebook, or tell the team.');
+      expect(text()).toContain('No answer on 3 days. Try a Facebook message.');
       expect(text()).toMatch(/Said [A-Z][a-z]{2} \d+, not paid yet/);
       expect(text()).toContain('Wrong number: tell the team');
       // Call buttons use tel: links.

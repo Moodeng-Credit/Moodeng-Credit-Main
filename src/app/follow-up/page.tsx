@@ -1307,6 +1307,22 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
             actions={actions}
          />
       ) : null;
+   // Nobody could reach them. On the admin's page they come before the normal list; a helper leaves them for now.
+   const everyone = board.team === 'all';
+   const team =
+      split && listTab ? (
+         <Group
+            title={everyone ? 'Your turn' : 'The team takes over'}
+            hint={
+               everyone
+                  ? 'No answer on 3 days, or a wrong number. The helper is not calling them now.'
+                  : 'No answer on 3 days, or a wrong number. No calls to them for now.'
+            }
+            rows={split.team}
+            kind={listTab}
+            actions={actions}
+         />
+      ) : null;
    const isEmpty = tab === 'contract' || tab === 'calls' ? false : listTab ? rowsOf(board, listTab).length === 0 : board.log.length === 0;
 
    return (
@@ -1406,6 +1422,14 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                      unsaved
                   />
                   {eveningFirst ? evening : null}
+                  {everyone ? team : null}
+                  <Group
+                     title="Their pay day passed"
+                     hint="They said they would pay, and did not. Call them first and ask for a new day."
+                     rows={split.broken}
+                     kind={listTab}
+                     actions={actions}
+                  />
                   {listTab === 'soon' ? (
                      <>
                         <Group
@@ -1425,8 +1449,9 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                      <Group title={current.title} rows={split.top} kind={listTab} actions={actions} />
                   )}
                   {eveningFirst ? null : evening}
+                  {everyone ? null : team}
                   <Group title="Waiting for their pay day" rows={split.waiting} kind={listTab} actions={actions} />
-                  <Group title="Done today" rows={split.doneToday} kind={listTab} actions={actions} done />
+                  <Group title="Done today" rows={split.done_today} kind={listTab} actions={actions} done />
                </>
             ) : null}
          </div>
