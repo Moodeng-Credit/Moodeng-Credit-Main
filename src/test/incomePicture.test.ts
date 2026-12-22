@@ -386,4 +386,20 @@ describe('two half-month payslips in one send', () => {
       expect(month({ net_pay: 34200, months_covered: 2, pay_month: { status: 'full', count: 4 } })).toEqual({ net: 17100, count: 4 });
       expect(month({ pay_month: { status: 'part', count: 1 } })).toBeUndefined();
    });
+
+   it('one payslip printed two weeks after its month still covers that month', () => {
+      const doc = payslipDoc(
+         {},
+         {
+            extracted: {
+               currency: 'PHP',
+               period_start: '2026-11-01',
+               period_end: '2026-12-15',
+               payslip: { employer: 'Sample School', gross_pay: 30000, net_pay: 12000, total_deductions: 18000 },
+               slips: [half('2026-11-01', '2026-11-30', 12000)]
+            }
+         }
+      );
+      expect(buildIncomePicture({ docs: [doc], scans: [] })?.payslip).toMatchObject({ net: 12000, periodDays: 30, period: '2026-11-30' });
+   });
 });

@@ -13,6 +13,7 @@ import { landedPays } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import { aboutVsId, bkkDate, type Dossier } from '@/app/admin/user/userDossierModel';
 import { PAPER_KIND_LABEL, type PayPaperKind, payPapersOf } from '@/lib/evidence/payPapers';
 import { parseScanFacts } from '@/lib/evidence/teamView';
+import { payAnswersFrom } from '@/lib/payAnswers';
 
 import { notAddingUp, othersScan, payslipNotTheirs, whoseName } from '../../../../supabase/functions/_shared/notAddingUp';
 
@@ -22,11 +23,13 @@ import { notAddingUp, othersScan, payslipNotTheirs, whoseName } from '../../../.
 //
 // Income (George, 2026-12-07): a payslip alone is not proof. Proven = a paper says the pay AND that pay is seen arriving.
 // Job: a recent paper in THEIR name that names the employer. It shows where they work, never that the title is right.
+// Red (look) is only for what we can show: a stamp in a file, two IDs that differ, a linked account. Something that is not
+// where we expect it, or two amounts that differ, is a question for them (ask), in amber.
 // "Not proven" is a gap in what we hold, not a doubt about them; a read that failed says so and is never a gap. Pure.
 
 export type ProofKey = 'job' | 'income' | 'identity';
-export type ProofState = 'proven' | 'part' | 'look' | 'no' | 'loading' | 'failed';
-export type ProofPart = { state: 'yes' | 'no' | 'look' | 'unknown'; title: string; fact: string; worry?: Worry };
+export type ProofState = 'proven' | 'part' | 'look' | 'ask' | 'no' | 'loading' | 'failed';
+export type ProofPart = { state: 'yes' | 'no' | 'look' | 'ask' | 'unknown'; title: string; fact: string; worry?: Worry };
 export type ProofItem = {
    key: ProofKey;
    label: string;
@@ -46,6 +49,7 @@ export const PROOF_WORD: Record<ProofState, string> = {
    proven: 'Proven',
    part: 'Partly proven',
    look: 'Does not match',
+   ask: 'Ask about it',
    no: 'Not proven yet',
    loading: 'Loading',
    failed: 'Could not load'
@@ -54,6 +58,7 @@ export const PROOF_TONE: Record<ProofState, BentoTone> = {
    proven: 'good',
    part: 'warn',
    look: 'bad',
+   ask: 'warn',
    no: 'plain',
    loading: 'plain',
    failed: 'warn'
@@ -253,11 +258,11 @@ const gapLine = (x: { p: JobPaper; gap: { why: string } | null }) =>
    `${x.p.what}: ${(x.gap?.why ?? '').replace(/^(It|Our|No|We|The|Another|Sent|A) /, (m) => m.toLowerCase())}`;
 const isOld = (p: JobPaper, now: number) => p.day != null && now - Date.parse(p.day) > p.recentDays * DAY;
 /** What keeps one paper from proving the job; null = it proves it. */
-function paperGap(p: JobPaper, now: number): { state: 'no' | 'look'; why: string } | null {
-   if (p.whose === 'other') return { state: 'look', why: 'It is in another person’s name' };
+function paperGap(p: JobPaper, now: number): { state: 'no' | 'look' | 'ask'; why: string } | null {
+   if (p.whose === 'other') return { state: 'ask', why: 'It is in another person’s name' };
    if (p.problem === 'flagged') return { state: 'look', why: p.worry?.title ?? 'Our check marked it' };
    if (p.problem === 'doubt') return { state: 'no', why: p.worry?.title ?? 'Our check marked it' };
-   if (p.problem === 'ended') return { state: 'look', why: 'It says the job has ended, or may have' };
+   if (p.problem === 'ended') return { state: 'ask', why: 'It says the job has ended, or may have' };
    if (p.problem === 'unread') return { state: 'no', why: 'Our reader is not sure of it. A person must look' };
    if (p.whose === null) return { state: 'no', why: 'No name on it that we could match to their ID' };
    if (!namesEmployer(p.employer)) return { state: 'no', why: 'It does not name the employer' };
@@ -301,7 +306,7 @@ function jobProof(d: Dossier, papers: JobPaper[], seen: Seen, certificatesFailed
    const base = { big: title?.big ?? 'No job given', parts };
    if (good.length) {
       const p = good[0];
-      const time = seen.jobStart?.state === 'look';
+      const time = seen.jobStart?.state === 'ask';
       return item('job', 'proven', {
          ...base,
          small: p.employer,
@@ -309,9 +314,14 @@ function jobProof(d: Dossier, papers: JobPaper[], seen: Seen, certificatesFailed
          todo: title ? 'The paper shows where they work. Check that the job they told us fits it.' : null
       });
    }
-   const trouble = judged.find((x) => x.gap?.state === 'look');
+   const trouble = judged.find((x) => x.gap?.state === 'look') ?? judged.find((x) => x.gap?.state === 'ask');
    if (trouble)
-      return item('job', 'look', { ...base, word: PAPER_LOOK, line: gapLine(trouble), todo: 'Open the paper, then ask them about it.' });
+      return item('job', trouble.gap?.state ?? 'ask', {
+         ...base,
+         word: PAPER_LOOK,
+         line: gapLine(trouble),
+         todo: 'Open the paper, then ask them about it.'
+      });
    const todo = seen.business
       ? 'A photo or video of them at work in it, or their sales.'
       : 'A payslip from the last 4 months, or a work certificate, with their name and the employer on it.';
@@ -331,8 +341,8 @@ function jobProof(d: Dossier, papers: JobPaper[], seen: Seen, certificatesFailed
 const PART_OF: Record<EvidenceRow['state'], ProofPart['state']> = {
    covered: 'yes',
    partly: 'no',
-   ask: 'look',
-   found: 'look',
+   ask: 'ask',
+   found: 'ask',
    missing: 'no',
    not_asked: 'no',
    waiting: 'unknown',
@@ -354,7 +364,7 @@ export function incomeProof(slip: EvidenceRow, landing: EvidenceRow, pay: Pay, f
       // What a doubtful paper says is not a tick.
       worries.length && paper.state === 'yes' ? { ...paper, state: 'unknown' } : paper,
       rowPart(landing, 'The money arrives'),
-      { state: fit.state === 'fits' ? 'yes' : fit.state === 'off' ? 'look' : 'unknown', title: 'The numbers fit', fact: fit.text }
+      { state: fit.state === 'fits' ? 'yes' : fit.state === 'off' ? 'ask' : 'unknown', title: 'The numbers fit', fact: fit.text }
    ];
    const base = { big: pay.big, small: pay.small, parts };
    const has = (r: EvidenceRow) => r.state === 'covered' || r.state === 'partly';
@@ -367,7 +377,7 @@ export function incomeProof(slip: EvidenceRow, landing: EvidenceRow, pay: Pay, f
       });
    if (slip.state === 'ask' || landing.state === 'ask' || fit.state === 'off') {
       const why = fit.state === 'off' ? fit.text : slip.state === 'ask' ? slip.fact : landing.fact;
-      return item('income', 'look', {
+      return item('income', 'ask', {
          ...base,
          ...(fit.state !== 'off' && slip.state === 'ask' ? { word: PAPER_LOOK } : {}),
          line: why,
@@ -448,7 +458,7 @@ function jobAndIncome(
       jobPapers(d, docs, evidence, certificates ?? [], today),
       {
          jobStart: start
-            ? { state: start.mark === 'not_seen' ? 'look' : start.mark === 'said' ? 'unknown' : 'yes', title: 'How long', fact: start.text }
+            ? { state: start.mark === 'not_seen' ? 'ask' : start.mark === 'said' ? 'unknown' : 'yes', title: 'How long', fact: start.text }
             : null,
          business: claim('business')?.status === 'shown',
          salaryLine: land?.named ? `${land.paper}${land.date ? `, ${bkkDate(land.date)}` : ''}` : null,
@@ -458,11 +468,21 @@ function jobAndIncome(
       now
    );
 
-   const said = profileBand(d as unknown as Parameters<typeof profileBand>[0]) ?? claim('pay')?.said ?? null;
+   const band = profileBand(d as unknown as Parameters<typeof profileBand>[0]);
+   const typed = d.user.market === 'id' ? null : (payAnswersFrom((d.user as { pay_answers?: unknown }).pay_answers)?.net ?? null);
+   const said = typed
+      ? [`${householdMoney(typed)} a month received`, band ? `At sign-up: ${band}` : null].filter(Boolean).join('. ')
+      : (band ?? claim('pay')?.said ?? null);
    const month = d.user.market === 'id' ? null : (card.household?.payMonth ?? null);
    const from = card.household?.payFrom ?? 'said';
    const off = claim('pay')?.status === 'off' ? claim('pay')?.flags.find((f) => /papers show/.test(f)) : undefined;
    const doubt = doubts.lines.find((l) => l.topic === 'pay')?.text;
+   // What they typed next to the month on their own payslip.
+   const both =
+      typed && month && from === 'payslip'
+         ? `They typed ${householdMoney(typed)} a month, the payslip shows ${householdMoney(month)}`
+         : null;
+   const far = both ? Math.abs((month as number) - (typed as number)) > (month as number) * 0.25 : false;
    const income = incomeProof(
       slip,
       row('landing'),
@@ -473,11 +493,13 @@ function jobAndIncome(
               said: said ?? (from === 'said' ? `${householdMoney(month)} a month` : null)
            }
          : { big: said ?? 'Pay not known', small: said ? 'a month, they told us' : null, said },
-      off || doubt
-         ? { state: 'off', text: doubt ?? (off as string) }
-         : claim('pay')?.status === 'checked'
-           ? { state: 'fits', text: 'What they told us fits what the paper says' }
-           : { state: 'not_compared', text: 'Not compared yet: we need what they say and a whole month on paper' },
+      off || doubt || far
+         ? { state: 'off', text: doubt ?? off ?? (both as string) }
+         : both
+           ? { state: 'fits', text: both }
+           : claim('pay')?.status === 'checked'
+             ? { state: 'fits', text: 'What they told us fits what the paper says' }
+             : { state: 'not_compared', text: 'Not compared yet: we need what they say and a whole month on paper' },
       // Only what is wrong with the paper itself; gambling is about where the money goes.
       allWorries(docs.filter((x) => x.verdict !== 'resend' && x.decision !== 'declined')).filter(
          (w) => w.level === 'red' && w.code !== 'gambling'
