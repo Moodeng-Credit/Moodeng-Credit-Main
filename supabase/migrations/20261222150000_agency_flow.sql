@@ -23,7 +23,8 @@
 --
 -- WHAT A COMPANY CONTACT CAN EVER READ (public.agency_page, by private link, no sign-in): the company's own name,
 -- staff code and pay days; for people who asked to be confirmed or are confirmed there: name and status; for each
--- pay day: name, amount to take, date, total. Never a user id, loan id, username, wallet, email, phone, the reason
+-- pay day: name, amount to take, date, total; and the company's own activity (who confirmed, moved or sent what,
+-- with names and dates). Never a user id, loan id, username, wallet, email, phone, the reason
 -- for a loan, papers, limit or record. Rows carry an opaque key (md5 of the link's secret + the row), so a key from
 -- one link means nothing to another.
 --
@@ -783,11 +784,34 @@ begin
         cross join lateral (select app_private.agency_payday_rows(p.id, c.token_hash) as r) pr
        where p.employer_id = e.id
          and jsonb_array_length(pr.r) > 0
-         and coalesce(p.moved_to, p.pay_on) >= v_today - 45));
+         and coalesce(p.moved_to, p.pay_on) >= v_today - 45),
+    -- What happened on this company's page: fixed kinds, a name, who did it, and a few dates and amounts.
+    'activity', (
+      select coalesce(jsonb_agg(jsonb_build_object(
+               'at', x.created_at,
+               'kind', x.kind,
+               'name', case when x.user_id is not null then app_private.agency_person_name(x.user_id) end,
+               'by', case when x.admin_id is not null then 'Moodeng'
+                          when x.contact_id = c.id then 'You'
+                          when x.contact_id is not null then (select cc.name from app_private.employer_contacts cc where cc.id = x.contact_id)
+                          when x.user_id is not null then 'Staff' end,
+               'info', case x.kind
+                         when 'pay_late' then jsonb_build_object('from', x.detail -> 'from', 'to', x.detail -> 'to', 'moved', x.detail -> 'moved', 'late', x.detail -> 'late')
+                         when 'sent' then jsonb_build_object('amount', x.detail -> 'amount', 'sent_on', x.detail -> 'sent_on')
+                         when 'landed' then jsonb_build_object('landed_on', x.detail -> 'landed_on')
+                         when 'row_not_taken' then jsonb_build_object('reason', x.detail -> 'reason')
+                         else '{}'::jsonb end)
+               order by x.created_at desc, x.id desc), '[]'::jsonb)
+        from (select ev.* from app_private.employer_events ev
+               where ev.employer_id = e.id
+                 and ev.kind in ('asked', 'confirmed', 'declined', 'left', 'withdrawn', 'row_not_taken', 'row_take', 'pay_late', 'sent', 'landed', 'no_pay')
+               order by ev.created_at desc, ev.id desc
+               limit 40) x));
 end;
 $$;
 
--- "Works with us" + their pay day, or "Not with us". Only for someone who asked.
+-- "Works with us" + their pay day, or "Not with us". Only for someone who asked. No pay days given = the company's
+-- own pay days (set by the team when the company was added); none there either = refused.
 create or replace function public.agency_confirm_staff(p_token text, p_key text, p_works boolean, p_payday_days int[] default null)
 returns jsonb
 language plpgsql
@@ -814,7 +838,10 @@ begin
   if w.status <> 'asked' then return jsonb_build_object('status', 'already', 'now', w.status); end if;
   v_name := app_private.agency_person_name(w.user_id);
   if p_works then
-    v_days := app_private.agency_clean_days(p_payday_days);
+    v_days := case when coalesce(array_length(p_payday_days, 1), 0) = 0 then e.payday_days else app_private.agency_clean_days(p_payday_days) end;
+    if v_days is null then
+      raise exception 'pick 1 or 2 pay days from 1 to 31' using errcode = '22023';
+    end if;
     select u.payday_days into v_said from public.users u where u.id = w.user_id;
     update app_private.employer_workers
        set status = 'confirmed', decided_at = now(), decided_by_contact = c.id, payday_days = v_days, worker_payday_days = v_said

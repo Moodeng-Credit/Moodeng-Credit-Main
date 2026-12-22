@@ -205,7 +205,7 @@ select pg_temp.check('everyone who asked is there once', (select count(*) = 12 a
 
 -- ── What the company sees: staff ────────────────────────────────────────────────────────────────────────────────
 select public.agency_page(:'tok_a') as pa \gset
-select pg_temp.check('page: only these keys', pg_temp.keys(:'pa'::jsonb) = 'company,contact,ok,paydays,rules,staff,today'
+select pg_temp.check('page: only these keys', pg_temp.keys(:'pa'::jsonb) = 'activity,company,contact,ok,paydays,rules,staff,today'
   and pg_temp.keys((:'pa'::jsonb)->'company') = 'name,pay_rail,payday_days,staff_code' and pg_temp.keys((:'pa'::jsonb)->'contact') = 'name'
   and pg_temp.keys((:'pa'::jsonb)->'rules') = 'move_max_days,sent_days', pg_temp.keys(:'pa'::jsonb));
 select pg_temp.check('page: a staff row is key, name, status, when asked, pay day', (select bool_and(pg_temp.keys(e) = 'asked_on,key,name,payday_days,status' and e->>'key' ~ '^k[0-9a-f]{32}$')
@@ -223,10 +223,10 @@ select pg_temp.check('two links of one company: different keys', pg_temp.staff_k
   and pg_temp.staff_key(:'tok_a', 'Noel Santos') <> pg_temp.staff_key(:'tok_b', 'Olive Tan'));
 
 -- Confirm
-select pg_temp.check('confirm: bad pay days refused, nothing saved', pg_temp.err(format('select public.agency_confirm_staff(%L, %L, true, null)', :'tok_a', pg_temp.staff_key(:'tok_a', 'Mara Dela Cruz'))) = '22023'
+select pg_temp.check('confirm: bad pay days refused, nothing saved', pg_temp.err(format('select public.agency_confirm_staff(%L, %L, true, null)', :'tok_b', pg_temp.staff_key(:'tok_b', 'Olive Tan'))) = '22023'
   and pg_temp.err(format('select public.agency_confirm_staff(%L, %L, true, array[32])', :'tok_a', pg_temp.staff_key(:'tok_a', 'Mara Dela Cruz'))) = '22023'
   and pg_temp.err(format('select public.agency_confirm_staff(%L, %L, true, array[1, 2, 3])', :'tok_a', pg_temp.staff_key(:'tok_a', 'Mara Dela Cruz'))) = '22023');
-select pg_temp.check('confirm: a refused answer changed nothing', (select status from app_private.employer_workers where user_id = pg_temp.u(101)) = 'asked'
+select pg_temp.check('confirm: a refused answer changed nothing', (select string_agg(status, ',') from app_private.employer_workers where user_id in (pg_temp.u(101), pg_temp.u(103))) = 'asked,asked'
   and (select payday_days from public.users where id = pg_temp.u(101)) = '{10,25}');
 delete from net.calls;
 select pg_temp.staff_key(:'tok_a', 'Mara Dela Cruz') as mara_key \gset
@@ -245,6 +245,11 @@ select public.agency_confirm_staff(:'tok_a', pg_temp.staff_key(:'tok_a', n), tru
   from unnest(array['Noel Santos', 'Rico Valdez', 'Xia Perez', 'Yan Gomez', 'Zed Bautista']) n \g /dev/null
 select public.agency_confirm_staff(:'tok_a', pg_temp.staff_key(:'tok_a', 'Vic Mendoza'), true, array[pg_temp.dom(-3)]) \g /dev/null
 select public.agency_confirm_staff(:'tok_b', pg_temp.staff_key(:'tok_b', 'Olive Tan'), true, array[pg_temp.dom(5)]) \g /dev/null
+-- One tap: no pay days given = the company's own (the 15th and the last day, set by the team)
+select public.agency_confirm_staff(:'tok_a', pg_temp.staff_key(:'tok_a', 'Bea Lopez'), true)->>'status' as one_tap \gset
+select pg_temp.check('confirm in one tap: the company''s own pay days', :'one_tap' = 'confirmed'
+  and (select w.payday_days = '{15,31}' and w.worker_payday_days is null from app_private.employer_workers w where w.user_id = pg_temp.u(116))
+  and (select payday_days = '{15,31}' from public.users where id = pg_temp.u(116)));
 delete from net.calls;
 select public.agency_confirm_staff(:'tok_a', pg_temp.staff_key(:'tok_a', 'Wen Castro'), false)->>'status' as not_with_us \gset
 select pg_temp.check('not with us: declined, the consent ends, the team is told', :'not_with_us' = 'declined'
@@ -444,6 +449,16 @@ select pg_temp.check('sent: the second try moved nothing', (select count(*) from
   and pg_temp.due_in(202) = 12 and pg_temp.due_in(210) = 16);
 select pg_temp.check('sent: the list says so', pg_temp.pd(:'tok_a', 5)->>'status' = 'sent' and not (pg_temp.pd(:'tok_a', 5)->>'can_send')::boolean
   and not (pg_temp.pd(:'tok_a', 5)->>'can_move')::boolean and pg_temp.pd(:'tok_a', 5)->>'sent_ref' = 'WISE 88421');
+select public.agency_page(:'tok_a')->'activity' as act \gset
+select pg_temp.check('activity: fixed keys, the company''s own actions, newest first', (select bool_and(pg_temp.keys(e) = 'at,by,info,kind,name') from jsonb_array_elements(:'act'::jsonb) e)
+  and (:'act'::jsonb)->0->>'kind' = 'sent' and (:'act'::jsonb)->0->>'by' = 'You' and ((:'act'::jsonb)->0->'info'->>'amount')::numeric = 92
+  and exists (select 1 from jsonb_array_elements(:'act'::jsonb) e where e->>'kind' = 'pay_late' and (e->'info'->>'to')::date = pg_temp.today() + 8 and (e->'info'->>'moved')::int = 4)
+  and exists (select 1 from jsonb_array_elements(:'act'::jsonb) e where e->>'kind' = 'withdrawn' and e->>'name' = 'Xia Perez' and e->>'by' = 'Staff')
+  and exists (select 1 from jsonb_array_elements(:'act'::jsonb) e where e->>'kind' = 'confirmed' and e->>'name' = 'Mara Dela Cruz' and e->'info' = '{}'::jsonb)
+  and not exists (select 1 from jsonb_array_elements(:'act'::jsonb) e where e->>'kind' in ('code_miss', 'link_made', 'employer_added')), :'act');
+select pg_temp.check('activity: no id, username, email, reason or tracking id; nothing of the other company', pg_temp.leaks(:'act') is null
+  and :'act' not like '%Olive%' and :'act' not like '%WISE%' and (public.agency_page(:'tok_b')->'activity')::text not like '%Northwind%'
+  and (public.agency_page(:'tok_b')->'activity')::text not like '%Mara%', pg_temp.leaks(:'act'));
 select pg_temp.loan(217, 102, 15, 7);
 select public.agency_page(:'tok_a') \g /dev/null
 select pg_temp.check('a loan that shows up after the list was sent: they pay it themselves, not moved', (select state = 'self' and state_reason = 'list_closed' from app_private.employer_loans where loan_id = pg_temp.l(217))
@@ -457,7 +472,7 @@ select pg_temp.as_user(7);
 select public.admin_agency_board() as bd \gset
 select pg_temp.check('board: its parts', pg_temp.keys(:'bd'::jsonb) = 'employers,events,mode,moves,paydays,rules,self_loans,today,workers' and (:'bd'::jsonb)->>'mode' = 'on'
   and (:'bd'::jsonb)->'rules' = '{"move_max_days": 7, "sent_days": 3, "max_total_days": 14, "team_max_total_days": 30}'::jsonb, pg_temp.keys(:'bd'::jsonb));
-select pg_temp.check('board: a company with its counts and links (never the link itself)', (select (e->>'confirmed')::int = 5 and (e->>'asked')::int = 2 and e->'contacts'->0->>'link' = 'live'
+select pg_temp.check('board: a company with its counts and links (never the link itself)', (select (e->>'confirmed')::int = 6 and (e->>'asked')::int = 1 and e->'contacts'->0->>'link' = 'live'
      and e->'contacts'->0->>'name' = 'Dana Reyes' and e->'contacts'->0->>'email' = 'dana@northwind.test'
    from jsonb_array_elements((:'bd'::jsonb)->'employers') e where e->>'id' = :'a_id')
   and position(:'tok_a' in :'bd') = 0 and :'bd' not like '%token%', (select e::text from jsonb_array_elements((:'bd'::jsonb)->'employers') e where e->>'id' = :'a_id'));
@@ -514,7 +529,7 @@ select pg_temp.check('no pay: closed for the company, the date stays', public.ad
 
 -- The team answers for a company
 select w.id as w115 from app_private.employer_workers w where w.user_id = pg_temp.u(115) \gset
-select w.id as w116 from app_private.employer_workers w where w.user_id = pg_temp.u(116) \gset
+select w.id as w111 from app_private.employer_workers w where w.user_id = pg_temp.u(111) and w.status = 'asked' \gset
 select pg_temp.check('team confirms: needs pay days', pg_temp.err(format('select public.admin_agency_decide_worker(%L, ''confirmed'', null)', :'w115')) = '22023'
   and pg_temp.err(format('select public.admin_agency_decide_worker(%L, ''maybe'', null)', :'w115')) = '22023');
 select public.admin_agency_decide_worker(:'w115', 'confirmed', array[15, 31])->>'status' as team_yes \gset
@@ -522,10 +537,10 @@ select pg_temp.check('team confirms', :'team_yes' = 'confirmed'
   and (select status = 'confirmed' and decided_by_admin = pg_temp.u(7) and decided_by_contact is null and payday_days = '{15,31}' from app_private.employer_workers where id = :'w115')
   and (select payday_days = '{15,31}' from public.users where id = pg_temp.u(115))
   and public.admin_agency_decide_worker(:'w115', 'confirmed', array[15])->>'status' = 'already');
-select public.admin_agency_decide_worker(:'w115', 'left')->>'status' || ',' || (public.admin_agency_decide_worker(:'w116', 'declined')->>'status') as team_no \gset
+select public.admin_agency_decide_worker(:'w115', 'left')->>'status' || ',' || (public.admin_agency_decide_worker(:'w111', 'declined')->>'status') as team_no \gset
 select pg_temp.check('team: left and declined', :'team_no' = 'left,declined'
-  and (select string_agg(status, ',' order by user_id) from app_private.employer_workers where id in (:'w115', :'w116')) = 'left,declined'
-  and not exists (select 1 from app_private.employer_pay_consents where worker_id in (:'w115', :'w116') and withdrawn_at is null));
+  and (select string_agg(status, ',' order by user_id desc) from app_private.employer_workers where id in (:'w115', :'w111')) = 'left,declined'
+  and not exists (select 1 from app_private.employer_pay_consents where worker_id in (:'w115', :'w111') and withdrawn_at is null));
 
 -- ── The numbers ─────────────────────────────────────────────────────────────────────────────────────────────────
 -- A test company's own list, to try the settings on: Quinn, pay day in 5 days, due in 7
