@@ -13,6 +13,7 @@ import { LocalizationProvider } from '@/i18n';
 import { stashCompanyLink } from '@/lib/agency/link';
 import { initClarity } from '@/lib/analytics/clarity';
 import { maskReplayInput, redactBody, redactHeaders } from '@/lib/analytics/replayMasking';
+import { leaveBlockedInvite } from '@/lib/blockedInvite';
 import { setupStaleChunkReload } from '@/lib/staleChunkReload';
 import { stashTelegramCallback } from '@/lib/telegramCallbackStash';
 import { applyThemeMode, getStoredThemeMode } from '@/lib/themeMode';
@@ -23,6 +24,8 @@ import { captureFirstTouch } from '@/lib/attribution';
 import { hasStoredSession, resolveFbCodeAddress } from '@/lib/inAppHandoff';
 import { capturePreScreeningToken, capturePrescreenPathFlag } from '@/lib/preScreening';
 
+// A banned scammer's invite link opens the warning page, not the app.
+leaveBlockedInvite();
 // Telegram sign-in data out of the URL before Clarity / PostHog can record it (telegramCallbackStash.ts).
 stashTelegramCallback();
 // A company's private link (moodeng.app/company#SECRET): the secret leaves the address before analytics start.

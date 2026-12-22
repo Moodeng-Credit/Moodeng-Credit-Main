@@ -4,6 +4,7 @@
 // same code paths a /screen/CODE or /invite/CODE link uses; a signed-in person's code is added at once.
 // The Welcome step's code box stays as a second chance.
 import { readParkedAffiliateInvite } from '@/lib/affiliateInvite';
+import { isBlockedInvite } from '@/lib/blockedInvite';
 import { normalizeInviteCode, readPendingInvite, rememberPendingInvite } from '@/lib/friendReferrals';
 import { isPersonalInviteCode, parkTeamCode, readParkedTeamCode } from '@/lib/preScreening';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -38,6 +39,7 @@ export async function suggestInviteCode(raw: string): Promise<InviteSuggestion |
 /** Before sign-up: a personal code waits like an /invite/CODE link, a team code like /screen/CODE. */
 export function parkInviteCode(code: string): void {
    const clean = normalizeInviteCode(code);
+   if (isBlockedInvite(clean)) return;
    if (isPersonalInviteCode(clean)) rememberPendingInvite(clean);
    else parkTeamCode(clean);
    markCodeStepDone();
