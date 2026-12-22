@@ -24,7 +24,9 @@ export interface PesoRepayOpen {
    sent_at: string;
 }
 
-export type PesoRepayOptions = { enabled: false } | { enabled: true; rate: number; payee: PesoPayee; open: PesoRepayOpen[] };
+/** Off can still carry `open`: what they already sent stays on their screen while new payments are paused. */
+export type PesoRepayOptions =
+   { enabled: false; open?: PesoRepayOpen[] } | { enabled: true; rate: number; payee: PesoPayee; open: PesoRepayOpen[] };
 
 export interface PesoRepayRow {
    id: number;
@@ -77,7 +79,17 @@ export function parsePesoRepayOptions(data: unknown): PesoRepayOptions {
    const o = obj(data);
    const p = obj(o.payee);
    const rate = num(o.rate);
-   if (o.enabled !== true || rate <= 0 || !str(p.account_number) || !str(p.account_name)) return { enabled: false };
+   const open = (Array.isArray(o.open) ? o.open : []).map((r) => {
+      const x = obj(r);
+      return {
+         loan_id: String(x.loan_id ?? ''),
+         amount_php: num(x.amount_php),
+         status: status(x.status),
+         sent_at: String(x.sent_at ?? '')
+      };
+   });
+   if (o.enabled !== true || rate <= 0 || !str(p.account_number) || !str(p.account_name))
+      return { enabled: false, ...(open.length ? { open } : {}) };
    return {
       enabled: true,
       rate,
@@ -87,15 +99,7 @@ export function parsePesoRepayOptions(data: unknown): PesoRepayOptions {
          account_name: String(p.account_name),
          account_number: String(p.account_number)
       },
-      open: (Array.isArray(o.open) ? o.open : []).map((r) => {
-         const x = obj(r);
-         return {
-            loan_id: String(x.loan_id ?? ''),
-            amount_php: num(x.amount_php),
-            status: status(x.status),
-            sent_at: String(x.sent_at ?? '')
-         };
-      })
+      open
    };
 }
 
@@ -134,7 +138,7 @@ export function parseRepayTarget(data: unknown): RepayTarget {
 
 /** The newest request for this loan, if any (open, or settled in the last 3 days). */
 export const openFor = (options: PesoRepayOptions, loanId: string): PesoRepayOpen | null =>
-   options.enabled ? (options.open.find((r) => r.loan_id === loanId) ?? null) : null;
+   options.open?.find((r) => r.loan_id === loanId) ?? null;
 
 /** What the borrower reads about their request. */
 export const borrowerStatusLine = (state: PesoRepayStatus): string =>

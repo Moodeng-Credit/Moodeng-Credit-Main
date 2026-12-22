@@ -53,9 +53,15 @@ export default function PesoRepayCard({ loanId, owedUsd, preview }: { loanId: st
    const [error, setError] = useState<string | null>(null);
    const [sentHere, setSentHere] = useState<number | null>(null);
 
-   if (!options?.enabled || owedUsd <= 0) return null;
-   const pesos = pesosFor(owedUsd, options.rate);
+   if (!options || owedUsd <= 0) return null;
    const waiting = openFor(options, loanId);
+   if (!options.enabled) {
+      // Paused: no new payments, but what they already sent stays on the screen.
+      if (!waiting) return null;
+      const line = `${formatPesos(waiting.amount_php)} · ${borrowerStatusLine(waiting.status)}`;
+      return waiting.status === 'received' || waiting.status === 'usdc_sent' ? <DoneRow>{line}</DoneRow> : <WaitRow>{line}</WaitRow>;
+   }
+   const pesos = pesosFor(owedUsd, options.rate);
    const payee = options.payee;
 
    const send = async () => {

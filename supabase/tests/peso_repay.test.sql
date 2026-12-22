@@ -202,6 +202,10 @@ select pg_temp.as_user(2);
 select pg_temp.ok('switch off: a helper with none has nothing', public.my_peso_repays() = '{"enabled": false}'::jsonb);
 select pg_temp.as_user(12);
 select pg_temp.ok('switch off: no new payments', public.peso_repay_options() = '{"enabled": false}'::jsonb);
+select pg_temp.as_user(13);
+select pg_temp.ok('switch off: a borrower still sees what they sent, not her details',
+  (select j->>'enabled' = 'false' and j->'open'->0->>'status' = 'sent' and not j ? 'payee' from (select public.peso_repay_options() j) x));
+select pg_temp.ok('switch off: they cannot send more', pg_temp.fails(13, $q$select public.peso_repay_sent(pg_temp.u(513), 100)$q$));
 select pg_temp.mode('on');
 insert into app_private.peso_repay_terms (title, body, company_signer) values ('Pesos 3', repeat('Words here. ', 30), 'Sample Person');
 select pg_temp.ok('newer text: she keeps the open ones only', pg_temp.paused_ok());

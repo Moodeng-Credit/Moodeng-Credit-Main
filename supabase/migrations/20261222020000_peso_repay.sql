@@ -308,7 +308,8 @@ as $$
 $$;
 revoke all on function app_private.peso_repay_payee_ok(uuid) from public, anon, authenticated;
 
--- Borrower: what the "Pay with GCash or bank" card shows. {enabled:false} when off, no rate or no approved details.
+-- Borrower: what the "Pay with GCash or bank" card shows. {enabled:false} when off, no rate or no approved details
+-- (plus `open` when they already sent pesos, so they still see where that stands).
 --   {enabled, rate, payee: {method, provider, account_name, account_number}, open: [{loan_id, amount_php, status, sent_at}]}
 create or replace function public.peso_repay_options()
 returns jsonb
@@ -322,28 +323,36 @@ declare
   v_mode text := app_private.peso_repay_mode();
   v_rate numeric := app_private.peso_repay_rate();
   v_payee app_private.peso_repay_payees%rowtype;
+  v_open jsonb;
+  v_off jsonb := jsonb_build_object('enabled', false);
 begin
-  if v_me is null or v_rate is null or v_mode = 'off'
+  if v_me is null then
+    return v_off;
+  end if;
+  -- What they already sent stays on their screen, also while new payments are paused.
+  select jsonb_agg(jsonb_build_object('loan_id', r.loan_id, 'amount_php', r.amount_php, 'status', r.status, 'sent_at', r.sent_at)
+                   order by r.sent_at desc) into v_open
+  from app_private.peso_repays r
+  where r.borrower_user_id = v_me and (r.status in ('sent', 'received') or r.sent_at > now() - interval '3 days');
+  if v_open is not null then
+    v_off := v_off || jsonb_build_object('open', v_open);
+  end if;
+  if v_rate is null or v_mode = 'off'
      or (v_mode = 'test' and not exists (select 1 from public.users u where u.id = v_me and coalesce(u.is_test, false))) then
-    return jsonb_build_object('enabled', false);
+    return v_off;
   end if;
   select * into v_payee from app_private.peso_repay_payees p
   where p.active and p.approved_by is not null and p.helper_user_id <> v_me and app_private.peso_repay_payee_ok(p.helper_user_id)
   order by p.approved_at desc, p.id desc limit 1;
   if v_payee.id is null then
-    return jsonb_build_object('enabled', false);
+    return v_off;
   end if;
   return jsonb_build_object(
     'enabled', true,
     'rate', v_rate,
     'payee', jsonb_build_object('method', v_payee.method, 'provider', v_payee.provider,
                                 'account_name', v_payee.account_name, 'account_number', v_payee.account_number),
-    'open', coalesce((
-      select jsonb_agg(jsonb_build_object('loan_id', r.loan_id, 'amount_php', r.amount_php, 'status', r.status, 'sent_at', r.sent_at)
-                       order by r.sent_at desc)
-      from app_private.peso_repays r
-      where r.borrower_user_id = v_me and (r.status in ('sent', 'received') or r.sent_at > now() - interval '3 days')),
-      '[]'::jsonb));
+    'open', coalesce(v_open, '[]'::jsonb));
 end;
 $$;
 revoke all on function public.peso_repay_options() from public, anon;

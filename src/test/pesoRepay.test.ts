@@ -25,6 +25,9 @@ describe('peso repay', () => {
       expect(parsePesoRepayOptions(null)).toEqual({ enabled: false });
       expect(parsePesoRepayOptions({ enabled: true, rate: 58.5 })).toEqual({ enabled: false });
       expect(parsePesoRepayOptions({ enabled: true, rate: 0, payee })).toEqual({ enabled: false });
+      const paused = parsePesoRepayOptions({ enabled: false, open: [{ loan_id: 'L9', amount_php: 966, status: 'sent' }] });
+      expect(paused.enabled).toBe(false);
+      expect(openFor(paused, 'L9')?.status).toBe('sent');
       const on = parsePesoRepayOptions({
          enabled: true,
          rate: '58.5',
