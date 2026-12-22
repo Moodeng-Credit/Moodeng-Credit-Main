@@ -23,7 +23,7 @@ import {
    usd,
    whenText
 } from '@/lib/callQueue';
-import { missedCallComesBack } from '@/lib/followUpBoard';
+import { mahjidLabel, missedCallComesBack } from '@/lib/followUpBoard';
 
 // Money → Call today (/admin/call-today; switch call_queue). Phone-first: the person calling holds the phone. One row
 // per borrower: the number is the row's one big button (tap to call); after the call one tap says what happened.
@@ -63,6 +63,11 @@ function Facts({ row, today }: { row: CallRow; today: string }) {
          </p>
          {row.night ? <p className="text-sm font-black text-amber-300">🌙 Night shift: call after 5 pm</p> : null}
          <p className="text-sm text-[#a89bb8]">{triedText(row.tried)}</p>
+         {row.by_mahjid !== undefined ? (
+            <p className={`text-sm font-bold ${row.by_mahjid ? 'text-amber-300' : 'text-[#a89bb8]'}`} data-testid="call-mahjid">
+               {mahjidLabel(row.by_mahjid)}
+            </p>
+         ) : null}
       </>
    );
 }

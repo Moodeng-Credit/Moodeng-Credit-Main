@@ -7,6 +7,7 @@ import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import CallTodaySection from '@/app/admin/CallTodaySection';
+import MahjidCalls from '@/app/follow-up/MahjidCalls';
 import { previewHelperCallRows } from '@/lib/callQueue';
 import {
    addDays,
@@ -43,6 +44,7 @@ import {
    leftInAll,
    logFollowUpContact,
    logWhen,
+   mahjidLabel,
    manilaDay,
    markWrongNumber,
    missedCallComesBack,
@@ -78,7 +80,7 @@ import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
  * taps change local state only.
  */
 
-type Tab = FollowUpKind | 'calls' | 'log' | 'contract';
+type Tab = FollowUpKind | 'mahjid' | 'calls' | 'log' | 'contract';
 
 const TABS: { kind: Tab; label: string; title: string; empty: string }[] = [
    { kind: 'overdue', label: 'Overdue', title: 'Overdue', empty: 'Nobody is overdue' },
@@ -95,7 +97,7 @@ const TAB_NAME: Record<FollowUpKind, string> = { overdue: 'Overdue', soon: 'Due 
 const LISTS: readonly FollowUpKind[] = ['overdue', 'soon', 'new'];
 
 const isTab = (v: string | null): v is Tab =>
-   v === 'overdue' || v === 'soon' || v === 'new' || v === 'calls' || v === 'log' || v === 'contract';
+   v === 'mahjid' || v === 'overdue' || v === 'soon' || v === 'new' || v === 'calls' || v === 'log' || v === 'contract';
 
 const MUTED = 'text-[#7b6b8c] dark:text-[#a99cba]';
 const WARN = 'text-[#c2410c] dark:text-[#fb923c]';
@@ -667,6 +669,7 @@ function RowCard({
    const parts = rowParts(row, kind);
    const canExtend = kind === 'soon' ? extendDetails(row) : [];
    const resultId = row.open_call_id ?? row.last_contact_id;
+   const mahjid = mahjidLabel(row.by_mahjid);
    const under = [parts.sub, kind !== 'new' ? leftInAll(row) : null, row.loans > 1 ? `${row.loans} loans` : null]
       .filter(Boolean)
       .join(' · ');
@@ -692,6 +695,11 @@ function RowCard({
                </span>
             </div>
          </div>
+         {mahjid ? (
+            <span className={clsx('mt-2', PILL, PILL_TONE[row.by_mahjid ? 'late' : 'quiet'])} data-testid="follow-up-mahjid">
+               {mahjid}
+            </span>
+         ) : null}
          {row.team_note ? (
             <p
                className="mt-2 break-words rounded-[10px] bg-amber-50 px-3 py-2 text-[13px] leading-[18px] text-amber-900 dark:bg-amber-900/20 dark:text-amber-200"
@@ -1127,8 +1135,9 @@ const SAMPLE_TEAM: FollowUpBoard = {
 export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const [searchParams, setSearchParams] = useSearchParams();
    const tabParam = searchParams.get('tab');
-   const askedTab: Tab = isTab(tabParam) ? tabParam : 'overdue';
    const who = sample ? null : searchParams.get('as')?.trim() || null;
+   // The page opens on the Mahjid call list (George 2026-12-22); a helper's board seen by an admin opens on Overdue.
+   const askedTab: Tab = isTab(tabParam) ? tabParam : who ? 'overdue' : 'mahjid';
    const userId = useSelector((state: RootState) => state.auth?.user?.id);
    const [picker, setPicker] = useState<Picker | null>(null);
    const [localBoard, setLocalBoard] = useState<FollowUpBoard>(() =>
@@ -1155,7 +1164,12 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const readOnly = !!board?.viewing;
    // The Contract tab exists only when there is a contract; an old link to it falls back to Overdue.
    // The Calls tab is hers alone: the admin's read-only view has the admin "Call today" page.
-   const tab: Tab = (askedTab === 'contract' && !board?.contract) || (askedTab === 'calls' && readOnly) ? 'overdue' : askedTab;
+   const tab: Tab =
+      (askedTab === 'contract' && !board?.contract) || ((askedTab === 'calls' || askedTab === 'mahjid') && readOnly) ? 'overdue' : askedTab;
+   const refresh = () => {
+      void query.refetch();
+      if (tab === 'mahjid') void queryClient.invalidateQueries({ queryKey: ['follow-up-mahjid'] });
+   };
 
    const setTab = (kind: Tab) => {
       const next = new URLSearchParams(searchParams);
@@ -1317,7 +1331,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
 
    const tabs = TABS.filter((t) => (t.kind !== 'contract' || !!board.contract) && (t.kind !== 'calls' || !readOnly));
    const current = tabs.find((t) => t.kind === tab) ?? tabs[0];
-   const listTab: FollowUpKind | null = tab === 'log' || tab === 'contract' || tab === 'calls' ? null : tab;
+   const listTab: FollowUpKind | null = tab === 'mahjid' || tab === 'log' || tab === 'contract' || tab === 'calls' ? null : tab;
    const split = listTab ? splitRows(rowsOf(board, listTab)) : null;
    // Missed earlier today. First on the page when it is time to call them (5 to 8 PM), else under the main list.
    const eveningFirst = isEveningCallTime();
@@ -1356,7 +1370,12 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const searching = !!listTab && search.trim().length >= 2;
    const found = searching ? LISTS.map((kind) => ({ kind, rows: findRows(rowsOf(board, kind), search) })) : [];
    const canSearch = !!listTab && LISTS.some((kind) => rowsOf(board, kind).length > 0);
-   const isEmpty = tab === 'contract' || tab === 'calls' ? false : listTab ? rowsOf(board, listTab).length === 0 : board.log.length === 0;
+   const isEmpty =
+      tab === 'mahjid' || tab === 'contract' || tab === 'calls'
+         ? false
+         : listTab
+           ? rowsOf(board, listTab).length === 0
+           : board.log.length === 0;
 
    return (
       <Shell
@@ -1365,10 +1384,30 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                <p className="-mx-4 bg-[#2f2540] px-4 py-2.5 text-[14px] font-semibold text-white">Viewing {board.viewing}</p>
             ) : null
          }
-         onRefresh={sample ? undefined : () => void query.refetch()}
+         onRefresh={sample ? undefined : refresh}
          refreshing={sample ? false : query.isFetching}
       >
          <PayBox board={board} />
+         {readOnly ? null : (
+            <button
+               type="button"
+               aria-pressed={tab === 'mahjid'}
+               onClick={() => setTab('mahjid')}
+               className={clsx(
+                  'mt-4 flex min-h-[60px] w-full items-center gap-3 rounded-[18px] px-4 py-3 text-left active:scale-[0.99]',
+                  tab === 'mahjid' ? 'text-white' : 'bg-dv2-card text-[#2f2540] dark:text-[#e6def2]'
+               )}
+               style={tab === 'mahjid' ? { backgroundImage: PURPLE_GRADIENT } : undefined}
+            >
+               <Phone className="h-6 w-6 shrink-0" aria-hidden />
+               <span className="min-w-0">
+                  <span className="block text-[17px] font-extrabold leading-6">Mahjid call list</span>
+                  <span className={clsx('block text-[14px] leading-[19px]', tab === 'mahjid' ? 'text-white' : MUTED)}>
+                     Call everyone who joined through Mahjid
+                  </span>
+               </span>
+            </button>
+         )}
          {board.team === 'failed' ? (
             <p className={clsx('mt-3 px-1 text-[14px] font-semibold', WARN)}>
                Could not load the team&apos;s updates. You see only your own. Tap refresh.
@@ -1409,8 +1448,8 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                );
             })}
          </div>
-         <div role="tabpanel" aria-label={current.label}>
-            {badTime && (listTab || tab === 'calls') ? (
+         <div role="tabpanel" aria-label={tab === 'mahjid' ? 'Mahjid call list' : current.label}>
+            {badTime && (listTab || tab === 'calls' || tab === 'mahjid') ? (
                <p className={clsx('mt-5 rounded-[14px] bg-orange-50 px-4 py-3 text-[14px] font-semibold dark:bg-orange-900/20', WARN)}>
                   Too {badTime} to call now. Call between 10 AM and 8 PM, Philippine time.
                </p>
@@ -1437,7 +1476,9 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                   {eveningElsewhere} more to call again on {otherTab === 'soon' ? 'Soon' : 'Overdue'}
                </button>
             ) : null}
-            {tab === 'contract' && board.contract ? (
+            {tab === 'mahjid' ? (
+               <MahjidCalls sample={sample} userId={userId} />
+            ) : tab === 'contract' && board.contract ? (
                <ContractPanel contract={board.contract} />
             ) : tab === 'calls' ? (
                // The team's call list keeps its own dark look; a tap there is also saved as one of her contacts.
