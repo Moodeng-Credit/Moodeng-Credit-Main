@@ -3,7 +3,7 @@ import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/st
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { loadDoubtLines } from './notAddingUpLoad.ts';
 import { loadPayRouteLines } from './payRouteLine.ts';
-import { aiFailedLine, aiInput, finalVerdict, riskChecks, riskVerdictText, ruleVerdict, toRiskAi, type RiskVerdict, withPayLanding } from './riskVerdict.ts';
+import { aiFailedLine, aiInput, finalVerdict, RISK_SYSTEM, riskChecks, riskVerdictText, ruleVerdict, toRiskAi, type RiskVerdict, withPayLanding } from './riskVerdict.ts';
 
 // Shapes copied from public.risk_check_input_for on 2026-12-02, names and ids made up.
 const clean = {
@@ -113,9 +113,32 @@ Deno.test('linked to a rejected account by Facebook = STOP; team /reopen is note
    assertStringIncludes(c.linked_bad.lines.join('|'), 'team cleared');
 });
 
+Deno.test('STOP needs evidence: weak signs on a paper are 🟡 in plain words, hard ones stay 🔴', () => {
+   const paper = (...flags: string[]) => riskChecks({ ...clean, income_documents: [{ ...clean.income_documents[0], flags }] });
+   const income = (checks: ReturnType<typeof paper>) => checks.find((c) => c.key === 'income')!;
+   for (const code of ['ai_image_size', 'edited_image', 'made_in_editor', 'edited_after_creation']) {
+      const checks = paper(code);
+      assertEquals([code, income(checks).status, ruleVerdict(checks)], [code, 'watch', 'go']);
+      const said = income(checks).lines.join('|');
+      assertStringIncludes(said, 'weak signs, not proof of a fake: a ');
+      assert(!said.includes('fake / someone') && !said.includes(code.replace(/_/g, ' ')), said);
+   }
+   for (const code of ['ai_label', 'ai_generator', 'same_file_other_account', 'same_rows_other_account', 'same_id_other_account', 'gcash_ref_repeated']) {
+      const checks = paper(code);
+      assertEquals([code, income(checks).status, ruleVerdict(checks)], [code, 'stop', 'stop']);
+      assertStringIncludes(income(checks).lines.join('|'), `fake / someone else’s signs: ${code.replace(/_/g, ' ')}`);
+   }
+   // Both on one paper: still STOP, and only the hard one is called fake.
+   const both = income(paper('ai_label', 'ai_image_size'));
+   assertEquals(both.status, 'stop');
+   assert(both.lines.includes('fake / someone else’s signs: ai label'));
+   // The AI reads the codes themselves, so its rules say what they are worth.
+   assertStringIncludes(RISK_SYSTEM, 'ai_image_size');
+});
+
 Deno.test('income history: fake signs = STOP, story mismatch / declined = watch, nothing = watch', () => {
    assertEquals(
-      byKey({ ...clean, income_documents: [{ verdict: 'needs_review', score: 30, flags: ['edited_image', 'name_mismatch'] }] }).income
+      byKey({ ...clean, income_documents: [{ verdict: 'needs_review', score: 30, flags: ['ai_label', 'name_mismatch'] }] }).income
          .status,
       'stop'
    );
@@ -204,7 +227,7 @@ Deno.test('statements: the newest finished one decides, an unfinished newer one 
    const named = byKey({ ...clean, statements: [{ ...gcashStatement, bet_names: ['ArionPlay'] }] }).income;
    assertEquals([named.status, /betting found: ArionPlay/.test(named.lines.join(' '))], ['watch', true]);
    assertEquals(
-      byKey({ ...clean, income_documents: [{ verdict: 'needs_review', score: 30, flags: ['edited_image'] }], statements: [gcashStatement] })
+      byKey({ ...clean, income_documents: [{ verdict: 'needs_review', score: 30, flags: ['ai_label'] }], statements: [gcashStatement] })
          .income.status,
       'stop'
    );

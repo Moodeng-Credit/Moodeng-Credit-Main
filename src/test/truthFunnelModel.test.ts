@@ -474,6 +474,17 @@ describe('income papers: red needs evidence', () => {
       expect(s.reasons).toEqual(['🟡 The photo has an unusual size']);
    });
 
+   it('the risk check’s own weak line is not said twice, and stays when the papers have nothing to add', () => {
+      const weak = 'weak signs, not proof of a fake: a photo has an unusual size (some cameras use it too)';
+      const checks = [{ key: 'income', title: 'Proof of income', status: 'watch', lines: [line, weak] } as never];
+      const at = (flags: unknown[]) => step(truthFunnel(paper, [], NOW, checks, allWorries([{ flags, files: [] }])), 'income');
+      const said = at([{ code: 'ai_image_size', severity: 'orange', detail: 'a.jpg is 2048×1536.' }]);
+      expect([said.status, said.reasons]).toEqual(['check', ['🟡 The photo has an unusual size']]);
+      expect(words(said)).not.toContain('weak signs');
+      const none = at([]);
+      expect([none.status, none.reasons]).toEqual(['check', [`🟡 ${weak}`]]);
+   });
+
    it('papers that did not load change no colour, and the code is still put in words', () => {
       const s = income('ai label');
       expect(s.status).toBe('flag');
