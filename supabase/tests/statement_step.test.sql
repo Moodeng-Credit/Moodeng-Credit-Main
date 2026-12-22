@@ -7,6 +7,7 @@
 --   psql -d statementtest -f supabase/migrations/20261130160500_statement_step.sql
 --   psql -d statementtest -f supabase/migrations/20261130160500_statement_step.sql        -- again: safe twice
 --   psql -d statementtest -f supabase/migrations/20261130180500_statement_read_failed.sql
+--   psql -d statementtest -f supabase/migrations/20261223160000_last_month_statement.sql
 --   psql -d statementtest -v run_tests=1 -f supabase/tests/statement_step.test.sql
 --
 -- Expected final line: "N/N passed". Everyone here is made up (numbered ids, no names).
@@ -139,6 +140,26 @@ select pg_temp.as_user(1);
 set role authenticated;
 select pg_temp.raises('29 days but nothing in the last 7: refused', format($$select public.statement_submit(%L)$$, (select id from ids)), 'not_enough');
 reset role;
+-- Migration 20261223160000: one PDF of the whole of last month is enough; screenshots of it, or a day short, are not.
+create or replace function pg_temp.month_file(p_mime text, p_cut int) returns jsonb language sql stable as $$
+  select jsonb_build_array(jsonb_build_object('path', 'x', 'mime', p_mime, 'from', to_char(date_trunc('month', d) - interval '1 month', 'YYYY-MM-DD'),
+    'to', to_char(date_trunc('month', d) - interval '1 day' - make_interval(days => p_cut), 'YYYY-MM-DD'))) from (select now() at time zone 'Asia/Manila' d) t $$;
+create temp table keep as select * from public.borrower_statements where id = (select id from ids);
+update public.borrower_statements set files = pg_temp.month_file('image/png', 0) where id = (select id from ids);
+set role authenticated;
+select pg_temp.raises('screenshots of last month: refused', format($$select public.statement_submit(%L)$$, (select id from ids)), 'not_enough');
+reset role;
+update public.borrower_statements set files = pg_temp.month_file('application/pdf', 1) where id = (select id from ids);
+set role authenticated;
+select pg_temp.raises('last month''s PDF one day short: refused', format($$select public.statement_submit(%L)$$, (select id from ids)), 'not_enough');
+reset role;
+update public.borrower_statements set files = pg_temp.month_file('application/pdf', 0) where id = (select id from ids);
+begin;
+set local role authenticated;
+select public.statement_submit((select id from ids))->>'status' as month_status \gset
+rollback;
+select pg_temp.check('last month''s full PDF: complete', :'month_status' = 'complete', :'month_status');
+update public.borrower_statements s set files = k.files from keep k where s.id = k.id;
 update public.borrower_statements set date_to = (now() at time zone 'Asia/Manila')::date - 2 where id = (select id from ids);
 select pg_temp.as_user(1);
 set role authenticated;

@@ -173,7 +173,7 @@ describe('registration: knows how → two uploads → Send → one sentence → 
       expect(line()).toContain('This helps us say yes faster. Everyone does this.');
       expect(container.textContent).toContain('From GCash, Maya, your bank or pay app');
       // File first (2026-12-21): the file is named as the best; the gold opens the steps, adding now is the link.
-      expect(container.textContent).toContain('Best: the statement file (PDF)');
+      expect(container.textContent).toContain('Best: a PDF. Last month’s is fine');
       expect(container.textContent).not.toMatch(/screenshot/i);
       expect(byText('Show me how')?.hasAttribute('data-main')).toBe(true);
       expect(byText('I already have it')).toBeTruthy();
@@ -302,7 +302,7 @@ describe('the how-to: only when asked', () => {
    it('Taglish: the file steps and the way to screenshots', async () => {
       await mount(h(StatementStep, { context: 'registration', lang: 'fil', state: { ...STATE, source_hint: 'gcash' }, token: 't'.repeat(32), onDone: vi.fn() }));
       await settle();
-      expect(container.textContent).toContain('Mas maganda: ang statement PDF');
+      expect(container.textContent).toContain('Mas maganda: PDF. Okay ang last month');
       expect(byText('Meron na ako')).toBeTruthy();
       await click(byText('Ipakita kung paano'));
       expect(byText('Ilagay ang file')?.hasAttribute('data-main')).toBe(true);

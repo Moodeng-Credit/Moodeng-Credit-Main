@@ -519,7 +519,7 @@ export const RULES: Rule[] = [
    },
    ...(
       [
-         ['papers_history', 'One month of history', 'Every request. GCash or bank, 28 days or more, not older than 90 days.'],
+         ['papers_history', 'One month of history', 'Every request. GCash or bank, 28 days or more, not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'],
          ['papers_payslips', 'Payslips for the month', 'They have a job or sell. A whole month, or a work certificate the team agreed to.'],
          ['papers_bill', 'The bill', 'The loan is for a bill, rent, school or medicine. Not older than 90 days.'],
          ['papers_electric', 'Electric bill', 'Every request.'],

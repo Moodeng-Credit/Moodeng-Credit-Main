@@ -2,7 +2,8 @@
 // Coverage counts the days a document SPANS (its printed period, else its first and last row), not days with
 // a transaction: a quiet account never reaches 28 "active" days (HANDOFF section 7). Known weakness, stated
 // on the team card: a range proves the document spans those days, not that every row is shown (a cropped
-// screenshot). Calendar-month statements are fine: this month + last month together cover the window.
+// screenshot). Calendar-month statements are fine: this month + last month together cover the window, and last
+// month's full statement (a PDF) is enough on its own (monthShown): many banks have no file for this month yet.
 // Dates are Manila days (Asia/Manila, UTC+8, no DST). Pure: no Deno, no npm, so vitest imports it too.
 
 export type Range = { from: string; to: string };
@@ -18,6 +19,8 @@ export type Coverage = {
    /** Missing runs inside the window, oldest first. */
    need: Range[];
    window: Range;
+   /** Enough only because last month's full statement was sent (monthShown): that month. Absent otherwise. */
+   month?: Range;
 };
 export const WINDOW_DAYS = 30;
 export const LOOKBACK_DAYS = 35;
@@ -87,6 +90,22 @@ export const fileRange = (
    return { from, to };
 };
 
+/** Last calendar month, first to last day. Pure. */
+export const lastMonthOf = (today: string): Range => {
+   const to = addDays(`${today.slice(0, 7)}-01`, -1);
+   return { from: `${to.slice(0, 7)}-01`, to };
+};
+
+/**
+ * LAST MONTH'S FULL STATEMENT IS ENOUGH (George, 2026-12-23: SeaBank has no December statement until January, so she
+ * had nothing newer to send). Only one PDF that covers the whole of last month: screenshots can always show this
+ * week, so they still must. Returns last month, or null. Pure.
+ */
+export const monthShown = (files: ReadonlyArray<{ mime: string; range: Range | null }>, today: string): Range | null => {
+   const m = lastMonthOf(today);
+   return files.some((f) => f.mime === 'application/pdf' && f.range && f.range.from <= m.from && f.range.to >= m.to) ? m : null;
+};
+
 const runs = (days: number[], on: Set<number>, want: boolean): Range[] => {
    const out: Range[] = [];
    let start: number | null = null;
@@ -105,7 +124,7 @@ const runs = (days: number[], on: Set<number>, want: boolean): Range[] => {
 export const coverageOf = (
    files: ReadonlyArray<Range | null>,
    today: string,
-   opts: { minDays?: number; windowDays?: number; lookbackDays?: number; quietGapDays?: number } = {}
+   opts: { minDays?: number; windowDays?: number; lookbackDays?: number; quietGapDays?: number; month?: Range | null } = {}
 ): Coverage => {
    const windowDays = opts.windowDays ?? WINDOW_DAYS;
    const lookback = Math.max(windowDays, opts.lookbackDays ?? LOOKBACK_DAYS);
@@ -128,13 +147,17 @@ export const coverageOf = (
    const windowList = Array.from({ length: windowDays }, (_, i) => t - windowDays + 1 + i);
    const days = Math.min(windowDays, covered.size);
    const last = covered.size ? Math.max(...covered) : Number.NEGATIVE_INFINITY;
+   const recent = days >= minDays && last >= t - (RECENT_DAYS - 1);
+   // The last 30 days are not all here, but last month's full statement is: its own days count.
+   const month = !recent && opts.month ? opts.month : null;
    return {
-      days,
-      complete: days >= minDays && last >= t - (RECENT_DAYS - 1),
+      days: month ? Math.max(days, Math.min(windowDays, daysBetween(month.from, month.to) + 1)) : days,
+      complete: recent || Boolean(month),
       all: windowList.every((d) => covered.has(d)),
       seen: runs(windowList, covered, true),
       need: runs(windowList, covered, false),
-      window: { from: isoOf(windowList[0]), to: today }
+      window: { from: isoOf(windowList[0]), to: today },
+      ...(month ? { month } : {})
    };
 };
 

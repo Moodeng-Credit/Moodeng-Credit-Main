@@ -23,7 +23,8 @@ export const STATEMENT_STRINGS = {
    // up under the button). "This month and last month is fine" went: the question already says the last 30 days.
    a_n1: { en: 'From GCash, Maya, your bank or pay app', fil: 'Mula sa GCash, Maya o bangko' },
    // 2026-12-21 (George, file first; Taglish needs the native check): was "A statement PDF or screenshots".
-   a_n2: { en: 'Best: the statement file (PDF)', fil: 'Mas maganda: ang statement PDF' },
+   // 2026-12-23 (George): a bank with no file for this month yet. Was "Best: the statement file (PDF)".
+   a_n2: { en: 'Best: a PDF. Last month’s is fine', fil: 'Mas maganda: PDF. Okay ang last month' },
    // NEW 2026-12-21: the first card's gold goes to the steps; this link is for those who already have it.
    a_have: { en: 'I already have it', fil: 'Meron na ako' },
    // NEW 2026-12-15 (not in the design's STRINGS.md; Taglish needs the native check): a quiet account still helps.
@@ -134,6 +135,9 @@ export const STATEMENT_STRINGS = {
       fil: 'Luma na ito. Kailangan ko pa ang **{a}** hanggang **{b}**.'
    },
    u_full: { en: 'I can see all **30** days. Thank you!', fil: 'Kita ko na ang buong **30** araw. Salamat!' },
+   // NEW 2026-12-23 (George; Taglish needs the native check): last month's full statement is enough on its own.
+   u_month: { en: 'I can see all of **{m}**. Thank you!', fil: 'Kita ko na ang buong **{m}**. Salamat!' },
+   u_seen_month: { en: 'All of {m}', fil: 'Buong {m}' },
    u_none: { en: 'No pages yet', fil: 'Wala pang page' },
    u_n1: { en: '1 page', fil: '1 page' },
    u_n: { en: '{n} pages', fil: '{n} page' },

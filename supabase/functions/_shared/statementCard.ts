@@ -28,6 +28,7 @@ import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
 import { rejectForGambling } from './incomeDocGambling.ts';
 import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
 import { bettingFound, bettingView, type MarkedFile, notCheckedWords } from './photoGambling.ts';
+import { monthOnlyEnd } from './statementTeam.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
@@ -62,6 +63,7 @@ export type CardStatement = {
    /** Little money in this account, so we asked for a second one: the app they added, or 'none' = "the only one I use". */
    second_account?: string | null;
    pre_screening_id?: string | null;
+   submitted_at?: string | null;
 };
 export type CardTier = { tier?: number | null; name?: string | null; ceiling?: number | null } | null;
 
@@ -111,6 +113,8 @@ export const statementCardText = (s: CardStatement, o: { who?: string | null; ti
       body.push(`${statementApp(s.source_app)} · ${from && to ? `${from} → ${to}` : 'no dates'} (${days}/30 days)`);
       if (s.status === 'partial') body.push(`🟠 Partial: only ${days} of 30 days`);
       if (s.status === 'open') body.push('🟠 Not finished');
+      const ends = monthOnlyEnd(s);
+      if (ends) body.push(`🟠 Last month’s statement: nothing shown after ${shortDate(ends)}`);
       body.push(`💰 Money in: ${peso(s.income_in_php)}`);
       if (s.second_account === 'none') body.push('🟠 Little money here — they say it is the only account they use');
       else if (s.second_account) body.push(`➕ Little money in the first account — they added ${statementApp(s.second_account)} too`);
@@ -168,7 +172,7 @@ export const statementCardKeyboard = (userId: string): TelegramInlineKeyboard =>
    withProfileButton([[{ text: '👀 Open this document', url: `${adminProfileUrl(userId)}#statements` }]], userId);
 
 const COLS =
-   'id, user_id, context, status, source_app, route, alternative, files, income_in_php, date_from, date_to, days_covered, bet_total_php, bet_by_day, bet_days, bet_names, lender_out_php, lender_names, holder_match, holder_said_mine, unlock, unlock_surname_match, page_capped, problems, second_account, pre_screening_id';
+   'id, user_id, context, status, source_app, route, alternative, files, income_in_php, date_from, date_to, days_covered, bet_total_php, bet_by_day, bet_days, bet_names, lender_out_php, lender_names, holder_match, holder_said_mine, unlock, unlock_surname_match, page_capped, problems, second_account, pre_screening_id, submitted_at';
 
 export type StatementCardResult =
    | { ok: true; posted?: { chat: string; msg: number | null }; skipped?: string }

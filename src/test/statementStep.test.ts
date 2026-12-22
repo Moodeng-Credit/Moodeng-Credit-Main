@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { repeatAutoEligible, type EligInput } from '../../supabase/functions/_shared/repeatAutoEligible';
-import { coverageOf, fileRange, isFresh, isOld, manilaToday, twoLongest } from '../../supabase/functions/_shared/statementCoverage';
+import { coverageOf, fileRange, isFresh, isOld, lastMonthOf, manilaToday, monthShown, twoLongest } from '../../supabase/functions/_shared/statementCoverage';
 import { candidatePasswords, lastFours, MAX_CANDIDATES, squash, surnameForms, typedMatchesSurname } from '../../supabase/functions/_shared/statementPasswords';
 import { STATEMENT_COULD_NOT_CHECK, statementEligOf, statementForPreScreening, statementForRequest, statementReasons, statementTeamLine } from '../../supabase/functions/_shared/statementTeam';
 import { isBlankPixels } from '@/lib/statement/blank';
@@ -80,6 +80,36 @@ describe('coverage: the days the documents span (Manila days)', () => {
       expect(coverageLines(enough, 'en').map((l) => l.text)).toEqual(['I can see **15 Nov** to **10 Dec**.']);
       // Nothing seen yet: no "nothing after" line.
       expect(coverageLines(coverageOf([], today), 'en')).toHaveLength(1);
+   });
+   it('last month’s full statement (a PDF) is enough on its own, any day of this month (SeaBank, 2026-12-23)', () => {
+      const nov = { from: '2026-11-01', to: '2026-11-30' };
+      const pdf = (range: { from: string; to: string }) => [{ mime: 'application/pdf', range }];
+      const read = (today: string) => coverageOf([nov], today, { month: monthShown(pdf(nov), today) });
+      for (const today of ['2026-12-01', '2026-12-08', '2026-12-23', '2026-12-31']) expect(read(today)).toMatchObject({ days: 30, complete: true });
+      // Early in the month the usual rule already takes it: nothing is said about the month.
+      expect(read('2026-12-01').month).toBeUndefined();
+      const c = read('2026-12-23');
+      expect(c).toMatchObject({ all: false, month: nov });
+      expect(coverageLines(c, 'en').map((l) => l.text)).toEqual(['I can see all of **November**. Thank you!']);
+      expect(coverageLines(c, 'fil').map((l) => l.text)).toEqual(['Kita ko na ang buong **November**. Salamat!']);
+      expect(seenLabel(c, 'en')).toBe('All of November');
+      expect(barSegments(c, c.window.from)).toEqual([{ left: 0, width: 100 }]);
+      expect(uploadButtons(1, c)).toEqual({ main: 'send', another: true, thatIsAll: false });
+      // The month before last, half a month, or screenshots of last month: still asked for the last 30 days.
+      expect(monthShown(pdf(nov), '2027-01-02')).toBeNull();
+      expect(monthShown(pdf({ from: '2026-11-02', to: '2026-11-30' }), '2026-12-23')).toBeNull();
+      expect(monthShown(pdf({ from: '2026-11-01', to: '2026-11-29' }), '2026-12-23')).toBeNull();
+      expect(monthShown([{ mime: 'image/png', range: nov }], '2026-12-23')).toBeNull();
+      expect(coverageOf([nov], '2026-12-23')).toMatchObject({ days: 12, complete: false });
+      // January looks at December; February's 28 days are enough in March.
+      expect(lastMonthOf('2027-01-05')).toEqual({ from: '2026-12-01', to: '2026-12-31' });
+      const feb = { from: '2027-02-01', to: '2027-02-28' };
+      expect(coverageOf([feb], '2027-03-31', { month: monthShown(pdf(feb), '2027-03-31') })).toMatchObject({ days: 28, complete: true, month: feb });
+   });
+   it('the team line says nothing is shown after last month', () => {
+      const row = { status: 'complete', income_in_php: 9000, days_covered: 30, date_to: '2026-11-30', submitted_at: '2026-12-23T03:00:00Z' };
+      expect(statementTeamLine(row, true)).toContain('last month’s statement, nothing after 2026-11-30');
+      expect(statementTeamLine({ ...row, submitted_at: '2026-12-02T03:00:00Z' }, true)).not.toContain('nothing after');
    });
    it('Manila midnight: 16:30 UTC on 30 Nov is already 1 Dec in Manila', () => {
       expect(manilaToday(new Date('2026-11-30T15:59:00Z'))).toBe('2026-11-30');
@@ -547,9 +577,9 @@ describe('the how-to table (data, not code)', () => {
 });
 
 describe('every string, in both languages', () => {
-   it('271 keys (214 + 32 for proof required + 10 for a quiet account + 3 for the list / receipt picture + 5 for the file first + 6 for the cut-off card + 1 for originals only), English and Taglish both filled, the same {blanks}, no banned word', () => {
+   it('273 keys (214 + 32 for proof required + 10 for a quiet account + 3 for the list / receipt picture + 5 for the file first + 6 for the cut-off card + 1 for originals only + 2 for last month’s statement), English and Taglish both filled, the same {blanks}, no banned word', () => {
       const keys = Object.keys(STATEMENT_STRINGS) as Array<keyof typeof STATEMENT_STRINGS>;
-      expect(keys).toHaveLength(271);
+      expect(keys).toHaveLength(273);
       for (const k of keys) {
          const { en, fil } = STATEMENT_STRINGS[k];
          expect(en.trim(), k).not.toBe('');

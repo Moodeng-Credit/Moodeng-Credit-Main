@@ -79,7 +79,7 @@ import {
 } from '@/lib/statement/machine';
 import { isMiss, type MeterEvent, type MeterFacts } from '@/lib/statement/meter';
 import { type StatementKey } from '@/lib/statement/strings';
-import { barSegments, coverageLines, type CoverageView, longDayWord, pesoWords, S, seenLabel } from '@/lib/statement/words';
+import { barSegments, coverageLines, type CoverageView, dayWord, longDayWord, pesoWords, S, seenLabel } from '@/lib/statement/words';
 
 export type StatementResult = {
    /** proof_in: proof required, and readable proof reached us another way (their send page) — not a statement. */
@@ -1604,7 +1604,7 @@ function Stack({
             <b>
                {!pages
                   ? S('u_none', lang)
-                  : cov?.seen.length
+                  : cov?.seen.length || cov?.month
                     ? seenLabel(cov, lang)
                     : pages === 1
                       ? S('u_n1', lang)
@@ -1616,8 +1616,8 @@ function Stack({
                ))}
             </div>
             <small>
-               <span>{S('u_from', lang)}</span>
-               <span>{S('u_to', lang)}</span>
+               <span>{cov?.month ? dayWord(cov.month.from) : S('u_from', lang)}</span>
+               <span>{cov?.month ? dayWord(cov.month.to) : S('u_to', lang)}</span>
             </small>
          </div>
       </div>
