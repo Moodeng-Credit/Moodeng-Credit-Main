@@ -561,6 +561,14 @@ export const RULES: Rule[] = [
       on: isOn('paper_checks')
    },
    {
+      id: 'f_sum',
+      group: 'fit',
+      name: 'Payslip that does not add up',
+      when: 'On any payslip in the send, the pay minus the deductions is not the take-home pay, the same in two reads.',
+      effect: 'ask',
+      then: 'The app shows them both numbers and asks why. No automatic yes: a person reads the answer.'
+   },
+   {
       id: 'f_ask',
       group: 'fit',
       name: 'Open question or our read failed',
