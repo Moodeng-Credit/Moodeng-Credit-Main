@@ -58,7 +58,11 @@ export function useAutoRepaySetup() {
                try {
                   const owed = Number(g.owed);
                   const validUntil = new Date(g.valid_until);
-                  const { sessionId, allowance } = await grantAutoRepaySession({
+                  const {
+                     sessionId,
+                     allowance,
+                     validUntil: lastsUntil
+                  } = await grantAutoRepaySession({
                      vault: g.vault_address,
                      owedUsd: owed,
                      sessionAddress: g.session_address,
@@ -75,7 +79,7 @@ export function useAutoRepaySetup() {
                      p_status: 'active',
                      p_session_id: sessionId,
                      p_allowance: allowance,
-                     p_valid_until: validUntil.toISOString(),
+                     p_valid_until: lastsUntil.toISOString(),
                      p_detail: null
                   });
                } catch (err) {
