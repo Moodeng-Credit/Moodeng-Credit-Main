@@ -153,6 +153,8 @@ export type Extracted = {
    name_read?: NameRead;
    /** The model that read the photos, when it was not the usual reader (photoReader.ts). Absent = READER_MODEL. */
    read_by?: string;
+   /** Only when true: a money list with its amount / balance columns cut off (moneyCutOff). Such a paper is refused. */
+   money_cut_off?: true;
 };
 
 export type Flag = { code: string; severity: 'red' | 'orange' | 'info'; detail: string };
@@ -215,6 +217,7 @@ const EXAMPLE_JSON = {
    fields: [{ key: 'account_last4', label: 'Account', value: '1234', page: 1, source_text: '0917 *** 1234' }],
    transactions: [{ date: '2026-08-15', description: 'Received from ACME Trading', amount: 12000, balance: 13000, page: 1, source_text: 'Aug 15 Received from ACME Trading +12,000.00 13,000.00' }],
    visual_anomalies: [],
+   money_cut_off: false,
    id_numbers: []
 };
 
@@ -228,6 +231,7 @@ Copy what the document says. Never guess or fill in a number that is not printed
 - fields: other key facts printed (account number last 4 digits only, employer, pay period, permit number, address). Never copy a full account or ID number.
 - period_start / period_end: the statement or pay period as printed, or the first and last transaction dates, YYYY-MM-DD.
 - visual_anomalies: only things you can actually see that suggest editing: mixed fonts or sizes within one column, misaligned digits, numbers pasted over a different background, blurred amounts next to sharp text, a layout that does not match the institution's real format. Empty if none. Never put arithmetic or order here: a running balance that does not follow, balances that repeat (a charge and its reversal), rows listed newest first or out of date order. Code checks the balances itself. A screenshot that is cut off, cropped, or partly covered by a button or pop-up is not editing either.
+- money_cut_off: true when a list of money in and out has its amount, debit, credit or balance columns cut off, cropped, hidden or only partly showing (for example the page ends right after the reference number, or only a digit or two of each amount shows at the edge), so how much each row was can't be read. Else false. When true, still list every row with its date and description, and set amount null: never take the digit or two left at the cut edge as the amount.
 - Before you call a total wrong, do the math the way payroll does. Rows like Late, Tardiness, Undertime, Absence, Cash advance or Loan are SUBTRACTED from pay even when the template lists them under Earnings without a minus sign (e.g. Basic 6,600 + Overtime 546.56 − Late 426.65 + COLA 500 = 7,219.91, printed as 7,220). Totals rounded to the whole peso are fine. Only report a total that is off by more than 1 after trying that.
 - A payslip from a small branch often shows a franchise brand's logo (Generika, Mercury Drug, 7-Eleven, Jollibee…) next to the owner's own company name (e.g. "ALIOA DRUGSTORE OPC"): that is one employer, not a mismatch. Put the company name in employer and mention the brand in institution.
 - If you cannot read it (blank, not a financial document, password-protected, too blurry), set readable false, say why in unreadable_reason, and leave the lists empty.
@@ -1468,7 +1472,16 @@ export const gamblingCheck = (flag: Flag | null): CheckSection => ({
 //   looks_good    every check passed. The team's call, unless a step or income_doc_ai_auto approves it.
 
 export type Verdict = 'resend' | 'needs_review' | 'looks_good';
-export type ResendReason = 'password_protected' | 'scanned_pdf' | 'unsupported_file' | 'unreadable' | 'not_financial' | 'old_document' | 'short_history' | 'no_income';
+export type ResendReason =
+   | 'password_protected'
+   | 'scanned_pdf'
+   | 'unsupported_file'
+   | 'unreadable'
+   | 'cut_off'
+   | 'not_financial'
+   | 'old_document'
+   | 'short_history'
+   | 'no_income';
 
 /** What the borrower is told to fix, in their words. */
 export const RESEND_TEXT: Record<ResendReason, string> = {
@@ -1477,6 +1490,8 @@ export const RESEND_TEXT: Record<ResendReason, string> = {
    scanned_pdf: 'We couldn’t read your PDF. Please send screenshots of your history instead.',
    unsupported_file: 'We couldn’t open that photo type. Please send a screenshot or a JPG/PNG photo instead.',
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',
+   // A history with the amount / balance columns cut off (moneyCutOff): the photo is clear, the amounts are missing.
+   cut_off: 'The amounts are cut off on this. Please send the PDF file from your app itself, not a screenshot of it. No PDF? Send the whole page, with the amount and balance showing on every line.',
    not_financial: 'This doesn’t look like proof of income. Please send a payslip, your earnings screen, or your GCash or Maya history.',
    old_document: 'This is more than 2 months old. Please send your latest one.',
    short_history: 'This doesn’t show enough history for the amount you’re asking. Please send your last 2–3 months.',
@@ -1775,11 +1790,31 @@ const payoutOf = (p: Record<string, unknown>): Pick<Payslip, 'pay_date' | 'paid_
    ...('paid_to' in p ? { paid_to: paidToOrNull(p.paid_to) } : {})
 });
 
+// A money list with the amounts cut off (George, 2026-12-21: a GCash history PDF shown so that only date, description and
+// reference show, with "Payment to Play Zone" twice on it; we think it was cut to hide the betting). Nothing on it can be
+// counted, so the paper is refused like an unreadable one and they are asked for the whole page. The reader says so
+// itself (money_cut_off), or its rows show it: 3+ rows, a quarter or more of them, with a date and a description but no
+// amount. The reason starts "cut off" so the statement step calls it unreadable (statementRead BLUR), not a wrong paper.
+export const MONEY_CUT_OFF_REASON = 'cut off: the amount and balance columns are cut off, so how much came in and went out cannot be seen. Not counted: ask for the whole page.';
+const MONEY_LISTS = new Set(['gcash_history', 'maya_history', 'bank_statement']);
+const MIN_CUT_ROWS = 3;
+const MIN_CUT_SHARE = 0.25;
+/** Is this read a money list with its amounts cut off? Pure. */
+export const moneyCutOff = (raw: Record<string, unknown>): boolean => {
+   if (!MONEY_LISTS.has(String(raw.doc_type))) return false;
+   if (raw.money_cut_off === true) return true;
+   const rows = arr<Record<string, unknown>>(raw.transactions);
+   const bare = rows.filter((t) => t && String(t.date ?? '').trim() && String(t.description ?? '').trim() && numOrNull(t.amount) == null).length;
+   return bare >= MIN_CUT_ROWS && bare >= rows.length * MIN_CUT_SHARE;
+};
+
 const DOC_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement', 'payslip', 'remittance', 'business_permit', 'gig_earnings', 'seller_payout', 'freelance_earnings', 'sss_contributions', 'other']);
 
 /** Make whatever came back match Extracted exactly (JSON mode has no schema). Pure. */
 export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: boolean } = {}): Extracted => {
    const p = raw.payslip as Record<string, unknown> | null | undefined;
+   const cut = raw.readable !== false && moneyCutOff(raw);
+   if (cut) return { ...normalizeExtracted({ ...raw, money_cut_off: false, transactions: [] }, opts), readable: false, unreadable_reason: MONEY_CUT_OFF_REASON, money_cut_off: true };
    return {
       readable: raw.readable !== false,
       unreadable_reason: strOrNull(raw.unreadable_reason),
@@ -1924,6 +1959,9 @@ export const pdfJpegs = (bytes: Uint8Array, max = 6): Uint8Array[] => {
  * that show up twice because screenshots overlap are kept once. Pure.
  */
 export const mergeExtracted = (parts: Extracted[]): Extracted => {
+   // One page with the amounts cut off refuses the whole send: the other pages must not carry it through (moneyCutOff).
+   const cut = parts.find((p) => p.money_cut_off);
+   if (cut) return cut;
    const read = parts.filter((p) => p.readable);
    if (!read.length) return parts[0];
    const first = <K extends keyof Extracted>(k: K) => read.map((p) => p[k]).find((v) => v !== null && v !== undefined) ?? null;
@@ -4011,18 +4049,24 @@ export const analyseIncomeDocument = async (
       }
    }
    if (!doc.readable) {
+      // A money history with the amounts cut off (moneyCutOff): refused, but its descriptions still show, and that is where
+      // the betting is (George 2026-12-21: "Payment to Play Zone" on one). The photos' betting read is kept for the team.
+      const cutBets = doc.money_cut_off ? photoFindings(null, await photosBacked, { redCode: GAMBLING_FLAG, history: true, rowsFromPhotos: 0 }) : null;
+      const cutFlags = cutBets ? [...(cutBets.red ? [cutBets.red] : []), ...cutBets.hold] : [];
       // "not income" (wrong kind of screen) vs "unreadable" (right kind, can't read it) — the team line says which.
-      const note = `${doc.doc_type === 'other' ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}`;
+      const note = `${doc.doc_type === 'other' ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}${cutFlags.map((f) => `\n${f.detail}`).join('')}`;
       // Unasked and unreadable: they didn't send it as proof, so no "let's try again" — it's in their ticket.
-      if (!teamOnly && (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings))) {
+      if (!teamOnly && !cutFlags.length && (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings))) {
          return await dropNotProof(doc.unreadable_reason ?? 'not a financial document', doc.institution ?? null);
       }
       keepCopy();
-      const patch = unreadablePatch(note, { doc_type: doc.doc_type, extracted: doc, model: doc.read_by ?? MODEL });
+      const base = unreadablePatch(note, { doc_type: doc.doc_type, extracted: doc, model: doc.read_by ?? MODEL });
+      const patch = cutFlags.length ? { ...base, flags: [...fileFakeFlags, ...cutFlags], risk: cutBets?.red || fileFakeFlags.length ? 'red' : 'orange' } : base;
       // Not a financial document: ask for a real one (AI tags are still listed for the team).
       if (doc.doc_type === 'other') return askResend(patch, 'not_financial', fileWarnings ? `${note}\n${fileWarnings}` : note);
       if (fileWarnings) return finish({ ...patch, verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: ${note}\n${fileWarnings}`);
-      return askResend(patch, 'unreadable', note);
+      // Cut off: its own ask (the photo is clear, the amounts are missing), not "retake it in good light".
+      return askResend(patch, doc.money_cut_off ? 'cut_off' : 'unreadable', note);
    }
    // Unasked: one payment receipt (a repayment screenshot) reads as a 1-row history; keep only what looks like proof.
    if (unasked && unaskedNotProof({ docType: doc.doc_type, rows: doc.transactions?.length ?? 0, fileWarnings: !!fileWarnings })) {

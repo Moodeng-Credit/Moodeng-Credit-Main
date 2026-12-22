@@ -53,6 +53,7 @@ const CODE_WORDS: Record<string, string> = {
    old_history: 'history too old',
    half_month: 'only half the month',
    unreadable: "we couldn't read it",
+   cut_off: 'amounts cut off',
    wrong_paper: 'wrong paper',
    locked_pdf: 'PDF has a password',
    no_money: 'no money in it',
