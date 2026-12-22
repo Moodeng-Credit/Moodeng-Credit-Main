@@ -111,21 +111,31 @@ export function identityProof(d: Dossier, now: number): ProofItem {
    const declines = d.kyc_declines.filter((k) => !k.voided_at).length;
    const linked = d.linked_alert && !d.linked_alert.team_cleared_at;
    const about = aboutVsId(d, now);
-   const conflicts = [kycConflict(d.kyc), verifiedConflict(u, d.kyc)].filter((c): c is string => Boolean(c));
+   // Marked verified, while no check we saved was approved: the pass itself is what is in doubt, so it gets no tick.
+   const unbacked = passed && u.is_didit === 'ACTIVE' && Boolean(verifiedConflict(u, d.kyc));
+   const conflicts = [kycConflict(d.kyc), unbacked ? null : verifiedConflict(u, d.kyc)].filter((c): c is string => Boolean(c));
    if (about?.mismatches.length) conflicts.push(`They told us: ${about.said}. ${about.mismatches.map(upper).join('. ')}.`);
    const parts: ProofPart[] = [
-      passed
+      unbacked
          ? {
-              state: 'yes',
-              title: 'ID check passed',
-              fact: u.is_world_id && u.is_didit !== 'ACTIVE' ? 'Checked with World ID' : `Their ID and their face, checked by Didit${on}`
+              state: 'look',
+              title: 'No approved ID check saved',
+              fact: `Marked verified, but the newest check we saved says: ${(d.kyc[0].session_status ?? 'no result').toLowerCase()}${d.kyc[0].session_created_at ? `, ${bkkDate(d.kyc[0].session_created_at)}` : ''}`
            }
-         : {
-              state: 'no',
-              title: 'ID check not passed',
-              fact: d.kyc.length ? `Last try: ${(d.kyc[0].session_status ?? 'no result').toLowerCase()}` : 'They have not done it'
-           },
-      ...(kyc?.full_name ? [{ state: passed ? 'yes' : 'unknown', title: 'Name on the ID', fact: kyc.full_name } as const] : []),
+         : passed
+           ? {
+                state: 'yes',
+                title: 'ID check passed',
+                fact: u.is_world_id && u.is_didit !== 'ACTIVE' ? 'Checked with World ID' : `Their ID and their face, checked by Didit${on}`
+             }
+           : {
+                state: 'no',
+                title: 'ID check not passed',
+                fact: d.kyc.length ? `Last try: ${(d.kyc[0].session_status ?? 'no result').toLowerCase()}` : 'They have not done it'
+             },
+      ...(kyc?.full_name
+         ? [{ state: passed && !unbacked ? 'yes' : 'unknown', title: 'Name on the ID', fact: kyc.full_name } as const]
+         : []),
       ...conflicts.map((fact) => ({ state: 'look', title: 'Does not match', fact }) as const),
       ...(declines
          ? [
@@ -149,10 +159,10 @@ export function identityProof(d: Dossier, now: number): ProofItem {
    if (trouble.length)
       return item('identity', 'look', {
          big,
-         word: 'ID passed, but look',
+         word: unbacked ? 'Check the ID' : 'ID passed, but look',
          line: trouble[0].title === 'Does not match' ? 'Something about them does not match' : trouble[0].fact,
          parts,
-         todo: 'Look at the parts marked here before you decide.'
+         todo: unbacked ? 'Open their check in Didit before you decide.' : 'Look at the parts marked here before you decide.'
       });
    return item('identity', 'proven', { big, line: `ID and face checked${on}`, parts });
 }
