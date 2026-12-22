@@ -36,6 +36,7 @@ import { DOCUMENT_SCANS_KEY, keepDocumentScan, type ScanInput, scansOnValue } fr
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue } from './incomeDefinitions.ts';
 import { cutOffRefused, type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
+import { UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
@@ -183,6 +184,8 @@ export const classifyRead = (
    ctx: { accountNames: string[] }
 ): { problem: Problem | null; docWord: string | null; docKind?: DocKind; rows: Extracted['transactions']; undated?: boolean; cut?: boolean } => {
    const docType = r.doc?.doc_type ?? r.read.doc_type ?? null;
+   // A photo nobody could read (unreadPhotos.ts), whatever kind of paper it looked like: send it again.
+   if (r.doc?.photo_unread) return { problem: 'unreadable', docWord: null, rows: [] };
    // A page of the list with no date on it is not a wrong document: it is a page we cannot place on its own
    // (readStatementFiles keeps it without a problem when another page of the same statement has dates).
    const amounts = (r.doc?.transactions ?? []).filter((t) => Number.isFinite(t.amount) && t.amount !== 0);
@@ -483,7 +486,7 @@ const statementSettings = new WeakMap<SupabaseClient, Promise<Record<string, str
 const settingsOf = (svc: SupabaseClient) => {
    let got = statementSettings.get(svc);
    if (!got) {
-      got = Promise.resolve(svc.from('telegram_bot_settings').select('key, value').in('key', ['statement_min_days_covered', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY])).then(
+      got = Promise.resolve(svc.from('telegram_bot_settings').select('key, value').in('key', ['statement_min_days_covered', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY])).then(
          ({ data }) => Object.fromEntries(((data as Array<{ key: string; value: string | null }> | null) ?? []).map((r) => [r.key, r.value])),
          () => ({})
       );
@@ -556,7 +559,8 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
          ...(opts?.scan ? { scan: true } : {}),
          ...(definitions ? { definitions: true } : {}),
          ...photoReaderIf(photoReaderOnValue((await settingsOf(svc))[PHOTO_READER_KEY]), svc),
-         ...(paperCutOffOn([{ key: PAPER_CUT_OFF_KEY, value: (await settingsOf(svc))[PAPER_CUT_OFF_KEY] }]) ? { refuseCutOff: true } : {})
+         ...(paperCutOffOn([{ key: PAPER_CUT_OFF_KEY, value: (await settingsOf(svc))[PAPER_CUT_OFF_KEY] }]) ? { refuseCutOff: true } : {}),
+         ...(unreadPhotosOn([{ key: UNREAD_PHOTOS_KEY, value: (await settingsOf(svc))[UNREAD_PHOTOS_KEY] }]) ? { refuseUnread: true } : {})
       });
       return failedPages ? { ...out, failedPages } : out;
    },

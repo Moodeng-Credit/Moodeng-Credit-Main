@@ -182,8 +182,8 @@ export const thaiCoverageE: Record<string, string> = {
    'ID photo': 'รูปถ่ายบัตรประชาชน',
    'Send USDC to an exchange or local service, sell it, and withdraw your local currency to your bank or GCash. The full guide has a video walkthrough.':
       'ส่ง USDC ไปยังแพลตฟอร์มแลกเปลี่ยนคริปโตหรือบริการในประเทศ ขายเป็นเงินสกุลท้องถิ่น แล้วถอนเข้าธนาคารหรือ GCash ของคุณ คู่มือฉบับเต็มมีวิดีโอสาธิตด้วย',
-   'Send USDC to the repayment address shown on the Repay screen — from a wallet, exchange, or local service. Repaying on time earns Pandesal points, and repaying a full-limit loan on time raises your credit limit.':
-      'ส่ง USDC ไปยังที่อยู่สำหรับชำระคืนที่แสดงในหน้าจอชำระคืน จากกระเป๋าเงิน แพลตฟอร์มแลกเปลี่ยนคริปโต หรือบริการในประเทศ การชำระคืนตรงเวลาจะได้รับแต้ม Pandesal และการชำระคืนเงินกู้เต็มวงเงินตรงเวลาจะเพิ่มวงเงินกู้ของคุณ',
+   'Send USDC to the repayment address shown on the Repay screen — from a wallet, exchange, or local service. Repaying on time earns Pandesal points, and after a full-limit loan repaid on time, your credit limit will probably go up.':
+      'ส่ง USDC ไปยังที่อยู่สำหรับชำระคืนที่แสดงในหน้าจอชำระคืน จากกระเป๋าเงิน แพลตฟอร์มแลกเปลี่ยนคริปโต หรือบริการในประเทศ การชำระคืนตรงเวลาจะได้รับแต้ม Pandesal และเมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น',
 
    // src/views/academy/VerifyGuide.tsx
    'One-time · about 3 minutes · free': 'ทำครั้งเดียว · ประมาณ 3 นาที · ฟรี',
@@ -258,8 +258,8 @@ export const thaiCoverageE: Record<string, string> = {
    'Credit-building loans': 'เงินกู้เพิ่มระดับเครดิต',
 
    // src/views/help/helpTopics.ts
-   'There are two kinds of loans. A Credit-Building Loan is at your full current limit — repaying one on time raises your limit and unlocks the next level. A Trust-Building Loan is any smaller loan below your limit; it still grows your repayment record and reputation with moo-lenders, but it does not raise your Credit Level. Most borrowers use both — Trust-Building Loans to keep their repayment record active, Credit-Building Loans to grow the limit.':
-      'มีเงินกู้อยู่สองแบบ Credit-Building Loan คือเงินกู้เต็มวงเงินปัจจุบันของคุณ — การชำระคืนตรงเวลาจะเพิ่มวงเงินและปลดล็อกระดับถัดไป ส่วน Trust-Building Loan คือเงินกู้จำนวนใดก็ได้ที่ต่ำกว่าวงเงินของคุณ ซึ่งยังคงช่วยสร้างประวัติการชำระคืนและความน่าเชื่อถือกับ Moo-lender แต่ไม่ได้เพิ่มระดับเครดิตของคุณ ผู้ยืมส่วนใหญ่ใช้ทั้งสองแบบ — Trust-Building Loan เพื่อให้ประวัติการชำระคืนมีความต่อเนื่อง และ Credit-Building Loan เพื่อเพิ่มวงเงิน',
+   'There are two kinds of loans. A Credit-Building Loan is at your full current limit — repay one on time and your limit will probably go up. A Trust-Building Loan is any smaller loan below your limit; it still grows your repayment record and reputation with moo-lenders, but it does not raise your Credit Level. Most borrowers use both — Trust-Building Loans to keep their repayment record active, Credit-Building Loans to grow the limit.':
+      'มีเงินกู้อยู่สองแบบ Credit-Building Loan คือเงินกู้เต็มวงเงินปัจจุบันของคุณ — เมื่อชำระคืนตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น ส่วน Trust-Building Loan คือเงินกู้จำนวนใดก็ได้ที่ต่ำกว่าวงเงินของคุณ ซึ่งยังคงช่วยสร้างประวัติการชำระคืนและความน่าเชื่อถือกับ Moo-lender แต่ไม่ได้เพิ่มระดับเครดิตของคุณ ผู้ยืมส่วนใหญ่ใช้ทั้งสองแบบ — Trust-Building Loan เพื่อให้ประวัติการชำระคืนมีความต่อเนื่อง และ Credit-Building Loan เพื่อเพิ่มวงเงิน',
    // src/components/verification/VerifiedCelebrationNotifier.tsx
    'Manual review complete — you’re verified!': 'ตรวจสอบโดยเจ้าหน้าที่เสร็จแล้ว คุณยืนยันตัวตนเรียบร้อย!',
    'Your ID is verified!': 'ยืนยันบัตรประชาชนของคุณแล้ว!',

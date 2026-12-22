@@ -100,6 +100,8 @@ export function useMarks(userId: string, files: SentFile[], current: SentFile | 
          return m ? marks[markKey(m)] : [];
       },
       again,
+      /** The marks saved earlier are in (new ones may still be coming). */
+      ready,
       markable: now !== null
    };
 }

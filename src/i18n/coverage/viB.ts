@@ -94,23 +94,23 @@ export const vietnameseCoverageB: Record<string, string> = {
 
    // src/views/creditLevelingGuide/CreditLevelingGuide.tsx
    'How to unlock your next Credit Level': 'Cách mở khóa Hạng tín dụng tiếp theo',
-   'Credit Leveling is not a list of buttons to press. It is one simple rule: use your full current limit, repay the funded terms on time, then unlock the next limit.':
-      'Nâng hạng tín dụng không phải là nhấn một loạt nút. Chỉ có một quy tắc đơn giản: vay toàn bộ hạn mức hiện tại, trả nợ đúng hạn theo điều khoản đã được cấp vốn, rồi mở khóa hạn mức tiếp theo.',
+   'Credit Leveling is not a list of buttons to press. It is one simple rule: use your full current limit, repay the funded terms on time, then your limit will probably go up.':
+      'Nâng hạng tín dụng không phải là nhấn một loạt nút. Chỉ có một quy tắc đơn giản: vay toàn bộ hạn mức hiện tại, trả nợ đúng hạn theo điều khoản đã được cấp vốn, rồi hạn mức của bạn nhiều khả năng sẽ tăng.',
    'See Request Board': 'Xem Bảng yêu cầu',
    'Back to Academy': 'Quay lại Học viện',
    'The rule': 'Quy tắc',
    'Full limit': 'Toàn bộ hạn mức',
    'On-time repayment': 'Trả nợ đúng hạn',
    'Next level': 'Hạng tiếp theo',
-   'Example: if your limit is $15, a $15 credit-building loan can unlock a higher limit. A smaller loan builds trust, but it does not level you up.':
-      'Ví dụ: nếu hạn mức của bạn là $15, một Credit-Building Loan $15 có thể mở khóa hạn mức cao hơn. Khoản vay nhỏ hơn giúp xây dựng niềm tin, nhưng không giúp bạn lên hạng.',
+   'Example: if your limit is $15, after a $15 credit-building loan repaid on time, your limit will probably go up. A smaller loan builds trust, but it does not level you up.':
+      'Ví dụ: nếu hạn mức của bạn là $15, sau khi trả đúng hạn một Credit-Building Loan $15, hạn mức của bạn nhiều khả năng sẽ tăng. Khoản vay nhỏ hơn giúp xây dựng niềm tin, nhưng không giúp bạn lên hạng.',
    'The level-up path is simple': 'Con đường lên hạng rất đơn giản',
    'Credit Leveling rewards one specific pattern: a full-limit request followed by a clean repayment.':
       'Nâng hạng tín dụng chỉ ghi nhận một cách làm: yêu cầu vay toàn bộ hạn mức, sau đó trả nợ đầy đủ và đúng hạn.',
    'Credit ladder': 'Nấc thang tín dụng',
    'Your limit grows one level at a time': 'Hạn mức của bạn tăng lần lượt từng hạng',
-   'Everyone starts small. Each successful credit-building loan unlocks the next borrowing limit.':
-      'Ai cũng bắt đầu từ nhỏ. Mỗi Credit-Building Loan hoàn thành tốt sẽ mở khóa hạn mức vay tiếp theo.',
+   'Everyone starts small. After each successful credit-building loan, your limit will probably go up.':
+      'Ai cũng bắt đầu từ nhỏ. Sau mỗi Credit-Building Loan hoàn thành tốt, hạn mức của bạn nhiều khả năng sẽ tăng.',
    'Level 1': 'Hạng 1',
    'Level 2': 'Hạng 2',
    'Level 3': 'Hạng 3',
@@ -129,7 +129,7 @@ export const vietnameseCoverageB: Record<string, string> = {
    '$10 of $15': '$10 trên $15',
    '$15 of $15': '$15 trên $15',
    'Builds repayment history': 'Xây dựng lịch sử trả nợ',
-   'Can unlock a higher limit': 'Có thể mở khóa hạn mức cao hơn',
+   'Your limit will probably go up': 'Hạn mức của bạn nhiều khả năng sẽ tăng',
    'Can pause progress': 'Có thể làm gián đoạn tiến trình',
    'What counts': 'Điều được ghi nhận',
    'The clean version': 'Tóm tắt ngắn gọn',
@@ -164,8 +164,8 @@ export const vietnameseCoverageB: Record<string, string> = {
    'The repayment has to match the funded loan and land before the due date.':
       'Khoản trả nợ phải khớp với khoản vay đã được cấp vốn và được chuyển đến trước ngày đến hạn.',
    'Unlock the next level': 'Mở khóa hạng tiếp theo',
-   'A clean repayment can move you to the next borrowing limit. Smaller loans still build trust.':
-      'Trả nợ đầy đủ, đúng hạn có thể đưa bạn lên hạn mức vay tiếp theo. Các khoản vay nhỏ hơn vẫn giúp xây dựng niềm tin.',
+   'After a clean repayment, your limit will probably go up. Smaller loans still build trust.':
+      'Sau khi trả nợ đầy đủ, đúng hạn, hạn mức của bạn nhiều khả năng sẽ tăng. Các khoản vay nhỏ hơn vẫn giúp xây dựng niềm tin.',
    'Credit Leveling Guide | Moodeng Credit': 'Hướng dẫn nâng hạng tín dụng | Moodeng Credit',
    'How Moodeng credit levels work: your first limit is small and it grows a little each time you repay a full-limit loan on time, plus trust-building vs credit-building loans.':
       'Cách hoạt động của hạng tín dụng Moodeng: hạn mức đầu tiên của bạn nhỏ và tăng lên một chút mỗi khi bạn trả đúng hạn một khoản vay toàn hạn mức, cùng với khoản vay trust-building và credit-building.',
@@ -759,8 +759,8 @@ export const vietnameseCoverageB: Record<string, string> = {
    'What is Moodeng Credit?': 'Moodeng Credit là gì?',
    'Small USDC loans that build your credit': 'Các khoản vay USDC nhỏ giúp xây dựng tín dụng của bạn',
    'What is Moodeng Credit and how does it work?': 'Moodeng Credit là gì và hoạt động như thế nào?',
-   'Moodeng Credit lets you request short-term loans in USDC while earning Pandesal points linked to your wallet. You post a request, a moo-lender funds it directly to your wallet, and you repay on or before the date you set. Every on-time repayment earns Pandesal points, and repaying a loan at your full limit on time unlocks a higher credit limit — so you start small and grow as you prove reliable. Your reputation is tied to your wallet, so it travels with you rather than being locked inside one app.':
-      'Moodeng Credit cho phép bạn yêu cầu các khoản vay ngắn hạn bằng USDC trong khi tích lũy điểm Pandesal gắn liền với ví của bạn. Bạn đăng một yêu cầu, một moo-lender sẽ cấp vốn trực tiếp vào ví của bạn, và bạn trả nợ vào hoặc trước ngày bạn đã đặt. Mỗi lần trả nợ đúng hạn đều mang lại điểm Pandesal, và việc trả đúng hạn một khoản vay bằng toàn bộ hạn mức của bạn sẽ mở khóa hạn mức tín dụng cao hơn — vì vậy bạn bắt đầu từ số tiền nhỏ và phát triển dần khi chứng minh được sự đáng tin cậy. Uy tín của bạn gắn liền với ví, nên nó đi theo bạn thay vì bị khóa chặt trong một ứng dụng duy nhất.',
+   'Moodeng Credit lets you request short-term loans in USDC while earning Pandesal points linked to your wallet. You post a request, a moo-lender funds it directly to your wallet, and you repay on or before the date you set. Every on-time repayment earns Pandesal points, and after a loan at your full limit repaid on time, your limit will probably go up — so you start small and grow as you prove reliable. Your reputation is tied to your wallet, so it travels with you rather than being locked inside one app.':
+      'Moodeng Credit cho phép bạn yêu cầu các khoản vay ngắn hạn bằng USDC trong khi tích lũy điểm Pandesal gắn liền với ví của bạn. Bạn đăng một yêu cầu, một moo-lender sẽ cấp vốn trực tiếp vào ví của bạn, và bạn trả nợ vào hoặc trước ngày bạn đã đặt. Mỗi lần trả nợ đúng hạn đều mang lại điểm Pandesal, và sau khi trả đúng hạn một khoản vay bằng toàn bộ hạn mức, hạn mức của bạn nhiều khả năng sẽ tăng — vì vậy bạn bắt đầu từ số tiền nhỏ và phát triển dần khi chứng minh được sự đáng tin cậy. Uy tín của bạn gắn liền với ví, nên nó đi theo bạn thay vì bị khóa chặt trong một ứng dụng duy nhất.',
    'Request your first loan': 'Yêu cầu khoản vay đầu tiên của bạn',
    'Account → wallet → verify → request': 'Tài khoản → ví → xác minh → yêu cầu',
    'How do I request my first loan?': 'Làm thế nào để yêu cầu khoản vay đầu tiên của tôi?',
@@ -843,8 +843,8 @@ export const vietnameseCoverageB: Record<string, string> = {
    'How do I repay my loan?': 'Làm sao để trả khoản vay của tôi?',
    'Open the Repay screen — it shows the exact amount and lets you copy the repayment address.':
       'Mở màn hình Trả nợ — màn hình này hiển thị đúng số tiền cần trả và cho phép bạn sao chép địa chỉ trả nợ.',
-   'Always select Base as the network — the wrong network can lose the funds. Repaying before the due date earns Pandesal points, and repaying a full-limit loan on time unlocks the next Credit Level.':
-      'Luôn chọn mạng Base — chọn sai mạng có thể làm mất tiền. Trả nợ trước ngày đến hạn sẽ được cộng điểm Pandesal, và trả đúng hạn một khoản vay bằng toàn bộ hạn mức sẽ mở khóa Hạng tín dụng tiếp theo.',
+   'Always select Base as the network — the wrong network can lose the funds. Repaying before the due date earns Pandesal points, and after a full-limit loan repaid on time, your limit will probably go up.':
+      'Luôn chọn mạng Base — chọn sai mạng có thể làm mất tiền. Trả nợ trước ngày đến hạn sẽ được cộng điểm Pandesal, và sau khi trả đúng hạn một khoản vay bằng toàn bộ hạn mức, hạn mức của bạn nhiều khả năng sẽ tăng.',
    'Ways to repay your loan': 'Các cách trả khoản vay của bạn',
    'Add USDC to your wallet': 'Nạp USDC vào ví của bạn',
    'Buy on an exchange, send on Base': 'Mua trên một sàn giao dịch, gửi qua Base',
@@ -893,8 +893,8 @@ export const vietnameseCoverageB: Record<string, string> = {
    'Which one raises your limit': 'Loại nào giúp tăng hạn mức của bạn',
    "What's the difference between Credit-Building and Trust-Building loans?":
       'Sự khác biệt giữa Credit-Building Loan và Trust-Building Loan là gì?',
-   'There are two kinds of loans. A Credit-Building Loan is at your full current limit — repaying one on time raises your limit and unlocks the next level. A Trust-Building Loan is any smaller loan below your limit; it still grows your repayment record and reputation with moo-lenders, but it does not raise your Credit Level. Most borrowers use both — trust loans to keep activity healthy, credit loans to grow the limit.':
-      'Có hai loại khoản vay. Credit-Building Loan là khoản vay bằng toàn bộ hạn mức hiện tại của bạn — trả đúng hạn sẽ nâng hạn mức và mở khóa hạng tiếp theo. Trust-Building Loan là bất kỳ khoản vay nhỏ hơn nào dưới hạn mức của bạn; nó vẫn giúp xây dựng lịch sử trả nợ và uy tín với moo-lender, nhưng không nâng Hạng tín dụng của bạn. Hầu hết người vay dùng cả hai — Trust-Building Loan để duy trì hoạt động lành mạnh, Credit-Building Loan để tăng hạn mức.',
+   'There are two kinds of loans. A Credit-Building Loan is at your full current limit — repay one on time and your limit will probably go up. A Trust-Building Loan is any smaller loan below your limit; it still grows your repayment record and reputation with moo-lenders, but it does not raise your Credit Level. Most borrowers use both — trust loans to keep activity healthy, credit loans to grow the limit.':
+      'Có hai loại khoản vay. Credit-Building Loan là khoản vay bằng toàn bộ hạn mức hiện tại của bạn — trả đúng hạn và hạn mức của bạn nhiều khả năng sẽ tăng. Trust-Building Loan là bất kỳ khoản vay nhỏ hơn nào dưới hạn mức của bạn; nó vẫn giúp xây dựng lịch sử trả nợ và uy tín với moo-lender, nhưng không nâng Hạng tín dụng của bạn. Hầu hết người vay dùng cả hai — Trust-Building Loan để duy trì hoạt động lành mạnh, Credit-Building Loan để tăng hạn mức.',
    'How repayments affect your points': 'Trả nợ ảnh hưởng đến điểm của bạn như thế nào',
    'On-time full = the most points': 'Trả đủ và đúng hạn = điểm cao nhất',
    'How do repayments affect my Pandesal points?': 'Việc trả nợ ảnh hưởng đến điểm Pandesal của tôi như thế nào?',

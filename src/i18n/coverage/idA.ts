@@ -731,7 +731,7 @@ export const indonesianCoverageA: Record<string, string> = {
    'Any request above your $15 credit limit becomes a credit-building loan.':
       'Permintaan berapa pun di atas limit kredit $15 kamu menjadi credit-building loan.',
    '$20 is above your $15 limit': '$20 di atas limitmu $15',
-   'Can increase your next limit': 'Bisa menaikkan limit berikutnya',
+   'Your limit will probably go up': 'Limitmu kemungkinan akan naik',
    'Best when repayment is clear': 'Paling baik jika pembayaran kembali jelas',
    'Borrow amount': 'Jumlah pinjaman',
    'Payback amount': 'Jumlah bayar kembali',
@@ -752,8 +752,8 @@ export const indonesianCoverageA: Record<string, string> = {
    'Submit a loan request': 'Ajukan permintaan pinjaman',
    'Get matched on the request board': 'Dapatkan kecocokan di papan permintaan',
    'Grow your next limit': 'Tumbuhkan limit berikutnya',
-   'Full-limit loans repaid on time can unlock the next level, helping you build a visible credit record.':
-      'Pinjaman limit penuh yang dibayar tepat waktu bisa membuka level berikutnya, membantu kamu membangun rekam jejak kredit yang terlihat.',
+   'After a full-limit loan repaid on time, your limit will probably go up, helping you build a visible credit record.':
+      'Setelah pinjaman limit penuh dibayar tepat waktu, limitmu kemungkinan akan naik, membantu kamu membangun rekam jejak kredit yang terlihat.',
    'Level up': 'Naik Level',
    Quiz: 'Kuis',
    'Why do borrowers verify with World ID?': 'Kenapa peminjam verifikasi dengan World ID?',
@@ -769,8 +769,8 @@ export const indonesianCoverageA: Record<string, string> = {
    'Strong repayment move.': 'Langkah pembayaran kembali yang kuat.',
    'Nice! Repaying is super important on Moodeng. On-time repayment helps your trust record, keeps moo-lenders confident, and can unlock better borrowing limits over time.':
       'Bagus! Membayar kembali itu sangat penting di Moodeng. Pembayaran tepat waktu membantu rekam jejak kepercayaanmu, membuat moo-lender tetap yakin, dan bisa membuka limit pinjaman yang lebih baik seiring waktu.',
-   'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit can grow.':
-      'Kata Mecha: pinjaman limit penuh yang dibayar tepat waktu adalah cara peminjam membangun rekam jejak kredit yang lebih kuat. Jaga pembayaran tetap bersih, dan limit berikutnya bisa tumbuh.',
+   'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit will probably be higher.':
+      'Kata Mecha: pinjaman limit penuh yang dibayar tepat waktu adalah cara peminjam membangun rekam jejak kredit yang lebih kuat. Jaga pembayaran tetap bersih, dan limit berikutnya kemungkinan akan lebih tinggi.',
    'A step-by-step walkthrough of the Moodeng borrower flow — sign up, verify, set up your Instant Wallet (or connect a Base Account), request a loan, repay, and grow your credit limit.':
       'Panduan langkah demi langkah alur peminjam Moodeng — daftar, verifikasi, siapkan Instant Wallet kamu (atau hubungkan Base Account), ajukan pinjaman, bayar kembali, dan tumbuhkan limit kreditmu.',
    'Close message': 'Tutup pesan',

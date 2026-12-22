@@ -30,6 +30,8 @@ export type BillPhoto = {
    /** The amount is one month's cost: an amount, nothing overdue, a fresh read, and a kind we know. */
    monthly: boolean;
    from: 'sent' | 'sign_up';
+   /** The photo itself, to open it. */
+   path?: string;
    /** Set when it was read longer ago than a bill counts for: the day it was read. */
    oldRead?: string | null;
 };
@@ -91,6 +93,7 @@ function photoOf(v: Record<string, unknown>, kind: BillKind, from: BillPhoto['fr
       monthsLate,
       monthly: KNOWN.has(kind) && amountPhp != null && amountPhp > 0 && monthsLate === 0 && age != null && age <= BILL_FRESH_DAYS,
       from,
+      ...(str(v.path) ? { path: str(v.path) as string } : {}),
       ...(age != null && age > BILL_FRESH_DAYS ? { oldRead: readOn } : {})
    };
 }

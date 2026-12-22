@@ -1,4 +1,5 @@
 import type { EvidenceKey } from '@/app/admin/scorecard/evidenceRows';
+import { hasAmount, type PaperRef, type Quote } from '@/app/admin/scorecard/paperRef';
 import type { SentFile, SentItem } from '@/app/admin/user/files/filesModel';
 import { evidenceBucketOf } from '@/lib/evidence/teamView';
 
@@ -42,11 +43,63 @@ export const ROW_LOOK: Record<EvidenceKey, { groups: Array<SentItem['group']>; k
    }
 };
 
-/** The papers behind one row, the row's main kind first, newest first in each; one a reader could not use goes last. Pure. */
-export function papersForRow(items: SentItem[], row: EvidenceKey): SentItem[] {
+/** The entry that holds the paper a fact was read from; null = not in the list (a file that is gone). Pure. */
+export function quotedItem(items: SentItem[], ref: PaperRef | undefined): SentItem | null {
+   if (!ref) return null;
+   const has = items.filter((i) => i.files.length);
+   return (
+      (ref.docId && has.find((i) => i.docId === ref.docId)) ||
+      has.find((i) => i.files.some((f) => ref.paths.includes(f.path))) ||
+      // Sent again later: the list shows the newest send of the two.
+      has.find((i) => i.docId && ref.at && (i.at === ref.at || i.again.includes(ref.at))) ||
+      null
+   );
+}
+/** Where in that entry to start: the photo or PDF page the reader named, else its first file. Pure. */
+export function quotedSpot(item: SentItem | undefined, ref: PaperRef | undefined): { file: number; page?: number } {
+   if (!item || !ref) return { file: 0 };
+   // Pages count photos only when every file is one photo; next to a PDF nobody can tell which file a page is in.
+   const photos = ref.paths.length > 1 && item.files.every((f) => f.kind === 'photo' || f.kind === 'heic');
+   const path = photos && ref.page ? ref.paths[ref.page - 1] : undefined;
+   const at = item.files.findIndex((f) => (path ? f.path === path : ref.paths.includes(f.path)));
+   const file = Math.max(at, 0);
+   return ref.page && ref.paths.length === 1 && item.files[file]?.kind === 'pdf' ? { file, page: ref.page } : { file };
+}
+
+type Spot = { key: string; file: number; page: number };
+/**
+ * The amount a row quotes, looked for in the AI's marks: `on` = the first page that shows it, the quoted paper's own pages
+ * first; `gone` = every page of the quoted payslip has a take-home pay marked and none is this one, so the read behind the
+ * row mixed something up. Never "gone" for anything else: the AI can miss a line. Pure.
+ */
+export function quotedAmount(
+   pages: Array<{ key: string; file: number; marks: PaperMark[] | null }>,
+   quote: Quote | undefined,
+   paper: string | undefined,
+   kinds: MarkKind[]
+): { on: Spot | null; gone: boolean } {
+   const amount = quote?.amount;
+   if (amount == null) return { on: null, gone: false };
+   const own = pages.filter((p) => p.key === paper);
+   const spots = [...own, ...pages.filter((p) => p.key !== paper)].flatMap((p) => {
+      const hit = p.marks?.find((m) => kinds.includes(m.kind) && hasAmount(m.text, amount));
+      return hit ? [{ key: p.key, file: p.file, page: hit.page }] : [];
+   });
+   const gone =
+      !spots.length &&
+      kinds.includes('net_pay') &&
+      own.length > 0 &&
+      own.every((p) => p.marks?.some((m) => m.kind === 'net_pay' && /\d/.test(m.text)));
+   return { on: spots[0] ?? null, gone };
+}
+
+/** The papers behind one row: the one the row quotes, then its main kind, newest first; one nobody could read goes last. Pure. */
+export function papersForRow(items: SentItem[], row: EvidenceKey, ref?: PaperRef): SentItem[] {
+   const quoted = quotedItem(items, ref);
    const { groups } = ROW_LOOK[row];
    const rank = (i: SentItem) => groups.indexOf(i.group) + (i.read === 'failed' || i.help === 'unusable' ? groups.length : 0);
-   return items.filter((i) => i.files.length && groups.includes(i.group)).sort((a, b) => rank(a) - rank(b));
+   const rest = items.filter((i) => i !== quoted && i.files.length && groups.includes(i.group)).sort((a, b) => rank(a) - rank(b));
+   return quoted ? [quoted, ...rest] : rest;
 }
 
 /** The marks of one page in the order the list shows them: the row's own first. Pure. */

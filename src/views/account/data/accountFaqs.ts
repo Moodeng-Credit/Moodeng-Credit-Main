@@ -53,7 +53,7 @@ The key detail: always choose Base as the network when sending USDC. The full gu
       question: 'How do I repay my loan?',
       answer: `Open the Repay screen — it shows the exact amount due and the repayment address. Send USDC there from any wallet, exchange, or local service. If you don't hold USDC yet, buy it first (Binance P2P, PDAX, GCrypto, and more) — always on the Base network.
 
-Pay by the due date — on-time repayment builds your Pandesal points. Borrow your full limit and pay it back on time, and your limit can grow. Your Dashboard shows the best days to pay. The full guide walks through each way to repay.`,
+Pay by the due date — on-time repayment builds your Pandesal points. Borrow your full limit and pay it back on time, and your limit will probably go up. Your Dashboard shows the best days to pay. The full guide walks through each way to repay.`,
       readMorePath: '/academy/money/repay',
       readMoreLabel: 'Read the full guide'
    },
@@ -73,7 +73,7 @@ So if you want to grow your reputation quickly, Trust-Building Loans are a great
 
 If your limit is $20 and you only borrow $15, that doesn't count toward the next level — even if you repay it perfectly. The system needs to see you can handle the full limit before it raises the ceiling.
 
-One step at a time: borrow your full limit, repay it on time, repeat. Your limit can grow, little by little. Your Dashboard shows your limit and the best days to pay.`
+One step at a time: borrow your full limit, repay it on time, repeat. Your limit will probably go up, little by little. Your Dashboard shows your limit and the best days to pay.`
    }
 ];
 
@@ -166,7 +166,7 @@ Ang pinakamahalaga: laging piliin ang Base bilang network kapag nagpapadala ng U
       question: 'Paano ko babayaran ang loan ko?',
       answer: `Buksan ang Magbayad screen — makikita mo roon ang eksaktong halagang dapat bayaran at ang repayment address. Magpadala ng USDC doon mula sa kahit anong wallet, exchange, o local service. Kung wala ka pang USDC, bumili muna (Binance P2P, PDAX, GCrypto, at iba pa) — laging sa Base network.
 
-Magbayad hanggang sa due date — nagdadagdag ng Pandesal points ang bayad na on time. Hiramin ang buong limit mo at bayaran ito on time, at puwedeng lumaki ang limit mo. Nasa Dashboard mo ang pinakamagandang araw para magbayad. Nasa buong gabay ang bawat paraan ng pagbabayad.`,
+Magbayad hanggang sa due date — nagdadagdag ng Pandesal points ang bayad na on time. Hiramin ang buong limit mo at bayaran ito on time, at malamang tataas ang limit mo. Nasa Dashboard mo ang pinakamagandang araw para magbayad. Nasa buong gabay ang bawat paraan ng pagbabayad.`,
       readMorePath: '/academy/money/repay',
       readMoreLabel: 'Basahin ang buong gabay'
    },
@@ -277,7 +277,7 @@ Yang paling penting: selalu pilih Base sebagai jaringan saat mengirim USDC. Pand
       question: 'Bagaimana cara membayar pinjaman saya?',
       answer: `Buka layar Bayar. Di sana tertera jumlah persis yang harus dibayar dan alamat pembayarannya. Kirim USDC ke alamat itu dari dompet, exchange, atau layanan lokal mana pun. Jika kamu belum punya USDC, beli dulu (misalnya lewat Binance P2P, atau exchange atau aplikasi lain yang mendukung USDC di jaringan Base), dan selalu kirim di jaringan Base.
 
-Bayar kembali sebelum jatuh tempo. Pembayaran kembali tepat waktu menambah poin Pandesal kamu, dan melunasi pinjaman sebesar limit penuh tepat waktu akan membuka Level Kredit berikutnya. Panduan lengkap menjelaskan setiap cara membayar kembali.`,
+Bayar kembali sebelum jatuh tempo. Pembayaran kembali tepat waktu menambah poin Pandesal kamu, dan setelah pinjaman sebesar limit penuh dilunasi tepat waktu, limit kamu kemungkinan besar naik. Panduan lengkap menjelaskan setiap cara membayar kembali.`,
       readMorePath: '/academy/money/repay',
       readMoreLabel: 'Baca panduan lengkap'
    },
@@ -388,7 +388,7 @@ const THAI_BORROWER_FAQS: AccountFAQItem[] = [
       question: 'ฉันจะชำระคืนเงินกู้ได้อย่างไร?',
       answer: `เปิดหน้า "ชำระคืน" ซึ่งจะแสดงยอดที่ต้องชำระและที่อยู่สำหรับชำระคืนอย่างชัดเจน ส่ง USDC ไปยังที่อยู่นั้นจากกระเป๋าเงิน แพลตฟอร์มแลกเปลี่ยนคริปโต หรือบริการในประเทศใดก็ได้ หากคุณยังไม่มี USDC ให้ซื้อก่อน (เช่น ผ่าน Binance P2P หรือแพลตฟอร์มแลกเปลี่ยนหรือแอปที่รองรับ USDC บนเครือข่าย Base) และใช้เครือข่าย Base ทุกครั้ง
 
-ชำระคืนก่อนวันครบกำหนด การชำระคืนตรงเวลาช่วยเพิ่มแต้ม Pandesal ของคุณ และการชำระคืนเงินกู้แบบเต็มวงเงินตรงเวลาจะปลดล็อกระดับเครดิตถัดไป คู่มือฉบับเต็มอธิบายทุกวิธีในการชำระคืน`,
+ชำระคืนก่อนวันครบกำหนด การชำระคืนตรงเวลาช่วยเพิ่มแต้ม Pandesal ของคุณ และเมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น คู่มือฉบับเต็มอธิบายทุกวิธีในการชำระคืน`,
       readMorePath: '/academy/money/repay',
       readMoreLabel: 'อ่านคู่มือฉบับเต็ม'
    },
@@ -499,7 +499,7 @@ const VIETNAMESE_BORROWER_FAQS: AccountFAQItem[] = [
       question: 'Tôi trả khoản vay bằng cách nào?',
       answer: `Mở màn hình "Trả nợ" — màn hình này hiển thị chính xác số tiền đến hạn và địa chỉ trả nợ. Gửi USDC đến địa chỉ đó từ bất kỳ ví, sàn giao dịch hoặc dịch vụ địa phương nào. Nếu bạn chưa có USDC, hãy mua trước (qua Binance P2P, hoặc một sàn giao dịch hay ứng dụng khác hỗ trợ USDC trên mạng Base — hãy kiểm tra điều này trước khi gửi) — luôn dùng mạng Base.
 
-Hãy trả trước ngày đến hạn — trả nợ đúng hạn giúp tăng điểm Pandesal, và trả đúng hạn một khoản vay bằng toàn bộ hạn mức sẽ mở khóa Hạng tín dụng tiếp theo. Hướng dẫn đầy đủ sẽ giải thích từng cách trả nợ.`,
+Hãy trả trước ngày đến hạn — trả nợ đúng hạn giúp tăng điểm Pandesal, và sau khi trả đúng hạn một khoản vay bằng toàn bộ hạn mức, hạn mức của bạn nhiều khả năng sẽ tăng. Hướng dẫn đầy đủ sẽ giải thích từng cách trả nợ.`,
       readMorePath: '/academy/money/repay',
       readMoreLabel: 'Đọc hướng dẫn đầy đủ'
    },

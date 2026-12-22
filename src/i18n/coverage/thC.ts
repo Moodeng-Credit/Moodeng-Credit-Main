@@ -598,8 +598,8 @@ export const thaiCoverageC: Record<string, string> = {
       'ระดับเครดิตของคุณคือวงเงินกู้ของคุณ วงเงินแรกของคุณจะน้อย และจะเพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระคืนเงินกู้เต็มวงเงินตรงเวลา',
    'Deep dive': 'เจาะลึก',
    'Credit limit climbing across four levels': 'วงเงินกู้ที่เพิ่มขึ้นตลอดสี่ระดับ',
-   'Each Credit-Building Loan repaid on time steps your limit up to the next level.':
-      'ทุกครั้งที่ชำระคืน Credit-Building Loan ตรงเวลา วงเงินของคุณจะขยับขึ้นสู่ระดับถัดไป',
+   'After each Credit-Building Loan repaid on time, your limit will probably go up.':
+      'ทุกครั้งที่ชำระคืน Credit-Building Loan ตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น',
    'The basics': 'พื้นฐาน',
    'Three things to know': 'สามสิ่งที่ควรรู้',
    'Credit Levels reward one clear pattern: borrow your full limit, repay it on time, unlock the next limit.':
@@ -608,8 +608,8 @@ export const thaiCoverageC: Record<string, string> = {
    'Everyone starts at Level 1. Each successful Credit-Building Loan unlocks the next borrowing limit.':
       'ทุกคนเริ่มต้นที่ระดับ 1 ทุกครั้งที่ Credit-Building Loan สำเร็จ จะปลดล็อกวงเงินกู้ถัดไป',
    'Repay on time, and the next level unlocks itself.': 'ชำระคืนตรงเวลา แล้วระดับถัดไปจะปลดล็อกเอง',
-   'Request a loan, repay it by the due date, and your limit steps up automatically — your borrowing power compounds with every clean repayment.':
-      'ขอเงินกู้ ชำระคืนภายในกำหนด แล้ววงเงินของคุณจะขยับขึ้นโดยอัตโนมัติ — ความสามารถในการกู้ยืมของคุณจะเพิ่มขึ้นทุกครั้งที่ชำระคืนได้อย่างราบรื่น',
+   'Borrow your full limit, repay it by the due date, and your limit will probably go up, little by little.':
+      'กู้เต็มวงเงิน ชำระคืนภายในกำหนด แล้ววงเงินของคุณน่าจะเพิ่มขึ้นทีละนิด',
    'Two kinds of loan': 'เงินกู้สองประเภท',
    'Trust-Building vs Credit-Building': 'Trust-Building Loan เทียบกับ Credit-Building Loan',
    'Moodeng has two loan types. Both earn you Pandesal points — but only a full-limit Credit-Building Loan raises your borrowing limit.':
@@ -676,8 +676,8 @@ export const thaiCoverageC: Record<string, string> = {
    'How do I move to the next level?': 'ฉันจะไปสู่ระดับถัดไปได้อย่างไร?',
    'Take a Credit-Building Loan at your full current limit and repay it in full by the due day. Your Dashboard always shows your limit and the best days to pay.':
       'กู้ Credit-Building Loan เต็มวงเงินปัจจุบันของคุณ แล้วชำระคืนเต็มจำนวนภายในวันครบกำหนด แดชบอร์ดจะแสดงวงเงินของคุณและวันที่เหมาะที่สุดในการชำระเสมอ',
-   'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your limit.':
-      'กู้ Credit-Building Loan เต็มวงเงินปัจจุบันของคุณ แล้วชำระคืนเต็มจำนวนตรงเวลาในครึ่งหลังของระยะเงินกู้ วงเงินของคุณจะเพิ่มขึ้นหลังจากแต่ละครั้ง และแดชบอร์ดจะแสดงวงเงินของคุณเสมอ',
+   'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit will probably go up after each one, and your Dashboard always shows your limit.':
+      'กู้ Credit-Building Loan เต็มวงเงินปัจจุบันของคุณ แล้วชำระคืนเต็มจำนวนตรงเวลาในครึ่งหลังของระยะเงินกู้ วงเงินของคุณน่าจะเพิ่มขึ้นหลังจากแต่ละครั้ง และแดชบอร์ดจะแสดงวงเงินของคุณเสมอ',
    'Does borrowing a small amount level me up?': 'การยืมจำนวนน้อยจะทำให้ฉันเพิ่มระดับหรือไม่?',
    'No. Borrowing below your limit is a Trust-Building Loan. It improves your reputation with moo-lenders but does not raise your Credit Level. Only a full-limit Credit-Building Loan advances you.':
       'ไม่ การยืมต่ำกว่าวงเงินของคุณคือ Trust-Building Loan ซึ่งช่วยเพิ่มความน่าเชื่อถือกับ Moo-lender แต่ไม่เพิ่มระดับเครดิตของคุณ มีเพียง Credit-Building Loan แบบเต็มวงเงินเท่านั้นที่จะทำให้คุณก้าวหน้า',
@@ -706,8 +706,8 @@ export const thaiCoverageC: Record<string, string> = {
    'Close, but no. Your first limit is small, and it grows as you pay on time.':
       'ใกล้เคียงแต่ไม่ถูกต้อง วงเงินแรกของคุณน้อย และจะเพิ่มขึ้นเมื่อคุณชำระตรงเวลา',
    'Which loan actually levels you up?': 'เงินกู้แบบไหนที่ช่วยเพิ่มระดับของคุณจริง ๆ?',
-   'Exactly — only a full-limit Credit-Building Loan, repaid on time, bumps your cap.':
-      'ถูกต้อง — มีเพียง Credit-Building Loan แบบเต็มวงเงินที่ชำระคืนตรงเวลาเท่านั้นที่จะเพิ่มเพดานวงเงินของคุณ',
+   'Exactly — after a full-limit Credit-Building Loan, repaid on time, your limit will probably go up.':
+      'ถูกต้อง — เมื่อชำระคืน Credit-Building Loan แบบเต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น',
    'Nice try! Only a full-limit Credit-Building Loan raises your level.':
       'เกือบถูกแล้ว! มีเพียง Credit-Building Loan แบบเต็มวงเงินเท่านั้นที่เพิ่มระดับของคุณ',
    'Example: your limit is $25. You borrow $10 and repay on time. What happens?':

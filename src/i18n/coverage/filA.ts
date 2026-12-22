@@ -605,7 +605,7 @@ export const filipinoCoverageA: Record<string, string> = {
    'Any request above your $15 credit limit becomes a credit-building loan.':
       'Ang anumang request na mas mataas sa $15 credit limit mo ay nagiging credit-building loan.',
    '$20 is above your $15 limit': 'Mas mataas ang $20 sa $15 limit mo',
-   'Can increase your next limit': 'Puwedeng magpataas ng susunod mong limit',
+   'Your limit will probably go up': 'Malamang tataas ang limit mo',
    'Best when repayment is clear': 'Pinakamainam kapag malinaw ang pagbabayad',
    'Borrow amount': 'Halaga ng hihiramin',
    'Payback amount': 'Halaga ng babayaran',
@@ -627,8 +627,8 @@ export const filipinoCoverageA: Record<string, string> = {
    'Submit a loan request': 'Mag-submit ng loan request',
    'Get matched on the request board': 'Ma-match sa request board',
    'Grow your next limit': 'Palaguin ang susunod mong limit',
-   'Full-limit loans repaid on time can unlock the next level, helping you build a visible credit record.':
-      'Ang mga full-limit loan na binayaran on time ay puwedeng mag-unlock ng susunod na level, na tumutulong bumuo ng makikitang credit record.',
+   'After a full-limit loan repaid on time, your limit will probably go up, helping you build a visible credit record.':
+      'Kapag nabayaran mo on time ang full-limit loan, malamang tataas ang limit mo, at nakakatulong itong bumuo ng makikitang credit record.',
    'Level up': 'Mag-level up',
    Quiz: 'Quiz',
    'Why do borrowers verify with World ID?': 'Bakit nagve-verify ang mga borrower gamit ang World ID?',
@@ -645,8 +645,8 @@ export const filipinoCoverageA: Record<string, string> = {
    'Strong repayment move.': 'Magandang hakbang sa pagbabayad.',
    'Nice! Repaying is super important on Moodeng. On-time repayment helps your trust record, keeps moo-lenders confident, and can unlock better borrowing limits over time.':
       'Ang galing! Sobrang importante ang pagbabayad sa Moodeng. Nakakatulong ang on-time na pagbabayad sa trust record mo, pinapanatiling kampante ang mga moo-lender, at puwedeng mag-unlock ng mas mataas na borrowing limit habang tumatagal.',
-   'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit can grow.':
-      'Sabi ni Mecha: ang mga full-limit loan na binayaran on time ang paraan ng mga borrower para bumuo ng mas matibay na credit record. Panatilihing malinis ang pagbabayad, at puwedeng lumago ang susunod mong limit.',
+   'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit will probably be higher.':
+      'Sabi ni Mecha: ang mga full-limit loan na binayaran on time ang paraan ng mga borrower para bumuo ng mas matibay na credit record. Panatilihing malinis ang pagbabayad, at malamang mas mataas ang susunod mong limit.',
    'Moodeng Academy | Moodeng Credit': 'Moodeng Academy | Moodeng Credit',
    'A step-by-step walkthrough of the Moodeng borrower flow — sign up, verify, set up your Instant Wallet (or connect a Base Account), request a loan, repay, and grow your credit limit.':
       'Hakbang-hakbang na gabay sa borrower flow ng Moodeng — mag-sign up, mag-verify, i-set up ang Instant Wallet mo (o magkonekta ng Base Account), mag-request ng loan, magbayad, at palakihin ang credit limit mo.',
@@ -679,8 +679,8 @@ export const filipinoCoverageA: Record<string, string> = {
    'On-time repayment builds trust': 'Ang on-time na pagbabayad ay bumubuo ng tiwala',
    'Send USDC to the repayment address shown on the Repay screen — from a wallet, exchange, or local service. Repaying on time raises your Pandesal points and credit limit.':
       'Ipadala ang USDC sa repayment address na nasa Magbayad screen — mula sa wallet, exchange, o local na serbisyo. Kapag nagbayad ka on time, tumataas ang Pandesal points at credit limit mo.',
-   'Send USDC to the repayment address shown on the Repay screen — from a wallet, exchange, or local service. Repaying on time earns Pandesal points, and repaying a full-limit loan on time raises your credit limit.':
-      'Ipadala ang USDC sa repayment address na nasa Magbayad screen — mula sa wallet, exchange, o local na serbisyo. Kikita ka ng Pandesal points kapag nagbayad ka on time, at tataas ang credit limit mo kapag nabayaran mo on time ang isang full-limit loan.',
+   'Send USDC to the repayment address shown on the Repay screen — from a wallet, exchange, or local service. Repaying on time earns Pandesal points, and after a full-limit loan repaid on time, your credit limit will probably go up.':
+      'Ipadala ang USDC sa repayment address na nasa Magbayad screen — mula sa wallet, exchange, o local na serbisyo. Kikita ka ng Pandesal points kapag nagbayad ka on time, at malamang tataas ang credit limit mo kapag nabayaran mo on time ang isang full-limit loan.',
    'From a wallet': 'Mula sa wallet',
    'From an exchange': 'Mula sa exchange',
    'Base network': 'Base network',

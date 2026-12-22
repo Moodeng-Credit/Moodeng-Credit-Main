@@ -200,6 +200,8 @@ describe('payslip split', () => {
 });
 
 describe('no payslip: a payroll line in a short history', () => {
+   /** The paper it came from: these have no id or files, so only when it was sent. */
+   const SENT = { at: '2026-12-02T03:00:00.000Z', paths: [] };
    const docs = [
       history(
          [
@@ -214,8 +216,15 @@ describe('no payslip: a payroll line in a short history', () => {
    it('the payroll line is the pay seen landing, even with four days of history', () => {
       const pic = buildIncomePicture({ docs, scans: [] });
       expect(pic?.payslip).toBeNull();
-      expect(pic?.landing).toEqual({ php: 18500, date: '2026-11-19', text: 'TEST PAYROLL CM', paper: 'Bank statement', named: true });
-      expect(pic?.history).toEqual({ days: 4, paper: 'Bank statement' });
+      expect(pic?.landing).toEqual({
+         php: 18500,
+         date: '2026-11-19',
+         text: 'TEST PAYROLL CM',
+         paper: 'Bank statement',
+         named: true,
+         from: SENT
+      });
+      expect(pic?.history).toEqual({ days: 4, paper: 'Bank statement', from: SENT });
       expect(pic?.missing.map((m) => m.key)).toEqual(['payslip', 'history_long']);
       expect(pic?.missing[0].why).toBe('A question for it was written, no answer yet');
    });
@@ -230,7 +239,7 @@ describe('no payslip: a payroll line in a short history', () => {
       const gap = history([], {}, ['2026-11-10', '2026-12-10']);
       (gap.extracted as Record<string, unknown>).unseen = [{ from: '2026-11-12', to: '2026-12-06' }];
       const pic = buildIncomePicture({ docs: [gap], scans: [] });
-      expect(pic?.history).toEqual({ days: 6, paper: 'Bank statement' });
+      expect(pic?.history).toEqual({ days: 6, paper: 'Bank statement', from: SENT });
       expect(pic?.missing.map((m) => m.key)).toContain('history_long');
    });
 

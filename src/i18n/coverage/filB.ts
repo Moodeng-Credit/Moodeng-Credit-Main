@@ -841,8 +841,8 @@ export const filipinoCoverageB: Record<string, string> = {
    'In the 2nd half of your loan': 'Sa 2nd half ng loan mo',
    'A week after the due date': 'Isang linggo pagkatapos ng due date',
    'Any time at all': 'Kahit kailan',
-   'Yes — pay in the 2nd half of your loan, by the due day. Your limit grows after that.':
-      'Tama — magbayad sa 2nd half ng loan mo, hanggang sa due day. Tataas ang limit mo pagkatapos.',
+   'Yes — pay in the 2nd half of your loan, by the due day. Then your limit will probably go up.':
+      'Tama — magbayad sa 2nd half ng loan mo, hanggang sa due day. Malamang tataas ang limit mo pagkatapos.',
    'Not quite — only payments in the 2nd half of your loan, by the due day, grow your limit.':
       'Hindi pa — ang bayad lang sa 2nd half ng loan mo, hanggang sa due day, ang nagpapataas ng limit mo.'
 };

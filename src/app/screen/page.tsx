@@ -10,6 +10,7 @@ import HouseholdPledgeStep from '@/components/aboutYou/HouseholdPledgeStep';
 import BrandedVideo from '@/components/BrandedVideo';
 import InviteCodeStep from '@/components/invite/InviteCodeStep';
 import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
+import VideoExcuseHelp from '@/components/VideoExcuseHelp';
 
 import { fetchPrescreenPath, PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate';
 
@@ -64,6 +65,7 @@ import {
 import { usePrivacyConsent } from '@/lib/privacyConsent';
 import { loadSoundTest, type SoundResult } from '@/lib/soundTest';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { EXCUSE_COPY, type ExcuseId, type ExcuseLang, excuseOf, TYPED_PUSHES } from '@/lib/videoExcuses';
 import { browserRecorder, RECORDER_TIMESLICE_MS } from '@/lib/videoRecorder';
 import { audioContextCtor, joinChunks, wavBlob, wavFromMediaFile } from '@/lib/wavAudio';
 import type { RootState } from '@/store/store';
@@ -347,8 +349,11 @@ export function AnswerRecorder({
    maxSeconds = MAX_SECONDS,
    useLabel = 'Next',
    onTypeInstead,
-   unheard = null
+   unheard = null,
+   neededIn = null
 }: {
+   /** A required video, and the language: "I can't record this" answers their reason, with no skip (src/lib/videoExcuses.ts). */
+   neededIn?: ExcuseLang | null;
    busy: boolean;
    onUse: (clip: Clip) => void;
    previewState?: RecorderState;
@@ -377,6 +382,14 @@ export function AnswerRecorder({
       if (cameraApp.blocked) trackPrescreenStep('record_problem', { reason: 'picker_blocked' });
    }, [cameraApp.blocked]);
    const [typedText, setTypedText] = useState('');
+   const [excuse, setExcuse] = useState<'list' | ExcuseId | null>(null);
+   const [pushes, setPushes] = useState(0);
+   const sendTyped = () => {
+      const why = neededIn && pushes < TYPED_PUSHES ? excuseOf(typedText) : null;
+      if (!why) return onTypeInstead?.(typedText.trim());
+      setPushes((n) => n + 1);
+      return trackPrescreenStep('video_excuse', { excuse: why, how: 'typed' });
+   };
    // 'starting' also covers reading the sound out of a finished clip: same hippo, different words.
    const [readingClip, setReadingClip] = useState(false);
    const liveRef = useRef<HTMLVideoElement>(null);
@@ -565,7 +578,7 @@ export function AnswerRecorder({
    return (
       <div className="flex flex-col gap-4">
          <div
-            className={`relative mx-auto aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-[18px] bg-[#1b1230] ${typeOnly ? 'hidden' : ''}`}
+            className={`relative mx-auto aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-[18px] bg-[#1b1230] ${typeOnly || (excuse && state === 'idle') ? 'hidden' : ''}`}
          >
             {state === 'review' && clip?.url ? (
                <video className="size-full object-cover" controls playsInline ref={reviewRef} src={clip.url} />
@@ -630,9 +643,14 @@ export function AnswerRecorder({
                   placeholder="Write 2–3 sentences, like you would say it"
                   value={typedText}
                />
+               {neededIn && pushes > 0 ? (
+                  <p className="text-[15px] font-bold leading-[21px] text-[#7a4b00] dark:text-[#ffd79a]" role="alert">
+                     {EXCUSE_COPY.typed[neededIn]}
+                  </p>
+               ) : null}
                <PrimaryButton
                   disabled={busy || typedText.trim().length < MIN_TYPED_INSTEAD}
-                  onClick={() => onTypeInstead(typedText.trim())}
+                  onClick={sendTyped}
                >
                   {useLabel}
                </PrimaryButton>
@@ -640,14 +658,28 @@ export function AnswerRecorder({
             </div>
          ) : null}
 
-         {!typing && (state === 'idle' || state === 'starting') ? (
+         {neededIn && excuse && !typing && state === 'idle' ? (
+            <VideoExcuseHelp
+               lang={neededIn}
+               onPick={(id) => {
+                  setExcuse(id);
+                  if (id !== 'list') trackPrescreenStep('video_excuse', { excuse: id, how: 'tapped' });
+               }}
+               onRecord={() => setExcuse(null)}
+               picked={excuse}
+            />
+         ) : null}
+         {!typing && !excuse && (state === 'idle' || state === 'starting') ? (
             <PrimaryButton disabled={state === 'starting'} onClick={() => void start()}>
                {stalled && useCameraApp ? 'Use my phone’s camera' : unheard ? 'Record again' : 'Record my answer'}
             </PrimaryButton>
          ) : null}
          {/* Only once even the phone's own camera didn't open: a video answer stays the normal way. */}
-         {!typing && onTypeInstead && state === 'idle' && canType ? (
+         {!typing && !excuse && onTypeInstead && state === 'idle' && canType ? (
             <GhostButton onClick={() => setTyping(true)}>Camera won’t open? Type your answer instead</GhostButton>
+         ) : null}
+         {neededIn && !typing && !excuse && state === 'idle' && !canType ? (
+            <GhostButton onClick={() => setExcuse('list')}>{EXCUSE_COPY.link[neededIn]}</GhostButton>
          ) : null}
          {state === 'recording' ? (
             <PrimaryButton className="!bg-[#e5484d] !shadow-[0_4px_0_#b3261e]" onClick={stop}>
@@ -2050,6 +2082,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            key={unheardTimes}
                            busy={busy || !!preview?.send}
                            maxSeconds={question.id === 'job_video' ? JOB_VIDEO_SECONDS : MAX_SECONDS}
+                           neededIn={question.optional ? null : locale === 'fil' ? 'fil' : 'en'}
                            onUse={(clip) => void acceptClip(clip)}
                            previewState={preview?.send || (preview?.coach && clipTip[question.id]) ? 'review' : undefined}
                            unheard={

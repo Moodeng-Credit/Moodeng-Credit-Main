@@ -18,10 +18,10 @@
       },
       credit: {
          kicker: 'Credit-Building Loan',
-         title: 'A full-limit loan can grow your limit.',
-         body: 'Borrow your full limit and repay on time. Your history grows and your limit can grow, little by little.',
+         title: 'After a full-limit loan, your limit will probably go up.',
+         body: 'Borrow your full limit and repay on time. Your history grows and your limit will probably go up, little by little.',
          history: 'Stronger',
-         limit: 'Can grow',
+         limit: 'Probably goes up',
          type: 'Credit-Building',
          amount: 'Your full limit',
          repay: 'Agreed before funding'

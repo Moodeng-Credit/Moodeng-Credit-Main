@@ -655,8 +655,8 @@ export const filipinoCoverageF: Record<string, string> = {
       'Magpadala ng USDC sa address na iyon mula sa wallet, exchange, o local na serbisyo — laging sa Base network.',
    'Don’t hold USDC yet? Buy it first, send it to your wallet, then repay from there.':
       'Wala ka pang USDC? Bumili muna, ipadala ito sa wallet mo, tapos doon ka magbayad.',
-   'Always repay before the due date — on-time repayment builds your Pandesal points, and repaying a full-limit loan on time unlocks the next Credit Level. And always choose Base as the network.':
-      'Laging magbayad bago ang due date — nadaragdagan ang Pandesal points mo kapag on time ang bayad, at na-a-unlock ang susunod na Credit Level kapag nabayaran mo on time ang isang full-limit loan. At laging piliin ang Base bilang network.',
+   'Always repay before the due date — on-time repayment builds your Pandesal points, and after a full-limit loan repaid on time, your limit will probably go up. And always choose Base as the network.':
+      'Laging magbayad bago ang due date — nadaragdagan ang Pandesal points mo kapag on time ang bayad, at malamang tataas ang limit mo kapag nabayaran mo on time ang isang full-limit loan. At laging piliin ang Base bilang network.',
 
    // src/hooks/useWallet.ts (support chat topic)
    'I had a problem with a wallet transaction': 'Nagkaproblema ako sa isang wallet transaction',

@@ -140,6 +140,7 @@ export type Decision = {
 
 /** The team's status note when a tier 1–2 video question was only typed (3.10 addendum 2). */
 export const COULDNT_RECORD = 'Couldn’t record: a video question was answered only by typing — ask it live on the call';
+export const NO_SHOW_VIDEO = 'No “show us where you earn” video we could use: watch what they sent, or ask for it before a yes';
 
 const PAYDAY_WORDS: Record<string, string> = {
    d1530: 'Paid 15th/30th',
@@ -361,6 +362,9 @@ export const decide = (s: InterviewState, evidence: Evidence, bars: readonly Bar
    // person / the call queue, where the same questions are asked live. Not a major flag: help rounds still run.
    const couldntRecord = lim.route === 'low' && s.video.typed > 0;
    if (couldntRecord) personWhy.push(COULDNT_RECORD);
+   // RULE (George 2026-12-22): asked to show where they earn and no usable video came: a person asks for it before
+   // any yes, whatever the reason was. Not a major flag either: help rounds still run.
+   if (lim.show && s.vids.v_show && !s.vids.v_show.ok) personWhy.push(NO_SHOW_VIDEO);
    const route: Decision['route'] = passes && personWhy.length === 0 ? 'auto_ok' : 'person';
    const explore_eligible = !passes && majorFlags.length === 0 && proven != null;
 

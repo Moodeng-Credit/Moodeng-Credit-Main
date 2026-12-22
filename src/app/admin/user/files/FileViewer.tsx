@@ -3,13 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, PanelRight, RotateCw, X } from 'lucide-react';
 
 import type { EvidenceKey } from '@/app/admin/scorecard/evidenceRows';
+import { hasAmount, type Quote } from '@/app/admin/scorecard/paperRef';
 import { freshLink } from '@/app/admin/user/files/filesApi';
 import type { SentItem } from '@/app/admin/user/files/filesModel';
 import { LabelAsk, LabelLines, type Mark, Tile } from '@/app/admin/user/files/FilesSection';
 import { PaperStage, type StageMark } from '@/app/admin/user/files/PaperStage';
 import '@/app/admin/user/files/paperTheatre.css';
 import { openPdf, type PdfPages } from '@/app/admin/user/files/pdfPages';
-import { MARK_LOOK, ROW_LOOK, splitMarks } from '@/app/admin/user/files/theatreModel';
+import { MARK_LOOK, quotedAmount, quotedItem, ROW_LOOK, splitMarks } from '@/app/admin/user/files/theatreModel';
 import { useMarks } from '@/app/admin/user/files/useMarks';
 
 // A paper on the big screen: the page on a dark stage as large as the window, with the useful parts circled by the AI,
@@ -22,7 +23,7 @@ const BTN =
 const LINK =
    'inline-flex items-center gap-1 rounded text-[13px] font-semibold text-[#c9a7ff] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7]';
 
-export type About = { row: EvidenceKey; label: string; fact: string };
+export type About = { row: EvidenceKey; label: string; fact: string; quote?: Quote };
 
 function MarkRow({ m, on, onPick }: { m: StageMark; on: boolean; onPick: (id: string | null) => void }) {
    const look = MARK_LOOK[m.mark.kind];
@@ -61,7 +62,7 @@ export default function FileViewer({
    items: SentItem[];
    /** The keys in the order the list shows them, fixed when the viewer opens (a mark must not move the next file). */
    order: string[];
-   open: { key: string; file: number };
+   open: { key: string; file: number; page?: number };
    setOpen: (o: { key: string; file: number }) => void;
    onClose: () => void;
    onMark: Mark;
@@ -95,7 +96,7 @@ export default function FileViewer({
 
    // A PDF is drawn page by page, so it zooms and carries marks like a photo.
    const [pdf, setPdf] = useState<{ path: string; pages: PdfPages } | 'failed' | null>(null);
-   const [pdfPage, setPdfPage] = useState(1);
+   const [pdfPage, setPdfPage] = useState(open.page ?? 1);
    const [shown, setShown] = useState<{ path: string; page: number; src: string } | null>(null);
    const pdfFile = file?.kind === 'pdf' ? file : null;
    const pdfPath = pdfFile?.path;
@@ -122,8 +123,12 @@ export default function FileViewer({
    }, [pdfPath]);
    const pdfNow = pdf && pdf !== 'failed' && pdf.path === pdfPath ? pdf.pages : null;
    const count = pdfNow?.count ?? 1;
+   // The reader's page can be past the end of the file.
    useEffect(() => {
-      if (!pdfNow || !pdfPath) return undefined;
+      if (pdfNow && pdfPage > pdfNow.count) setPdfPage(1);
+   }, [pdfNow, pdfPage]);
+   useEffect(() => {
+      if (!pdfNow || !pdfPath || pdfPage > pdfNow.count) return undefined;
       let live = true;
       void pdfNow.page(pdfPage).then(
          (src) => live && setShown({ path: pdfPath, page: pdfPage, src }),
@@ -151,10 +156,36 @@ export default function FileViewer({
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [videoPath]);
 
+   // The amount the row quotes. Marks saved earlier take the view straight to it; ones made just now only offer to, so the
+   // page never changes under someone who is reading it.
+   const moved = useRef(false);
+   const paper = quotedItem(items, about?.quote?.paper)?.key;
+   const quoted = quotedAmount(
+      pages.map((p) => {
+         const m = found.of(p.sent);
+         return { key: p.key, file: p.file, marks: Array.isArray(m) ? m : null };
+      }),
+      about?.quote,
+      paper,
+      about ? ROW_LOOK[about.row].kinds : []
+   );
+   const { ready } = found;
+   useEffect(() => {
+      if (!ready || moved.current) return;
+      moved.current = true;
+      const on = quoted.on;
+      if (!on || on.key !== paper || (on.key === open.key && on.file === open.file && on.page === pdfPage)) return;
+      setPdfPage(on.page);
+      setOpen({ key: on.key, file: on.file });
+      // Once, when the saved marks are in.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [ready]);
+
    if (!item || !file) return null;
    const page = file.kind === 'pdf' ? pdfPage : 1;
    const to = (next: { key: string; file: number } | undefined, pageNo = 1) => {
       if (!next) return;
+      moved.current = true;
       setFailed(false);
       setPicked(null);
       setPdfPage(pageNo);
@@ -185,6 +216,7 @@ export default function FileViewer({
               return hit && !(p.key === open.key && p.file === open.file && hit.page === page) ? [{ ...p, page: hit.page }] : [];
            })[0]
          : undefined;
+   const amountHere = main.some((m) => about?.quote?.amount != null && hasAmount(m.text, about.quote.amount));
    const hits = (n: number): number => {
       const m = found.of(pages[n].sent);
       return row && Array.isArray(m) ? m.filter((x) => row.kinds.includes(x.kind)).length : 0;
@@ -318,6 +350,18 @@ export default function FileViewer({
                <div>
                   <h3 className="text-lg font-bold leading-snug text-white">{about.label}</h3>
                   <p className="mt-0.5 text-[13px] leading-snug text-white">{about.fact}</p>
+                  <div aria-live="polite" data-testid="quoted-amount">
+                     {quoted.on && !amountHere ? (
+                        <button className={`${LINK} mt-1`} onClick={() => quoted.on && to(quoted.on, quoted.on.page)} type="button">
+                           Go to the page with {about.quote?.say}
+                        </button>
+                     ) : quoted.gone ? (
+                        <p className="mt-1 text-[13px] font-semibold leading-snug text-amber-300">
+                           {about.quote?.say} is not marked on any page here. The AI may have misread it or mixed two payslips, so go by the
+                           paper.
+                        </p>
+                     ) : null}
+                  </div>
                </div>
             ) : null}
             {found.markable ? (

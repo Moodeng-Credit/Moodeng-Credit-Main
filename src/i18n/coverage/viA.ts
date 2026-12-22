@@ -824,7 +824,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Any request above your $15 credit limit becomes a credit-building loan.':
       'Bất kỳ yêu cầu nào trên hạn mức tín dụng $15 của bạn đều trở thành Credit-Building Loan.',
    '$20 is above your $15 limit': '$20 cao hơn hạn mức $15 của bạn',
-   'Can increase your next limit': 'Có thể tăng hạn mức tiếp theo của bạn',
+   'Your limit will probably go up': 'Hạn mức của bạn nhiều khả năng sẽ tăng',
    'Best when repayment is clear': 'Tốt nhất khi kế hoạch trả nợ rõ ràng',
    'Borrow amount': 'Số tiền vay',
    'Payback amount': 'Số tiền hoàn trả',
@@ -872,8 +872,8 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Pay back the agreed amount on time. Moodeng tracks repayment progress clearly in your account.':
       'Trả đúng hạn số tiền đã thỏa thuận. Moodeng theo dõi tiến trình trả nợ rõ ràng trong tài khoản của bạn.',
    'Grow your next limit': 'Tăng hạn mức tiếp theo của bạn',
-   'Full-limit loans repaid on time can unlock the next level, helping you build a visible credit record.':
-      'Khoản vay bằng toàn bộ hạn mức được trả đúng hạn có thể mở khóa hạng tiếp theo, giúp bạn xây dựng lịch sử tín dụng rõ ràng.',
+   'After a full-limit loan repaid on time, your limit will probably go up, helping you build a visible credit record.':
+      'Sau khi trả đúng hạn khoản vay bằng toàn bộ hạn mức, hạn mức của bạn nhiều khả năng sẽ tăng, giúp bạn xây dựng lịch sử tín dụng rõ ràng.',
    'Level up': 'Lên hạng',
    Quiz: 'Bài kiểm tra',
    'Why do borrowers verify with World ID?': 'Vì sao người vay xác minh bằng World ID?',
@@ -891,8 +891,8 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Nice! Repaying is super important on Moodeng. On-time repayment helps your trust record, keeps moo-lenders confident, and can unlock better borrowing limits over time.':
       'Tuyệt! Trả nợ là điều cực kỳ quan trọng trên Moodeng. Trả nợ đúng hạn giúp xây dựng uy tín của bạn, giữ cho moo-lender yên tâm, và có thể mở khóa hạn mức vay tốt hơn theo thời gian.',
    'This is how you grow.': 'Đây là cách bạn phát triển.',
-   'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit can grow.':
-      'Mecha nói: các khoản vay bằng toàn bộ hạn mức được trả đúng hạn chính là cách người vay xây dựng lịch sử tín dụng vững chắc hơn. Hãy luôn trả nợ đầy đủ và đúng hạn, và hạn mức tiếp theo của bạn có thể tăng.',
+   'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit will probably be higher.':
+      'Mecha nói: các khoản vay bằng toàn bộ hạn mức được trả đúng hạn chính là cách người vay xây dựng lịch sử tín dụng vững chắc hơn. Hãy luôn trả nợ đầy đủ và đúng hạn, và hạn mức tiếp theo của bạn nhiều khả năng sẽ cao hơn.',
    'Moodeng Academy | Moodeng Credit': 'Moodeng Academy | Moodeng Credit',
    'A step-by-step walkthrough of the Moodeng borrower flow — sign up, verify, set up your Instant Wallet (or connect a Base Account), request a loan, repay, and grow your credit limit.':
       'Hướng dẫn từng bước về quy trình dành cho người vay của Moodeng — đăng ký, xác minh, thiết lập Instant Wallet (hoặc kết nối Base Account), yêu cầu khoản vay, trả nợ và tăng hạn mức tín dụng của bạn.',

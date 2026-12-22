@@ -815,5 +815,20 @@ export const indonesianCoverageG: Record<string, string> = {
       'Ini jumlah yang bisa kamu pinjam sekarang. Garisnya menunjukkan berapa yang masih tersedia.',
    // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
    'Pay back a full-limit loan in its best days and your limit will probably go up.':
-      'Lunasi pinjaman sebesar limit penuhmu di hari terbaiknya, dan limitmu kemungkinan besar naik.'
+      'Lunasi pinjaman sebesar limit penuhmu di hari terbaiknya, dan limitmu kemungkinan besar naik.',
+   'Probably goes up': 'Kemungkinan naik',
+   'Your Credit Level is your borrowing limit. Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little.':
+      'Level Kredit kamu adalah limit pinjamanmu. Limit pertamamu kecil. Pinjam sebesar limit penuhmu, bayar tepat waktu, dan limitnya kemungkinan akan naik, sedikit demi sedikit.',
+   'A Credit Level is your borrowing limit. Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little.':
+      'Level Kredit adalah limit pinjamanmu. Limit pertamamu kecil. Pinjam sebesar limit penuhmu, bayar tepat waktu, dan limitnya kemungkinan akan naik, sedikit demi sedikit.',
+   'Everyone starts small. Repay a Credit-Building Loan on time and your limit will probably go up.':
+      'Semua orang mulai dari kecil. Bayar Credit-Building Loan tepat waktu dan limitmu kemungkinan akan naik.',
+   'Repay a full-limit loan on time, and your limit will probably go up.':
+      'Lunasi pinjaman senilai limit penuh tepat waktu, dan limitmu kemungkinan akan naik.',
+   'Repay a full-limit loan on time and your limit will probably go up.':
+      'Lunasi pinjaman senilai limit penuh tepat waktu dan limitmu kemungkinan akan naik.',
+   'Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little. Your Dashboard shows it.':
+      'Limit pertamamu kecil. Pinjam sebesar limit penuhmu, bayar tepat waktu, dan limitnya kemungkinan akan naik, sedikit demi sedikit. Dashboard menunjukkannya.',
+   'Credit Levels reward one clear pattern: borrow your full limit and repay it on time. Then your limit will probably go up.':
+      'Level Kredit menghargai satu pola yang jelas: pinjam sebesar limit penuhmu dan bayar tepat waktu. Setelah itu limitmu kemungkinan akan naik.'
 };
