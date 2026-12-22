@@ -18,7 +18,7 @@ export function useRequestFiles(userId: string, papers: RowPaper[], on = true) {
    const [turn, setTurn] = useState(0);
    const [urls, setUrls] = useState<Record<string, string>>({});
    const linkedAt = useRef(0);
-   const [open, setOpen] = useState<{ key: string; file: number } | null>(null);
+   const [open, setOpen] = useState<{ key: string; file: number; page?: number } | null>(null);
 
    useEffect(() => {
       let live = true;
@@ -47,9 +47,9 @@ export function useRequestFiles(userId: string, papers: RowPaper[], on = true) {
    }, [paths]);
    useEffect(() => void link(), [link]);
 
-   const onOpen = (key: string, file: number) => {
+   const onOpen = (key: string, file: number, page?: number) => {
       if (Date.now() - linkedAt.current > LINK_MS) void link();
-      setOpen({ key, file });
+      setOpen({ key, file, page });
    };
    const onMark: Mark = async (item, verdict, correct) => {
       const labels = await saveLabelCheck(userId, { path: item.key, shown: shownLabel(item), verdict, correct });

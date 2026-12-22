@@ -231,4 +231,60 @@ describe('"See the paper"', () => {
       expect(host.querySelector('dialog img')).not.toBeNull();
       expect(host.querySelector('[data-testid="paper-marks"]')?.textContent).toMatch(/could not mark this one.*Try again/);
    });
+
+   describe('the amount the row quotes', () => {
+      const paths = ['u1/two-1.jpg', 'u1/two-2.jpg'];
+      const PAY = {
+         ...LINE,
+         key: 'payslip',
+         label: 'Payslip',
+         state: 'covered',
+         quote: { paper: { docId: 'two', paths }, amount: 8000, say: '₱8,000' }
+      } as EvidenceRow;
+      const net = (text: string): PaperMark[] => [{ ...mark('net_pay', 200), text }];
+      const answer = (saved: Record<string, string>, made: Record<string, string>) =>
+         io.invoke.mockImplementation(
+            async (_n: string, { body }: { body: { make?: boolean; files: Array<{ bucket: string; path: string }> } }) => {
+               const from = body.make ? { ...saved, ...made } : saved;
+               return {
+                  data: { saved: body.files.flatMap((f) => (from[f.path] ? [{ ...f, marks: net(from[f.path]) }] : [])) },
+                  error: null
+               };
+            }
+         );
+      const now = () => host.querySelector('.pt-thumb[aria-current]')?.getAttribute('aria-label') ?? '';
+      const says = () => host.querySelector('[data-testid="quoted-amount"]')?.textContent ?? '';
+      beforeEach(() => {
+         const two = { ...io.doc('two', 'payslip'), files: paths.map((path) => ({ path, name: path, mime: 'image/jpeg', size: 1 })) };
+         const newer = { ...io.doc('slip', 'payslip'), created_at: '2026-12-12T05:00:00.000Z' };
+         io.load.mockResolvedValue({ failed: [], input: { ...input, docs: [newer, two] } });
+      });
+
+      it('opens the quoted payslip, not the newest, and goes to its photo when the marks are already saved', async () => {
+         answer({ [paths[0]]: '7,500.00', [paths[1]]: 'Net 8,000.00', 'u1/slip.jpg': '8,000.00' }, {});
+         act(() => root.render(h(Card, { row: PAY })));
+         await tap('#see');
+         expect(now()).toContain('2 of 3');
+         expect(says()).toBe('');
+      });
+
+      it('marks made just now never move the page: a button goes there', async () => {
+         answer({}, { [paths[0]]: '7,500.00', [paths[1]]: 'Net 8,000.00', 'u1/slip.jpg': '9,000.00' });
+         act(() => root.render(h(Card, { row: PAY })));
+         await tap('#see');
+         expect(now()).toContain('1 of 3');
+         expect(says()).toBe('Go to the page with ₱8,000');
+         await tap('[data-testid="quoted-amount"] button');
+         expect(now()).toContain('2 of 3');
+         expect(says()).toBe('');
+      });
+
+      it('no photo of it shows the amount: it says so', async () => {
+         answer({ [paths[0]]: '7,500.00', [paths[1]]: '7,600.00', 'u1/slip.jpg': '9,000.00' }, {});
+         act(() => root.render(h(Card, { row: PAY })));
+         await tap('#see');
+         expect(now()).toContain('1 of 3');
+         expect(says()).toMatch(/^₱8,000 is not marked on any page here/);
+      });
+   });
 });

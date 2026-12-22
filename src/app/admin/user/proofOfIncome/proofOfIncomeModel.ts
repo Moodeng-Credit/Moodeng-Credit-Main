@@ -1,4 +1,5 @@
 import type { AdminIncomeDocument } from '@/app/admin/adminSupabase';
+import { docRef, type PaperRef } from '@/app/admin/scorecard/paperRef';
 import type { EvidenceStatement } from '@/app/admin/user/evidenceInput';
 import { aiReadOf, RESEND_REASON, sameFilesAs } from '@/app/admin/user/proofSends';
 import { allRowsOf } from '@/lib/docAccounts';
@@ -137,14 +138,29 @@ const slipOf = (doc: { extracted?: ProofDoc['extracted'] }) => obj(obj(doc.extra
 
 /** A payslip nothing serious was found on: not sent back, not declined by the team, no red flag. Pure. */
 export const cleanPayslip = (doc: Pick<ProofDoc, 'doc_type' | 'verdict' | 'decision' | 'flags'>): boolean =>
-   doc.doc_type === 'payslip' && doc.verdict !== 'resend' && doc.decision !== 'declined' && !(doc.flags ?? []).some((f) => f.severity === 'red');
+   doc.doc_type === 'payslip' &&
+   doc.verdict !== 'resend' &&
+   doc.decision !== 'declined' &&
+   !(doc.flags ?? []).some((f) => f.severity === 'red');
 
-type LandedFrom = Pick<ProofDoc, 'flags' | 'verdict'> & Partial<Pick<ProofDoc, 'doc_type' | 'decision' | 'extracted'>>;
+type LandedFrom = Pick<ProofDoc, 'flags' | 'verdict'> &
+   Partial<Pick<ProofDoc, 'id' | 'created_at' | 'files' | 'doc_type' | 'decision' | 'extracted'>>;
+/** The history that shows this pay on this day, and the page it is on; the flag can sit on the payslip instead. */
+function landedIn(docs: LandedFrom[], net: number, date: string): PaperRef | undefined {
+   for (const d of docs) {
+      if (!d.created_at || d.doc_type === 'payslip') continue;
+      const row = allRowsOf(d.extracted).find(
+         (t) => String(t.date ?? '').slice(0, 10) === date && Math.abs((num(t.amount) ?? 0) - net) <= Math.max(net * 0.02, 1)
+      );
+      if (row) return docRef({ id: d.id, created_at: d.created_at, files: d.files }, row.page);
+   }
+   return undefined;
+}
 /**
  * A payslip's take-home pay found in one of their histories (the reader's salary_landed flag), each one once, oldest
  * first. Not when the only payslips with that pay are ones with a red flag (another person's name), sent back or declined.
  */
-export type LandedPay = { net: number; date: string; where: string };
+export type LandedPay = { net: number; date: string; where: string; from?: PaperRef };
 export function landedPays(docs: LandedFrom[]): LandedPay[] {
    const out = new Map<string, LandedPay>();
    for (const d of docs) {
@@ -154,8 +170,13 @@ export function landedPays(docs: LandedFrom[]): LandedPay[] {
          if (!m || !(Number(m[1]) > 0)) continue;
          const net = Number(m[1]);
          const slips = docs.filter((s) => s.doc_type === 'payslip' && Math.abs((num(slipOf(s).net_pay) ?? 0) - net) <= 1);
-         if (slips.length && !slips.some((s) => cleanPayslip({ doc_type: 'payslip', verdict: s.verdict, decision: s.decision, flags: s.flags }))) continue;
-         out.set(`${m[1]}|${m[2]}`, { net, date: m[2], where: m[3].replace(/\s*\(.*$/, '') });
+         if (
+            slips.length &&
+            !slips.some((s) => cleanPayslip({ doc_type: 'payslip', verdict: s.verdict, decision: s.decision, flags: s.flags }))
+         )
+            continue;
+         const from = landedIn(docs, net, m[2]);
+         out.set(`${m[1]}|${m[2]}`, { net, date: m[2], where: m[3].replace(/\s*\(.*$/, ''), ...(from ? { from } : {}) });
       }
    }
    return [...out.values()].sort((a, b) => a.date.localeCompare(b.date));
@@ -167,7 +188,10 @@ export function landedPays(docs: LandedFrom[]): LandedPay[] {
  * so the period must be known and the same; a file with several payslips may start earlier. That send, else null.
  * Shown only: the row keeps its flags. Pure.
  */
-export function readRightIn<D extends Pick<ProofDoc, 'id' | 'doc_type' | 'flags' | 'extracted' | 'created_at' | 'verdict' | 'decision'>>(doc: D, docs: D[]): D | null {
+export function readRightIn<D extends Pick<ProofDoc, 'id' | 'doc_type' | 'flags' | 'extracted' | 'created_at' | 'verdict' | 'decision'>>(
+   doc: D,
+   docs: D[]
+): D | null {
    if (doc.doc_type !== 'payslip' || !hasFlag(doc, 'payslip_math')) return null;
    const read = (d: D) => ({
       from: String(obj(d.extracted).period_start ?? ''),
@@ -182,7 +206,14 @@ export function readRightIn<D extends Pick<ProofDoc, 'id' | 'doc_type' | 'flags'
       docs.find((o) => {
          const r = read(o);
          return (
-            o.id !== doc.id && cleanPayslip(o) && r.net != null && r.gross === mine.gross && r.off === mine.off && r.to === mine.to && r.from >= mine.from && r.from <= r.to
+            o.id !== doc.id &&
+            cleanPayslip(o) &&
+            r.net != null &&
+            r.gross === mine.gross &&
+            r.off === mine.off &&
+            r.to === mine.to &&
+            r.from >= mine.from &&
+            r.from <= r.to
          );
       }) ?? null
    );
@@ -198,7 +229,15 @@ export const misreadLine = (doc: Pick<ProofDoc, 'extracted'>, right: Pick<ProofD
 };
 
 /** Signs that a paper was changed, or is not theirs: shown whatever else was misread. */
-const ALWAYS_SHOWN = new Set(['visual_anomaly', 'edited_image', 'made_in_editor', 'edited_after_creation', 'name_mismatch', 'name_mismatch_after_id', 'name_unsure']);
+const ALWAYS_SHOWN = new Set([
+   'visual_anomaly',
+   'edited_image',
+   'made_in_editor',
+   'edited_after_creation',
+   'name_mismatch',
+   'name_mismatch_after_id',
+   'name_unsure'
+]);
 /** "Net pay … does not reconcile with …": the sum again, in the AI's words. With a sign of editing in it, it stays. */
 const ABOUT_THE_SUM = /reconcile|add up|minus|\bsum\b|does(?: not|n['’]t) (?:match|equal)/i;
 const LOOKS_CHANGED = /font|edit|alter|modif|paste|overlay|overlaid|tamper|align|blurr|cover|different (?:size|colou?r)/i;
@@ -232,7 +271,8 @@ export const worryFlags = (
    const payHere =
       own.some((o) => landed.some((l) => l.net === o.net && l.date === o.date)) ||
       transactions.some((t) => landed.some((l) => Math.abs((num(t.amount) ?? 0) - l.net) <= 1 && t.date === l.date));
-   const days = (Date.parse(String(obj(doc.extracted).period_end ?? '')) - Date.parse(String(obj(doc.extracted).period_start ?? ''))) / 86_400_000;
+   const days =
+      (Date.parse(String(obj(doc.extracted).period_end ?? '')) - Date.parse(String(obj(doc.extracted).period_start ?? ''))) / 86_400_000;
    const longEnough = days > 45;
    return (doc.flags ?? [])
       .filter((f) => f.severity === 'red' || f.severity === 'orange')
@@ -410,7 +450,8 @@ export type StatementCardModel = {
    lock: string | null;
 };
 
-const dayMonth = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+const dayMonth = (ymd: string) =>
+   new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
 
 /** "📄 PDF · 5 Dec to 11 Dec": what each file is, so the team can pick the one that opens. Pure. */
 const statementFiles = (files: EvidenceStatement['files']): StatementFile[] =>
@@ -421,9 +462,11 @@ const statementFiles = (files: EvidenceStatement['files']): StatementFile[] =>
    });
 
 const lockLine = (s: EvidenceStatement): string | null => {
-   if (s.unlock === 'typed') return 'They gave the PDF password and the AI opened it. Older files can still ask you for one: we never save passwords.';
+   if (s.unlock === 'typed')
+      return 'They gave the PDF password and the AI opened it. Older files can still ask you for one: we never save passwords.';
    if (s.unlock === 'standard') return 'The AI opened the PDF with the app’s standard password. Older files can still ask you for one.';
-   if (s.unlock === 'failed' || s.problems?.includes('locked')) return 'The PDF is still locked. When they send the password in the chat, the AI types it in.';
+   if (s.unlock === 'failed' || s.problems?.includes('locked'))
+      return 'The PDF is still locked. When they send the password in the chat, the AI types it in.';
    return null;
 };
 
@@ -443,7 +486,15 @@ export function statementCard(s: EvidenceStatement): StatementCardModel {
    else help = { level: 'little', word: 'Little help', filled: 1, score: null, reason: `only ${plural(days, 'day')}` };
    const at = s.submitted_at ?? s.created_at ?? null;
    const app = s.source_app ? (APP[s.source_app] ?? capital(s.source_app)) : 'Bank';
-   return { key: s.id ?? `${s.source_app ?? 'bank'}:${at ?? ''}:${days}:${s.status}`, title: `${app} statement`, facts, help, at, files: statementFiles(s.files), lock: lockLine(s) };
+   return {
+      key: s.id ?? `${s.source_app ?? 'bank'}:${at ?? ''}:${days}:${s.status}`,
+      title: `${app} statement`,
+      facts,
+      help,
+      at,
+      files: statementFiles(s.files),
+      lock: lockLine(s)
+   };
 }
 
 // ── Messenger files ────────────────────────────────────────────────────────────────────────────────────
