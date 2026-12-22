@@ -17,6 +17,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { openLockedPdf, readIncomeProof, readPdfInfo } from './incomeDocs.ts';
 import { photoReaderFor } from './photoReader.ts';
+import { refuseUnreadFor } from './unreadPhotos.ts';
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
 import { type LatePapers, latePapersOf } from './latePapers.ts';
 import { type Lang, langOf } from './messengerIncomeDocReply.ts';
@@ -527,7 +528,7 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
    const read = await readIncomeProof(
       Deno.env.get('DEEPSEEK_API_KEY') ?? '',
       got.map((f) => (pwOf.has(f.name) ? { ...f, password: pwOf.get(f.name) } : f)),
-      { ...((await definitions) ? { definitions: true } : {}), ...(await photoReaderFor(svc)) }
+      { ...((await definitions) ? { definitions: true } : {}), ...(await photoReaderFor(svc)), ...(await refuseUnreadFor(svc)) }
    ).catch((err) => {
       console.error('locked pdf: read after unlock failed', err instanceof Error ? err.message : err);
       return null;

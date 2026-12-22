@@ -11,6 +11,8 @@
 //
 // Why a switch: one wrong "can't read it" refuses a whole send, so papers are tried first with kyc-cross-check
 // {"income_doc_read_dry": …} (incomeDocDry.ts), which says what it would do to each photo.
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
 export const UNREAD_PHOTOS_KEY = 'unread_photo_blocks';
 export const unreadPhotosOn = (rows: unknown): boolean =>
    String(
@@ -19,6 +21,15 @@ export const unreadPhotosOn = (rows: unknown): boolean =>
    )
       .trim()
       .toLowerCase() === 'on';
+/** The reader's option from the setting itself, for a caller that has no settings loaded. Unreadable setting = off. Never throws. */
+export const refuseUnreadFor = async (svc: Pick<SupabaseClient, 'from'>): Promise<{ refuseUnread?: true }> => {
+   try {
+      const { data, error } = await svc.from('telegram_bot_settings').select('key, value').in('key', [UNREAD_PHOTOS_KEY]);
+      return !error && unreadPhotosOn(data) ? { refuseUnread: true } : {};
+   } catch {
+      return {};
+   }
+};
 
 /** The reader's own words for a picture it could not make out. */
 const CANT_READ =

@@ -6,7 +6,7 @@ import { readIncomeDoc } from './incomeDocs.ts';
 import { setMainAi } from './mainAi.ts';
 import { makePhotoReader } from './photoReader.ts';
 import { classifyRead } from './statementRead.ts';
-import { leftOutLine, photoUnread, unreadPhotosOn } from './unreadPhotos.ts';
+import { leftOutLine, photoUnread, refuseUnreadFor, unreadPhotosOn } from './unreadPhotos.ts';
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -179,4 +179,14 @@ Deno.test('the dry run says what it would do to each photo', () => {
       from: '2026-10-01',
       to: '2026-10-05'
    });
+});
+
+Deno.test('a caller without settings asks for the switch itself; a failed read of it is off', async () => {
+   const svc = (reply: Any) =>
+      ({
+         from: () => ({ select: () => ({ in: () => (reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply)) }) })
+      }) as Any;
+   assertEquals(await refuseUnreadFor(svc({ data: [{ key: 'unread_photo_blocks', value: 'on' }], error: null })), { refuseUnread: true });
+   for (const r of [{ data: [], error: null }, { data: null, error: { message: 'x' } }, new Error('down')])
+      assertEquals(await refuseUnreadFor(svc(r)), {});
 });
