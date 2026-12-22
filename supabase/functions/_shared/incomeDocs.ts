@@ -39,7 +39,7 @@ import { docMonthlyPhp, incomeLadderLine, saidIncome } from './incomeLadder.ts';
 import { nameLevel } from './nameLevel.ts';
 import { loanWords, PAPER_CHECKS_SWITCH, type NameRead, type PaperChecks, paperChecks } from './paperChecks.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
-import { leftOutLine, photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn, unreadReason } from './unreadPhotos.ts';
+import { type LeftOut, leftOutLine, photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn, unreadReason } from './unreadPhotos.ts';
 import { DecidedMeanwhile, GAVE_UP_LINE, KILLED_AFTER_MS, PAPER_RETRY_KEY, paperRetryOn, TEAM_ONLY_LINE, WAIT_LINE, waitAfter, waitingError } from './paperWait.ts';
 import { readNameAgain, withSecondName } from './secondName.ts';
 import { namesMatch } from './proofGaps.ts';
@@ -159,8 +159,8 @@ export type Extracted = {
    money_cut_off?: true;
    /** The page of a photo nobody could read (unreadPhotos.ts): the whole send is refused for it. Absent = none. */
    photo_unread?: number;
-   /** Clear photos in the send that are not proof of income: not counted, and said to the team. Absent = none. */
-   left_out?: Array<{ page: number; what: string }>;
+   /** Clear photos in the send that were not counted (not proof, or only part of a paper): said to the team. Absent = none. */
+   left_out?: LeftOut[];
 };
 
 export type Flag = { code: string; severity: 'red' | 'orange' | 'info'; detail: string };
@@ -2144,7 +2144,7 @@ const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number
    const unread = (doc: Extracted, i: number) => open.refuseUnread === true && !cutOffRefused(doc) && photoUnread(doc, pdfPage(from + i));
    // A clear photo that is not proof of income: nothing to count, but it goes on the read (left_out).
    const seen = (doc: Extracted, i: number): Extracted =>
-      open.refuseUnread !== true || doc.readable || cutOffRefused(doc) || pdfPage(from + i) ? doc : { ...doc, left_out: [{ page: from + i + 1, what: doc.unreadable_reason ?? 'not proof of income' }] };
+      open.refuseUnread !== true || doc.readable || cutOffRefused(doc) || pdfPage(from + i) ? doc : { ...doc, left_out: [{ page: from + i + 1, what: doc.unreadable_reason ?? 'not proof of income', ...(doc.doc_type !== 'other' ? { paper: true as const } : {}) }] };
    // A photo it can't read is read once more before the send is refused for it. No second answer (no time left, AI down):
    // the first one stands.
    const alone = await Promise.all(
@@ -4272,10 +4272,11 @@ export const analyseIncomeDocument = async (
       reused: reusedIn(flags)
    });
    const loansLine = docChecks && loanWords(docChecks);
-   if (doc.left_out?.length) flags.push({ code: 'photo_not_proof', severity: 'info', detail: leftOutLine(doc.left_out) });
+   if (doc.left_out?.length) flags.push({ code: 'photo_not_counted', severity: 'info', detail: leftOutLine(doc.left_out) });
    if (loansLine) flags.push({ code: 'payslip_loans', severity: 'info', detail: `${loansLine}.` });
    // A name nobody could settle never approves itself, whatever the switch says.
-   const heldByChecks = flags.some((f) => f.code === 'name_unsure') || (Boolean(docChecks?.hold.length) && settingOf(chatRows, PAPER_CHECKS_SWITCH) === 'on');
+   // Nor one with part of a paper that could not be counted (left_out).
+   const heldByChecks = flags.some((f) => f.code === 'name_unsure') || Boolean(doc.left_out?.some((l) => l.paper)) || (Boolean(docChecks?.hold.length) && settingOf(chatRows, PAPER_CHECKS_SWITCH) === 'on');
    // Still missing from everything they sent (moreAsks.ts): their other wallet, the rest of a month of earnings.
    // Worked out over the person, not this send alone (borrowerPapers.ts). This send is not saved yet, so it is added here.
    const lookForMissing = async () => {

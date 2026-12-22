@@ -97,10 +97,7 @@ Deno.test('our AI down is never their photo: the read fails as ours', async () =
 Deno.test('a clear photo that is not proof refuses nothing, and the team is told', async () => {
    const { doc } = await read([page(10), home, page(11)]);
    assertEquals([doc?.readable, doc?.transactions.length, doc?.left_out], [true, 10, [{ page: 2, what: home.unreadable_reason }]]);
-   assertEquals(
-      leftOutLine(doc?.left_out ?? []),
-      'Not counted, not proof of income: photo 2 (GCash home screen, balance only, no history).'
-   );
+   assertEquals(leftOutLine(doc?.left_out ?? []), 'Not counted: photo 2 (GCash home screen, balance only, no history).');
    assertEquals((await read([page(10), page(11)])).doc?.left_out, undefined);
 });
 
@@ -160,8 +157,13 @@ Deno.test('unread, or read and not proof: the words that decide', () => {
       'HOME: Maya wallet'
    ])
       assert(!u(why), why);
-   // A kind of paper it knew and still could not read. A blank page inside a scanned PDF is normal.
-   assert(u('rows run off the picture', 'gcash_history'));
+   // Refused wrongly in the first try on real papers (2026-12-22): a clear shop photo, and part of a payslip.
+   assert(!u('Photo of craft shelves and goods; a certificate on the wall in the background is too small and blurry to read'));
+   assert(!u('Payslip screenshot is cropped and incomplete; net pay and deductions are cut off', 'payslip'));
+   assert(!u('Partial screenshot of a payslip showing only the earnings; net pay cannot be seen', 'payslip'));
+   // A kind of paper it knew and still could not read, wherever it says so. A blank page inside a scanned PDF is normal.
+   assert(u('Payslip photo; the amounts are too blurry to read', 'payslip'));
+   assert(u('Low resolution screenshot of a statement where numbers are extremely pixelated', 'gcash_history'));
    assertEquals(
       [u('blank page', 'other', true), photoUnread({ readable: true, unreadable_reason: 'a bit blurry', doc_type: 'other' })],
       [false, false]
@@ -189,4 +191,13 @@ Deno.test('a caller without settings asks for the switch itself; a failed read o
    assertEquals(await refuseUnreadFor(svc({ data: [{ key: 'unread_photo_blocks', value: 'on' }], error: null })), { refuseUnread: true });
    for (const r of [{ data: [], error: null }, { data: null, error: { message: 'x' } }, new Error('down')])
       assertEquals(await refuseUnreadFor(svc(r)), {});
+});
+
+Deno.test('part of a paper next to good photos: not refused, not counted, and marked so nobody approves it unseen', async () => {
+   const part = { readable: false, doc_type: 'payslip', unreadable_reason: 'cropped: only the earnings show', transactions: [] };
+   const { doc } = await read([page(10), part]);
+   assertEquals(
+      [doc?.readable, doc?.transactions.length, doc?.left_out],
+      [true, 5, [{ page: 2, what: 'cropped: only the earnings show', paper: true }]]
+   );
 });
