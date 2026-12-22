@@ -77,6 +77,7 @@ import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { appLinksUnreliable, detectInAppBrowser, shouldBlockRepayForInAppBrowser } from '@/lib/inAppBrowser';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { getDueDayEnd, getLoanTimezone, getRewardFromAt, isPastDueDay } from '@/lib/loanDeadline';
+import { PESO_SAMPLE_OPTIONS } from '@/lib/pesoRepay';
 import { saveRepaySource, useRepaySourceCardOn } from '@/lib/repaySource';
 import { isRepaidBeforeSecondHalf, shouldAskRepaySource } from '@/lib/repaySourceCopy';
 import { formatIdr, remainingIdr } from '@/lib/loanMarket';
@@ -140,6 +141,7 @@ import { paidLoans, paidWhileAway } from '@/views/repay/paidLoans';
 import { BaseOnlyBox, BuyAmountBox, CopyAmountField, GcryptoBuyBoxes, RepayHelpRow, RepayStoryHead } from '@/views/repay/RepayStory';
 import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/gcryptoBuyAmount';
 import GcryptoPictureSteps from '@/views/repay/GcryptoPictureSteps';
+import PesoRepayCard from '@/views/repay/PesoRepayCard';
 import RepaySourceCard from '@/views/repay/RepaySourceCard';
 import RepaySpinNote from '@/views/repay/RepaySpinNote';
 // Tansan hook (spec 6r): a cap waiting after a repayment (renders nothing unless caps are on and one waits).
@@ -3632,6 +3634,14 @@ export default function Repay() {
                               </li>
                            ))}
                         </ul>
+                     )}
+                     {/* Pesos to our helper's GCash / bank (switch peso_repay, off). /repay-preview?peso=1 shows it. */}
+                     {inIndonesia || isWaltRepay ? null : (
+                        <PesoRepayCard
+                           loanId={selectedLoan.id}
+                           owedUsd={payAmount}
+                           preview={usePreviewLoans && new URLSearchParams(location.search).has('peso') ? PESO_SAMPLE_OPTIONS : undefined}
+                        />
                      )}
                      {inIndonesia ? null : <RepayHelpRow label="Not sure? Ask us" source="repay_pick_app" />}
                   </>

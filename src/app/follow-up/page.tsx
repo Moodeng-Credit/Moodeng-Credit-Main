@@ -7,7 +7,10 @@ import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import CallTodaySection from '@/app/admin/CallTodaySection';
+import PesoHowItWorks from '@/app/follow-up/PesoHowItWorks';
+import { PesosIn, RepayForThem } from '@/app/follow-up/PesoRepays';
 import { previewHelperCallRows } from '@/lib/callQueue';
+import { copyText } from '@/lib/copyText';
 import {
    addDays,
    applyLocalContact,
@@ -64,6 +67,8 @@ import {
    whatsAppLink,
    whatsAppTextLink
 } from '@/lib/followUpBoard';
+import { fetchPesoOffer, PESO_SAMPLE_OFFER, signPesoOffer } from '@/lib/pesoOffer';
+import { fetchMyPesoRepays, pesoSampleRows } from '@/lib/pesoRepay';
 import type { RootState } from '@/store/store';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 
@@ -143,6 +148,9 @@ interface Actions {
    onAddResult: (row: FollowUpRow) => void;
    onSave: (id: number, result: FollowUpResult, promiseDate: string | null, note: string | null) => Promise<void>;
    onClose: () => void;
+   /** Switch peso_repay: "Repay for them" on every card (never in the read-only view). */
+   pesoRepay: boolean;
+   sample: boolean;
 }
 
 function Shell({
@@ -219,50 +227,6 @@ const BUTTON_QUIET = 'bg-[#ece9ff] text-[#6b55f7] dark:bg-[#2a2448] dark:text-[#
 
 const TEXT_BUTTON =
    'inline-flex min-h-[44px] items-center text-left text-[14px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b3a6ff]';
-
-/**
- * Copies text: the clipboard API first, then a hidden textarea (in-app browsers such as Messenger often block the
- * API). False when both fail.
- */
-/** The old way to copy (a hidden text box). It must run inside the tap itself, so it is tried first. */
-function copyWithTextBox(text: string): boolean {
-   try {
-      const area = document.createElement('textarea');
-      area.value = text;
-      area.setAttribute('readonly', '');
-      // Outside the page wrapper: mask it for session replays too.
-      area.className = 'ph-no-capture';
-      area.setAttribute('data-clarity-mask', 'true');
-      area.style.position = 'fixed';
-      area.style.top = '-1000px';
-      area.style.opacity = '0';
-      document.body.appendChild(area);
-      area.focus();
-      area.select();
-      // iOS often selects nothing with select() alone.
-      area.setSelectionRange(0, text.length);
-      const ok = typeof document.execCommand === 'function' && document.execCommand('copy');
-      area.remove();
-      return ok;
-   } catch {
-      return false;
-   }
-}
-
-async function copyText(text: string): Promise<boolean> {
-   // In-app browsers (Messenger, Facebook) often refuse the clipboard API, and by the time it refuses the tap
-   // no longer counts. So the text-box way goes first, while the tap is still live.
-   if (copyWithTextBox(text)) return true;
-   try {
-      if (navigator.clipboard?.writeText) {
-         await navigator.clipboard.writeText(text);
-         return true;
-      }
-   } catch {
-      // Both ways failed: the caller tells her to press and hold the text.
-   }
-   return false;
-}
 
 function CopyButton({ copied, onCopy }: { copied: boolean; onCopy: () => void }) {
    return (
@@ -447,6 +411,7 @@ function ContactButtons({
                Messages
             </button>
          </div>
+         {actions.pesoRepay && !actions.readOnly ? <RepayForThem rowKey={row.key} sample={actions.sample} /> : null}
          {showMessages ? (
             <div className="min-w-0 basis-full">
                <MessagesPanel row={row} kind={kind} readOnly={actions.readOnly} onWhatsApp={tap('whatsapp')} />
@@ -950,10 +915,13 @@ const SIGN_FAILED = {
  */
 function ContractGate({
    contract,
+   extra = false,
    onSign,
    onChanged
 }: {
    contract: FollowUpContract;
+   /** An add-on she may leave unsigned (peso payments), not the contract that opens the page. */
+   extra?: boolean;
    onSign: (name: string) => Promise<void>;
    onChanged: () => void;
 }) {
@@ -990,10 +958,15 @@ function ContractGate({
    };
 
    return (
-      <section className="rounded-[18px] bg-dv2-card p-5 shadow-[0_8px_24px_rgba(107,85,247,0.12)]" aria-label="Your contract">
-         <span className={TAG}>Before you start</span>
+      <section
+         className="rounded-[18px] bg-dv2-card p-5 shadow-[0_8px_24px_rgba(107,85,247,0.12)]"
+         aria-label={extra ? contract.title : 'Your contract'}
+      >
+         <span className={TAG}>{extra ? 'New, only if you want' : 'Before you start'}</span>
          <h2 className="mt-2 text-[24px] font-black italic leading-7 text-[#2f2540] dark:text-white">{contract.title}</h2>
-         <p className={clsx('mt-1 text-[15px] leading-[21px]', MUTED)}>Read it all. Then sign at the bottom.</p>
+         <p className={clsx('mt-1 text-[15px] leading-[21px]', MUTED)}>
+            {extra ? 'You can say no. Your work and your pay stay the same.' : 'Read it all. Then sign at the bottom.'}
+         </p>
          <ContractText contract={contract} />
          {contract.company_signer ? (
             <p className={clsx('mt-6 text-[14px] leading-5', MUTED)}>For Moodeng: {contract.company_signer}</p>
@@ -1047,7 +1020,7 @@ function ContractGate({
                className={clsx(BUTTON, BUTTON_MAIN, 'mt-4 w-full disabled:opacity-60')}
                style={{ backgroundImage: PURPLE_GRADIENT }}
             >
-               {busy ? 'Signing…' : 'Sign and start'}
+               {busy ? 'Signing…' : extra ? 'Sign' : 'Sign and start'}
             </button>
             <p className={clsx('mt-3 text-[13px] leading-[18px]', MUTED)}>
                We save your name, the date and this text. You can read it any time in the Contract tab.
@@ -1058,7 +1031,7 @@ function ContractGate({
 }
 
 /** The Contract tab: who signed and when, then the text she signed. */
-function ContractPanel({ contract }: { contract: FollowUpContract }) {
+function ContractPanel({ contract, label = 'Your contract' }: { contract: FollowUpContract; label?: string }) {
    const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
    const signedLine =
       contract.signed && contract.signed_name && contract.signed_at
@@ -1071,7 +1044,7 @@ function ContractPanel({ contract }: { contract: FollowUpContract }) {
       void copyText(parts.join('\n\n')).then((ok) => setCopied(ok ? 'yes' : 'failed'));
    };
    return (
-      <section className="mt-5 rounded-[18px] bg-dv2-card p-5" aria-label="Your contract">
+      <section className={clsx('rounded-[18px] bg-dv2-card p-5', label === 'Your contract' && 'mt-5')} aria-label={label}>
          {signedLine ? (
             <div className={clsx(SOFT_PANEL, 'flex items-start gap-2.5')}>
                <span
@@ -1153,9 +1126,34 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    });
    const board: FollowUpBoard | undefined = sample ? localBoard : query.data;
    const readOnly = !!board?.viewing;
+   // Pesos borrowers sent to her GCash / bank (switch peso_repay). /follow-up-preview?pesos=1 shows made-up rows,
+   // ?pesos=offer the add-on before she signs it.
+   const samplePesos = sample && searchParams.get('pesos') === '1';
+   const pesos = useQuery({
+      queryKey: ['peso-repays', userId ?? 'none'],
+      queryFn: fetchMyPesoRepays,
+      staleTime: 30_000,
+      enabled: !sample && !readOnly && Boolean(board?.allowed)
+   });
+   // Peso payments: the picture and the add-on she can sign. Nothing until a text is added on the server.
+   const sampleOffer = sample && searchParams.get('pesos') === 'offer';
+   const offerQuery = useQuery({
+      queryKey: ['peso-offer', userId ?? 'none'],
+      queryFn: fetchPesoOffer,
+      enabled: !sample && !readOnly && Boolean(userId),
+      staleTime: 60_000
+   });
+   const [sampleSigned, setSampleSigned] = useState<string | null>(null);
+   const offer: FollowUpContract | null = sampleOffer
+      ? { ...PESO_SAMPLE_OFFER, signed: !!sampleSigned, signed_name: sampleSigned, signed_at: sampleSigned && new Date().toISOString() }
+      : readOnly
+        ? null
+        : (offerQuery.data ?? null);
+   const pesoRows = samplePesos ? pesoSampleRows() : pesos.data?.enabled ? pesos.data.rows : [];
+   const pesoRepayOn = samplePesos || (!readOnly && Boolean(pesos.data?.enabled && !pesos.data.paused));
    // The Contract tab exists only when there is a contract; an old link to it falls back to Overdue.
    // The Calls tab is hers alone: the admin's read-only view has the admin "Call today" page.
-   const tab: Tab = (askedTab === 'contract' && !board?.contract) || (askedTab === 'calls' && readOnly) ? 'overdue' : askedTab;
+   const tab: Tab = (askedTab === 'contract' && !board?.contract && !offer) || (askedTab === 'calls' && readOnly) ? 'overdue' : askedTab;
 
    const setTab = (kind: Tab) => {
       const next = new URLSearchParams(searchParams);
@@ -1169,6 +1167,8 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const actions: Actions = {
       readOnly,
       picker,
+      pesoRepay: pesoRepayOn,
+      sample,
       onContact: (row, kind, channel) => {
          if (readOnly) return;
          if (sample) {
@@ -1315,7 +1315,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
       );
    }
 
-   const tabs = TABS.filter((t) => (t.kind !== 'contract' || !!board.contract) && (t.kind !== 'calls' || !readOnly));
+   const tabs = TABS.filter((t) => (t.kind !== 'contract' || !!board.contract || !!offer) && (t.kind !== 'calls' || !readOnly));
    const current = tabs.find((t) => t.kind === tab) ?? tabs[0];
    const listTab: FollowUpKind | null = tab === 'log' || tab === 'contract' || tab === 'calls' ? null : tab;
    const split = listTab ? splitRows(rowsOf(board, listTab)) : null;
@@ -1369,6 +1369,25 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
          refreshing={sample ? false : query.isFetching}
       >
          <PayBox board={board} />
+         {offer && !offer.signed && tab !== 'contract' ? (
+            <button
+               type="button"
+               onClick={() => {
+                  setTab('contract');
+                  window.scrollTo(0, 0);
+               }}
+               className="mt-4 flex min-h-[64px] w-full items-center justify-between gap-3 rounded-[14px] border-2 border-[#b9acff] bg-dv2-card px-4 py-3 text-left"
+            >
+               <span>
+                  <span className="block text-[17px] font-extrabold leading-[22px] text-[#2f2540] dark:text-white">
+                     Could you take peso payments?
+                  </span>
+                  <span className={clsx('block text-[14px] leading-5', MUTED)}>New, only if you want. See how it works.</span>
+               </span>
+               <span className="shrink-0 text-[15px] font-extrabold text-[#6b55f7] dark:text-[#b3a6ff]">Open</span>
+            </button>
+         ) : null}
+         <PesosIn rows={pesoRows} sample={sample} onChanged={() => void pesos.refetch()} />
          {board.team === 'failed' ? (
             <p className={clsx('mt-3 px-1 text-[14px] font-semibold', WARN)}>
                Could not load the team&apos;s updates. You see only your own. Tap refresh.
@@ -1437,8 +1456,35 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                   {eveningElsewhere} more to call again on {otherTab === 'soon' ? 'Soon' : 'Overdue'}
                </button>
             ) : null}
-            {tab === 'contract' && board.contract ? (
-               <ContractPanel contract={board.contract} />
+            {tab === 'contract' ? (
+               <>
+                  {offer ? (
+                     <div className="mt-5 flex flex-col gap-4">
+                        <PesoHowItWorks />
+                        {offer.signed ? (
+                           <ContractPanel contract={offer} label={offer.title} />
+                        ) : (
+                           <ContractGate
+                              key={`${offer.version}-${offer.sha256}`}
+                              contract={offer}
+                              extra
+                              onSign={async (name) => {
+                                 if (sampleOffer) {
+                                    setSampleSigned(name);
+                                    return;
+                                 }
+                                 await signPesoOffer(offer, name);
+                                 await Promise.all([offerQuery.refetch(), pesos.refetch()]);
+                              }}
+                              onChanged={() => {
+                                 if (!sampleOffer) void offerQuery.refetch();
+                              }}
+                           />
+                        )}
+                     </div>
+                  ) : null}
+                  {board.contract ? <ContractPanel contract={board.contract} /> : null}
+               </>
             ) : tab === 'calls' ? (
                // The team's call list keeps its own dark look; a tap there is also saved as one of her contacts.
                <div className="mt-4 rounded-[18px] bg-[#0d0320] p-4" data-testid="follow-up-calls">
