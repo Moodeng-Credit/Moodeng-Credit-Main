@@ -4,8 +4,10 @@ import { type RefObject, useEffect, useMemo, useState } from 'react';
 
 import type { AdminCallFace } from '@/app/admin/adminSupabase';
 import { BentoPhoto, BentoState, type BentoTone } from '@/app/admin/bento/Bento';
+import ProofBoxes from '@/app/admin/proof/ProofBoxes';
+import { useProof } from '@/app/admin/proof/useProof';
 import type { PipelineRow } from '@/app/admin/requestPipeline';
-import { type DossierLoad, idChecked, loansOf, type LoanState } from '@/app/admin/requestWalkModel';
+import { type DossierLoad, loansOf, type LoanState } from '@/app/admin/requestWalkModel';
 import { loadDiditMedia } from '@/app/admin/user/userDossierModel';
 
 // The first box of an opened request: their face, their name, and every time they borrowed.
@@ -97,6 +99,7 @@ type Props = {
 };
 
 export default function RequestWho({ row, face, d, again, now, nameRef }: Props) {
+   const proof = useProof(row.userId, d);
    return (
       <div className="bento-box bento-who">
          <BentoPhoto face={useFace(row.userId, face)} name={row.name} className="bento-who-photo" />
@@ -106,7 +109,6 @@ export default function RequestWho({ row, face, d, again, now, nameRef }: Props)
             </h2>
             {row.username ? <p className="bento-dim break-words">@{row.username}</p> : null}
             <div className="bento-who-state">
-               {idChecked(d) ? <BentoState tone="good">ID checked</BentoState> : null}
                {row.access === 'approved' ? (
                   <BentoState tone="good">Approved to borrow</BentoState>
                ) : row.access === 'rejected' ? (
@@ -115,6 +117,9 @@ export default function RequestWho({ row, face, d, again, now, nameRef }: Props)
                   <BentoState tone="warn">Not approved yet</BentoState>
                )}
             </div>
+         </div>
+         <div className="bento-who-proof">
+            <ProofBoxes key={row.userId} items={proof} />
          </div>
          <Loans d={d} again={again} now={now} />
       </div>

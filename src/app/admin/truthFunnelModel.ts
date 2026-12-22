@@ -1,4 +1,5 @@
 import type { AdminProofRequest, AdminRiskCheck } from '@/app/admin/adminSupabase';
+import { AI_TITLE, type Worry } from '@/app/admin/proof/paperWorries';
 import { moneyText } from '@/app/admin/scorecard/incomePicture';
 import { aboutVsId, type Dossier, loanStats } from '@/app/admin/user/userDossierModel';
 import { type PaperFigure, paperFigure } from '@/lib/evidence/teamView';
@@ -31,6 +32,8 @@ export interface TruthStep {
    reasons?: string[];
    /** The risk checks this layer is made of. */
    sources?: AdminRiskCheck[];
+   /** Income papers: what is wrong with them, each with its evidence. */
+   worries?: Worry[];
 }
 
 /** Which of the risk check's 12 checks make up each layer. Anything else goes under "Also checked". */
@@ -167,9 +170,7 @@ function income(d: Dossier, now: number): TruthStep {
            ? 'AI: looks good'
            : doc.verdict === 'needs_review'
              ? 'needs a look'
-             : null,
-      doc.risk === 'red' ? '🚨 fraud signs' : null,
-      doc.score != null ? `${doc.score}/100` : null
+             : null
    ];
    // What the paper shows, in its own currency. That is not on the dossier: evidenceInput.ts withReads adds it, and
    // until then no amount is written. Their claim (in pesos) is only compared with a whole month in pesos.
@@ -272,7 +273,52 @@ export const NO_PROOF_LINE = 'no proof of income anywhere yet';
  * Top (what they said) to bottom (what they did with our money). With `risk` (the live risk checks), each layer
  * takes its colour from the checks under it; `extra` gets the checks no layer claims.
  */
-export function truthFunnel(d: Dossier, requests: ProofRequestLite[], now = Date.now(), risk?: AdminRiskCheck[] | null): TruthStep[] {
+export function truthFunnel(
+   d: Dossier,
+   requests: ProofRequestLite[],
+   now = Date.now(),
+   risk?: AdminRiskCheck[] | null,
+   worries?: Worry[] | null
+): TruthStep[] {
+   return layers(d, requests, now, risk).map((s) => (s.key === 'income' ? withWorries(s, worries) : s));
+}
+
+const FAKE_LINE = /^fake \/ someone else.s signs: /;
+/** A saved line without the scores: the person page shows evidence, not scores (George, 2026-12-16). */
+const noScores = (line: string) =>
+   line
+      .replace(/ needs_review\b/, ', needs a look')
+      .replace(/ looks_good\b/, ', looks good')
+      .replace(/ score (\d+|\?)/, '')
+      .replace(/, AI repay chance ~\d+%/, '');
+
+/**
+ * The income papers with the evidence for every mark. Red stays red only with something to show (George, 2026-12-22);
+ * without it the layer is amber. `worries` null or absent = the papers did not load, so the check's own colour stays. Pure.
+ */
+function withWorries(step: TruthStep, worries: Worry[] | null | undefined): TruthStep {
+   const code = (l: string) => (/\bai (label|generator)\b/.test(l) ? AI_TITLE : 'It may be a fake or someone else’s paper');
+   const sources = step.sources?.map((c) => ({
+      ...c,
+      lines: c.lines.flatMap((l) => (FAKE_LINE.test(l) ? (worries ? [] : [code(l)]) : [noScores(l)]))
+   }));
+   const reasons = step.reasons?.flatMap((l) => {
+      const text = l.replace(/^\S+ /, '');
+      return FAKE_LINE.test(text) ? (worries ? [] : [`🔴 ${code(text)}`]) : /^\d+ sends?: latest/.test(text) ? [] : [noScores(l)];
+   });
+   const next = { ...step, ...(sources ? { sources } : {}), ...(reasons ? { reasons } : {}) };
+   if (!worries) return next;
+   const red = worries.some((w) => w.level === 'red');
+   return {
+      ...next,
+      status: step.status === 'flag' && !red ? 'check' : step.status,
+      ...(worries.length
+         ? { worries, reasons: [...worries.map((w) => `${w.level === 'red' ? '🔴' : '🟡'} ${w.title}`), ...(reasons ?? [])] }
+         : {})
+   };
+}
+
+function layers(d: Dossier, requests: ProofRequestLite[], now: number, risk?: AdminRiskCheck[] | null): TruthStep[] {
    const steps = [said(d), prescreen(d), identity(d, now), income(d, now), call(d, now), asked(requests), repaid(d, now)];
    if (!risk?.length) return steps;
    return steps.map((step) => {

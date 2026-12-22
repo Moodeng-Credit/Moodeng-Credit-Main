@@ -1,0 +1,185 @@
+/* Job, income and identity at the top of a person: three big boxes, and the reason under them when one is tapped. */
+.bento-proof {
+   container: proof / inline-size;
+   display: grid;
+   grid-template-columns: repeat(2, minmax(0, 1fr));
+   /* The reason sits in the source after its box; the boxes behind it still fill the row above. */
+   grid-auto-flow: dense;
+   gap: 10px;
+}
+.bento-proof-box {
+   display: flex;
+   flex-direction: column;
+   align-items: flex-start;
+   gap: 6px;
+   min-width: 0;
+   padding: 14px;
+   border-radius: 20px;
+   background: var(--bento-rice);
+   box-shadow: inset 0 0 0 2px var(--bento-rice-edge);
+   color: var(--bento-ink);
+   text-align: left;
+}
+.bento-proof-box[data-key='job'] {
+   grid-column: 1 / -1;
+}
+.bento-proof-box[data-state='look'] {
+   background: var(--bento-blush);
+   box-shadow: inset 0 0 0 2px var(--bento-blush-edge);
+}
+.bento-proof-box[data-state='no'] {
+   box-shadow: none;
+   outline: 2px dashed var(--bento-taro-edge);
+   outline-offset: -2px;
+   background: #fffcf5;
+}
+.bento-who .bento-proof-box[data-state='proven'],
+.bento-who .bento-proof-box[data-state='part'] {
+   background: #fffcf5;
+}
+.bento-proof-box:not(:disabled) {
+   cursor: pointer;
+}
+.bento-proof-box:not(:disabled):hover {
+   filter: brightness(0.98);
+}
+.bento-proof-box[aria-expanded='true'] {
+   outline: 3px solid var(--bento-purple);
+   outline-offset: -3px;
+}
+.bento-proof-label {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   align-self: stretch;
+   color: var(--bento-ink2);
+   font-weight: 700;
+}
+.bento-proof-turn {
+   width: 20px;
+   height: 20px;
+   transition: transform 0.15s;
+}
+.bento-proof-box[aria-expanded='true'] .bento-proof-turn {
+   transform: rotate(180deg);
+}
+.bento-proof-big {
+   max-width: 100%;
+   overflow-wrap: anywhere;
+   font-size: 22px;
+}
+.bento-proof-box[data-key='job'] .bento-proof-big {
+   font-size: 30px;
+}
+.bento-proof .bento-proof-box .bento-proof-big[data-long] {
+   display: -webkit-box;
+   overflow: hidden;
+   -webkit-box-orient: vertical;
+   -webkit-line-clamp: 3;
+   font-size: 22px;
+}
+.bento-proof-small,
+.bento-proof-line {
+   max-width: 100%;
+   overflow-wrap: anywhere;
+   color: var(--bento-ink2);
+   font-size: 15px;
+   line-height: 1.3;
+}
+.bento-proof-word {
+   margin-top: auto;
+}
+.bento-proof-why {
+   grid-column: 1 / -1;
+   padding: 16px;
+   border-radius: 20px;
+   background: #fff;
+   box-shadow: inset 0 0 0 3px var(--bento-purple);
+}
+.bento-proof-why h3 {
+   font-size: 22px;
+}
+.bento-proof-why ul {
+   display: grid;
+   gap: 12px;
+   margin: 14px 0;
+}
+.bento-proof-why li {
+   display: flex;
+   gap: 10px;
+}
+.bento-proof-why li[data-wide] {
+   grid-column: 1 / -1;
+}
+.bento-proof-why li svg {
+   flex: none;
+   width: 22px;
+   height: 22px;
+   color: var(--bento-ink2);
+}
+.bento-proof-why li[data-state='yes'] svg {
+   color: var(--bento-ok);
+}
+.bento-proof-why li[data-state='look'] svg {
+   color: var(--bento-bad);
+}
+.bento-proof-why li > div > b,
+.bento-proof-why li > div > b + span {
+   display: block;
+   overflow-wrap: anywhere;
+}
+/* The evidence for one mark on a paper: here and in the truth funnel. */
+.bento-worry {
+   display: grid;
+   gap: 6px;
+   margin-top: 2px;
+   overflow-wrap: anywhere;
+   text-align: left;
+}
+.bento-worry-photos {
+   display: flex !important;
+   flex-wrap: wrap;
+   gap: 10px !important;
+   margin: 4px 0 !important;
+}
+.bento-worry-photos a {
+   display: block;
+   border-radius: 12px;
+}
+.bento-worry-photos img {
+   width: 96px;
+   height: 124px;
+   border: 2px solid #e5d6ff;
+   border-radius: 12px;
+   background: #fff;
+   object-fit: cover;
+   object-position: top;
+}
+.bento-proof-todo {
+   padding: 12px 14px;
+   border-radius: 14px;
+   background: var(--bento-rice);
+}
+@container proof (min-width: 620px) {
+   .bento-proof-why ul {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 24px;
+   }
+}
+@media (min-width: 900px) {
+   .bento-proof {
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+   }
+   .bento-proof-box[data-key='job'] {
+      grid-column: auto;
+   }
+   .bento-proof-box {
+      padding: 16px 18px;
+   }
+   .bento-proof-big {
+      font-size: 26px;
+   }
+   .bento-proof-box[data-key='job'] .bento-proof-big {
+      font-size: 34px;
+   }
+}

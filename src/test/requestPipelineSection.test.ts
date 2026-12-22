@@ -28,7 +28,11 @@ vi.mock('@/lib/supabase/client', () => ({
    getSupabaseBrowserClient: () => ({ functions: { invoke: async () => ({ data: { sessions: [] }, error: null }) } })
 }));
 const sharedDossier = vi.fn();
-vi.mock('@/app/admin/sharedLoads', () => ({ sharedDossier: (...args: unknown[]) => sharedDossier(...args) }));
+vi.mock('@/app/admin/sharedLoads', () => ({
+   sharedDossier: (...args: unknown[]) => sharedDossier(...args),
+   sharedIncomeDocs: async () => [],
+   shareInFlight: async () => []
+}));
 const loadFiles = vi.fn();
 vi.mock('@/app/admin/user/files/filesApi', () => ({
    loadFiles: (...args: unknown[]) => loadFiles(...args),

@@ -30,6 +30,8 @@ import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
 import InterviewVideosBlock from '@/app/admin/InterviewVideosBlock';
+import ProofBoxes from '@/app/admin/proof/ProofBoxes';
+import { useProof } from '@/app/admin/proof/useProof';
 import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import TruthFunnel from '@/app/admin/TruthFunnel';
@@ -270,13 +272,40 @@ interface Contact {
    ok?: boolean;
 }
 
-function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | null; face?: AdminCallFace; onChanged: () => void }) {
+type HeaderProps = {
+   d: Dossier;
+   selfie: string | null;
+   face?: AdminCallFace;
+   evidenceLoad?: Promise<EvidenceLoad>;
+   onChanged: () => void;
+};
+
+/** From a box at the top to where the page has all of it. */
+const PROOF_LINKS = {
+   job: (
+      <a className="bento-link" href="#files">
+         See the papers they sent
+      </a>
+   ),
+   income: (
+      <a className="bento-link" href="#evidence-card">
+         See everything that backs it
+      </a>
+   ),
+   identity: (
+      <a className="bento-link" href="#person">
+         See the ID check and its photos
+      </a>
+   )
+};
+
+function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
+   const proof = useProof(d.user.id, d, evidenceLoad);
    const u = d.user;
    const kyc = bestKyc(d.kyc);
    const overdue = loanStats(d.loans).overdue;
    const sheetName = d.call_screenings[0]?.answers?.fullName;
    const realName = kyc?.full_name ?? (typeof sheetName === 'string' ? sheetName : null);
-   const verified = u.is_didit === 'ACTIVE' || u.is_world_id;
    const fb = facebookLinks(u);
    const contacts = [
       u.email && !u.email.endsWith('.invalid') && !u.email.endsWith('@moodeng.app')
@@ -354,9 +383,6 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
                           : (u.loan_access_status ?? 'No access')}
                   </Pill>
                   {u.account_status === 'active' ? null : <Pill tone="bad">{`Account ${u.account_status ?? 'unknown'}`}</Pill>}
-                  <Pill tone={verified ? 'good' : 'warn'}>
-                     {verified ? (u.is_world_id ? 'World ID verified' : 'Didit verified') : 'ID not verified'}
-                  </Pill>
                   {overdue ? <Pill tone="bad">Overdue now</Pill> : null}
                   {u.current_risk_band ? (
                      <Pill tone={riskTone(u.current_risk_band) === 'default' ? 'warn' : riskTone(u.current_risk_band)}>
@@ -390,6 +416,9 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
                   <MoveMessengerButton userId={u.id} names={[u.facebook_name, realName, u.display_name]} onMoved={onChanged} />
                ) : null}
             </div>
+         </div>
+         <div className="mt-5">
+            <ProofBoxes items={proof} links={PROOF_LINKS} />
          </div>
          {contacts.length || u.wallet_address || u.facebook_code ? (
             <dl className="mt-4 flex flex-wrap gap-x-7 gap-y-2.5 border-t border-[#2a1453] pt-4 text-sm">
@@ -1271,7 +1300,7 @@ function DossierBody({ userId }: { userId: string }) {
       <div>
          <div className="space-y-5">
             <SamePersonBanner userId={userId} loans={stats.count} status={u.loan_access_status} />
-            <Header d={d} selfie={selfie} face={face} onChanged={again} />
+            <Header d={d} selfie={selfie} face={face} evidenceLoad={evidenceLoad} onChanged={again} />
          </div>
          <PageLinks />
 

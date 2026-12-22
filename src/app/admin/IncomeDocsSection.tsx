@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { type AdminIncomeDocument, decideIncomeDocument, incomeDocumentUrl, listIncomeDocuments } from '@/app/admin/adminSupabase';
 import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
-import { redLabels } from '@/app/admin/incomeDocRedLabel';
+import { paperWorries } from '@/app/admin/proof/paperWorries';
 import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
 
 import { claimedIncome, isPlacedBand } from '../../../supabase/functions/_shared/saidPay';
@@ -14,6 +14,9 @@ const personLabel = (p: AdminIncomeDocument['user']) =>
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
 
+/** Red only with evidence for it (paperWorries.ts): a sum that is off is amber. */
+const shownRisk = (doc: AdminIncomeDocument) =>
+   doc.risk === 'red' && !paperWorries({ ...doc, decision: null }).some((w) => w.level === 'red') ? 'orange' : doc.risk;
 const RISK_STYLE: Record<string, string> = {
    red: 'border-red-500/70 bg-red-950/30',
    orange: 'border-amber-500/70 bg-amber-950/20',
@@ -265,7 +268,7 @@ export default function IncomeDocsSection({
                   <li
                      key={doc.id}
                      id={`income-doc-${doc.id}`}
-                     className={`scroll-mt-4 rounded-2xl border p-4 ${RISK_STYLE[doc.risk ?? ''] ?? 'border-[#3a2d4f] bg-[#1c0a3a]'} ${doc === focused ? 'ring-4 ring-[#f5c542]' : ''}`}
+                     className={`scroll-mt-4 rounded-2xl border p-4 ${RISK_STYLE[shownRisk(doc) ?? ''] ?? 'border-[#3a2d4f] bg-[#1c0a3a]'} ${doc === focused ? 'ring-4 ring-[#f5c542]' : ''}`}
                   >
                      <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -273,12 +276,16 @@ export default function IncomeDocsSection({
                               {newSince !== undefined && Date.parse(doc.created_at) > newSince ? (
                                  <span className="mr-2 rounded-lg bg-[#f5c542] px-2 py-0.5 text-sm font-black text-[#1c0a3a]">NEW</span>
                               ) : null}
-                              {redLabels(doc.risk, doc.flags).fraud ? (
-                                 <span className="mr-2 rounded-lg bg-red-600 px-2 py-0.5 text-sm text-white">🚨 Fraud signs</span>
-                              ) : null}
-                              {redLabels(doc.risk, doc.flags).gambling ? (
-                                 <span className="mr-2 rounded-lg bg-red-600 px-2 py-0.5 text-sm text-white">🎰 Gambling</span>
-                              ) : null}
+                              {paperWorries({ ...doc, decision: null })
+                                 .filter((w) => w.level === 'red' || doc.risk === 'red')
+                                 .map((w) => (
+                                    <span
+                                       className={`mr-2 rounded-lg px-2 py-0.5 text-sm ${w.level === 'red' ? 'bg-red-600 text-white' : 'bg-amber-950 text-amber-300'}`}
+                                       key={w.title}
+                                    >
+                                       {w.title}
+                                    </span>
+                                 ))}
                               {verdictBadge(doc) ? (
                                  <span className={`mr-2 rounded-lg px-2 py-0.5 text-sm ${verdictBadge(doc)?.className}`}>
                                     {verdictBadge(doc)?.label}
