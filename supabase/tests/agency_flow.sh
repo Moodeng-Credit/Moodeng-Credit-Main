@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs agency_flow.test.sql on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it): the stand-ins of
 # reminder_answers.test.sql + move_due_date_base.sql (+ loans.loan_amount), 20261220110000, 130000, 200000, 210000 and
-# 20261221220000, the made-up people, then 20261223020000 twice. Also: the wrong order, that nothing that existed before
+# 20261221220000, the made-up people, then 20261223040000 twice. Also: the wrong order, that nothing that existed before
 # was changed (every function, trigger and public column), and a third run over real rows.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -10,7 +10,7 @@ db_alone=${db}_alone
 createdb "$db"; createdb "$db_alone"
 trap 'dropdb "$db"; dropdb "$db_alone"' EXIT
 run() { psql -qX -v ON_ERROR_STOP=1 -d "$1" -f "$2"; }
-M=supabase/migrations/20261223020000_agency_flow.sql
+M=supabase/migrations/20261223040000_agency_flow.sql
 
 # Wrong order: alone, it stops at its first statement with one plain message and creates nothing.
 if out=$(psql -qX -v ON_ERROR_STOP=1 -d "$db_alone" -f $M 2>&1); then echo "FAIL wrong order: it ran"; else

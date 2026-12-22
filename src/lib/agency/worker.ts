@@ -1,4 +1,4 @@
-// The worker's side of the agency flow (migration 20261223020000_agency_flow.sql): she types her company's
+// The worker's side of the agency flow (migration 20261223040000_agency_flow.sql): she types her company's
 // staff code, reads the exact words, and agrees that each repayment comes out of her pay. Her agreement is
 // saved with the time and the wording she saw. No agreement, no pay-day repayment. Then the company confirms
 // she works there. Her own checks stay exactly as they are: this never skips papers or the video.

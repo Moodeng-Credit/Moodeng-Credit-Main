@@ -5,7 +5,7 @@
 // Switch: telegram_bot_settings 'agency_flow' (off | test | on), off by default. While it is off every link is
 // closed and every call answers 'closed'.
 //
-// Server: migration 20261223020000_agency_flow.sql. A company contact opens the page with a private link
+// Server: migration 20261223040000_agency_flow.sql. A company contact opens the page with a private link
 // (moodeng.app/company#SECRET, see ./link.ts); there is no sign-in. The server answers only what the page may
 // show: names, statuses, amounts to take, dates. Never why someone borrows, their papers, limit or record.
 //

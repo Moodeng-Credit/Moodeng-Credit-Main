@@ -1,9 +1,9 @@
--- Tests for 20261223020000_agency_flow.sql (the agency flow: a company confirms staff and their pay day, staff agree
+-- Tests for 20261223040000_agency_flow.sql (the agency flow: a company confirms staff and their pay day, staff agree
 -- that the repayment comes out of pay, the pay day list, moved pay days, the late-pay log). Run with
 -- supabase/tests/agency_flow.sh:
 --   1. reminder_answers.test.sql + move_due_date_base.sql (stand-ins), 20261220110000, 130000, 200000, 210000, 20261221220000
 --   2. this file (the \else block: what the agency flow reads on top, and the made-up people)
---   3. 20261223020000 TWICE, then this file with -v run_tests=1. Expected last line "N/N passed".
+--   3. 20261223040000 TWICE, then this file with -v run_tests=1. Expected last line "N/N passed".
 -- Made-up companies, people and numbers only. Dates are relative to today in Manila.
 
 \if :{?run_tests}
