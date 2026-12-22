@@ -943,6 +943,9 @@ export function isEveningCallTime(now: Date = new Date()): boolean {
    return h >= EVENING_FROM && h < EVENING_UNTIL;
 }
 
+/** A call missed before 3 PM (Manila) comes back in the evening (as in app_private.followup_call_again). */
+export const missedCallComesBack = (now: Date = new Date()): boolean => manilaHour(now) < 15;
+
 /** Calls start at 8 AM at the earliest and stop at 8 PM (Manila). Null when it is fine to call. */
 export function badCallTime(now: Date = new Date()): 'late' | 'early' | null {
    const h = manilaHour(now);

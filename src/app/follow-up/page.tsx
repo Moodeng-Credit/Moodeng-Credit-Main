@@ -41,6 +41,7 @@ import {
    logWhen,
    manilaDay,
    markWrongNumber,
+   missedCallComesBack,
    payLines,
    prettyPhone,
    resultWords,
@@ -366,7 +367,18 @@ function MessagesPanel({
    );
 }
 
-function ContactButtons({ row, kind, actions }: { row: FollowUpRow; kind: FollowUpKind; actions: Actions }) {
+function ContactButtons({
+   row,
+   kind,
+   actions,
+   quiet
+}: {
+   row: FollowUpRow;
+   kind: FollowUpKind;
+   actions: Actions;
+   /** No purple button here: the card already has one. */
+   quiet?: boolean;
+}) {
    const [showMessages, setShowMessages] = useState(false);
    const wa = whatsAppLink(row, kind);
    const tel = callLink(row);
@@ -376,7 +388,7 @@ function ContactButtons({ row, kind, actions }: { row: FollowUpRow; kind: Follow
       if (!actions.readOnly) actions.onContact(row, kind, channel);
    };
    // One purple button per card (the first way to reach them); the others are quiet.
-   const main = wa ? 'whatsapp' : tel ? 'call' : 'facebook';
+   const main = quiet ? null : wa ? 'whatsapp' : tel ? 'call' : 'facebook';
    const look = (channel: 'whatsapp' | 'call' | 'facebook') => ({
       className: clsx(BUTTON, channel === main ? BUTTON_MAIN : BUTTON_QUIET),
       style: channel === main ? { backgroundImage: PURPLE_GRADIENT } : undefined
@@ -470,6 +482,12 @@ function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions })
       };
    }, [picker]);
 
+   // A one-tap "No answer" note must not stay on another answer.
+   const pick = (r: FollowUpResult) => {
+      setResult(r);
+      if (r !== 'no_answer' && NO_ANSWER_NOTES.some((n) => n === note)) setNote('');
+   };
+
    const GONE = 'They are not on your list any more. They may have paid. Tap Skip.';
 
    const save = async () => {
@@ -529,7 +547,7 @@ function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions })
                   key={r.value}
                   type="button"
                   aria-pressed={result === r.value}
-                  onClick={() => setResult(r.value)}
+                  onClick={() => pick(r.value)}
                   className={clsx(
                      'min-h-[44px] rounded-full px-4 text-[15px] font-semibold',
                      result === r.value ? 'text-white' : 'bg-white text-[#594d65] dark:bg-[#2a2235] dark:text-[#d9cfe6]'
@@ -677,8 +695,8 @@ function RowCard({
          {line ? (
             <div className="mt-2 text-[14px] leading-5">
                <p className={clsx('font-semibold', line.warn ? WARN : 'text-[#45556c] dark:text-[#b9adc9]')}>
-                  {line.text}
-                  {by ? ` · ${by}` : ''}
+                  {unsaved ? 'Called today · nothing saved yet' : line.text}
+                  {by && !unsaved ? ` · ${by}` : ''}
                   {line.needsResult && line.canAddResult && resultId !== null && !unsaved && !actions.readOnly && !open ? (
                      <>
                         {' · '}
@@ -705,7 +723,7 @@ function RowCard({
                Add what happened
             </button>
          ) : null}
-         <ContactButtons row={row} kind={kind} actions={actions} />
+         <ContactButtons row={row} kind={kind} actions={actions} quiet={unsaved} />
          {open && !actions.readOnly ? <ResultPicker key={row.key} picker={open} actions={actions} /> : null}
       </li>
    );
@@ -1276,6 +1294,9 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    // Missed earlier today. First on the page when it is time to call them (5 to 8 PM), else under the main list.
    const eveningFirst = isEveningCallTime();
    const badTime = readOnly ? null : badCallTime();
+   // From 5 PM: people to call again who sit on the other tab, so none is forgotten.
+   const otherTab = tab === 'overdue' ? 'soon' : tab === 'soon' ? 'overdue' : null;
+   const eveningElsewhere = eveningFirst && otherTab ? splitRows(rowsOf(board, otherTab)).evening.length : 0;
    const evening =
       split && listTab ? (
          <Group
@@ -1340,6 +1361,16 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
             })}
          </div>
          <div role="tabpanel" aria-label={current.label}>
+            {badTime && (listTab || tab === 'calls') ? (
+               <p className={clsx('mt-5 rounded-[14px] bg-orange-50 px-4 py-3 text-[14px] font-semibold dark:bg-orange-900/20', WARN)}>
+                  Too {badTime} to call now. Call between 10 AM and 8 PM, Philippine time.
+               </p>
+            ) : null}
+            {eveningElsewhere > 0 && otherTab ? (
+               <button type="button" onClick={() => setTab(otherTab)} className={clsx(TEXT_BUTTON, 'mt-3 px-1')}>
+                  {eveningElsewhere} more to call again on {otherTab === 'soon' ? 'Soon' : 'Overdue'}
+               </button>
+            ) : null}
             {tab === 'contract' && board.contract ? (
                <ContractPanel contract={board.contract} />
             ) : tab === 'calls' ? (
@@ -1362,16 +1393,13 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                <LogList log={board.log} everyone={board.team === 'all'} />
             ) : split && listTab ? (
                <>
-                  {badTime ? (
-                     <p
-                        className={clsx('mt-5 rounded-[14px] bg-orange-50 px-4 py-3 text-[14px] font-semibold dark:bg-orange-900/20', WARN)}
-                     >
-                        Too {badTime} to call now. Call between 10 AM and 8 PM, Philippine time.
-                     </p>
-                  ) : null}
                   <Group
                      title="Save what happened"
-                     hint="You called them today. If you don't save it, they can't come back this evening."
+                     hint={
+                        missedCallComesBack()
+                           ? 'You called them today. Save it, so a missed call comes back this evening.'
+                           : 'You called them today. Tell us how it went.'
+                     }
                      rows={split.unsaved}
                      kind={listTab}
                      actions={actions}

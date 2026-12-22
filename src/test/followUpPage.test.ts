@@ -485,7 +485,8 @@ describe('follow-up page: "Call again this evening"', () => {
                      contacted_today: true,
                      tries: 1
                   }
-               ]
+               ],
+               due_soon: [{ key: 's', first_name: 'Sol', full_name: 'Sol Soon', owed: 10, days_left: 1 }]
             },
             error: null
          })) as never);
@@ -534,6 +535,18 @@ describe('follow-up page: "Call again this evening"', () => {
       expect(text()).toContain('Called today at 10:00 AM · No answer');
       expect(text()).not.toContain('to call now');
    });
+   it('from 5 PM the other tab points to people to call again', async () => {
+      await sectionsAt('2026-12-22T17:00:00+08:00');
+      expect(text()).not.toContain('more to call again');
+      await click(Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]')).find((t) => t.textContent?.startsWith('Soon'))!);
+      await click(button('1 more to call again on Overdue'));
+      expect(text()).toContain('Mia Missed');
+   });
+   it('the Calls tab says it is too late too', async () => {
+      await sectionsAt('2026-12-22T21:00:00+08:00');
+      await click(button('Calls'));
+      expect(text()).toContain('Too late to call now.');
+   });
 });
 
 describe('follow-up page: a call with no result saved', () => {
@@ -558,7 +571,12 @@ describe('follow-up page: a call with no result saved', () => {
       await click(inCard('WhatsApp'));
       await click(inCard('Skip'));
       expect(card().closest('section')!.querySelector('h2')!.textContent).toBe('Save what happened');
+      expect(card().textContent).toContain('Called today · nothing saved yet');
       await click(inCard('Add what happened'));
+      await click(inCard('No answer'));
+      await click(inCard('Cannot be reached'));
+      await click(inCard('Talked'));
+      expect(card().querySelector('textarea')!.value).toBe('');
       await click(inCard('No answer'));
       await click(inCard('Cannot be reached'));
       expect(card().querySelector('textarea')!.value).toBe('Cannot be reached');
