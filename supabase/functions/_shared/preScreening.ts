@@ -21,7 +21,7 @@ import { postDiscord } from './discord.ts';
 import { readCoeFor } from './coeSalary.ts';
 import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiAnswer, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, MAX_INLINE_BYTES, settingCut } from './geminiPreScreen.ts';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
-import type { GoalCheck, GoalCheckFailed } from './goalCheck.ts';
+import { evidenceFlags, type GoalCheck, type GoalCheckFailed, goalFlags } from './goalCheck.ts';
 import { gradeByGoals, loadGoalCheck } from './goalCheckRun.ts';
 import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
@@ -1331,6 +1331,15 @@ export async function gradePreScreening(
    const backupNow = row.grade?.gambling_backup ?? null;
    // Papers sent later do not run the goal check again: what it found then stays.
    const goalNow = late ? (row.grade?.goal_check ?? null) : gemini ? goalCheck : null;
+   // The judge flags only what it upheld: a goal that is not shown, and what the usual grader would warn about, always are.
+   const shown = built.flags ?? [];
+   const goalLines =
+      goalCheck && !('failed' in goalCheck) && gemini
+         ? [
+              ...goalFlags(goalCheck, shown),
+              ...evidenceFlags({ names: [row.name, ...otherNames], questions: row.questions, answers: built.answers, income: built.income ?? null }, shown)
+           ]
+         : [];
    const betting = gamblingLines({ gambling: gamblingNow, late_papers: lateNow, left_out_photos: leftOut, gambling_backup: backupNow });
    const grade: PreScreenGrade = {
       ...built,
@@ -1346,7 +1355,7 @@ export async function gradePreScreening(
          ...cameraFlags,
          ...(built.flags ?? []),
          ...earlierNotes
-      ].slice(0, 12),
+      ].slice(0, 12).concat(goalLines),
       graded_by: gemini || onlyGemini ? GEMINI_MODEL : 'deepseek',
       ...(gemini ? { setting_cut: cut.points ? cut : null, lying_down: lying } : {}),
       urgency: urgency ? { urgent: urgency.urgent, caps: urgency.caps } : null,

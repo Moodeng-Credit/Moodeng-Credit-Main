@@ -4,10 +4,12 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { gradeSystem } from './geminiPreScreen.ts';
 import {
    checkFlags,
+   evidenceFlags,
    clipWitnessPrompt,
    goalCardLines,
    type GoalCheck,
    goalCheckOnValue,
+   goalFlags,
    goalResults,
    GOALS,
    HALF_MONTH,
@@ -25,7 +27,7 @@ import type { IncomeProofRead } from './incomeDocs.ts';
 import { setMainAi } from './mainAi.ts';
 import { preScreenCard } from './preScreenCard.ts';
 import { gradePreScreening, type PreScreenGrade } from './preScreening.ts';
-import { gradeWarnings } from './preScreeningAsk.ts';
+import { gradeWarnings, shouldAutoGood } from './preScreeningAsk.ts';
 
 // Everyone and everything here is made up. No AI is called: every answer below is written by hand.
 Deno.env.set('SUPABASE_URL', 'https://db.test');
@@ -141,7 +143,7 @@ Deno.test('checkFlags: an upheld problem is always on the card, one open questio
    assertEquals(checkFlags([], ruled([half], [{ id: 'c1', ruling: 'not_upheld' }])), []);
 });
 
-Deno.test('our own misread is for the team: never a flag, never a question to the borrower', () => {
+Deno.test('our own misread is for the team: checkFlags never flags or asks about it', () => {
    const [p] = paperDifferences(paperRead(), paperRead({ monthly_in: 3770 }));
    for (const ruling of ['upheld', 'cant_tell']) {
       const r = ruled([p], [{ id: 'p1', ruling, ask: 'Why are there two totals?' }]);
@@ -153,6 +155,49 @@ Deno.test('our own misread is for the team: never a flag, never a question to th
    const footer = (challenger: GoalCheck['challenger']) => goalCardLines({ goals: [], problems: [], dropped: [], challenger, looked_again: [], ms: 1 }).footer;
    assertEquals(footer('gemini'), 'goal check: Gemini only, no second AI');
    assertEquals(footer('deepseek'), 'goal check: Gemini, problems looked for by DeepSeek');
+});
+
+const results = (over: Partial<Record<string, GoalCheck['goals'][number]['result']>> = {}): GoalCheck['goals'] =>
+   GOALS.map((g) => ({ goal: g.id, result: over[g.id] ?? 'proven', because: over[g.id] === 'missing' ? `no paper for ${g.id}` : 'a payslip' }));
+const stops = (flags: string[]) => !shouldAutoGood({ read: 'x', answered_all: true, score: 85 }, 80, gradeWarnings({ flags }));
+
+Deno.test('goalFlags: a goal that is not shown is a warning, so no automatic yes; all proven adds nothing', () => {
+   const flags = goalFlags({ goals: results({ income: 'missing', spending: 'missing', repay: 'missing' }), problems: [] });
+   assertEquals(flags, ['Not shown yet: their income, where the money goes, how they repay. no paper for income']);
+   assertEquals([gradeWarnings({ flags }), stops(flags), flags.every(isCheckFlag)], [flags, true, true]);
+   for (const g of GOALS) assert(stops(goalFlags({ goals: results({ [g.id]: 'missing' }), problems: [] })), g.id);
+   assertEquals([goalFlags({ goals: results(), problems: [] }), stops([])], [[], false]);
+});
+
+Deno.test('goalFlags: does not fit and not clear are said once each, and not when a flag already says it', () => {
+   const up = ruled([half], [{ id: 'c1', ruling: 'upheld' }]);
+   const c = { goals: goalResults(up, results().map((g) => ({ ...g })), []), problems: up };
+   assertEquals(goalFlags(c, ['looks tired']), ['Does not fit, their income: “15,000 a month” typed, “net pay: 7500” on the paper']);
+   assertEquals(goalFlags(c, checkFlags([], up)), []);
+   const open = ruled([half], [{ id: 'c1', ruling: 'cant_tell', ask: 'How often are you paid?' }]);
+   const o = { goals: goalResults(open, results(), []), problems: open };
+   assertEquals(goalFlags(o), ['Not clear yet, their income: “15,000 a month” typed, “net pay: 7500” on the paper']);
+   assertEquals(goalFlags(o, checkFlags([], open)), []);
+});
+
+Deno.test('goalFlags: our own misread holds the automatic yes, but what we misread is not in the words', () => {
+   const problems = ruled(paperDifferences(paperRead(), paperRead({ monthly_in: 3770 })), []);
+   const flags = goalFlags({ goals: goalResults(problems, results(), []), problems });
+   assertEquals(flags, ['Not shown yet: their income. We could not read it for sure.']);
+});
+
+Deno.test('evidenceFlags: what the usual grader warns about by itself is not lost', () => {
+   const about = (read: Partial<IncomeProofRead>, score: number | null = 8, answer = 8) =>
+      evidenceFlags({ names: ['Test Person'], questions: [{ id: 'job', text: 'Your work?' }], answers: [{ q: 'job', score: answer, note: 'No detail.' }], income: { score, note: 'Barely any income.', read: paperRead(read) } });
+   assertEquals(about({ holder_name: 'Test M. Person' }), []);
+   assertEquals(about({ readable: false, problem: 'blurry' }), ['The proof of income could not be read: blurry']);
+   assertEquals(about({ holder_name: 'Another Human' }), ['The proof of income is in another name: Another Human']);
+   assertEquals(about({ period_end: '2026-11-15' }), ['only part of the month shown (2026-11-01 to 2026-11-15), ask for the whole month']);
+   assertEquals(about({ doc_type: 'business_permit', period_end: '2026-11-01' }), []);
+   assertEquals(about({ period_start: null, period_end: null, months_covered: 0.5 }), ['only part of the month shown, ask for the whole month']);
+   assertEquals(about({ warnings: ['fonts differ'] }), ['Something looks off on the proof of income: fonts differ']);
+   assertEquals(about({}, 3, 2), ['The proof of income is weak: Barely any income.', 'Weak answer to “Your work?”: No detail.']);
+   assertEquals(evidenceFlags({ names: ['Test Person'], questions: [], answers: [], income: null }), []);
 });
 
 // ── the calls ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -438,6 +483,23 @@ Deno.test('switch on: graded by goals, saved with what it found, and said on the
    assert(card.checks.includes('Not clear: “15,000 a month” typed, “net pay: 7500” on the paper'));
    assertEquals(card.facts.find((f) => f.label === 'Goals')?.value, 'Proven: who they are, their work, where the money goes, how they repay');
    assert(!(card.aiNotes ?? []).some((n) => n.includes('ask:')));
+});
+
+Deno.test('switch on, a high score but the income is not shown: the grade carries the warning, the card says it once', async () => {
+   const db = dbWith(person(), 'on');
+   const goals = GOALS.map((g) => (g.id === 'income' ? { goal: g.id, result: 'not_proven', because: 'The payslip is locked.' } : { goal: g.id, result: 'proven', because: 'the video' }));
+   await world(() => gradePreScreening(db.svc, ID, 'd', { quiet: true }), { judge: { ...(usual.judge as object), goals } });
+   const g = gradeOf(db.row);
+   const line = 'Not shown yet: their income. The payslip is locked.';
+   // The gambling check has no answer in this test world and says so: not what is tested here.
+   const without = (x: PreScreenGrade) => (x.flags ?? []).filter((f) => !f.startsWith('🎰'));
+   assertEquals([without(g), stops(without(g))], [[line], true]);
+   const card = JSON.stringify(preScreenCard({ row: { name: 'Test Person', grade: g }, url: 'https://x.test', account: null } as unknown as Parameters<typeof preScreenCard>[0]));
+   assertEquals(card.split('Not shown yet').length, 2);
+   // Everything shown: nothing is added.
+   const fine = dbWith(person(), 'on');
+   await world(() => gradePreScreening(fine.svc, ID, 'd', { quiet: true }));
+   assertEquals(without(gradeOf(fine.row)), []);
 });
 
 Deno.test('switch on, a step fails: graded the usual way, and the grade and the card say so', async () => {
