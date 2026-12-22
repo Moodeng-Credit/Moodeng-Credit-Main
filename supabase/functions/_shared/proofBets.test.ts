@@ -128,6 +128,9 @@ Deno.test('which items are money histories, and what reads as one', () => {
    assert(!isHistoryItem({ id: 'cf_payslips', label: 'Payslips from your bank' }));
    assert(looksLikeHistory(HISTORY));
    assert(!looksLikeHistory(PAYSLIP));
+   // A short one that says what it is.
+   assert(looksLikeHistory(HISTORY.slice(0, 2)));
+   assert(!looksLikeHistory(HISTORY.slice(1, 3)));
 });
 
 Deno.test('words: AI-only names, unread files, the biggest paper', () => {

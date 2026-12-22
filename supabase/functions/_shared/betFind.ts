@@ -38,12 +38,11 @@ const generic = new Set(GAMBLING_GENERIC);
 /** "casino", "bet": a word that can also be a shop or a surname. Pure. */
 export const isGenericBet = (name: string): boolean => generic.has(name.trim().toLowerCase());
 
-const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
-/** "ArionPlay 9 times, BingoPlus once". Pure. */
+/** "ArionPlay (10 lines), BingoPlus (1 line)": lines, not bets, because money taken back out is a line too. Pure. */
 export const namesWords = (names: BetFind['names']): string =>
    names
       .slice(0, 5)
-      .map((n) => `${n.name} ${times(n.count)}`)
+      .map((n) => `${n.name} (${n.count} line${n.count === 1 ? '' : 's'})`)
       .join(', ');
 /** "₱1,390 bet in all" · "amount not read". Pure. */
 export const sizeWords = (size: BetSize): string => betWords(size).replace(/^₱[\d,]+/, (m) => `${m} bet in all`);

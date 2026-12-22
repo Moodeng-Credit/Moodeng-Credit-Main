@@ -32,7 +32,7 @@ const link = (over: object = {}, row: object = {}) => ({
    reviewed_at: null as string | null,
    ...row
 });
-const WORDS = 'TestPlay 9 times, TestBingo once, ₱1,390 bet in all (3 Dec to 11 Dec), in the GCash or Maya history they sent';
+const WORDS = 'TestPlay (9 lines), TestBingo (1 line), ₱1,390 bet in all (3 Dec to 11 Dec), in the GCash or Maya history they sent';
 
 describe('what a proof link shows', () => {
    it('names, how often, how much, which days, which paper', () => {
@@ -116,7 +116,7 @@ describe('What doesn’t add up', () => {
          text: `${WORDS}.`,
          file: { kind: 'paper', path: 't/wallet/a.pdf', origin: 'proof_request' }
       });
-      expect(doubtPostLines(d)[0]).toContain('• Gambling: TestPlay 9 times');
+      expect(doubtPostLines(d)[0]).toContain('• Gambling: TestPlay (9 lines)');
    });
    it('says clear only when all was looked at', () => {
       expect(notAddingUp({ ...base, bets: [] }).clear).toContain('gambling');

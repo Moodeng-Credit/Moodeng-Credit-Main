@@ -295,7 +295,7 @@ describe('must 1: no gambling', () => {
       const card = (php: number) => build({ evidence: evidence({ statements: [statement()], proofRequests: [proof(php)] }) });
       expect(cellOf(card(1390), 'gambling')).toMatchObject({
          score: 0,
-         fact: 'LuckyTestBet 3 times, ₱1,390 bet in all, in the GCash history they sent',
+         fact: 'LuckyTestBet (3 lines), ₱1,390 bet in all, in the GCash history they sent',
          from: { paths: ['t/a.pdf'] }
       });
       expect(cellOf(card(200), 'gambling').score).toBe(50);
