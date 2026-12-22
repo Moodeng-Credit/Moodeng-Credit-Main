@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { LADDER5_FROM } from '@/config/creditTiers';
+import { loadScreenCoverage } from '@/i18n/coverage';
 import { getAccountFaqsForLocale } from '@/views/account/data/accountFaqs';
 import { HELP_TOPICS } from '@/views/help/helpTopics';
 import { getTimingRule, TIMING_COPY } from '@/views/support/creditLevelsTiming';
@@ -59,6 +60,61 @@ describe('help texts: one answer to "when should I pay?"', () => {
       expect(bot).toContain('at malamang tataas ang limit mo');
       expect(bot).not.toContain('**Your next loan**');
       expect(bot).toContain('**Next payment** card');
+   });
+
+   // Owner, 2026-12-22: a raise is "probably", in every language. No help page may promise it ("raises your limit").
+   it('no help page promises a bigger limit', () => {
+      const PROMISES =
+         /(?<!which one )raises your (?:credit )?limit|(?<!what )unlocks (?:the next|a new|a higher)|steps (?:up|your limit up)|your limit (?:goes up|grows (?:a little|after)|can grow)|\bon time and it can grow|puwedeng lumaki ang limit|(?<!malamang )(?<!na )\btataas ang (?:credit |current borrowing )?limit mo|maa-unlock ang (?:susunod|mas mataas)|nagpapataas ng limit mo|limit kamu naik|menaikkan limit (?:kamu dan|mu dan)|membuka (?:level|Level Kredit) (?:baru|berikutnya)\.|วงเงินของคุณจะเพิ่มขึ้น|เพิ่มขึ้น \$|sẽ (?:nâng hạn mức|mở khóa (?:hạng|hạn mức))|hạn mức của bạn (?:sẽ )?tăng/i;
+      for (const old of [
+         'Repaying one on time raises your limit and unlocks the next Credit Level.',
+         'your limit steps up automatically',
+         'Pay on time and it can grow, little by little.',
+         'on time, at puwedeng lumaki ang limit mo.',
+         'on time, tataas ang limit mo at maa-unlock ang susunod na level.',
+         'tepat waktu, limit kamu naik dan level berikutnya terbuka.',
+         'วงเงินของคุณจะเพิ่มขึ้น $10',
+         'hạn mức của bạn sẽ tăng thêm một chút'
+      ])
+         expect(old).toMatch(PROMISES);
+      const found = (name: string, text: string) => {
+         const hit = PROMISES.exec(text);
+         return hit ? `${name}: ${text.slice(Math.max(0, hit.index - 80), hit.index + 80)}` : null;
+      };
+      const hits = (['en', 'fil', 'id', 'th', 'vi'] as const).flatMap((locale) => [
+         found(`${locale} FAQ`, JSON.stringify(getFaqsForLocale(locale))),
+         found(`${locale} guides`, JSON.stringify(getGuidesForLocale(locale))),
+         found(`${locale} Account FAQ`, JSON.stringify([getAccountFaqsForLocale(locale, false), getAccountFaqsForLocale(locale, true)]))
+      ]);
+      hits.push(found('help topics', JSON.stringify(HELP_TOPICS)), found('timing', JSON.stringify(TIMING_COPY)));
+      for (const file of [
+         'src/views/support/HowCreditLevelsWork.tsx',
+         'src/views/creditLevelingGuide/CreditLevelingGuide.tsx',
+         'src/views/academy/AcademyGuide.tsx',
+         'src/views/academy/MoneyGuide.tsx',
+         'src/views/academy/moneyGuideTopics.tsx',
+         'public/landing/credit-levels.html',
+         'public/landing/credit-levels.js'
+      ])
+         hits.push(found(file, read(file)));
+      expect(hits.filter(Boolean)).toEqual([]);
+   });
+
+   // A sentence that opens with a phrase we translate on its own ("Repay a full-limit loan") came out half English.
+   it.each(['fil', 'id', 'th', 'vi'] as const)('%s: the "probably" lines on Credit Levels are whole sentences', async (locale) => {
+      const words = await loadScreenCoverage(locale);
+      const page = read('src/views/support/HowCreditLevelsWork.tsx');
+      const lines = [
+         'Repay a full-limit loan on time and your limit will probably go up.',
+         'Repay a full-limit loan on time, and your limit will probably go up.',
+         'Everyone starts small. Repay a Credit-Building Loan on time and your limit will probably go up.',
+         'Probably goes up'
+      ];
+      for (const line of lines) {
+         expect(page, line).toContain(line);
+         expect(words[line], `${locale}: ${line}`).toBeTruthy();
+         expect(words[line]).not.toMatch(/probably|on time and your limit/i);
+      }
    });
 
    it('the tier rule reads the same neutral words as a signed-out reader', () => {

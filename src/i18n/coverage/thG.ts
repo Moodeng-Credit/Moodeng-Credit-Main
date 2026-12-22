@@ -847,5 +847,20 @@ export const thaiCoverageG: Record<string, string> = {
       'นี่คือจำนวนที่คุณยืมได้ตอนนี้ เส้นแสดงว่ายังเหลือว่างอยู่เท่าไร',
    // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
    'Pay back a full-limit loan in its best days and your limit will probably go up.':
-      'ชำระเงินกู้เต็มวงเงินในช่วงวันที่ดีที่สุด แล้ววงเงินของคุณน่าจะเพิ่มขึ้น'
+      'ชำระเงินกู้เต็มวงเงินในช่วงวันที่ดีที่สุด แล้ววงเงินของคุณน่าจะเพิ่มขึ้น',
+   'Probably goes up': 'น่าจะเพิ่มขึ้น',
+   'Your Credit Level is your borrowing limit. Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little.':
+      'ระดับเครดิตของคุณคือวงเงินกู้ของคุณ วงเงินแรกของคุณจะน้อย กู้เต็มวงเงิน ชำระคืนตรงเวลา แล้ววงเงินน่าจะเพิ่มขึ้นทีละนิด',
+   'A Credit Level is your borrowing limit. Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little.':
+      'ระดับเครดิตคือวงเงินกู้ของคุณ วงเงินแรกของคุณจะน้อย กู้เต็มวงเงิน ชำระคืนตรงเวลา แล้ววงเงินน่าจะเพิ่มขึ้นทีละนิด',
+   'Everyone starts small. Repay a Credit-Building Loan on time and your limit will probably go up.':
+      'ทุกคนเริ่มจากวงเงินเล็ก ๆ ชำระคืน Credit-Building Loan ตรงเวลา แล้ววงเงินของคุณน่าจะเพิ่มขึ้น',
+   'Repay a full-limit loan on time, and your limit will probably go up.':
+      'ชำระคืนเงินกู้เต็มวงเงินตรงเวลา แล้ววงเงินของคุณน่าจะเพิ่มขึ้น',
+   'Repay a full-limit loan on time and your limit will probably go up.':
+      'ชำระคืนเงินกู้เต็มวงเงินตรงเวลา แล้ววงเงินของคุณน่าจะเพิ่มขึ้น',
+   'Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little. Your Dashboard shows it.':
+      'วงเงินแรกของคุณจะน้อย กู้เต็มวงเงิน ชำระคืนตรงเวลา แล้ววงเงินน่าจะเพิ่มขึ้นทีละนิด แดชบอร์ดจะแสดงวงเงินของคุณ',
+   'Credit Levels reward one clear pattern: borrow your full limit and repay it on time. Then your limit will probably go up.':
+      'ระดับเครดิตให้รางวัลกับรูปแบบเดียวที่ชัดเจน: กู้เต็มวงเงินและชำระคืนตรงเวลา แล้ววงเงินของคุณน่าจะเพิ่มขึ้น'
 };

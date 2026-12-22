@@ -98,7 +98,7 @@ const steps: AcademyStep[] = [
       id: 'grow',
       eyebrow: 'Step 8',
       title: 'Grow your next limit',
-      body: 'Full-limit loans repaid on time can unlock the next level, helping you build a visible credit record.',
+      body: 'After a full-limit loan repaid on time, your limit will probably go up, helping you build a visible credit record.',
       action: 'Grow',
       screen: 'grow'
    }
@@ -246,7 +246,7 @@ const LoanChoiceScreen = (): JSX.Element => (
             <p>A request for your full $15 credit limit is a credit-building loan.</p>
             <ul>
                <li>$15 is your full limit</li>
-               <li>Can increase your next limit</li>
+               <li>Your limit will probably go up</li>
                <li>Best when repayment is clear</li>
             </ul>
          </div>
@@ -397,7 +397,7 @@ const GrowScreen = ({ onMechaAction }: { onMechaAction: (message: MechaMessage) 
          onClick={() =>
             onMechaAction({
                title: 'This is how you grow.',
-               body: 'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit can grow.'
+               body: 'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit will probably be higher.'
             })
          }
       >
@@ -666,7 +666,7 @@ export default function AcademyGuide(): JSX.Element {
                onClick={() =>
                   showMechaMessage({
                      title: 'This is how you grow.',
-                     body: 'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit can grow.'
+                     body: 'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit will probably be higher.'
                   })
                }
             >

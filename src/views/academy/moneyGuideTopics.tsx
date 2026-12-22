@@ -145,7 +145,7 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
          ]
       },
       callout:
-         'Always repay before the due date — on-time repayment builds your Pandesal points, and repaying a full-limit loan on time unlocks the next Credit Level. And always choose Base as the network.'
+         'Always repay before the due date — on-time repayment builds your Pandesal points, and after a full-limit loan repaid on time, your limit will probably go up. And always choose Base as the network.'
    }
 ];
 

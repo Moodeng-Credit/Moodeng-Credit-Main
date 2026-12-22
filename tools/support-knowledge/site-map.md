@@ -61,7 +61,7 @@ Longer editorial pieces on predatory lending, borrower dignity, and fair credit 
 
 ## Credit Leveling Guide (`/credit-leveling-guide`)
 
-A dedicated page explaining the same thing as "How Credit Levels work" (start small; the Dashboard shows your limit). The rule in one line: **full limit + on-time repayment = next level.** Borrowing below your limit builds trust but not your limit; borrowing your full limit and repaying it on time unlocks the next one; paying extra never skips a level.
+A dedicated page explaining the same thing as "How Credit Levels work" (start small; the Dashboard shows your limit). The rule in one line: **full limit + on-time repayment = your limit will probably go up.** Borrowing below your limit builds trust but not your limit; paying extra never skips a level.
 
 ## Reputation Milestones / Pandesal points (`/milestones`)
 

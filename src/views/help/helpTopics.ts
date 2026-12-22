@@ -107,6 +107,7 @@ export interface HelpTopic {
 export const helpTopicsFor = (hasRequestCard: boolean): HelpTopic[] =>
    HELP_TOPICS.filter((topic) => hasRequestCard || !topic.needsRequestCard);
 
+// The "will probably go up" lines, in every language below: NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
 export const HELP_TOPICS: HelpTopic[] = [
    // ─── Getting started ──────────────────────────────────────────────────────
    {
@@ -117,8 +118,8 @@ export const HELP_TOPICS: HelpTopic[] = [
       subtitle: { en: 'Small USDC loans that build your credit', fil: 'Maliliit na USDC loan na bumubuo ng credit mo' },
       question: { en: 'What is Moodeng Credit and how does it work?', fil: 'Ano ang Moodeng Credit at paano ito gumagana?' },
       intro: {
-         en: 'Moodeng Credit lets you request short-term loans in USDC while earning Pandesal points linked to your wallet. You post a request, a moo-lender funds it directly to your wallet, and you repay on or before the date you set. Every on-time repayment earns Pandesal points, and repaying a loan at your full limit on time unlocks a higher credit limit — so you start small and grow as you prove reliable. Your reputation is tied to your wallet, so it travels with you rather than being locked inside one app.',
-         fil: 'Sa Moodeng Credit, puwede kang humiram ng short-term loan sa USDC habang nag-iipon ng Pandesal points na nakakabit sa wallet mo. Magpo-post ka ng request, popondohan ito ng moo-lender diretso sa wallet mo, at babayaran mo ito sa o bago ang petsang itinakda mo. Bawat on-time na bayad ay nagdadagdag ng Pandesal points, at kapag nabayaran mo nang on time ang loan na katumbas ng buong limit mo, maa-unlock ang mas mataas na credit limit — kaya maliit ang simula at lalaki ito habang pinapatunayan mong maaasahan ka. Nakakabit sa wallet mo ang reputasyon mo, kaya dala mo ito kahit saan sa halip na nakakulong sa iisang app.'
+         en: 'Moodeng Credit lets you request short-term loans in USDC while earning Pandesal points linked to your wallet. You post a request, a moo-lender funds it directly to your wallet, and you repay on or before the date you set. Every on-time repayment earns Pandesal points, and after a loan at your full limit repaid on time, your limit will probably go up — so you start small and grow as you prove reliable. Your reputation is tied to your wallet, so it travels with you rather than being locked inside one app.',
+         fil: 'Sa Moodeng Credit, puwede kang humiram ng short-term loan sa USDC habang nag-iipon ng Pandesal points na nakakabit sa wallet mo. Magpo-post ka ng request, popondohan ito ng moo-lender diretso sa wallet mo, at babayaran mo ito sa o bago ang petsang itinakda mo. Bawat on-time na bayad ay nagdadagdag ng Pandesal points, at kapag nabayaran mo nang on time ang loan na katumbas ng buong limit mo, malamang tataas ang limit mo — kaya maliit ang simula at lalaki ito habang pinapatunayan mong maaasahan ka. Nakakabit sa wallet mo ang reputasyon mo, kaya dala mo ito kahit saan sa halip na nakakulong sa iisang app.'
       },
       guide: {
          path: '/learn/how-to-request-your-first-loan',
@@ -177,9 +178,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       subtitle: { en: 'Yes — this is built for small loans', fil: 'Oo — para dito ginawa ang Moodeng' },
       question: { en: 'Can I get a small loan with Moodeng?', fil: 'Puwede ba akong makakuha ng maliit na loan?' },
       intro: {
-         en: 'Yes — small loans are exactly what Moodeng is for. Your first loan is small, with no minimum amount, no subscription, and no fees. You request what you need up to your current limit (in the Philippines every loan is 30 days with a flat 10%), and moo-lenders decide whether to fund you. Pay on time and your limit can grow little by little, so you can start small and grow into larger loans only when you are ready.',
+         en: 'Yes — small loans are exactly what Moodeng is for. Your first loan is small, with no minimum amount, no subscription, and no fees. You request what you need up to your current limit (in the Philippines every loan is 30 days with a flat 10%), and moo-lenders decide whether to fund you. Pay back a full-limit loan on time and your limit will probably go up little by little, so you can start small and grow into larger loans only when you are ready.',
          // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (the sentence about the limit)
-         fil: 'Oo — para talaga sa maliliit na loan ginawa ang Moodeng. Maliit ang una mong loan, walang minimum na halaga, walang subscription, at walang fee. Ire-request mo ang kailangan mo hanggang sa kasalukuyang limit mo (sa Pilipinas, 30 araw at flat na 10% ang bawat loan), at ang mga moo-lender ang magpapasya kung popondohan ka. Magbayad on time at puwedeng lumaki nang paunti-unti ang limit mo, kaya puwede kang magsimula sa maliit at kumuha lang ng mas malalaking loan kapag handa ka na.'
+         fil: 'Oo — para talaga sa maliliit na loan ginawa ang Moodeng. Maliit ang una mong loan, walang minimum na halaga, walang subscription, at walang fee. Ire-request mo ang kailangan mo hanggang sa kasalukuyang limit mo (sa Pilipinas, 30 araw at flat na 10% ang bawat loan), at ang mga moo-lender ang magpapasya kung popondohan ka. Bayaran on time ang full-limit loan at malamang tataas ang limit mo nang paunti-unti, kaya puwede kang magsimula sa maliit at kumuha lang ng mas malalaking loan kapag handa ka na.'
       },
       keywords: ['minimum', 'smallest', 'first loan amount']
    },
@@ -466,8 +467,8 @@ export const HELP_TOPICS: HelpTopic[] = [
          ]
       },
       watchOut: {
-         en: 'Always select Base as the network — the wrong network can lose the funds. Repaying before the due date earns Pandesal points, and repaying a full-limit loan on time unlocks the next Credit Level.',
-         fil: 'Laging piliin ang Base bilang network — puwedeng mawala ang pera kapag mali ang network. Nagdadagdag ng Pandesal points ang pagbabayad bago ang due date, at kapag nabayaran mo nang on time ang full-limit na loan, maa-unlock ang susunod na Credit Level.'
+         en: 'Always select Base as the network — the wrong network can lose the funds. Repaying before the due date earns Pandesal points, and after a full-limit loan repaid on time, your limit will probably go up.',
+         fil: 'Laging piliin ang Base bilang network — puwedeng mawala ang pera kapag mali ang network. Nagdadagdag ng Pandesal points ang pagbabayad bago ang due date, at kapag nabayaran mo nang on time ang full-limit na loan, malamang tataas ang limit mo.'
       },
       guide: { path: '/learn/repaying-your-loan', label: { en: 'Ways to repay your loan', fil: 'Mga paraan ng pagbabayad ng loan mo' } },
       keywords: ['repay', 'pay back', 'due', 'binance', 'coins.ph', 'pdax']
@@ -595,9 +596,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       subtitle: { en: 'Start small and grow as you repay', fil: 'Simula sa maliit, tumataas habang nagbabayad ka' },
       question: { en: 'What is a Credit Level and how do I move up?', fil: 'Ano ang Credit Level at paano ako aakyat ng level?' },
       intro: {
-         en: 'Credit Levels control how much you can borrow at a time. Your first limit is small. It can grow when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. It grows little by little, and your Dashboard shows your limit and the best days to pay.',
+         en: 'Credit Levels control how much you can borrow at a time. Your first limit is small. It will probably go up when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. It goes up little by little, and your Dashboard shows your limit and the best days to pay.',
          // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (the sentences about the limit)
-         fil: 'Kinokontrol ng Credit Level kung magkano ang puwede mong hiramin sa isang pagkakataon. Maliit ang una mong limit. Puwede itong lumaki kapag natapos mo ang Credit-Building Loan — loan sa buong kasalukuyang limit mo, binayaran nang buo at on time. Paunti-unti itong lumalaki, at nasa Dashboard mo ang limit mo at ang pinakamagandang araw para magbayad.'
+         fil: 'Kinokontrol ng Credit Level kung magkano ang puwede mong hiramin sa isang pagkakataon. Maliit ang una mong limit. Malamang tataas ito kapag natapos mo ang Credit-Building Loan — loan sa buong kasalukuyang limit mo, binayaran nang buo at on time. Paunti-unti itong tumataas, at nasa Dashboard mo ang limit mo at ang pinakamagandang araw para magbayad.'
       },
       guide: { path: '/learn/how-credit-levels-work', label: { en: 'How Credit Levels work', fil: 'Paano gumagana ang Credit Level' } },
       keywords: ['credit level', 'limit', 'level up', 'increase limit']
@@ -612,16 +613,16 @@ export const HELP_TOPICS: HelpTopic[] = [
       question: { en: 'How do I increase my credit limit?', fil: 'Paano ko mapapataas ang credit limit ko?' },
       steps: {
          en: [
-            'Repay on time. On-time repayment earns Pandesal points, and repaying a full-limit loan on time can move you up a level.',
+            'Repay on time. On-time repayment earns Pandesal points, and after a full-limit loan repaid on time, your limit will probably go up.',
             'To move up a level, take a Credit-Building Loan — a loan at your full current limit — and repay it in full and on time.',
-            'Your first limit is small. Pay on time and it can grow, little by little. Your Dashboard shows it.',
+            'Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little. Your Dashboard shows it.',
             'A referral code tells us who invited you — entered at the start of the loan application.'
          ],
          fil: [
             // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (this line and the third)
-            'Magbayad on time. Nagdadagdag ng Pandesal points ang on-time na bayad, at kapag nabayaran mo nang on time ang full-limit na loan, puwede kang umakyat ng isang level.',
+            'Magbayad on time. Nagdadagdag ng Pandesal points ang on-time na bayad, at kapag nabayaran mo nang on time ang full-limit na loan, malamang tataas ang limit mo.',
             'Para tumaas ng level, kumuha ng Credit-Building Loan — loan sa buong kasalukuyang limit — at bayaran nang buo at on time.',
-            'Maliit ang una mong limit. Magbayad on time at puwede itong lumaki, paunti-unti. Nasa Dashboard mo ito.',
+            'Maliit ang una mong limit. Hiramin ang buong limit mo, magbayad on time, at malamang tataas ito, paunti-unti. Nasa Dashboard mo ito.',
             'Sinasabi ng referral code kung sino ang nag-invite sa iyo — inilalagay sa simula ng loan application.'
          ]
       },
@@ -639,8 +640,8 @@ export const HELP_TOPICS: HelpTopic[] = [
          fil: 'Ano ang pagkakaiba ng Credit-Building Loan at Trust-Building Loan?'
       },
       intro: {
-         en: 'There are two kinds of loans. A Credit-Building Loan is at your full current limit — repaying one on time raises your limit and unlocks the next level. A Trust-Building Loan is any smaller loan below your limit; it still grows your repayment record and reputation with moo-lenders, but it does not raise your Credit Level. Most borrowers use both — Trust-Building Loans to keep their repayment record active, Credit-Building Loans to grow the limit.',
-         fil: 'May dalawang uri ng loan. Ang Credit-Building Loan ay nasa buong kasalukuyang limit mo — kapag nabayaran mo ito on time, tataas ang limit mo at maa-unlock ang susunod na level. Ang Trust-Building Loan ay kahit anong loan na mas mababa sa limit mo; pinapalago pa rin nito ang repayment record at reputasyon mo sa mga moo-lender, pero hindi nito itinataas ang Credit Level mo. Karamihan ng borrower ay gumagamit ng dalawa — mga Trust-Building Loan para manatiling aktibo ang repayment record nila, at mga Credit-Building Loan para lumaki ang limit.'
+         en: 'There are two kinds of loans. A Credit-Building Loan is at your full current limit — repay one on time and your limit will probably go up. A Trust-Building Loan is any smaller loan below your limit; it still grows your repayment record and reputation with moo-lenders, but it does not raise your Credit Level. Most borrowers use both — Trust-Building Loans to keep their repayment record active, Credit-Building Loans to grow the limit.',
+         fil: 'May dalawang uri ng loan. Ang Credit-Building Loan ay nasa buong kasalukuyang limit mo — kapag nabayaran mo ito on time, malamang tataas ang limit mo. Ang Trust-Building Loan ay kahit anong loan na mas mababa sa limit mo; pinapalago pa rin nito ang repayment record at reputasyon mo sa mga moo-lender, pero hindi nito itinataas ang Credit Level mo. Karamihan ng borrower ay gumagamit ng dalawa — mga Trust-Building Loan para manatiling aktibo ang repayment record nila, at mga Credit-Building Loan para lumaki ang limit.'
       },
       guide: {
          path: '/learn/trust-building-vs-credit-building-loans',

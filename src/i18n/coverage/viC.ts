@@ -617,8 +617,8 @@ export const vietnameseCoverageC: Record<string, string> = {
       'Hạng tín dụng chính là hạn mức vay của bạn. Hạn mức đầu tiên của bạn nhỏ — và tăng lên một chút mỗi khi bạn trả đúng hạn một khoản vay bằng toàn bộ hạn mức.',
    'Deep dive': 'Tìm hiểu chi tiết',
    'Credit limit climbing across four levels': 'Hạn mức tín dụng tăng dần qua bốn hạng',
-   'Each Credit-Building Loan repaid on time steps your limit up to the next level.':
-      'Mỗi khoản Credit-Building Loan được trả đúng hạn sẽ đưa hạn mức của bạn lên hạng tiếp theo.',
+   'After each Credit-Building Loan repaid on time, your limit will probably go up.':
+      'Sau mỗi Credit-Building Loan được trả đúng hạn, hạn mức của bạn nhiều khả năng sẽ tăng.',
    'The basics': 'Kiến thức cơ bản',
    'Three things to know': 'Ba điều cần biết',
    'Credit Levels reward one clear pattern: borrow your full limit, repay it on time, unlock the next limit.':
@@ -627,8 +627,8 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Everyone starts at Level 1. Each successful Credit-Building Loan unlocks the next borrowing limit.':
       'Mọi người đều bắt đầu ở Hạng 1. Mỗi Credit-Building Loan thành công sẽ mở khóa hạn mức vay tiếp theo.',
    'Repay on time, and the next level unlocks itself.': 'Trả nợ đúng hạn, hạng tiếp theo sẽ tự động mở khóa.',
-   'Request a loan, repay it by the due date, and your limit steps up automatically — your borrowing power compounds with every clean repayment.':
-      'Yêu cầu khoản vay, trả nợ trước ngày đến hạn, hạn mức của bạn sẽ tự động tăng lên — khả năng vay của bạn tích lũy qua từng lần trả nợ đầy đủ, đúng hạn.',
+   'Borrow your full limit, repay it by the due date, and your limit will probably go up, little by little.':
+      'Vay toàn bộ hạn mức, trả nợ trước ngày đến hạn, và hạn mức của bạn nhiều khả năng sẽ tăng, từng chút một.',
    'Two kinds of loan': 'Hai loại khoản vay',
    'Trust-Building vs Credit-Building': 'Trust-Building Loan và Credit-Building Loan',
    'Moodeng has two loan types. Both earn you Pandesal points — but only a full-limit Credit-Building Loan raises your borrowing limit.':
@@ -696,8 +696,8 @@ export const vietnameseCoverageC: Record<string, string> = {
    'How do I move to the next level?': 'Làm sao để lên hạng tiếp theo?',
    'Take a Credit-Building Loan at your full current limit and repay it in full by the due day. Your Dashboard always shows your limit and the best days to pay.':
       'Vay Credit-Building Loan bằng toàn bộ hạn mức hiện tại và trả đủ trước hoặc đúng ngày đến hạn. Bảng điều khiển luôn hiển thị hạn mức của bạn và những ngày tốt nhất để trả.',
-   'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your limit.':
-      'Vay Credit-Building Loan bằng toàn bộ hạn mức hiện tại và trả đủ, đúng hạn, trong nửa sau của khoản vay. Hạn mức của bạn tăng sau mỗi lần, và Bảng điều khiển luôn hiển thị hạn mức của bạn.',
+   'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit will probably go up after each one, and your Dashboard always shows your limit.':
+      'Vay Credit-Building Loan bằng toàn bộ hạn mức hiện tại và trả đủ, đúng hạn, trong nửa sau của khoản vay. Hạn mức của bạn nhiều khả năng sẽ tăng sau mỗi lần, và Bảng điều khiển luôn hiển thị hạn mức của bạn.',
    'Does borrowing a small amount level me up?': 'Vay một khoản nhỏ có giúp tôi lên hạng không?',
    'No. Borrowing below your limit is a Trust-Building Loan. It improves your reputation with moo-lenders but does not raise your Credit Level. Only a full-limit Credit-Building Loan advances you.':
       'Không. Vay thấp hơn hạn mức của bạn là một Trust-Building Loan. Nó giúp cải thiện uy tín của bạn với moo-lender nhưng không nâng Hạng tín dụng của bạn. Chỉ một Credit-Building Loan bằng toàn bộ hạn mức mới giúp bạn tiến lên.',
@@ -726,8 +726,8 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Close, but no. Your first limit is small, and it grows as you pay on time.':
       'Gần đúng rồi, nhưng chưa chính xác. Hạn mức đầu tiên của bạn nhỏ, và nó tăng lên khi bạn trả đúng hạn.',
    'Which loan actually levels you up?': 'Khoản vay nào thực sự giúp bạn lên hạng?',
-   'Exactly — only a full-limit Credit-Building Loan, repaid on time, bumps your cap.':
-      'Chính xác — chỉ một Credit-Building Loan bằng toàn bộ hạn mức, trả đúng hạn, mới nâng mức trần của bạn.',
+   'Exactly — after a full-limit Credit-Building Loan, repaid on time, your limit will probably go up.':
+      'Chính xác — sau khi trả đúng hạn một Credit-Building Loan bằng toàn bộ hạn mức, hạn mức của bạn nhiều khả năng sẽ tăng.',
    'Nice try! Only a full-limit Credit-Building Loan raises your level.':
       'Tiếc quá! Chỉ Credit-Building Loan bằng toàn bộ hạn mức mới nâng hạng của bạn.',
    'Example: your limit is $25. You borrow $10 and repay on time. What happens?':
