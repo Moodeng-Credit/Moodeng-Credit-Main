@@ -832,8 +832,9 @@ export const filipinoCoverageB: Record<string, string> = {
    'to earn a spin 🎡': 'para may spin ka 🎡',
    'Play Shark Chomp 🦈': 'Laruin ang Shark Chomp 🦈',
    'First loan': 'Unang loan',
-   'Pay back a full-limit loan in its best days to grow your limit.':
-      'Bayaran ang full-limit loan sa pinakamagandang araw nito para tumaas ang limit mo.',
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   'Pay back a full-limit loan in its best days and your limit will probably go up.':
+      'Bayaran ang full-limit loan sa best days nito at malamang tataas ang limit mo.',
    'Get verified to unlock your first $15 loan.': 'Magpa-verify para ma-unlock ang una mong $15 loan.',
    'When should you pay to grow your limit?': 'Kailan ka dapat magbayad para tumaas ang limit mo?',
    'Right after you borrow': 'Agad pagkatapos manghiram',

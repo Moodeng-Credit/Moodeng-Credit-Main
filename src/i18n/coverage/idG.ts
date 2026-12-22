@@ -813,5 +813,7 @@ export const indonesianCoverageG: Record<string, string> = {
    // The borrower home's limit dial (its tour step and tip). NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
    'This is how much you can borrow right now. The line shows how much of it is free.':
       'Ini jumlah yang bisa kamu pinjam sekarang. Garisnya menunjukkan berapa yang masih tersedia.',
-   'Pay back a full-limit loan in its best days to grow your limit.': 'Lunasi pinjaman sebesar limit penuhmu di hari terbaiknya untuk menaikkan limitmu.'
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   'Pay back a full-limit loan in its best days and your limit will probably go up.':
+      'Lunasi pinjaman sebesar limit penuhmu di hari terbaiknya, dan limitmu kemungkinan besar naik.'
 };

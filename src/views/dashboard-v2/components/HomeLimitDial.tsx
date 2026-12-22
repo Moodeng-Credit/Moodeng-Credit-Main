@@ -150,7 +150,7 @@ export default function HomeLimitDial({
                <div id={tipId} role="tooltip" className="absolute left-1/2 top-[calc(100%-4px)] z-10 w-[232px] -translate-x-1/2">
                   <span className="mx-auto block h-0 w-0 border-x-[7px] border-b-[8px] border-x-transparent border-b-[#34268e]" />
                   <p className="rounded-[12px] bg-[#34268e] px-3 py-2 text-center text-[14px] font-medium leading-[18px] text-white">
-                     Pay back a full-limit loan in its best days to grow your limit.
+                     Pay back a full-limit loan in its best days and your limit will probably go up.
                   </p>
                </div>
             ) : null}

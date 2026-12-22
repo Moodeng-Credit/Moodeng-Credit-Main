@@ -716,5 +716,7 @@ export const vietnameseCoverageG: Record<string, string> = {
    // The borrower home's limit dial (its tour step and tip). NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
    'This is how much you can borrow right now. The line shows how much of it is free.':
       'Đây là số tiền bạn có thể vay ngay bây giờ. Đường kẻ cho biết còn trống bao nhiêu.',
-   'Pay back a full-limit loan in its best days to grow your limit.': 'Trả khoản vay đủ hạn mức vào những ngày tốt nhất để tăng hạn mức của bạn.'
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   'Pay back a full-limit loan in its best days and your limit will probably go up.':
+      'Trả khoản vay đủ hạn mức vào những ngày tốt nhất và hạn mức của bạn nhiều khả năng sẽ tăng.'
 };

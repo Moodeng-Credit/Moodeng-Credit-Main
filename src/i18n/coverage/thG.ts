@@ -845,5 +845,7 @@ export const thaiCoverageG: Record<string, string> = {
    // The borrower home's limit dial (its tour step and tip). NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
    'This is how much you can borrow right now. The line shows how much of it is free.':
       'นี่คือจำนวนที่คุณยืมได้ตอนนี้ เส้นแสดงว่ายังเหลือว่างอยู่เท่าไร',
-   'Pay back a full-limit loan in its best days to grow your limit.': 'ชำระเงินกู้เต็มวงเงินในช่วงวันที่ดีที่สุดเพื่อเพิ่มวงเงินของคุณ'
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   'Pay back a full-limit loan in its best days and your limit will probably go up.':
+      'ชำระเงินกู้เต็มวงเงินในช่วงวันที่ดีที่สุด แล้ววงเงินของคุณน่าจะเพิ่มขึ้น'
 };
