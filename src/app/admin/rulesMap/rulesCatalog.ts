@@ -223,11 +223,20 @@ export const RULES: Rule[] = [
       id: 'aimade',
       group: 'photos',
       name: 'Made by an AI tool',
-      when: 'The photo or the paper has the mark of an AI tool.',
+      when: 'The job photo looks made by AI, or the paper’s file names the AI tool that made it, like ChatGPT.',
       effect: 'no',
       then: 'The answer is no by itself.',
       mark: /tagged as ai-made|made by an ai tool|ai-generated/,
       on: isOn('prescreen_auto_reject')
+   },
+   {
+      id: 'aistamp',
+      group: 'photos',
+      name: 'AI stamp, maybe a photo enhancer',
+      when: 'The paper’s file has an AI stamp but no tool’s name. Enhancers like Remini leave it.',
+      effect: 'hold',
+      then: 'No automatic yes or no. A person looks and asks for the original photo.',
+      mark: /ai stamp on a paper/
    },
    {
       id: 'noproof',
@@ -564,9 +573,9 @@ export const RULES: Rule[] = [
       id: 'f_edit',
       group: 'fit',
       name: 'Edited, or used before',
-      when: 'Signs of editing, an AI tool’s mark, sums that do not add up, or the same file from another account.',
+      when: 'Signs of editing, an AI stamp or an AI tool’s name, sums that do not add up, or the same file from another account.',
       effect: 'hold',
-      then: 'The paper waits for a person. The risk check says STOP only with proof: an AI tool’s mark in the file, a repeated GCash number, or the same file, rows or ID number from another account. An odd photo size, an editing app or a file saved again is only “look at it”.',
+      then: 'The paper waits for a person. The risk check says STOP only with proof: an AI tool’s name in the file, a repeated GCash number, or the same file, rows or ID number from another account. An odd photo size, an editing app or a file saved again is only “look at it”. An AI stamp alone may be a photo enhancer like Remini: the app asks for the original photo, and the risk check says CAREFUL.',
       on: isOn('paper_checks')
    },
    {

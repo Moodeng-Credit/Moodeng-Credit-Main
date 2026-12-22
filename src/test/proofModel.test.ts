@@ -160,7 +160,7 @@ describe('job', () => {
 
    it.each([
       ['another person’s name', payslip({}, { holder_name: 'Dante Villamor Cruz' }), 'ask', /another person’s name/],
-      ['a photo with an AI stamp', payslip({ risk: 'red', flags: [STAMP] }), 'look', /the photo file says AI made it/],
+      ['a photo with an AI stamp', payslip({ risk: 'red', flags: [STAMP] }), 'look', /AI changed this photo, maybe an enhancer app/i],
       ['a payslip whose sum is off', payslip({ risk: 'red', flags: [SUM_OFF] }), 'part', /sum does not add up/],
       ['no name on it', payslip({}, { holder_name: null }), 'part', /no name on it/],
       ['an old one', payslip({}, { period_start: '2026-05-01', period_end: '2026-05-31' }), 'part', /too old/],
@@ -251,7 +251,7 @@ describe('income', () => {
    it('a paper with an AI stamp proves no pay, also when the money arrives', () => {
       const stamped = payslip({ risk: 'red', flags: [STAMP], files: [{ name: 'slip.jpg', path: 'u1/slip.jpg' }] });
       const { income } = boxes({ d: person({ user: { screening_papers: papers } }), docs: [stamped, history(14000)] });
-      expect(income).toMatchObject({ state: 'look', word: 'Check the paper', line: 'The photo file says AI made it' });
+      expect(income).toMatchObject({ state: 'look', word: 'Check the paper', line: 'AI changed this photo, maybe an enhancer app' });
       expect(income.parts[0].worry?.stamped).toEqual([{ name: 'slip.jpg', path: 'u1/slip.jpg' }]);
    });
 

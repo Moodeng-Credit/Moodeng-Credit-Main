@@ -1,7 +1,7 @@
 // What is wrong with a paper, in words, and red only with evidence. Every file and amount is invented.
 import { describe, expect, it } from 'vitest';
 
-import { allWorries, paperWorries } from '@/app/admin/proof/paperWorries';
+import { allWorries, paperWorries, STAMP_TITLE } from '@/app/admin/proof/paperWorries';
 
 import { aiStamp } from '../../supabase/functions/_shared/fileForensics';
 
@@ -19,6 +19,12 @@ describe('paperWorries', () => {
       });
       expect(rest).toEqual([]);
       expect(w).toMatchObject({ level: 'red', stamped: [{ name: 'a.jpg', path: 'u1/a.jpg' }], said: 'no' });
+   });
+
+   it('a stamp with no AI maker named: amber, maybe an enhancer, the photo still shown', () => {
+      const [w] = paperWorries({ files, flags: [stamp('a.jpg')] });
+      expect(w).toMatchObject({ level: 'check', title: STAMP_TITLE, stamped: [{ name: 'a.jpg' }] });
+      expect(w.fact).toContain('Remini');
    });
 
    it.each(['balance_math', 'running_balance', 'payslip_math', 'name_mismatch', 'ai_image_size', 'something_new'])(
@@ -43,10 +49,10 @@ describe('paperWorries', () => {
    it('says the same worry on two papers once, red first', () => {
       const all = allWorries([
          { files, flags: [flag('balance_math', 'red'), stamp('a.jpg')] },
-         { files, flags: [stamp('b.jpg')] }
+         { files, flags: [stamp('b.jpg'), flag('same_file_other_account', 'red')] }
       ]);
-      expect(all.map((w) => w.level)).toEqual(['red', 'check']);
-      expect(all[0].stamped?.map((f) => f.name)).toEqual(['a.jpg', 'b.jpg']);
+      expect(all.map((w) => w.level)).toEqual(['red', 'check', 'check']);
+      expect(all.find((w) => w.stamped)?.stamped?.map((f) => f.name)).toEqual(['a.jpg', 'b.jpg']);
    });
 });
 

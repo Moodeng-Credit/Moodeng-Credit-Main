@@ -123,6 +123,14 @@ export const fileMarkers = (b: Uint8Array): FileMarkers => {
    return { aiLabel, generator, editor };
 };
 
+/**
+ * What an AI stamp can also mean (George, 2026-12-22): a photo enhancer such as Remini redraws the picture with Google's AI
+ * and leaves the same stamp. So the stamp alone (`ai_label`) never calls a paper fake: we ask for the original, and it is
+ * never approved by itself, because a redrawn picture can show other numbers. A maker's own name in the file
+ * (`ai_generator`: ChatGPT, Midjourney…) stays a hard sign.
+ */
+export const ENHANCER_NOTE = 'A photo enhancer like Remini leaves the same stamp: ask for the original';
+
 export type AiStamp = { maker: string | null; notes: string[] };
 /**
  * The stamp's own words, for the team to read: Content Credentials keep each step's "description" as text ("Created by

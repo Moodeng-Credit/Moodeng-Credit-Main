@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { pairAnswers, parseSourceRead, payslipProofQuestions, photoAnswerPath, sourceDateFlag, sourceLine } from './incomeDocs.ts';
+import { onlyAiStamp, originalPhotoQuestion, pairAnswers, parseSourceRead, payslipProofQuestions, photoAnswerPath, sourceDateFlag, sourceLine } from './incomeDocs.ts';
 import { awaitIdFor, docsReply, questionLine } from './messengerIncomeDocReply.ts';
 
 // Made-up borrower; no real data.
@@ -10,9 +10,23 @@ Deno.test('payslip proof questions: edit question first, then the chat screensho
    const ph = payslipProofQuestions('Philippines');
    assertEquals(ph.map((q) => [q.id, q.kind]), [['p1', 'text'], ['p2', 'photo']]);
    assertStringIncludes(ph[0].en, 'edit or enhance');
+   for (const m of ['Philippines', 'Indonesia'] as const) assertStringIncludes(payslipProofQuestions(m)[0].local ?? '', 'Remini');
    assertStringIncludes(ph[1].en, 'screenshot of the chat or email');
    assertStringIncludes(ph[1].local ?? '', 'payslip');
    assertStringIncludes(payslipProofQuestions('Indonesia')[1].local ?? '', 'slip gaji');
+});
+
+Deno.test('an AI stamp alone: the original is asked for, as new files; an AI maker’s name is not that', () => {
+   const f = (...codes: string[]) => codes.map((code) => ({ code }));
+   assertEquals([onlyAiStamp(f('ai_label', 'story_mismatch')), onlyAiStamp(f('ai_label', 'ai_generator')), onlyAiStamp(f('ai_image_size')), onlyAiStamp([])], [true, false, false, false]);
+   for (const m of ['Philippines', 'Indonesia'] as const) {
+      const q = originalPhotoQuestion(m);
+      assertEquals([q.id, q.kind], ['p8', 'file']);
+      for (const text of [q.en, q.local ?? '']) {
+         assertStringIncludes(text, 'Remini');
+         assert(!/fake|fraud|peke|palsu/i.test(text), text);
+      }
+   }
 });
 
 Deno.test('photo answer path: only from their own folder', () => {

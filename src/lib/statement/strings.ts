@@ -3,6 +3,7 @@
 // TAGLISH: a DRAFT that needs a native check before it is called final (STATEMENT_TAGLISH_STATUS).
 // Bold where the copy says **x**; {x} is filled in (fill() from the interview cards).
 import type { ILang } from '@/lib/intake/interview';
+import { ORIGINALS_NOTE } from '@/lib/originalsOnly';
 
 export const STATEMENT_TAGLISH_STATUS = 'needs native check';
 
@@ -54,6 +55,8 @@ export const STATEMENT_STRINGS = {
    h_nofile: { en: 'My app can’t make a file', fil: 'Walang file sa app ko' },
    sh_need1: { en: 'All of the last 30 days', fil: 'Buong huling 30 araw' },
    sh_need2: { en: 'Amount and balance showing, nothing cut off', fil: 'Kita ang halaga at balance, walang putol' },
+   // NEW 2026-12-22 (George): originals only. The words live in originalsOnly.ts.
+   orig: ORIGINALS_NOTE,
    h_again: { en: 'Show me how again', fil: 'Ipakita ulit kung paano' },
    g_1: { en: 'Open your app', fil: 'Buksan ang app mo' },
    g_2: { en: 'Tap History or Transactions', fil: 'I-tap ang History o Transactions' },

@@ -460,11 +460,21 @@ describe('income papers: red needs evidence', () => {
       step(truthFunnel(paper, [], NOW, risk(code), flags && allWorries([{ flags, files: [] }])), 'income');
    const words = (s: TruthStep) => [s.evidence, ...(s.reasons ?? []), ...(s.sources ?? []).flatMap((c) => c.lines)].join(' ');
 
-   it('an AI stamp stays red and says so in words, never as a code or a score', () => {
+   it('an AI stamp alone is amber: maybe an enhancer, said once, also from the risk check’s own line', () => {
       const s = income('ai label', [{ code: 'ai_label', severity: 'red', detail: 'a.jpg is labelled as AI-made.' }]);
+      expect(s.status).toBe('check');
+      expect(s.reasons).toEqual(['🟡 AI changed this photo, maybe an enhancer app']);
+      const own = 'AI stamp on a photo, not proof of a fake: a photo enhancer like Remini leaves it too. Ask for the original';
+      const checks = [{ key: 'income', title: 'Proof of income', status: 'watch', lines: [line, own] } as never];
+      const worries = allWorries([{ flags: [{ code: 'ai_label', severity: 'red', detail: 'a.jpg is labelled as AI-made.' }], files: [] }]);
+      expect(step(truthFunnel(paper, [], NOW, checks, worries), 'income').reasons).toEqual(['🟡 AI changed this photo, maybe an enhancer app']);
+   });
+
+   it('an AI maker’s name in the file stays red and says so in words, never as a code or a score', () => {
+      const s = income('ai generator', [{ code: 'ai_generator', severity: 'red', detail: 'a.jpg carries a tag.' }]);
       expect(s.status).toBe('flag');
       expect(s.worries?.[0].title).toBe('The photo file says AI made it');
-      expect(words(s)).not.toMatch(/ai label|fraud signs|score|30\/100|repay chance|needs_review/);
+      expect(words(s)).not.toMatch(/ai generator|fraud signs|score|30\/100|repay chance|needs_review/);
       expect(words(s)).toContain('payslip, needs a look, payslip shows ~₱16,969/month');
    });
 
@@ -488,6 +498,7 @@ describe('income papers: red needs evidence', () => {
    it('papers that did not load change no colour, and the code is still put in words', () => {
       const s = income('ai label');
       expect(s.status).toBe('flag');
-      expect(words(s)).toContain('The photo file says AI made it');
+      expect(words(s)).toContain('AI changed this photo, maybe an enhancer app');
+      expect(words(income('ai generator'))).toContain('The photo file says AI made it');
    });
 });

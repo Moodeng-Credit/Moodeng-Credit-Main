@@ -6,6 +6,7 @@ import { type ComponentType, useRef, useState } from 'react';
 
 import { Loader2 } from 'lucide-react';
 
+import { OriginalsOnly } from '@/components/OriginalsOnly';
 import RentHow from '@/components/aboutYou/RentHow';
 import { useRentHow } from '@/components/aboutYou/useRentHow';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
@@ -296,6 +297,7 @@ export default function IntakeCard({
                   ))}
                </ul>
             ) : null}
+            {card !== 'gcash' && !have && !busy && !seen ? <OriginalsOnly lang={lang} /> : null}
             {guide && !have && !busy && !seen ? (
                <GuideStrip label={sheetFor(guide, lang).title} onOpen={() => setGuideSheet(guide)} shots={firstShots(guide, lang)} />
             ) : null}

@@ -92,6 +92,8 @@ Deno.test('AI-made evidence: AI generator only, never stock or bad math', () => 
    assertEquals(aiMadeEvidence({ income: { read: { warnings: ['payslip math does not add up'] } } }), null);
    assertEquals(aiMadeEvidence({ income: { read: { ai_made: true } } }), 'proof of income made by an AI generator');
    assertEquals(aiMadeEvidence({ income: { read: { warnings: ['x.png carries a Gemini tag'] } } }), 'proof of income carries an AI-made tag');
+   // The stamp alone may be a photo enhancer: a person looks, never an automatic ❌.
+   assertEquals(aiMadeEvidence({ income: { read: { warnings: ['x.png is labelled as AI-made (Content Credentials)'] } } }), null);
    assertEquals(aiMadeEvidence(null), null);
 });
 

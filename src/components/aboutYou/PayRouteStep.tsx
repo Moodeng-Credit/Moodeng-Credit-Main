@@ -6,6 +6,7 @@ import posthog from 'posthog-js';
 import { chip, ChoiceChips, Label, NameBox, Peso } from '@/components/aboutYou/moneyParts';
 import PayAccountChange from '@/components/aboutYou/PayAccountChange';
 import { NO_PLACE, type PayPlace, PayPlacePicker, placeAccount, placeBad, placeReady } from '@/components/aboutYou/PayPlacePicker';
+import { OriginalsOnly } from '@/components/OriginalsOnly';
 
 import { ACCEPT } from '@/app/documents/incomeDocUpload';
 import { useLocalization } from '@/i18n/LocalizationProvider';
@@ -312,6 +313,7 @@ export default function PayRouteStep({
          <>
             <ConnectHero image={CONNECT_HIPPOS.cashout} subtitle={copy.showSub(dayMonthOf(ask.from))} title={copy.show(ask.account)} />
             <p className="text-center text-[15px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]">{copy.showHint}</p>
+            <OriginalsOnly lang={lang} />
             {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]" role="alert">{error}</p> : null}
             <label
                className={`flex min-h-[54px] items-center justify-center gap-2 rounded-[16px] bg-[#6b55f7] px-5 text-[17px] font-bold text-white shadow-[0_4px_0_#4a35c9] focus-within:ring-2 focus-within:ring-[#b9aef9] active:translate-y-[4px] active:shadow-none ${

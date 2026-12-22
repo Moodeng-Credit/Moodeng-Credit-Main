@@ -206,7 +206,8 @@ function jobPapers(
    const fromDocs = sent.flatMap((x): JobPaper[] => {
       const approved = x.decision === 'approved';
       const worry = paperWorries(x).find((w) => w.code !== 'gambling' && !w.code.startsWith('name_mismatch'));
-      const flagged = worry?.level === 'red' ? 'flagged' : worry && !approved && x.risk === 'red' ? 'doubt' : null;
+      // An AI stamp is amber (maybe an enhancer), but the paper still proves nothing until the original is here.
+      const flagged = worry?.level === 'red' || worry?.stamped ? 'flagged' : worry && !approved && x.risk === 'red' ? 'doubt' : null;
       const letters = payPapersOf(x.metrics)
          .map(certificatePaper)
          .filter((p): p is JobPaper => p !== null)
@@ -512,7 +513,7 @@ function jobAndIncome(
              : { state: 'not_compared', text: 'Not compared yet: we need what they say and a whole month on paper' },
       // Only what is wrong with the paper itself; gambling is about where the money goes.
       allWorries(docs.filter((x) => x.verdict !== 'resend' && x.decision !== 'declined')).filter(
-         (w) => w.level === 'red' && w.code !== 'gambling'
+         (w) => (w.level === 'red' || w.stamped) && w.code !== 'gambling'
       )
    );
    return { job, income };

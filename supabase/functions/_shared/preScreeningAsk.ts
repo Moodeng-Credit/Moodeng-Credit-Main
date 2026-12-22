@@ -647,6 +647,8 @@ const FLAG_LABEL: Record<string, string> = {
 };
 
 /** A PDF they sent is still locked: lockedPdfAsk.ts asks them for the password, and the re-grade after it decides. */
+/** The stamp alone may be a photo enhancer (George 2026-12-22): never an automatic ❌, never an automatic ✅. */
+export const AI_STAMP_FLAG = 'AI stamp on a paper, maybe a photo enhancer like Remini: ask for the original photo';
 export const LOCKED_PDF_FLAG = 'they sent a PDF with a password and our AI has not read it';
 /**
  * Red flags we can see without asking the AI: nobody on camera, a document tagged as AI-made, and (v2)
@@ -684,8 +686,9 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    if (medical) out.push(medical);
    out.push(...photoRedFlags(grade?.answers ?? []));
    const warnings = ((grade?.income?.read as { warnings?: unknown } | null)?.warnings ?? []) as unknown[];
-   if (warnings.some((w) => typeof w === 'string' && /labelled as AI-made|carries an? .+ tag/i.test(w)))
-      out.push('document tagged as AI-made');
+   const warned = (re: RegExp) => warnings.some((w) => typeof w === 'string' && re.test(w));
+   if (warned(/carries an? .+ tag/i)) out.push('document tagged as AI-made');
+   else if (warned(/labelled as AI-made/i)) out.push(AI_STAMP_FLAG);
    // Turned down before it gets here, except with papers they sent after applying (autoDecideOrAsk): then a person looks.
    if ((grade?.income?.read as { ai_made?: unknown } | null | undefined)?.ai_made === true) out.push('proof of income looks made by an AI tool');
    return out;
@@ -961,7 +964,7 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       }
       // Listed gambling names in the history they sent → turned down, whatever the score (George 2026-12-13).
       if (await gamblingNotFit(svc, row, card)) return;
-      // Plainly AI-made proof (most AI reads agree, or the file has an AI tag) → ❌ (George 2026-11-29).
+      // Plainly AI-made proof (most AI reads agree, or the file names the AI tool) → ❌ (George 2026-11-29). An AI stamp alone waits for a person.
       // Papers sent after applying never turn anyone down by themselves, and the read covers all papers together: then
       // only their job photos count here, and the proof is a line on the card for a person.
       const fake = aiMadeEvidence(latePapersOf(row.income_files).length && row.grade ? { ...row.grade, income: null } : row.grade);

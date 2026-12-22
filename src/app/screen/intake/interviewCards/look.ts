@@ -5,6 +5,7 @@
 import { CARD_STRINGS, type CardKey, fill } from '@/app/screen/intake/interviewCards/strings';
 import type { Evidence, ILang, InterviewState, Question } from '@/lib/intake/interview';
 import type { TurnLine } from '@/lib/intake/typewriter';
+import { ORIGINALS_NOTE } from '@/lib/originalsOnly';
 
 type Ask = Extract<Question, { done: false }>;
 export const ART = '/intake-interview';
@@ -81,10 +82,10 @@ export const kickOf = (q: Ask, lang: ILang) =>
 /** The receive card for a photo ask: the word for the document and its three notes. */
 export const dropOf = (photo: string | null, lang: ILang) =>
    photo === 'bill'
-      ? { doc: S('docBill', lang), hi: S('bHi', lang), notes: [S('bN1', lang), S('bN2', lang)], btn: S('bBtn', lang) }
+      ? { doc: S('docBill', lang), hi: S('bHi', lang), notes: [S('bN1', lang), S('bN2', lang), ORIGINALS_NOTE[lang]], btn: S('bBtn', lang) }
       : photo === 'other_account'
-        ? { doc: S('docPhoto', lang), hi: S('oHi', lang), notes: [S('oN1', lang), S('oN2', lang)], btn: S('oBtn', lang) }
-        : { doc: S('docProof', lang), hi: S('recvHi', lang), notes: [S('recvN1', lang), S('recvN2', lang), S('recvN3', lang)], btn: S('recvBtn', lang) };
+        ? { doc: S('docPhoto', lang), hi: S('oHi', lang), notes: [S('oN1', lang), S('oN2', lang), ORIGINALS_NOTE[lang]], btn: S('oBtn', lang) }
+        : { doc: S('docProof', lang), hi: S('recvHi', lang), notes: [S('recvN1', lang), S('recvN2', lang), S('recvN3', lang), ORIGINALS_NOTE[lang]], btn: S('recvBtn', lang) };
 
 /** The help rounds' other ways, by item (the help table's alternative, said as on the design's chooser). */
 export const ALT_WAYS: Record<string, Array<{ id: string; label: CardKey; sub: CardKey }>> = {

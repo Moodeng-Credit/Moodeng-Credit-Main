@@ -419,7 +419,7 @@ They were also asked for about 1 month of proof of income (e-wallet or bank hist
 - 8-10: about a month of real income in their name that fits the job and income they described
 - 5-7: real income but thin, short, someone else's name, or only partly fits what they said
 - 2-4: barely any income, or it clearly contradicts what they said
-- 0-1: not proof of income at all, or "warnings" show signs of an edited or AI-made file (a sum that does not add up is not enough by itself)
+- 0-1: not proof of income at all, or "warnings" show signs of an edited or AI-made file (a sum that does not add up is not enough by itself, and neither is an AI stamp or an enhanced look: photo enhancers like Remini cause both)
 ${OWN_PAPER_PROMPT}
 Then review everything together: does the name on the document match their name, does the job and income they said match the document, do the answers agree with each other. Put each thing that does not add up in "flags" (short plain English); leave it empty when everything fits.
 ${MEDICAL_PROMPT}

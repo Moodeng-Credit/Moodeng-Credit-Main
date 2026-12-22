@@ -70,7 +70,7 @@ export default function WorryProof({ worry }: { worry: Worry }) {
                ) : null}
                <p>
                   <b>What it proves:</b> an AI tool made or redrew this picture. It does not prove the numbers are false. Ask for the
-                  original file.
+                  original photo, from before any app.
                </p>
             </>
          ) : null}
