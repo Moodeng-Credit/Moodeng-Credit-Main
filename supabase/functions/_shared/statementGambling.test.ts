@@ -11,12 +11,14 @@ import {
    gamblingNotCheckedLine,
    gamblingRedFlag,
    keepEarlierGambling,
+   LINES_PROMPT,
    photoMark,
    salvageLines,
    scanForGambling,
    scannedPdfNames,
    summarizeGambling,
-   toAiLines
+   toAiLines,
+   toPesos
 } from './statementGambling.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
 import { plainRedFlags } from './preScreeningAsk.ts';
@@ -281,4 +283,12 @@ Deno.test('photo check: a scanned PDF is photos; a send with no photos is not re
    });
    assertEquals([calls, (c as unknown as { listed: Array<{ name: string }> }).listed.map((l) => l.name)], [1, ['BingoPlus']]);
    assertEquals(await checkPhotosForGambling({ ...photoOpts, files: [{ name: 'x.csv', mime: 'text/csv', bytes: new Uint8Array([1]) as Uint8Array<ArrayBuffer> }] }), null);
+});
+
+Deno.test('the example answer shows a betting line with its amount, and an amount written as words still counts', () => {
+   const example = LINES_PROMPT.slice(LINES_PROMPT.lastIndexOf('{"lines"'));
+   const bet = JSON.parse(example).lines.find((l: { betting: boolean }) => l.betting);
+   assertEquals(Object.keys(bet), ['text', 'betting', 'name', 'amount', 'dir', 'when']);
+   assertEquals([1200, '1,200.00', '₱50', '-10.00', 'PHP 9,615.5'].map(toPesos), [1200, 1200, 50, 10, 9615.5]);
+   assertEquals([null, '', 'n/a', '12/06', '1.200.00', NaN].map(toPesos), [null, null, null, null, null, null]);
 });

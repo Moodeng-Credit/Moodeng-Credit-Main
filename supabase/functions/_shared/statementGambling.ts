@@ -211,9 +211,17 @@ Copy EVERY transaction line you can see, in order, into "lines": "text" = the de
 Set "betting": true on a line that is money to or from online gambling or gaming: a casino, betting, e-sabong, bingo, lotto, slots, color game or e-games site or app, or the company behind one (e.g. BingoPlus, ArenaPlus, Casino Plus, OKBet, GameZone / Gamemaster, Playmate Leisure, ArionPlay, Solaire Online, Okada Online, PeryaGame, Lucky Cola, JILI, PHLWin, Bet88, 747Live, DigiPlus), and put that site's name in "name". Winnings paid out by such a site count too. On a betting line only, also give "amount": the pesos printed for that line as a plain number (null when you can't read it, never the balance), "dir": "out" when the money went to the site, "in" when it came back from it, and "when": the date and time printed for it, or null.
 Never mark as betting: shops, food, load, bills, banks and e-wallet transfers, payment gateways on their own (Starpay, PayMongo, ECPay, Bancnet), people's names, or mobile game top-ups unless they are casino or betting games.
 Not a transaction history (a payslip, an ID, a chat): "lines": [].
-Reply with only json: {"lines":[{"text":"...","betting":false,"name":null}]}`;
+Reply with only json: {"lines":[{"text":"...","betting":false,"name":null},{"text":"...","betting":true,"name":"...","amount":50.00,"dir":"out","when":"..."}]}`;
 
 type AiLine = { text: string; amount: number | null; dir: string | null; betting: boolean; name: string | null; when?: string | null };
+
+/** 1200, "1,200.00" or "₱-50.00" → a number; anything else is not read. Pure. */
+export const toPesos = (v: unknown): number | null => {
+   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+   if (typeof v !== 'string') return null;
+   const m = /^\s*[-+]?\s*(?:₱|PHP|P)?\s*[-+]?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*(?:PHP)?\s*$/i.exec(v);
+   return m ? Number(`${m[1].replace(/,/g, '')}${m[2] ?? ''}`) : null;
+};
 
 /** The AI's reply → clean lines. Pure. */
 export const toAiLines = (raw: unknown): AiLine[] => {
@@ -224,7 +232,7 @@ export const toAiLines = (raw: unknown): AiLine[] => {
          const text = typeof o.text === 'string' ? o.text.trim() : '';
          return {
             text,
-            amount: typeof o.amount === 'number' && Number.isFinite(o.amount) ? o.amount : null,
+            amount: toPesos(o.amount),
             dir: typeof o.dir === 'string' ? o.dir : null,
             betting: o.betting === true,
             name: typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, 60) : null,
@@ -582,7 +590,7 @@ export const keepEarlierGambling = (now: StatementGambling | null, before: State
 // applicants the team knows had (or didn't have) gambling in their history. {"gambling_bench": true} on
 // kyc-cross-check re-checks each one's files with today's check and says which it found. Writes nothing.
 export type BenchCase = { id: string; gambling: boolean };
-export type BenchResult = { id: string; expected: boolean; found: number; names: string[]; checked: StatementGambling['checked'] | null; error: string | null; ok: boolean };
+export type BenchResult = { id: string; expected: boolean; found: number; names: string[]; checked: StatementGambling['checked'] | null; error: string | null; ok: boolean; /** How much was bet (betSize.ts). */ bet?: BetSize | null };
 
 /** Score the bench: caught = expected gambling and found, false alarms = found on a clean one. Pure. */
 export const benchScore = (rows: readonly BenchResult[]) => {
@@ -635,7 +643,8 @@ export async function gamblingBench(svc: SupabaseClient, onlyIds?: string[] | nu
                      names: (g?.names ?? []).map((n) => `${n.name} ×${n.count}`),
                      checked: g?.checked ?? null,
                      error: g?.error ?? null,
-                     ok: c.gambling === found > 0
+                     ok: c.gambling === found > 0,
+                     bet: g?.bet ?? null
                   };
                } catch (err) {
                   return { id: c.id, expected: c.gambling, found: 0, names: [], checked: null, error: err instanceof Error ? err.message : String(err), ok: false };
