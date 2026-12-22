@@ -1,11 +1,13 @@
 # Credit record
 
-**Status, 2026-12-20 evening: items 1 to 5 of "What must be built first" are built and on the live
-database behind the `credit_record` switch, which is at `test`: only test accounts see the card, and no
-borrower sees it or can share yet. See "Built so far" below.** The home page in `public/landing/`
+**Status, 2026-12-22: items 1 to 5 of "What must be built first" are built and on the live database, and
+the `credit_record` switch is `on`: every borrower sees the card and can share. It went on after visitors
+with no account stopped getting names, usernames and wallet addresses (George, 22 December: "hide names
+and wallets first, then turn the record on"). See "Built so far" below.** The home page in `public/landing/`
 was trimmed the same day so it says only what is true today: it shows a sample record and what goes
-on it, and it does not promise sharing, the payslip path or an agency flow. The parts that were cut
-(the "Take it with you" section, the "Show it to" chips, the "Who can see my record?" answer, the
+on it, and it does not promise the payslip path or an agency flow. The "Take it with you" section and
+the "Who can see my record?" answer went back on the home page on 22 December, when sharing went on
+for everyone. The parts still cut (the "Show it to" chips, the
 "It starts with your payslip" screens, the agency steps and the `/agencies` page) are in commit
 `f42c577e7` and come back as each piece below is built.
 
@@ -112,12 +114,12 @@ Each cut part of the home page comes back when its piece is built:
 When `/agencies` comes back (from commit `f42c577e7`): remove the `noindex` tag, the "Draft, not live" line
 and the three flags, and add its route to `vercel.json` again.
 
-## Built so far (items 1 to 5, switch at `test`)
+## Built so far (items 1 to 5, switch `on`)
 
 Everything sits behind one switch, `telegram_bot_settings` key `credit_record`: `off` (default), `test`
 (only accounts marked `users.is_test`), `on`. While it is off the app shows nothing, and every function answers nothing.
 
-On live since 20 December 2026: the migration is applied and the switch is at `test`. Checked there:
+On live since 20 December 2026 at `test`, and `on` since 22 December 2026. Checked on 20 December at `test`:
 a visitor with the public key gets nothing for an unknown code and cannot call the other functions or
 read the table; `/r/<code>` on the live site shows the neutral line and sends the no-index and
 no-referrer headers; a real borrower gets "off"; a test account with a checked ID gets the card. The
@@ -155,29 +157,44 @@ open requests and notes that are for sale. Borrower and lender read their own lo
 August change was applied straight to live and was missing from the repo. Migration
 `20261220230000_loans_public_read_unpaid_only.sql` adds it and closes one gap: a paid loan that still
 carried the for-sale flag could be read by anyone (one loan). After it, nobody outside a loan can read the
-day it was paid from the database. The days are still public another way, through the chain: see the next
-paragraph. Tests: `supabase/tests/loans_public_read.sh`.
+day it was paid from the database. Tests: `supabase/tests/loans_public_read.sh`.
 
-**Still public, and George's call before the switch goes on for everyone.** The record prints the first
-name and last initial from the checked ID. The request board and `/user/:username` are public by design: a
-visitor with no account can read every username and display name (`public_user_profiles`), anyone's limit
-(`get_public_credit_limit`), and the amount and reason of every open request. On 20 December 2026, for 21
-of the 40 borrowers with a repaid loan the display name starts with the same first name. So a person
-holding a record can often find the same borrower's public profile, see the limit, and see amount and
-reason while a request is open. The landing "Just funded" list also shows initials, amount and time for
-the last six funded loans.
+Since 22 December 2026 that listing rule is for people with an account only: see the next paragraph.
 
-There is a second way that needs no name. An open request shows a visitor more than its card does: the
-borrower's wallet address, the limit at the time, the salary day and why a request is on hold (on 20
-December, 6 of the 8 open requests carried a wallet address). Repayments are USDC on Base, so with a wallet
-address anyone can see the days that wallet paid, and match them to the stamp days on a record. That leads
-to the user id, the username, and the amount and reason of the request. Showing only the month on each
-stamp makes this match harder, not impossible.
+**Visitors with no account get no names and no wallets (22 December 2026).** The record prints the first
+name and last initial from the checked ID. Until 22 December a visitor could read every username and
+display name (`public_user_profiles`) and, on every open request, the borrower's user id and wallet
+address (`loans`). A name was often enough to find the same borrower's profile (on 20 December, for 21 of
+the 40 borrowers with a repaid loan the display name started with the same first name), and a wallet
+address shows on Base the days it paid, which match the stamp days on a record. Either way led from a
+shared record to a username, an amount and a reason.
 
-None of this comes from the record page; it is what the public board and profile show today. Closing it
-means giving signed-out visitors only what a request card needs (no wallet address, limit, salary day or
-hold reason), and deciding how much of a name they see. That changes the board and the profile page for
-visitors, so it is George's call.
+Migration `20261222180000_visitors_no_names_no_wallets.sql` closes both. A visitor is someone with no
+account: signed out, or a guest session (a sign-in without an email, which anyone can start). For a
+visitor:
+
+- `public_user_profiles` returns no rows (a guest still reads their own).
+- `loans` returns no rows. The public screens ask two functions instead, `visitor_request_board()` and
+  `visitor_loan_card(loan id)`, which give the amount, what to pay back, the reason and the dates of an
+  open request (or of a note that can still be bought) and nothing else: no name, username, user id,
+  wallet address, hash, on-chain id, limit, salary day or hold reason. The list of columns is a
+  whitelist, so a column added to `loans` later stays hidden until it is named there.
+- `get_user_id_by_username` answers nothing.
+- On screen: the request board and `/lend/loan/<id>` say "a Moodeng borrower", and `/user/<username>`
+  (with its two sub-pages) says "Sign in to see this profile".
+
+Tests: `supabase/tests/visitor_reads.sh` (50 checks), `src/test/visitorReads.test.ts`.
+Pictures: [before and after](pr-assets/visitor-reads-before-after.jpg).
+
+Not changed, on purpose:
+
+- A person with an account sees what they saw before: names and usernames of other people, and on an open
+  request the borrower's wallet address (funding needs it). Making an account is open to anyone, so this
+  is a door with a sign-in on it, not a wall. Closing it further means deciding what a lender may see
+  before funding.
+- Limits: `get_public_credit_limit` still answers anyone who has a user id. A visitor no longer gets user
+  ids from us.
+- The home page's "Just funded" list: initials, amount and time of the last six funded loans.
 
 ## Open decisions (George)
 

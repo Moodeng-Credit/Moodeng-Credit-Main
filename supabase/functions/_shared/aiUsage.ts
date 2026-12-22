@@ -4,7 +4,8 @@
 // the weekly line in loan-weekly-digest turns these into dollars per pre-screening and per income doc.
 // Fire and forget: logging can never slow or break the call it measures.
 
-export type AiTokens = { input: number; output: number };
+/** model = who really answered, when it was not the model the caller names (mainAi.ts). */
+export type AiTokens = { input: number; output: number; model?: string };
 
 /** Gemini usageMetadata → tokens (thinking is billed as output). Null when it isn't there. Pure. */
 export const geminiTokens = (json: unknown): AiTokens | null => {
@@ -19,7 +20,8 @@ export const chatTokens = (json: unknown): AiTokens | null => {
    const u = (json as { usage?: Record<string, unknown> } | null)?.usage;
    if (!u) return null;
    const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-   return { input: n(u.prompt_tokens), output: n(u.completion_tokens) };
+   const model = (json as { model?: unknown }).model;
+   return { input: n(u.prompt_tokens), output: n(u.completion_tokens), ...(typeof model === 'string' && model.startsWith('gemini') ? { model } : {}) };
 };
 
 /** Saves one row; never throws, never awaited by callers' results. */
@@ -31,7 +33,7 @@ export const logAiUsage = (feature: string, model: string, tokens: AiTokens | nu
    const write = fetch(`${url}/rest/v1/ai_usage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: key, Authorization: `Bearer ${key}`, Prefer: 'return=minimal' },
-      body: JSON.stringify({ feature: feature.slice(0, 40), model: model.slice(0, 60), input_tokens: Math.round(tokens.input), output_tokens: Math.round(tokens.output) })
+      body: JSON.stringify({ feature: feature.slice(0, 40), model: (tokens.model ?? model).slice(0, 60), input_tokens: Math.round(tokens.input), output_tokens: Math.round(tokens.output) })
    }).catch(() => undefined);
    // The function may reply (and be stopped) right after the AI call, e.g. a quick tip: keep it alive
    // until the row is written. Same pattern as admin-fund-loan.

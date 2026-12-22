@@ -8,6 +8,10 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 import { DOCUMENT_SCANS_KEY, GEMINI_COPY_FEATURE } from './documentScans.ts';
 import { type Extracted, SCAN_NOTE } from './incomeDocs.ts';
 import { copyProofFiles, pingProofRequest } from './proofRequests.ts';
+import { setMainAi } from './mainAi.ts';
+
+// Another test file may have set SUPABASE_URL: the switch is never looked up here.
+setMainAi({ gemini: false, key: null });
 
 type Call = { table: string; op: string; cols?: string; payload?: unknown; filters: unknown[][]; single?: boolean };
 

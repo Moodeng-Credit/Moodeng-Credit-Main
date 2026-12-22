@@ -81,7 +81,7 @@ describe('follow-up page (sample)', () => {
       // Counts on the first three (whole list), none on Calls, Log or Contract.
       expect(tabs).toEqual(['Overdue5', 'Soon4', 'New1', 'Calls', 'Log', 'Contract']);
       expect(text()).toContain('Tried 3 times · last: no answer (yesterday)');
-      expect(text()).toContain('No answer 3 days. Try Facebook, or tell the team.');
+      expect(text()).toContain('No answer on 3 days. Try a Facebook message.');
       expect(text()).toMatch(/Said [A-Z][a-z]{2} \d+, not paid yet/);
       expect(text()).toContain('Wrong number: tell the team');
       // Call buttons use tel: links.
@@ -104,6 +104,21 @@ describe('follow-up page (sample)', () => {
       expect(text()).toContain('Nemo Nocontact');
       expect(text()).toContain('Repaid after');
       expect(rpc).not.toHaveBeenCalled();
+   });
+
+   it('finds a person on any list by name or number, and says who is left today', async () => {
+      expect(container.querySelector('[data-testid="follow-up-today"]')!.textContent).toMatch(/^\d+ left today/);
+      const box = container.querySelector<HTMLInputElement>('input[type="search"]')!;
+      const headings = () => Array.from(container.querySelectorAll('[role="tabpanel"] h2')).map((h) => h.textContent);
+      await typeInto(box, '0917 000 0001');
+      expect(headings()).toEqual(['Overdue']);
+      expect(text()).toContain('Testa Sampleton');
+      expect(text()).not.toContain('Mocky Placeholder');
+      await typeInto(box, 'zzz');
+      expect(text()).toContain('Nobody on your lists with that name or number');
+      await typeInto(box, '');
+      expect(headings()).toContain('Their pay day passed');
+      expect(headings()).toContain('The team takes over');
    });
 
    it('Skip after a tap moves the card under Done today', async () => {
@@ -485,7 +500,8 @@ describe('follow-up page: "Call again this evening"', () => {
                      contacted_today: true,
                      tries: 1
                   }
-               ]
+               ],
+               due_soon: [{ key: 's', first_name: 'Sol', full_name: 'Sol Soon', owed: 10, days_left: 1 }]
             },
             error: null
          })) as never);
@@ -522,7 +538,80 @@ describe('follow-up page: "Call again this evening"', () => {
    it('comes first at 5 PM', async () => {
       expect(await sectionsAt('2026-12-22T17:00:00+08:00')).toEqual(['Call again this evening', 'Overdue']);
    });
+   it('Calls tab: a missed call before 3 PM comes back this evening, not tomorrow', async () => {
+      vi.setSystemTime(new Date('2026-12-22T10:00:00+08:00'));
+      await renderAt('/follow-up-preview?tab=calls');
+      const tapFirst = () =>
+         click(
+            Array.from(container.querySelectorAll<HTMLElement>('[data-testid="call-row"] button')).find(
+               (b) => b.textContent === 'No answer'
+            )!
+         );
+      await tapFirst();
+      expect(text()).toContain('call again this evening, from your Overdue or Soon list.');
+      vi.setSystemTime(new Date('2026-12-22T15:00:00+08:00'));
+      await tapFirst();
+      expect(text()).toContain('back tomorrow.');
+   });
    it('is Done today after 8 PM', async () => {
       expect(await sectionsAt('2026-12-22T20:00:00+08:00')).toEqual(['Overdue', 'Done today']);
+   });
+   it('says it is too late to call from 8 PM, and nothing during the day', async () => {
+      await sectionsAt('2026-12-22T20:00:00+08:00');
+      expect(text()).toContain('Too late to call now. Call between 10 AM and 8 PM');
+   });
+   it('shows when the missed call was', async () => {
+      await sectionsAt('2026-12-22T17:00:00+08:00');
+      expect(text()).toContain('Called today at 10:00 AM · No answer');
+      expect(text()).not.toContain('to call now');
+   });
+   it('from 5 PM the other tab points to people to call again', async () => {
+      await sectionsAt('2026-12-22T17:00:00+08:00');
+      expect(text()).not.toContain('more to call again');
+      await click(Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]')).find((t) => t.textContent?.startsWith('Soon'))!);
+      await click(button('1 more to call again on Overdue'));
+      expect(text()).toContain('Mia Missed');
+   });
+   it('the Calls tab says it is too late too', async () => {
+      await sectionsAt('2026-12-22T21:00:00+08:00');
+      await click(button('Calls'));
+      expect(text()).toContain('Too late to call now.');
+   });
+});
+
+describe('follow-up page: a call with no result saved', () => {
+   beforeEach(async () => {
+      (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      await renderAt('/follow-up-preview');
+   });
+   afterEach(() => {
+      act(() => root.unmount());
+      container.remove();
+   });
+   const card = () => Array.from(container.querySelectorAll('li')).find((li) => li.textContent?.includes('Testa Sampleton'))!;
+   const inCard = (label: string) =>
+      Array.from(card().querySelectorAll<HTMLElement>('button, a')).find((b) => b.textContent?.trim() === label)!;
+
+   it('call, then a message: the call still waits on top, and one tap notes "Cannot be reached"', async () => {
+      await click(inCard('Call'));
+      await click(inCard('Skip'));
+      await click(inCard('WhatsApp'));
+      await click(inCard('Skip'));
+      expect(card().closest('section')!.querySelector('h2')!.textContent).toBe('Save what happened');
+      expect(card().textContent).toContain('Called today · nothing saved yet');
+      await click(inCard('Add what happened'));
+      await click(inCard('No answer'));
+      await click(inCard('Cannot be reached'));
+      await click(inCard('Talked'));
+      expect(card().querySelector('textarea')!.value).toBe('');
+      await click(inCard('No answer'));
+      await click(inCard('Cannot be reached'));
+      expect(card().querySelector('textarea')!.value).toBe('Cannot be reached');
+      await click(inCard('Save'));
+      expect(text()).not.toContain('Save what happened');
+      expect(card().textContent).toContain('Cannot be reached');
    });
 });

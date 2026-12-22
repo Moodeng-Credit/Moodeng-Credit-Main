@@ -1,5 +1,6 @@
 import { withToday } from './aiToday.ts';
 import { ASK_PROMPT, type AskDraft, type AskFacts, PLAIN_MESSAGE, toAskDraft } from './askPapersDraft.ts';
+import { aiName, chatFetch } from './mainAi.ts';
 
 export const ASK_MODEL = 'deepseek-flash';
 
@@ -14,7 +15,7 @@ export const draftAsk = async (
 ): Promise<AskDraft> => {
    if (!apiKey) return { ai: false, message: PLAIN_MESSAGE, notes: [] };
    try {
-      const res = await fetch('https://api.deepseek.com/chat/completions', {
+      const res = await chatFetch({
          method: 'POST',
          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
          signal: AbortSignal.timeout(20_000),
@@ -29,7 +30,7 @@ export const draftAsk = async (
             ]
          })
       });
-      if (!res.ok) throw new Error(`DeepSeek ${res.status}`);
+      if (!res.ok) throw new Error(`${aiName(res)} ${res.status}`);
       const body = await res.json();
       used(body);
       return toAskDraft(JSON.parse(body?.choices?.[0]?.message?.content ?? ''), facts);

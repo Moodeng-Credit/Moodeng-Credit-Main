@@ -18,11 +18,10 @@
 // Keys: DB vault GEMINI_API_KEY via public.gemini_api_key() (service_role only); DEEPSEEK_API_KEY in the environment.
 import { withToday } from './aiToday.ts';
 import { chatTokens, geminiTokens, logAiUsage } from './aiUsage.ts';
-import { GEMINI_MODEL } from './geminiModel.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { gifToPng, isGif } from './gifToPng.ts';
+import { chatFetch } from './mainAi.ts';
 
-const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
-const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
 /** DeepSeek's model that sees pictures (as incomeDocs.ts READER_MODEL; that file is too heavy to load for one word). */
 const DEEPSEEK_MODEL = 'deepseek-flash';
 
@@ -114,7 +113,7 @@ export async function deepseekCategory(img: Photo): Promise<Category | null> {
    try {
       // Asked once more when their JSON mode answers blank, or when we asked too much at once (429).
       for (let attempt = 0; attempt < 2; attempt++) {
-         const res = await fetch(DEEPSEEK_URL, {
+         const res = await chatFetch({
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
             signal: AbortSignal.timeout(15_000),
@@ -179,9 +178,9 @@ async function geminiCategory(svc: any, img: Photo): Promise<Category | 'unsorte
    try {
       const { data: key } = await svc.rpc('gemini_api_key');
       if (typeof key !== 'string' || !key) return 'unchecked';
-      const res = await fetch(`${URL_BASE}/${GEMINI_MODEL}:generateContent`, {
+      const res = await geminiFetch(key, {
          method: 'POST',
-         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+         headers: { 'Content-Type': 'application/json' },
          signal: AbortSignal.timeout(30_000),
          body: JSON.stringify({
             systemInstruction: { parts: [{ text: withToday(SYSTEM) }] },

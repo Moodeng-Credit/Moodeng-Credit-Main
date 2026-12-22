@@ -16,7 +16,9 @@
 // Since 2026-12-16 the screenshots go through their website link (sendLink.ts), not the chat; `url` null = old words.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { openLockedPdf, readIncomeProof, readPdfInfo } from './incomeDocs.ts';
+import { photoReaderFor } from './photoReader.ts';
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
+import { type LatePapers, latePapersOf } from './latePapers.ts';
 import { type Lang, langOf } from './messengerIncomeDocReply.ts';
 import { looksLikePasswordReply } from './pdfPasswordShape.ts';
 import { sendPushToUser } from './pushDelivery.ts';
@@ -52,6 +54,22 @@ export const pagesHere = (lang: Lang, url: string | null, inChat: string) =>
            id: `Buka PDF-nya di HP-mu, screenshot setiap halaman lalu tambahkan di sini 📸 👉 ${url}`
         }[lang];
 
+/** Why it is safe to send the password. Only what is true: the opened copy of the file stays with the team, so no word on deleting. Pure. */
+export const PASSWORD_SAFE: Record<Lang, string> = {
+   en: 'We only use the password to open this file. We never share it outside our team. 🤝',
+   // FIL: native check
+   fil: 'Gagamitin lang namin ang password para buksan ang file na ito. Hindi namin ito ibibigay sa kahit sino sa labas ng team namin. 🤝',
+   // ID: native check
+   id: 'Kata sandinya hanya kami pakai untuk membuka file ini. Tidak pernah kami bagikan ke luar tim kami. 🤝'
+};
+/** Where to find it: GCash's own rule, the same words as on /documents. Not for Indonesia. */
+const GCASH_HINT: Record<Lang, string[]> = {
+   en: ['From GCash? It is your surname in small letters + the last 4 digits of your number. Example: delacruz1234'],
+   // FIL: native check
+   fil: ['Galing sa GCash? Apelyido mo sa maliliit na letra + huling 4 na numero ng number mo. Halimbawa: delacruz1234'],
+   id: []
+};
+
 /** The Messenger message, in their language. Pure. */
 export const lockedPdfText = (name: string, lang: Lang, url: string | null = null) => {
    const first = firstName(name);
@@ -60,7 +78,10 @@ export const lockedPdfText = (name: string, lang: Lang, url: string | null = nul
          `Hi ${first}! 🔒 Naka-lock ng password ang PDF na pinadala mo bilang proof of income, kaya hindi namin ito mabuksan.`,
          '',
          `1️⃣ I-reply dito ang password ng PDF 🔑`,
+         ...GCASH_HINT.fil,
          `2️⃣ Hindi mo alam ang password? ${pagesHere(lang, url, 'Buksan ang PDF sa phone mo at i-send dito sa chat na ito ang screenshots ng bawat page 📸')}`,
+         '',
+         PASSWORD_SAFE.fil,
          '',
          'Salamat! 🦛'
       ].join('\n');
@@ -71,16 +92,85 @@ export const lockedPdfText = (name: string, lang: Lang, url: string | null = nul
          `1️⃣ Balas di sini dengan kata sandi PDF-nya 🔑`,
          `2️⃣ Tidak tahu kata sandinya? ${pagesHere(lang, url, 'Buka PDF-nya di HP-mu lalu kirim screenshot setiap halaman ke chat ini 📸')}`,
          '',
+         PASSWORD_SAFE.id,
+         '',
          'Terima kasih! 🦛'
       ].join('\n');
    return [
       `Hi ${first}! 🔒 The PDF you sent as proof of income is locked with a password, so we can’t open it.`,
       '',
       `1️⃣ Reply here with the PDF’s password 🔑`,
+      ...GCASH_HINT.en,
       `2️⃣ Don’t know the password? ${pagesHere('en', url, 'Open the PDF on your phone and send us screenshots of every page here in this chat 📸')}`,
+      '',
+      PASSWORD_SAFE.en,
       '',
       'Thank you! 🦛'
    ].join('\n');
+};
+
+/** Their password opened one PDF and another is still locked. Pure. */
+export const ONE_STILL_LOCKED: Record<Lang, (first: string) => string> = {
+   en: (f) => `Thank you, ${f}! That password opened one PDF ✅ Another one is still locked 🔒 Reply here with its password 🔑 ${PASSWORD_SAFE.en}`,
+   // FIL: native check
+   fil: (f) => `Salamat, ${f}! Nabuksan ng password ang isang PDF ✅ May isa pang naka-lock 🔒 I-reply dito ang password nito 🔑 ${PASSWORD_SAFE.fil}`,
+   // ID: native check
+   id: (f) => `Terima kasih, ${f}! Kata sandinya membuka satu PDF ✅ Satu lagi masih terkunci 🔒 Balas di sini dengan kata sandinya 🔑 ${PASSWORD_SAFE.id}`
+};
+
+/**
+ * Every file under its own name. Passwords are matched to files by name, so two files called "statement.pdf" would
+ * otherwise count as opened when only one was. Pure.
+ */
+export const withOwnNames = <T extends { path: string; name?: string | null }>(files: readonly T[]): Array<T & { name: string }> => {
+   const used = new Set<string>();
+   return files.map((f) => {
+      const name = f.name || f.path.split('/').pop() || 'file';
+      const dot = name.lastIndexOf('.');
+      const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+      let own = name;
+      for (let n = 2; used.has(own); n++) own = `${stem} (${n})${ext}`;
+      used.add(own);
+      return { ...f, name: own };
+   });
+};
+
+/** The one reminder, when the PDF is still locked and nothing came. Pure. */
+export const lockedPdfReminder = (name: string, lang: Lang, url: string | null = null) => {
+   const first = firstName(name);
+   return {
+      en: [
+         `Hi ${first}! 🔒 Your PDF is still locked, so we can’t finish checking your proof of income.`,
+         '',
+         'Reply here with its password 🔑',
+         ...GCASH_HINT.en,
+         '',
+         PASSWORD_SAFE.en,
+         '',
+         `Don’t know it? ${pagesHere('en', url, 'Open the PDF on your phone and send us screenshots of every page here in this chat 📸')}`
+      ],
+      // FIL: native check
+      fil: [
+         `Hi ${first}! 🔒 Naka-lock pa rin ang PDF mo, kaya hindi pa namin matapos ang pag-check sa proof of income mo.`,
+         '',
+         'I-reply dito ang password nito 🔑',
+         ...GCASH_HINT.fil,
+         '',
+         PASSWORD_SAFE.fil,
+         '',
+         `Hindi mo alam? ${pagesHere('fil', url, 'Buksan ang PDF sa phone mo at i-send dito sa chat na ito ang screenshots ng bawat page 📸')}`
+      ],
+      // ID: native check
+      id: [
+         `Hai ${first}! 🔒 PDF-mu masih terkunci, jadi kami belum bisa selesai memeriksa bukti penghasilanmu.`,
+         '',
+         'Balas di sini dengan kata sandinya 🔑',
+         '',
+         PASSWORD_SAFE.id,
+         '',
+         `Tidak tahu? ${pagesHere('id', url, 'Buka PDF-nya di HP-mu lalu kirim screenshot setiap halaman ke chat ini 📸')}`
+      ]
+   }[lang].join('\n');
 };
 
 /** A password that didn't open the PDF (or one we couldn't use): open it yourself and send screenshots. Pure. */
@@ -156,7 +246,11 @@ type Card = { chat?: number | string; msg?: number } | null;
 type PsGrade = {
    pdf_locked?: boolean;
    pdf_unlock_asked_at?: string | null;
+   pdf_unlock_reminded_at?: string | null;
    pdf_unlocked_at?: string | null;
+   /** The files a typed password has opened (paths, never the password). */
+   pdf_opened?: string[] | null;
+   late_papers?: LatePapers | null;
    income?: { files: number; read: unknown; score: number | null; note: string } | null;
 };
 type PsRow = { id: string; name: string; user_id: string | null; team_decision?: string | null; team_card?: Card; grade?: PsGrade | null };
@@ -210,6 +304,87 @@ export async function askToUnlockPdf(svc: SupabaseClient, id: string): Promise<v
    } catch (err) {
       console.error('locked pdf ask failed', err instanceof Error ? err.message : err);
    }
+}
+
+const HOUR = 3_600_000;
+/** No password this long after the ask: one reminder. Before 23 hours, while Messenger still lets us write to them. */
+export const REMIND_AFTER_MS = 4 * HOUR;
+export const REMIND_BEFORE_MS = 23 * HOUR;
+
+type RemindRow = PsRow & { status?: string | null; graded_at?: string | null; income_files?: unknown };
+/** Still locked, asked a while ago, nobody decided, not reminded, and no other paper came since. Pure. */
+export const lockedPdfReminderDue = (row: RemindRow, now: number): boolean => {
+   const g = row.grade;
+   const at = Date.parse(g?.pdf_unlock_asked_at ?? '');
+   if (!row.user_id || row.team_decision || !g?.pdf_locked || g.pdf_unlocked_at || g.pdf_unlock_reminded_at || !Number.isFinite(at)) return false;
+   if (now - at < REMIND_AFTER_MS || now - at >= REMIND_BEFORE_MS) return false;
+   // Another locked PDF is no answer: they may have sent the same file again.
+   const alsoLocked = new Set((g.late_papers?.files ?? []).filter((f) => f.locked).map((f) => f.path));
+   return !latePapersOf(row.income_files).some((f) => Date.parse(f.added_at ?? '') > at && !alsoLocked.has(f.path));
+};
+
+/**
+ * The sweep (preScreeningAsk.preScreeningSweep, daytime only): one reminder to each person whose PDF is still locked,
+ * and one line under their card. Returns who. Dry = says who, sends and saves nothing. Never throws.
+ */
+export async function remindLockedPdfs(svc: SupabaseClient, opts: { dry?: boolean; now?: number } = {}): Promise<string[]> {
+   const now = opts.now ?? Date.now();
+   const out: string[] = [];
+   try {
+      const { data, error } = await svc
+         .from('pre_screenings')
+         .select('id, name, user_id, team_decision, team_card, grade, status, graded_at, income_files')
+         .is('team_decision', null)
+         .eq('status', 'graded')
+         .eq('grade->>pdf_locked', 'true')
+         .gte('grade->>pdf_unlock_asked_at', new Date(now - REMIND_BEFORE_MS).toISOString())
+         .limit(20);
+      if (error) throw new Error(error.message);
+      for (const row of ((data ?? []) as RemindRow[]).filter((r) => lockedPdfReminderDue(r, now))) {
+         // A paper sent on the website or in the chat since the ask: they are on it, no reminder.
+         const { data: docs, error: docsError } = await svc
+            .from('income_documents')
+            .select('id')
+            .eq('user_id', row.user_id!)
+            .gte('created_at', row.grade!.pdf_unlock_asked_at!)
+            .limit(1);
+         if (docsError || docs?.length) continue;
+         if (opts.dry) {
+            out.push(row.name);
+            continue;
+         }
+         // Marked first and only on the grade we read: never twice, and never over a password that opened it meanwhile.
+         const { data: claimed } = await svc
+            .from('pre_screenings')
+            .update({ grade: { ...row.grade, pdf_unlock_reminded_at: new Date(now).toISOString() } })
+            .eq('id', row.id)
+            .eq('status', 'graded')
+            .eq('graded_at', row.graded_at ?? '')
+            .is('team_decision', null)
+            .is('grade->>pdf_unlocked_at', null)
+            .is('grade->>pdf_unlock_reminded_at', null)
+            .select('id');
+         if (!claimed?.length) continue;
+         const { data: user } = await svc.from('users').select('messenger_psid, preferred_locale, market').eq('id', row.user_id!).maybeSingle();
+         const u = user as { messenger_psid: string | null; preferred_locale: string | null; market: string | null } | null;
+         const text = lockedPdfReminder(row.name, langOf(u?.preferred_locale, u?.market), await sendLinkFor(svc, row.user_id!));
+         const sent = await sendMessengerMessage(u?.messenger_psid, { text }).catch(() => ({ ok: false, reason: 'error' }));
+         if (sent.ok) out.push(row.name);
+         const card = row.team_card;
+         if (card?.chat && card.msg) {
+            await sendTelegramMessage(
+               card.chat,
+               sent.ok
+                  ? '🔒 Their PDF is still locked, so we reminded them on Messenger. Not approved until someone can read it.'
+                  : `🔒 Their PDF is still locked, and the Messenger reminder didn’t go through (${(sent as { reason?: string }).reason ?? 'failed'}). Send it yourself:\n\n${text}`,
+               { replyToMessageId: card.msg }
+            ).catch(() => undefined);
+         }
+      }
+   } catch (err) {
+      console.error('locked pdf reminder failed', err instanceof Error ? err.message : err);
+   }
+   return out;
 }
 
 /** A password they send in the 2 days after the ask is tried on the PDF, even after a ❌. Pure. */
@@ -301,20 +476,20 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
    // ❌ already: still read the PDF for the team, but never message them (rejected is final).
    const rejected = row.team_decision === 'not_fit';
    const files = await Promise.all(
-      (row.income_files ?? []).map(async (f) => {
+      withOwnNames(row.income_files ?? []).map(async (f) => {
          const d = await svc.storage.from('pre-screenings').download(f.path);
          if (d.error || !d.data) return null;
-         return { name: f.name || f.path.split('/').pop() || 'file', mime: f.mime || d.data.type || 'application/pdf', bytes: new Uint8Array(await d.data.arrayBuffer()) };
+         return { path: f.path, name: f.name, mime: f.mime || d.data.type || 'application/pdf', bytes: new Uint8Array(await d.data.arrayBuffer()) };
       })
    );
    const got = files.filter((f): f is NonNullable<typeof f> => !!f);
    const locked = got.filter((f) => isLockedPdf(f));
    if (!locked.length) return { done: 'no_locked_file' };
    const guesses = passwordGuesses(text);
-   const opened: Array<{ name: string; password: string }> = [];
+   const opened: Array<{ path: string; name: string; password: string }> = [];
    for (const f of locked) {
       const pw = await openLockedPdf(f.bytes, guesses);
-      if (pw) opened.push({ name: f.name, password: pw });
+      if (pw) opened.push({ path: f.path, name: f.name, password: pw });
    }
    // The income_definitions setting (incomeDefinitions.ts), read next to the account; only the read below uses it.
    const definitions = loadIncomeDefinitions(svc);
@@ -352,7 +527,7 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
    const read = await readIncomeProof(
       Deno.env.get('DEEPSEEK_API_KEY') ?? '',
       got.map((f) => (pwOf.has(f.name) ? { ...f, password: pwOf.get(f.name) } : f)),
-      (await definitions) ? { definitions: true } : {}
+      { ...((await definitions) ? { definitions: true } : {}), ...(await photoReaderFor(svc)) }
    ).catch((err) => {
       console.error('locked pdf: read after unlock failed', err instanceof Error ? err.message : err);
       return null;
@@ -366,11 +541,20 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
             ...row.grade,
             pdf_unlocked_at: at,
             pdf_locked: stillLocked,
+            pdf_opened: opened.map((o) => o.path),
             ...(read ? { income: { ...income, read, note: 'Opened with the password they sent on Messenger.' } } : {})
          }
       })
       .eq('id', row.id);
-   if (!rejected) await sendMessengerMessage(u?.messenger_psid, { text: WORKED[lang](firstName(row.name)) }).catch(() => undefined);
+   if (!rejected) {
+      const text = (stillLocked ? ONE_STILL_LOCKED : WORKED)[lang](firstName(row.name));
+      const told = await sendMessengerMessage(u?.messenger_psid, { text }).catch(() => ({ ok: false }));
+      // The other file was asked for just now: a password for it that does not work gets an answer (lockedPdfChat.ts).
+      if (stillLocked && told.ok) {
+         const paths = locked.filter((f) => !pwOf.has(f.name)).map((f) => f.path);
+         await svc.from('locked_pdfs').update({ asked_at: at }).eq('bucket', 'pre-screenings').in('path', paths).is('opened_at', null);
+      }
+   }
    const what = read?.readable
       ? [
            read.doc_type?.replace(/_/g, ' '),

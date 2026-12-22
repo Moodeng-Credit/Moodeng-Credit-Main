@@ -7,6 +7,10 @@ import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
 import { readIncomeDoc } from './incomeDocs.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
 import { classifyRead, docKindOf, docWordOf, openPdfWithUnpdf, undatedList, readStatementFiles, type StatementDeps, statementDeps, type StatementRowLite } from './statementRead.ts';
+import { setMainAi } from './mainAi.ts';
+
+// Another test file may have set SUPABASE_URL: the switch is never looked up here.
+setMainAi({ gemini: false, key: null });
 
 const UID = '00000000-0000-4000-8000-000000000001';
 const OTHER = '00000000-0000-4000-8000-000000000002';
@@ -311,6 +315,18 @@ Deno.test('a missing upload and a blurry photo are problems, never a crash', asy
    assert(r.ok);
    assertEquals(r.files.map((f) => f.problem), ['upload_failed', 'unreadable']);
    assertEquals(r.problem, 'upload_failed');
+});
+
+Deno.test('our reader broke (no AI credit): the check failed, never "wrong document", and nothing is saved', async () => {
+   const { deps, state } = world({ files: { [P('1.png')]: img('A'), [P('2.png')]: img('B') }, reads: { A: doc({}), B: doc({}) } });
+   const read = deps.read;
+   let n = 0;
+   deps.read = async (file, password, opts) =>
+      ++n === 1
+         ? await read(file, password, opts)
+         : { read: { ...(await read(file, password, opts)).read, readable: false, problem: 'DeepSeek 402: Insufficient Balance' }, doc: null, failed: true };
+   assertEquals(await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png'), P('2.png')] }), { ok: false, error: 'read_failed' });
+   assertEquals(state.saved.length, 0);
 });
 
 Deno.test('last month only: marked old (the card says what is still needed)', async () => {

@@ -30,6 +30,8 @@ export type ReadReply = {
    doc_word: string | null;
    /** What a wrong document was (statementRead.docKindOf); missing on an older reader. */
    doc_kind?: DocKind | null;
+   /** The unreadable files have their amounts cut off: the blur card asks for the whole page (missing on an older reader). */
+   cut?: boolean;
    locked_path: string | null;
    coverage: CoverageView & { window: Range };
    /** Money in and rows over every file so far; missing on an older reader or a long PDF (then nobody is asked). */

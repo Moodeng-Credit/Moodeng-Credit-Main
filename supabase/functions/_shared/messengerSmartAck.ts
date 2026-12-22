@@ -10,7 +10,7 @@
 // AI down, a bad answer or switch `messenger_smart_ack` = off → the old canned reply.
 // People without an account keep the canned reply + sign-up card (buildAutoReply).
 import { withToday } from './aiToday.ts';
-import { GEMINI_MODEL } from './geminiModel.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { fmtDate, loanTimingFor, payFromAt } from './messengerLoanTiming.ts';
 import { borrowerOwes } from './feeDiscountAmount.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
@@ -93,9 +93,9 @@ async function askGemini(svc: Svc, facts: AckFacts, now: number): Promise<string
       const { data: key } = await svc.rpc('gemini_api_key');
       if (typeof key !== 'string' || !key) return null;
       const chat = facts.messages.map((m) => `${m.from === 'them' ? 'Borrower' : 'Moodeng'}: ${m.text}`).join('\n');
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+      const res = await geminiFetch(key, {
          method: 'POST',
-         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+         headers: { 'Content-Type': 'application/json' },
          signal: AbortSignal.timeout(8000),
          body: JSON.stringify({
             systemInstruction: { parts: [{ text: withToday(ackPrompt(facts), now) }] },

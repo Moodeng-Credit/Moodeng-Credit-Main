@@ -14,7 +14,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
-import { GEMINI_MODEL } from './geminiModel.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { type GateDeps, type Heard, hearSound, soundPathOf } from './hearGate.ts';
 
 export type V2Question = {
@@ -662,9 +662,9 @@ export async function geminiSmallJson(
    file?: { mime: string; data: string },
    opts: { lowMedia?: boolean; feature?: string } = {}
 ): Promise<unknown> {
-   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+   const res = await geminiFetch(key, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
          systemInstruction: { parts: [{ text: system }] },
@@ -1105,6 +1105,7 @@ export const docCoachSystem = (
 Flag it ("ok": false) only when:
 - it is not the document asked for (a selfie, a random photo, a different document), or
 - the key parts can't be read (blurry, cut off so the name or the end date isn't visible), or
+- it is a money history (GCash, Maya, bank) with the amount, debit, credit or balance columns cut off or hidden, so how much each row was can't be seen, or
 - the description of a good document says it must be valid or recent and it is expired, or ends within 2 months of today, or is older than allowed.
 Otherwise "ok": true. When unsure, "ok": true.
 

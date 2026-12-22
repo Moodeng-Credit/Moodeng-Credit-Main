@@ -1,6 +1,6 @@
-// TEST ONLY (Admin → Test lab → "Statement photo reader", statementPhotoRead.ts): one Gemini read of statement
-// photos, for comparing readers. The prompt is the live reader's own (incomeDocs readerSystem: SYSTEM with its example
-// shape) plus STATEMENT_NOTE below; nothing live sends this prompt or calls this file.
+// One Gemini read of statement photos: Admin → Test lab → "Statement photo reader" (statementPhotoRead.ts), and live
+// when the statement_photo_reader switch is on (photoReader.ts). The prompt is the live reader's own (incomeDocs
+// readerSystem: SYSTEM with its example shape) plus STATEMENT_NOTE below.
 //
 // Media resolution (https://ai.google.dev/gemini-api/docs/generate-content/media-resolution, v1beta):
 //   whole / strips   generationConfig.mediaResolution = "MEDIA_RESOLUTION_HIGH" (the global setting, as prescreenV2.ts
@@ -10,11 +10,10 @@
 // If Gemini refuses either, its error text is returned as the arm's error; there is no fallback.
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
-import { GEMINI_MODEL } from './geminiModel.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { readerSystem } from './incomeDocs.ts';
 import type { TryResult } from './statementCalls.ts';
 
-const API = 'https://generativelanguage.googleapis.com';
 export const READER_TEST_FEATURE = 'reader_test';
 // About 65 rows per screenshot with their printed text is ~8k tokens, plus thinking; the live DeepSeek reader allows 16k.
 export const STATEMENT_MAX_OUTPUT_TOKENS = 20_000;
@@ -54,9 +53,10 @@ export const statementRequest = (
    parts: GeminiPart[],
    resolution: Resolution,
    now = Date.now(),
-   maxOutputTokens = STATEMENT_MAX_OUTPUT_TOKENS
+   maxOutputTokens = STATEMENT_MAX_OUTPUT_TOKENS,
+   system = statementSystem()
 ) => ({
-   systemInstruction: { parts: [{ text: withToday(statementSystem(), now) }] },
+   systemInstruction: { parts: [{ text: withToday(system, now) }] },
    contents: [{ role: 'user', parts }],
    generationConfig: {
       responseMimeType: 'application/json',
@@ -72,21 +72,22 @@ export type GeminiRead = { raw: Record<string, unknown>; input: number; output: 
 /**
  * One try, never thrown on a model answer: an HTTP error, no answer, a cut-off answer (finishReason MAX_TOKENS: rows
  * not parsed) or non-json comes back as `error` with the status, the finish reason and any billed tokens. Logs usage
- * as reader_test. Throws only when fetch itself does (timeout, network).
+ * under `feature`. Throws only when fetch itself does (timeout, network).
  */
 export const geminiTry = async (
    key: string,
    body: ReturnType<typeof statementRequest>,
    signal: AbortSignal,
    fetchImpl: typeof fetch = fetch,
-   model: string = GEMINI_MODEL
+   model: string = GEMINI_MODEL,
+   feature: string = READER_TEST_FEATURE
 ): Promise<TryResult> => {
-   const res = await fetchImpl(`${API}/v1beta/models/${model}:generateContent`, {
+   const res = await geminiFetch(key, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      headers: { 'Content-Type': 'application/json' },
       signal,
       body: JSON.stringify(body)
-   });
+   }, model, fetchImpl);
    const fail = { status: res.status, raw: null, input: 0, output: 0, finish: null, cutOff: false };
    if (!res.ok) return { ...fail, error: `gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 400)}` };
    const json = (await res.json()) as {
@@ -94,7 +95,7 @@ export const geminiTry = async (
       promptFeedback?: { blockReason?: string };
    };
    const tokens = geminiTokens(json);
-   logAiUsage(READER_TEST_FEATURE, model, tokens);
+   logAiUsage(feature, model, tokens);
    const billed = { ...fail, input: tokens?.input ?? 0, output: tokens?.output ?? 0 };
    const candidate = json.candidates?.[0];
    if (!candidate)

@@ -15,6 +15,7 @@ import {
 import { postDiscord } from '../_shared/discord.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { aiName, chatFetch } from '../_shared/mainAi.ts';
 
 // Serves the /admin "UX Health" tiles. Pulls a handful of AGGREGATE friction numbers
 // from PostHog (sign-in conversion, onboarding drop-off, rage clicks, errors) over the
@@ -193,7 +194,7 @@ async function aiSearch(body: any): Promise<Response> {
    const timer = setTimeout(() => ctrl.abort(), 15_000);
    let res: Response;
    try {
-      res = await fetch('https://api.deepseek.com/chat/completions', {
+      res = await chatFetch({
          method: 'POST',
          signal: ctrl.signal,
          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -217,7 +218,7 @@ async function aiSearch(body: any): Promise<Response> {
    } finally {
       clearTimeout(timer);
    }
-   if (!res.ok) return json({ error: `DeepSeek ${res.status}` }, 502);
+   if (!res.ok) return json({ error: `${aiName(res)} ${res.status}` }, 502);
 
    let parsed: any = {};
    try {

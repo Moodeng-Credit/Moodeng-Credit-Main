@@ -21,6 +21,7 @@ import { chatTokens, logAiUsage } from './aiUsage.ts';
 import { type DocKind, docKindOf } from './docKind.ts';
 import { photoKindOf, tellsWhy } from './photoNotProofWhy.ts';
 import { sendTelegramMessage } from './telegram.ts';
+import { aiName, chatFetch } from './mainAi.ts';
 
 export const WINDOW_DAYS = 14;
 /** A pattern needs this many different people before it can become a lesson. */
@@ -32,7 +33,6 @@ export const MAX_LIVE_WORDING = 12;
 export const MAX_WAITING_RULES = 5;
 export const ADMIN_BRAIN_URL = 'https://moodeng.app/admin/ai-brain';
 const MODEL = 'deepseek-v4-pro';
-const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
 
 type Lang = 'en' | 'fil' | 'id';
 type Say = Record<Lang, string>;
@@ -273,7 +273,7 @@ export const learnMessage = (
 const askDeepseek = async (data: unknown): Promise<unknown> => {
    const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
    if (!apiKey) throw new Error('DEEPSEEK_API_KEY not set');
-   const res = await fetch(DEEPSEEK_URL, {
+   const res = await chatFetch({
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       signal: AbortSignal.timeout(100_000),
@@ -290,7 +290,7 @@ const askDeepseek = async (data: unknown): Promise<unknown> => {
          ]
       })
    });
-   if (!res.ok) throw new Error(`DeepSeek ${res.status}: ${(await res.text()).slice(0, 200)}`);
+   if (!res.ok) throw new Error(`${aiName(res)} ${res.status}: ${(await res.text()).slice(0, 200)}`);
    const body = (await res.json()) as { choices?: Array<{ message?: { content?: string }; finish_reason?: string }> };
    logAiUsage('upload_lessons_learn', MODEL, chatTokens(body));
    if (body.choices?.[0]?.finish_reason === 'length') throw new Error('DeepSeek answer was cut off');

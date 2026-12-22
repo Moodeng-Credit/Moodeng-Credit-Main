@@ -102,16 +102,16 @@ export const fetchDeepSeekBalance = async (apiKey = Deno.env.get('DEEPSEEK_API_K
 
 const money = (amount: number, currency: string) => (currency === 'USD' ? `$${amount.toFixed(2)}` : `${amount.toFixed(2)} ${currency}`);
 
-/** The billing line(s) for the daily team ping. Null balance = couldn't check. */
-export const billingLines = (sendpulseUsd: number | null, deepseek: DeepSeekBalance | null): string[] => {
+/** The billing line(s) for the daily team ping. Null balance = couldn't check; 'off' = DeepSeek is not used now. */
+export const billingLines = (sendpulseUsd: number | null, deepseek: DeepSeekBalance | 'off' | null): string[] => {
    const sp =
       sendpulseUsd === null
          ? 'SendPulse ❓ could not check'
          : `SendPulse ${sendpulseUsd < SENDPULSE_LOW_USD ? '⚠️ ' : ''}$${sendpulseUsd.toFixed(2)}`;
-   const dsLow = deepseek !== null && (!deepseek.available || (deepseek.currency === 'USD' && deepseek.amount < DEEPSEEK_LOW_USD));
+   const dsLow = deepseek !== null && deepseek !== 'off' && (!deepseek.available || (deepseek.currency === 'USD' && deepseek.amount < DEEPSEEK_LOW_USD));
    const ds =
-      deepseek === null ? 'DeepSeek ❓ could not check' : `DeepSeek ${dsLow ? '⚠️ ' : ''}${money(deepseek.amount, deepseek.currency)}`;
-   const lines = [`💳 ${sp} · ${ds}`];
+      deepseek === 'off' ? '' : deepseek === null ? 'DeepSeek ❓ could not check' : `DeepSeek ${dsLow ? '⚠️ ' : ''}${money(deepseek.amount, deepseek.currency)}`;
+   const lines = [`💳 ${[sp, ds].filter(Boolean).join(' · ')}`];
    if (sendpulseUsd !== null && sendpulseUsd < SENDPULSE_LOW_USD)
       lines.push(
          `SendPulse auto top-up should keep it above $${SENDPULSE_LOW_USD}: check the card. The $12 plan renews from this balance.`

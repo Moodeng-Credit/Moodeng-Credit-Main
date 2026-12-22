@@ -1,10 +1,15 @@
 'use client';
 
+import { lazy, Suspense } from 'react';
+
 import { type DailyCheckLine, type HomeMoney, type HomeTask } from '@/app/admin/adminHomeModel';
 import type { AdminTab } from '@/app/admin/adminNav';
 import { DoNowRow, Panel, Pill, secondaryButton, SplitBar, Stat, usd } from '@/app/admin/creditLineUi';
 
-// Admin → Home: the first screen. "Key decisions" lists only what has something waiting, one button each;
+// Its own chunk: the chart library loads only here.
+const RepaymentPanel = lazy(() => import('@/app/admin/RepaymentPanel'));
+
+// Admin → Home: the first screen. Repayment numbers with their charts, then "Key decisions" lists only what has something waiting, one button each;
 // then the money out with borrowers, the daily data check, and shortcuts to the tools opened most.
 
 interface AdminHomeProps {
@@ -18,19 +23,21 @@ interface AdminHomeProps {
    onOpen: (tab: AdminTab) => void;
 }
 
-export default function AdminHome({
-   loaded,
-   tasks,
-   money,
-   activeLoans,
-   dailyCheck,
-   shortcuts,
-   onOpen
-}: AdminHomeProps) {
+export default function AdminHome({ loaded, tasks, money, activeLoans, dailyCheck, shortcuts, onOpen }: AdminHomeProps) {
    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
    return (
       <section className="mx-auto max-w-5xl space-y-4">
          <h2 className="sr-only">Home</h2>
+
+         <Suspense
+            fallback={
+               <Panel title="Are people paying us back?">
+                  <p className="text-sm text-[#a89bb8]">Loading…</p>
+               </Panel>
+            }
+         >
+            <RepaymentPanel />
+         </Suspense>
 
          <Panel aside={tasks.length ? <Pill tone="warn">{tasks.length}</Pill> : null} title="Key decisions">
             {tasks.length ? (

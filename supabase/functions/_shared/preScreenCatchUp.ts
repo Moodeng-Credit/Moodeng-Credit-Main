@@ -12,6 +12,7 @@
 // Run by the 30-min prescreen-sweep (caught within the hour) and the 03:30 prescreen-daily (the night's list
 // says who was caught up). Each row gets at most MAX_TRIES; after that the daily list asks the team.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { mainAiAnswers } from './mainAi.ts';
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
@@ -77,7 +78,7 @@ const CATCH_UP_FIELDS =
  * Finds what the AI left unfinished in the last CATCH_UP_DAYS and runs it again (PER_RUN at most; the next
  * run takes the rest). dry = only say what it would do. Never throws.
  */
-export async function preScreenCatchUp(svc: SupabaseClient, opts: { dry?: boolean; now?: number } = {}) {
+export async function preScreenCatchUp(svc: SupabaseClient, opts: { dry?: boolean; now?: number; aiUp?: () => Promise<boolean> } = {}) {
    const now = opts.now ?? Date.now();
    const out = { regraded: [] as string[], waiting: 0, error: null as string | null };
    try {
@@ -94,6 +95,11 @@ export async function preScreenCatchUp(svc: SupabaseClient, opts: { dry?: boolea
          .filter((r) => catchUpKind(r, now) != null)
          .map((r) => ({ r }));
       out.waiting = Math.max(0, due.length - PER_RUN);
+      // Our AI being down uses up no try: they wait for the next run.
+      if (due.length && !opts.dry && !(await (opts.aiUp ?? mainAiAnswers)())) {
+         out.waiting = due.length;
+         return out;
+      }
       for (const { r } of due.slice(0, PER_RUN)) {
          out.regraded.push(r.name);
          if (opts.dry) continue;

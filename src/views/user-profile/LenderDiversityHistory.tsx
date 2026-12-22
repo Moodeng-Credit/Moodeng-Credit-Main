@@ -7,12 +7,14 @@ import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 
 import { UniqueLendersLabel } from '@/i18n/SentenceLabels';
 import Loading from '@/components/Loading';
+import ProfileUnavailable from '@/views/user-profile/ProfileUnavailable';
 import { useThemeMode } from '@/components/ThemeModeProvider';
 import { PLACEHOLDER_AVATAR } from '@/components/UserAvatar';
 
 import { formatNumber, toNumber } from '@/utils/decimalHelpers';
 import { calculateLenderDiversity, getDiversityStatus, type WalletLivenessData } from '@/utils/diversityScore';
 
+import { type ProfileUnavailableReason, whyProfileUnavailable } from '@/lib/visitor';
 import { getWalletAgeInfo } from '@/lib/web3/walletAge';
 import { fetchUserProfiles, getUserProfile } from '@/store/slices/authSlice';
 import { getUserLoans } from '@/store/slices/loanSlice';
@@ -108,6 +110,7 @@ export default function LenderDiversityHistory() {
    const { username } = useParams();
    const [searchParams] = useSearchParams();
    const [profileUser, setProfileUser] = useState<User | null>(null);
+   const [unavailable, setUnavailable] = useState<ProfileUnavailableReason | null>(null);
    const [activeIndex, setActiveIndex] = useState<number | null>(null);
    const [walletData, setWalletData] = useState<Record<string, WalletLivenessData>>({});
    const { isDarkMode, toggleMode } = useThemeMode();
@@ -128,8 +131,16 @@ export default function LenderDiversityHistory() {
       if (!username || isDemoInsights) return;
 
       const loadProfile = async () => {
+         setUnavailable(null);
+         let fetchedUser: User;
          try {
-            const { user: fetchedUser } = await dispatch(getUserProfile(username)).unwrap();
+            ({ user: fetchedUser } = await dispatch(getUserProfile(username)).unwrap());
+         } catch {
+            // No such person, or a visitor with no account (the server gives them no profiles).
+            setUnavailable(await whyProfileUnavailable());
+            return;
+         }
+         try {
             setProfileUser(fetchedUser);
             const borrowerLoans = await dispatch(getUserLoans({ userId: fetchedUser.id })).unwrap();
             const lenderUserIds = [...new Set(borrowerLoans.map((loan) => loan.lenderUser).filter(Boolean))] as string[];
@@ -214,6 +225,7 @@ export default function LenderDiversityHistory() {
    const hasEnoughLenderHistory = lenderDiversity.hasEnoughHistory;
    const isEarlyLenderDiversityScore = hasEnoughLenderHistory && lenderDiversity.confidence < 1;
 
+   if (unavailable && !isDemoInsights) return <ProfileUnavailable reason={unavailable} />;
    if (!borrower) return <Loading />;
 
    return (

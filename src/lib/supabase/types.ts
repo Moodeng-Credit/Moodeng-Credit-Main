@@ -869,6 +869,15 @@ export type Database = {
             Args: { p_username: string };
             Returns: string;
          };
+         // No account in this browser: loans without the borrower (migration 20261222180000).
+         visitor_request_board: {
+            Args: Record<PropertyKey, never>;
+            Returns: Database['public']['Tables']['loans']['Row'][];
+         };
+         visitor_loan_card: {
+            Args: { p_loan_id: string };
+            Returns: Database['public']['Tables']['loans']['Row'][];
+         };
          get_my_wallet_connection_history: {
             Args: { p_limit?: number };
             Returns: {

@@ -1965,12 +1965,12 @@
           <span class="cr-who"><b>Kristine D.</b><span>Virtual assistant</span></span>
           <span class="cr-sample">Sample</span>
         </div>
-        <p class="cr-say">6 loans repaid. <mark>5 on time.</mark></p>
-        <ol class="cr-seals" aria-label="Six repayments: five on time, one late">
+        <p class="cr-say">6 loans repaid. <mark>6 on time.</mark></p>
+        <ol class="cr-seals" aria-label="Six repayments, all on time">
 <li><span class="cr-seal" style="--r:-7deg;--i:0"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Sep 30</li>
 <li><span class="cr-seal" style="--r:5deg;--i:1"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Oct 15</li>
 <li><span class="cr-seal" style="--r:-3deg;--i:2"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Oct 30</li>
-<li><span class="cr-seal cr-seal--late" style="--r:8deg;--i:3"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><b>Late</b></span>Nov 19</li>
+<li><span class="cr-seal" style="--r:8deg;--i:3"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Nov 15</li>
 <li><span class="cr-seal" style="--r:-5deg;--i:4"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Nov 30</li>
 <li><span class="cr-seal" style="--r:4deg;--i:5"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Dec 15</li>
         </ol>
@@ -2029,118 +2029,6 @@
     </div>
   </section>
   </header>
-
-  <!-- What people use it for (2026-11-28). Shares come from 85 funded loans, Sept to Nov 2026, grouped
-       by the reason each borrower wrote (bills and rent 42%, small business stock 16%, food / fare /
-       daily needs 14%). No health or medicine examples: Moodeng covers an income gap. Update the shares by hand. Photos are generated illustrations with
-       no faces; they are not borrowers. Layout and motion follow MAKE by KBank. -->
-  <section class="uses" id="what-for" aria-labelledby="uses-title">
-    <div class="uses-inner">
-      <div class="uses-copy">
-        <h2 id="uses-title">For the gap before payday.</h2>
-        <p class="uses-lead">You have a job. Payday is days away, or your pay is late. The bill is due now.</p>
-      </div>
-      <div class="uses-stage">
-        <figure class="uses-phone">
-          <img src="/landing/assets/app/real-loan-terms.png" alt="The Moodeng loan form: borrow 15, you pay back 16.50, with the due date" width="780" height="1458" loading="lazy" />
-        </figure>
-        <div class="uses-cards">
-          <figure class="uses-card">
-            <div class="uses-photo"><img src="/landing/assets/life/use-bills.jpg" alt="Illustration: hands holding an electricity bill and a water bill" width="900" height="672" loading="lazy" /><span class="uses-share">4 in 10 loans</span></div>
-            <figcaption class="uses-body"><b>Electric, water and rent</b></figcaption>
-          </figure>
-          <figure class="uses-card">
-            <div class="uses-photo"><img src="/landing/assets/life/use-stock.jpg" alt="Illustration: hands restocking the shelves of a sari-sari store" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 6 loans</span></div>
-            <figcaption class="uses-body"><b>Stock for a sideline</b></figcaption>
-          </figure>
-          <figure class="uses-card">
-            <div class="uses-photo"><img src="/landing/assets/life/use-food.jpg" alt="Illustration: a hand holding jeepney fare, with rice and vegetables from the market" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 7 loans</span></div>
-            <figcaption class="uses-body"><b>Food and fare until payday</b></figcaption>
-          </figure>
-          <!-- No health examples (George, 2026-11-28): Moodeng is for an income gap, not a medical lender.
-               16 of the 85 loans say the salary or a client's payment was late. -->
-          <figure class="uses-card uses-card-gap">
-            <figcaption class="uses-body"><span class="uses-share">1 in 5 say this</span><b>“My salary came late.”</b></figcaption>
-          </figure>
-        </div>
-      </div>
-    </div>
-    <p class="uses-note">From 85 funded loans, September to November 2026. Most borrow $15. Photos are illustrations.</p>
-  </section>
-
-<!-- The loan (2026-12-20), right after "For the gap before payday". 10% per loan; any day 7 to
-     40 days out (PICK_MIN_DAYS / PICK_MAX_DAYS in src/lib/loanPricing.ts). No words about who receives
-     the 10%. The date is fixed today: an employer paying late does not move it, and the page says so.
-     The rail shows the date a little after payday, the way payday + 1 due dates already work. -->
-<section class="cr cr-loan" data-cr-watch aria-labelledby="cr-loan-title">
-  <div class="cr-in cr-loan-in">
-    <div>
-      <h2 class="cr-h2" id="cr-loan-title">Borrow a little until payday.</h2>
-      <ul class="cr-loan-bits">
-        <li><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-lock" /></svg><div>It never grows.<span>$16.50 today is $16.50 on your date.</span></div></li>
-        <li><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-cal" /></svg><div>Late pay does not move your date.<span>If your pay is late again, the loan is still due. So pick a date with room.</span></div></li>
-        <li><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-clock" /></svg><div>Not limited to pay you’ve already earned.<span>It is a loan, not an advance on hours worked.</span></div></li>
-        <li><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-wallet" /></svg><div>Cash out to GCash, Maya or your bank.<span><a class="cr-link" href="/how-to-cash-out">Cash-out guide</a></span></div></li>
-      </ul>
-    </div>
-    <div class="cr-ticket">
-      <div class="cr-ticket-row">
-        <div><b>$15</b><span>You borrow</span></div>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg>
-        <div><b>$16.50</b><span>You pay back</span></div>
-      </div>
-      <p class="cr-ticket-note">10% per loan. <span>That is the whole cost.</span></p>
-      <div class="cr-days">
-        <p class="cr-days-head"><b>You pick the date</b><span>Any day, 7 to 40 days away</span></p>
-        <div class="cr-rail" style="--at:80%;--pay:68%" aria-hidden="true">
-          <span class="cr-rail-ok"></span><span class="cr-rail-pay"></span><span class="cr-rail-pick"></span>
-          <p class="cr-rail-ticks"><span style="left:0">Today</span><span style="left:17.5%">Day 7</span><span class="on" style="left:68%">Payday</span><span style="left:100%">Day 40</span></p>
-        </div>
-        <p class="cr-days-stamp"><span class="cr-seal" style="--r:-6deg;--i:2" aria-hidden="true"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Paid by your date: one more stamp on your record.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-
-<!-- What goes on the record (2026-12-20). The card is a sample.
-     Sharing the record is not built yet, so the page does not promise it: see docs/CREDIT_RECORD.md. -->
-<section class="cr cr-what" id="your-record" data-cr-watch aria-labelledby="cr-what-title">
-  <div class="cr-in cr-what-in">
-    <div>
-      <h2 class="cr-h2" id="cr-what-title">What goes on your record.</h2>
-      <ul class="cr-bits">
-        <li class="cr-bit" style="--i:0"><span class="cr-bit-n">6</span><div><b>Every loan you repay.</b><span>The count only goes up.</span></div></li>
-        <li class="cr-bit" style="--i:1"><span class="cr-seal" style="--r:-6deg"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span><div><b>On time gets a stamp.</b><span>Paid in full by your date.</span></div></li>
-        <li class="cr-bit" style="--i:2"><span class="cr-bit-n"><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-cal" /></svg></span><div><b>The month you started.</b><span>The longer, the better it reads.</span></div></li>
-      </ul>
-      <p class="cr-fine">This is Moodeng’s own record of how you repay. It is not a credit score, and we do not report to a credit bureau.</p>
-    </div>
-    <div class="cr-what-card">
-      <article class="cr-card cr-card--page" aria-label="A sample credit record page">
-        <p class="cr-doc-head"><span><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" />Credit record</span><span class="cr-sample">Sample</span></p>
-        <div class="cr-card-top">
-          <span class="cr-ava" aria-hidden="true">KD</span>
-          <span class="cr-who"><b>Kristine D.</b><span>Virtual assistant · ID verified</span></span>
-        </div>
-        <p class="cr-say">6 loans repaid. <mark>5 on time.</mark></p>
-        <ol class="cr-seals" aria-label="Six repayments: five on time, one late">
-<li><span class="cr-seal" style="--r:-7deg;--i:0"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Sep 30</li>
-<li><span class="cr-seal" style="--r:5deg;--i:1"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Oct 15</li>
-<li><span class="cr-seal" style="--r:-3deg;--i:2"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Oct 30</li>
-<li><span class="cr-seal cr-seal--late" style="--r:8deg;--i:3"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><b>Late</b></span>Nov 19</li>
-<li><span class="cr-seal" style="--r:-5deg;--i:4"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Nov 30</li>
-<li><span class="cr-seal" style="--r:4deg;--i:5"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Dec 15</li>
-        </ol>
-        <dl class="cr-facts">
-          <div><dt>Late</dt><dd>1</dd></div>
-          <div><dt>Not paid</dt><dd>0</dd></div>
-          <div><dt>Building since</dt><dd>September 2026</dd></div>
-        </dl>
-      </article>
-    </div>
-  </div>
-</section>
 
   <!-- Proof first (George, 2026-12-06): right under the hero, then how it works. The four borrower
        videos are the faces strip above; the second Messenger quote stays further down. -->
@@ -2333,6 +2221,78 @@
         <button type="button" data-flow-next aria-label="Next step">→</button>
       </div>
     </div>
+  </section>
+
+<!-- The loan (2026-12-20), right after "For the gap before payday". 10% per loan; any day 7 to
+     40 days out (PICK_MIN_DAYS / PICK_MAX_DAYS in src/lib/loanPricing.ts). No words about who receives
+     the 10%. The date is fixed today: an employer paying late does not move it, and the page says so.
+     The rail shows the date a little after payday, the way payday + 1 due dates already work. -->
+<section class="cr cr-loan" data-cr-watch aria-labelledby="cr-loan-title">
+  <div class="cr-in cr-loan-in">
+    <div>
+      <h2 class="cr-h2" id="cr-loan-title">Borrow a little until payday.</h2>
+      <ul class="cr-loan-bits">
+        <li><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-lock" /></svg><div>It never grows.<span>$16.50 today is $16.50 on your date.</span></div></li>
+        <li><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-cal" /></svg><div>Late pay does not move your date.<span>If your pay is late again, the loan is still due. So pick a date with room.</span></div></li>
+        <li><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-clock" /></svg><div>Not limited to pay you’ve already earned.<span>It is a loan, not an advance on hours worked.</span></div></li>
+        <li><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-wallet" /></svg><div>Cash out to GCash, Maya or your bank.<span><a class="cr-link" href="/how-to-cash-out">Cash-out guide</a></span></div></li>
+      </ul>
+    </div>
+    <div class="cr-ticket">
+      <div class="cr-ticket-row">
+        <div><b>$15</b><span>You borrow</span></div>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg>
+        <div><b>$16.50</b><span>You pay back</span></div>
+      </div>
+      <p class="cr-ticket-note">10% per loan. <span>That is the whole cost.</span></p>
+      <div class="cr-days">
+        <p class="cr-days-head"><b>You pick the date</b><span>Any day, 7 to 40 days away</span></p>
+        <div class="cr-rail" style="--at:80%;--pay:68%" aria-hidden="true">
+          <span class="cr-rail-ok"></span><span class="cr-rail-pay"></span><span class="cr-rail-pick"></span>
+          <p class="cr-rail-ticks"><span style="left:0">Today</span><span style="left:17.5%">Day 7</span><span class="on" style="left:68%">Payday</span><span style="left:100%">Day 40</span></p>
+        </div>
+        <p class="cr-days-stamp"><span class="cr-seal" style="--r:-6deg;--i:2" aria-hidden="true"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Paid by your date: one more stamp on your record.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+  <!-- What people use it for (2026-11-28). Shares come from 85 funded loans, Sept to Nov 2026, grouped
+       by the reason each borrower wrote (bills and rent 42%, small business stock 16%, food / fare /
+       daily needs 14%). No health or medicine examples: Moodeng covers an income gap. Update the shares by hand. Photos are generated illustrations with
+       no faces; they are not borrowers. Layout and motion follow MAKE by KBank. -->
+  <section class="uses" id="what-for" aria-labelledby="uses-title">
+    <div class="uses-inner">
+      <div class="uses-copy">
+        <h2 id="uses-title">For the gap before payday.</h2>
+        <p class="uses-lead">You have a job. Payday is days away, or your pay is late. The bill is due now.</p>
+      </div>
+      <div class="uses-stage">
+        <figure class="uses-phone">
+          <img src="/landing/assets/app/real-loan-terms.png" alt="The Moodeng loan form: borrow 15, you pay back 16.50, with the due date" width="780" height="1458" loading="lazy" />
+        </figure>
+        <div class="uses-cards">
+          <figure class="uses-card">
+            <div class="uses-photo"><img src="/landing/assets/life/use-bills.jpg" alt="Illustration: hands holding an electricity bill and a water bill" width="900" height="672" loading="lazy" /><span class="uses-share">4 in 10 loans</span></div>
+            <figcaption class="uses-body"><b>Electric, water and rent</b></figcaption>
+          </figure>
+          <figure class="uses-card">
+            <div class="uses-photo"><img src="/landing/assets/life/use-stock.jpg" alt="Illustration: hands restocking the shelves of a sari-sari store" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 6 loans</span></div>
+            <figcaption class="uses-body"><b>Stock for a sideline</b></figcaption>
+          </figure>
+          <figure class="uses-card">
+            <div class="uses-photo"><img src="/landing/assets/life/use-food.jpg" alt="Illustration: a hand holding jeepney fare, with rice and vegetables from the market" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 7 loans</span></div>
+            <figcaption class="uses-body"><b>Food and fare until payday</b></figcaption>
+          </figure>
+          <!-- No health examples (George, 2026-11-28): Moodeng is for an income gap, not a medical lender.
+               16 of the 85 loans say the salary or a client's payment was late. -->
+          <figure class="uses-card uses-card-gap">
+            <figcaption class="uses-body"><span class="uses-share">1 in 5 say this</span><b>“My salary came late.”</b></figcaption>
+          </figure>
+        </div>
+      </div>
+    </div>
+    <p class="uses-note">From 85 funded loans, September to November 2026. Most borrow $15. Photos are illustrations.</p>
   </section>
   <!-- Is it safe? (2026-11-28) Replaces the four "We never…" icon tiles. Shows the proof instead of
        describing it: what we ask for next to what we never touch, then one real reminder.
@@ -2528,6 +2488,76 @@
     </div>
   </section>
 
+
+<!-- What goes on the record (2026-12-20). The card is a sample.
+     Sharing the record is not built yet, so the page does not promise it: see docs/CREDIT_RECORD.md. -->
+<section class="cr cr-what" id="your-record" data-cr-watch aria-labelledby="cr-what-title">
+  <div class="cr-in cr-what-in">
+    <div>
+      <h2 class="cr-h2" id="cr-what-title">What goes on your record.</h2>
+      <ul class="cr-bits">
+        <li class="cr-bit" style="--i:0"><span class="cr-bit-n">6</span><div><b>Every loan you repay.</b><span>The count only goes up.</span></div></li>
+        <li class="cr-bit" style="--i:1"><span class="cr-seal" style="--r:-6deg"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span><div><b>On time gets a stamp.</b><span>Paid in full by your date.</span></div></li>
+        <li class="cr-bit" style="--i:2"><span class="cr-bit-n"><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-cal" /></svg></span><div><b>The month you started.</b><span>The longer, the better it reads.</span></div></li>
+      </ul>
+      <p class="cr-fine">This is Moodeng’s own record of how you repay. It is not a credit score, and we do not report to a credit bureau.</p>
+    </div>
+    <div class="cr-what-card">
+      <article class="cr-card cr-card--page" aria-label="A sample credit record page">
+        <p class="cr-doc-head"><span><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" />Credit record</span><span class="cr-sample">Sample</span></p>
+        <div class="cr-card-top">
+          <span class="cr-ava" aria-hidden="true">KD</span>
+          <span class="cr-who"><b>Kristine D.</b><span>Virtual assistant · ID verified</span></span>
+        </div>
+        <p class="cr-say">6 loans repaid. <mark>6 on time.</mark></p>
+        <ol class="cr-seals" aria-label="Six repayments, all on time">
+<li><span class="cr-seal" style="--r:-7deg;--i:0"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Sep 30</li>
+<li><span class="cr-seal" style="--r:5deg;--i:1"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Oct 15</li>
+<li><span class="cr-seal" style="--r:-3deg;--i:2"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Oct 30</li>
+<li><span class="cr-seal" style="--r:8deg;--i:3"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Nov 15</li>
+<li><span class="cr-seal" style="--r:-5deg;--i:4"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Nov 30</li>
+<li><span class="cr-seal" style="--r:4deg;--i:5"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Dec 15</li>
+        </ol>
+        <dl class="cr-facts">
+          <div><dt>Late</dt><dd>0</dd></div>
+          <div><dt>Not paid</dt><dd>0</dd></div>
+          <div><dt>Building since</dt><dd>September 2026</dd></div>
+        </dl>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- Take it with you. Back on the page 2026-12-22: sharing is on for every borrower (switch credit_record).
+     The link in the picture is a sample. -->
+<section class="cr cr-take" data-cr-watch aria-labelledby="cr-take-title">
+  <div class="cr-in cr-take-in">
+    <div class="cr-take-head">
+      <h2 class="cr-h2" id="cr-take-title">Take it with you.</h2>
+      <p class="cr-lead">One link. You choose who gets it, and you can turn it off.</p>
+    </div>
+    <div class="cr-pass">
+      <p class="cr-url"><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-link" /></svg>moodeng.app/r/7KQ2-M4XD</p>
+      <svg class="cr-pass-lines" viewBox="0 0 420 46" preserveAspectRatio="none" aria-hidden="true"><path d="M210 0C210 26 52 14 52 46M210 0C210 24 158 22 158 46M210 0C210 24 262 22 262 46M210 0C210 26 368 14 368 46" /></svg>
+      <ul class="cr-slips">
+        <li class="cr-slip" style="--r:-2.5deg;--i:0"><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-key" /></svg><b>A landlord</b><span>Renting a new place</span></li>
+        <li class="cr-slip" style="--r:1.5deg;--i:1"><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-laptop" /></svg><b>A new client</b><span>Starting a contract</span></li>
+        <li class="cr-slip" style="--r:-1.5deg;--i:2"><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-badge" /></svg><b>An employer</b><span>Applying for a job</span></li>
+        <li class="cr-slip" style="--r:2.5deg;--i:3"><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-bank" /></svg><b>Another lender</b><span>Asking for a bigger loan</span></li>
+      </ul>
+    </div>
+    <div class="cr-stay">
+      <b>New agency. New client. Same record.</b>
+      <p>It belongs to you, not to where you work.</p>
+      <p class="cr-move" aria-hidden="true"><span class="was">Old client</span><svg viewBox="0 0 24 24"><use href="#cr-i-arrow" /></svg><span class="now">New client</span><span class="kept">6 repaid, 6 on time</span></p>
+    </div>
+    <div class="cr-onoff">
+      <div><h3>On the page</h3><ul><li>Your first name and last initial</li><li>That your ID is verified</li><li>Loans repaid, on time and late</li><li>The month you started</li></ul></div>
+      <div class="off"><h3>Not on the page</h3><ul><li>How much you borrowed, or why</li><li>Your pay and your papers</li><li>Where you work. Your job only if you add it</li></ul></div>
+    </div>
+  </div>
+</section>
+
   <!-- ============= TIPS CAROUSEL (copy of MAKE's bottom section, Moodeng skin) =============
        ⚠️ ALL THREE ARTICLES ARE PLACEHOLDERS — titles, excerpts, dates, read times and links
        are invented to fill the MAKE layout. Do not ship until each is a real article.
@@ -2590,6 +2620,10 @@
           <p class="a">Our record of how you repay: how many loans you repaid, how many on time, how many late, and the month you started. It is Moodeng’s own record. It is <b>not</b> a credit score, and we do not report to a credit bureau.</p>
         </details>
         <details>
+          <summary>Who can see my record?</summary>
+          <p class="a">You get a link and you choose who to send it to. You can turn it off. The page does not show how much you borrowed, why, your pay or your papers.</p>
+        </details>
+        <details>
           <summary>My pay is late again. What about my loan?</summary>
           <p class="a">Your loan is still due on the date you picked, and a late payment goes on your record. So pick a date a few days after payday. If you see a problem coming, message us before your date.</p>
         </details>
@@ -2642,10 +2676,10 @@
 <section class="cr cr-biz" id="for-agencies" data-cr-watch aria-labelledby="cr-biz-title">
   <div class="cr-in cr-biz-in cr-biz-in--solo">
     <div>
-      <h2 class="cr-h2" id="cr-biz-title"><span class="cr-for">Agency or employer?</span> Help your staff through the gap before payday.</h2>
-      <p class="cr-biz-facts">Your staff borrow a little from Moodeng and pay it back themselves on payday. We lend, not you, and it is free for you.</p>
+      <h2 class="cr-h2" id="cr-biz-title"><span class="cr-for">Agency or employer?</span> Financial health for your staff. Free for your company.</h2>
+      <p class="cr-biz-facts">Your staff borrow a little until payday at one clear cost, and build a credit record. We lend our own money, so you are never their bank.</p>
       <div class="cr-biz-act">
-        <a class="cr-biz-go" href="mailto:support@moodeng.app?subject=Credit%20for%20our%20staff">Talk to us <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a>
+        <a class="cr-biz-go" href="/companies">See how it works <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a>
       </div>
       <p class="cr-biz-fine">Small loans to each worker, one by one. We do not pay your payroll.</p>
     </div>
@@ -2684,6 +2718,7 @@
           <h4>The details</h4>
           <a href="/about">Our story</a>
           <a href="/for-lenders">For lenders</a>
+          <a href="/companies">For companies</a>
           <a href="/privacy-policy">Privacy policy</a>
           <a href="/terms">Terms of service</a>
           <a href="https://moodeng.gitbook.io/credit" target="_blank" rel="noreferrer">How credit levels work</a>

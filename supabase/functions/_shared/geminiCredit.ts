@@ -1,7 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { askBackupTiny, backupKey, backupUnusable } from './backupReader.ts';
-import { GEMINI_MODEL } from './geminiModel.ts';
+import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 // Gemini is prepaid and has no balance to ask for. When the credit ran out (2026-12-07 to 12-15) every video, photo and
@@ -74,9 +74,9 @@ export const creditStep = (before: CreditState | null, answer: CreditAnswer, now
 
 const askTiny = async (key: string): Promise<CreditAnswer> => {
    try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+      const res = await geminiFetch(key, {
          method: 'POST',
-         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+         headers: { 'Content-Type': 'application/json' },
          signal: AbortSignal.timeout(20_000),
          body: JSON.stringify({
             contents: [{ role: 'user', parts: [{ text: 'Say ok' }] }],

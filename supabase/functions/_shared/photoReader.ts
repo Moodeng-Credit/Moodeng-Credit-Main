@@ -1,0 +1,129 @@
+// Photos of papers read by Gemini (George, 2026-12-21). In our own test (2026-12-07, a made-up statement, 130 rows on 2
+// photos) the live reader got 4 of 130 amounts right at Messenger's size and 64 at full size; Gemini got all 130.
+//
+//   switch     telegram_bot_settings.statement_photo_reader = 'gemini'. Anything else = off = exactly as before.
+//   on         every picture page (a screenshot, a photo, a scanned PDF's page) is read by Gemini, one picture per call,
+//              the way the test did it. A PDF with text stays with DeepSeek.
+//   Gemini     never replaced by DeepSeek's numbers, and never part of a send: when one picture can't be read the whole
+//   down       read fails as OURS (readIncomeDoc `failed`), so nobody is judged, or asked again, on half a history.
+//
+// Plugged in through PdfOpen.photoReader (incomeDocs.ts extractOnce), so every form that reads a paper uses it.
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
+import { GEMINI_MODEL } from './geminiModel.ts';
+import { geminiKeyOf } from './incomeDocPapers.ts';
+import { type CallOptions, callsError, callWithRetries } from './statementCalls.ts';
+import { ARM_MAX_OUTPUT_TOKENS, type GeminiPart, geminiTry, STATEMENT_NOTE, statementRequest } from './statementGemini.ts';
+
+export const PHOTO_READER_KEY = 'statement_photo_reader';
+/** How every failure of this reader starts, so a row that failed on it can be told apart and read again. */
+export const PHOTO_NOT_READ = 'photo reader: ';
+/**
+ * From the moment the reader is made. One full photo took about 70 s in the test. A borrower's screen waits 90 s for a
+ * statement, and the function is killed at 150 s with the opinion still to come after a read.
+ */
+export const PHOTO_READER_BUDGET_MS = 85_000;
+
+export type PagePhoto = { name: string; mime: string; data: string };
+export type PhotoReader = {
+   model: string;
+   /** One answer per picture, in order; or (together) one answer for all of them. Throws when any picture was not read. */
+   read: (photos: PagePhoto[], opts: { system: string; feature: string; together?: boolean }) => Promise<Array<Record<string, unknown>>>;
+};
+
+/** The tested words, said to be for a history only: payslips, bills and letters come through the same reader. */
+export const PHOTO_NOTE = `
+
+The next part is only for a picture that shows a transaction history. For any other paper, skip it.${STATEMENT_NOTE}`;
+
+const picture = (p: PagePhoto): GeminiPart => ({ inlineData: { mimeType: p.mime, data: p.data } });
+
+/** The requests' parts: one picture each, worded as in the test; or all pictures in one request. Pure. */
+export const photoRequests = (photos: PagePhoto[], together = false): GeminiPart[][] => {
+   const n = photos.length;
+   if (together)
+      return [
+         [
+            ...photos.flatMap((p, i): GeminiPart[] => [{ text: `Photo ${i + 1} of ${n} (${p.name}):` }, picture(p)]),
+            { text: `Read these ${n} photos as one person's proof of income. page = the photo's number. Reply in json.` }
+         ]
+      ];
+   return photos.map((p, i) => [
+      { text: `Photo ${i + 1} of ${n} (${p.name}):` },
+      picture(p),
+      { text: `Read photo ${i + 1} of ${n} as one person's proof of income. Reply in json.` }
+   ]);
+};
+
+export type PhotoReaderDeps = {
+   key: () => Promise<string | null>;
+   fetchImpl?: typeof fetch;
+   budgetMs?: number;
+   calls?: Omit<CallOptions, 'deadline'>;
+   /** Tokens and tries of each request (Test lab). */
+   onUsage?: (u: { input: number; output: number; tries: number }) => void;
+   alert?: (source: string, status: number) => Promise<void>;
+};
+
+export const makePhotoReader = (deps: PhotoReaderDeps): PhotoReader => {
+   const deadline = Date.now() + (deps.budgetMs ?? PHOTO_READER_BUDGET_MS);
+   return {
+      model: GEMINI_MODEL,
+      read: async (photos, { system, feature, together }) => {
+         const key = await deps.key().catch(() => null);
+         if (!key) throw new Error(`${PHOTO_NOT_READ}no Gemini key`);
+         const now = Date.now();
+         const outcomes = await Promise.all(
+            photoRequests(photos, together).map((parts) =>
+               callWithRetries(
+                  (signal) =>
+                     geminiTry(key, statementRequest(parts, 'high', now, ARM_MAX_OUTPUT_TOKENS, system), signal, deps.fetchImpl ?? fetch, GEMINI_MODEL, feature),
+                  { ...deps.calls, deadline }
+               )
+            )
+         );
+         for (const o of outcomes) deps.onUsage?.({ input: o.input, output: o.output, tries: o.tries });
+         const error = callsError(outcomes);
+         if (error) {
+            const status = geminiFailureStatus(error);
+            if (status) await (deps.alert ?? alertGeminiFailure)('paper photos', status);
+            throw new Error(`${PHOTO_NOT_READ}${error}`);
+         }
+         return outcomes.map((o) => o.raw as Record<string, unknown>);
+      }
+   };
+};
+
+const TTL_MS = 60_000;
+let cached: { at: number; on: Promise<boolean> } | null = null;
+export const photoReaderOnValue = (value: unknown): boolean =>
+   String(value ?? '')
+      .trim()
+      .toLowerCase() === 'gemini';
+const switchOn = (svc: Pick<SupabaseClient, 'from'>): Promise<boolean> => {
+   if (cached && Date.now() - cached.at < TTL_MS) return cached.on;
+   const on = (async () => {
+      try {
+         const { data, error } = await svc.from('telegram_bot_settings').select('value').eq('key', PHOTO_READER_KEY).maybeSingle();
+         return !error && photoReaderOnValue((data as { value?: unknown } | null)?.value);
+      } catch {
+         return false;
+      }
+   })();
+   cached = { at: Date.now(), on };
+   return on;
+};
+/** Tests only: forget the cached switch. */
+export const resetPhotoReaderCache = (): void => {
+   cached = null;
+};
+
+/**
+ * What a reader's options get: { photoReader } when the switch is on, else nothing. Made for ONE read: its time starts
+ * now. Never throws; a switch that can't be read is off.
+ */
+export const photoReaderFor = async (svc: Pick<SupabaseClient, 'from' | 'rpc'>, opts: { budgetMs?: number } = {}): Promise<{ photoReader?: PhotoReader }> =>
+   photoReaderIf(await switchOn(svc), svc, opts);
+/** The same, for a form that already read the switch with its other settings. */
+export const photoReaderIf = (on: boolean, svc: Pick<SupabaseClient, 'rpc'>, opts: { budgetMs?: number } = {}): { photoReader?: PhotoReader } =>
+   on ? { photoReader: makePhotoReader({ key: () => geminiKeyOf(svc), ...opts }) } : {};

@@ -8,6 +8,7 @@
 //   - pay lines are quoted as printed
 //   - two reads that disagree are called out, and neither number is presented as the truth
 // Nothing here decides anything: the saved grade, its flags and every auto rule are untouched. Pure.
+import { type GoalCheck, type GoalCheckFailed, goalCardLines, isCheckFlag } from './goalCheck.ts';
 import { BANDS, type BandId, type IntakeAnswers, type IntakeRead, OPTIONS } from './intakeCards.ts';
 import { backupWords, type GamblingBackup, historyAfterBackup, withoutBackupRead } from './gamblingBackup.ts';
 import { HOLD_LABEL, type HoldCode, PROOF_ONLY_HOLDS } from './intakeEvaluate.ts';
@@ -55,6 +56,8 @@ export type PreScreenCardRow = {
       pdf_unlock_line?: string | null;
       urgency?: { urgent: string | null; caps: boolean } | null;
       lying_down?: boolean;
+      /** Goals, evidence, answer (goalCheck.ts). */
+      goal_check?: GoalCheck | GoalCheckFailed | null;
    } | null;
 };
 export type PreScreenCardInput = {
@@ -303,6 +306,7 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
          ? 'A big or ongoing health cost: turned down automatically 2 hours after grading unless someone decides first'
          : null
    ].filter((x): x is string => Boolean(x));
+   const goals = goalCardLines(g?.goal_check);
    const checks = [
       ...red,
       backupWords(g),
@@ -316,6 +320,7 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
       lenders.length && row.intake?.debts?.has === 'no' ? `Says they owe nobody, but the history shows payments to ${lenders.join(', ')}` : null,
       history && history.span_days < 20 ? `The history covers only ${history.span_days} days` : null,
       ...(input.holds ?? []).filter((h) => !PROOF_ONLY_HOLDS.has(h as HoldCode)).map((h) => HOLD_LABEL[h as HoldCode] ?? null),
+      ...goals.checks.map((x) => short(x, 260)),
       ...codeFlags(flags),
       g?.urgency?.urgent ? `Says it is urgent (“${short(g.urgency.urgent, 60)}”)` : null,
       g?.urgency?.caps ? 'Typed in CAPS' : null,
@@ -331,6 +336,7 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
       ...paperFacts(row).map((value, i) => ({ label: i ? 'Also' : 'Proof', value })),
       { label: 'Locked PDF', value: g?.pdf_unlock_line ? bare(g.pdf_unlock_line) : null },
       { label: '30-day history', value: input.statement ? bare(input.statement) : null },
+      { label: 'Goals', value: goals.fact },
       { label: 'They told us', value: (input.paperAnswers ?? []).join('; ') || null },
       { label: 'Loan is for', value: purposeFact(row.intake) },
       { label: 'Owes others', value: debtsFact(row.intake) },
@@ -346,10 +352,11 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
       tone: red.length ? 'bad' : checks.length || unseen.length ? 'check' : 'good',
       facts,
       checks: checks.slice(0, MAX_CHECKS),
-      aiNotes: aiNotesOf(flags),
+      aiNotes: aiNotesOf(g?.goal_check && !('failed' in g.goal_check) ? flags.filter((f) => !isCheckFlag(f)) : flags),
       footer: [
          g?.overall != null ? `AI score ${g.overall}/100${blind ? ' (from their words only)' : ''}` : 'No AI score: watch the answers',
          unheard ? `${unheard} answer${unheard === 1 ? '' : 's'} not heard` : null,
+         goals.footer,
          input.refCode ? `Affiliate link: ${input.refCode}` : null
       ]
          .filter(Boolean)

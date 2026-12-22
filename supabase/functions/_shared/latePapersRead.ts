@@ -11,6 +11,7 @@ import { type GamblingBackup, withoutBackupRead } from './gamblingBackup.ts';
 import type { LeftOutFile } from './leftOutPhotos.ts';
 import { LATE_MAX_TRIES, lateTries, type LatePapers, latePapersOf, latePostText, type LateRow, lateWork, uncheckedPapers, unscoredPapers, withLateFlag } from './latePapers.ts';
 import { checkLatePapers } from './leftOutRead.ts';
+import { askToUnlockPdf } from './lockedPdfAsk.ts';
 import { noteLockedPdf } from './lockedPdfs.ts';
 import { editedCheck } from './preScreenCard.ts';
 import { loadGamblingMerchants } from './statementGambling.ts';
@@ -24,6 +25,7 @@ const PER_RUN = 3;
 const DECLINE_AFTER_MS = 2 * 3_600_000;
 
 type Grade = {
+   pdf_unlock_asked_at?: string | null;
    late_papers?: LatePapers | null;
    gambling_backup?: GamblingBackup | null;
    graded_by?: string | null;
@@ -117,13 +119,25 @@ export async function readLatePapers(svc: SupabaseClient, id: string, opts: { dr
    // Only files nobody can open: the score has nothing new to read.
    const onlyLocked = work === 'score' && fresh.length > 0 && locked.length === fresh.length;
 
-   // The grade remembers the locked PDFs it meets; here there is none. A password they type in the chat later then opens
-   // them, as for every other file (lockedPdfs.ts). Nobody is asked or told anything by this.
-   if ((onlyLocked || work === 'check') && row.user_id && !opts.dry)
+   // Remembered here, before we ask: a password they type in the chat then opens them, as for every other file (lockedPdfs.ts).
+   if (row.user_id && !opts.dry)
       for (const path of locked) {
          const { data } = await svc.storage.from('pre-screenings').download(path);
          if (data) await noteLockedPdf(svc, { bucket: 'pre-screenings', path, userId: row.user_id, source: 'pre_screening', sourceId: id, bytes: new Uint8Array(await data.arrayBuffer()) }, null, null);
       }
+
+   // A PDF nobody can open is asked for, the same as one they sent at Send (George 2026-12-22). Not while questions are out
+   // on Messenger ('check'): the read after them does it.
+   const askPassword = async () => {
+      if (opts.dry || work !== 'score' || !locked.length || !row.user_id) return;
+      const now = await load();
+      if (!now || now.team_decision) return;
+      if (!now.grade?.pdf_unlock_asked_at) return await askToUnlockPdf(svc, id);
+      // Asked before, about another file (or they sent the same one again): once per file.
+      const { askPdfPassword } = await import('./lockedPdfChat.ts');
+      const line = await askPdfPassword(svc, row.user_id, 'pre-screenings', locked);
+      if (line) await post(`🔒 ${line}`);
+   };
 
    const med = row.grade?.medical;
    const declines = med?.severity === 'high' && !med.ungraded && med.consistent !== false && row.graded_at;
@@ -167,6 +181,7 @@ export async function readLatePapers(svc: SupabaseClient, id: string, opts: { dr
          });
          // Decided while it ran: the team has its answer, no more posts.
          if (!after?.team_decision) await post(text);
+         await askPassword();
          return { ok: true, saved: !opts.dry, did: 'score', before: row.score, after: after?.score ?? null, text, ...(opts.dry ? { grade: after?.grade } : {}) };
       }
       why = 'failed';
@@ -186,7 +201,7 @@ export async function readLatePapers(svc: SupabaseClient, id: string, opts: { dr
    const read = (l: LatePapers | null | undefined) => withoutBackupRead(l, nowRow.grade?.gambling_backup);
    const { data: saved } = await svc
       .from('pre_screenings')
-      .update({ grade: { ...nowRow.grade, late_papers: late, flags: withLateFlag(nowRow.grade?.flags, read(nowRow.grade?.late_papers), read(late)!) } })
+      .update({ grade: { ...nowRow.grade, late_papers: late, ...(locked.length ? { pdf_locked: true } : {}), flags: withLateFlag(nowRow.grade?.flags, read(nowRow.grade?.late_papers), read(late)!) } })
       .eq('id', id)
       .eq('graded_at', row.graded_at ?? '')
       .is('team_decision', null)
@@ -195,5 +210,6 @@ export async function readLatePapers(svc: SupabaseClient, id: string, opts: { dr
    if (!saved) return { ok: false, error: 'decided or graded meanwhile' };
    // A grade that did not work is tried again in half an hour: said now only when there is gambling, or no try is left.
    if (why !== 'failed' || lastTry || marks.some((m) => (m.names?.length || m.ai?.length) && !before?.files.some((b) => b.path === m.path && (b.names?.length || b.ai?.length)))) await post(text);
+   await askPassword();
    return { ok: !error, saved: true, did: work, error, before: row.score, after: null, text };
 }

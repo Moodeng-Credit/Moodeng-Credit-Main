@@ -270,6 +270,8 @@ export function useStatementStep({
    const [wrongs, setWrongs] = useState(0);
    const [docKind, setDocKind] = useState<DocKind | null>(null);
    const [thumb, setThumb] = useState<string | null>(null);
+   // The last read's unreadable files had their amounts cut off: the blur card says so (ReadReply.cut).
+   const [cut, setCut] = useState(false);
    const [meterEvent, setMeterEvent] = useState<MeterEvent>(null);
    const [proofIn, setProofIn] = useState(false);
    const [ck, setCk] = useState<null | 'ck_none' | 'ck_bad'>(null);
@@ -385,7 +387,7 @@ export function useStatementStep({
       if (busy) return;
       if (PICK_FROM.has(viewRef.current)) pickFrom.current = viewRef.current;
       const files = picked.filter((f) => DOC_TYPES.has(f.type) && f.size <= MAX_BYTES).slice(0, 6);
-      if (!files.length) return (mark('problem', 'unreadable'), go('blur'));
+      if (!files.length) return (setCut(false), mark('problem', 'unreadable'), go('blur'));
       if (view === 'altdrop') return void addAlternative(files);
       // A blocked screenshot comes out blank: say so before anything is sent.
       const blanks = await Promise.all(files.map((f) => isBlankImageFile(f)));
@@ -464,6 +466,7 @@ export function useStatementStep({
       ).length;
       if (bad) setPages((n) => Math.max(0, n - bad));
       const read = viewAfterRead(r);
+      setCut(read === 'blur' && r.cut === true);
       const next = read === 'name' && saidMine.current ? 'upload' : read;
       if (strict && next === 'wrong') {
          // The same card again: her firmer words, their picture and what it was, the meter down.
@@ -1165,11 +1168,34 @@ export function useStatementStep({
          break;
       }
       case 'blur': {
-         scene = oops([{ text: L('p_blur') }]);
+         scene = oops([{ text: L(cut ? 'p_cut' : 'p_blur') }]);
          // "A screenshot, not a photo of a screen" is left out after they chose the photo-of-a-screen route.
+         // Cut off: the photo was clear, the amounts were missing (George 2026-12-21: a screenshot of the GCash PDF, the
+         // phone too narrow for the Debit / Credit / Balance columns). The app's own PDF is read as text, every column,
+         // so when the app makes one that is the first ask (its how-to); the whole page is the second.
+         const cutPdf = cut && name ? fileRouteOf(app) : null;
          card = (
-            <Card actions={<Main onClick={pick.open}>{L('p_blur_btn')}</Main>}>
-               <Notes items={routeMark.current === 'photo' ? [L('p_blur_n2')] : [L('p_blur_n1'), L('p_blur_n2')]} />
+            <Card
+               actions={
+                  cutPdf ? (
+                     <Main onClick={() => (setWantShots(false), go('howto'))}>{L('p_cut_pdf', { app: name })}</Main>
+                  ) : (
+                     <Main onClick={pick.open}>{L('p_blur_btn')}</Main>
+                  )
+               }
+               links={cutPdf ? <LinkBtn onClick={pick.open}>{L('p_cut_shot')}</LinkBtn> : undefined}
+            >
+               <Notes
+                  items={
+                     cutPdf
+                        ? [L('p_cut_n0'), L('p_cut_n2')]
+                        : cut
+                          ? [L('p_cut_n1'), L('p_cut_n2')]
+                          : routeMark.current === 'photo'
+                            ? [L('p_blur_n2')]
+                            : [L('p_blur_n1'), L('p_blur_n2')]
+                  }
+               />
                {pick.el}
             </Card>
          );

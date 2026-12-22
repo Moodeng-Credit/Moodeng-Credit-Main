@@ -16,6 +16,7 @@ describe('Test lab statement photo reader', () => {
          'Live reader (DeepSeek)',
          'DeepSeek, one photo at a time',
          'Gemini, whole photo',
+         'Gemini, as the forms would use it',
          'Gemini, whole photo, sharpest setting',
          'Gemini, cut in strips',
          'Gemini, cut in strips and enlarged',

@@ -10,6 +10,7 @@ import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
 import { gamblingBenchText } from '../_shared/gamblingBenchText.ts';
 import { backupGamblingPhotos, retryGamblingPhotos } from '../_shared/gamblingRetry.ts';
 import { hearGateTry } from '../_shared/hearGate.ts';
+import { incomeDocReadDry } from '../_shared/incomeDocDry.ts';
 import { payPapersFor } from '../_shared/incomeDocPapers.ts';
 import {
    ackUnaskedProof,
@@ -378,6 +379,8 @@ serve(async (req) => {
       income_doc?: string;
       statement_card?: string;
       payslip_dry?: string;
+      /** An income_documents id, or { files: [{ mime, base64 }] }. */
+      income_doc_read_dry?: unknown;
       prescreen_payslip?: string;
       photos?: unknown[];
       keep?: boolean;
@@ -413,6 +416,7 @@ serve(async (req) => {
       paper_retry?: boolean;
       /** 'run', or one pre-screening id. */
       second_listen?: string;
+      goal_check?: string;
       hear_gate?: string;
       prescreen_main_retry?: string;
       prescreen_late?: string;
@@ -566,6 +570,13 @@ serve(async (req) => {
       if (body.second_listen === 'run') return jsonResponse(await secondListenRun(svc, { dry }));
       if (!UUID_RE.test(body.second_listen)) return jsonResponse({ error: 'bad id' }, 400);
       return jsonResponse(await secondListenOne(svc, body.second_listen, { dry }));
+   }
+   // One past person graded by goals (_shared/goalCheck.ts) next to the grade they have. Always dry: nothing is saved,
+   // posted or sent. Costs one grade.
+   if (typeof body.goal_check === 'string') {
+      if (!UUID_RE.test(body.goal_check)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await gradePreScreening(svc, body.goal_check, Deno.env.get('DEEPSEEK_API_KEY'), { tryGoals: true }));
    }
    // Papers one person sent after applying: the gambling check and the score (_shared/latePapersRead.ts; the sweep
    // starts it). Nobody is turned down or approved. {"dry": true} = work it out and say it; nothing is saved or posted.
@@ -773,6 +784,13 @@ serve(async (req) => {
       if (!UUID_RE.test(body.payslip_dry)) return jsonResponse({ error: 'bad payslip_dry id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await payslipMonthDry(svc, body.payslip_dry, Deno.env.get('DEEPSEEK_API_KEY')));
+   }
+   // Read-only: what the live reader makes of one saved send, or of 1 to 6 pictures in the body, and whether it would be
+   // refused for cut-off amounts (nothing saved, posted or sent). See _shared/incomeDocDry.ts.
+   if (body.income_doc_read_dry !== undefined) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const { status, ...out } = await incomeDocReadDry(svc, body.income_doc_read_dry, Deno.env.get('DEEPSEEK_API_KEY'));
+      return jsonResponse(out, status);
    }
    // A finished 30-day statement (trigger borrower_statements_finished_card, migration 20261206180000): its card in
    // the Pre Screening group, once per statement. See _shared/statementCard.ts.

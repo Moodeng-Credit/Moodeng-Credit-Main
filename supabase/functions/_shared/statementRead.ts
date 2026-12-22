@@ -34,7 +34,9 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { type DocKind, docKindOf } from './docKind.ts';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, type ScanInput, scansOnValue } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue } from './incomeDefinitions.ts';
-import { type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
+import { cutOffRefused, type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
+import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
+import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
@@ -92,6 +94,8 @@ export type StatementReadReply =
         doc_word: string | null;
         /** What a wrong document was (home screen, receipt, QR, ID…); null when not a wrong document. */
         doc_kind: DocKind | null;
+        /** The unreadable files have their amounts cut off (the photo is clear): ask for the whole page. */
+        cut?: boolean;
         locked_path: string | null;
         coverage: Coverage;
         /**
@@ -113,7 +117,7 @@ export type StatementDeps = {
    /** Opens a PDF with (or without) a password. Never throws, never logs the password. */
    openPdf: (bytes: Uint8Array<ArrayBuffer>, password?: string) => Promise<OpenResult>;
    /** opts.scan: the document_scans setting is on (the reader also gets incomeDocs.SCAN_NOTE). */
-   read: (file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }, password: string | null, opts?: { scan?: boolean }) => Promise<{ read: IncomeProofRead; doc: Extracted | null; failedPages?: number }>;
+   read: (file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }, password: string | null, opts?: { scan?: boolean }) => Promise<{ read: IncomeProofRead; doc: Extracted | null; failedPages?: number; failed?: true }>;
    account: (userId: string) => Promise<{ names: string[]; phones: string[]; birthdate?: string | null }>;
    lists: () => Promise<Lists>;
    minDays: () => Promise<number>;
@@ -177,7 +181,7 @@ const BLUR = /blur|unclear|can(no|')?t (be )?read|too dark|too small|cut off|ill
 export const classifyRead = (
    r: { read: IncomeProofRead; doc: Extracted | null },
    ctx: { accountNames: string[] }
-): { problem: Problem | null; docWord: string | null; docKind?: DocKind; rows: Extracted['transactions']; undated?: boolean } => {
+): { problem: Problem | null; docWord: string | null; docKind?: DocKind; rows: Extracted['transactions']; undated?: boolean; cut?: boolean } => {
    const docType = r.doc?.doc_type ?? r.read.doc_type ?? null;
    // A page of the list with no date on it is not a wrong document: it is a page we cannot place on its own
    // (readStatementFiles keeps it without a problem when another page of the same statement has dates).
@@ -188,7 +192,9 @@ export const classifyRead = (
    if (docType && !HISTORY_TYPES.has(docType)) return { problem: 'wrong_doc', docWord: docWordOf(docType, r.read.problem), docKind: docKindOf(docType, r.read.problem ?? r.doc?.unreadable_reason), rows: [] };
    if (!r.read.readable || !r.doc) {
       const reason = r.read.problem ?? r.doc?.unreadable_reason ?? '';
-      if (!reason || BLUR.test(reason) || /no file the AI can open/.test(reason)) return { problem: 'unreadable', docWord: null, rows: [] };
+      // Refused for its cut-off amounts (incomeDocs cutOffRefused, never with the switch off): the photo is clear, so the card asks for the whole page, not a clearer one.
+      const cut = cutOffRefused(r.doc);
+      if (!reason || BLUR.test(reason) || /no file the AI can open/.test(reason)) return { problem: 'unreadable', docWord: null, rows: [], ...(cut ? { cut: true } : {}) };
       return { problem: 'wrong_doc', docWord: docWordOf(docType, reason), docKind: docKindOf(docType, reason), rows: [] };
    }
    const rows = r.doc.transactions.filter((t) => /^\d{4}-\d{2}-\d{2}/.test(t.date) && Number.isFinite(t.amount) && t.amount !== 0);
@@ -347,9 +353,12 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          if (photo) base.gambling = photoMark(photo, c.rows.length);
          const range = c.problem === 'wrong_doc' || c.problem === 'unreadable' ? null : fileRange({ start: r.read.period_start, end: r.read.period_end }, c.rows.map((t) => t.date), today, { photo: base.mime.startsWith('image/') });
          const problem: Problem | null = c.problem ?? (isOld(range, today) ? 'old' : null);
-         return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows: c.rows, docWord: c.docWord, docKind: c.docKind ?? null, read: r, undated: c.undated === true };
+         return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows: c.rows, docWord: c.docWord, docKind: c.docKind ?? null, read: r, undated: c.undated === true, cut: c.cut === true };
       })
    );
+   // Our reader broke (no AI credit, no answer): nothing is known about their file. Never "wrong document" or "can't read
+   // this one", and nothing is saved from the other files: the app says the check didn't work and tries again.
+   if (results.some((x) => 'read' in x && x.read?.failed)) return { ok: false, error: 'read_failed' };
    // A page of the list with no date on it (the app's date line was scrolled off): with a dated page of the same
    // statement (this call or an earlier one) it is kept as a page, no problem and no days; on its own it stays
    // "I can't read this one" (that card asks for the whole page, with the dates).
@@ -445,6 +454,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       problem: worst,
       doc_word: worstFile?.docWord ?? null,
       doc_kind: worst === 'wrong_doc' ? (worstFile?.docKind ?? 'other') : null,
+      // Every unreadable file of this send has its amounts cut off: the blur card asks for the whole page instead.
+      ...(worst === 'unreadable' && results.filter((x) => x.out.problem === 'unreadable').every((x) => 'cut' in x && x.cut) ? { cut: true } : {}),
       locked_path: results.find((x) => x.out.problem === 'locked')?.out.path ?? null,
       coverage,
       ...(pageCapped || row.page_capped ? {} : { seen: { money_in: Math.round(Number(facts.money_in) || 0), rows: recent.length } }),
@@ -472,7 +483,7 @@ const statementSettings = new WeakMap<SupabaseClient, Promise<Record<string, str
 const settingsOf = (svc: SupabaseClient) => {
    let got = statementSettings.get(svc);
    if (!got) {
-      got = Promise.resolve(svc.from('telegram_bot_settings').select('key, value').in('key', ['statement_min_days_covered', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY])).then(
+      got = Promise.resolve(svc.from('telegram_bot_settings').select('key, value').in('key', ['statement_min_days_covered', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY])).then(
          ({ data }) => Object.fromEntries(((data as Array<{ key: string; value: string | null }> | null) ?? []).map((r) => [r.key, r.value])),
          () => ({})
       );
@@ -543,7 +554,9 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
          },
          ...(password ? { passwords: { [file.name]: password } } : {}),
          ...(opts?.scan ? { scan: true } : {}),
-         ...(definitions ? { definitions: true } : {})
+         ...(definitions ? { definitions: true } : {}),
+         ...photoReaderIf(photoReaderOnValue((await settingsOf(svc))[PHOTO_READER_KEY]), svc),
+         ...(paperCutOffOn([{ key: PAPER_CUT_OFF_KEY, value: (await settingsOf(svc))[PAPER_CUT_OFF_KEY] }]) ? { refuseCutOff: true } : {})
       });
       return failedPages ? { ...out, failedPages } : out;
    },

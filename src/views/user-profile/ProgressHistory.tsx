@@ -36,11 +36,13 @@ import { getPastNextCreditTier, isLegacyJoiner, LADDER5_FROM, MAX_CREDIT_LIMIT }
 import { getEffectiveCreditLimit, getFullLimitLoans } from '@/lib/creditLeveling';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { useLadderLive } from '@/lib/ladderGate';
+import { type ProfileUnavailableReason, whyProfileUnavailable } from '@/lib/visitor';
 import { fetchUserProfiles, getUserProfile } from '@/store/slices/authSlice';
 import { getUserLoans } from '@/store/slices/loanSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import { type User } from '@/types/authTypes';
 import { type Loan, LoanStatus, RepaymentStatus } from '@/types/loanTypes';
+import ProfileUnavailable from '@/views/user-profile/ProfileUnavailable';
 
 import { DEMO_BORROWER_INSIGHTS_USER } from './demoBorrowerInsights';
 import { stagingLevelUpDescription } from './progressHistoryStaging';
@@ -484,6 +486,7 @@ export default function ProgressHistory() {
    const { username } = useParams();
    const [searchParams] = useSearchParams();
    const [profileUser, setProfileUser] = useState<User | null>(null);
+   const [unavailable, setUnavailable] = useState<ProfileUnavailableReason | null>(null);
    const { isDarkMode, toggleMode } = useThemeMode();
 
    const user = useSelector((state: RootState) => state.auth.user);
@@ -502,8 +505,16 @@ export default function ProgressHistory() {
       if (!username) return;
       if (isDemoTimeline) return;
       const loadProfile = async () => {
+         setUnavailable(null);
+         let fetchedUser: User;
          try {
-            const { user: fetchedUser } = await dispatch(getUserProfile(username)).unwrap();
+            ({ user: fetchedUser } = await dispatch(getUserProfile(username)).unwrap());
+         } catch {
+            // No such person, or a visitor with no account (the server gives them no profiles).
+            setUnavailable(await whyProfileUnavailable());
+            return;
+         }
+         try {
             setProfileUser(fetchedUser);
             const borrowerLoans = await dispatch(getUserLoans({ userId: fetchedUser.id })).unwrap();
             const lenderUserIds = [...new Set(borrowerLoans.map((loan) => loan.lenderUser).filter(Boolean))] as string[];
@@ -523,6 +534,7 @@ export default function ProgressHistory() {
       [borrower, timelineLoans, ladderLive]
    );
 
+   if (unavailable && !isDemoTimeline) return <ProfileUnavailable reason={unavailable} />;
    if (!borrower) return <Loading />;
 
    const borrowerName = borrower.displayName || borrower.username || username || 'Borrower';

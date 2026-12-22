@@ -84,7 +84,7 @@ export const onSince = (value: unknown): string | null => {
 /** Their side is the trouble (key, credit, free amount used up, busy, no answer), not this file. */
 export class ListenerDown extends Error {}
 
-const toBase64 = (bytes: Uint8Array) => {
+export const toBase64 = (bytes: Uint8Array) => {
    let s = '';
    const chunk = 0x8000;
    for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode(...bytes.subarray(i, i + chunk));

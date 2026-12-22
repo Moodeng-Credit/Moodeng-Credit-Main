@@ -93,6 +93,10 @@ export interface FollowUpRow {
    team_note?: string | null;
    /** Missed earlier today: one more call this evening (the server decides, app_private.followup_call_again). */
    call_again?: boolean;
+   /** The viewer's own call today that has no result yet (its contact id), even when they sent a message after it. */
+   open_call_id?: number | null;
+   /** Days with no answer (by anyone's calls) since they last answered, from 3 up: the team takes over for a week. */
+   stuck_days?: number;
    /** Admin's own page only: who made the latest contact ("You" or a name). Unset on a helper's page. */
    last_by?: string | null;
    /** Admin's own page only: who wrote `my_last_note` ("You" or a name). */
@@ -369,7 +373,15 @@ export function parseFollowUpBoard(data: unknown): FollowUpBoard {
    const lastMonth = d ? parseCounts(d.last_month) : null;
    const contract = parseFollowUpContract(o.contract);
    const again = new Set(Array.isArray(o.call_again) ? o.call_again : []);
-   const mark = (rows: FollowUpRow[]) => rows.map((row) => (again.has(row.key) ? { ...row, call_again: true } : row));
+   const openCalls = o.open_calls && typeof o.open_calls === 'object' ? (o.open_calls as Record<string, unknown>) : {};
+   const stuck = o.stuck && typeof o.stuck === 'object' ? (o.stuck as Record<string, unknown>) : {};
+   const mark = (rows: FollowUpRow[]) =>
+      rows.map((row) => {
+         const openCall = idOrNull(openCalls[row.key]);
+         const stuckDays = count(stuck[row.key]);
+         if (!again.has(row.key) && openCall === null && !stuckDays) return row;
+         return { ...row, call_again: again.has(row.key), open_call_id: openCall, stuck_days: stuckDays };
+      });
    return {
       allowed: true,
       // The server decides. A contract it marks as waiting stays waiting even if its text did not parse:
@@ -836,6 +848,13 @@ export function contactAgo(iso: string, now: Date = new Date()): string {
    return days === 1 ? 'yesterday' : `${days} days ago`;
 }
 
+/** "10:15 AM" in Manila (UTC+8, no summer time). */
+export function manilaTime(iso: string): string {
+   const at = new Date(iso);
+   const h = manilaHour(at);
+   return `${h % 12 || 12}:${String(at.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
 const RESULT_WORDS: Record<FollowUpResult, string> = {
    no_answer: 'No answer',
    will_pay: 'Will pay',
@@ -873,7 +892,9 @@ export interface FollowUpContactLine {
 export function contactLine(row: FollowUpRow, now: Date = new Date()): FollowUpContactLine | null {
    if (!row.last_contact_at) return null;
    const today = manilaDay(now);
-   const when = contactAgo(row.last_contact_at, now);
+   const ago = contactAgo(row.last_contact_at, now);
+   // Calling again this evening: the hour of the first try helps.
+   const when = row.call_again && ago === 'today' ? `today at ${manilaTime(row.last_contact_at)}` : ago;
    const result = row.last_result;
    if (result === 'wrong_number' || row.wrong_number) {
       return { text: 'Wrong number: tell the team', warn: true, needsResult: false, canAddResult: false, hint: null };
@@ -897,9 +918,9 @@ export function contactLine(row: FollowUpRow, now: Date = new Date()): FollowUpC
       text = `${channelVerb(row.last_channel)} ${when}${result ? ` · ${resultWords(result, row.last_promise_date)}` : ''}`;
    }
    let hint: string | null = null;
-   if (result === 'no_answer' && row.tries >= 3) {
+   if (result === 'no_answer' && row.stuck_days) {
       const hasFacebook = !!(row.facebook_url || row.facebook_name);
-      hint = `No answer ${row.tries} days. ${hasFacebook ? 'Try Facebook, or tell the team.' : 'Tell the team.'}`;
+      hint = `No answer on ${row.stuck_days} days.${hasFacebook ? ' Try a Facebook message.' : ''}`;
    }
    // The server takes a result for 7 days after the contact (a little margin for a slow phone clock).
    const canAddResult = !result && now.getTime() - Date.parse(row.last_contact_at) < 7 * 86_400_000 - 600_000;
@@ -915,6 +936,7 @@ export function contactBy(row: FollowUpRow): string | null {
 }
 
 /** The second call of the day: from 5 PM, and never after 8 PM (Manila). */
+const CALLS_FROM = 8;
 const EVENING_FROM = 17;
 const EVENING_UNTIL = 20;
 const manilaHour = (at: Date): number => (at.getUTCHours() + 8) % 24;
@@ -925,38 +947,73 @@ export function isEveningCallTime(now: Date = new Date()): boolean {
    return h >= EVENING_FROM && h < EVENING_UNTIL;
 }
 
-export type FollowUpSection = 'top' | 'evening' | 'waiting' | 'done_today';
+/** A call missed before 3 PM (Manila) comes back in the evening (as in app_private.followup_call_again). */
+export const missedCallComesBack = (now: Date = new Date()): boolean => manilaHour(now) < 15;
+
+/** Calls start at 8 AM at the earliest and stop at 8 PM (Manila). Null when it is fine to call. */
+export function badCallTime(now: Date = new Date()): 'late' | 'early' | null {
+   const h = manilaHour(now);
+   if (h >= EVENING_UNTIL) return 'late';
+   return h < CALLS_FROM ? 'early' : null;
+}
+
+export type FollowUpSection = 'unsaved' | 'broken' | 'top' | 'team' | 'evening' | 'waiting' | 'done_today';
 
 /**
- * Where a card sits in its tab: not contacted today first; "Waiting for their pay day" while a promise day is
- * today or ahead; "Call again this evening" when a call was missed earlier today (until 8 PM); "Done today" when
- * she contacted them today. Recomputed on every load, nothing is stored.
+ * Where a card sits in its tab. Recomputed on every load, nothing is stored:
+ * - unsaved: called today, no result saved yet
+ * - waiting: they said a pay day that is today or ahead
+ * - evening: a call was missed earlier today (until 8 PM)
+ * - done_today: contacted today
+ * - team: a wrong number, or no answer on 3 days (the server puts them back after a week)
+ * - broken: the pay day they said has passed
+ * - top: everyone else
  */
 export function cardSection(row: FollowUpRow, now: Date = new Date()): FollowUpSection {
    const today = manilaDay(now);
+   if (row.open_call_id && row.contacted_today && !row.last_result && !row.wrong_number) return 'unsaved';
    if (row.last_result === 'will_pay' && row.last_promise_date && row.last_promise_date >= today) return 'waiting';
    if (row.call_again && row.contacted_today && !row.wrong_number && manilaHour(now) < EVENING_UNTIL) return 'evening';
    if (row.contacted_today) return 'done_today';
+   if (row.wrong_number || row.stuck_days) return 'team';
+   if (row.last_result === 'will_pay' && row.last_promise_date) return 'broken';
    return 'top';
 }
 
-/** The tab's rows split into the four parts, each keeping the server's order. */
-export function splitRows(
-   rows: FollowUpRow[],
-   now: Date = new Date()
-): { top: FollowUpRow[]; evening: FollowUpRow[]; waiting: FollowUpRow[]; doneToday: FollowUpRow[] } {
-   const out = { top: [] as FollowUpRow[], evening: [] as FollowUpRow[], waiting: [] as FollowUpRow[], doneToday: [] as FollowUpRow[] };
-   for (const r of rows) {
-      const s = cardSection(r, now);
-      if (s === 'evening') out.evening.push(r);
-      else if (s === 'waiting') out.waiting.push(r);
-      else if (s === 'done_today') out.doneToday.push(r);
-      else out.top.push(r);
-   }
+/** The tab's rows split by section, each keeping the server's order. */
+export function splitRows(rows: FollowUpRow[], now: Date = new Date()): Record<FollowUpSection, FollowUpRow[]> {
+   const out: Record<FollowUpSection, FollowUpRow[]> = {
+      unsaved: [],
+      broken: [],
+      top: [],
+      team: [],
+      evening: [],
+      waiting: [],
+      done_today: []
+   };
+   for (const r of rows) out[cardSection(r, now)].push(r);
    return out;
 }
 
 /** 95 → "95%", 90.5 → "90.5%". */
+/** What is left today on one list: people to contact, and people already contacted. */
+export function todayCounts(rows: FollowUpRow[], now: Date = new Date()): { left: number; done: number } {
+   const s = splitRows(rows, now);
+   return { left: s.unsaved.length + s.broken.length + s.top.length + s.evening.length, done: s.done_today.length };
+}
+
+/** Finds people by any part of a name, @username or number ("0917…" and "+63 917…" both work). Under 2 letters: nobody. */
+export function findRows(rows: FollowUpRow[], query: string): FollowUpRow[] {
+   const q = query.trim().toLowerCase().replace(/^@/, '');
+   if (q.length < 2) return [];
+   const digits = /^[\d\s()+-]+$/.test(q) ? q.replace(/\D/g, '').replace(/^0+/, '') : '';
+   return rows.filter(
+      (r) =>
+         [r.full_name, r.first_name, r.username, r.facebook_name].some((t) => t?.toLowerCase().includes(q)) ||
+         (digits.length >= 3 && [r.phone, r.whatsapp].some((t) => t?.includes(digits)))
+   );
+}
+
 const pctText = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
 
 /** The pay box for one month: a headline and the small lines (each only when that part is on). */
@@ -1029,7 +1086,8 @@ export function applyLocalContact(
          contacts: r.contacts + 1,
          tries: r.contacted_today ? r.tries : r.tries + 1,
          contacted_today: true,
-         call_again: r.call_again && channel !== 'call'
+         call_again: r.call_again && channel !== 'call',
+         open_call_id: channel === 'call' ? id : r.open_call_id
       };
    };
    const next = {
@@ -1064,8 +1122,14 @@ export function applyLocalResult(
    const promise = result === 'will_pay' ? promiseDate : null;
    const kept = note?.trim() || null;
    const touch = (r: FollowUpRow): FollowUpRow => {
-      if (r.last_contact_id !== id) return r;
-      const next = { ...r, last_result: result, last_promise_date: promise, wrong_number: r.wrong_number || result === 'wrong_number' };
+      if (r.last_contact_id !== id && r.open_call_id !== id) return r;
+      const next = {
+         ...r,
+         open_call_id: null,
+         last_result: result,
+         last_promise_date: promise,
+         wrong_number: r.wrong_number || result === 'wrong_number'
+      };
       return kept ? { ...next, my_last_note: kept, my_last_note_at: r.last_contact_at ?? now.toISOString() } : next;
    };
    return {
@@ -1177,6 +1241,7 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          last_contact_id: 9001,
          contacts: 4,
          tries: 3,
+         stuck_days: 3,
          loans_repaid: 3,
          loans_repaid_late: 1,
          borrowed_date: '2026-11-17',
@@ -1246,6 +1311,7 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          days_late: 4,
          last_contact_at: hoursAgo(48),
          last_channel: 'call',
+         wrong_number: true,
          last_result: 'wrong_number',
          last_contact_id: 9003,
          contacts: 1,

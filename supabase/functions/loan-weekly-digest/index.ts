@@ -22,7 +22,7 @@ import type {
 
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
-import { billingLines, fetchDeepSeekBalance } from '../_shared/billingAlerts.ts';
+import { billingLines, type DeepSeekBalance, fetchDeepSeekBalance } from '../_shared/billingAlerts.ts';
 import { getSendPulseBalance } from '../_shared/sendpulse.ts';
 import { type AiCostSummary, aiCostLines, buildSignalReport, type SignalRow } from '../_shared/signalReport.ts';
 import { bangkokDay, bangkokWeek, buildTeamLoansDue } from '../_shared/teamLoansDue.ts';
@@ -40,6 +40,7 @@ import { VAULT_ADDRESS } from '../_shared/vaultWatch.ts';
 import { liveLessons, loadBaseRate, reviewBorrower } from '../_shared/borrowerAiReview.ts';
 import { runBrainLearn } from '../_shared/aiBrainLearn.ts';
 import { runUploadLearn } from '../_shared/uploadLessons.ts';
+import { geminiOnly } from '../_shared/mainAi.ts';
 
 // One batch of AI borrower reads: at most `limit` (default 8, max 40) and at most ~110 seconds, 3 at a
 // time. Skips (returns at once) when the switch is off, unless force.
@@ -178,7 +179,7 @@ const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = 
    const built = buildTeamLoansDue(rows, now);
    const keyboard = built.keyboard;
    // Balances of the paid services that stop us when they run dry (SendPulse lapsed 2026-12-01).
-   const [sendpulseUsd, deepseek] = await Promise.all([getSendPulseBalance(), fetchDeepSeekBalance()]);
+   const [sendpulseUsd, deepseek] = await Promise.all([getSendPulseBalance(), geminiOnly().then((only): Promise<DeepSeekBalance | 'off' | null> => (only ? Promise.resolve('off') : fetchDeepSeekBalance()))]);
    const billing = billingLines(sendpulseUsd, deepseek).join('\n');
    const withBilling = `${built.text}\n\n${billing}`;
    // A long due list leaves no room: then the balances go as their own message right after.

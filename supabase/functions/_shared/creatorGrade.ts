@@ -4,7 +4,7 @@
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import type { CreatorApp } from './creatorApplications.ts';
-import { GEMINI_MODEL } from './geminiModel.ts';
+import { GEMINI_MODEL, geminiFetch, geminiStudioKey } from './geminiModel.ts';
 import { scrapeTikTok } from './tiktokApify.ts';
 
 const API = 'https://generativelanguage.googleapis.com';
@@ -62,7 +62,7 @@ async function uploadVideo(key: string, bytes: Uint8Array, mime: string): Promis
    const start = await fetch(`${API}/upload/v1beta/files`, {
       method: 'POST',
       headers: {
-         'x-goog-api-key': key,
+         'x-goog-api-key': geminiStudioKey(key),
          'X-Goog-Upload-Protocol': 'resumable',
          'X-Goog-Upload-Command': 'start',
          'X-Goog-Upload-Header-Content-Length': String(bytes.length),
@@ -82,7 +82,7 @@ async function uploadVideo(key: string, bytes: Uint8Array, mime: string): Promis
    let file = ((await done.json()) as { file?: { name?: string; uri?: string; state?: string } }).file ?? {};
    for (let i = 0; i < 20 && file.state === 'PROCESSING' && file.name; i++) {
       await new Promise((r) => setTimeout(r, 2000));
-      const res = await fetch(`${API}/v1beta/${file.name}`, { headers: { 'x-goog-api-key': key } });
+      const res = await fetch(`${API}/v1beta/${file.name}`, { headers: { 'x-goog-api-key': geminiStudioKey(key) } });
       if (res.ok) file = (await res.json()) as typeof file;
    }
    if (file.state !== 'ACTIVE' || !file.uri) throw new Error(`gemini video not ready (${file.state ?? 'unknown'})`);
@@ -175,9 +175,9 @@ export const creatorFormForAi = (app: CreatorApp, reach: TikTokReach | null, has
 });
 
 async function readOnce(key: string, parts: unknown[]): Promise<RawRead> {
-   const res = await fetch(`${API}/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+   const res = await geminiFetch(key, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(75_000),
       body: JSON.stringify({
          systemInstruction: { parts: [{ text: withToday(CREATOR_SYSTEM) }] },

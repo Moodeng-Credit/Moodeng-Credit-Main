@@ -8,6 +8,10 @@ import type { SentItem } from '@/app/admin/user/files/filesModel';
 
 import { draftAsk } from '../../supabase/functions/_shared/askPapers';
 import { PLAIN_MESSAGE, toAskDraft, toAskFacts } from '../../supabase/functions/_shared/askPapersDraft';
+import { setMainAi } from '../../supabase/functions/_shared/mainAi';
+
+// The AI switch is read from the database on the server; not here.
+setMainAi({ gemini: false, key: null });
 
 // Made-up people only.
 const gia = PIPELINE_FIXTURES.find((f) => f.user_id === 'u-gia') as PipelineFacts;

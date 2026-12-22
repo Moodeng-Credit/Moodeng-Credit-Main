@@ -11,6 +11,7 @@ import { withToday } from './aiToday.ts';
 import { readerKeepsItsPrompt, withIncomeDefinitions } from './incomeDefinitions.ts';
 import { type AiRead, FACTS, type FollowTemplate, type VideoRead } from './intakeInterview.ts';
 import { hasBannedWord } from './intakeInterviewSignals.ts';
+import { chatFetch } from './mainAi.ts';
 
 const MODEL = 'deepseek-flash';
 export const CLASSIFY_TIMEOUT_MS = 8_000;
@@ -23,7 +24,7 @@ const deepseekJson = async (system: string, user: string, maxTokens: number, dep
    const ctrl = new AbortController();
    const timer = setTimeout(() => ctrl.abort(), deps.timeoutMs ?? CLASSIFY_TIMEOUT_MS);
    try {
-      const res = await (deps.fetch ?? fetch)('https://api.deepseek.com/chat/completions', {
+      const res = await chatFetch({
          method: 'POST',
          signal: ctrl.signal,
          headers: { Authorization: `Bearer ${deps.apiKey}`, 'Content-Type': 'application/json' },
@@ -39,7 +40,7 @@ const deepseekJson = async (system: string, user: string, maxTokens: number, dep
                { role: 'user', content: user }
             ]
          })
-      });
+      }, deps.fetch ?? fetch);
       if (!res.ok) return { data: null, error: `http_${res.status}` };
       const reply = await res.json();
       const content = reply?.choices?.[0]?.message?.content;

@@ -56,7 +56,7 @@ export const scanRow = (s: ScanInput, hashes: string[] | null) => {
       p_readable: typeof s.doc.readable === 'boolean' ? s.doc.readable : null,
       p_extracted: extracted,
       p_facts: scanFacts(extracted, { holderName: s.holderName ?? null }),
-      p_model: READER_MODEL,
+      p_model: s.doc.read_by ?? READER_MODEL,
       p_reader_version: SCAN_READER_VERSION,
       p_file_hashes: hashes
    };
