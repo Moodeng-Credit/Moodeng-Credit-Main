@@ -297,6 +297,34 @@ export function truthFunnel(d: Dossier, requests: ProofRequestLite[], now = Date
    });
 }
 
+/** When they had their first call with us (they showed up). Null before it, after a no-show, or with no date saved. Pure. */
+export function firstCallAt(d: Dossier, now = Date.now()): string | null {
+   const u = d.user;
+   const cameByRow = (d.no_shows ?? []).filter((n) => n.kind === 'attended');
+   if (u.video_call_outcome !== 'attended' && !d.call_screenings.length && !cameByRow.length) return null;
+   const times = [
+      ...d.call_screenings.map((s) => s.call_starts_at ?? s.created_at),
+      ...d.call_transcripts.map((t) => t.call_started_at),
+      ...cameByRow.map((n) => n.recorded_at),
+      u.video_call_outcome === 'attended' ? u.video_call_starts_at : null
+   ]
+      .filter((t): t is string => Boolean(t))
+      .filter((t) => Date.parse(t) <= now)
+      .sort((a, b) => Date.parse(a) - Date.parse(b));
+   return times[0] ?? null;
+}
+
+/**
+ * The layers in two parts: what we had by the first call, and what came after it (asked-for proof, paying us back, and
+ * the income papers when the ones we read were sent later, as most are). Pure.
+ */
+export function splitAtCall(steps: TruthStep[], d: Dossier, callAt: string): { then: TruthStep[]; since: TruthStep[] } {
+   const paper = pickIncomeDoc(d.income_docs) ?? d.income_docs[0];
+   const later = new Set<TruthStep['key']>(['asked', 'repaid']);
+   if (paper && Date.parse(paper.created_at) > Date.parse(callAt)) later.add('income');
+   return { then: steps.filter((s) => !later.has(s.key)), since: steps.filter((s) => later.has(s.key)) };
+}
+
 /** The risk checks no layer of the funnel is made of (e.g. the AI borrower read), shown under the funnel. */
 export const otherChecks = (risk: AdminRiskCheck[] | null | undefined): AdminRiskCheck[] => {
    const claimed = new Set(Object.values(LAYER_CHECKS).flat());
