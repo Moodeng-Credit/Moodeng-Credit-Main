@@ -23,6 +23,8 @@ import {
    type VideoLanguage,
    type VideoSet
 } from '@/lib/videoQuestions';
+import VideoExcuseHelp from '@/components/VideoExcuseHelp';
+import { EXCUSE_COPY, type ExcuseId, excuseOf, TYPED_PUSHES } from '@/lib/videoExcuses';
 import { ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // Surprise video questions (switch video_questions): three questions from their own papers, one at a time. The
@@ -84,7 +86,7 @@ function Chip({ icon, children }: { icon: ReactNode; children: ReactNode }) {
 }
 
 /** Dev preview (?state=): one screen with made-up words, no calls, no camera. */
-export type VideoPreview = 'ready' | 'next' | 'rec' | 'watch' | 'fail' | 'film' | 'typing' | 'notsent' | 'silent' | 'thanks';
+export type VideoPreview = 'ready' | 'next' | 'rec' | 'watch' | 'fail' | 'film' | 'typing' | 'notsent' | 'silent' | 'thanks' | 'excuses' | 'excuse';
 const PREVIEW_QUESTION = {
    en: 'On 3 December, ₱8,000 came into your account. Who sent it, and what was it for?',
    fil: 'Noong Disyembre 3, may pumasok na ₱8,000 sa account mo. Sino ang nagpadala, at para saan ito?'
@@ -114,6 +116,9 @@ export default function VideoAnswersStep({
    const [problem, setProblem] = useState<string | null>(preview === 'notsent' ? t.notSent : null);
    const [typing, setTyping] = useState(preview === 'typing');
    const [typed, setTyped] = useState('');
+   /** "I can't record this": the reasons, then the answer to the one they tapped (src/lib/videoExcuses.ts). */
+   const [excuse, setExcuse] = useState<'list' | ExcuseId | null>(preview === 'excuses' ? 'list' : preview === 'excuse' ? 'people' : null);
+   const pushes = useRef(0);
    /** The camera-app way: the page cannot record, so the question is shown on screen first. */
    const [filming, setFilming] = useState(preview === 'film');
    const [takes, setTakes] = useState(0);
@@ -257,6 +262,8 @@ export default function VideoAnswersStep({
       setProblem(null);
       setTyping(false);
       setTyped('');
+      setExcuse(null);
+      pushes.current = 0;
       setFilming(false);
       setViaCamera(false);
       setTakes(0);
@@ -290,6 +297,13 @@ export default function VideoAnswersStep({
    };
    const sendTyped = () => {
       if (!set || sending || preview || typed.trim().length < MIN_TYPED) return;
+      const why = pushes.current < TYPED_PUSHES ? excuseOf(typed) : null;
+      if (why) {
+         pushes.current += 1;
+         track('video_question_excuse', { context, n: set.next, excuse: why, how: 'typed' });
+         setProblem(EXCUSE_COPY.typed[language]);
+         return;
+      }
       setSending(true);
       setProblem(null);
       void sendTypedAnswer({ set: set.set, n: set.next }, typed.trim()).then(after);
@@ -509,6 +523,23 @@ export default function VideoAnswersStep({
       );
    }
 
+   if (excuse) {
+      return (
+         <div className={box} data-clarity-mask="true" data-i18n-skip data-testid="video-answers">
+            {trail}
+            <VideoExcuseHelp
+               lang={language}
+               onPick={(id) => {
+                  setExcuse(id);
+                  if (id !== 'list') track('video_question_excuse', { context, n: set.next, excuse: id, how: 'tapped' });
+               }}
+               onRecord={() => setExcuse(null)}
+               picked={excuse}
+            />
+         </div>
+      );
+   }
+
    const first = set.next === 1;
    return (
       <div className={box} data-clarity-mask="true" data-i18n-skip data-testid="video-answers">
@@ -528,6 +559,7 @@ export default function VideoAnswersStep({
          ) : null}
          {note}
          <PrimaryButton onClick={record}>{t.record}</PrimaryButton>
+         <GhostButton onClick={() => setExcuse('list')}>{EXCUSE_COPY.link[language]}</GhostButton>
          {onBack ? <GhostButton onClick={onBack}>{t.back}</GhostButton> : null}
          {first ? <p className="text-center text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#b9abcc]">{t.onlyTeam}</p> : null}
       </div>

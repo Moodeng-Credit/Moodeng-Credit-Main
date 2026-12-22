@@ -723,6 +723,8 @@ export default function InterviewFlow({
                used={again ? MAX_ATTEMPTS - 1 : (attempts.current[q.id] ?? 0)}
                // A silent answer is not taken (proof required switch, the same rollback).
                voiceGate={statementGate.state?.proof_required === true}
+               needed={q.kind === 'video'}
+               workedBefore={Object.values(state?.vids ?? {}).some((v) => v?.ok)}
             />
          );
       } else {

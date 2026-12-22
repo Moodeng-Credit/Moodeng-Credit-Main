@@ -4,9 +4,9 @@ import VideoAnswersStep, { type VideoPreview } from '@/views/dashboard/component
 
 /**
  * Dev only: the surprise video questions in each state, no account, no camera and no calls.
- * ?state=ready|next|rec|watch|fail|film|typing|notsent|silent|thanks, &lang=fil for Filipino. Made-up question.
+ * ?state=ready|next|rec|watch|fail|film|typing|notsent|silent|thanks|excuses|excuse, &lang=fil for Filipino. Made-up question.
  */
-const STATES: VideoPreview[] = ['ready', 'next', 'rec', 'watch', 'fail', 'film', 'typing', 'notsent', 'silent', 'thanks'];
+const STATES: VideoPreview[] = ['ready', 'next', 'rec', 'watch', 'fail', 'film', 'typing', 'notsent', 'silent', 'thanks', 'excuses', 'excuse'];
 
 export default function VideoAnswersPreview() {
    const [params] = useSearchParams();
