@@ -1,4 +1,3 @@
-import { askToPay } from '../_shared/paidScammerHold.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -531,7 +530,7 @@ serve(async (req) => {
    if (error) {
       return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: corsHeaders });
    }
-   const loans = await withFeeDiscounts(supabase, (loanRows ?? []).filter(askToPay));
+   const loans = await withFeeDiscounts(supabase, loanRows ?? []);
 
    const borrowerIds = Array.from(new Set((loans ?? []).map((loan) => loan.borrower_user_id).filter(Boolean))) as string[];
    const borrowers = await loadBorrowers(supabase, borrowerIds);

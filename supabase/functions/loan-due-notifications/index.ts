@@ -1,4 +1,3 @@
-import { askToPay } from '../_shared/paidScammerHold.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -397,7 +396,7 @@ serve(async (req) => {
    }
 
    // Split loans (2 payments) are reminded about their next payment: its day and its amount.
-   const loans = (await withFeeDiscounts(supabase, (loanRows ?? []).filter(askToPay))).map((loan) => reminderView(feeDiscountView(loan))); // fee discount: the borrower's side
+   const loans = (await withFeeDiscounts(supabase, loanRows ?? [])).map((loan) => reminderView(feeDiscountView(loan))); // fee discount: the borrower's side
 
    const borrowerIds = Array.from(new Set((loans ?? []).map((loan) => loan.borrower_user_id).filter(Boolean))) as string[];
    const borrowers = await loadBorrowers(supabase, borrowerIds);

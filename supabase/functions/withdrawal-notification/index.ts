@@ -1,4 +1,3 @@
-import { askToPay } from '../_shared/paidScammerHold.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -292,7 +291,7 @@ serve(async (req) => {
       .eq('is_test', false)
       .neq('repayment_status', 'Paid');
    if (openLoansError) console.error('Open loans lookup failed:', openLoansError.message);
-   const repay = pickNextRepay((await withFeeDiscounts(supabase, (openLoans ?? []).filter(askToPay))) as Parameters<typeof pickNextRepay>[0]);
+   const repay = pickNextRepay((await withFeeDiscounts(supabase, openLoans ?? [])) as Parameters<typeof pickNextRepay>[0]);
 
    // Messenger, for borrowers who connected their Facebook (most of them). SendPulse/Meta reject it
    // outside 24h of their last message; email + Telegram still go out.

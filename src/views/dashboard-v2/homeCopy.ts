@@ -8,8 +8,6 @@ export type HomeCopy = {
    available: string;
    limit: string;
    nothingToPay: string;
-   /** Their loan was paid to someone who pretended to be us (src/lib/paidScammerHold.ts). */
-   paidToScammer: { title: string; body: string };
    requestLoan: string;
    onHold: string;
    payToBorrowAgain: string;
@@ -49,10 +47,6 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       available: 'Available',
       limit: 'Limit',
       nothingToPay: 'Nothing to pay',
-      paidToScammer: {
-         title: "You don't have to pay this loan",
-         body: "We know someone tricked you and took your payment. We won't ask you to pay it again."
-      },
       requestLoan: 'Request a loan',
       onHold: 'On hold',
       payToBorrowAgain: 'Pay to borrow again',
@@ -94,10 +88,6 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       available: 'Puwedeng hiramin',
       limit: 'Limit',
       nothingToPay: 'Walang babayaran',
-      paidToScammer: {
-         title: 'Hindi mo kailangang bayaran ang loan na ito',
-         body: 'Alam naming may nanloko sa iyo at kumuha ng bayad mo. Hindi ka na namin sisingilin ulit para dito.'
-      },
       requestLoan: 'Mag-request ng loan',
       onHold: 'Naka-hold',
       payToBorrowAgain: 'Magbayad para makahiram ulit',
@@ -139,10 +129,6 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       available: 'Bisa dipinjam',
       limit: 'Limit',
       nothingToPay: 'Tidak ada tagihan',
-      paidToScammer: {
-         title: 'Kamu tidak perlu membayar pinjaman ini',
-         body: 'Kami tahu ada yang menipu kamu dan mengambil pembayaranmu. Kami tidak akan memintamu membayar lagi.'
-      },
       requestLoan: 'Ajukan pinjaman',
       onHold: 'Ditahan',
       payToBorrowAgain: 'Bayar untuk meminjam lagi',
@@ -184,10 +170,6 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       available: 'ยืมได้',
       limit: 'วงเงิน',
       nothingToPay: 'ไม่มียอดต้องชำระ',
-      paidToScammer: {
-         title: 'คุณไม่ต้องจ่ายเงินกู้นี้',
-         body: 'เรารู้ว่ามีคนหลอกคุณและเอาเงินที่คุณจ่ายไป เราจะไม่ขอให้คุณจ่ายซ้ำ'
-      },
       requestLoan: 'ขอกู้เงิน',
       onHold: 'พักไว้',
       payToBorrowAgain: 'ชำระเพื่อยืมได้อีก',
@@ -229,10 +211,6 @@ const HOME_COPY: Record<LocaleCode, HomeCopy> = {
       available: 'Có thể vay',
       limit: 'Hạn mức',
       nothingToPay: 'Không có khoản phải trả',
-      paidToScammer: {
-         title: 'Bạn không phải trả khoản vay này',
-         body: 'Chúng tôi biết có người đã lừa bạn và lấy tiền bạn trả. Chúng tôi sẽ không yêu cầu bạn trả lại lần nữa.'
-      },
       requestLoan: 'Yêu cầu khoản vay',
       onHold: 'Tạm giữ',
       payToBorrowAgain: 'Trả nợ để vay lại',
