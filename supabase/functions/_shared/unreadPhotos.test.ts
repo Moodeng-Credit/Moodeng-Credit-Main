@@ -159,6 +159,10 @@ Deno.test('unread, or read and not proof: the words that decide', () => {
       assert(!u(why), why);
    // Refused wrongly in the first try on real papers (2026-12-22): a clear shop photo, and part of a payslip.
    assert(!u('Photo of craft shelves and goods; a certificate on the wall in the background is too small and blurry to read'));
+   assert(!u('Photo of a shelving unit with snacks, craft supplies, and an unreadable framed certificate in the background; not a paper'));
+   // The photo itself is what can't be read: still refused, whatever else is behind it.
+   assert(u('Photo of a paper, too dark to read, with a wall in the background'));
+   assert(u('Very blurry photo with a table in the background'));
    assert(!u('Payslip screenshot is cropped and incomplete; net pay and deductions are cut off', 'payslip'));
    assert(!u('Partial screenshot of a payslip showing only the earnings; net pay cannot be seen', 'payslip'));
    // A kind of paper it knew and still could not read, wherever it says so. A blank page inside a scanned PDF is normal.
