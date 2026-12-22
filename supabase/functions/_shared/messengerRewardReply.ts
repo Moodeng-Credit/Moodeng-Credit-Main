@@ -4,6 +4,7 @@
 // and a loan runs 30 days, so the due-day reminder usually can't reach them there. The day-before
 // email / Viber reminder asks them to send REWARD: that message reopens the 24 hours, this answers it,
 // and the due-day Messenger reminder then gets through.
+import { askToPay } from './paidScammerHold.ts';
 import { borrowerOwes } from './feeDiscountAmount.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
 import { buildRepayRewardLine, buildRewardReply, dueLabelFor, isRewardMessage, parseRepayRewardPreview } from './repayReward.ts';
@@ -39,7 +40,7 @@ export const handleRewardMessage = async (svc: Svc, userId: string, contactId: s
       // Food voucher or Pandesal: the same switch as the screens (voucher_rewards); any failure = food voucher text.
       const unit = parsed ? (await loadRewardUnits(svc, [userId])).get(userId) : undefined;
       const preview = parsed && unit ? { ...parsed, unit } : parsed;
-      const open = (await withFeeDiscounts(svc, (loans ?? []) as OpenLoan[])).filter((loan) => loan.due_date);
+      const open = (await withFeeDiscounts(svc, ((loans ?? []) as OpenLoan[]).filter(askToPay))).filter((loan) => loan.due_date);
       const owed = open.reduce(
          (sum, loan) => sum + borrowerOwes(loan), // total − repaid (− an attached fee discount)
          0

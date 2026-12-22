@@ -257,6 +257,14 @@ describe('what to pay, and by when', () => {
       Object.assign(box, { model: verified, borrowAgain: 15 });
       expect(find(page(), 'home-request-loan')).toBeNull();
    });
+   it('paid someone who pretended to be us: no pay card, and it says they do not have to pay', () => {
+      box.model = { ...verified, dues: [], paidToScammer: true };
+      const host = page();
+      expect(find(host, 'pay-block')).toBeNull();
+      expect(words(find(host, 'paid-to-scammer'))).toContain("You don't have to pay this loan");
+      box.model = verified;
+      expect(find(page(), 'paid-to-scammer')).toBeNull();
+   });
    it('money waiting for them stands above a payment that is far away, below one that is near', () => {
       const dueIn = (daysRemaining: number): DashboardV2Model => ({ ...verified, dues: [{ ...verified.dues[0], daysRemaining }] });
       box.model = dueIn(10);
@@ -347,13 +355,18 @@ describe('the rest of the home', () => {
    it('every line has words in both languages, and none names a tier, a score or a bet', () => {
       const flat = (locale: 'en' | 'fil') =>
          Object.entries(homeCopy(locale)).flatMap(([key, value]) =>
-            typeof value === 'object'
+            typeof value === 'object' && 'title' in value
                ? [
-                    [key, value.window('Dec 24')],
-                    [key, value.now],
-                    [key, value.onTime]
+                    [key, value.title],
+                    [key, value.body]
                  ]
-               : [[key, typeof value === 'function' ? (value as (...args: string[]) => string)('2', '3') : value]]
+               : typeof value === 'object'
+                 ? [
+                      [key, value.window('Dec 24')],
+                      [key, value.now],
+                      [key, value.onTime]
+                   ]
+                 : [[key, typeof value === 'function' ? (value as (...args: string[]) => string)('2', '3') : value]]
          );
       expect(flat('fil').map(([key]) => key)).toEqual(flat('en').map(([key]) => key));
       for (const [key, line] of [...flat('en'), ...flat('fil')]) {

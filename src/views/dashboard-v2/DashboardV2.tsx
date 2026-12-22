@@ -416,6 +416,16 @@ export default function DashboardV2() {
                      {dial}
                   </Sheet>
                   <div className="dv2-stack flex flex-col gap-4 pt-4">
+                     {model.paidToScammer ? (
+                        <section
+                           className="mx-5 rounded-[20px] bg-dv2-card p-4 shadow-[var(--dv2-shadow)]"
+                           data-testid="paid-to-scammer"
+                           data-i18n-skip=""
+                        >
+                           <h2 className="text-[17px] font-bold leading-6 text-[#040033] dark:text-[#f3eefc]">{copy.paidToScammer.title}</h2>
+                           <p className="mt-1 text-[14px] leading-[19px] text-[#70617f] dark:text-[#a99cb8]">{copy.paidToScammer.body}</p>
+                        </section>
+                     ) : null}
                      {moneyFirst ? money : null}
                      {anyLate ? null : payBlock}
                      {moneyFirst ? null : money}

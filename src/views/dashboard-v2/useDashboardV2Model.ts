@@ -12,6 +12,7 @@ import { calculateDaysBetween, parseDateSafely } from '@/utils/dateFormatters';
 import { toNumber } from '@/utils/decimalHelpers';
 
 import { getBorrowerUsedCreditAmount } from '@/lib/borrowerCreditUsage';
+import { isPaidToScammer } from '@/lib/paidScammerHold';
 import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { useLadderLive } from '@/lib/ladderGate';
@@ -66,6 +67,7 @@ export function useDashboardV2Model(): { model: DashboardV2Model; isSignedIn: bo
       const overdueIds = new Set(loanArrays.defaultedLoans.map((loan) => loan.id));
       return [...loanArrays.activeLoans, ...loanArrays.defaultedLoans]
          .filter((loan, index, all) => all.findIndex((candidate) => candidate.id === loan.id) === index)
+         .filter((loan) => !isPaidToScammer(loan))
          .map((loan) => ({ loan, isOverdue: overdueIds.has(loan.id) }))
          .sort((a, b) => {
             if (a.isOverdue !== b.isOverdue) return a.isOverdue ? -1 : 1;
@@ -167,6 +169,7 @@ export function useDashboardV2Model(): { model: DashboardV2Model; isSignedIn: bo
             defaulted: stats.defaulted.total
          },
          dues,
+         paidToScammer: borrowerLoans.some(isPaidToScammer),
          hasOverdue: dues.some((due) => due.isOverdue),
          insightsHref: user.username ? `/user/${encodeURIComponent(user.username)}#loan-summary` : '/dashboard'
       };
