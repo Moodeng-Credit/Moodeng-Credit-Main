@@ -55,14 +55,11 @@ export function riskTone(user: AdminDirectoryUser) {
 const countryNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'region' }) : null;
 
 export function countryLabel(iso: string) {
-   const flag = iso.length === 2 ? String.fromCodePoint(...[...iso.toUpperCase()].map((c) => 0x1f1a5 + c.charCodeAt(0))) : '';
-   let name = iso;
    try {
-      name = countryNames?.of(iso.toUpperCase()) ?? iso;
+      return countryNames?.of(iso.toUpperCase()) ?? iso;
    } catch {
-      // Unknown region code — fall back to the raw ISO code.
+      return iso; // Unknown region code.
    }
-   return `${flag} ${name}`.trim();
 }
 
 // A user is verified if they passed EITHER identity method — World ID (legacy)

@@ -1,11 +1,15 @@
+import { type ReactNode, useState } from 'react';
+
 import { Link } from 'react-router-dom';
 
 import { BorrowerTimeline } from '@/app/admin/AdminHistory';
 import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
+import { BentoState, type BentoTone } from '@/app/admin/bento/Bento';
 import DirectoryApprovalControl from '@/app/admin/DirectoryApprovalControl';
 import DirectoryCreditLevelControl from '@/app/admin/DirectoryCreditLevelControl';
 import ProofHistory from '@/app/admin/ProofHistory';
-import { Badge, DirectoryMetric } from '@/app/admin/usersDirectory/DirectoryBits';
+import type { AiRead } from '@/app/admin/scorecard/aiReads';
+import { type DirectoryScores, DirectoryScoreStrip } from '@/app/admin/scorecard/DirectoryScores';
 import {
    countryLabel,
    formatDate,
@@ -14,13 +18,15 @@ import {
    riskTone,
    roleLabel,
    shortWallet,
-   statusTone,
    walletLabel
 } from '@/app/admin/usersDirectory/directoryFormat';
+import { ageText, type ListAge } from '@/app/admin/usersDirectory/listAges';
+import { ambitionIsAi, riskVerdict, showsNumbers, statusView, VERDICT_VIEW } from '@/app/admin/usersDirectory/personRowModel';
 import { formatPointsMajor } from '@/shared/points';
 
-// Admin → Users → a person's "Manage ▾" panel. Moved unchanged from page.tsx (2026-12-13 Users redesign): the
-// JSX below is the same as it was there; page.tsx still owns what the buttons do and passes those handlers in.
+// Admin → Users → a person's "Manage" panel: their checks first (the risk verdict, the three musts, the other
+// eight), then what we can do, then the account's numbers. page.tsx owns what the buttons do and passes those
+// handlers in. Their papers and history load only when opened.
 
 export interface ManagePanelHandlers {
    handleWatchlistUser: (user: AdminDirectoryUser, severity: 'watchlist' | 'ban_review') => unknown;
@@ -29,126 +35,167 @@ export interface ManagePanelHandlers {
    handleResetMfa: (user: AdminDirectoryUser) => unknown;
 }
 
+function Fact({ label, value, tone }: { label: string; value: ReactNode; tone?: BentoTone }) {
+   return (
+      <div>
+         <dt>{label}</dt>
+         <dd>{tone ? <BentoState tone={tone}>{value}</BentoState> : value}</dd>
+      </div>
+   );
+}
+
+/** A part that is only loaded once it is opened. */
+function Fold({ title, children }: { title: string; children: ReactNode }) {
+   const [opened, setOpened] = useState(false);
+   return (
+      <details className="bento-mg-fold" onToggle={(event) => event.currentTarget.open && setOpened(true)}>
+         <summary>{title}</summary>
+         {opened ? <div className="bento-mg-loaded">{children}</div> : null}
+      </details>
+   );
+}
+
 export default function ManagePanel({
    user,
+   scores,
+   aiRead,
+   age,
    handleWatchlistUser,
    handleClearRestriction,
    handleBanUser,
    handleResetMfa
-}: ManagePanelHandlers & { user: AdminDirectoryUser }) {
+}: ManagePanelHandlers & {
+   user: AdminDirectoryUser;
+   scores: DirectoryScores;
+   aiRead: AiRead | undefined;
+   age: ListAge | undefined;
+}) {
+   const row = scores.ready && !scores.failed ? scores.stored.get(user.id) : undefined;
+   const verdict = riskVerdict(row);
+   const status = statusView(user);
+   const risk = riskTone(user);
+   const ageShown = age ? ageText(age) : null;
+   const banned = user.account_status === 'banned';
    return (
-      <div className="border-t border-[#2a1453] bg-[#241044] p-5">
-         <div className="flex flex-wrap gap-2">
-            <Badge tone={user.user_role}>{roleLabel(user.user_role)}</Badge>
-            <Badge tone={user.account_status}>{user.account_status}</Badge>
-            <Badge tone={riskTone(user)}>{riskTone(user)} risk</Badge>
-            <Badge tone={user.messenger_verified_at ? 'ACTIVE' : 'INACTIVE'}>
-               {user.messenger_verified_at ? 'facebook linked' : 'no facebook'}
-            </Badge>
-            {user.restriction ? <Badge tone={user.restriction.status}>admin {user.restriction.status}</Badge> : null}
+      <>
+         <div className="bento-mg-top">
+            <BentoState pill tone={status.tone}>
+               {status.label}
+            </BentoState>
+            <BentoState tone={user.messenger_verified_at ? 'good' : 'plain'}>
+               {user.messenger_verified_at ? 'Facebook linked' : 'No Facebook'}
+            </BentoState>
+            {user.restriction ? (
+               <BentoState tone={user.restriction.status === 'banned' ? 'bad' : 'warn'}>Admin: {user.restriction.status}</BentoState>
+            ) : null}
          </div>
-         <p className="mt-3 break-all text-base text-[#a89bb8]">
-            @{user.username} · {user.email ?? 'No email'} · {walletLabel(user)} · joined {formatDate(user.created_at)}
-            {user.countryIso ? ` · ${countryLabel(user.countryIso)}${user.city ? ` (${user.city})` : ''}` : ''}
+         {aiRead?.who ? <p className="bento-mg-who">{aiRead.who}</p> : null}
+         <p className="bento-mg-contact">
+            {ageShown ? (
+               <span data-testid="row-age" title={ageShown.title}>
+                  Age {ageShown.text}
+               </span>
+            ) : null}
+            <span>@{user.username}</span>
+            <span>{user.email ?? 'No email'}</span>
+            <span>Joined {formatDate(user.created_at)}</span>
+            {user.countryIso ? (
+               <span>
+                  {countryLabel(user.countryIso)}
+                  {user.city ? ` (${user.city})` : ''}
+               </span>
+            ) : null}
          </p>
-         <DirectoryApprovalControl user={user} />
-         <DirectoryCreditLevelControl user={user} />
-         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-5">
-            <DirectoryMetric label="Account" value={user.restriction?.status ?? user.account_status} tone={statusTone(user)} />
-            <DirectoryMetric
-               label="Wallet"
-               value={`${shortWallet(user.wallet_address)} · ${user.wallet_chain_id ? `chain ${user.wallet_chain_id}` : walletLabel(user)}`}
-               tone={user.wallet_address ? 'success' : 'warning'}
-            />
-            <DirectoryMetric label="Borrowed loans" value={`${user.borrowedLoanCount} total · ${formatMoney(user.totalBorrowedAmount)}`} />
-            <DirectoryMetric label="Active loans" value={user.activeLoanCount} tone={user.activeLoanCount > 2 ? 'warning' : 'default'} />
-            <DirectoryMetric
-               label="Paid loans"
-               value={`${user.paidLoanCount} paid · ${formatMoney(user.totalRepaidAmount)}`}
-               tone={user.paidLoanCount > 0 ? 'success' : 'default'}
-            />
-            <DirectoryMetric label="Overdue loans" value={user.overdueLoanCount} tone={user.overdueLoanCount > 0 ? 'danger' : 'success'} />
-            <DirectoryMetric
-               label="Outstanding"
-               value={formatMoney(user.outstandingDue)}
-               tone={user.outstandingDue > 0 ? 'warning' : 'success'}
-            />
-            <DirectoryMetric label="Open requests" value={user.openRequestCount} />
-            <DirectoryMetric label="Credit metrics" value={`CS ${user.cs ?? 0} · MAL ${user.mal ?? 0} · NAL ${user.nal ?? 0}`} />
-            <DirectoryMetric
-               label="IOU balance"
-               value={formatPointsMajor(user.pointsTotal)}
-               tone={hasPositivePoints(user.pointsTotal) ? 'success' : 'default'}
-            />
-            <DirectoryMetric label="Lender activity" value={`${user.lentLoanCount} funded`} />
-            <DirectoryMetric label="Last loan activity" value={formatDate(user.lastLoanAt ?? user.updated_at)} />
-         </div>
-         <p className="mt-3 text-sm font-bold text-[#a89bb8]">
-            Admin note: {user.restriction?.admin_note ?? 'none'} · IOU: {user.pointEventCount} recent events, updated{' '}
-            {formatDate(user.pointsUpdatedAt)}
-         </p>
-         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-            <Link
-               to={`/admin/user/${user.id}`}
-               className="rounded-2xl bg-[#34234f] px-5 py-4 text-center text-xl font-black text-white no-underline"
-            >
-               👤 Full account
-            </Link>
-            <Link
-               to={`/admin/calls?sheet=${user.id}`}
-               className="rounded-2xl bg-[#34234f] px-5 py-4 text-center text-xl font-black text-white no-underline"
-            >
-               📋 Call sheet
-            </Link>
-            <button
-               type="button"
-               onClick={() => handleWatchlistUser(user, 'watchlist')}
-               className="rounded-2xl bg-amber-500 px-5 py-4 text-xl font-black text-white"
-            >
-               Watchlist
-            </button>
-            <button
-               type="button"
-               onClick={() => handleWatchlistUser(user, 'ban_review')}
-               className="rounded-2xl bg-red-600 px-5 py-4 text-xl font-black text-white"
-            >
-               Flag ban review
-            </button>
-            <button
-               type="button"
-               onClick={() => handleClearRestriction(user)}
-               className="rounded-2xl bg-emerald-600 px-5 py-4 text-xl font-black text-white"
-            >
-               Clear restriction
-            </button>
-            <button
-               type="button"
-               onClick={() => handleBanUser(user)}
-               disabled={user.account_status === 'banned'}
-               className="rounded-2xl bg-red-800 px-5 py-4 text-xl font-black text-white disabled:opacity-40"
-            >
-               {user.account_status === 'banned' ? 'Banned' : 'Ban'}
-            </button>
-            <button
-               type="button"
-               onClick={() => handleResetMfa(user)}
-               className="rounded-2xl bg-sky-600 px-5 py-4 text-xl font-black text-white"
-            >
-               Reset 2FA
-            </button>
-         </div>
-         <details className="mt-3 text-sm font-bold text-[#a89bb8]">
-            <summary className="cursor-pointer font-black">What these buttons do</summary>
-            <p className="mt-2">
-               Ban is the one-step ban: account, Didit block, KYC blacklist, open requests deleted, and a message to the user. Flag ban
-               review does not ban anyone. It records an admin review item only. Reset 2FA removes every authenticator/passkey factor this
-               user has enrolled — use it when they're locked out.
-            </p>
-         </details>
-         <div className="mt-5">
+
+         {showsNumbers(user) && scores.ready && !scores.failed ? (
+            <section className="bento-mg-part" data-verdict={verdict}>
+               <h4>
+                  Checks
+                  {row ? (
+                     <BentoState pill tone={VERDICT_VIEW[verdict].tone}>
+                        {VERDICT_VIEW[verdict].label}
+                     </BentoState>
+                  ) : null}
+               </h4>
+               <DirectoryScoreStrip aiAmbition={ambitionIsAi(row, aiRead)} scores={scores} user={user} />
+            </section>
+         ) : null}
+
+         <section className="bento-mg-part">
+            <h4>Decide</h4>
+            <DirectoryApprovalControl user={user} />
+            <DirectoryCreditLevelControl user={user} />
+            <div className="bento-mg-acts">
+               <Link className="bento-btn" to={`/admin/calls?sheet=${user.id}`}>
+                  Call sheet
+               </Link>
+               <button className="bento-btn" onClick={() => handleWatchlistUser(user, 'watchlist')} type="button">
+                  Watchlist
+               </button>
+               <button className="bento-btn" onClick={() => handleClearRestriction(user)} type="button">
+                  Clear restriction
+               </button>
+               <button className="bento-btn" onClick={() => handleResetMfa(user)} type="button">
+                  Reset 2FA
+               </button>
+               <button className="bento-btn" data-kind="bad" onClick={() => handleWatchlistUser(user, 'ban_review')} type="button">
+                  Flag ban review
+               </button>
+               <button className="bento-btn" data-kind="bad" disabled={banned} onClick={() => handleBanUser(user)} type="button">
+                  {banned ? 'Banned' : 'Ban'}
+               </button>
+            </div>
+            <details className="bento-mg-fold">
+               <summary>What these buttons do</summary>
+               <p>
+                  Ban is the one-step ban: account, Didit block, KYC blacklist, open requests deleted, and a message to the user. Flag ban
+                  review does not ban anyone. It records an admin review item only. Reset 2FA removes every authenticator or passkey this
+                  user has enrolled. Use it when they are locked out.
+               </p>
+            </details>
+         </section>
+
+         <section className="bento-mg-part">
+            <h4>Account</h4>
+            <dl className="bento-mg-facts">
+               <Fact label="Role" value={roleLabel(user.user_role)} />
+               <Fact label="Account" tone={user.account_status === 'active' ? 'good' : 'bad'} value={user.account_status} />
+               <Fact label="Account risk" tone={risk === 'low' ? 'good' : risk === 'high' ? 'bad' : 'warn'} value={risk} />
+               <Fact
+                  label="Wallet"
+                  value={
+                     user.wallet_address
+                        ? `${shortWallet(user.wallet_address)}, ${walletLabel(user)}${user.wallet_chain_id ? `, chain ${user.wallet_chain_id}` : ''}`
+                        : 'No wallet saved'
+                  }
+               />
+               <Fact label="Borrowed loans" value={`${user.borrowedLoanCount} total, ${formatMoney(user.totalBorrowedAmount)}`} />
+               <Fact label="Active loans" tone={user.activeLoanCount > 2 ? 'warn' : undefined} value={user.activeLoanCount} />
+               <Fact label="Paid loans" value={`${user.paidLoanCount} paid, ${formatMoney(user.totalRepaidAmount)}`} />
+               <Fact label="Overdue loans" tone={user.overdueLoanCount > 0 ? 'bad' : undefined} value={user.overdueLoanCount} />
+               <Fact label="Still owed" value={formatMoney(user.outstandingDue)} />
+               <Fact label="Open requests" value={user.openRequestCount} />
+               <Fact label="Credit metrics" value={`CS ${user.cs ?? 0}, MAL ${user.mal ?? 0}, NAL ${user.nal ?? 0}`} />
+               <Fact
+                  label="IOU balance"
+                  value={
+                     hasPositivePoints(user.pointsTotal)
+                        ? `${formatPointsMajor(user.pointsTotal)}, ${user.pointEventCount} recent events, updated ${formatDate(user.pointsUpdatedAt)}`
+                        : 'None'
+                  }
+               />
+               <Fact label="Lender activity" value={`${user.lentLoanCount} funded`} />
+               <Fact label="Last loan activity" value={formatDate(user.lastLoanAt ?? user.updated_at)} />
+               <Fact label="Admin note" value={user.restriction?.admin_note ?? 'None'} />
+            </dl>
+         </section>
+
+         <Fold title="Everything they sent">
             <ProofHistory userId={user.id} />
-         </div>
-         <BorrowerTimeline userId={user.id} />
-      </div>
+         </Fold>
+         <Fold title="History">
+            <BorrowerTimeline userId={user.id} />
+         </Fold>
+      </>
    );
 }

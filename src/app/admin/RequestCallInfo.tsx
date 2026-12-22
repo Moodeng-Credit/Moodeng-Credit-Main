@@ -1,49 +1,51 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
-import { Check, TriangleAlert, X } from 'lucide-react';
+import { CircleCheck, CircleX } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import { BentoState, type BentoTone } from '@/app/admin/bento/Bento';
 import { type CallSheet, requestCall } from '@/app/admin/requestCall';
 import { bkk } from '@/app/admin/requestPipeline';
-import { sharedDossier } from '@/app/admin/sharedLoads';
-import { LINK, Pill } from '@/app/admin/user/pageParts';
-import type { Dossier } from '@/app/admin/user/userDossierModel';
+import type { DossierLoad } from '@/app/admin/requestWalkModel';
+import type { Tone } from '@/app/admin/user/pageParts';
 
 // The video call of one opened request: did they come, what the host wrote, and the answers on the call sheet.
 
+const TONE: Record<Tone, BentoTone> = { good: 'good', warn: 'warn', bad: 'bad', default: 'plain' };
+
 function Sheet({ sheet, older }: { sheet: CallSheet; older: boolean }) {
    return (
-      <div className={older ? 'mt-5 border-t border-[#2a1453] pt-4' : 'mt-3'}>
-         {older ? <p className="mb-2 text-[13px] text-[#a89bb8]">Earlier call, {bkk(sheet.at)}</p> : null}
+      <div className={older ? 'bento-older' : 'mt-3'}>
+         {older ? <p className="bento-label mb-2">Earlier call, {bkk(sheet.at)}</p> : null}
          {sheet.flags ? (
-            <div className="mb-3 text-sm">
-               <p className="flex items-center gap-1.5 font-semibold text-red-300">
-                  <TriangleAlert aria-hidden className="size-4 shrink-0" /> Red flags
-               </p>
-               <p className="mt-0.5 whitespace-pre-line break-words text-white">{sheet.flags}</p>
+            <div className="mb-3">
+               <BentoState tone="bad">Red flags</BentoState>
+               <p className="mt-0.5 whitespace-pre-line break-words">{sheet.flags}</p>
             </div>
          ) : null}
          {sheet.notes ? (
-            <div className="mb-3 text-sm">
-               <p className="font-semibold text-white">Notes{sheet.by ? ` from ${sheet.by}` : ''}</p>
-               <p className="mt-0.5 max-w-[70ch] whitespace-pre-line break-words leading-relaxed text-[#e8e0f2]">{sheet.notes}</p>
+            <div className="mb-3">
+               <p className="bento-label">Notes{sheet.by ? ` from ${sheet.by}` : ''}</p>
+               <p className="mt-0.5 max-w-[70ch] whitespace-pre-line break-words">{sheet.notes}</p>
             </div>
          ) : null}
-         <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+         <dl className="bento-facts">
             {sheet.score != null ? (
-               <>
-                  <dt className="text-[#a89bb8]">Lend to them?</dt>
-                  <dd className="font-semibold tabular-nums text-white">{sheet.score} of 5</dd>
-               </>
+               <div>
+                  <dt>Lend to them?</dt>
+                  <dd>
+                     <b>{sheet.score} of 5</b>
+                  </dd>
+               </div>
             ) : null}
             {sheet.facts.map((f) => (
-               <div key={f.label} className="contents">
-                  <dt className="text-[#a89bb8]">{f.label}</dt>
-                  <dd className="min-w-0 break-words text-white">
+               <div key={f.label}>
+                  <dt>{f.label}</dt>
+                  <dd>
                      {f.href ? (
-                        <a className={`${LINK} max-w-full !text-sm`} href={f.href} rel="noreferrer noopener" target="_blank">
+                        <a className="bento-link max-w-full" href={f.href} rel="noreferrer noopener" target="_blank">
                            <span className="truncate">{f.value.replace(/^https?:\/\/(www\.)?/i, '')}</span>
                         </a>
                      ) : (
@@ -54,15 +56,11 @@ function Sheet({ sheet, older }: { sheet: CallSheet; older: boolean }) {
             ))}
          </dl>
          {sheet.ticks.length ? (
-            <ul className="mt-3 space-y-1 text-sm">
+            <ul className="mt-3 grid gap-1.5">
                {sheet.ticks.map((t) => (
-                  <li key={t.label} className="flex items-start gap-1.5">
-                     {t.yes ? (
-                        <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-emerald-300" />
-                     ) : (
-                        <X aria-hidden className="mt-0.5 size-4 shrink-0 text-[#a89bb8]" />
-                     )}
-                     <span className={t.yes ? 'text-[#cfc6dd]' : 'text-[#a89bb8]'}>
+                  <li key={t.label} className="bento-check" data-mark={t.yes ? 'yes' : 'ask'}>
+                     {t.yes ? <CircleCheck aria-hidden strokeWidth={2.4} /> : <CircleX aria-hidden strokeWidth={2.4} />}
+                     <span>
                         {t.label}
                         {t.yes ? '' : ': no'}
                      </span>
@@ -74,53 +72,40 @@ function Sheet({ sheet, older }: { sheet: CallSheet; older: boolean }) {
    );
 }
 
-export default function RequestCallInfo({ userId, now }: { userId: string; now: number }) {
-   // undefined = still reading; null = could not be read. Never shown as "no call".
-   const [dossier, setDossier] = useState<Dossier | null | undefined>(undefined);
-   const [turn, setTurn] = useState(0);
-   useEffect(() => {
-      let live = true;
-      setDossier(undefined);
-      sharedDossier(userId).then(
-         (d) => live && setDossier(d ?? null),
-         () => live && setDossier(null)
-      );
-      return () => {
-         live = false;
-      };
-   }, [userId, turn]);
-   const call = useMemo(() => (dossier ? requestCall(dossier, now) : null), [dossier, now]);
+type Props = { userId: string; d: DossierLoad; again: () => void; now: number };
 
+export default function RequestCallInfo({ userId, d, again, now }: Props) {
+   const call = useMemo(() => (d ? requestCall(d, now) : null), [d, now]);
    return (
-      <div className="ph-no-capture" data-clarity-mask="true">
+      <>
          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-white">Call</h3>
-            {call ? <Pill tone={call.status.tone}>{call.status.words}</Pill> : null}
+            <h3>Call</h3>
+            {call ? <BentoState tone={TONE[call.status.tone]}>{call.status.words}</BentoState> : null}
          </div>
-         {dossier === undefined ? (
-            <div aria-busy="true" aria-label="Loading the call" className="mt-3 space-y-2">
-               <div className="h-4 w-3/4 animate-pulse rounded bg-[#241044] motion-reduce:animate-none" />
-               <div className="h-4 w-1/2 animate-pulse rounded bg-[#241044] motion-reduce:animate-none" />
+         {d === undefined ? (
+            <div aria-busy="true" aria-label="Loading the call" className="mt-3 grid gap-2">
+               <span className="bento-wait h-5 w-3/4" />
+               <span className="bento-wait h-5 w-1/2" />
             </div>
          ) : !call ? (
-            <p role="alert" className="mt-2 text-sm text-red-300">
-               Could not load the call.{' '}
-               <button type="button" onClick={() => setTurn((t) => t + 1)} className="rounded font-semibold underline">
+            <div role="alert" className="mt-2">
+               <BentoState tone="bad">Could not load the call.</BentoState>{' '}
+               <button type="button" onClick={again} className="bento-link">
                   Try again
                </button>
-            </p>
+            </div>
          ) : (
             <>
-               {call.detail ? <p className="mt-1 text-[13px] text-[#a89bb8]">{call.detail}</p> : null}
+               {call.detail ? <p className="bento-dim mt-1">{call.detail}</p> : null}
                {call.sheets.map((s, i) => (
                   <Sheet key={`${s.at}|${i}`} sheet={s} older={i > 0} />
                ))}
-               {!call.sheets.length ? <p className="mt-2 text-sm text-[#a89bb8]">Nobody filled in a call sheet.</p> : null}
-               <Link to={`/admin/calls?sheet=${userId}`} className={`${LINK} mt-2 min-h-11 md:min-h-9`}>
+               {!call.sheets.length ? <p className="bento-dim mt-2">Nobody filled in a call sheet.</p> : null}
+               <Link to={`/admin/calls?sheet=${userId}`} className="bento-link mt-2">
                   Open the call sheet
                </Link>
             </>
          )}
-      </div>
+      </>
    );
 }

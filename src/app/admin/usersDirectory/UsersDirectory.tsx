@@ -1,15 +1,25 @@
 'use client';
 
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+
+import { ChevronDown } from 'lucide-react';
 
 import { RecentChangesFeed } from '@/app/admin/AdminHistory';
+import type { MoneyLoan } from '@/app/admin/adminHomeModel';
 import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
+import '@/app/admin/bento/bento.css';
+import '@/app/admin/bento/users.css';
 import { activeDirectoryFilterCount, type NeedsYouChip } from '@/app/admin/directoryLayout';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import { DirectoryCompare } from '@/app/admin/scorecard/DirectoryCompare';
-import { DirectoryFillButton, type DirectoryScores, DirectorySortControl } from '@/app/admin/scorecard/DirectoryScores';
-import { EmptyPanel } from '@/app/admin/usersDirectory/DirectoryBits';
-import { countryLabel, isUserVerified } from '@/app/admin/usersDirectory/directoryFormat';
+import {
+   checkView,
+   DirectoryFillButton,
+   type DirectoryScores,
+   DirectorySortControl,
+   SORT_LABEL
+} from '@/app/admin/scorecard/DirectoryScores';
+import { countryLabel, formatMoney, isUserVerified } from '@/app/admin/usersDirectory/directoryFormat';
 import {
    DEFAULT_STAGE,
    inStage,
@@ -23,11 +33,23 @@ import {
 import type { ListAge } from '@/app/admin/usersDirectory/listAges';
 import ManagePanel, { type ManagePanelHandlers } from '@/app/admin/usersDirectory/ManagePanel';
 import PersonRow from '@/app/admin/usersDirectory/PersonRow';
-import { ROW_GRID } from '@/app/admin/usersDirectory/personRowModel';
+import {
+   dueByPerson,
+   dueState,
+   lateNames,
+   type LateNow,
+   lateNow,
+   lateText,
+   ROW_COLUMNS,
+   type RowCell,
+   rowCells,
+   whoFallback
+} from '@/app/admin/usersDirectory/personRowModel';
+import { useNearFaces } from '@/app/admin/usersDirectory/useNearFaces';
 
-// Admin → Users (/admin/users): stage tabs with live counts (Owe now first), one tidy line per person, the stored
-// scorecard numbers as three must boxes and eight dots, and the unchanged Manage panel. page.tsx passes the data and
-// the handlers; everything about how the list looks lives here. Team only.
+// Admin → Users (/admin/users): stage chips with live counts (Owe now first), who is late right now, and one line per
+// person. Their checks and everything we can do are inside Manage. page.tsx passes the data and the handlers;
+// everything about how the list looks lives here and in bento/users.css. Team only.
 
 type PersonRole = 'all' | 'borrower' | 'lender' | 'unset';
 type JoinedFilter = 'any' | '24h' | '7d' | '30d';
@@ -52,16 +74,28 @@ function DirectoryFilter({
    children: ReactNode;
 }) {
    return (
-      <label className="grid gap-2 text-sm font-black uppercase tracking-wide text-[#a89bb8]">
+      <label className="bento-users-filter">
          {label}
-         <select
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            className="h-14 rounded-2xl border border-[#3d1f6e] bg-[#241044] px-4 text-lg font-bold normal-case tracking-normal text-white"
-         >
+         <select value={value} onChange={(event) => onChange(event.target.value)} className="bento-field">
             {children}
          </select>
       </label>
+   );
+}
+
+/** The one number that matters here: how much is late, and whose it is. */
+function LateBox({ late }: { late: LateNow }) {
+   return (
+      <section aria-label="Late right now" className="bento-box bento-late" data-testid="late-now" data-tone="nori">
+         <div>
+            <h2>Late right now</h2>
+            {late.total != null ? <p className="bento-num">{formatMoney(late.total)}</p> : null}
+            <p className="bento-late-who">
+               <b>{peopleText(late.people.length)}:</b> {lateNames(late.people)}
+            </p>
+         </div>
+         <img alt="" height={480} src="/admin/moodeng-late.webp" width={361} />
+      </section>
    );
 }
 
@@ -77,6 +111,8 @@ export interface UsersDirectoryProps {
    scores: DirectoryScores;
    aiReads: ReadonlyMap<string, AiRead>;
    ages: ReadonlyMap<string, ListAge>;
+   /** Everyone's real loans, for due dates and days late. Without them a late row just says "Late". */
+   loans?: readonly MoneyLoan[] | null;
    /** The person whose Manage panel is open ('' = none). */
    selectedUserId: string;
    onSelectUser: (id: string) => void;
@@ -93,6 +129,7 @@ export default function UsersDirectory({
    scores,
    aiReads,
    ages,
+   loans,
    selectedUserId,
    onSelectUser,
    handlers
@@ -106,8 +143,6 @@ export default function UsersDirectory({
    // Folds: the dropdown filters and the "Recent changes" feed start closed.
    const [filtersOpen, setFiltersOpen] = useState(false);
    const [recentChangesOpen, setRecentChangesOpen] = useState(false);
-   /** People whose 11 numbers are shown in full under their row. */
-   const [detailOpen, setDetailOpen] = useState<ReadonlySet<string>>(() => new Set());
 
    // A linked search must never be hidden by a tab: show everyone matching it.
    useEffect(() => {
@@ -170,95 +205,116 @@ export default function UsersDirectory({
    const stageLabel = STAGES.find((s) => s.key === stage)?.label ?? '';
 
    const [compare, setCompare] = useState(false);
-   const toggleDetail = (id: string) =>
-      setDetailOpen((prev) => {
-         const next = new Set(prev);
-         if (next.has(id)) next.delete(id);
-         else next.add(id);
-         return next;
-      });
+
+   const now = Date.now();
+   const dues = useMemo(() => dueByPerson(loans, Date.now()), [loans]);
+   // From everyone loaded, not from this tab. A linked search only loads the people it found, so no total then.
+   const late = loaded && !search && !compare ? lateNow(users, dues) : null;
+
+   // Sorted by a check: the last column says that check in words, so the order can be understood.
+   const sortCheck = smart || scores.sortKey === 'newest' ? null : scores.sortKey;
+   const columns = ROW_COLUMNS[stage].map((label, i) => (i === 2 && sortCheck ? SORT_LABEL[sortCheck] : label));
+   const cellsOf = (user: AdminDirectoryUser): [RowCell, RowCell, RowCell] => {
+      const cells = rowCells(user, stage, dues.get(user.id), now);
+      if (sortCheck) {
+         const label = SORT_LABEL[sortCheck];
+         const { words, tone } = checkView(sortCheck, scores.stored.get(user.id)?.[sortCheck]);
+         cells[2] =
+            user.user_role === 'borrower' ? { label, main: words, kind: 'state', tone } : { label, main: 'Not a borrower', kind: 'quiet' };
+      }
+      return cells;
+   };
+
+   const list = useRef<HTMLDivElement | null>(null);
+   const showRows = loaded && !compare && ordered.length > 0;
+   const { faces, loader } = useNearFaces(list, showRows ? ordered.map((user) => user.id) : []);
+
+   // A tab picked by a link can be off the side of a phone: bring its chip into view, without moving the page.
+   const chips = useRef<HTMLDivElement | null>(null);
+   useEffect(() => {
+      const row = chips.current;
+      const chip = row?.querySelector<HTMLElement>(`[data-stage="${stage}"]`);
+      if (!row || !chip) return;
+      const [left, right] = [chip.offsetLeft - row.offsetLeft, chip.offsetLeft - row.offsetLeft + chip.offsetWidth];
+      if (left < row.scrollLeft || right > row.scrollLeft + row.clientWidth) row.scrollLeft = left - 12;
+   }, [stage]);
+
+   const orderLine = `${peopleText(shown.length)} · ${smart ? stageOrderText(stage) : scores.sortText}`;
 
    return (
-      <section className="space-y-4">
-         <h2 className="sr-only">User directory</h2>
-         <div className="flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-sm font-black uppercase tracking-wide text-[#a89bb8]">Needs you</span>
-            {needsYou.map((chip) => {
-               const chipClass = `rounded-full px-4 py-1.5 text-sm font-black ${chip.tone === 'danger' ? 'bg-red-900/50 text-red-300' : chip.tone === 'warning' ? 'bg-amber-900/50 text-amber-300' : 'bg-purple-900/50 text-purple-300'}`;
-               const chipTab = chip.tab;
-               return chipTab ? (
-                  <button key={chip.id} type="button" onClick={() => onOpenTab(chipTab)} className={chipClass}>
-                     {chip.label} {chip.count} →
-                  </button>
-               ) : (
-                  <span key={chip.id} className={chipClass}>
-                     {chip.label} {chip.count}
-                  </span>
-               );
-            })}
-            {!needsYou.length ? (
-               <span className="text-sm font-bold text-[#a89bb8]">{loaded ? 'Nothing right now.' : 'Loading…'}</span>
+      <section className="bento bento-users">
+         <div className="bento-users-head">
+            <h1>People</h1>
+            <DirectorySortControl scores={scores} />
+         </div>
+
+         <div aria-label="Which people" className="bento-users-chips" ref={chips} role="group">
+            {STAGES.map((s) => (
+               <button
+                  aria-pressed={stage === s.key}
+                  className="bento-chip"
+                  data-stage={s.key}
+                  data-tone={s.tone === 'danger' && counts[s.key] > 0 ? 'bad' : undefined}
+                  key={s.key}
+                  onClick={() => setStage(s.key)}
+                  type="button"
+               >
+                  {s.label} <b data-count={s.key}>{loaded ? counts[s.key] : '…'}</b>
+               </button>
+            ))}
+         </div>
+
+         <div className="bento-users-tools">
+            <button aria-expanded={filtersOpen} className="bento-link" onClick={() => setFiltersOpen((open) => !open)} type="button">
+               Filters{dropdownCount ? ` (${dropdownCount})` : ''}
+               <ChevronDown aria-hidden size={18} strokeWidth={2.6} />
+            </button>
+            {scores.ready && !scores.failed ? (
+               <button
+                  aria-pressed={compare}
+                  className="bento-link"
+                  data-testid="directory-compare-toggle"
+                  onClick={() => setCompare((on) => !on)}
+                  type="button"
+               >
+                  {compare ? 'Back to the list' : 'Compare'}
+               </button>
+            ) : null}
+            <button
+               aria-expanded={recentChangesOpen}
+               className="bento-link"
+               onClick={() => setRecentChangesOpen((open) => !open)}
+               type="button"
+            >
+               Recent changes
+               <ChevronDown aria-hidden size={18} strokeWidth={2.6} />
+            </button>
+            <DirectoryFillButton scores={scores} users={ordered} />
+            {needsYou.length ? (
+               <span aria-label="Needs you" className="bento-users-needs" role="group">
+                  {needsYou.map((chip) => {
+                     const tab = chip.tab;
+                     const words = (
+                        <>
+                           {chip.label} <b>{chip.count}</b>
+                        </>
+                     );
+                     return tab ? (
+                        <button className="bento-link" data-tone={chip.tone} key={chip.id} onClick={() => onOpenTab(tab)} type="button">
+                           {words}
+                        </button>
+                     ) : (
+                        <span className="bento-link" data-plain="" data-tone={chip.tone} key={chip.id}>
+                           {words}
+                        </span>
+                     );
+                  })}
+               </span>
             ) : null}
          </div>
 
-         <div className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-4">
-            {search ? (
-               <p className="mb-3 text-sm font-bold text-[#c9bde0]">
-                  Matching “{search}” ·{' '}
-                  <button type="button" onClick={onClearSearch} className="font-black text-[#8336f0] underline">
-                     Show everyone
-                  </button>
-               </p>
-            ) : null}
-            <div aria-label="Which people" className="flex flex-wrap items-center gap-2" role="tablist">
-               {STAGES.map((s) => {
-                  const active = stage === s.key;
-                  const n = counts[s.key];
-                  return (
-                     <button
-                        aria-selected={active}
-                        className={`flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-black ${active ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
-                        data-stage={s.key}
-                        key={s.key}
-                        onClick={() => setStage(s.key)}
-                        role="tab"
-                        type="button"
-                     >
-                        {s.label}
-                        <span
-                           className={`tabular-nums ${active ? 'text-white' : s.tone === 'danger' && n > 0 ? 'text-red-300' : 'text-[#8c7fa3]'}`}
-                           data-count={s.key}
-                        >
-                           {loaded ? n : '…'}
-                        </span>
-                     </button>
-                  );
-               })}
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#2a1453] pt-3">
-               <DirectorySortControl scores={scores} />
-               <button
-                  type="button"
-                  aria-expanded={filtersOpen}
-                  onClick={() => setFiltersOpen((open) => !open)}
-                  className={`rounded-full border border-[#3d1f6e] px-4 py-1.5 text-sm font-black ${dropdownCount ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
-               >
-                  Filters{dropdownCount ? ` (${dropdownCount})` : ''} {filtersOpen ? '▴' : '▾'}
-               </button>
-               {scores.ready && !scores.failed ? (
-                  <button
-                     aria-pressed={compare}
-                     className={`rounded-full border border-[#3d1f6e] px-4 py-1.5 text-sm font-black ${compare ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
-                     data-testid="directory-compare-toggle"
-                     onClick={() => setCompare((on) => !on)}
-                     type="button"
-                  >
-                     Compare
-                  </button>
-               ) : null}
-               <DirectoryFillButton scores={scores} users={ordered} />
-            </div>
-            <div className={filtersOpen ? 'mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5' : 'hidden'}>
+         {filtersOpen ? (
+            <div className="bento-users-filters">
                <DirectoryFilter label="Role" value={roleFilter} onChange={(value) => setRoleFilter(value as PersonRole)}>
                   <option value="all">All</option>
                   <option value="borrower">Borrowers</option>
@@ -297,71 +353,85 @@ export default function UsersDirectory({
                   <option value="banned">Banned</option>
                </DirectoryFilter>
             </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-[#a89bb8]">
-               <span data-testid="directory-count-line">
-                  {peopleText(shown.length)} · {smart ? stageOrderText(stage) : scores.sortText}
-               </span>
-               {dropdownCount ? (
-                  <button type="button" onClick={clearFilters} className="font-black text-[#c9a7ff] underline">
-                     Clear filters
+         ) : null}
+
+         {/* Seen only when something changed what the list shows; always there to be read out. */}
+         <div className="bento-users-line" data-quiet={dropdownCount || search || !smart ? undefined : ''}>
+            {search ? (
+               <span>
+                  Matching “{search}”{' '}
+                  <button className="bento-link" onClick={onClearSearch} type="button">
+                     Show everyone
                   </button>
-               ) : null}
+               </span>
+            ) : null}
+            <span data-testid="directory-count-line" role="status">
+               {loaded ? orderLine : 'Loading people'}
+            </span>
+            {dropdownCount ? (
+               <button className="bento-link" onClick={clearFilters} type="button">
+                  Clear filters
+               </button>
+            ) : null}
+         </div>
+
+         {recentChangesOpen ? (
+            <div className="bento-users-recent">
+               <RecentChangesFeed hideTitle />
             </div>
-         </div>
+         ) : null}
 
-         <div>
-            <button
-               type="button"
-               aria-expanded={recentChangesOpen}
-               onClick={() => setRecentChangesOpen((open) => !open)}
-               className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-[#2a1453] bg-[#1c0a3a] px-4 py-2.5 text-left"
-            >
-               <span className="text-base font-black text-white">Recent changes {recentChangesOpen ? '▴' : '▾'}</span>
-               <span className="text-sm font-bold text-[#a89bb8]">The last 20 things that changed on any account.</span>
-            </button>
-            {recentChangesOpen ? (
-               <div className="mt-2">
-                  <RecentChangesFeed hideTitle />
+         <div className="bento-tray">
+            {late ? <LateBox late={late} /> : null}
+            {!loaded ? (
+               <div aria-hidden="true" className="bento-users-wait">
+                  <span />
+                  <span />
+                  <span />
+                  <span />
                </div>
             ) : null}
-         </div>
-
-         <div className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a]">
-            {!loaded ? <EmptyPanel message="Loading user directory from Supabase..." /> : null}
             {loaded && compare ? <DirectoryCompare scores={scores} users={ordered} /> : null}
-            {loaded && !compare && ordered.length ? (
-               <div
-                  aria-hidden="true"
-                  className={`sticky top-[115px] z-20 hidden rounded-t-3xl border-b border-[#2a1453] bg-[#1c0a3a] px-4 py-2 text-[11px] font-black uppercase tracking-wide text-[#8c7fa3] ${ROW_GRID}`}
-               >
-                  <span className="pl-[3.25rem]">Person</span>
-                  <span className="text-right">Loans</span>
-                  <span>The three musts</span>
-                  <span>Other checks</span>
-                  {/* Holds the Manage column's width so the header lines up with the rows. */}
-                  <span className="invisible rounded-xl px-4 text-sm normal-case tracking-normal">Manage ▾</span>
-               </div>
+            {showRows ? (
+               <>
+                  <div aria-hidden="true" className="bento-ur-head">
+                     <span>Person</span>
+                     {columns.map((label) => (
+                        <span key={label}>{label}</span>
+                     ))}
+                  </div>
+                  <div className="bento-users-list" ref={list}>
+                     {ordered.map((user) => {
+                        const aiRead = aiReads.get(user.id);
+                        const open = selectedUserId === user.id;
+                        return (
+                           <PersonRow
+                              cells={cellsOf(user)}
+                              face={faces[user.id]}
+                              key={user.id}
+                              late={dueState(user, dues.get(user.id)) === 'late' ? lateText(dues.get(user.id)) : null}
+                              manage={
+                                 open ? (
+                                    <ManagePanel age={ages.get(user.id)} aiRead={aiRead} scores={scores} user={user} {...handlers} />
+                                 ) : null
+                              }
+                              onToggleManage={() => onSelectUser(open ? '' : user.id)}
+                              open={open}
+                              user={user}
+                              who={aiRead?.who ?? whoFallback(user, now)}
+                           />
+                        );
+                     })}
+                  </div>
+               </>
             ) : null}
-            {loaded && !compare
-               ? ordered.map((user) => (
-                    <PersonRow
-                       age={ages.get(user.id)}
-                       aiRead={aiReads.get(user.id)}
-                       detailOpen={detailOpen.has(user.id)}
-                       key={user.id}
-                       manage={<ManagePanel user={user} {...handlers} />}
-                       onToggleDetail={() => toggleDetail(user.id)}
-                       onToggleManage={() => onSelectUser(selectedUserId === user.id ? '' : user.id)}
-                       open={selectedUserId === user.id}
-                       scores={scores}
-                       user={user}
-                    />
-                 ))
-               : null}
             {loaded && !compare && !ordered.length ? (
-               <EmptyPanel message={dropdownCount ? 'No users match these filters.' : `No one in “${stageLabel}” right now.`} />
+               <p className="bento-box bento-users-none">
+                  {dropdownCount || search ? 'Nobody matches.' : `Nobody in “${stageLabel}” right now.`}
+               </p>
             ) : null}
          </div>
+         {loader}
       </section>
    );
 }

@@ -199,7 +199,7 @@ export default function LoanExplorerSection() {
                         return (
                            <Fragment key={l.id}>
                               <tr className="border-t border-[#241044] bg-[#150730] align-top">
-                                 <td className={`px-4 py-3 ${overdue ? 'bg-red-950/40' : ''}`}>
+                                 <td className="px-4 py-3">
                                     <AdminLiveRow ids={[l.id]} className="rounded-xl">
                                        <AdminStatusBadge status={status} />
                                     </AdminLiveRow>

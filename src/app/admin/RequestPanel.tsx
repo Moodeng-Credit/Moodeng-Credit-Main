@@ -1,68 +1,94 @@
 'use client';
 
-import { useState } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 
+import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { adminRequestApprove, turnDownRequest } from '@/app/admin/adminSupabase';
+import { type AdminCallFace, adminRequestApprove, turnDownRequest } from '@/app/admin/adminSupabase';
 import { afterAsk } from '@/app/admin/askPapers';
+import { BentoState, type BentoTone } from '@/app/admin/bento/Bento';
 import { papersSummary } from '@/app/admin/documentChecks';
+import RequestAnswers from '@/app/admin/RequestAnswers';
 import RequestAskForm from '@/app/admin/RequestAskForm';
 import RequestCallInfo from '@/app/admin/RequestCallInfo';
 import RequestDocuments from '@/app/admin/RequestDocuments';
-import { APPROVE, BAR, errorMessage, FOCUS, LINES, STOP, TAP } from '@/app/admin/requestLook';
-import { bkk, groupOf, howLong, money, type PipelineRow, rowWords, STEP_LABELS, type StepState } from '@/app/admin/requestPipeline';
-import { BUTTON, LINK } from '@/app/admin/user/pageParts';
+import { errorMessage } from '@/app/admin/requestLook';
+import {
+   bkk,
+   currentStep,
+   groupOf,
+   howLong,
+   money,
+   type PipelineRow,
+   rowWords,
+   STEP_LABELS,
+   type StepState
+} from '@/app/admin/requestPipeline';
+import { answerRows, type DossierLoad, dueWords, moveOf } from '@/app/admin/requestWalkModel';
+import RequestWho from '@/app/admin/RequestWho';
+import { sharedDossier } from '@/app/admin/sharedLoads';
 import { useRequestFiles } from '@/app/admin/useRequestFiles';
 
-const STEP_TEXT: Record<StepState, string> = {
-   done: 'text-[#cfc6dd]',
-   now: 'text-amber-300 font-semibold',
-   todo: 'text-[#a89bb8]',
-   skip: 'text-[#a89bb8]',
-   bad: 'text-red-300 font-semibold'
-};
-// Said out loud by a screen reader; on screen the bar's colour says it.
-const STEP_SAID: Record<StepState, string> = {
-   done: 'done',
-   now: 'waiting here',
-   todo: 'not yet',
-   skip: 'not needed',
-   bad: 'stopped here'
+const STEP_LOOK: Record<StepState, { tone: BentoTone; said: string }> = {
+   done: { tone: 'good', said: 'done' },
+   now: { tone: 'warn', said: 'waiting here' },
+   todo: { tone: 'plain', said: 'not yet' },
+   skip: { tone: 'plain', said: 'not needed' },
+   bad: { tone: 'bad', said: 'stopped here' }
 };
 /** One tap fills the reason; it can still be changed before it is saved. */
 const REASONS = ['Papers checked by hand', 'Paid in cash, no payslip', 'Always paid us back on time'];
+/** What the purple box need not say, because a row right under it says it with the paper. */
+const ON_A_ROW = /^(Our reader failed|A person must look|Waiting for their papers)/;
 
-// On a phone one part at a time; from a tablet up everything is on the page at once.
-const PARTS = [
-   { key: 'documents', label: 'Documents' },
-   { key: 'call', label: 'Call' },
-   { key: 'request', label: 'Request' }
-] as const;
-type Part = (typeof PARTS)[number]['key'];
+/** The dossier, and a way to read it again. */
+function useDossier(userId: string): { d: DossierLoad; again: () => void } {
+   const [d, setD] = useState<DossierLoad>(undefined);
+   const [turn, setTurn] = useState(0);
+   useEffect(() => {
+      let live = true;
+      setD(undefined);
+      sharedDossier(userId).then(
+         (x) => live && setD(x ?? null),
+         () => live && setD(null)
+      );
+      return () => {
+         live = false;
+      };
+   }, [userId, turn]);
+   return { d, again: () => setTurn((t) => t + 1) };
+}
+
+type Doing = { what: 'approve' } | { what: 'ask'; at: 'top' | string };
+/** The button a form was opened with, to go back to when it closes. */
+const buttonOf = (doing: Doing) => (doing.what === 'approve' ? 'approve' : `ask-${doing.at}`);
 
 type Props = {
    row: PipelineRow;
+   face: AdminCallFace | undefined;
    now: number;
    /** Funded, removed or blocked: it is over. */
    closed: boolean;
    /** Indonesian loans are paid from the whole-page view. */
    indonesian: boolean;
+   nameRef: RefObject<HTMLHeadingElement | null>;
    onClose: () => void;
-   /** It worked: say so above the table (this person moves to another tab) and read the list again. */
+   /** It worked: say so above the list (this person moves to another group) and read the list again. */
    onDone: (message: string) => Promise<void>;
    onRemove?: (loanId: string) => boolean;
    onWhole?: () => void;
 };
 
 /**
- * One request, dropped down under its line. The documents lead; the call sheet, the request and its steps stand beside
- * them (below them on a tablet, behind two buttons on a phone). The decision stays in reach at the bottom.
+ * One request, opened: who they are and every time they borrowed, the purple box with the amount and the decision, one
+ * row for each thing they answered and sent, and everything in full under it.
  */
-export default function RequestPanel({ row, now, closed, indonesian, onClose, onDone, onRemove, onWhole }: Props) {
+export default function RequestPanel({ row, face, now, closed, indonesian, nameRef, onClose, onDone, onRemove, onWhole }: Props) {
    const files = useRequestFiles(row.userId, row.papers);
-   const [part, setPart] = useState<Part>('documents');
-   const [doing, setDoing] = useState<'approve' | 'ask' | null>(null);
+   const { d, again } = useDossier(row.userId);
+   const panel = useRef<HTMLDivElement>(null);
+   const [doing, setDoing] = useState<Doing | null>(null);
    const [note, setNote] = useState('');
    const [busy, setBusy] = useState(false);
    const [failed, setFailed] = useState<string | null>(null);
@@ -111,226 +137,292 @@ export default function RequestPanel({ row, now, closed, indonesian, onClose, on
       setFailed(null);
       if (row.requestId && !onRemove?.(row.requestId)) setFailed('This request is still loading. Try again in a few seconds.');
    };
+   const closeForm = () => {
+      if (!doing) return;
+      const from = buttonOf(doing);
+      setDoing(null);
+      requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(`[data-do="${from}"]`)?.focus());
+   };
+
+   /** From a row to its full detail below. */
+   const go = (selector: string) => {
+      const target = panel.current?.querySelector<HTMLElement>(selector);
+      if (!target) return;
+      const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      target.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' });
+      const title = target.querySelector<HTMLElement>('h3, h4') ?? target;
+      if (title.tabIndex < 0) title.tabIndex = -1;
+      title.focus({ preventScroll: true });
+   };
 
    const { requestId, ask } = row;
+   const { answers, items, docs } = files;
+   const rows = useMemo(
+      () => answerRows({ papers: docs.papers, answers, items }, d, now, closed),
+      [docs.papers, answers, items, d, now, closed]
+   );
+   const move = moveOf(row, now);
+   const due = dueWords(row.due);
+   const words = rowWords(row);
+   const onARow = !closed && (currentStep(row)?.key === 'papers' || ON_A_ROW.test(words));
    // Only once lenders could fund it too: before that, our check comes first.
-   const pay = indonesian && groupOf(row) === 'board';
-   const decides = Boolean(ask || row.approve || row.canClose || (requestId && (onRemove || (pay && onWhole))));
-   const shown = (key: Part) => (part === key ? '' : 'max-md:hidden');
-   const summary = row.papers.length ? papersSummary(files.docs.papers) : 'The loan form asks for none';
+   const pay = indonesian && groupOf(row) === 'board' && requestId && onWhole;
+   // Ours to decide, but not with a button here (not approved yet, over their cap): their own page has it.
+   const elsewhere = row.whose === 'us' && !row.approve && !row.closesItself && !pay;
+   const askForm = ask ? (
+      <RequestAskForm
+         userId={row.userId}
+         ask={ask}
+         files={files}
+         onCancel={closeForm}
+         onSent={(asked, removeAt) => onDone(afterAsk(row.name, asked, removeAt))}
+      />
+   ) : null;
+   const page = `/admin/user/${row.userId}`;
+
    return (
       <div
+         ref={panel}
          role="region"
          aria-label={`Request from ${row.name}`}
+         data-clarity-mask="true"
+         className="ph-no-capture"
          onKeyDown={(e) => {
-            if (e.key !== 'Escape') return;
-            if (doing) setDoing(null);
+            // An open paper closes itself first.
+            if (e.key !== 'Escape' || files.open) return;
+            if (doing) closeForm();
             else onClose();
          }}
       >
-         <div
-            role="group"
-            aria-label="What to look at"
-            className={`sticky top-16 z-10 grid grid-cols-3 border-b ${LINES} bg-[#1c0a3a] md:hidden`}
-         >
-            {PARTS.map((p) => (
-               <button
-                  key={p.key}
-                  type="button"
-                  aria-pressed={part === p.key}
-                  onClick={() => setPart(p.key)}
-                  className={`-mb-px min-h-12 border-b-2 text-sm ${FOCUS} ${
-                     part === p.key ? 'border-[#8336f0] font-semibold text-white' : 'border-transparent font-medium text-[#a89bb8]'
-                  }`}
-               >
-                  {p.label}
-               </button>
-            ))}
-         </div>
+         <div className="bento-opened">
+            <RequestWho row={row} face={face} d={d} again={again} now={now} nameRef={nameRef} />
 
-         <div className="px-2 pb-6 pt-4 sm:px-4 sm:pt-5 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:gap-x-12">
-            <div className={`min-w-0 ${shown('documents')}`}>
-               {/* Only when the line above doesn't already say it. */}
-               {row.headline.includes(rowWords(row)) ? null : (
-                  <p className="mb-4 max-w-[70ch] text-sm leading-relaxed text-[#e8e0f2]">{row.headline}</p>
-               )}
-               <div className={`flex flex-wrap items-baseline justify-between gap-x-4 border-b ${LINES} pb-2`}>
-                  <h3 className="text-base font-semibold text-white max-md:sr-only">Documents</h3>
-                  <p className="text-sm text-[#a89bb8]">{summary}</p>
+            <section aria-label="The request" className="bento-box bento-ask" data-tone="nori">
+               <p className="bento-ask-label">{closed ? 'Asked for' : 'Asks for'}</p>
+               <p className="bento-num bento-ask-amount" data-long={money(row.amount).length > 5 ? '' : undefined}>
+                  {money(row.amount)}
+               </p>
+               {row.repay ? (
+                  <p>
+                     pays back{' '}
+                     <b>
+                        {money(row.repay)}
+                        {due ? ` on ${due}` : ''}
+                     </b>
+                  </p>
+               ) : null}
+               {row.reason ? (
+                  <p className="break-words">
+                     For <b>“{row.reason}”</b>
+                  </p>
+               ) : null}
+               <p className="mt-2">
+                  <BentoState tone={move.tone} pill>
+                     {move.words}
+                  </BentoState>
+               </p>
+               {onARow ? null : <p className="break-words">{closed || row.closesItself ? row.headline : words}</p>}
+
+               <div className="bento-ask-do">
+                  {failed ? (
+                     <p role="alert" className="bento-sheet">
+                        <BentoState tone="bad">{failed}</BentoState>
+                     </p>
+                  ) : null}
+                  {doing?.what === 'ask' && doing.at === 'top' && ask ? (
+                     <div className="bento-sheet">{askForm}</div>
+                  ) : doing?.what === 'approve' && row.approve ? (
+                     <form
+                        className="bento-sheet"
+                        onSubmit={(e) => {
+                           e.preventDefault();
+                           void approve();
+                        }}
+                     >
+                        <h3>Why is it OK?</h3>
+                        <div className="mt-3 grid gap-2">
+                           {REASONS.map((r, i) => (
+                              <button
+                                 key={r}
+                                 type="button"
+                                 autoFocus={touch && i === 0}
+                                 aria-pressed={note === r}
+                                 onClick={() => setNote(r)}
+                                 className="bento-pick"
+                              >
+                                 {r}
+                              </button>
+                           ))}
+                        </div>
+                        <label className="mt-3 block">
+                           <span className="sr-only">Or write why</span>
+                           <input
+                              autoFocus={!touch}
+                              placeholder="Or write why"
+                              value={note}
+                              onChange={(e) => setNote(e.target.value)}
+                              maxLength={300}
+                              className="bento-field"
+                           />
+                        </label>
+                        <p className="bento-dim mt-2">Saved with your name. Their proof link is marked as looked at.</p>
+                        <div className="mt-3 grid gap-3">
+                           <button type="submit" disabled={busy || note.trim().length < 3} className="bento-btn" data-kind="go">
+                              {busy ? 'Approving…' : row.approve.label}
+                           </button>
+                           <button type="button" onClick={closeForm} className="bento-btn">
+                              Cancel
+                           </button>
+                        </div>
+                     </form>
+                  ) : (
+                     <>
+                        {pay ? (
+                           <button type="button" onClick={onWhole} className="bento-btn" data-kind="go">
+                              Pay this loan
+                           </button>
+                        ) : null}
+                        {row.approve ? (
+                           <button
+                              type="button"
+                              data-do="approve"
+                              onClick={() => setDoing({ what: 'approve' })}
+                              className="bento-btn"
+                              data-kind="go"
+                           >
+                              {row.approve.label}
+                           </button>
+                        ) : null}
+                        {elsewhere ? (
+                           <Link to={page} className="bento-btn" data-kind="go">
+                              Decide on their page
+                           </Link>
+                        ) : null}
+                        {ask ? (
+                           <button
+                              type="button"
+                              data-do="ask-top"
+                              onClick={() => setDoing({ what: 'ask', at: 'top' })}
+                              className="bento-btn"
+                           >
+                              {ask.papers.length === 1 ? 'Ask for 1 missing paper' : `Ask for ${ask.papers.length} missing papers`}
+                           </button>
+                        ) : null}
+                     </>
+                  )}
                </div>
-               <div className="pt-3">
-                  <RequestDocuments papers={row.papers} files={files} />
-               </div>
-               {row.checks.length ? (
-                  <div className="mt-6">
-                     <h3 className="mb-2 text-sm font-semibold text-white">What our checks found</h3>
-                     <ul className="space-y-2 text-sm">
-                        {row.checks.map((c) => (
-                           <li key={`${c.label}|${c.words}`} className="grid gap-x-6 sm:grid-cols-[13rem_minmax(0,1fr)]">
-                              <span className="text-white">{c.label}</span>
-                              <span className={c.tone === 'wait' ? 'text-amber-300' : 'text-[#cfc6dd]'}>{c.words}</span>
-                           </li>
-                        ))}
-                     </ul>
-                  </div>
+            </section>
+
+            <div className="bento-box bento-quiet">
+               <Link to={page} className="bento-link">
+                  Open their page <ArrowRight aria-hidden className="size-[18px]" strokeWidth={2.6} />
+               </Link>
+               {requestId && onRemove ? (
+                  <button type="button" disabled={busy} onClick={remove} className="bento-link" data-tone="bad">
+                     Remove request
+                  </button>
+               ) : null}
+               {row.canClose ? (
+                  <button type="button" disabled={busy} onClick={closeAccount} className="bento-link" data-tone="bad">
+                     Close account
+                  </button>
                ) : null}
             </div>
+         </div>
 
-            <div className="min-w-0 md:max-xl:mt-8 md:max-xl:grid md:max-xl:grid-cols-2 md:max-xl:gap-x-10">
-               <section className={shown('call')}>
-                  <RequestCallInfo userId={row.userId} now={now} />
-               </section>
-               <div className={`xl:mt-6 xl:border-t xl:pt-5 ${LINES} ${shown('request')}`}>
-                  <h3 className="mb-2 text-sm font-semibold text-white">The request</h3>
-                  <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
-                     <dt className="text-[#a89bb8]">Asks for</dt>
-                     <dd className="tabular-nums text-white">
-                        {money(row.amount)}
-                        {row.repay ? <span className="text-[#a89bb8]">, pays back {money(row.repay)}</span> : null}
-                     </dd>
+         <RequestAnswers
+            rows={rows}
+            files={files}
+            canAsk={ask?.papers.map((p) => p.id) ?? []}
+            onAsk={(at) => setDoing({ what: 'ask', at })}
+            askAt={doing?.what === 'ask' && doing.at !== 'top' ? doing.at : null}
+            askForm={askForm}
+            onGo={go}
+         />
+
+         <section aria-labelledby="request-full" className="bento-full">
+            <h2 id="request-full">Everything in full</h2>
+            <div className="bento-box" data-tone="white">
+               <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                  <h3>Documents</h3>
+                  <p className="bento-dim">{row.papers.length ? papersSummary(docs.papers) : 'The loan form asks for none'}</p>
+               </div>
+               <RequestDocuments papers={row.papers} files={files} />
+            </div>
+            {row.checks.length ? (
+               <div className="bento-box" data-tone="white">
+                  <h3>What our checks found</h3>
+                  <dl className="bento-facts mt-2">
+                     {row.checks.map((c) => (
+                        <div key={`${c.label}|${c.words}`}>
+                           <dt>{c.label}</dt>
+                           <dd>{c.tone === 'wait' ? <BentoState tone="warn">{c.words}</BentoState> : c.words}</dd>
+                        </div>
+                     ))}
+                  </dl>
+               </div>
+            ) : null}
+            <div className="bento-full-two">
+               <div data-full="call" className="bento-box" data-tone="white">
+                  <RequestCallInfo userId={row.userId} d={d} again={again} now={now} />
+               </div>
+               <div data-full="request" className="bento-box" data-tone="white">
+                  <h3>The request</h3>
+                  <p className="mt-2 break-words">{row.headline}</p>
+                  <dl className="bento-facts mt-2">
+                     <div>
+                        <dt>Asks for</dt>
+                        <dd>
+                           {money(row.amount)}
+                           {row.repay ? `, pays back ${money(row.repay)}` : ''}
+                           {row.repay && due ? ` on ${due}` : ''}
+                        </dd>
+                     </div>
                      {row.reason ? (
-                        <>
-                           <dt className="text-[#a89bb8]">For</dt>
-                           <dd className="break-words text-white">{row.reason}</dd>
-                        </>
+                        <div>
+                           <dt>For</dt>
+                           <dd>{row.reason}</dd>
+                        </div>
                      ) : null}
                      {row.since ? (
-                        <>
-                           <dt className="text-[#a89bb8]">{closed ? 'When' : 'Waiting'}</dt>
-                           <dd className="text-white">{closed ? bkk(row.since) : `${howLong(row.since, now)}, since ${bkk(row.since)}`}</dd>
-                        </>
+                        <div>
+                           <dt>{closed ? 'When' : 'Waiting'}</dt>
+                           <dd>{closed ? bkk(row.since) : `${howLong(row.since, now)}, since ${bkk(row.since)}`}</dd>
+                        </div>
                      ) : null}
                      {row.linkLines.length ? (
-                        <>
-                           <dt className="text-[#a89bb8]">Proof link</dt>
-                           <dd className="text-white">
+                        <div>
+                           <dt>Proof link</dt>
+                           <dd>
                               {row.linkLines.map((l) => (
                                  <span key={l} className="block">
                                     {l}
                                  </span>
                               ))}
                            </dd>
-                        </>
+                        </div>
                      ) : null}
                   </dl>
-                  <h3 className="mb-1.5 mt-5 text-sm font-semibold text-white">Steps</h3>
-                  <ol className="text-sm">
+                  <h3 className="mt-5">Steps</h3>
+                  <ol className="bento-facts mt-2">
                      {row.steps.map((s) => (
-                        <li key={s.key} className="grid grid-cols-[0.5rem_5.5rem_minmax(0,1fr)] items-baseline gap-x-2 py-1">
-                           <span className={`size-2 rounded-full ${BAR[s.state]}`} aria-hidden />
-                           <span className={s.state === 'todo' || s.state === 'skip' ? 'text-[#a89bb8]' : 'text-white'}>
+                        <li key={s.key}>
+                           <BentoState tone={STEP_LOOK[s.state].tone}>
                               {STEP_LABELS[s.key]}
-                              <span className="sr-only"> ({STEP_SAID[s.state]})</span>
-                           </span>
-                           <span className={`min-w-0 break-words ${STEP_TEXT[s.state]}`}>{s.words}</span>
+                              <span className="sr-only"> ({STEP_LOOK[s.state].said})</span>
+                           </BentoState>
+                           <span className="min-w-0 break-words">{s.words}</span>
                         </li>
                      ))}
                   </ol>
-                  <div className="mt-2 flex flex-col items-start">
-                     {requestId && onWhole ? (
-                        <button type="button" onClick={onWhole} className={`${LINK} min-h-11 text-left md:min-h-9`}>
-                           {indonesian ? 'Payment, contact, scorecard and review note' : 'Scorecard and review note'}
-                        </button>
-                     ) : null}
-                     <Link to={`/admin/user/${row.userId}`} className={`${LINK} min-h-11 md:!hidden`}>
-                        Open their page
-                     </Link>
-                  </div>
+                  {requestId && onWhole ? (
+                     <button type="button" onClick={onWhole} className="bento-btn mt-4 !whitespace-normal">
+                        {indonesian ? 'Payment, contact, scorecard and review note' : 'Scorecard and review note'}
+                     </button>
+                  ) : null}
                </div>
             </div>
-         </div>
-
-         <div
-            className={`sticky bottom-0 z-10 border-t ${LINES} bg-[#1c0a3a] px-2 pt-3 sm:px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${decides || failed ? '' : 'max-sm:hidden'}`}
-         >
-            {failed ? (
-               <p role="alert" className="mb-2 text-sm text-red-300">
-                  {failed}
-               </p>
-            ) : null}
-            {doing === 'ask' && ask ? (
-               <RequestAskForm
-                  userId={row.userId}
-                  ask={ask}
-                  files={files}
-                  onCancel={() => setDoing(null)}
-                  onSent={(asked, removeAt) => onDone(afterAsk(row.name, asked, removeAt))}
-               />
-            ) : doing === 'approve' && row.approve ? (
-               <form
-                  onSubmit={(e) => {
-                     e.preventDefault();
-                     void approve();
-                  }}
-               >
-                  <p className="text-[13px] font-medium text-white">Why is it OK?</p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                     {REASONS.map((r, i) => (
-                        <button
-                           key={r}
-                           type="button"
-                           autoFocus={touch && i === 0}
-                           onClick={() => setNote(r)}
-                           className={`min-h-11 rounded-md bg-[#241044] px-2.5 text-[13px] text-[#e8e0f2] hover:bg-[#3d1f6e] sm:min-h-8 ${FOCUS}`}
-                        >
-                           {r}
-                        </button>
-                     ))}
-                  </div>
-                  <label className="block text-[13px] font-medium text-white">
-                     <span className="sr-only">Or write why</span>
-                     <input
-                        autoFocus={!touch}
-                        placeholder="Or write why"
-                        value={note}
-                        onChange={(e) => setNote(e.target.value)}
-                        maxLength={300}
-                        className={`mt-2 block w-full rounded-lg border border-[#3d1f6e] bg-[#1c0a3a] px-3 py-2 text-base font-normal text-white sm:text-sm ${FOCUS}`}
-                     />
-                  </label>
-                  <p className="mt-2 text-[13px] text-[#a89bb8]">Saved with your name. Their proof link is marked as looked at.</p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                     <button type="submit" disabled={busy || note.trim().length < 3} className={`${APPROVE} max-sm:flex-1`}>
-                        {busy ? 'Approving…' : row.approve.label}
-                     </button>
-                     <button type="button" onClick={() => setDoing(null)} className={`${BUTTON} ${TAP}`}>
-                        Cancel
-                     </button>
-                  </div>
-               </form>
-            ) : (
-               <div className="flex flex-wrap items-center gap-2">
-                  {pay && requestId && onWhole ? (
-                     <button type="button" onClick={onWhole} className={`${APPROVE} max-sm:flex-1`}>
-                        Pay this loan
-                     </button>
-                  ) : null}
-                  {row.approve ? (
-                     <button type="button" onClick={() => setDoing('approve')} className={`${APPROVE} max-sm:min-w-full`}>
-                        {row.approve.label}
-                     </button>
-                  ) : null}
-                  {ask ? (
-                     <button type="button" onClick={() => setDoing('ask')} className={`${BUTTON} ${TAP} max-sm:flex-1`}>
-                        {ask.papers.length === 1 ? 'Ask for 1 missing paper' : `Ask for ${ask.papers.length} missing papers`}
-                     </button>
-                  ) : null}
-                  {requestId && onRemove ? (
-                     <button type="button" disabled={busy} onClick={remove} className={`${STOP} max-sm:flex-1`}>
-                        Remove request
-                     </button>
-                  ) : null}
-                  {row.canClose ? (
-                     <button type="button" disabled={busy} onClick={closeAccount} className={`${STOP} max-sm:flex-1`}>
-                        Close account
-                     </button>
-                  ) : null}
-                  <Link to={`/admin/user/${row.userId}`} className={`${BUTTON} ${TAP} ml-auto max-sm:!hidden`}>
-                     Open their page
-                  </Link>
-               </div>
-            )}
-         </div>
+         </section>
       </div>
    );
 }

@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ChevronDown, Ellipsis, House, Landmark, type LucideIcon, Menu, ShieldAlert, TrendingUp, UserCheck, Users, X } from 'lucide-react';
+
+import '@/app/admin/bento/shell.css';
 
 // The admin panel's frame, modelled on Stripe / Linear: a sidebar of work areas, each dropping down to
 // its tools (hover on a computer, tap on a phone), so you can see what's inside every area without
@@ -14,8 +16,6 @@ export type AdminNavGroup = { id: string; label: string; items: Array<{ id: stri
 
 /** One kind of decision waiting, for the Key decisions bar across the top of every admin page. */
 export type AdminDecision = { id: string; count: number; label: string; tab: string; tone: 'bad' | 'warn' | 'info' };
-
-const DECISION_DOT: Record<AdminDecision['tone'], string> = { bad: 'bg-red-400', warn: 'bg-amber-400', info: 'bg-[#8336f0]' };
 
 const AREA_ICONS: Record<string, LucideIcon> = {
    home: House,
@@ -57,19 +57,11 @@ interface AdminShellProps {
    /** What is waiting on a decision; null while it loads. Shown centred at the top of every page. */
    decisions?: AdminDecision[] | null;
    search: ReactNode;
-   /** A plain white work page: no tinted background behind the tables. */
-   plain?: boolean;
    children: ReactNode;
 }
 
-function CountBadge({ value, active }: { value: number; active?: boolean }) {
-   return (
-      <span
-         className={`min-w-[20px] rounded-full px-1.5 py-px text-center text-[11px] font-black tabular-nums ${active ? 'bg-[#8336f0] text-white' : 'bg-[#2a1453] text-[#c9a7ff]'}`}
-      >
-         {value > 99 ? '99+' : value}
-      </span>
-   );
+function CountBadge({ value }: { value: number }) {
+   return <span className="bento-side-count">{value > 99 ? '99+' : value}</span>;
 }
 
 export default function AdminShell({
@@ -81,7 +73,6 @@ export default function AdminShell({
    counts = NO_COUNTS,
    decisions = null,
    search,
-   plain = false,
    children
 }: AdminShellProps) {
    const [mobileOpen, setMobileOpen] = useState(false);
@@ -112,6 +103,20 @@ export default function AdminShell({
       },
       []
    );
+
+   // How tall the top bar is right now (its chips can wrap), for what sticks or scrolls under it.
+   const shellRef = useRef<HTMLElement>(null);
+   const topRef = useRef<HTMLElement>(null);
+   useLayoutEffect(() => {
+      const top = topRef.current;
+      if (!top) return undefined;
+      const read = () => shellRef.current?.style.setProperty('--bento-top-h', `${Math.ceil(top.offsetHeight)}px`);
+      read();
+      if (typeof ResizeObserver === 'undefined') return undefined;
+      const seen = new ResizeObserver(read);
+      seen.observe(top);
+      return () => seen.disconnect();
+   }, []);
 
    // Hover only where there is a real pointer (not a phone's emulated hover after a tap).
    const canHover = () => typeof window !== 'undefined' && window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
@@ -155,42 +160,26 @@ export default function AdminShell({
    };
 
    return (
-      <main className={`min-h-screen bg-[#120429] text-white lg:grid lg:grid-cols-[240px_minmax(0,1fr)] ${plain ? 'admin-plain' : ''}`}>
+      <main ref={shellRef} className="bento-shell min-h-screen">
          {mobileOpen ? (
-            <button
-               type="button"
-               aria-label="Close menu"
-               onClick={() => setMobileOpen(false)}
-               className="fixed inset-0 z-40 bg-black/60 lg:hidden"
-            />
+            <button type="button" aria-label="Close menu" onClick={() => setMobileOpen(false)} className="bento-side-veil" />
          ) : null}
 
-         <aside
-            className={`fixed inset-y-0 left-0 z-50 flex w-[240px] flex-col border-r border-[#2a1453] bg-[#0d0320] transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}
-         >
-            <div className="flex h-16 shrink-0 items-center gap-3 border-b border-[#2a1453] px-4">
-               <a
-                  href="/account/settings"
-                  title="Account settings"
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#8336f0] text-base font-black text-white no-underline"
-               >
-                  {adminInitial}
-               </a>
+         <aside className="bento-side" data-open={mobileOpen ? '' : undefined}>
+            <div className="bento-side-brand">
+               <span className="bento-side-logo" aria-hidden="true">
+                  <img src="/admin/moodeng-hello.webp" alt="" />
+               </span>
                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-black leading-tight">{adminName}</p>
-                  <p className="truncate text-xs text-[#a89bb8]">Moodeng Credit admin</p>
+                  <p className="bento-side-name">Moodeng</p>
+                  <p className="bento-side-sub">Admin</p>
                </div>
-               <button
-                  type="button"
-                  aria-label="Close menu"
-                  onClick={() => setMobileOpen(false)}
-                  className="grid h-8 w-8 place-items-center rounded-lg text-[#a89bb8] hover:bg-[#1c0a3a] hover:text-white lg:hidden"
-               >
-                  <X className="h-4 w-4" />
+               <button type="button" aria-label="Close menu" onClick={() => setMobileOpen(false)} className="bento-side-icon lg:hidden">
+                  <X className="h-5 w-5" />
                </button>
             </div>
 
-            <nav ref={navRef} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Admin areas">
+            <nav ref={navRef} className="bento-side-nav" aria-label="Admin areas">
                {areas.map((area) => {
                   const Icon = AREA_ICONS[area.id] ?? Ellipsis;
                   const active = area.id === activeArea?.id;
@@ -203,42 +192,32 @@ export default function AdminShell({
                            type="button"
                            onClick={() => clickArea(area)}
                            aria-expanded={multi ? open : undefined}
-                           className={`flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[15px] font-bold transition-colors ${active ? 'bg-[#2a1453] text-white shadow-[inset_2px_0_0_#8336f0]' : 'text-[#c4b8d6] hover:bg-[#1c0a3a] hover:text-white'}`}
+                           aria-current={active && !multi ? 'page' : undefined}
+                           data-active={active ? '' : undefined}
+                           className="bento-side-area"
                         >
-                           <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-[#b98cff]' : 'text-[#8f82a6]'}`} />
+                           <Icon aria-hidden />
                            <span className="flex-1 truncate">{area.label}</span>
-                           {count > 0 && !open ? <CountBadge value={count} active={active} /> : null}
-                           {multi ? (
-                              <ChevronDown className={`h-4 w-4 shrink-0 text-[#8f82a6] transition-transform ${open ? 'rotate-180' : ''}`} />
-                           ) : null}
+                           {count > 0 && !open ? <CountBadge value={count} /> : null}
+                           {multi ? <ChevronDown aria-hidden className={`bento-side-fold ${open ? 'rotate-180' : ''}`} /> : null}
                         </button>
                         {open ? (
-                           <ul
-                              className="mb-2 ml-[22px] mt-1 space-y-0.5 border-l border-[#2a1453] pl-3"
-                              aria-label={`${area.label} sections`}
-                           >
+                           <ul className="bento-side-tools" aria-label={`${area.label} sections`}>
                               {area.items.map((item, index) => {
-                                 const current = item.id === activeTab;
                                  const itemCount = counts[item.id] ?? 0;
                                  // A short heading wherever the section changes, so a long list reads in small chunks.
                                  const heading = item.section && item.section !== area.items[index - 1]?.section ? item.section : null;
                                  return (
                                     <li key={item.id}>
-                                       {heading ? (
-                                          <p
-                                             className={`px-2.5 pb-1 text-[11px] font-black uppercase tracking-wider text-[#8f82a6] ${index === 0 ? 'pt-1' : 'pt-3'}`}
-                                          >
-                                             {heading}
-                                          </p>
-                                       ) : null}
+                                       {heading ? <p className="bento-side-heading">{heading}</p> : null}
                                        <button
                                           type="button"
                                           onClick={() => openTool(item.id)}
-                                          aria-current={current ? 'page' : undefined}
-                                          className={`relative flex min-h-[34px] w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors ${current ? 'bg-[#1c0a3a] font-black text-white before:absolute before:-left-[13px] before:bottom-1.5 before:top-1.5 before:w-[2px] before:rounded-full before:bg-[#8336f0]' : 'font-semibold text-[#a89bb8] hover:bg-[#1c0a3a] hover:text-white'}`}
+                                          aria-current={item.id === activeTab ? 'page' : undefined}
+                                          className="bento-side-tool"
                                        >
                                           <span className="flex-1">{item.label}</span>
-                                          {itemCount > 0 ? <CountBadge value={itemCount} active={current} /> : null}
+                                          {itemCount > 0 ? <CountBadge value={itemCount} /> : null}
                                        </button>
                                     </li>
                                  );
@@ -250,63 +229,57 @@ export default function AdminShell({
                })}
             </nav>
 
-            <div className="shrink-0 border-t border-[#2a1453] px-4 py-3">
-               <p className="flex items-center gap-2 text-xs font-bold text-[#a89bb8]">
-                  <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]" />
-                  Live Supabase data
-               </p>
-            </div>
+            <a href="/account/settings" title="Account settings" className="bento-side-me">
+               <span className="bento-side-initial" aria-hidden="true">
+                  {adminInitial}
+               </span>
+               <span className="min-w-0 flex-1 truncate">{adminName}</span>
+            </a>
          </aside>
 
          <div className="min-w-0">
-            <header className="sticky top-0 z-30 border-b border-[#2a1453] bg-[#120429]/90 backdrop-blur">
-               <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
+            <header ref={topRef} className="bento-top">
+               <div className="bento-top-row">
                   <button
                      type="button"
                      aria-label="Open menu"
+                     aria-expanded={mobileOpen}
                      onClick={() => setMobileOpen(true)}
-                     className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-[#c4b8d6] hover:bg-[#1c0a3a] lg:hidden"
+                     className="bento-side-icon bento-top-menu lg:hidden"
                   >
                      <Menu className="h-5 w-5" />
                   </button>
-                  <p className="hidden min-w-0 shrink truncate text-lg font-black md:block">
+                  <div className="bento-top-search">{search}</div>
+                  <p className="bento-top-where">
                      {activeArea?.label}
-                     {activeItem && activeArea && activeArea.items.length > 1 ? (
-                        <span className="font-bold text-[#a89bb8]"> › {activeItem.label}</span>
-                     ) : null}
+                     {activeItem && activeArea && activeArea.items.length > 1 ? <span> › {activeItem.label}</span> : null}
                   </p>
-                  <div className="ml-auto w-full max-w-xl">{search}</div>
                </div>
                {decisions ? (
-                  <div className="overflow-x-auto border-t border-[#2a1453] px-4 py-2 sm:px-6 lg:px-8">
-                     <div className="mx-auto flex w-max items-center gap-2" aria-label="Key decisions">
-                        <span className="mr-1 shrink-0 text-[11px] font-black uppercase tracking-wider text-[#8f82a6]">Key decisions</span>
-                        {decisions.length ? (
-                           decisions.map((decision) => {
-                              const current = decision.tab === activeTab;
-                              return (
-                                 <button
-                                    type="button"
-                                    key={decision.id}
-                                    onClick={() => onSelectTab(decision.tab)}
-                                    aria-current={current ? 'page' : undefined}
-                                    className={`flex h-8 shrink-0 items-center gap-2 rounded-full border px-3 text-sm font-bold transition-colors ${current ? 'border-[#8336f0] bg-[#2a1453] text-white' : 'border-[#2a1453] text-[#c4b8d6] hover:border-[#8336f0] hover:text-white'}`}
-                                 >
-                                    <span className={`h-2 w-2 rounded-full ${DECISION_DOT[decision.tone]}`} />
-                                    <span className="font-black tabular-nums text-white">{decision.count}</span>
-                                    {decision.label}
-                                 </button>
-                              );
-                           })
-                        ) : (
-                           <span className="text-sm font-bold text-emerald-300">All clear ✓</span>
-                        )}
-                     </div>
+                  <div className="bento-decisions" role="group" aria-label="Key decisions">
+                     {decisions.length ? (
+                        decisions.map((decision) => (
+                           <button
+                              type="button"
+                              key={decision.id}
+                              onClick={() => onSelectTab(decision.tab)}
+                              aria-current={decision.tab === activeTab ? 'page' : undefined}
+                              data-tone={decision.tone}
+                              className="bento-decision"
+                           >
+                              <b>{decision.count}</b> {decision.label}
+                           </button>
+                        ))
+                     ) : (
+                        <span className="bento-decision" data-tone="good">
+                           All clear
+                        </span>
+                     )}
                   </div>
                ) : null}
             </header>
 
-            <div className="p-4 sm:p-6 lg:p-8">{children}</div>
+            <div className="bento-page">{children}</div>
          </div>
       </main>
    );

@@ -252,7 +252,7 @@ export default function MarketingSection() {
                />
             </div>
             {cac.byChannel.length ? (
-               <table className="w-full text-left text-sm">
+               <table className="block w-full overflow-x-auto text-left text-sm sm:table">
                   <thead className="text-[#a89bb8]">
                      <tr>
                         <th className="p-2">Channel</th>
@@ -340,7 +340,7 @@ export default function MarketingSection() {
                   placeholder="Note (where, who)"
                   value={spendDraft.note}
                />
-               <button className="rounded-full bg-[#8336f0] px-3 py-2 text-sm font-black disabled:opacity-40" disabled={busy} type="submit">
+               <button className="rounded-full bg-[#8336f0] px-3 py-2 text-sm font-black text-white disabled:opacity-40" disabled={busy} type="submit">
                   Log spend
                </button>
             </form>
@@ -406,7 +406,7 @@ export default function MarketingSection() {
                   %
                </label>
             </div>
-            <table className="w-full text-left text-sm">
+            <table className="block w-full overflow-x-auto text-left text-sm sm:table">
                <thead className="text-[#a89bb8]">
                   <tr>
                      <th className="p-2">Channel</th>
@@ -457,7 +457,7 @@ export default function MarketingSection() {
             </div>
             <div className="space-y-2 rounded-3xl border border-[#2a1453] bg-[#160631] p-5">
                <h3 className="text-xl font-black">Borrowing again</h3>
-               <table className="w-full text-left text-sm">
+               <table className="block w-full overflow-x-auto text-left text-sm sm:table">
                   <thead className="text-[#a89bb8]">
                      <tr>
                         <th className="p-2">Loan #</th>
@@ -548,7 +548,7 @@ export default function MarketingSection() {
                   </label>
                ))}
                <button
-                  className="rounded-full bg-[#8336f0] px-4 py-2 text-sm font-black disabled:opacity-40"
+                  className="rounded-full bg-[#8336f0] px-4 py-2 text-sm font-black text-white disabled:opacity-40"
                   disabled={busy}
                   onClick={() =>
                      run(async () => {
@@ -615,7 +615,7 @@ function CodeRow({
             value={label}
          />
          <button
-            className="rounded-full bg-[#8336f0] px-3 py-1 text-xs font-black disabled:opacity-40"
+            className="rounded-full bg-[#8336f0] px-3 py-1 text-xs font-black text-white disabled:opacity-40"
             disabled={!dirty || busy}
             onClick={() => onSave(channel, label.trim() || null)}
             type="button"
