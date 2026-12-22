@@ -1095,9 +1095,9 @@ export async function gradePreScreening(
                ? null
                : scans && !showOnly
                  ? new Promise((r) => (gotSecond = r))
-                 : readIncomeDoc(apiKey, openFiles).then((out) => out.read, () => null);
+                 : readIncomeDoc(apiKey, openFiles, photoReaderIf(photos, svc)).then((out) => out.read, () => null);
          copyGeminiGraded(
-            { scans: scans && !showOnly, apiKey, files: openFiles },
+            { scans: scans && !showOnly, apiKey, files: openFiles, photos: () => photoReaderIf(photos, svc) },
             !goals
                ? readIncomeDoc
                : (key, files, o) =>

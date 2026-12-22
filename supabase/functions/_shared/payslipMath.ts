@@ -34,6 +34,28 @@ export type Payslip = {
    paid_to?: Nullable<string>;
 };
 
+type ListedSlip = { period_start: string | null; period_end: string | null; gross_pay: number | null; net_pay: number | null };
+/** Which of the payslips listed one by one this payslip is: the same take-home pay, and the same gross when both have one. Pure. */
+export const slipOf = <S extends ListedSlip>(p: Pick<Payslip, 'gross_pay' | 'net_pay'>, slips: S[]): S | undefined => {
+   const same = (a: number | null, b: number | null) => a == null || b == null || Math.abs(a - b) <= 1;
+   return slips.find((s) => (s.net_pay != null || s.gross_pay != null) && same(s.net_pay, p.net_pay) && same(s.gross_pay, p.gross_pay));
+};
+/**
+ * The days the payslip itself covers. A send with two half-month payslips has the dates of both, and one half's pay next
+ * to 30 days reads as half the pay. Not one of several = the read's own dates. Pure.
+ */
+export const slipPeriod = (doc: {
+   payslip?: Pick<Payslip, 'gross_pay' | 'net_pay'> | null;
+   slips?: ListedSlip[] | null;
+   period_start?: string | null;
+   period_end?: string | null;
+}): { period_start: string | null; period_end: string | null } => {
+   const slips = Array.isArray(doc.slips) ? doc.slips : [];
+   const own = doc.payslip && slips.length > 1 ? slipOf(doc.payslip, slips) : undefined;
+   const from = own?.period_end ? own : doc;
+   return { period_start: from.period_start ?? null, period_end: from.period_end ?? null };
+};
+
 /** A block that is the tax itself ("Taxes", "Withholding Tax"), not deductions taken "before tax" / "after tax". Pure. */
 export const isTaxBlock = (label: string) => /\b(tax|taxes|withholding|w\/?tax)\b/i.test(label) && !/\b(before|after|pre|post|non)[\s-]*tax/i.test(label);
 

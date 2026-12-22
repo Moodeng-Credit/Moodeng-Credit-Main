@@ -219,9 +219,9 @@ Deno.test('document reader sends today\'s prompt whether the setting is off or o
    const off = await fakeDeepSeek(GCASH, () => readIncomeDoc('k', [file], { definitions: false }));
    const yes = await fakeDeepSeek(GCASH, () => readIncomeDoc('k', [file], { definitions: true }));
    assertEquals(none.systems.length, 1);
-   assertEquals(body(none.systems[0]), readerSystem(''));
+   assertEquals(body(none.systems[0]), readerSystem(PAYSLIP_LIST_NOTE));
    assertEquals(off.systems.map(body), none.systems.map(body));
-   assertEquals(body(yes.systems[0]), readerSystem('')); // readers never get the definitions
+   assertEquals(body(yes.systems[0]), readerSystem(PAYSLIP_LIST_NOTE)); // readers never get the definitions
    assertEquals(JSON.stringify(yes.out), JSON.stringify(none.out));
 });
 
@@ -285,9 +285,9 @@ Deno.test('intake card read: the setting rides the existing settings query; off 
    assertEquals(off.tables, ['pre_screenings', 'telegram_bot_settings']);
    assertEquals(yes.tables, ['pre_screenings', 'telegram_bot_settings']);
    assertEquals(off.systems.length, 1);
-   assertEquals(body(off.systems[0]), readerSystem(''));
+   assertEquals(body(off.systems[0]), readerSystem(PAYSLIP_LIST_NOTE));
    assertEquals(offExplicit.systems.map(body), off.systems.map(body));
-   assertEquals(body(yes.systems[0]), readerSystem('')); // readers never get the definitions
+   assertEquals(body(yes.systems[0]), readerSystem(PAYSLIP_LIST_NOTE)); // readers never get the definitions
    assertEquals(JSON.stringify(yes.out), JSON.stringify(off.out));
    assertEquals((await loadIntakeSettings({ from: () => chain({ data: [{ key: INCOME_DEFINITIONS_KEY, value: 'on' }] }) } as never)).definitions, true);
    assertEquals((await loadIntakeSettings({ from: () => chain({ data: null }) } as never)).definitions, false);

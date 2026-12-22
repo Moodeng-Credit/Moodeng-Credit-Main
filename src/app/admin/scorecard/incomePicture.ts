@@ -4,7 +4,7 @@ import { pesos } from '@/lib/evidence/docMeaning';
 import { isPayLine, parseScanFacts, type ScanRow, typeLabel } from '@/lib/evidence/teamView';
 
 import { deductionType, type DeductionType } from '../../../../supabase/functions/_shared/deductionType';
-import { reconcilePayslip } from '../../../../supabase/functions/_shared/payslipMath';
+import { reconcilePayslip, slipPeriod } from '../../../../supabase/functions/_shared/payslipMath';
 import { unseenDays } from '../../../../supabase/functions/_shared/photoGaps';
 
 // The scorecard's income picture (docs/deductions/README.md): what one person's papers say about their pay, read
@@ -139,8 +139,10 @@ function slipFromDoc(doc: PictureDoc): SlipRead | null {
    const p = ex.payslip && typeof ex.payslip === 'object' ? obj(ex.payslip) : null;
    if (!p) return null;
    const lines = cleanLines(p.deduction_lines);
-   const from = str(ex.period_start);
-   const to = str(ex.period_end);
+   // The days of this one payslip, not of every payslip in the send.
+   const days = slipPeriod(ex as Parameters<typeof slipPeriod>[0]);
+   const from = str(days.period_start);
+   const to = str(days.period_end);
    // The same sum the document checks use: tax printed under its own heading is part of what was taken.
    const pay = reconcilePayslip({
       employer: str(p.employer),
