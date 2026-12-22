@@ -491,7 +491,7 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
       if (req.hold === 'team_check') {
          const php = Number(req.check?.bet_php ?? 0);
          const names = (req.check?.bet_names ?? []).slice(0, 3).join(', ');
-         const bet = `${php > 0 ? `₱${Math.round(php).toLocaleString('en-US')}${req.check?.bet_open ? ' or more' : ''} of betting` : 'betting, amount not read'}${names ? ` (${names})` : ''}`;
+         const bet = `${php > 0 ? `₱${Math.round(php).toLocaleString('en-US')}${req.check?.bet_open ? ' or more' : ''} of betting` : req.check && !req.check.bet_open ? 'only money back from betting, no bets seen' : 'betting, amount not read'}${names ? ` (${names})` : ''}`;
          return {
             ...base,
             stage: 'our_check',

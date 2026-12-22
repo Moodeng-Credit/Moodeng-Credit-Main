@@ -40,9 +40,11 @@ export const biggestBet = (sizes: ReadonlyArray<BetSize | null | undefined>): Be
 };
 
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
-/** "₱80" · "₱80 or more (2 amounts not read)" · "amount not read". Pure. */
+/** "₱80" · "₱80 or more (2 amounts not read)" · "amount not read" · "only money back from it, no bets seen". Pure. */
 export const betWords = (size: BetSize | null | undefined): string => {
-   if (!size || size.php <= 0) return 'amount not read';
+   if (!size || (size.php <= 0 && size.open)) return 'amount not read';
+   // Every line was read and all of it came in: winnings, or money taken back out.
+   if (size.php <= 0) return 'only money back from it, no bets seen';
    return size.open ? `${peso(size.php)} or more (${size.open} amount${size.open === 1 ? '' : 's'} not read)` : peso(size.php);
 };
 /** What the team is told next to a small find. Pure. */

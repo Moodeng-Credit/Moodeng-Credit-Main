@@ -357,7 +357,7 @@ export const RULES: Rule[] = [
       when: 'Under ₱1,000 went to betting in all, or the amount could not be read.',
       effect: 'hold',
       then: `The team gets a warning. ${HELD} If they ask for a loan, it waits off the board too.`,
-      mark: /(small )?betting in their (statement|history)|small betting|betting, amount not read/
+      mark: /(small )?betting in their (statement|history)|small betting|betting, amount not read|only money back from (it|betting)/
    },
    {
       id: 'betai',
