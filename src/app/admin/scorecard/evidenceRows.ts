@@ -166,10 +166,8 @@ const paidOn = (iso: string | null | undefined, income: IncomePicture | null | u
    const day = iso?.slice(0, 10);
    if (!day) return undefined;
    return (
-      matchedQuote(
-         landed.findLast((m) => m.date === day),
-         income
-      ) ?? (income?.landing?.date?.slice(0, 10) === day ? landingQuote(income) : undefined)
+      matchedQuote(landed.filter((m) => m.date === day).at(-1), income) ??
+      (income?.landing?.date?.slice(0, 10) === day ? landingQuote(income) : undefined)
    );
 };
 

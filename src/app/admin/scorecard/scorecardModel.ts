@@ -68,17 +68,7 @@ export const gamblingWord = (score: number | null | undefined): string | null =>
 export const boxText = (key: CellKey, score: number): string => (key === 'gambling' ? (gamblingWord(score) ?? '') : String(score));
 
 export type CellKey =
-   | 'gambling'
-   | 'job'
-   | 'ambition'
-   | 'income_proof'
-   | 'adds_up'
-   | 'answers'
-   | 'call'
-   | 'identity'
-   | 'accounts'
-   | 'fraud'
-   | 'repays';
+   'gambling' | 'job' | 'ambition' | 'income_proof' | 'adds_up' | 'answers' | 'call' | 'identity' | 'accounts' | 'fraud' | 'repays';
 export type CellGroup = 'musts' | 'money' | 'answers' | 'person' | 'record';
 
 export interface ScoreCell {

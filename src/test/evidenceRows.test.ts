@@ -428,3 +428,32 @@ describe('what else is on the card', () => {
       expect(dayMonth(null)).toBeNull();
    });
 });
+
+describe('the paper each row quotes, for "See the paper"', () => {
+   const SLIP = { docId: 'slip', paths: [] };
+   const HIST = { docId: 'hist', paths: [], page: 2 };
+   const pic = income({
+      payslip: { ...slip(), from: SLIP },
+      landing: { ...landing(5000), from: HIST },
+      history: { days: 35, paper: 'GCash history', from: HIST }
+   });
+
+   it('the payslip row its payslip, the landing row the history with the pay on it, each with its amount', () => {
+      const v = view({ income: pic });
+      expect(v.row('payslip').quote).toEqual({ paper: SLIP, amount: 8000, say: '₱8,000' });
+      expect(v.row('landing').quote).toEqual({ paper: HIST, amount: 5000, say: '₱5,000' });
+      expect(v.row('history').quote).toEqual({ paper: HIST });
+   });
+
+   it('the payday row the history of the day it names; another day quotes no paper', () => {
+      const on = (landed_on: string) =>
+         view({ income: pic, user: { payday_days: [30], screening_papers: { landing: { status: 'landed', landed_on } } } }).row('payday')
+            .quote;
+      expect(on('2026-11-30')?.paper).toEqual(HIST);
+      expect(on('2026-11-28')).toBeUndefined();
+   });
+
+   it('a payslip in another name is not quoted as theirs', () => {
+      expect(view({ income: income(), otherName: true }).row('payslip').quote).toBeUndefined();
+   });
+});
