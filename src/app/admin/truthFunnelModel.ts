@@ -4,6 +4,8 @@ import { moneyText } from '@/app/admin/scorecard/incomePicture';
 import { aboutVsId, type Dossier, loanStats } from '@/app/admin/user/userDossierModel';
 import { type PaperFigure, paperFigure } from '@/lib/evidence/teamView';
 
+import { linkBet, passedByPerson } from '../../../supabase/functions/_shared/betFind';
+import type { DoubtFile } from '../../../supabase/functions/_shared/notAddingUp';
 import { monthOfPayslips } from '../../../supabase/functions/_shared/payLanded';
 import { saidPay } from '../../../supabase/functions/_shared/saidPay';
 
@@ -34,6 +36,8 @@ export interface TruthStep {
    sources?: AdminRiskCheck[];
    /** Income papers: what is wrong with them, each with its evidence. */
    worries?: Worry[];
+   /** The paper the reasons were read from. */
+   file?: DoubtFile;
 }
 
 /** Which of the risk check's 12 checks make up each layer. Anything else goes under "Also checked". */
@@ -62,7 +66,8 @@ export interface TruthSummary {
 const obj = (v: unknown): Record<string, unknown> =>
    v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 
-type ProofRequestLite = Pick<AdminProofRequest, 'status' | 'created_at' | 'submitted_at' | 'review' | 'ai_read'>;
+type ProofRequestLite = Pick<AdminProofRequest, 'status' | 'created_at' | 'submitted_at' | 'review' | 'ai_read'> &
+   Partial<Pick<AdminProofRequest, 'bet_find' | 'items' | 'files' | 'reviewed_by' | 'reviewed_at'>>;
 
 /** Their own pay answer: the sign-up questions first, else their profile (saidPay.ts), never the band we placed them in. */
 const saidOf = (u: Dossier['user']) => saidPay(u.monthly_income, obj(u.loan_checkin).sign_up);
@@ -241,15 +246,24 @@ function asked(requests: ProofRequestLite[]): TruthStep {
         ? 'some'
         : null;
    const unread = open.filter((r) => !r.ai_read).length;
+   // Betting in the files is said by name, with what was bet: "the AI is worried" told nobody (George, 2026-12-22).
+   const bets = back.filter((r) => !passedByPerson(r)).flatMap((r) => linkBet(r) ?? []);
+   const big = bets.some((b) => b.big);
    const bits = [
+      big ? '🎰 Gambling found' : bets.length ? '🎰 Some betting, please look' : null,
       `${back.length} of ${requests.length} sent back`,
       worst === 'serious' ? '🔴 AI worried' : worst === 'some' ? '🟡 AI: check' : null,
       unread ? `${unread} not read yet` : null,
       back.length > open.length ? 'team ✓' : null,
       waiting ? `${waiting} waiting` : null
    ].filter(Boolean);
-   const status: TruthStatus = worst === 'serious' ? 'flag' : worst === 'some' || unread ? 'check' : 'proven';
-   return { ...base, status, evidence: bits.join(' · ') };
+   const status: TruthStatus = worst === 'serious' || big ? 'flag' : worst === 'some' || unread || bets.length ? 'check' : 'proven';
+   const paths = bets[0]?.paths ?? [];
+   const file: DoubtFile | undefined = paths[0]
+      ? { kind: 'paper', path: paths[0], origin: 'proof_request', label: 'See the paper' }
+      : undefined;
+   const reasons = bets.map((b) => `${b.big ? '🔴' : '🟡'} ${b.text}`);
+   return { ...base, status, evidence: bits.join(' · '), ...(reasons.length ? { reasons, file } : {}) };
 }
 
 function repaid(d: Dossier, now: number): TruthStep {

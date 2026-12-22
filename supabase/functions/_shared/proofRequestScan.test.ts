@@ -92,6 +92,8 @@ const DOC = {
 
 const run = async (scans: 'on' | 'off', opts: { deepseekFails?: boolean; saveFails?: boolean } = {}) => {
    const gemini: string[] = [];
+   /** The betting check's own reads (proofBets.ts), one photo each. */
+   const betting: string[] = [];
    const deepseek: Array<{ system: string; files: number }> = [];
    const other: string[] = [];
    const answer = (c: Call): unknown => {
@@ -117,7 +119,7 @@ const run = async (scans: 'on' | 'off', opts: { deepseekFails?: boolean; saveFai
    globalThis.fetch = ((url: string, init: RequestInit) => {
       const u = String(url);
       if (u.includes('generativelanguage')) {
-         gemini.push(String(init.body));
+         (String(init.body).includes('screenshot(s) of their history') ? betting : gemini).push(String(init.body));
          return Promise.resolve(
             new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(READ) }] } }] }), { status: 200 })
          );
@@ -142,7 +144,7 @@ const run = async (scans: 'on' | 'off', opts: { deepseekFails?: boolean; saveFai
       return await withEnv({ DEEPSEEK_API_KEY: 'ds-test', TELEGRAM_API_TOKEN: 'tg-test' }, async () => {
          const result = await pingProofRequest(svc as never, REQ);
          await new Promise((r) => setTimeout(r, 80));
-         return { result, gemini, deepseek, other, calls, rpcs };
+         return { result, gemini, betting, deepseek, other, calls, rpcs };
       });
    } finally {
       globalThis.fetch = real;
@@ -175,11 +177,14 @@ Deno.test({
       assertEquals(off.gemini.length, 2);
       assert(off.gemini[0].includes('You copy numbers from documents'));
       assert(off.gemini[1].includes('You check documents a new borrower sent'));
+      // The history's two photos are checked for betting, the payslip is not one.
+      assertEquals(off.betting.length, 2);
       // The read was saved for the team.
       const saved = off.calls.find((c) => c.table === 'proof_requests' && c.op === 'update');
       assertEquals((saved?.payload as { ai_read: { lines: string[] } }).ai_read.lines, READ.lines);
-      // The team chat still comes from the one settings query (now with document_scans folded in), and both posts reach it.
-      assertEquals(off.calls.filter((c) => c.table === 'telegram_bot_settings' && c.filters.some((f) => f[0] === 'in')).length, 1);
+      // The team chat comes from the one settings query (with document_scans folded in); the betting check has its own.
+      // Both posts reach it.
+      assertEquals(off.calls.filter((c) => c.table === 'telegram_bot_settings' && c.filters.some((f) => f[0] === 'in')).length, 2);
       assertEquals(off.other.filter((o) => o.includes('sendMessage') && o.includes('"chat_id":"-100"')).length, 2);
    }
 });
@@ -199,10 +204,10 @@ Deno.test({
       assertEquals(
          on.calls
             .filter((c) => c.op !== 'select' && c.table !== 'pay_landings')
-            .map((c) => [c.table, c.op, JSON.stringify({ ...(c.payload as object), ai_read: undefined })]),
+            .map((c) => [c.table, c.op, JSON.stringify({ ...(c.payload as object), ai_read: undefined, ...('bet_find' in (c.payload as object) ? { bet_find: 'x' } : {}) })]),
          off.calls
             .filter((c) => c.op !== 'select')
-            .map((c) => [c.table, c.op, JSON.stringify({ ...(c.payload as object), ai_read: undefined })])
+            .map((c) => [c.table, c.op, JSON.stringify({ ...(c.payload as object), ai_read: undefined, ...('bet_find' in (c.payload as object) ? { bet_find: 'x' } : {}) })])
       );
       assert(on.calls.some((c) => c.table === 'pay_landings' && c.op !== 'select'));
       assertEquals(

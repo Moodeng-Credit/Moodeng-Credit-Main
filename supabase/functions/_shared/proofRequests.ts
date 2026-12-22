@@ -10,6 +10,7 @@ import { isLocked, openedPdf } from './lockedPdfs.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { CHECK_ICON, type CopiedPapers, historyOf, type PayHistory } from './proofChecks.ts';
 import { nextRound, type ProofAsk, questionLines, withQuestionAnswers, writeProofQuestions } from './proofQuestions.ts';
+import { checkProofBets } from './proofBets.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -18,7 +19,8 @@ import { sendTelegramMessage } from './telegram.ts';
 // they said on the call, with one link (moodeng.app/proof/<token>). Nothing here decides — this only
 //   send   tells the applicant on push / Messenger / Telegram (whichever they have) with the link
 //   ping   tells the team (Telegram KYC chat + Discord #kyc) when they've sent it, with a summary; for a
-//          call follow-up (call sheet Done, see callFollowups.ts) the AI's read of what they sent follows
+//          call follow-up (call sheet Done, see callFollowups.ts) the AI's read of what they sent follows, and betting
+//          in it gets a post of its own (proofBets.ts)
 //   answers  they answered the AI's questions about it (proofQuestions.ts): one fresh read, posted with the answers
 // All ride on kyc-cross-check: {"proof_request_send": id}, {"proof_request": id} and {"proof_answers": id}.
 
@@ -164,7 +166,8 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
    // Any proof link (the call sheet's fixed asks or one written by hand: work ID, permit, wallet, address…):
    // the AI reads the files + answers and posts what it saw under the ping. Runs after we answer, so
    // pg_net's 30s wait never cuts it off.
-   const work = postFollowupRead(supabase, row, who, chat?.value ?? null, scans, null, photosOn(settingRows));
+   // Betting in it has its own check, post and rule (proofBets.ts), next to the AI's read: one failing never hides the other.
+   const work = Promise.all([postFollowupRead(supabase, row, who, chat?.value ?? null, scans, null, photosOn(settingRows)), checkProofBets(supabase, id)]);
    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
    else await work;
    return { ok: true };
@@ -218,7 +221,10 @@ export const rereadProof = async (supabase: SupabaseClient, id: string) => {
    if (!row) return;
    const { data: user } = await supabase.from('users').select('username, display_name').eq('id', row.user_id).maybeSingle();
    const chat = ((settingRows ?? []) as Array<{ key: string; value: string }>).find((r) => r.key === 'kyc_alert_chat_id')?.value ?? null;
-   await postFollowupRead(supabase, row, personOf(user, row.user_id), chat, scansFromRows(settingRows), null, photosOn(settingRows));
+   await Promise.all([
+      postFollowupRead(supabase, row, personOf(user, row.user_id), chat, scansFromRows(settingRows), null, photosOn(settingRows)),
+      checkProofBets(supabase, id)
+   ]);
 };
 
 /** The bank and wallet histories they sent on the documents page (last 120 days), for the payday check. */

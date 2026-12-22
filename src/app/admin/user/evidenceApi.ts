@@ -100,7 +100,16 @@ export async function loadEvidence(userId: string): Promise<EvidenceLoad> {
       loadedAt: Date.now(),
       prescreen,
       statements,
-      proofRequests: proofRequests.map((p) => ({ status: p.status, items: p.items, ai_read: p.ai_read ?? null }))
+      proofRequests: proofRequests.map((p) => ({
+         status: p.status,
+         items: p.items,
+         ai_read: p.ai_read ?? null,
+         bet_find: p.bet_find ?? null,
+         files: p.files,
+         review: p.review,
+         reviewed_by: p.reviewed_by,
+         reviewed_at: p.reviewed_at
+      }))
    };
 }
 

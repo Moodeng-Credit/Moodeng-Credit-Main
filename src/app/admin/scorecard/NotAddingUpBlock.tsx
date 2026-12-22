@@ -20,7 +20,7 @@ const urlOf = async (file: DoubtFile): Promise<string> => {
 const LINK =
    'rounded font-semibold text-[#c9a7ff] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7]';
 
-function OpenFile({ file }: { file: DoubtFile }) {
+export function OpenFile({ file }: { file: DoubtFile }) {
    const [failed, setFailed] = useState(false);
    return (
       <>

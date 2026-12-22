@@ -20,7 +20,8 @@
 //                                    migration 20261223100000_small_betting_hold).
 //
 // Where it runs: a proof of income (incomeDocs.ts), a pre-screening history (preScreeningAsk.gamblingNotFit) and the
-// 30-day money history asked before a loan request (statementCard.statementGamblingNames).
+// 30-day money history asked before a loan request (statementCard.statementGamblingNames), and a history sent on a proof
+// link (proofBets.ts, 2026-12-22).
 // Only a find made now counts: nobody already in is looked at again by this rule.
 // Setting income_doc_gambling_reject (both places): reject (default) | observe (say what it would do) | off.
 import { BETS_SETTING_KEY, type BetSize, betWords, biggestBet, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
@@ -75,7 +76,7 @@ export const gamblingRejectPlan = (
 };
 
 /** Where the lines were found, for the team's line. */
-export type GamblingWhere = 'proof of income' | 'pre-screening history' | 'money history';
+export type GamblingWhere = 'proof of income' | 'pre-screening history' | 'money history' | 'proof link history';
 export type GamblingRejectResult = { done: 'rejected' | 'stopped' | 'observed' | 'kept' | 'held'; line: string };
 /** Did this result turn them down (a new person rejected, or a borrower stopped from new loans)? Pure. */
 export const closedForGambling = (r: GamblingRejectResult | null | undefined): boolean => r?.done === 'rejected' || r?.done === 'stopped';
@@ -160,6 +161,9 @@ export const rejectForGambling = async (
       }
       if (plan === 'observe') return { done: 'observed', line: gamblingRejectLine('observed', user, userId, funded, where) };
       if (plan === 'stop') {
+         // Their request comes off the board first, so nobody funds it in between.
+         const { error: offError } = await svc.rpc('hold_request_for_bets', { p_user: userId, p_facts: { bet_php: size?.php ?? null, bet_open: size?.open ?? null } });
+         if (offError) console.error('gambling: request not taken off the board', userId, offError.message);
          const stopped = await stopNewLoans(svc, userId, REJECT_LABEL.gambling, 'gambling');
          if (!stopped.ok) {
             console.log('gambling: stop new loans skipped for', userId, stopped.summary);
