@@ -6,6 +6,7 @@ import { getLoanRequestCooldownMessage, type LoanRequestRepostStatus } from '@/l
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { fetchMyLoanFeeDiscounts, withMyFeeDiscounts } from '@/lib/myLoanFeeDiscounts';
 import { parseRepaymentSchedule } from '@/lib/repaymentSchedule';
+import { addVisitorBoard, getVisitorKind } from '@/lib/visitor';
 import type { Database, Json } from '@/lib/supabase/types';
 import { fetchUser } from '@/store/slices/authSlice';
 import { type CreateLoanData, type Loan, type LoanState } from '@/types/loanTypes';
@@ -196,6 +197,10 @@ export const createLoan = createAsyncThunk('loans/create', async (loanData: Crea
 export const fetchLoans = createAsyncThunk('loans/fetch', async () => {
    const supabase = supabaseClient();
 
+   // No account in this browser (signed out, or a guest session): the table gives no other person's loans.
+   // The server gives the board's open requests without the borrower: no name, no user id, no wallet address.
+   const board = (await getVisitorKind()) ? supabase.rpc('visitor_request_board') : null;
+
    // Fee discounts: only on the signed-in person's own loans (borrowed or funded); nobody else's. Asked in parallel.
    const discounts = fetchMyLoanFeeDiscounts(supabase);
    const { data, error } = await supabase.from('loans').select('*').order('created_at', { ascending: false });
@@ -204,7 +209,8 @@ export const fetchLoans = createAsyncThunk('loans/fetch', async () => {
       throw new Error(error.message);
    }
 
-   return (await withMyFeeDiscounts<LoanRow>(supabase, data || [], discounts)).map(mapSupabaseLoanToLoan);
+   const loans = (await withMyFeeDiscounts<LoanRow>(supabase, data || [], discounts)).map(mapSupabaseLoanToLoan);
+   return board ? addVisitorBoard(loans, ((await board).data || []).map(mapSupabaseLoanToLoan)) : loans;
 });
 
 export const getLenderRepaidCount = createAsyncThunk('loans/getLenderRepaidCount', async (lenderUserId: string) => {
