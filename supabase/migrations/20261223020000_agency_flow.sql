@@ -270,14 +270,17 @@ as $$
   select case app_private.agency_mode() when 'on' then true when 'test' then coalesce(p_is_test, false) else false end;
 $$;
 
--- Is the flow on for this person? Never Indonesia.
+-- Is the flow on for this person? Never Indonesia. It is only ever asked about the caller, and a guest session
+-- (public.current_user_is_guest(): a sign-in anyone can start with no email) is "no account", as it is for names
+-- since 20261222180000: no card, no company name for a staff code, no agreement stored.
 create or replace function app_private.agency_worker_open(p_user uuid)
 returns boolean
 language sql
 stable
 set search_path to ''
 as $$
-  select case app_private.agency_mode()
+  select not coalesce(public.current_user_is_guest(), false)
+     and case app_private.agency_mode()
            when 'on' then exists (select 1 from public.users u where u.id = p_user and u.market is distinct from 'ID')
            when 'test' then exists (select 1 from public.users u where u.id = p_user and u.market is distinct from 'ID' and coalesce(u.is_test, false))
            else false end;

@@ -2,7 +2,7 @@
 // whom, each pay day's list with what was sent and what landed, every moved due date, and the late-pay log per
 // company. Team only: every function here refuses anyone who is not an admin (42501).
 //
-// Server: migration 20261222150000_agency_flow.sql. The shapes below are the server's own (snake_case), as
+// Server: migration 20261223020000_agency_flow.sql. The shapes below are the server's own (snake_case), as
 // public.admin_agency_board() returns them.
 import type { PayRail, StaffStatus } from '@/lib/agency/company';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';

@@ -1,9 +1,9 @@
--- Tests for 20261222150000_agency_flow.sql (the agency flow: a company confirms staff and their pay day, staff agree
+-- Tests for 20261223020000_agency_flow.sql (the agency flow: a company confirms staff and their pay day, staff agree
 -- that the repayment comes out of pay, the pay day list, moved pay days, the late-pay log). Run with
 -- supabase/tests/agency_flow.sh:
 --   1. reminder_answers.test.sql + move_due_date_base.sql (stand-ins), 20261220110000, 130000, 200000, 210000, 20261221220000
 --   2. this file (the \else block: what the agency flow reads on top, and the made-up people)
---   3. 20261222150000 TWICE, then this file with -v run_tests=1. Expected last line "N/N passed".
+--   3. 20261223020000 TWICE, then this file with -v run_tests=1. Expected last line "N/N passed".
 -- Made-up companies, people and numbers only. Dates are relative to today in Manila.
 
 \if :{?run_tests}
@@ -153,6 +153,16 @@ select pg_temp.as_user(null);
 select pg_temp.check('signed out: the person''s functions refuse', public.my_agency() = '{"on": false}'::jsonb
   and pg_temp.err('select public.agency_join(''ABCDEFGH'', ''2026-12-22'')') = '42501'
   and pg_temp.err('select public.agency_code_check(''ABCDEFGH'')') = '42501' and pg_temp.err('select public.agency_leave()') = '42501');
+-- A guest session: a real row in users, but no email yet. Pia (104) as a guest, then with her account again.
+select pg_temp.as_user(104);
+select set_config('request.jwt.claim.is_anonymous', 'true', false) \g /dev/null
+select pg_temp.check('a guest session: no card, no company name for a code, nothing stored', public.my_agency() = '{"on": false}'::jsonb
+  and public.agency_code_check(:'a_code') = '{"ok": false, "off": true}'::jsonb
+  and public.agency_join(:'a_code', '2026-12-22')->>'status' = 'off'
+  and not exists (select 1 from app_private.employer_workers w where w.user_id = pg_temp.u(104))
+  and not exists (select 1 from app_private.employer_pay_consents c where c.user_id = pg_temp.u(104)));
+select set_config('request.jwt.claim.is_anonymous', '', false) \g /dev/null
+select pg_temp.check('the same person with an account: the card is there', public.my_agency()->>'on' = 'true' and public.agency_code_check(:'a_code')->>'ok' = 'true');
 select pg_temp.as_user(107);
 select pg_temp.check('a lender cannot join', public.agency_join(:'a_code', '2026-12-22')->>'status' = 'off');
 select pg_temp.as_user(108);
@@ -625,6 +635,9 @@ select name, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
 \else
 -- What the agency flow reads on top of the stand-ins before it, and the made-up people.
+-- Live's own guest check (20261016160000) reads the session's is_anonymous claim; this stand-in reads the same claim.
+create function public.current_user_is_guest() returns boolean language sql stable set search_path = '' as $$
+  select coalesce(nullif(current_setting('request.jwt.claim.is_anonymous', true), '')::boolean, false) $$;
 alter table public.users add column payday_days_at timestamptz, add column user_role text;
 alter table public.loans add column reason text;
 create table public.kyc_identities (
