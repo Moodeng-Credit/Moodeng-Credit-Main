@@ -9,10 +9,10 @@ import {
    callLink,
    cardSection,
    contactLine,
-   extendChoices,
-   extendDetails,
    contractBlocks,
    doneCountsLine,
+   extendChoices,
+   extendDetails,
    FOLLOW_UP_SAMPLE,
    followUpMessage,
    followUpMessages,
@@ -37,6 +37,7 @@ import {
    splitRows,
    summaryLines,
    tidyName,
+   todayCounts,
    whatsAppLink
 } from '@/lib/followUpBoard';
 
@@ -936,7 +937,16 @@ describe('paid extension on a card', () => {
       parseFollowUpBoard({
          allowed: true,
          due_soon: [
-            { key: 'k', first_name: 'Sol', whatsapp: '639170000001', whatsapp_verified: true, owed: 16.5, due_date: '2026-12-24', days_left: 2, ...over }
+            {
+               key: 'k',
+               first_name: 'Sol',
+               whatsapp: '639170000001',
+               whatsapp_verified: true,
+               owed: 16.5,
+               due_date: '2026-12-24',
+               days_left: 2,
+               ...over
+            }
          ],
          extend: {
             k: {
@@ -976,5 +986,13 @@ describe('paid extension on a card', () => {
       const r = raw({ whatsapp_verified: false });
       expect(followUpMessages(r, 'soon').map((m) => m.id)).toEqual(['hello']);
       expect(callLines(r, 'soon')).toBeNull();
+   });
+});
+
+describe('todayCounts', () => {
+   it('Soon: only people due within 3 days are left today; other lists count everyone', () => {
+      const rows = [0, 3, 4, 9].map((d) => ({ ...row, key: `d${d}`, days_left: d }));
+      expect(todayCounts(rows, 'soon', NOW)).toEqual({ left: 2, done: 0 });
+      expect(todayCounts(rows, 'overdue', NOW)).toEqual({ left: 4, done: 0 });
    });
 });

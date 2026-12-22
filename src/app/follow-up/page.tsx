@@ -16,6 +16,7 @@ import {
    badCallTime,
    callLines,
    callLink,
+   canWait,
    contactBy,
    contactLine,
    type ContractBlock,
@@ -55,6 +56,7 @@ import {
    signErrorKind,
    signFollowUpContract,
    signNameProblem,
+   SOON_CONTACT_DAYS,
    splitRows,
    summaryLines,
    tidyName,
@@ -1349,7 +1351,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
             actions={actions}
          />
       ) : null;
-   const counts = listTab ? todayCounts(rowsOf(board, listTab)) : null;
+   const counts = listTab ? todayCounts(rowsOf(board, listTab), listTab) : null;
    // Someone calls her back: find them on any list.
    const searching = !!listTab && search.trim().length >= 2;
    const found = searching ? LISTS.map((kind) => ({ kind, rows: findRows(rowsOf(board, kind), search) })) : [];
@@ -1424,9 +1426,9 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                   className="mt-4 block min-h-[46px] w-full rounded-full border border-[#d9d0ff] bg-white px-5 text-[16px] text-[#2f2540] placeholder:text-[#8b7fa0] focus:border-[#6b55f7] focus:outline-none dark:border-[#4a3f5a] dark:bg-[#1c1727] dark:text-[#e6def2]"
                />
             ) : null}
-            {counts && !searching && counts.left + counts.done > 0 ? (
+            {counts && !searching && !isEmpty ? (
                <p className={clsx('mt-3 px-1 text-[14px] font-semibold tabular-nums', MUTED)} data-testid="follow-up-today">
-                  {counts.left > 0 ? `${counts.left} left today` : 'All done for today'}
+                  {counts.left > 0 ? `${counts.left} left today` : counts.done > 0 ? 'All done for today' : 'Nobody left to contact today'}
                   {counts.done > 0 ? ` · ${counts.done} done` : ''}
                </p>
             ) : null}
@@ -1489,14 +1491,15 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                   {listTab === 'soon' ? (
                      <>
                         <Group
-                           title="Due today and in the next 2 days"
-                           rows={split.top.filter((r) => r.days_left <= 2)}
+                           title={`Due today and in the next ${SOON_CONTACT_DAYS} days`}
+                           rows={split.top.filter((r) => !canWait(r, listTab))}
                            kind={listTab}
                            actions={actions}
                         />
                         <Group
-                           title="Due in 3 to 10 days"
-                           rows={split.top.filter((r) => r.days_left > 2)}
+                           title={`Due in ${SOON_CONTACT_DAYS + 1} to 10 days`}
+                           hint={`They can wait. Contact them from ${SOON_CONTACT_DAYS} days before.`}
+                           rows={split.top.filter((r) => canWait(r, listTab))}
                            kind={listTab}
                            actions={actions}
                         />
