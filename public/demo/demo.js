@@ -135,13 +135,13 @@
          id: 'confirm', nav: 'You confirm', flag: 'confirmed', side: 'company', tab: 'staff',
          title: 'You confirm they work with you.',
          text: 'Tap <b>Confirm</b>. It is one more signal for us. We still check every person ourselves.',
-         done: 'Done. There is nothing else for you to do until payday.'
+         done: 'Done. You confirm each person only once.'
       },
       {
          id: 'borrow', nav: 'They borrow', flag: 'borrowed', side: 'phone',
          title: 'They borrow from us, not from you.',
          text: 'Kristine needs $15 until payday. We check her ID, payslip, account history and a short video. Tap <b>Ask for $15</b>.',
-         done: 'We sent our own money, so nothing left your cash. What she pays back is now on your payday list.'
+         done: 'We said yes to her. Not everyone gets a yes. It is our own money, so nothing left your cash, and what she pays back is now on your payday list.'
       },
       {
          id: 'list', nav: 'Payday list', flag: 'copied', side: 'company', tab: 'lists', title: 'One list before payday.'
@@ -245,7 +245,7 @@
          ? '<div class="sum"><span>Comes out by itself<b>' + money(total()) + '</b></span></div><p class="fine">You pay in USDC, so there is nothing to send.</p>'
          : '<div class="sum"><span>' + (state.sent ? 'Sent to Moodeng' : 'Send to Moodeng') + '<b>' + money(total()) + '</b></span>' +
            (state.sent ? '<span class="pill pill--ok">' + icon('tick') + 'Sent, ' + shortDay(listDay()) + '</span>' : '<button type="button" class="btn btn--go btn--big" data-act="send">Mark as sent</button>') + '</div>' +
-           '<p class="fine">One transfer for the whole list. Your Moodeng contact gives you the account to send to.</p>';
+           (state.sent ? '' : '<p class="fine">One transfer for the whole list. Your Moodeng contact gives you the account to send to.</p>');
       return '<div class="head"><b>Payday list</b><span class="date">' + date + '</span>' + chip + '</div>' +
          (tools ? '<div class="tools">' + tools + '</div>' : '') + popup + '<ul class="rows">' + rows + '</ul>' + foot;
    }
@@ -282,7 +282,7 @@
       var body;
       if (!state.joined) {
          body = '<p class="ph-code"><span>Staff code</span><b>' + CODE + '</b></p><h3>' + name + '</h3><p class="ph-label">Read this first</p>' +
-            '<p class="ph-read">I agree that ' + name + ' takes each Moodeng repayment from my pay on payday and sends it to Moodeng. They see my name, the amount and the date. Never why I borrow, my papers or my record. If my pay is late or not enough, I still pay Moodeng myself. I can turn this off at any time.</p>' +
+            '<p class="ph-read">' + (state.way === 'usdc' ? 'I agree that each Moodeng repayment comes out of my Moodeng wallet by itself when ' + name + ' pays me on payday.' : 'I agree that ' + name + ' takes each Moodeng repayment from my pay on payday and sends it to Moodeng.') + ' They see my name, the amount and the date. Never why I borrow, my papers or my record. If my pay is late or not enough, I still pay Moodeng myself. I can turn this off at any time.</p>' +
             '<button type="button" class="ph-btn" data-act="join">I agree</button>';
       } else if (!state.confirmed) {
          body = '<div class="ph-mid"><span class="ph-wait">' + icon('clock') + '</span><h3>Waiting for your company</h3><p>' + name + ' confirms that you work there.</p></div>';
@@ -353,7 +353,7 @@
             return '<label class="way"><input type="radio" name="way" value="' + k + '"' + (k === state.way ? ' checked' : '') + ' /><span>' + icon(WAYS[k].icon) + WAYS[k].name + '</span></label>';
          }).join('') + '</div></fieldset>' +
          '<button type="submit" class="go">Start the demo' + icon('arrow') + '</button></form>' +
-         '<p class="start-fine">Sample people and amounts. What you type stays on this page.</p></div>' +
+         '<p class="start-fine">Sample people and amounts. Not everyone who asks is approved. What you type stays on this page.</p></div>' +
          '<div class="start-pic"><h2>How it connects</h2><div data-link aria-live="polite">' + connection() + '</div></div></section>';
    }
 
@@ -371,11 +371,11 @@
          (last
             ? '<a class="go" href="' + esc(mail()) + '">Talk to us' + icon('arrow') + '</a><button type="button" class="quiet" data-act="again">Start again</button>'
             : '<button type="button" class="go" data-act="next">' + (done ? 'Next' : 'Show me') + icon('arrow') + '</button><button type="button" class="quiet" data-act="back">Back</button>') +
-         '</div></div>';
+         '</div>' + (last ? '<p class="write">Or write to <b>support@moodeng.app</b></p>' : '') + '</div>';
       var list = STEPS.map(function (s, i) {
          var cls = i === state.at ? 'is-now' : i < state.at ? 'is-past' : '';
          var mark = i < state.at || (i === state.at && (done || last)) ? stamp() : '<span class="dot"></span>';
-         return '<li class="' + cls + '"><button type="button" data-act="go" data-n="' + i + '"' + (i === state.at ? ' aria-current="step"' : '') + '>' + mark + s.nav + '</button>' + (i === state.at ? now : '') + '</li>';
+         return '<li class="' + cls + '"><button type="button" data-act="go" data-n="' + i + '"' + (i === state.at ? ' aria-current="step"' : '') + '>' + mark + (s.id === 'send' && state.way === 'usdc' ? 'Payday' : s.nav) + '</button>' + (i === state.at ? now : '') + '</li>';
       }).join('');
       return '<aside class="rail"><p class="logo"><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" width="32" height="32" />Moodeng Credit<span class="sample">Sample</span></p>' +
          '<ol class="steps">' + list + '</ol><p class="rail-fine">Made-up people and amounts. Nothing is saved. Not everyone who asks is approved.</p></aside>';
@@ -451,9 +451,11 @@
 
    // ── Moves ─────────────────────────────────────────────────────────────────────────────────────
    var FLAGS = STEPS.map(function (s) { return s.flag; });
-   function go(n) {
+   function go(n, fromHistory) {
       stopTimers();
+      window.clearTimeout(toastTimer);
       state.at = Math.max(0, Math.min(LAST, n));
+      if (!fromHistory) window.history.pushState({ at: state.at }, '');
       // Everything before this step has happened; this step and the ones after it have not.
       FLAGS.forEach(function (flag, i) {
          if (!flag) return;
@@ -471,9 +473,11 @@
       // Nothing to tap for these two: the list arrives by itself.
       if (step().id === 'list' && way().by === 'auto') later(1100, function () { act('copy'); });
    }
+   var toastTimer = 0;
    function toast(text) {
       state.toast = text;
-      later(3600, function () { state.toast = ''; draw(); });
+      window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(function () { state.toast = ''; draw(); }, 3600);
    }
    // An action can be tapped on either side at any time: the guide follows it.
    function follow(id) {
@@ -512,7 +516,8 @@
             state.moved = payday + Number(el ? el.dataset.n : 3) * DAY;
             state.popup = false;
             toast('Moved to ' + longDay(state.moved) + '. Your staff are not late.');
-            return draw();
+            draw();
+            return later(1600, function () { state.view = 'phone'; draw(); });
          case 'send':
             follow('send');
             if (state.sent) return;
@@ -520,7 +525,12 @@
             state.landed = state.way === 'usdc';
             toast(state.way === 'usdc' ? 'Payday. Every repayment came out by itself.' : 'Thank you. This page shows when it lands.');
             draw();
-            return later(1600, function () { state.landed = true; state.view = 'phone'; draw(); });
+            return later(1600, function () {
+               state.landed = true;
+               state.view = 'phone';
+               if (state.way !== 'usdc') toast('It landed. Everyone on the list is paid up.');
+               draw();
+            });
       }
    }
    // "Show me": does the step's one action, the way a hand would.
@@ -555,5 +565,7 @@
       event.preventDefault();
       go(1);
    });
+   window.history.replaceState({ at: 0 }, '');
+   window.addEventListener('popstate', function (event) { go(event.state ? event.state.at : 0, true); });
    draw();
 })();

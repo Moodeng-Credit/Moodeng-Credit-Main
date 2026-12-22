@@ -112,6 +112,7 @@ button { cursor: pointer; }
 .now h2 { font-family: var(--d); font-size: 1.5rem; font-weight: 800; line-height: 1.08; letter-spacing: -0.015em; text-wrap: balance; }
 .now p { margin-top: 9px; min-height: 63px; font-size: 15px; font-weight: 500; color: rgb(255 249 236 / 0.88); }
 .now p b { color: var(--sun); font-weight: 800; }
+.now .write { min-height: 0; margin-top: 12px; font-size: 14px; user-select: all; }
 .now-act { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .now-act .go { flex: 1; }
 .quiet { min-height: 50px; border: 0; border-radius: 999px; background: none; color: var(--cream); padding: 0 16px; font-size: 15px; font-weight: 700; }
