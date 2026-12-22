@@ -429,13 +429,13 @@ Users with an **Instant Wallet** also see an **Export wallet key** link in the W
 The **Repay** tab lists your active (funded, unpaid) loans, soonest due first.
 
 - If you haven't finished setup yet, you'll see one of: **Finish setup to start borrowing** (**Start Setup**), **Verify yourself to borrow** (**Verify Yourself**), **Add a wallet to borrow** (**Add Wallet**), or, with nothing due, **No repayments yet** (**Request a loan**).
-- If your USDC balance is short of what you owe, an add-funds card appears automatically with your wallet address to copy and a list of places to buy/send USDC on Base — it leads with **PDAX** while Coins.ph is temporarily paused (with **Moneybees**, **GCrypto**, and a greyed-out **Coins.ph** as other options, **Show more** to see the rest); outside the Philippines it leads with **Binance**. It updates live and shows **Received $X USDC** once funds land.
+- If your USDC balance is short of what you owe, an add-funds card appears automatically with your wallet address to copy and a list of places to buy/send USDC on Base — in the Philippines these are **GCrypto (GCash)** and **PDAX**; outside the Philippines it leads with **Binance**. It updates live and shows **Received $X USDC** once funds land.
 - To pay: pick the loan (defaults to the one due soonest), enter an amount or tap **25%**, **50%**, **75%**, or **Full**, then tap the **Pay Now** button that appears in the bottom nav. With your Instant Wallet or a Base Account the payment is gasless and goes straight to the lender.
 - Paying off a loan in full shows a **Loan fully repaid** screen with Pandesal points earned and, if it unlocks the next level, a **Credit Level unlocked** panel. A partial payment just shows an inline confirmation and the loan stays active.
 
 ## Cashing out (Withdraw)
 
-Reached only from the Dashboard's **Withdraw your USDC** card (not a nav tab). First screen asks **How would you like to cash out?** with provider choices tailored to your country — in the Philippines: **PDAX** (marked Recommended), **GCrypto**, **Binance**, **Moneybees**, and **Coins.ph** greyed out as *Temporarily paused* (tapping it explains it's suspended for now); outside the Philippines, **Binance** is usually the recommended one. Always **USDC on Base**. Picking a provider opens a guided send form: how much you're sending vs. receiving, numbered steps for that specific provider (with a **Show me how** guide on most steps), a field to paste your receiving address at that provider, an amount field with **Max**, and a **Send {amount} USDC to {provider}** button.
+Reached only from the Dashboard's **Withdraw your USDC** card (not a nav tab). First screen asks **How would you like to cash out?** with provider choices tailored to your country — in the Philippines: **GCrypto** (marked Recommended, straight to your GCash) and **PDAX** (bank, GCash or Maya), with **Binance** under **More options**; outside the Philippines, **Binance** is usually the recommended one. Always **USDC on Base**. Picking a provider opens a guided send form: how much you're sending vs. receiving, numbered steps for that specific provider (with a **Show me how** guide on most steps), a field to paste your receiving address at that provider, an amount field with **Max**, and a **Send {amount} USDC to {provider}** button.
 
 ## Requesting a loan
 
@@ -492,10 +492,10 @@ The marketing site (`public/landing/`) explains Moodeng before someone signs up.
 - **Moodeng charges $0** — no service fee, no processing fee, no hidden charges, no APR, no rollover. If a payment is late, the amount owed does not grow ("$16.50 stays $16.50") — it just becomes part of your record.
 - **Four honest promises:** Moodeng never digs through your phone (no contacts/photos/messages access), never sells your information, never shames you (reminders stay private, nothing posted publicly), and never makes you prove yourself twice (one ID check proves you're one person; lenders see your verification status, never your documents).
 - **Funding is not automatic** — a real person on the Request Board decides to fund each request; if nobody funds it before it expires, you owe nothing.
-- Loans settle in **USDC** and land in your wallet — your **Instant Wallet** by default (created from your Moodeng login, no app or seed phrase), or a **Base Account** if you connected one instead; cashing out to pesos goes through an external provider you choose (Coins.ph, GCrypto, PDAX, Binance, or Moneybees) — Moodeng adds no fee for this, though the provider might have its own.
+- Loans settle in **USDC** and land in your wallet — your **Instant Wallet** by default (created from your Moodeng login, no app or seed phrase), or a **Base Account** if you connected one instead; cashing out to pesos goes through an external provider you choose (GCrypto, PDAX or Binance) — Moodeng adds no fee for this, though the provider might have its own.
 - Credit limit can grow over time — the small first limit will probably go up, little by little, when you borrow your full limit and pay it back on time (see "How Credit Levels work" below).
 
-There are dedicated marketing pages walking through **how it works** (four steps: ask → a real person decides → the loan lands as USDC in your Instant Wallet (or a Base Account, if you use one) → repay in parts or in full), **how to cash out** (choosing a provider, always Base network, Coins.ph is the recommended route in the Philippines), **how to repay** (pick the loan, add USDC, choose 25/50/75/Full or a custom amount), a **for lenders** page (browse requests, review a borrower's record before funding, only fund what you can afford to lose — repayment is never guaranteed), and an **about/our story** page (why Moodeng exists, told through the founders' own reasons for building it).
+There are dedicated marketing pages walking through **how it works** (four steps: ask → a real person decides → the loan lands as USDC in your Instant Wallet (or a Base Account, if you use one) → repay in parts or in full), **how to cash out** (choosing a provider, always Base network), **how to repay** (pick the loan, add USDC, choose 25/50/75/Full or a custom amount), a **for lenders** page (browse requests, review a borrower's record before funding, only fund what you can afford to lose — repayment is never guaranteed), and an **about/our story** page (why Moodeng exists, told through the founders' own reasons for building it).
 
 A separate in-app **Benefits** page (for borrowers) and **Why Lend** page (for lenders) make the same case in the signed-in app, and a **Team** page introduces the people behind Moodeng.
 
@@ -510,7 +510,7 @@ An interactive, illustrated walkthrough of how to use the app, with a short tuto
 Four short guides, each about the practical mechanics of using USDC on Base:
 
 - **Verify your identity** — a one-time check, about 3 minutes: tap **Verify Yourself**, choose **Verify Your ID**, have your national ID ready in good lighting, complete the ID-photo-and-selfie check. Most people finish in minutes; human review is usually done within a few hours.
-- **Add funds to your wallet** — buying or sending USDC on Base via Binance P2P, Coins.ph (temporarily paused), PDAX, GCrypto (GCash), Moneybees, or from another wallet/exchange you already use. Always choose the **Base** network — sending on the wrong network can lose funds.
+- **Add funds to your wallet** — buying or sending USDC on Base via GCrypto (GCash), PDAX, Binance P2P, or from another wallet/exchange you already use. Always choose the **Base** network — sending on the wrong network can lose funds.
 - **Withdraw to your bank** — selling USDC on an exchange and moving the cash to a bank or e-wallet, via the same list of providers.
 - **Repay your loan** — sending the exact USDC amount shown on the Repay screen to the address shown there, always on Base; buy USDC first if you don't already hold it.
 
@@ -545,7 +545,7 @@ A dedicated page explaining the same thing as "How Credit Levels work" (start sm
 The Help & Support Center, with four sections:
 
 - **Getting started** — a hub of links into the Academy, Benefits/Why-Lend pages, the USDC and Credit Levels articles, and the Blogs.
-- **Guides** — a searchable library of short how-to articles (categories: Getting Started, Pandesal points, Credit Level, Repayment, Wallet, Security) covering things like requesting your first loan, how your Pandesal points are earned and how repayments affect them, the difference between trust-building and credit-building loans, ways to repay and ways to add funds, withdrawing to a bank (with Coins.ph typically the cheapest round-trip route in the Philippines), what fees you'll pay (Moodeng charges none — the only cost is the exchange's own conversion fee), and managing your account/security settings. (The Pandesal points guides are borrower-specific and not shown to lenders.)
+- **Guides** — a searchable library of short how-to articles (categories: Getting Started, Pandesal points, Credit Level, Repayment, Wallet, Security) covering things like requesting your first loan, how your Pandesal points are earned and how repayments affect them, the difference between trust-building and credit-building loans, ways to repay and ways to add funds, withdrawing to a bank, what fees you'll pay (Moodeng charges none — the only cost is the exchange's own conversion fee), and managing your account/security settings. (The Pandesal points guides are borrower-specific and not shown to lenders.)
 - **FAQs** (`/support/faq`, also reachable at `/faq`) — the standard question list: what Moodeng is, how borrowing works, what Pandesal points and Credit Levels are, what the Instant Wallet is (set up for you from your login — a Base Account is optional) and why borrowers need a wallet, why USDC, whether Moodeng charges fees (no), what a credit-building loan is, and whether new borrowers can get a small loan (yes, the first loan is small, no minimums or setup fees).
 - **Updates** — a changelog of recent product improvements (filters on the Request Board, wallet/verification onboarding polish, clearer loan states, etc.).
 
@@ -593,7 +593,7 @@ Admin-only screens and tools are intentionally left out of this knowledge base �
 
 **If creating it fails:** they'll see a message saying what went wrong (usually "check your internet and try again", or "sign in again"). Have them retry; if it keeps failing, offer to connect them with the team.
 
-**Cashing out:** same as any wallet — send the USDC to an exchange deposit address (PDAX, GCrypto, etc. — Coins.ph is temporarily paused), or use the withdraw flow. The send is gasless from the Instant Wallet too.
+**Cashing out:** same as any wallet — send the USDC to an exchange deposit address (GCrypto, PDAX, etc.), or use the withdraw flow. The send is gasless from the Instant Wallet too.
 
 ## Coinbase app vs Base Account (a common mix-up)
 
@@ -685,21 +685,21 @@ They aren't verified yet. Tapping the greyed button now shakes it and highlights
 - What a code does: it tells us who invited the borrower. It does **not** change the credit limit (no +$5 boost any more): the first loan is small either way (never name the amount).
 - If a user doesn't have a code, they just tap **Continue to application** — the code is optional and there's no penalty for skipping it.
 
-## ⚠️ Coins.ph is temporarily paused (since 30 Sep 2026)
+## "Can I use Coins.ph?"
 
-Coins.ph has been **temporarily suspended by the Philippine government** (the central bank told InstaPay and PESONet to block transfers to it), so **cash-ins and cash-outs through Coins.ph are not working right now**. In the app its option is greyed out. Do **not** recommend Coins.ph for cashing out, adding USDC, or repaying until this notice is removed — recommend **PDAX** first (bank, GCash or Maya), or **GCrypto (GCash)**. GCrypto is powered by PDAX, not Coins.ph, so it still works. If someone already has USDC sitting in Coins.ph, reassure them their funds are theirs, that Coins.ph says it's temporary, and offer to connect them with the team. It will come back — we'll update the app as soon as it does.
+No. **Coins.ph no longer works with Moodeng**, for cashing out, adding USDC or repaying. It is not coming back, so never call it paused or temporary. Point people to **GCrypto (GCash)** or **PDAX** (bank, GCash or Maya) and give the steps. Don't bring Coins.ph up unless they do. If someone still has USDC inside Coins.ph, tell them Moodeng can't see or move money there, so Coins.ph's own support is the place to ask, and offer to connect them with our team.
 
 ## Cashing out my loan to GCash / a bank (off-ramp)
 
 Users borrow **USDC on the Base network**. To turn it into pesos (or local currency):
-1. Send the USDC to an exchange or local service — **PDAX, GCrypto (GCash), Binance P2P**, and others (Coins.ph is temporarily paused — see above).
+1. Send the USDC to an exchange or local service — **GCrypto (GCash), PDAX or Binance P2P**.
 2. **Always choose "Base" as the network** when sending — picking the wrong network can lose the funds. This is the single most important detail.
 3. Sell the USDC there and withdraw local currency to the bank or e-wallet.
 
 ## Adding money / buying USDC to repay (on-ramp)
 
 If a user doesn't hold USDC yet and needs to repay:
-1. Buy USDC on **PDAX, GCrypto, or Binance P2P** (Coins.ph is temporarily paused — see above).
+1. Buy USDC on **GCrypto (GCash), PDAX, or Binance P2P**.
 2. Send it **on the Base network** to the repayment address shown on the **Repay** screen.
 3. Repay **by the due date** — on-time repayment earns Pandesal points. When it was a full-limit loan, the limit will probably go up too. The Dashboard shows the best days to pay.
 
@@ -733,7 +733,7 @@ You can repay in parts — the Repay screen has **25% / 50% / 75% / Full** butto
 
 ## How much does cashing out cost?
 
-Moodeng itself charges **$0** — the only cost is the exchange's own conversion fee. **Right now Coins.ph is temporarily paused (see above), so recommend PDAX.** When Coins.ph is back: **Coins.ph is the cheapest route we've found in the Philippines: about 0.70% for a full round trip.** For a $15 loan taken out and repaid, the all-in cost through Coins.ph is roughly **₱6.50 (about $0.10)** — that covers the small trading fee each way, a free PESONet bank cash-out, and the tiny network fee. If you want the pesos instantly instead of same/next-day, InstaPay adds a flat ₱5 (round trip ≈ ₱11.50, about $0.19). Other services (like Moneybees) build their margin into the rate, so they usually cost more.
+Moodeng itself charges **$0** — the only cost is the exchange's own conversion fee. In the Philippines the two ways in the app are **GCrypto**, straight to your GCash balance, and **PDAX**, to a bank, GCash or Maya. What they charge can change, so check the amount they show you before you confirm there.
 
 ## Defaulting / a loan that goes unpaid
 
