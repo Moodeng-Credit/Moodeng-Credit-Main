@@ -6,7 +6,8 @@
 -- SWITCH: telegram_bot_settings 'agency_flow' = off | test | on. Missing or anything else = off. Created here as off.
 --   off   nothing shows, no link opens, no loan is tagged, no date moves. The team can still set companies up.
 --   test  only companies marked is_test, and only people with users.is_test.
---   on    everyone (a test company still takes test people only).
+--   on    everyone (a test company still takes test people only). A person with no company yet sees the card
+--         only once a company they could join exists, so with no company set up nothing shows to anyone.
 -- Numbers (telegram_bot_settings; a MISSING row = the default; present but empty, not a whole number, 0 or below =
 -- refused, so the action answers 'off'; above its ceiling = the ceiling). None is inserted here.
 --   agency_flow_move_max_days        default 7  (at most 14)  days a company may move one pay day by itself, once
@@ -16,10 +17,17 @@
 --   agency_flow_team_max_total_days  default 30 (at most 30)  the same line for a move made by the team. 30 = the
 --                                                             credit line's write-off point after its own date
 --
--- STILL GEORGE'S (built on my recommended answers, 2026-12-20 plan; none confirmed one by one):
---   1 the company is never liable; 2 where a bank / Wise / Payoneer batch goes, who pays the fee, and the wallet
---   that closes the loans (must be answered before the switch goes past 'test'); 3 "Sent" = 3 days, once;
---   4 a company moves a pay day by up to 7 days, once; 5 the consent wording below and that it can be turned off.
+-- GEORGE'S ANSWERS (2026-12-22, about the three promises on the live For companies page: "Yes, keep them"):
+--   the company pays nothing (staff pay 10% per loan); the company never covers a loan, also when someone leaves
+--   (the loan stays between that person and Moodeng); a late pay day, told to us before pay day, moves the date so
+--   staff are not marked late.
+-- STILL GEORGE'S (built on my recommended answers; not confirmed):
+--   2 where a bank / Wise / Payoneer batch goes, who pays the transfer fee, and the wallet that closes the loans.
+--     Nothing here moves a company's money: each company gets a free-text "how to send the total" line the team
+--     writes when it adds the company, so this is needed before the first real company is added;
+--   3 "Sent" = 3 more days, once; 4 the numbers: a company moves a pay day by up to 7 days, once, and never more
+--   than 14 days past a loan's first due day; 5 the consent wording below, that it can be turned off, and that the
+--   company sees the person's full name.
 --
 -- WHAT A COMPANY CONTACT CAN EVER READ (public.agency_page, by private link, no sign-in): the company's own name,
 -- staff code and pay days; for people who asked to be confirmed or are confirmed there: name and status; for each
@@ -1117,6 +1125,12 @@ begin
    order by (x.status in ('asked', 'confirmed')) desc, x.asked_at desc
    limit 1;
   if not found then
+    -- Nobody is shown a card that leads nowhere: it appears once there is a company this person could join.
+    if not exists (select 1 from app_private.employers e
+                    where e.active and app_private.agency_employer_open(e.is_test)
+                      and (not e.is_test or exists (select 1 from public.users u where u.id = v_uid and coalesce(u.is_test, false)))) then
+      return jsonb_build_object('on', false);
+    end if;
     return jsonb_build_object('on', true, 'state', 'none', 'version', app_private.agency_consent_version());
   end if;
   return jsonb_build_object(

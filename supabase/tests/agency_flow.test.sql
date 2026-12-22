@@ -163,6 +163,19 @@ select pg_temp.check('a guest session: no card, no company name for a code, noth
   and not exists (select 1 from app_private.employer_pay_consents c where c.user_id = pg_temp.u(104)));
 select set_config('request.jwt.claim.is_anonymous', '', false) \g /dev/null
 select pg_temp.check('the same person with an account: the card is there', public.my_agency()->>'on' = 'true' and public.agency_code_check(:'a_code')->>'ok' = 'true');
+-- With no company she could join, the card is not there (a card that leads nowhere helps nobody). Tried inside a
+-- transaction that is undone, so the companies stay as they are.
+begin;
+update app_private.employers set active = false;
+select (public.my_agency() = '{"on": false}'::jsonb) as no_company_no_card \gset
+rollback;
+begin;
+update app_private.employers set active = false where not is_test;
+select (public.my_agency() = '{"on": false}'::jsonb) as only_test_company_no_card \gset
+rollback;
+select pg_temp.check('no company to join yet: no card', :'no_company_no_card'::boolean);
+select pg_temp.check('only a test company exists: a normal person still gets no card', :'only_test_company_no_card'::boolean
+  and public.my_agency()->>'state' = 'none');
 select pg_temp.as_user(107);
 select pg_temp.check('a lender cannot join', public.agency_join(:'a_code', '2026-12-22')->>'status' = 'off');
 select pg_temp.as_user(108);
