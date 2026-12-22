@@ -4,11 +4,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 
+import BlockedInviteWarning from '@/components/invite/BlockedInviteWarning';
+
 import { fetchJourneyV2, fetchPrescreenPath, JOURNEY_V2_PATH, needsJourneyV2, PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate';
 import { useWalletLast } from '@/hooks/useWalletLast';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
+import { isBlockedInvite } from '@/lib/blockedInvite';
 import { applyInviteCode } from '@/lib/friendReferrals';
 import { ID_PATHS } from '@/lib/idTrack';
 import { codeStepDone } from '@/lib/inviteCodeStep';
@@ -188,10 +191,11 @@ function InviteCodeBox({ copy }: { copy: WelcomeCopy }) {
    const [busy, setBusy] = useState(false);
    const [added, setAdded] = useState<string | null>(null);
    const [error, setError] = useState('');
+   const blocked = isBlockedInvite(code);
 
    const submit = async (event: FormEvent) => {
       event.preventDefault();
-      if (!code.trim() || busy) return;
+      if (!code.trim() || busy || blocked) return;
       setBusy(true);
       setError('');
       const result = await applyInviteCode(code);
@@ -242,12 +246,13 @@ function InviteCodeBox({ copy }: { copy: WelcomeCopy }) {
             />
             <button
                type="submit"
-               disabled={!code.trim() || busy}
+               disabled={!code.trim() || busy || blocked}
                className="shrink-0 rounded-md-lg border border-md-primary-1200 px-md-4 py-md-2 text-md-b1 font-semibold text-md-primary-1200 disabled:opacity-40"
             >
                {busy ? '…' : copy.codeAdd}
             </button>
          </div>
+         {blocked ? <BlockedInviteWarning /> : null}
          {error ? <p className="text-md-b3 font-medium text-md-red-600">{error}</p> : null}
       </form>
    );

@@ -3,16 +3,13 @@ import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import posthog from 'posthog-js';
 
-import type { LocaleCode } from '@/i18n/translations';
+import BlockedInviteWarning from '@/components/invite/BlockedInviteWarning';
+
 import { useLocalization } from '@/i18n/LocalizationProvider';
+import type { LocaleCode } from '@/i18n/translations';
+import { isBlockedInvite } from '@/lib/blockedInvite';
 import { applyInviteCode } from '@/lib/friendReferrals';
-import {
-   cleanInviteInput,
-   type InviteSuggestion,
-   markCodeStepDone,
-   parkInviteCode,
-   suggestInviteCode
-} from '@/lib/inviteCodeStep';
+import { cleanInviteInput, type InviteSuggestion, markCodeStepDone, parkInviteCode, suggestInviteCode } from '@/lib/inviteCodeStep';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 const COPY = {
@@ -78,7 +75,7 @@ const COPY = {
    }
 } satisfies Record<LocaleCode, Record<string, string>>;
 
-const track = (action: 'shown' | 'added' | 'skipped', source: string, code?: string) => {
+const track = (action: 'shown' | 'added' | 'skipped' | 'blocked', source: string, code?: string) => {
    try {
       posthog.capture('invite_code_step', { action, source, ...(code ? { code } : {}) });
    } catch {
@@ -112,13 +109,19 @@ export default function InviteCodeStep({
    const [error, setError] = useState('');
    const inputRef = useRef<HTMLInputElement>(null);
    const lastAsked = useRef('');
+   // The banned scammer's name or code: a warning, no lookup, and Continue stays off.
+   const blocked = isBlockedInvite(input);
 
    useEffect(() => track('shown', source), [source]);
+   useEffect(() => {
+      if (blocked) track('blocked', source);
+   }, [blocked, source]);
 
    // Ask the server for the code their typing points to (debounced; the newest answer wins).
    useEffect(() => {
       setError('');
-      if (input.length < 2) {
+      if (input.length < 2 || isBlockedInvite(input)) {
+         lastAsked.current = input;
          setSuggestion(null);
          setLooking(false);
          return;
@@ -143,7 +146,9 @@ export default function InviteCodeStep({
 
    // A prefix (MAH) or their full name as one word (MAHJIDMARCELO) both point to MAHJID.
    const match =
-      suggestion && input.length >= 2 && (suggestion.code.startsWith(input) || input.startsWith(suggestion.code)) ? suggestion : null;
+      suggestion && !blocked && input.length >= 2 && (suggestion.code.startsWith(input) || input.startsWith(suggestion.code))
+         ? suggestion
+         : null;
    const exact = match && match.code === input ? match : null;
    const ghost = match && !exact && match.code.startsWith(input) ? match.code.slice(input.length) : '';
 
@@ -201,7 +206,7 @@ export default function InviteCodeStep({
          ? copy.matched.replace('{name}', exact.inviter)
          : copy.matchedCode.replace('{code}', exact.code)
       : copy.title;
-   const notFound = input.length >= 2 && !looking && !match;
+   const notFound = input.length >= 2 && !looking && !match && !blocked;
 
    return (
       <div className="min-h-screen bg-dv2-page">
@@ -282,6 +287,7 @@ export default function InviteCodeStep({
                   </button>
                ) : null}
 
+               {blocked ? <BlockedInviteWarning /> : null}
                {notFound ? <p className="text-center text-[14px] font-semibold text-[#8a7c9c]">{copy.notFound}</p> : null}
                {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
 
