@@ -4,6 +4,7 @@ import { Check, FileText, ImagePlus, Loader2, Lock, MessageCircle, X } from 'luc
 import { useParams } from 'react-router-dom';
 
 import { LockedPdfBox, PdfOpenedLine, useInfoNeeded } from '@/components/InfoNeeded';
+import { OriginalsOnly } from '@/components/OriginalsOnly';
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
@@ -650,6 +651,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      </div>
                   </div>
 
+                  {items.some((i) => i.kind !== 'question') ? <OriginalsOnly /> : null}
                   {items.map((item, index) => {
                      const a = answers[item.id] ?? {};
                      const isMissing = missing.some((m) => m.id === item.id);

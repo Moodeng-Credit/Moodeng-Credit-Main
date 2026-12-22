@@ -1,5 +1,5 @@
 import type { AdminProofRequest, AdminRiskCheck } from '@/app/admin/adminSupabase';
-import { AI_TITLE, type Worry } from '@/app/admin/proof/paperWorries';
+import { AI_TITLE, STAMP_TITLE, type Worry } from '@/app/admin/proof/paperWorries';
 import { moneyText } from '@/app/admin/scorecard/incomePicture';
 import { aboutVsId, type Dossier, loanStats } from '@/app/admin/user/userDossierModel';
 import { type PaperFigure, paperFigure } from '@/lib/evidence/teamView';
@@ -299,7 +299,7 @@ export function truthFunnel(
 
 const FAKE_LINE = /^fake \/ someone else.s signs: /;
 /** Said by the worries themselves, each with its own evidence. */
-const WEAK_LINE = /^weak signs, not proof of a fake: /;
+const WEAK_LINE = /^(weak signs|AI stamp on a photo), not proof of a fake: /;
 /** A saved line without the scores: the person page shows evidence, not scores (George, 2026-12-16). */
 const noScores = (line: string) =>
    line
@@ -313,7 +313,7 @@ const noScores = (line: string) =>
  * without it the layer is amber. `worries` null or absent = the papers did not load, so the check's own colour stays. Pure.
  */
 function withWorries(step: TruthStep, worries: Worry[] | null | undefined): TruthStep {
-   const code = (l: string) => (/\bai (label|generator)\b/.test(l) ? AI_TITLE : 'It may be a fake or someone else’s paper');
+   const code = (l: string) => (/\bai generator\b/.test(l) ? AI_TITLE : /\bai label\b/.test(l) ? STAMP_TITLE : 'It may be a fake or someone else’s paper');
    const sources = step.sources?.map((c) => ({
       ...c,
       lines: c.lines.flatMap((l) =>

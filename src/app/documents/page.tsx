@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, FileText, Loader2, Lock, MessageCircle, Plus, X } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { OriginalsOnly } from '@/components/OriginalsOnly';
 import '@/components/papersGuide/papersGuide.css';
 import ListNotReceipt from '@/components/statement/ListNotReceipt';
 
@@ -562,6 +563,7 @@ export default function DocumentsPage({
                      </div>
                   ) : null}
                   <DocExample spec={kind.example} mustShow={kind.mustShow} />
+                  <OriginalsOnly />
 
                   <ul className="grid grid-cols-3 gap-2">
                      {picked.map((p) => (
@@ -1105,7 +1107,7 @@ export function DocumentsPreview() {
                           ? [
                                {
                                   id: 'p1',
-                                  q: 'Did you edit or enhance this photo in any app before sending it to us?',
+                                  q: 'Did you edit or enhance this photo in any app, like Remini, before sending it to us?',
                                   kind: 'text' as const
                                }
                             ]

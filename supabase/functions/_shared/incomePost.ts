@@ -116,7 +116,7 @@ export const incomePost = (input: IncomePostInput): TeamCard => {
    const { patch } = input;
    const all = (patch.flags ?? []).filter((f, i, list) => list.findIndex((x) => x.detail === f.detail) === i);
    const code = all.filter((f) => !AI_FLAGS.has(f.code));
-   const fraud = all.some((f) => f.severity === 'red' && f.code !== 'gambling');
+   const fraud = all.some((f) => f.severity === 'red' && f.code !== 'gambling' && f.code !== 'ai_label');
    const order = ['red', 'orange', 'info'];
    // Betting, or photos nobody could check for it (incomeDocPhotos.ts), is never the line that falls off the end.
    const betting = (f: Flag) => (f.code.startsWith('gambling') ? 0 : 1);

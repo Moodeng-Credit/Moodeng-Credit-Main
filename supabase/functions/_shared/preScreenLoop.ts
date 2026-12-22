@@ -157,7 +157,8 @@ export const roundExpired = (sentAt: string | null | undefined, now: number) =>
 
 /**
  * Plainly fake, AI-made proof in the pre-screening itself (most of the AI reads agree, or the file
- * carries an AI tag) → why, else null. "Stock photo", payslip math or "edited" alone never count
+ * names the AI tool that made it) → why, else null. The AI stamp without a tool's name never counts: a photo
+ * enhancer like Remini leaves it too (George 2026-12-22), so a person looks (plainRedFlags). "Stock photo", payslip math or "edited" alone never count
  * (a stock J&T photo and a payslip with bad math were both approved by the team). Pure.
  */
 export const aiMadeEvidence = (grade: {
@@ -169,7 +170,7 @@ export const aiMadeEvidence = (grade: {
    const read = grade?.income?.read as { ai_made?: unknown; warnings?: unknown } | null | undefined;
    if (read?.ai_made === true) return 'proof of income made by an AI generator';
    const warnings = Array.isArray(read?.warnings) ? (read!.warnings as unknown[]) : [];
-   if (warnings.some((w) => typeof w === 'string' && /labelled as AI-made|carries an? .+ tag/i.test(w))) return 'proof of income carries an AI-made tag';
+   if (warnings.some((w) => typeof w === 'string' && /carries an? .+ tag/i.test(w))) return 'proof of income carries an AI-made tag';
    return null;
 };
 

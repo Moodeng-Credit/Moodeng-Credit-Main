@@ -4,6 +4,8 @@
 // any edit) and must never be re-captured.
 // One deliberate exception (2026-12-20, papers guide): proof.html re-captured once for the ✓ / ✗ pictures and the
 // both-halves payslip words, checked word by word against the old one; nothing else changed.
+// The "original photos only" line (2026-12-22, George) is newer than the fixtures: it is checked for on the cards that
+// ask for a paper, then left out, and everything else is still compared byte for byte.
 import { act, createElement as h } from 'react';
 
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -113,8 +115,17 @@ afterEach(async () => {
    vi.clearAllMocks();
 });
 
+const ORIGINALS_CARDS = ['bill', 'proof'];
+/** The card without the "original photos only" line, which must be there on the paper cards and nowhere else. */
+const withoutOriginals = (name: string) => {
+   const copy = container.cloneNode(true) as HTMLElement;
+   const lines = copy.querySelectorAll('[data-testid="originals-only"]');
+   expect(lines.length, name).toBe(ORIGINALS_CARDS.includes(name) ? 1 : 0);
+   lines.forEach((l) => l.remove());
+   return copy;
+};
 const compare = (name: string) => {
-   const html = container.innerHTML;
+   const html = withoutOriginals(name).innerHTML;
    const file = `${DIR}/${name}.html`;
    if (CAPTURE) {
       mkdirSync(DIR, { recursive: true });
@@ -182,7 +193,7 @@ describe('intake pictures switched on', () => {
       // Words: exactly the words of the switched-off card (nothing added, nothing changed).
       const off = document.createElement('div');
       off.innerHTML = readFileSync(`${DIR}/${card}.html`, 'utf8');
-      expect(visible()).toBe(off.textContent);
+      expect(withoutOriginals(card).textContent).toBe(off.textContent);
       expect(visible()).not.toMatch(/\b(wallet|tier|score|rejected|bet|gamble)\b/i);
    });
    it('start screen and the first card', async () => {

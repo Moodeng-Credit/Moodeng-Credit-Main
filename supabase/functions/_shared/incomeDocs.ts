@@ -18,7 +18,7 @@ import { nextTimeLine, sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { photoKindOf, photoWhyReply, tellsWhy } from './photoNotProofWhy.ts';
 import { lessonFor, loadWordingLessons, logRefusal } from './uploadLessons.ts';
-import { fileMarkers, gcashRefIssues, type ImageInfo, imageInfo, isAiSize, rowKeys, rowOverlap } from './fileForensics.ts';
+import { ENHANCER_NOTE, fileMarkers, gcashRefIssues, type ImageInfo, imageInfo, isAiSize, rowKeys, rowOverlap } from './fileForensics.ts';
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { idLocaleOf, idResendReason, isIdTrackUser, loadIdStatus, notifyIdNextStep, sendIdTelegram } from './idTrack.ts';
 import { withToday } from './aiToday.ts';
@@ -1090,7 +1090,7 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
 
    // --- Fakes, read from the file itself (no AI) ----------------------------------------------------
    for (const f of ctx.files ?? []) {
-      if (f.markers.aiLabel) flags.push({ code: 'ai_label', severity: 'red', detail: `${f.name} is ${f.markers.aiLabel}.` });
+      if (f.markers.aiLabel) flags.push({ code: 'ai_label', severity: 'red', detail: `${f.name} is ${f.markers.aiLabel}. ${ENHANCER_NOTE}.` });
       if (f.markers.generator) flags.push({ code: 'ai_generator', severity: 'red', detail: `${f.name} carries a ${f.markers.generator} tag — made with an AI image tool.` });
       if (f.markers.editor) flags.push({ code: 'edited_image', severity: 'orange', detail: `${f.name} was saved by ${f.markers.editor}, not straight from the phone.` });
       if (isAiSize(f.image)) {
@@ -2670,7 +2670,7 @@ const OPINION_SYSTEM = `You help a small lender decide on loans of $20–$150 to
 
 You get: the loan they're asking for, what their proof-of-income document shows (money in and out, regular deposits, checks that passed or failed, a score), and the borrower's own record with us: what they told us about their work and income, their past loans (amount, when due, when repaid, days late), and the AI summary of their onboarding video call if there was one. Sometimes also what was said about their earlier documents: take it into account, but judge this send on its own evidence. Sometimes also their own answers to questions we asked them about this document: weigh them, but they are their word, not proof; an answer that contradicts the document is a red flag, and an answer that explains a gap can count in their favour.
 
-Weigh them together: does the document match what they told us and said on the call? Can the money that comes in cover this repayment by the due date? Does their repayment history with us (on time, late, how late) support a bigger or smaller loan? Note any red flag (document contradicts their story, income too small, late before, signs the account isn't theirs). A "gambling" check (casino or betting lines in their history) is a hard stop for a new loan: say decline.
+Weigh them together: does the document match what they told us and said on the call? Can the money that comes in cover this repayment by the due date? Does their repayment history with us (on time, late, how late) support a bigger or smaller loan? Note any red flag (document contradicts their story, income too small, late before, signs the account isn't theirs). An AI stamp in a photo file is not proof of a fake: photo enhancers like Remini leave it too. Never call the paper fake because of it; say the original photo is needed. A "gambling" check (casino or betting lines in their history) is a hard stop for a new loan: say decline.
 
 Check that their story fits across every source you have: the job they typed in pre-screening and their answers there, what their job photo showed, what they told us (work, income), the call summary, the document (whose name, which employer or kind of income, how much), and the name on their ID. List in "mismatches" each concrete thing that does not fit, e.g. "Says teacher, but GCash shows only sari-sari sales" or "Payslip name differs from ID name", at most 3, each at most 15 words. Leave it empty when everything fits or there is too little to compare; a missing source is not a mismatch, and small differences in wording or spelling, or a married name, are fine. A franchise brand and the company that runs that branch are the same employer (says "Generika", payslip is from "Alioa Drugstore OPC" with the Generika logo = fits). Paid in cash with no GCash or bank history is common for small shops and fits on its own.
 
@@ -3207,6 +3207,22 @@ export const payPaperQuestion = (country: 'Philippines' | 'Indonesia'): Borrower
    kind: 'file'
 });
 
+/** The AI stamp alone (no AI maker's name in the file): maybe a photo enhancer, so the original is asked for. Pure. */
+export const onlyAiStamp = (flags: readonly Pick<Flag, 'code'>[]): boolean =>
+   flags.some((f) => f.code === 'ai_label') && !flags.some((f) => f.code === 'ai_generator');
+
+/** "Please send the original photo" (id p8): sent as new files, so the original goes through every check. Pure. */
+export const originalPhotoQuestion = (country: 'Philippines' | 'Indonesia'): BorrowerQuestion => ({
+   id: 'p8',
+   team: 'The photo file has an AI stamp. A photo enhancer like Remini leaves the same one. Asked for the original photo, from before any app.',
+   en: 'This photo has a mark that AI apps leave. Photo enhancers like Remini leave it too. Please send the original photo, from before the app. A little blurry is okay.',
+   local:
+      country === 'Indonesia'
+         ? 'Foto ini punya tanda dari aplikasi AI. Aplikasi penjernih foto seperti Remini juga meninggalkannya. Tolong kirim foto aslinya, sebelum pakai aplikasi. Agak buram tidak apa-apa.' // ID: native check
+         : 'May marka ang photo na ito na iniiwan ng mga AI app. Nag-iiwan din nito ang mga photo enhancer gaya ng Remini. Paki-send ang original na photo, bago ito dumaan sa app. Okay lang kung medyo malabo.', // FIL: native check
+   kind: 'file'
+});
+
 // ---- Payslip proof questions --------------------------------------------------------------------
 // A payslip is just a picture: totals can add up and the name can match while the dates or amounts were
 // changed (Nov 2026: an AI-cleaned payslip passed every check; the chat it came from showed it sent on
@@ -3221,11 +3237,11 @@ export const payslipProofQuestions = (country: 'Philippines' | 'Indonesia', opts
    {
       id: 'p1',
       team: 'Did they edit or enhance the payslip photo in any app before sending it?',
-      en: 'Did you edit or enhance this photo in any app before sending it to us?',
+      en: 'Did you edit or enhance this photo in any app, like Remini, before sending it to us?',
       local:
          country === 'Indonesia'
-            ? 'Apakah kamu mengedit atau memperjelas foto ini di aplikasi apa pun sebelum mengirimnya ke kami?'
-            : 'Na-edit o na-enhance mo ba ang photo na ito sa kahit anong app bago mo i-send sa amin?',
+            ? 'Apakah kamu mengedit atau memperjelas foto ini di aplikasi apa pun, seperti Remini, sebelum mengirimnya ke kami?'
+            : 'Na-edit o na-enhance mo ba ang photo na ito sa kahit anong app, gaya ng Remini, bago mo i-send sa amin?',
       kind: 'text'
    },
    {
@@ -3910,7 +3926,8 @@ export const analyseIncomeDocument = async (
    // admin "to review" list (risk 'red').
    const askResend = async (patch: Record<string, unknown>, reason: ResendReason, teamNote: string) => {
       // Gambling is red but not a fake sign: it's in the team note (memo), not a fraud alert.
-      const fraud = ((patch.flags as Flag[] | undefined) ?? []).filter((f) => f.severity === 'red' && f.code !== GAMBLING_FLAG);
+      // An AI stamp alone is not one either: it may be a photo enhancer (ENHANCER_NOTE). It is still red on the review list.
+      const fraud = ((patch.flags as Flag[] | undefined) ?? []).filter((f) => f.severity === 'red' && f.code !== GAMBLING_FLAG && f.code !== 'ai_label');
       const result = await finish(
          { ...patch, ...(teamOnly ? { verdict: 'needs_review' } : { verdict: 'resend', resend_reason: reason }), checks: patch.checks ?? buildSections([], { ok: false, note: teamNote }) },
          `${fraud.length ? '🚨 Fraud signs · ' : ''}${canAsk ? VERDICT_LINE.resend : '↩️ Would have asked them to resend'}: ${RESEND_TEXT[reason]}\n\n${teamNote}`.slice(0, 3900)
@@ -4092,7 +4109,7 @@ export const analyseIncomeDocument = async (
       .filter(Boolean)
       .join('\n');
    const fileFakeFlags: Flag[] = facts.flatMap((f) => [
-      ...(f.markers.aiLabel ? [{ code: 'ai_label', severity: 'red' as const, detail: `${f.name} is ${f.markers.aiLabel}.` }] : []),
+      ...(f.markers.aiLabel ? [{ code: 'ai_label', severity: 'red' as const, detail: `${f.name} is ${f.markers.aiLabel}. ${ENHANCER_NOTE}.` }] : []),
       ...(f.markers.generator ? [{ code: 'ai_generator', severity: 'red' as const, detail: `${f.name} carries a ${f.markers.generator} tag.` }] : [])
    ]);
    const unreadablePatch = (note: string, extra: Record<string, unknown> = {}) => ({
@@ -4662,6 +4679,8 @@ export const analyseIncomeDocument = async (
    const whosePaper = otherName ? [whosePaperQuestion(otherName, country)] : business ? [whoseBusinessQuestion(business, country)] : [];
    // Its own numbers don't add up: asked why, red or not (payslipSum.ts).
    const sumAsk = doc.sums_off?.length && !rejectedNow ? [payslipSumQuestion(doc.sums_off, country, doc.currency)] : [];
+   // An AI stamp and nothing else from an AI tool: asked for the original (photo enhancers leave it too).
+   const originalAsk = !rejectedNow && onlyAiStamp(flags) ? [originalPhotoQuestion(country)] : [];
    const proofQuestions = doc.doc_type === 'payslip' && !rejectedNow ? payslipProofQuestions(country, { askHistory: !otherName && !hasHistoryForPayday(doc, otherDocs) }) : [];
    const aiQuestions =
       !autoApprove && !rejectedNow && risk !== 'red' && aiNote?.ask.length && Date.now() - startedAt < 100_000
@@ -4692,6 +4711,7 @@ export const analyseIncomeDocument = async (
       ? []
       : [
            ...whosePaper,
+           ...originalAsk,
            ...sumAsk,
            ...(halfHold && risk !== 'red' ? [otherHalfQuestion(country)] : []),
            ...missingAsks,

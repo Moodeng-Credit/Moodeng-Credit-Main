@@ -6,6 +6,7 @@
 // The reader returns ONLY {matches_ask, what_it_shows, numbers}. Nothing here is shown to the borrower except whether
 // the photo was what the card asked for (and, for online selling, the orders figure in the next question). The server
 // writes the facts to public.borrower_evidence (business:photo:<slot>) for the team. No rule, limit or decision reads it.
+import { ENHANCER_NOTE } from './fileForensics.ts';
 import {
    BIZ_NUMBERS,
    type BizNumber,
@@ -268,7 +269,7 @@ export const bizWarnings = (f: {
    sameFileElsewhere: boolean;
 }): string[] => {
    const out: string[] = [];
-   if (f.aiLabel) out.push(`Photo is ${f.aiLabel}`);
+   if (f.aiLabel) out.push(`Photo is ${f.aiLabel}. ${ENHANCER_NOTE}`);
    if (f.generator) out.push(`Photo carries a ${f.generator} tag (made with an AI image tool)`);
    if (f.editor) out.push(`Photo was saved by ${f.editor}, not straight from the phone`);
    if (f.aiSize) out.push(`Photo is ${f.aiSize.width}×${f.aiSize.height}, a standard AI-image size`);

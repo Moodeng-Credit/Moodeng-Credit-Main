@@ -137,8 +137,9 @@ Deno.test('red flags: plain ones and the AI list', () => {
          answers: [{ q: 'q1', transcript: null, note: '', seen: { person_visible: false } }],
          income: { read: { warnings: ['pay.png is labelled as AI-made (Content Credentials)'] } }
       }),
-      ['nobody on camera in an answer', 'document tagged as AI-made']
+      ['nobody on camera in an answer', 'AI stamp on a paper, maybe a photo enhancer like Remini: ask for the original photo']
    );
+   assertEquals(plainRedFlags({ income: { read: { warnings: ['pay.png is labelled as AI-made (Content Credentials)', 'pay.png carries a Midjourney tag'] } } }), ['document tagged as AI-made']);
    assertEquals(plainRedFlags({ income: { read: { warnings: ['blurry photo'] } } }), []);
    assertEquals(toRedFlags({ red_flags: [{ code: 'sick_family', why: 'mother in hospital' }, { code: 'vague' }] }), [
       'loan for a sick family member (mother in hospital)'

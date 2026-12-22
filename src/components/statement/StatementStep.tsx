@@ -777,7 +777,7 @@ export function useStatementStep({
             >
                <Steps label={L('example')} lang={lang} steps={r.steps} />
                {/* Screenshots let them choose what we see: say plainly what they must show. */}
-               {show.shots ? <Notes items={[L('sh_need1'), L('sh_need2')]} /> : null}
+               {show.shots ? <Notes items={[L('sh_need1'), L('sh_need2'), L('orig')]} /> : null}
                {state.test && r.confidence !== 'phone' ? <div className="phold rise">{L('h_unver')}</div> : null}
                {r.note ? <p className="cap rise">{r.note[lang]}</p> : null}
                {ownVideo ? (
@@ -1059,7 +1059,7 @@ export function useStatementStep({
                   </>
                }
             >
-               <Notes items={photo ? [L('ph_1'), L('ph_2'), L('ph_3')] : [L('wb_1'), L('wb_2'), L('wb_3')]} />
+               <Notes items={photo ? [L('ph_1'), L('ph_2'), L('ph_3'), L('orig')] : [L('wb_1'), L('wb_2'), L('wb_3')]} />
             </Card>
          );
          break;

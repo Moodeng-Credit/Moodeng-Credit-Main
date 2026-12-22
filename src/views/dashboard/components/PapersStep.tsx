@@ -4,6 +4,7 @@ import { Check, Clock3, Loader2, Upload } from 'lucide-react';
 import posthog from 'posthog-js';
 
 import PayAccountChange from '@/components/aboutYou/PayAccountChange';
+import { OriginalsOnly } from '@/components/OriginalsOnly';
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
@@ -315,6 +316,7 @@ export default function PapersStep({
          data-testid="papers-step"
       >
          <ConnectHero image={CONNECT_HIPPOS.cashout} title={copy.title} subtitle={copy.subtitle} />
+         <OriginalsOnly lang={language === 'fil' ? 'fil' : 'en'} />
          {pair ? <SaysVsLands language={language} pair={pair} /> : null}
          <ul className="flex flex-col gap-2">
             {papers.papers.map((paper) => (

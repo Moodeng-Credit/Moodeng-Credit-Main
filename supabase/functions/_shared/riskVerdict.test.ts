@@ -123,22 +123,31 @@ Deno.test('STOP needs evidence: weak signs on a paper are 🟡 in plain words, h
       assertStringIncludes(said, 'weak signs, not proof of a fake: a ');
       assert(!said.includes('fake / someone') && !said.includes(code.replace(/_/g, ' ')), said);
    }
-   for (const code of ['ai_label', 'ai_generator', 'same_file_other_account', 'same_rows_other_account', 'same_id_other_account', 'gcash_ref_repeated']) {
+   for (const code of ['ai_generator', 'same_file_other_account', 'same_rows_other_account', 'same_id_other_account', 'gcash_ref_repeated']) {
       const checks = paper(code);
       assertEquals([code, income(checks).status, ruleVerdict(checks)], [code, 'stop', 'stop']);
       assertStringIncludes(income(checks).lines.join('|'), `fake / someone else’s signs: ${code.replace(/_/g, ' ')}`);
    }
    // Both on one paper: still STOP, and only the hard one is called fake.
-   const both = income(paper('ai_label', 'ai_image_size'));
+   const both = income(paper('ai_generator', 'ai_image_size'));
    assertEquals(both.status, 'stop');
-   assert(both.lines.includes('fake / someone else’s signs: ai label'));
+   assert(both.lines.includes('fake / someone else’s signs: ai generator'));
+   // An AI stamp alone may be a photo enhancer: careful by itself, never STOP, never GO, never called fake.
+   const stamped = paper('ai_label');
+   assertEquals([income(stamped).status, ruleVerdict(stamped)], ['watch', 'careful']);
+   assertStringIncludes(income(stamped).lines.join('|'), 'Ask for the original');
+   assert(!income(stamped).lines.join('|').includes('fake / someone'));
+   assertEquals(ruleVerdict(paper('ai_label', 'ai_generator')), 'stop');
+   const passed = riskChecks({ ...clean, income_documents: [{ ...clean.income_documents[0], flags: ['ai_label'], team_decision: 'approved' }] });
+   assertEquals(ruleVerdict(passed), 'go');
+   assertStringIncludes(RISK_SYSTEM, 'ai_label');
    // The AI reads the codes themselves, so its rules say what they are worth.
    assertStringIncludes(RISK_SYSTEM, 'ai_image_size');
 });
 
 Deno.test('income history: fake signs = STOP, story mismatch / declined = watch, nothing = watch', () => {
    assertEquals(
-      byKey({ ...clean, income_documents: [{ verdict: 'needs_review', score: 30, flags: ['ai_label', 'name_mismatch'] }] }).income
+      byKey({ ...clean, income_documents: [{ verdict: 'needs_review', score: 30, flags: ['ai_generator', 'name_mismatch'] }] }).income
          .status,
       'stop'
    );
@@ -227,7 +236,7 @@ Deno.test('statements: the newest finished one decides, an unfinished newer one 
    const named = byKey({ ...clean, statements: [{ ...gcashStatement, bet_names: ['ArionPlay'] }] }).income;
    assertEquals([named.status, /betting found: ArionPlay/.test(named.lines.join(' '))], ['watch', true]);
    assertEquals(
-      byKey({ ...clean, income_documents: [{ verdict: 'needs_review', score: 30, flags: ['ai_label'] }], statements: [gcashStatement] })
+      byKey({ ...clean, income_documents: [{ verdict: 'needs_review', score: 30, flags: ['ai_generator'] }], statements: [gcashStatement] })
          .income.status,
       'stop'
    );

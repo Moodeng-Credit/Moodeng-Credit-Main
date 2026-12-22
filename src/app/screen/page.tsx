@@ -9,6 +9,7 @@ import AboutYouStep from '@/components/aboutYou/AboutYouStep';
 import HouseholdPledgeStep from '@/components/aboutYou/HouseholdPledgeStep';
 import BrandedVideo from '@/components/BrandedVideo';
 import InviteCodeStep from '@/components/invite/InviteCodeStep';
+import { OriginalsOnly } from '@/components/OriginalsOnly';
 import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
 import VideoExcuseHelp from '@/components/VideoExcuseHelp';
 
@@ -2133,6 +2134,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                      <li>🛵 or your earnings screen (Grab, Shopee, Upwork…)</li>
                   </ul>
                   <p className="text-[14px] text-[#8a7f99] dark:text-[#a89bb8]">Screenshots or PDF. Up to {MAX_DOCS} files.</p>
+                  <OriginalsOnly />
                   <input
                      accept={DOC_ACCEPT}
                      className="hidden"

@@ -27,6 +27,8 @@ const list = (v: unknown): Json[] => (Array.isArray(v) ? v.filter((x): x is Json
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
 export const AI_TITLE = 'The photo file says AI made it';
+/** The stamp without an AI maker's name: photo enhancers like Remini leave it too, so it is never red (George, 2026-12-22). */
+export const STAMP_TITLE = 'AI changed this photo, maybe an enhancer app';
 const AI = new Set(['ai_label', 'ai_generator']);
 /** Red when the check itself was sure (severity red); else amber. */
 const HARD: Record<string, string> = {
@@ -71,11 +73,12 @@ export function paperWorries(doc: WorryDoc): Worry[] {
          const path = str(f.path);
          return name && path && ai.some((x) => String(x.detail ?? '').startsWith(`${name} `)) ? [{ path, name }] : [];
       });
+      const maker = ai.some((f) => f.code === 'ai_generator');
       out.push({
          code: 'ai_label',
-         level: 'red',
-         title: AI_TITLE,
-         fact: `${stamped.length > 1 ? `${stamped.length} photos carry` : 'The photo carries'} a stamp that AI tools save inside the file. It is not a guess from how it looks.`,
+         level: maker ? 'red' : 'check',
+         title: maker ? AI_TITLE : STAMP_TITLE,
+         fact: `${stamped.length > 1 ? `${stamped.length} photos carry` : 'The photo carries'} a stamp that AI tools save inside the file. It is not a guess from how it looks.${maker ? '' : ' Photo enhancers like Remini leave the same stamp.'}`,
          stamped,
          said: editAnswer(doc)
       });

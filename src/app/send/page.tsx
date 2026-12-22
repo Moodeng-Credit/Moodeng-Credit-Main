@@ -4,6 +4,7 @@ import { FileText, ImagePlus, Loader2, X } from 'lucide-react';
 import posthog from 'posthog-js';
 import { useParams, useSearchParams } from 'react-router-dom';
 
+import { OriginalsOnly } from '@/components/OriginalsOnly';
 import GuideBody from '@/components/papersGuide/GuideBody';
 import SaysVsLands, { type PairSide } from '@/components/papersGuide/SaysVsLands';
 import { SendInBrowser } from '@/components/SendInBrowser';
@@ -277,6 +278,7 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                      {questions ? <PrimaryButton onClick={() => window.location.assign('/documents')}>Open Moodeng</PrimaryButton> : null}
                      {adding ? (
                         <>
+                           <OriginalsOnly lang={language} />
                            {picked.length ? (
                               <ul className="flex flex-col gap-2">
                                  {picked.map((p) => (

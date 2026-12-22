@@ -262,7 +262,9 @@ Deno.test('proof of income: sentences are cleaned of long decimals and computer 
 Deno.test('proof of income: asked again, approved, gambling', () => {
    const t = (patch: Record<string, unknown>, over = {}) => incomePost({ who: 'Ana', url: 'u', patch, waiting: false, buttons, ...over }).title;
    assertEquals(t({ verdict: 'resend' }, { resendText: 'Too blurry.' }), '↩️ Asked to send it again: Ana');
-   assertEquals(t({ verdict: 'resend', flags: [{ code: 'ai_label', severity: 'red', detail: 'made by AI' }] }), '🚨 Possible fake, asked for a new one: Ana');
+   assertEquals(t({ verdict: 'resend', flags: [{ code: 'ai_generator', severity: 'red', detail: 'made by AI' }] }), '🚨 Possible fake, asked for a new one: Ana');
+   // An AI stamp alone may be a photo enhancer.
+   assertEquals(t({ verdict: 'resend', flags: [{ code: 'ai_label', severity: 'red', detail: 'AI stamp' }] }), '↩️ Asked to send it again: Ana');
    assertEquals(t({ decision: 'approved' }), '✅ Proof approved automatically: Ana');
    assertEquals(t({ decision: 'declined' }, { gamblingClosed: true }), '🚫 Turned down for gambling: Ana');
 });

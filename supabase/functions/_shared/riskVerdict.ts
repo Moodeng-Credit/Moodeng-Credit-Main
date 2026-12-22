@@ -73,10 +73,9 @@ const who = (name: unknown) => (typeof name === 'string' && name ? `@${name}` : 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // Proof-of-income flags with evidence to show for a fake or someone else's document (incomeDocs.ts flag codes): an AI
-// tool's own mark in the file, the same file / rows / ID number on another account, a reference number used twice = 🔴.
+// maker's own name in the file, the same file / rows / ID number on another account, a reference number used twice = 🔴.
 const FAKE_DOC_FLAGS = new Set([
    'ai_generator',
-   'ai_label',
    'same_file_other_account',
    'same_rows_other_account',
    'same_id_other_account',
@@ -90,6 +89,9 @@ const WEAK_DOC_FLAGS: Record<string, string> = {
    made_in_editor: 'a PDF was made in an editing app',
    edited_after_creation: 'a PDF was saved again after it was made (normal for a phone scan)'
 };
+// The AI stamp alone: a photo enhancer like Remini leaves it too (George, 2026-12-22), so it is "careful" by itself, never a
+// STOP and never a "go": the original photo is asked for. Cleared when the team approves that paper.
+const AI_STAMP_LINE = 'AI stamp on a photo, not proof of a fake: a photo enhancer like Remini leaves it too. Ask for the original';
 const STORY_DOC_FLAGS = new Set([
    'name_mismatch',
    'name_mismatch_after_id',
@@ -339,9 +341,11 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          status = psProof ? 'none' : 'watch';
          lines.push(psProof ? `no separate proof; pre-screening had a ${psProof}` : 'no proof of income anywhere yet');
       }
+      let stamped = false;
       if (docs.length) {
          const flags = docs.flatMap((d) => strs(d.flags));
          const fake = [...new Set(flags.filter((x) => FAKE_DOC_FLAGS.has(x)))];
+         stamped = docs.some((d) => d.team_decision !== 'approved' && strs(d.flags).includes('ai_label'));
          const weak = [...new Set(flags.filter((x) => Object.hasOwn(WEAK_DOC_FLAGS, x)))];
          const story = [...new Set(flags.filter((x) => STORY_DOC_FLAGS.has(x)))];
          const declined = docs.filter((d) => d.team_decision === 'declined').length;
@@ -368,6 +372,10 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          if (fake.length) {
             status = 'stop';
             lines.push(`fake / someone else’s signs: ${fake.join(', ').replace(/_/g, ' ')}`);
+         }
+         if (stamped) {
+            if (status === 'ok') status = 'watch';
+            lines.push(AI_STAMP_LINE);
          }
          if (weak.length) {
             if (status === 'ok') status = 'watch';
@@ -418,7 +426,7 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          title: 'Proof of income (AI history)',
          status,
          lines,
-         ...(others.length ? { careful: true as const } : {}),
+         ...(others.length || stamped ? { careful: true as const } : {}),
          ...(onlyUnread ? { uncounted: true as const } : {})
       });
    }
@@ -545,6 +553,7 @@ Your job: read it all and tell the team, in plain short English, whether this bo
 Mule signs (serious): the same WhatsApp, Facebook, cash-out address, wallet or ID as another account; cash-out going to the same place as another borrower; a linked account that was rejected or is overdue. Same home internet alone is weak (families, neighbours). Same phone/browser fingerprint alone is weak (same-model iPhones match). A cash-out address shared with many borrowers is usually an exchange's deposit address (PDAX, Coins.ph): weak on its own, which is why it is marked watch. A shared IP subnet or an IP shared with a lender is weak too. Checks marked watch are things to ask about, not proof.
 Income signs: fake or edited documents, someone else's document, a name or story that does not fit, salary that never lands, gambling, other loan apps.
 Weak signs on a paper (ai_image_size, edited_image, made_in_editor, edited_after_creation) are not proof: real photos and phone scans have them too. On their own, never call the paper fake, edited or AI-made because of them.
+The flag ai_label (an AI stamp in the photo file) is not proof of a fake either: a photo enhancer like Remini leaves the same stamp. Say the original photo is needed; by itself it is "careful", never "stop".
 A line "pay seen landing" in the checklist is our own code's match of the payslip with a money history, made over all their papers: the amount did come in on that day, so never say the salary is not seen landing, whatever an older note on one paper says. The same line says what is known of the sender: "Who sent it is not checked", or "It came in under their own name" (they moved it in from another account, so the team asks which one: a question, not proof of anything wrong). Never say the employer paid it.
 A 30-day bank or e-wallet statement the borrower uploaded (facts.statements) is proof that money lands in their account: income_in_php is ALL money in over days_covered (not only pay); betting of ₱1,000 or more in all (bet_total_php) or payments to other lenders (lender_out_php) in it are worries. Less betting than that is something to check ("careful"), never a "stop" by itself. gambling_unchecked above 0 means that many of its photos could not be checked for gambling: then no betting found is not known to be clean, so never call it clean.
 
