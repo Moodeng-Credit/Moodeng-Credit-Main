@@ -26,7 +26,7 @@ Deno.test('what was bet: money won is not added, an overlap counts once, an unre
 Deno.test('several papers: the biggest, never the sum; the words', () => {
    assertEquals(biggestBet([{ php: 80, open: 0 }, null, { php: 700, open: 1 }]), { php: 700, open: 1 });
    assertEquals(biggestBet([null]), null);
-   assertEquals([betWords({ php: 80, open: 0 }), betWords({ php: 1200, open: 2 }), betWords({ php: 0, open: 3 })], ['₱80', '₱1,200 or more (2 amounts not read)', 'amount not read']);
+   assertEquals([betWords({ php: 80, open: 0 }), betWords({ php: 1200, open: 2 }), betWords({ php: 0, open: 3 }), betWords(null), betWords({ php: 0, open: 0 })], ['₱80', '₱1,200 or more (2 amounts not read)', 'amount not read', 'amount not read', 'only money back from it, no bets seen']);
 });
 
 Deno.test('a statement: its rows or its files, whichever is more; names with no amount are one amount not read', () => {

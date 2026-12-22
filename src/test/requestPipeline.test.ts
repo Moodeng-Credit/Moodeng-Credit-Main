@@ -42,6 +42,7 @@ describe('pipelineRow', () => {
       expect(r.headline).toContain('₱100 of betting (Test Bet): you decide');
       expect(r.approve?.label).toBe('Approve: put it on the board');
       expect(of({ bet_open: 10 }).headline).toContain('betting, amount not read');
+      expect(of({ bet_names: ['Test Bet'] }).headline).toContain('only money back from betting, no bets seen');
       expect(of(null).headline).toContain('you decide');
    });
 
