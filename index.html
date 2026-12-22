@@ -133,9 +133,55 @@
          #boot-splash img:nth-child(4) { animation-delay: -1.1s; }
          #boot-splash p { margin: 0; font-size: 15px; font-weight: 700; color: #594d65; }
          @media (prefers-color-scheme: dark) { #boot-splash p { color: #d9cfe8; } }
+         #boot-splash button { margin-top: 12px; min-height: 48px; padding: 0 28px; border: 0; border-radius: 999px; background: #ffd166; color: #4a3600; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
          @keyframes boot-in { to { opacity: 1; } }
          @keyframes boot-frame { 0% { opacity: 1; } 25%, 100% { opacity: 0; } }
       </style>
+      <!-- Splash recovery. If the main app file never starts, nothing inside it (staleChunkReload.ts included) can
+           help and the hippo stayed forever (2026-12-22: a deploy swapped the file mid-load; the server answers
+           index.html for a missing /assets file). So this lives here, outside the bundle:
+           - the app file failed to load: reload by itself, at most once every 5 minutes;
+           - it failed again, or the splash is still up after 25s: show a Reload button. Never reload on the
+             timer: on a slow phone that would restart a download that is still going. -->
+      <script>
+         (function () {
+            var KEY = 'moodeng_boot_reload_at';
+            function showReload(text) {
+               var splash = document.getElementById('boot-splash');
+               if (!splash || splash.querySelector('button')) return; // the app started, or already shown
+               splash.removeAttribute('aria-hidden');
+               splash.querySelector('p').textContent = text;
+               var button = document.createElement('button');
+               button.type = 'button';
+               button.textContent = 'Reload';
+               button.onclick = function () {
+                  window.location.reload();
+               };
+               splash.appendChild(button);
+            }
+            // Load errors don't bubble, so listen in the capture phase. Only the app's own module script counts.
+            window.addEventListener(
+               'error',
+               function (event) {
+                  var el = event.target;
+                  if (!el || el.tagName !== 'SCRIPT' || el.type !== 'module' || !document.getElementById('boot-splash')) return;
+                  try {
+                     var last = Number(sessionStorage.getItem(KEY)) || 0;
+                     if (Date.now() - last > 300000) {
+                        sessionStorage.setItem(KEY, String(Date.now()));
+                        window.location.reload();
+                        return;
+                     }
+                  } catch (e) {} // no storage: can't count reloads, so leave it to the button
+                  showReload('Couldn’t load Moodeng.');
+               },
+               true
+            );
+            setTimeout(function () {
+               showReload('Still loading…');
+            }, 25000);
+         })();
+      </script>
    </head>
    <body>
       <div id="root">
