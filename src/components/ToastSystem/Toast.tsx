@@ -13,7 +13,7 @@ interface SvgIconProps {
 }
 
 const SvgIcon: FC<SvgIconProps> = ({ src, className }) => {
-   return <img src={src} className={className} alt="icon" width={16} height={16} />;
+   return <img src={src} className={className} alt="" width={16} height={16} />;
 };
 
 interface ToastProps extends ToastPropsType {
@@ -75,14 +75,15 @@ const Toast: FC<ToastProps> = ({
 
    return (
       <div
+         role={toastType === 'error' || toastType === 'warning' ? 'alert' : 'status'}
          className={`
         pointer-events-auto relative flex shadow-lg rounded border border-gray-200 dark:border-[#2e203d] bg-white dark:bg-[#21162c] max-w-[320px] mb-4
-        transform transition-all duration-300 ease-in-out
+        transform transition-all duration-300 ease-in-out motion-reduce:transform-none motion-reduce:transition-opacity
         ${isVisible && !isLeaving ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0'}
         ${isLeaving ? 'translate-x-full opacity-0' : ''}
       `}
       >
-         <button aria-label="Close" className="absolute top-2 right-2 p-1 text-black hover:text-gray-700 dark:text-[#f0e9f8] dark:hover:text-white z-10" onClick={handleClose}>
+         <button type="button" aria-label="Close" className="absolute -top-1 -right-1 flex h-11 w-11 items-center justify-center text-black hover:text-gray-700 dark:text-[#f0e9f8] dark:hover:text-white z-10" onClick={handleClose}>
             <i className="fas fa-times text-xs"></i>
          </button>
 
@@ -99,9 +100,13 @@ const Toast: FC<ToastProps> = ({
             </p>
             <p className="text-[13px] leading-tight font-normal">{message as string}</p>
             {buttonText ? (
-               <p className={`text-[13px] font-bold ${variant.textColor} mt-1 cursor-pointer hover:underline`} onClick={handleAction}>
+               <button
+                  type="button"
+                  className={`-mb-3 -mt-2 flex min-h-11 items-center text-left text-[13px] font-bold ${variant.textColor} hover:underline`}
+                  onClick={handleAction}
+               >
                   {buttonText}
-               </p>
+               </button>
             ) : null}
          </div>
       </div>

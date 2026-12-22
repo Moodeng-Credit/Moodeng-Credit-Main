@@ -158,10 +158,13 @@ export default function AuthVerifyCodePage(): JSX.Element {
             // Tapping Confirm Email in the email (often in another browser) uses up the same one-time
             // code, so the code then fails here even though they are signed in over there.
             setShowLoginHint(!isSms);
+            setCode('');
          } else {
+            // The code itself was not refused (no connection, too many tries): keep it, so one tap on the button
+            // tries it again. Nothing resubmits by itself.
             setError(describeOtpError(err, isSms ? 'sms' : 'email').message);
+            lastAutoSubmitted.current = null;
          }
-         setCode('');
          codeInputRef.current?.focus();
       } finally {
          setIsSubmitting(false);
@@ -339,7 +342,6 @@ export default function AuthVerifyCodePage(): JSX.Element {
                            type="text"
                            inputMode="numeric"
                            autoComplete="one-time-code"
-                           maxLength={codeLength}
                            value={code}
                            onChange={handleCodeChange}
                            placeholder={'0'.repeat(codeLength)}

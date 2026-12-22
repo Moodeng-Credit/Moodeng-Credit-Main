@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useDispatch } from 'react-redux';
 
@@ -78,6 +78,8 @@ export default function EditBioInfoModal({ isOpen, onClose, user }: EditBioInfoM
    const [hasOtherIncome, setHasOtherIncome] = useState<boolean>(Boolean(user?.otherIncome));
    const [isSaving, setIsSaving] = useState(false);
    const [error, setError] = useState('');
+   const [showMissing, setShowMissing] = useState(false);
+   const cardRef = useRef<HTMLDivElement>(null);
 
    // Re-sync local state with the latest saved values whenever the modal is (re)opened.
    useEffect(() => {
@@ -86,6 +88,7 @@ export default function EditBioInfoModal({ isOpen, onClose, user }: EditBioInfoM
          setContext(next);
          setHasOtherIncome(Boolean(next.otherIncome));
          setError('');
+         setShowMissing(false);
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [isOpen]);
@@ -106,10 +109,22 @@ export default function EditBioInfoModal({ isOpen, onClose, user }: EditBioInfoM
    };
 
    const paydayAnswer = readPaydayWindow(context.paydayWindow);
-   const canSave = Boolean(context.incomeSetup && paydayAnswer.exact && context.cashGaps.length > 0);
+   // The unanswered required questions, in screen order (data-bio-field marks each section).
+   const missing = [
+      ...(context.incomeSetup ? [] : ['incomeSetup']),
+      ...(paydayAnswer.exact ? [] : ['paydayWindow']),
+      ...(context.cashGaps.length > 0 ? [] : ['cashGaps'])
+   ];
+   const isMissing = (field: string) => showMissing && missing.includes(field);
 
    const handleSave = async () => {
-      if (!canSave || isSaving) return;
+      if (isSaving) return;
+      if (missing.length > 0) {
+         // Nothing is saved: say what is still open and go to the first one.
+         setShowMissing(true);
+         cardRef.current?.querySelector(`[data-bio-field="${missing[0]}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+         return;
+      }
 
       setError('');
       setIsSaving(true);
@@ -135,6 +150,7 @@ export default function EditBioInfoModal({ isOpen, onClose, user }: EditBioInfoM
    return (
       <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#12071f]/50 px-5" onClick={handleClose}>
          <div
+            ref={cardRef}
             className="flex w-full max-w-modal max-h-[85vh] flex-col gap-md-3 overflow-y-auto rounded-md-lg bg-white p-md-4"
             onClick={(e) => e.stopPropagation()}
          >
@@ -149,7 +165,8 @@ export default function EditBioInfoModal({ isOpen, onClose, user }: EditBioInfoM
                <p className="text-md-b2 font-semibold text-md-heading">What do you do for work?</p>
                <p className="text-md-b3 text-md-neutral-700">e.g. teacher, nurse, market vendor, driver</p>
                <input
-                  className={`w-full px-md-3 py-md-2 text-md-b2 text-md-heading placeholder:text-md-neutral-600 focus:outline-none ${inputShellClass}`}
+                  aria-label="What do you do for work?"
+                  className={`w-full px-md-3 py-md-2 text-md-b1 text-md-heading placeholder:text-md-neutral-600 focus:outline-none ${inputShellClass}`}
                   maxLength={60}
                   onChange={(e) => setContext((current) => ({ ...current, profession: e.target.value }))}
                   placeholder="e.g. teacher"
@@ -159,20 +176,25 @@ export default function EditBioInfoModal({ isOpen, onClose, user }: EditBioInfoM
             </div>
 
             <BorrowerContextRadioSection
+               fieldId="incomeSetup"
                label="How would you describe your work?"
+               missing={isMissing('incomeSetup')}
                onSelect={(value) => setContext((current) => ({ ...current, incomeSetup: value }))}
                options={incomeSetupOptions}
                selectedValue={context.incomeSetup}
             />
 
             {/* The exact day (2026-12-13), not a range: loans are due the day after it. An old range asks again. */}
-            <PaydayPicker
-               known={paydayAnswer.exact && !paydayAnswer.noFixed}
-               noFixedDay={paydayAnswer.noFixed}
-               onNoFixedDay={() => setContext((current) => ({ ...current, paydayWindow: 'varies' }))}
-               onPick={(days) => setContext((current) => ({ ...current, paydayWindow: paydayWindowFromDays(days) }))}
-               paydays={paydayAnswer.paydays}
-            />
+            <div className="scroll-mt-24" data-bio-field="paydayWindow">
+               <PaydayPicker
+                  error={isMissing('paydayWindow') ? 'Tap your payday.' : undefined}
+                  known={paydayAnswer.exact && !paydayAnswer.noFixed}
+                  noFixedDay={paydayAnswer.noFixed}
+                  onNoFixedDay={() => setContext((current) => ({ ...current, paydayWindow: 'varies' }))}
+                  onPick={(days) => setContext((current) => ({ ...current, paydayWindow: paydayWindowFromDays(days) }))}
+                  paydays={paydayAnswer.paydays}
+               />
+            </div>
 
             <BorrowerContextChipSection
                label="What is your approximate monthly income?"
@@ -219,7 +241,8 @@ export default function EditBioInfoModal({ isOpen, onClose, user }: EditBioInfoM
                </div>
                {hasOtherIncome && (
                   <input
-                     className={`w-full px-md-3 py-md-2 text-md-b2 text-md-heading placeholder:text-md-neutral-600 focus:outline-none ${inputShellClass}`}
+                     aria-label="Any other income sources?"
+                     className={`w-full px-md-3 py-md-2 text-md-b1 text-md-heading placeholder:text-md-neutral-600 focus:outline-none ${inputShellClass}`}
                      maxLength={60}
                      onChange={(e) => setContext((current) => ({ ...current, otherIncome: e.target.value }))}
                      placeholder="e.g. tutoring on weekends"
@@ -231,7 +254,9 @@ export default function EditBioInfoModal({ isOpen, onClose, user }: EditBioInfoM
 
             <BorrowerContextChipSection
                caption="Pick all that apply."
+               fieldId="cashGaps"
                label="What do you usually need short-term help with?"
+               missing={isMissing('cashGaps')}
                multi
                onSelect={(value) =>
                   setContext((current) => ({
@@ -245,13 +270,14 @@ export default function EditBioInfoModal({ isOpen, onClose, user }: EditBioInfoM
                selectedValues={context.cashGaps}
             />
 
-            {error ? <p className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
+            {error ? <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
 
             <button
                type="button"
-               disabled={!canSave || isSaving}
+               aria-disabled={missing.length > 0}
+               disabled={isSaving}
                onClick={handleSave}
-               className="w-full py-md-3 px-md-4 bg-md-primary-1200 rounded-md-lg text-md-b1 font-semibold text-md-neutral-100 flex items-center justify-center gap-2 disabled:opacity-50"
+               className={`w-full py-md-3 px-md-4 bg-md-primary-1200 rounded-md-lg text-md-b1 font-semibold text-md-neutral-100 flex items-center justify-center gap-2 disabled:opacity-50 ${missing.length > 0 ? 'opacity-50' : ''}`}
             >
                {isSaving ? 'Saving...' : 'Save bio info'}
             </button>

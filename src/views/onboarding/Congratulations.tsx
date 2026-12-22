@@ -279,7 +279,7 @@ export default function Congratulations() {
 
          {isLender ? <ConfettiRain /> : null}
          <main className="flex flex-1 flex-col gap-5 px-5 pb-5 pt-3">
-            <img src="/hippos/party.png" alt="Moodeng celebrating" className="h-24 w-[110px] object-contain" />
+            <img src="/hippos/party.webp" width={480} height={424} alt="Moodeng celebrating" className="h-24 w-[110px] object-contain" />
 
             <div className="flex flex-col gap-1">
                <h1 className="text-[34px] font-[590] leading-[1.2] tracking-[-0.04em] text-[#040033]">

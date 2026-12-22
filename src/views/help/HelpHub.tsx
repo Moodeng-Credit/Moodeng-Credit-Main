@@ -116,7 +116,7 @@ export default function HelpHub(): JSX.Element {
             {/* Header */}
             <div className="flex items-center gap-3">
                <span className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-[#f3effe] dark:bg-[#281b35]">
-                  <img src="/brand/moodeng-logo.png" alt="" className="h-11 w-11 object-contain" />
+                  <img src="/brand/moodeng-logo.webp" width={216} height={190} alt="" className="h-11 w-11 object-contain" />
                </span>
                <div>
                   <h1 className="text-[22px] font-semibold leading-tight text-[#1b0a36] dark:text-[#F8F4FF]">{t('title')}</h1>
@@ -136,7 +136,7 @@ export default function HelpHub(): JSX.Element {
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder={t('searchPlaceholder')}
                   aria-label={t('searchPlaceholder')}
-                  className="w-full rounded-2xl border border-[#efe9fb] bg-white py-3.5 pl-11 pr-11 text-[15px] text-[#1b0a36] shadow-[0_8px_30px_rgba(27,10,54,0.06)] outline-none transition-colors placeholder:text-[#9a8fb0] focus:border-[#c8a6f8] dark:border-[#2a2235] dark:bg-[#17121F] dark:text-[#F8F4FF] dark:placeholder:text-[#8f819e] dark:focus:border-[#6c3fe0]"
+                  className="w-full rounded-2xl border border-[#efe9fb] bg-white py-3.5 pl-11 pr-11 text-[16px] text-[#1b0a36] shadow-[0_8px_30px_rgba(27,10,54,0.06)] outline-none transition-colors placeholder:text-[#9a8fb0] focus:border-[#c8a6f8] dark:border-[#2a2235] dark:bg-[#17121F] dark:text-[#F8F4FF] dark:placeholder:text-[#8f819e] dark:focus:border-[#6c3fe0]"
                />
                {query ? (
                   <button

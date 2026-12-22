@@ -129,7 +129,7 @@ describe('ConnectStep — PART 1 of Connect → Approve → Apply', () => {
       await render({ missedCall: true, mode: 'call', withEmma: true });
       expect(container.textContent).toContain('We missed you!');
       expect(container.textContent).toContain('Pick a new time for your 15-min call with Emma');
-      expect(container.querySelector('img')?.getAttribute('src')).toBe('/hippos/connect/missed.png');
+      expect(container.querySelector('img')?.getAttribute('src')).toBe('/hippos/connect/missed.webp');
    });
 
    it('keeps Send disabled until the intro is long enough, then submits to loan-access', async () => {

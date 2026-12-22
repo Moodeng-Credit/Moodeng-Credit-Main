@@ -272,7 +272,7 @@ export default function Support() {
 
                {/* Join community */}
                <div className="bg-md-neutral-300 border border-md-primary-900 rounded-md-input flex flex-col items-center gap-md-1 p-md-3">
-                  <img src="/hippos/community.png" alt="" className="h-[185px] w-full max-w-[326px] object-contain" />
+                  <img src="/hippos/community.webp" width={326} height={185} alt="" className="h-[185px] w-full max-w-[326px] object-contain" />
                   <p className="text-md-h5 font-semibold text-md-heading text-center">{copy.communityTitle}</p>
                   <p className="text-md-b2 text-md-neutral-1200 text-center">{copy.communityDescription}</p>
                   <div className="flex w-full gap-md-1 pt-md-1">

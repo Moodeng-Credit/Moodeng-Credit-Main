@@ -1,5 +1,5 @@
 import type { PayloadAction } from '@reduxjs/toolkit';
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSlice, original } from '@reduxjs/toolkit';
 
 import { parseRepayGrowth, type RepayGrowth } from '@/lib/limitGrowth';
 import { getLoanRequestCooldownMessage, type LoanRequestRepostStatus } from '@/lib/loanRequestRepostStatus';
@@ -8,6 +8,7 @@ import { fetchMyLoanFeeDiscounts, withMyFeeDiscounts } from '@/lib/myLoanFeeDisc
 import { parseRepaymentSchedule } from '@/lib/repaymentSchedule';
 import { addVisitorBoard, getVisitorKind } from '@/lib/visitor';
 import type { Database, Json } from '@/lib/supabase/types';
+import { keepRecentEqual } from '@/store/keepRecentEqual';
 import { fetchUser } from '@/store/slices/authSlice';
 import { type CreateLoanData, type Loan, type LoanState } from '@/types/loanTypes';
 import { trackMetaEvent } from '@/lib/metaPixel';
@@ -324,7 +325,7 @@ const loanSlice = createSlice({
          })
          .addCase(getUserLoans.fulfilled, (state, action) => {
             state.isLoading = false;
-            state.loans.gloans = action.payload;
+            state.loans.gloans = keepRecentEqual(original(state.loans.gloans), action.payload);
             state.userLoansFetchedFor = action.meta.arg.userId?.trim() || null;
             state.userLoansFetchedAt = Date.now();
          })

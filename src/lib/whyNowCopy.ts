@@ -17,6 +17,7 @@ export const WHY_NOW_TITLE = 'Why now?';
 export const WHY_NOW_SUBTITLE = 'No wrong answers. It helps us say yes faster.';
 export const WHY_NOW_NOTE_LABEL = 'Anything to add? (optional)';
 export const WHY_NOW_PHOTO_LABEL = 'Add a photo (optional)';
+export const WHY_NOW_PHOTO_TOO_BIG = 'That file is too big. Send a screenshot instead.';
 export const WHY_NOW_NEXT = 'Next';
 export const WHY_NOW_NOTE_MAX = 200;
 export const QUICK_RATHER_NOT_LABEL = "I'd rather not say";
@@ -37,6 +38,7 @@ export const WHY_NOW_FIL: Record<string, string> = {
    [WHY_NOW_SUBTITLE]: 'Walang maling sagot. Makakatulong ito para mas mabilis kaming maka-oo.',
    [WHY_NOW_NOTE_LABEL]: 'May gusto ka pang idagdag? (optional)',
    [WHY_NOW_PHOTO_LABEL]: 'Magdagdag ng photo (optional)',
+   [WHY_NOW_PHOTO_TOO_BIG]: 'Masyadong malaki ang file. Screenshot na lang.',
    'My salary is delayed': 'Na-delay ang sahod ko',
    'An emergency': 'May emergency',
    'Stock for my business': 'Paninda para sa negosyo ko',

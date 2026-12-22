@@ -623,7 +623,7 @@ export function AnswerRecorder({
             ref={fileRef}
             type="file"
          />
-         {error ? <p className={errorClass}>{error}</p> : null}
+         {error ? <p className={errorClass} role="alert">{error}</p> : null}
          {unheard && state !== 'review' ? (
             <div
                className="rounded-[14px] bg-[#fff6e0] px-4 py-3 text-[16px] font-bold leading-[22px] text-[#5a4300] dark:bg-[#2e2512] dark:text-[#f3dfa8]"
@@ -1789,7 +1789,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                         value={name}
                      />
                   </div>
-                  {error ? <p className={errorClass}>{error}</p> : null}
+                  {error ? <p className={errorClass} role="alert">{error}</p> : null}
                   <PrimaryButton disabled={busy || name.trim().length < 2} onClick={() => void begin()}>
                      {busy ? <Loader2 aria-label="Starting" className="mx-auto size-5 animate-spin" /> : 'Start'}
                   </PrimaryButton>
@@ -1841,7 +1841,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                      </p>
                   ) : null}
                   {fixNote?.q === question.id ? <FixNote text={fixNote.text} /> : null}
-                  {error ? <p className={errorClass}>{error}</p> : null}
+                  {error ? <p className={errorClass} role="alert">{error}</p> : null}
                   {question.kind === 'text' || question.kind === 'medical' ? (
                      <>
                         {v2 && question.kind === 'medical' ? (
@@ -1993,7 +1993,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                               {busy ? null : (
                                  <button
                                     aria-label="Remove"
-                                    className="px-1 text-[16px] font-bold text-[#8a7f99]"
+                                    className="-mx-[11px] -my-2.5 flex size-11 shrink-0 items-center justify-center text-[16px] font-bold text-[#8a7f99]"
                                     onClick={() => setCoeFile(null)}
                                     type="button"
                                  >
@@ -2155,7 +2155,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                               {busy ? null : (
                                  <button
                                     aria-label={`Remove ${file.name}`}
-                                    className="px-1 text-[16px] font-bold text-[#8a7f99]"
+                                    className="-mx-[11px] -my-2.5 flex size-11 shrink-0 items-center justify-center text-[16px] font-bold text-[#8a7f99]"
                                     onClick={() => {
                                        setDocs((prev) => prev.filter((_, j) => j !== i));
                                        setUploadedDocs(null);
@@ -2169,7 +2169,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                         ))}
                      </ul>
                   ) : null}
-                  {error ? <p className={errorClass}>{error}</p> : null}
+                  {error ? <p className={errorClass} role="alert">{error}</p> : null}
                   {busy && docs.length ? (
                      <div className="rounded-[16px] bg-[#f4f1fb] px-4 py-4 dark:bg-[#221a31]">
                         <HippoStory
@@ -2258,7 +2258,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                </div>
             ) : null}
 
-            {stage === 'intake' && intakeBoot && error ? <p className={errorClass}>{error}</p> : null}
+            {stage === 'intake' && intakeBoot && error ? <p className={errorClass} role="alert">{error}</p> : null}
             {stage === 'intake' && intakeBoot ? (
                <IntakeFlow
                   boot={intakeBoot}

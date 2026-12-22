@@ -5,6 +5,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 
 import IouPointHistoryModal from '@/components/IouPointHistoryModal';
+import ReservedSlot from '@/components/ReservedSlot';
 import UserAvatar from '@/components/UserAvatar';
 import GoVerifyButton from '@/components/verification/GoVerifyButton';
 
@@ -37,19 +38,19 @@ const ICON_MASK_BASE: React.CSSProperties = {
 };
 
 const ACCOUNT_ITEMS = [
-   { id: 'settings', path: '/account/settings', icon: '/icons/account-settings-3d.png' },
-   { id: 'loanHistory', path: '/history', icon: '/icons/loan-history-3d.png' },
+   { id: 'settings', path: '/account/settings', icon: '/icons/account-settings-3d.webp' },
+   { id: 'loanHistory', path: '/history', icon: '/icons/loan-history-3d.webp' },
    // Always reachable (George 2026-12-02): before this, /documents only showed up in limit cards and the loan form.
-   { id: 'income', path: '/documents?again=1', icon: '/icons/balance-coin-3d.png' },
+   { id: 'income', path: '/documents?again=1', icon: '/icons/balance-coin-3d.webp' },
    // Moo affiliate: every borrower has a code ($5 per friend who repays).
-   { id: 'affiliate', path: '/affiliate', icon: '/icons/hippo-repaid-coin-3d.png' }
+   { id: 'affiliate', path: '/affiliate', icon: '/icons/hippo-repaid-coin-3d.webp' }
 ] as const;
 
 // The same 3D icon family as the Settings page, so each row is recognisable at a glance.
 // Same tinted tile + glyph size as the Account settings rows, so the 3D icons read at one scale.
 const RowIcon = ({ src }: { src: string }) => (
    <span className="flex size-10 shrink-0 items-center justify-center rounded-md-input bg-md-primary-100">
-      <img src={src} alt="" className="size-6 object-contain" />
+      <img src={src} width={24} height={24} alt="" className="size-6 object-contain" />
    </span>
 );
 const TELEGRAM_SUPPORT_URL =
@@ -316,7 +317,8 @@ export default function Account() {
          if (error) throw error;
          return data;
       },
-      enabled: isLender && Boolean(user?.id)
+      enabled: isLender && Boolean(user?.id),
+      staleTime: 60_000
    });
    const iouPoints = formatPointsMajor(userPointsData?.points_total ?? 0);
 
@@ -438,7 +440,9 @@ export default function Account() {
                {!isLender && hasWallet ? (
                   <>
                      <WalletBalanceCard />
-                     <WalletActivity />
+                     <ReservedSlot slot="account-1" userId={user?.id}>
+                        <WalletActivity />
+                     </ReservedSlot>
                   </>
                ) : null}
 
@@ -466,7 +470,7 @@ export default function Account() {
                      className="flex items-center justify-between px-md-5 py-md-3 border border-md-neutral-400 rounded-md-md w-full text-left transition-colors hover:bg-md-neutral-100 active:bg-md-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-primary-900"
                   >
                      <span className="flex items-center gap-3">
-                        <RowIcon src="/icons/get-in-touch-3d.png" />
+                        <RowIcon src="/icons/get-in-touch-3d.webp" />
                         <span className="text-md-b1 font-medium text-md-neutral-1900 tracking-[-0.02em]">{copy.getInTouch}</span>
                      </span>
                      <ChevronRight />
@@ -497,8 +501,16 @@ export default function Account() {
                         <PlayIcon />
                      </button>
                   ) : null}
-                  {!isLender ? <BasePlayRow /> : null}
-                  {!isLender ? <GamesAccountRow /> : null}
+                  {!isLender ? (
+                     <ReservedSlot slot="account-2" userId={user?.id}>
+                        <BasePlayRow />
+                     </ReservedSlot>
+                  ) : null}
+                  {!isLender ? (
+                     <ReservedSlot slot="account-3" userId={user?.id}>
+                        <GamesAccountRow />
+                     </ReservedSlot>
+                  ) : null}
 
                   {/* FAQ accordion */}
                   {faqs.map((item) => {

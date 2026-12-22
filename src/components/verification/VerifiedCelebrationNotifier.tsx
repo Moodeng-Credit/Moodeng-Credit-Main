@@ -93,7 +93,7 @@ export function VerifiedCelebrationNotifier() {
             className="bg-md-neutral-100 rounded-md-lg p-md-4 w-full max-w-modal flex flex-col gap-md-4 items-center text-center"
             onClick={(e) => e.stopPropagation()}
          >
-            <img src="/hippos/welcome.png" alt="Moodeng" className="w-24 h-24 object-contain" />
+            <img src="/hippos/welcome.webp" width={330} height={288} alt="Moodeng" className="w-24 h-24 object-contain" />
             <div className="flex flex-col gap-2">
                <p className="text-md-heading text-md-h4 font-bold">
                   {celebration === 'review' ? 'Manual review complete — you’re verified!' : 'Your ID is verified!'}

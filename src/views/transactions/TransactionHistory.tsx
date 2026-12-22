@@ -6,6 +6,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import BorrowerVerificationBadge from '@/components/BorrowerVerificationBadge';
 import IndonesiaBadge from '@/components/IndonesiaBadge';
+import { readSlotHeight, writeSlotHeight } from '@/components/ReservedSlot';
 import UserAvatar from '@/components/UserAvatar';
 
 import { useClickOutside } from '@/hooks/useClickOutside';
@@ -287,6 +288,9 @@ function EmptyState({ variant }: { variant: 'lender' | 'borrower' }) {
    );
 }
 
+const SECTION_TABS_SLOT = 'history-1';
+const SECTION_TABS_HEIGHT = 44;
+
 export default function TransactionHistory() {
    const navigate = useNavigate();
    const location = useLocation();
@@ -295,14 +299,22 @@ export default function TransactionHistory() {
    const user = useSelector((state: RootState) => state.auth.user);
    const gloans = useSelector((state: RootState) => state.loans.loans.gloans);
    const userProfiles = useSelector((state: RootState) => state.auth.userProfiles);
-   const isLoansLoading = useSelector((state: RootState) => state.loans.isLoading);
+   // Their loans are here: read by any screen, or this page's own read came back (a failed one counts too: the page
+   // then shows what it has instead of a spinner that never ends).
+   const loansFetchedFor = useSelector((state: RootState) => state.loans.userLoansFetchedFor);
+   const [loansSettledFor, setLoansSettledFor] = useState<string | null>(null);
 
    const [activeTab, setActiveTab] = useState<TransactionHistoryTab>('all');
    // "Money in and out" (switch money_history, borrowers only). While the switch is off, loading or failing, the
    // page below renders exactly as before.
    const { locale } = useLocalization();
-   const { context: moneyContext } = useMoneyHistoryContext(isBorrower ? user?.id : null);
+   const { context: moneyContext, isLoading: isMoneySwitchLoading } = useMoneyHistoryContext(isBorrower ? user?.id : null);
    const moneyOn = isBorrower && moneyContext.on;
+   // The "Loans / Money in and out" tabs stood here last time on this phone: keep their row while the switch answers.
+   const holdSectionTabs = isBorrower && isMoneySwitchLoading && readSlotHeight(user?.id, SECTION_TABS_SLOT) > 0;
+   useEffect(() => {
+      if (isBorrower && !isMoneySwitchLoading) writeSlotHeight(user?.id, SECTION_TABS_SLOT, moneyOn ? SECTION_TABS_HEIGHT : 0);
+   }, [isBorrower, isMoneySwitchLoading, moneyOn, user?.id]);
    const [section, setSection] = useState<'loans' | 'money'>('loans');
    const showMoney = moneyOn && section === 'money';
    const mlang = moneyLang(locale);
@@ -331,7 +343,9 @@ export default function TransactionHistory() {
    useEffect(() => {
       if (!user?.id) return;
       const load = async () => {
-         const loans = await dispatch(getUserLoans({ userId: user.id })).unwrap();
+         const loans = await dispatch(getUserLoans({ userId: user.id }))
+            .unwrap()
+            .finally(() => setLoansSettledFor(user.id));
          const mine = (loans as Loan[]).filter((l) => (isBorrower ? l.borrowerUser === user.id : l.lenderUser === user.id));
          const counterpartyField = isBorrower ? 'lenderUser' : 'borrowerUser';
          const ids = [...new Set(mine.map((l) => l[counterpartyField]).filter(Boolean))] as string[];
@@ -344,6 +358,9 @@ export default function TransactionHistory() {
       () => gloans.filter((l) => (isBorrower ? l.borrowerUser === user?.id : l.lenderUser === user?.id)),
       [gloans, user?.id, isBorrower]
    );
+   // Only while there is nothing of theirs to show yet: a refresh keeps the list on screen.
+   const isListLoading =
+      Boolean(user?.id) && myLoans.length === 0 && loansFetchedFor !== user?.id && loansSettledFor !== user?.id;
 
    const visibleLoans = useMemo(() => {
       return filterTransactionHistoryLoans({
@@ -444,6 +461,8 @@ export default function TransactionHistory() {
                         </button>
                      ))}
                   </div>
+               ) : holdSectionTabs ? (
+                  <div aria-hidden="true" className="rounded-[10px] bg-md-neutral-300" style={{ height: SECTION_TABS_HEIGHT }} />
                ) : null}
 
                {showMoney ? <MoneyHistory context={moneyContext} lang={mlang} /> : null}
@@ -457,7 +476,7 @@ export default function TransactionHistory() {
                      <input
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        className="flex-1 bg-transparent text-md-b2 text-md-neutral-2000 placeholder:text-md-neutral-800 outline-none"
+                        className="flex-1 bg-transparent text-md-b1 text-md-neutral-2000 placeholder:text-md-neutral-800 outline-none"
                         placeholder="Search transaction history"
                         type="search"
                      />
@@ -504,7 +523,7 @@ export default function TransactionHistory() {
                </div>
 
                {/* Transaction list */}
-               {isLoansLoading ? (
+               {isListLoading ? (
                   <div className="flex justify-center py-16">
                      <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-md-primary-900" />
                   </div>

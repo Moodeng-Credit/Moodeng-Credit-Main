@@ -62,7 +62,7 @@ export function KycDeclinedNotifier() {
             onClick={(e) => e.stopPropagation()}
             role="dialog"
          >
-            <img alt="" aria-hidden="true" className="size-24 object-contain" src="/hippos/hippo-with-id-card.png" />
+            <img alt="" aria-hidden="true" className="size-24 object-contain" src="/hippos/hippo-with-id-card.webp" width={440} height={384} />
             <div className="flex flex-col gap-2">
                <p className="text-md-h4 font-bold text-md-heading">Your ID check didn&apos;t go through</p>
                <p className="text-md-b3 text-md-neutral-700">

@@ -25,7 +25,7 @@ import { facebookLeadsCodeLayout } from '@/lib/facebookAuth';
 import { detectInAppBrowser, isFacebookInApp } from '@/lib/inAppBrowser';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { getLastUsedAuth } from '@/lib/lastUsedAuth';
-import { BANNED_MESSAGE } from '@/lib/otpErrors';
+import { BANNED_MESSAGE, isNetworkError, NETWORK_ERROR_MESSAGE } from '@/lib/otpErrors';
 import { isSmsLoginEnabled, showPasswordlessSignup, showPhoneFirst } from '@/lib/phoneAuth';
 import { getPostSignInPath } from '@/lib/postSignInPath';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -65,6 +65,9 @@ export default function SignInPage() {
    // Always remembered: the "Remember Me" box went in the 2026-11-25 clean-up (nobody unticks it on their own phone).
    const rememberMe = true;
    const [identifierError, setIdentifierError] = useState<string | null>(null);
+   const [passwordError, setPasswordError] = useState<string | null>(null);
+   // The server never answered: not a wrong password, so it's said on its own and uses up no attempt.
+   const [connectionError, setConnectionError] = useState<string | null>(null);
    // Facebook/Messenger's browser: Google can't sign in there, so the email form comes first.
    const inApp = useMemo(() => detectInAppBrowser(), []);
    const facebookInApp = isFacebookInApp(inApp);
@@ -153,11 +156,23 @@ export default function SignInPage() {
       setErrorType(null);
       setErrorProvider(null);
       setIdentifierError(null);
-      if (emailOrPhone && !email.includes('@')) {
-         setIdentifierError(email.trim() ? 'Type your full email' : 'Enter your email or number');
+      setPasswordError(null);
+      setConnectionError(null);
+      // The browser's own "fill in this field" bubbles are off (noValidate): say it at the box, and go there.
+      const form = e.currentTarget;
+      const goToFirstError = () =>
+         window.requestAnimationFrame(() => form.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus());
+      if (!email.includes('@')) {
+         if (emailOrPhone) setIdentifierError(email.trim() ? 'Type your full email' : 'Enter your email or number');
+         else setIdentifierError('Enter your email address');
+         goToFirstError();
          return;
       }
-      if (!email || !password) return;
+      if (!password) {
+         setPasswordError('Enter your password');
+         goToFirstError();
+         return;
+      }
       if (import.meta.env.PROD && facebookInApp) posthog.capture('signin_inapp_email_submitted', { app: inApp.appName, os: inApp.os });
 
       setIsLoading(true);
@@ -171,6 +186,10 @@ export default function SignInPage() {
          // into the generic branch below.
          if (isBannedError(err)) {
             toast.showToastByConfig('login_error', { error: BANNED_MESSAGE });
+            return;
+         }
+         if (isNetworkError(err)) {
+            setConnectionError(NETWORK_ERROR_MESSAGE);
             return;
          }
          const errObj = err as { status?: number; message?: string };
@@ -215,6 +234,8 @@ export default function SignInPage() {
       setShowAccount(false);
       setErrorType(null);
       setErrorProvider(null);
+      setPasswordError(null);
+      setConnectionError(null);
       setPassword('');
    };
 
@@ -283,7 +304,7 @@ export default function SignInPage() {
    const helpLink = messengerSupportLinkProps('signin_help');
 
    const passwordForm = (
-      <form onSubmit={handleLogin} className="flex flex-col gap-4">
+      <form onSubmit={handleLogin} className="flex flex-col gap-4" noValidate>
          <AuthInputField
             label={emailOrPhone ? 'Email or mobile number' : 'Email'}
             type={emailOrPhone ? 'text' : 'email'}
@@ -317,11 +338,16 @@ export default function SignInPage() {
                type="password"
                placeholder="Password"
                value={password}
-               onChange={(e: ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)}
-               error={showAccount && errorType !== 'provider_failed'}
+               onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                  setPasswordError(null);
+                  setPassword(e.target.value);
+               }}
+               error={Boolean(passwordError) || (showAccount && errorType !== 'provider_failed')}
+               errorMessage={passwordError ?? undefined}
                icon={<Icons.lock />}
                showEyeToggle
                autoComplete="current-password"
+               enterKeyHint="go"
             />
             <Link
                to="/forgot-password"
@@ -347,6 +373,15 @@ export default function SignInPage() {
                resetPasswordHref={`/forgot-password?email=${encodeURIComponent(email.trim())}`}
             />
          )}
+
+         {connectionError ? (
+            <p
+               role="alert"
+               className="rounded-2xl border border-[#FFD2D8] bg-[#FFF0F2] px-4 py-3 text-sm font-semibold leading-5 text-[#B60413] dark:border-[#4A1A20] dark:bg-[#2A0F14] dark:text-[#FF8090]"
+            >
+               {connectionError}
+            </p>
+         ) : null}
 
          <button
             type="submit"

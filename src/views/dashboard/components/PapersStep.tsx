@@ -553,7 +553,7 @@ function PaperRow({
                {!reading && paperTakesPlatformPay(paper) ? (
                   <p className="mt-1 text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">{copy.platformPay}</p>
                ) : null}
-               {note?.kind === 'error' ? <p className="mt-1 text-[14px] font-semibold text-[#c0392b]">{note.text}</p> : null}
+               {note?.kind === 'error' ? <p className="mt-1 text-[14px] font-semibold text-[#c0392b]" role="alert">{note.text}</p> : null}
             </div>
          </div>
          {strip && guide ? <GuideStrip label={sheetFor(guide, language).title} onOpen={() => openSheet('strip')} shots={strip} /> : null}

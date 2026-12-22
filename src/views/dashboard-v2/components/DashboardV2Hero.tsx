@@ -189,6 +189,9 @@ export default function DashboardV2Hero({
       >
          <DesignImage
             src={DASHBOARD_V2_ASSETS.heroBackground}
+            width={880}
+            height={828}
+            fetchPriority="high"
             className="absolute left-0 top-[-40px] h-[414px] w-full object-cover dark:brightness-[0.85]"
          />
 

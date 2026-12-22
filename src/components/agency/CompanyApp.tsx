@@ -44,8 +44,8 @@ import { copyTextFromTap } from '@/lib/inAppHandoff';
 // an action, and one gold button: the one about the money. A list's first card is the home's "Next payment" card.
 
 const LOGO = '/landing/assets/brand/moodeng-logo-small.png';
-const HIPPO = '/dashboard-v2/moodeng-rookie-2.png';
-const RESTING_HIPPO = '/dashboard-v2/moodeng-rookie-1.png';
+const HIPPO = '/dashboard-v2/moodeng-rookie-2.webp';
+const RESTING_HIPPO = '/dashboard-v2/moodeng-rookie-1.webp';
 
 type Tab = 'staff' | 'lists' | 'activity';
 type Tone = 'ok' | 'bad';

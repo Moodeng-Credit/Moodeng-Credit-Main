@@ -7,7 +7,7 @@ import type { MoodengMood, MoodengTierId } from '@/views/dashboard-v2/types';
 const BASE = '/dashboard-v2';
 
 export const DASHBOARD_V2_ASSETS = {
-   heroBackground: `${BASE}/hero-bg.png`, // bg
+   heroBackground: `${BASE}/hero-bg.webp`, // bg
    sampleAvatar: `${BASE}/avatar-sample.png`, // design's placeholder avatar (sample states only)
    arrowLeft: `${BASE}/arrow-left.png`, // btn_right
    arrowRight: `${BASE}/arrow-right.png`, // btn_right-1
@@ -23,12 +23,12 @@ export const DASHBOARD_V2_ASSETS = {
    pandesal: `${BASE}/pandesal.png`, // icon_pandesal
    coupon: `${BASE}/coupon.png`, // icon_coupon
    pandesalSmall: `${BASE}/pandesal-small.png`, // icon_s_pandesal
-   pandesalLarge: `${BASE}/pandesal-large.png`, // icon_l_pandseal
+   pandesalLarge: `${BASE}/pandesal-large.webp`, // icon_l_pandseal
    lock: `${BASE}/icon-lock.png`, // icon_lock
    shield: `${BASE}/icon-shield.png`, // icon_verify
    closeLarge: `${BASE}/icon-close-large.png`, // btn_close (popups)
    firstLoanTitle: `${BASE}/title-first-loan.png`, // title ("Post Your First Loan")
-   emptyMoodeng: `${BASE}/empty-moodeng.png`, // pic_empty
+   emptyMoodeng: `${BASE}/empty-moodeng.webp`, // pic_empty
    verifyHippo: `${BASE}/verify-hippo.png`, // hippo with ID card, cut from verify_popup (card bg #f8f1ff)
    // Affiliate dashboard hero: the two high-five hippos cut from the old invite art (rows 282–742), no "FREE MEAL" words.
    // (The invite art itself, "FREE MEAL / ₱100 voucher each", was removed with its page: no referral voucher since 2026-11-01.)
@@ -45,20 +45,20 @@ export const DASHBOARD_V2_ASSETS = {
    shareInstagram: `${BASE}/share-instagram.svg`,
    shareTiktok: `${BASE}/share-tiktok.svg`,
    // Banners are exported whole (440px frame incl. 20px side margins, copy baked in).
-   verifyBanner: `${BASE}/banner-verify.png`, // banner_1
+   verifyBanner: `${BASE}/banner-verify.webp`, // banner_1
    connectWalletBanner: `${BASE}/banner-connect-wallet.png`, // banner_2
    // Moo-Menu hippos (generated art, cut out to transparent PNG). Basket and envelope still to come.
-   mooMenuChef: `${BASE}/moo-menu-chef.png`,
+   mooMenuChef: `${BASE}/moo-menu-chef.webp`,
    mooFriedChicken: `${BASE}/moo-fried-chicken.png`,
    mooEnjoy: `${BASE}/moo-enjoy.png`,
-   mooEnvelope: `${BASE}/moo-envelope.png`,
+   mooEnvelope: `${BASE}/moo-envelope.webp`,
    // Moo-Menu food icons (generated art; brand names are shown as text, never as logos).
-   foodJollibee: `${BASE}/food-jollibee.png`,
-   foodChowking: `${BASE}/food-chowking.png`,
-   foodGreenwich: `${BASE}/food-greenwich.png`,
-   foodMangInasal: `${BASE}/food-manginasal.png`,
-   foodRedRibbon: `${BASE}/food-redribbon.png`,
-   foodGrabMart: `${BASE}/food-grabmart.png`
+   foodJollibee: `${BASE}/food-jollibee.webp`,
+   foodChowking: `${BASE}/food-chowking.webp`,
+   foodGreenwich: `${BASE}/food-greenwich.webp`,
+   foodMangInasal: `${BASE}/food-manginasal.webp`,
+   foodRedRibbon: `${BASE}/food-redribbon.webp`,
+   foodGrabMart: `${BASE}/food-grabmart.webp`
 } as const;
 
 /** process_bar_{tier} — 440×28 track with the current tier's node highlighted. */
@@ -67,4 +67,4 @@ export const getTierTrackAsset = (tier: MoodengTierId) => `${BASE}/tier-track-${
 const MOOD_INDEX: Record<MoodengMood, number> = { waiting: 1, loan: 2, repaid: 3 };
 
 /** {Tier}_{1|2|3} — 164×164 including the ground shadow. */
-export const getMoodengAsset = (tier: MoodengTierId, mood: MoodengMood) => `${BASE}/moodeng-${tier}-${MOOD_INDEX[mood]}.png`;
+export const getMoodengAsset = (tier: MoodengTierId, mood: MoodengMood) => `${BASE}/moodeng-${tier}-${MOOD_INDEX[mood]}.webp`;

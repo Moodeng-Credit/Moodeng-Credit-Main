@@ -312,7 +312,7 @@ function OpenVerifyYourselfModal({ isOpen, onClose, returnTo }: VerifyYourselfMo
                <div className="flex items-center gap-3">
                   {/* Same 40px soft tile as the account menu's 3D icons; the card is wide, so 28px art reads the same size. */}
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-md-input bg-md-primary-100">
-                     <img src="/icons/national-id-3d.png" alt="" aria-hidden="true" className="size-7 object-contain" />
+                     <img src="/icons/national-id-3d.webp" width={84} height={84} alt="" aria-hidden="true" className="size-7 object-contain" />
                   </span>
                   <div className="flex-1 min-w-0">
                      <div className="flex items-center gap-2 flex-wrap">

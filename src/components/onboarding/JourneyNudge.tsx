@@ -10,6 +10,7 @@ import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 
+import { takeFocusRefresh } from '@/lib/focusRefresh';
 import { ID_PATHS } from '@/lib/idTrack';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { fetchUser } from '@/store/slices/authSlice';
@@ -28,6 +29,8 @@ import type { AppDispatch, RootState } from '@/store/store';
 
 // How often to look for the approval while waiting (plus whenever the app comes back into view).
 const APPROVAL_POLL_MS = 15_000;
+// Coming back fires up to three events at once: one reload is enough. The poll and the live channel don't wait for this.
+const APPROVAL_FOCUS_GAP_MS = 5_000;
 
 const RESUME_PAGES = new Set(['/', '/dashboard', '/request-board']);
 
@@ -124,15 +127,18 @@ export function JourneyNudge({ bottomNavVisible }: { bottomNavVisible: boolean }
       const refresh = () => {
          if (document.visibilityState === 'visible') void dispatch(fetchUser());
       };
+      const refreshOnReturn = () => {
+         if (document.visibilityState === 'visible' && takeFocusRefresh(APPROVAL_FOCUS_GAP_MS)) refresh();
+      };
       const timer = window.setInterval(refresh, APPROVAL_POLL_MS);
-      document.addEventListener('visibilitychange', refresh);
-      window.addEventListener('pageshow', refresh);
-      window.addEventListener('focus', refresh);
+      document.addEventListener('visibilitychange', refreshOnReturn);
+      window.addEventListener('pageshow', refreshOnReturn);
+      window.addEventListener('focus', refreshOnReturn);
       return () => {
          window.clearInterval(timer);
-         document.removeEventListener('visibilitychange', refresh);
-         window.removeEventListener('pageshow', refresh);
-         window.removeEventListener('focus', refresh);
+         document.removeEventListener('visibilitychange', refreshOnReturn);
+         window.removeEventListener('pageshow', refreshOnReturn);
+         window.removeEventListener('focus', refreshOnReturn);
       };
    }, [dispatch, isWaitingOnApproval]);
 

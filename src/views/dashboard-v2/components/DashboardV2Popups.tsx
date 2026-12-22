@@ -249,7 +249,7 @@ export function MilestoneStreakPopup({
          <div className="flex flex-col items-center px-5 pb-6 pt-5 text-center">
             <div className="relative flex items-center justify-center">
                <span className="absolute h-28 w-28 rounded-full bg-[#b9aeff]/60 blur-2xl" aria-hidden="true" />
-               <DesignImage src="/icons/streak-3d.png" className="relative h-[92px] w-[92px] object-contain" />
+               <DesignImage src="/icons/streak-3d.webp" className="relative h-[92px] w-[92px] object-contain" />
             </div>
             <p id="dv2-streak-popup-title" className="-mt-2 flex flex-col items-center">
                <span

@@ -7,6 +7,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { usePreKycGate } from '@/hooks/usePreKycGate';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
+import { isNetworkError, NETWORK_ERROR_MESSAGE } from '@/lib/otpErrors';
 import { EMAIL_CODE_LENGTH, isGuestEmail } from '@/lib/phoneAuth';
 import {
    confirmEmailChange,
@@ -119,8 +120,8 @@ export function GuestAccountGate() {
       void run(async () => {
          try {
             await dispatch(confirmEmailChange({ email: pendingEmail, token: code })).unwrap();
-         } catch {
-            throw new Error('That code is wrong or expired. Tap "Send a new code".');
+         } catch (err) {
+            throw new Error(isNetworkError(err) ? NETWORK_ERROR_MESSAGE : 'That code is wrong or expired. Tap "Send a new code".');
          }
          if (import.meta.env.PROD) posthog.capture('guest_email_confirmed');
          setStage('password');
@@ -186,7 +187,7 @@ export function GuestAccountGate() {
                            type="button"
                            onClick={() => setShowPassword((v) => !v)}
                            aria-label={showPassword ? 'Hide password' : 'Show password'}
-                           className="absolute right-3 top-1/2 -translate-y-1/2 text-[#70617F]"
+                           className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-[#70617F]"
                         >
                            {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                         </button>
@@ -273,7 +274,6 @@ export function GuestAccountGate() {
                            aria-label="Code from your email"
                            inputMode="numeric"
                            autoComplete="one-time-code"
-                           maxLength={EMAIL_CODE_LENGTH}
                            value={code}
                            onChange={(e) => {
                               setCode(e.target.value.replace(/\D/g, '').slice(0, EMAIL_CODE_LENGTH));

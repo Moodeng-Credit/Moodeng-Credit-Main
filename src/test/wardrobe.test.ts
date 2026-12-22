@@ -13,6 +13,7 @@ import '@/test/showRaiseAmounts';
 import { ToastProvider } from '@/components/ToastSystem/contexts/ToastContext';
 
 import { store } from '@/store/store';
+import { withoutSlots } from '@/test/withoutSlots';
 import { bakeryPageHtml } from '@/test/bakeryClarity.render';
 import DashboardV2 from '@/views/dashboard-v2/DashboardV2';
 import { SAMPLE_STATES } from '@/views/dashboard-v2/sampleStates';
@@ -74,7 +75,7 @@ const dashboard = async (presets: string[], wardrobe = false) => {
          )
       )
    );
-   return renderToStaticMarkup(createElement(Provider, { store, children: inner }));
+   return withoutSlots(renderToStaticMarkup(createElement(Provider, { store, children: inner })));
 };
 
 /** The bakery page with every read answered, my_wardrobe included. */
@@ -229,7 +230,7 @@ describe('shelf states', () => {
       // Everything else is the base branch's: swap the art and its words back and the page is the fixture.
       expect(
          html
-            .replaceAll('/wardrobe/chef.webp', '/dashboard-v2/moodeng-rookie-2.png')
+            .replaceAll('/wardrobe/chef.webp', '/dashboard-v2/moodeng-rookie-2.webp')
             .replace('alt="Moodeng wearing the baker&#x27;s hat"', 'alt="Rookie Moodeng"')
       ).toBe(fixture('dashboard-base-en.html'));
    });

@@ -170,7 +170,7 @@ function MayaAddressSetup({ initial, onSaved, onCancel }: { initial: string; onS
                   setValue(e.target.value.trim());
                }}
                placeholder="Paste your Maya address"
-               className="min-w-0 flex-1 bg-transparent font-mono text-[15px] font-semibold outline-none placeholder:font-sans placeholder:font-medium placeholder:text-[#a8987a]"
+               className="min-w-0 flex-1 bg-transparent font-mono text-[16px] font-semibold outline-none placeholder:font-sans placeholder:font-medium placeholder:text-[#a8987a]"
             />
             <button
                type="button"

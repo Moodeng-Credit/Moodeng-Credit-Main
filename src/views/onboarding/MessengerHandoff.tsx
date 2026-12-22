@@ -110,7 +110,7 @@ export default function MessengerHandoff() {
    return (
       <div className="connect-ui flex min-h-screen items-start justify-center bg-gradient-to-b from-[#fbfafd] to-white px-4 pt-10 dark:from-[#08040f] dark:via-[#12091f] dark:to-[#08040f]">
          <div className="flex w-full max-w-[400px] flex-col items-center gap-4 text-center">
-            <img alt="" className="h-28 w-auto" src={connected ? '/hippos/connect/approved.png' : '/hippos/connect/hello.png'} />
+            <img alt="" className="h-28 w-auto" src={connected ? '/hippos/connect/approved.webp' : '/hippos/connect/hello.webp'} />
             {connected ? (
                <>
                   <h1 className="text-[26px] font-extrabold leading-[32px] text-[#1f7a3d]">✓ Connected!</h1>

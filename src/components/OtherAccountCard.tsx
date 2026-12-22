@@ -19,7 +19,7 @@ export interface OtherAccountCardProps {
    className?: string;
 }
 
-const ART = { signup: '/hippos/connect/hello.png', cashout: '/hippos/connect/cashout.png' };
+const ART = { signup: '/hippos/connect/hello.webp', cashout: '/hippos/connect/cashout.webp' };
 
 export default function OtherAccountCard({ variant, info, lang, busy = false, onSignIn, onNotMe, className = '' }: OtherAccountCardProps) {
    const inApp = useMemo(() => detectInAppBrowser(), []);

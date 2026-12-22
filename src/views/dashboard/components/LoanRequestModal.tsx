@@ -993,11 +993,14 @@ export function BorrowerContextLoanStep({
 
             {context.incomeSetup === 'contract' ? (
                <div className="flex flex-col gap-1.5">
-                  <p className="text-md-b2 font-[590] text-md-heading">Describe your situation</p>
+                  <p className="text-md-b2 font-[590] text-md-heading" id="bio-situation-label">
+                     Describe your situation
+                  </p>
                   <p className="text-md-b3 text-md-neutral-700">Tell moo-lenders how you earn, in your own words.</p>
                   <textarea
+                     aria-labelledby="bio-situation-label"
                      autoFocus
-                     className="w-full resize-none rounded-md-input border border-md-neutral-600 bg-md-neutral-100 px-md-3 py-md-2 text-md-b2 text-md-heading placeholder:text-md-neutral-600 shadow-md-card focus:border-md-primary-900 focus:outline-none focus:ring-2 focus:ring-md-primary-100"
+                     className="w-full resize-none rounded-md-input border border-md-neutral-600 bg-md-neutral-100 px-md-3 py-md-2 text-md-b1 text-md-heading placeholder:text-md-neutral-600 shadow-md-card focus:border-md-primary-900 focus:outline-none focus:ring-2 focus:ring-md-primary-100"
                      maxLength={200}
                      rows={3}
                      onChange={(e) => onIncomeDescriptionChange(e.target.value)}
@@ -1015,7 +1018,8 @@ export function BorrowerContextLoanStep({
                   </p>
                </div>
                <input
-                  className="min-h-[48px] w-full rounded-[14px] border border-[#d8d0e2] bg-white px-3 py-2 text-md-b2 text-md-heading placeholder:text-md-neutral-600 focus:border-md-primary-900 focus:outline-none focus:ring-2 focus:ring-md-primary-100"
+                  aria-label="What do you do for work?"
+                  className="min-h-[48px] w-full rounded-[14px] border border-[#d8d0e2] bg-white px-3 py-2 text-md-b1 text-md-heading placeholder:text-md-neutral-600 focus:border-md-primary-900 focus:outline-none focus:ring-2 focus:ring-md-primary-100"
                   maxLength={60}
                   onChange={(e) => onProfessionChange(e.target.value)}
                   placeholder="e.g. teacher"
@@ -1097,8 +1101,9 @@ export function BorrowerContextLoanStep({
             </div>
             {hasOtherIncome && (
                <input
+                  aria-label="Any other income sources?"
                   autoFocus
-                  className="min-h-[48px] w-full rounded-[14px] border border-[#d8d0e2] bg-white px-3 py-2 text-md-b2 text-md-heading placeholder:text-md-neutral-600 focus:border-md-primary-900 focus:outline-none focus:ring-2 focus:ring-md-primary-100"
+                  className="min-h-[48px] w-full rounded-[14px] border border-[#d8d0e2] bg-white px-3 py-2 text-md-b1 text-md-heading placeholder:text-md-neutral-600 focus:border-md-primary-900 focus:outline-none focus:ring-2 focus:ring-md-primary-100"
                   maxLength={60}
                   onChange={(e) => onOtherIncomeChange(e.target.value)}
                   placeholder="e.g. tutoring on weekends"
@@ -4133,7 +4138,7 @@ export default function LoanRequestModal({
                                  alt=""
                                  aria-hidden="true"
                                  className="h-[86px] w-[96px] shrink-0 object-contain"
-                                 src="/hippos/welcome.png"
+                                 src="/hippos/welcome.webp"
                               />
                            </div>
                         ) : null}
