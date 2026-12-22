@@ -278,9 +278,14 @@ function RequestCard({
                return (
                   <li className="rounded-xl bg-[#241044] p-3" key={item.id}>
                      <p className="text-base font-bold text-white">
-                        {i + 1}. {item.kind === 'question' ? '❓' : '📎'} {item.label}
+                        {i + 1}. {item.kind === 'question' ? '❓' : item.kind === 'promise' ? '✍️' : '📎'} {item.label}
                      </p>
-                     {item.kind === 'question' ? (
+                     {item.kind === 'promise' ? (
+                        <p className="mt-1 text-base text-[#e6def2]">
+                           {a.text ??
+                              'Not signed yet. They promise they don’t gamble, and sign with their full name. Only they can do this.'}
+                        </p>
+                     ) : item.kind === 'question' ? (
                         <p className="mt-1 whitespace-pre-wrap text-base text-[#e6def2]">
                            {a.text ? `“${a.text}”` : <span className="text-[#6f6385]">No answer yet</span>}
                         </p>
@@ -336,14 +341,17 @@ function RequestCard({
                   </>
                ) : (
                   <div className="flex flex-wrap gap-2">
-                     <button
-                        className="rounded-xl bg-emerald-600 px-4 py-2 text-base font-black text-white disabled:opacity-50"
-                        disabled={busy}
-                        onClick={() => void act(() => reviewProofRequest(r.id, 'ok', null))}
-                        type="button"
-                     >
-                        {r.status === 'submitted' ? '✅ Looks good' : '✅ We have what we need'}
-                     </button>
+                     {/* Only they can sign a promise. */}
+                     {r.items.some((i) => i.kind === 'promise') ? null : (
+                        <button
+                           className="rounded-xl bg-emerald-600 px-4 py-2 text-base font-black text-white disabled:opacity-50"
+                           disabled={busy}
+                           onClick={() => void act(() => reviewProofRequest(r.id, 'ok', null))}
+                           type="button"
+                        >
+                           {r.status === 'submitted' ? '✅ Looks good' : '✅ We have what we need'}
+                        </button>
+                     )}
                      <button
                         className="rounded-xl bg-[#34234f] px-4 py-2 text-base font-black text-white"
                         onClick={() => {

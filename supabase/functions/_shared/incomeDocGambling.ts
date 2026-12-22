@@ -19,6 +19,11 @@
 //                                    of theirs waits off the board until a person decides (betSize.ts;
 //                                    migration 20261223100000_small_betting_hold).
 //
+//   A person accepted their       → nobody is turned down by itself (George 2026-12-23). Over ₱500 of NEW betting: their
+//   betting before                   request waits, and the app asks them to show that people sent them the money for it;
+//                                    once a person says ok to that, they sign a promise with their name. A little: a
+//                                    person looks. (migration 20261223150000_betting_business_proof)
+//
 // Where it runs: a proof of income (incomeDocs.ts), a pre-screening history (preScreeningAsk.gamblingNotFit) and the
 // 30-day money history asked before a loan request (statementCard.statementGamblingNames), and a history sent on a proof
 // link (proofBets.ts, 2026-12-22).
@@ -31,6 +36,8 @@ import { REJECT_LABEL } from './callStrikes.ts';
 import { rejectUser, stopNewLoans } from './loanAccess.ts';
 
 export const GAMBLING_REJECT_KEY = 'income_doc_gambling_reject';
+/** On a proof link: "Proof that people sent you the money" (app_private.bet_gate puts it there). */
+export const BET_BUSINESS_ITEM = 'bet_business';
 /** income_documents.decided_by for a send declined by this rule. */
 export const GAMBLING_DECIDED_BY = 'auto (gambling)';
 
@@ -77,7 +84,30 @@ export const gamblingRejectPlan = (
 
 /** Where the lines were found, for the team's line. */
 export type GamblingWhere = 'proof of income' | 'pre-screening history' | 'money history' | 'proof link history';
-export type GamblingRejectResult = { done: 'rejected' | 'stopped' | 'observed' | 'kept' | 'held'; line: string };
+export type GamblingRejectResult = { done: 'rejected' | 'stopped' | 'observed' | 'kept' | 'held' | 'asked'; line: string };
+/** What public.betting_proof_ask answers. null = the rule for people whose betting we accepted before is not about them. */
+export type BetGate = {
+   stage: 'proof' | 'promise' | 'small' | 'none';
+   php: number;
+   open?: number | null;
+   over: number;
+   /** Taken off the board and asked just now. */
+   asked?: boolean;
+   request?: { amount?: number | string | null } | null;
+};
+const pesoWords = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
+/** The team's line for new betting of someone whose betting a person accepted before. Pure. */
+export const betGateLine = (g: BetGate, where: GamblingWhere): string => {
+   if (g.stage === 'proof') {
+      const next = g.asked
+         ? `Their $${Number(g.request?.amount ?? 0)} request is off the board. We asked them to show that people sent them the money for it.`
+         : g.request
+           ? `Their $${Number(g.request.amount ?? 0)} request already waits. They are asked to show that people sent them the money for it before it goes up.`
+           : 'When they ask for a loan, the app first asks them to show that people sent them the money for it.';
+      return `🎰 New betting in their ${where}: ${pesoWords(g.php)}, over the ${pesoWords(g.over)} line. We accepted their betting before, so nobody is turned down. ${next}`;
+   }
+   return `ℹ️ Betting in their ${where}, but nothing new: these are bets from before we accepted it.`;
+};
 /** Did this result turn them down (a new person rejected, or a borrower stopped from new loans)? Pure. */
 export const closedForGambling = (r: GamblingRejectResult | null | undefined): boolean => r?.done === 'rejected' || r?.done === 'stopped';
 /** The team's line for each outcome. Pure. */
@@ -152,6 +182,19 @@ export const rejectForGambling = async (
       const size = biggestBet([bet, all && (all.php != null || all.open) ? { php: Number(all.php) || 0, open: Number(all.open) || 0 } : null]);
       const plan = gamblingRejectPlan(gamblingRejectMode(valueOf(GAMBLING_REJECT_KEY)), user, funded, reopened, isSmallBetting(size, under));
       if (plan === 'none') return null;
+      // Their betting was accepted by a person before: they are asked, never turned down by itself.
+      const { data: gateData, error: gateError } = plan === 'observe' ? { data: null, error: null } : await svc.rpc('betting_proof_ask', { p_user: userId, p_bet: bet });
+      if (gateError) console.error('gambling: accepted before or not, not read', userId, gateError.message);
+      const gate = (gateData ?? null) as BetGate | null;
+      if (gate?.stage === 'proof') return { done: 'asked', line: betGateLine(gate, where) };
+      if (gate && gate.stage !== 'small') return { done: 'kept', line: betGateLine(gate, where) };
+      if (gate) {
+         // A little, or not read: only what is new is said, and a person looks.
+         const fresh = { php: Number(gate.php) || 0, open: Number(gate.open) || 0 };
+         const { data: held, error: holdError } = await svc.rpc('hold_request_for_bets', { p_user: userId, p_facts: { bet_php: fresh.php, bet_open: fresh.open } });
+         if (holdError) console.error('gambling: request not held', userId, holdError.message);
+         return { done: 'held', line: smallBettingLine(fresh, where, under, { borrower: true, request: held as { amount?: number } | null }) };
+      }
       if (plan === 'keep') return { done: 'kept', line: gamblingRejectLine('kept', user, userId, funded, where) };
       if (plan === 'hold') {
          const borrower = user?.loan_access_status === 'approved' || funded > 0;

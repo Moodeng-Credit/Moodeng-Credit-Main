@@ -19,7 +19,7 @@ import { askedWords, type BetFind, daysWords, isGenericBet, namesWords, sizeWord
 import { type BetSize, biggestBet, isSmallBetting } from './betSize.ts';
 import { postDiscord } from './discord.ts';
 import { DOCUMENT_SCANS_KEY, loadAccountHolderName, scansFromRows } from './documentScans.ts';
-import { rejectForGambling } from './incomeDocGambling.ts';
+import { BET_BUSINESS_ITEM, rejectForGambling } from './incomeDocGambling.ts';
 import { isLocked, openedPdf } from './lockedPdfs.ts';
 import { whoseName } from './notAddingUp.ts';
 import { gamblingInLines, type GamblingFile, hasPdfText, loadGamblingMerchants, pdfLines, scanForGambling, type StatementGambling } from './statementGambling.ts';
@@ -79,6 +79,7 @@ export const toBetFind = (
       lines: (main ?? found[0])?.g?.lines ?? [],
       paths: uniq(found.length ? [...(main?.paths ?? []), ...found.flatMap((s) => s.paths)] : []),
       ...(days.length ? { from: days[0], to: days[days.length - 1] } : {}),
+      ...(size?.days?.length ? { days: size.days } : {}),
       ...(bad.length ? { unread: bad.join(', ').slice(0, 200) } : {}),
       counts: listed.some((s) => s.history)
    };
@@ -215,7 +216,9 @@ export const checkProofBets = async (svc: Svc, id: string, opts: { dry?: boolean
          svc.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', DOCUMENT_SCANS_KEY])
       ]);
       if (!row) return { ok: false, error: 'not found' };
-      if (!(row.files ?? []).length) return { ok: true, post: null };
+      // What they send to show who paid them for it has betting on it by nature: a person looks at that one.
+      row.files = ((row.files ?? []) as FileRow[]).filter((f) => f.item !== BET_BUSINESS_ITEM);
+      if (!row.files.length) return { ok: true, post: null };
       const before = (row.bet_find ?? null) as BetFind | null;
       const find = await findBets(svc, row);
       const save = async () => {
@@ -242,7 +245,7 @@ export const checkProofBets = async (svc: Svc, id: string, opts: { dry?: boolean
          svc.from('users').select('username, display_name, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at').eq('id', row.user_id).maybeSingle(),
          svc.from('loans').select('loan_amount').eq('borrower_user_id', row.user_id).eq('loan_status', 'Requested').is('funded_at', null).order('created_at', { ascending: false }).limit(1).maybeSingle()
       ]);
-      const done = !opts.dry && !told && find.counts ? await rejectForGambling(svc, row.user_id, user, 'proof link history', { php: find.php, open: find.open }) : null;
+      const done = !opts.dry && !told && find.counts ? await rejectForGambling(svc, row.user_id, user, 'proof link history', { php: find.php, open: find.open, ...(find.days ? { days: find.days } : {}) }) : null;
       if (done) find.done = done.done;
       const asked = askedWords(row, find.paths.length ? find.paths : historyPaths(row));
       const handle = user?.username ? `@${user.username}` : null;

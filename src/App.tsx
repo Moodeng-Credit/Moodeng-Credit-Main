@@ -94,11 +94,13 @@ import Profile from '@/app/profile/page';
 import ProofRequestPage from '@/app/proof/page';
 import {
    PROOF_PAGE_ASKED_AGAIN_SAMPLE,
+   PROOF_PAGE_BETTING_SAMPLE,
    PROOF_PAGE_LINK_LOCKED_SAMPLE,
    PROOF_PAGE_LOCKED_SAMPLE,
    PROOF_PAGE_LOCKED_SENT_SAMPLE,
    PROOF_PAGE_PAPERS_READY_SAMPLE,
    PROOF_PAGE_PAPERS_SAMPLE,
+   PROOF_PAGE_PROMISE_SAMPLE,
    PROOF_PAGE_QUESTIONS_SAMPLE,
    PROOF_PAGE_SAMPLE
 } from '@/app/proof/sample';
@@ -160,10 +162,10 @@ import IncomeAskPreview from '@/views/dashboard-v2/IncomeAskPreview';
 import InfoNeededPreview from '@/views/dashboard-v2/InfoNeededPreview';
 import NextLoanPreview from '@/views/dashboard-v2/NextLoanPreview';
 import PapersStepPreview from '@/views/dashboard-v2/PapersStepPreview';
-import RequestStatusPreview from '@/views/dashboard-v2/RequestStatusPreview';
 import PayRoutePreview from '@/views/dashboard-v2/PayRoutePreview';
-import ReachPreview from '@/views/dashboard-v2/ReachPreview';
 import { PreviewParamsRoute } from '@/views/dashboard-v2/previewParams';
+import ReachPreview from '@/views/dashboard-v2/ReachPreview';
+import RequestStatusPreview from '@/views/dashboard-v2/RequestStatusPreview';
 import VideoAnswersPreview from '@/views/dashboard-v2/VideoAnswersPreview';
 import LoanRequestPreview from '@/views/dashboard/LoanRequestPreview';
 import RequestBoard from '@/views/dashboard/RequestBoard';
@@ -843,6 +845,12 @@ export default function App() {
             />
             {/* Public: the proof link the team sends a new applicant after their call (moodeng.app/proof/TOKEN). */}
             <Route path="/proof/:token" element={<ProofRequestPage />} />
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/betting" element={<ProofRequestPage preview={PROOF_PAGE_BETTING_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/promise" element={<ProofRequestPage preview={PROOF_PAGE_PROMISE_SAMPLE} />} />
+            ) : null}
             {showPreviewRoutes ? <Route path="/proof-preview" element={<ProofRequestPage preview={PROOF_PAGE_SAMPLE} />} /> : null}
             {showPreviewRoutes ? (
                <Route path="/proof-preview/asked-again" element={<ProofRequestPage preview={PROOF_PAGE_ASKED_AGAIN_SAMPLE} />} />

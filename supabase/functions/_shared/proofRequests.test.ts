@@ -1,7 +1,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { fakeSvc } from './fakeSvc.test-helper.ts';
-import { addedSince, PAPERS_RULE, sendMessage, sendProofRequest } from './proofRequests.ts';
+import { addedSince, BETTING_RULE, PAPERS_RULE, sendMessage, sendProofRequest } from './proofRequests.ts';
 
 const items = [
    { id: 'papers_history', kind: 'proof' as const, label: 'One month of GCash or bank history' },
@@ -69,4 +69,12 @@ Deno.test('a paper added to a link that is already out: only that paper is named
       if (token === undefined) Deno.env.delete('TELEGRAM_BOT_TOKEN');
       else Deno.env.set('TELEGRAM_BOT_TOKEN', token);
    }
+});
+
+Deno.test('betting we accepted before: the ask says it waits and names what we saw; the promise is its own message', () => {
+   const ask = sendMessage([{ id: 'bet_business', kind: 'proof', label: 'Proof that people sent you the money', hint: 'We saw payments to Play Zone in your history.' }], null, BETTING_RULE);
+   assert(ask.body.startsWith('Your request is waiting, not rejected. We saw payments to Play Zone in your history. It takes'));
+   const sign = sendMessage([{ id: 'bet_promise', kind: 'promise', label: 'Sign your promise' }], null, BETTING_RULE);
+   assert(sign.title.includes('we accept your proof') && sign.body.includes('type your full name'));
+   assert(!/call/i.test(ask.body + sign.body));
 });

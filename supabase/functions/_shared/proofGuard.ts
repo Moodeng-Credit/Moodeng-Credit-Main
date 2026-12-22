@@ -2,6 +2,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { postDiscord } from './discord.ts';
 import { sendEmail } from './email.ts';
+import { BETTING_RULE, PROMISE_ITEM } from './proofRequests.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -238,10 +239,25 @@ export const runProofGuard = async (supabase: SupabaseClient, opts: { dry?: bool
 
 /** The team tapped "Looks good": the parked request is back on the board. */
 export const postBackOnBoard = async (supabase: SupabaseClient, id: string, out: Senders = senders) => {
-   const { data: row } = await supabase.from('proof_requests').select('id, user_id, reviewed_by').eq('id', id).maybeSingle();
+   const { data: row } = await supabase.from('proof_requests').select('id, user_id, reviewed_by, items').eq('id', id).maybeSingle();
    if (!row) return { ok: false, error: 'not found' };
-   const { data: user } = await supabase.from('users').select('username, display_name').eq('id', row.user_id).maybeSingle();
-   await tellTeam(supabase, `✅ ${personOf(user, row.user_id)}'s info is OK${row.reviewed_by ? ` (${row.reviewed_by})` : ''}. Their loan request is back on the board.`, out);
+   const [{ data: user }, { data: loan }, { data: next }] = await Promise.all([
+      supabase.from('users').select('username, display_name').eq('id', row.user_id).maybeSingle(),
+      supabase.from('loans').select('on_hold_since').eq('borrower_user_id', row.user_id).eq('loan_status', 'Requested').is('funded_at', null).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+      supabase.from('proof_requests').select('items').eq('user_id', row.user_id).eq('status', 'open').eq('created_by', BETTING_RULE).order('created_at', { ascending: false }).limit(1).maybeSingle()
+   ]);
+   const signed = ((row.items ?? []) as Array<{ id?: string }>).some((i) => i.id === PROMISE_ITEM);
+   const toSign = ((next?.items ?? []) as Array<{ id?: string }>).some((i) => i.id === PROMISE_ITEM);
+   const what = signed
+      ? `✍️ ${personOf(user, row.user_id)} signed the promise that they don't gamble.`
+      : `✅ ${personOf(user, row.user_id)}'s info is OK${row.reviewed_by ? ` (${row.reviewed_by})` : ''}.`;
+   // It can be held again in the same moment: the promise comes after the proof, and a person looks at a little betting.
+   const now = !loan?.on_hold_since
+      ? 'Their loan request is back on the board.'
+      : toSign
+        ? 'Their loan request waits until they sign the promise that they don’t gamble. We sent it to them.'
+        : 'Their loan request still waits: see Admin → Requests.';
+   await tellTeam(supabase, `${what} ${now}`, out);
    return { ok: true };
 };
 

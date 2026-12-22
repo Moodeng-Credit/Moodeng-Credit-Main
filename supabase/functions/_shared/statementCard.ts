@@ -23,7 +23,7 @@
 // card when it is in that chat, else on its own (no Pre Screening chat → kyc_alert_chat_id, like preScreening.ts).
 // The loan request card (with its 🧾 line) goes to kyc_alert_chat_id: when the chat we would post to is that same
 // chat, a loan-request statement is not posted a second time there.
-import { type BetSize, statementBet } from './betSize.ts';
+import { type BetDay, type BetSize, statementBet } from './betSize.ts';
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
 import { rejectForGambling } from './incomeDocGambling.ts';
 import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
@@ -48,6 +48,7 @@ export type CardStatement = {
    date_to?: string | null;
    days_covered?: number | null;
    bet_total_php?: number | null;
+   bet_by_day?: BetDay[] | null;
    bet_days?: number | null;
    bet_names?: string[] | null;
    lender_out_php?: number | null;
@@ -167,7 +168,7 @@ export const statementCardKeyboard = (userId: string): TelegramInlineKeyboard =>
    withProfileButton([[{ text: '👀 Open this document', url: `${adminProfileUrl(userId)}#statements` }]], userId);
 
 const COLS =
-   'id, user_id, context, status, source_app, route, alternative, files, income_in_php, date_from, date_to, days_covered, bet_total_php, bet_days, bet_names, lender_out_php, lender_names, holder_match, holder_said_mine, unlock, unlock_surname_match, page_capped, problems, second_account, pre_screening_id';
+   'id, user_id, context, status, source_app, route, alternative, files, income_in_php, date_from, date_to, days_covered, bet_total_php, bet_by_day, bet_days, bet_names, lender_out_php, lender_names, holder_match, holder_said_mine, unlock, unlock_surname_match, page_capped, problems, second_account, pre_screening_id';
 
 export type StatementCardResult =
    | { ok: true; posted?: { chat: string; msg: number | null }; skipped?: string }

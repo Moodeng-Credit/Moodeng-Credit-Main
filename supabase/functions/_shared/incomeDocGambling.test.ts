@@ -74,7 +74,7 @@ Deno.test('reason label and decided-by are the automatic ones', () => {
 
 // A tiny stand-in for the two reads rejectForGambling makes before deciding.
 const BIG = { php: 5000, open: 0 };
-const fakeSvc = (setting: string | null, funded: number, loansError: string | null = null, clearedAt: string | null = null, saved: unknown = null, held: unknown = null) => {
+const fakeSvc = (setting: string | null, funded: number, loansError: string | null = null, clearedAt: string | null = null, saved: unknown = null, held: unknown = null, gate: unknown = null) => {
    const calls: string[] = [];
    const rpcs: Array<{ fn: string; args: unknown }> = [];
    const svc = {
@@ -82,7 +82,7 @@ const fakeSvc = (setting: string | null, funded: number, loansError: string | nu
       rpcs,
       rpc(fn: string, args: unknown) {
          rpcs.push({ fn, args });
-         return Promise.resolve({ data: fn === 'betting_size' ? saved : held, error: null });
+         return Promise.resolve({ data: fn === 'betting_size' ? saved : fn === 'betting_proof_ask' ? gate : held, error: null });
       },
       from(table: string) {
          calls.push(table);
@@ -247,7 +247,7 @@ Deno.test('a little betting (under ₱1,000 in all, or no amount read): nobody i
 Deno.test('an open request goes off the board, and the team line says which one', async () => {
    const svc = fakeSvc(null, 1, null, null, null, { id: 'l1', amount: 35 });
    const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'approved' }, 'money history', { php: 100, open: 0 });
-   assertEquals(svc.rpcs[1], { fn: 'hold_request_for_bets', args: { p_user: 'u1', p_facts: { bet_php: 100, bet_open: 0 } } });
+   assertEquals(svc.rpcs.at(-1), { fn: 'hold_request_for_bets', args: { p_user: 'u1', p_facts: { bet_php: 100, bet_open: 0 } } });
    assert(r?.line.includes('₱100') && r?.line.includes('Their $35 request waits off the board'));
    assert(smallBettingLine({ php: 100, open: 0 }, 'money history', 1000, { borrower: true }).includes('next loan request will wait'));
    assert(smallBettingLine(null, 'pre-screening history', 1000, { borrower: false }).includes('amount not read'));
@@ -258,4 +258,34 @@ Deno.test('a little on this paper but ₱3,000 on another one is not a little', 
    // Not held as small: the rule for big betting runs (here on observe).
    const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'none' }, 'proof of income', { php: 80, open: 0 });
    assertEquals(r?.done, 'observed');
+});
+
+Deno.test('betting a person accepted before: over ₱500 of new bets is asked about, never turned down (George 2026-12-23)', async () => {
+   const maria = { username: 'maria', loan_access_status: 'approved' };
+   const run = async (gate: unknown, held: unknown = null) => {
+      const svc = fakeSvc(null, 1, null, null, null, held, gate);
+      return { svc, r: await rejectForGambling(svc, 'u1', maria, 'money history', BIG) };
+   };
+   const asked = await run({ stage: 'proof', php: 5000, over: 500, asked: true, request: { amount: 29 } });
+   assertEquals(asked.r?.done, 'asked');
+   assertEquals(closedForGambling(asked.r), false);
+   assert(asked.r?.line.includes('₱5,000, over the ₱500 line') && asked.r?.line.includes('Their $29 request is off the board'));
+   assert(!asked.svc.calls.includes('loan_access_requests') && !asked.svc.rpcs.some((x: { fn: string }) => x.fn === 'hold_request_for_bets'));
+   const later = await run({ stage: 'proof', php: 800, over: 500, asked: false, request: null });
+   assert(later.r?.line.includes('When they ask for a loan, the app first asks them'));
+
+   const old = await run({ stage: 'none', php: 0, over: 500 });
+   assertEquals(old.r?.done, 'kept');
+   assert(old.r?.line.includes('nothing new'));
+
+   // A little new: a person looks, and reads only what is new.
+   const small = await run({ stage: 'small', php: 200, open: 0, over: 500 }, { amount: 29 });
+   assertEquals(small.r?.done, 'held');
+   assertEquals(small.svc.rpcs.at(-1), { fn: 'hold_request_for_bets', args: { p_user: 'u1', p_facts: { bet_php: 200, bet_open: 0 } } });
+   assert(small.r?.line.includes('₱200') && !small.r?.line.includes('5,000'));
+
+   // Observe only watches: nobody is asked.
+   const observe = fakeSvc('observe', 1, null, null, null, null, { stage: 'proof', php: 5000, over: 500 });
+   assertEquals((await rejectForGambling(observe, 'u1', maria, 'money history', BIG))?.done, 'observed');
+   assert(!observe.rpcs.some((x: { fn: string }) => x.fn === 'betting_proof_ask'));
 });
