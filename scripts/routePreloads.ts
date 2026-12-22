@@ -87,7 +87,10 @@ export const routePreloadsPlugin = (readApp: () => string): Plugin => ({
       handler(html, ctx) {
          if (!ctx.bundle) return html;
          const script = preloadScript(routeFiles(ctx.bundle as unknown as Record<string, Chunk>, readApp()));
-         return { html, tags: [{ tag: 'script', children: script, injectTo: 'head-prepend' }] };
+         // After the stylesheet, on purpose: a script there can't run until the stylesheet is in, so these files never
+         // compete with it for a slow line. (The browser's "first paint" number reads later on these pages than what
+         // people see: it misses the hippo fading in and waits for the font. Filmed: hippo at 2.8 s, 3.0 s before.)
+         return { html, tags: [{ tag: 'script', children: script, injectTo: 'head' }] };
       }
    }
 });
