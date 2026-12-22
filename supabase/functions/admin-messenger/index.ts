@@ -13,6 +13,7 @@ import {
    limitUpFirstName,
    limitUpLang,
    limitUpMessengerText,
+   limitUpNote,
    limitUpWhatsAppLine,
    proofNeedOf,
    sendLimitEarnedOnce,
@@ -857,7 +858,7 @@ serve(async (req) => {
       if (Number(user.cs) !== to) return json({ ok: false, reason: 'limit_changed' });
       // A raise that is not a claim reads exactly as on staging (fix round 2026-11-30, gate closed = staging):
       // a Limit Spin that waited for day 3 just unlocked (app_private.unlock_limit_spins): "your spin is
-      // ready", without the amount (the wheel shows it). Spins applied right at repayment keep the normal note.
+      // ready", without the amount (the wheel shows it).
       const { data: readySpin } = await svc
          .from('limit_boost_spins')
          .select('id')
@@ -867,7 +868,28 @@ serve(async (req) => {
          .gte('applied_at', new Date(Date.now() - 15 * 60_000).toISOString())
          .limit(1)
          .maybeSingle();
-      const spinReady = Boolean(readySpin);
+      // No amount before they have finished the spin or tapped Claim (owner, 2026-12-22): any spin that already moved
+      // the limit and was not watched yet (also one applied right at repayment) reads as "your spin is ready", and the
+      // template with the two amounts stays home for it and for a raise that waits for Claim. A failed read = it waits.
+      const { data: unwatched, error: unwatchedError } = await svc
+         .from('limit_boost_spins')
+         .select('id')
+         .eq('user_id', user.id)
+         .is('seen_at', null)
+         // The same 14 days in which the app still shows it (public.my_unseen_limit_spin).
+         .gte('applied_at', new Date(Date.now() - 14 * 86_400_000).toISOString())
+         .limit(1);
+      const { data: waitingClaims, error: claimsError } = await svc
+         .from('limit_claims')
+         .select('id')
+         .eq('user_id', user.id)
+         .is('claimed_at', null)
+         .limit(1);
+      const spinReady = Boolean(readySpin) || Boolean(unwatched?.length);
+      const note = limitUpNote({
+         spinUnwatched: spinReady,
+         raiseWaits: Boolean(unwatchedError) || Boolean(claimsError) || Boolean(waitingClaims?.length)
+      });
 
       let messenger = 'no Messenger';
       if (user.messenger_verified_at) {
@@ -875,7 +897,7 @@ serve(async (req) => {
          if (!resolved) messenger = 'contact not found';
          else {
             const sent = await sendMessengerMessage(resolved.id, {
-               text: spinReady ? spinReadyMessengerText(name, lang) : limitUpMessengerText(name, from, to, lang)
+               text: note.words === 'spin' ? spinReadyMessengerText(name, lang) : limitUpMessengerText(name, from, to, lang)
             });
             if (sent.ok) messenger = 'sent';
             else {
@@ -884,13 +906,13 @@ serve(async (req) => {
                const psid =
                   (await metaPsidForContact(svc, resolved.id)) ??
                   (user.facebook_name ? await findPsidByName(svc, user.facebook_name) : null);
-               // As on staging: the template goes out for every raise that is not a claim, a waited spin too.
-               const viaMeta = psid
+               // Never for a spin they have not watched or a raise that waits for Claim: it says both amounts.
+               const viaMeta = psid && note.amountTemplate
                   ? await sendUtilityTemplate(svc, psid, { name: 'moodeng_limit_up', params: [name, `$${from}`, `$${to}`] })
                   : null;
                messenger = viaMeta?.ok
                   ? 'sent (template)'
-                  : `not sent (${sent.reason === 'send_failed' ? 'outside 24h' : sent.reason}; template: ${viaMeta ? viaMeta.reason : 'no Messenger id'})`;
+                  : `not sent (${sent.reason === 'send_failed' ? 'outside 24h' : sent.reason}; template: ${viaMeta ? viaMeta.reason : note.amountTemplate ? 'no Messenger id' : 'held, the amount is not theirs to see yet'})`;
             }
          }
       }
@@ -904,7 +926,7 @@ serve(async (req) => {
                language: FOLLOW_UP_TEMPLATE.language,
                params: [
                   cleanTemplateParam(name),
-                  cleanTemplateParam(spinReady ? spinReadyWhatsAppLine(lang) : limitUpWhatsAppLine(from, to, lang))
+                  cleanTemplateParam(note.words === 'spin' ? spinReadyWhatsAppLine(lang) : limitUpWhatsAppLine(from, to, lang))
                ]
             }
          );
@@ -914,7 +936,7 @@ serve(async (req) => {
       const who = user.username ? `@${user.username}` : user.id;
       await postDiscord(
          {
-            content: `${spinReady ? '🎡 Spin unlocked (day 3)' : '🎉 Limit up'} $${from} → $${to} for ${who}${user.is_test ? ' (test)' : ''}. Messenger: ${messenger} · WhatsApp: ${whatsapp}`
+            content: `${readySpin ? '🎡 Spin unlocked (day 3)' : spinReady ? '🎡 Spin to watch' : '🎉 Limit up'} $${from} → $${to} for ${who}${user.is_test ? ' (test)' : ''}. Messenger: ${messenger} · WhatsApp: ${whatsapp}`
          },
          { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] }
       );

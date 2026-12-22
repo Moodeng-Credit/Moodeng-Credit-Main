@@ -110,14 +110,11 @@ describe('repay screen note and paid-early card (S7, S6)', () => {
       expect(getRewardRuleCopy('fil', PANDESAL).countsFrom('Dis 1')).toBe(PANDESAL_RULE_COPY.fil.countsFrom('Dis 1'));
       // the other lines do not change
       expect(getRewardRuleCopy('en', PANDESAL).halfwayRule).toBe(getRewardRuleCopy('en').halfwayRule);
-      // the early note under a loan's reward line agrees with the paid-early card
+      // the early note agrees with the paid-early card
       expect(getRewardRuleCopy('en', PANDESAL).earlyNote).toBe(
          'Paying earlier is fine. You still get your usual Pandesal, but not the streak reward.'
       );
       expect(getRewardRuleCopy('en').earlyNote).toBe('Paying earlier is fine, but earns no reward');
-      expect(readFileSync('src/views/dashboard-v2/components/DashboardV2Sections.tsx', 'utf8')).toContain(
-         '{getRewardRuleCopy(locale, rewardUnit).earlyNote}'
-      );
    });
    it('the repay screen passes the borrower’s mode to the note', () => {
       const src = readFileSync('src/views/repay/Repay.tsx', 'utf8');

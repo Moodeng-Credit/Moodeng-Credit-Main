@@ -18,7 +18,9 @@ export const PREVIEW_STATES: { id: DashboardV2PreviewState; label: string }[] = 
    { id: 'demo', label: 'Video demo' }
 ];
 
-const isPreviewState = (value: string | null): value is DashboardV2PreviewState => PREVIEW_STATES.some((state) => state.id === value);
+// Every sample state, the ones without a tab too (?state=noLoan).
+const isPreviewState = (value: string | null): value is DashboardV2PreviewState =>
+   value === 'real' || Object.keys(SAMPLE_STATES).includes(value ?? '');
 
 export interface DashboardV2PreviewContext {
    model: DashboardV2Model;
@@ -29,7 +31,7 @@ export interface DashboardV2PreviewContext {
    language: DashboardV2Language;
    /** Carries the preview state + language onto links between preview pages. */
    previewSearch: string;
-   /** Sample-data query params (?state=, ?ceiling=, ?fast=1, ?limit, ?rates=1) apply here: never on the live /dashboard. */
+   /** Sample-data query params (?state=, ?ceiling=, ?fast=1, ?limit, ?rates=1, ?claim=1|done) apply here: never on the live /dashboard. */
    previewParams: boolean;
 }
 

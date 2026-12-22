@@ -94,7 +94,8 @@ const check = (name: string, markup: string) => {
 
 const gamesHubOff: Tweak = (w) => Object.assign(w, { on: { ...w.on, games: false, hub: false } });
 
-// Fixtures captured from the untouched origin/staging tree (CAPTURE=1, before any edit); never re-capture.
+// Fixtures captured from the untouched origin/staging tree (CAPTURE=1, before any edit), and once more when the home was
+// redrawn on purpose ("credit line dial", 2026-12-22). Never re-capture to make a red test green.
 describe('switch off: the dashboard is exactly the base branch', () => {
    for (const locale of ['en', 'fil'] as const) {
       it(`everything off (${locale})`, async () => {
@@ -106,8 +107,7 @@ describe('switch off: the dashboard is exactly the base branch', () => {
       it(`still loading or read failed: Pandesal words, no food voucher (${locale})`, async () => {
          box.locale = locale;
          const loading = await dashboard([]);
-         expect(text(loading)).toContain('Reward: Pandesal');
-         // The streak line, on the card shown while the ladder gate is still being read (NextLoanCardStaging).
+         // The next on-time payment's reward, on the milestones row.
          expect(text(loading)).toContain('→ Pandesal');
          expect(loading).not.toMatch(/₱\d+ food|food voucher/);
          expect(await dashboard(['broken'])).toBe(loading);

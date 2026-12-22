@@ -17,7 +17,7 @@ import { createMockPandesalApi, makeWorld } from '@/views/pandesal/mockApi';
 import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
 import HowToInvite from '@/views/referral/sharkFighter/HowToInvite';
 import ShareFightSheet from '@/views/referral/sharkFighter/ShareFightSheet';
-import { MiniStampStrip, SharkFighterCard, StampGrid } from '@/views/referral/sharkFighter/SharkFighterStamps';
+import { SharkFighterCard, SharkFighterRow, StampGrid } from '@/views/referral/sharkFighter/SharkFighterStamps';
 
 // Both new switches OFF (invite_reward = cash, share_wins = off): every screen this branch touches renders
 // byte-for-byte what origin/staging rendered. The fixtures were captured from the untouched tree
@@ -68,11 +68,6 @@ const CASES: Array<[string, () => ReactElement, string?]> = [
    [
       'shark-card-locked.html',
       () => createElement(SharkFighterCard, { stamps: 0, every: 10, rewardUsd: 2, bonusUsd: 20, bonusesEarned: 0, unlocked: false })
-   ],
-   ['mini-strip.html', () => createElement(MiniStampStrip, { stamps: 3, every: 10, rewardUsd: 2, bonusUsd: 20, unlocked: true, onOpen: noop })],
-   [
-      'mini-strip-locked.html',
-      () => createElement(MiniStampStrip, { stamps: 0, every: 10, rewardUsd: 2, bonusUsd: 20, unlocked: false, onOpen: noop })
    ],
    [
       'how-to-invite.html',
@@ -125,4 +120,15 @@ describe('invite_reward = cash and share_wins = off: the screens are exactly ori
    for (const [name, make, path] of CASES) {
       it(name, () => check(name, html(make(), path)));
    }
+   // The dashboard's strip became a row of the home's More card (2026-12-22): the same words and stamps.
+   it('the home row: stamps so far, dollars per friend, a lock until the first repayment', () => {
+      const row = (stamps: number, unlocked: boolean) =>
+         html(createElement(SharkFighterRow, { stamps, every: 10, rewardUsd: 2, bonusUsd: 20, unlocked, onOpen: noop }));
+      expect(row(3, true)).toContain('3 of 10 · $2 each');
+      expect(row(3, true)).toContain('aria-label="Shark Fighter Card: 3 of 10 friends. $2 per friend who repays on time."');
+      expect(row(3, true).match(/h-5 w-5 rounded-full object-cover/g)).toHaveLength(3);
+      expect(row(3, true)).toContain('title="+$20"');
+      expect(row(0, false)).toContain('Repay first to start 🔒');
+      expect(row(0, false)).not.toContain('$2 each');
+   });
 });

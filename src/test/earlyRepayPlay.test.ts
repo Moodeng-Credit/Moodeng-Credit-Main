@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import '@/test/showRaiseAmounts';
+
 import { countsFromAt, EARLY_RULE_ALL_FROM, evaluateCreditProgression, isTooEarlyRepay, onSecondHalfRule } from '@/lib/creditLeveling';
 import { EARLY_PLAY_BANNED_WORDS, EARLY_PLAY_COPY, earlyPlayView, earlySpinKind } from '@/lib/earlyRepayPlay';
 import { getNextDayStartAt } from '@/lib/loanDeadline';
 import { parsePaceBump } from '@/lib/pace';
-import { getPayWindow } from '@/views/dashboard-v2/components/NextLoanCard';
+import { getPayWindow } from '@/views/dashboard-v2/payWindow';
 
 import * as server from '../../supabase/functions/_shared/creditAndPoints.ts';
 import { applyCreditProgression } from '../../supabase/functions/_shared/creditProgression.ts';

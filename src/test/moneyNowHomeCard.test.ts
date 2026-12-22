@@ -152,8 +152,8 @@ describe('dashboard money card', () => {
       expect(supa.calls.filter((c) => c.fn === 'home_checkin_card')).toHaveLength(0);
    });
 
-   it('a late or due-today loan comes first: the card sits after the dues section on the dashboard', () => {
-      const dues = dashboardSource.indexOf('<UpcomingDuesSection');
+   it('a late or due-today loan comes first: the card sits after what to pay on the dashboard', () => {
+      const dues = dashboardSource.indexOf('{anyLate ? null : payBlock}');
       const moneyCard = dashboardSource.indexOf('<MoneyNowHomeCard');
       expect(dues).toBeGreaterThan(0);
       expect(moneyCard).toBeGreaterThan(dues);

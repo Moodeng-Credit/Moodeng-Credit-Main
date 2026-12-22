@@ -3,22 +3,17 @@ import { createElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
-import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-
-import '@/test/showRaiseAmounts';
 
 import { getIncomeNextLimit } from '@/config/creditTiers';
 import * as staging from '@/config/creditTiersStaging';
-import { LocalizationProvider } from '@/i18n';
 import { evaluateCreditProgression as evaluateLive } from '@/lib/creditLeveling';
 import { evaluateCreditProgression as evaluateStaging } from '@/lib/creditLevelingStaging';
 import { isLadderLiveAnswer, LIMIT_NOTICE_QUERY_KEY, useLadderLive } from '@/lib/ladderGate';
-import { UpcomingDuesSection } from '@/views/dashboard-v2/components/DashboardV2Sections';
-import { SAMPLE_STATES } from '@/views/dashboard-v2/sampleStates';
 
 // Switches-off review 2026-11-30 (V1): with the ladder gate CLOSED the server grows limits with staging's
-// code, so "Your next loan" must read exactly as on today's website. The oracle is staging's own function
+// code. The home then says nothing about the limit growing (borrowerHome.test.ts, 'the ladder gate is closed'); what
+// the page still works out from staging's numbers ("at the top") is checked here. The oracle is staging's own function
 // (src/config/creditTiersStaging.ts, a word-for-word copy of origin/staging's creditTiers.ts); the expected
 // numbers below are the ones the switches-off browser run saw on today's website (REPORT.md, V1 table).
 
@@ -105,51 +100,5 @@ describe('gate closed: the next limit is staging\'s for every borrower', () => {
       };
       expect(evaluateStaging(input).shouldLevelUp).toBe(true);
       expect(evaluateLive(input).shouldLevelUp).toBe(false);
-   });
-});
-
-describe('gate closed: the "Your next loan" card is staging\'s', () => {
-   const render = (props: Record<string, unknown>) =>
-      renderToStaticMarkup(
-         createElement(
-            LocalizationProvider,
-            null,
-            createElement(MemoryRouter, null, createElement(UpcomingDuesSection, { model: { ...SAMPLE_STATES.verified, dues: [] }, ...props }))
-         )
-      );
-
-   it('low income at $20 (ceiling $35, joined Oct): "$22+ · Spin · Pay back anytime, then spin"', () => {
-      const ceiling = 35;
-      const html = render({
-         limit: 20,
-         nextLimit: staging.getIncomeNextLimit(20, ceiling, OCT, null),
-         staging: { lowIncome: staging.isLowIncomeLadder(ceiling, OCT) }
-      });
-      expect(html).toMatch(/\$22(<!-- -->)?\+/);
-      expect(html).toContain('Spin: +$2 to +$5');
-      expect(html).toContain('Pay back anytime, then spin 🎡');
-      expect(html).toContain('Your limit goes up: $22');
-      expect(html).not.toContain('Pay in the 2nd half of your loan');
-   });
-
-   it('joined Oct at $40: $45 with the 2nd-half rule', () => {
-      const html = render({ limit: 40, nextLimit: staging.getIncomeNextLimit(40, 60, OCT1, null), staging: { lowIncome: false } });
-      expect(html).toContain('$45');
-      expect(html).toContain('↑ from $40');
-      expect(html).toContain('Pay in the 2nd half of your loan');
-      expect(html).toContain('Your limit goes up: $45');
-      expect(html).not.toContain('$50');
-   });
-
-   it('joined Sept at $40: $60', () => {
-      const html = render({ limit: 40, nextLimit: staging.getIncomeNextLimit(40, 60, SEPT, null), staging: { lowIncome: false } });
-      expect(html).toContain('Your limit goes up: $60');
-   });
-
-   it('gate open (staging prop null) renders the release card, not the frozen one', () => {
-      const closed = render({ limit: 40, nextLimit: 45, staging: { lowIncome: false } });
-      const open = render({ limit: 40, nextLimit: 50, staging: null });
-      expect(open).toContain('data-testid="next-loan-card"');
-      expect(open).not.toEqual(closed);
    });
 });

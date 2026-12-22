@@ -12,6 +12,7 @@ import { useLimitGrowth } from '@/hooks/useLimitGrowth';
 import { LIMIT_CLAIMS_QUERY_KEY, useLimitClaims } from '@/hooks/useLimitClaims';
 
 import { useLocalization } from '@/i18n';
+import { isRaiseAmountHidden, useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { fetchUser } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
@@ -77,14 +78,23 @@ const hideForSession = (id: string) => {
 
 const isPageVisible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
 
-/** +$1 rule (spec design-plus-one §2.2): the early spin's words. */
+/** +$1 rule (spec design-plus-one §2.2): the early spin's words. h* = the same while raises are hidden (raise_amount_hidden). */
 export const PLUS_ONE_SPIN_COPY = {
-   en: { floorTitle: '+$1 for you', line: '+$1 for sure. Maybe +$2.' },
+   en: {
+      floorTitle: '+$1 for you',
+      line: '+$1 for sure. Maybe +$2.',
+      hFloorTitle: 'A limit boost for you',
+      hLine: 'You get a boost for sure.'
+   },
    fil: {
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       floorTitle: "+$1 para sa'yo",
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
-      line: 'Sigurado ang +$1. Baka +$2 pa.'
+      line: 'Sigurado ang +$1. Baka +$2 pa.',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+      hFloorTitle: "Dagdag sa limit para sa'yo",
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+      hLine: 'Siguradong may dagdag ka.'
    }
 };
 
@@ -99,7 +109,8 @@ export const plusOneSpinView = ({
    amount,
    bonus,
    lost,
-   locale
+   locale,
+   hideAmount = isRaiseAmountHidden()
 }: {
    on: boolean;
    tier: number | null;
@@ -108,6 +119,7 @@ export const plusOneSpinView = ({
    bonus: number;
    lost: boolean;
    locale?: string;
+   hideAmount?: boolean;
 }): { sliceValues: number[] | null; plusOne: { line: string | null; floorTitle: string | null; noWheel: boolean } } | null => {
    if (!on) return null;
    const t = PLUS_ONE_SPIN_COPY[locale === 'fil' ? 'fil' : 'en'];
@@ -115,8 +127,8 @@ export const plusOneSpinView = ({
    return {
       sliceValues: slices && slices.length >= 4 ? slices : null,
       plusOne: {
-         line: tier === 2 ? t.line : null,
-         floorTitle: !lost && bonus <= 0 && amount > 0 && amount <= floor ? t.floorTitle : null,
+         line: tier === 2 ? (hideAmount ? t.hLine : t.line) : null,
+         floorTitle: !lost && bonus <= 0 && amount > 0 && amount <= floor ? (hideAmount ? t.hFloorTitle : t.floorTitle) : null,
          noWheel: !(slices && slices.length >= 4)
       }
    };
@@ -137,6 +149,7 @@ export default function LimitSpinPrompt({
    const { locale } = useLocalization();
    const cardsV2 = useCardsV2Enabled();
    const t = SPIN_WAIT_COPY[locale === 'fil' ? 'fil' : 'en'];
+   const hideAmount = useRaiseAmountHidden();
    // Their own top of the ladder, for the badge and the "win +$1" offer: only once it is known.
    const { ceiling: ceilingRow, known: ceilingKnown } = useLimitCeilingState(enabled);
    const ceiling = ceilingRow?.ceiling ?? null;
@@ -312,7 +325,7 @@ export default function LimitSpinPrompt({
                   {/* The days they wait: something fun to do (2026-11-28). On their rule since the switch the game is
                    offered without the "+$1 on your spin" promise: that bonus is not added to those spins. */}
                   <a href="/game" className="text-[14px] font-semibold text-[#6010D2] dark:text-[#C4B8FF]">
-                     {onBudget || !ceilingKnown ? t.chompPlain : t.chomp}
+                     {onBudget || !ceilingKnown ? t.chompPlain : hideAmount ? t.hChomp : t.chomp}
                   </a>
                </div>
             </section>
@@ -342,7 +355,8 @@ export default function LimitSpinPrompt({
               amount: view.amount,
               bonus: view.bonus,
               lost: view.lost,
-              locale
+              locale,
+              hideAmount
            })
          : null;
 

@@ -6,6 +6,7 @@ import SpinCard from '@/components/cards2/SpinCard';
 import { useFloatingParticles } from '@/components/motion/TapDelight';
 
 import { useLocalization } from '@/i18n';
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { afterSpinSave, getSpinResultView, pickLandingSlices } from '@/views/dashboard-v2/limitSpinDisplay';
 // Pandesal hub hook (spec 6q): a missed spin hands off to "While you wait" when the hub is on.
 import { LostSpinHandoff } from '@/views/pandesal/entry';
@@ -33,6 +34,8 @@ import CapHandoff from '@/views/tansan/CapHandoffLazy';
 // slices and the prize are Pandesal (server-drawn, always a prize) and nothing about the limit is shown: no "$",
 // no "New limit", no badge, no bottle cap, no "So close" extra turn, no Shark offer. It ends on "Play a game"
 // (games on) and "Visit the bakery" (bakery on). Always this drawing, also with cards v2.
+// 2026-12-22 (switch raise_amount_hidden): before it lands, no slice says how many dollars: a winning slice shows a
+// star (WIN_MARK), "Try again" stays as it is. The slice it lands on, and the big number, show the amount.
 type Slice = { value: number | 'again' | 'limit'; fill: string; light: string; ink: string };
 const SLICES: readonly Slice[] = [
    { value: 3, fill: '#e8244f', light: '#ff6b8a', ink: '#fff' },
@@ -46,6 +49,8 @@ const SLICES: readonly Slice[] = [
    { value: 3, fill: '#8a2be2', light: '#b875ff', ink: '#fff' },
    { value: 5, fill: '#e6199b', light: '#ff62c6', ink: '#fff' }
 ];
+/** A winning slice while the amounts are hidden (raise_amount_hidden). Same mark as the cards v2 wheel. */
+const WIN_MARK = '★';
 /** The first spin ladder's slices, in order (cards v2 draws the same list). */
 export const FIRST_LADDER_SLICE_VALUES: ReadonlyArray<number | 'again'> = SLICES.map((slice) => slice.value as number | 'again');
 // Other slice sets (the borrower's own list, limitSpinDisplay tierWheelSlices) borrow these colours in order.
@@ -133,6 +138,7 @@ const COPY = {
       newLimit: 'New limit',
       top: 'You reached the top! 🏆',
       play: 'Win +$1 for your next spin 🦈',
+      hPlay: 'Win a bonus for your next spin 🦈',
       later: 'Later',
       done: 'Keep it up 💪',
       saveFailed: 'Couldn’t save. Try again.'
@@ -150,6 +156,8 @@ const COPY = {
       newLimit: 'Bagong limit',
       top: 'Naabot mo ang tuktok! 🏆',
       play: 'Manalo ng +$1 sa susunod mong spin 🦈',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+      hPlay: 'Manalo ng bonus sa susunod mong spin 🦈',
       later: 'Mamaya',
       done: 'Tuloy lang 💪',
       saveFailed: 'Hindi na-save. Subukan ulit.'
@@ -231,6 +239,7 @@ function LimitSpinWheelV1({
    const t = COPY[locale === 'fil' ? 'fil' : 'en'];
    const pd = pandesal;
    const lang = pdlLang(locale);
+   const hideAmount = useRaiseAmountHidden();
    const [rotation, setRotation] = useState(0);
    const limitLocked = Boolean(pandesal?.limit?.locked);
    const limitWon = Boolean(pandesal?.limit?.won);
@@ -254,7 +263,7 @@ function LimitSpinWheelV1({
    const done = phase === 'done';
    // The win's own moment (stars, the glowing slice, the number): never after a lost spin.
    const won = done && !isLost;
-   const { badge, upNext, showTop, offerPlay } = getSpinResultView({ fromLimit, toLimit, ceiling, ceilingKnown, sharkOffer });
+   const { badge, upNext, showTop, offerPlay } = getSpinResultView({ fromLimit, toLimit, ceiling, ceilingKnown, sharkOffer, hideAmount });
    const canOfferPlay = offerPlay && !isLost;
    // Failed saves in a row: the first shows a line and lets them tap again; the second gives up (afterSpinSave).
    const failures = useRef(0);
@@ -377,7 +386,11 @@ function LimitSpinWheelV1({
                   {pd ? tt(lang, pd.kind === 'early' ? 'wTitleExtra' : 'wTitle') : phase === 'again' ? t.again : t.title}
                </p>
                <p className="text-[14px] leading-[20px] text-[#70617F] dark:text-[#A89BB8]">
-                  {pd ? tt(lang, pd.limit && !pd.limit.locked ? 'wBodyLimit' : 'wBody') : phase === 'again' ? t.againBody : t.body}
+                  {pd
+                     ? tt(lang, pd.limit && !pd.limit.locked ? (hideAmount ? 'hwBodyLimit' : 'wBodyLimit') : 'wBody')
+                     : phase === 'again'
+                       ? t.againBody
+                       : t.body}
                </p>
             </>
          )}
@@ -464,6 +477,8 @@ function LimitSpinWheelV1({
                         const [x2, y2] = point(start + sliceDeg, 104);
                         const [tx, ty] = point(start + sliceDeg / 2, 75);
                         const [px, py] = point(start, 101);
+                        // Hidden until the wheel has stopped on this slice.
+                        const hidden = hideAmount && !(won && landed === index);
                         return (
                            <g key={index}>
                               <path
@@ -504,7 +519,7 @@ function LimitSpinWheelV1({
                                           </tspan>
                                        </text>
                                     ) : slice.value === 'limit' ? (
-                                       // The limit slice: "+$1" over "limit" (a lock over "+$1" while locked).
+                                       // The limit slice: "+$1" over "limit" (a lock over "+$1" while locked). Hidden: "↑" / the lock over "limit".
                                        <text textAnchor="middle" fontWeight="900" fill={slice.ink}>
                                           <tspan
                                              x="0"
@@ -514,10 +529,10 @@ function LimitSpinWheelV1({
                                              strokeWidth="3"
                                              paintOrder="stroke"
                                           >
-                                             {limitLocked ? '\u{1F512}' : '+$1'}
+                                             {limitLocked ? '\u{1F512}' : hidden ? '↑' : '+$1'}
                                           </tspan>
                                           <tspan x="0" dy={limitLocked ? '15' : '13'} fontSize="9.5">
-                                             {limitLocked ? '+$1' : tt(lang, 'wLimitSlice')}
+                                             {limitLocked && !hidden ? '+$1' : tt(lang, 'wLimitSlice')}
                                           </tspan>
                                        </text>
                                     ) : pd ? (
@@ -548,7 +563,7 @@ function LimitSpinWheelV1({
                                           strokeWidth="3"
                                           paintOrder="stroke"
                                        >
-                                          +${relabel?.index === index ? relabel.value : slice.value}
+                                          {hidden ? WIN_MARK : `+$${relabel?.index === index ? relabel.value : slice.value}`}
                                        </text>
                                     )}
                                  </g>
@@ -799,7 +814,7 @@ function LimitSpinWheelV1({
                      className="h-[52px] w-full rounded-2xl bg-[linear-gradient(180deg,#7a2cf0,#5a0fc8)] text-[17px] font-extrabold text-white shadow-[0_5px_0_#3d0890,0_10px_20px_rgba(96,16,210,0.3)] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3d0890] disabled:opacity-70"
                      style={{ animation: 'lswBadge 400ms ease-out 1.1s both' }}
                   >
-                     {canOfferPlay ? t.play : t.done}
+                     {canOfferPlay ? (hideAmount ? t.hPlay : t.play) : t.done}
                   </button>
                   {canOfferPlay ? (
                      <button

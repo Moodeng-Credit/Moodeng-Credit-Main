@@ -378,6 +378,57 @@
    font-weight: 900;
    color: var(--ink);
 }
+/* "Your limit grew": lavender paper (the line on it is purple), no dots behind the dial. */
+.c2 .ph.grow {
+   --paper: #f4f1fb;
+   --tint: #ddd6f5;
+   --deep: #5a4a9a;
+   color: var(--ink);
+}
+.c2 .ph.grow .body {
+   background: var(--paper);
+}
+.dark .c2 .ph.grow {
+   --paper: #1b1525;
+   --ink: #f3eefc;
+   --deep: #c4b8ff;
+}
+.dark .c2 .ph.grow .say {
+   color: #2b2340;
+}
+/* "Later": a full-size tap target, and readable on the dark paper. */
+.c2 .ph.grow .lnk {
+   min-height: 44px;
+}
+.dark .c2 .ph.grow .lnk {
+   color: var(--deep) !important;
+}
+.c2 .growtag {
+   position: absolute;
+   right: 0;
+   bottom: 26px;
+   z-index: 4;
+   /* Clear of the blocks (196px) on a 320px phone too. */
+   width: clamp(120px, calc(100% - 200px), 170px);
+}
+.c2 .growtag .tag.small {
+   width: 100%;
+   margin: 0;
+}
+.c2 .growtag .tag.small b {
+   top: 22%;
+   font-size: clamp(26px, 8vw, 34px);
+}
+@media (prefers-reduced-motion: no-preference) {
+   .c2 .grow.on:not(.still) .growtag b {
+      animation: c2-tagin 0.2s ease-out both;
+   }
+   @keyframes c2-tagin {
+      from {
+         opacity: 0;
+      }
+   }
+}
 .c2 .grow .scene {
    height: 292px;
 }
@@ -426,6 +477,10 @@
 }
 .c2 .on .hopper .f3 {
    opacity: 1;
+}
+.c2 .on.still .hopper,
+.c2 .on.still .hopper img {
+   animation: none !important;
 }
 @media (prefers-reduced-motion: no-preference) {
    .c2 .on .hopper {
@@ -716,11 +771,11 @@
          transform: translateX(7px) rotate(10deg);
       }
    }
-   .c2 .grow[data-state='after'] .confetti,
+   .c2 .grow:not(.still)[data-state='after'] .confetti,
    .c2 .spin.big[data-state='after'] .confetti {
       display: block;
    }
-   .c2 .grow[data-state='after'] .confetti i,
+   .c2 .grow:not(.still)[data-state='after'] .confetti i,
    .c2 .spin.big[data-state='after'] .confetti i {
       animation: c2-conf 1.4s ease-in var(--d) both;
    }
@@ -2064,6 +2119,11 @@
    }
 }
 @media (max-width: 345px) {
+   /* "Mag-request ng bagong loan" on one line. */
+   .c2 .ph.grow .go {
+      font-size: 16px;
+      padding-inline: 8px;
+   }
    .c2 .spin .lnk {
       font-size: 12.5px;
       padding: 4px 0;

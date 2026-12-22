@@ -7,6 +7,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { bakeryPageHtml } from '@/test/bakeryClarity.render';
+import '@/test/showRaiseAmounts';
 import { readBakery, readItem } from '@/views/pandesal/api';
 import { PandesalApiProvider } from '@/views/pandesal/apiContext';
 import { dayLabel, reasonText, refusalSay, shelfCards } from '@/views/pandesal/bakeryModel';

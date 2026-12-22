@@ -8,6 +8,8 @@
 // Rules (test: src/test/tansanStrings.test.ts): every key has both languages; HARD RULE spec 0 addendum: never
 // bet, gamble, jackpot, cashback or "win money"; never "wallet" (say "your Moodeng app"); rivals are characters.
 
+import { isRaiseAmountHidden } from '@/lib/raiseAmountHidden';
+
 export type TansanLang = 'en' | 'fil';
 
 export const TANSAN_STRINGS = {
@@ -23,9 +25,13 @@ export const TANSAN_STRINGS = {
    gotBig: { en: 'Wow, a big one!', fil: 'Wow, malaki ito!' },
    goldH: { en: 'Golden cap!', fil: 'Gintong tansan!' },
    goldL: { en: '+$1 on your limit is yours to claim.', fil: 'May +$1 sa limit mo. I-claim na.' },
+   // raise_amount_hidden (owner, 2026-12-22): the golden cap before the Claim tap, without the dollars.
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   hGoldL: { en: 'A limit boost is yours to claim.', fil: 'May dagdag sa limit mo. I-claim na.' },
    goldPrint: { en: 'to claim', fil: 'i-claim' },
    use: { en: 'Use your points', fil: 'Gamitin ang points mo' },
    claim: { en: 'Claim +$1', fil: 'Kunin ang +$1' },
+   hClaim: { en: 'Claim', fil: 'Kunin' },
    album: { en: 'Your caps', fil: 'Mga tansan mo' },
    of: { en: '{a} of {b}', fil: '{a} sa {b}' },
    fiSay: { en: 'Fiesta time!', fil: 'Fiesta na!' },
@@ -56,6 +62,8 @@ export const TANSAN_STRINGS = {
    toBakery: { en: 'Take them to the bakery', fil: 'Dalhin sa panaderya' },
    goBakery: { en: 'Go to the bakery', fil: 'Pumunta sa panaderya' },
    waiting: { en: 'Your +$1 is waiting', fil: 'Naghihintay ang +$1 mo' },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   hWaiting: { en: 'A limit boost is waiting', fil: 'May naghihintay na dagdag sa limit mo' },
    hMunch: { en: 'Tap fast! Every tap is a bite.', fil: 'Bilisan ang tap! Bawat tap, isang kagat.' },
    hBite: { en: 'Slide her under the food', fil: 'I-slide siya sa ilalim ng pagkain' },
    hTug: { en: 'Swipe the rope this way →', fil: 'I-swipe ang lubid pakanan →' },
@@ -158,6 +166,10 @@ export function tansanText(lang: TansanLang, key: TansanKey, vars?: Record<strin
 
 export type TansanT = (key: TansanKey, vars?: Record<string, string | number>) => string;
 export const tansanT = (lang: TansanLang): TansanT => (key, vars) => tansanText(lang, key, vars);
+
+/** The print under a golden liner: the dollars, or an arrow while the raise still waits for Claim and amounts are hidden. */
+export const goldCapMark = (golden: { amount: number; newLimit: number | null } | null, hideAmount: boolean = isRaiseAmountHidden()): string =>
+   hideAmount && golden?.newLimit == null ? '↑' : `+$${golden?.amount ?? 1}`;
 
 export const GAME_TITLE = { munch: 'gMunch', bite: 'gBite', tug: 'gTug', bangka: 'gBangka' } as const;
 export const GAME_HINT = { munch: 'hMunch', bite: 'hBite', tug: 'hTug', bangka: 'hBangka' } as const;

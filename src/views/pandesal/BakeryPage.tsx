@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { newTradeKey } from '@/views/pandesal/api';
 import { PANDESAL_KEYS, useAfterLimitChange, useOnce, usePandesalApi, useStill } from '@/views/pandesal/apiContext';
 import { ItemArt, LimitSign, PDL_ART, RollIcon } from '@/views/pandesal/art';
@@ -387,6 +388,7 @@ function ClaimCard({
 export function BakeryView() {
    const { locale } = useLocalization();
    const lang = pdlLang(locale);
+   const hideAmount = useRaiseAmountHidden();
    const api = usePandesalApi();
    const queryClient = useQueryClient();
    const afterLimit = useAfterLimitChange();
@@ -542,7 +544,7 @@ export function BakeryView() {
             earned: res.earned,
             ...(res.result?.item === 'limit' ? { limit: res.result.newLimit, month: res.result.month ?? before.month } : {})
          });
-         setDone(doneView(res, before, lang));
+         setDone(doneView(res, before, lang, hideAmount));
          setLimitClaimed(null);
          go('done');
          if (res.item === 'limit') afterLimit();
@@ -559,7 +561,7 @@ export function BakeryView() {
          } else setFailed(true);
       });
 
-   const cards = useMemo(() => (s ? shelfCards(s, lang) : []), [s, lang]);
+   const cards = useMemo(() => (s ? shelfCards(s, lang, hideAmount) : []), [s, lang, hideAmount]);
 
    if (shelfQ.isLoading) return <div className="pdl-cell" aria-busy="true" style={{ height: 420 }} />;
    if (!s) {
@@ -602,7 +604,7 @@ export function BakeryView() {
       );
    }
 
-   const counter = view === 'counter' && sel ? counterView(s, sel, armed, lang) : null;
+   const counter = view === 'counter' && sel ? counterView(s, sel, armed, lang, hideAmount) : null;
    const pose = view === 'counter' ? 'baker-slide' : view === 'done' ? 'baker-clap' : 'baker';
    const say = view === 'counter' ? bt(lang, 'here') : view === 'done' && done ? done.say : stallSay(s, lang, tip);
    const res = done?.kind === 'limit' ? 'limit' : (done?.kind ?? '');
@@ -630,7 +632,7 @@ export function BakeryView() {
                <div className="tray" data-tray />
                {shownSel && view !== 'stall' ? (
                   <div className="obj" data-obj>
-                     <ItemArt id={shownSel} label={done?.kind === 'fee' ? done.art : itemArtLabel(shownSel)} />
+                     <ItemArt id={shownSel} label={done?.kind === 'fee' ? done.art : itemArtLabel(shownSel, undefined, hideAmount)} />
                   </div>
                ) : null}
                {signTo !== null && signTo !== undefined ? (

@@ -11,7 +11,6 @@ import { FeeDiscountLine } from '@/components/feeDiscount/FeeDiscountLine';
 import { whichLoanView } from '@/lib/whichLoan';
 import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
 import LimitSpinWheel from '@/views/dashboard-v2/components/LimitSpinWheel';
-import NextLoanCard from '@/views/dashboard-v2/components/NextLoanCard';
 import { ShowIncomeCardView } from '@/views/dashboard-v2/components/ShowIncomeCard';
 import { getLostSpinView, tierWheelSlices } from '@/views/dashboard-v2/limitSpinDisplay';
 import WhichLoanCard from '@/views/dashboard/components/WhichLoanCard';
@@ -22,7 +21,6 @@ import WhichLoanCard from '@/views/dashboard/components/WhichLoanCard';
 
 const state = { locale: 'en', claims: { total: 0, sureWaiting: false }, pending: false, failed: false };
 vi.mock('@/i18n', () => ({ useLocalization: () => ({ locale: state.locale }) }));
-vi.mock('@/lib/isLikelyPhilippines', () => ({ isLikelyPhilippines: () => true }));
 vi.mock('@/hooks/useLimitClaims', () => ({
    useLimitClaims: () => ({ claims: state.claims, known: true }),
    useClaimLimitIncrease: () => ({ isPending: state.pending, isError: state.failed, mutate: () => undefined })
@@ -91,9 +89,8 @@ describe.each(FLAG_OFF)('cards v2 flag %s: today’s markup', (flag) => {
       }
    });
 
-   it('next loan card at the ceiling, and the income card', () => {
+   it('the income card', () => {
       setFlag();
-      expect(html(NextLoanCard, { dues: [], limit: 35, nextLimit: 45, atCeiling: true, ceiling: 35 })).toMatchSnapshot('at ceiling');
       expect(
          renderToStaticMarkup(
             createElement(MemoryRouter, null, createElement(ShowIncomeCardView, { language: 'en', onLater: () => undefined }))

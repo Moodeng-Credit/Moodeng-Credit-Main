@@ -1,3 +1,4 @@
+import { isRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 
 // Shark Chomp rewards (public.chomp_level_reward). The game no longer gives Pandesal (spec 6d: only on-time
@@ -91,13 +92,41 @@ export const LUCKY_TRY_LOST_LINE = {
    fil: '🍀 Walang panalo ngayon. Subukan ulit bukas'
 } as const;
 
+/** raise_amount_hidden (owner, 2026-12-22): a win that has not landed yet, without the dollars. */
+export const LUCKY_TRY_WAITING_LINES = {
+   en: {
+      savedNeedsRepay: 'Limit boost saved. Repay a loan on time to unlock it.',
+      bankFull: '🍀 You won, but your saved boosts are full. This one was not added',
+      banked: '🍀 You won! A limit boost is saved for you',
+      claim: '🍀 You won! A limit boost is waiting. Claim it on Home'
+   },
+   fil: {
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+      savedNeedsRepay: 'Naka-save ang dagdag sa limit. Magbayad ng loan on time para ma-unlock ito.',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+      bankFull: '🍀 Panalo ka, pero puno na ang naka-save mong dagdag. Hindi naidagdag ang isang ito',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+      banked: '🍀 Panalo ka! May naka-save na dagdag sa limit mo',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+      claim: '🍀 Panalo ka! May naghihintay na dagdag sa limit mo. I-claim sa Home'
+   }
+} as const;
+
 /**
  * The one line the game shows after a lucky try. A win that waits is never said as "your limit is now".
  * `showLimit` false = don't name the new limit (the quest screen shows its own number). `locale` 'fil' = the
- * lost line in Filipino (the win lines are English only, as before).
+ * lost line in Filipino (the win lines are English only, as before). `hideAmount` (raise_amount_hidden) = a win
+ * that still waits is said without the dollars; a win that landed is said as before.
  */
-export function luckyTryLine(lucky: LuckyTry, showLimit = true, locale?: string): string {
+export function luckyTryLine(lucky: LuckyTry, showLimit = true, locale?: string, hideAmount: boolean = isRaiseAmountHidden()): string {
    if (lucky.won) {
+      if (hideAmount) {
+         const h = LUCKY_TRY_WAITING_LINES[locale === 'fil' ? 'fil' : 'en'];
+         if (lucky.savedNeedsRepay) return h.savedNeedsRepay;
+         if (lucky.bankFull) return h.bankFull;
+         if (lucky.banked) return h.banked;
+         if (lucky.claim) return h.claim;
+      }
       // Saved until they repay a loan on time (owner, 2026-11-30): exactly this line, with the real amount.
       if (lucky.savedNeedsRepay) return `+$${lucky.amount ?? 1} saved. Repay a loan on time to unlock it.`;
       // Their saved +$1s are full: nothing was added, so never "saved" and never "on your limit".

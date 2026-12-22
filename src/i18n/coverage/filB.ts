@@ -632,7 +632,8 @@ export const filipinoCoverageB: Record<string, string> = {
    'A photo of your ID and a quick selfie.': 'Isang litrato ng ID mo at mabilis na selfie.',
    'No ID like these?': 'Walang ganitong ID?',
    // src/views/dashboard/components/LoanRequestModal.tsx (fixed terms)
-   '30 days to pay. On time = a bigger limit next time.': '30 araw para magbayad. On time = mas mataas na limit sa susunod.',
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   '30 days to pay. On time = probably a bigger limit next time.': '30 araw para magbayad. On time = malamang mas mataas na limit sa susunod.',
    'Join on Facebook': 'Sumali sa Facebook',
 
    // src/views/dashboard/components/TrustScoreSection.tsx

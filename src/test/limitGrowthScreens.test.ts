@@ -15,10 +15,7 @@ import { previewMonthGrowth, previewPaidGrowth, previewRepayGrowth } from '@/lib
 import type { Loan } from '@/types/loanTypes';
 import { PLUS_ONE_SPIN_COPY, plusOneSpinView } from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import { getMonthBarView, MONTH_BAR_COPY, showMonthBar } from '@/views/dashboard-v2/components/MonthGrowthBar';
-import NextLoanCard from '@/views/dashboard-v2/components/NextLoanCard';
 import { getFastRepayNotice, growthChoiceFor } from '@/views/dashboard-v2/fastRepayNotice';
-import type { LadderRuleView } from '@/views/dashboard-v2/limitSpinDisplay';
-import type { DashboardV2Due } from '@/views/dashboard-v2/types';
 import { goalLine } from '@/views/pandesal/TodayCard';
 import { TODAY_STRINGS } from '@/views/pandesal/todayStrings';
 import { getLimitStreakView, PAID_CAROUSEL_COPY, paidCarouselSlides, paidSpinKind } from '@/views/repay/PaidCarousel';
@@ -243,69 +240,8 @@ describe('§3 month bar', () => {
 
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-12-10T02:00:00Z');
-const due = (): DashboardV2Due =>
-   ({
-      id: LOAN,
-      amount: 16.5,
-      daysRemaining: 20,
-      deadline: new Date(NOW + 20 * DAY).toISOString(),
-      rewardFrom: new Date(NOW + 5 * DAY).toISOString(),
-      fundedAt: new Date(NOW - 10 * DAY).toISOString(),
-      principal: 15,
-      zone: 'Asia/Manila',
-      lenderName: 'a moo-lender',
-      isOverdue: false
-   }) as DashboardV2Due;
-const LADDER = { mode: 'budget', prior: 'step', budget: 3, budgetLeft: 3, step: 1, prizes: [1], earlyDays: 7 } as const;
-const card = (growth?: LimitGrowth | null, ladder: LadderRuleView = LADDER, over: Partial<DashboardV2Due> = {}) => {
-   locale.current = 'en';
-   const props = { dues: [{ ...due(), ...over }], limit: 15, nextLimit: 16, ceiling: 25, ladder, now: NOW };
-   return renderToStaticMarkup(createElement(NextLoanCard, growth === undefined ? props : { ...props, growth }));
-};
 
 describe('off = exactly as today (rendered)', () => {
-   it('NextLoanCard: null and on:false render the same markup as no prop', () => {
-      const today = card();
-      expect(card(null)).toBe(today);
-      expect(card(OFF)).toBe(today);
-   });
-   it('NextLoanCard on: the server number and the month bar', () => {
-      const html = card(previewMonthGrowth('1', LOAN));
-      expect(html).toContain('$18');
-      expect(html).toContain('This month: $1 of $3 used');
-   });
-   it('NextLoanCard while a raise waits to be claimed: no month bar, no total that counts it', () => {
-      const html = card(hideWaitingRaise(previewMonthGrowth('1', LOAN)!, true));
-      expect(html).not.toMatch(/This month|of \$3|\$18/);
-      // Their limit now ($15) and one step of theirs: what the next loan adds, nothing about the raise that waits.
-      expect(html).toContain('$16');
-      expect(html).toContain('Now: +$1');
-   });
-   it('NextLoanCard, month used up, a loan out: what to pay and by when, nothing about the limit', () => {
-      const month = previewMonthGrowth('3', LOAN)!;
-      const full = { ...month, openLoan: { ...month.openLoan!, phase: 'full' } as NonNullable<LimitGrowth['openLoan']> };
-      const onRule = { fundedAt: new Date(NOW - 2 * DAY).toISOString() };
-      // A loan from before the switch (the old +$10 rule), one on their rule since, a raise waiting.
-      for (const html of [
-         card(month),
-         card(full),
-         card(month, { ...LADDER, budgetLeft: 0 }, onRule),
-         card(hideWaitingRaise(month, true), { ...LADDER, budgetLeft: 0 }, onRule),
-         card(null, { ...LADDER, budgetLeft: 0 }, onRule)
-      ]) {
-         expect(html).toContain('Pay by');
-         expect(html).toContain('next-loan-dates');
-         expect(html).not.toMatch(/next loan<|Stays the same|limit|this month|again|best days|Best days|next-loan-chip|next-loan-advice|\$1[58]</);
-      }
-   });
-   it('NextLoanCard: the "Now / From" strip only in the early days with more to come (never +$0, never in grace/late)', () => {
-      expect(card(previewMonthGrowth('1', LOAN))).toContain('Now: +$1');
-      expect(card(previewMonthGrowth('3', LOAN))).not.toMatch(/Now: \+\$|\+\$0/);
-      for (const phase of ['full', 'grace', 'late']) {
-         const g = previewMonthGrowth('1', LOAN)!;
-         expect(card({ ...g, openLoan: { ...g.openLoan!, phase } as NonNullable<LimitGrowth['openLoan']> })).not.toContain('Now: +$');
-      }
-   });
    it('fast-repay notice: growth null / off = the same answer as before', () => {
       const HOUR = 3_600_000;
       const loan = {

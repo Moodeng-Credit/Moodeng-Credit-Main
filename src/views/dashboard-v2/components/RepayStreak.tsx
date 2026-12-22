@@ -11,6 +11,7 @@ import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useLocalization } from '@/i18n';
 import { buildCalendarLinks, prefersIcsCalendar } from '@/lib/calendarLinks';
 import type { ClaimableVoucher, MyRewards, RepayStreak } from '@/lib/friendReferrals';
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import {
    getRewardRuleCopy,
    getStreakCardCopy,
@@ -150,8 +151,10 @@ const TRACKER_COPY = {
  */
 export function RepayStreakCard({ streak, limit = 0, nextLimit = 0 }: { streak: RepayStreak; limit?: number; nextLimit?: number }) {
    const { locale } = useLocalization();
+   const hideAmount = useRaiseAmountHidden();
    const showStreak = hasStreakToShow(streak);
-   const showLimit = limit > 0 && nextLimit > limit;
+   // raise_amount_hidden: never the next limit's number.
+   const showLimit = !hideAmount && limit > 0 && nextLimit > limit;
    const unit = useStreakRewardUnit(showStreak);
    if (!showStreak && !showLimit) return null;
    const copy = getStreakCardCopy(streak, locale, unit);
@@ -216,24 +219,24 @@ function EarlyPaidCard({ locale, unit = PHP_REWARD }: { locale: string; unit?: S
 }
 
 /**
- * "Add to calendar" for a loan's due day: 9:00 that morning in the borrower's own zone, with an alert
+ * The calendar icon beside a loan's due day ("Add to calendar"): 9:00 that morning in the borrower's own zone, with an alert
  * the day before too. Opens the phone's calendar (Google link, or an .ics on Apple devices), so it works
  * for phone-only accounts.
  */
-export function AddDueToCalendar({ due, rewardLine }: { due: DashboardV2Due; rewardLine: string | null }) {
+export function AddDueToCalendar({ due, label }: { due: DashboardV2Due; label: string }) {
    const link = useMemo(() => {
       const deadline = new Date(due.deadline);
       if (Number.isNaN(deadline.getTime())) return null;
       // The deadline is midnight after the due day, so 15 hours earlier is 9:00 on the due day.
       const links = buildCalendarLinks({
          title: `Repay Moodeng loan · $${formatCurrency(due.amount)}`,
-         details: `${rewardLine ? `${rewardLine}. ` : ''}Repay today at https://moodeng.app/repay`,
+         details: 'Repay today at https://moodeng.app/repay',
          start: new Date(deadline.getTime() - 15 * 3_600_000),
          minutes: 30,
          alertsMinutesBefore: [0, 24 * 60]
       });
       return prefersIcsCalendar() ? { href: links.ics, download: 'moodeng-loan-due.ics' } : { href: links.google, download: undefined };
-   }, [due.amount, due.deadline, rewardLine]);
+   }, [due.amount, due.deadline]);
 
    if (!link) return null;
    return (
@@ -242,10 +245,10 @@ export function AddDueToCalendar({ due, rewardLine }: { due: DashboardV2Due; rew
          download={link.download}
          target={link.download ? undefined : '_blank'}
          rel="noreferrer"
-         className="flex h-[34px] shrink-0 items-center gap-1 rounded-full bg-[#F3EEFB] px-3 text-[13px] font-semibold text-[#5640e0] transition-transform duration-150 active:scale-[0.94] dark:bg-[#2A2138] dark:text-[#c4b8ff]"
+         aria-label={label}
+         className="-mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-[#5640e0] transition-transform duration-150 active:scale-90 dark:text-[#c4b8ff]"
       >
-         <CalendarPlus className="h-4 w-4" aria-hidden="true" />
-         Add to calendar
+         <CalendarPlus className="h-[22px] w-[22px]" aria-hidden="true" />
       </a>
    );
 }

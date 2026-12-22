@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { Lock } from 'lucide-react';
+import { ChevronRight, Lock } from 'lucide-react';
 
 import { useLocalization } from '@/i18n';
 import { inviteLang, inviteText, type PandesalInvite } from '@/views/referral/inviteRewardCopy';
@@ -150,8 +150,8 @@ export function SharkFighterCard({
    );
 }
 
-/** Dashboard: one line of stamps that opens /affiliate. */
-export function MiniStampStrip({
+/** The home's More card: one row with the stamps, opens /affiliate. */
+export function SharkFighterRow({
    stamps,
    every,
    rewardUsd,
@@ -166,7 +166,7 @@ export function MiniStampStrip({
    bonusUsd: number;
    unlocked: boolean;
    onOpen: () => void;
-   /** Pandesal mode: amounts in Pandesal; null = cash, unchanged. */
+   /** Pandesal mode: amounts in Pandesal; null = cash. */
    pandesal?: PandesalInvite | null;
 }) {
    const { locale } = useLocalization();
@@ -177,41 +177,46 @@ export function MiniStampStrip({
       <button
          type="button"
          onClick={onOpen}
-         className="mx-5 flex w-[calc(100%-40px)] flex-col gap-2 rounded-[20px] bg-white px-4 py-3.5 text-left shadow-[var(--dv2-shadow)] transition-transform duration-150 active:scale-[0.98] dark:bg-dv2-card"
+         className="flex min-h-[60px] w-full items-center gap-3 py-2.5 text-left transition-transform duration-150 active:scale-[0.98]"
          aria-label={
             p
                ? inviteText(lang, 'miniAria', { f: filled, e: every, n: p.perFriend })
                : `Shark Fighter Card: ${filled} of ${every} friends. $${rewardUsd} per friend who repays on time.`
          }
       >
-         <span className="flex items-center justify-between">
-            <span className="text-[15px] font-black italic text-[#4c239f] dark:text-[#c4b8ff]">🦛 Shark Fighter Card</span>
-            <span className="text-[13px] font-semibold text-[#7a6fa3] dark:text-[#b3a9d9]">
+         <img src="/cards2/stamp.webp" alt="" className="h-9 w-9 shrink-0 object-contain" draggable={false} />
+         <span className="min-w-0 flex-1">
+            <span className="block text-[16px] font-semibold leading-5 text-[#040033] dark:text-[#f3eefc]">Shark Fighter Card</span>
+            <span className="block text-[13px] leading-[17px] text-[#70617f] dark:text-[#a99cb8]">
                {unlocked
                   ? p
                      ? inviteText(lang, 'miniEach', { f: filled, e: every, n: p.perFriend })
                      : `${filled} of ${every} · $${rewardUsd} each`
                   : 'Repay first to start 🔒'}
             </span>
+            <span className="mt-1.5 flex flex-wrap gap-1" aria-hidden="true">
+               {Array.from({ length: every }, (_, index) =>
+                  index < filled ? (
+                     <img key={index} src={stampSrc(index)} alt="" className="h-5 w-5 rounded-full object-cover" draggable={false} />
+                  ) : index === every - 1 ? (
+                     <span
+                        key={index}
+                        className="flex h-5 w-5 items-center justify-center rounded-full text-[10px]"
+                        style={{ backgroundImage: GOLD_GRADIENT }}
+                        title={p ? inviteText(lang, 'bonusCell', { b: p.bonus }) : `+$${bonusUsd}`}
+                     >
+                        🎁
+                     </span>
+                  ) : (
+                     <span
+                        key={index}
+                        className="h-5 w-5 rounded-full border-[1.5px] border-dashed border-[#b9a8ff] dark:border-[#4a3f7a]"
+                     />
+                  )
+               )}
+            </span>
          </span>
-         <span className="flex items-center justify-between" aria-hidden="true">
-            {Array.from({ length: every }, (_, index) =>
-               index < filled ? (
-                  <img key={index} src={stampSrc(index)} alt="" className="h-7 w-7 rounded-full object-cover" draggable={false} />
-               ) : index === every - 1 ? (
-                  <span
-                     key={index}
-                     className="flex h-7 w-7 items-center justify-center rounded-full text-[13px]"
-                     style={{ backgroundImage: GOLD_GRADIENT }}
-                     title={p ? inviteText(lang, 'bonusCell', { b: p.bonus }) : `+$${bonusUsd}`}
-                  >
-                     🎁
-                  </span>
-               ) : (
-                  <span key={index} className="h-7 w-7 rounded-full border-2 border-dashed border-[#d6ceff] dark:border-[#4a3f7a]" />
-               )
-            )}
-         </span>
+         <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[#4f36ef] dark:text-[#b3a6ff]" strokeWidth={2.4} aria-hidden="true" />
       </button>
    );
 }

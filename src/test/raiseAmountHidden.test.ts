@@ -1,15 +1,10 @@
-import { createElement } from 'react';
-
-import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CARD_SWITCHES_OFF, parseCardSwitches, setCardSwitches } from '@/lib/cardSwitches';
 import type { LimitGrowth } from '@/lib/limitGrowth';
 import { previewMonthGrowth, previewRepayGrowth } from '@/lib/limitGrowthPreview';
 import { isRaiseAmountHidden } from '@/lib/raiseAmountHidden';
-import NextLoanCard from '@/views/dashboard-v2/components/NextLoanCard';
 import { getTierOffer, tierNextLoanLine } from '@/views/dashboard-v2/limitSpinDisplay';
-import type { DashboardV2Due } from '@/views/dashboard-v2/types';
 import { goalLine } from '@/views/pandesal/TodayCard';
 import { getRepayGrowthView } from '@/views/repay/RepayGrowthChoice';
 
@@ -109,48 +104,3 @@ describe('Repay page chip (tier rule)', () => {
    });
 });
 
-describe('dashboard next-loan card', () => {
-   const DAY = 86_400_000;
-   const NOW = Date.parse('2026-12-10T02:00:00Z');
-   const due = (): DashboardV2Due =>
-      ({
-         id: LOAN,
-         amount: 16.5,
-         daysRemaining: 20,
-         deadline: new Date(NOW + 20 * DAY).toISOString(),
-         rewardFrom: new Date(NOW + 5 * DAY).toISOString(),
-         fundedAt: new Date(NOW - 10 * DAY).toISOString(),
-         principal: 15,
-         zone: 'Asia/Manila',
-         lenderName: 'a moo-lender',
-         isOverdue: false
-      }) as DashboardV2Due;
-   const LADDER = { mode: 'budget', prior: 'step', budget: 3, budgetLeft: 3, step: 1, prizes: [1], earlyDays: 7 } as const;
-   const card = (growth: LimitGrowth | null) =>
-      renderToStaticMarkup(createElement(NextLoanCard, { dues: [due()], limit: 15, nextLimit: 16, ceiling: 25, ladder: LADDER, now: NOW, growth }));
-
-   it('on: the big number is the limit they have, the chip says it can grow, the strip and advice have no dollars', () => {
-      setCardSwitches(SHOWN);
-      const shown = card(previewMonthGrowth('1', LOAN));
-      expect(shown).toContain('$18');
-      expect(shown).toContain('Now: +$1');
-      setCardSwitches(ON);
-      const hidden = card(previewMonthGrowth('1', LOAN));
-      expect(hidden).not.toContain('$18');
-      expect(hidden).toContain('$15');
-      expect(hidden).toContain('Can grow');
-      expect(hidden).toContain('Now: grows');
-      expect(hidden).toMatch(/From [A-Z][a-z]{2} \d+: grows more/);
-      expect(hidden).not.toMatch(/\+\$\d/);
-      expect(hidden).not.toContain('↑ from $');
-   });
-   it('on, without the +$1 rule: no next number either', () => {
-      setCardSwitches(SHOWN);
-      expect(card(null)).toContain('↑ from $15');
-      setCardSwitches(ON);
-      const hidden = card(null);
-      expect(hidden).not.toContain('↑ from $');
-      expect(hidden).toContain('Can grow');
-      expect(hidden).not.toMatch(/\+\$\d/);
-   });
-});

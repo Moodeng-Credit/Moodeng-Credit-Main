@@ -20,6 +20,13 @@ export const BAKERY_STRINGS = {
    spend: { en: 'Pandesal to spend', fil: 'Pandesal na pang-trade' },
    shelf: { en: 'On the shelf', fil: 'Nasa estante' },
    n_limit: { en: '+${a} on your limit', fil: '+${a} sa limit mo' },
+   // Switch raise_amount_hidden (owner, 2026-12-22): how big the boost is shows only after the trade or the claim.
+   // The h* keys below are the same lines without the amount.
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   hn_limit: { en: 'A small limit boost', fil: 'Maliit na dagdag sa limit mo' },
+   /** The same item inside "Trade {n} Pandesal for {item}?" */
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   hn_limitAsk: { en: 'a small limit boost', fil: 'maliit na dagdag sa limit mo' },
    /** CHANGED: the bakery's spin is a Moo-Spin ticket */
    n_spin: { en: 'One Moo-Spin', fil: 'Isang Moo-Spin' },
    n_lucky: { en: 'One lucky try', fil: 'Isang lucky try' },
@@ -62,8 +69,12 @@ export const BAKERY_STRINGS = {
    /** NEW (CHANGES 32): the hero's number, when spending is on */
    heroEarned: { en: '{n} earned', fil: '{n} naipon' },
    ready: { en: '+${a} ready', fil: '+${a} ready na' },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   hReady: { en: 'Boost ready', fil: 'May dagdag na' },
    visit: { en: 'Visit the bakery', fil: 'Punta sa panaderya' },
    want: { en: 'Want +${a}? Trade Pandesal', fil: 'Gusto mo ng +${a}? I-trade ang Pandesal' },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   hWant: { en: 'Want a small boost? Trade Pandesal', fil: 'Gusto mo ng maliit na dagdag? I-trade ang Pandesal' },
    /** NEW (contract refusals) */
    notNow: { en: 'Not right now', fil: 'Hindi pa ngayon' },
    /** NEW */
@@ -75,10 +86,17 @@ export const BAKERY_STRINGS = {
    luckyMiss: { en: 'Not this time.', fil: 'Hindi pa ngayon.' },
    /** NEW */
    luckyWon: { en: 'Lucky! +${a} is yours.', fil: "Swerte! Sa'yo na ang +${a}." },
+   /** Won, but waiting for their Claim tap. */
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   hLuckyWon: { en: 'Lucky! A limit boost is yours.', fil: "Swerte! Sa'yo na ang dagdag sa limit." },
    /** NEW */
    luckyKept: { en: 'Lucky! Your +${a} is kept safe for you.', fil: "Swerte! Nakatabi ang +${a} mo para sa'yo." },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   hLuckyKept: { en: 'Lucky! Your limit boost is kept safe for you.', fil: "Swerte! Nakatabi ang dagdag sa limit mo para sa'yo." },
    /** NEW */
    claimLimit: { en: 'Claim +${a}', fil: 'Kunin ang +${a}' },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   hClaimLimit: { en: 'Claim', fil: 'Kunin' },
    /** NEW */
    spinGo: { en: 'Spin now', fil: 'Mag-spin na' },
    /** Moo-Spin retired (spec 6s): a spin bought here and never spun came back. Filipino: DRAFT, native check. */
@@ -131,6 +149,11 @@ export const BAKERY_STRINGS = {
       en: "Today's lucky try at +${a}, without playing a game.",
       fil: 'Ang lucky try mo ngayong araw para sa +${a}, kahit hindi maglaro.'
    },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   hx_lucky: {
+      en: "Today's lucky try at a small limit boost, without playing a game.",
+      fil: 'Ang lucky try mo ngayong araw para sa maliit na dagdag sa limit, kahit hindi maglaro.'
+   },
    r_repay: { en: 'Opens after an on-time payment', fil: 'Bubukas pagkatapos ng on-time na bayad' },
    r_month: { en: "You've grown enough this month. Back on {d}", fil: 'Sapat na ang paglaki mo ngayong buwan. Balik sa {d}' },
    r_monthNext: {
@@ -140,6 +163,8 @@ export const BAKERY_STRINGS = {
    r_top: { en: "You're at your highest limit", fil: 'Nasa pinakamataas na limit ka na' },
    r_tried: { en: "You've had today's lucky try. Back tomorrow", fil: 'Nagamit mo na ang lucky try ngayong araw. Balik bukas' },
    r_wins: { en: "You've had {n} lucky +${a} this month. Back on {d}", fil: 'Naka-{n} lucky +${a} ka na ngayong buwan. Balik sa {d}' },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   hr_wins: { en: "You've had {n} lucky wins this month. Back on {d}", fil: 'Naka-{n} lucky win ka na ngayong buwan. Balik sa {d}' },
    r_haveOne: { en: 'You have one waiting for your next loan', fil: 'May isa ka nang naghihintay para sa susunod mong loan' },
    r_monthly: { en: 'One a month. Back on {d}', fil: 'Isa kada buwan. Balik sa {d}' },
    altMoodeng: { en: 'Moodeng', fil: 'Si Moodeng' },
@@ -188,6 +213,9 @@ export const HUB_STRINGS = {
    ok: { en: 'Okay', fil: 'Okay' },
    back: { en: 'Back', fil: 'Bumalik' },
    waiting: { en: 'Your +${a} is waiting', fil: 'Naghihintay ang +${a} mo' },
+   /** The same chip while raises are hidden until Claim (switch raise_amount_hidden). */
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   hWaiting: { en: 'A limit boost is waiting', fil: 'May naghihintay na dagdag sa limit mo' },
    jarT: { en: 'Repay jar', fil: 'Alkansya pambayad' },
    jarPick: { en: 'Pick the day you plan to repay', fil: 'Piliin ang araw na magbabayad ka' },
    jarTile0: { en: 'Pick your day', fil: 'Piliin ang araw mo' },
