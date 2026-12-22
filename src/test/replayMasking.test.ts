@@ -85,6 +85,30 @@ describe('what a recording may carry of a request', () => {
          expect(redactBody(body, `${rest}rpc/${fn}`)).toBe('[redacted body]');
    });
 
+   it('the agency flow: the company link, staff names and amounts never reach a recording', () => {
+      const secret = 'a'.repeat(64);
+      const page = JSON.stringify({ ok: true, staff: [{ name: 'Joy Ramos', status: 'confirmed' }], paydays: [{ total: 60.5 }] });
+      for (const [fn, body] of [
+         ['agency_page', JSON.stringify({ p_token: secret })],
+         ['agency_page', page],
+         ['agency_confirm_staff', JSON.stringify({ p_token: secret, p_key: 'k1', p_works: true })],
+         ['agency_staff_left', JSON.stringify({ p_token: secret, p_key: 'k1' })],
+         ['agency_row_state', JSON.stringify({ p_token: secret, p_key: 'k2', p_take: false, p_reason: 'no_pay' })],
+         ['agency_pay_late', JSON.stringify({ p_token: secret, p_key: 'k3', p_new_date: '2027-01-18' })],
+         ['agency_mark_sent', JSON.stringify({ p_token: secret, p_key: 'k3', p_total: 60.5, p_ref: 'TRANSFER-1' })],
+         ['agency_code_check', JSON.stringify({ p_code: 'NW7K4M2Q' })],
+         ['agency_join', JSON.stringify({ p_code: 'NW7K4M2Q', p_version: '2026-12-22' })],
+         ['agency_leave', '{}'],
+         ['my_agency', JSON.stringify({ on: true, company: 'Northwind Support Co.', loans: [{ amount: 16.5 }] })],
+         ['admin_agency_board', JSON.stringify({ workers: [{ name: 'Joy Ramos', username: 'joy' }] })],
+         ['admin_agency_new_link', JSON.stringify({ contact_id: 'c1', token: secret })],
+         ['admin_agency_landed', JSON.stringify({ p_payday: 'p1', p_amount: 60.5 })]
+      ])
+         expect(redactBody(body, `${rest}rpc/${fn}`)).toBe('[redacted body]');
+      // A function that only starts with the same letters is not one of them.
+      expect(redactBody('{"note":"hi"}', `${rest}rpc/agencyother`)).toBe('{"note":"hi"}');
+   });
+
    it('secrets stay out, the rest stays readable', () => {
       expect(redactBody('{"password":"x","note":"hi"}', `${rest}loans`)).toBe('{"password":"[redacted]","note":"hi"}');
       expect(redactBody(null, rest)).toBeNull();

@@ -24,6 +24,7 @@ import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 import * as stagingTiers from '@/config/creditTiersStaging';
 import { getIncomeNextLimit, getNextCreditTier, LADDER5_FROM } from '@/config/creditTiers';
 import { countsFromAt } from '@/lib/creditLeveling';
+import { myAgencySample } from '@/lib/agency/workerSample';
 import { myRecordSample } from '@/lib/creditRecordSample';
 import { loanRewardDueDate } from '@/lib/rewardDueDate';
 import type { ClaimableVoucher } from '@/lib/friendReferrals';
@@ -63,6 +64,7 @@ import LimitStaysCard from '@/views/dashboard-v2/components/LimitStaysCard';
 import LimitWhyCard from '@/views/dashboard-v2/components/LimitWhyCard';
 import MoneyNowHomeCard from '@/views/dashboard-v2/components/MoneyNowHomeCard';
 import MyRecordCard from '@/views/dashboard-v2/components/MyRecordCard';
+import PayFromPayCard from '@/views/dashboard-v2/components/PayFromPayCard';
 import RatesAnnouncement from '@/views/dashboard-v2/components/RatesAnnouncement';
 import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
 import WhoIsThisCard from '@/views/dashboard-v2/components/WhoIsThisCard';
@@ -473,6 +475,13 @@ export default function DashboardV2() {
                      <MyRecordCard className="mx-5" />
                   ) : previewParams && searchParams.has('record') ? (
                      <MyRecordCard className="mx-5" preview={myRecordSample(searchParams.get('record'))} />
+                  ) : null}
+                  {/* "Pay from your pay": her company takes each repayment from her pay (switch 'agency_flow', off by default:
+                      renders nothing until it is on for her). Preview: ?agency=none|asked|on|empty|moved|nottaken|self|declined */}
+                  {isReal ? (
+                     <PayFromPayCard className="mx-5" />
+                  ) : previewParams && searchParams.has('agency') ? (
+                     <PayFromPayCard className="mx-5" preview={myAgencySample(searchParams.get('agency'))} />
                   ) : null}
                   {/* The daily Pandesal loop: renders nothing unless spending is on for them. */}
                   {isReal ? <TodayCard className="mx-5" growth={limitGrowth} /> : null}

@@ -67,9 +67,14 @@ export const redactHeaders = (headers?: Record<string, string>) => {
 const FOLLOW_UP_URL =
    /\/rpc\/(my_followup_board|admin_followup_board|log_followup_contact|save_followup_result|sign_followup_contract|team_followup_updates)\b/i;
 
+// The agency flow (@/lib/agency): the company page's calls carry the private link's secret (p_token) and come
+// back with staff names and amounts; the worker's calls carry her staff code and the words she agreed to; the
+// team's board carries all of it, and a new link's secret. None of it may sit in a recording.
+const AGENCY_URL = /\/rpc\/(agency_[a-z_]+|my_agency|admin_agency_[a-z_]+)\b/i;
+
 export const redactBody = (body: unknown, url: string): unknown => {
    if (body == null) return body;
-   if (FOLLOW_UP_URL.test(url)) return '[redacted body]';
+   if (FOLLOW_UP_URL.test(url) || AGENCY_URL.test(url)) return '[redacted body]';
    if (CREDENTIAL_URL.test(url) || isHealthAnswerUrl(url) || isVideoAnswerUrl(url) || isPayAnswerUrl(url)) return '[redacted body]';
    if (typeof body !== 'string') return body;
    try {
