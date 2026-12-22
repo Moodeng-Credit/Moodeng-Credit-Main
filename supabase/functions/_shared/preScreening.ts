@@ -23,8 +23,10 @@ import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiAnswer, type Gem
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { BET_AWAY, evidenceFlags, type GoalCheck, type GoalCheckFailed, goalFlags, notProof } from './goalCheck.ts';
 import { gradeByGoals, loadGoalCheck } from './goalCheckRun.ts';
-import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
+import { type Extracted, type IncomeProofRead, parseRepayChance, photosForWords, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
+import { within } from './incomeDocPhotos.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
+import { GARBLED_WORDS_KEY, garbledIn, garbledWordsOn } from './garbledWords.ts';
 import { UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
@@ -222,6 +224,8 @@ export type PreScreenGrade = {
    gambling?: StatementGambling | null;
    /** Photos sent during the sign-up questions and then replaced or left out, checked for gambling (leftOutPhotos.ts). */
    left_out_photos?: LeftOut | null;
+   /** Garbled print on a paper (garbledWords.ts): the team's line. Absent = none, or not looked for. */
+   garbled_print?: string;
    /** Papers sent after Send: their gambling marks, and which of them the score has read (latePapers.ts). */
    late_papers?: LatePapers | null;
    /** What the backup reader saw on photos Gemini could not read: for the team only (gamblingBackup.ts). */
@@ -849,9 +853,9 @@ async function missingLines(svc: SupabaseClient, row: Row, grade: PreScreenGrade
  * the document_scans setting (documentScans.ts) and the income_definitions setting (incomeDefinitions.ts). Never
  * throws: unreadable = the seed, scans off and definitions off.
  */
-async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: readonly string[]; scans: boolean; definitions: boolean; photos: boolean; refuseCutOff?: true; refuseUnread?: true }> {
+async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: readonly string[]; scans: boolean; definitions: boolean; photos: boolean; refuseCutOff?: true; refuseUnread?: true; garbled?: true }> {
    try {
-      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY]);
+      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY]);
       const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
       return {
          merchants: gamblingMerchantsFrom(rows.find((r) => r.key === 'gambling_merchants')?.value),
@@ -859,7 +863,8 @@ async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: read
          definitions: incomeDefinitionsFromRows(rows),
          photos: photoReaderOnValue(rows.find((r) => r.key === PHOTO_READER_KEY)?.value),
          ...(paperCutOffOn(rows) ? { refuseCutOff: true as const } : {}),
-         ...(unreadPhotosOn(rows) ? { refuseUnread: true as const } : {})
+         ...(unreadPhotosOn(rows) ? { refuseUnread: true as const } : {}),
+         ...(garbledWordsOn(rows) ? { garbled: true as const } : {})
       };
    } catch {
       return { merchants: GAMBLING_SEED, scans: false, definitions: false, photos: false };
@@ -929,6 +934,7 @@ export async function gradePreScreening(
    let incomeRead: IncomeProofRead | null = null;
    // Every line of their history checked for gambling (statementGambling.ts); runs next to the grade.
    let gambling: StatementGambling | null = null;
+   let garbledRead: ReturnType<typeof garbledIn> = Promise.resolve(null);
    // The team's merchant list, the document_scans and the income_definitions settings, in one query.
    const settings = loadGradeSettings(svc);
    const merchants = settings.then((s) => s.merchants);
@@ -1034,6 +1040,8 @@ export async function gradePreScreening(
             ),
             loadTeamExamples(svc, row.id).catch(() => [] as TeamExample[])
          ]);
+         // Printed words that came out wrong (garbledWords.ts): looked for next to the grade.
+         garbledRead = settings.then((s) => (s.garbled ? garbledIn(photosForWords(files), () => Promise.resolve(geminiKey)) : null)).catch(() => null);
          // Too big to send together: the papers are what is new, so the videos go as the words already heard in them.
          const size = (x?: { bytes: Uint8Array } | null) => x?.bytes.length ?? 0;
          const total = [...files.map(size), ...(loadedAnswers as GeminiAnswer[]).map((a) => size(a.video) + size(a.audio) + size(a.photo) + size(a.doc))].reduce((x, y) => x + y, 0);
@@ -1348,6 +1356,9 @@ export async function gradePreScreening(
    const beforeBets = capForPermit(applyUrgency(afterLying, urgency), permit);
    const overall = bets && beforeBets != null ? Math.min(beforeBets, GAMBLING_CAP) : beforeBets;
    const leftOut = await leftOutRead;
+   // Only what would refuse the paper on /documents. For the team: no automatic ✅, and no question to them gives it away.
+   const garbled = await within(garbledRead, 60_000);
+   const garbledLine = garbled?.severity === 'red' ? `🖨️ ${garbled.detail} Not auto-approved; your call.` : null;
    const lateMarks = await lateRead;
    const lateNow: LatePapers | null = latePapers.length ? { files: lateMarks, scored: latePapers.map((f) => f.path).filter((x) => !notRead.includes(x)) } : null;
    // What the AI noted about their answers the first time is kept, also when it does not say it again this time.
@@ -1377,7 +1388,7 @@ export async function gradePreScreening(
       verdict: verdictFor(overall),
       answers,
       flags: [
-         ...[betting.history, betting.backup, betting.late, betting.leftOut].filter((f): f is string => !!f),
+         ...[betting.history, betting.backup, betting.late, betting.leftOut, garbledLine].filter((f): f is string => !!f),
          ...(lying ? ['🛌 Lying down in the video — counts as a reject; your call (not auto-rejected)'] : []),
          ...(urgency ? [`🚨 Urgency: ${urgency.reasons.join(', ')} — score cut hard, not auto-approved; your call`] : []),
          ...(cut.points ? [`🎥 −${cut.points} for how they recorded: ${cut.reasons.join(', ')}`] : []),
@@ -1403,6 +1414,7 @@ export async function gradePreScreening(
          ? { pdf_unlocked_at: row.grade.pdf_unlocked_at, pdf_unlock_asked_at: row.grade.pdf_unlock_asked_at ?? null, pdf_locked: pdfLocked, ...(row.grade.pdf_opened ? { pdf_opened: row.grade.pdf_opened } : {}) }
          : {}),
       gambling: gamblingNow,
+      ...(garbledLine ? { garbled_print: garbledLine } : {}),
       ...(leftOut ? { left_out_photos: leftOut } : {}),
       ...(lateNow ? { late_papers: lateNow } : {}),
       ...(backupNow ? { gambling_backup: backupNow } : {}),

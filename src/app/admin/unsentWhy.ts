@@ -54,6 +54,7 @@ const CODE_WORDS: Record<string, string> = {
    half_month: 'only half the month',
    unreadable: "we couldn't read it",
    cut_off: 'amounts cut off',
+   garbled_print: 'garbled print, looks AI-made',
    wrong_paper: 'wrong paper',
    locked_pdf: 'PDF has a password',
    no_money: 'no money in it',

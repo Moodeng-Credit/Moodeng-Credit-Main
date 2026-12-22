@@ -120,6 +120,10 @@ const RESEND_FIX: Record<string, { id: string; en: string }> = {
       id: 'Jumlah uangnya terpotong. Kirim halaman lengkap, jumlah dan saldo terlihat.', // ID: native check
       en: 'The amounts are cut off. Send the whole page, amount and balance showing.'
    },
+   garbled_print: {
+      id: 'Foto ini tidak bisa kami pakai: beberapa kata cetaknya salah. Hubungi kami di Facebook untuk lanjut.', // ID: native check
+      en: 'We can’t use this photo: some printed words on it came out wrong. Message us on Facebook to continue.'
+   },
    not_financial: {
       id: 'Ini bukan riwayat e-wallet, mutasi bank, atau slip gaji.',
       en: 'This isn’t an e-wallet history, bank statement or payslip.'
