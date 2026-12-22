@@ -103,7 +103,7 @@ select pg_temp.check('team functions: refused for anyone else', (select bool_and
 select pg_temp.as_user(null);
 select pg_temp.check('team functions: refused signed out', pg_temp.err('select public.admin_agency_board()') = '42501');
 select pg_temp.as_user(7);
-select r->>'id' as a_id, r->>'staff_code' as a_code from public.admin_agency_save_employer(null, '  Northwind   Staffing ', 'bank', array[15, 31], false, true, 'made-up') r \gset
+select r->>'id' as a_id, r->>'staff_code' as a_code from public.admin_agency_save_employer(null, '  Northwind   Staffing ', 'bank', array[15, 31], false, true, 'made-up', ' Wise to   Moodeng (details by email) ') r \gset
 select r->>'id' as b_id, r->>'staff_code' as b_code from public.admin_agency_save_employer(null, 'Blue Harbor BPO', 'usdc', null, false, true, null) r \gset
 select r->>'id' as t_id, r->>'staff_code' as t_code from public.admin_agency_save_employer(null, 'Sandbox Co', 'bank', null, true, true, null) r \gset
 select pg_temp.check('company added: name tidied, a staff code of 8', (select name = 'Northwind Staffing' and staff_code ~ '^[2-9A-HJ-NP-Z]{8}$' and payday_days = '{15,31}'
@@ -206,7 +206,8 @@ select pg_temp.check('everyone who asked is there once', (select count(*) = 12 a
 -- ── What the company sees: staff ────────────────────────────────────────────────────────────────────────────────
 select public.agency_page(:'tok_a') as pa \gset
 select pg_temp.check('page: only these keys', pg_temp.keys(:'pa'::jsonb) = 'activity,company,contact,ok,paydays,rules,staff,today'
-  and pg_temp.keys((:'pa'::jsonb)->'company') = 'name,pay_rail,payday_days,staff_code' and pg_temp.keys((:'pa'::jsonb)->'contact') = 'name'
+  and pg_temp.keys((:'pa'::jsonb)->'company') = 'name,pay_note,pay_rail,payday_days,staff_code' and pg_temp.keys((:'pa'::jsonb)->'contact') = 'name'
+  and (:'pa'::jsonb)->'company'->>'pay_note' = 'Wise to Moodeng (details by email)'
   and pg_temp.keys((:'pa'::jsonb)->'rules') = 'move_max_days,sent_days', pg_temp.keys(:'pa'::jsonb));
 select pg_temp.check('page: a staff row is key, name, status, when asked, pay day', (select bool_and(pg_temp.keys(e) = 'asked_on,key,name,payday_days,status' and e->>'key' ~ '^k[0-9a-f]{32}$')
   from jsonb_array_elements((:'pa'::jsonb)->'staff') e));
@@ -583,7 +584,7 @@ select pg_temp.check('link off: closed at once, once', public.admin_agency_revok
   and public.agency_page(:'tok_a2')->>'ok' = 'false' and public.agency_staff_left(:'tok_a2', 'kx')->>'status' = 'closed');
 select r->>'token' as tok_a3 from public.admin_agency_new_link(null, :'ca_id', 'Dana R. Cruz', null) r \gset
 select pg_temp.check('a link can be made again', public.agency_page(:'tok_a3')->'contact'->>'name' = 'Dana R. Cruz');
-select public.admin_agency_save_employer(:'a_id', 'Northwind Staffing', 'bank', array[15, 31], false, false, null) \g /dev/null
+select public.admin_agency_save_employer(:'a_id', 'Northwind Staffing', 'bank', array[15, 31], false, false, null, null) \g /dev/null
 select pg_temp.as_user(104);
 select pg_temp.check('a company switched off: link closed, code dead, staff code kept', public.agency_page(:'tok_a3')->>'ok' = 'false'
   and public.agency_join(:'a_code', '2026-12-22')->>'status' = 'wrong_code'

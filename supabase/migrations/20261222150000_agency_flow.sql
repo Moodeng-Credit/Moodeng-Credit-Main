@@ -81,6 +81,8 @@ create table if not exists app_private.employers (
   is_test boolean not null default false,
   active boolean not null default true,
   note text check (note is null or char_length(note) <= 500),
+  -- Shown to the company under each list: how to send the total (written by the team, per company).
+  pay_note text check (pay_note is null or char_length(pay_note) <= 300),
   created_at timestamptz not null default now(),
   created_by uuid,
   constraint employers_payday_days_check check (
@@ -746,7 +748,7 @@ begin
   return jsonb_build_object(
     'ok', true,
     'today', v_today,
-    'company', jsonb_build_object('name', e.name, 'pay_rail', e.pay_rail, 'staff_code', e.staff_code, 'payday_days', to_jsonb(e.payday_days)),
+    'company', jsonb_build_object('name', e.name, 'pay_rail', e.pay_rail, 'staff_code', e.staff_code, 'payday_days', to_jsonb(e.payday_days), 'pay_note', e.pay_note),
     'contact', jsonb_build_object('name', c.name),
     'rules', jsonb_build_object('move_max_days', v_move, 'sent_days', v_sent),
     'staff', (
@@ -1267,7 +1269,7 @@ begin
     'employers', (
       select coalesce(jsonb_agg(jsonb_build_object(
                'id', e.id, 'name', e.name, 'staff_code', e.staff_code, 'pay_rail', e.pay_rail, 'payday_days', to_jsonb(e.payday_days),
-               'is_test', e.is_test, 'active', e.active, 'note', e.note, 'created_at', e.created_at,
+               'is_test', e.is_test, 'active', e.active, 'note', e.note, 'pay_note', e.pay_note, 'created_at', e.created_at,
                'asked', (select count(*) from app_private.employer_workers w where w.employer_id = e.id and w.status = 'asked'),
                'confirmed', (select count(*) from app_private.employer_workers w where w.employer_id = e.id and w.status = 'confirmed'),
                'contacts', (select coalesce(jsonb_agg(jsonb_build_object(
@@ -1367,7 +1369,7 @@ $$;
 
 -- Add a company (p_id null) or change one. A new company gets its staff code here. {id, staff_code}.
 create or replace function public.admin_agency_save_employer(
-  p_id uuid, p_name text, p_pay_rail text, p_payday_days int[], p_is_test boolean, p_active boolean, p_note text)
+  p_id uuid, p_name text, p_pay_rail text, p_payday_days int[], p_is_test boolean, p_active boolean, p_note text, p_pay_note text default null)
 returns jsonb
 language plpgsql
 volatile
@@ -1380,6 +1382,7 @@ declare
   v_days smallint[] := case when p_payday_days is null or coalesce(array_length(p_payday_days, 1), 0) = 0 then null
                             else app_private.agency_clean_days(p_payday_days) end;
   v_note text := nullif(left(btrim(coalesce(p_note, '')), 500), '');
+  v_pay_note text := nullif(left(btrim(regexp_replace(coalesce(p_pay_note, ''), '\s+', ' ', 'g')), 300), '');
   v_id uuid;
   v_code text;
 begin
@@ -1387,14 +1390,14 @@ begin
     raise exception 'a company needs a name and how it pays' using errcode = '22023';
   end if;
   if p_id is null then
-    insert into app_private.employers (name, staff_code, pay_rail, payday_days, is_test, active, note, created_by)
-    values (v_name, app_private.agency_new_staff_code(), p_pay_rail, v_days, coalesce(p_is_test, false), coalesce(p_active, true), v_note, v_admin)
+    insert into app_private.employers (name, staff_code, pay_rail, payday_days, is_test, active, note, pay_note, created_by)
+    values (v_name, app_private.agency_new_staff_code(), p_pay_rail, v_days, coalesce(p_is_test, false), coalesce(p_active, true), v_note, v_pay_note, v_admin)
     returning id, staff_code into v_id, v_code;
     perform app_private.agency_log('employer_added', v_id, null, v_admin, null, null, null, jsonb_build_object('name', v_name));
   else
     update app_private.employers
        set name = v_name, pay_rail = p_pay_rail, payday_days = v_days, is_test = coalesce(p_is_test, is_test),
-           active = coalesce(p_active, active), note = v_note
+           active = coalesce(p_active, active), note = v_note, pay_note = v_pay_note
      where id = p_id
     returning id, staff_code into v_id, v_code;
     if v_id is null then raise exception 'company not found' using errcode = '22023'; end if;
@@ -1620,7 +1623,7 @@ declare
     'public.agency_mark_sent(text, text, date, numeric, text)'];
   v_signed_in text[] := array[
     'public.my_agency()', 'public.agency_code_check(text)', 'public.agency_join(text, text)', 'public.agency_leave()',
-    'public.admin_agency_board()', 'public.admin_agency_save_employer(uuid, text, text, integer[], boolean, boolean, text)',
+    'public.admin_agency_board()', 'public.admin_agency_save_employer(uuid, text, text, integer[], boolean, boolean, text, text)',
     'public.admin_agency_new_link(uuid, uuid, text, text)', 'public.admin_agency_revoke_link(uuid)',
     'public.admin_agency_decide_worker(uuid, text, integer[])', 'public.admin_agency_move_payday(uuid, date, text)',
     'public.admin_agency_landed(uuid, date, numeric, text)', 'public.admin_agency_no_pay(uuid, text)'];
