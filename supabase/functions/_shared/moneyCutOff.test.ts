@@ -21,10 +21,21 @@ const cutRows = [
 const gcash = (extra: Record<string, unknown>) => ({ readable: true, doc_type: 'gcash_history', institution: 'GCash', period_start: '2026-11-01', period_end: '2026-11-26', ...extra });
 
 Deno.test('the reader says the money columns are cut off: refused, no rows counted', () => {
-   const doc = normalizeExtracted(gcash({ money_cut_off: true, transactions: [row('2026-11-01', 'x', 1), row('2026-11-02', 'y', 2)] }));
+   // Two rows, no amount on either: too few for the rows to say it, the reader's mark does.
+   const doc = normalizeExtracted(gcash({ money_cut_off: true, transactions: [row('2026-11-01', 'x', null), row('2026-11-02', 'y', null)] }));
    assertEquals([doc.readable, doc.unreadable_reason, doc.money_cut_off, doc.transactions.length], [false, MONEY_CUT_OFF_REASON, true, 0]);
    // Still says what it was.
    assertEquals([doc.doc_type, doc.institution, doc.period_start], ['gcash_history', 'GCash', '2026-11-01']);
+});
+
+Deno.test('the reader marks it, but the rows show their amounts: not cut off (a floating button over a few rows)', () => {
+   // Seen on a real bank app list, 2026-12-22: 23 rows, 4 without an amount, the reader's mark on.
+   const rows = [...Array.from({ length: 19 }, (_, i) => row('2026-12-10', `t${i}`, -100 - i)), ...Array.from({ length: 4 }, (_, i) => row('2026-12-10', `hidden${i}`, null))];
+   assertEquals(moneyCutOff({ ...gcash({ money_cut_off: true, transactions: rows }), doc_type: 'bank_statement' }), false);
+   const doc = normalizeExtracted({ ...gcash({ money_cut_off: true, transactions: rows }), doc_type: 'bank_statement' });
+   assertEquals([doc.readable, doc.money_cut_off], [true, undefined]);
+   // The mark with one row that shows its amount: still not cut off.
+   assertEquals(moneyCutOff(gcash({ money_cut_off: true, transactions: [row('2026-11-01', 'x', 1), row('2026-11-02', 'y', null)] })), false);
 });
 
 Deno.test('rows with a date and a description but no amount: cut off even when the reader did not say so', () => {

@@ -1798,9 +1798,9 @@ const payoutOf = (p: Record<string, unknown>): Pick<Payslip, 'pay_date' | 'paid_
 // A money list with the amounts cut off (George, 2026-12-21: a GCash history PDF shown so that only date, description and
 // reference show, with "Payment to Play Zone" twice on it; we think it was cut to hide the betting). Nothing on it can be
 // counted, so the paper is refused like an unreadable one and they are asked for the whole page
-// (only with the switch paper_cut_off on, paperCutOff.ts; off = the mark alone). The reader says so itself
-// (money_cut_off), or its rows show it: 3+ rows, a quarter or more of them, with a date and a description but no
-// amount. The reason starts "cut off" so the statement step calls it unreadable (statementRead BLUR), not a wrong paper.
+// (only with the switch paper_cut_off on, paperCutOff.ts; off = the mark alone). Its rows show it: 3+ rows, a quarter
+// or more of them, with a date and a description but no amount; or the reader says so itself (money_cut_off) and not
+// one row shows an amount. The reason starts "cut off" so the statement step calls it unreadable (statementRead BLUR), not a wrong paper.
 export const MONEY_CUT_OFF_REASON = 'cut off: the amount and balance columns are cut off, so how much came in and went out cannot be seen. Not counted: ask for the whole page.';
 const MONEY_LISTS = new Set(['gcash_history', 'maya_history', 'bank_statement']);
 const MIN_CUT_ROWS = 3;
@@ -1808,10 +1808,13 @@ const MIN_CUT_SHARE = 0.25;
 /** Is this read a money list with its amounts cut off? Pure. */
 export const moneyCutOff = (raw: Record<string, unknown>): boolean => {
    if (!MONEY_LISTS.has(String(raw.doc_type))) return false;
-   if (raw.money_cut_off === true) return true;
    const rows = arr<Record<string, unknown>>(raw.transactions);
    const bare = rows.filter((t) => t && String(t.date ?? '').trim() && String(t.description ?? '').trim() && numOrNull(t.amount) == null).length;
-   return bare >= MIN_CUT_ROWS && bare >= rows.length * MIN_CUT_SHARE;
+   if (bare >= MIN_CUT_ROWS && bare >= rows.length * MIN_CUT_SHARE) return true;
+   // The reader's own mark is not enough while rows still show their amounts (tried on 24 real photo histories,
+   // 2026-12-22: a bank app list with a floating button over the cents of a few rows was marked, 4 rows of 23 bare).
+   // It counts only when not one row shows an amount.
+   return raw.money_cut_off === true && !rows.some((t) => t && numOrNull(t.amount) != null);
 };
 
 const DOC_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement', 'payslip', 'remittance', 'business_permit', 'gig_earnings', 'seller_payout', 'freelance_earnings', 'sss_contributions', 'other']);
