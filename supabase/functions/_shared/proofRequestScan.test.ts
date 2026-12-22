@@ -260,7 +260,7 @@ Deno.test('copyProofFiles: the copy read carries its own usage label; no key = n
       bytes: JPG(n) as Uint8Array<ArrayBuffer>
    });
    await withEnv({ DEEPSEEK_API_KEY: 'ds-test' }, () =>
-      Promise.all(copyProofFiles(svc as never, { id: REQ, user_id: USER }, [f('a', 1), f('b', 2), f('a', 3)], read))
+      Promise.all(copyProofFiles(svc as never, { id: REQ, user_id: USER }, [f('a', 1), f('b', 2), f('a', 3)], false, read))
    );
    assertEquals(
       seen.sort((x, y) => x.files - y.files),
@@ -270,6 +270,6 @@ Deno.test('copyProofFiles: the copy read carries its own usage label; no key = n
       ]
    );
    await withEnv({ DEEPSEEK_API_KEY: null }, () =>
-      Promise.resolve(assertEquals(copyProofFiles(svc as never, { id: REQ, user_id: USER }, [f('a', 1)], read), [null]))
+      Promise.resolve(assertEquals(copyProofFiles(svc as never, { id: REQ, user_id: USER }, [f('a', 1)], false, read), [null]))
    );
 });

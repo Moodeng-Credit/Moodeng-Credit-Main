@@ -7,7 +7,7 @@
 //   senders / months_with_pay / sss / payslip.hire_date / ytd_gross   the "held this job 4+ months" cross-check
 // Pure: no I/O, deterministic, never throws (odd input gives empty facts). Money as numbers, dates YYYY-MM-DD.
 // Server-only; nothing here decides, scores or changes what a borrower sees.
-import type { Payslip } from './payslipMath.ts';
+import { type Payslip, slipPeriod } from './payslipMath.ts';
 
 /**
  * The parts of a read (incomeDocs.ts Extracted) the facts are worked out from. Written out here, not imported, so the
@@ -260,6 +260,7 @@ const payslipFacts = (doc: Extracted): ScanFacts['payslip'] => {
       .map((x) => ({ label: clean(str(x?.label)).slice(0, 60), amount: num(x?.amount) }))
       .filter((x): x is { label: string; amount: number } => x.amount != null && x.amount > 0)
       .map((x) => ({ label: x.label, amount: round2(x.amount), kind: deductionKind(x.label) }));
+   const period = slipPeriod(doc);
    return {
       employer: p.employer ? clean(str(p.employer)).slice(0, 80) : null,
       gross_pay: num(p.gross_pay),
@@ -268,8 +269,8 @@ const payslipFacts = (doc: Extracted): ScanFacts['payslip'] => {
       deductions,
       hire_date: hireDateOf(doc),
       ytd_gross: num(p.ytd_gross),
-      period_start: isoDay(doc.period_start),
-      period_end: isoDay(doc.period_end)
+      period_start: isoDay(period.period_start),
+      period_end: isoDay(period.period_end)
    };
 };
 

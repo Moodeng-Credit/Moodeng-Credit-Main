@@ -51,7 +51,7 @@ import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 // documentScans.ts imports this file too: its names are only used inside functions here, never at load time.
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
-import { isTaxBlock, type Payslip, payslipAddsUp, reconcilePayslip } from './payslipMath.ts';
+import { isTaxBlock, type Payslip, payslipAddsUp, reconcilePayslip, slipOf, slipPeriod } from './payslipMath.ts';
 import { alonePaperPages, geminiKeyOf, hasUsablePaper, paperCandidatePages, papersBudgetMs, paperTeamLine, type PayPaper, payPapersInSend, usablePaper } from './incomeDocPapers.ts';
 // statementGambling.ts imports this file too (pdfText): its names are only used inside functions here, never at load time.
 import { checkPhotosForGambling, cleanLine, gamblingMerchantsFrom, gamblingName, type PhotoCheck } from './statementGambling.ts';
@@ -228,7 +228,7 @@ const EXAMPLE_JSON = {
    id_numbers: []
 };
 
-const SYSTEM = `You read proof-of-income documents for a small lender in the Philippines, Indonesia and Thailand: GCash, Maya, DANA, OVO or PromptPay/bank-app transaction history (PDF export or app screenshots), bank statements (often bilingual, e.g. Thai + English — read the English labels and the numbers), payslips, remittance receipts, business permits, and proof of the work itself: a rider's or driver's earnings screen (Grab, Lalamove, foodpanda, Angkas, Gojek), an online shop's income or payout screen (Shopee, Lazada, TikTok Shop, Tokopedia), a freelancer's earnings or payout history (Upwork, OnlineJobs, PayPal, Wise, Payoneer), or an SSS contributions record (My.SSS). Several files from one person are usually screenshots of the SAME history: read them as one document, merge the rows, and drop rows that appear twice because screenshots overlap.
+const SYSTEM = `You read proof-of-income documents for a small lender in the Philippines, Indonesia and Thailand: GCash, Maya, DANA, OVO or PromptPay/bank-app transaction history (PDF export or app screenshots), bank statements (often bilingual, e.g. Thai + English — read the English labels and the numbers), payslips, remittance receipts, business permits, and proof of the work itself: a rider's or driver's earnings screen (Grab, Lalamove, foodpanda, Angkas, Gojek), an online shop's income or payout screen (Shopee, Lazada, TikTok Shop, Tokopedia), a freelancer's earnings or payout history (Upwork, OnlineJobs, PayPal, Wise, Payoneer), or an SSS contributions record (My.SSS). Several files from one person are usually screenshots of the SAME history: read them as one document, merge the rows, and drop rows that appear twice because screenshots overlap. Payslips are the exception: two payslips (another pay period or pay date) are two separate papers, never one.
 
 Copy what the document says. Never guess or fill in a number that is not printed.
 - transactions: every row, oldest first. amount is positive for money in, negative for money out. balance is the running balance printed on that row, or null. date as YYYY-MM-DD.
@@ -246,7 +246,7 @@ Copy what the document says. Never guess or fill in a number that is not printed
 - doc_type is one of: gcash_history, maya_history, bank_statement, payslip, remittance, business_permit, gig_earnings (rider/driver app earnings), seller_payout (online shop income), freelance_earnings (freelance platform or PayPal/Wise/Payoneer payouts), sss_contributions, other. Use other only when it is none of these.
 - gig_earnings, seller_payout, freelance_earnings: each day, week or payout shown is one transaction with a positive amount (what they earned or were paid), dated at the end of that day or week; balance is null. institution is the app.
 - sss_contributions: put the employer and each month's contribution in fields, leave transactions empty (a contribution is not money in), and set period_start / period_end to the first and last month shown.
-- payslip is null unless it is a payslip, else {"employer", "gross_pay", "total_deductions", "net_pay", "deduction_sections", "pay_date", "paid_to"}. deduction_sections lists EVERY block of money taken out, each with its printed subtotal: [{"label": "Government Deductions", "amount": 1800}, {"label": "Other Deductions", "amount": 1000}, {"label": "Loan Deductions", "amount": 0}]. Many payslips have two or three such blocks side by side or one under another (government contributions, other deductions, loans or amortization, tax): read them all. total_deductions is ALL money taken out (the sum of every block), not the first subtotal you see. Then check: gross_pay − total_deductions = net_pay; if not, look again for a block you missed. pay_date: the pay date, payout date or date credited printed on the payslip, as YYYY-MM-DD; null when none is printed (never the period end unless it is printed as the pay date). paid_to: the name of the bank or e-wallet the pay goes into when the payslip prints it (e.g. "BDO", "GCash"), the name only, never an account number; null when not printed.
+- payslip is null unless it is a payslip, else {"employer", "gross_pay", "total_deductions", "net_pay", "deduction_sections", "pay_date", "paid_to"}. deduction_sections lists EVERY block of money taken out, each with its printed subtotal: [{"label": "Government Deductions", "amount": 1800}, {"label": "Other Deductions", "amount": 1000}, {"label": "Loan Deductions", "amount": 0}]. Many payslips have two or three such blocks side by side or one under another (government contributions, other deductions, loans or amortization, tax): read them all. total_deductions is ALL money taken out (the sum of every block), not the first subtotal you see. Then check: gross_pay − total_deductions = net_pay; if not, look again for a block you missed. If it still does not fit, copy the numbers as printed: never change one, or work one out, to make the sum fit. When there are several payslips, "payslip" is ONE of them, the newest: gross_pay, total_deductions, net_pay and every deduction all come from that one paper, never added up or mixed with another payslip's. pay_date: the pay date, payout date or date credited printed on the payslip, as YYYY-MM-DD; null when none is printed (never the period end unless it is printed as the pay date). paid_to: the name of the bank or e-wallet the pay goes into when the payslip prints it (e.g. "BDO", "GCash"), the name only, never an account number; null when not printed.
 - id_numbers: only on a payslip or SSS record, the worker's government ID numbers exactly as printed, as [{"type": "sss" | "philhealth" | "pagibig" | "tin", "value": "05-1234567-8"}]. (They are only used to check one person isn't on several accounts and are never shown or stored; the "never copy a full ID number" rule is for fields.) Empty for other documents.
 
 Reply with ONLY a json object in exactly this shape (values here are just an example):
@@ -2030,6 +2030,13 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
    const firstRow = transactions[0];
    const lastRow = transactions[transactions.length - 1];
    const dates = read.flatMap((p) => [p.period_start, p.period_end]).filter((d): d is string => Boolean(d)).sort();
+   // Several payslips read one by one: the newest whole one, never the numbers of two.
+   const withPayslip = read.filter((p) => p.payslip);
+   const whole = withPayslip.filter((p) => !halfPayslip(p)).sort((a, b) => (b.period_end ?? '').localeCompare(a.period_end ?? ''));
+   const payslip = (whole[0] ?? withPayslip[0])?.payslip ?? null;
+   // A page whose payslip the AI did not list still counts as one, with its own days. Photographed twice, it is one.
+   const slips = read.flatMap((p) => (p.slips?.length || halfPayslip(p) ? (p.slips ?? []) : slipsOf(p)));
+   const sameSlip = (a: Slip, b: Slip) => a.period_start === b.period_start && a.period_end === b.period_end && a.gross_pay === b.gross_pay && a.net_pay === b.net_pay;
    return {
       readable: true,
       unreadable_reason: null,
@@ -2041,12 +2048,12 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
       period_end: dates[dates.length - 1] ?? null,
       opening_balance: firstRow?.balance != null ? round2(firstRow.balance - firstRow.amount) : read[0].opening_balance,
       closing_balance: lastRow?.balance != null ? lastRow.balance : read[read.length - 1].closing_balance,
-      payslip: first('payslip') as Extracted['payslip'],
+      payslip,
       fields: read.flatMap((p) => p.fields),
       transactions,
       visual_anomalies: [...new Set(read.flatMap((p) => p.visual_anomalies))],
       id_numbers: read.flatMap((p) => p.id_numbers ?? []),
-      slips: read.flatMap((p) => p.slips ?? []),
+      slips: slips.filter((s, i) => slips.findIndex((o) => sameSlip(o, s)) === i),
       ...(parts.some((p) => p.money_cut_off) ? { money_cut_off: true as const } : {})
    };
 };
@@ -2092,8 +2099,39 @@ export const dropInterestTable = (doc: Extracted): Extracted => {
    return { ...doc, transactions: doc.transactions.filter((t) => t.balance == null) };
 };
 
+/** The payslips on the list that say how much. Pure. */
+const paidSlips = (doc: Pick<Extracted, 'slips'>): Slip[] => (doc.slips ?? []).filter((s) => (s.net_pay ?? 0) > 0 || (s.gross_pay ?? 0) > 0);
+
+/**
+ * The payslip must be one of the papers sent (2026-12-22: two half-month payslips came back as one, with a take-home pay
+ * printed on neither: both papers' deductions taken off one pay). The reader also lists every payslip by itself; when its
+ * "payslip" is none of them, the newest on the list is used instead. That list has no deductions, so none are given
+ * rather than the mixed ones. Pure.
+ */
+export const onePayslip = (doc: Extracted): Extracted => {
+   const p = doc.payslip;
+   const slips = paidSlips(doc);
+   if (doc.doc_type !== 'payslip' || !p || slips.length < 2 || slipOf(p, slips)) return doc;
+   const newest = slips.filter((s) => s.net_pay != null).sort((a, b) => (b.period_end ?? '').localeCompare(a.period_end ?? ''))[0];
+   if (!newest) return doc;
+   return {
+      ...doc,
+      payslip: {
+         ...p,
+         employer: newest.employer ?? p.employer,
+         gross_pay: newest.gross_pay,
+         net_pay: newest.net_pay,
+         total_deductions: null,
+         deduction_sections: [],
+         ...(p.deduction_lines ? { deduction_lines: [] } : {}),
+         ...(p.undeducted ? { undeducted: [] } : {}),
+         ...(p.pay_date ? { pay_date: null } : {})
+      }
+   };
+};
+
 const extract = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
-   const { page_accounts: _pages, ...doc }: Extracted = dropInterestTable(await extractOnce(apiKey, files, extraSystem, open));
+   const { page_accounts: _pages, ...doc }: Extracted = onePayslip(dropInterestTable(await extractOnce(apiKey, files, extraSystem, open)));
    if (doc.doc_type !== 'payslip' || !doc.payslip || payslipAddsUp(doc.payslip) !== false) return doc;
    // Doesn't add up: one more read of the payslip alone before the team sees "edited?" (~1¢, rare).
    const again = await extractOnce(apiKey, files, extraSystem + PAYSLIP_RECHECK_NOTE, open).catch((err) => {
@@ -2158,7 +2196,12 @@ const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number
       })
    );
    // A refused page is an answer about this send: a second read of all the photos as one payslip must not lose it.
-   return few && !alone.some((d) => cutOffRefused(d) || d.photo_unread) && alone.some(halfPayslip) ? together() : alone;
+   if (!few || alone.some((d) => cutOffRefused(d) || d.photo_unread) || !alone.some(halfPayslip)) return alone;
+   const joined = await together();
+   // Each photo read alone has said what take-home pay is printed on it: a joint read that gives another one mixed papers.
+   const printed = alone.flatMap((d) => [d.payslip?.net_pay, ...(d.slips ?? []).map((s) => s.net_pay)]).filter((n): n is number => n != null);
+   const net = joined[0].payslip?.net_pay;
+   return net != null && printed.length && !printed.some((n) => Math.abs(n - net) <= 1) ? alone : joined;
 };
 
 const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
@@ -2446,7 +2489,8 @@ export const readIncomeDoc = async (
    if (cantOpen && opts.refuseUnread) return { read: empty(`${cantOpen} cannot be read: file type the AI can’t open`), doc: null };
    let doc: Extracted;
    try {
-      doc = await extract(apiKey, loaded, readerNote(opts), {
+      // Every payslip is listed by itself, so two are never handed on as one (onePayslip). A note of its own keeps its own words.
+      doc = await extract(apiKey, loaded, readerNote(opts.bill || opts.note !== undefined ? opts : { ...opts, note: PAYSLIP_LIST_NOTE }), {
          passwords: opts.passwords,
          maxPages: opts.maxPages,
          feature: opts.feature,
@@ -2464,7 +2508,11 @@ export const readIncomeDoc = async (
       return { read: empty(why.slice(0, 200)), doc: null, ...(/is a scanned PDF with no text/.test(why) ? {} : { failed: true as const }) };
    }
    if (!doc.readable) return { read: empty(doc.unreadable_reason ?? 'could not read it'), doc };
-   const metrics = computeMetrics(doc);
+   // Several payslips: a whole month is added up from them; until then only the newest counts, over its own days.
+   const several = paidSlips(doc).length > 1;
+   const month = several ? monthOfPay(doc, []) : null;
+   const metrics = withPayMonth(computeMetrics(several ? { ...doc, ...slipPeriod(doc) } : doc), month);
+   const added = month?.status === 'full' && month.count > 1 && month.gross != null && month.net != null ? month : null;
    const read: IncomeProofRead = {
       readable: true,
       problem: null,
@@ -2479,8 +2527,8 @@ export const readIncomeDoc = async (
       monthly_in: round2(metrics.monthly_in),
       monthly_income_usd: monthlyIncomeUsd(doc, metrics),
       net_pay: metrics.net_pay,
-      gross_pay: doc.payslip?.gross_pay ?? null,
-      total_deductions: doc.payslip?.total_deductions ?? null,
+      gross_pay: metrics.gross_pay ?? null,
+      total_deductions: added ? round2(added.gross! - added.net!) : (doc.payslip?.total_deductions ?? null),
       employer: doc.payslip?.employer ?? null,
       job: jobStability(doc, metrics).kind,
       income_basis: incomeBasis(doc, metrics),

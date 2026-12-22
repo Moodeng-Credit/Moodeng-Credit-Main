@@ -1,7 +1,7 @@
 // A money list with the amount columns cut off is refused (George, 2026-12-21). incomeDocs.moneyCutOff.
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { cutOffRefused, type Extracted, mergeExtracted, MONEY_CUT_OFF_REASON, moneyCutOff, normalizeExtracted as normalize, readerSystem, readIncomeDoc } from './incomeDocs.ts';
+import { cutOffRefused, type Extracted, mergeExtracted, MONEY_CUT_OFF_REASON, moneyCutOff, normalizeExtracted as normalize, PAYSLIP_LIST_NOTE, readerSystem, readIncomeDoc } from './incomeDocs.ts';
 import { setMainAi } from './mainAi.ts';
 import { paperCutOffOn } from './paperCutOff.ts';
 import { makePhotoReader, PHOTO_NOTE } from './photoReader.ts';
@@ -108,7 +108,7 @@ Deno.test('the switch: only "on" is on', () => {
 
 Deno.test('Gemini photo reader: its prompt asks for the mark, says when it is false, and that readable does not change', async () => {
    const { prompts } = await readPhotosOf([good()]);
-   assert(prompts[0].includes(readerSystem(PHOTO_NOTE)));
+   assert(prompts[0].includes(readerSystem(PAYSLIP_LIST_NOTE + PHOTO_NOTE)));
    for (const words of ['- money_cut_off: an extra mark, only for a GCash, Maya or bank transaction history', 'one part of a longer list, a last screen with a few rows', 'Always false for any other paper (payslip, bill, receipt, ID)', 'decide readable the way you would without it', '"money_cut_off":false'])
       assert(prompts[0].includes(words), words);
 });

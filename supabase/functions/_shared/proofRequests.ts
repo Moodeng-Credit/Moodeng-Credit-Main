@@ -7,6 +7,7 @@ import { otherAccounts } from './docAccounts.ts';
 import { type Extracted, readIncomeDoc } from './incomeDocs.ts';
 import { askPdfPassword } from './lockedPdfChat.ts';
 import { isLocked, openedPdf } from './lockedPdfs.ts';
+import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { CHECK_ICON, type CopiedPapers, historyOf, type PayHistory } from './proofChecks.ts';
 import { nextRound, type ProofAsk, questionLines, withQuestionAnswers, writeProofQuestions } from './proofQuestions.ts';
 import { sendPushToUser } from './pushDelivery.ts';
@@ -142,7 +143,7 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
    const [{ data: user }, { data: settingRows }] = await Promise.all([
       supabase.from('users').select('username, display_name').eq('id', row.user_id).maybeSingle(),
       // The team chat and document_scans (documentScans.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', DOCUMENT_SCANS_KEY])
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', DOCUMENT_SCANS_KEY, PHOTO_READER_KEY])
    ]);
    const chat = ((settingRows ?? []) as Array<{ key: string; value: string }>).find((r) => r.key === 'kyc_alert_chat_id') ?? null;
    const scans = scansFromRows(settingRows);
@@ -163,7 +164,7 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
    // Any proof link (the call sheet's fixed asks or one written by hand: work ID, permit, wallet, address…):
    // the AI reads the files + answers and posts what it saw under the ping. Runs after we answer, so
    // pg_net's 30s wait never cuts it off.
-   const work = postFollowupRead(supabase, row, who, chat?.value ?? null, scans);
+   const work = postFollowupRead(supabase, row, who, chat?.value ?? null, scans, null, photosOn(settingRows));
    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
    else await work;
    return { ok: true };
@@ -181,13 +182,14 @@ export const copyProofFiles = (
    supabase: SupabaseClient,
    row: { id: string; user_id: string },
    files: FollowupFile[],
+   photos = false,
    read: typeof readIncomeDoc = readIncomeDoc
 ): Array<Promise<void> | null> => {
    const byItem = new Map<string, FollowupFile[]>();
    for (const f of files) byItem.set(f.item, [...(byItem.get(f.item) ?? []), f]);
    let holder: Promise<string | null> | null = null;
    return [...byItem.values()].map((group) =>
-      copyGeminiGraded({ scans: true, apiKey: Deno.env.get('DEEPSEEK_API_KEY'), files: group.map(({ name, mime, bytes }) => ({ name, mime, bytes })) }, read, (doc) => {
+      copyGeminiGraded({ scans: true, apiKey: Deno.env.get('DEEPSEEK_API_KEY'), files: group.map(({ name, mime, bytes }) => ({ name, mime, bytes })), photos: () => photoReaderIf(photos, supabase) }, read, (doc) => {
          holder ??= loadAccountHolderName(supabase, row.user_id);
          keepDocumentScan(supabase, {
             userId: row.user_id,
@@ -203,16 +205,20 @@ export const copyProofFiles = (
    );
 };
 
+/** Photos read one by one (photoReader.ts), from the settings query already made. */
+const photosOn = (rows: unknown): boolean =>
+   photoReaderOnValue((Array.isArray(rows) ? (rows as Array<{ key?: string; value?: unknown }>) : []).find((r) => r.key === PHOTO_READER_KEY)?.value);
+
 /** A locked PDF of this request just opened: read everything they sent again, now with it. */
 export const rereadProof = async (supabase: SupabaseClient, id: string) => {
    const [{ data: row }, { data: settingRows }] = await Promise.all([
       supabase.from('proof_requests').select('id, user_id, items, answers, files, submit_count, ai_ask').eq('id', id).maybeSingle(),
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', DOCUMENT_SCANS_KEY])
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', DOCUMENT_SCANS_KEY, PHOTO_READER_KEY])
    ]);
    if (!row) return;
    const { data: user } = await supabase.from('users').select('username, display_name').eq('id', row.user_id).maybeSingle();
    const chat = ((settingRows ?? []) as Array<{ key: string; value: string }>).find((r) => r.key === 'kyc_alert_chat_id')?.value ?? null;
-   await postFollowupRead(supabase, row, personOf(user, row.user_id), chat, scansFromRows(settingRows));
+   await postFollowupRead(supabase, row, personOf(user, row.user_id), chat, scansFromRows(settingRows), null, photosOn(settingRows));
 };
 
 /** The bank and wallet histories they sent on the documents page (last 120 days), for the payday check. */
@@ -354,7 +360,8 @@ const postFollowupRead = async (
    who: string,
    chatId: string | null,
    scans = false,
-   answered: string[] | null = null
+   answered: string[] | null = null,
+   photos = false
 ) => {
    const row = withQuestionAnswers(sent);
    let waitsForPdf = false;
@@ -372,7 +379,7 @@ const postFollowupRead = async (
          },
          // document_scans on: the files Gemini reads also get a copy (off = no hook, the read as before).
          {
-            ...(scans ? { downloaded: (files: FollowupFile[]) => copyProofFiles(supabase, row, files) } : {}),
+            ...(scans ? { downloaded: (files: FollowupFile[]) => copyProofFiles(supabase, row, files, photos) } : {}),
             openLocked: async (path, bytes) =>
                isLocked(bytes)
                   ? await openedPdf(supabase, { bucket: 'proof-requests', path, userId: row.user_id, source: 'proof_request', sourceId: row.id, bytes })

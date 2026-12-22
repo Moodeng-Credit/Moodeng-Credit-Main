@@ -10,6 +10,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { type Extracted, READER_MODEL } from './incomeDocs.ts';
+import type { PhotoReader } from './photoReader.ts';
 import { scanFacts } from './scanFacts.ts';
 
 /** telegram_bot_settings key: 'on' = keep a full copy of every sign-up read. Anything else = off. */
@@ -189,7 +190,7 @@ export const loadAccountHolderName = async (
 export const GEMINI_COPY_FEATURE = 'income_read_scan_copy';
 
 type ReaderFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string };
-type CopyReader = (apiKey: string, files: ReaderFile[], opts: { scan: true; feature: string }) => Promise<{ doc: Extracted | null }>;
+type CopyReader = (apiKey: string, files: ReaderFile[], opts: { scan: true; feature: string; photoReader?: PhotoReader }) => Promise<{ doc: Extracted | null }>;
 
 /**
  * The pre-screening files Gemini grades come back only as its summary, so no full copy exists. With the setting on,
@@ -199,7 +200,13 @@ type CopyReader = (apiKey: string, files: ReaderFile[], opts: { scan: true; feat
  * no call at all (null). The promise is returned for tests only.
  */
 export const copyGeminiGraded = (
-   go: { scans: boolean; apiKey: string | null | undefined; files: ReaderFile[] },
+   go: {
+      scans: boolean;
+      apiKey: string | null | undefined;
+      files: ReaderFile[];
+      /** The photo reader for this read (photoReader.ts): each photo alone, so two payslips are never read as one. Made when the read starts. */
+      photos?: () => { photoReader?: PhotoReader } | Promise<{ photoReader?: PhotoReader }>;
+   },
    read: CopyReader,
    keep: (doc: Extracted) => void
 ): Promise<void> | null => {
@@ -210,7 +217,7 @@ export const copyGeminiGraded = (
       try {
          // Off the grade's turn: nothing of this read runs before the grade goes on.
          await new Promise((r) => setTimeout(r, 0));
-         const out = await read(apiKey, files, { scan: true, feature: GEMINI_COPY_FEATURE });
+         const out = await read(apiKey, files, { scan: true, feature: GEMINI_COPY_FEATURE, ...(await go.photos?.()) });
          if (out?.doc) keep(out.doc);
       } catch (err) {
          console.warn('document scan: Gemini-graded copy not read', err instanceof Error ? err.message : String(err));

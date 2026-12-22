@@ -185,3 +185,81 @@ Deno.test('a PDF with text and a photo in one send: the text goes to DeepSeek, t
       }
    }
 });
+
+// ---- Two payslips in one send (2026-12-22: read together they came back as one, with a take-home pay on neither) ----
+const slip = (from: string, to: string, gross: number, taken: number, net: number, over: Any = {}) =>
+   history([], {
+      doc_type: 'payslip', institution: 'Sample Corp', period_start: from, period_end: to,
+      payslip: { employer: 'Sample Corp', gross_pay: gross, total_deductions: taken, net_pay: net, deduction_sections: [{ label: 'Deductions', amount: taken }] },
+      ...over
+   });
+const OLDER = slip('2026-11-16', '2026-11-30', 30000, 4000, 26000);
+const NEWER = slip('2026-12-01', '2026-12-15', 36000, 5000, 31000);
+const listed = (s: Any) => ({ period_start: s.period_start, period_end: s.period_end, gross_pay: s.payslip.gross_pay, net_pay: s.payslip.net_pay, employer: 'Sample Corp', frequency: null });
+
+Deno.test('two payslips, one per photo: the newest whole one as printed, both on the list, and the month added up, in any order', async () => {
+   for (const order of [[OLDER, NEWER], [NEWER, OLDER]]) {
+      const w = world(([b]) => answer(order[b - 1]));
+      try {
+         const { doc, read } = await readIncomeDoc('ds', [photo('a.jpg', 1), photo('b.jpg', 2)], { scan: true, photoReader: reader() });
+         assertEquals(w.calls.gemini.length, 2);
+         assertEquals([doc?.payslip?.gross_pay, doc?.payslip?.total_deductions, doc?.payslip?.net_pay], [36000, 5000, 31000]);
+         assertEquals(doc?.slips?.map((s) => s.net_pay).sort(), [26000, 31000]);
+         assertEquals([read.net_pay, read.gross_pay, read.total_deductions, read.months_covered], [57000, 66000, 9000, 1]);
+         assertStringIncludes(system(w.calls.gemini[0]), 'one entry for EVERY separate payslip');
+      } finally {
+         w.done();
+      }
+   }
+});
+
+Deno.test('a joint read whose take-home pay is on no photo is not used', async () => {
+   const half = slip('2026-11-16', '2026-11-30', 30000, 4000, 26000);
+   half.payslip = { ...half.payslip, gross_pay: null } as Any;
+   const mixed = slip('2026-11-16', '2026-12-15', 36000, 9000, 27000);
+   const w = world((seen) => answer(seen.length > 1 ? mixed : seen[0] === 1 ? half : NEWER));
+   try {
+      const { doc } = await readIncomeDoc('ds', [photo('a.jpg', 1), photo('b.jpg', 2)], { photoReader: reader() });
+      assertEquals(doc?.payslip?.net_pay, 31000);
+   } finally {
+      w.done();
+   }
+});
+
+Deno.test('one payslip over two photos is still read together', async () => {
+   const top = slip('2026-12-01', '2026-12-15', 36000, 5000, 31000);
+   top.payslip = { ...top.payslip, net_pay: null } as Any;
+   const bottom = slip('2026-12-01', '2026-12-15', 36000, 5000, 31000);
+   bottom.payslip = { ...bottom.payslip, gross_pay: null } as Any;
+   const w = world((seen) => answer(seen.length > 1 ? NEWER : seen[0] === 1 ? top : bottom));
+   try {
+      const { doc } = await readIncomeDoc('ds', [photo('a.jpg', 1), photo('b.jpg', 2)], { photoReader: reader() });
+      assertEquals([doc?.payslip?.gross_pay, doc?.payslip?.net_pay, w.calls.gemini.length], [36000, 31000, 3]);
+   } finally {
+      w.done();
+   }
+});
+
+Deno.test('several payslips on one page: a "payslip" that is none of the listed ones is replaced by the newest listed', async () => {
+   const mixed = { ...slip('2026-11-16', '2026-12-15', 36000, 9000, 27000), payslips: [listed(OLDER), listed(NEWER)] };
+   const right = { ...NEWER, payslips: [listed(OLDER), listed(NEWER)] };
+   for (const [raw, taken] of [[mixed, null], [right, 5000]] as const) {
+      const w = world(() => answer(raw));
+      try {
+         const { doc } = await readIncomeDoc('ds', [photo('a.jpg', 1)], { photoReader: reader() });
+         assertEquals([doc?.payslip?.gross_pay, doc?.payslip?.net_pay, doc?.payslip?.total_deductions], [36000, 31000, taken]);
+      } finally {
+         w.done();
+      }
+   }
+});
+
+Deno.test('the same payslip photographed twice is one on the list, and half a month stays half', async () => {
+   const w = world(() => answer(NEWER));
+   try {
+      const { doc, read } = await readIncomeDoc('ds', [photo('a.jpg', 1), photo('b.jpg', 2)], { photoReader: reader() });
+      assertEquals([doc?.slips?.length, read.net_pay, read.months_covered], [1, 31000, 0.49]);
+   } finally {
+      w.done();
+   }
+});
