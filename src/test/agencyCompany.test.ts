@@ -20,7 +20,7 @@ import {
    staffPill
 } from '@/lib/agency/company';
 import { applyDemo, demoPage, paydaysAround } from '@/lib/agency/demo';
-import { companyLink, forgetCompanyLink, readCompanyLink, stashCompanyLink } from '@/lib/agency/link';
+import { companyLink, forgetCompanyLink, onCompanyLink, readCompanyLink, stashCompanyLink } from '@/lib/agency/link';
 
 // The company page of the agency flow: what the app does with each answer from the database, the made-up demo
 // (it must follow the real page's rules), and the private link (its secret must leave the address bar).
@@ -278,6 +278,25 @@ describe('the private link', () => {
       stashCompanyLink();
       expect(window.location.hash).toBe('');
       expect(readCompanyLink()).toBeNull();
+   });
+
+   it('a link pasted into a tab that already shows the page is taken out too, and the page is told', () => {
+      window.history.replaceState(null, '', '/company');
+      stashCompanyLink();
+      const heard = vi.fn();
+      const stop = onCompanyLink(heard);
+      // Only the part after "#" changes: the page does not load again.
+      window.history.replaceState(null, '', `/company#${SECRET}`);
+      window.dispatchEvent(new Event('hashchange'));
+      expect(window.location.pathname + window.location.hash).toBe('/company');
+      expect(readCompanyLink()).toBe(SECRET);
+      expect(heard).toHaveBeenCalledTimes(1);
+      // Rubbish after the "#" is cleaned away without waking the page.
+      window.history.replaceState(null, '', '/company#nope');
+      window.dispatchEvent(new Event('hashchange'));
+      expect(window.location.hash).toBe('');
+      expect(heard).toHaveBeenCalledTimes(1);
+      stop();
    });
 
    it('leaves every other page alone, the demo included', () => {

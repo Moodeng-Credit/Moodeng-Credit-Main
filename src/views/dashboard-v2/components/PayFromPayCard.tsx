@@ -75,7 +75,7 @@ export default function PayFromPayCard({ className = '', preview }: { className?
 
          {mine.state === 'asked' ? (
             <p className={body}>
-               {mine.company ? <b className="font-bold text-[#040033] dark:text-[#f5f0ff]">{mine.company}. </b> : null}
+               {mine.company ? <b className="block font-bold text-[#040033] dark:text-[#f5f0ff]">{mine.company}</b> : null}
                {WORKER_COPY.waitingBody}
             </p>
          ) : null}

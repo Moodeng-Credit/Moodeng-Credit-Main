@@ -13,19 +13,43 @@ const SECRET = /^[A-Za-z0-9]{32,128}$/;
 /** Kept here when the browser has no storage (private mode): the page still opens, a reload does not. */
 let inMemory: string | null = null;
 
-export const stashCompanyLink = (): void => {
-   if (typeof window === 'undefined' || !PATH.test(window.location.pathname)) return;
+/** Takes whatever sits after "#" on /company out of the address bar. True when it was a link's secret. */
+const take = (): boolean => {
+   if (!PATH.test(window.location.pathname)) return false;
    const secret = window.location.hash.replace(/^#/, '');
-   if (!secret) return;
+   if (!secret) return false;
    // Whatever came after "#", it leaves the address bar before anything can record it.
    window.history.replaceState(window.history.state, '', '/company');
-   if (!SECRET.test(secret)) return;
+   if (!SECRET.test(secret)) return false;
    inMemory = secret;
    try {
       sessionStorage.setItem(KEY, secret);
    } catch {
       // No storage: the copy in memory opens the page this once.
    }
+   return true;
+};
+
+const CHANGED = 'moodeng:company-link';
+let listening = false;
+
+export const stashCompanyLink = (): void => {
+   if (typeof window === 'undefined') return;
+   if (!listening) {
+      listening = true;
+      // A link pasted into a tab that already shows /company changes only the part after "#": the page does not
+      // load again, so main.tsx does not run again. This listener is added before analytics start, so it runs first.
+      window.addEventListener('hashchange', () => {
+         if (take()) window.dispatchEvent(new Event(CHANGED));
+      });
+   }
+   take();
+};
+
+/** Tells the open page that a new link arrived in this tab. Returns the function that stops listening. */
+export const onCompanyLink = (heard: () => void): (() => void) => {
+   window.addEventListener(CHANGED, heard);
+   return () => window.removeEventListener(CHANGED, heard);
 };
 
 /** The link's secret for this tab, or null (the page then shows "This link is not open."). */

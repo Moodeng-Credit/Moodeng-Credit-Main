@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import CompanyApp, { CompanyShell } from '@/components/agency/CompanyApp';
 import { useRecordPageHead } from '@/components/creditRecord/useRecordPageHead';
@@ -13,7 +13,7 @@ import {
    fetchCompanyPage,
    isLinkSecret
 } from '@/lib/agency/company';
-import { readCompanyLink } from '@/lib/agency/link';
+import { onCompanyLink, readCompanyLink } from '@/lib/agency/link';
 
 // A company's own page: moodeng.app/company#SECRET (the secret never reaches the address bar's history or
 // analytics: see lib/agency/link.ts). No sign-in, no menu. It shows only what public.agency_page() returns.
@@ -35,7 +35,16 @@ function Closed() {
 
 export default function CompanyPage({ preview }: { preview?: CompanyPageData | null }) {
    const isPreview = preview !== undefined;
-   const secret = useMemo(() => (isPreview ? null : readCompanyLink()), [isPreview]);
+   const [secret, setSecret] = useState(() => (isPreview ? null : readCompanyLink()));
+   const queryClient = useQueryClient();
+   // A link pasted into this tab while the page is open: read it and load its page.
+   useEffect(() => {
+      if (isPreview) return undefined;
+      return onCompanyLink(() => {
+         setSecret(readCompanyLink());
+         void queryClient.invalidateQueries({ queryKey: COMPANY_PAGE_QUERY_KEY });
+      });
+   }, [isPreview, queryClient]);
    const canRead = !isPreview && isLinkSecret(secret);
    const { data, isPending, isError, refetch, isFetching } = useQuery({
       // The secret is not part of the key: one tab holds one link, and keys can end up in tools and logs.
