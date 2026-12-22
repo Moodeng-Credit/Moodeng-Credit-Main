@@ -476,9 +476,13 @@ function PaperRow({
    const guided = Boolean(guide) && canUpload && !paper.ask;
    const strip = guided ? stripFor(guideRow, language) : null;
    const [sheet, setSheet] = useState(false);
+   // "I don't have one" on the electric bill: last month's bill is asked for first, how they pay only after a second no.
+   const [noBillStep, setNoBillStep] = useState<NoBillStep>('closed');
    // The row started reading (or is done) while the sheet was open: it closes for good, never comes back by itself.
    useEffect(() => {
-      if (!canUpload) setSheet(false);
+      if (canUpload) return;
+      setSheet(false);
+      setNoBillStep('closed');
    }, [canUpload]);
    // The preview never writes the flag, so it shows the sheet once per load, as a phone does once ever.
    const seenHere = useRef(false);
@@ -572,6 +576,11 @@ function PaperRow({
                </button>
             </div>
          ) : null}
+         {canUpload && noBillStep === 'last' ? (
+            <p className="text-[15px] font-semibold leading-[20px] text-[#3b2f4a] dark:text-[#f5f0ff]" data-testid="paper-last-bill">
+               {copy.lastBillAsk}
+            </p>
+         ) : null}
          {canUpload ? (
             <button
                className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9aef9] text-[15px] font-bold text-[#6b55f7] dark:border-[#4a3d80]"
@@ -583,7 +592,7 @@ function PaperRow({
                ) : (
                   <Upload aria-hidden="true" size={16} />
                )}
-               {paper.state === 'missing' ? copy.upload : copy.uploadAgain}
+               {noBillStep === 'last' ? copy.lastBillAdd : paper.state === 'missing' ? copy.upload : copy.uploadAgain}
             </button>
          ) : null}
          {canUpload || asksFiles ? (
@@ -618,7 +627,9 @@ function PaperRow({
                {copy.paidCash}
             </button>
          ) : null}
-         {canUpload && paperOffersNone(paper) ? <NoElectricBill language={language} onSend={onNoBill} /> : null}
+         {canUpload && paperOffersNone(paper) ? (
+            <NoElectricBill language={language} onSend={onNoBill} onStep={setNoBillStep} step={noBillStep} />
+         ) : null}
          {paper.ask && !reading ? (
             <PaperQuestionBox
                addFiles={asksFiles ? { onClick: () => picker.open(input.current), label: copy.addFiles } : undefined}
@@ -657,10 +668,25 @@ function PaperRow({
    );
 }
 
-/** "I don't have one" under the electric bill: one question, so the team still knows what it costs them. Never in a recording. */
-function NoElectricBill({ language, onSend }: { language: PapersLanguage; onSend: (how: string) => Promise<boolean> }) {
+type NoBillStep = 'closed' | 'last' | 'how';
+
+/**
+ * "I don't have one" under the electric bill. First no: last month's bill will do (the row's own button asks for it).
+ * Second no: one question, so the team still knows what it costs them. Never in a recording.
+ */
+function NoElectricBill({
+   language,
+   step,
+   onStep,
+   onSend
+}: {
+   language: PapersLanguage;
+   step: NoBillStep;
+   onStep: (step: NoBillStep) => void;
+   onSend: (how: string) => Promise<boolean>;
+}) {
    const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
-   const [open, setOpen] = useState(false);
+   const open = step === 'how';
    const [how, setHow] = useState('');
    const [busy, setBusy] = useState(false);
    const [failed, setFailed] = useState(false);
@@ -673,11 +699,14 @@ function NoElectricBill({ language, onSend }: { language: PapersLanguage; onSend
       return (
          <button
             className="min-h-[36px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
-            data-testid="paper-no-bill"
-            onClick={() => setOpen(true)}
+            data-testid={step === 'last' ? 'paper-no-last-bill' : 'paper-no-bill'}
+            onClick={() => {
+               track(step === 'last' ? 'papers_step_no_last_bill' : 'papers_step_last_bill_asked');
+               onStep(step === 'last' ? 'how' : 'last');
+            }}
             type="button"
          >
-            {copy.noBill}
+            {step === 'last' ? copy.lastBillNo : copy.noBill}
          </button>
       );
    const send = async () => {
