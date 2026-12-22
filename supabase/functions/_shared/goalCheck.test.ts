@@ -1,0 +1,450 @@
+import { assert, assertEquals, assertRejects, assertStringIncludes, assertThrows } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+import { gradeSystem } from './geminiPreScreen.ts';
+import {
+   checkFlags,
+   clipWitnessPrompt,
+   goalCardLines,
+   type GoalCheck,
+   goalCheckOnValue,
+   goalResults,
+   GOALS,
+   HALF_MONTH,
+   isCheckFlag,
+   judgePrompt,
+   paperDifferences,
+   paperWitnessPrompt,
+   provenProblems,
+   quoteIn,
+   ruleBetween,
+   ruled
+} from './goalCheck.ts';
+import { gradeByGoals, loadGoalCheck } from './goalCheckRun.ts';
+import type { IncomeProofRead } from './incomeDocs.ts';
+import { preScreenCard } from './preScreenCard.ts';
+import { gradePreScreening, type PreScreenGrade } from './preScreening.ts';
+import { gradeWarnings } from './preScreeningAsk.ts';
+
+// Everyone and everything here is made up. No AI is called: every answer below is written by hand.
+Deno.env.set('SUPABASE_URL', 'https://db.test');
+
+// ── the rules ──────────────────────────────────────────────────────────────────────────────────────────────────
+Deno.test('switch: only exactly "on" is on', async () => {
+   assertEquals(['on', 'ON', 'true', true, null, undefined, 'off'].map(goalCheckOnValue), [true, false, false, false, false, false, false]);
+   const broken = { from: () => { throw new Error('down'); } } as unknown as SupabaseClient;
+   assertEquals(await loadGoalCheck(broken), false);
+});
+
+Deno.test('the witnesses follow the same reading rules as the usual grader, and no scoring rule', () => {
+   for (const definitions of [false, true]) {
+      const system = gradeSystem(definitions);
+      const [clip, paper] = [clipWitnessPrompt(system), paperWitnessPrompt(system)];
+      assertStringIncludes(clip, 'lying');
+      assertStringIncludes(paper, 'ai_made');
+      assertStringIncludes(paper, 'net_pay');
+      for (const p of [clip, paper]) for (const no of ['Score each', 'repay_chance', 'team_examples', 'good_answer']) assert(!p.includes(no), no);
+      assert(judgePrompt(system).startsWith(system));
+   }
+   assertThrows(() => ruleBetween('something else', 'For each', 'Score'), Error, 'rule not found');
+});
+
+Deno.test('a goal is a question, never an expected answer', () => {
+   for (const g of GOALS) assert(g.question.endsWith('?') && !/\d/.test(g.question + g.proof), g.id);
+});
+
+Deno.test('quoteIn: the words must be there, whole; commas, accents and peso signs do not matter', () => {
+   assert(quoteIn('I earn ₱15,000 a month po', '15000 a month'));
+   assert(quoteIn('net pay: 7500', '₱7,500.00'));
+   assert(quoteIn('Niño Cruz', 'nino cruz'));
+   assert(!quoteIn('I earn 15,000', '5,000'));
+   assert(!quoteIn('I earn 15,000', '1,500'));
+   assert(!quoteIn('I sell shoes', 'I sold shoes'));
+   assert(!quoteIn(undefined, 'x y') && !quoteIn('abc', '…'));
+});
+
+const S = { 'typed:pay': 'I earn 15,000 a month', 'video:job': 'I am a cook sa canteen', paper: 'net pay: 7500\nemployer: Test Shop' };
+const claim = (goal: string, a: [string, string], b: [string, string], could_be = 'x') => ({ goal, one: { where: a[0], says: a[1] }, other: { where: b[0], says: b[1] }, could_be });
+
+Deno.test('provenProblems: invented words, one side only, unknown goals and the same amount are thrown out', () => {
+   const { kept, dropped } = provenProblems(
+      [
+         claim('work', ['video:job', 'I am a driver'], ['paper', 'Test Shop']),
+         claim('work', ['video:job', 'I am a cook'], ['paper', '']),
+         claim('trust', ['video:job', 'I am a cook'], ['paper', 'Test Shop']),
+         claim('work', ['video:other', 'I am a cook'], ['paper', 'Test Shop']),
+         claim('work', ['paper', 'Test Shop'], ['paper', 'test shop']),
+         null,
+         'text',
+         claim('work', ['video:job', 'I am a cook'], ['paper', 'employer: Test Shop'])
+      ],
+      S
+   );
+   assertEquals(kept.map((k) => [k.id, k.goal]), [['c1', 'work']]);
+   assertEquals(dropped.length, 7);
+   const same = provenProblems([claim('income', ['typed:pay', '15,000 a month'], ['paper', 'net pay: 15000'])], { ...S, paper: 'net pay: 15000' });
+   assertEquals([same.kept.length, same.dropped[0].startsWith('the same amount')], [0, true]);
+   assertEquals(provenProblems([], S), { kept: [], dropped: [] });
+   assertEquals(provenProblems('no', S).kept, []);
+});
+
+Deno.test('provenProblems: half a month is worked out here, not left to the AI; at most five; no twins', () => {
+   const c = claim('income', ['typed:pay', '15,000 a month'], ['paper', 'net pay: 7500'], 'lying');
+   const twin = { ...c, one: c.other, other: c.one };
+   const { kept } = provenProblems([c, twin], S);
+   assertEquals([kept.length, kept[0].could_be], [1, HALF_MONTH]);
+   const many = 'a b c d e f g h'.split(' ').map((w) => claim('work', ['x', `word ${w}`], ['paper', 'Test Shop']));
+   const out = provenProblems(many, { ...S, x: 'word a word b word c word d word e word f word g word h' });
+   assertEquals([out.kept.length, out.dropped.length], [5, 3]);
+});
+
+const paperRead = (over: Partial<IncomeProofRead> = {}): IncomeProofRead =>
+   ({ readable: true, problem: null, doc_type: 'bank_statement', holder_name: null, institution: null, currency: 'PHP', period_start: '2026-11-01', period_end: '2026-11-30', months_covered: 1, transactions: 9, monthly_in: 46170, monthly_income_usd: null, net_pay: null, warnings: [], ...over }) as IncomeProofRead;
+
+Deno.test('paperDifferences: two readings of one paper, only gaps that matter', () => {
+   assertEquals(paperDifferences(paperRead(), paperRead({ monthly_in: 42000, period_start: '2026-11-03' })), []);
+   const d = paperDifferences(paperRead(), paperRead({ monthly_in: 3770, period_end: '2025-11-30' }));
+   assertEquals(d.map((p) => [p.id, p.one.says, p.other.says]), [
+      ['p1', 'money in per month 46,170', 'money in per month 3,770'],
+      ['p2', 'last day 2026-11-30', 'last day 2025-11-30']
+   ]);
+   assertEquals(paperDifferences(null, paperRead()), []);
+   assertEquals(paperDifferences(paperRead(), paperRead({ readable: false, monthly_in: 1 })), []);
+});
+
+const [half] = provenProblems([claim('income', ['typed:pay', '15,000 a month'], ['paper', 'net pay: 7500'])], S).kept;
+
+Deno.test('ruled + goalResults: no ruling is never against them, and "proven" cannot cover a problem', () => {
+   const proven = GOALS.map((g) => ({ goal: g.id, result: 'proven', because: 'a payslip' }));
+   const none = ruled([half], null);
+   assertEquals([none[0].ruling, none[0].ask], ['cant_tell', null]);
+   const result = (r: unknown, judged: unknown = proven) => goalResults(ruled([half], r), judged, [{ goal: 'repay', what: 'no payday known' }]).map((g) => g.result);
+   assertEquals(result([{ id: 'c1', ruling: 'upheld' }]), ['proven', 'proven', 'contradicted', 'proven', 'proven']);
+   assertEquals(result([{ id: 'c1', ruling: 'guilty' }])[2], 'unclear');
+   assertEquals(result([{ id: 'c1', ruling: 'not_upheld' }])[2], 'proven');
+   // Proven by nothing it can name = not proven.
+   assertEquals(goalResults([], [{ goal: 'who', result: 'proven', because: '' }], [{ goal: 'repay', what: 'no payday known' }]).map((g) => [g.result, g.because]).at(-1), ['missing', 'no payday known']);
+   assertEquals(goalResults([], 'x', 'y').every((g) => g.result === 'missing'), true);
+});
+
+Deno.test('checkFlags: an upheld problem is always on the card, one open question is asked, the rest is silent', () => {
+   const up = ruled([half], [{ id: 'c1', ruling: 'upheld', why: 'x' }]);
+   assertEquals(checkFlags([], up), ['does not fit: “15,000 a month” typed, “net pay: 7500” on the paper']);
+   assertEquals(checkFlags(['says two amounts'], up), ['says two amounts']);
+   const open = ruled([half, { ...half, id: 'c2' }], [{ id: 'c1', ruling: 'cant_tell', ask: 'How often are you paid?' }, { id: 'c2', ruling: 'cant_tell', ask: 'Second?' }]);
+   const flags = checkFlags(null, open);
+   assertEquals(flags, ['not clear yet, ask: How often are you paid?']);
+   assert(flags.every(isCheckFlag));
+   // It reaches the borrower as a question, the way every plain flag does.
+   assertEquals(gradeWarnings({ flags, answers: [] } as unknown as PreScreenGrade), flags);
+   assertEquals(checkFlags([], ruled([half], [{ id: 'c1', ruling: 'not_upheld' }])), []);
+});
+
+Deno.test('our own misread is for the team: never a flag, never a question to the borrower', () => {
+   const [p] = paperDifferences(paperRead(), paperRead({ monthly_in: 3770 }));
+   for (const ruling of ['upheld', 'cant_tell']) {
+      const r = ruled([p], [{ id: 'p1', ruling, ask: 'Why are there two totals?' }]);
+      assertEquals([r[0].ask, checkFlags([], r)], [null, []]);
+      assertEquals(goalResults(r, [], []).find((g) => g.goal === 'income')?.result, 'unclear');
+      const lines = goalCardLines({ goals: [], problems: r, dropped: [], challenger: 'deepseek', looked_again: [], ms: 1 }).checks;
+      assertEquals(lines, ['Two readings of the paper differ: “money in per month 46,170” on the paper, “money in per month 3,770” on the paper, read a second time. Look yourself']);
+   }
+   assertEquals(goalCardLines({ goals: [], problems: [], dropped: [], challenger: 'gemini', looked_again: [], ms: 1 }).footer, 'second AI was down, only one AI checked this');
+});
+
+// ── the calls ──────────────────────────────────────────────────────────────────────────────────────────────────
+type Call = { step: 'clips' | 'papers' | 'second' | 'challenger' | 'judge' | 'usual'; via: 'gemini' | 'deepseek'; system: string; text: string; media: string[]; raw: string };
+type Reply = unknown | ((c: Call) => unknown);
+type Replies = Partial<Record<Call['step'], Reply>>;
+const seenOk = { person_visible: true, one_person: true, live_person: true, reading: false, language: 'Taglish', light: 'good', place: 'indoors', moving: false, posture: 'sitting', sound: 'clear', serious: true, messy: false, note: 'At home' };
+const slip = (over = {}) => ({ readable: true, problem: null, doc_type: 'payslip', holder_name: 'Test Person', currency: 'PHP', transactions: 1, monthly_in: null, net_pay: 7500, employer: 'Test Shop', ai_made: false, warnings: [], ...over });
+const usual: Record<Call['step'], Reply> = {
+   clips: { clips: [{ q: 'job', transcript: 'I am a cook sa canteen', seen: seenOk }, { q: 'intro', transcript: 'Hello po', seen: seenOk }] },
+   papers: { read: slip(), lines: ['Net pay 7,500.00'], photos: [{ q: 'work_photo', shows: 'a kitchen', ai_made: false }] },
+   second: { readable: true, unreadable_reason: null, doc_type: 'payslip', holder_name: 'Test Person', institution: null, currency: 'PHP', period_start: null, period_end: null, opening_balance: null, closing_balance: null, payslip: { employer: 'Test Shop', gross_pay: null, total_deductions: null, net_pay: 7500 }, fields: [], transactions: [], visual_anomalies: [] },
+   challenger: { problems: [], missing: [], medical: { has_problem: false, severity: 'none', consistent: true } },
+   judge: {
+      answers: [{ q: 'intro', score: 8, note: 'clear' }, { q: 'job', score: 7, note: 'ok' }, { q: 'pay', score: 7, note: 'ok' }, { q: 'work_photo', score: 8, note: 'fits', seen: { fits_ask: true, live_scene: true, screen_or_print: false, ai_made: false, note: 'kitchen' } }],
+      income: { score: 6, note: 'Half a month shown.', read: null },
+      medical: { has_problem: false, severity: 'none', consistent: true },
+      flags: [],
+      summary: 'Cooks at a canteen.',
+      repay_chance: 70,
+      reasons: ['steady work'],
+      rulings: [],
+      goals: GOALS.map((g) => ({ goal: g.id, result: 'proven', because: 'the payslip' }))
+   },
+   usual: {
+      answers: [{ q: 'intro', transcript: 'usual way', seen: seenOk, score: 5, note: '' }, { q: 'job', transcript: 'usual way', seen: seenOk, score: 5, note: '' }, { q: 'pay', score: 5, note: '' }],
+      income: { score: 5, note: 'x', read: slip() },
+      medical: { has_problem: false, severity: 'none', consistent: true },
+      flags: [],
+      summary: 'Usual.',
+      repay_chance: 50,
+      reasons: []
+   }
+};
+const FAIL = (status: number) => () => ({ __status: status });
+const world = async <T>(run: () => Promise<T>, replies: Replies = {}): Promise<{ out: T; calls: Call[]; elsewhere: string[]; of: (s: Call['step']) => Call[] }> => {
+   const real = globalThis.fetch;
+   const calls: Call[] = [];
+   const elsewhere: string[] = [];
+   globalThis.fetch = (async (url: unknown, init: RequestInit) => {
+      const u = String(url);
+      const via = u.includes('generativelanguage') ? 'gemini' : u.includes('api.deepseek.com') ? 'deepseek' : null;
+      if (!via) {
+         elsewhere.push(u);
+         return new Response('{}');
+      }
+      const raw = String(init.body);
+      const body = JSON.parse(raw);
+      const system: string = via === 'gemini' ? (body.systemInstruction?.parts[0].text ?? '') : body.messages[0].content;
+      const parts: Array<{ text?: string; inlineData?: { data: string } }> = via === 'gemini' ? body.contents[0].parts : [{ text: body.messages[1].content }];
+      const step = system.includes('witness in a check') && system.includes('each recorded clip') ? 'clips'
+         : system.includes('witness in a check') ? 'papers'
+         : system.includes('challenger in a check') ? 'challenger'
+         : system.includes('HOW IT IS DONE THIS TIME') ? 'judge'
+         : system.includes('Score each answer 0-10') ? 'usual'
+         : via === 'deepseek' && parts.length === 1 && !system.includes('Score') ? 'second' : null;
+      if (!step) return new Response('{}', { status: 500 });
+      const call: Call = { step, via, system, text: parts.map((p) => p.text ?? '').join('\n'), media: parts.flatMap((p) => (p.inlineData ? [atob(p.inlineData.data)] : [])), raw };
+      calls.push(call);
+      const r = replies[step] ?? usual[step];
+      const v = (typeof r === 'function' ? await r(call) : r) as { __status?: number; __text?: string };
+      if (v?.__status) return new Response('{"error":"no"}', { status: v.__status });
+      const text = v?.__text ?? JSON.stringify(v);
+      return new Response(JSON.stringify(via === 'gemini' ? { candidates: [{ content: { parts: [{ text }] } }] } : { choices: [{ message: { content: text } }] }));
+   }) as typeof fetch;
+   try {
+      return { out: await run(), calls, elsewhere, of: (s) => calls.filter((c) => c.step === s) };
+   } finally {
+      globalThis.fetch = real;
+   }
+};
+const bytes = (s: string) => new TextEncoder().encode(s);
+const input = (over: Record<string, unknown> = {}) =>
+   ({
+      name: 'Secretname Person',
+      otherNames: ['Nickname Person'],
+      aboutYou: { job: 'secretabout' },
+      questions: [
+         { id: 'intro', text: 'Who are you?', kind: 'video', good: 'secretgood' },
+         { id: 'job', text: 'What is your work?', kind: 'video', good: 'secretgood' },
+         { id: 'pay', text: 'What do you earn?', kind: 'text', good: 'secretgood' },
+         { id: 'work_photo', text: 'Your workplace', kind: 'photo', good: 'secretgood' },
+         { id: 'health', text: 'Anyone sick?', kind: 'medical', good: '' }
+      ],
+      answers: [
+         { q: 'intro', video: { mime: 'video/mp4', bytes: bytes('CLIP-INTRO') } },
+         { q: 'job', video: { mime: 'video/mp4', bytes: bytes('CLIP-JOB') } },
+         { q: 'pay', text: 'I earn 15,000 a month' },
+         { q: 'work_photo', photo: { mime: 'image/jpeg', bytes: bytes('PHOTO') } },
+         { q: 'health', text: 'none', extra: { choice: 'none' } }
+      ],
+      incomeFiles: [{ name: 'secretfile.jpg', mime: 'image/jpeg', bytes: bytes('PAPER') }],
+      examples: ['secretexample'],
+      paperAnswers: ['secretpaperanswer'],
+      deepseekKey: 'd',
+      ...over
+   }) as unknown as Parameters<typeof gradeByGoals>[1];
+const challenge = claim('income', ['typed:pay', '15,000 a month'], ['paper', 'net pay: 7500']);
+const heard = claim('work', ['video:job', 'I am a cook'], ['paper', 'employer: Test Shop']);
+
+Deno.test('evidence: the witnesses are blind to who it is and what they typed; the challenger is another AI and sees no media', async () => {
+   const { out, calls, of } = await world(() => gradeByGoals('g', input()));
+   assertEquals(calls.map((c) => c.step).sort(), ['challenger', 'clips', 'judge', 'papers']);
+   for (const w of [of('clips')[0], of('papers')[0]])
+      for (const secret of ['Secretname', 'Nickname', 'secretabout', 'secretgood', 'secretexample', 'secretpaperanswer', 'secretfile', '15,000', 'choice']) assert(!w.raw.includes(secret), `${w.step}: ${secret}`);
+   assertEquals(of('clips')[0].media, ['CLIP-INTRO', 'CLIP-JOB']);
+   assertEquals(of('papers')[0].media, ['PAPER', 'PHOTO']);
+   assertEquals([of('challenger')[0].via, of('challenger')[0].media], ['deepseek', []]);
+   // Nothing in doubt: the judge gets words, and only the photo to look at.
+   assertEquals(of('judge')[0].media, ['PHOTO']);
+   assertEquals([out.reads.length, out.papersRead, out.check.looked_again, out.check.problems], [1, 1, [], []]);
+   assertEquals(out.transcripts, { intro: 'Hello po', job: 'I am a cook sa canteen', pay: 'I earn 15,000 a month', work_photo: null, health: 'none' });
+   assertEquals([out.income?.net_pay, out.seen.job?.note, out.photoSeen.work_photo?.fits_ask, out.medical?.severity], [7500, 'At home', true, 'none']);
+});
+
+Deno.test('answer: only what is in doubt is opened again, and the judge is not told which AI said it', async () => {
+   const judge = { ...(usual.judge as object), rulings: [{ id: 'c1', ruling: 'not_upheld', why: 'Paid twice a month.' }], income: { score: 9, note: 'ok', read: slip({ net_pay: 7600 }) } };
+   const { out, of } = await world(() => gradeByGoals('g', input()), { challenger: { problems: [challenge, claim('work', ['video:job', 'I am a driver'], ['paper', 'Test Shop'])], missing: [] }, judge });
+   const j = of('judge')[0];
+   assertEquals(j.media, ['PHOTO', 'PAPER']);
+   assertStringIncludes(j.text, HALF_MONTH);
+   for (const no of ['deepseek', 'DeepSeek', 'Gemini', 'I am a driver']) assert(!j.text.includes(no), no);
+   assertEquals(out.check.problems.map((p) => [p.id, p.ruling, p.why]), [['c1', 'not_upheld', 'Paid twice a month.']]);
+   assertEquals([out.check.dropped.length, out.check.looked_again, out.income?.net_pay], [1, ['paper'], 7600]);
+   assertEquals(out.reads[0].flags, []);
+});
+
+Deno.test('a clip in doubt is heard again: the second words are kept, and the first are not lost', async () => {
+   const judge = structuredClone(usual.judge) as { answers: Array<Record<string, unknown>>; rulings: unknown[] };
+   judge.answers[1].transcript = 'I am a look out';
+   judge.answers[0].transcript = 'not asked again, must not count';
+   const { out, of } = await world(() => gradeByGoals('g', input()), { challenger: { problems: [heard], missing: [] }, judge });
+   assertEquals(of('judge')[0].media, ['CLIP-JOB', 'PHOTO', 'PAPER']);
+   assertEquals([out.transcripts.job, out.transcripts.intro, out.check.heard_first], ['I am a look out', 'Hello po', { job: 'I am a cook sa canteen' }]);
+});
+
+Deno.test('the second read of the papers: a different total is looked at again, one that failed is left out', async () => {
+   const other = paperRead({ doc_type: 'payslip', net_pay: 750, monthly_in: null });
+   const a = await world(() => gradeByGoals('g', input({ secondPaperRead: Promise.resolve(other) })));
+   assertEquals(a.out.check.problems.map((p) => [p.id, p.one.says, p.other.says, p.ruling]), [['p1', 'take-home pay 7,500', 'take-home pay 750', 'cant_tell']]);
+   assertEquals(a.of('judge')[0].media, ['PHOTO', 'PAPER']);
+   assertEquals([a.out.check.papers_read_twice, a.out.reads[0].flags], [true, []]);
+   const b = await world(() => gradeByGoals('g', input({ secondPaperRead: Promise.reject(new Error('402')) })));
+   assertEquals([b.out.check.problems, b.out.check.papers_read_twice], [[], false]);
+});
+
+Deno.test('"made by AI" needs both looks; the health answer is the worse of the two', async () => {
+   const fake = (paper: boolean, judge: boolean) => ({
+      papers: { read: slip({ ai_made: paper }), lines: [], photos: [{ q: 'work_photo', shows: 'x', ai_made: paper }] },
+      judge: { ...(usual.judge as object), answers: [{ q: 'work_photo', score: 1, note: '', seen: { ai_made: judge } }], income: { score: 1, note: '', read: slip({ ai_made: judge }) } }
+   });
+   for (const [w, j, want] of [[true, true, true], [true, false, false], [false, true, false]] as const) {
+      const { out } = await world(() => gradeByGoals('g', input()), fake(w, j));
+      assertEquals([out.income?.ai_made, out.photoSeen.work_photo?.ai_made], [want, want], `${w} ${j}`);
+   }
+   const sick = await world(() => gradeByGoals('g', input()), { challenger: { problems: [], missing: [], medical: { has_problem: true, severity: 'medium', consistent: true } } });
+   assertEquals(sick.out.medical?.severity, 'medium');
+});
+
+Deno.test('DeepSeek down, no key or nonsense: Gemini looks instead, and the grade says who it was', async () => {
+   const viaGemini = (r: unknown) => (c: Call) => (c.via === 'deepseek' ? r : usual.challenger);
+   for (const r of [{ __status: 402 }, { __text: 'sorry' }, { __text: '{}' }]) {
+      const { out, of } = await world(() => gradeByGoals('g', input()), { challenger: viaGemini(r) });
+      assertEquals([out.check.challenger, of('challenger').map((c) => c.via)], ['gemini', ['deepseek', 'gemini']]);
+   }
+   const { out } = await world(() => gradeByGoals('g', input({ deepseekKey: undefined })));
+   assertEquals(out.check.challenger, 'gemini');
+});
+
+Deno.test('any step that fails stops the check: never a grade from half the evidence', async () => {
+   const empty = { __text: '{}' };
+   for (const replies of [{ clips: FAIL(503) }, { papers: FAIL(503) }, { challenger: FAIL(402) }, { judge: FAIL(503) }, { judge: { answers: [] } }, { clips: { clips: [] } }, { papers: { read: null } }, { challenger: empty }] as Replies[])
+      await assertRejects(() => world(() => gradeByGoals('g', input()), replies), Error);
+   // One answer that is not JSON is asked for once more.
+   let n = 0;
+   const { out } = await world(() => gradeByGoals('g', input()), { judge: () => (n++ ? usual.judge : { __text: 'oops' }) });
+   assertEquals([n, out.reads.length], [2, 1]);
+});
+
+// ── the whole grade ────────────────────────────────────────────────────────────────────────────────────────────
+const ID = '00000000-0000-4000-8000-000000000001';
+const person = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+   id: ID, token: 'tok', name: 'Test Person', user_id: null, status: 'sent', created_at: '2026-12-01T00:00:00Z', sent_at: '2026-12-01T00:10:00Z', graded_at: null, grade: null, score: null,
+   questions: [{ id: 'intro', text: 'Who are you?', kind: 'video', good: '' }, { id: 'job', text: 'Your work?', kind: 'video', good: '' }, { id: 'pay', text: 'What do you earn?', kind: 'text', good: '' }],
+   answers: [{ q: 'intro', video: 'tok/intro.mp4' }, { q: 'job', video: 'tok/job.mp4' }, { q: 'pay', text: 'I earn 15,000 a month' }],
+   team_decision: null, intake_flow: false, intake_reads: null, income_files: [{ path: 'tok/slip.jpg', name: 'slip.jpg', mime: 'image/jpeg' }], ...over
+});
+const dbWith = (row: Record<string, unknown>, goalCheck: string | null, scans = false) => {
+   const writes: Array<{ table: string; values: Record<string, unknown> }> = [];
+   const from = (table: string) => {
+      let values: Record<string, unknown> | null = null;
+      let key: unknown = null;
+      const rows = () => {
+         if (values) {
+            writes.push({ table, values });
+            if (table === 'pre_screenings') Object.assign(row, structuredClone(values));
+         }
+         if (table === 'telegram_bot_settings') return key === 'goal_check' ? (goalCheck ? [{ key, value: goalCheck }] : []) : scans ? [{ key: 'document_scans', value: 'on' }] : [];
+         return table === 'pre_screenings' ? [structuredClone(row)] : [];
+      };
+      const q: Record<string, unknown> = {};
+      for (const f of ['select', 'neq', 'is', 'not', 'in', 'gte', 'lt', 'order', 'limit']) q[f] = () => q;
+      q.eq = (c: string, v: unknown) => (c === 'key' && (key = v), q);
+      for (const f of ['update', 'insert', 'upsert']) q[f] = (v: Record<string, unknown>) => ((values = v), q);
+      q.maybeSingle = () => Promise.resolve({ data: rows()[0] ?? null, error: null });
+      q.then = (ok: (v: unknown) => unknown, no?: (e: unknown) => unknown) => Promise.resolve({ data: rows(), error: null }).then(ok, no);
+      return q;
+   };
+   const svc = {
+      from,
+      rpc: (fn: string) => Promise.resolve({ data: fn === 'gemini_api_key' ? 'key' : null, error: null }),
+      storage: { from: () => ({ list: () => Promise.resolve({ data: [], error: null }), remove: () => Promise.resolve({ error: null }), download: (p: string) => Promise.resolve({ data: new Blob([p], { type: p.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg' }), error: null }) }) }
+   } as unknown as SupabaseClient;
+   return { svc, writes, row };
+};
+const gradeOf = (row: Record<string, unknown>) => row.grade as PreScreenGrade;
+const ours = (w: Array<{ table: string }>) => w.filter((x) => x.table !== 'ai_usage');
+
+Deno.test('switch off (or anything but "on"): the usual three reads, the same request, nothing new saved', async () => {
+   const bodies: string[] = [];
+   for (const value of [null, 'off', 'ON']) {
+      const db = dbWith(person(), value);
+      const { of, calls } = await world(() => gradePreScreening(db.svc, ID, undefined, { quiet: true }));
+      assertEquals([calls.length, of('usual').length], [3, 3]);
+      assertEquals([gradeOf(db.row).summary, 'goal_check' in gradeOf(db.row)], ['Usual.', false]);
+      bodies.push(...calls.map((c) => c.raw));
+   }
+   assertEquals(new Set(bodies).size, 1);
+});
+
+Deno.test('switch on: graded by goals, saved with what it found, and said on the team card', async () => {
+   const db = dbWith(person(), 'on');
+   const { of } = await world(() => gradePreScreening(db.svc, ID, 'd', { quiet: true }), {
+      challenger: { problems: [challenge], missing: [] },
+      judge: { ...(usual.judge as object), rulings: [{ id: 'c1', ruling: 'cant_tell', why: 'No date.', ask: 'How often are you paid?' }] }
+   });
+   const g = gradeOf(db.row);
+   const check = g.goal_check as GoalCheck;
+   assertEquals([of('usual').length, db.row.status, g.summary, g.income?.read?.net_pay], [0, 'graded', 'Cooks at a canteen.', 7500]);
+   assertEquals(check.goals.find((x) => x.goal === 'income')?.result, 'unclear');
+   assert(g.flags.includes('not clear yet, ask: How often are you paid?'));
+   assert(!g.flags.some((f) => f.includes('disagreed')));
+   const card = preScreenCard({ row: { name: 'Test Person', grade: g }, url: 'https://x.test', account: null } as unknown as Parameters<typeof preScreenCard>[0]);
+   assert(card.checks.includes('Not clear: “15,000 a month” typed, “net pay: 7500” on the paper'));
+   assertEquals(card.facts.find((f) => f.label === 'Goals')?.value, 'Proven: who they are, their work, where the money goes, how they repay');
+   assert(!(card.aiNotes ?? []).some((n) => n.includes('ask:')));
+});
+
+Deno.test('switch on, a step fails: graded the usual way, and the grade and the card say so', async () => {
+   const db = dbWith(person(), 'on');
+   const { of } = await world(() => gradePreScreening(db.svc, ID, 'd', { quiet: true }), { judge: FAIL(503) });
+   const g = gradeOf(db.row);
+   assertEquals([of('usual').length, g.summary, g.graded_by?.startsWith('gemini')], [3, 'Usual.', true]);
+   assertStringIncludes((g.goal_check as { failed: string }).failed, '503');
+   assertStringIncludes(goalCardLines(g.goal_check).footer ?? '', 'graded the usual way');
+});
+
+Deno.test('switch on with the usual copy: that same read is the second look at the papers, made once', async () => {
+   const second = { ...(usual.second as object), payslip: { employer: 'Test Shop', gross_pay: null, total_deductions: null, net_pay: 750 } };
+   const db = dbWith(person(), 'on', true);
+   const { of } = await world(() => gradePreScreening(db.svc, ID, 'd', { quiet: true }), { second });
+   const check = gradeOf(db.row).goal_check as GoalCheck;
+   assertEquals([of('second').length, check.papers_read_twice, check.problems.map((p) => p.id)], [1, true, ['p1']]);
+   // The reader is down: nobody waits for it, and the grade says the papers were read once.
+   const down = dbWith(person(), 'on', true);
+   const t = Date.now();
+   await world(() => gradePreScreening(down.svc, ID, 'd', { quiet: true }), { second: FAIL(402) });
+   assertEquals((gradeOf(down.row).goal_check as GoalCheck).papers_read_twice, false);
+   assert(Date.now() - t < 4_000);
+});
+
+Deno.test('trying it on someone with an account and money questions: nothing written, nobody told, papers read twice', async () => {
+   const db = dbWith(person({ status: 'graded', user_id: '00000000-0000-4000-8000-000000000002', intake_flow: true, intake: { band: 'b1' }, team_card: { chat: 1, msg: 2 }, grade: { overall: 61, flags: [], answers: [], summary: 'Before.' } }), 'on', true);
+   const before = structuredClone(db.row);
+   const { out, elsewhere, of } = await world(() => gradePreScreening(db.svc, ID, 'd', { tryGoals: true }));
+   await new Promise((r) => setTimeout(r, 50));
+   assertEquals([ours(db.writes), db.row, elsewhere, of('second').length], [[], before, [], 1]);
+   assertEquals((out as unknown as { check: GoalCheck }).check.papers_read_twice, true);
+});
+
+Deno.test('trying it on a past person: both grades side by side, nothing written, switch not needed', async () => {
+   const db = dbWith(person({ status: 'graded', team_decision: 'good', grade: { overall: 61, flags: ['x'], answers: [], summary: 'Before.', repay_chance: 55 } }), null);
+   const before = structuredClone(db.row);
+   const { out, of } = await world(() => gradePreScreening(db.svc, ID, 'd', { tryGoals: true }));
+   const o = out as unknown as { dry: boolean; team_decision: string; now: { score: number }; by_goals: { score: number }; check: GoalCheck };
+   assertEquals([o.dry, o.team_decision, o.now.score, o.by_goals.score > 0, o.check.goals.length], [true, 'good', 61, true, 5]);
+   assertEquals([ours(db.writes), db.row, of('usual').length], [[], before, 0]);
+   const failed = await world(() => gradePreScreening(db.svc, ID, 'd', { tryGoals: true }), { judge: FAIL(503) });
+   assertEquals([(failed.out as { ok: boolean }).ok, ours(db.writes), failed.of('usual').length], [false, [], 0]);
+});
+
+Deno.test('papers sent later: the usual read, and what the goal check found before stays', async () => {
+   const goal_check = { goals: [], problems: [], dropped: [], challenger: 'deepseek', looked_again: [], ms: 1 };
+   const db = dbWith(person({ status: 'graded', graded_at: '2026-12-01T01:00:00Z', grade: { overall: 61, flags: [], answers: [], summary: 'Before.', goal_check } }), 'on');
+   const { of, calls } = await world(() => gradePreScreening(db.svc, ID, 'd', { late: { marks: [] } }));
+   assertEquals([of('usual').length, calls.length], [3, 3]);
+   assertEquals(gradeOf(db.row).goal_check as unknown, goal_check);
+});

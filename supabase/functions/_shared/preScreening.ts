@@ -21,6 +21,8 @@ import { postDiscord } from './discord.ts';
 import { readCoeFor } from './coeSalary.ts';
 import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiAnswer, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, MAX_INLINE_BYTES, settingCut } from './geminiPreScreen.ts';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
+import type { GoalCheck, GoalCheckFailed } from './goalCheck.ts';
+import { gradeByGoals, loadGoalCheck } from './goalCheckRun.ts';
 import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
@@ -217,6 +219,8 @@ export type PreScreenGrade = {
    late_papers?: LatePapers | null;
    /** What the backup reader saw on photos Gemini could not read: for the team only (gamblingBackup.ts). */
    gambling_backup?: GamblingBackup | null;
+   /** Goals, evidence, answer (goalCheck.ts): what each question came to, and what did not fit. Only with the switch on. */
+   goal_check?: GoalCheck | GoalCheckFailed | null;
 };
 
 /**
@@ -846,10 +850,13 @@ export async function gradePreScreening(
    // late: only for papers sent after Send (latePapersRead.ts; `marks` = their gambling check, done just before). Always
    // quiet and main AI only. Their answers, the medical read and graded_at stay as they were, and it is saved only when
    // nobody decided and nothing else graded it meanwhile. dry = work it out and return it, change nothing anywhere.
-   opts: { quiet?: boolean; passwords?: Record<string, string>; mainOnly?: boolean; late?: { marks: LatePapers['files']; dry?: boolean } } = {}
+   // tryGoals: this person graded by goals (goalCheck.ts) next to the grade they have. Nothing is saved, posted or sent.
+   opts: { quiet?: boolean; passwords?: Record<string, string>; mainOnly?: boolean; late?: { marks: LatePapers['files']; dry?: boolean }; tryGoals?: boolean } = {}
 ) {
    const late = opts.late;
-   if (late) opts = { ...opts, quiet: true, mainOnly: true };
+   const trial = opts.tryGoals === true && !late;
+   if (late || trial) opts = { ...opts, quiet: true, mainOnly: true };
+   const showOnly = late?.dry === true || trial;
    const { data, error } = await svc.from('pre_screenings').select('*').eq('id', id).maybeSingle();
    const row = data as Row | null;
    if (error || !row) return { ok: false, error: 'not found' };
@@ -866,7 +873,7 @@ export async function gradePreScreening(
    // Every locked PDF is remembered; an opened one gets a copy the team opens without a password (lockedPdfs.ts).
    const noteLocked = (got: Array<{ name: string; mime: string; bytes: Uint8Array }>, rule: Record<string, string>, all: Record<string, string>) => {
       const userId = row.user_id;
-      if (!userId || late?.dry) return;
+      if (!userId || showOnly) return;
       noteLockedPdfsLater(
          svc,
          got.flatMap((f, i) =>
@@ -903,7 +910,7 @@ export async function gradePreScreening(
    const merchants = settings.then((s) => s.merchants);
    // document_scans on: the DeepSeek reads below also keep their full output (documentScans.ts), in the background.
    const keepScan = (doc: Extracted | null, paths: string[], bytes: Uint8Array[]) => {
-      if (!doc || late?.dry) return;
+      if (!doc || showOnly) return;
       keepDocumentScan(svc, { userId: row.user_id ?? null, preScreeningId: row.id, origin: 'prescreen_grade', slot: null, paths, doc, holderName: row.name ?? null, bytes });
    };
    let pdfLocked = false;
@@ -914,6 +921,9 @@ export async function gradePreScreening(
    let modelOut: { summary?: unknown; answers?: unknown; income?: unknown; flags?: unknown; repay_chance?: unknown; reasons?: unknown } | null = null;
    const { otherNames, aboutYou } = await accountFacts(svc, row.user_id, row.name).catch(() => ({ otherNames: [] as string[], aboutYou: null }));
    let gemini: GeminiResult | null = null;
+   // Papers sent later only add to a grade that is already there: that one stays the usual way.
+   const byGoals = late ? Promise.resolve(false) : trial ? Promise.resolve(true) : loadGoalCheck(svc);
+   let goalCheck: GoalCheck | GoalCheckFailed | null = null;
    // What they said about lines on their papers (signup_paper_questions).
    const paperAnswers = loadPaperAnswers(svc, row.id);
    const geminiKey = await svc.rpc('gemini_api_key').then(
@@ -921,7 +931,7 @@ export async function gradePreScreening(
       () => null
    );
    // Photos they sent during the questions and then replaced or left out: read next to the grade, on their own.
-   const leftOutRead = merchants.then((list) =>
+   const leftOutRead = trial ? Promise.resolve(row.grade?.left_out_photos ?? null) : merchants.then((list) =>
       checkLeftOutPhotos(svc, {
          id: row.id,
          token: row.token,
@@ -934,6 +944,8 @@ export async function gradePreScreening(
    );
    const lateRead = late
       ? Promise.resolve(late.marks)
+      : trial
+      ? Promise.resolve(row.grade?.late_papers?.files ?? [])
       : merchants.then((list) =>
            checkLatePapers(svc, {
               files: latePapers,
@@ -1039,7 +1051,7 @@ export async function gradePreScreening(
                : null;
          const lockedRead = pdfRead?.readable ? pdfRead : unlocked && carried ? carried : (pdfRead ?? null);
          // late: what they sent at Send was checked then and stays as it was found.
-         const scanning = late
+         const scanning = late || trial
             ? Promise.resolve(row.grade?.gambling ?? null)
             : scanForGambling({
                  files: files.filter((_, i) => !latePaths.has(incomeFiles[i].path)),
@@ -1050,10 +1062,33 @@ export async function gradePreScreening(
               }).catch(() => null);
          // document_scans on: Gemini gives back only its summary of the open files, so one extra DeepSeek read of them
          // is started for the copy alone (copyGeminiGraded). Background: the grade never waits for it or uses it.
-         copyGeminiGraded({ scans: scans && !late?.dry, apiKey, files: openFiles }, readIncomeDoc, (doc) =>
-            keepScan(doc, incomeFiles.filter((_, i) => openFiles.includes(files[i])).map((f) => f.path), openFiles.map((f) => f.bytes))
+         const goals = await byGoals;
+         let gotSecond: (r: IncomeProofRead | null) => void = () => {};
+         // The second read of the papers is the one made for the copy. No copy this time (scans off, trying it out): its own.
+         const secondPaperRead: Promise<IncomeProofRead | null> | null =
+            !goals || !apiKey || !openFiles.length
+               ? null
+               : scans && !showOnly
+                 ? new Promise((r) => (gotSecond = r))
+                 : readIncomeDoc(apiKey, openFiles).then((out) => out.read, () => null);
+         copyGeminiGraded(
+            { scans: scans && !showOnly, apiKey, files: openFiles },
+            !goals
+               ? readIncomeDoc
+               : (key, files, o) =>
+                    readIncomeDoc(key, files, o).then(
+                       (out) => {
+                          gotSecond(out.read);
+                          return out;
+                       },
+                       (err) => {
+                          gotSecond(null);
+                          throw err;
+                       }
+                    ),
+            (doc) => keepScan(doc, incomeFiles.filter((_, i) => openFiles.includes(files[i])).map((f) => f.path), openFiles.map((f) => f.bytes))
          );
-         gemini = await gradeWithGemini(geminiKey, {
+         const toGrade = {
             name: row.name,
             otherNames,
             aboutYou,
@@ -1064,7 +1099,20 @@ export async function gradePreScreening(
             lockedPdfRead: lockedRead?.readable ? lockedPdfFacts(lockedRead) : null,
             paperAnswers: await paperAnswers,
             ...(definitions ? { incomeDefinitions: true } : {})
-         });
+         };
+         if (goals) {
+            try {
+               const done = await gradeByGoals(geminiKey, { ...toGrade, deepseekKey: apiKey, secondPaperRead });
+               goalCheck = done.check;
+               gemini = done;
+            } catch (err) {
+               if (trial) throw err;
+               // Any step that did not work: graded the usual way, and the grade says so.
+               goalCheck = { failed: (err instanceof Error ? err.message : String(err)).slice(0, 200) };
+               console.warn('goal check: graded the usual way', id, goalCheck.failed);
+            }
+         }
+         gemini ??= await gradeWithGemini(geminiKey, toGrade);
          notRead = incomeFiles.filter((_, i) => openFiles.indexOf(files[i]) >= gemini!.papersRead).map((f) => f.path);
          if (kept) gemini = { ...gemini, transcripts: kept.transcripts, seen: kept.seen as GeminiResult['seen'], photoSeen: kept.photoSeen as GeminiResult['photoSeen'] };
          Object.assign(transcripts, gemini.transcripts);
@@ -1086,7 +1134,7 @@ export async function gradePreScreening(
          gemini = null;
          // Out of credits / a bad key / the quota used up: tell the team at once (the backup cannot look at photos).
          const failing = geminiFailureStatus(why);
-         if (failing != null && !late?.dry) await alertGeminiFailure('pre-screening', failing);
+         if (failing != null && !showOnly) await alertGeminiFailure('pre-screening', failing);
       }
    }
    if (!gemini && opts.mainOnly) return { ok: false, error: 'main AI failed', problems };
@@ -1281,6 +1329,8 @@ export async function gradePreScreening(
       : [];
    // What the backup reader saw stays: the files are the same ones, and a grade never wipes a find away.
    const backupNow = row.grade?.gambling_backup ?? null;
+   // Papers sent later do not run the goal check again: what it found then stays.
+   const goalNow = late ? (row.grade?.goal_check ?? null) : gemini ? goalCheck : null;
    const betting = gamblingLines({ gambling: gamblingNow, late_papers: lateNow, left_out_photos: leftOut, gambling_backup: backupNow });
    const grade: PreScreenGrade = {
       ...built,
@@ -1310,10 +1360,16 @@ export async function gradePreScreening(
       gambling: gamblingNow,
       ...(leftOut ? { left_out_photos: leftOut } : {}),
       ...(lateNow ? { late_papers: lateNow } : {}),
-      ...(backupNow ? { gambling_backup: backupNow } : {})
+      ...(backupNow ? { gambling_backup: backupNow } : {}),
+      ...(goalNow ? { goal_check: goalNow } : {})
    };
    const failed = grade.overall == null;
    if (failed && opts.mainOnly) return { ok: false, error: 'main AI gave no score', problems };
+   if (trial) {
+      const short = (g: PreScreenGrade | null | undefined) =>
+         g ? { score: g.overall, repay_chance: g.repay_chance ?? null, flags: g.flags ?? [], summary: g.summary, answers: (g.answers ?? []).map((a) => ({ q: a.q, score: a.score })), income: g.income?.score ?? null, health: g.medical?.severity ?? null } : null;
+      return { ok: true, dry: true, team_decision: row.team_decision ?? null, now: short(row.grade), by_goals: short(grade), check: grade.goal_check, problems };
+   }
    if (late) {
       if (late.dry) return { ok: true, dry: true, score: grade.overall, verdict: grade.verdict, grade, problems };
       const { data: saved, error: saveError } = await svc
