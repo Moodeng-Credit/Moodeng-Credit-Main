@@ -39,6 +39,15 @@ import { docMonthlyPhp, incomeLadderLine, saidIncome } from './incomeLadder.ts';
 import { nameLevel } from './nameLevel.ts';
 import { loanWords, PAPER_CHECKS_SWITCH, type NameRead, type PaperChecks, paperChecks } from './paperChecks.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
+import {
+   GARBLED_BEFORE_FLAG,
+   GARBLED_FLAG,
+   GARBLED_LOOK_FLAG,
+   GARBLED_WORDS_KEY,
+   garbledIn,
+   garbledWordsOn,
+   type WordsPhoto
+} from './garbledWords.ts';
 import { type LeftOut, leftOutLine, photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn, unreadReason } from './unreadPhotos.ts';
 import { DecidedMeanwhile, GAVE_UP_LINE, KILLED_AFTER_MS, PAPER_RETRY_KEY, paperRetryOn, TEAM_ONLY_LINE, WAIT_LINE, waitAfter, waitingError } from './paperWait.ts';
 import { readNameAgain, withSecondName } from './secondName.ts';
@@ -1493,6 +1502,7 @@ export type ResendReason =
    | 'unsupported_file'
    | 'unreadable'
    | 'cut_off'
+   | 'garbled_print'
    | 'not_financial'
    | 'old_document'
    | 'short_history'
@@ -1507,6 +1517,8 @@ export const RESEND_TEXT: Record<ResendReason, string> = {
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',
    // A history with the amount / balance columns cut off (moneyCutOff): the photo is clear, the amounts are missing.
    cut_off: 'The amounts are cut off on this. Please send the PDF file from your app itself, not a screenshot of it. No PDF? Send the whole page, with the amount and balance showing on every line.',
+   // Printed words came out wrong (garbledWords.ts). Never which ones: that would teach how to fix a fake.
+   garbled_print: 'We can’t use this photo: some printed words on it came out wrong.',
    not_financial: 'This doesn’t look like proof of income. Please send a payslip, your earnings screen, or your GCash or Maya history.',
    old_document: 'This is more than 2 months old. Please send your latest one.',
    short_history: 'This doesn’t show enough history for the amount you’re asking. Please send your last 2–3 months.',
@@ -1565,7 +1577,7 @@ export type CheckSection = {
 // Which flag belongs to which named check. Anything that could mean a fake is in FAKE_SECTIONS.
 const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
    { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', OTHER_PAYSLIP_FLAG, 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end'] },
-   { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', 'gcash_ref_repeated', 'gcash_ref_format'] },
+   { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', GARBLED_FLAG, GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG, 'gcash_ref_repeated', 'gcash_ref_format'] },
    { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id', 'name_unsure', 'name_read_again'] },
    { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account'] },
    { key: 'recent', label: 'Recent and 2+ months', codes: ['old_document', 'short_history'] },
@@ -1637,6 +1649,18 @@ const toBase64 = (bytes: Uint8Array) => {
 };
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+/** What the garbled-print check looks at: the photos, and the page photos inside a scanned PDF (a small picture is a logo). Pure. */
+const SCAN_PAGE_BYTES = 60_000;
+export const photosForWords = (files: ReadonlyArray<{ mime: string; bytes: Uint8Array }>): WordsPhoto[] =>
+   files.flatMap((f) =>
+      IMAGE_TYPES.has(f.mime)
+         ? [{ mime: f.mime, bytes: f.bytes }]
+         : f.mime === 'application/pdf'
+           ? pdfJpegs(f.bytes)
+                .filter((b) => b.length >= SCAN_PAGE_BYTES)
+                .map((bytes) => ({ mime: 'image/jpeg', bytes }))
+           : []
+   );
 
 type LoadedFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string };
 /**
@@ -3611,6 +3635,37 @@ export const chatAndDefinitions = (rows: unknown): { chat: { value: string } | n
    };
 };
 
+const GARBLED_HOLDS: ReadonlySet<string> = new Set([GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG]);
+/**
+ * Was an earlier paper of theirs refused for garbled print, with no paper approved by a person since? Then the next one is
+ * for a person too. Unreadable = no. Never throws.
+ */
+const garbledBefore = async (supabase: SupabaseClient, userId: string, id: string): Promise<boolean> => {
+   try {
+      const { data } = await supabase
+         .from('income_documents')
+         .select('created_at')
+         .eq('user_id', userId)
+         .neq('id', id)
+         .contains('flags', JSON.stringify([{ code: GARBLED_FLAG }]))
+         .order('created_at', { ascending: false })
+         .limit(1)
+         .maybeSingle();
+      if (!data) return false;
+      const { data: cleared } = await supabase
+         .from('income_documents')
+         .select('id')
+         .eq('user_id', userId)
+         .eq('decision', 'approved')
+         .not('decided_by', 'like', 'auto%')
+         .gt('decided_at', data.created_at)
+         .limit(1);
+      return !cleared?.length;
+   } catch {
+      return false;
+   }
+};
+
 /** One send end to end: ping the team, read it, check it, save the result, reply under the ping. */
 export const analyseIncomeDocument = async (
    supabase: SupabaseClient,
@@ -3659,7 +3714,7 @@ export const analyseIncomeDocument = async (
          .maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
@@ -4050,12 +4105,14 @@ export const analyseIncomeDocument = async (
    const withBackup = photoBackup(supabase, 'income');
    const photoRows = (d: Extracted) => ({ redCode: GAMBLING_FLAG, history: countsForGambling(d), rowsFromPhotos: loaded.every((f) => IMAGE_TYPES.has(f.mime)) ? allRows(d).length : 0 });
 
+   // Printed words that came out wrong, on any photo (garbledWords.ts). Runs next to the read as well.
+   const garbledRead = garbledWordsOn(chatRows) ? garbledIn(photosForWords(loaded), () => geminiKeyOf(supabase)) : Promise.resolve(null);
    // The same file(s) they already sent: don't read it again (the AI can read the same PDF two ways)
    // and never bounce them a second time. The earlier read is copied, and if they had been asked to
    // resend, sending the same file back means they're stuck — it waits for the team.
    const { data: sameFile } = await supabase
       .from('income_documents')
-      .select('created_at, verdict, resend_reason, tier, row_keys, id_hashes, doc_type, extracted, metrics, flags, memo, risk, score, checks, ai_note, repay_chance, repay_reasons, model, doc_checks')
+      .select('created_at, decision, decided_by, verdict, resend_reason, tier, row_keys, id_hashes, doc_type, extracted, metrics, flags, memo, risk, score, checks, ai_note, repay_chance, repay_reasons, model, doc_checks')
       .eq('user_id', row.user_id)
       .neq('id', id)
       .eq('status', 'done')
@@ -4064,7 +4121,9 @@ export const analyseIncomeDocument = async (
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-   if (sameFile) {
+   // First read before that check existed: a garbled one is not copied, it is refused below like any other. Unless a person said yes to it.
+   const personSaidYes = sameFile?.decision === 'approved' && !String(sameFile.decided_by ?? 'auto').startsWith('auto');
+   if (sameFile && (personSaidYes || (await garbledRead)?.severity !== 'red')) {
       const prev = sameFile as Record<string, unknown> & { created_at: string; verdict: Verdict | null; resend_reason: string | null; memo: string | null };
       const verdict: Verdict = !prev.verdict || prev.verdict === 'resend' ? 'needs_review' : prev.verdict;
       const when = new Date(prev.created_at).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -4072,7 +4131,7 @@ export const analyseIncomeDocument = async (
          prev.verdict === 'resend'
             ? `🔁 Same file they sent ${when} (BKK). They were asked to resend it (${prev.resend_reason ?? 'resend'}) and sent the same one back — probably stuck. Not read again; you decide.`
             : `🔁 Same file they sent ${when} (BKK) — not read again, the earlier read is copied.`;
-      const { created_at: _c, verdict: _v, resend_reason: _r, ...copied } = prev;
+      const { created_at: _c, verdict: _v, resend_reason: _r, decision: _d, decided_by: _b, ...copied } = prev;
       // A read from before the gambling check: check its rows now (no AI), so the copy can't hide it from the team.
       const prevDoc = prev.extracted as Extracted | null;
       let prevFlags = (prev.flags ?? []) as Flag[];
@@ -4163,6 +4222,16 @@ export const analyseIncomeDocument = async (
          bytes: loaded.map((f) => f.bytes)
       });
    };
+   // Garbled print: the paper is not counted at all, whatever it says. They are asked to message us; the second time nobody
+   // asks again and a person decides. Red from here on, next to the marks in the file itself.
+   const garbled = await within(garbledRead, 60_000);
+   const garbledRed = garbled?.severity === 'red' && !(unasked && doc.doc_type === 'other');
+   const garbledSeen = garbledWordsOn(chatRows) ? await garbledBefore(supabase, row.user_id, id) : false;
+   if (garbled && garbledRed) {
+      fileFakeFlags.push(garbled);
+      doc = { ...doc, readable: false, unreadable_reason: garbled.detail };
+      full = { ...full, readable: false, unreadable_reason: garbled.detail };
+   }
    // A name on a photo that is not their ID name is read a second time, by another reader, before it counts or anyone is asked.
    const nameRead = await readNameAgain(
       { holder: doc.holder_name, docType: doc.doc_type, idName: kyc?.full_name, files: loaded, passwords },
@@ -4178,7 +4247,7 @@ export const analyseIncomeDocument = async (
    // reader as a paper inside a history send). A usable one: the row waits for the team (paperAlonePatch), nobody is
    // asked to resend, nothing is scored, asked or approved. None, a failure or no time left: exactly as before.
    // Not for a photo nobody asked for, and not when the file carries an AI tag (that goes to the fraud path below).
-   if (doc.doc_type === 'other' && !unasked && !fileWarnings) {
+   if (doc.doc_type === 'other' && !unasked && !fileWarnings && !garbledRed) {
       const alonePages = alonePaperPages(loaded.length === files.length ? loaded : [], doc, (f) => !!passwords[f.name]);
       const budgetMs = papersBudgetMs(Date.now() - startedAt);
       const alone =
@@ -4247,17 +4316,23 @@ export const analyseIncomeDocument = async (
    if (!doc.readable) {
       // A money history with the amounts cut off (moneyCutOff): refused, but its descriptions still show, and that is where
       // the betting is (George 2026-12-21: "Payment to Play Zone" on one). The photos' betting read is kept for the team.
-      const cutBets = cutOffRefused(doc) || doc.photo_unread ? photoFindings(null, await photosBacked, { redCode: GAMBLING_FLAG, history: true, rowsFromPhotos: 0 }) : null;
+      const cutBets = cutOffRefused(doc) || doc.photo_unread || (garbledRed && countsForGambling(doc)) ? photoFindings(null, await photosBacked, { redCode: GAMBLING_FLAG, history: true, rowsFromPhotos: 0 }) : null;
       const cutFlags = cutBets ? [...(cutBets.red ? [cutBets.red] : []), ...cutBets.hold] : [];
       // "not income" (wrong kind of screen) vs "unreadable" (right kind, can't read it) — the team line says which.
-      const note = `${doc.doc_type === 'other' && !doc.photo_unread ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}${cutFlags.map((f) => `\n${f.detail}`).join('')}`;
+      const note = `${garbledRed ? 'garbled print' : doc.doc_type === 'other' && !doc.photo_unread ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}${cutFlags.map((f) => `\n${f.detail}`).join('')}`;
       // Unasked and unreadable: they didn't send it as proof, so no "let's try again" — it's in their ticket.
-      if (!teamOnly && !cutFlags.length && (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings))) {
+      if (!teamOnly && !garbledRed && !cutFlags.length && (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings))) {
          return await dropNotProof(doc.unreadable_reason ?? 'not a financial document', doc.institution ?? null);
       }
       keepCopy();
       const base = unreadablePatch(note, { doc_type: doc.doc_type, extracted: doc, model: doc.read_by ?? MODEL });
       const patch = cutFlags.length ? { ...base, flags: [...fileFakeFlags, ...cutFlags], risk: cutBets?.red || fileFakeFlags.length ? 'red' : 'orange' } : base;
+      if (garbledRed) {
+         const lines = [note, fileWarnings].filter(Boolean).join('\n');
+         return garbledSeen
+            ? finish({ ...patch, verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: the second paper from them with garbled print. They were not asked again.\n${lines}`)
+            : askResend(patch, 'garbled_print', lines);
+      }
       // Not a financial document: ask for a real one (AI tags are still listed for the team).
       if (doc.doc_type === 'other' && !doc.photo_unread) return askResend(patch, 'not_financial', fileWarnings ? `${note}\n${fileWarnings}` : note);
       if (fileWarnings) return finish({ ...patch, verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: ${note}\n${fileWarnings}`);
@@ -4343,6 +4418,8 @@ export const analyseIncomeDocument = async (
       });
    }
    flags.push(...otherAccountFlags(doc, kyc?.full_name ?? null));
+   if (garbled) flags.push(garbled);
+   if (garbledSeen) flags.push({ code: GARBLED_BEFORE_FLAG, severity: 'orange', detail: 'An earlier paper of theirs had garbled print, like an AI picture tool makes. Compare this one with care.' });
    // The checks every paper gets (paperChecks.ts), kept on the row. The loans come from the full read.
    const docChecks = paperChecks({
       docType: doc.doc_type,
@@ -4357,7 +4434,8 @@ export const analyseIncomeDocument = async (
    if (loansLine) flags.push({ code: 'payslip_loans', severity: 'info', detail: `${loansLine}.` });
    // A name nobody could settle never approves itself, whatever the switch says.
    // Nor one with part of a paper that could not be counted (left_out).
-   const heldByChecks = flags.some((f) => f.code === 'name_unsure') || Boolean(doc.left_out?.some((l) => l.paper)) || (Boolean(docChecks?.hold.length) && settingOf(chatRows, PAPER_CHECKS_SWITCH) === 'on');
+   // Nor one with misspelled print, or sent after a garbled one.
+   const heldByChecks = flags.some((f) => f.code === 'name_unsure' || GARBLED_HOLDS.has(f.code)) || Boolean(doc.left_out?.some((l) => l.paper)) || (Boolean(docChecks?.hold.length) && settingOf(chatRows, PAPER_CHECKS_SWITCH) === 'on');
    // Still missing from everything they sent (moreAsks.ts): their other wallet, the rest of a month of earnings.
    // Worked out over the person, not this send alone (borrowerPapers.ts). This send is not saved yet, so it is added here.
    const lookForMissing = async () => {
@@ -4887,7 +4965,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       // Somebody else's name on it: a person reads what they said and decides, whenever the name was found.
       !otherNameOn({ doc_type: doc?.doc_type, extracted: doc }, kyc?.full_name ?? null) &&
       // A name nobody could settle, or a failed paper check while those hold papers: a person looks (paperChecks.ts).
-      !((claimed.flags ?? []) as Flag[]).some((f) => f.code === 'name_unsure') &&
+      !((claimed.flags ?? []) as Flag[]).some((f) => f.code === 'name_unsure' || GARBLED_HOLDS.has(f.code)) &&
       // A payslip that doesn't add up: a person reads why.
       !doc?.sums_off?.length &&
       !((claimed.doc_checks as PaperChecks | null)?.hold.length && settingOf(chatRows, PAPER_CHECKS_SWITCH) === 'on') &&
@@ -5002,6 +5080,8 @@ export const decisionMessage = (kind: 'approved' | 'declined' | 'resend', reason
       ? toSend
          ? { title: 'Proof of income approved ✅', body: 'One more step: your loan request is not sent yet. Tap below to send it.' }
          : { title: 'Proof of income approved ✅', body: 'Thanks! Your document is verified. It helps your loan requests get funded.' }
+      : kind === 'resend' && reason === RESEND_TEXT.garbled_print
+        ? { title: 'We can’t use this photo', body: `Some printed words on it came out wrong. Please ${inMessenger ? 'reply here' : 'message us on Facebook'} to continue.` }
       : kind === 'resend'
         ? {
              title: 'Let’s try that again',
@@ -5081,7 +5161,7 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
       });
    }
    // A locked PDF: the button opens /documents, where the password box is (never typed in chat).
-   const button = toSend ? 'Send my request' : kind === 'approved' ? 'Open Moodeng' : row.resend_reason === 'password_protected' ? 'Type the password' : 'Send again';
+   const button = toSend ? 'Send my request' : kind === 'approved' ? 'Open Moodeng' : row.resend_reason === 'password_protected' ? 'Type the password' : row.resend_reason === 'garbled_print' && kind === 'resend' ? 'Open Moodeng' : 'Send again';
    const sent: string[] = [];
 
    try {
@@ -5095,7 +5175,7 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
    const inChat = decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, toSend, true);
    const messenger = await sendMessengerMessage(user?.messenger_psid, {
       text: `${inChat.title}\n${inChat.body}`,
-      card: { title: toSend ? CARD_TITLE.toSend : CARD_TITLE[kind], button: { title: button, url: linkUrl } }
+      card: { title: toSend ? CARD_TITLE.toSend : button === 'Open Moodeng' ? CARD_TITLE.approved : CARD_TITLE[kind], button: { title: button, url: linkUrl } }
    });
    if (messenger.ok) sent.push('Messenger');
    if (idSent) sent.push('Telegram');

@@ -561,6 +561,15 @@ export const RULES: Rule[] = [
       on: isOn('paper_checks')
    },
    {
+      id: 'f_garbled',
+      group: 'fit',
+      name: 'Garbled print, like AI makes',
+      when: 'Two reads see the same 4 printed words spelled wrong, or a wrong bank or agency name (MariBank, Pag-IBIG) plus 2 more. Just 3 words, or one wrong name alone: a person looks.',
+      effect: 'ask',
+      then: 'The paper is refused and we ask them to message us. The next paper goes to a person. At sign-up: no automatic yes.',
+      on: isOn('garbled_words')
+   },
+   {
       id: 'f_sum',
       group: 'fit',
       name: 'Payslip that does not add up',

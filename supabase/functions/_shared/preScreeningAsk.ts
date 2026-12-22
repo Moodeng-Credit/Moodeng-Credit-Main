@@ -123,6 +123,7 @@ type Row = {
       income?: { note?: string; read?: Record<string, unknown> | null } | null;
       medical?: MedicalRead | null;
       urgency?: { urgent: string | null; caps: boolean } | null;
+      garbled_print?: string;
    } | null;
    score: number | null;
    team_decision: string | null;
@@ -319,8 +320,10 @@ export const gradeWarnings = (grade: { flags?: unknown } | null | undefined): st
    // 🎰 on a photo they left out: for the team only. These lines become questions to the borrower; that one never does
    // (it still stops the automatic ✅: plainRedFlags).
    // The same for a paper they sent after applying (latePapers.ts), and for what the backup reader saw (gamblingBackup.ts).
+   // Nor garbled print: a question about it would say how to fix a fake.
+   const garbled = (grade as { garbled_print?: string } | null | undefined)?.garbled_print;
    const { leftOut, late, backup } = gamblingLines(grade as Parameters<typeof gamblingLines>[0]);
-   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && f !== leftOut && f !== late && f !== backup))];
+   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && f !== leftOut && f !== late && f !== backup && f !== garbled))];
 };
 
 async function geminiJson(
@@ -660,6 +663,8 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    if (betting.leftOut) out.push(betting.leftOut);
    // On a paper they sent after applying (latePapers.ts): the same, the team looks.
    if (betting.late) out.push(betting.late);
+   // Garbled print on a paper (garbledWords.ts): the team looks.
+   if (grade?.garbled_print) out.push(grade.garbled_print);
    if (job) out.push(...jobRedFlags(job.questions as Parameters<typeof jobRedFlags>[0], job.asks as Parameters<typeof jobRedFlags>[1]));
    const permit = job
       ? permitProblem(job.questions as Parameters<typeof permitProblem>[0], grade?.answers as Parameters<typeof permitProblem>[1])

@@ -25,6 +25,7 @@ export type PaperCode =
    | 'half_month'
    | 'unreadable'
    | 'cut_off'
+   | 'garbled_print'
    | 'wrong_paper'
    | 'locked_pdf'
    | 'no_money'
@@ -35,6 +36,7 @@ const CODES: readonly PaperCode[] = [
    'half_month',
    'unreadable',
    'cut_off',
+   'garbled_print',
    'wrong_paper',
    'locked_pdf',
    'no_money',
@@ -410,6 +412,10 @@ export function paperFixLine(
          return fil
             ? 'Putol ang mga halaga. I-send ang PDF file mismo, o ang buong page.' // FIL: native check
             : 'The amounts are cut off. Send the PDF file itself, or the whole page.';
+      case 'garbled_print':
+         return fil
+            ? 'Hindi namin magamit ang photo na ito. I-message kami sa Facebook para makapagpatuloy.' // FIL: native check
+            : 'We can’t use this photo. Message us on Facebook to continue.';
       case 'unreadable':
       default:
          return fil ? 'Hindi namin mabasa. Mag-send ng mas malinaw.' : 'We can’t read this. Send a clearer one.';

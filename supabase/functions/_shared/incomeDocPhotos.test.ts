@@ -194,6 +194,10 @@ const world = (over: { access?: string; docs?: Any[] } = {}) => {
          neq: (k: string, v: unknown) => tests.push((r) => r[k] !== v),
          in: (k: string, v: unknown[]) => tests.push((r) => v.includes(r[k])),
          is: (k: string, v: unknown) => tests.push((r) => (r[k] ?? null) === v),
+         not: (k: string, _op: string, v: string | null) => tests.push((r) => r[k] != null && !(v && String(r[k]).startsWith(v.replace('%', '')))),
+         gt: (k: string, v: string) => tests.push((r) => r[k] != null && r[k] > v),
+         contains: (k: string, v: Any) =>
+            tests.push((r) => (typeof v === 'string' ? JSON.parse(v).every((f: Any) => (r[k] ?? []).some((x: Any) => x.code === f.code)) : v.every((x: Any) => (r[k] ?? []).includes(x)))),
          maybeSingle: () => (one = true),
          single: () => (one = true)
       };
@@ -223,6 +227,8 @@ const send = (n: number, over: Any = {}) => ({
    id: D(n), user_id: U, status: 'pending', note: null, decision: null, password_tries: 0, requested_amount: 20, requested_repay: 22, created_at: new Date().toISOString(),
    files: [{ path: `${U}/a${n}.png`, name: 'a.png', mime: 'image/png' }], ...over
 });
+/** What the proofreader (garbledWords.ts) answers in a test that has it on. */
+let proofread: Any = {};
 /** `gemini`: the lines it copies, or null when it is out of credit. `ocr`: what the backup reader copies (not given = it has no key). */
 const run = async (gemini: Any[] | null, fn: () => Promise<unknown>, history: Any = HISTORY, ocr?: string) => {
    const sent: string[] = [];
@@ -233,6 +239,7 @@ const run = async (gemini: Any[] | null, fn: () => Promise<unknown>, history: An
       const body = String(i?.body ?? '');
       sent.push(`${url} ${body}`);
       if (url.includes('generativelanguage')) {
+         if (body.includes('Proofread this paper')) return Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(proofread) }] } }] }));
          if (!gemini) return Promise.resolve(new Response('{"error":{"code":402,"message":"credit"}}', { status: 402 }));
          return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ lines: gemini }) }] } }] })));
       }
@@ -466,4 +473,87 @@ e2e('asked about a paper from before: dry says it, then it is saved, and only on
    assertEquals(((await askWhosePaper(w.svc, D(1), false)) as Any).skipped, 'asked already, or decided');
    const own = withId('Ana Demo Cruz', { docs: [{ ...done }] });
    assertEquals(((await askWhosePaper(own.svc, D(1), false)) as Any).skipped, 'no other name on it');
+});
+
+// ── Garbled print (garbledWords.ts, George 2026-12-22) ───────────────────────────────────────────────────────
+const wrong = (...w: string[]) => ({ wrong_words: w.map((x) => ({ printed: x.split('>')[0], should_be: x.split('>')[1] })), names: [] });
+const GARBLED = wrong('Unfiorm>Uniform', 'Recsived>Received', 'Otners>Others', 'Rewarcs>Rewards');
+const readIt = (w: Any, n = 1) => run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(n), 'key'));
+const flagCodes = (d: Any) => (d.flags ?? []).map((f: Any) => f.code);
+const garbledWorld = (over: Any = {}) => {
+   const w = world(over);
+   w.tables.telegram_bot_settings.push({ key: 'garbled_words', value: 'on' });
+   return w;
+};
+
+e2e('garbled print: refused, nothing on it counts, they are asked to message us, and no word is given away', async () => {
+   proofread = GARBLED;
+   const w = garbledWorld();
+   Object.assign(w.user(), { messenger_psid: '123' });
+   const sent = await readIt(w);
+   const d = w.doc();
+   assertEquals([d.verdict, d.resend_reason, d.risk, d.decision ?? null], ['resend', 'garbled_print', 'red', null]);
+   assertEquals([flagCodes(d).includes('garbled_print'), d.tier ?? null, d.extracted.readable], [true, null, false]);
+   assertEquals(w.user().loan_access_status, 'approved');
+   assert(/Unfiorm/.test(toTeam(sent)));
+   const told = toBorrower(sent);
+   assert(/printed words on it came out wrong/.test(told), told);
+   assert(!/Unfiorm|AI|fake/.test(told));
+});
+
+e2e('garbled print again: a person decides, and they are not asked a second time', async () => {
+   proofread = GARBLED;
+   const w = garbledWorld();
+   await readIt(w);
+   w.tables.income_documents.push(send(2, { created_at: new Date(Date.now() + 1000).toISOString() }));
+   const sent = await readIt(w, 2);
+   assertEquals([w.doc(2).verdict, w.doc(2).resend_reason ?? null, w.doc(2).decision ?? null], ['needs_review', null, null]);
+   assert(/second paper from them with garbled print/.test(toTeam(sent)));
+});
+
+e2e('a clean paper after a garbled one never approves itself, until a person has said yes to one', async () => {
+   const w = garbledWorld();
+   proofread = GARBLED;
+   await readIt(w);
+   proofread = {};
+   const next = (n: number) => w.tables.income_documents.push(send(n, { created_at: new Date(Date.now() + n * 1000).toISOString() }));
+   next(2);
+   await readIt(w, 2);
+   assertEquals([w.doc(2).verdict, w.doc(2).decision ?? null, flagCodes(w.doc(2)).includes('garbled_print_before')], ['needs_review', null, true]);
+   Object.assign(w.doc(2), { decision: 'approved', decided_by: '@test', decided_at: new Date(Date.now() + 5000).toISOString(), file_hashes: [] });
+   next(3);
+   await readIt(w, 3);
+   assertEquals([w.doc(3).decision, flagCodes(w.doc(3)).includes('garbled_print_before')], ['approved', false]);
+});
+
+e2e('three wrong words: read as usual, and a person decides', async () => {
+   proofread = wrong('Unfiorm>Uniform', 'Recsived>Received', 'Otners>Others');
+   const w = garbledWorld();
+   await readIt(w);
+   assertEquals([w.doc().verdict, w.doc().decision ?? null, flagCodes(w.doc()).includes('garbled_print_look')], ['needs_review', null, true]);
+});
+
+e2e('the same file again: a garbled one the AI had passed is refused, one a person said yes to is not', async () => {
+   for (const [by, verdict] of [['auto (AI lend)', 'resend'], ['@test', 'looks_good']]) {
+      proofread = {};
+      const w = garbledWorld();
+      await readIt(w);
+      Object.assign(w.doc(), { decision: 'approved', decided_by: by });
+      proofread = GARBLED;
+      w.tables.income_documents.push(send(2, { created_at: new Date(Date.now() + 1000).toISOString() }));
+      await readIt(w, 2);
+      assertEquals(w.doc(2).verdict, verdict, by);
+   }
+});
+
+e2e('switch off, or one or two misspellings: exactly as before', async () => {
+   proofread = GARBLED;
+   const off = world();
+   const sent = await readIt(off);
+   assertEquals([off.doc().decision, sent.filter((s) => s.includes('Proofread this paper')).length], ['approved', 0]);
+   proofread = wrong('Commision>Commission', 'Goverment>Government');
+   const on = garbledWorld();
+   await readIt(on);
+   assertEquals([on.doc().decision, flagCodes(on.doc()).some((c: string) => c.startsWith('garbled'))], ['approved', false]);
+   proofread = {};
 });

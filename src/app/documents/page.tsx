@@ -79,6 +79,7 @@ const RESEND_FIX: Record<string, string> = {
    unsupported_file: 'We couldn’t open that photo type. Please send a screenshot or a JPG/PNG photo instead.',
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',
    cut_off: 'The amounts are cut off on this. Please send the PDF file from your app itself, not a screenshot of it. No PDF? Send the whole page, with the amount and balance showing on every line.',
+   garbled_print: 'Some printed words on this photo came out wrong. Please message us on Facebook to continue.',
    not_financial: 'This isn’t a money paper. Send your payslip, or your GCash or bank history.',
    old_document: 'This is more than 2 months old. Please send your latest one.',
    short_history: 'This shows less than 2 months. Please send your last 2–3 months of history.',
@@ -1020,14 +1021,18 @@ export default function DocumentsPage({
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                   <ConnectHero
                      image={CONNECT_HIPPOS.missed}
-                     title="Let’s try that again"
-                     subtitle="We need a clearer document before the team can review it."
+                     title={reason === 'garbled_print' ? 'We can’t use this photo' : 'Let’s try that again'}
+                     subtitle={
+                        reason === 'garbled_print' ? 'Message us and we’ll help you continue.' : 'We need a clearer document before the team can review it.'
+                     }
                   />
                   <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
-                     <b>What to send:</b> {RESEND_FIX[reason ?? ''] ?? RESEND_FIX.unreadable}
+                     <b>{reason === 'garbled_print' ? 'Why:' : 'What to send:'}</b> {RESEND_FIX[reason ?? ''] ?? RESEND_FIX.unreadable}
                   </div>
-                  <PrimaryButton onClick={startOver}>Send again</PrimaryButton>
+                  {/* Garbled print: a person helps them on; a new paper can still be sent, and a person looks at it. */}
+                  {reason === 'garbled_print' ? null : <PrimaryButton onClick={startOver}>Send again</PrimaryButton>}
                   {facebookButton}
+                  {reason === 'garbled_print' ? <GhostButton onClick={startOver}>Send another document</GhostButton> : null}
                </div>
             ) : null}
 
