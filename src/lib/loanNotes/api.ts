@@ -2,6 +2,7 @@ import { formatUnits, parseUnits } from 'viem';
 
 import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { VISITOR_BORROWER_NAME } from '@/lib/visitor';
 import { getLoanManagerService } from '@/lib/web3/loanManager';
 
 import { LENDER_IOU_POINTS_PER_USDC, USDC_DECIMALS } from '@/config/loanFundingConfig';
@@ -29,7 +30,7 @@ const usdcFromBaseUnits = (base: string): number => Number(formatUnits(BigInt(ba
 export async function getLoanNotePageData(loanId: string, viewer: { userId?: string | null; walletAddress?: string | null }): Promise<LoanNotePageData | null> {
    const supabase = getSupabaseBrowserClient();
 
-   const { data: loan, error } = await supabase
+   const { data: ownRead } = await supabase
       .from('loans')
       .select(
          'id, tracking_id, onchain_loan_id, borrower_user_id, borrower_wallet, reason, loan_amount, total_repayment_amount, repaid_amount, due_date, loan_status, listing_price, is_sellable, loan_note_owner_wallet'
@@ -37,11 +38,19 @@ export async function getLoanNotePageData(loanId: string, viewer: { userId?: str
       .eq('id', loanId)
       .maybeSingle();
 
-   if (error || !loan) return null;
+   // A visitor with no account reads no row of loans. The server gives them the loan without the borrower:
+   // no name, no user id, no wallet address, no on-chain id (so the amounts below come from our own records).
+   let loan = ownRead;
+   if (!loan) {
+      const { data: card } = await supabase.rpc('visitor_loan_card', { p_loan_id: loanId });
+      loan = Array.isArray(card) && card[0] ? card[0] : null;
+   }
+
+   if (!loan) return null;
 
    // Borrower profile via the safe cross-user view (the users table itself is locked down;
    // cs comes back NULL for other users, so the credit level is only shown when available).
-   let borrowerDisplayName = 'A Moodeng borrower';
+   let borrowerDisplayName = VISITOR_BORROWER_NAME;
    let borrowerUsername = '';
    let borrowerCreditLevel: number | null = null;
    if (loan.borrower_user_id) {
