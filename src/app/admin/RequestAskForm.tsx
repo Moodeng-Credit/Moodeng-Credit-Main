@@ -4,16 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 
 import { type AskDraft, askForPapers, draftAskPapers } from '@/app/admin/adminSupabase';
 import { alreadySent, askFacts, askHint, askPreview } from '@/app/admin/askPapers';
-import { errorMessage, FOCUS, TAP } from '@/app/admin/requestLook';
+import { BentoState } from '@/app/admin/bento/Bento';
+import { errorMessage } from '@/app/admin/requestLook';
 import { type AskMissing, bkk } from '@/app/admin/requestPipeline';
-import { BUTTON } from '@/app/admin/user/pageParts';
 import type { RequestFiles } from '@/app/admin/useRequestFiles';
 
 // "Ask for what's missing": one message for every paper still missing (George, 2026-12-18: "not for each part, but like
 // a button"). Gemini first looks at what they already sent; a person sees it, ticks, and taps Send.
-
-// Violet, not the green of Approve: this only asks.
-const SEND = `inline-flex items-center justify-center rounded-lg bg-[#6b55f7] px-5 text-[13px] font-semibold text-white hover:bg-[#5a45e0] disabled:opacity-50 ${TAP}`;
 
 type Props = {
    userId: string;
@@ -82,17 +79,15 @@ export default function RequestAskForm({ userId, ask, files, onCancel, onSent }:
 
    return (
       <form
-         className="ph-no-capture max-h-[70vh] overflow-y-auto"
-         data-clarity-mask="true"
          onSubmit={(e) => {
             e.preventDefault();
             if (asked.length && !busy) void send();
          }}
       >
-         <h3 ref={heading} tabIndex={-1} className="text-sm font-semibold text-white outline-none">
+         <h3 ref={heading} tabIndex={-1} className="outline-none">
             Ask for what’s missing
          </h3>
-         <p role="status" className="mt-0.5 text-[13px] text-[#a89bb8]">
+         <p role="status" className="bento-dim mt-1">
             {looking
                ? 'Gemini is looking at what they already sent…'
                : draft?.ai
@@ -104,7 +99,7 @@ export default function RequestAskForm({ userId, ask, files, onCancel, onSent }:
                const hint = askHint(p.id, draft, given.current, files.docs.papers);
                return (
                   <li key={p.id}>
-                     <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm sm:min-h-9">
+                     <label className="flex min-h-11 cursor-pointer items-center gap-2.5">
                         <input
                            type="checkbox"
                            checked={ticked.has(p.id)}
@@ -116,34 +111,30 @@ export default function RequestAskForm({ userId, ask, files, onCancel, onSent }:
                                  return next;
                               });
                            }}
-                           className={`size-5 shrink-0 accent-[#6b55f7] sm:size-4 ${FOCUS}`}
+                           className="bento-tick"
                         />
                         <span>
-                           <span className="font-medium text-white">{p.label}</span>{' '}
+                           <span className="font-semibold">{p.label}</span>{' '}
                            {p.words === 'Not sent' ? null : (
-                              <span className="text-[#a89bb8]">{p.words.charAt(0).toLowerCase() + p.words.slice(1)}</span>
+                              <span className="bento-dim">{p.words.charAt(0).toLowerCase() + p.words.slice(1)}</span>
                            )}
                         </span>
                      </label>
                      {hint ? (
-                        <p className="mb-2 pl-[1.875rem] text-[13px] text-amber-300 sm:pl-[1.625rem]">
-                           {hint.words}{' '}
+                        <div className="mb-2 pl-8">
+                           <BentoState tone="warn">{hint.words}</BentoState>{' '}
                            {hint.file ? (
-                              <button
-                                 type="button"
-                                 onClick={() => files.onOpen(hint.file as string, 0)}
-                                 className={`rounded font-semibold text-[#c9a7ff] underline ${FOCUS}`}
-                              >
+                              <button type="button" onClick={() => files.onOpen(hint.file as string, 0)} className="bento-link">
                                  Open it
                               </button>
                            ) : null}
-                        </p>
+                        </div>
                      ) : null}
                   </li>
                );
             })}
          </ul>
-         <label className="mt-2 block text-[13px] font-medium text-white">
+         <label className="mt-2 block font-semibold">
             Your note, shown on the page where they send the papers
             <textarea
                rows={2}
@@ -153,33 +144,33 @@ export default function RequestAskForm({ userId, ask, files, onCancel, onSent }:
                   touched.current.message = true;
                   setMessage(e.target.value);
                }}
-               className={`mt-1 block w-full rounded-lg border border-[#3d1f6e] bg-[#1c0a3a] px-3 py-2 text-base font-normal text-white sm:text-sm ${FOCUS}`}
+               className="bento-field mt-1 block font-medium"
             />
          </label>
          {asked.length ? (
-            <p className="mt-2 max-w-[75ch] text-[13px] text-[#a89bb8]">
+            <p className="bento-dim mt-2 max-w-[75ch]">
                Goes to their phone, and shows on their home screen in the app: “{askPreview(asked.map((p) => p.label))}”
             </p>
          ) : (
-            <p className="mt-2 text-[13px] text-amber-300">
-               Nothing is ticked. Open the file, and if it is the right one, approve instead.
+            <p className="mt-2">
+               <BentoState tone="warn">Nothing is ticked. Open the file, and if it is the right one, approve instead.</BentoState>
             </p>
          )}
          {ask.open ? (
-            <p className="mt-1 text-[13px] text-[#a89bb8]">
+            <p className="bento-dim mt-1">
                They have a link from {bkk(ask.open.since)}, {ask.open.seen ? 'opened' : 'not opened yet'}. This goes on the same link.
             </p>
          ) : null}
          {failed ? (
-            <p role="alert" className="mt-2 text-sm text-red-300">
-               {failed}
+            <p role="alert" className="mt-2">
+               <BentoState tone="bad">{failed}</BentoState>
             </p>
          ) : null}
-         <div className="mt-3 grid grid-cols-2 gap-2 sm:flex">
-            <button type="submit" disabled={busy || !asked.length} className={SEND}>
+         <div className="mt-4 flex flex-wrap gap-3">
+            <button type="submit" disabled={busy || !asked.length} className="bento-btn" data-kind="ink">
                {busy ? 'Sending…' : 'Send'}
             </button>
-            <button type="button" onClick={onCancel} className={`${BUTTON} ${TAP}`}>
+            <button type="button" onClick={onCancel} className="bento-btn">
                Cancel
             </button>
          </div>

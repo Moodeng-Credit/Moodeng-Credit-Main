@@ -1,12 +1,25 @@
-// Admin → Users: the stage tabs (who shows under which), each tab's Smart order, and what one row shows (money
-// block, initials, the AI mark on ambition, the dots). Every person and amount here is invented.
+// Admin → Users: the stage tabs (who shows under which), each tab's Smart order, the "Late right now" box and what one
+// row shows. Every person and amount here is invented.
 import { describe, expect, it } from 'vitest';
 
+import type { MoneyLoan } from '@/app/admin/adminHomeModel';
 import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
+import { checkView } from '@/app/admin/scorecard/DirectoryScores';
 import type { StoredScorecard } from '@/app/admin/scorecard/scorecardStore';
 import { inStage, peopleText, stageCounts, stageOrder, stageOrderText, STAGES, stagesOf } from '@/app/admin/usersDirectory/directoryStages';
-import { ambitionIsAi, initials, moneyView, otherDots, seenWords, whoFallback } from '@/app/admin/usersDirectory/personRowModel';
+import {
+   ambitionIsAi,
+   dueByPerson,
+   dueState,
+   lateNames,
+   lateNow,
+   riskVerdict,
+   ROW_COLUMNS,
+   rowCells,
+   shortDate,
+   whoFallback
+} from '@/app/admin/usersDirectory/personRowModel';
 
 const person = (id: string, over: Partial<AdminDirectoryUser> = {}): AdminDirectoryUser =>
    ({
@@ -134,40 +147,16 @@ describe('Smart order', () => {
 });
 
 describe('a row', () => {
-   it('money: owes (with overdue), repaid, nothing yet, lenders', () => {
-      expect(
-         moneyView(
-            person('a', { activeLoanCount: 1, overdueLoanCount: 1, outstandingDue: 44, borrowedLoanCount: 3, totalBorrowedAmount: 120 })
-         )
-      ).toEqual({ main: 'Owes $44.00', overdue: '· 1 overdue', sub: '3 loans · $120 borrowed', quiet: false });
-      expect(moneyView(person('b', { borrowedLoanCount: 2, paidLoanCount: 2, totalBorrowedAmount: 32.5 }))).toEqual({
-         main: '2 loans repaid',
-         overdue: null,
-         sub: '2 loans · $32.50 borrowed',
-         quiet: false
-      });
-      expect(moneyView(person('c'))).toEqual({ main: 'No loans yet', overdue: null, sub: null, quiet: true });
-      expect(moneyView(person('d', { user_role: 'lender', lentLoanCount: 7 }))).toMatchObject({ main: '7 loans funded', sub: null });
-      expect(moneyView(person('e', { user_role: 'unset', lentLoanCount: 1 }))).toMatchObject({ main: '1 loan funded' });
-   });
-
    it('who line without an AI read: only what the money block does not say, then when they joined', () => {
       const now = Date.parse('2026-12-13T00:00:00Z');
-      expect(whoFallback(person('a', { created_at: '2026-11-22T00:00:00Z' }), now)).toBe('joined 3 weeks ago');
+      expect(whoFallback(person('a', { created_at: '2026-11-22T00:00:00Z' }), now)).toBe('Joined 3 weeks ago');
       expect(whoFallback(person('b', { openRequestCount: 1, created_at: '2026-12-11T00:00:00Z' }), now)).toBe(
-         'asked for a loan · joined 2 days ago'
+         'Asked for a loan, joined 2 days ago'
       );
       expect(whoFallback(person('c', { user_role: 'lender', created_at: '2026-06-01T00:00:00Z' }), now)).toBe(
-         'lender · joined 6 months ago'
+         'Lender, joined 6 months ago'
       );
-      expect(whoFallback(person('d', { user_role: 'unset', created_at: null }), now)).toBe('no role');
-   });
-
-   it('initials from the shown name', () => {
-      expect(initials('Test Maria Santos')).toBe('TS');
-      expect(initials('testuser')).toBe('TE');
-      expect(initials('  ')).toBe('?');
-      expect(initials('Ana (test)')).toBe('AT');
+      expect(whoFallback(person('d', { user_role: 'unset', created_at: null }), now)).toBe('No role');
    });
 
    const stored = (over: Partial<StoredScorecard> = {}): StoredScorecard =>
@@ -202,12 +191,154 @@ describe('a row', () => {
       expect(ambitionIsAi(undefined, ai(2))).toBe(false);
    });
 
-   it('dots only for the other numbers that have a value, with a title; "N of 11 seen"', () => {
-      const dots = otherDots(stored());
-      expect(dots.map((d) => d.key)).toEqual(['income_proof', 'answers', 'call', 'identity', 'fraud']);
-      expect(dots[0]).toEqual({ key: 'income_proof', value: 85, title: 'Income proof 85' });
-      expect(seenWords(stored())).toBe('8 of 11 seen');
-      expect(otherDots(undefined)).toEqual([]);
-      expect(seenWords(undefined)).toBeNull();
+   it('the risk verdict is never "go" for an empty account', () => {
+      expect(riskVerdict(stored())).toBe('go');
+      expect(riskVerdict(undefined)).toBe('none');
+      const empty = { gambling: null, job: null, ambition: null, income_proof: null, adds_up: null, answers: null, call: null };
+      expect(riskVerdict(stored(empty))).toBe('none');
+      expect(riskVerdict(stored({ ...empty, verdict: 'stop' }))).toBe('stop');
+   });
+
+   it('a check in words: an AI read alone is never "Weak", not seen is never a zero', () => {
+      expect(checkView('job', 85)).toEqual({ words: 'OK', tone: 'good' });
+      expect(checkView('job', 60)).toEqual({ words: 'Check it', tone: 'warn' });
+      expect(checkView('ambition', 20)).toEqual({ words: 'Weak', tone: 'bad' });
+      expect(checkView('ambition', 20, true)).toEqual({ words: 'Check it', tone: 'warn' });
+      expect(checkView('call', null)).toEqual({ words: 'Not seen yet', tone: 'plain' });
+      expect([100, 60, 0].map((n) => checkView('gambling', n).words)).toEqual(['None found', 'They mentioned it', 'Found']);
+   });
+});
+
+const NOW = Date.parse('2026-12-22T09:00:00Z');
+const loan = (who: string, due: string, owed: number, over: Partial<MoneyLoan> = {}): MoneyLoan => ({
+   borrower_user_id: who,
+   total_repayment_amount: owed,
+   repaid_amount: 0,
+   repayment_status: 'Unpaid',
+   funded_at: '2026-12-01T00:00:00Z',
+   due_date: `${due}T00:00:00+00:00`,
+   ...over
+});
+const words = (u: AdminDirectoryUser, stage: Parameters<typeof rowCells>[1], loans: MoneyLoan[] = []) =>
+   rowCells(u, stage, dueByPerson(loans, NOW).get(u.id), NOW).map((c) => [c.main, c.sub].filter(Boolean).join(', '));
+
+describe('when their loans are due', () => {
+   it('takes the first open loan, and counts only the late part as late', () => {
+      const due = dueByPerson(
+         [
+            loan('a', '2027-01-05', 30),
+            loan('a', '2026-12-18', 66.5, { repaid_amount: '16.5' }),
+            loan('a', '2026-12-01', 40, { repayment_status: 'Paid' }),
+            loan('a', '2026-12-02', 40, { funded_at: null })
+         ],
+         NOW
+      );
+      expect(due.get('a')).toEqual({ date: '2026-12-18T00:00:00+00:00', days: -4, openLoans: 2, lateAmount: 50 });
+      expect(dueByPerson(null, NOW).size).toBe(0);
+   });
+
+   it('the due day itself is "today", not late, even while the list counts it overdue', () => {
+      const u = person('a', { activeLoanCount: 1, overdueLoanCount: 1, outstandingDue: 20 });
+      const due = dueByPerson([loan('a', '2026-12-22', 20)], NOW);
+      expect(dueState(u, due.get('a'))).toBe('today');
+      expect(lateNow([u], due)).toBeNull();
+      expect(dueState(u, undefined)).toBe('late');
+      expect(dueState(person('b'), undefined)).toBe('none');
+   });
+});
+
+describe('Late right now', () => {
+   const owes = (id: string, name: string, owed: number, over: Partial<AdminDirectoryUser> = {}) =>
+      person(id, { display_name: name, activeLoanCount: 1, overdueLoanCount: 1, outstandingDue: owed, ...over });
+
+   it('adds up what is late from everyone, most days late first', () => {
+      const users = [
+         owes('m', 'Marites Kalabaw', 44),
+         owes('j', 'Jomar Bituin', 96.5, { activeLoanCount: 2 }),
+         owes('l', 'Lovely Sampaguita', 80, { overdueLoanCount: 0 })
+      ];
+      const loans = [loan('m', '2026-12-21', 44), loan('j', '2026-12-18', 66.5), loan('j', '2027-01-10', 30), loan('l', '2026-12-28', 80)];
+      const late = lateNow(users, dueByPerson(loans, NOW));
+      expect(late?.total).toBe(110.5);
+      expect(lateNames(late!.people)).toBe('Jomar, 4 days · Marites, 1 day');
+   });
+
+   it('names three, then how many more', () => {
+      const people = ['Ana', 'Ben', 'Cy', 'Dee', 'Eli'].map((name, i) => ({ id: name, name, days: 9 - i }));
+      expect(lateNames(people)).toBe('Ana, 9 days · Ben, 8 days · Cy, 7 days and 2 more');
+   });
+
+   it('nobody late = no box', () => {
+      expect(lateNow([person('a'), owes('b', 'B', 20, { overdueLoanCount: 0 })], new Map())).toBeNull();
+   });
+
+   it('without due dates: names only, and an amount only when all they owe is late', () => {
+      expect(lateNow([owes('a', 'Ana Test', 20)], new Map())).toEqual({ total: 20, people: [{ id: 'a', name: 'Ana', days: null }] });
+      expect(lateNow([owes('a', 'Ana Test', 20, { activeLoanCount: 2 })], new Map())?.total).toBeNull();
+      expect(lateNames([{ id: 'a', name: 'Ana', days: null }])).toBe('Ana');
+   });
+
+   it('a late test loan (not among the real loans) is left out', () => {
+      const due = dueByPerson([loan('a', '2026-12-20', 20)], NOW);
+      expect(lateNow([owes('a', 'Ana', 20), owes('t', 'Testy', 500)], due)).toMatchObject({ total: 20, people: [{ id: 'a' }] });
+   });
+});
+
+describe('the three columns', () => {
+   it('Owe now: owes, due, borrowed', () => {
+      const u = person('a', { activeLoanCount: 1, paidLoanCount: 3, borrowedLoanCount: 4, outstandingDue: 66.5, totalBorrowedAmount: 90 });
+      expect(words(u, 'owe', [loan('a', '2026-12-18', 66.5)])).toEqual(['$66.50', '4 days late', '4 times, $90 in all']);
+      expect(words(u, 'owe', [loan('a', '2026-12-28', 66.5)])[1]).toBe('Dec 28');
+      expect(words(u, 'owe', [loan('a', '2026-12-22', 66.5)])[1]).toBe('Due today');
+      expect(words(u, 'owe')[1]).toBe('Not due yet');
+      expect(words({ ...u, overdueLoanCount: 1 }, 'owe')[1]).toBe('Late');
+   });
+
+   it('a first loan is said in words, and an open request is not borrowing', () => {
+      const first = person('a', { activeLoanCount: 1, borrowedLoanCount: 1, outstandingDue: 22, totalBorrowedAmount: 20 });
+      expect(words(first, 'owe')[2]).toBe('First loan, $20 in all');
+      expect(words({ ...first, openRequestCount: 1, borrowedLoanCount: 2, totalBorrowedAmount: 60 }, 'owe')[2]).toBe('First loan');
+      expect(words(person('b', { openRequestCount: 1, borrowedLoanCount: 1 }), 'asked')).toEqual(['Nothing', 'Not known', 'Not yet']);
+   });
+
+   it('stages with no loan show what is known there', () => {
+      const joined = { created_at: '2026-12-13T12:00:00Z', lastSeenAt: '2026-12-20T05:00:00Z' };
+      expect(words(person('s', { ...joined, loan_access_status: 'pending' }), 'signing_up')).toEqual([
+         'Dec 13',
+         'Pending call',
+         '2 days ago'
+      ]);
+      expect(words(person('r', { ...joined, loan_access_status: 'rejected' }), 'rejected')).toEqual(['Dec 13', 'Not yet', '2 days ago']);
+      expect(words(person('l', { ...joined, user_role: 'lender', lentLoanCount: 1 }), 'lenders')).toEqual(['1 loan', 'None yet', 'Dec 13']);
+      expect(words(person('c', { cs: 30, loan_access_status: 'approved' }), 'can_borrow')).toEqual(['$30', 'None yet', 'Not yet']);
+   });
+
+   it('Everyone says in words where each person is', () => {
+      const now = (over: Partial<AdminDirectoryUser>, loans: MoneyLoan[] = []) => words(person('a', over), 'everyone', loans)[1];
+      const owing = { activeLoanCount: 1, outstandingDue: 20, loan_access_status: 'approved' } as const;
+      expect(now(owing, [loan('a', '2026-12-28', 20)])).toBe('Due Dec 28');
+      expect(now(owing)).toBe('Not due yet');
+      expect(now({ ...owing, account_status: 'banned' }, [loan('a', '2026-12-18', 20)])).toBe('4 days late');
+      expect(now({ openRequestCount: 1 })).toBe('Asked for a loan');
+      expect(now({ loan_access_status: 'approved' })).toBe('Can borrow');
+      expect(now({ loan_access_status: 'rejected' })).toBe('Rejected');
+      expect(now({ user_role: 'lender', loan_access_status: null })).toBe('Lender');
+      expect(now({ loan_access_status: 'rejected', account_status: 'banned' })).toBe('Banned');
+   });
+
+   it('no cell in any tab is ever empty or a zero', () => {
+      for (const u of [person('a', { created_at: null }), person('l', { user_role: 'lender' }), person('n', { user_role: 'unset' })])
+         for (const { key } of STAGES) {
+            const cells = rowCells(u, key, undefined, NOW);
+            expect(cells.map((c) => c.label)).toEqual([...ROW_COLUMNS[key]]);
+            for (const c of cells) expect(c.main).toMatch(/^(?!\$?0\b).+/);
+         }
+   });
+
+   it('dates: no year when near, a year when far', () => {
+      expect(shortDate('2027-01-03T00:00:00Z', NOW, true)).toBe('Jan 3');
+      expect(shortDate('2025-10-01T00:00:00Z', NOW, true)).toBe('Oct 1, 2025');
+      expect(shortDate(null, NOW)).toBeNull();
+      expect(shortDate('nope', NOW)).toBeNull();
    });
 });

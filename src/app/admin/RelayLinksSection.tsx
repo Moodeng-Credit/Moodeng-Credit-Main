@@ -215,7 +215,7 @@ export default function RelayLinksSection() {
                and it appears here with a shareable link. The guide below explains the whole flow.
             </div>
          ) : (
-            <div className="grid gap-4">
+            <div className="grid grid-cols-1 gap-4">
                {loans.map((loan) => {
                   const link = shareUrl(loan.loanId);
                   return (
@@ -262,7 +262,7 @@ export default function RelayLinksSection() {
                         ) : null}
 
                         <div className="mt-4 flex flex-wrap items-center gap-3">
-                           <code className="flex-1 truncate rounded-xl bg-[#241044] px-4 py-3 text-base text-purple-100" title={link}>
+                           <code className="min-w-0 flex-1 basis-full truncate sm:basis-0 rounded-xl bg-[#241044] px-4 py-3 text-base text-purple-100" title={link}>
                               {link}
                            </code>
                            <button

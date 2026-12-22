@@ -1,100 +1,266 @@
+import type { MoneyLoan } from '@/app/admin/adminHomeModel';
+import { ADMIN_STATUS_META, type AdminStatus, deriveBorrowerStatus } from '@/app/admin/adminStatus';
 import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
+import type { BentoTone } from '@/app/admin/bento/Bento';
+import { directoryName } from '@/app/admin/directoryLoanFilter';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import { agoText, type CellKey, type Verdict } from '@/app/admin/scorecard/scorecardModel';
 import type { StoredScorecard } from '@/app/admin/scorecard/scorecardStore';
+import { formatMoney } from '@/app/admin/usersDirectory/directoryFormat';
+import { inStage, type StageKey } from '@/app/admin/usersDirectory/directoryStages';
+import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
+import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay } from '@/lib/loanDeadline';
 
-// Admin → Users: what one person's row shows, worked out from what the list already loads (the directory row, the
-// stored scorecard numbers, the AI read). Pure: no I/O, no React.
+// Admin → Users: what one person's row and the "Late right now" box show, worked out from what the page already
+// loads (the directory row, the loans' due dates, the stored scorecard, the AI read). Pure: no I/O, no React.
 
-/** The row grid on xl screens; the header uses the same one so the columns line up down the page. */
-export const ROW_GRID = 'xl:grid xl:grid-cols-[minmax(0,1.6fr)_12rem_13rem_minmax(8rem,1fr)_auto] xl:gap-x-5';
-
-export const ROW_MUSTS: readonly CellKey[] = ['gambling', 'job', 'ambition'];
-export const ROW_OTHERS: readonly CellKey[] = ['income_proof', 'adds_up', 'answers', 'call', 'identity', 'accounts', 'fraud', 'repays'];
-
-/** The short names on a row (boxes, dots, tooltips). */
-export const ROW_LABEL: Record<CellKey, string> = {
-   gambling: 'Gambling',
-   job: 'Job',
-   ambition: 'Ambition',
-   income_proof: 'Income proof',
-   adds_up: 'Story adds up',
-   answers: 'Answers',
-   call: 'Call',
-   identity: 'ID and face',
-   accounts: 'Other accounts',
-   fraud: 'Fraud signals',
-   repays: 'Repays on time'
-};
-
-/** "Maria Test Santos" → "MS"; "testuser" → "TE"; nothing usable → "?". Pure. */
-export function initials(name: string): string {
-   const words = name
-      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-      .split(/\s+/)
-      .filter(Boolean);
-   if (!words.length) return '?';
-   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-   return (words[0].charAt(0) + words[words.length - 1].charAt(0)).toUpperCase();
-}
-
-const dollars2 = (n: number) => `$${n.toFixed(2)}`;
-const dollars = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-export type MoneyPerson = Pick<
-   AdminDirectoryUser,
-   | 'user_role'
-   | 'outstandingDue'
-   | 'activeLoanCount'
-   | 'overdueLoanCount'
-   | 'paidLoanCount'
-   | 'borrowedLoanCount'
-   | 'totalBorrowedAmount'
-   | 'lentLoanCount'
->;
+/* When their open loans are due. */
 
-export interface MoneyView {
-   /** The bold first line: "Owes $44.00", "2 loans repaid", "No loans yet", "3 loans funded". */
-   main: string;
-   /** "· 1 overdue", drawn red; null when nothing is overdue. */
-   overdue: string | null;
-   /** The muted second line: "3 loans · $120 borrowed"; null when there is nothing to add. */
-   sub: string | null;
-   /** True for "No loans yet" (drawn muted). */
-   quiet: boolean;
+export interface PersonDue {
+   /** The due date of the open loan that is due first. */
+   date: string;
+   /** Whole days until then: 0 = today, below 0 = late. A loan is late once its due day has ended. */
+   days: number;
+   openLoans: number;
+   /** Still owed on the loans that are late (not on the others). */
+   lateAmount: number;
 }
 
-/** The row's money block. Lenders and people with no role: how many loans they funded. Pure. */
-export function moneyView(u: MoneyPerson): MoneyView {
-   if (u.user_role !== 'borrower' && u.borrowedLoanCount === 0) {
-      return { main: `${plural(u.lentLoanCount, 'loan')} funded`, overdue: null, sub: null, quiet: u.lentLoanCount === 0 };
+/** Each borrower's open loans (real ones: the page leaves out test and refunded loans). Pure. */
+export function dueByPerson(loans: readonly MoneyLoan[] | null | undefined, now: number): Map<string, PersonDue> {
+   const out = new Map<string, PersonDue>();
+   for (const loan of loans ?? []) {
+      if (loan.repayment_status === 'Paid' || !loan.funded_at || !loan.due_date || Number.isNaN(Date.parse(loan.due_date))) continue;
+      const left = Math.max(0, Number(loan.total_repayment_amount ?? 0) - Number(loan.repaid_amount ?? 0));
+      if (left <= 0) continue;
+      const days = getDaysUntilDueDay(loan.due_date, DEFAULT_LOAN_TIMEZONE, now);
+      const before = out.get(loan.borrower_user_id);
+      const first = !before || days < before.days;
+      out.set(loan.borrower_user_id, {
+         date: first ? loan.due_date : before.date,
+         days: first ? days : before.days,
+         openLoans: (before?.openLoans ?? 0) + 1,
+         lateAmount: (before?.lateAmount ?? 0) + (days < 0 ? left : 0)
+      });
    }
-   const sub =
-      u.borrowedLoanCount > 0 ? `${plural(u.borrowedLoanCount, 'loan')} · ${dollars(Number(u.totalBorrowedAmount) || 0)} borrowed` : null;
-   const overdue = u.overdueLoanCount > 0 ? `· ${u.overdueLoanCount} overdue` : null;
-   const owed = Number(u.outstandingDue) || 0;
-   if (u.activeLoanCount > 0 || owed > 0) return { main: `Owes ${dollars2(owed)}`, overdue, sub, quiet: false };
-   if (u.borrowedLoanCount > 0) return { main: `${plural(u.paidLoanCount, 'loan')} repaid`, overdue, sub, quiet: false };
-   return { main: 'No loans yet', overdue: null, sub: null, quiet: true };
+   return out;
 }
 
-/**
- * The muted line under the name when there is no AI "who" line: only what the money block beside it does not
- * already say (their role if not a borrower, "asked for a loan"), then when they joined. Pure.
- */
+export type DueState = 'late' | 'today' | 'later' | 'none';
+
+/** Where they are with their open loans. Without the loans' dates, the list's own overdue count decides. Pure. */
+export function dueState(u: Pick<AdminDirectoryUser, 'activeLoanCount' | 'overdueLoanCount'>, due: PersonDue | undefined): DueState {
+   if (u.activeLoanCount <= 0) return 'none';
+   if (!due) return u.overdueLoanCount > 0 ? 'late' : 'later';
+   return due.days < 0 ? 'late' : due.days === 0 ? 'today' : 'later';
+}
+
+export const lateText = (due: PersonDue | undefined): string => (due ? `${plural(-due.days, 'day')} late` : 'Late');
+
+/* The "Late right now" box. */
+
+export interface LateNow {
+   /** The part that is late; null when the data cannot say (someone also has a loan that is not late yet). */
+   total: number | null;
+   people: Array<{ id: string; name: string; days: number | null }>;
+}
+
+/** Everyone late, most days late first; null when nobody is. A test loan has no due date here and is left out. Pure. */
+export function lateNow(users: readonly AdminDirectoryUser[], dues: ReadonlyMap<string, PersonDue>): LateNow | null {
+   const known = dues.size > 0;
+   const late = users.filter((u) => dueState(u, dues.get(u.id)) === 'late' && (!known || dues.has(u.id)));
+   if (!late.length) return null;
+   const people = late
+      .map((u) => ({ u, days: known ? -(dues.get(u.id)?.days ?? 0) : null }))
+      .sort((a, b) => (b.days ?? 0) - (a.days ?? 0) || b.u.outstandingDue - a.u.outstandingDue)
+      .map(({ u, days }) => ({ id: u.id, name: directoryName(u).trim().split(/\s+/)[0], days }));
+   const exact = known || late.every((u) => u.overdueLoanCount === u.activeLoanCount);
+   const total = late.reduce((sum, u) => sum + (known ? (dues.get(u.id)?.lateAmount ?? 0) : Number(u.outstandingDue) || 0), 0);
+   return { total: exact ? total : null, people };
+}
+
+/** "Jomar, 4 days · Marites, 1 day and 3 more". Pure. */
+export function lateNames(people: LateNow['people'], show = 3): string {
+   const names = people.slice(0, show).map((p) => (p.days == null ? p.name : `${p.name}, ${plural(p.days, 'day')}`));
+   const more = people.length - show;
+   return `${names.join(' · ')}${more > 0 ? ` and ${more} more` : ''}`;
+}
+
+/* One row. */
+
+export interface RowCell {
+   label: string;
+   main: string;
+   /** Said more quietly after it. */
+   sub?: string;
+   /** money = the big number; count = its first word is the number; late / today = a pill; state = icon and words; quiet = nothing yet. */
+   kind?: 'money' | 'count' | 'late' | 'today' | 'state' | 'quiet';
+   tone?: BentoTone;
+}
+
+/** The three columns between the name and the buttons. Stages with no loan show what is known there instead. */
+export const ROW_COLUMNS: Record<StageKey, readonly [string, string, string]> = {
+   owe: ['Owes', 'Due', 'Borrowed'],
+   overdue: ['Owes', 'Due', 'Borrowed'],
+   asked: ['Owes', 'Last loan activity', 'Borrowed'],
+   can_borrow: ['Limit', 'Last loan', 'Borrowed'],
+   signing_up: ['Joined', 'Step', 'Last seen'],
+   rejected: ['Joined', 'Borrowed', 'Last seen'],
+   lenders: ['Funded', 'Last loan', 'Joined'],
+   everyone: ['Loans', 'Now', 'Joined']
+};
+
+const STATUS_TONE: Partial<Record<AdminStatus, BentoTone>> = {
+   approved: 'good',
+   verified: 'good',
+   repaid: 'good',
+   in_review: 'warn',
+   watchlist: 'warn',
+   declined: 'bad',
+   duplicate: 'bad',
+   banned: 'bad',
+   overdue: 'bad'
+};
+
+/** The same status word every admin tab uses, with its icon tone. Pure. */
+export const statusView = (user: AdminDirectoryUser): { label: string; tone: BentoTone } => {
+   const status = deriveBorrowerStatus(user);
+   return { label: ADMIN_STATUS_META[status].label, tone: STATUS_TONE[status] ?? 'plain' };
+};
+
+/** "Dec 28", or "Dec 28, 2025" in another year (a near January needs no year). `day` = a plain date, not a moment. */
+export function shortDate(iso: string | null | undefined, now: number, day = false): string | null {
+   const at = iso ? new Date(iso) : null;
+   if (!at || Number.isNaN(at.getTime())) return null;
+   const far = Math.abs(at.getTime() - now) > 300 * 86_400_000;
+   return at.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      ...(far ? { year: 'numeric' as const } : {}),
+      ...(day ? { timeZone: 'UTC' } : {})
+   });
+}
+
+function owesCell(u: AdminDirectoryUser): RowCell {
+   const owed = Number(u.outstandingDue) || 0;
+   return owed > 0 ? { label: 'Owes', main: formatMoney(owed), kind: 'money' } : { label: 'Owes', main: 'Nothing', kind: 'quiet' };
+}
+
+function dueCell(u: AdminDirectoryUser, due: PersonDue | undefined, now: number): RowCell {
+   const state = dueState(u, due);
+   const sub = u.activeLoanCount > 1 ? plural(u.activeLoanCount, 'loan') : undefined;
+   if (state === 'none') return { label: 'Due', main: 'No open loan', kind: 'quiet' };
+   if (state === 'late') return { label: 'Due', main: lateText(due), sub, kind: 'late', tone: 'bad' };
+   if (state === 'today') return { label: 'Due', main: 'Due today', sub, kind: 'today', tone: 'warn' };
+   const date = shortDate(due?.date, now, true);
+   return date ? { label: 'Due', main: date, sub } : { label: 'Due', main: 'Not due yet', sub, kind: 'quiet' };
+}
+
+/** Loans they really had: a request that is still open, or one that was sent back, is not borrowing. */
+function borrowedCell(u: AdminDirectoryUser): RowCell {
+   const times = u.activeLoanCount + u.paidLoanCount;
+   if (times <= 0) return { label: 'Borrowed', main: 'Not yet', kind: 'quiet' };
+   // The total also counts open requests and refunded loans, so it only shows when there are none of those.
+   const total = times === u.borrowedLoanCount ? Number(u.totalBorrowedAmount) || 0 : 0;
+   return {
+      label: 'Borrowed',
+      main: times === 1 && u.activeLoanCount === 1 ? 'First loan' : plural(times, 'time'),
+      kind: 'count',
+      sub: total > 0 ? `${formatMoney(total)} in all` : undefined
+   };
+}
+
+const dateCell = (label: string, iso: string | null, now: number, none: string): RowCell => {
+   const main = shortDate(iso, now);
+   return main ? { label, main } : { label, main: none, kind: 'quiet' };
+};
+
+const seenCell = (u: AdminDirectoryUser, now: number): RowCell => {
+   const ago = agoText(u.lastSeenAt, now);
+   return ago ? { label: 'Last seen', main: ago.replace(/^t/, 'T') } : { label: 'Last seen', main: 'Not known', kind: 'quiet' };
+};
+
+function stepCell(u: AdminDirectoryUser, now: number): RowCell {
+   const { label, tone } = statusView(u);
+   const call = deriveBorrowerStatus(u) === 'call_booked' ? shortDate(u.video_call_starts_at, now) : null;
+   return { label: 'Step', main: label, sub: call ?? undefined, kind: 'state', tone };
+}
+
+const fundedCell = (u: AdminDirectoryUser): RowCell =>
+   u.lentLoanCount > 0
+      ? { label: 'Funded', main: plural(u.lentLoanCount, 'loan'), kind: 'count' }
+      : { label: 'Funded', main: 'None yet', kind: 'quiet' };
+
+/** Everyone is a mixed list, so each cell says in words what it is. */
+function loansCell(u: AdminDirectoryUser): RowCell {
+   const label = 'Loans';
+   if (Number(u.outstandingDue) > 0) return { ...owesCell(u), label, sub: 'owed' };
+   if (u.paidLoanCount > 0) return { label, main: `${u.paidLoanCount} repaid`, kind: 'count' };
+   if (u.lentLoanCount > 0) return { label, main: `${u.lentLoanCount} funded`, kind: 'count' };
+   return { label, main: 'None yet', kind: 'quiet' };
+}
+
+function nowCell(u: AdminDirectoryUser, due: PersonDue | undefined, now: number): RowCell {
+   const label = 'Now';
+   const state = dueState(u, due);
+   const status = deriveBorrowerStatus(u);
+   if (state === 'late') return { ...dueCell(u, due, now), label };
+   if (status === 'banned' || status === 'watchlist') return { ...stepCell(u, now), label };
+   if (state !== 'none') {
+      const cell = dueCell(u, due, now);
+      return { ...cell, label, main: cell.kind ? cell.main : `Due ${cell.main}` };
+   }
+   if (inStage(u, 'asked')) return { label, main: 'Asked for a loan', kind: 'state', tone: 'plain' };
+   if (inStage(u, 'can_borrow')) return { label, main: 'Can borrow', kind: 'state', tone: 'good' };
+   if (inStage(u, 'rejected')) return { label, main: 'Rejected', kind: 'state', tone: 'bad' };
+   if (inStage(u, 'lenders')) return { label, main: 'Lender', kind: 'quiet' };
+   return { ...stepCell(u, now), label };
+}
+
+/** A person's three cells under a tab, in the order of ROW_COLUMNS. Never an empty zero. Pure. */
+export function rowCells(u: AdminDirectoryUser, stage: StageKey, due: PersonDue | undefined, now: number): [RowCell, RowCell, RowCell] {
+   const joined = dateCell('Joined', u.created_at, now, 'Not known');
+   switch (stage) {
+      case 'owe':
+      case 'overdue':
+         return [owesCell(u), dueCell(u, due, now), borrowedCell(u)];
+      case 'asked':
+         return [owesCell(u), dateCell('Last loan activity', u.lastLoanAt, now, 'Not known'), borrowedCell(u)];
+      case 'can_borrow':
+         return [
+            { label: 'Limit', main: formatMoney(getEffectiveCreditLimit(u.cs, true)), kind: 'money' },
+            dateCell('Last loan', u.lastLoanAt, now, 'None yet'),
+            borrowedCell(u)
+         ];
+      case 'signing_up':
+         return [joined, stepCell(u, now), seenCell(u, now)];
+      case 'rejected':
+         return [joined, borrowedCell(u), seenCell(u, now)];
+      case 'lenders':
+         return [fundedCell(u), dateCell('Last loan', u.lastLoanAt, now, 'None yet'), joined];
+      case 'everyone':
+         return [loansCell(u), nowCell(u, due, now), joined];
+   }
+}
+
+/** The line under the name when there is no AI "who" line: what the row does not already say. Pure. */
 export function whoFallback(u: Pick<AdminDirectoryUser, 'user_role' | 'openRequestCount' | 'created_at'>, now: number): string {
    const joined = agoText(u.created_at, now);
-   return [
+   const line = [
       u.user_role === 'lender' ? 'lender' : u.user_role === 'unset' ? 'no role' : null,
       u.openRequestCount > 0 ? 'asked for a loan' : null,
       joined ? `joined ${joined}` : null
    ]
       .filter(Boolean)
-      .join(' · ');
+      .join(', ');
+   return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
-/** Whether a row shows the musts and dots at all: borrowers only. */
+/* The checks, inside Manage. */
+
+/** Whether a person has checks at all: borrowers only. */
 export const showsNumbers = (u: Pick<AdminDirectoryUser, 'user_role'>): boolean => u.user_role === 'borrower';
 
 /**
@@ -107,25 +273,16 @@ export function ambitionIsAi(row: StoredScorecard | undefined, ai: AiRead | unde
 
 /** With none of these known, "go" only means nothing bad was found yet (scorecardModel nothingYet). */
 const KNOWS_SOMETHING: CellKey[] = ['gambling', 'job', 'ambition', 'income_proof', 'adds_up', 'answers', 'call'];
-/** The avatar's tint comes from the stored verdict; an empty account is never green. */
-export const avatarTone = (row: StoredScorecard | undefined): 'go' | 'careful' | 'stop' | 'none' => {
+/** The stored risk verdict; an empty account is never "go". */
+export const riskVerdict = (row: StoredScorecard | undefined): 'go' | 'careful' | 'stop' | 'none' => {
    const verdict: Verdict | null | undefined = row?.verdict;
    if (verdict === 'go' && !KNOWS_SOMETHING.some((k) => typeof row?.[k] === 'number')) return 'none';
    return verdict ?? 'none';
 };
 
-/** The coloured dots for the other eight numbers: only the ones that have a value, in card order. Pure. */
-export function otherDots(row: StoredScorecard | undefined): Array<{ key: CellKey; value: number; title: string }> {
-   if (!row) return [];
-   return ROW_OTHERS.flatMap((k) => {
-      const v = row[k];
-      return typeof v === 'number' && Number.isFinite(v) ? [{ key: k, value: v, title: `${ROW_LABEL[k]} ${v}` }] : [];
-   });
-}
-
-/** "7 of 11 seen" from a stored row (null = not worked out yet). Pure. */
-export function seenWords(row: StoredScorecard | undefined): string | null {
-   if (!row) return null;
-   const n = [...ROW_MUSTS, ...ROW_OTHERS].filter((k) => typeof row[k] === 'number').length;
-   return `${n} of ${ROW_MUSTS.length + ROW_OTHERS.length} seen`;
-}
+export const VERDICT_VIEW: Record<'go' | 'careful' | 'stop' | 'none', { label: string; tone: BentoTone }> = {
+   go: { label: 'Go', tone: 'good' },
+   careful: { label: 'Careful', tone: 'warn' },
+   stop: { label: 'Stop', tone: 'bad' },
+   none: { label: 'Not checked yet', tone: 'plain' }
+};

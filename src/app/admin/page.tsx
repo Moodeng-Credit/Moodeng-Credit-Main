@@ -621,7 +621,6 @@ function AdminPanel() {
             adminDataLoaded ? tasks.map((task) => ({ id: task.id, count: task.count, label: task.short, tab: task.tab, tone: task.tone })) : null
          }
          activeTab={activeTab}
-         plain={activeTab === 'requests'}
          onSelectTab={(tab) => setActiveTab(tab as AdminTab)}
          search={<AdminSearch pages={searchPages} users={searchUsers} requests={loanRequests} onSelect={handleSearchSelect} />}
       >
@@ -660,6 +659,7 @@ function AdminPanel() {
          {activeTab === 'users' ? (
             <UsersDirectory
                users={listUsers}
+               loans={homeLoans}
                loaded={adminDataLoaded}
                search={search}
                onClearSearch={() => void clearLinkedSearch()}

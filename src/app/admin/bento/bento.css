@@ -1,0 +1,283 @@
+/* The admin's bento look (George, 2026-12-22): a white tray on checked cloth, soft food-shaped boxes, and colour only
+   where it means something. Butter = needs us. Blush = late or missing. Everything else is rice cream or white; one
+   deep purple box per screen for the number that matters. Pictures of it: design-assets/admin-kawaii-2026-12-22 (C).
+   Plain classes, so the generated stylesheet (adminFigmaLook.css) leaves them alone. */
+:root {
+   --bento-ink: #040033;
+   --bento-ink2: #473f66;
+   --bento-purple: #6010d2;
+   --bento-nori: #2b0a6c;
+   --bento-nori-edge: #17033f;
+   --bento-rice: #fff3d9;
+   --bento-rice-edge: #efddb2;
+   --bento-butter: #ffe08a;
+   --bento-butter-edge: #edbf4a;
+   --bento-blush: #ffd5db;
+   --bento-blush-edge: #f3a9b8;
+   --bento-taro: #e5d6ff;
+   --bento-taro-edge: #c6acf2;
+   --bento-rim: #cbb6ef;
+   --bento-ok: #047857;
+   --bento-warn: #92400e;
+   --bento-bad: #b60413;
+   --bento-title: Gabarito, Figtree, system-ui, sans-serif;
+   --bento-body: Figtree, Inter, system-ui, sans-serif;
+}
+
+.bento {
+   font: 500 16px/1.4 var(--bento-body);
+   color: var(--bento-ink);
+}
+.bento h1,
+.bento h2,
+.bento h3,
+.bento-num {
+   font-family: var(--bento-title);
+   font-weight: 800;
+   letter-spacing: -0.01em;
+   line-height: 1.08;
+}
+.bento h1 {
+   font-size: 34px;
+}
+@media (min-width: 640px) {
+   .bento h1 {
+      font-size: 46px;
+   }
+}
+/* Gabarito has no peso sign. */
+.bento-peso {
+   font-family: var(--bento-body);
+   font-weight: 800;
+}
+.bento :is(button, a, summary, input, select, textarea):focus-visible {
+   outline: 3px solid var(--bento-purple);
+   outline-offset: 2px;
+}
+.bento-dim {
+   color: var(--bento-ink2);
+}
+
+/* The tray and its boxes. */
+.bento-tray {
+   position: relative;
+   border-radius: 30px;
+   padding: 10px;
+   background: #fff;
+   box-shadow:
+      0 7px 0 var(--bento-rim),
+      0 30px 44px -14px rgb(54 16 128 / 0.3);
+}
+.bento-box {
+   position: relative;
+   min-width: 0;
+   border-radius: 20px;
+   padding: 14px;
+   background: var(--bento-rice);
+   box-shadow: inset 0 4px 0 var(--bento-rice-edge);
+}
+@media (min-width: 640px) {
+   .bento-tray {
+      border-radius: 38px;
+      padding: 14px;
+   }
+   .bento-box {
+      border-radius: 24px;
+      padding: 18px;
+   }
+}
+.bento-box[data-tone='butter'] {
+   background: var(--bento-butter);
+   box-shadow: inset 0 4px 0 var(--bento-butter-edge);
+}
+.bento-box[data-tone='blush'] {
+   background: var(--bento-blush);
+   box-shadow: inset 0 4px 0 var(--bento-blush-edge);
+}
+.bento-box[data-tone='missing'] {
+   background: var(--bento-blush);
+   box-shadow: none;
+   outline: 3px dashed #d98a9b;
+   outline-offset: -3px;
+}
+.bento-box[data-tone='nori'] {
+   background: var(--bento-nori);
+   box-shadow: inset 0 5px 0 var(--bento-nori-edge);
+   color: #fff;
+}
+.bento-box[data-tone='white'] {
+   background: #fffcf5;
+   box-shadow: inset 0 0 0 2px var(--bento-rice-edge);
+}
+
+/* Filter chips. */
+.bento-chip {
+   display: inline-flex;
+   flex: none;
+   align-items: center;
+   gap: 8px;
+   min-height: 44px;
+   padding: 0 15px;
+   border-radius: 22px;
+   background: #fff;
+   box-shadow: 0 3px 0 var(--bento-rim);
+   color: var(--bento-ink);
+   font-weight: 600;
+   white-space: nowrap;
+}
+@media (min-width: 640px) {
+   .bento-chip {
+      min-height: 40px;
+   }
+}
+.bento-chip:hover {
+   background: #faf6ff;
+}
+.bento-chip b {
+   font: 800 16px/1 var(--bento-title);
+   color: var(--bento-purple);
+   font-variant-numeric: tabular-nums;
+}
+.bento-chip[data-tone='bad'],
+.bento-chip[data-tone='bad'] b {
+   color: var(--bento-bad);
+}
+.bento-chip:is([aria-pressed='true'], [aria-selected='true']) {
+   background: var(--bento-ink);
+   box-shadow: 0 3px 0 #000;
+   color: #fff;
+}
+.bento-chip:is([aria-pressed='true'], [aria-selected='true']) b {
+   color: var(--bento-butter);
+}
+
+/* Buttons. */
+.bento-btn {
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+   gap: 8px;
+   min-height: 44px;
+   padding: 0 16px;
+   border-radius: 14px;
+   background: #fff;
+   box-shadow: 0 4px 0 rgb(4 0 51 / 0.16);
+   color: var(--bento-ink);
+   font-weight: 800;
+   text-decoration: none;
+   white-space: nowrap;
+}
+.bento-btn:hover {
+   filter: brightness(0.97);
+}
+.bento-btn:active:not(:disabled) {
+   transform: translateY(2px);
+}
+.bento-btn:disabled {
+   opacity: 0.55;
+}
+.bento-btn[data-kind='ink'] {
+   background: var(--bento-ink);
+   box-shadow: 0 4px 0 #000;
+   color: #fff;
+}
+.bento-btn[data-kind='go'] {
+   min-height: 58px;
+   border-radius: 17px;
+   background: #ffd23f;
+   box-shadow: 0 5px 0 #c08a00;
+   font-size: 18px;
+   white-space: normal;
+}
+.bento-btn[data-kind='bad'] {
+   color: var(--bento-bad);
+}
+.bento-link {
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
+   min-height: 44px;
+   color: var(--bento-purple);
+   font-weight: 700;
+   text-decoration: none;
+}
+.bento-link:hover {
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+.bento-link[data-tone='bad'] {
+   color: var(--bento-bad);
+}
+
+/* A state: icon and words. As a pill only where the state matters. */
+.bento-state {
+   display: inline-flex;
+   align-items: center;
+   gap: 7px;
+   color: var(--bento-ink2);
+   font-weight: 700;
+   line-height: 1.25;
+}
+.bento-state svg {
+   width: 18px;
+   height: 18px;
+   flex: none;
+}
+/* The disc is filled and the sign on it is white; the clock stays a line drawing. */
+.bento-state:not([data-tone='plain']) > svg circle {
+   fill: currentcolor;
+}
+.bento-state:not([data-tone='plain']) > svg :not(circle) {
+   stroke: #fff;
+}
+.bento-state[data-tone='good'] {
+   color: var(--bento-ok);
+}
+.bento-state[data-tone='warn'] {
+   color: var(--bento-warn);
+}
+.bento-state[data-tone='bad'] {
+   color: var(--bento-bad);
+}
+.bento-state[data-pill] {
+   min-height: 30px;
+   padding: 4px 12px 4px 9px;
+   border-radius: 15px;
+   background: #fff;
+   box-shadow: 0 2px 0 rgb(4 0 51 / 0.13);
+   font-size: 15px;
+}
+
+/* Their picture, in a white frame. The size comes from where it is used. */
+.bento-photo {
+   display: grid;
+   flex: none;
+   place-items: center;
+   overflow: hidden;
+   border: 3px solid #fff;
+   border-radius: 15px;
+   background: var(--bento-taro);
+   box-shadow: 0 3px 0 rgb(4 0 51 / 0.14);
+   color: var(--bento-purple);
+   font: 800 20px/1 var(--bento-title);
+}
+.bento-photo > :is(img, video) {
+   width: 100%;
+   height: 100%;
+   object-fit: cover;
+}
+.bento-field {
+   min-height: 44px;
+   width: 100%;
+   border: 2px solid var(--bento-taro-edge);
+   border-radius: 14px;
+   background: #fff;
+   padding: 0 14px;
+   color: var(--bento-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+   .bento * {
+      animation: none !important;
+      transition: none !important;
+   }
+}

@@ -1,11 +1,14 @@
 'use client';
 
-import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { ArrowLeft, ChevronDown, RotateCw, X } from 'lucide-react';
+import { ArrowLeft, RotateCw, X } from 'lucide-react';
 
-import { listRequestPipeline } from '@/app/admin/adminSupabase';
-import { BAR, errorMessage, FOCUS, LINES, TAP } from '@/app/admin/requestLook';
+import { type AdminCallFace, listRequestPipeline } from '@/app/admin/adminSupabase';
+import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
+import '@/app/admin/bento/requests.css';
+import { useCallFaces } from '@/app/admin/CallFaces';
+import { errorMessage } from '@/app/admin/requestLook';
 import RequestPanel from '@/app/admin/RequestPanel';
 import {
    bkk,
@@ -19,10 +22,10 @@ import {
    type PipelineFacts,
    pipelineRow,
    type PipelineRow,
+   type RowGroup,
    rowWords,
    STEP_LABELS
 } from '@/app/admin/requestPipeline';
-import { BUTTON } from '@/app/admin/user/pageParts';
 
 const TABS = [
    { key: 'open', label: 'Open', groups: ['us', 'borrower', 'board'] },
@@ -34,6 +37,9 @@ const TABS = [
 type TabKey = (typeof TABS)[number]['key'];
 const inTab = (tab: TabKey, r: PipelineRow) =>
    (TABS.find((t) => t.key === tab)?.groups as readonly GroupKey[] | undefined)?.includes(groupOf(r)) ?? false;
+
+/** The list and the opened person stand side by side from this much room (not the window: the menu takes its part). */
+const WIDE = 1120;
 
 type Props = {
    /** For tests and the look check: skip the database. */
@@ -54,10 +60,9 @@ type Props = {
 };
 
 /**
- * Every loan request in motion, as a work table (George, 2026-12-18: "make it into a true dashboard look, easy to use").
- * Tabs by whose move it is; one line per person: who, how much, which of the six steps, what it needs, how long. Ours
- * first, longest waiting on top. A click on a person drops their request down under their line: the documents first
- * (what we need, if theirs fits, how good it is, the files to open), the decision always in reach at the bottom.
+ * Every loan request in motion (George, 2026-12-22: "i like bentos more ... i just need it to be easier to read").
+ * The list, ours first and longest waiting on top; the person picked from it stands next to it, or on a phone in its
+ * place with a way back. On a wide screen the first one is already open.
  */
 export default function RequestPipelineSection({
    facts: given,
@@ -73,13 +78,18 @@ export default function RequestPipelineSection({
    const [loading, setLoading] = useState(!given);
    const [error, setError] = useState<string | null>(null);
    const [tab, setTab] = useState<TabKey>('open');
-   const [open, setOpen] = useState<string | null>(null);
+   // `auto` = it opened by itself; on a narrow screen that one stays behind the list.
+   const [open, setOpen] = useState<{ id: string; auto: boolean } | null>(null);
    const [whole, setWhole] = useState(false);
    const [now, setNow] = useState(givenNow ?? Date.now());
-   // What the last button did. Up here, not in the drop-down: that closes when it is done.
+   // What the last button did. Up here, not with the person: that one closes when it is done.
    const [notice, setNotice] = useState<string | null>(null);
+   const [wide, setWide] = useState(false);
+   const sectionRef = useRef<HTMLElement>(null);
    const noticeRef = useRef<HTMLParagraphElement>(null);
    const backRef = useRef<HTMLButtonElement>(null);
+   const openedRef = useRef<HTMLDivElement>(null);
+   const nameRef = useRef<HTMLHeadingElement>(null);
 
    const load = useCallback(async () => {
       if (given) return;
@@ -97,9 +107,19 @@ export default function RequestPipelineSection({
 
    useEffect(() => {
       setWhole(false);
-      setOpen(null);
       void load();
    }, [load, version]);
+
+   useLayoutEffect(() => {
+      const el = sectionRef.current;
+      if (!el) return undefined;
+      const read = () => setWide(el.clientWidth >= WIDE);
+      read();
+      if (typeof ResizeObserver === 'undefined') return undefined;
+      const seen = new ResizeObserver(read);
+      seen.observe(el);
+      return () => seen.disconnect();
+   }, [whole]);
 
    // The button that was pressed is gone with its panel: put the reader on the answer.
    useEffect(() => {
@@ -115,8 +135,11 @@ export default function RequestPipelineSection({
 
    const rows = useMemo(() => facts.map((f) => pipelineRow(f, now)), [facts, now]);
    const groups = useMemo(() => groupRows(rows.filter((r) => inTab(tab, r))), [rows, tab]);
-   const row = open ? (rows.find((r) => r.userId === open) ?? null) : null;
-   const indonesian = facts.some((f) => f.user_id === open && f.market === 'ID');
+   // Only someone on this list: a person who moved to another one closes here.
+   const picked = open ? (groups.flatMap((g) => g.rows).find((r) => r.userId === open.id) ?? null) : null;
+   const row = picked && (wide || !open?.auto) ? picked : null;
+   const indonesian = facts.some((f) => f.user_id === row?.userId && f.market === 'ID');
+   const faces = useCallFaces(groups.flatMap((g) => g.rows.map((r) => r.userId)));
    // Known counts only: a failed first read must not look like nobody is waiting.
    const loaded = rows.length > 0 || (!loading && !error);
 
@@ -127,206 +150,268 @@ export default function RequestPipelineSection({
       if (!hit) return;
       setTab(inTab('closed', hit) ? 'closed' : 'open');
       setWhole(false);
-      setOpen(hit.userId);
+      setOpen({ id: hit.userId, auto: false });
    }, [findRequestId, loading, error, rows, onFindDone]);
 
-   // The line opened before closes above it, which can push this one off the screen: bring it back under the header.
+   // Never an empty half of the screen: the first one, which is the one that waits for us the longest.
+   const firstId = groups[0]?.rows[0]?.userId;
    useEffect(() => {
-      const line = open ? document.getElementById(`line-${open}`) : null;
-      if (!line) return;
-      const { top } = line.getBoundingClientRect();
-      if (top < 110 || top > window.innerHeight * 0.6) line.scrollIntoView({ block: 'start' });
+      if (wide && !loading && !picked && firstId) setOpen({ id: firstId, auto: true });
+   }, [wide, loading, picked, firstId]);
+
+   // The page's own buttons act on the request that is on screen.
+   const requestId = row?.requestId;
+   const tellPage = useRef(onOpenRequest);
+   tellPage.current = onOpenRequest;
+   useEffect(() => {
+      if (requestId) tellPage.current?.(requestId);
+   }, [requestId]);
+
+   // Picked by a person or the search, not by itself: show them from the top.
+   useEffect(() => {
+      const box = openedRef.current;
+      if (!open || open.auto || !box) return;
+      const { top } = box.getBoundingClientRect();
+      const beside = (sectionRef.current?.clientWidth ?? 0) >= WIDE;
+      if (!beside) nameRef.current?.focus({ preventScroll: true });
+      if (!beside || top < 0 || top > window.innerHeight * 0.6) box.scrollIntoView({ block: 'start' });
    }, [open]);
 
    const select = (r: PipelineRow) => {
       setNotice(null);
-      if (open === r.userId) {
-         setOpen(null);
-         return;
-      }
-      setOpen(r.userId);
-      if (r.requestId) onOpenRequest?.(r.requestId);
+      setOpen({ id: r.userId, auto: false });
    };
+   /** Back to the card it was opened from. */
    const close = () => {
-      const id = open;
-      setOpen(null);
-      // Back to the line it was opened from.
-      requestAnimationFrame(() => document.getElementById(`request-${id}`)?.focus());
+      const id = row?.userId;
+      if (!wide) setOpen(null);
+      requestAnimationFrame(() => {
+         const card = document.getElementById(`request-${id}`);
+         card?.focus({ preventScroll: true });
+         card?.scrollIntoView({ block: wide ? 'nearest' : 'center' });
+      });
    };
    const finished = async (message: string) => {
-      setOpen(null);
       await load();
+      setOpen(null);
       setNotice(message);
    };
 
    if (whole && row?.requestId && renderRequest) {
       return (
          <section>
-            <button ref={backRef} type="button" onClick={() => setWhole(false)} className={`${BUTTON} ${TAP} scroll-mt-32`}>
-               <ArrowLeft aria-hidden className="size-4" /> Back to requests
-            </button>
-            <h2 className="mb-4 mt-5 break-words text-xl font-semibold">{row.name}</h2>
-            {renderRequest(row.requestId)}
+            <div className="bento">
+               <button ref={backRef} type="button" onClick={() => setWhole(false)} className="bento-btn bento-under-top">
+                  <ArrowLeft aria-hidden className="size-5" strokeWidth={2.6} /> Back to requests
+               </button>
+               <h1 className="mb-4 mt-5 break-words">{row.name}</h1>
+            </div>
+            <div className="bento-tray bento-whole">{renderRequest(row.requestId)}</div>
          </section>
       );
    }
 
    return (
-      <section>
-         <div className="flex items-center justify-between gap-3">
-            <h2 className="text-xl font-semibold">Loan requests</h2>
-            {given ? null : (
-               <div className="flex items-center gap-3">
-                  {loaded && !error ? (
-                     <span className="hidden text-[13px] text-[#a89bb8] sm:inline">
-                        Updated{' '}
-                        {new Date(now).toLocaleTimeString('en-US', { timeZone: 'Asia/Bangkok', hour: 'numeric', minute: '2-digit' })}{' '}
-                        Bangkok
-                     </span>
-                  ) : null}
-                  <button type="button" disabled={loading} onClick={() => void load()} className={`${BUTTON} ${TAP}`}>
-                     <RotateCw aria-hidden className={`size-3.5 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-                     {loading ? 'Loading' : 'Refresh'}
-                  </button>
-               </div>
-            )}
-         </div>
-
-         <div role="group" aria-label="Which requests" className={`mt-4 flex gap-5 overflow-x-auto border-b ${LINES}`}>
-            {TABS.map((t) => {
-               const selected = tab === t.key;
-               const n = rows.filter((r) => inTab(t.key, r)).length;
-               return (
+      <section ref={sectionRef} className="bento bento-requests" data-wide={wide ? '' : undefined}>
+         {row && !wide ? (
+            <button type="button" aria-label="Back to Loan requests" onClick={close} className="bento-back">
+               <ArrowLeft aria-hidden className="size-6" strokeWidth={2.6} /> Loan requests
+            </button>
+         ) : null}
+         <div hidden={Boolean(row) && !wide}>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+               <h1>Loan requests</h1>
+               {given ? null : (
+                  <>
+                     <button type="button" disabled={loading} onClick={() => void load()} className="bento-link">
+                        <RotateCw
+                           aria-hidden
+                           className={`size-[18px] ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`}
+                           strokeWidth={2.4}
+                        />
+                        {loading ? 'Loading' : 'Refresh'}
+                     </button>
+                     {loaded && !error ? (
+                        <span className="bento-dim">
+                           Updated{' '}
+                           {new Date(now).toLocaleTimeString('en-US', { timeZone: 'Asia/Bangkok', hour: 'numeric', minute: '2-digit' })}{' '}
+                           Bangkok
+                        </span>
+                     ) : null}
+                  </>
+               )}
+            </div>
+            <div role="group" aria-label="Which requests" className="bento-chips">
+               {TABS.map((t) => (
                   <button
                      key={t.key}
                      type="button"
-                     aria-pressed={selected}
+                     aria-pressed={tab === t.key}
                      onClick={() => {
                         setTab(t.key);
                         setOpen(null);
                      }}
-                     className={`-mb-px flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 text-sm ${FOCUS} ${
-                        selected
-                           ? 'border-[#8336f0] font-semibold text-white'
-                           : 'border-transparent font-medium text-[#a89bb8] hover:text-white'
-                     }`}
+                     className="bento-chip"
                   >
                      {t.label}
-                     <span
-                        className={`tabular-nums ${t.key === 'us' && n ? 'font-semibold text-amber-300' : 'font-normal text-[#a89bb8]'}`}
-                     >
-                        {loaded ? n : '–'}
-                     </span>
+                     <b>{loaded ? rows.filter((r) => inTab(t.key, r)).length : '–'}</b>
                   </button>
-               );
-            })}
+               ))}
+            </div>
          </div>
 
          {notice ? (
-            <p
-               ref={noticeRef}
-               role="status"
-               tabIndex={-1}
-               className="mt-4 flex items-center justify-between gap-3 rounded-lg bg-emerald-950 py-1 pl-3 pr-1 text-sm font-medium text-emerald-300 outline-none"
-            >
-               <span>{notice}</span>
-               <button
-                  type="button"
-                  aria-label="Hide this message"
-                  onClick={() => setNotice(null)}
-                  className="grid size-11 shrink-0 place-items-center sm:size-9"
-               >
-                  <X aria-hidden className="size-4" />
+            <p ref={noticeRef} role="status" tabIndex={-1} className="bento-notice">
+               <BentoState tone="good">{notice}</BentoState>
+               <button type="button" aria-label="Hide this message" onClick={() => setNotice(null)}>
+                  <X aria-hidden className="size-5" />
                </button>
             </p>
          ) : null}
          {error ? (
-            <p role="alert" className="mt-4 text-sm text-red-300">
-               <b className="font-semibold">{rows.length ? 'Couldn’t refresh, so this may be old.' : 'Couldn’t load the requests.'}</b> Tap
-               Refresh to try again. ({error})
+            <p role="alert" className="bento-notice">
+               <BentoState tone="bad">
+                  {rows.length ? 'Couldn’t refresh, so this may be old.' : 'Couldn’t load the requests.'} Tap Refresh to try again. ({error}
+                  )
+               </BentoState>
             </p>
          ) : null}
          {loading && !rows.length ? (
-            <div aria-busy="true" aria-label="Loading requests" className="mt-4 space-y-3">
+            <div aria-busy="true" aria-label="Loading requests" className="bento-tray bento-loading">
                {[0, 1, 2, 3].map((i) => (
-                  <div key={i} className="h-8 animate-pulse rounded bg-[#241044] motion-reduce:animate-none" />
+                  <span key={i} className="bento-wait h-[132px]" />
                ))}
             </div>
          ) : null}
          {loaded && !groups.length && !error ? (
-            <p className="py-10 text-sm text-[#a89bb8]">
-               {rows.length && tab === 'us'
-                  ? 'Nothing needs you right now.'
-                  : rows.length && tab !== 'open'
-                    ? 'Nobody here right now.'
-                    : 'No open requests. They show up here as soon as someone starts the form.'}
-            </p>
+            <div className="bento-tray">
+               <p className="bento-box py-10 text-center">
+                  {rows.length && tab === 'us'
+                     ? 'Nothing needs you right now.'
+                     : rows.length && tab !== 'open'
+                       ? 'Nobody here right now.'
+                       : 'No open requests. They show up here as soon as someone starts the form.'}
+               </p>
+            </div>
          ) : null}
 
          {groups.length ? (
-            <table className="w-full border-collapse text-left text-sm">
-               <thead>
-                  <tr className={`border-b ${LINES} text-[13px] text-[#a89bb8] max-sm:sr-only`}>
-                     <th scope="col" className="py-2 pl-2 pr-4 font-medium">
-                        Borrower
-                     </th>
-                     <th scope="col" className="py-2 pr-6 text-right font-medium">
-                        Amount
-                     </th>
-                     <th scope="col" className="hidden py-2 pr-6 font-medium md:table-cell">
-                        Step
-                     </th>
-                     <th scope="col" className="w-full py-2 pr-4 font-medium">
-                        {tab === 'closed' ? 'What happened' : 'What it needs'}
-                     </th>
-                     <th scope="col" className="whitespace-nowrap py-2 pr-4 text-right font-medium">
-                        {tab === 'closed' ? 'Ago' : 'Waiting'}
-                     </th>
-                     <th scope="col" className="py-2">
-                        <span className="sr-only">Open</span>
-                     </th>
-                  </tr>
-               </thead>
-               {groups.map((g) => (
-                  <tbody key={g.key}>
-                     {tab === 'open' || tab === 'closed' ? (
-                        <tr>
-                           <th
-                              scope="rowgroup"
-                              colSpan={6}
-                              className={`border-b ${LINES} pb-2 pl-2 pt-5 text-[13px] font-semibold text-white`}
-                           >
-                              {g.title} <span className="font-normal tabular-nums text-[#a89bb8]">{g.rows.length}</span>
-                              {g.hint ? <span className="ml-2 font-normal text-[#a89bb8]">{g.hint}</span> : null}
-                           </th>
-                        </tr>
-                     ) : null}
-                     {g.rows.map((r) => (
-                        <Fragment key={r.userId}>
-                           <Line row={r} now={now} selected={open === r.userId} onSelect={() => select(r)} />
-                           {open === r.userId ? (
-                              <tr>
-                                 <td colSpan={6} className={`border-b ${LINES} p-0`}>
-                                    <RequestPanel
-                                       row={r}
-                                       now={now}
-                                       closed={inTab('closed', r)}
-                                       indonesian={indonesian}
-                                       onClose={close}
-                                       onDone={finished}
-                                       onRemove={onRemoveRequest}
-                                       onWhole={renderRequest ? () => setWhole(true) : undefined}
-                                    />
-                                 </td>
-                              </tr>
-                           ) : null}
-                        </Fragment>
-                     ))}
-                  </tbody>
-               ))}
-            </table>
+            <div className="bento-cols">
+               <List
+                  groups={groups}
+                  titles={tab === 'open' || tab === 'closed'}
+                  shown={row}
+                  wide={wide}
+                  faces={faces}
+                  now={now}
+                  onSelect={select}
+               />
+               {row ? (
+                  <div ref={openedRef} id="request-opened" className="bento-opened-side bento-under-top">
+                     {wide && !notice && !error ? <img src="/admin/moodeng-hello.webp" alt="" className="bento-peek" /> : null}
+                     <div className="bento-tray bento-opened-tray">
+                        <RequestPanel
+                           key={row.userId}
+                           row={row}
+                           face={faces[row.userId]}
+                           now={now}
+                           closed={inTab('closed', row)}
+                           indonesian={indonesian}
+                           nameRef={nameRef}
+                           onClose={close}
+                           onDone={finished}
+                           onRemove={onRemoveRequest}
+                           onWhole={renderRequest ? () => setWhole(true) : undefined}
+                        />
+                     </div>
+                  </div>
+               ) : null}
+            </div>
          ) : null}
       </section>
+   );
+}
+
+type ListProps = {
+   groups: RowGroup[];
+   /** The group names: not on a tab that is one group. */
+   titles: boolean;
+   shown: PipelineRow | null;
+   wide: boolean;
+   faces: Record<string, AdminCallFace>;
+   now: number;
+   onSelect: (r: PipelineRow) => void;
+};
+
+/** The people, in their groups. Next to an opened person it stays on screen and scrolls by itself, and points at them. */
+function List({ groups, titles, shown, wide, faces, now, onSelect }: ListProps) {
+   const side = useRef<HTMLDivElement>(null);
+   const scroller = useRef<HTMLDivElement>(null);
+   const [point, setPoint] = useState<number | null>(null);
+   const [more, setMore] = useState(false);
+   const id = wide ? shown?.userId : undefined;
+
+   const place = useCallback(() => {
+      const card = id ? document.getElementById(`request-${id}`)?.getBoundingClientRect() : null;
+      const view = scroller.current?.getBoundingClientRect();
+      const from = side.current?.getBoundingClientRect();
+      const box = scroller.current;
+      setMore(Boolean(box && box.scrollHeight - box.scrollTop - box.clientHeight > 12));
+      const middle = card ? card.top + card.height / 2 : 0;
+      setPoint(card && view && from && middle > view.top + 16 && middle < view.bottom - 16 ? middle - from.top : null);
+   }, [id]);
+
+   // Someone picked in the search can be further down the list.
+   useLayoutEffect(() => {
+      const card = id ? document.getElementById(`request-${id}`) : null;
+      const box = scroller.current;
+      if (card && box) {
+         const c = card.getBoundingClientRect();
+         const v = box.getBoundingClientRect();
+         if (c.top < v.top) box.scrollTop -= v.top - c.top + 8;
+         else if (c.bottom > v.bottom) box.scrollTop += c.bottom - v.bottom + 8;
+      }
+      place();
+      if (typeof ResizeObserver === 'undefined' || !box?.firstElementChild) return undefined;
+      const seen = new ResizeObserver(place);
+      seen.observe(box);
+      seen.observe(box.firstElementChild);
+      return () => seen.disconnect();
+   }, [id, groups, place]);
+
+   return (
+      <div ref={side} className="bento-list-side" hidden={Boolean(shown) && !wide}>
+         <div className="bento-tray bento-list">
+            <div ref={scroller} onScroll={place} data-more={wide && more ? '' : undefined} className="bento-list-scroll">
+               <div>
+                  {groups.map((g) => (
+                     <div key={g.key} role="group" aria-label={g.title}>
+                        {titles ? (
+                           <h2>
+                              {g.title} <span>{g.rows.length}</span>
+                           </h2>
+                        ) : null}
+                        {titles && g.hint ? <p className="bento-dim bento-list-hint">{g.hint}</p> : null}
+                        <ul>
+                           {g.rows.map((r) => (
+                              <li key={r.userId}>
+                                 <Card
+                                    row={r}
+                                    face={faces[r.userId]}
+                                    now={now}
+                                    shown={shown?.userId === r.userId}
+                                    onSelect={() => onSelect(r)}
+                                 />
+                              </li>
+                           ))}
+                        </ul>
+                     </div>
+                  ))}
+               </div>
+            </div>
+         </div>
+         {point === null ? null : <span aria-hidden className="bento-point" style={{ top: point }} />}
+      </div>
    );
 }
 
@@ -334,60 +419,45 @@ export default function RequestPipelineSection({
 function StepBar({ row }: { row: PipelineRow }) {
    const step = currentStep(row);
    return (
-      <span className="flex items-center gap-2 whitespace-nowrap">
-         <span className="flex gap-0.5" aria-hidden>
-            {row.steps.map((s) => (
-               <span key={s.key} className={`h-1.5 w-3 rounded-[2px] ${BAR[s.state]}`} />
-            ))}
-         </span>
-         <span className="text-[#cfc6dd]">{step ? STEP_LABELS[step.key] : 'Funded'}</span>
+      <span className="bento-steps">
+         {row.steps.map((s) => (
+            // Two can be stuck at once; the bar points at the one its name is about.
+            <i key={s.key} data-state={s.state === 'now' && s !== step ? 'todo' : s.state} aria-hidden />
+         ))}
+         <span>{step ? STEP_LABELS[step.key] : row.stage === 'funded' ? 'Funded' : ''}</span>
       </span>
    );
 }
 
-/** One person, one line. The whole line opens; the button is there for the keyboard and to say so. */
-function Line({ row, now, selected, onSelect }: { row: PipelineRow; now: number; selected: boolean; onSelect: () => void }) {
-   const late = !inTab('closed', row) && isStale(row.since, now);
-   const cell = 'py-3 align-top sm:py-2.5';
+type CardProps = { row: PipelineRow; face: AdminCallFace | undefined; now: number; shown: boolean; onSelect: () => void };
+
+/** One person: who, how much, what it is stuck on, which step, and for how long. */
+function Card({ row, face, now, shown, onSelect }: CardProps) {
+   const closed = inTab('closed', row);
+   const time = howLong(row.since, now);
    return (
-      <tr
-         id={`line-${row.userId}`}
+      <button
+         type="button"
+         id={`request-${row.userId}`}
+         aria-expanded={shown}
+         aria-controls={shown ? 'request-opened' : undefined}
          onClick={onSelect}
-         className={`cursor-pointer scroll-mt-28 border-b ${LINES} ${selected ? 'bg-[#3d1f6e]' : 'hover:bg-[#241044]'}`}
+         data-tone={groupOf(row) === 'us' ? 'butter' : undefined}
+         className="bento-box bento-card"
       >
-         <td className={`${cell} max-w-[12rem] pl-2 pr-4 max-sm:w-full max-sm:max-w-0`}>
-            <button
-               type="button"
-               id={`request-${row.userId}`}
-               aria-expanded={selected}
-               onClick={(e) => {
-                  e.stopPropagation();
-                  onSelect();
-               }}
-               className={`block max-w-full truncate rounded text-left font-semibold text-white ${FOCUS}`}
-            >
-               {row.name}
-            </button>
-            {/* Phones: the other columns, under the name. */}
-            <span className="mt-0.5 block break-words text-[#cfc6dd] sm:hidden">{rowWords(row)}</span>
-         </td>
-         <td className={`${cell} pr-6 text-right tabular-nums text-[#e8e0f2] max-sm:pr-4`}>{money(row.amount)}</td>
-         <td className={`${cell} hidden pr-6 md:table-cell`}>
+         <BentoPhoto face={face} name={row.name} className="bento-card-photo ph-no-capture" />
+         <span className="bento-card-name">{row.name}</span>
+         <span className="bento-num bento-card-amount">{money(row.amount)}</span>
+         <span className="bento-card-words">{rowWords(row)}</span>
+         <span className="bento-card-foot">
             <StepBar row={row} />
-         </td>
-         <td className={`${cell} hidden pr-4 text-[#e8e0f2] sm:table-cell`}>{rowWords(row)}</td>
-         <td
-            className={`${cell} whitespace-nowrap pr-4 text-right tabular-nums max-sm:pr-2 ${late ? 'font-semibold text-amber-300' : 'text-[#a89bb8]'}`}
-            title={row.since ? `Since ${bkk(row.since)}, Bangkok` : undefined}
-         >
-            {row.since ? howLong(row.since, now) : ''}
-         </td>
-         <td className={`${cell} pr-2 text-right`} aria-hidden>
-            <span className="flex items-center justify-end gap-1 text-[13px] font-semibold text-[#c9a7ff]">
-               <span className="hidden sm:inline">{selected ? 'Hide' : groupOf(row) === 'us' ? 'Review' : 'View'}</span>
-               <ChevronDown className={`size-4 transition-transform motion-reduce:transition-none ${selected ? 'rotate-180' : ''}`} />
+            <span
+               data-late={!closed && isStale(row.since, now) ? '' : undefined}
+               title={row.since ? `Since ${bkk(row.since)}, Bangkok` : undefined}
+            >
+               {!time ? '' : closed ? `${time} ago` : `Waiting ${time}`}
             </span>
-         </td>
-      </tr>
+         </span>
+      </button>
    );
 }

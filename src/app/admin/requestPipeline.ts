@@ -98,9 +98,13 @@ export type PipelineRow = {
    userId: string;
    name: string;
    username: string | null;
+   /** users.loan_access_status. */
+   access: string | null;
    amount: number | null;
    repay: number | null;
    reason: string | null;
+   /** The day they pay it back, a calendar date. */
+   due: string | null;
    stage: Stage;
    whose: Whose;
    /** Since when it has been sitting at this step. */
@@ -194,7 +198,7 @@ export function linkLines(l: PipelineFacts['link']): string[] {
    return out;
 }
 
-const SHORT_PAPER: Record<string, string> = {
+export const SHORT_PAPER: Record<string, string> = {
    papers_history: 'History',
    papers_payslips: 'Payslips',
    papers_bill: 'Bill',
@@ -225,9 +229,11 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
       userId: f.user_id,
       name,
       username: f.username,
+      access: f.access,
       amount,
       repay: req?.repay ?? draft?.repay ?? null,
       reason: req?.reason ?? draft?.reason ?? null,
+      due: req?.due_date ?? draft?.due_date ?? null,
       papers,
       checks: checkLines(f.checks),
       requestId: req?.id ?? null,
@@ -562,9 +568,15 @@ export function groupRows(rows: PipelineRow[]): RowGroup[] {
    return GROUPS.map((g) => ({ ...g, rows: sorted.filter((r) => groupOf(r) === g.key) })).filter((g) => g.rows.length > 0);
 }
 
-/** The step a row stands on: the exit if there is one, else the stuck step. null = finished. Pure. */
+/**
+ * The step a row stands on: the exit if there is one, else the stuck step. null = finished. When it is our move and a
+ * paper is still missing too, that is our check: "Missing: Electric bill" would not say why it needs us. Pure.
+ */
 export const currentStep = (r: PipelineRow): Step | null =>
-   r.steps.find((s) => s.state === 'bad') ?? r.steps.find((s) => s.state === 'now') ?? null;
+   r.steps.find((s) => s.state === 'bad') ??
+   (r.whose === 'us' ? r.steps.find((s) => s.state === 'now' && s.key === 'check') : undefined) ??
+   r.steps.find((s) => s.state === 'now') ??
+   null;
 
 /** The one line a row says: what it is stuck on. Closed, finished and never-sent ones say it as a sentence. Pure. */
 export function rowWords(r: PipelineRow): string {
