@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { LADDER5_FROM } from '@/config/creditTiers';
+import { loadScreenCoverage } from '@/i18n/coverage';
 import { getAccountFaqsForLocale } from '@/views/account/data/accountFaqs';
 import { HELP_TOPICS } from '@/views/help/helpTopics';
 import { getTimingRule, TIMING_COPY } from '@/views/support/creditLevelsTiming';
@@ -97,6 +98,23 @@ describe('help texts: one answer to "when should I pay?"', () => {
       ])
          hits.push(found(file, read(file)));
       expect(hits.filter(Boolean)).toEqual([]);
+   });
+
+   // A sentence that opens with a phrase we translate on its own ("Repay a full-limit loan") came out half English.
+   it.each(['fil', 'id', 'th', 'vi'] as const)('%s: the "probably" lines on Credit Levels are whole sentences', async (locale) => {
+      const words = await loadScreenCoverage(locale);
+      const page = read('src/views/support/HowCreditLevelsWork.tsx');
+      const lines = [
+         'Repay a full-limit loan on time and your limit will probably go up.',
+         'Repay a full-limit loan on time, and your limit will probably go up.',
+         'Everyone starts small. Repay a Credit-Building Loan on time and your limit will probably go up.',
+         'Probably goes up'
+      ];
+      for (const line of lines) {
+         expect(page, line).toContain(line);
+         expect(words[line], `${locale}: ${line}`).toBeTruthy();
+         expect(words[line]).not.toMatch(/probably|on time and your limit/i);
+      }
    });
 
    it('the tier rule reads the same neutral words as a signed-out reader', () => {

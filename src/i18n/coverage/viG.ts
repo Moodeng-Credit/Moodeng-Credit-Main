@@ -719,5 +719,19 @@ export const vietnameseCoverageG: Record<string, string> = {
    // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
    'Pay back a full-limit loan in its best days and your limit will probably go up.':
       'Trả khoản vay đủ hạn mức vào những ngày tốt nhất và hạn mức của bạn nhiều khả năng sẽ tăng.',
-   'Probably goes up': 'Nhiều khả năng sẽ tăng'
+   'Probably goes up': 'Nhiều khả năng sẽ tăng',
+   'Your Credit Level is your borrowing limit. Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little.':
+      'Hạng tín dụng của bạn chính là hạn mức vay của bạn. Hạn mức đầu tiên của bạn nhỏ. Hãy vay toàn bộ hạn mức, trả đúng hạn, và hạn mức nhiều khả năng sẽ tăng, từng chút một.',
+   'A Credit Level is your borrowing limit. Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little.':
+      'Hạng tín dụng chính là hạn mức vay của bạn. Hạn mức đầu tiên của bạn nhỏ. Hãy vay toàn bộ hạn mức, trả đúng hạn, và hạn mức nhiều khả năng sẽ tăng, từng chút một.',
+   'Everyone starts small. Repay a Credit-Building Loan on time and your limit will probably go up.':
+      'Ai cũng bắt đầu từ nhỏ. Trả đúng hạn một Credit-Building Loan và hạn mức của bạn nhiều khả năng sẽ tăng.',
+   'Repay a full-limit loan on time, and your limit will probably go up.':
+      'Trả đúng hạn một khoản vay bằng toàn bộ hạn mức, và hạn mức của bạn nhiều khả năng sẽ tăng.',
+   'Repay a full-limit loan on time and your limit will probably go up.':
+      'Trả đúng hạn một khoản vay bằng toàn bộ hạn mức và hạn mức của bạn nhiều khả năng sẽ tăng.',
+   'Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little. Your Dashboard shows it.':
+      'Hạn mức đầu tiên của bạn nhỏ. Hãy vay toàn bộ hạn mức, trả đúng hạn, và hạn mức nhiều khả năng sẽ tăng, từng chút một. Bảng điều khiển hiển thị hạn mức của bạn.',
+   'Credit Levels reward one clear pattern: borrow your full limit and repay it on time. Then your limit will probably go up.':
+      'Hạng tín dụng thưởng cho một quy luật rõ ràng: vay toàn bộ hạn mức và trả đúng hạn. Sau đó hạn mức của bạn nhiều khả năng sẽ tăng.'
 };
