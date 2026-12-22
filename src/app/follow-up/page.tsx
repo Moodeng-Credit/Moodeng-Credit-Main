@@ -13,6 +13,7 @@ import {
    applyLocalContact,
    applyLocalResult,
    applyLocalSignature,
+   badCallTime,
    callLines,
    callLink,
    contactBy,
@@ -433,6 +434,9 @@ function ContactButtons({ row, kind, actions }: { row: FollowUpRow; kind: Follow
    );
 }
 
+/** One tap instead of typing the same note again and again. */
+const NO_ANSWER_NOTES = ['Cannot be reached', 'Rang, no answer'] as const;
+
 const NOT_SAVED = 'This contact is not saved yet. Check your internet, then tap Save. Or close without saving.';
 
 function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions }) {
@@ -536,6 +540,24 @@ function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions })
                </button>
             ))}
          </div>
+         {result === 'no_answer' ? (
+            <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="What did you hear?">
+               {NO_ANSWER_NOTES.map((n) => (
+                  <button
+                     key={n}
+                     type="button"
+                     aria-pressed={note === n}
+                     onClick={() => setNote(note === n ? '' : n)}
+                     className={clsx(
+                        'min-h-[44px] rounded-full border-2 px-4 text-[14px] font-semibold text-[#6b55f7] dark:text-[#b3a6ff]',
+                        note === n ? 'border-[#6b55f7] bg-[#ece9ff] dark:bg-[#2a2448]' : 'border-[#d9d0ff] dark:border-[#4a3f5a]'
+                     )}
+                  >
+                     {n}
+                  </button>
+               ))}
+            </div>
+         ) : null}
          {result === 'will_pay' ? (
             <label className="mt-3 block text-[14px] text-[#45556c] dark:text-[#b9adc9]">
                Which day?
@@ -594,7 +616,8 @@ function RowCard({
    kind,
    actions,
    index,
-   done
+   done,
+   unsaved
 }: {
    row: FollowUpRow;
    kind: FollowUpKind;
@@ -602,11 +625,14 @@ function RowCard({
    index: number;
    /** Contacted today: a calm green row, as "Repaid" rows on /affiliate. */
    done?: boolean;
+   /** Called today, no result saved yet: one big button to add it. */
+   unsaved?: boolean;
 }) {
    const line = contactLine(row);
    const by = contactBy(row);
    const open = actions.picker?.key === row.key ? actions.picker : null;
    const parts = rowParts(row, kind);
+   const resultId = row.open_call_id ?? row.last_contact_id;
    const under = [parts.sub, kind !== 'new' ? leftInAll(row) : null, row.loans > 1 ? `${row.loans} loans` : null]
       .filter(Boolean)
       .join(' · ');
@@ -653,7 +679,7 @@ function RowCard({
                <p className={clsx('font-semibold', line.warn ? WARN : 'text-[#45556c] dark:text-[#b9adc9]')}>
                   {line.text}
                   {by ? ` · ${by}` : ''}
-                  {line.needsResult && line.canAddResult && row.last_contact_id !== null && !actions.readOnly && !open ? (
+                  {line.needsResult && line.canAddResult && resultId !== null && !unsaved && !actions.readOnly && !open ? (
                      <>
                         {' · '}
                         <button
@@ -669,6 +695,16 @@ function RowCard({
                {line.hint ? <p className={clsx('text-[13px]', MUTED)}>{line.hint}</p> : null}
             </div>
          ) : null}
+         {unsaved && !open && !actions.readOnly ? (
+            <button
+               type="button"
+               onClick={() => actions.onAddResult(row)}
+               className={clsx(BUTTON, BUTTON_MAIN, 'mt-3 w-full')}
+               style={{ backgroundImage: PURPLE_GRADIENT }}
+            >
+               Add what happened
+            </button>
+         ) : null}
          <ContactButtons row={row} kind={kind} actions={actions} />
          {open && !actions.readOnly ? <ResultPicker key={row.key} picker={open} actions={actions} /> : null}
       </li>
@@ -682,6 +718,7 @@ function Group({
    kind,
    actions,
    done,
+   unsaved,
    hint
 }: {
    title: string;
@@ -691,6 +728,7 @@ function Group({
    kind: FollowUpKind;
    actions: Actions;
    done?: boolean;
+   unsaved?: boolean;
 }) {
    if (!rows.length) return null;
    return (
@@ -699,7 +737,7 @@ function Group({
          {hint ? <p className={clsx('mt-1 text-[14px] leading-[18px]', MUTED)}>{hint}</p> : null}
          <ul className="mt-3 overflow-hidden rounded-[14px] bg-dv2-card">
             {rows.map((row, i) => (
-               <RowCard key={row.key} row={row} kind={kind} actions={actions} index={i} done={done} />
+               <RowCard key={row.key} row={row} kind={kind} actions={actions} index={i} done={done} unsaved={unsaved} />
             ))}
          </ul>
       </section>
@@ -1111,8 +1149,9 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
          setPicker({ key: row.key, getId });
       },
       onAddResult: (row) => {
-         if (readOnly || row.last_contact_id === null) return;
-         const id = row.last_contact_id;
+         // Her call first: a message sent after it must not take the call's result.
+         const id = row.open_call_id ?? row.last_contact_id;
+         if (readOnly || id === null) return;
          setPicker({ key: row.key, getId: () => Promise.resolve(id) });
       },
       onSave: async (id, result, promiseDate, note) => {
@@ -1236,6 +1275,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const split = listTab ? splitRows(rowsOf(board, listTab)) : null;
    // Missed earlier today. First on the page when it is time to call them (5 to 8 PM), else under the main list.
    const eveningFirst = isEveningCallTime();
+   const badTime = readOnly ? null : badCallTime();
    const evening =
       split && listTab ? (
          <Group
@@ -1322,6 +1362,21 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                <LogList log={board.log} everyone={board.team === 'all'} />
             ) : split && listTab ? (
                <>
+                  {badTime ? (
+                     <p
+                        className={clsx('mt-5 rounded-[14px] bg-orange-50 px-4 py-3 text-[14px] font-semibold dark:bg-orange-900/20', WARN)}
+                     >
+                        Too {badTime} to call now. Call between 10 AM and 8 PM, Philippine time.
+                     </p>
+                  ) : null}
+                  <Group
+                     title="Save what happened"
+                     hint="You called them today. If you don't save it, they can't come back this evening."
+                     rows={split.unsaved}
+                     kind={listTab}
+                     actions={actions}
+                     unsaved
+                  />
                   {eveningFirst ? evening : null}
                   {listTab === 'soon' ? (
                      <>

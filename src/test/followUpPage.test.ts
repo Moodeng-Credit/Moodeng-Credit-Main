@@ -525,4 +525,45 @@ describe('follow-up page: "Call again this evening"', () => {
    it('is Done today after 8 PM', async () => {
       expect(await sectionsAt('2026-12-22T20:00:00+08:00')).toEqual(['Overdue', 'Done today']);
    });
+   it('says it is too late to call from 8 PM, and nothing during the day', async () => {
+      await sectionsAt('2026-12-22T20:00:00+08:00');
+      expect(text()).toContain('Too late to call now. Call between 10 AM and 8 PM');
+   });
+   it('shows when the missed call was', async () => {
+      await sectionsAt('2026-12-22T17:00:00+08:00');
+      expect(text()).toContain('Called today at 10:00 AM · No answer');
+      expect(text()).not.toContain('to call now');
+   });
+});
+
+describe('follow-up page: a call with no result saved', () => {
+   beforeEach(async () => {
+      (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      await renderAt('/follow-up-preview');
+   });
+   afterEach(() => {
+      act(() => root.unmount());
+      container.remove();
+   });
+   const card = () => Array.from(container.querySelectorAll('li')).find((li) => li.textContent?.includes('Testa Sampleton'))!;
+   const inCard = (label: string) =>
+      Array.from(card().querySelectorAll<HTMLElement>('button, a')).find((b) => b.textContent?.trim() === label)!;
+
+   it('call, then a message: the call still waits on top, and one tap notes "Cannot be reached"', async () => {
+      await click(inCard('Call'));
+      await click(inCard('Skip'));
+      await click(inCard('WhatsApp'));
+      await click(inCard('Skip'));
+      expect(card().closest('section')!.querySelector('h2')!.textContent).toBe('Save what happened');
+      await click(inCard('Add what happened'));
+      await click(inCard('No answer'));
+      await click(inCard('Cannot be reached'));
+      expect(card().querySelector('textarea')!.value).toBe('Cannot be reached');
+      await click(inCard('Save'));
+      expect(text()).not.toContain('Save what happened');
+      expect(card().textContent).toContain('Cannot be reached');
+   });
 });
