@@ -28,7 +28,7 @@
 //     replaces the list, it never adds to it. intake_save_read clears the old answers about the 'gcash' card whenever
 //     a new read is saved, as on the GCash card. Switch off: no extra query, the same saved read as before.
 // Dependencies are injected (StatementDeps) so the deno tests run without DeepSeek or a database.
-import { type BetSize, sizeOfLines } from './betSize.ts';
+import { betDays, type BetSize, sizeOfLines } from './betSize.ts';
 import { getDocumentProxy } from 'npm:unpdf@1.8.1';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -41,7 +41,8 @@ import { UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
-import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
+import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions, toLines } from './intakeHistory.ts';
+import { matchGambling } from './intakeInterviewSignals.ts';
 import { loadIntakeSettings, paperQuestionsOn, takesPapers, toIntakeRead } from './intakeRead.ts';
 import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range, thinStatement } from './statementCoverage.ts';
 import { photoBackup } from './gamblingBackupRead.ts';
@@ -400,6 +401,11 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       gaps: { need: coverage.need, longest_gap_days: facts.longest_gap_days, stops_early: facts.stops_early },
       bet_total_php: Math.round(facts.bet.total),
       bet_days: facts.bet.days,
+      bet_by_day: betDays(
+         toLines({ transactions: recent })
+            .filter((l) => l.dir === 'out' && matchGambling(l.text, lists.merchants))
+            .map((l) => ({ d: l.date, php: l.amount }))
+      ),
       // A long PDF's names stay through later calls (the rows of its unread pages are not in the draft).
       bet_names: [...new Set([...facts.bet.names, ...longPdfNames, ...photoNames, ...(pageCapped || row.page_capped ? (row.bet_names ?? []) : [])])].slice(0, 8),
       bet_hold: facts.bet.hold,

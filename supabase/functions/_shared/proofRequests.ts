@@ -29,7 +29,7 @@ export const proofLink = (token: string) => `https://moodeng.app/proof/${token}`
 
 type Item = {
    id: string;
-   kind: 'proof' | 'question';
+   kind: 'proof' | 'question' | 'promise';
    label: string;
    hint?: string | null;
    /** When the papers rule put it on a link that was already out (20261215250000_papers_gaps). */
@@ -40,6 +40,12 @@ type FileRow = { item: string };
 
 /** Who asks for the papers on a new loan request (migration 20261215220000_papers_rule). */
 export const PAPERS_RULE = 'Papers rule';
+/** Who asks about betting we accepted before: proof that people paid for it, then the promise (20261223150000). */
+export const BETTING_RULE = 'Betting rule';
+export const PROMISE_ITEM = 'bet_promise';
+
+/** What the AI reads: the papers and the answers, not a promise they sign. Pure. */
+const readable = (items: unknown) => (items as Item[]).filter((i): i is Item & { kind: 'proof' | 'question' } => i.kind !== 'promise');
 
 /** What the papers rule added to a link after it was last sent: they were told about the rest already. Pure. */
 export const addedSince = (items: Item[], sentAt: string | null | undefined): Item[] =>
@@ -55,6 +61,18 @@ export const sendMessage = (items: Item[], askAgainNote: string | null, createdB
    ]
       .filter(Boolean)
       .join(' and ');
+   if (items.length === 1 && items[0].id === PROMISE_ITEM) {
+      return {
+         title: 'Thank you, we accept your proof ✍️',
+         body: 'One last thing for your request: read a short promise and type your full name. It takes 1 minute.'
+      };
+   }
+   if (!askAgainNote && createdBy === BETTING_RULE && items.length === 1) {
+      return {
+         title: 'One more thing for your loan 📎',
+         body: `Your request is waiting, not rejected. ${items[0].hint ?? ''} It takes about 2 minutes, no sign-in needed.`.replace(/ {2,}/g, ' ')
+      };
+   }
    // The papers rule: a loan request waits for these. Not a call follow-up, and never "rejected".
    if (!askAgainNote && createdBy === PAPERS_RULE) {
       return {
@@ -101,7 +119,7 @@ export const sendProofRequest = async (supabase: SupabaseClient, id: string) => 
       ? sendMessage(added, null, PAPERS_RULE)
       : sendMessage(row.items as Item[], row.review === 'ask_again' ? row.review_note : null, row.created_by ?? null);
    const url = proofLink(row.token);
-   const button = 'Send my proof';
+   const button = (row.items as Item[]).every((i) => i.id === PROMISE_ITEM) ? 'Read and sign' : 'Send my proof';
    const sent: string[] = [];
 
    try {
@@ -255,7 +273,7 @@ export const recheckProof = async (supabase: SupabaseClient, id: string, opts: {
    let locked = false;
    const read = await readCallFollowupAnswers(
       supabase,
-      { user_id: row.user_id, items: row.items as Item[], answers: (row.answers ?? {}) as Record<string, Answer>, files: (row.files ?? []) as Array<FileRow & { path: string }> },
+      { user_id: row.user_id, items: readable(row.items), answers: (row.answers ?? {}) as Record<string, Answer>, files: (row.files ?? []) as Array<FileRow & { path: string }> },
       {
          openLocked: async (path, bytes) =>
             isLocked(bytes) ? await openedPdf(supabase, { bucket: 'proof-requests', path, userId: row.user_id, source: 'proof_request', sourceId: row.id, bytes }) : bytes,
@@ -306,7 +324,7 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, read: Followu
    if (!row || row.status !== 'submitted' || had(asked) || user?.loan_access_status === 'rejected') return;
    const list = read
       ? await writeProofQuestions(Deno.env.get('DEEPSEEK_API_KEY'), {
-           items: row.items as Item[],
+           items: readable(row.items),
            answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
            read,
            market: user?.market ?? null
@@ -336,7 +354,7 @@ export const tryProofQuestions = async (supabase: SupabaseClient, id: string, as
    const saved = row.ai_read as FollowupRead;
    const read = asks.length ? { ...saved, checks: [...(saved.checks ?? []), ...asks.map((ask) => ({ tone: 'warn' as const, text: ask, ask }))] } : saved;
    const questions = await writeProofQuestions(Deno.env.get('DEEPSEEK_API_KEY'), {
-      items: row.items as Item[],
+      items: readable(row.items),
       answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
       read,
       market: (row.user as unknown as { market?: string | null } | null)?.market ?? null
@@ -379,7 +397,7 @@ const postFollowupRead = async (
          supabase,
          {
             user_id: row.user_id,
-            items: row.items as Item[],
+            items: readable(row.items),
             answers: (row.answers ?? {}) as Record<string, Answer>,
             files: (row.files ?? []) as Array<FileRow & { path: string }>
          },

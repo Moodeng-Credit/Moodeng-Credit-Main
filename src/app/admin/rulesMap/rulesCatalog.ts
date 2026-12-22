@@ -355,7 +355,7 @@ export const RULES: Rule[] = [
       name: 'Betting, ₱1,000 or more',
       when: 'Names on our betting list are in their money history, also one sent on a proof link, and ₱1,000 or more went to them in all.',
       effect: 'no',
-      then: 'The answer is no by itself.',
+      then: 'The answer is no by itself. If a person approved their betting before, they are asked for proof instead (see When they ask for a loan).',
       mark: /gambling in their (statement|history)/,
       on: (s) => !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '')
    },
@@ -660,6 +660,24 @@ export const RULES: Rule[] = [
       effect: 'hold',
       then: 'The request waits off the board. The team gets a warning, and a person approves or removes it.',
       on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true
+   },
+   {
+      id: 'd_betproof',
+      group: 'decline',
+      name: 'New betting after we approved it once',
+      when: 'A person approved their betting before, and more than ₱500 of new bets show up since then. Bets from before that day do not count.',
+      effect: 'hold',
+      then: 'The request waits. The app asks them to show that people sent them the money for it, and a person looks at that. ₱500 or less: a person looks, nothing is asked.',
+      on: (s) => json(s.request_decline).mode === 'on' && Number(json(s.request_decline).gambling_proof_over ?? -1) >= 0
+   },
+   {
+      id: 'd_betpromise',
+      group: 'decline',
+      name: 'A signed promise about betting',
+      when: 'We said yes to that proof.',
+      effect: 'hold',
+      then: 'They sign with their full name, the same as on their ID, that they do not gamble. The request waits until they sign. If it is not true, their account is closed for good: the team does that by hand.',
+      on: (s) => json(s.request_decline).mode === 'on' && Number(json(s.request_decline).gambling_proof_over ?? -1) >= 0
    },
    {
       id: 'd_cash',

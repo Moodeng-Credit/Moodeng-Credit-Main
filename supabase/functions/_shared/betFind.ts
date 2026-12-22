@@ -19,6 +19,8 @@ export type BetFind = {
    /** The first and last day printed on those lines, YYYY-MM-DD. */
    from?: string;
    to?: string;
+   /** Pesos per day (betSize.ts BetDay). */
+   days?: Array<{ d: string; php: number }>;
    /** A file nobody could check: "none found" is then not an all-clear. */
    unread?: string;
    /** The history carries another person's name. */

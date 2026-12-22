@@ -178,10 +178,32 @@ Deno.test('sent but not reviewed: only the team is told', async () => {
 });
 
 Deno.test('reviewed OK: the team hears the request is back on the board', async () => {
-   const { svc, out, sent } = setup([]);
-   await postBackOnBoard(svc, 'p1', out);
-   assertStringIncludes(sent[0].text, "Ana Test's info is OK");
-   assertStringIncludes(sent[0].text, 'back on the board');
+   // The request, the link and what is still open next to it, as postBackOnBoard reads them.
+   const say = async (link: Record<string, unknown>, loan: unknown, next: unknown) => {
+      const { svc, out, sent } = setup([]);
+      const from = svc.from;
+      svc.from = (t: string) => {
+         if (t !== 'proof_requests' && t !== 'loans') return from(t);
+         const q: Record<string, unknown> = {};
+         let filters = 0;
+         for (const k of ['select', 'is', 'order', 'limit']) q[k] = () => q;
+         q.eq = () => (filters++, q);
+         q.maybeSingle = () => Promise.resolve({ data: t === 'loans' ? loan : filters > 1 ? next : { id: 'p1', user_id: 'u1', items: [], ...link } });
+         return q;
+      };
+      await postBackOnBoard(svc, 'p1', out);
+      return sent[0].text;
+   };
+   const free = await say({}, { on_hold_since: null }, null);
+   assertStringIncludes(free, "Ana Test's info is OK");
+   assertStringIncludes(free, 'back on the board');
+   // Betting we accepted: the promise comes next, so it is not back yet.
+   const sign = await say({}, { on_hold_since: '2026-12-23T00:00:00Z' }, { items: [{ id: 'bet_promise' }] });
+   assertStringIncludes(sign, 'waits until they sign the promise');
+   assert(!sign.includes('back on the board'));
+   assertStringIncludes(await say({}, { on_hold_since: '2026-12-23T00:00:00Z' }, null), 'still waits');
+   const signed = await say({ items: [{ id: 'bet_promise' }] }, { on_hold_since: null }, null);
+   assertStringIncludes(signed, "Ana Test signed the promise that they don't gamble. Their loan request is back on the board.");
 });
 
 Deno.test('papers that wait for a person: the team is told at once, the borrower is not', async () => {

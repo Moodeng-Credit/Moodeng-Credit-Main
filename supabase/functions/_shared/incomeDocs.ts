@@ -1,5 +1,5 @@
 import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
-import { BETS_SETTING_KEY, type BetSize, betWords, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
+import { betDays, BETS_SETTING_KEY, type BetSize, betWords, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { chatPasswords, noteLockedPdfsLater, openPathOf } from './lockedPdfs.ts';
 import { loadPasswordAccount, opensWith, unlockLockedPdfs, unlockTeamLine, withTypedPassword } from './pdfUnlock.ts';
@@ -1426,6 +1426,7 @@ export const gamblingFlag = (
    let out = 0;
    let moneyIn = 0;
    let open = 0;
+   const dated: Array<{ d: string; php: number }> = [];
    for (const t of doc.transactions ?? []) {
       const line = cleanLine(typeof t.description === 'string' && t.description.trim() ? t.description : String(t.source_text ?? ''));
       if (!line) continue;
@@ -1435,8 +1436,10 @@ export const gamblingFlag = (
       byName.set(name, (byName.get(name) ?? 0) + 1);
       const amount = Number(t.amount);
       if (Number.isFinite(amount) && amount !== 0) {
-         if (amount < 0) out += -amount;
-         else moneyIn += amount;
+         if (amount < 0) {
+            out += -amount;
+            dated.push({ d: String(t.date ?? ''), php: -amount });
+         } else moneyIn += amount;
       } else open += 1;
    }
    if (!count) return null;
@@ -1446,11 +1449,12 @@ export const gamblingFlag = (
       .slice(0, 3)
       .map(([name, n]) => `${name} ${n}`)
       .join(', ');
+   const days = betDays(dated);
    const totals = [out ? `${money(round2(out), cur)} out` : null, moneyIn ? `${money(round2(moneyIn), cur)} in` : null].filter(Boolean).join(', ');
    return {
       code: GAMBLING_FLAG,
       severity: 'red',
-      bet: cur === 'PHP' ? { php: round2(out), open } : { php: 0, open: count },
+      bet: cur === 'PHP' ? { php: round2(out), open, ...(days.length ? { days } : {}) } : { php: 0, open: count },
       detail: `🎰 Gambling in the history: ${count} line${count === 1 ? '' : 's'} (${names}${byName.size > 3 ? ', …' : ''})${totals ? `. ${totals}` : ''}.`
    };
 };
@@ -1462,7 +1466,8 @@ export const gamblingInSend = (doc: Extracted, merchants: readonly string[], own
    });
    if (!found.length) return null;
    // Two accounts are two histories: what was bet from each is added up.
-   const bet = { php: round2(found.reduce((s, f) => s + (f.bet?.php ?? 0), 0)), open: found.reduce((s, f) => s + (f.bet?.open ?? 0), 0) };
+   const days = betDays(found.flatMap((f) => f.bet?.days ?? []));
+   const bet = { php: round2(found.reduce((s, f) => s + (f.bet?.php ?? 0), 0)), open: found.reduce((s, f) => s + (f.bet?.open ?? 0), 0), ...(days.length ? { days } : {}) };
    return { ...found[0], bet, detail: found.map((f) => f.detail).join(' ') };
 };
 /**

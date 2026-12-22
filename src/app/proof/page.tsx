@@ -9,6 +9,7 @@ import { PaperQuestionBox } from '@/components/PaperQuestionBox';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
 import { SendInBrowser } from '@/components/SendInBrowser';
+import { SignPromise } from '@/components/SignPromise';
 
 import { usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
@@ -25,7 +26,8 @@ import {
    missingItems,
    nameOnBill,
    type ProofAnswers,
-   type ProofItem
+   type ProofItem,
+   signProblem
 } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -57,6 +59,10 @@ type Request = {
    /** Only on a link made by the papers rule. */
    papers_rule?: boolean;
    on_file?: string[];
+   /** A loan request waits for this link (the betting rule's). */
+   request_waits?: boolean;
+   /** The words they sign, when the link asks for a promise. */
+   promise?: { en: string; fil: string };
 };
 type Picked = { key: string; item: string; file: File; preview: string | null; error: string | null };
 
@@ -389,7 +395,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       };
    }, [preview, token]);
 
-   const items = useMemo(() => request?.items ?? [], [request]);
+   // The promise has its own card and its own button.
+   const items = useMemo(() => (request?.items ?? []).filter((i) => i.kind !== 'promise'), [request]);
    const fileCounts = useMemo(() => {
       const counts: Record<string, number> = { ...(request?.file_counts ?? {}) };
       for (const p of picked) if (!p.error) counts[p.item] = (counts[p.item] ?? 0) + 1;
@@ -450,7 +457,14 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          setStage(row.stage);
          return true;
       }
-      const change = row.stage === 'open' ? linkChange(items, row.items, row.on_file) : null;
+      const change =
+         row.stage === 'open'
+            ? linkChange(
+                 items,
+                 row.items.filter((i) => i.kind !== 'promise'),
+                 row.on_file
+              )
+            : null;
       if (!change) return false;
       const next = {
          ...(row.answers ?? {}),
@@ -467,6 +481,10 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    };
 
    const send = async () => {
+      if (request?.items.some((i) => i.kind === 'promise')) {
+         setError('Please sign your promise first, above.');
+         return;
+      }
       if (missing.length) {
          setShowMissing(true);
          document.getElementById(`item-${missing[0].id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -537,6 +555,9 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
 
    const card = 'flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card';
    const papers = request?.papers_rule === true;
+   const waiting = papers || waits || request?.request_waits === true;
+   const promise = request?.items.some((i) => i.kind === 'promise') ? request.promise : undefined;
+   const signed = stage === 'done' && request?.items.some((i) => i.kind === 'promise');
    const onFile = papers ? (request?.on_file ?? []) : [];
 
    return (
@@ -559,7 +580,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-28">
             <header className="flex h-16 items-end justify-center pb-1">
                <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">
-                  {papers || waits ? 'One more thing' : 'Finish your application'}
+                  {promise ? 'Your promise' : waiting ? 'One more thing' : 'Finish your application'}
                </h1>
             </header>
 
@@ -581,7 +602,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             {stage === 'open' && request ? (
                <>
                   <div className={card}>
-                     {papers || waits ? (
+                     {waiting ? (
                         <ConnectHero
                            image={CONNECT_HIPPOS.hello}
                            title={`Hi${request.first_name ? ` ${request.first_name}` : ''}!`}
@@ -635,7 +656,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                            <b>From the Moodeng team:</b> {request.message}
                         </div>
                      ) : null}
-                     <div>
+                     <div hidden={!items.length}>
                         <div className="mb-1.5 flex justify-between text-[13px] font-bold text-[#7b6b8c] dark:text-[#b9abcc]">
                            <span>
                               {doneCount} of {totalCount} done
@@ -651,6 +672,25 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      </div>
                   </div>
 
+                  {promise ? (
+                     <SignPromise
+                        onSign={async (name, language) => {
+                           if (preview) return { ok: true };
+                           const { data, error: signError } = await getSupabaseBrowserClient().rpc(
+                              'sign_proof_promise' as never,
+                              { p_token: token, p_name: name, p_lang: language } as never
+                           );
+                           if (signError) return { ok: false, problem: signProblem((signError as { message: string }).message) };
+                           return { ok: true, more: (data as { more?: boolean } | null)?.more === true };
+                        }}
+                        onSigned={(more) => {
+                           if (more)
+                              setRequest((r) => (r ? { ...r, promise: undefined, items: r.items.filter((i) => i.kind !== 'promise') } : r));
+                           else setStage('done');
+                        }}
+                        text={promise}
+                     />
+                  ) : null}
                   {items.some((i) => i.kind !== 'question') ? <OriginalsOnly /> : null}
                   {items.map((item, index) => {
                      const a = answers[item.id] ?? {};
@@ -869,30 +909,32 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                   {linkAsk}
                   {lockedAsk}
 
-                  <div className={card}>
-                     <p className="flex items-start gap-2 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#b9abcc]">
-                        <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
-                        Sent privately. Only the Moodeng team sees it, never lenders.
-                     </p>
-                     {error ? <p className="text-[14px] font-semibold text-[#c0392b]">{error}</p> : null}
-                     {showMissing && needsNew && !missing.length ? (
-                        <p className="text-[14px] font-semibold text-[#c0392b]" role="alert">
-                           Please add the new photo or PDF first. If you can’t, tap “I don’t have this” and tell us why.
+                  {items.length ? (
+                     <div className={card}>
+                        <p className="flex items-start gap-2 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#b9abcc]">
+                           <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
+                           Sent privately. Only the Moodeng team sees it, never lenders.
                         </p>
-                     ) : null}
-                     {changed ? (
-                        <div
-                           className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] leading-[21px] text-[#6a4a12] dark:bg-[#33270f] dark:text-[#f3d9a4]"
-                           role="status"
-                        >
-                           <p className="font-semibold">{changed.en}</p>
-                           <p className="mt-1 text-[14px]">{changed.fil}</p>
-                        </div>
-                     ) : null}
-                     <PrimaryButton onClick={() => void send()}>
-                        {leftCount ? `Send (${leftCount} left)` : papers ? 'Send now' : 'Send to the team'}
-                     </PrimaryButton>
-                  </div>
+                        {error ? <p className="text-[14px] font-semibold text-[#c0392b]">{error}</p> : null}
+                        {showMissing && needsNew && !missing.length ? (
+                           <p className="text-[14px] font-semibold text-[#c0392b]" role="alert">
+                              Please add the new photo or PDF first. If you can’t, tap “I don’t have this” and tell us why.
+                           </p>
+                        ) : null}
+                        {changed ? (
+                           <div
+                              className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] leading-[21px] text-[#6a4a12] dark:bg-[#33270f] dark:text-[#f3d9a4]"
+                              role="status"
+                           >
+                              <p className="font-semibold">{changed.en}</p>
+                              <p className="mt-1 text-[14px]">{changed.fil}</p>
+                           </div>
+                        ) : null}
+                        <PrimaryButton onClick={() => void send()}>
+                           {leftCount ? `Send (${leftCount} left)` : papers ? 'Send now' : 'Send to the team'}
+                        </PrimaryButton>
+                     </div>
+                  ) : null}
                </>
             ) : null}
 
@@ -920,21 +962,23 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                <div className={card}>
                   <ConnectHero
                      image={stage === 'done' ? CONNECT_HIPPOS.approved : CONNECT_HIPPOS.connected}
-                     title={stage === 'done' ? 'All set ✅' : 'Thanks, we got it!'}
+                     title={signed ? 'Signed ✅' : stage === 'done' ? 'All set ✅' : 'Thanks, we got it!'}
                      subtitle={
-                        stage === 'done'
-                           ? 'The team has checked what you sent.'
-                           : lockedAsk || linkAsk
-                             ? 'We still need your locked PDF, above.'
-                             : checking
-                               ? 'Checking your PDF. Stay here for a minute.'
-                               : ask
-                                 ? 'Please answer above, so the team can decide faster.'
-                                 : reading
-                                   ? 'We’re reading it now. Stay here for a few minutes: we may have a question for you.'
-                                   : answered
-                                     ? 'Your answer is with the team. They will message you on Facebook.'
-                                     : 'The team will look at it and message you on Facebook. You don’t need to do anything else.'
+                        signed
+                           ? 'Thank you. We saved your promise.'
+                           : stage === 'done'
+                             ? 'The team has checked what you sent.'
+                             : lockedAsk || linkAsk
+                               ? 'We still need your locked PDF, above.'
+                               : checking
+                                 ? 'Checking your PDF. Stay here for a minute.'
+                                 : ask
+                                   ? 'Please answer above, so the team can decide faster.'
+                                   : reading
+                                     ? 'We’re reading it now. Stay here for a few minutes: we may have a question for you.'
+                                     : answered
+                                       ? 'Your answer is with the team. They will message you on Facebook.'
+                                       : 'The team will look at it and message you on Facebook. You don’t need to do anything else.'
                      }
                   />
                   {facebookButton}

@@ -532,7 +532,7 @@ const ctaLabel = (msg: BorrowerMessage, kind: BorrowerMessageKind) =>
         ? 'Book my call'
       : msg.url === CONNECT_URL || kind === 'no_show' || kind === 'call_cancelled' || kind === 'spot_released'
         ? 'Pick a new time'
-        : kind === 'approved'
+        : kind === 'approved' && msg.url === APPLY_URL
           ? 'Request my loan'
           : msg.url === FB_GROUP_URL
             ? 'Join the group'
@@ -600,6 +600,73 @@ export const approvalGateClosed = async (svc: SupabaseClient): Promise<boolean> 
 /** "your first loan" → "your first $10 loan" (their own amount), for the approved message. */
 export const withFirstLoanAmount = (body: string, usd: number) => body.replace('your first loan', () => `your first $${usd} loan`);
 
+/** What we know about someone the moment they are approved. */
+export type ApprovedFacts = {
+   /** The request of theirs that is waiting right now, in dollars. */
+   requestUsd?: number | null;
+   /** They were lent money before. */
+   borrowedBefore: boolean;
+   /** A loan of theirs is still to be repaid. */
+   owing: boolean;
+   /** Their limit now. */
+   limitUsd?: number | null;
+};
+const APPROVED_PAY_ON_TIME = '⚠️ Pay on time: missed payments are flagged and close your account.';
+const dollars = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+/**
+ * "You're approved" for someone who is not new (George, 2026-12-23: a borrower with a $29 request was told about "your
+ * first $15 loan" and asked why 15). Null = a new person with nothing asked yet: the first-loan message. It never says
+ * their request is through, because that can still wait for a paper. Pure.
+ */
+export const returningApprovedMessage = (f: ApprovedFacts): BorrowerMessage | null => {
+   if (f.requestUsd && f.requestUsd > 0)
+      return {
+         title: "🎉 You're approved!",
+         body: `We have your ${dollars(f.requestUsd)} loan request. You don't need to make a new one.\n${APPROVED_PAY_ON_TIME}`,
+         url: `${SITE_URL}/request-board`
+      };
+   if (!f.borrowedBefore) return null;
+   const next = f.owing
+      ? 'You can ask for your next loan once you repay the one you have.'
+      : f.limitUsd && f.limitUsd > 0
+        ? `You can borrow again, up to ${dollars(f.limitUsd)}.`
+        : 'You can borrow again.';
+   return {
+      title: "🎉 You're approved!",
+      body: `Welcome back! ${next}\n${APPROVED_PAY_ON_TIME}`,
+      url: f.owing ? `${SITE_URL}/request-board` : APPLY_URL
+   };
+};
+/** Reads those facts. Null = they could not be read: the message stays the one for new people. */
+export const loadApprovedFacts = async (svc: SupabaseClient, userId: string): Promise<ApprovedFacts | null> => {
+   try {
+      const [{ data: loans, error }, { data: user, error: userError }] = await Promise.all([
+         svc
+            .from('loans')
+            .select('loan_amount, loan_status, repayment_status, funded_at, refunded_at, offplatform_settled_at, on_hold_reason, created_at')
+            .eq('borrower_user_id', userId)
+            .order('created_at', { ascending: false }),
+         svc.from('users').select('cs').eq('id', userId).maybeSingle()
+      ]);
+      if (error || userError || !Array.isArray(loans)) return null;
+      type Row = ClosedLoan & { loan_amount?: number | string | null; funded_at?: string | null; on_hold_reason?: string | null; created_at?: string | null };
+      const rows = loans as Row[];
+      const lent = rows.filter((l) => l.loan_status === 'Lent' && !l.refunded_at);
+      // One we turned down (not_sent), or past its 7 days, is not a request of theirs any more.
+      const open = rows.find(
+         (l) => l.loan_status === 'Requested' && !l.funded_at && l.on_hold_reason !== 'not_sent' && Date.parse(l.created_at ?? '') > Date.now() - 7 * 86_400_000
+      );
+      return {
+         requestUsd: open ? Number(open.loan_amount) || null : null,
+         borrowedBefore: lent.length > 0,
+         owing: closedKindOf(lent) === 'owing',
+         limitUsd: Number((user as { cs?: number | string | null } | null)?.cs) || null
+      };
+   } catch {
+      return null;
+   }
+};
+
 /** Tells the borrower; answers the channels that took it (push, Messenger, Telegram, email). */
 export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow, requestedKind: BorrowerMessageKind): Promise<{ ways: string[] }> => {
    const ways: string[] = [];
@@ -616,8 +683,11 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
    // "Your first loan" carries their own amount only when their group is known; otherwise no number.
    // Ladder gate CLOSED: staging's exact text, "your first $15 loan", for everyone (final review 2026-11-30).
    const gateClosed = kind === 'approved' ? await approvalGateClosed(svc) : false;
-   const firstLoanUsd = gateClosed ? STAGING_FIRST_LOAN_USD : kind === 'approved' && !idTrack ? await knownFirstLoanUsd(svc, borrower.id) : null;
-   const msg: BorrowerMessage = firstLoanUsd ? { ...baseMsg, body: withFirstLoanAmount(baseMsg.body, firstLoanUsd) } : baseMsg;
+   // Someone who borrowed before, or has a request in, is not told about a first loan. ID check still to do: that message.
+   const facts = kind === 'approved' && !idTrack && !preKycMsg ? await loadApprovedFacts(svc, borrower.id) : null;
+   const returning = facts ? returningApprovedMessage(facts) : null;
+   const firstLoanUsd = returning ? null : gateClosed ? STAGING_FIRST_LOAN_USD : kind === 'approved' && !idTrack ? await knownFirstLoanUsd(svc, borrower.id) : null;
+   const msg: BorrowerMessage = firstLoanUsd ? { ...baseMsg, body: withFirstLoanAmount(baseMsg.body, firstLoanUsd) } : (returning ?? baseMsg);
    if (preKycMsg && PRE_KYC_EMAIL.has(kind) && borrower.email) {
       try {
          await sendEmail(borrower.email, msg.title, `${msg.body}\n\n${msg.url}`);
@@ -649,7 +719,8 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
    if (messenger.ok) ways.push('Messenger');
    if (!messenger.ok && messenger.reason !== 'no_contact') console.log('loanAccess: messenger skipped for', borrower.id, messenger.reason);
    // Approved but Messenger couldn't tell them (outside its 24h window): the WhatsApp template.
-   if (kind === 'approved' && !messenger.ok && borrower.whatsapp_contact_id && borrower.notif_whatsapp !== false) {
+   // Its fixed words say "your first loan", like the videos below: only for someone new. (The text picks its own words.)
+   if (kind === 'approved' && !returning && !messenger.ok && borrower.whatsapp_contact_id && borrower.notif_whatsapp !== false) {
       if (await getTelegramBotSettingEnabled(svc, APPROVED_WHATSAPP_SETTING_KEY).catch(() => false)) {
          const firstName = (borrower.display_name ?? '').trim().split(/\s+/)[0] || borrower.username || null;
          const sent = await sendWhatsAppTemplate(borrower.whatsapp_contact_id, buildApprovedWhatsAppTemplate(firstName));
@@ -676,7 +747,7 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
    }
    // Approved: the how-to videos right after, so they know how to get started and cash out
    // before their first loan (George, 2026-10-13).
-   if (kind === 'approved' && messenger.ok) {
+   if (kind === 'approved' && !returning && messenger.ok) {
       const videos = await sendMessengerMessage(borrower.messenger_psid, { text: '📺 Watch these first (1 min or less) 👇', card: APPROVED_VIDEOS_CARD });
       if (!videos.ok) console.log('loanAccess: approval videos skipped for', borrower.id, videos.reason);
    }
@@ -1090,6 +1161,9 @@ export const decideRejectFollowUp = async (
          .maybeSingle();
       if (error) throw new Error(error.message);
       if (!borrower) return notRejected;
+      // The team let them back in: no automatic rule turns them down for the same thing again (as /reopen does).
+      const { error: clearedError } = await svc.from('linked_account_alerts').upsert({ user_id: userId, team_cleared_at: now.toISOString() });
+      if (clearedError) console.error('loanAccess: let back in, not marked', userId, clearedError.message);
       const stamp: CardStamp = { header: `🔓 CAN BORROW (approved after all) — ${personName(borrower)} can now apply for a loan`, by };
       await stampDecisionCards(svc, 'loan_access', userId, stamp);
       await notifyBorrower(svc, borrower, 'approved');

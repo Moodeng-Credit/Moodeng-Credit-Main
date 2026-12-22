@@ -44,6 +44,57 @@ export const PROOF_PAGE_QUESTIONS_SAMPLE: ProofPagePreview = {
    }
 };
 
+// Betting we accepted before, new betting now (migration 20261223150000): /proof-preview/betting and /proof-preview/promise.
+export const PROOF_PAGE_BETTING_SAMPLE: ProofPagePreview = {
+   stage: 'open',
+   request: {
+      first_name: 'Ana',
+      message: null,
+      stage: 'open',
+      ask_again: null,
+      file_counts: {},
+      answers: {},
+      request_waits: true,
+      items: [
+         {
+            id: 'bet_business',
+            kind: 'proof',
+            label: 'Proof that people sent you the money',
+            hint: 'We saw payments to Play Zone in your history. If they were for your customers, show us that they sent you the money: GCash receipts or your chats with them.'
+         }
+      ]
+   }
+};
+export const PROOF_PAGE_PROMISE_SAMPLE: ProofPagePreview = {
+   stage: 'open',
+   request: {
+      first_name: 'Ana',
+      message: null,
+      stage: 'open',
+      ask_again: null,
+      file_counts: {},
+      answers: {},
+      request_waits: true,
+      items: [{ id: 'bet_promise', kind: 'promise', label: 'Sign your promise', hint: 'Read it, then type your full name.' }],
+      promise: {
+         en: `I swear to Moodeng Credit that:
+1. I do not gamble.
+2. The payments to betting and game sites in my history were for my customers. They sent me the money for it.
+3. The proof I sent is real.
+4. I will not use a Moodeng loan for gambling.
+
+If Moodeng finds out this is not true, my account will be closed for good and I can never borrow again. I must still pay back any loan I have.`,
+         fil: `Nangangako ako sa Moodeng Credit na:
+1. Hindi ako nagsusugal.
+2. Para sa mga customer ko ang mga bayad sa betting at game sites sa history ko. Sila ang nagpadala ng pera para dito.
+3. Totoo ang proof na ipinadala ko.
+4. Hindi ko gagamitin sa sugal ang loan mula sa Moodeng.
+
+Kapag nalaman ng Moodeng na hindi ito totoo, isasara ang account ko habambuhay at hindi na ako makakahiram ulit. Kailangan ko pa ring bayaran ang loan na meron ako.`
+      }
+   }
+};
+
 // A link made by the papers rule (a loan request waits for papers): /proof-preview/papers.
 export const PROOF_PAGE_PAPERS_SAMPLE: ProofPagePreview = {
    stage: 'open',

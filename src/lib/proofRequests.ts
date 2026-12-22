@@ -3,7 +3,8 @@
 // moodeng.app/proof/<token>. See the proof_requests migration. Shared by the page and the admin.
 import { paperText } from '@/lib/papersStep';
 
-export type ProofItemKind = 'proof' | 'question';
+/** 'promise' (made by the betting rule, migration 20261223150000): read it and sign with their full name, on its own card. */
+export type ProofItemKind = 'proof' | 'question' | 'promise';
 export type ProofItem = { id: string; kind: ProofItemKind; label: string; hint?: string | null };
 export type ProofAnswer = { text?: string; missing?: boolean };
 export type ProofAnswers = Record<string, ProofAnswer>;
@@ -56,6 +57,16 @@ export const MAX_ITEMS = 10;
 /** A short random id for a custom item. */
 export const customItemId = (kind: ProofItemKind) => `${kind === 'proof' ? 'p' : 'q'}_${Math.random().toString(36).slice(2, 8)}`;
 
+/** What went wrong with a signature, in words for them; null = something else (try again). Pure. */
+export const signProblem = (message: string): string | null =>
+   /full name needed/.test(message)
+      ? 'Please type your first and last name.'
+      : /not the name on the ID/.test(message)
+        ? 'Please type your name the same as on your ID.'
+        : /link closed|link not found/.test(message)
+          ? 'This link is closed. Message us on Facebook and we’ll help.'
+          : null;
+
 /** A bill or proof of address: we ask whose name is on it. Pure. */
 export const asksWhoseName = (item: ProofItem) =>
    item.kind === 'proof' &&
@@ -74,6 +85,7 @@ export const nameOnBill = (text: string | undefined): { whose: 'mine' | 'other' 
 /** What's still missing before they can press Send — one line per item, empty = ready. Pure. */
 export const missingItems = (items: ProofItem[], answers: ProofAnswers, fileCounts: Record<string, number>) =>
    items.filter((item) => {
+      if (item.kind === 'promise') return false;
       const a = answers[item.id] ?? {};
       if (item.kind === 'question') return !a.text?.trim();
       if (a.missing) return !a.text?.trim();
