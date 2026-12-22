@@ -65,8 +65,9 @@ describe('help texts: one answer to "when should I pay?"', () => {
    // Owner, 2026-12-22: a raise is "probably", in every language. No help page may promise it ("raises your limit").
    it('no help page promises a bigger limit', () => {
       const PROMISES =
-         /(?<!which one )raises your (?:credit )?limit|(?<!what )unlocks (?:the next|a new|a higher)|steps (?:up|your limit up)|your limit (?:goes up|grows (?:a little|after)|can grow)|\bon time and it can grow|puwedeng lumaki ang limit|(?<!malamang )(?<!na )\btataas ang (?:credit |current borrowing )?limit mo|maa-unlock ang (?:susunod|mas mataas)|nagpapataas ng limit mo|limit kamu naik|menaikkan limit (?:kamu dan|mu dan)|membuka (?:level|Level Kredit) (?:baru|berikutnya)\.|วงเงินของคุณจะเพิ่มขึ้น|เพิ่มขึ้น \$|sẽ (?:nâng hạn mức|mở khóa (?:hạng|hạn mức))|hạn mức của bạn (?:sẽ )?tăng/i;
+         />Can grow<|(?<!which one )raises your (?:credit )?limit|(?<!what )unlocks (?:the next|a new|a higher)|steps (?:up|your limit up)|your limit (?:goes up|grows (?:a little|after)|can grow)|\bon time and it can grow|puwedeng lumaki ang limit|(?<!malamang )(?<!na )\btataas ang (?:credit |current borrowing )?limit mo|maa-unlock ang (?:susunod|mas mataas)|nagpapataas ng limit mo|limit kamu naik|menaikkan limit (?:kamu dan|mu dan)|membuka (?:level|Level Kredit) (?:baru|berikutnya)\.|วงเงินของคุณจะเพิ่มขึ้น|เพิ่มขึ้น \$|sẽ (?:nâng hạn mức|mở khóa (?:hạng|hạn mức))|hạn mức của bạn (?:sẽ )?tăng/i;
       for (const old of [
+         '<dd>Can grow</dd>',
          'Repaying one on time raises your limit and unlocks the next Credit Level.',
          'your limit steps up automatically',
          'Pay on time and it can grow, little by little.',
