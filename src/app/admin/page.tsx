@@ -19,6 +19,7 @@ import CallApprovalsSection from '@/app/admin/CallApprovalsSection';
 import NextLoanSection from '@/app/admin/NextLoanSection';
 import RejectedSection from '@/app/admin/RejectedSection';
 import WaitingToBookSection from '@/app/admin/WaitingToBookSection';
+import AgenciesSection from '@/app/admin/AgenciesSection';
 import CallTodaySection from '@/app/admin/CallTodaySection';
 import IdPayoutWalletPanel from '@/app/admin/IdPayoutWalletPanel';
 import IndonesiaContactCard from '@/app/admin/IndonesiaContactCard';
@@ -1437,6 +1438,8 @@ function AdminPanel() {
          {activeTab === 'calls' ? <CallApprovalsSection onCountChange={setCallApprovalCount} /> : null}
 
          {activeTab === 'call-today' ? <CallTodaySection /> : null}
+
+         {activeTab === 'agencies' ? <AgenciesSection /> : null}
 
          {activeTab === 'rejected' ? <RejectedSection /> : null}
 

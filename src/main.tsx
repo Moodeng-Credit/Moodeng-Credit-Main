@@ -10,6 +10,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { Providers } from '@/components/providers';
 
 import { LocalizationProvider } from '@/i18n';
+import { stashCompanyLink } from '@/lib/agency/link';
 import { initClarity } from '@/lib/analytics/clarity';
 import { maskReplayInput, redactBody, redactHeaders } from '@/lib/analytics/replayMasking';
 import { setupStaleChunkReload } from '@/lib/staleChunkReload';
@@ -24,6 +25,8 @@ import { capturePreScreeningToken, capturePrescreenPathFlag } from '@/lib/preScr
 
 // Telegram sign-in data out of the URL before Clarity / PostHog can record it (telegramCallbackStash.ts).
 stashTelegramCallback();
+// A company's private link (moodeng.app/company#SECRET): the secret leaves the address before analytics start.
+stashCompanyLink();
 applyThemeMode(getStoredThemeMode());
 setupStaleChunkReload();
 initClarity();

@@ -199,6 +199,7 @@ const UserDossierPage = lazy(() => import('@/app/admin/user/UserDossierPage'));
 const IncomeCheckDetailPage = lazy(() => import('@/app/admin/incomeCheck/IncomeCheckDetailPage'));
 const LessonsPreviewPage = lazy(() => import('@/app/admin/LessonsPreviewPage'));
 const CallTodayPreview = lazy(() => import('@/views/dashboard-v2/CallTodayPreview'));
+const AgenciesPreview = lazy(() => import('@/views/dashboard-v2/AgenciesPreview'));
 
 function Layout({ children }: { children: React.ReactNode }) {
    return (
@@ -266,6 +267,8 @@ const BeforeYourCallPage = lazy(() => import('@/app/before-your-call/page'));
 // Credit record (switch 'credit_record', off by default): the shared page and her own "See all" page.
 const CreditRecordPage = lazy(() => import('@/app/r/page'));
 const MyRecordPage = lazy(() => import('@/app/record/page'));
+const CompanyPage = lazy(() => import('@/app/company/page'));
+const CompanyDemoPage = lazy(() => import('@/app/company/demo/page'));
 
 export default function App() {
    const location = useLocation();
@@ -593,6 +596,16 @@ export default function App() {
                   }
                />
             ) : null}
+            {import.meta.env.DEV ? (
+               <Route
+                  path="/agencies-preview"
+                  element={
+                     <Suspense fallback={null}>
+                        <AgenciesPreview />
+                     </Suspense>
+                  }
+               />
+            ) : null}
             {import.meta.env.DEV ? <Route path="/history-preview" element={<TransactionDetail />} /> : null}
 
             {/* Verification */}
@@ -807,6 +820,25 @@ export default function App() {
                         <MyRecordPage />
                      </Suspense>
                   </ProtectedRoute>
+               }
+            />
+            {/* A company's own page (agency flow, switch agency_flow): moodeng.app/company#SECRET, by private link,
+                no sign-in. A closed link and the switch being off look the same. /company/demo is public and
+                made-up: it asks the server nothing. */}
+            <Route
+               path="/company"
+               element={
+                  <Suspense fallback={null}>
+                     <CompanyPage />
+                  </Suspense>
+               }
+            />
+            <Route
+               path="/company/demo"
+               element={
+                  <Suspense fallback={null}>
+                     <CompanyDemoPage />
+                  </Suspense>
                }
             />
             {/* Public: the proof link the team sends a new applicant after their call (moodeng.app/proof/TOKEN). */}
