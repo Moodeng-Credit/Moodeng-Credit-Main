@@ -7,7 +7,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { incomeDocPasswordDeps } from './incomeDocPassword.ts';
-import { askForScreenshots, INTAKE_DAYS, pagesHere, WORKED } from './lockedPdfAsk.ts';
+import { askForScreenshots, INTAKE_DAYS, PASSWORD_SAFE, pagesHere, WORKED } from './lockedPdfAsk.ts';
 import { type LockedRow, type PdfBucket, waitingPdfs } from './lockedPdfRows.ts';
 import { tryOnWaiting } from './lockedPdfs.ts';
 import { type Lang, langOf } from './messengerIncomeDocReply.ts';
@@ -22,11 +22,11 @@ const ASKED_WINDOW_MS = 3 * DAY;
 
 const ASK_TEXT: Record<Lang, (first: string, url: string | null) => string> = {
    en: (f, url) =>
-      `Hi ${f}! 🔒 A PDF you sent us has a password. Reply here with the password 🔑 and we’ll open it.\n\nDon’t know it? ${pagesHere('en', url, 'Open the PDF on your phone and send screenshots of every page here 📸')}`,
+      `Hi ${f}! 🔒 A PDF you sent us has a password. Reply here with the password 🔑 and we’ll open it. ${PASSWORD_SAFE.en}\n\nDon’t know it? ${pagesHere('en', url, 'Open the PDF on your phone and send screenshots of every page here 📸')}`,
    fil: (f, url) =>
-      `Hi ${f}! 🔒 May password ang PDF na pinadala mo. I-reply dito ang password 🔑 at kami na ang magbubukas.\n\nHindi mo alam? ${pagesHere('fil', url, 'Buksan ang PDF sa phone mo at i-send dito ang screenshots ng bawat page 📸')}`,
+      `Hi ${f}! 🔒 May password ang PDF na pinadala mo. I-reply dito ang password 🔑 at kami na ang magbubukas. ${PASSWORD_SAFE.fil}\n\nHindi mo alam? ${pagesHere('fil', url, 'Buksan ang PDF sa phone mo at i-send dito ang screenshots ng bawat page 📸')}`,
    id: (f, url) =>
-      `Hai ${f}! 🔒 PDF yang kamu kirim pakai kata sandi. Balas di sini dengan kata sandinya 🔑 dan kami yang buka.\n\nTidak tahu? ${pagesHere('id', url, 'Buka PDF-nya di HP-mu lalu kirim screenshot setiap halaman ke sini 📸')}`
+      `Hai ${f}! 🔒 PDF yang kamu kirim pakai kata sandi. Balas di sini dengan kata sandinya 🔑 dan kami yang buka. ${PASSWORD_SAFE.id}\n\nTidak tahu? ${pagesHere('id', url, 'Buka PDF-nya di HP-mu lalu kirim screenshot setiap halaman ke sini 📸')}`
 };
 
 type Person = {

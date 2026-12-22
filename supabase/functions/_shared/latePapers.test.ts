@@ -7,7 +7,7 @@ import { keptAnswers, keptNotes, LATE_MAX_TRIES, type LatePapers, latePapersFlag
 import { readLatePapers, startLatePapers } from './latePapersRead.ts';
 import { aiNotesOf, preScreenCard } from './preScreenCard.ts';
 import { gradePreScreening, type PreScreenGrade } from './preScreening.ts';
-import { autoDeclineDue, gradeWarnings, listedGamblingNames, plainRedFlags } from './preScreeningAsk.ts';
+import { autoDeclineDue, gradeWarnings, listedGamblingNames, LOCKED_PDF_FLAG, plainRedFlags } from './preScreeningAsk.ts';
 import { regradedText } from './videoRetry.ts';
 
 // Everyone and everything here is made up.
@@ -347,6 +347,35 @@ Deno.test('a PDF with a password: the score is left alone and the team is told',
    const known = dbWith(person({ user_id: '00000000-0000-4000-8000-000000000002', income_files: db.row.income_files }), { ...FILES, 'tok/new.pdf': locked });
    await world(() => go(known.svc));
    assertEquals(known.writes.filter((w) => w.table === 'locked_pdfs').map((w) => [w.values.path, w.values.source]), [['tok/new.pdf', 'pre_screening']]);
+   // Never an automatic yes over it, and they are asked for the password (here the marker of the ask).
+   assertEquals((gradeOf(known.row) as { pdf_locked?: boolean }).pdf_locked, true);
+   assert(plainRedFlags(gradeOf(known.row) as never).includes(LOCKED_PDF_FLAG));
+   assert(known.writes.some((w) => (w.values.grade as { pdf_unlock_asked_at?: string } | undefined)?.pdf_unlock_asked_at), 'asked for the password');
+});
+
+Deno.test('one late paper opens and one is locked: the score counts the open one, no automatic yes, and the password is asked for', async () => {
+   const locked = '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<</Encrypt 5 0 R/Root 1 0 R>>\n%%EOF';
+   const files = [paper('old.jpg', null), paper('new.jpg', 30), { ...paper('new.pdf', 30), mime: 'application/pdf' }];
+   const db = dbWith(person({ user_id: '00000000-0000-4000-8000-000000000002', income_files: files }), { ...FILES, 'tok/new.pdf': locked });
+   const { out, grades } = await world(() => go(db.svc));
+   const g = gradeOf(db.row) as { pdf_locked?: boolean; pdf_unlock_asked_at?: string };
+   // Three reads, as for any late paper; the locked file goes to none of them.
+   assertEquals([out.ok, grades.map((x) => x.files), g.pdf_locked, !!g.pdf_unlock_asked_at], [true, [2, 2, 2], true, true]);
+   assert(plainRedFlags(g as never).includes(LOCKED_PDF_FLAG));
+});
+
+Deno.test('questions are out on Messenger and the late paper is locked: held, and not asked for in the middle of them', async () => {
+   const locked = '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<</Encrypt 5 0 R/Root 1 0 R>>\n%%EOF';
+   const db = dbWith(
+      person({ user_id: '00000000-0000-4000-8000-000000000002', followup_sent_at: ago(60), followup_card: { chat: 1, msg: 8 }, income_files: [paper('old.jpg', null), { ...paper('new.pdf', 30), mime: 'application/pdf' }] }),
+      { ...FILES, 'tok/new.pdf': locked }
+   );
+   await world(() => go(db.svc));
+   const g = gradeOf(db.row) as { pdf_locked?: boolean; pdf_unlock_asked_at?: string };
+   assertEquals([g.pdf_locked, g.pdf_unlock_asked_at], [true, undefined]);
+   db.row.asks = { _loop: { stopped: '2 rounds' } };
+   await world(() => go(db.svc, { now: NOW + 1_800_000 }));
+   assert((gradeOf(db.row) as { pdf_unlock_asked_at?: string }).pdf_unlock_asked_at);
 });
 
 Deno.test('proof that looks made by an AI tool: no automatic yes, a person looks', () => {
