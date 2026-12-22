@@ -7,7 +7,6 @@ import { confirmLoanPayment, PaymentNotConfirmedError } from '@/store/slices/loa
 import type { AppDispatch, RootState } from '@/store/store';
 import { borrowerRemaining } from '@/lib/feeDiscount';
 import { copyTextFromTap } from '@/lib/inAppHandoff';
-import { isPaidToScammer } from '@/lib/paidScammerHold';
 import type { Loan } from '@/types/loanTypes';
 import { parseDateSafely } from '@/utils/dateFormatters';
 import { formatCurrency } from '@/utils/decimalHelpers';
@@ -44,7 +43,7 @@ export default function DirectRepay({ preview = false }: { preview?: boolean }) 
       if (preview) return [PREVIEW_LOAN];
       return loans
          .filter((loan) => loan.borrowerUser === user?.id && loan.loanStatus === 'Lent' && loan.repaymentStatus !== 'Paid')
-         .filter((loan) => remainingOf(loan) > 0 && !isPaidToScammer(loan))
+         .filter((loan) => remainingOf(loan) > 0)
          .sort((a, b) => parseDateSafely(a.dueDate).getTime() - parseDateSafely(b.dueDate).getTime());
    }, [loans, preview, user?.id]);
 

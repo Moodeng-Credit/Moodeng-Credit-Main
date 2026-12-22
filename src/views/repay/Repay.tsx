@@ -82,8 +82,6 @@ import { isRepaidBeforeSecondHalf, shouldAskRepaySource } from '@/lib/repaySourc
 import { formatIdr, remainingIdr } from '@/lib/loanMarket';
 import { borrowerDueNow, borrowerPaidTotal, borrowerRemaining, borrowerTotal } from '@/lib/feeDiscount';
 import { currentDueDate, currentMilestone } from '@/lib/repaymentSchedule';
-import { isPaidToScammer } from '@/lib/paidScammerHold';
-import { homeCopy } from '@/views/dashboard-v2/homeCopy';
 import { cantPayPreviewFrom, daysToDueDay } from '@/lib/reminderAnswers';
 import { loanRewardDueDate } from '@/lib/rewardDueDate';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
@@ -717,8 +715,6 @@ export default function Repay() {
             // gloans also holds loans this user funded as lender — only their own borrowed loans are repayable
             .filter((loan) => usePreviewLoans || loan.borrowerUser === user.id)
             .filter((loan) => loan.loanStatus === 'Lent' && loan.repaymentStatus !== 'Paid' && getRemainingAmount(loan) > 0)
-            // They already paid someone who pretended to be us: nothing to pay here, and the empty page says so.
-            .filter((loan) => !isPaidToScammer(loan))
             .sort((a, b) => parseDateSafely(a.dueDate).getTime() - parseDateSafely(b.dueDate).getTime()),
       [repayLoans, usePreviewLoans, user.id]
    );
@@ -1050,11 +1046,8 @@ export default function Repay() {
    const journey = useVerificationJourney();
    const hasCompletedBaseWalletSetup = baseWalletLock.isConfirmedBorrowerWallet;
    const hasPaidBefore = usePreviewLoans ? previewAllPaid : paidLoans(repayLoans, user.id).length > 0;
-   const scammedLoan = !usePreviewLoans && repayLoans.some((loan) => loan.borrowerUser === user.id && isPaidToScammer(loan));
    const emptyRepayState = !selectedLoan
-      ? scammedLoan
-         ? { actionLabel: null, onAction: null, ...homeCopy(locale).paidToScammer }
-         : hasPaidBefore
+      ? hasPaidBefore
          ? {
               actionLabel: 'Request a loan',
               body: 'You have nothing to pay right now. Thank you!',

@@ -88,8 +88,6 @@ export interface DashboardV2Model {
       defaulted: number;
    };
    dues: DashboardV2Due[];
-   /** A loan they already paid to someone who pretended to be us: not in `dues`, and the home says they don't have to pay it. */
-   paidToScammer?: boolean;
    hasOverdue: boolean;
    insightsHref: string;
 }
