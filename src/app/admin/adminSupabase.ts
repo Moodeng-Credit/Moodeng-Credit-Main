@@ -3767,6 +3767,8 @@ export interface AdminProofRequest {
       /** The sums and the payday match, worked out by code (edge proofChecks.ts), not by the AI. */
       checks?: Array<{ tone: 'good' | 'warn' | 'note'; text: string; ask?: string }>;
    } | null;
+   /** Betting found in the files (edge proofBets.ts); read it with _shared/betFind.ts. */
+   bet_find?: unknown;
    /** The AI's questions about what they sent, and their answers (edge proofQuestions.ts). `past` = earlier sends. */
    ai_ask?: (ProofAskRound & { past?: ProofAskRound[] }) | null;
    /** Links of the papers rule: every paper checked. `file` (income-docs) = sent on the loan form, our AI could not read it. */
@@ -3781,7 +3783,7 @@ export type ProofAskRound = {
 };
 
 const PROOF_REQUEST_SELECT =
-   'id, token, items, message, status, answers, files, created_by, created_at, expires_at, sent_at, sent_via, opened_at, submitted_at, submit_count, review, review_note, reviewed_at, reviewed_by, ai_read, ai_ask, papers, user:users!proof_requests_user_id_fkey(id, username, display_name)';
+   'id, token, items, message, status, answers, files, created_by, created_at, expires_at, sent_at, sent_via, opened_at, submitted_at, submit_count, review, review_note, reviewed_at, reviewed_by, ai_read, bet_find, ai_ask, papers, user:users!proof_requests_user_id_fkey(id, username, display_name)';
 
 export async function listProofRequests(userId?: string): Promise<AdminProofRequest[]> {
    let query = getSupabaseBrowserClient()

@@ -277,6 +277,30 @@ describe('must 1: no gambling', () => {
       expect(fact({ bet_total_php: 1000, bet_names: ['LuckyTestBet'] })).toBe(0);
    });
 
+   it('betting in a file from a proof link beats a clean statement, and names its paper', () => {
+      const proof = (php: number) => ({
+         status: 'submitted',
+         items: [{ id: 'wallet', label: 'GCash history' }],
+         files: [{ item: 'wallet', path: 't/a.pdf' }],
+         bet_find: {
+            at: '2026-12-22T10:00:00Z',
+            names: [{ name: 'LuckyTestBet', count: 3 }],
+            php,
+            open: 0,
+            lines: [],
+            paths: ['t/a.pdf'],
+            counts: true
+         }
+      });
+      const card = (php: number) => build({ evidence: evidence({ statements: [statement()], proofRequests: [proof(php)] }) });
+      expect(cellOf(card(1390), 'gambling')).toMatchObject({
+         score: 0,
+         fact: 'LuckyTestBet 3 times, ₱1,390 bet in all, in the GCash history they sent',
+         from: { paths: ['t/a.pdf'] }
+      });
+      expect(cellOf(card(200), 'gambling').score).toBe(50);
+   });
+
    it('the LOWEST source wins: a red gambling flag on an income document beats a clean statement', () => {
       const card = build({
          evidence: evidence({ statements: [statement()] }),
@@ -685,8 +709,8 @@ describe('AI reads (public.borrower_ai_reads): used only where nobody tapped, ne
          ...over
       });
 
-   it('the rules version went up (AI reads = 2, overdue counts once = 3, income numbers stored = 4, which paper is read = 6, other names = 7)', () => {
-      expect(SCORECARD_RULES_VERSION).toBe(7);
+   it('the rules version went up (AI reads = 2, overdue counts once = 3, income numbers stored = 4, which paper is read = 6, other names = 7, proof link betting = 8)', () => {
+      expect(SCORECARD_RULES_VERSION).toBe(8);
    });
 
    it('ambition: no host tap, AI read 2 = 40, labelled with the quote, and NOT a weak must', () => {

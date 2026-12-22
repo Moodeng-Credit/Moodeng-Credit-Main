@@ -15,7 +15,7 @@ alter table public.borrower_statements add column bet_total_php numeric, add col
 alter table public.pre_screenings add column team_decided_at timestamptz;
 alter table public.loans add column funded_at timestamptz, add column reason text;
 create table public.linked_account_alerts (user_id uuid primary key, team_cleared_at timestamptz);
-create table public.proof_requests (id uuid primary key default gen_random_uuid(), user_id uuid, status text);
+create table public.proof_requests (id uuid primary key default gen_random_uuid(), user_id uuid, status text, review text, reviewed_by text, reviewed_at timestamptz);
 create table public.loan_request_drafts (user_id uuid, reason text);
 create function private.current_user_is_admin() returns boolean language sql as $$ select coalesce(current_setting('test.admin', true), '') = 'yes' $$;
 create function app_private.papers_rule_on() returns boolean language sql as $$ select false $$;
@@ -38,6 +38,9 @@ run -f supabase/migrations/20261221100000_request_decline.sql
 run -c "insert into public.telegram_bot_settings values ('request_decline', '{\"mode\": \"on\"}') on conflict (key) do update set value = excluded.value"
 run -f supabase/migrations/20261223100000_small_betting_hold.sql
 run -f supabase/migrations/20261223100000_small_betting_hold.sql
+# ... and histories on a proof link on top of it.
+run -f supabase/migrations/20261223130000_proof_link_betting.sql
+run -f supabase/migrations/20261223130000_proof_link_betting.sql
 
 ok=0
 n=0
@@ -124,6 +127,23 @@ check 'nothing on the board: null' "select public.hold_request_for_bets('$(id 0d
 check 'approve it: back up, lenders not told twice' "set test.admin = 'yes'; select public.admin_request_approve('$(id 0d)', 'fine')->>'ok'; select count(*) from private.t_announced a join public.loans l on l.id = a.loan where l.tracking_id = 'd'" 'true
 0'
 check 'back on the board' "$(held d)" '-'
+
+# A history on a proof link: the same rule; another person's (counts false) or one a person said ok to is not a find.
+for u in 30 31 32 33 34 35; do user $u; done
+bets() { run -c "insert into public.proof_requests (user_id, status, review, reviewed_by, reviewed_at, bet_find) values
+  ('$(id $1)', 'submitted', ${4:-null}, ${5:-null}, now(), jsonb_build_object('at', now() - interval '1 hour', 'counts', $3, 'php', $2, 'open', 0, 'names', '[{\"name\": \"Play Zone\", \"count\": 9}]'::jsonb))"; }
+bets 30 1390 true; bets 31 200 true; bets 32 1390 false; bets 33 1390 true "'ok'" "'Mia'"; bets 34 1390 true "'ok'" "'Papers pass'"; bets 35 1390 true
+run -c "insert into public.linked_account_alerts values ('$(id 35)', now())"
+ins p0 30; ins p1 31; ins p2 32; ins p3 33; ins p4 34; ins p5 35
+check 'proof link ₱1,390: turned down' "$(held p0)" 'not_sent'
+check 'proof link ₱1,390: named' "select facts->'bet_names'->>0 from public.request_declines where tracking_id = 'p0'" 'Play Zone'
+check 'proof link ₱200: waits' "$(held p1)" 'team_check'
+check 'another name: not a find' "$(held p2)" '-'
+check 'a person said ok' "$(held p3)" '-'
+check 'papers pass is not a look' "$(held p4)" 'not_sent'
+check 'let back in after it' "$(held p5)" '-'
+check 'no new loans: off the board' "select public.hold_request_for_bets('$(id 32)', '{\"bet_php\": 1390}')->>'amount'; select on_hold_reason || ' ' || (select reasons[1] from public.request_declines d where d.loan_id = l.id) from public.loans l where tracking_id = 'p2'" '20
+team_check gambling'
 
 # Sign-up step: a score of 80 passes; not with a little betting on it.
 run -c "insert into public.income_documents (user_id, flags, score) values ('$(id 21)', '[]', 80), ('$(id 22)', '[{\"code\": \"gambling\", \"severity\": \"orange\"}]', 80)"

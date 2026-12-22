@@ -16,6 +16,8 @@ import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
 import UserPicker from '@/app/admin/UserPicker';
 import { askAgainNote, proofLink } from '@/lib/proofRequests';
 
+import { linkBet } from '../../../supabase/functions/_shared/betFind';
+
 // Admin → People → Proof requests: every link sent to a new applicant after their call. "To review"
 // shows what they answered and uploaded, item by item; "Looks good" closes it, "Ask again" opens the
 // link again with what's still missing and tells them. No automatic checks — the team decides.
@@ -115,6 +117,7 @@ function RequestCard({
    };
    // What our checks say is still open, as the words to send them.
    const suggested = askAgainNote(r.ai_read?.checks);
+   const bet = linkBet(r);
    // Say it when the AI hasn't read them: an empty card looked the same as one with nothing wrong.
    const notRead =
       r.status === 'submitted' &&
@@ -179,6 +182,11 @@ function RequestCard({
                      ⚠️ The AI hasn’t read {r.ai_read ? 'the newest papers' : 'these papers'}. Open them and check by hand.
                      {/* The daily re-read (checkRefresh.ts) stops after 21 days. */}
                      {Date.now() - Date.parse(r.submitted_at ?? '') < 21 * 86_400_000 ? ' Our system keeps trying, two a morning.' : ''}
+                  </p>
+               ) : null}
+               {bet ? (
+                  <p className="mt-2 rounded-xl bg-red-500/15 p-2.5 text-sm font-bold text-red-200" data-testid="proof-betting">
+                     🎰 {bet.big ? 'Gambling found' : bet.unsure ? 'May be gambling, please look' : 'Some betting found'}: {bet.text}.
                   </p>
                ) : null}
                {r.ai_read?.lines?.length ? (

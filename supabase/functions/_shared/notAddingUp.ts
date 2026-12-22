@@ -9,6 +9,7 @@
 // - Nothing is guessed: a line needs both sides (what they said, what a paper shows). What could not be loaded is
 //   listed as not loaded, never as fine.
 // Pure: no I/O, no clock. Odd data gives no line, never an error.
+import type { BetSeen } from './betFind.ts';
 import { deductionType } from './deductionType.ts';
 import { matchLender } from './intakeInterviewSignals.ts';
 import { nameLevel } from './nameLevel.ts';
@@ -106,11 +107,14 @@ export type DoubtInput = {
       | undefined;
    /** What they wrote next to their bill on the loan form. */
    billNote?: string | null;
+   /** Betting in anything they sent (betFind.ts betsSeen). */
+   bets?: readonly BetSeen[] | null;
 };
 
 // ── what comes out ─────────────────────────────────────────────────────────────────────────────────────────
-export type DoubtTopic = 'name' | 'pay' | 'payslip' | 'debts' | 'job' | 'video' | 'rent' | 'bill';
+export type DoubtTopic = 'gambling' | 'name' | 'pay' | 'payslip' | 'debts' | 'job' | 'video' | 'rent' | 'bill';
 export const DOUBT_LABEL: Record<DoubtTopic, string> = {
+   gambling: 'Gambling',
    name: 'Name',
    pay: 'Pay',
    payslip: 'Payslip',
@@ -122,6 +126,7 @@ export const DOUBT_LABEL: Record<DoubtTopic, string> = {
 };
 /** What was compared, as the quiet line under the box names it. */
 export const COMPARED_LABEL: Record<DoubtTopic, string> = {
+   gambling: 'gambling in what they sent',
    name: 'the names on their papers',
    pay: 'pay',
    payslip: 'payslip deductions',
@@ -1058,7 +1063,27 @@ function pay(input: DoubtInput): Found {
 }
 
 // ── all of it ──────────────────────────────────────────────────────────────────────────────────────────────
+// ── 0. gambling ────────────────────────────────────────────────────────────────────────────────────────────
+/** Betting in anything they sent, first of all lines (George, 2026-12-22: "put the notifications under what doesn't add up"). */
+function gambling(input: DoubtInput): Found {
+   if (input.bets === null) return unread;
+   if (!input.bets) return nothing;
+   return done(
+      ...input.bets.slice(0, 3).map(
+         (b, i): Doubt => ({
+            key: `gambling_${i + 1}`,
+            topic: 'gambling',
+            label: b.unsure ? 'May be gambling' : DOUBT_LABEL.gambling,
+            text: `${b.text}.`,
+            ask: b.unsure ? 'Open it and look.' : b.big ? 'Our rule: ₱1,000 or more is a no.' : 'Under ₱1,000 that we can see, so you decide.',
+            file: b.paths.length ? theFile(b.paths, b.origin, 'See the paper') : null
+         })
+      )
+   );
+}
+
 const CHECKS: ReadonlyArray<[DoubtTopic, (input: DoubtInput) => Found]> = [
+   ['gambling', gambling],
    ['name', names],
    ['pay', pay],
    ['payslip', payslip],

@@ -101,7 +101,17 @@ export type EvidenceRaw = {
    rows: ClaimsEvidenceRow[];
    prescreen: EvidencePrescreen;
    statements: EvidenceStatement[];
-   proofRequests: Array<{ status: string; items: Array<{ id: string }> | null; ai_read?: { worry?: string } | null }>;
+   proofRequests: Array<{
+      status: string;
+      items: Array<{ id: string; label?: string }> | null;
+      ai_read?: { worry?: string } | null;
+      /** Betting found in the files (_shared/betFind.ts), and who said the send is fine. */
+      bet_find?: unknown;
+      files?: unknown;
+      review?: string | null;
+      reviewed_by?: string | null;
+      reviewed_at?: string | null;
+   }>;
 };
 
 /**

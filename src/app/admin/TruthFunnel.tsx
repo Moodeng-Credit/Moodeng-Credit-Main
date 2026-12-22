@@ -7,6 +7,7 @@ import { ArrowDown, ChevronDown, Circle, CircleCheck, MessageSquareText, Octagon
 import type { AdminProofRequest, AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
 import { allWorries } from '@/app/admin/proof/paperWorries';
 import WorryProof from '@/app/admin/proof/WorryProof';
+import { OpenFile } from '@/app/admin/scorecard/NotAddingUpBlock';
 import { withSender } from '@/app/admin/scorecard/notAddingUpInput';
 import { payLandingOf } from '@/app/admin/scorecard/payRouteView';
 import { sharedDossier, sharedIncomeDocs, sharedProofRequests, sharedRiskChecks } from '@/app/admin/sharedLoads';
@@ -192,7 +193,14 @@ function Steps({
                            {body}
                         </button>
                      ) : (
-                        <div className="px-3 py-2.5 text-center">{body}</div>
+                        <div className="px-3 py-2.5 text-center">
+                           {body}
+                           {s.file ? (
+                              <span className="mt-1 block text-[13px]">
+                                 <OpenFile file={s.file} />
+                              </span>
+                           ) : null}
+                        </div>
                      )}
                      {expanded && s.sources ? (
                         <div className="px-3 pb-3">

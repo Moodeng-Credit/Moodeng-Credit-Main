@@ -1,5 +1,6 @@
 // The "What doesn't add up" lines for the team's post about a loan request: the same comparison as the box on the profile
 // (notAddingUp.ts), read here with the service role. Kept apart so the page never pulls in a server import.
+import { betsSeen } from './betFind.ts';
 import { type DoubtInput, doubtPostLines, landedFromSelf, notAddingUp, othersPaper } from './notAddingUp.ts';
 import { payLandedOf } from './payLanded.ts';
 import { whosePaperAnswer } from './whosePaper.ts';
@@ -40,7 +41,7 @@ const paperRows = (svc: Svc, userId: string) =>
       'papers',
       svc
          .from('income_documents')
-         .select('doc_type, created_at, decision, files, extracted, questions, answers')
+         .select('doc_type, created_at, decision, decided_by, flags, files, extracted, questions, answers')
          .eq('user_id', userId)
          .order('created_at', { ascending: false })
          .limit(12)
@@ -106,7 +107,7 @@ export const withOthersPapers = async (svc: Svc, userId: string, facts: Json): P
 };
 
 export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now()): Promise<DoubtInput> {
-   const [kyc, evidence, docs, scans, form, pre, user, calls, ai, sets, notes, landings] = await Promise.all([
+   const [kyc, evidence, docs, scans, form, pre, user, calls, ai, sets, notes, landings, links, statements] = await Promise.all([
       idNameRows(svc, userId),
       rows(
          'evidence',
@@ -161,7 +162,26 @@ export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now())
             .order('updated_at', { ascending: false })
             .limit(1)
       ),
-      rows('pay landing', svc.from('pay_landings').select('status, payslip_net, landed_on, landed_in').eq('user_id', userId).limit(1))
+      rows('pay landing', svc.from('pay_landings').select('status, payslip_net, landed_on, landed_in').eq('user_id', userId).limit(1)),
+      rows(
+         'proof links',
+         svc
+            .from('proof_requests')
+            .select('bet_find, items, files, review, reviewed_by, reviewed_at')
+            .eq('user_id', userId)
+            .not('bet_find', 'is', null)
+            .order('created_at', { ascending: false })
+            .limit(5)
+      ),
+      rows(
+         'money histories',
+         svc
+            .from('borrower_statements')
+            .select('bet_names, bet_total_php, page_capped, files, holder_match, status')
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false })
+            .limit(5)
+      )
    ]);
    const set = sets?.[0];
    const answers = set
@@ -197,7 +217,8 @@ export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now())
             : set
               ? { decision: str(set.decision), answers: answers as unknown as NonNullable<DoubtInput['video']>['answers'] }
               : undefined,
-      billNote: str(notes?.[0]?.note)
+      billNote: str(notes?.[0]?.note),
+      bets: betsSeen({ links, statements, papers: docs })
    };
 }
 

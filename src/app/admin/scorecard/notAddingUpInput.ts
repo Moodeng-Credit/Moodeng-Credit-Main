@@ -3,6 +3,7 @@ import type { TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
 import type { ScorecardLoads } from '@/app/admin/scorecard/scorecardStore';
 import { idNameOf } from '@/app/admin/user/evidenceInput';
 
+import { betsSeen } from '../../../../supabase/functions/_shared/betFind';
 import { type DoubtInput, type Doubts, landedFromSelf } from '../../../../supabase/functions/_shared/notAddingUp';
 
 // The profile's own reads, put in the shape notAddingUp.ts compares. The team's post builds the same shape from the
@@ -106,6 +107,7 @@ export function doubtInput(loaded: ScorecardLoads, video: DoubtInput['video'], n
       // The bill on file can be the electric bill or the one the loan is for: the newest words about either.
       billNote:
          notes.filter((n) => n.paper === 'papers_bill' || n.paper === 'papers_electric').sort((a, b) => b.at.localeCompare(a.at))[0]
-            ?.note ?? null
+            ?.note ?? null,
+      bets: betsSeen({ links: evidence?.proofRequests ?? null, statements: evidence?.statements ?? null, papers: docs })
    };
 }

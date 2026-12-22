@@ -4,7 +4,7 @@ import { type BillPhoto, billPhotosOf } from '@/app/admin/scorecard/billPhoto';
 import { buildHouseholdBudget, type HouseholdBudget } from '@/app/admin/scorecard/householdBudget';
 import { buildIncomePicture, HISTORY_TYPES, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
 import { buildMoneyGoes, type MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
-import { docRef, type PaperRef } from '@/app/admin/scorecard/paperRef';
+import { docRef, type PaperRef, pathRef } from '@/app/admin/scorecard/paperRef';
 import { pickIncomeDoc, truthFunnel } from '@/app/admin/truthFunnelModel';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
 import { idNameOf, profileBand, profileMonthly, toClaimsInput, withoutPay, withReads } from '@/app/admin/user/evidenceInput';
@@ -21,6 +21,7 @@ import {
 } from '@/lib/evidence/claims';
 import { incomeParts, type IncomeView, paperFigure, parseScanFacts, payslipAddsUp, typeLabel } from '@/lib/evidence/teamView';
 
+import { findOf, linkBet } from '../../../../supabase/functions/_shared/betFind';
 import { othersPaper, othersScan } from '../../../../supabase/functions/_shared/notAddingUp';
 import { monthOfPayslips } from '../../../../supabase/functions/_shared/payLanded';
 
@@ -47,8 +48,9 @@ import { monthOfPayslips } from '../../../../supabase/functions/_shared/payLande
  *   numbers can move too: payroll lines in sign-up histories count as pay landing.
  * 7 (2026-12-17): the pay on a paper in somebody else's name is no longer their pay: "job", "adds_up" and the stored
  *   income numbers can move for them.
+ * 8 (2026-12-22): betting found in a file sent on a proof link counts in "gambling", as in a statement.
  */
-export const SCORECARD_RULES_VERSION = 7;
+export const SCORECARD_RULES_VERSION = 8;
 
 export type Band = 'good' | 'check' | 'weak' | 'none';
 
@@ -136,6 +138,7 @@ export interface ScorecardIncomeDoc {
    flags?: unknown;
    verdict: string | null;
    decision: string | null;
+   decided_by?: string | null;
    doc_type: string | null;
    metrics: Record<string, unknown> | null;
    /** The reader's output, questions and answers: read only by the income picture (incomePicture.ts). */
@@ -171,6 +174,7 @@ export function withMetrics(
       flags: r.flags,
       verdict: r.verdict,
       decision: r.decision,
+      decided_by: r.decided_by,
       doc_type: r.doc_type,
       metrics: metricsAt.get(at(r.created_at)) ?? null,
       extracted: r.extracted,
@@ -319,7 +323,12 @@ function docGambling(docs: ScorecardIncomeDoc[] | null): Source | null {
    for (const doc of docs ?? []) {
       const flags = Array.isArray(doc.flags) ? doc.flags : [];
       const hit = flags.map(obj).find((f) => f.code === 'gambling' && (f.severity === 'red' || f.severity === 'orange'));
-      if (hit) return { score: hit.severity === 'red' ? 0 : 50, fact: stripEmoji(str(hit.detail) ?? 'Gambling on an income document'), from: docRef(doc) };
+      if (hit)
+         return {
+            score: hit.severity === 'red' ? 0 : 50,
+            fact: stripEmoji(str(hit.detail) ?? 'Gambling on an income document'),
+            from: docRef(doc)
+         };
    }
    return null;
 }
@@ -333,7 +342,19 @@ const littleBetting = (flags: readonly string[]): boolean => {
 /** In the gambling line when a file could not be read: none found there is not an all-clear. */
 export const GAMBLING_UNREAD = 'the gambling check could not read every file';
 
-function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeDoc[] | null): ScoreCell {
+/** Betting in a file from a proof link (George, 2026-12-22: the row said "None found" next to one). Pure. */
+const linkGambling = (links: EvidenceLoad['proofRequests']): Source[] =>
+   links.flatMap((r) => {
+      const seen = linkBet(r);
+      return seen ? [{ score: seen.big ? 0 : 50, fact: seen.text, from: pathRef(seen.paths) }] : [];
+   });
+
+function gamblingCell(
+   d: Dossier | null,
+   claims: Claim[],
+   docs: ScorecardIncomeDoc[] | null,
+   links: EvidenceLoad['proofRequests']
+): ScoreCell {
    const sources: Source[] = [];
    const betting = claimOf(claims, 'betting');
    const flagOf = (code: string) =>
@@ -341,12 +362,14 @@ function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeD
    // Photos nobody could check for gambling, in a statement or in proof of income (incomeDocPhotos.ts).
    const open = betting?.flags.find((f) => PHOTOS_NOT_CHECKED.test(f)) ?? str(flagOf('gambling_not_checked')?.detail);
    const maybe = betting?.flags.find((f) => f.startsWith(MAYBE_BETTING)) ?? str(flagOf('gambling_maybe')?.detail);
-   if (betting?.status === 'off') sources.push({ score: littleBetting(betting.flags) ? 50 : 0, fact: betting.flags[0] ?? 'Betting in their money history' });
+   if (betting?.status === 'off')
+      sources.push({ score: littleBetting(betting.flags) ? 50 : 0, fact: betting.flags[0] ?? 'Betting in their money history' });
    else if (betting?.status === 'checked') sources.push({ score: 100, fact: 'None found in a month or more of money history' });
    // A short history with unchecked photos gives no number: "none found" there would look like a clean one.
    else if (betting?.status === 'shown' && !open) sources.push({ score: 75, fact: 'None found, but under a month of history read' });
    const doc = docGambling(docs);
    if (doc) sources.push(doc);
+   sources.push(...linkGambling(links));
    // Only the AI calls it betting: a question, as for the other 🎰 lines below.
    if (maybe) sources.push({ score: 50, fact: stripEmoji(maybe) });
    // The LOWEST source wins (the first one on a tie).
@@ -362,7 +385,7 @@ function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeD
          .filter(isGraded)
          .map((p) => (p.flags ?? []).filter((f): f is string => typeof f === 'string' && f.trimStart().startsWith('🎰')))
          .find((fs) => fs.length > 0) ?? [];
-   let unread: string | null = open ? GAMBLING_UNREAD : null;
+   let unread: string | null = open || links.some((r) => findOf(r.bet_find)?.unread) ? GAMBLING_UNREAD : null;
    for (const raw of lines) {
       const text = stripEmoji(raw);
       if (/^gambling in their statement/i.test(text)) {
@@ -775,7 +798,7 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
    // The host's "How long in this job?" tap: the open sheet's live one, else the newest saved sheet's.
    const hostTap = jobTimeBand(input.jobTimeOverride !== undefined ? input.jobTimeOverride : obj(d?.call_screenings?.[0]?.answers).jobTime);
    const musts = [
-      gamblingCell(d, claims, incomeDocs),
+      gamblingCell(d, claims, incomeDocs, evidence?.proofRequests ?? []),
       jobCell(claims, income, rows, hostTap, profileIncomeSaid(d), input.aiRead, incomePicture),
       ambitionCell(d, input.ambitionOverride, input.aiRead)
    ];

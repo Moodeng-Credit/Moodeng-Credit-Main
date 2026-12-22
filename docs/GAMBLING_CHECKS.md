@@ -40,14 +40,15 @@ The full list the checks use is longer. It is made of two parts, added together:
 | Backup reader         | every photo on this list that Gemini can't read                                     | `_shared/gamblingBackup.ts`, `gamblingBackupRead.ts`  |
 | Proof of income       | every row of the document, and an AI read of every photo of a money history         | `_shared/incomeDocs.ts`, `_shared/incomeDocPhotos.ts` |
 | 30-day money history  | every row, and an AI read of every photo                                            | `_shared/statementRead.ts`                            |
+| Proof link            | every line of what they send back on a link after the call (since 2026-12-22)       | `_shared/proofBets.ts`                                |
 | Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                                 |
 | Income interview      | the history lines the borrower sends                                                | `_shared/intakeInterviewSignals.ts` (`bettingRead`)   |
 | Free-time questions   | what they say they do and earn from                                                 | `_shared/freetimeGambling.ts`                         |
 
 ## What a find does
 
-A listed name in a history they send with pre-screening, as proof of income, or as the 30-day money history
-before a loan request turns them down automatically
+A listed name in a history they send with pre-screening, as proof of income, on a proof link, or as the 30-day
+money history before a loan request turns them down automatically
 (George, 2026-12-13), when ₱1,000 or more was bet in all. Less than that: see the next part.
 
 | Who                                 | What happens                                                                                                    |
@@ -61,16 +62,22 @@ before a loan request turns them down automatically
 - Switch: `telegram_bot_settings.income_doc_gambling_reject` = `reject` (default), `observe` or `off`.
 - Only a find made now counts. Nobody already in is looked at again by this rule.
 
+Where the team sees it (one set of words, `_shared/betFind.ts`): the Gambling row on the person's page and call sheet,
+"What doesn't add up" (and the post about a loan request), the truth funnel, and its own Telegram / Discord post for a
+proof link. On a proof link nothing is automatic when the history is in another person's name, when only the AI calls it
+betting, when it is a general word ("casino"), or when the file is not a money history (a payslip of a casino worker).
+Check one link again: `kyc-cross-check` `{"proof_bets": "<proof request id>"}` shows it, `"dry": false` does it.
+
 ## How much was bet
 
 George, 2026-12-22: "users with some betting, under a total of 1000 pesos, it should warn us... a loan hold instead of an
 outright rejection". Real people had been turned down over ₱10 and ₱80.
 
-| Betting in all             | What happens                                                                                              |
-| -------------------------- | --------------------------------------------------------------------------------------------------------- |
-| ₱1,000 or more             | The table above.                                                                                          |
-| Under ₱1,000               | Nobody is turned down. The team gets a ⚠️ line, no automatic ✅, and a loan request waits off the board.   |
-| The amount can't be read   | The same as under ₱1,000: nobody is turned down on an amount we never saw.                                |
+| Betting in all           | What happens                                                                                             |
+| ------------------------ | -------------------------------------------------------------------------------------------------------- |
+| ₱1,000 or more           | The table above.                                                                                         |
+| Under ₱1,000             | Nobody is turned down. The team gets a ⚠️ line, no automatic ✅, and a loan request waits off the board. |
+| The amount can't be read | The same as under ₱1,000: nobody is turned down on an amount we never saw.                               |
 
 - "In all" is the biggest total any one of their papers shows, never the sum: the same history is often sent twice. Money
   won back is not counted (`_shared/betSize.ts`, `app_private.betting_finds`).

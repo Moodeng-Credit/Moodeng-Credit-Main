@@ -38,6 +38,7 @@ import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
 import { readPrescreenPayslips } from '../_shared/prescreenPayslip.ts';
 import { gapsForPreScreening } from '../_shared/proofGaps.ts';
 import { postBackOnBoard, postFundAnyway, postPapersWaiting, runProofGuard } from '../_shared/proofGuard.ts';
+import { checkProofBets } from '../_shared/proofBets.ts';
 import {
    pingProofRequest,
    readProofAnswers,
@@ -399,6 +400,8 @@ serve(async (req) => {
       paper_questions_tell?: boolean;
       more_asks_try?: number;
       proof_recheck?: string;
+      /** Betting in a proof link's files, again (proofBets.ts); only shows it unless "dry": false. */
+      proof_bets?: string;
       /** With proof_recheck: skip Gemini, to test the backup AI. */
       backup?: boolean;
       refresh_checks?: boolean;
@@ -694,6 +697,13 @@ serve(async (req) => {
       if (!UUID_RE.test(body.proof_recheck)) return jsonResponse({ error: 'bad proof request id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await recheckProof(svc, body.proof_recheck, { dry: body.dry !== false, backupOnly: body.backup === true }));
+   }
+   // {"proof_bets": id}: the betting check of a proof link's files again (proofBets.ts). Dry unless "dry": false: then it is
+   // saved, the team is told (once for the same find) and the automatic rule runs.
+   if (typeof body.proof_bets === 'string') {
+      if (!UUID_RE.test(body.proof_bets)) return jsonResponse({ error: 'bad proof request id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await checkProofBets(svc, body.proof_bets, { dry: body.dry !== false, waitMs: 0 }));
    }
    if (body.refresh_checks === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');

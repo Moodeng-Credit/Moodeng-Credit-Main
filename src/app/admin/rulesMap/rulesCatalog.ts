@@ -344,7 +344,7 @@ export const RULES: Rule[] = [
       id: 'bet',
       group: 'gambling',
       name: 'Betting, ₱1,000 or more',
-      when: 'Names on our betting list are in their money history, and ₱1,000 or more went to them in all.',
+      when: 'Names on our betting list are in their money history, also one sent on a proof link, and ₱1,000 or more went to them in all.',
       effect: 'no',
       then: 'The answer is no by itself.',
       mark: /gambling in their (statement|history)/,
@@ -638,7 +638,7 @@ export const RULES: Rule[] = [
       id: 'd_bet',
       group: 'decline',
       name: 'Betting, ₱1,000 or more',
-      when: '₱1,000 or more went to betting, in a history, a paper or their sign-up. Not if a person approved it before.',
+      when: '₱1,000 or more went to betting, in a history, a paper, a proof link or their sign-up. Not if a person approved it before.',
       effect: 'no',
       then: 'This request is turned down with kind words. We never say why.',
       on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true
