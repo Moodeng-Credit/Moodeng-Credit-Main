@@ -43,6 +43,16 @@ export const spinReadyWhatsAppLine = (lang: LimitUpLang) =>
       ? 'Ready na ang spin mo 🎡 Buksan ang moodeng.app/dashboard para mag-spin at makita kung magkano ang susunod mong loan'
       : 'Your spin is ready 🎡 Open moodeng.app/dashboard to spin and see how much your next loan can be';
 
+/**
+ * A limit_up that is not a claim: what may be said (owner, 2026-12-22: no amount before they finished the spin or tapped
+ * Claim). A spin they have not watched yet: "your spin is ready", and never the "updated from $X to $Y" template. A
+ * raise still waiting for their Claim tap: never that template either. Pure.
+ */
+export const limitUpNote = ({ spinUnwatched, raiseWaits }: { spinUnwatched: boolean; raiseWaits: boolean }) => ({
+   words: spinUnwatched ? ('spin' as const) : ('limit' as const),
+   amountTemplate: !spinUnwatched && !raiseWaits
+});
+
 // Spec 6p: a limit increase was EARNED and waits for the borrower's tap. Sent when the row is written
 // (app_private.tell_limit_earned -> admin-messenger limit_up with claim: true); nothing is sent on the claim.
 // NEVER how much (George, 2026-12-17: they find out in the app, when they spin or claim): no amount is passed in

@@ -712,9 +712,35 @@ describe('papers step: no electric bill (20261217220000)', () => {
       await submit();
       await act(async () => container.querySelector<HTMLButtonElement>('[data-testid=paper-no-bill]')!.click());
    };
+   const at = (id: string) => container.querySelector(`[data-testid=${id}]`);
+   const noLastBill = () => act(async () => container.querySelector<HTMLButtonElement>('[data-testid=paper-no-last-bill]')!.click());
+   it('"I don’t have one" asks for last month’s bill first: nothing is saved and the request waits', async () => {
+      await start();
+      const row = container.querySelector('[data-testid=paper-papers_electric]');
+      expect(row?.textContent).toContain('Last month’s bill is fine too.');
+      expect(row?.textContent).toContain('Add last month’s bill');
+      expect(row?.textContent).not.toContain('Add photo or PDF');
+      expect(at('paper-no-bill-box')).toBeNull();
+      expect(supa.rpcCalls.filter((c) => c.fn === 'say_no_electric_bill')).toEqual([]);
+      expect(sendButton()?.disabled).toBe(true);
+      // Its button is the row's own upload: the same file picker, so the bill is sent as the electric bill.
+      const picker = container.querySelector<HTMLInputElement>('[data-testid=paper-input-papers_electric]')!;
+      let opened = 0;
+      picker.click = () => void opened++;
+      const add = [...row!.querySelectorAll('button')].find((b) => b.textContent?.includes('Add last month’s bill'))!;
+      await act(async () => add.click());
+      await settle(40);
+      expect(opened).toBe(1);
+      // No last month's bill either: now how they pay.
+      await noLastBill();
+      expect(at('paper-no-bill-box')).not.toBeNull();
+      expect(at('paper-last-bill')).toBeNull();
+      expect(row?.textContent).toContain('Add photo or PDF');
+   });
    it('they say how they pay: saved, the row waits for the team with their words, and the request can go', async () => {
       supa.state.noBillOk = true;
       await start();
+      await noLastBill();
       expect(sendButton()?.disabled).toBe(true);
       expect(boxButton()?.disabled).toBe(true);
       await type('I pay my landlord 800');
@@ -729,6 +755,7 @@ describe('papers step: no electric bill (20261217220000)', () => {
    it('not saved: the words stay in the box and the request waits', async () => {
       supa.state.noBillOk = false;
       await start();
+      await noLastBill();
       await type('Included in my rent');
       await act(async () => boxButton()!.click());
       await settle(60);

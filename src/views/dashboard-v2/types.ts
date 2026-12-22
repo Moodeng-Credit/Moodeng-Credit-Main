@@ -96,6 +96,7 @@ export type DashboardV2PreviewState =
    | 'real'
    | 'unverified'
    | 'verified'
+   | 'noLoan'
    | 'defaulted'
    | 'rewarded'
    | 'voucherSent'

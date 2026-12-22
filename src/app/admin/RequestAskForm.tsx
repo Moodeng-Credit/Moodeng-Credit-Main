@@ -10,7 +10,7 @@ import { BUTTON } from '@/app/admin/user/pageParts';
 import type { RequestFiles } from '@/app/admin/useRequestFiles';
 
 // "Ask for what's missing": one message for every paper still missing (George, 2026-12-18: "not for each part, but like
-// a button"). DeepSeek first looks at what they already sent; a person sees it, ticks, and taps Send.
+// a button"). Gemini first looks at what they already sent; a person sees it, ticks, and taps Send.
 
 // Violet, not the green of Approve: this only asks.
 const SEND = `inline-flex items-center justify-center rounded-lg bg-[#6b55f7] px-5 text-[13px] font-semibold text-white hover:bg-[#5a45e0] disabled:opacity-50 ${TAP}`;
@@ -94,10 +94,10 @@ export default function RequestAskForm({ userId, ask, files, onCancel, onSent }:
          </h3>
          <p role="status" className="mt-0.5 text-[13px] text-[#a89bb8]">
             {looking
-               ? 'DeepSeek is looking at what they already sent…'
+               ? 'Gemini is looking at what they already sent…'
                : draft?.ai
-                 ? 'DeepSeek looked at what they already sent.'
-                 : 'DeepSeek did not answer. You can still send this.'}
+                 ? 'Gemini looked at what they already sent.'
+                 : 'Gemini did not answer. You can still send this.'}
          </p>
          <ul className="mt-2">
             {ask.papers.map((p) => {

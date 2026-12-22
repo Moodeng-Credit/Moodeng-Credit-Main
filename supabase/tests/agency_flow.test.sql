@@ -219,7 +219,28 @@ select pg_temp.check('my_agency: asked, with my words', public.my_agency()->>'st
 select set_config('request.jwt.claim.sub', pg_temp.u(n)::text, false), public.agency_join(:'a_code', '2026-12-22')
   from unnest(array[102, 106, 110, 111, 112, 113, 114, 115, 116]) n \g /dev/null
 select pg_temp.as_user(103);
-select public.agency_join(:'b_code', '2026-12-22') \g /dev/null
+-- A company that pays in USDC takes nothing and sends nothing, so its people agree to other words
+select public.agency_code_check(:'b_code') as cu, public.agency_join(:'b_code', '2026-12-22') as bank_words \gset
+select pg_temp.check('USDC company: its own words', (:'cu'::jsonb)->>'auto' = 'true' and (:'cu'::jsonb)->>'version' = '2026-12-22 usdc'
+  and (:'cu'::jsonb)->>'wording' = 'I agree that each Moodeng repayment comes out of my Moodeng wallet by itself when Blue Harbor BPO pays me on pay day. '
+     || 'Blue Harbor BPO sees my name, the amount and the date. It never sees why I borrow, my papers or my record. '
+     || 'If my pay is late or not enough, I still pay Moodeng myself. I can turn this off at any time.', :'cu');
+select pg_temp.check('USDC company: a yes to the other words is not saved', (:'bank_words'::jsonb)->>'status' = 'changed'
+  and (:'bank_words'::jsonb)->>'wording' = (:'cu'::jsonb)->>'wording' and (:'bank_words'::jsonb)->>'version' = '2026-12-22 usdc'
+  and not exists (select 1 from app_private.employer_pay_consents where user_id = pg_temp.u(103)), :'bank_words');
+select public.agency_join(:'b_code', '2026-12-22 usdc') \g /dev/null
+select pg_temp.check('USDC company: the agreement keeps those words', (select c.wording = (:'cu'::jsonb)->>'wording' and c.wording_version = '2026-12-22 usdc'
+  from app_private.employer_pay_consents c where c.user_id = pg_temp.u(103)) and public.my_agency()->>'version' = '2026-12-22 usdc');
+-- How a company pays cannot turn those words untrue later
+select pg_temp.as_user(7);
+select pg_temp.check('to or from USDC: refused once someone agreed', pg_temp.err(format('select public.admin_agency_save_employer(%L, ''Blue Harbor BPO'', ''wise'', null, false, true, null)', :'b_id')) = '22023'
+  and pg_temp.err(format('select public.admin_agency_save_employer(%L, ''Northwind Staffing'', ''usdc'', array[15, 31], false, true, null)', :'a_id')) = '22023'
+  and (select string_agg(pay_rail, ',' order by name) from app_private.employers where id in (:'a_id', :'b_id')) = 'usdc,bank');
+select pg_temp.check('from USDC: fine while nobody agreed', (select (public.admin_agency_save_employer((r->>'id')::uuid, 'Empty Co', 'bank', null, false, false, null)->>'id') = r->>'id'
+  from public.admin_agency_save_employer(null, 'Empty Co', 'usdc', null, false, false, null) r));
+delete from app_private.employer_events where employer_id in (select id from app_private.employers where name = 'Empty Co');
+delete from app_private.employers where name = 'Empty Co';
+select pg_temp.as_user(103);
 -- They all agreed 20 days ago (so loans asked for 3 days ago came after the yes)
 update app_private.employer_pay_consents set agreed_at = now() - interval '20 days';
 update app_private.employer_workers set asked_at = now() - interval '20 days';
@@ -282,7 +303,7 @@ select pg_temp.check('not with us: declined, the consent ends, the team is told'
   and pg_temp.team_lines() like '%Wen Castro is NOT with them%', pg_temp.team_lines());
 select pg_temp.as_user(111);
 select pg_temp.check('declined: the person sees it and may ask another company', public.my_agency()->>'state' = 'declined'
-  and public.agency_join(:'b_code', '2026-12-22')->>'status' = 'asked');
+  and public.agency_join(:'b_code', '2026-12-22 usdc')->>'status' = 'asked');
 
 -- ── Which loans go on the list ──────────────────────────────────────────────────────────────────────────────────
 select pg_temp.loan(201, 101, 55, 7);                      -- Mara: pay day in 5 days, due in 7

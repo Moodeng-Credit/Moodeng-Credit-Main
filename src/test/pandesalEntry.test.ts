@@ -7,11 +7,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import '@/test/showRaiseAmounts';
+
 import { earnedByLoan } from '@/components/feeDiscount/EarlyPayerMedal';
 import { getRepayRewardLine, getStreakCardCopy } from '@/views/dashboard-v2/dashboardV2Model';
 import DashboardV2Hero from '@/views/dashboard-v2/components/DashboardV2Hero';
 import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
 import { RepayStreakCard, StreakSteps } from '@/views/dashboard-v2/components/RepayStreak';
+import { homeCopy } from '@/views/dashboard-v2/homeCopy';
 import { SAMPLE_STATES } from '@/views/dashboard-v2/sampleStates';
 import LimitSpinWheel from '@/views/dashboard-v2/components/LimitSpinWheel';
 import { PANDESAL_KEYS, PandesalApiProvider } from '@/views/pandesal/apiContext';
@@ -214,9 +217,19 @@ describe('double taps send one request', () => {
 
 // ── round 3: the hero's "earned" label, the streak in Pandesal mode (#2), the Moo-Spin page (#3), the medal (#11) ──
 const STREAK = { current: 2, best: 2, nextStep: 3, toGo: 1, nextPhp: 50 };
+const HERO = {
+   model: SAMPLE_STATES.verified,
+   copy: homeCopy('en'),
+   showRealAvatar: false,
+   onVerify: () => undefined,
+   tiersOpen: false,
+   onTiersOpenChange: () => undefined
+};
 function HeroWithHook() {
-   return createElement(DashboardV2Hero, { model: SAMPLE_STATES.verified, showRealAvatar: false, pandesalEarnedLabel: useHeroEarnedLabel() });
+   return createElement(DashboardV2Hero, { ...HERO, pandesalEarnedLabel: useHeroEarnedLabel() });
 }
+/** The hero as every borrower without the bakery sees it. */
+const plainHero = () => staticWith(createElement(DashboardV2Hero, HERO), 'off');
 function StepsWithHook() {
    return createElement(StreakSteps, { streak: STREAK, unit: useStreakRewardUnit() });
 }
@@ -227,13 +240,13 @@ describe('round 3: switches off / vouchers mode = the base markup', () => {
       expect(await staticWith(createElement(StepsWithHook), 'vouchers')).toBe(fixture('streak-steps.html'));
    });
    it('hero, streak card, streak steps (off)', async () => {
-      expect(await staticWith(createElement(HeroWithHook), 'off')).toBe(fixture('hero-verified.html'));
+      expect(await staticWith(createElement(HeroWithHook), 'off')).toBe(await plainHero());
       expect(await staticWith(createElement(RepayStreakCard, { streak: STREAK, limit: 15, nextLimit: 25 }), 'off')).toBe(fixture('repay-streak-card.html'));
       expect(await staticWith(createElement(StepsWithHook), 'off')).toBe(fixture('streak-steps.html'));
    });
    // Vouchers ended 2026-12-03: an unanswered or failed read must never promise food (2026-12-15).
    it('read failed: the hero is the base markup; the streak says Pandesal with no number, never food', async () => {
-      expect(await staticWith(createElement(HeroWithHook), 'broken')).toBe(fixture('hero-verified.html'));
+      expect(await staticWith(createElement(HeroWithHook), 'broken')).toBe(await plainHero());
       const card = await staticWith(createElement(RepayStreakCard, { streak: STREAK, limit: 15, nextLimit: 25 }), 'broken');
       expect(card).toContain('Next on-time payment → Pandesal');
       expect(card).not.toMatch(/₱|food/);
@@ -246,7 +259,7 @@ describe('round 3: on', () => {
    it('the hero labels its number "earned"; the chip "to spend"', async () => {
       const hero = await staticWith(createElement(HeroWithHook), 'base');
       expect(hero).toContain('142 earned');
-      expect(hero).not.toBe(fixture('hero-verified.html'));
+      expect(hero).not.toBe(await plainHero());
    });
    it('Pandesal mode: the streak reads in Pandesal, from the server amounts', async () => {
       const card = await staticWith(createElement(RepayStreakCard, { streak: STREAK, limit: 15, nextLimit: 25 }), 'base');

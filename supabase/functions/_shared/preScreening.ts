@@ -61,7 +61,7 @@ import { aiNotesOf, preScreenCard, type PreScreenCardRow } from './preScreenCard
 import { safeCard, type TeamCard, toDiscord, toTelegram } from './teamCard.ts';
 import { askToUnlockPdf, isLockedPdf, withOwnNames } from './lockedPdfAsk.ts';
 import type { GamblingBackup } from './gamblingBackup.ts';
-import { gamblingLines, gamblingMerchantsFrom, keepEarlierGambling, scanForGambling, type StatementGambling } from './statementGambling.ts';
+import { GAMBLING_CAP, gamblingLines, gamblingMerchantsFrom, keepEarlierGambling, listedGamblingNames, scanForGambling, type StatementGambling } from './statementGambling.ts';
 import type { LeftOut } from './leftOutPhotos.ts';
 import { checkLatePapers, checkLeftOutPhotos } from './leftOutRead.ts';
 import { keptAnswers, keptNotes, type LatePapers, latePapersOf } from './latePapers.ts';
@@ -1336,9 +1336,13 @@ export async function gradePreScreening(
             return { spoken: answers.find((a) => a.q === q.id)?.transcript ?? null, typed: [ans?.text, ans?.first] };
          })
    );
-   const overall = capForPermit(applyUrgency(afterLying, urgency), permit);
    // A re-grade that can't open the locked PDF again keeps what the earlier check found in it.
    const gamblingNow = keepEarlierGambling(gambling, row.grade?.gambling);
+   // Goal check on: names on the team's gambling list (what turns someone down) also keep the score down, whoever graded.
+   const goalsCount = late ? !!row.grade?.goal_check : await byGoals;
+   const bets = goalsCount && gamblingNow?.count ? listedGamblingNames(gamblingNow, await merchants).length > 0 : false;
+   const beforeBets = capForPermit(applyUrgency(afterLying, urgency), permit);
+   const overall = bets && beforeBets != null ? Math.min(beforeBets, GAMBLING_CAP) : beforeBets;
    const leftOut = await leftOutRead;
    const lateMarks = await lateRead;
    const lateNow: LatePapers | null = latePapers.length ? { files: lateMarks, scored: latePapers.map((f) => f.path).filter((x) => !notRead.includes(x)) } : null;

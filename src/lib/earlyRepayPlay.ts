@@ -5,6 +5,7 @@
 // is more than $0. Pure (no React, no Supabase): copy + the view, for the paid screen and the dashboard.
 // Words: few; never "wallet", "tier", "score", "voucher", "bet" or "gamble".
 import type { PaceQuest } from '@/lib/pace';
+import { isRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 
 export type EarlyPlayLanguage = 'en' | 'fil';
 
@@ -17,7 +18,11 @@ export const EARLY_PLAY_COPY = {
       startQuest: 'Start the quest',
       play: 'Play now',
       spin: 'Spin now',
-      spinLimit: 'Spin for a chance at +$1'
+      spinLimit: 'Spin for a chance at +$1',
+      // raise_amount_hidden (owner, 2026-12-22): the same three lines without the dollars.
+      hQuestChomp: "Today's quest: win 3 rounds of Shark Chomp → a small boost to what you can borrow.",
+      hQuestQuiz: "Today's quest: answer 3 quick money questions → a small boost to what you can borrow.",
+      hSpinLimit: 'Spin for a chance at a boost'
    },
    fil: {
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-01)
@@ -35,7 +40,13 @@ export const EARLY_PLAY_COPY = {
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       spin: 'I-spin na',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
-      spinLimit: 'I-spin para sa tsansang +$1'
+      spinLimit: 'I-spin para sa tsansang +$1',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+      hQuestChomp: 'Quest ngayon: manalo ng 3 round sa Shark Chomp → maliit na dagdag sa puwede mong hiramin.',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+      hQuestQuiz: 'Quest ngayon: sagutin ang 3 mabilis na tanong tungkol sa pera → maliit na dagdag sa puwede mong hiramin.',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+      hSpinLimit: 'I-spin para sa tsansang dagdag'
    }
 } as const;
 
@@ -66,6 +77,16 @@ export function earlySpinKind(
    return today.spin.limit?.open ? 'limit' : 'plain';
 }
 
+/** The spin button's words: the chance at a raise is named, how many dollars only while raises are not hidden. */
+export const earlySpinLabel = (
+   kind: Exclude<EarlySpinKind, null>,
+   language: string | null | undefined,
+   hideAmount: boolean = isRaiseAmountHidden()
+): string => {
+   const t = EARLY_PLAY_COPY[earlyPlayLanguage(language)];
+   return kind === 'plain' ? t.spin : hideAmount ? t.hSpinLimit : t.spinLimit;
+};
+
 export type EarlyPlayView = {
    title: string;
    body: string;
@@ -77,7 +98,7 @@ export type EarlyPlayView = {
 /**
  * What the card says. `quest` = public.my_pace()'s quest (a plain read), `bump` = public.my_pace_bump()'s number
  * (null = not known). The quest is named only when it is open now AND it adds at least $1: the card never
- * promises a raise the server would not give.
+ * promises a raise the server would not give. `hideAmount` (raise_amount_hidden) = a small boost, never how many dollars.
  */
 export function earlyPlayView(args: {
    language: string | null | undefined;
@@ -86,20 +107,28 @@ export function earlyPlayView(args: {
    playTo?: string | null;
    /** Set = the one button is the daily spin instead of the games. */
    spin?: EarlySpinKind;
+   hideAmount?: boolean;
 }): EarlyPlayView {
+   const hideAmount = args.hideAmount ?? isRaiseAmountHidden();
    const t = EARLY_PLAY_COPY[earlyPlayLanguage(args.language)];
    const bump = typeof args.bump === 'number' && Number.isFinite(args.bump) ? Math.floor(args.bump) : 0;
    const q = args.quest;
    const quest =
       q && q.available && bump >= 1
          ? {
-              line: q.kind === 'chomp' ? t.questChomp(bump) : t.questQuiz(bump),
+              line: hideAmount
+                 ? q.kind === 'chomp'
+                    ? t.hQuestChomp
+                    : t.hQuestQuiz
+                 : q.kind === 'chomp'
+                   ? t.questChomp(bump)
+                   : t.questQuiz(bump),
               href: q.kind === 'chomp' ? '/game?quest=1' : '/money-quiz',
               cta: t.startQuest
            }
          : null;
    const play = args.spin
-      ? { label: args.spin === 'limit' ? t.spinLimit : t.spin, to: EARLY_PLAY_SPIN_PATH }
+      ? { label: earlySpinLabel(args.spin, args.language, hideAmount), to: EARLY_PLAY_SPIN_PATH }
       : { label: t.play, to: args.playTo || EARLY_PLAY_FALLBACK_PATH };
    return { title: t.title, body: t.body, quest, play };
 }

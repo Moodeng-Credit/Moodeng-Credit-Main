@@ -125,15 +125,18 @@ export function MoneyHistoryRow({ userId }: { userId: string }) {
    const { context, isLoading } = useMoneyHistoryContext(open ? (adminId ?? 'admin') : null, userId);
 
    return (
-      <section className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] px-5 py-4" data-testid="admin-money-history">
+      <section className="min-w-0 border-b border-[#3d1f6e] pb-2" data-testid="admin-money-history">
          <button
             aria-expanded={open}
-            className="flex w-full items-center justify-between gap-2 rounded text-left text-[15px] font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6b55f7]"
+            className="flex w-full items-center justify-between gap-2 rounded text-left text-lg font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6b55f7]"
             onClick={() => setOpen((v) => !v)}
             type="button"
          >
             Money in and out
-            <ChevronDown aria-hidden="true" className={`size-4 text-[#a89bb8] transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+            <ChevronDown
+               aria-hidden="true"
+               className={`size-4 text-[#a89bb8] transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+            />
          </button>
          {open ? (
             <div className="mt-3">

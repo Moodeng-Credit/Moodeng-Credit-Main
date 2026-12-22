@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import '@/test/showRaiseAmounts';
+
 import { levelRewardArgs, parseLevelReward } from '@/lib/chompRewards';
 
 describe('levelRewardArgs', () => {

@@ -38,11 +38,22 @@ export const MY_AGENCY_SAMPLES: Record<string, MyAgency> = {
 
 export const myAgencySample = (name: string | null): MyAgency => MY_AGENCY_SAMPLES[name ?? ''] ?? MY_AGENCY_SAMPLES.none;
 
-/** What the staff-code step answers in a preview: any 8 characters open the sample company's words. */
-export const SAMPLE_CODE_CHECK = {
+/** What the staff-code step answers in a preview: any 8 characters open the sample company's words; a code that
+ *  starts with USDC opens the words of a company that pays in USDC. */
+const SAMPLE_CODE_CHECK = {
    ok: true as const,
    company: 'Northwind Support Co.',
    auto: false,
    wording: WORDING,
    version: '2026-12-22'
 };
+const USDC_CODE_CHECK = {
+   ...SAMPLE_CODE_CHECK,
+   auto: true,
+   wording: WORDING.replace(
+      'Northwind Support Co. takes each Moodeng repayment from my pay on pay day and sends it to Moodeng.',
+      'each Moodeng repayment comes out of my Moodeng wallet by itself when Northwind Support Co. pays me on pay day.'
+   ),
+   version: '2026-12-22 usdc'
+};
+export const sampleCodeCheck = (code: string) => (code.startsWith('USDC') ? USDC_CODE_CHECK : SAMPLE_CODE_CHECK);

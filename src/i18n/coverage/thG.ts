@@ -841,5 +841,11 @@ export const thaiCoverageG: Record<string, string> = {
    // Loan form while another loan or request uses part of the limit (Dec 2026). NEEDS A NATIVE CHECK.
    'Left to borrow: $': 'ยืมได้อีก: $',
    'You have $50 left to borrow right now.': 'ตอนนี้คุณยืมได้อีก $50',
-   'What you can still borrow while your other loan or request is open.': 'จำนวนที่ยังยืมได้ระหว่างที่เงินกู้หรือคำขออื่นยังเปิดอยู่'
+   'What you can still borrow while your other loan or request is open.': 'จำนวนที่ยังยืมได้ระหว่างที่เงินกู้หรือคำขออื่นยังเปิดอยู่',
+   // The borrower home's limit dial (its tour step and tip). NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   'This is how much you can borrow right now. The line shows how much of it is free.':
+      'นี่คือจำนวนที่คุณยืมได้ตอนนี้ เส้นแสดงว่ายังเหลือว่างอยู่เท่าไร',
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   'Pay back a full-limit loan in its best days and your limit will probably go up.':
+      'ชำระเงินกู้เต็มวงเงินในช่วงวันที่ดีที่สุด แล้ววงเงินของคุณน่าจะเพิ่มขึ้น'
 };

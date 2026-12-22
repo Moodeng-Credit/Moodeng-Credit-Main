@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EarlyPayerMedal } from '@/components/feeDiscount/EarlyPayerMedal';
 
+import '@/test/showRaiseAmounts';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
 

@@ -7,6 +7,7 @@
 //   2. evidence    each source written down on its own, without a score and without seeing what they typed.
 //   3. answer      a challenger looks for what does not fit and must quote both sides; the code here throws out every
 //                  problem whose words are not really there; the judge looks again only at what is left, then scores.
+//                  The judge is asked three times: scores are averaged, rulings and goals go by the majority.
 //
 // This file is the part without an AI: goals, prompts, the quote check, the paper comparison, the result. Pure.
 // The calls are in goalCheckRun.ts. Switch: telegram_bot_settings.goal_check, exactly 'on' (missing = off).
@@ -48,6 +49,8 @@ export type GoalCheck = {
    looked_again: string[];
    /** What was heard the first time in a clip the judge wrote down differently. */
    heard_first?: Record<string, string>;
+   /** How many judges answered: their scores are averaged. */
+   judges?: number;
    ms: number;
 };
 /** Switched on but not finished: this person was graded the usual way. */
@@ -109,8 +112,9 @@ HOW IT IS DONE THIS TIME. The clips and papers were already gone through by a wi
 - "not_upheld": it fits after all, or one side was misheard or misread.
 - "cant_tell": the evidence does not settle it. Give "ask": one short, friendly question to the person that would settle it, without saying what we suspect.
 When "other" is from "paper, second reading", two readers of ours read the same paper differently: read it yourself, put the right numbers in "income.read", and never put it in "flags" or lower a score for it.
-Only "upheld" may lower a score or "repay_chance" or go in "flags". Never rule "upheld" because it is on the list.
-"goals" are the questions this check must answer. For each: "proven" only when something other than their own word shows it, else "not_proven"; "because" says what shows it, or what is missing, in at most 15 words.
+Something on that list may lower a score or "repay_chance" or go in "flags" only when you rule it "upheld". Never rule "upheld" because it is on the list.
+That is only about the list. All the rules further up still count when ONE source shows it by itself and nothing contradicts it: money that does not fit them (far more coming in than they said or than their work pays, money that goes straight out again), gambling, payments to other lending apps, borrowing to repay another loan, only an allowance, a payslip from their own business. Score the document as that rule says and put it in "flags".
+"goals" are the questions this check must answer. For each: "proven" only when something other than their own word shows it, else "not_proven"; "because" says what shows it, or what is missing, in at most 15 words. "income" is proven only when the money is plainly the pay for the work they told us about: a lot of money passing through is not income. "repay" is not proven when it rests on money like that, or when much of their money goes to gambling.
 
 Add these two to the JSON: "rulings":[{"id":"<id from to_check>","ruling":"upheld" | "not_upheld" | "cant_tell","why":"<one short sentence>","ask":"<question>" or null}],"goals":[{"goal":"<goal id>","result":"proven" | "not_proven","because":"<short>"}]`;
 
@@ -208,6 +212,49 @@ export const ruled = (problems: Problem[], raw: unknown): RuledProblem[] => {
       const ruling: Ruling = r?.ruling === 'upheld' || r?.ruling === 'not_upheld' ? r.ruling : 'cant_tell';
       return { ...p, ruling, why: str(r?.why, 200), ask: ruling === 'cant_tell' && !ourMisread(p) ? str(r?.ask, 200) || null : null };
    });
+};
+
+type Row = Record<string, unknown>;
+const rowsOf = (v: unknown): Row[] => (Array.isArray(v) ? v.filter((x): x is Row => !!x && typeof x === 'object') : []);
+/**
+ * Several judges, one answer: a ruling or a goal counts when more than half of them say the same. No majority = not
+ * settled (a ruling), not proven (a goal). The words are those of the first judge on the side that won. Pure.
+ */
+const byMost = (judges: unknown[], id: 'id' | 'goal', answer: 'ruling' | 'result', open: string): Row[] => {
+   const all = judges.map(rowsOf);
+   const ids = [...new Set(all.flat().map((r) => r[id]))];
+   return ids.map((x): Row => {
+      const said = all.map((rows) => rows.find((r) => r[id] === x)).filter((r): r is Row => !!r);
+      const won = [...new Set(said.map((r) => r[answer]))].find((v) => said.filter((r) => r[answer] === v).length * 2 > judges.length) ?? open;
+      return said.find((r) => r[answer] === won) ?? { [id]: x, [answer]: won };
+   });
+};
+export const agreedRulings = (judges: unknown[]): Row[] => byMost(judges, 'id', 'ruling', 'cant_tell');
+export const agreedGoals = (judges: unknown[]): Row[] => byMost(judges, 'goal', 'result', 'not_proven');
+
+/** This much a month through one account is not the pay for the work people here tell us about (the grader's own ₱100k rule). */
+const BIG_MONEY_IN = 100_000;
+/**
+ * "money doesn't fit them", worked out here so it never depends on what an AI finds worth saying: the biggest total any
+ * of our reads of their history gave. A payslip that high is a salary, not money passing through. Pure.
+ */
+export const bigMoneyFlag = (reads: ReadonlyArray<IncomeProofRead | null | undefined>): string | null => {
+   const most = Math.max(0, ...reads.map((r) => (r?.readable && r.currency === 'PHP' && r.doc_type !== 'payslip' ? (r.monthly_in ?? 0) : 0)));
+   return most >= BIG_MONEY_IN ? `money doesn't fit them: about ₱${Math.round(most).toLocaleString('en-US')} a month comes in, ask where it is from` : null;
+};
+
+const daysOf = (r: IncomeProofRead): number => (Date.parse(r.period_end ?? '') - Date.parse(r.period_start ?? '')) / 86_400_000 + 1 || 0;
+/**
+ * The papers as they count after a second look. A judge that wrote down fewer days read only some of the files, so it
+ * does not take the place of the first read, unless two of them say so. Pure.
+ */
+export const paperAfterLook = (first: IncomeProofRead, again: ReadonlyArray<IncomeProofRead | null>): IncomeProofRead => {
+   const read = again.filter((r): r is IncomeProofRead => !!r?.readable);
+   if (!first.readable) return read[0] ?? first;
+   const whole = read.find((r) => daysOf(r) >= daysOf(first) - 3);
+   if (whole) return whole;
+   const agree = read.find((r, i) => read.some((x, j) => j !== i && Math.abs(daysOf(x) - daysOf(r)) <= 3));
+   return agree ?? first;
 };
 
 /** One result per goal. A contradiction or an open point always beats the judge's own "proven". */

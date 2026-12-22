@@ -809,5 +809,11 @@ export const indonesianCoverageG: Record<string, string> = {
    // Loan form while another loan or request uses part of the limit (Dec 2026). NEEDS A NATIVE CHECK.
    'Left to borrow: $': 'Sisa yang bisa dipinjam: $',
    'You have $50 left to borrow right now.': 'Kamu masih bisa meminjam $50 sekarang.',
-   'What you can still borrow while your other loan or request is open.': 'Jumlah yang masih bisa kamu pinjam selama pinjaman atau permintaan lain masih berjalan.'
+   'What you can still borrow while your other loan or request is open.': 'Jumlah yang masih bisa kamu pinjam selama pinjaman atau permintaan lain masih berjalan.',
+   // The borrower home's limit dial (its tour step and tip). NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   'This is how much you can borrow right now. The line shows how much of it is free.':
+      'Ini jumlah yang bisa kamu pinjam sekarang. Garisnya menunjukkan berapa yang masih tersedia.',
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   'Pay back a full-limit loan in its best days and your limit will probably go up.':
+      'Lunasi pinjaman sebesar limit penuhmu di hari terbaiknya, dan limitmu kemungkinan besar naik.'
 };

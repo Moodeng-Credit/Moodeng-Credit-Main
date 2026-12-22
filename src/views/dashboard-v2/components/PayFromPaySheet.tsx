@@ -13,7 +13,7 @@ import {
    showStaffCode,
    WORKER_COPY
 } from '@/lib/agency/worker';
-import { SAMPLE_CODE_CHECK } from '@/lib/agency/workerSample';
+import { sampleCodeCheck } from '@/lib/agency/workerSample';
 
 // The sheet behind "Pay from your pay" (loaded only when a button is tapped, so with the switch off this file
 // is never fetched). Two jobs:
@@ -62,7 +62,7 @@ export default function PayFromPaySheet({ mine, mode, preview = false, onClose, 
       event.preventDefault();
       if (code.length !== 8) return;
       void guard(async () => {
-         const check = preview ? SAMPLE_CODE_CHECK : await checkStaffCode(code);
+         const check = preview ? sampleCodeCheck(code) : await checkStaffCode(code);
          if (check.ok) setFound(check);
          else setError(check.off ? WORKER_COPY.notNow : WORKER_COPY.wrongCode);
       });

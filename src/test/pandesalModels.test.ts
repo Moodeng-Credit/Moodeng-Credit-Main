@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import '@/test/showRaiseAmounts';
+
 import { canPick, cardView, chipView, doneView, earnRows, entryFrom, refusalSay, rewardSay, shelfCards, stallSay } from '@/views/pandesal/bakeryModel';
 import { boardView, feedView, hubParts, jarDays, jarView, playDaysLine, playLine } from '@/views/pandesal/hubModel';
 import { createMockPandesalApi, makeWorld } from '@/views/pandesal/mockApi';

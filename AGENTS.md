@@ -22,6 +22,15 @@ These instructions apply to the entire repository. Agents should also refer to:
 - Format: `pnpm run format`
 - Tests: `pnpm test` | `pnpm test:e2e`
 
+## AI: use Gemini
+George's rule (2026-12-22): **Gemini does every AI job in the product** (papers, photos, videos, sound, chat, search). DeepSeek misread too much. Do not suggest going back to it, or to another cheaper reader, to save money.
+- Text and papers: `chatFetch` in `supabase/functions/_shared/mainAi.ts`. Clips, photos and sound: `geminiFetch` in `supabase/functions/_shared/geminiModel.ts`. Never call an AI company's address directly.
+- The model is `GEMINI_MODEL`. Do not write a model name anywhere else.
+- Gemini down = papers and sign-ups wait and are read later. Never fall back to DeepSeek.
+- The old DeepSeek code and the extra checks by other AIs stay in the repo, switched off (`telegram_bot_settings`: `main_ai`, `second_listener`, `messenger_second_look`, `gambling_backup_reader`). Only George turns them on.
+- Claude is still the backup for proof links only.
+- `src/test/geminiOnly.test.ts` fails when new code calls another AI company.
+
 ## Environment
 - Environment files are managed via **dotenvx**. Obtain `.env.keys` from the team to decrypt secrets.
 - Default dev server runs on **http://localhost:3000**.

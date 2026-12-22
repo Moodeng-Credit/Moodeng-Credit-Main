@@ -5,7 +5,7 @@ import { EMPTY_INTEREST_REFUNDS, getMyInterestRefunds } from '@/lib/friendReferr
 import { isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import type { RootState } from '@/store/store';
 import { pandesalInviteOf } from '@/views/referral/inviteRewardCopy';
-import { MiniStampStrip } from '@/views/referral/sharkFighter/SharkFighterStamps';
+import { SharkFighterRow } from '@/views/referral/sharkFighter/SharkFighterStamps';
 
 /** Dashboard entry to the Shark Fighter Card (replaced "Earn $5 per friend"). Sample stamps on previews. */
 export default function DashboardStampStrip({ preview, onOpen }: { preview: boolean; onOpen: () => void }) {
@@ -18,7 +18,7 @@ export default function DashboardStampStrip({ preview, onOpen }: { preview: bool
    });
    const data = preview ? { ...EMPTY_INTEREST_REFUNDS, stamps: 3, isAffiliate: true } : (query.data ?? EMPTY_INTEREST_REFUNDS);
    return (
-      <MiniStampStrip
+      <SharkFighterRow
          stamps={data.stamps}
          every={data.bonusEvery}
          rewardUsd={data.rewardUsd}

@@ -287,12 +287,12 @@ describe('RequestPipelineSection', () => {
       expect(host.querySelector('[role=status]')?.textContent).toContain('Gia Torres: asked for Payslips for the whole month.');
    });
 
-   it('with DeepSeek down the papers can still be asked for', async () => {
+   it('with Gemini down the papers can still be asked for', async () => {
       draftAskPapers.mockRejectedValue(new Error('down'));
       await show();
       await tap('Gia Torres');
       await tap('Ask for 2 missing papers');
-      expect(host.textContent).toContain('DeepSeek did not answer');
+      expect(host.textContent).toContain('Gemini did not answer');
       await act(async () => button('Send').click());
       expect(askForPapers).toHaveBeenCalledWith('u-gia', ['papers_payslips', 'papers_bill'], '');
    });

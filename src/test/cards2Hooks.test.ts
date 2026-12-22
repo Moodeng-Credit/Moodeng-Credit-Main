@@ -7,12 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EarlyPayerMedal } from '@/components/feeDiscount/EarlyPayerMedal';
 
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
-import NextLoanCard from '@/views/dashboard-v2/components/NextLoanCard';
 import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
 
 // The cards v2 hooks inside today's components, with VITE_CARDS_V2=true: the countdown becomes B3, the
-// "Spread the word" card becomes D1 (only for borrowers whose friends can earn them money), the medal C1, and
-// "Your next loan" drops its at-ceiling note (the dashboard shows A2/B4 instead). Made-up numbers.
+// "Spread the word" card becomes D1 (only for borrowers whose friends can earn them money), the medal C1.
+// Made-up numbers.
 
 const queries: Record<string, unknown> = {};
 // (the real module for the rest: the Pandesal entry points, merged in the same release, make a QueryClient)
@@ -116,11 +115,5 @@ describe('cards v2 hooks, flag on', () => {
       expect(container.textContent).toContain('−$1');
       act(() => (root as Root | null)?.unmount());
       container.remove();
-   });
-
-   it('"Your next loan" leaves the at-ceiling note to the at-top card', () => {
-      const html = renderToStaticMarkup(createElement(NextLoanCard, { dues: [], limit: 35, nextLimit: 45, atCeiling: true, ceiling: 35 }));
-      expect(html).toContain('data-testid="next-loan-card"');
-      expect(html).not.toContain('href="/documents"');
    });
 });

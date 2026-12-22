@@ -117,6 +117,16 @@ export const gamblingNotCheckedLine = (g: StatementGambling | null | undefined):
 };
 
 /**
+ * The names in a pre-screening's gambling find that are on the team's list. A line only the AI called betting
+ * (a site not on the list), the free-time answers and a history that couldn't be checked are NOT here: those stay
+ * flags for the team, never an automatic reject. Pure.
+ */
+export const listedGamblingNames = (g: StatementGambling | null | undefined, merchants: readonly string[]): string[] =>
+   !g?.count ? [] : (g.names ?? []).filter((n) => n?.name && matchGambling(n.name, merchants)).map((n) => n.name);
+/** With the goal check on, a score never reads "good" next to gambling they are turned down for (as for lying down). */
+export const GAMBLING_CAP = 49;
+
+/**
  * Every gambling line of a grade, for its flags and for what stops the automatic ✅: the history, what the backup reader
  * saw on photos Gemini could not read (gamblingBackup.ts), papers sent later, photos left out. When Gemini could not
  * read something there is always a line, whoever read it after. Pure.

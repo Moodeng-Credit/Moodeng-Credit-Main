@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { Circle, CircleCheck, OctagonAlert, TriangleAlert } from 'lucide-react';
+import { Circle, CircleCheck, type LucideIcon, OctagonAlert, TriangleAlert } from 'lucide-react';
 
 // The few shapes the person page and the call page are built from. One card look, one heading size, one way to show a
 // state. Colour means something: green is done or proven, amber is worth a look, red is a stop. Nothing else is coloured.
@@ -11,6 +11,50 @@ export const LINK =
 export const BUTTON =
    'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-[#3d1f6e] px-3 text-[13px] font-semibold text-white no-underline hover:bg-[#241044] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#6b55f7] disabled:opacity-60';
 
+// Edge to edge from inside the page's centred column (the same trick as the sticky page links).
+const FULL = 'mx-[calc(50%-50vw)] px-[calc(50vw-50%)]';
+/** What a section's ground says: open = evidence to weigh, sheet = facts on record, band = our side (what we set, checked and told the team). */
+const SURFACE = { open: '', sheet: `${FULL} bg-[#1c0a3a]`, band: `${FULL} bg-[#241044]` } as const;
+
+/** One part of the person page: what it answers in a title and a line, on the ground that says what kind of thing it is. */
+export function Section({
+   id,
+   title,
+   description,
+   icon: Icon,
+   kind,
+   first = false,
+   children
+}: {
+   id: string;
+   title: string;
+   description: string;
+   icon: LucideIcon;
+   kind: keyof typeof SURFACE;
+   first?: boolean;
+   children: ReactNode;
+}) {
+   return (
+      <section
+         aria-labelledby={`${id}-title`}
+         className={`scroll-mt-12 pb-12 ${first ? 'pt-8' : 'border-t border-[#3d1f6e] pt-10'} ${SURFACE[kind]}`}
+         data-surface={kind}
+         id={id}
+      >
+         <header className="mb-6 flex items-start gap-3">
+            <Icon aria-hidden="true" className="mt-[3px] size-[22px] shrink-0 text-white" />
+            <div className="min-w-0">
+               <h2 className="text-balance text-[22px] font-bold leading-7 tracking-[-0.01em] text-white" id={`${id}-title`}>
+                  {title}
+               </h2>
+               <p className="mt-0.5 max-w-[68ch] text-pretty text-sm text-[#cfc6dd]">{description}</p>
+            </div>
+         </header>
+         {children}
+      </section>
+   );
+}
+
 export type Tone = 'default' | 'good' | 'warn' | 'bad';
 
 export function Card({
@@ -18,17 +62,22 @@ export function Card({
    title,
    children,
    right,
+   flat = false,
    className = ''
 }: {
    id?: string;
    title: string;
    children: ReactNode;
    right?: ReactNode;
+   /** On a sheet section: no card, a title with a line under it. */
+   flat?: boolean;
    className?: string;
 }) {
    return (
-      <section className={`${CARD} scroll-mt-16 ${className}`} id={id}>
-         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <section className={`${flat ? 'min-w-0' : CARD} scroll-mt-16 ${className}`} id={id}>
+         <div
+            className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 ${flat ? 'mb-1 border-b border-[#3d1f6e] pb-2' : 'mb-3'}`}
+         >
             <h2 className="text-lg font-bold text-white">{title}</h2>
             {right}
          </div>

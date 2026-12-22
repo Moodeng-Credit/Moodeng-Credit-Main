@@ -104,6 +104,8 @@ export const COMPANY_COPY = {
    staffCodeHelp: 'Your staff type this in the Moodeng app to ask you.',
    copy: 'Copy',
    copied: 'Copied',
+   copyList: 'Copy list',
+   listCopied: 'Copied. Paste it next to each person’s pay.',
    confirm: 'Confirm',
    notWithUs: 'Not with us',
    confirmed: 'Confirmed',
@@ -277,6 +279,14 @@ export const rowLine = (row: ListRow, auto: boolean): string => {
    }
    return auto ? COMPANY_COPY.comesOutItself : COMPANY_COPY.takeFromPay;
 };
+
+/** The list to paste next to a company's own payroll: one line per person still to take from, name, tab, amount.
+ *  A name is never pasted as a formula: one that starts like it gets the ' a sheet reads as "this is text". */
+export const listAsText = (list: Pick<PaydayList, 'rows'>): string =>
+   list.rows
+      .filter((row) => row.status === 'take' && row.amount !== null)
+      .map((row) => `${row.name.replace(/\s+/g, ' ').trim().replace(/^(?=[=+\-@])/, "'")}\t${(row.amount as number).toFixed(2)}`)
+      .join('\n');
 
 /** Under a name on the staff page. */
 export const staffLine = (row: StaffRow): string => {

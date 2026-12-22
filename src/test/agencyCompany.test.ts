@@ -8,6 +8,7 @@ import {
    initials,
    lateDayChoices,
    lateToast,
+   listAsText,
    listPill,
    money,
    parseCompanyPage,
@@ -362,6 +363,16 @@ describe('the public demo follows the real rules', () => {
       expect(gone.reply).toBe('left');
       expect(gone.page.paydays.map((p) => p.total)).toEqual([44, 22, 0]);
       expect(gone.page.paydays[0].rows.find((r) => r.name === 'Liza Navarro')).toMatchObject({ status: 'do_not_take', amount: null });
+   });
+
+   it('Copy list: a line per person still to take from, name and amount, and never a formula', () => {
+      const [first, second] = parseCompanyPage(SERVER_PAGE)!.paydays[0].rows;
+      const row = (over: object) => ({ ...first, ...over });
+      expect(listAsText(parseCompanyPage(SERVER_PAGE)!.paydays[0])).toBe('Joy Ramos\t27.50\nPaolo Santos\t16.50');
+      expect(listAsText({ rows: [row({ status: 'not_taken' }), row({ status: 'done' }), row({ status: 'do_not_take', amount: null })] })).toBe('');
+      expect(listAsText({ rows: [row({ name: '=HYPERLINK("x")' }), row({ name: '+1' }), row({ name: ' @a\tb\nc ' }), second] })).toBe(
+         '\'=HYPERLINK("x")\t27.50\n\'+1\t27.50\n\'@a b c\t27.50\nPaolo Santos\t16.50'
+      );
    });
 
    it('a tap never changes the page it was given', () => {

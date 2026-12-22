@@ -11,6 +11,7 @@ import {
    initials,
    lateDayChoices,
    lateToast,
+   listAsText,
    listDay,
    listPill,
    type ListRow,
@@ -28,6 +29,7 @@ import {
    staffPill,
    type StaffRow
 } from '@/lib/agency/company';
+import { copyTextFromTap } from '@/lib/inAppHandoff';
 
 // The company page (moodeng.app/company, and the public demo at /company/demo): Staff, Payday lists, Activity.
 // It shows only what `page` holds, and `page` holds only what a company may see: names, statuses, amounts to
@@ -286,6 +288,7 @@ function ListCard({ list, page, actions, busy, run, say }: SectionProps & { list
    const [sentOn, setSentOn] = useState(page.today);
    const [reference, setReference] = useState('');
    const [rowOpen, setRowOpen] = useState<string | null>(null);
+   const [copied, setCopied] = useState(false);
    const pill = listPill(list, page.today);
    const lateDays = lateDayChoices(list, page.rules.moveMaxDays);
    const open = list.status === 'open';
@@ -293,6 +296,16 @@ function ListCard({ list, page, actions, busy, run, say }: SectionProps & { list
    // While a list is open, the company can say it could not take someone's repayment (and undo that).
    const canEditRows = open && !list.auto;
 
+   const listText = canEditRows ? listAsText(list) : '';
+   const canMoveDay = open && lateDays.length > 0;
+
+   const copyList = async () => {
+      const reply = await copyTextFromTap(listText);
+      if (!reply.ok) return say(COMPANY_COPY.failed, 'bad');
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+      say(COMPANY_COPY.listCopied);
+   };
    const moveDay = async () => {
       if (!lateDay) return;
       const reply = await run(list.key, () => actions.payLate(list.key, lateDay));
@@ -337,15 +350,24 @@ function ListCard({ list, page, actions, busy, run, say }: SectionProps & { list
                )}
             </span>
             <span className={`cx-pill cx-pill--${pill.tone}`}>{pill.text}</span>
-            {open && lateDays.length > 0 ? (
-               <button
-                  aria-expanded={panel === 'late'}
-                  className="cx-btn"
-                  onClick={() => setPanel(panel === 'late' ? null : 'late')}
-                  type="button"
-               >
-                  {COMPANY_COPY.payLate}
-               </button>
+            {listText || canMoveDay ? (
+               <span className="cx-head-act">
+                  {listText ? (
+                     <button className="cx-btn" onClick={copyList} type="button">
+                        {copied ? COMPANY_COPY.copied : COMPANY_COPY.copyList}
+                     </button>
+                  ) : null}
+                  {canMoveDay ? (
+                     <button
+                        aria-expanded={panel === 'late'}
+                        className="cx-btn"
+                        onClick={() => setPanel(panel === 'late' ? null : 'late')}
+                        type="button"
+                     >
+                        {COMPANY_COPY.payLate}
+                     </button>
+                  ) : null}
+               </span>
             ) : null}
          </p>
 
@@ -634,9 +656,6 @@ export default function CompanyApp({ page, actions, onChanged, demo, startAt }: 
                <button className="cx-link" onClick={demo.onRestart} type="button">
                   Start again
                </button>
-               <a className="cx-link" href="/companies">
-                  For companies
-               </a>
             </p>
          ) : null}
          <div className="cx-app">

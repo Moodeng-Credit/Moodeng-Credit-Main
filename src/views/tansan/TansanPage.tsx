@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useNavigate } from 'react-router-dom';
 
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import ShareWinButton from '@/views/shareWins/ShareWinButton';
 import { Album, CapStage, type Opened } from '@/views/tansan/CapScreen';
 import { ASSET, type GameId, PLAY_IDS, RIVAL_IDS, RIVALS } from '@/views/tansan/config';
@@ -221,6 +222,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
    const rm = useReducedMotion();
    const navigate = useNavigate();
    const [view, setView] = useState<View>({ v: 'loading' });
+   const hideAmount = useRaiseAmountHidden();
    const [on, setOn] = useState({ caps: false, games: false });
    const [caps, setCaps] = useState<MyCaps | null>(null);
    const [toSpend, setToSpend] = useState(0);
@@ -438,7 +440,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                         <h2 className="h1" data-got="">
                            {view.claimed != null ? t('clH', { n: view.claimed }) : t('goldH')}
                         </h2>
-                        <p className="line">{view.claimed != null ? t('clSay') : view.claimFailed ? t('claimFailed') : t('goldL')}</p>
+                        <p className="line">{view.claimed != null ? t('clSay') : view.claimFailed ? t('claimFailed') : t(hideAmount ? 'hGoldL' : 'goldL')}</p>
                      </>
                   ) : (
                      <>
@@ -452,7 +454,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                   <div className="ft">
                      {gold && view.claimed == null && r.golden?.claimId ? (
                         <button type="button" className="go" data-act="claim" disabled={busy} onClick={() => void claim()}>
-                           {t('claim')}
+                           {t(hideAmount ? 'hClaim' : 'claim')}
                         </button>
                      ) : nextCap ? (
                         <button

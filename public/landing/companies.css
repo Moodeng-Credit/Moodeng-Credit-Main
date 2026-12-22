@@ -201,6 +201,7 @@ body { margin: 0; background: #fffdf8; color: #141216; font-family: 'Figtree', -
 .co-caps .who.you { border-color: #ffd43b; background: #ffd43b; color: #141216; }
 .co-caps b { display: block; margin-top: 8px; font-family: var(--d); font-size: 1.6rem; font-weight: 800; line-height: 1.08; letter-spacing: -0.015em; }
 .co-caps li > span:last-child { display: block; margin-top: 5px; font-size: 15.5px; line-height: 1.42; color: rgb(255 249 236 / 0.78); max-width: 46ch; }
+.co-try { display: grid; justify-items: center; gap: 12px; margin-top: 34px !important; font-size: 15px; font-weight: 600; color: rgb(255 249 236 / 0.84); text-align: center; }
 .co-ctl { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
 .co-play { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #fff9ec; color: #141216; cursor: pointer; }
 .co-play svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-linecap: round; }

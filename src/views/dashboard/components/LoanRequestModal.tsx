@@ -409,7 +409,7 @@ type TooltipId = 'terms' | 'limit' | 'left' | 'usdc';
 
 const tooltipCopy: Record<TooltipId, string> = {
    terms: 'Choose how much you want to borrow, when you will repay, and why you need the loan.',
-   limit: 'Your current maximum borrow amount. Borrowing your full limit and repaying it on time raises this limit.',
+   limit: 'Your current maximum borrow amount. Borrow your full limit and repay on time, and it will probably go up.',
    left: 'What you can still borrow while your other loan or request is open.',
    usdc: 'USDC is digital dollars accepted by major exchanges, making borrowing and lending easier across countries.'
 };
@@ -4347,8 +4347,8 @@ export default function LoanRequestModal({
                                        ) : (
                                           <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
                                              {paydayKnown && paydayDueDays.includes(selectedDate)
-                                                ? `${pickedDays} days to pay: the day after your payday. On time = a bigger limit next time.`
-                                                : `${pickedDays} days to pay. On time = a bigger limit next time.`}
+                                                ? `${pickedDays} days to pay: the day after your payday. On time = probably a bigger limit next time.`
+                                                : `${pickedDays} days to pay. On time = probably a bigger limit next time.`}
                                           </p>
                                        )}
                                     </div>

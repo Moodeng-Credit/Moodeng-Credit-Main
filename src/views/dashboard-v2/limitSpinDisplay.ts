@@ -159,6 +159,9 @@ const CLUBS: readonly Badge[] = [
    { at: 25, icon: '🥈', en: '$25 club', fil: '$25 club' },
    { at: 20, icon: '🥉', en: '$20 club', fil: '$20 club' }
 ];
+/** raise_amount_hidden: a club just reached, without its amount (the club names are dollar limits). */
+// NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+const HIDDEN_CLUB = { en: 'New milestone', fil: 'Bagong milestone' };
 const ON_TIME: Badge = { at: 0, icon: '✅', en: 'On-time payer', fil: 'On-time na nagbayad' };
 
 const topOf = (ceiling: number | null | undefined) => (ceiling && Number.isFinite(ceiling) && ceiling > 0 ? ceiling : FALLBACK_TOP);
@@ -366,13 +369,15 @@ export const afterSpinSave = (
 /**
  * The result screen's badge, bar and button. Until their own ceiling is known, the neutral result only: the
  * on-time badge or a club line just crossed, no "Top of the ladder", no bar, no "win +$1" (it may not be theirs).
+ * `hideAmount` (raise_amount_hidden): no bar to the next amount and no dollar club name; everything else the same.
  */
 export const getSpinResultView = ({
    fromLimit,
    toLimit,
    ceiling,
    ceilingKnown,
-   sharkOffer = true
+   sharkOffer = true,
+   hideAmount = isRaiseAmountHidden()
 }: {
    fromLimit: number;
    toLimit: number;
@@ -380,13 +385,20 @@ export const getSpinResultView = ({
    ceilingKnown: boolean;
    /** False on their rule since the switch: no "win +$1 for your next spin" (that bonus is gone there). */
    sharkOffer?: boolean;
+   hideAmount?: boolean;
 }): { badge: Badge; upNext: (Badge & { progress: number }) | null; showTop: boolean; offerPlay: boolean } => {
+   const named = (badge: Badge): Badge => (hideAmount && CLUBS.includes(badge) ? { ...badge, ...HIDDEN_CLUB } : badge);
    if (!ceilingKnown) {
-      const badge = CLUBS.find((m) => fromLimit < m.at && toLimit >= m.at) ?? ON_TIME;
+      const badge = named(CLUBS.find((m) => fromLimit < m.at && toLimit >= m.at) ?? ON_TIME);
       return { badge, upNext: null, showTop: false, offerPlay: false };
    }
    const upNext = nextBadge(toLimit, ceiling);
-   return { badge: spinBadge(fromLimit, toLimit, ceiling), upNext, showTop: !upNext, offerPlay: Boolean(upNext) && sharkOffer };
+   return {
+      badge: named(spinBadge(fromLimit, toLimit, ceiling)),
+      upNext: hideAmount ? null : upNext,
+      showTop: !upNext,
+      offerPlay: Boolean(upNext) && sharkOffer
+   };
 };
 
 export const SPIN_WAIT_COPY = {
@@ -396,6 +408,7 @@ export const SPIN_WAIT_COPY = {
       almost: 'Your spin is almost ready',
       opens8: 'Your spin opens at 8 AM',
       chomp: 'Beat level 3 of Shark Chomp: +$1 on your spin 🦈',
+      hChomp: 'Beat level 3 of Shark Chomp: a bonus on your spin 🦈',
       chompPlain: 'Waiting? Play Shark Chomp 🦈'
    },
    fil: {
@@ -404,6 +417,8 @@ export const SPIN_WAIT_COPY = {
       almost: 'Malapit nang maging ready ang spin mo',
       opens8: 'Magbubukas ang spin mo sa 8 AM',
       chomp: 'Talunin ang level 3 ng Shark Chomp: +$1 sa spin mo 🦈',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+      hChomp: 'Talunin ang level 3 ng Shark Chomp: may bonus sa spin mo 🦈',
       chompPlain: 'Naghihintay? Laruin ang Shark Chomp 🦈'
    }
 } as const;

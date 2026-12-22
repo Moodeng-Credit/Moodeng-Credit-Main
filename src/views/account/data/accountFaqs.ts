@@ -69,7 +69,7 @@ So if you want to grow your reputation quickly, Trust-Building Loans are a great
    {
       id: 'increase-credit-limit',
       question: 'How do I increase my credit limit?',
-      answer: `Your credit limit goes up when you borrow your full limit and repay it on time. These are called Credit-Building Loans.
+      answer: `Your credit limit will probably go up when you borrow your full limit and repay it on time. These are called Credit-Building Loans.
 
 If your limit is $20 and you only borrow $15, that doesn't count toward the next level — even if you repay it perfectly. The system needs to see you can handle the full limit before it raises the ceiling.
 
@@ -100,7 +100,7 @@ Each person can only verify one account, so the borrower profile and repayment h
    {
       id: 'how-borrowers-increase-credit-limit',
       question: 'How do borrowers increase their credit limit?',
-      answer: `Borrowers increase their credit limit by taking out a Credit-Building Loan and borrowing their full current limit. If they repay that full-limit loan on time, they level up and unlock a higher credit limit.
+      answer: `Borrowers increase their credit limit by taking out a Credit-Building Loan and borrowing their full current limit. If they repay that full-limit loan on time, their credit limit will probably go up.
 
 If they borrow below their limit, it is a Trust-Building Loan instead. That does not level them up, but it helps build a stronger repayment record and better borrower stats on the platform.`
    },
@@ -150,6 +150,7 @@ I-tap ang "Verify Yourself" sa app para magsimula. Karamihan ng check ay natatap
    }
 ];
 
+// The "will probably go up" lines (2026-12-22, here and in the other languages below): NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
 const FILIPINO_BORROWER_FAQS: AccountFAQItem[] = [
    {
       id: 'convert-loan-to-bank',
@@ -181,7 +182,7 @@ Kaya kung gusto mong mabilis na mapalago ang reputasyon mo, magandang paraan ang
    {
       id: 'increase-credit-limit',
       question: 'Paano ko mapapataas ang credit limit ko?',
-      answer: `Tumataas ang credit limit mo kapag hiniram mo ang buong limit mo at binayaran ito on time. Tinatawag itong mga Credit-Building Loan.
+      answer: `Malamang na tataas ang credit limit mo kapag hiniram mo ang buong limit mo at binayaran ito on time. Tinatawag itong mga Credit-Building Loan.
 
 Kung $20 ang limit mo at $15 lang ang hiniram mo, hindi iyon bibilang para sa susunod na level — kahit perpekto pa ang pagbabayad mo. Kailangang makita ng system na kaya mo ang buong limit bago nito itaas ang limit mo.
 
@@ -211,7 +212,7 @@ Isang account lang ang puwedeng i-verify ng bawat tao, kaya ang borrower profile
    {
       id: 'how-borrowers-increase-credit-limit',
       question: 'Paano napapataas ng mga borrower ang credit limit nila?',
-      answer: `Napapataas ng mga borrower ang credit limit nila sa pamamagitan ng Credit-Building Loan, kung saan hinihiram nila ang buong kasalukuyang limit nila. Kapag nabayaran nila nang on time ang full-limit loan na iyon, aakyat sila ng level at maa-unlock ang mas mataas na credit limit.
+      answer: `Napapataas ng mga borrower ang credit limit nila sa pamamagitan ng Credit-Building Loan, kung saan hinihiram nila ang buong kasalukuyang limit nila. Kapag nabayaran nila nang on time ang full-limit loan na iyon, malamang na tataas ang credit limit nila.
 
 Kung mas mababa sa limit nila ang hiniram nila, Trust-Building Loan iyon. Hindi sila aakyat ng level dahil doon, pero nakakatulong ito na bumuo ng mas matibay na repayment record at mas magandang borrower stats sa platform.`
    },
@@ -292,7 +293,7 @@ Jadi, jika kamu ingin cepat membangun reputasi, Trust-Building Loan adalah cara 
    {
       id: 'increase-credit-limit',
       question: 'Bagaimana cara menaikkan limit kredit saya?',
-      answer: `Limit kredit kamu naik saat kamu meminjam sebesar limit penuh dan membayarnya kembali tepat waktu. Pinjaman seperti ini disebut Credit-Building Loan.
+      answer: `Limit kredit kamu kemungkinan besar naik saat kamu meminjam sebesar limit penuh dan membayarnya kembali tepat waktu. Pinjaman seperti ini disebut Credit-Building Loan.
 
 Jika limit kamu $20 dan kamu hanya meminjam $15, pinjaman itu tidak dihitung untuk naik ke level berikutnya, meskipun kamu melunasinya dengan sempurna. Sistem perlu melihat bahwa kamu sanggup menangani limit penuh sebelum menaikkan batasnya.
 
@@ -322,7 +323,7 @@ Setiap orang hanya bisa memverifikasi satu akun, jadi profil peminjam dan riwaya
    {
       id: 'how-borrowers-increase-credit-limit',
       question: 'Bagaimana peminjam menaikkan limit kredit mereka?',
-      answer: `Peminjam menaikkan limit kredit dengan mengambil Credit-Building Loan, yaitu meminjam sebesar limit penuh mereka saat ini. Jika mereka melunasi pinjaman sebesar limit penuh itu tepat waktu, mereka naik level dan membuka limit kredit yang lebih tinggi.
+      answer: `Peminjam menaikkan limit kredit dengan mengambil Credit-Building Loan, yaitu meminjam sebesar limit penuh mereka saat ini. Jika mereka melunasi pinjaman sebesar limit penuh itu tepat waktu, limit kredit mereka kemungkinan besar naik.
 
 Jika mereka meminjam di bawah limit, pinjaman itu adalah Trust-Building Loan. Pinjaman ini tidak menaikkan level, tetapi membantu membangun riwayat pembayaran kembali yang lebih kuat dan statistik peminjam yang lebih baik di platform.`
    },
@@ -403,7 +404,7 @@ const THAI_BORROWER_FAQS: AccountFAQItem[] = [
    {
       id: 'increase-credit-limit',
       question: 'ฉันจะเพิ่มวงเงินกู้ได้อย่างไร?',
-      answer: `วงเงินของคุณจะเพิ่มขึ้นเมื่อคุณยืมเต็มวงเงินและชำระคืนตรงเวลา เงินกู้แบบนี้เรียกว่า Credit-Building Loan
+      answer: `วงเงินของคุณน่าจะเพิ่มขึ้นเมื่อคุณยืมเต็มวงเงินและชำระคืนตรงเวลา เงินกู้แบบนี้เรียกว่า Credit-Building Loan
 
 หากวงเงินของคุณคือ $20 แต่คุณยืมเพียง $15 เงินกู้นั้นจะไม่นับรวมในการเลื่อนระดับถัดไป แม้คุณจะชำระคืนครบถ้วนตรงเวลาก็ตาม ระบบต้องเห็นว่าคุณจัดการเงินกู้เต็มวงเงินได้ก่อน จึงจะเพิ่มเพดานวงเงินให้
 
@@ -433,7 +434,7 @@ IOU มีไว้สำหรับผู้ให้กู้เท่าน�
    {
       id: 'how-borrowers-increase-credit-limit',
       question: 'ผู้ยืมเพิ่มวงเงินกู้ได้อย่างไร?',
-      answer: `ผู้ยืมเพิ่มวงเงินได้ด้วยการกู้ Credit-Building Loan โดยยืมเต็มวงเงินปัจจุบัน หากชำระคืนเงินกู้เต็มวงเงินนั้นตรงเวลา ผู้ยืมจะเลื่อนระดับและปลดล็อกวงเงินที่สูงขึ้น
+      answer: `ผู้ยืมเพิ่มวงเงินได้ด้วยการกู้ Credit-Building Loan โดยยืมเต็มวงเงินปัจจุบัน หากชำระคืนเงินกู้เต็มวงเงินนั้นตรงเวลา วงเงินของผู้ยืมน่าจะเพิ่มขึ้น
 
 หากยืมต่ำกว่าวงเงิน เงินกู้นั้นจะเป็น Trust-Building Loan แทน ซึ่งไม่ทำให้เลื่อนระดับ แต่ช่วยสร้างประวัติการชำระคืนที่แข็งแกร่งขึ้นและสถิติผู้ยืมที่ดีขึ้นบนแพลตฟอร์ม`
    },
@@ -514,7 +515,7 @@ Vì vậy, nếu bạn muốn nhanh chóng xây dựng uy tín, Trust-Building L
    {
       id: 'increase-credit-limit',
       question: 'Làm sao để tăng hạn mức tín dụng?',
-      answer: `Hạn mức tín dụng của bạn tăng khi bạn vay toàn bộ hạn mức và trả đúng hạn. Những khoản vay này được gọi là Credit-Building Loan (khoản vay xây dựng tín dụng).
+      answer: `Hạn mức tín dụng của bạn nhiều khả năng sẽ tăng khi bạn vay toàn bộ hạn mức và trả đúng hạn. Những khoản vay này được gọi là Credit-Building Loan (khoản vay xây dựng tín dụng).
 
 Nếu hạn mức của bạn là $20 mà bạn chỉ vay $15, khoản đó không được tính để lên hạng tiếp theo — kể cả khi bạn trả đầy đủ, đúng hạn. Hệ thống cần thấy bạn quản lý được toàn bộ hạn mức trước khi nâng hạn mức.
 
@@ -544,7 +545,7 @@ Mỗi người chỉ có thể xác minh một tài khoản, nên hồ sơ ngư�
    {
       id: 'how-borrowers-increase-credit-limit',
       question: 'Người vay tăng hạn mức tín dụng bằng cách nào?',
-      answer: `Người vay tăng hạn mức tín dụng bằng cách thực hiện một Credit-Building Loan (khoản vay xây dựng tín dụng), tức là vay toàn bộ hạn mức hiện tại. Nếu trả đúng hạn khoản vay bằng toàn bộ hạn mức đó, họ sẽ lên hạng và mở khóa hạn mức tín dụng cao hơn.
+      answer: `Người vay tăng hạn mức tín dụng bằng cách thực hiện một Credit-Building Loan (khoản vay xây dựng tín dụng), tức là vay toàn bộ hạn mức hiện tại. Nếu trả đúng hạn khoản vay bằng toàn bộ hạn mức đó, hạn mức tín dụng của họ nhiều khả năng sẽ tăng.
 
 Nếu vay thấp hơn hạn mức, đó là Trust-Building Loan (khoản vay xây dựng niềm tin). Khoản vay này không giúp họ lên hạng, nhưng giúp xây dựng lịch sử trả nợ vững chắc hơn và cải thiện các chỉ số người vay trên nền tảng.`
    },

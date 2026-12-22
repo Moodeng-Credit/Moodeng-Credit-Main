@@ -68,7 +68,7 @@ type ItemId = 'spin' | 'feed' | 'play';
 export type TodayItem = { id: ItemId; done: boolean; muted: boolean; sub: string };
 
 /** The checklist as the card draws it, and the next thing to do (null = all done). Pure, for the tests. */
-export const todayView = (s: TodayState, lang: PdlLang) => {
+export const todayView = (s: TodayState, lang: PdlLang, hideAmount: boolean = isRaiseAmountHidden()) => {
    const items: TodayItem[] = [];
    const spinFull = s.spin.full && s.spin.left > 0;
    items.push({
@@ -82,7 +82,10 @@ export const todayView = (s: TodayState, lang: PdlLang) => {
            : s.spin.left === 1 && !s.spin.daily
              ? tt(lang, 'spinExtra')
              : s.spin.lastLimit && s.spin.left === 0
-               ? tt(lang, 'spinGotLimit', { a: 1 })
+               ? // The raise may still wait for their Claim: no dollars while raises are hidden.
+                 hideAmount
+                  ? tt(lang, 'hSpinGotLimit')
+                  : tt(lang, 'spinGotLimit', { a: 1 })
                : s.spin.last && s.spin.left === 0
                  ? tt(lang, 'spinGot', { n: s.spin.last.prize })
                  : tt(lang, 'spinSub')
@@ -326,7 +329,7 @@ export default function TodayCard({
    // Not in good standing right now (pending, ghosted, blocked): nothing to do here, so nothing is drawn.
    if (!s || s.notNow) return null;
 
-   const view = todayView(s, lang);
+   const view = todayView(s, lang, hideAmount);
    const goal = goalLine(s.goal, lang, growth, hideAmount);
 
    const doFeed = () =>
@@ -350,9 +353,11 @@ export default function TodayCard({
                r.how === 'limit' && r.newLimit !== null
                   ? tt(lang, 'missionWonLimit', { n: r.newLimit })
                   : r.how === 'claim'
-                    ? tt(lang, 'missionWon', { a: r.amount })
+                    ? hideAmount
+                       ? tt(lang, 'hMissionWon')
+                       : tt(lang, 'missionWon', { a: r.amount })
                     : r.how === 'saved'
-                      ? tt(lang, 'missionSaved')
+                      ? tt(lang, hideAmount ? 'hMissionSaved' : 'missionSaved')
                       : tt(lang, 'missionMiss')
             );
          } else setMission(r.reason === 'error' ? tt(lang, 'failed') : tt(lang, 'missionWait'));
@@ -537,7 +542,7 @@ export default function TodayCard({
                                      claim:
                                         spinUp.limit > 0 && spinUp.claim && claimed === null
                                            ? {
-                                                label: tt(lang, 'wLimitClaim', { a: spinUp.limit }),
+                                                label: hideAmount ? tt(lang, 'hwLimitClaim') : tt(lang, 'wLimitClaim', { a: spinUp.limit }),
                                                 busy: claiming,
                                                 onClaim: () => {
                                                    if (claiming) return;

@@ -3,7 +3,16 @@
 import { describe, expect, it } from 'vitest';
 
 import type { AdminRiskCheck } from '@/app/admin/adminSupabase';
-import { NO_PROOF_LINE, otherChecks, truthFunnel, type TruthStep, truthSummary, worstOf } from '@/app/admin/truthFunnelModel';
+import {
+   firstCallAt,
+   NO_PROOF_LINE,
+   otherChecks,
+   splitAtCall,
+   truthFunnel,
+   type TruthStep,
+   truthSummary,
+   worstOf
+} from '@/app/admin/truthFunnelModel';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 
 const NOW = Date.parse('2026-12-02T12:00:00.000Z');
@@ -388,5 +397,52 @@ describe('no papers, and no-shows kept only as rows', () => {
       expect(call([{ kind: 'no_show', active: true }])).toMatchObject({ status: 'flag', evidence: 'No-show' });
       expect(call([{ kind: 'no_show', active: false }]).status).toBe('none');
       expect(call([{ kind: 'attended', active: true }])).toMatchObject({ status: 'proven', evidence: 'Showed up' });
+   });
+});
+
+describe('first call and since', () => {
+   const CALL = '2026-11-25T03:00:00.000Z';
+   const came = { video_call_outcome: 'attended', video_call_starts_at: CALL };
+   const paper = (created_at: string, over: object = {}) =>
+      ({ created_at, verdict: 'looks_good', decision: null, metrics: null, ...over }) as never;
+   const keys = (d: Dossier) => {
+      const p = splitAtCall(truthFunnel(d, [], NOW), d, CALL);
+      return { then: p.then.map((s) => s.key), since: p.since.map((s) => s.key) };
+   };
+
+   it('no first call before it happens or after a no-show', () => {
+      expect(firstCallAt(dossier(), NOW)).toBeNull();
+      expect(firstCallAt(dossier({}, { video_call_starts_at: '2026-12-05T03:00:00.000Z' }), NOW)).toBeNull();
+      expect(firstCallAt(dossier({}, { video_call_outcome: 'no_show', video_call_starts_at: CALL }), NOW)).toBeNull();
+      const row = { kind: 'no_show', recorded_at: CALL, active: true };
+      expect(firstCallAt(dossier({ no_shows: [row] }), NOW)).toBeNull();
+   });
+
+   it('the earliest call they came to, from the booking, the sheet, the transcript or the attended row', () => {
+      expect(firstCallAt(dossier({}, came), NOW)).toBe(CALL);
+      const sheet = { call_starts_at: CALL, created_at: '2026-11-25T04:00:00.000Z' } as never;
+      expect(firstCallAt(dossier({ call_screenings: [sheet] }), NOW)).toBe(CALL);
+      expect(firstCallAt(dossier({ no_shows: [{ kind: 'attended', recorded_at: CALL, active: false }] }), NOW)).toBe(CALL);
+      // A second call booked for later never moves the date of the first.
+      const later = { video_call_outcome: 'attended', video_call_starts_at: '2026-12-01T03:00:00.000Z' };
+      expect(firstCallAt(dossier({ call_screenings: [sheet] }, later), NOW)).toBe(CALL);
+   });
+
+   it('papers sent after the call are not shown as part of it', () => {
+      expect(keys(dossier({ income_docs: [paper('2026-11-24T00:00:00.000Z')] }, came))).toEqual({
+         then: ['said', 'prescreen', 'identity', 'income', 'call'],
+         since: ['asked', 'repaid']
+      });
+      expect(keys(dossier({ income_docs: [paper('2026-12-01T00:00:00.000Z')] }, came))).toEqual({
+         then: ['said', 'prescreen', 'identity', 'call'],
+         since: ['income', 'asked', 'repaid']
+      });
+      // The date is of the paper the row reads: the decided one, not the newest.
+      const both = [paper('2026-12-01T00:00:00.000Z'), paper('2026-11-24T00:00:00.000Z', { decision: 'approved' })];
+      expect(keys(dossier({ income_docs: both }, came)).then).toContain('income');
+      // Every send asked again: the newest one's date.
+      expect(keys(dossier({ income_docs: [paper('2026-12-01T00:00:00.000Z', { verdict: 'resend' })] }, came)).since).toContain('income');
+      // Never sent any: we had none at the call.
+      expect(keys(dossier({}, came)).then).toContain('income');
    });
 });

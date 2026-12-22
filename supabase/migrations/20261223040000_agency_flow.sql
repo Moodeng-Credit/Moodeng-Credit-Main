@@ -316,24 +316,28 @@ begin
 end;
 $$;
 
-create or replace function app_private.agency_consent_version()
+create or replace function app_private.agency_consent_version(p_usdc boolean)
 returns text
 language sql
 immutable
 set search_path to ''
 as $$
-  select '2026-12-22';
+  select case when p_usdc then '2026-12-22 usdc' else '2026-12-22' end;
 $$;
 
 -- The words a person agrees to, with the company's name in them. Change agency_consent_version when they change:
 -- a yes given to older words is refused, so nobody agrees to words they did not read.
-create or replace function app_private.agency_consent_wording(p_company text)
+-- Two wordings, each with its own version: a company that pays in USDC takes and sends nothing (the repayment comes
+-- out of the person's own Moodeng wallet), every other company takes it from their pay and sends it.
+create or replace function app_private.agency_consent_wording(p_company text, p_usdc boolean)
 returns text
 language sql
 immutable
 set search_path to ''
 as $$
-  select 'I agree that ' || p_company || ' takes each Moodeng repayment from my pay on pay day and sends it to Moodeng. '
+  select case when p_usdc
+         then 'I agree that each Moodeng repayment comes out of my Moodeng wallet by itself when ' || p_company || ' pays me on pay day. '
+         else 'I agree that ' || p_company || ' takes each Moodeng repayment from my pay on pay day and sends it to Moodeng. ' end
       || p_company || ' sees my name, the amount and the date. It never sees why I borrow, my papers or my record. '
       || 'If my pay is late or not enough, I still pay Moodeng myself. I can turn this off at any time.';
 $$;
@@ -1131,12 +1135,12 @@ begin
                       and (not e.is_test or exists (select 1 from public.users u where u.id = v_uid and coalesce(u.is_test, false)))) then
       return jsonb_build_object('on', false);
     end if;
-    return jsonb_build_object('on', true, 'state', 'none', 'version', app_private.agency_consent_version());
+    return jsonb_build_object('on', true, 'state', 'none', 'version', app_private.agency_consent_version(false));
   end if;
   return jsonb_build_object(
     'on', true,
     'state', w.status,
-    'version', app_private.agency_consent_version(),
+    'version', app_private.agency_consent_version(w.pay_rail = 'usdc'),
     'company', w.company,
     'auto', w.pay_rail = 'usdc',
     'payday_days', to_jsonb(w.payday_days),
@@ -1178,7 +1182,7 @@ begin
   e := app_private.agency_employer_for_code(v_uid, p_code);
   if e.id is null then return jsonb_build_object('ok', false); end if;
   return jsonb_build_object('ok', true, 'company', e.name, 'auto', e.pay_rail = 'usdc',
-    'wording', app_private.agency_consent_wording(e.name), 'version', app_private.agency_consent_version());
+    'wording', app_private.agency_consent_wording(e.name, e.pay_rail = 'usdc'), 'version', app_private.agency_consent_version(e.pay_rail = 'usdc'));
 end;
 $$;
 
@@ -1206,8 +1210,9 @@ begin
   end if;
   e := app_private.agency_employer_for_code(v_uid, p_code);
   if e.id is null then return jsonb_build_object('status', 'wrong_code'); end if;
-  if p_version is distinct from app_private.agency_consent_version() then
-    return jsonb_build_object('status', 'changed', 'wording', app_private.agency_consent_wording(e.name), 'version', app_private.agency_consent_version());
+  if p_version is distinct from app_private.agency_consent_version(e.pay_rail = 'usdc') then
+    return jsonb_build_object('status', 'changed', 'wording', app_private.agency_consent_wording(e.name, e.pay_rail = 'usdc'),
+      'version', app_private.agency_consent_version(e.pay_rail = 'usdc'));
   end if;
   begin
     insert into app_private.employer_workers (employer_id, user_id) values (e.id, v_uid) returning id into v_worker;
@@ -1215,7 +1220,7 @@ begin
     return jsonb_build_object('status', 'already');
   end;
   insert into app_private.employer_pay_consents (worker_id, user_id, employer_id, wording, wording_version)
-  values (v_worker, v_uid, e.id, app_private.agency_consent_wording(e.name), app_private.agency_consent_version());
+  values (v_worker, v_uid, e.id, app_private.agency_consent_wording(e.name, e.pay_rail = 'usdc'), app_private.agency_consent_version(e.pay_rail = 'usdc'));
   perform app_private.agency_log('asked', e.id, null, null, v_uid, null, null, null);
   perform app_private.agency_team_line('🏢 ' || app_private.agency_person_name(v_uid) || ' asked ' || e.name
     || ' to confirm them, and agreed that repayments come out of their pay.');
@@ -1413,6 +1418,11 @@ begin
     returning id, staff_code into v_id, v_code;
     perform app_private.agency_log('employer_added', v_id, null, v_admin, null, null, null, jsonb_build_object('name', v_name));
   else
+    -- People agreed to the words for how this company pays. To or from USDC would make those words untrue.
+    if exists (select 1 from app_private.employers e join app_private.employer_workers x on x.employer_id = e.id
+                where e.id = p_id and (e.pay_rail = 'usdc') <> (p_pay_rail = 'usdc') and x.status in ('asked', 'confirmed')) then
+      raise exception 'Staff already agreed to how this company pays. Add it again as a new company.' using errcode = '22023';
+    end if;
     update app_private.employers
        set name = v_name, pay_rail = p_pay_rail, payday_days = v_days, is_test = coalesce(p_is_test, is_test),
            active = coalesce(p_active, active), note = v_note, pay_note = v_pay_note
@@ -1637,7 +1647,7 @@ declare
   f text;
   v_private text[] := array[
     'app_private.agency_mode()', 'app_private.agency_employer_open(boolean)', 'app_private.agency_worker_open(uuid)',
-    'app_private.agency_rule(text, integer, integer)', 'app_private.agency_consent_version()', 'app_private.agency_consent_wording(text)',
+    'app_private.agency_rule(text, integer, integer)', 'app_private.agency_consent_version(boolean)', 'app_private.agency_consent_wording(text, boolean)',
     'app_private.agency_clean_days(integer[])', 'app_private.agency_payday_before(smallint[], date, date)',
     'app_private.agency_due_day(public.loans)', 'app_private.agency_owed(public.loans)', 'app_private.agency_loan_open(public.loans)',
     'app_private.agency_person_name(uuid)', 'app_private.agency_days_label(smallint[])', 'app_private.agency_new_token()',

@@ -249,5 +249,8 @@ export const filipinoCoverageH: Record<string, string> = {
    "On hold: book a new call to put it back": "Naka-hold: mag-book ng bagong call para ibalik ito",
    "We missed you on your video call, so moo-lenders can't see this request for now. It goes straight back on the board once you've booked.": "Hindi ka namin naabutan sa video call mo, kaya hindi muna makikita ng moo-lenders ang request na ito. Babalik agad ito sa board kapag nakapag-book ka na.",
    "Book or change your call": "Mag-book o palitan ang call mo",
-   "Book a new call": "Mag-book ng bagong call"
+   "Book a new call": "Mag-book ng bagong call",
+   // The borrower home's limit dial (its tour step). NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+   'This is how much you can borrow right now. The line shows how much of it is free.':
+      'Ito ang puwede mong hiramin ngayon. Ipinapakita ng linya kung magkano pa ang bakante.'
 };

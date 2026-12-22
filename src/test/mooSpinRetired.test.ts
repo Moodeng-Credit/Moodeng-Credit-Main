@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import SpinPage from '@/app/spin/page';
 import { CampaignLuckyCard } from '@/app/spin/SpinMoved';
 import { type LuckyCampaign, readCampaignLucky, readSpinPageState } from '@/lib/campaignLucky';
+import '@/test/showRaiseAmounts';
 import { readSummary } from '@/views/pandesal/api';
 import { shelfCards } from '@/views/pandesal/bakeryModel';
 import { BAKERY_STRINGS } from '@/views/pandesal/strings';
