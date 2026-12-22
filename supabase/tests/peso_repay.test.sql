@@ -67,6 +67,44 @@ insert into app_private.peso_repay_payees (helper_user_id, method, provider, acc
 values (pg_temp.u(1), 'gcash', 'GCash', 'Helper One', '09170000000', null);
 select pg_temp.ok('details not approved yet: nothing', public.peso_repay_options() = '{"enabled": false}'::jsonb);
 update app_private.peso_repay_payees set approved_by = pg_temp.u(90);
+
+-- The add-on: nobody's GCash shows and no helper gets the peso part until she signed the newest text.
+select pg_temp.ok('approved but she signed nothing: nothing', public.peso_repay_options() = '{"enabled": false}'::jsonb);
+select pg_temp.as_user(1);
+select pg_temp.ok('no text added: no offer', public.my_peso_offer() = '{"enabled": false}'::jsonb);
+select pg_temp.ok('no text added: helper has no peso part', public.my_peso_repays() = '{"enabled": false}'::jsonb);
+select pg_temp.ok('a text with an open point is refused', pg_temp.fails(1, $q$insert into app_private.peso_repay_terms (title, body, company_signer)
+  values ('Pesos', repeat('Words here. ', 30) || '[TO AGREE: pay]', 'Sample Person')$q$));
+insert into app_private.peso_repay_terms (title, body, company_signer)
+values ('Pesos', 'For @{{username}}. Rate {{rate}}. ' || repeat('Words here. ', 30), 'Sample Person, Sample Company');
+select pg_temp.as_user(1);
+create temp table t1 as select public.my_peso_offer() j;
+grant select on t1 to authenticated;
+select pg_temp.ok('offer: her name and the rate are filled in',
+  (select j->>'signed' = 'false' and j->>'body' like 'For @user1. Rate 58.50.%' and length(j->>'sha256') = 64 from t1));
+select pg_temp.as_user(11);
+select pg_temp.ok('a borrower gets no offer', public.my_peso_offer() = '{"enabled": false}'::jsonb);
+select pg_temp.ok('a borrower cannot sign', pg_temp.fails(11, $q$select public.sign_peso_offer((select (j->>'version')::int from t1), (select j->>'sha256' from t1), 'Sample Person')$q$));
+select pg_temp.ok('a changed text cannot be signed', pg_temp.fails(1, $q$select public.sign_peso_offer((select (j->>'version')::int from t1), 'abc', 'Sample Person')$q$));
+select pg_temp.ok('one word is not a full name', pg_temp.fails(1, $q$select public.sign_peso_offer((select (j->>'version')::int from t1), (select j->>'sha256' from t1), 'Sample')$q$));
+select pg_temp.ok('a number is not a name', pg_temp.fails(1, $q$select public.sign_peso_offer((select (j->>'version')::int from t1), (select j->>'sha256' from t1), 'Sample Person 2')$q$));
+select pg_temp.as_user(1);
+create temp table t2 as select public.sign_peso_offer((select (j->>'version')::int from t1), (select j->>'sha256' from t1), '  Maria  Niña O''Sample ', 'test') j;
+select pg_temp.ok('signed: her name, tidy, and the text she saw',
+  (select t2.j->>'signed' = 'true' and t2.j->>'signed_name' = 'Maria Niña O''Sample' and t2.j->>'body' = t1.j->>'body' from t1, t2));
+select pg_temp.ok('signing twice keeps the first', public.sign_peso_offer((select (j->>'version')::int from t1), 'x', 'Other Name')->>'signed_name' = 'Maria Niña O''Sample');
+select pg_temp.ok('now she has the peso part', (public.my_peso_repays()->>'enabled')::boolean);
+select pg_temp.as_user(2);
+select pg_temp.ok('a helper who did not sign has not', public.my_peso_repays() = '{"enabled": false}'::jsonb);
+insert into app_private.peso_repay_signatures (user_id, version, signed_name, body, body_sha256) values (pg_temp.u(2), (select (j->>'version')::int from t1), 'Helper Two', 'x', 'x');
+-- A newer text stops both sides until it is signed too.
+insert into app_private.peso_repay_terms (title, body, company_signer) values ('Pesos 2', repeat('Words here. ', 30), 'Sample Person');
+select pg_temp.as_user(1);
+select pg_temp.ok('newer text: helper part stops', public.my_peso_repays() = '{"enabled": false}'::jsonb);
+select pg_temp.as_user(11);
+select pg_temp.ok('newer text: borrower sees nothing', public.peso_repay_options() = '{"enabled": false}'::jsonb);
+delete from app_private.peso_repay_terms where title = 'Pesos 2';
+select pg_temp.as_user(11);
 create temp table o as select public.peso_repay_options() j;
 grant select on o to authenticated;
 select pg_temp.ok('on: the approved GCash details and the rate',
@@ -161,8 +199,12 @@ select pg_temp.ok('test: an admin sees all', (select jsonb_array_length(public.m
 reset role;
 select pg_temp.ok('the tables are closed to app users',
   not has_table_privilege('authenticated', 'app_private.peso_repays', 'select')
-  and not has_table_privilege('authenticated', 'app_private.peso_repay_payees', 'select'));
-select pg_temp.ok('no anon access', not has_function_privilege('anon', 'public.peso_repay_options()', 'execute'));
+  and not has_table_privilege('authenticated', 'app_private.peso_repay_payees', 'select')
+  and not has_table_privilege('authenticated', 'app_private.peso_repay_terms', 'select')
+  and not has_table_privilege('authenticated', 'app_private.peso_repay_signatures', 'select'));
+select pg_temp.ok('no anon access', not has_function_privilege('anon', 'public.peso_repay_options()', 'execute')
+  and not has_function_privilege('anon', 'public.my_peso_offer()', 'execute')
+  and not has_function_privilege('anon', 'public.sign_peso_offer(integer, text, text, text)', 'execute'));
 select name from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
 \else

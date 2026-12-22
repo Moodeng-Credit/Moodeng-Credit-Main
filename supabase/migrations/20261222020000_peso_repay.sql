@@ -24,6 +24,16 @@
 --   insert into app_private.peso_repay_payees (helper_user_id, method, provider, account_name, account_number, approved_by)
 --   values ('<helper user id>', 'gcash', 'GCash', '<name on the account>', '<number>', '<admin user id>');
 --
+-- THE ADD-ON SHE SIGNS (app_private.peso_repay_terms). Her work contract says "never take money from a borrower,
+-- never give your own GCash, never pay a loan for someone", so this needs its own signed text. It is separate on
+-- purpose: a new version of the work contract would lock her lists until she signs, this one doesn't. While no
+-- text is added she sees nothing. Once it is added, /follow-up shows her a card, the picture of how it works and
+-- the text to sign. She can leave it: her work and pay stay the same. NOBODY'S GCASH IS SHOWN TO A BORROWER, AND NO
+-- HELPER GETS THE PESO PART, UNTIL THAT PERSON HAS SIGNED THE NEWEST TEXT.
+--   The text is not in the repository. Same marks as the contract (#, ##, -), and {{username}} {{rate}}.
+--   A text with an open "[TO AGREE" in it is refused.
+--   insert into app_private.peso_repay_terms (title, body, company_signer) values ('…', '…', '…');
+--
 -- Needs 20261220030000_followup_board.sql and 20261220150000_followup_contract.sql. Changes no existing function.
 -- Rollback: drop function public.peso_repay_options(); drop function public.peso_repay_sent(uuid, numeric, text);
 --   drop function public.my_peso_repays(); drop function public.followup_repay_target(text);
@@ -31,6 +41,10 @@
 --   drop function app_private.peso_repay_mode();
 --   drop function app_private.peso_repay_rate(); drop table app_private.peso_repay_reveals;
 --   drop table app_private.peso_repays; drop table app_private.peso_repay_payees;
+--   drop function public.my_peso_offer(); drop function public.sign_peso_offer(integer, text, text, text);
+--   drop function app_private.peso_repay_signed(uuid); drop function app_private.peso_repay_terms_for(uuid);
+--   drop function app_private.peso_repay_terms_body(uuid, integer);
+--   drop table app_private.peso_repay_signatures; drop table app_private.peso_repay_terms;
 --   delete from public.telegram_bot_settings where key in ('peso_repay', 'peso_repay_rate');
 
 create table if not exists app_private.peso_repay_payees (
@@ -108,6 +122,174 @@ as $$
 $$;
 revoke all on function app_private.peso_repay_rate() from public, anon, authenticated;
 
+-- The add-on text and who signed it.
+create table if not exists app_private.peso_repay_terms (
+  version integer generated always as identity primary key,
+  title text not null check (char_length(trim(title)) between 3 and 120),
+  body text not null check (char_length(body) between 200 and 40000 and body not ilike '%[to agree%'),
+  company_signer text not null check (char_length(trim(company_signer)) between 3 and 200),
+  published_at timestamptz not null default now()
+);
+revoke all on app_private.peso_repay_terms from public, anon, authenticated;
+
+create table if not exists app_private.peso_repay_signatures (
+  id bigint generated always as identity primary key,
+  -- Kept when the account is deleted: the username stays as the record of who signed.
+  user_id uuid references public.users(id) on delete set null,
+  username text,
+  version integer not null references app_private.peso_repay_terms(version),
+  signed_name text not null check (char_length(signed_name) between 5 and 80),
+  signed_at timestamptz not null default now(),
+  -- Exactly what she saw.
+  body text not null,
+  body_sha256 text not null,
+  user_agent text check (user_agent is null or char_length(user_agent) <= 400),
+  unique (user_id, version)
+);
+revoke all on app_private.peso_repay_signatures from public, anon, authenticated;
+
+-- Has this person signed the newest add-on? No text added = nobody has.
+create or replace function app_private.peso_repay_signed(p_user uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public', 'pg_temp'
+as $$
+  select exists (
+    select 1 from app_private.peso_repay_signatures s
+    where s.user_id = p_user and s.version = (select max(t.version) from app_private.peso_repay_terms t))
+$$;
+revoke all on function app_private.peso_repay_signed(uuid) from public, anon, authenticated;
+
+-- The text for one helper. Null when she is not a helper, the version does not exist, or it names a rate and none is set.
+create or replace function app_private.peso_repay_terms_body(p_user uuid, p_version integer)
+returns text
+language plpgsql
+stable
+security definer
+set search_path to 'public', 'pg_temp'
+as $$
+declare
+  v_body text;
+  v_username text;
+  v_rate numeric := app_private.peso_repay_rate();
+begin
+  if not exists (select 1 from app_private.followup_helpers h where h.user_id = p_user) then
+    return null;
+  end if;
+  select body into v_body from app_private.peso_repay_terms where version = p_version;
+  if v_body is null or (v_body like '%{{rate}}%' and v_rate is null) then
+    return null;
+  end if;
+  select nullif(trim(username), '') into v_username from public.users where id = p_user;
+  v_body := replace(v_body, '{{username}}', coalesce(v_username, 'your account'));
+  return replace(v_body, '{{rate}}', coalesce(round(v_rate, 2)::text, ''));
+end;
+$$;
+revoke all on function app_private.peso_repay_terms_body(uuid, integer) from public, anon, authenticated;
+
+-- Same shape as app_private.followup_contract_for, so the page reads it with the same code.
+create or replace function app_private.peso_repay_terms_for(p_user uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path to 'public', 'pg_temp'
+as $$
+declare
+  v_t app_private.peso_repay_terms%rowtype;
+  v_sig app_private.peso_repay_signatures%rowtype;
+  v_body text;
+begin
+  select * into v_t from app_private.peso_repay_terms order by version desc limit 1;
+  if p_user is null or v_t.version is null
+     or not exists (select 1 from app_private.followup_helpers h where h.user_id = p_user) then
+    return jsonb_build_object('enabled', false);
+  end if;
+  select * into v_sig from app_private.peso_repay_signatures s where s.user_id = p_user and s.version = v_t.version;
+  if v_sig.id is not null then
+    return jsonb_build_object(
+      'enabled', true, 'signed', true, 'version', v_t.version, 'title', v_t.title, 'body', v_sig.body,
+      'signed_name', v_sig.signed_name, 'signed_at', v_sig.signed_at, 'company_signer', v_t.company_signer);
+  end if;
+  v_body := app_private.peso_repay_terms_body(p_user, v_t.version);
+  if v_body is null then
+    return jsonb_build_object('enabled', false);
+  end if;
+  return jsonb_build_object(
+    'enabled', true, 'signed', false, 'version', v_t.version, 'title', v_t.title, 'body', v_body,
+    'sha256', encode(sha256(convert_to(v_body, 'UTF8')), 'hex'), 'company_signer', v_t.company_signer);
+end;
+$$;
+revoke all on function app_private.peso_repay_terms_for(uuid) from public, anon, authenticated;
+
+-- Helper: the add-on for her page. {enabled: false} until a text is added.
+create or replace function public.my_peso_offer()
+returns jsonb
+language sql
+stable
+security definer
+set search_path to 'public', 'pg_temp'
+as $$
+  select app_private.peso_repay_terms_for(auth.uid())
+$$;
+revoke all on function public.my_peso_offer() from public, anon;
+grant execute on function public.my_peso_offer() to authenticated;
+
+-- She signs. Same rules and errors as sign_followup_contract: 42501 not a helper, or her work contract is not
+-- signed yet; P0002 the text changed (read again); 22023 not a full name.
+create or replace function public.sign_peso_offer(p_version integer, p_sha256 text, p_name text, p_user_agent text default null)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path to 'public', 'pg_temp'
+as $$
+declare
+  v_me uuid := auth.uid();
+  v_name text := regexp_replace(trim(coalesce(p_name, '')), '\s+', ' ', 'g');
+  v_latest integer;
+  v_body text;
+  v_username text;
+  v_contract jsonb;
+begin
+  if v_me is null or not exists (select 1 from app_private.followup_helpers h where h.user_id = v_me) then
+    raise exception 'not a follow-up helper' using errcode = '42501';
+  end if;
+  v_contract := app_private.followup_contract_for(v_me);
+  if (v_contract->>'enabled')::boolean and not (v_contract->>'signed')::boolean then
+    raise exception 'sign the work contract first' using errcode = '42501';
+  end if;
+  select max(version) into v_latest from app_private.peso_repay_terms;
+  if v_latest is null or p_version is distinct from v_latest then
+    raise exception 'the text changed' using errcode = 'P0002';
+  end if;
+  if app_private.peso_repay_signed(v_me) then
+    return app_private.peso_repay_terms_for(v_me);
+  end if;
+  v_body := app_private.peso_repay_terms_body(v_me, v_latest);
+  if v_body is null or encode(sha256(convert_to(v_body, 'UTF8')), 'hex') is distinct from lower(trim(coalesce(p_sha256, ''))) then
+    raise exception 'the text changed' using errcode = 'P0002';
+  end if;
+  if char_length(v_name) < 5 or char_length(v_name) > 80
+     or v_name ~ '[0-9<>@#$%^&*()_+=\[\]{}|\\/:;",?!~`]'
+     or v_name ~ '^[.''-]' or v_name ~ '[''-]$'
+     or (select count(*) from regexp_split_to_table(v_name, ' ') w
+         where char_length(regexp_replace(w, '[.''-]', '', 'g')) >= 2) < 2 then
+    raise exception 'type your full name' using errcode = '22023';
+  end if;
+  select nullif(trim(username), '') into v_username from public.users where id = v_me;
+  insert into app_private.peso_repay_signatures (user_id, username, version, signed_name, body, body_sha256, user_agent)
+  values (v_me, v_username, v_latest, v_name, v_body, encode(sha256(convert_to(v_body, 'UTF8')), 'hex'),
+          nullif(left(trim(coalesce(p_user_agent, '')), 400), ''))
+  on conflict (user_id, version) do nothing;
+  return app_private.peso_repay_terms_for(v_me);
+end;
+$$;
+revoke all on function public.sign_peso_offer(integer, text, text, text) from public, anon;
+grant execute on function public.sign_peso_offer(integer, text, text, text) to authenticated;
+
 -- Borrower: what the "Pay with GCash or bank" card shows. {enabled:false} when off, no rate or no approved details.
 --   {enabled, rate, payee: {method, provider, account_name, account_number}, open: [{loan_id, amount_php, status, sent_at}]}
 create or replace function public.peso_repay_options()
@@ -128,7 +310,7 @@ begin
     return jsonb_build_object('enabled', false);
   end if;
   select * into v_payee from app_private.peso_repay_payees p
-  where p.active and p.approved_by is not null and p.helper_user_id <> v_me
+  where p.active and p.approved_by is not null and p.helper_user_id <> v_me and app_private.peso_repay_signed(p.helper_user_id)
   order by p.approved_at desc, p.id desc limit 1;
   if v_payee.id is null then
     return jsonb_build_object('enabled', false);
@@ -184,7 +366,7 @@ begin
     raise exception 'already waiting' using errcode = '23505';
   end if;
   select p.id into v_payee from app_private.peso_repay_payees p
-  where p.active and p.approved_by is not null and p.helper_user_id <> v_me
+  where p.active and p.approved_by is not null and p.helper_user_id <> v_me and app_private.peso_repay_signed(p.helper_user_id)
   order by p.approved_at desc, p.id desc limit 1;
   insert into app_private.peso_repays (loan_id, borrower_user_id, payee_id, amount_php, owed_usd, rate, usd, reference)
   values (p_loan_id, v_me, v_payee, round(p_amount_php, 2), v_owed, v_rate,
@@ -197,7 +379,7 @@ $$;
 revoke all on function public.peso_repay_sent(uuid, numeric, text) from public, anon;
 grant execute on function public.peso_repay_sent(uuid, numeric, text) to authenticated;
 
--- Who may use the helper part: a helper whose contract is signed (when there is one), or an admin.
+-- Who may use the helper part: a helper who signed the add-on (and her work contract, when there is one), or an admin.
 -- 'on' = helpers and admins, 'test' = admins only.
 create or replace function app_private.peso_repay_helper_ok(v_me uuid)
 returns boolean
@@ -217,6 +399,9 @@ begin
     return true;
   end if;
   if v_mode <> 'on' or not exists (select 1 from app_private.followup_helpers h where h.user_id = v_me) then
+    return false;
+  end if;
+  if not app_private.peso_repay_signed(v_me) then
     return false;
   end if;
   v_contract := app_private.followup_contract_for(v_me);
