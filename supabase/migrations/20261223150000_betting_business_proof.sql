@@ -275,16 +275,21 @@ begin
   select * into t from public.proof_requests p
   where p.user_id = p_user and p.status in ('open', 'submitted') and app_private.link_asks(p.items, v_item->>'id')
   order by coalesce(p.sent_at, p.created_at) desc, p.created_at desc limit 1;
+  if t.id is not null and t.id = n.id and app_private.proof_link_holds(t, p_user) then return true; end if;
+  -- We may be inside the update that puts this very request back on the board: the link we make must not start a second
+  -- pass over the same row (sync_proof_holds stops on this mark), or both are undone and the request stays stuck.
+  perform set_config('moodeng.bet_gate', 'on', true);
   if t.id is not null then
-    if t.id = n.id and app_private.proof_link_holds(t, p_user) then return true; end if;
     update public.proof_requests p set sent_at = clock_timestamp(), expires_at = greatest(p.expires_at, now() + interval '7 days') where p.id = t.id;
     if t.status = 'open' then perform app_private.proof_request_call('proof_request_send', t.id); end if;
+    perform set_config('moodeng.bet_gate', '', true);
     return true;
   end if;
-  insert into public.proof_requests (user_id, items, created_by, next_to)
-  values (p_user, jsonb_build_array(v_item), 'Betting rule', case when n.status = 'submitted' then n.id end)
+  insert into public.proof_requests (user_id, items, created_by, next_to, created_at)
+  values (p_user, jsonb_build_array(v_item), 'Betting rule', case when n.status = 'submitted' then n.id end, clock_timestamp())
   returning id into v_id;
   perform app_private.proof_request_call('proof_request_send', v_id);
+  perform set_config('moodeng.bet_gate', '', true);
   return true;
 end;
 $$;
@@ -789,5 +794,65 @@ begin
     else 'failed' end;
 exception when others then
   return 'failed';
+end;
+$function$;
+
+-- Not from inside bet_gate: it runs while one of these rows is being changed.
+CREATE OR REPLACE FUNCTION app_private.sync_proof_holds(p_user uuid DEFAULT NULL::uuid)
+ RETURNS uuid[]
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  l public.loans;
+  needed boolean;
+  rejected boolean;
+  starts timestamptz;
+  missed boolean;
+  back uuid[] := '{}';
+begin
+  if current_setting('moodeng.bet_gate', true) = 'on' then return back; end if;
+  for l in
+    select * from public.loans x
+    where x.loan_status = 'Requested' and x.lender_user_id is null and x.funded_at is null
+      and (p_user is null or x.borrower_user_id = p_user)
+      and (x.on_hold_since is null or x.on_hold_reason = 'awaiting_proof')
+  loop
+    if l.on_hold_reason = 'awaiting_proof' then
+      begin
+        perform app_private.papers_recheck(l);
+      exception when others then
+        raise warning 'sync_proof_holds(%): %', l.id, sqlerrm;
+      end;
+      -- Closing a link above runs this again for them (proof_request_syncs_holds): it may be back on the board already.
+      select * into l from public.loans x where x.id = l.id and x.loan_status = 'Requested' and x.on_hold_reason = 'awaiting_proof';
+      if not found then continue; end if;
+    end if;
+    needed := app_private.proof_hold_needed(l);
+    if needed and l.on_hold_since is null then
+      update public.loans set on_hold_since = now(), on_hold_reason = 'awaiting_proof' where id = l.id and on_hold_since is null;
+    elsif not needed and l.on_hold_reason = 'awaiting_proof' then
+      select coalesce(u.loan_access_status::text, '') = 'rejected', u.video_call_starts_at into rejected, starts
+      from public.users u where u.id = l.borrower_user_id;
+      if rejected then continue; end if;                           -- turned down: never back on the board
+      -- A missed call is its own hold (same rule as hold_requests_on_call_change): parking for info may have covered it.
+      select v.kind = 'no_show' and v.recorded_at > coalesce(
+               (select max(f.funded_at) from public.loans f where f.borrower_user_id = l.borrower_user_id), '-infinity'::timestamptz)
+        into missed
+      from public.video_call_no_shows v
+      where v.user_id = l.borrower_user_id and v.active order by v.recorded_at desc limit 1;
+      if not coalesce(missed, false) then
+        update public.loans set on_hold_since = null, on_hold_reason = null where id = l.id and on_hold_reason = 'awaiting_proof';
+        back := back || l.id;
+      elsif starts > now() then                                    -- they booked again: shown, and held if they cancel
+        update public.loans set on_hold_since = null, on_hold_reason = 'rebooked' where id = l.id and on_hold_reason = 'awaiting_proof';
+        back := back || l.id;
+      else
+        update public.loans set on_hold_since = now(), on_hold_reason = 'no_show' where id = l.id and on_hold_reason = 'awaiting_proof';
+      end if;
+    end if;
+  end loop;
+  return back;
 end;
 $function$;

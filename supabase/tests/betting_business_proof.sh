@@ -214,6 +214,17 @@ check 'no ID name on file: two words are enough' "select public.sign_proof_promi
 check 'the rest is still asked' "$(line 08)" 'papers_bill'
 check 'and still holds' "$(held g)" 'awaiting_proof'
 
+# --- All in one transaction (the clock stands still): the proof is ok, the promise is made, and nothing trips over itself.
+user 09; paid 09; said_yes 09; ins r 09
+one() { val "begin; set local test.admin = 'yes'; select public.betting_proof_ask('$(id 09)', '{\"php\": 800, \"open\": 0}');
+  update public.proof_requests set status = 'submitted', submitted_at = now() where user_id = '$(id 09)' and status = 'open';
+  select public.review_proof_request((select id from public.proof_requests where user_id = '$(id 09)' and status = 'submitted'), 'ok');
+  select 'end ' || (select on_hold_reason from public.loans where tracking_id = 'r') || ' ' || ($(line 09)); commit;" | grep '^end'; }
+n=$((n + 1)); got=$(one || true)
+if [ "$got" = 'end awaiting_proof bet_promise' ]; then ok=$((ok + 1)); else echo "FAIL one transaction: got [$got]"; fi
+check 'then signed: on the board' "select public.sign_proof_promise('$(tok 09)', 'Cara Lim')->>'ok'" 'true'
+check 'on the board after signing' "$(held r)" '-'
+
 # --- They came back after the 24 hours: the same link, sent again.
 gone b
 run -c "update public.proof_requests set expires_at = now() - interval '1 day', sent_at = now() - interval '9 days' where user_id = '$(id 02)' and created_by = 'Betting rule'"
