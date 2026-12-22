@@ -19,7 +19,8 @@ begin
       select jsonb_object_agg(s.key, s.value) from public.telegram_bot_settings s
       where s.key in ('prescreen_auto_good_at', 'prescreen_auto_reject', 'prescreen_auto_reject_at', 'goal_check', 'paper_cut_off',
         'proof_required', 'papers_rule', 'electric_bill_always', 'paper_checks', 'raise_needs_proof', 'request_decline',
-        'proof_guard', 'signup_no_papers', 'income_doc_gambling_reject', 'linked_auto_reject', 'linked_auto_block', 'linked_new_hold')
+        'proof_guard', 'signup_no_papers', 'income_doc_gambling_reject', 'linked_auto_reject', 'linked_auto_block', 'linked_new_hold',
+        'unread_photo_blocks')
     ), '{}'::jsonb),
     'declines', coalesce((
       select jsonb_agg(jsonb_build_object('user_id', d.user_id, 'reasons', d.reasons, 'mode', d.mode, 'created_at', d.created_at)

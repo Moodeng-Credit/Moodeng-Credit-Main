@@ -81,6 +81,8 @@ describe('the list of rules', () => {
       expect(of('money doesn’t fit them: frequent gambling transactions'.replace('’', "'"))).toBe('betai');
       expect(of("money doesn't fit them: high inflow for a small shop")).toBe('bigmoney');
       expect(of('says ₱25,000, document shows about ₱193,000 monthly in')).toBe('mismatch');
+      expect(of('photo 2 of 3 cannot be read (blurry). Nothing was counted: ask for it again.')).toBe('oneunread');
+      expect(of('income proof not readable')).toBe('unreadable');
       expect(of('a sentence no rule knows')).toBe(OTHER.new.id);
    });
 });

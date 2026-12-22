@@ -240,6 +240,16 @@ export const RULES: Rule[] = [
       on: notOff('proof_required')
    },
    {
+      id: 'oneunread',
+      group: 'proof',
+      name: 'One bad photo stops the send',
+      when: 'One photo, scan or file in the send cannot be read. A clear photo that is just not a paper stops nothing.',
+      effect: 'ask',
+      then: 'Nothing in that send counts, and we ask for all of it again.',
+      mark: /nothing was counted/,
+      on: isOn('unread_photo_blocks')
+   },
+   {
       id: 'unreadable',
       group: 'proof',
       name: 'Could not be read',
@@ -522,6 +532,15 @@ export const RULES: Rule[] = [
       when: 'Not readable, a password, the amounts cut off, or the wrong paper.',
       effect: 'ask',
       then: 'We say what is wrong and ask again.'
+   },
+   {
+      id: 'f_all',
+      group: 'fit',
+      name: 'One bad photo stops the send',
+      when: 'One photo, scan or file in the send cannot be read. A clear photo that is just not a paper stops nothing.',
+      effect: 'ask',
+      then: 'Nothing in that send counts, and we ask for all of it again. Half a paper is not counted either, and a person looks.',
+      on: isOn('unread_photo_blocks')
    },
    {
       id: 'f_name',
