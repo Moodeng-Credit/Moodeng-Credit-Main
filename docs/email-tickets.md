@@ -36,6 +36,23 @@ customer ──email──▶ support@moodeng.app (PrivateEmail)
   secret, parses the email, finds-or-creates the conversation, and posts into Discord (creating a
   forum thread on first contact, appending on replies). Deployed to prod (`verify_jwt=false`).
 
+## Papers a borrower emails (2026-12-23)
+
+An email with files from a borrower's own address puts them on the account by itself:
+
+1. `email-inbound` finds the account (`email_paper_owner`: the exact confirmed address, one account only, never the team,
+   lenders, test accounts or people we turned down) and notes the email (`email_papers_note`, table `email_paper_pickups`).
+   The ticket lists the files and says whether they are being added.
+2. `kyc-cross-check` `{"email_papers": id}` (`_shared/emailPapers.ts`) fetches the email again from Resend by its id and
+   needs a **DMARC pass**. Without it nothing is added and the team is told.
+3. An AI says what each file is. An electric bill and a GScore take the loan form's own read; the rest goes in on a proof
+   link that is already sent (`proof_requests.created_by = 'Email'`). Nothing is approved and nobody is messaged by this
+   code; the proof link's own rules (betting, a locked PDF's password) still apply.
+4. `email-papers-retry` (every 5 minutes) takes the ones that did not finish. Three tries, then the team is told.
+
+Switch: `telegram_bot_settings.email_papers` = `on`. Anything else: an email is only a ticket. To see what would happen with
+an email we already got, without doing it: `{"email_papers_dry": "<Message-ID>"}`.
+
 ## One-time setup (external — dashboards, not code)
 
 1. **Supabase → Edge Functions → Secrets**

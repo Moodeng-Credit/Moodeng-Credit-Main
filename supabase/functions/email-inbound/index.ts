@@ -180,7 +180,8 @@ const hydrateFromResend = async (payload: Record<string, unknown>): Promise<Reco
             text: typeof full.text === 'string' ? decodeDataUri(full.text) : undefined,
             html: typeof full.html === 'string' ? decodeDataUri(full.html) : undefined,
             headers: full.headers ?? data.headers,
-            message_id: full.message_id ?? data.message_id
+            message_id: full.message_id ?? data.message_id,
+            attachments: full.attachments ?? data.attachments
          }
       };
    } catch (err) {
@@ -221,6 +222,37 @@ const findReplyToken = (toList: string[]): string | null => {
       if (m) return m[1].toLowerCase();
    }
    return null;
+};
+
+/** The names of the files on the email. Pure. */
+const fileNames = (payload: Record<string, unknown>): string[] => {
+   const list = (payload.data as Record<string, unknown> | undefined)?.attachments;
+   return Array.isArray(list) ? list.map((f, i) => String((f as { filename?: unknown } | null)?.filename ?? '').trim() || `file ${i + 1}`) : [];
+};
+
+/** Start putting the files on the sender's account. Null = not theirs to add, or switched off. Never throws. */
+// deno-lint-ignore no-explicit-any
+const notePapers = async (supabase: any, payload: Record<string, unknown>, email: InboundEmail): Promise<string | null> => {
+   const id = (payload.data as Record<string, unknown> | undefined)?.email_id;
+   if (payload.type !== 'email.received' || typeof id !== 'string') return null;
+   try {
+      const { data: owner, error } = await supabase.rpc('email_paper_owner', { p_email: email.fromEmail });
+      if (error) throw new Error(error.message);
+      if (!owner) return null;
+      const noted = await supabase.rpc('email_papers_note', { p_email_id: id, p_message_id: email.messageId, p_user: owner });
+      if (noted.error) throw new Error(noted.error.message);
+      return noted.data ?? null;
+   } catch (err) {
+      console.error('[email-inbound] papers not picked up', err instanceof Error ? err.message : err);
+      return null;
+   }
+};
+
+const filesNote = (names: string[], pickup: string | null): string => {
+   const shown = names.slice(0, 5).map((x) => x.slice(0, 60)).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '');
+   return `📎 ${names.length} ${names.length === 1 ? 'file' : 'files'}: ${shown}\n${
+      pickup ? 'Checking them now. If they are papers, they go on this borrower’s account by themselves.' : 'Not added to any account. Open the email to see them.'
+   }`;
 };
 
 type Conversation = { id: string; token: string; discord_thread_id: string | null; reply_token: string; status: string };
@@ -328,8 +360,13 @@ serve(async (req) => {
       }
    }
 
+   // Files on it: a borrower's own papers go on their account by themselves (kyc-cross-check, _shared/emailPapers.ts,
+   // which fetches the email again and proves the sender first). The ticket says which files came and what happens.
+   const files = fileNames(payload);
+   const pickup = files.length ? await notePapers(supabase, payload, email) : null;
+   const filesText = files.length ? `\n\n${filesNote(files, pickup)}` : '';
    // What lands in the ticket: subject first, then the body. The sender isn't verified, so say so.
-   const ticketText = `📧 ${email.subject}\n\n${email.body || '(empty email)'}`;
+   const ticketText = `📧 ${email.subject}\n\n${(email.body || '(empty email)').slice(0, 3000)}${filesText}`;
    const postEmail = async (conv: Conversation) => {
       if (await postToTicket(conv, ticketText)) return;
       await alertTeam(

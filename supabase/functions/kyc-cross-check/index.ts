@@ -1,3 +1,4 @@
+import { emailPapersDeps, emailPapersDry, processEmailPapers } from '../_shared/emailPapers.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -394,6 +395,10 @@ serve(async (req) => {
       proof_request?: string;
       proof_request_send?: string;
       proof_answers?: string;
+      /** An email_paper_pickups id: papers a borrower emailed (emailPapers.ts). */
+      email_papers?: string;
+      /** A Message-ID: what would happen with that email. Writes nothing. */
+      email_papers_dry?: string;
       proof_questions_try?: string;
       asks?: unknown;
       proof_guard?: boolean;
@@ -666,6 +671,22 @@ serve(async (req) => {
             after: typeof body.after === 'string' ? body.after : undefined
          })
       );
+   }
+   // Papers a borrower emailed to support@ (email_papers_note, and its retry job). Answers at once and works on after it:
+   // pg_net waits 30 s, and downloading, sorting and reading takes longer.
+   if (typeof body.email_papers === 'string') {
+      if (!UUID_RE.test(body.email_papers)) return jsonResponse({ error: 'bad email_papers id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const work = processEmailPapers(emailPapersDeps(svc), body.email_papers).catch((err) =>
+         console.error('email papers failed', err instanceof Error ? err.message : err)
+      );
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
+      else await work;
+      return jsonResponse({ ok: true });
+   }
+   if (typeof body.email_papers_dry === 'string') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await emailPapersDry(svc, body.email_papers_dry).catch((err) => ({ ok: false, error: err instanceof Error ? err.message : String(err) })));
    }
    // Proof requests ride here too: {"proof_request": id} = tell the team it came in,
    // {"proof_request_send": id} = send the link to the applicant. See _shared/proofRequests.ts.

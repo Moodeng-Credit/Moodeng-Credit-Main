@@ -536,6 +536,15 @@ export const RULES: Rule[] = [
       on: id === 'papers_electric' ? (s) => isOn('papers_rule')(s) && Boolean(s.electric_bill_always) : isOn('papers_rule')
    })),
    {
+      id: 'p_email',
+      group: 'papers',
+      name: 'Papers sent by email',
+      when: 'They email a PDF or photo to support@ from the address on their account, and the email proves it is really from them.',
+      effect: 'note',
+      then: 'The papers go on their account by themselves, with the same checks. A history or electric bill that reads well counts right away. Other papers wait for a person. If we cannot prove who sent it, nothing is added and the team is told.',
+      on: isOn('email_papers')
+   },
+   {
       id: 'f_short',
       group: 'fit',
       name: 'Too few days, or too old',

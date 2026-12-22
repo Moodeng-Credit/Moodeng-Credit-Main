@@ -163,8 +163,14 @@ function RequestCard({
                   {expired ? <span className="ml-2 rounded-lg bg-[#5a2a2a] px-2 py-0.5 text-sm text-[#f2c4bf]">Expired</span> : null}
                </p>
                <p className="text-sm text-[#a89bb8]">
-                  Asked {bkk(r.created_at)}
-                  {r.created_by ? ` by ${r.created_by}` : ''} · {sent} · {seen}
+                  {r.created_by === 'Email' ? (
+                     <>📧 Came by email {bkk(r.created_at)}</>
+                  ) : (
+                     <>
+                        Asked {bkk(r.created_at)}
+                        {r.created_by ? ` by ${r.created_by}` : ''} · {sent} · {seen}
+                     </>
+                  )}
                   {r.submitted_at ? ` · 📥 Sent back ${bkk(r.submitted_at)}` : ''}
                </p>
                {parked !== undefined ? (
