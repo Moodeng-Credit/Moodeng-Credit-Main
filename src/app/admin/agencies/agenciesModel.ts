@@ -108,8 +108,10 @@ export const agreementLine = (worker: Pick<AgencyWorker, 'consent_at' | 'consent
 };
 
 const REASONS: Record<string, string> = {
-   before_payday: "asked after this pay day's list",
-   list_closed: 'list already sent',
+   // No pay day falls between the day the loan was funded and its due day, so it was never on a list.
+   before_payday: 'due before the next pay day',
+   // Its pay day's list was already sent, landed or closed when the loan was funded.
+   list_closed: 'that list was already sent',
    consent_off: 'turned it off',
    left: 'left the company',
    no_pay: 'no pay this time',

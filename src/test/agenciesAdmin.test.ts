@@ -100,6 +100,8 @@ describe('words and checks', () => {
       expect(rowStateText({ state: 'not_taken', reason: 'no_pay' }, true)).toBe('Pays themselves: pay did not come');
       expect(rowStateText({ state: 'not_taken', reason: 'no_pay' })).toBe('Company could not take it: no pay this time');
       expect(rowStateText({ state: 'self', reason: 'consent_off' })).toBe('Pays themselves: turned it off');
+      expect(rowStateText({ state: 'self', reason: 'before_payday' })).toBe('Pays themselves: due before the next pay day');
+      expect(rowStateText({ state: 'self', reason: 'list_closed' })).toBe('Pays themselves: that list was already sent');
       expect(rulesLine({ move_max_days: 7, sent_days: null, max_total_days: 14, team_max_total_days: 30 })).toBe(
          'A company can move a pay day once, up to 7 days. What "Sent" adds: not set. The team can move up to 30 days in all.'
       );

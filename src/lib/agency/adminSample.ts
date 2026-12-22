@@ -1,5 +1,5 @@
 // A made-up board for Admin → Agencies: made-up companies, people, amounts and links. It shows every part of the
-// screen without an account (src/app/admin/agencies/AgenciesPreview.tsx). The sums and labels are worked out the
+// screen without an account (src/views/dashboard-v2/AgenciesPreview.tsx). The sums and labels are worked out the
 // way the server does it (public.admin_agency_board), so the sample cannot say something the real board never says.
 import type {
    AgencyBoard,

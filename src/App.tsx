@@ -199,7 +199,7 @@ const UserDossierPage = lazy(() => import('@/app/admin/user/UserDossierPage'));
 const IncomeCheckDetailPage = lazy(() => import('@/app/admin/incomeCheck/IncomeCheckDetailPage'));
 const LessonsPreviewPage = lazy(() => import('@/app/admin/LessonsPreviewPage'));
 const CallTodayPreview = lazy(() => import('@/views/dashboard-v2/CallTodayPreview'));
-const AgenciesPreview = lazy(() => import('@/app/admin/agencies/AgenciesPreview'));
+const AgenciesPreview = lazy(() => import('@/views/dashboard-v2/AgenciesPreview'));
 
 function Layout({ children }: { children: React.ReactNode }) {
    return (
