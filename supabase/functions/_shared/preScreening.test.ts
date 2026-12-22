@@ -153,7 +153,7 @@ Deno.test('pre-screening: decision buttons parse, and nothing else does', () => 
    assertEquals(parsePreScreeningCallback(undefined), null);
 });
 
-import { combineReads } from './preScreening.ts';
+import { combineReads, flagsOnce } from './preScreening.ts';
 
 Deno.test('pre-screening: 3 reads are averaged per answer, flags merged without repeats', () => {
    const out = combineReads([
@@ -335,4 +335,19 @@ Deno.test('pre-screening: borrower line on a decided card', () => {
    assertEquals(borrowerLine(false, 2, 2), '👤 Already a borrower — 2 loans, all repaid');
    assertEquals(borrowerLine(true, 0, 0), '🔓 Already approved to borrow (no loan yet)');
    assertEquals(borrowerLine(false, 0, 0), null);
+});
+
+Deno.test('three reads that say the same warning say it once, and a different one is not pushed off', () => {
+   const turnover = (n: string) => `money doesn't fit them: ${n}`;
+   assertEquals(
+      flagsOnce([
+         [turnover('₱490k turnover'), 'only part of the month shown — ask for the whole month'],
+         [turnover('nearly ₱500k in'), 'said ₱40,000, shows ₱15,000', turnover('2 BingoPlus lines')],
+         [turnover('money passing through'), 'only part of the month shown (2026-12-01 to 2026-12-02), ask for the whole month', 'photo shows a screen']
+      ]),
+      [turnover('₱490k turnover'), 'only part of the month shown — ask for the whole month', 'said ₱40,000, shows ₱15,000', turnover('2 BingoPlus lines'), 'photo shows a screen']
+   );
+   // One read naming two different pairs of names keeps both.
+   assertEquals(flagsOnce([['different names: A vs B', 'different names: A vs C'], ['different names: B vs A']]).length, 2);
+   assertEquals(combineReads([{ flags: ['x', ' x '] }, { flags: ['x', 'y'] }])?.flags, ['x', 'y']);
 });
