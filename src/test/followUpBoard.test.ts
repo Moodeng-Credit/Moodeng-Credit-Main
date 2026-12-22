@@ -11,6 +11,8 @@ import {
    contactLine,
    contractBlocks,
    doneCountsLine,
+   extendChoices,
+   extendDetails,
    FOLLOW_UP_SAMPLE,
    followUpMessage,
    followUpMessages,
@@ -35,6 +37,7 @@ import {
    splitRows,
    summaryLines,
    tidyName,
+   todayCounts,
    whatsAppLink
 } from '@/lib/followUpBoard';
 
@@ -926,5 +929,70 @@ describe('contract', () => {
       expect(after.contract_needed).toBe(false);
       expect(after.contract).toMatchObject({ signed: true, signed_name: 'Hana Helper', signed_at: '2026-12-20T10:24:00.000Z' });
       expect(applyLocalSignature({ ...FOLLOW_UP_SAMPLE, contract: null }, 'Hana Helper').contract).toBeNull();
+   });
+});
+
+describe('paid extension on a card', () => {
+   const raw = (over: Record<string, unknown> = {}, offer: Record<string, unknown> = {}) =>
+      parseFollowUpBoard({
+         allowed: true,
+         due_soon: [
+            {
+               key: 'k',
+               first_name: 'Sol',
+               whatsapp: '639170000001',
+               whatsapp_verified: true,
+               owed: 16.5,
+               due_date: '2026-12-24',
+               days_left: 2,
+               ...over
+            }
+         ],
+         extend: {
+            k: {
+               due_on: '2026-12-24',
+               week: { days: 7, fee: 1, new_due_on: '2026-12-31', owed_after: 17.5 },
+               month: { days: 30, fee: 3, new_due_on: '2027-01-23', owed_after: 19.5 },
+               ...offer
+            }
+         }
+      }).due_soon[0];
+
+   it('says what each choice costs, on the card, in the message and on a call', () => {
+      const r = raw();
+      expect(extendChoices(r)).toBe('1 week for $1 or 1 month for $3');
+      expect(extendDetails(r)).toEqual(['1 week: +$1, pays $17.50 by Dec 31', '1 month: +$3, pays $19.50 by Jan 23']);
+      expect(followUpMessages(r, 'soon').at(-1)?.text).toBe(
+         'Hi Sol, this is the Moodeng team. If you can\'t pay by Dec 24, you can extend: 1 week for $1 or 1 month for $3. Open moodeng.app, find "Can\'t pay on time?" and tap "Extend my due date". Please do it by Dec 24.'
+      );
+      expect(callLines(r, 'soon')?.at(-1)).toBe("If they can't pay on time: You can extend in the app, 1 week for $1 or 1 month for $3.");
+      // The main button still sends the plain reminder.
+      expect(followUpMessage(r, 'soon')).not.toContain('extend');
+   });
+
+   it('only the week when the month is not offered', () => {
+      expect(extendChoices(raw({}, { month: null }))).toBe('1 week for $1');
+   });
+
+   it('nothing when it would not match the card, or nothing is offered', () => {
+      expect(extendChoices(raw({ loans: 2 }))).toBeNull();
+      expect(extendChoices(raw({ due_date: '2026-12-25' }))).toBeNull();
+      expect(extendChoices(raw({}, { week: null, month: null }))).toBeNull();
+      expect(extendChoices(raw({}, { week: { fee: 'x' }, month: null }))).toBeNull();
+      expect(followUpMessages(raw({ loans: 2 }), 'soon')).toHaveLength(3);
+   });
+
+   it('never told to a number that may not be theirs', () => {
+      const r = raw({ whatsapp_verified: false });
+      expect(followUpMessages(r, 'soon').map((m) => m.id)).toEqual(['hello']);
+      expect(callLines(r, 'soon')).toBeNull();
+   });
+});
+
+describe('todayCounts', () => {
+   it('Soon: only people due within 3 days are left today; other lists count everyone', () => {
+      const rows = [0, 3, 4, 9].map((d) => ({ ...row, key: `d${d}`, days_left: d }));
+      expect(todayCounts(rows, 'soon', NOW)).toEqual({ left: 2, done: 0 });
+      expect(todayCounts(rows, 'overdue', NOW)).toEqual({ left: 4, done: 0 });
    });
 });

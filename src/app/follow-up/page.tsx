@@ -19,11 +19,14 @@ import {
    badCallTime,
    callLines,
    callLink,
+   canWait,
    contactBy,
    contactLine,
    type ContractBlock,
    contractBlocks,
    doneCountsLine,
+   extendChoices,
+   extendDetails,
    fetchFollowUpBoard,
    findRows,
    FOLLOW_UP_RESULTS,
@@ -51,10 +54,12 @@ import {
    resultWords,
    rowParts,
    saveFollowUpResult,
+   shortDay,
    signedWhen,
    signErrorKind,
    signFollowUpContract,
    signNameProblem,
+   SOON_CONTACT_DAYS,
    splitRows,
    summaryLines,
    tidyName,
@@ -421,7 +426,7 @@ const NO_ANSWER_NOTES = ['Cannot be reached', 'Rang, no answer'] as const;
 
 const NOT_SAVED = 'This contact is not saved yet. Check your internet, then tap Save. Or close without saving.';
 
-function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions }) {
+function ResultPicker({ picker, actions, extend }: { picker: Picker; actions: Actions; extend: string | null }) {
    const today = manilaDay();
    const [result, setResult] = useState<FollowUpResult | null>(null);
    const [day, setDay] = useState(addDays(today, 1));
@@ -546,6 +551,11 @@ function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions })
                ))}
             </div>
          ) : null}
+         {result === 'cant_pay' && extend ? (
+            <p className="mt-3 text-[14px] leading-5 text-[#45556c] dark:text-[#b9adc9]" data-testid="follow-up-tell-extend">
+               Did you tell them they can extend? <span className="font-semibold">{extend}</span>, in the app.
+            </p>
+         ) : null}
          {result === 'will_pay' ? (
             <label className="mt-3 block text-[14px] text-[#45556c] dark:text-[#b9adc9]">
                Which day?
@@ -620,6 +630,7 @@ function RowCard({
    const by = contactBy(row);
    const open = actions.picker?.key === row.key ? actions.picker : null;
    const parts = rowParts(row, kind);
+   const canExtend = kind === 'soon' ? extendDetails(row) : [];
    const resultId = row.open_call_id ?? row.last_contact_id;
    const under = [parts.sub, kind !== 'new' ? leftInAll(row) : null, row.loans > 1 ? `${row.loans} loans` : null]
       .filter(Boolean)
@@ -662,6 +673,16 @@ function RowCard({
                </p>
             ))}
          </div>
+         {canExtend.length ? (
+            <div className="mt-2 text-[13px] leading-[18px] text-[#45556c] dark:text-[#b9adc9]" data-testid="follow-up-extend">
+               <p className="font-semibold">Can extend in the app until {shortDay(row.due_date)}</p>
+               {canExtend.map((l) => (
+                  <p key={l} className="tabular-nums">
+                     {l}
+                  </p>
+               ))}
+            </div>
+         ) : null}
          {line ? (
             <div className="mt-2 text-[14px] leading-5">
                <p className={clsx('font-semibold', line.warn ? WARN : 'text-[#45556c] dark:text-[#b9adc9]')}>
@@ -694,7 +715,7 @@ function RowCard({
             </button>
          ) : null}
          <ContactButtons row={row} kind={kind} actions={actions} quiet={unsaved} />
-         {open && !actions.readOnly ? <ResultPicker key={row.key} picker={open} actions={actions} /> : null}
+         {open && !actions.readOnly ? <ResultPicker key={row.key} picker={open} actions={actions} extend={extendChoices(row)} /> : null}
       </li>
    );
 }
@@ -1330,7 +1351,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
             actions={actions}
          />
       ) : null;
-   const counts = listTab ? todayCounts(rowsOf(board, listTab)) : null;
+   const counts = listTab ? todayCounts(rowsOf(board, listTab), listTab) : null;
    // Someone calls her back: find them on any list.
    const searching = !!listTab && search.trim().length >= 2;
    const found = searching ? LISTS.map((kind) => ({ kind, rows: findRows(rowsOf(board, kind), search) })) : [];
@@ -1424,9 +1445,9 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                   className="mt-4 block min-h-[46px] w-full rounded-full border border-[#d9d0ff] bg-white px-5 text-[16px] text-[#2f2540] placeholder:text-[#8b7fa0] focus:border-[#6b55f7] focus:outline-none dark:border-[#4a3f5a] dark:bg-[#1c1727] dark:text-[#e6def2]"
                />
             ) : null}
-            {counts && !searching && counts.left + counts.done > 0 ? (
+            {counts && !searching && !isEmpty ? (
                <p className={clsx('mt-3 px-1 text-[14px] font-semibold tabular-nums', MUTED)} data-testid="follow-up-today">
-                  {counts.left > 0 ? `${counts.left} left today` : 'All done for today'}
+                  {counts.left > 0 ? `${counts.left} left today` : counts.done > 0 ? 'All done for today' : 'Nobody left to contact today'}
                   {counts.done > 0 ? ` · ${counts.done} done` : ''}
                </p>
             ) : null}
@@ -1516,14 +1537,15 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                   {listTab === 'soon' ? (
                      <>
                         <Group
-                           title="Due today and in the next 2 days"
-                           rows={split.top.filter((r) => r.days_left <= 2)}
+                           title={`Due today and in the next ${SOON_CONTACT_DAYS} days`}
+                           rows={split.top.filter((r) => !canWait(r, listTab))}
                            kind={listTab}
                            actions={actions}
                         />
                         <Group
-                           title="Due in 3 to 10 days"
-                           rows={split.top.filter((r) => r.days_left > 2)}
+                           title={`Due in ${SOON_CONTACT_DAYS + 1} to 10 days`}
+                           hint={`They can wait. Contact them from ${SOON_CONTACT_DAYS} days before.`}
+                           rows={split.top.filter((r) => canWait(r, listTab))}
                            kind={listTab}
                            actions={actions}
                         />
