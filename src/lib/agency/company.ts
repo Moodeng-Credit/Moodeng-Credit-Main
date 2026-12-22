@@ -5,7 +5,8 @@
 // Switch: telegram_bot_settings 'agency_flow' (off | test | on), off by default. While it is off every link is
 // closed and every call answers 'closed'.
 //
-// Server: migration 20261223040000_agency_flow.sql. A company contact opens the page with a private link
+// Server: migrations 20261223040000_agency_flow.sql and 20261223050000_agency_limit_and_pesos.sql (the company's
+// limit, and lists in pesos). A company contact opens the page with a private link
 // (moodeng.app/company#SECRET, see ./link.ts); there is no sign-in. The server answers only what the page may
 // show: names, statuses, amounts to take, dates. Never why someone borrows, their papers, limit or record.
 //
@@ -13,6 +14,8 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export type PayRail = 'bank' | 'wise' | 'payoneer' | 'usdc' | 'other';
+/** The money a company's lists are in. Loans are always in dollars; a peso list has one fixed rate. */
+export type ListCurrency = 'USD' | 'PHP';
 export type StaffStatus = 'asked' | 'confirmed' | 'declined' | 'left' | 'withdrawn';
 export type StaffRow = {
    key: string;
@@ -32,7 +35,16 @@ export const NOT_TAKEN_REASONS = [
    { key: 'other', label: 'Other' }
 ] as const;
 export type NotTakenReason = (typeof NOT_TAKEN_REASONS)[number]['key'];
-export type ListRow = { key: string; name: string; status: ListRowStatus; amount: number | null; reason: string | null };
+export type ListRow = {
+   key: string;
+   name: string;
+   status: ListRowStatus;
+   /** What to take, in the list's money. */
+   amount: number | null;
+   /** The same in dollars, on a peso list only. */
+   usd: number | null;
+   reason: string | null;
+};
 
 export type PaydayStatus = 'open' | 'sent' | 'landed' | 'paid' | 'closed';
 export type PaydayList = {
@@ -49,6 +61,11 @@ export type PaydayList = {
    sentOn: string | null;
    sentRef: string | null;
    landedOn: string | null;
+   currency: ListCurrency;
+   /** Pesos to 1 dollar, fixed for this list. Null on a dollar list. */
+   rate: number | null;
+   /** A peso list with no rate yet: nothing to copy or send. */
+   waiting: boolean;
    total: number;
    rows: ListRow[];
 };
@@ -64,7 +81,8 @@ export type ActivityKind =
    | 'pay_late'
    | 'sent'
    | 'landed'
-   | 'no_pay';
+   | 'no_pay'
+   | 'limit_set';
 export type ActivityItem = {
    /** ISO time. */
    at: string;
@@ -77,6 +95,7 @@ export type ActivityItem = {
    moved: number | null;
    late: number | null;
    amount: number | null;
+   currency: ListCurrency;
    sentOn: string | null;
    landedOn: string | null;
    reason: string | null;
@@ -85,7 +104,16 @@ export type ActivityItem = {
 export type CompanyPage = {
    /** Today in Manila, 'YYYY-MM-DD'. */
    today: string;
-   company: { name: string; payRail: PayRail; staffCode: string; paydayDays: number[] | null; payNote: string | null };
+   company: {
+      name: string;
+      payRail: PayRail;
+      staffCode: string;
+      paydayDays: number[] | null;
+      payNote: string | null;
+      currency: ListCurrency;
+      /** The most that comes out of one person's pay on one pay day, in `currency`. Null = no limit. */
+      limit: number | null;
+   };
    contactName: string;
    /** How far the company may move a pay day by itself, and what "Sent" adds. Null = not offered now. */
    rules: { moveMaxDays: number | null; sentDays: number | null };
@@ -117,6 +145,13 @@ export const COMPANY_COPY = {
    noStaffTitle: 'No one has asked yet.',
    noStaffBody: 'Give your staff the code above. When they ask, they show up here.',
    allConfirmed: 'All confirmed',
+   limitTitle: 'Most from one person’s pay',
+   limitHelp: 'Each payday. They pay the rest themselves.',
+   noLimit: 'No limit',
+   setLimit: 'Set a limit',
+   change: 'Change',
+   save: 'Save',
+   limitChanged: 'Your page changed. Check the amount and save again.',
    paydayList: 'Payday list',
    takeFromPay: 'Take from pay',
    comesOutItself: 'Comes out by itself',
@@ -142,6 +177,8 @@ export const COMPANY_COPY = {
    closedBody: 'Ask your Moodeng contact for a new one.',
    failed: 'That did not work. Try again.',
    tryAgain: 'Try again',
+   notReady: 'Not ready yet',
+   notReadyBody: 'We are waiting for a new peso rate. The amounts show here when we have it.',
    listChanged: 'The list changed. Check the total and send again.',
    whatIs: 'What Moodeng Credit is'
 } as const;
@@ -182,8 +219,32 @@ export const addDays = (isoDay: string, n: number): string => {
    return new Date(Date.UTC(p.y, p.m - 1, p.d + n)).toISOString().slice(0, 10);
 };
 
-/** 16.5 → '$16.50'. */
-export const money = (amount: number | null | undefined): string => `$${(Number.isFinite(amount) ? (amount as number) : 0).toFixed(2)}`;
+/** 16.5 → '$16.50'. In pesos: 1060 → '₱1,060'. */
+export const money = (amount: number | null | undefined, currency: ListCurrency = 'USD'): string => {
+   const n = Number.isFinite(amount) ? (amount as number) : 0;
+   if (currency === 'USD') return `$${n.toFixed(2)}`;
+   return `₱${n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
+};
+
+/** A limit as a company reads it: '₱3,000', '$50', '$12.50'. */
+export const limitText = (limit: number, currency: ListCurrency): string => money(limit, currency).replace(/\.00$/, '');
+
+/** Under a peso list's total: the rate its amounts were worked out with. */
+export const rateLine = (rate: number | null): string | null => (rate ? `₱${rate.toFixed(2)} to $1, fixed for this list` : null);
+
+const LIMIT_RANGE: Record<ListCurrency, [number, number]> = { USD: [1, 10_000], PHP: [50, 500_000] };
+/** A typed limit, checked the way the server checks it: whole pesos, or dollars and cents. Null = it does not work. */
+export const parseLimit = (text: string, currency: ListCurrency): number | null => {
+   const clean = text.replace(/[₱$,\s]/g, '');
+   if (!(currency === 'PHP' ? /^\d+$/ : /^\d+(\.\d{1,2})?$/).test(clean)) return null;
+   const n = Number(clean);
+   const [least, most] = LIMIT_RANGE[currency];
+   return n >= least && n <= most ? n : null;
+};
+export const limitRule = (currency: ListCurrency): string => {
+   const [least, most] = LIMIT_RANGE[currency].map((n) => (currency === 'PHP' ? '₱' : '$') + n.toLocaleString('en-US'));
+   return `${currency === 'PHP' ? 'Whole pesos' : 'An amount'} from ${least} to ${most}.`;
+};
 
 const ordinal = (d: number): string => {
    if (d % 100 >= 11 && d % 100 <= 13) return `${d}th`;
@@ -282,10 +343,16 @@ export const rowLine = (row: ListRow, auto: boolean): string => {
 
 /** The list to paste next to a company's own payroll: one line per person still to take from, name, tab, amount.
  *  A name is never pasted as a formula: one that starts like it gets the ' a sheet reads as "this is text". */
-export const listAsText = (list: Pick<PaydayList, 'rows'>): string =>
+export const listAsText = (list: Pick<PaydayList, 'rows' | 'currency'>): string =>
    list.rows
       .filter((row) => row.status === 'take' && row.amount !== null)
-      .map((row) => `${row.name.replace(/\s+/g, ' ').trim().replace(/^(?=[=+\-@])/, "'")}\t${(row.amount as number).toFixed(2)}`)
+      .map(
+         (row) =>
+            `${row.name
+               .replace(/\s+/g, ' ')
+               .trim()
+               .replace(/^(?=[=+\-@])/, "'")}\t${(row.amount as number).toFixed(list.currency === 'PHP' ? 0 : 2)}`
+      )
       .join('\n');
 
 /** Under a name on the staff page. */
@@ -334,11 +401,15 @@ export const activityLine = (item: ActivityItem): { text: string; when: string }
             return `${did} said pay is late: ${shortDay(item.from)} to ${shortDay(item.to)}. ${tail}`;
          }
          case 'sent':
-            return `${did} marked ${money(item.amount)} as sent${item.sentOn ? ` on ${shortDay(item.sentOn)}` : ''}.`;
+            return `${did} marked ${money(item.amount, item.currency)} as sent${item.sentOn ? ` on ${shortDay(item.sentOn)}` : ''}.`;
          case 'landed':
             return `The transfer landed${item.landedOn ? ` on ${shortDay(item.landedOn)}` : ''}.`;
          case 'no_pay':
             return 'Moodeng closed a list: the pay did not come.';
+         case 'limit_set':
+            return item.amount === null
+               ? `${did} took the limit off.`
+               : `${did} set a limit: ${limitText(item.amount, item.currency)} from one person’s pay, each payday.`;
       }
    })();
    return { text, when: clock(item.at) };
@@ -375,8 +446,10 @@ const KINDS = [
    'pay_late',
    'sent',
    'landed',
-   'no_pay'
+   'no_pay',
+   'limit_set'
 ] as const;
+const currencyOf = (v: unknown): ListCurrency => (v === 'PHP' ? 'PHP' : 'USD');
 
 const parseStaff = (raw: unknown): StaffRow[] =>
    (Array.isArray(raw) ? raw : []).flatMap((item) => {
@@ -389,7 +462,18 @@ const parseRows = (raw: unknown): ListRow[] =>
    (Array.isArray(raw) ? raw : []).flatMap((item) => {
       const v = obj(item);
       const [key, name, status] = [str(v.key), str(v.name), oneOf(v.status, ROW_STATUSES)];
-      return key && name && status ? [{ key, name, status, amount: status === 'take' ? num(v.amount) : null, reason: str(v.reason) }] : [];
+      return key && name && status
+         ? [
+              {
+                 key,
+                 name,
+                 status,
+                 amount: status === 'take' ? num(v.amount) : null,
+                 usd: status === 'take' ? num(v.usd) : null,
+                 reason: str(v.reason)
+              }
+           ]
+         : [];
    });
 
 const parseLists = (raw: unknown): PaydayList[] =>
@@ -409,6 +493,9 @@ const parseLists = (raw: unknown): PaydayList[] =>
             sentOn: isoDay(v.sent_on),
             sentRef: str(v.sent_ref),
             landedOn: isoDay(v.landed_on),
+            currency: currencyOf(v.currency),
+            rate: num(v.rate),
+            waiting: v.waiting === true,
             total: num(v.total) ?? 0,
             rows: parseRows(v.rows)
          }
@@ -432,6 +519,7 @@ const parseActivity = (raw: unknown): ActivityItem[] =>
             moved: num(info.moved),
             late: num(info.late),
             amount: num(info.amount),
+            currency: currencyOf(info.currency),
             sentOn: isoDay(info.sent_on),
             landedOn: isoDay(info.landed_on),
             reason: str(info.reason)
@@ -454,7 +542,9 @@ export const parseCompanyPage = (raw: unknown): CompanyPage | null => {
          payRail: oneOf(company.pay_rail, RAILS) ?? 'other',
          staffCode,
          paydayDays: days(company.payday_days),
-         payNote: str(company.pay_note)
+         payNote: str(company.pay_note),
+         currency: currencyOf(company.currency),
+         limit: num(company.limit)
       },
       contactName: str(obj(v.contact).name) ?? '',
       rules: { moveMaxDays: num(rules.move_max_days), sentDays: num(rules.sent_days) },
@@ -473,7 +563,9 @@ export type LateReply =
 export type SentReply =
    | { status: 'sent'; amount: number }
    | { status: 'changed'; total: number }
-   | { status: 'already' | 'closed' | 'off' | 'auto' | 'nothing' | 'not_found' };
+   | { status: 'already' | 'closed' | 'off' | 'auto' | 'nothing' | 'waiting' | 'not_found' };
+/** changed = the team changed this company's money since the page was read: nothing was saved. */
+export type LimitReply = 'saved' | 'changed' | 'auto' | 'closed';
 
 export type CompanyActions = {
    confirmStaff: (key: string, paydayDays: number[] | null) => Promise<StaffReply>;
@@ -482,6 +574,8 @@ export type CompanyActions = {
    setRow: (key: string, take: boolean, reason: NotTakenReason | null) => Promise<RowReply>;
    payLate: (listKey: string, newDay: string) => Promise<LateReply>;
    markSent: (listKey: string, sentOn: string, total: number, reference: string) => Promise<SentReply>;
+   /** Null = no limit. The currency is the one on screen. */
+   setLimit: (limit: number | null, currency: ListCurrency) => Promise<LimitReply>;
 };
 
 export const parseLateReply = (raw: unknown): LateReply => {
@@ -496,7 +590,7 @@ export const parseSentReply = (raw: unknown): SentReply => {
    const v = obj(raw);
    if (v.status === 'sent') return { status: 'sent', amount: num(v.amount) ?? 0 };
    if (v.status === 'changed') return { status: 'changed', total: num(v.total) ?? 0 };
-   return { status: oneOf(v.status, ['already', 'closed', 'off', 'auto', 'nothing', 'not_found'] as const) ?? 'closed' };
+   return { status: oneOf(v.status, ['already', 'closed', 'off', 'auto', 'nothing', 'waiting', 'not_found'] as const) ?? 'closed' };
 };
 
 /** What the page says after a pay day was moved. */
@@ -565,5 +659,12 @@ export const companyActions = (secret: string): CompanyActions => ({
             p_total: total,
             p_ref: reference.trim() || null
          })
-      )
+      ),
+   setLimit: async (limit, currency) =>
+      oneOf(obj(await rpc('agency_set_limit', { p_token: secret, p_limit: limit, p_currency: currency })).status, [
+         'saved',
+         'changed',
+         'auto',
+         'closed'
+      ] as const) ?? 'closed'
 });

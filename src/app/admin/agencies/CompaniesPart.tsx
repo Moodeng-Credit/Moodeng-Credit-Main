@@ -1,11 +1,11 @@
 import { useState } from 'react';
 
-import { daysFromPicks, railLabel, RAILS, when } from '@/app/admin/agencies/agenciesModel';
+import { CURRENCIES, daysFromPicks, listsLine, railLabel, RAILS, when } from '@/app/admin/agencies/agenciesModel';
 import { FIELD, useAgencyActions } from '@/app/admin/agencies/agencyActions';
 import { Button, ConfirmStep, CopyButton, Labelled, PaydayPicker, PlaceNote, Section } from '@/app/admin/agencies/AgencyBits';
 import { CARD, Empty, Pill } from '@/app/admin/user/pageParts';
 import { type AgencyContact, type AgencyEmployer, newAgencyLink, revokeAgencyLink, saveAgencyEmployer } from '@/lib/agency/admin';
-import { paydaysLabel, type PayRail, prettyStaffCode } from '@/lib/agency/company';
+import { limitRule, type ListCurrency, parseLimit, paydaysLabel, type PayRail, prettyStaffCode } from '@/lib/agency/company';
 import { companyLink } from '@/lib/agency/link';
 
 const LINK_PILL = {
@@ -23,10 +23,17 @@ function CompanyForm({ employer, place, onClose }: { employer: AgencyEmployer | 
       String(employer?.payday_days?.[0] ?? ''),
       String(employer?.payday_days?.[1] ?? '')
    ]);
+   const [currency, setCurrency] = useState<ListCurrency>(employer?.currency ?? 'USD');
+   const [limitTyped, setLimitTyped] = useState(employer?.limit == null ? '' : String(employer.limit));
    const [isTest, setIsTest] = useState(employer?.is_test ?? false);
    const [active, setActive] = useState(employer?.active ?? true);
    const [note, setNote] = useState(employer?.note ?? '');
    const [payNote, setPayNote] = useState(employer?.pay_note ?? '');
+
+   // Paying in USDC: each repayment comes out whole, by itself, in dollars.
+   const auto = payRail === 'usdc';
+   const limit = auto || !limitTyped.trim() ? null : parseLimit(limitTyped, currency);
+   const limitWrong = !auto && limitTyped.trim() !== '' && limit === null;
 
    const save = async () => {
       const saved = await run(
@@ -40,7 +47,9 @@ function CompanyForm({ employer, place, onClose }: { employer: AgencyEmployer | 
                isTest,
                active,
                note,
-               payNote
+               payNote,
+               currency: auto ? 'USD' : currency,
+               limit
             }),
          () => ({ tone: 'good', text: employer ? 'Saved.' : 'Company added. Its staff code is on its card.' })
       );
@@ -67,6 +76,37 @@ function CompanyForm({ employer, place, onClose }: { employer: AgencyEmployer | 
                ))}
             </select>
          </Labelled>
+         {auto ? null : (
+            <>
+               <Labelled label="Money on its lists">
+                  <select
+                     className={FIELD}
+                     onChange={(e) => {
+                        setCurrency(e.target.value as ListCurrency);
+                        // 3000 pesos is not 3000 dollars.
+                        setLimitTyped('');
+                     }}
+                     value={currency}
+                  >
+                     {CURRENCIES.map((c) => (
+                        <option key={c.id} value={c.id}>
+                           {c.label}
+                        </option>
+                     ))}
+                  </select>
+               </Labelled>
+               <Labelled label="Most from one person's pay each pay day (empty = no limit)">
+                  <input
+                     className={FIELD}
+                     inputMode="decimal"
+                     maxLength={10}
+                     onChange={(e) => setLimitTyped(e.target.value)}
+                     value={limitTyped}
+                  />
+               </Labelled>
+               {limitWrong ? <p className="text-sm font-semibold text-red-300">{limitRule(currency)}</p> : null}
+            </>
+         )}
          <PaydayPicker onChange={setPicks} picks={picks} />
          <div className="flex flex-wrap gap-x-6">
             {check('Test company', isTest, setIsTest)}
@@ -79,7 +119,7 @@ function CompanyForm({ employer, place, onClose }: { employer: AgencyEmployer | 
             <textarea className={FIELD} maxLength={300} onChange={(e) => setPayNote(e.target.value)} rows={2} value={payNote} />
          </Labelled>
          <div className="flex flex-wrap gap-2">
-            <Button disabled={name.trim().length < 2} main onClick={() => void save()}>
+            <Button disabled={name.trim().length < 2 || limitWrong} main onClick={() => void save()}>
                Save
             </Button>
             <Button onClick={onClose}>Cancel</Button>
@@ -193,6 +233,7 @@ function CompanyCard({ employer }: { employer: AgencyEmployer }) {
    };
 
    const days = paydaysLabel(employer.payday_days);
+   const lists = listsLine(employer);
    return (
       <article className={`${CARD} min-w-0`}>
          <div className="flex flex-wrap items-start justify-between gap-2">
@@ -214,6 +255,7 @@ function CompanyCard({ employer }: { employer: AgencyEmployer }) {
                   <CopyButton text={prettyStaffCode(employer.staff_code)} />
                </p>
                <p>Pays by: {railLabel(employer.pay_rail)}</p>
+               {lists ? <p>Lists in: {lists}</p> : null}
                <p>Pay days: {days || 'not set'}</p>
                <p className="font-semibold text-white">
                   {employer.asked} waiting · {employer.confirmed} confirmed

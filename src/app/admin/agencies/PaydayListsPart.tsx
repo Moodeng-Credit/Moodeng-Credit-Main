@@ -6,6 +6,7 @@ import {
    landedReplyNote,
    lateText,
    listActions,
+   listMoney,
    MARKS_NOTHING_PAID,
    moveRange,
    moveReplyNote,
@@ -24,7 +25,7 @@ import {
    markAgencyNoPay,
    moveAgencyPayday
 } from '@/lib/agency/admin';
-import { longDay, money, shortDay } from '@/lib/agency/company';
+import { type ListCurrency, longDay, money, shortDay } from '@/lib/agency/company';
 
 type FormProps = { payday: AgencyPayday; place: string; onClose: () => void };
 
@@ -75,6 +76,7 @@ function LandedForm({ payday, place, onClose, today }: FormProps & { today: stri
    const [amountText, setAmountText] = useState(payday.landed_amount == null ? '' : payday.landed_amount.toFixed(2));
    const [note, setNote] = useState(payday.landed_note ?? '');
    const amount = parseAmount(amountText);
+   const pesos = payday.currency === 'PHP';
    const save = async () => {
       if (amount === undefined) return;
       const done = await run(place, () => markAgencyLanded(payday.id, day, amount, note.trim()), landedReplyNote);
@@ -85,16 +87,18 @@ function LandedForm({ payday, place, onClose, today }: FormProps & { today: stri
          <Labelled label="Day it landed">
             <input className={FIELD} max={today} onChange={(e) => setDay(e.target.value)} type="date" value={day} />
          </Labelled>
-         <Labelled label="Amount received in USD (optional)">
+         <Labelled label={`Amount received in ${pesos ? 'pesos' : 'USD'} (optional)`}>
             <input
                className={FIELD}
                inputMode="decimal"
                onChange={(e) => setAmountText(e.target.value)}
-               placeholder={(payday.sent_amount ?? payday.to_take).toFixed(2)}
+               placeholder={(payday.sent_amount ?? payday.to_take).toFixed(pesos ? 0 : 2)}
                value={amountText}
             />
          </Labelled>
-         {amount === undefined ? <p className="text-sm font-semibold text-red-300">Write the amount like 49.50.</p> : null}
+         {amount === undefined ? (
+            <p className="text-sm font-semibold text-red-300">Write the amount like {pesos ? '3180' : '49.50'}.</p>
+         ) : null}
          <NoteField onChange={setNote} value={note} />
          <p className="text-sm text-[#a89bb8]">{MARKS_NOTHING_PAID}</p>
          <div className="flex flex-wrap gap-2">
@@ -135,7 +139,7 @@ function NoPayForm({ payday, place, onClose }: FormProps) {
    );
 }
 
-function ListRow({ row, noPay }: { row: AgencyPaydayRow; noPay: boolean }) {
+function ListRow({ row, noPay, currency }: { row: AgencyPaydayRow; noPay: boolean; currency: ListCurrency }) {
    const { preview } = useAgencyActions();
    return (
       <li className="border-t border-[#2a1453] py-2 text-sm">
@@ -144,7 +148,11 @@ function ListRow({ row, noPay }: { row: AgencyPaydayRow; noPay: boolean }) {
                <BorrowerNameLink userId={preview ? null : row.user_id} username={row.name} />
             </p>
             {/* The server gives what is LEFT to pay, so a paid loan has no amount to show. */}
-            {row.paid ? null : <p className="shrink-0 font-semibold text-white">{money(row.amount)}</p>}
+            {row.paid ? null : (
+               <p className="shrink-0 text-right font-semibold text-white">
+                  {row.take === null ? money(row.amount) : listMoney(row.take, row.take_usd, currency)}
+               </p>
+            )}
          </div>
          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[#cfc6dd]">
             {row.paid ? (
@@ -159,6 +167,7 @@ function ListRow({ row, noPay }: { row: AgencyPaydayRow; noPay: boolean }) {
                </>
             )}
          </p>
+         {row.rest ? <p className="text-[#a89bb8]">Over the limit: they pay {money(row.rest)} themselves, same date.</p> : null}
          {row.vault ? <p className="text-[#a89bb8]">BitRepo loan: its own date does not move.</p> : null}
       </li>
    );
@@ -195,12 +204,19 @@ function PaydayCard({ payday, today }: { payday: AgencyPayday; today: string }) 
             ) : null}
             {noPay ? (
                <p>Everyone on this list pays Moodeng themselves.</p>
+            ) : payday.waiting ? (
+               <p className="font-semibold text-amber-300">No peso rate yet. The company sees no amounts until it comes.</p>
             ) : (
-               <p className="text-base font-bold text-white">To take {money(payday.to_take)}</p>
+               <p className="text-base font-bold text-white">To take {listMoney(payday.to_take, payday.to_take_usd, payday.currency)}</p>
             )}
+            {payday.rate ? (
+               <p>
+                  Rate ₱{payday.rate.toFixed(2)} to $1{payday.rate_on ? `, price of ${shortDay(payday.rate_on)}` : ''}
+               </p>
+            ) : null}
             {payday.sent_on ? (
                <p className="break-words">
-                  Sent {shortDay(payday.sent_on)} · {money(payday.sent_amount)}
+                  Sent {shortDay(payday.sent_on)} · {money(payday.sent_amount, payday.currency)}
                   {payday.sent_ref ? ` · ref ${payday.sent_ref}` : ''}
                </p>
             ) : null}
@@ -208,8 +224,8 @@ function PaydayCard({ payday, today }: { payday: AgencyPayday; today: string }) 
                <p>
                   Landed {shortDay(payday.landed_on)} ·{' '}
                   {payday.landed_amount == null
-                     ? `amount not given, we expected ${money(payday.expected_amount)}`
-                     : `${money(payday.landed_amount)} of ${money(payday.expected_amount)}`}
+                     ? `amount not given, we expected ${money(payday.expected_amount, payday.currency)}`
+                     : `${money(payday.landed_amount, payday.currency)} of ${money(payday.expected_amount, payday.currency)}`}
                </p>
             ) : null}
             {payday.landed_note ? <p className="break-words">Note: {payday.landed_note}</p> : null}
@@ -218,7 +234,7 @@ function PaydayCard({ payday, today }: { payday: AgencyPayday; today: string }) 
          {payday.rows.length ? (
             <ul className="mt-3">
                {payday.rows.map((r) => (
-                  <ListRow key={r.loan_id} noPay={noPay} row={r} />
+                  <ListRow currency={payday.currency} key={r.loan_id} noPay={noPay} row={r} />
                ))}
             </ul>
          ) : null}

@@ -39,7 +39,12 @@ const loan: MyAgencyLoan = {
    moved: false,
    sent: false,
    amount: 16.5,
-   dueOn: '2027-01-16'
+   dueOn: '2027-01-16',
+   currency: 'USD',
+   take: 16.5,
+   takeUsd: 16.5,
+   rest: 0,
+   waiting: false
 };
 
 describe('her state', () => {
@@ -74,7 +79,12 @@ describe('her state', () => {
                moved: false,
                sent: false,
                amount: '16.5',
-               due_on: '2027-01-16'
+               due_on: '2027-01-16',
+               waiting: false,
+               currency: 'USD',
+               take: 16.5,
+               take_usd: '16.5',
+               rest: 0
             },
             { loan_id: 8, state: 'unknown', amount: 5 }
          ]
@@ -98,8 +108,30 @@ describe('the words on her card', () => {
          text: "Pay $16.50 yourself by 16 Jan. It is not on your company's list.",
          warn: true
       });
+      // A server from before the limit and the pesos: the full amount, as it was.
+      expect(loanLine({ ...loan, take: null, takeUsd: null }, 'Northwind').text).toBe('$16.50 comes out of your pay on 15 January.');
       // A listed loan with no pay day to name is never promised.
       expect(loanLine({ ...loan, payOn: null }, 'Northwind').warn).toBe(true);
+   });
+
+   it('pesos, and what a limit leaves for her to pay', () => {
+      const pesos = { ...loan, currency: 'PHP' as const, take: 1060 };
+      expect(loanLine(pesos, 'Northwind')).toEqual({ text: '₱1,060 ($16.50) comes out of your pay on 15 January.', warn: false });
+      expect(loanLine({ ...loan, amount: 33, take: 20, takeUsd: 20, rest: 13 }, 'Northwind')).toEqual({
+         text: '$20.00 comes out of your pay on 15 January. You pay the other $13.00 yourself by 16 Jan.',
+         warn: true
+      });
+      // The limit is used up by her other loan: nothing is promised.
+      expect(loanLine({ ...loan, take: 0, takeUsd: 0, rest: 16.5 }, 'Northwind')).toEqual({
+         text: 'Nothing comes out of your pay on 15 January for this loan. Pay $16.50 yourself by 16 Jan.',
+         warn: true
+      });
+      // No peso rate yet: the day, never a made-up amount.
+      const waiting = loanLine({ ...loan, take: null, takeUsd: null, waiting: true }, 'Northwind');
+      expect(waiting).toEqual({
+         text: 'Your repayment comes out of your pay on 15 January. The peso amount shows here soon.',
+         warn: false
+      });
    });
 
    it('tidies the code she types', () => {
@@ -110,7 +142,7 @@ describe('the words on her card', () => {
    });
 
    it('every sample is a state the card can draw', () => {
-      for (const sample of Object.values(MY_AGENCY_SAMPLES)) expect(sample.version).toBe('2026-12-22');
+      for (const sample of Object.values(MY_AGENCY_SAMPLES)) expect(sample.version).toBe('2026-12-22 limit');
    });
 });
 

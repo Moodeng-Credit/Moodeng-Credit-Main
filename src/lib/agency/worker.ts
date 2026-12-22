@@ -1,11 +1,11 @@
-// The worker's side of the agency flow (migration 20261223040000_agency_flow.sql): she types her company's
+// The worker's side of the agency flow (migrations 20261223040000_agency_flow.sql, 20261223050000 = limit + pesos): she types her company's
 // staff code, reads the exact words, and agrees that each repayment comes out of her pay. Her agreement is
 // saved with the time and the wording she saw. No agreement, no pay-day repayment. Then the company confirms
 // she works there. Her own checks stay exactly as they are: this never skips papers or the video.
 //
 // Switch: telegram_bot_settings 'agency_flow' (off | test | on), off by default. While it is off for her,
 // public.my_agency() answers {on:false} and nothing renders.
-import { longDay, money, paydaysLabel, shortDay } from '@/lib/agency/company';
+import { type ListCurrency, longDay, money, paydaysLabel, shortDay } from '@/lib/agency/company';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 
 export type MyAgencyState = 'none' | 'asked' | 'confirmed' | 'declined' | 'left' | 'withdrawn';
@@ -18,8 +18,18 @@ export type MyAgencyLoan = {
    payOn: string | null;
    moved: boolean;
    sent: boolean;
+   /** All she still owes on it, in dollars. */
    amount: number;
    dueOn: string | null;
+   /** The money her company's list is in. */
+   currency: ListCurrency;
+   /** What comes out of her pay on that pay day, in `currency` (0 = nothing: the company's limit is used up).
+    *  Null = the server did not say, or the peso rate is not here yet (waiting). */
+   take: number | null;
+   takeUsd: number | null;
+   /** What her company's limit leaves for her to pay herself, in dollars. */
+   rest: number;
+   waiting: boolean;
 };
 export type MyAgency = {
    state: MyAgencyState;
@@ -75,10 +85,22 @@ export const showStaffCode = (code: string): string => (code.length > 4 ? `${cod
 export const loanLine = (loan: MyAgencyLoan, company: string | null): { text: string; warn: boolean } => {
    const due = loan.dueOn ? ` by ${shortDay(loan.dueOn)}` : '';
    if (loan.state === 'listed' && loan.payOn) {
-      return {
-         text: `${money(loan.amount)} comes out of your pay on ${longDay(loan.payOn)}.${loan.moved ? ' Your company moved pay day.' : ''}`,
-         warn: false
-      };
+      const on = `on ${longDay(loan.payOn)}`;
+      const moved = loan.moved ? ' Your company moved pay day.' : '';
+      if (loan.waiting) {
+         return { text: `Your repayment comes out of your pay ${on}. The peso amount shows here soon.${moved}`, warn: false };
+      }
+      if (loan.take === 0) {
+         return { text: `Nothing comes out of your pay ${on} for this loan. Pay ${money(loan.amount)} yourself${due}.`, warn: true };
+      }
+      const take =
+         loan.take === null
+            ? money(loan.amount)
+            : loan.currency === 'PHP' && loan.takeUsd !== null
+              ? `${money(loan.take, 'PHP')} (${money(loan.takeUsd)})`
+              : money(loan.take, loan.currency);
+      const rest = loan.rest > 0 ? ` You pay the other ${money(loan.rest)} yourself${due}.` : '';
+      return { text: `${take} comes out of your pay ${on}.${moved}${rest}`, warn: loan.rest > 0 };
    }
    if (loan.state === 'not_taken') {
       return {
@@ -99,6 +121,10 @@ export const companyLine = (mine: MyAgency): string => {
 const obj = (v: unknown): Record<string, unknown> =>
    v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
+const num = (v: unknown): number | null => {
+   const n = typeof v === 'string' && v.trim() ? Number(v) : v;
+   return typeof n === 'number' && Number.isFinite(n) ? n : null;
+};
 const day = (v: unknown): string | null => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 const STATES = ['none', 'asked', 'confirmed', 'declined', 'left', 'withdrawn'] as const;
 
@@ -136,7 +162,12 @@ export const parseMyAgency = (raw: unknown): MyAgency | null => {
                moved: l.moved === true,
                sent: l.sent === true,
                amount,
-               dueOn: day(l.due_on)
+               dueOn: day(l.due_on),
+               currency: l.currency === 'PHP' ? 'PHP' : 'USD',
+               take: num(l.take),
+               takeUsd: num(l.take_usd),
+               rest: num(l.rest) ?? 0,
+               waiting: l.waiting === true
             }
          ];
       })

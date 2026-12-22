@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs agency_flow.test.sql on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it): the stand-ins of
 # reminder_answers.test.sql + move_due_date_base.sql (+ loans.loan_amount), 20261220110000, 130000, 200000, 210000 and
-# 20261221220000, the made-up people, then 20261223040000 twice. Also: the wrong order, that nothing that existed before
+# 20261221220000, the made-up people, then 20261223040000 and 20261223050000, twice. Also: the wrong order, that nothing that existed before
 # was changed (every function, trigger and public column), and a third run over real rows.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -11,11 +11,16 @@ createdb "$db"; createdb "$db_alone"
 trap 'dropdb "$db"; dropdb "$db_alone"' EXIT
 run() { psql -qX -v ON_ERROR_STOP=1 -d "$1" -f "$2"; }
 M=supabase/migrations/20261223040000_agency_flow.sql
+M2=supabase/migrations/20261223050000_agency_limit_and_pesos.sql
 
 # Wrong order: alone, it stops at its first statement with one plain message and creates nothing.
 if out=$(psql -qX -v ON_ERROR_STOP=1 -d "$db_alone" -f $M 2>&1); then echo "FAIL wrong order: it ran"; else
   msg=$(printf '%s\n' "$out" | sed -n 's/^.*ERROR:  //p' | head -1)
   [ "$msg" = "Apply 20261220210000 first" ] && echo "wrong order: 1/1 stopped with the message" || echo "FAIL wrong order: [$msg]"
+fi
+if out=$(psql -qX -v ON_ERROR_STOP=1 -d "$db_alone" -f $M2 2>&1); then echo "FAIL wrong order (limit): it ran"; else
+  msg=$(printf '%s\n' "$out" | sed -n 's/^.*ERROR:  //p' | head -1)
+  [ "$msg" = "Apply 20261223040000 first" ] && echo "wrong order (limit): 1/1 stopped with the message" || echo "FAIL wrong order (limit): [$msg]"
 fi
 
 run "$db" supabase/tests/reminder_answers.test.sql
@@ -25,6 +30,8 @@ for f in 20261220110000_reach_card 20261220130000_reminder_answers 2026122020000
   run "$db" supabase/migrations/$f.sql 2>/dev/null
 done
 run "$db" supabase/tests/agency_flow.test.sql
+# The saved daily rates (20261013170000), the table only.
+psql -qX -d "$db" -c "create table public.fx_daily_snapshots (snapshot_date date not null, currency text not null, venue text not null, mid numeric, bid numeric, ask numeric, captured_at timestamptz not null default now(), primary key (snapshot_date, currency, venue))" >/dev/null
 
 # Everything that exists before this file: function bodies, triggers, the columns of every public table.
 existing() {
@@ -37,8 +44,7 @@ select md5(string_agg(conname || ' ' || pg_get_constraintdef(oid), ',' order by 
 SQL
 }
 before=$(existing)
-run "$db" $M 2>/dev/null
-run "$db" $M 2>/dev/null
+for f in $M $M2 $M $M2 $M2; do run "$db" $f 2>/dev/null; done
 [ "$before" = "$(existing)" ] && echo "nothing existing changed: 1/1 (functions, triggers, public columns and constraints)" || echo "FAIL something existing changed"
 
 psql -qXAt -v ON_ERROR_STOP=1 -v run_tests=1 -d "$db" -f supabase/tests/agency_flow.test.sql 2>&1 | grep -v '^|*$' | grep -v 'NOTICE' | tail -40
@@ -47,7 +53,7 @@ psql -qXAt -v ON_ERROR_STOP=1 -v run_tests=1 -d "$db" -f supabase/tests/agency_f
 rows() { psql -qXAt -d "$db" -c "select (select count(*) from app_private.employer_workers) || ' ' || (select count(*) from app_private.employer_loans) || ' ' || (select count(*) from app_private.employer_due_moves) || ' ' || (select value from public.telegram_bot_settings where key = 'agency_flow')"; }
 r1=$(rows)
 psql -qX -d "$db" -c "update public.telegram_bot_settings set value = 'test' where key = 'agency_flow'" >/dev/null
-run "$db" $M 2>/dev/null
+run "$db" $M 2>/dev/null; run "$db" $M2 2>/dev/null
 r2=$(rows)
 [ "${r1% off}" = "${r2% test}" ] && [ "${r2##* }" = "test" ] && echo "run again over real rows: 1/1 rows kept ($r2), the switch untouched" || echo "FAIL run again: before [$r1] after [$r2]"
 

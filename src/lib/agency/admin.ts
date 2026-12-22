@@ -2,9 +2,9 @@
 // whom, each pay day's list with what was sent and what landed, every moved due date, and the late-pay log per
 // company. Team only: every function here refuses anyone who is not an admin (42501).
 //
-// Server: migration 20261223040000_agency_flow.sql. The shapes below are the server's own (snake_case), as
+// Server: migrations 20261223040000_agency_flow.sql and 20261223050000_agency_limit_and_pesos.sql. The shapes below are the server's own (snake_case), as
 // public.admin_agency_board() returns them.
-import type { PayRail, StaffStatus } from '@/lib/agency/company';
+import type { ListCurrency, PayRail, StaffStatus } from '@/lib/agency/company';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export type AgencyMode = 'off' | 'test' | 'on';
@@ -35,6 +35,10 @@ export type AgencyEmployer = {
    note: string | null;
    /** Shown to the company under each list: how to send the total. */
    pay_note: string | null;
+   /** The money its lists are in. */
+   currency: ListCurrency;
+   /** The most that comes out of one person's pay on one pay day, in `currency`. Null = no limit. */
+   limit: number | null;
    created_at: string;
    asked: number;
    confirmed: number;
@@ -70,7 +74,13 @@ export type AgencyPaydayRow = {
    name: string;
    state: 'listed' | 'not_taken' | 'self';
    reason: string | null;
+   /** All that is left to pay, in dollars. */
    amount: number;
+   /** What the list takes from pay, in the list's money. Null = nothing on the list, or no peso rate yet. */
+   take: number | null;
+   take_usd: number | null;
+   /** What the company's limit leaves for the person, in dollars. */
+   rest: number | null;
    paid: boolean;
    paid_on: string | null;
    due_on: string | null;
@@ -93,6 +103,13 @@ export type AgencyPayday = {
    sent_at: string | null;
    sent_on: string | null;
    sent_ref: string | null;
+   /** This list's money. sent, landed, expected and to_take are all in it. */
+   currency: ListCurrency;
+   /** Pesos to 1 dollar, fixed for this list, and the day of the price. */
+   rate: number | null;
+   rate_on: string | null;
+   /** A peso list with no rate yet: the company sees no amounts. */
+   waiting: boolean;
    sent_amount: number | null;
    landed_on: string | null;
    landed_amount: number | null;
@@ -102,6 +119,7 @@ export type AgencyPayday = {
    no_pay_note: string | null;
    /** Still to take from pay on this list. */
    to_take: number;
+   to_take_usd: number;
    open_count: number;
    paid_count: number;
    last_paid_on: string | null;
@@ -193,6 +211,8 @@ export type EmployerInput = {
    active: boolean;
    note: string;
    payNote: string;
+   currency: ListCurrency;
+   limit: number | null;
 };
 
 /** Add or change a company. A new one gets its staff code here. */
@@ -205,7 +225,9 @@ export const saveAgencyEmployer = (input: EmployerInput): Promise<{ id: string; 
       p_is_test: input.isTest,
       p_active: input.active,
       p_note: input.note,
-      p_pay_note: input.payNote
+      p_pay_note: input.payNote,
+      p_currency: input.currency,
+      p_limit: input.limit
    });
 
 /** A new private link for a contact (a new contact when contactId is null). The secret comes back ONCE: the
@@ -244,6 +266,7 @@ export const moveAgencyPayday = (paydayId: string, newDate: string, note: string
 
 export type LandedReply = {
    status: 'landed';
+   currency: ListCurrency;
    expected: number;
    received: number | null;
    diff: number | null;

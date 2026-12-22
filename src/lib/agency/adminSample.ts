@@ -46,8 +46,13 @@ const PEOPLE = {
 } as const;
 type Person = keyof typeof PEOPLE;
 
-const NORTHWIND = { id: 'sample-northwind', name: 'Northwind Support Co.', pay_rail: 'wise', days: [15, 30] } as const;
+const NORTHWIND = { id: 'sample-northwind', name: 'Northwind Support Co.', pay_rail: 'bank', days: [15, 30] } as const;
 const HARBOR = { id: 'sample-harbor', name: 'Blue Harbor BPO', pay_rail: 'usdc', days: [5, 20] } as const;
+/** Northwind's lists are in pesos, at one rate, with a limit per person. */
+const RATE = 64.24;
+const LIMIT = 3000;
+const pesos = (usd: number): number => Math.min(Math.round(usd * RATE), LIMIT);
+const SHORT_EXPECTED = pesos(27.5) + pesos(44);
 const SANDBOX = { id: 'sample-sandbox', name: 'Sandbox Co', pay_rail: 'bank' } as const;
 
 export const agencyBoardSample = (today: string): AgencyBoard => {
@@ -68,6 +73,9 @@ export const agencyBoardSample = (today: string): AgencyBoard => {
          reason: null,
          // What is left to pay: nothing, once it is paid.
          amount: paid ? 0 : amount,
+         take: null,
+         take_usd: null,
+         rest: null,
          paid,
          paid_on: null,
          due_on: due,
@@ -81,9 +89,16 @@ export const agencyBoardSample = (today: string): AgencyBoard => {
       id: string,
       company: typeof NORTHWIND | typeof HARBOR,
       payOn: string,
-      rows: AgencyPaydayRow[],
+      loans: AgencyPaydayRow[],
       more: Partial<AgencyPayday> = {}
    ): AgencyPayday => {
+      const inPesos = company.id === NORTHWIND.id;
+      const rows = loans.map((r) => {
+         if (r.paid || r.state !== 'listed') return r;
+         const take = inPesos ? pesos(r.amount) : r.amount;
+         const takeUsd = inPesos && take === LIMIT ? cents(take / RATE) : r.amount;
+         return { ...r, take, take_usd: takeUsd, rest: cents(r.amount - takeUsd) };
+      });
       const onList = rows.filter((r) => r.state !== 'self');
       const open = onList.filter((r) => !r.paid);
       const paid = onList.filter((r) => r.paid);
@@ -115,6 +130,10 @@ export const agencyBoardSample = (today: string): AgencyBoard => {
          sent_at: null,
          sent_on: null,
          sent_ref: null,
+         currency: inPesos ? 'PHP' : 'USD',
+         rate: inPesos ? RATE : null,
+         rate_on: inPesos ? addDays(payOn < today ? payOn : today, -2) : null,
+         waiting: false,
          sent_amount: null,
          landed_on: null,
          landed_amount: null,
@@ -122,7 +141,8 @@ export const agencyBoardSample = (today: string): AgencyBoard => {
          landed_note: null,
          no_pay_at: null,
          no_pay_note: null,
-         to_take: cents(open.filter((r) => r.state === 'listed').reduce((sum, r) => sum + r.amount, 0)),
+         to_take: cents(open.reduce((sum, r) => sum + (r.take ?? 0), 0)),
+         to_take_usd: cents(open.reduce((sum, r) => sum + (r.take_usd ?? 0), 0)),
          open_count: open.length,
          paid_count: paid.length,
          last_paid_on: lastPaid,
@@ -157,7 +177,7 @@ export const agencyBoardSample = (today: string): AgencyBoard => {
          NORTHWIND,
          sentDay,
          [row(6, 'kristine', 27.5, addDays(sentDay, 4)), row(7, 'marco', 49.5, addDays(sentDay, 4))],
-         { sent_at: at(sentDay, '16:05'), sent_on: sentDay, sent_ref: 'SAMPLE-REF-3', sent_amount: 77 }
+         { sent_at: at(sentDay, '16:05'), sent_on: sentDay, sent_ref: 'SAMPLE-REF-3', sent_amount: pesos(27.5) + pesos(49.5) }
       ),
       payday('sample-list-paid', HARBOR, allPaid, [
          row(8, 'ben', 22, addDays(allPaid, 1), { paid: true, paid_on: allPaid }),
@@ -176,10 +196,10 @@ export const agencyBoardSample = (today: string): AgencyBoard => {
             sent_at: at(shortPaidDay, '09:30'),
             sent_on: shortPaidDay,
             sent_ref: 'SAMPLE-REF-2',
-            sent_amount: 71.5,
+            sent_amount: SHORT_EXPECTED,
             landed_on: shortPaidDay,
-            landed_amount: 66,
-            expected_amount: 71.5,
+            landed_amount: SHORT_EXPECTED - 25,
+            expected_amount: SHORT_EXPECTED,
             landed_note: 'The transfer fee came off the total. They will add it next time.'
          }
       ),
@@ -199,10 +219,10 @@ export const agencyBoardSample = (today: string): AgencyBoard => {
             sent_at: at(addDays(lateDay, 2), '08:40'),
             sent_on: addDays(lateDay, 2),
             sent_ref: 'SAMPLE-REF-1',
-            sent_amount: 44,
+            sent_amount: pesos(16.5) + pesos(27.5),
             landed_on: addDays(lateDay, 2),
-            landed_amount: 44,
-            expected_amount: 44
+            landed_amount: pesos(16.5) + pesos(27.5),
+            expected_amount: pesos(16.5) + pesos(27.5)
          }
       ),
       payday(
@@ -304,6 +324,8 @@ export const agencyBoardSample = (today: string): AgencyBoard => {
          active: true,
          note: null,
          pay_note: null,
+         currency: 'USD',
+         limit: null,
          contacts: [
             {
                id: 'sample-contact-dana',
@@ -322,7 +344,9 @@ export const agencyBoardSample = (today: string): AgencyBoard => {
          is_test: false,
          active: true,
          note: 'Sam answers fastest by email, before noon.',
-         pay_note: 'Send the total by Wise to the Moodeng account Sam already has.',
+         pay_note: 'Send the total to the Moodeng account Sam already has.',
+         currency: 'PHP',
+         limit: LIMIT,
          contacts: [
             {
                id: 'sample-contact-sam',
@@ -351,6 +375,8 @@ export const agencyBoardSample = (today: string): AgencyBoard => {
          active: false,
          note: 'Only for trying things out.',
          pay_note: null,
+         currency: 'USD',
+         limit: null,
          contacts: [
             {
                id: 'sample-contact-test',
@@ -422,14 +448,16 @@ export const agencyBoardSample = (today: string): AgencyBoard => {
          moved: 2,
          late: 0,
          capped: 0,
-         amount: 77,
+         amount: pesos(27.5) + pesos(49.5),
+         currency: 'PHP',
          sent_on: sentDay,
          ref: 'SAMPLE-REF-3'
       }),
       event(at(shortPaidDay, '17:00'), 'landed', NORTHWIND, 'team', null, {
          landed_on: shortPaidDay,
-         received: 66,
-         expected: 71.5,
+         received: SHORT_EXPECTED - 25,
+         expected: SHORT_EXPECTED,
+         currency: 'PHP',
          days_late: 0
       }),
       event(at(shortPaidDay, '09:20'), 'row_not_taken', NORTHWIND, 'Sam Rivera', 'kristine', { reason: 'no_pay' }),
@@ -446,6 +474,7 @@ export const agencyBoardSample = (today: string): AgencyBoard => {
          payday_days: [15, 30],
          said_before: [10, 25]
       }),
+      event(at(addDays(start, -1), '09:00'), 'limit_set', NORTHWIND, 'Sam Rivera', null, { from: null, to: LIMIT, currency: 'PHP' }),
       event(at(addDays(start, -2), '10:30'), 'link_made', NORTHWIND, 'team'),
       event(at(addDays(start, -3), '11:00'), 'employer_added', NORTHWIND, 'team', null, { name: NORTHWIND.name })
    ]);

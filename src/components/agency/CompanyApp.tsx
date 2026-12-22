@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import '@/components/agency/companyApp.css';
 
@@ -11,6 +11,8 @@ import {
    initials,
    lateDayChoices,
    lateToast,
+   limitRule,
+   limitText,
    listAsText,
    listDay,
    listPill,
@@ -18,9 +20,11 @@ import {
    longDay,
    money,
    NOT_TAKEN_REASONS,
+   parseLimit,
    type PaydayList,
    paydaysLabel,
    prettyStaffCode,
+   rateLine,
    rowLine,
    sentDayChoices,
    shortDay,
@@ -35,8 +39,13 @@ import { copyTextFromTap } from '@/lib/inAppHandoff';
 // It shows only what `page` holds, and `page` holds only what a company may see: names, statuses, amounts to
 // take, dates. The real page and the demo share every pixel; only `actions` differs (the server, or a copy in
 // memory). English only (data-i18n-skip): the reader is the person who runs payroll.
+//
+// Look (George, 2026-12-22): the borrower home's own. Her scene on top, the lavender sheet, white cards, purple for
+// an action, and one gold button: the one about the money. A list's first card is the home's "Next payment" card.
 
 const LOGO = '/landing/assets/brand/moodeng-logo-small.png';
+const HIPPO = '/dashboard-v2/moodeng-rookie-2.png';
+const RESTING_HIPPO = '/dashboard-v2/moodeng-rookie-1.png';
 
 type Tab = 'staff' | 'lists' | 'activity';
 type Tone = 'ok' | 'bad';
@@ -101,7 +110,7 @@ function DayPicker({ busy, onCancel, onPick }: { busy: boolean; onCancel: () => 
    return (
       <div className="cx-panel cx-panel--days">
          <b>{COMPANY_COPY.whichDays}</b>
-         <p className="cx-days">
+         <p className="cx-days cx-days--month">
             {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
                <button aria-pressed={days.includes(day)} className="cx-day" key={day} onClick={() => toggle(day)} type="button">
                   {day === 31 ? COMPANY_COPY.lastDay : day}
@@ -125,9 +134,95 @@ function DayPicker({ busy, onCancel, onPick }: { busy: boolean; onCancel: () => 
    );
 }
 
+/** The most that comes out of one person's pay on one pay day: the company's own number, or none. */
+function LimitCard({ page, actions, busy, run, say }: SectionProps) {
+   const { limit, currency } = page.company;
+   const [open, setOpen] = useState(false);
+   const [typed, setTyped] = useState('');
+   const [wrong, setWrong] = useState(false);
+   const isBusy = busy === 'limit';
+
+   const save = async (next: number | null) => {
+      const reply = await run('limit', () => actions.setLimit(next, currency));
+      if (reply === 'saved') {
+         setOpen(false);
+         say(
+            next === null
+               ? 'No limit. Your open lists show the full amounts.'
+               : `Saved: at most ${limitText(next, currency)} per person, each payday.`
+         );
+      } else if (reply) say(reply === 'changed' ? COMPANY_COPY.limitChanged : COMPANY_COPY.failed, 'bad');
+   };
+   const submit = (event: FormEvent) => {
+      event.preventDefault();
+      const next = parseLimit(typed, currency);
+      setWrong(next === null);
+      if (next !== null) void save(next);
+   };
+   const start = () => {
+      setTyped(limit === null ? '' : String(limit));
+      setWrong(false);
+      setOpen(true);
+   };
+
+   return (
+      <div className="cx-card cx-fact" data-testid="company-limit">
+         <p className="cx-fact-row">
+            <span>
+               <small id="cx-limit-title">{COMPANY_COPY.limitTitle}</small>
+               <b>{limit === null ? COMPANY_COPY.noLimit : limitText(limit, currency)}</b>
+            </span>
+            {open ? null : (
+               <button className="cx-btn" onClick={start} type="button">
+                  {limit === null ? COMPANY_COPY.setLimit : COMPANY_COPY.change}
+               </button>
+            )}
+         </p>
+         {open ? (
+            <form className="cx-box" onSubmit={submit}>
+               <label className="cx-money">
+                  <span aria-hidden="true">{currency === 'PHP' ? '₱' : '$'}</span>
+                  <input
+                     aria-describedby="cx-limit-rule"
+                     aria-invalid={wrong}
+                     aria-labelledby="cx-limit-title"
+                     autoComplete="off"
+                     // The field shows because it was asked for.
+                     autoFocus
+                     inputMode={currency === 'PHP' ? 'numeric' : 'decimal'}
+                     maxLength={10}
+                     onChange={(event) => setTyped(event.target.value)}
+                     type="text"
+                     value={typed}
+                  />
+               </label>
+               <p className={wrong ? 'cx-fine is-wrong' : 'cx-fine'} id="cx-limit-rule">
+                  {limitRule(currency)}
+               </p>
+               <p className="cx-panel-act">
+                  <button className="cx-btn cx-btn--go" disabled={busy !== null || !typed.trim()} type="submit">
+                     {isBusy ? '…' : COMPANY_COPY.save}
+                  </button>
+                  {limit === null ? null : (
+                     <button className="cx-btn" disabled={busy !== null} onClick={() => save(null)} type="button">
+                        {COMPANY_COPY.noLimit}
+                     </button>
+                  )}
+                  <button className="cx-btn" onClick={() => setOpen(false)} type="button">
+                     {COMPANY_COPY.cancel}
+                  </button>
+               </p>
+            </form>
+         ) : null}
+         <p className="cx-fine">{COMPANY_COPY.limitHelp}</p>
+      </div>
+   );
+}
+
 const STAFF_ORDER: Record<StaffRow['status'], number> = { asked: 0, confirmed: 1, withdrawn: 2, left: 3, declined: 4 };
 
-function StaffSection({ page, actions, busy, run, say }: SectionProps) {
+function StaffSection(props: SectionProps) {
+   const { page, actions, busy, run, say } = props;
    const [picker, setPicker] = useState<string | null>(null);
    const [more, setMore] = useState<string | null>(null);
    const [copied, setCopied] = useState(false);
@@ -172,110 +267,121 @@ function StaffSection({ page, actions, busy, run, say }: SectionProps) {
 
    return (
       <section aria-labelledby="cx-staff-title" className="cx-sec">
-         <p className="cx-head">
-            <b id="cx-staff-title">{COMPANY_COPY.staff}</b>
-            {pill ? <span className={`cx-pill cx-pill--${pill.tone}`}>{pill.text}</span> : null}
-         </p>
-
-         <div className="cx-code">
-            <span>
-               <small>{COMPANY_COPY.staffCode}</small>
-               <b>{code}</b>
-            </span>
-            <button className="cx-btn" onClick={copyCode} type="button">
-               {copied ? COMPANY_COPY.copied : COMPANY_COPY.copy}
-            </button>
-            <p>{COMPANY_COPY.staffCodeHelp}</p>
+         <div className="cx-facts">
+            <div className="cx-card cx-fact">
+               <p className="cx-fact-row">
+                  <span>
+                     <small>{COMPANY_COPY.staffCode}</small>
+                     <b className="cx-code">{code}</b>
+                  </span>
+                  <button className="cx-btn" onClick={copyCode} type="button">
+                     {copied ? COMPANY_COPY.copied : COMPANY_COPY.copy}
+                  </button>
+               </p>
+               <p className="cx-fine">{COMPANY_COPY.staffCodeHelp}</p>
+            </div>
+            {/* Paying in USDC: each repayment comes out whole, by itself. There is nothing to limit. */}
+            {page.company.payRail === 'usdc' ? null : <LimitCard {...props} />}
          </div>
 
-         {waiting && companyDays ? (
-            <p className="cx-hint">
-               <b>{COMPANY_COPY.confirm}</b> means they work with you and are paid on {companyDays}.
+         <div className="cx-card">
+            <p className="cx-head">
+               <b id="cx-staff-title">{COMPANY_COPY.staff}</b>
+               {pill ? <span className={`cx-pill cx-pill--${pill.tone}`}>{pill.text}</span> : null}
             </p>
-         ) : null}
-
-         {staff.length === 0 ? (
-            <div className="cx-empty">
-               <b>{COMPANY_COPY.noStaffTitle}</b>
-               <p>{COMPANY_COPY.noStaffBody}</p>
-            </div>
-         ) : (
-            <ul className="cx-table">
-               {staff.map((person) => {
-                  const isBusy = busy === person.key;
-                  const quiet = person.status !== 'asked' && person.status !== 'confirmed';
-                  return (
-                     <li className={quiet ? 'is-quiet' : undefined} key={person.key}>
-                        <Avatar name={person.name} />
-                        <span className="cx-who">
-                           {person.name}
-                           <small>{staffLine(person)}</small>
-                        </span>
-                        {person.status === 'asked' ? (
-                           <span className="cx-act">
-                              <button
-                                 className="cx-btn cx-btn--go"
-                                 disabled={busy !== null}
-                                 onClick={() => (companyDays ? confirm(person, null) : setPicker(person.key))}
-                                 type="button"
-                              >
-                                 {isBusy ? '…' : COMPANY_COPY.confirm}
-                              </button>
-                              <button className="cx-btn" disabled={busy !== null} onClick={() => decline(person)} type="button">
-                                 {COMPANY_COPY.notWithUs}
-                              </button>
+            {waiting && companyDays ? (
+               <p className="cx-hint">
+                  <b>{COMPANY_COPY.confirm}</b> means they work with you and are paid on {companyDays}.
+               </p>
+            ) : null}
+            {staff.length === 0 ? (
+               <div className="cx-empty">
+                  <b>{COMPANY_COPY.noStaffTitle}</b>
+                  <p>{COMPANY_COPY.noStaffBody}</p>
+               </div>
+            ) : (
+               <ul className="cx-table">
+                  {staff.map((person) => {
+                     const isBusy = busy === person.key;
+                     const quiet = person.status !== 'asked' && person.status !== 'confirmed';
+                     return (
+                        <li className={quiet ? 'is-quiet' : undefined} key={person.key}>
+                           <Avatar name={person.name} />
+                           <span className="cx-who">
+                              {person.name}
+                              <small>{staffLine(person)}</small>
                            </span>
-                        ) : null}
-                        {person.status === 'confirmed' ? (
-                           <span className="cx-act cx-act--ok">
-                              <span className="cx-ok">
-                                 <Icon name="check" />
-                                 <span>{COMPANY_COPY.confirmed}</span>
+                           {person.status === 'asked' ? (
+                              <span className="cx-act">
+                                 <button
+                                    className="cx-btn cx-btn--go"
+                                    disabled={busy !== null}
+                                    onClick={() => (companyDays ? confirm(person, null) : setPicker(person.key))}
+                                    type="button"
+                                 >
+                                    {isBusy ? '…' : COMPANY_COPY.confirm}
+                                 </button>
+                                 <button className="cx-btn" disabled={busy !== null} onClick={() => decline(person)} type="button">
+                                    {COMPANY_COPY.notWithUs}
+                                 </button>
+                                 {companyDays && picker !== person.key ? (
+                                    <button className="cx-link" onClick={() => setPicker(person.key)} type="button">
+                                       {COMPANY_COPY.otherDays}
+                                    </button>
+                                 ) : null}
                               </span>
-                              <button
-                                 aria-expanded={more === person.key}
-                                 aria-label={`More for ${person.name}`}
-                                 className="cx-more"
-                                 onClick={() => setMore(more === person.key ? null : person.key)}
-                                 type="button"
-                              >
-                                 <Icon name="more" />
-                              </button>
-                           </span>
-                        ) : null}
-                        {person.status === 'asked' && companyDays && picker !== person.key ? (
-                           <button className="cx-link cx-row-extra" onClick={() => setPicker(person.key)} type="button">
-                              {COMPANY_COPY.otherDays}
-                           </button>
-                        ) : null}
-                        {picker === person.key ? (
-                           <div className="cx-row-extra">
-                              <DayPicker busy={busy !== null} onCancel={() => setPicker(null)} onPick={(days) => confirm(person, days)} />
-                           </div>
-                        ) : null}
-                        {more === person.key ? (
-                           <p className="cx-row-extra cx-ask">
-                              <span>No longer with you?</span>
-                              <button className="cx-btn cx-btn--go" disabled={busy !== null} onClick={() => left(person)} type="button">
-                                 {COMPANY_COPY.noLongerWithUs}
-                              </button>
-                              <button className="cx-btn" onClick={() => setMore(null)} type="button">
-                                 {COMPANY_COPY.keep}
-                              </button>
-                           </p>
-                        ) : null}
-                     </li>
-                  );
-               })}
-            </ul>
-         )}
+                           ) : null}
+                           {person.status === 'confirmed' ? (
+                              <span className="cx-act cx-act--ok">
+                                 <span className="cx-ok">
+                                    <Icon name="check" />
+                                    <span>{COMPANY_COPY.confirmed}</span>
+                                 </span>
+                                 <button
+                                    aria-expanded={more === person.key}
+                                    aria-label={`More for ${person.name}`}
+                                    className="cx-more"
+                                    onClick={() => setMore(more === person.key ? null : person.key)}
+                                    type="button"
+                                 >
+                                    <Icon name="more" />
+                                 </button>
+                              </span>
+                           ) : null}
+                           {picker === person.key ? (
+                              <div className="cx-row-extra">
+                                 <DayPicker
+                                    busy={busy !== null}
+                                    onCancel={() => setPicker(null)}
+                                    onPick={(days) => confirm(person, days)}
+                                 />
+                              </div>
+                           ) : null}
+                           {more === person.key ? (
+                              <p className="cx-row-extra cx-ask">
+                                 <span>No longer with you?</span>
+                                 <button className="cx-btn cx-btn--go" disabled={busy !== null} onClick={() => left(person)} type="button">
+                                    {COMPANY_COPY.noLongerWithUs}
+                                 </button>
+                                 <button className="cx-btn" onClick={() => setMore(null)} type="button">
+                                    {COMPANY_COPY.keep}
+                                 </button>
+                              </p>
+                           ) : null}
+                        </li>
+                     );
+                  })}
+               </ul>
+            )}
+         </div>
       </section>
    );
 }
 
 // ── Payday lists ─────────────────────────────────────────────────────────────────────────────────────────
 const chipNote = (list: PaydayList): string => {
-   if (list.status === 'open') return list.total > 0 ? money(list.total) : COMPANY_COPY.nothingToSend;
+   if (list.waiting) return COMPANY_COPY.notReady;
+   if (list.status === 'open') return list.total > 0 ? money(list.total, list.currency) : COMPANY_COPY.nothingToSend;
    if (list.status === 'sent') return 'Sent';
    if (list.status === 'landed') return 'Landed';
    if (list.status === 'paid') return 'Paid';
@@ -296,7 +402,7 @@ function ListCard({ list, page, actions, busy, run, say }: SectionProps & { list
    // While a list is open, the company can say it could not take someone's repayment (and undo that).
    const canEditRows = open && !list.auto;
 
-   const listText = canEditRows ? listAsText(list) : '';
+   const listText = canEditRows && !list.waiting ? listAsText(list) : '';
    const canMoveDay = open && lateDays.length > 0;
 
    const copyList = async () => {
@@ -324,7 +430,7 @@ function ListCard({ list, page, actions, busy, run, say }: SectionProps & { list
       if (reply.status === 'sent' || reply.status === 'already') {
          setPanel(null);
          say(COMPANY_COPY.sentThanks);
-      } else if (reply.status === 'changed') {
+      } else if (reply.status === 'changed' || reply.status === 'waiting') {
          setPanel(null);
          say(COMPANY_COPY.listChanged, 'bad');
       } else say(COMPANY_COPY.failed, 'bad');
@@ -335,23 +441,90 @@ function ListCard({ list, page, actions, busy, run, say }: SectionProps & { list
       else if (reply) say(COMPANY_COPY.failed, 'bad');
    };
 
+   const amount = money(list.total, list.currency);
+   const rate = rateLine(list.rate);
+   const title = list.waiting
+      ? COMPANY_COPY.sendToMoodeng
+      : list.status === 'closed'
+        ? COMPANY_COPY.paydayList
+        : list.auto
+          ? COMPANY_COPY.comesOutItself
+          : open
+            ? COMPANY_COPY.sendToMoodeng
+            : 'Sent to Moodeng';
+   // The big line: the total, or why there is none.
+   const big = list.waiting ? COMPANY_COPY.notReady : list.total > 0 ? amount : open ? COMPANY_COPY.nothingToSend : null;
+
    return (
-      <article className="cx-card">
-         <p className="cx-head cx-head--list">
-            <b>{COMPANY_COPY.paydayList}</b>
-            <span className="cx-date">
-               {list.newPayOn ? (
-                  <>
-                     <s>{longDay(list.payOn)}</s>
-                     <em>{longDay(list.newPayOn)}</em>
-                  </>
+      <>
+         <article aria-labelledby="cx-list-title" className="cx-card">
+            <p className="cx-next">
+               <b id="cx-list-title">{title}</b>
+               <span className={`cx-pill cx-pill--${pill.tone}`}>{pill.text}</span>
+            </p>
+            <div className="cx-sum">
+               {big && list.status !== 'closed' ? (
+                  <p className={big === amount ? 'cx-big' : 'cx-big cx-big--words'} data-testid="company-total">
+                     {big}
+                  </p>
                ) : (
-                  longDay(list.payOn)
+                  <span />
                )}
-            </span>
-            <span className={`cx-pill cx-pill--${pill.tone}`}>{pill.text}</span>
+               <p className="cx-by">
+                  <small>Payday</small>
+                  {list.newPayOn ? <s>{longDay(list.payOn)}</s> : null}
+                  <b>{longDay(listDay(list))}</b>
+               </p>
+            </div>
+            {list.waiting ? <p className="cx-fine">{COMPANY_COPY.notReadyBody}</p> : null}
+            {rate && list.total > 0 && list.status !== 'closed' ? <p className="cx-fine">{rate}</p> : null}
+            {list.auto && list.status !== 'closed' ? <p className="cx-fine">{COMPANY_COPY.autoBody}</p> : null}
+
+            {open && list.canSend && list.total > 0 && panel !== 'send' ? (
+               <button className="cx-btn cx-btn--gold" disabled={busy !== null} onClick={() => setPanel('send')} type="button">
+                  {COMPANY_COPY.markSent}
+               </button>
+            ) : null}
+            {panel === 'send' && open ? (
+               <div className="cx-box">
+                  <b>{COMPANY_COPY.whenSent}</b>
+                  <p className="cx-days cx-days--sent">
+                     {sentDayChoices(page.today).map((choice) => (
+                        <button
+                           aria-pressed={sentOn === choice.day}
+                           className="cx-day"
+                           key={choice.day}
+                           onClick={() => setSentOn(choice.day)}
+                           type="button"
+                        >
+                           {choice.label}
+                           <small>{choice.sub}</small>
+                        </button>
+                     ))}
+                  </p>
+                  <label className="cx-field">
+                     <span>{COMPANY_COPY.reference}</span>
+                     <input
+                        autoComplete="off"
+                        maxLength={80}
+                        onChange={(event) => setReference(event.target.value)}
+                        type="text"
+                        value={reference}
+                     />
+                  </label>
+                  <p className="cx-panel-act">
+                     <button className="cx-btn cx-btn--gold" disabled={busy !== null} onClick={send} type="button">
+                        {isBusy ? '…' : `Mark ${amount} as sent`}
+                     </button>
+                     <button className="cx-btn" onClick={() => setPanel(null)} type="button">
+                        {COMPANY_COPY.cancel}
+                     </button>
+                  </p>
+               </div>
+            ) : null}
+
             {listText || canMoveDay ? (
-               <span className="cx-head-act">
+               <p className="cx-tools">
                   {listText ? (
                      <button className="cx-btn" onClick={copyList} type="button">
                         {copied ? COMPANY_COPY.copied : COMPANY_COPY.copyList}
@@ -367,158 +540,105 @@ function ListCard({ list, page, actions, busy, run, say }: SectionProps & { list
                         {COMPANY_COPY.payLate}
                      </button>
                   ) : null}
-               </span>
+               </p>
             ) : null}
-         </p>
-
-         {panel === 'late' ? (
-            <div className="cx-panel cx-panel--late">
-               <b>{COMPANY_COPY.newPayday}</b>
-               <p className="cx-days cx-days--late">
-                  {lateDays.map((day) => (
-                     <button aria-pressed={lateDay === day} className="cx-day" key={day} onClick={() => setLateDay(day)} type="button">
-                        {shortDay(day)}
-                     </button>
-                  ))}
-               </p>
-               <p className="cx-fine">One move per pay day. Your staff’s dates move with it.</p>
-               <p className="cx-panel-act">
-                  <button className="cx-btn cx-btn--go" disabled={!lateDay || busy !== null} onClick={moveDay} type="button">
-                     {isBusy ? '…' : COMPANY_COPY.movePayday}
-                  </button>
-                  <button className="cx-btn" onClick={() => setPanel(null)} type="button">
-                     {COMPANY_COPY.cancel}
-                  </button>
-               </p>
-            </div>
-         ) : null}
-
-         <ul className={`cx-table cx-table--pay${canEditRows ? ' cx-table--act' : ''}`}>
-            {list.rows.map((row) => (
-               <li className={row.status === 'take' ? undefined : 'is-quiet'} key={row.key}>
-                  <Avatar name={row.name} />
-                  <span className="cx-who">
-                     {row.name}
-                     <small>{rowLine(row, list.auto)}</small>
-                  </span>
-                  <span className="cx-amt">
-                     {row.status === 'take' ? money(row.amount) : row.status === 'done' ? <Icon name="check" /> : '—'}
-                  </span>
-                  {canEditRows && row.status === 'take' ? (
-                     <button
-                        aria-expanded={rowOpen === row.key}
-                        aria-label={`${COMPANY_COPY.couldNotTake}: ${row.name}`}
-                        className="cx-more"
-                        disabled={busy !== null}
-                        onClick={() => setRowOpen(rowOpen === row.key ? null : row.key)}
-                        type="button"
-                     >
-                        <Icon name="more" />
-                     </button>
-                  ) : null}
-                  {canEditRows && row.status === 'not_taken' ? (
-                     <button className="cx-link" disabled={busy !== null} onClick={() => setRow(row, true, null)} type="button">
-                        {COMPANY_COPY.undo}
-                     </button>
-                  ) : null}
-                  {rowOpen === row.key && row.status === 'take' ? (
-                     <p className="cx-row-extra cx-ask">
-                        <span>{COMPANY_COPY.couldNotTake}?</span>
-                        {NOT_TAKEN_REASONS.map((reason) => (
-                           <button
-                              className="cx-btn"
-                              disabled={busy !== null}
-                              key={reason.key}
-                              onClick={() => setRow(row, false, reason.key)}
-                              type="button"
-                           >
-                              {reason.label}
-                           </button>
-                        ))}
-                        <button className="cx-link" onClick={() => setRowOpen(null)} type="button">
-                           {COMPANY_COPY.cancel}
+            {panel === 'late' && canMoveDay ? (
+               <div className="cx-box">
+                  <b>{COMPANY_COPY.newPayday}</b>
+                  <p className="cx-days cx-days--late">
+                     {lateDays.map((day) => (
+                        <button aria-pressed={lateDay === day} className="cx-day" key={day} onClick={() => setLateDay(day)} type="button">
+                           {shortDay(day)}
                         </button>
-                     </p>
-                  ) : null}
-               </li>
-            ))}
-         </ul>
-
-         {list.status === 'closed' ? null : list.auto ? (
-            <div className="cx-total">
-               <span>
-                  {COMPANY_COPY.comesOutItself}
-                  <b>{money(list.total)}</b>
-               </span>
-               <p className="cx-fine">{COMPANY_COPY.autoBody}</p>
-            </div>
-         ) : list.total <= 0 ? (
-            open ? (
-               <div className="cx-total">
-                  <span>{COMPANY_COPY.nothingToSend}</span>
-               </div>
-            ) : null
-         ) : (
-            <div className="cx-total">
-               <span>
-                  {open ? COMPANY_COPY.sendToMoodeng : 'Sent to Moodeng'}
-                  <b>{money(list.total)}</b>
-               </span>
-               {open && list.canSend && panel !== 'send' ? (
-                  <button className="cx-btn cx-btn--go cx-btn--big" disabled={busy !== null} onClick={() => setPanel('send')} type="button">
-                     {COMPANY_COPY.markSent}
-                  </button>
-               ) : null}
-               {!open && list.sentOn ? (
-                  <span className="cx-sent">
-                     <Icon name="check" />
-                     Sent, {shortDay(list.sentOn)}
-                  </span>
-               ) : null}
-            </div>
-         )}
-
-         {panel === 'send' && open ? (
-            <div className="cx-panel cx-panel--send">
-               <b>{COMPANY_COPY.whenSent}</b>
-               <p className="cx-days cx-days--sent">
-                  {sentDayChoices(page.today).map((choice) => (
-                     <button
-                        aria-pressed={sentOn === choice.day}
-                        className="cx-day"
-                        key={choice.day}
-                        onClick={() => setSentOn(choice.day)}
-                        type="button"
-                     >
-                        {choice.label}
-                        <small>{choice.sub}</small>
+                     ))}
+                  </p>
+                  <p className="cx-fine">One move per pay day. Your staff’s dates move with it.</p>
+                  <p className="cx-panel-act">
+                     <button className="cx-btn cx-btn--go" disabled={!lateDay || busy !== null} onClick={moveDay} type="button">
+                        {isBusy ? '…' : COMPANY_COPY.movePayday}
                      </button>
-                  ))}
-               </p>
-               <label className="cx-field">
-                  <span>{COMPANY_COPY.reference}</span>
-                  <input
-                     autoComplete="off"
-                     maxLength={80}
-                     onChange={(event) => setReference(event.target.value)}
-                     type="text"
-                     value={reference}
-                  />
-               </label>
-               <p className="cx-panel-act">
-                  <button className="cx-btn cx-btn--go" disabled={busy !== null} onClick={send} type="button">
-                     {isBusy ? '…' : `Mark ${money(list.total)} as sent`}
-                  </button>
-                  <button className="cx-btn" onClick={() => setPanel(null)} type="button">
-                     {COMPANY_COPY.cancel}
-                  </button>
-               </p>
-            </div>
-         ) : null}
+                     <button className="cx-btn" onClick={() => setPanel(null)} type="button">
+                        {COMPANY_COPY.cancel}
+                     </button>
+                  </p>
+               </div>
+            ) : null}
 
-         {open && !list.auto && list.total > 0 && page.company.payNote ? <p className="cx-fine cx-note">{page.company.payNote}</p> : null}
-         {list.sentRef ? <p className="cx-fine cx-note">Reference: {list.sentRef}</p> : null}
-      </article>
+            {open && !list.auto && list.total > 0 && page.company.payNote ? (
+               <p className="cx-fine cx-note">{page.company.payNote}</p>
+            ) : null}
+            {list.sentRef ? <p className="cx-fine cx-note">Reference: {list.sentRef}</p> : null}
+         </article>
+
+         <div className="cx-card">
+            <p className="cx-head">
+               <b>{COMPANY_COPY.paydayList}</b>
+            </p>
+            <ul className="cx-table cx-table--pay">
+               {list.rows.map((row) => (
+                  <li className={row.status === 'take' ? undefined : 'is-quiet'} key={row.key}>
+                     <Avatar name={row.name} />
+                     <span className="cx-who">
+                        {row.name}
+                        <small>{rowLine(row, list.auto)}</small>
+                     </span>
+                     <span className="cx-amt">
+                        {row.status === 'take' ? (
+                           list.waiting ? (
+                              '…'
+                           ) : (
+                              <>
+                                 {money(row.amount, list.currency)}
+                                 {row.usd !== null ? <small>{money(row.usd)}</small> : null}
+                              </>
+                           )
+                        ) : row.status === 'done' ? (
+                           <Icon name="check" />
+                        ) : (
+                           '—'
+                        )}
+                     </span>
+                     {canEditRows && row.status === 'take' ? (
+                        <button
+                           aria-expanded={rowOpen === row.key}
+                           aria-label={`${COMPANY_COPY.couldNotTake}: ${row.name}`}
+                           className="cx-more"
+                           disabled={busy !== null}
+                           onClick={() => setRowOpen(rowOpen === row.key ? null : row.key)}
+                           type="button"
+                        >
+                           <Icon name="more" />
+                        </button>
+                     ) : null}
+                     {canEditRows && row.status === 'not_taken' ? (
+                        <button className="cx-link" disabled={busy !== null} onClick={() => setRow(row, true, null)} type="button">
+                           {COMPANY_COPY.undo}
+                        </button>
+                     ) : null}
+                     {rowOpen === row.key && row.status === 'take' ? (
+                        <p className="cx-row-extra cx-box cx-ask">
+                           <b>{COMPANY_COPY.couldNotTake}?</b>
+                           {NOT_TAKEN_REASONS.map((reason) => (
+                              <button
+                                 className="cx-btn"
+                                 disabled={busy !== null}
+                                 key={reason.key}
+                                 onClick={() => setRow(row, false, reason.key)}
+                                 type="button"
+                              >
+                                 {reason.label}
+                              </button>
+                           ))}
+                           <button className="cx-link" onClick={() => setRowOpen(null)} type="button">
+                              {COMPANY_COPY.cancel}
+                           </button>
+                        </p>
+                     ) : null}
+                  </li>
+               ))}
+            </ul>
+         </div>
+      </>
    );
 }
 
@@ -530,11 +650,9 @@ function ListsSection(props: SectionProps) {
 
    if (!current) {
       return (
-         <section aria-labelledby="cx-lists-title" className="cx-sec">
-            <p className="cx-head">
-               <b id="cx-lists-title">{COMPANY_COPY.lists}</b>
-            </p>
-            <div className="cx-empty">
+         <section aria-label={COMPANY_COPY.lists} className="cx-sec">
+            <div className="cx-card cx-empty">
+               <img alt="" height={120} src={RESTING_HIPPO} width={120} />
                <b>{COMPANY_COPY.noListsTitle}</b>
                <p>{COMPANY_COPY.noListsBody}</p>
             </div>
@@ -569,26 +687,28 @@ function ListsSection(props: SectionProps) {
 function ActivitySection({ page }: { page: CompanyPage }) {
    return (
       <section aria-labelledby="cx-activity-title" className="cx-sec">
-         <p className="cx-head">
-            <b id="cx-activity-title">{COMPANY_COPY.activity}</b>
-         </p>
-         {page.activity.length === 0 ? (
-            <div className="cx-empty">
-               <b>{COMPANY_COPY.noActivity}</b>
-            </div>
-         ) : (
-            <ol className="cx-log">
-               {page.activity.map((item) => {
-                  const line = activityLine(item);
-                  return (
-                     <li key={`${item.at}-${item.kind}-${item.name ?? ''}`}>
-                        <span>{line.text}</span>
-                        <time dateTime={item.at}>{line.when}</time>
-                     </li>
-                  );
-               })}
-            </ol>
-         )}
+         <div className="cx-card">
+            <p className="cx-head">
+               <b id="cx-activity-title">{COMPANY_COPY.activity}</b>
+            </p>
+            {page.activity.length === 0 ? (
+               <div className="cx-empty">
+                  <b>{COMPANY_COPY.noActivity}</b>
+               </div>
+            ) : (
+               <ol className="cx-log">
+                  {page.activity.map((item) => {
+                     const line = activityLine(item);
+                     return (
+                        <li key={`${item.at}-${item.kind}-${item.name ?? ''}`}>
+                           <span>{line.text}</span>
+                           <time dateTime={item.at}>{line.when}</time>
+                        </li>
+                     );
+                  })}
+               </ol>
+            )}
+         </div>
       </section>
    );
 }
@@ -646,6 +766,7 @@ export default function CompanyApp({ page, actions, onChanged, demo, startAt }: 
       { key: 'activity', label: COMPANY_COPY.activity, icon: 'activity' }
    ];
    const section: SectionProps = { page, actions, busy, run, say };
+   const companyDays = paydaysLabel(page.company.paydayDays);
 
    return (
       <div className="cx" data-i18n-skip data-testid="company-app">
@@ -658,16 +779,20 @@ export default function CompanyApp({ page, actions, onChanged, demo, startAt }: 
                </button>
             </p>
          ) : null}
-         <div className="cx-app">
-            <aside className="cx-side">
+         <div className="cx-page">
+            <header className="cx-scene">
                <p className="cx-brand">
-                  <img alt="" height={28} src={LOGO} width={28} />
+                  <img alt="" height={26} src={LOGO} width={26} />
                   Moodeng
                </p>
                <p className="cx-co">
                   <span aria-hidden="true">{companyInitials(page.company.name)}</span>
-                  {page.company.name}
+                  <b>{page.company.name}</b>
                </p>
+               {companyDays ? <p className="cx-paid">Paid on {companyDays}</p> : null}
+               <img alt="" className="cx-hippo" height={148} src={HIPPO} width={148} />
+            </header>
+            <div className="cx-sheet">
                <nav aria-label="Sections" className="cx-nav">
                   {tabs.map((item) => (
                      <button
@@ -682,20 +807,16 @@ export default function CompanyApp({ page, actions, onChanged, demo, startAt }: 
                      </button>
                   ))}
                </nav>
+               <main>
+                  {tab === 'staff' ? <StaffSection {...section} /> : null}
+                  {tab === 'lists' ? <ListsSection {...section} /> : null}
+                  {tab === 'activity' ? <ActivitySection page={page} /> : null}
+               </main>
                <p className="cx-never">
                   <Icon name="hidden" />
                   {COMPANY_COPY.neverSee}
                </p>
-            </aside>
-            <main className="cx-main">
-               {tab === 'staff' ? <StaffSection {...section} /> : null}
-               {tab === 'lists' ? <ListsSection {...section} /> : null}
-               {tab === 'activity' ? <ActivitySection page={page} /> : null}
-               <p className="cx-never cx-never--foot">
-                  <Icon name="hidden" />
-                  {COMPANY_COPY.neverSee}
-               </p>
-            </main>
+            </div>
          </div>
          <p aria-live="polite" className={`cx-toast${toast ? ' is-on' : ''}${toast?.tone === 'bad' ? ' is-bad' : ''}`} role="status">
             {toast ? (
@@ -715,7 +836,7 @@ export function CompanyShell({ children }: { children: ReactNode }) {
       <div className="cx cx--shell" data-i18n-skip data-testid="company-shell">
          <div className="cx-shell">
             <p className="cx-brand">
-               <img alt="" height={28} src={LOGO} width={28} />
+               <img alt="" height={26} src={LOGO} width={26} />
                Moodeng Credit
             </p>
             {children}

@@ -57,7 +57,7 @@ export default function CompanyPage({ preview }: { preview?: CompanyPageData | n
       retry: 1
    });
    const actions = useMemo(() => (canRead ? companyActions(secret) : null), [canRead, secret]);
-   useRecordPageHead('Your company page | Moodeng Credit');
+   useRecordPageHead('Your company page | Moodeng Credit', { typefaces: false });
 
    if (canRead && isPending) {
       return (
@@ -93,6 +93,7 @@ export default function CompanyPage({ preview }: { preview?: CompanyPageData | n
 const PREVIEW_ACTIONS = {
    confirmStaff: async () => 'closed' as const,
    notWithUs: async () => 'closed' as const,
+   setLimit: async () => 'closed' as const,
    staffLeft: async () => 'closed' as const,
    setRow: async () => 'closed' as const,
    payLate: async () => ({ status: 'closed' as const }),
