@@ -253,7 +253,7 @@ export const incomeProofLine = (s: IncomeStrength): string => {
 /** The one shared definition of "income proof" for every AI reader. Not wired to any prompt yet. */
 export const INCOME_DEFINITIONS = `DEFINITIONS (use these words the same way every time)
 - Stated income: what the person told us they earn. A claim, nothing more.
-- Gross pay: pay before anything is taken out. Net pay (take-home): what is left after deductions. Never compare a stated take-home with a gross figure, or a half-month payslip with a monthly figure, without saying so.
+- Gross pay: pay before anything is taken out. Net pay (take-home): what is left after deductions. Compare what they said with BOTH, and say which one it is close to: close to either one fits. A half-month payslip is half a month of pay: say so when you put it next to a monthly figure.
 - Deductions: tax and government contributions (SSS, PhilHealth, Pag-IBIG) are normal. Loan repayments and cash advances taken from pay are DEBT, and must be named as debt.
 - A paper that SAYS the pay (payslip, certificate of employment, platform earnings): the employer's or platform's word for what was earned. It does not show the money arriving.
 - A paper where money LANDS (GCash, Maya or bank history): money that really arrived, when and from whom. It does not say why it came unless the sender is the employer.

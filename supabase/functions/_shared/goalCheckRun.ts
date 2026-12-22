@@ -65,6 +65,8 @@ const WITNESS_MS = 35_000;
 const CHALLENGER_MS = 15_000;
 const JUDGE_MS = 35_000;
 const JUDGES = 3;
+/** No answer yet: the same question is asked once more and the first answer wins. A normal answer takes 5 to 9 s (2026-12-22). */
+export const slowAfter = { witness: 15_000, judge: 12_000 };
 /** How much longer than the witness the second read of the papers may take. */
 const SECOND_READ_MS = 8_000;
 /** The name DeepSeek is asked for; with Gemini as main AI, mainAi.ts sends Gemini's own. */
@@ -109,6 +111,38 @@ const geminiBody = (system: string, parts: Part[]): string =>
       systemInstruction: { parts: [{ text: withToday(system) }] },
       contents: [{ role: 'user', parts }],
       generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 6000, thinkingConfig: { thinkingLevel: 'low' } }
+   });
+
+/**
+ * Slow is per call, not for everyone. Only for a call that says nothing for `ms`: one that fails before that fails as
+ * always. The one left over is stopped. Google's paid fast lane was tried 2026-12-22: our keys get the normal one.
+ */
+export const askTwiceIfSlow = <T>(run: (stop: AbortSignal) => Promise<T>, ms: number): Promise<T> =>
+   new Promise((resolve, reject) => {
+      const calls: AbortController[] = [];
+      let open = 0;
+      let done = false;
+      const end = (act: () => void) => {
+         if (done) return;
+         done = true;
+         clearTimeout(wait);
+         act();
+         calls.forEach((c) => c.abort());
+      };
+      const start = () => {
+         const ctrl = new AbortController();
+         calls.push(ctrl);
+         open += 1;
+         run(ctrl.signal).then(
+            (v) => end(() => resolve(v)),
+            (err) => {
+               open -= 1;
+               if (!open) end(() => reject(err));
+            }
+         );
+      };
+      const wait = setTimeout(start, ms);
+      start();
    });
 
 async function sendGemini(key: string, feature: string, body: string, signal: () => AbortSignal, again = true): Promise<Json> {
@@ -205,6 +239,10 @@ export async function gradeByGoals(key: string, input: GoalInput): Promise<Gemin
    const started = Date.now();
    const signal = timer(started + TOTAL_MS);
    const system = gradeSystem(input.incomeDefinitions === true);
+   const witness = (feature: string, prompt: string, parts: Part[]) => {
+      const body = geminiBody(prompt, parts);
+      return askTwiceIfSlow((stop) => sendGemini(key, feature, body, () => AbortSignal.any([signal(WITNESS_MS), stop])), slowAfter.witness);
+   };
    const answerOf = (q: GeminiQuestion): GeminiAnswer | undefined => input.answers.find((a) => a.q === q.id);
    const size = (f?: { bytes: Uint8Array } | null) => f?.bytes.length ?? 0;
 
@@ -232,8 +270,8 @@ export async function gradeByGoals(key: string, input: GoalInput): Promise<Gemin
 
    // ── the evidence, each source on its own ───────────────────────────────────────────────────────
    const [clipSaid, paperSaid] = await Promise.all([
-      clips.length ? askGemini(key, 'goal_witness_clips', clipWitnessPrompt(system), clips.flatMap(clipParts), () => signal(WITNESS_MS)) : null,
-      papers.length || photos.length ? askGemini(key, 'goal_witness_papers', paperWitnessPrompt(system), [...paperParts, ...photoParts], () => signal(WITNESS_MS)) : null
+      clips.length ? witness('goal_witness_clips', clipWitnessPrompt(system), clips.flatMap(clipParts)) : null,
+      papers.length || photos.length ? witness('goal_witness_papers', paperWitnessPrompt(system), [...paperParts, ...photoParts]) : null
    ]);
    const clipSeen = new Map(list(clipSaid?.clips).map((c) => [String(c.q), c]));
    if (clips.length && !clips.some((c) => clipSeen.has(c.q.id))) throw new Error('goal check: the witness wrote nothing down');
@@ -322,7 +360,7 @@ export async function gradeByGoals(key: string, input: GoalInput): Promise<Gemin
       ...photoParts,
       ...(papersAgain ? paperParts : [])
    ]);
-   const asked = await Promise.allSettled(Array.from({ length: JUDGES }, () => sendGemini(key, 'goal_judge', toJudge, () => signal(JUDGE_MS))));
+   const asked = await Promise.allSettled(Array.from({ length: JUDGES }, () => askTwiceIfSlow((stop) => sendGemini(key, 'goal_judge', toJudge, () => AbortSignal.any([signal(JUDGE_MS), stop])), slowAfter.judge)));
    const judges = asked.flatMap((r) => (r.status === 'fulfilled' && list(r.value.answers).length ? [r.value] : []));
    // One judge alone is what made the score jump: at least two, or the usual way.
    if (judges.length < 2) {

@@ -26,7 +26,7 @@ import {
    ruleBetween,
    ruled
 } from './goalCheck.ts';
-import { gradeByGoals, loadGoalCheck } from './goalCheckRun.ts';
+import { askTwiceIfSlow, gradeByGoals, loadGoalCheck, slowAfter } from './goalCheckRun.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
 import { setMainAi } from './mainAi.ts';
 import { preScreenCard } from './preScreenCard.ts';
@@ -238,9 +238,9 @@ Deno.test('paperAfterLook: a judge that read only one of the files does not repl
    assertEquals(paperAfterLook(month, []).monthly_in, 1);
 });
 
-Deno.test('the judge is told that one source is enough for money that does not fit and gambling', () => {
+Deno.test('the judge follows the rules on money that does not fit and gambling whatever it ruled', () => {
    const p = judgePrompt(gradeSystem(false)).split('HOW IT IS DONE THIS TIME')[1];
-   for (const x of ['That is only about the list', 'money that does not fit them', 'gambling', 'a lot of money passing through is not income']) assertStringIncludes(p, x);
+   for (const x of ['whatever you ruled there', 'money that does not fit them', 'gambling', 'A lot of money passing through is not income']) assertStringIncludes(p, x);
 });
 
 // ── the calls ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -682,4 +682,79 @@ Deno.test('papers sent later: the usual read, and what the goal check found befo
    const { of, calls } = await world(() => gradePreScreening(db.svc, ID, 'd', { late: { marks: [] } }));
    assertEquals([of('usual').length, calls.length], [3, 3]);
    assertEquals(gradeOf(db.row).goal_check as unknown, goal_check);
+});
+
+// George 2026-12-22: "i am worried about this, check instructions and see if it clashes". One rule lost, or two that say the
+// opposite, and the three judges score the same person differently.
+Deno.test('no rule the judge is pointed to is missing, and no two rules fight', async () => {
+   const { backupGradeSystem } = await import('./preScreening.ts');
+   for (const definitions of [false, true]) {
+      const usual = gradeSystem(definitions);
+      const judge = judgePrompt(usual);
+      const backup = backupGradeSystem(definitions);
+      // The rules the judge's own part names are really there, and every grader has the same ones.
+      for (const rule of [
+         'self-issued payslip from their own business, not proof',
+         "doesn't need a small loan",
+         'money is only allowance / family support',
+         'pays other lending apps now',
+         'borrowing to repay another loan',
+         "money doesn't fit them",
+         'only part of the month shown — ask for the whole month',
+         'different names:',
+         'still wins over it'
+      ])
+         for (const [who, p] of [['usual', usual], ['judge', judge], ['backup', backup]] as const) assert(p.includes(rule), `${who}: ${rule}`);
+      for (const p of [usual, judge, backup]) {
+         // One wording for each flag: a card said the same thing twice.
+         for (const old of ['only half-month pay shown', 'document shows about', 'covers only a few days', 'lean higher', 'from income_proof (']) assert(!p.includes(old), old);
+         assert(p.includes('A shorter one is never a contradiction'));
+         assert(p.includes('take the FIRST one that fits'));
+         assert(p.includes('close to either one'));
+      }
+      assert(!usual.includes('blurry, cut off or not a document'));
+      // Any gambling, in both places.
+      assert(judge.includes('one line is enough') && judge.includes('any gambling in their history') && !judge.includes('much of their money goes to gambling'));
+   }
+});
+
+Deno.test('a slow answer is asked for once more, a quick one or a refusal is not', async () => {
+   const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+   let calls = 0;
+   let stopped = 0;
+   const run = (first: number, rest: number, fails = false) => async (stop: AbortSignal) => {
+      const n = ++calls;
+      stop.addEventListener('abort', () => (stopped += 1));
+      await wait(n === 1 ? first : rest);
+      if (fails) throw new Error(`no ${n}`);
+      return n;
+   };
+   assertEquals([await askTwiceIfSlow(run(1, 1), 30), calls], [1, 1]);
+   calls = stopped = 0;
+   assertEquals([await askTwiceIfSlow(run(120, 5), 20), calls, stopped], [2, 2, 2]);
+   await wait(130);
+   calls = 0;
+   await assertRejects(() => askTwiceIfSlow(run(1, 1, true), 30), Error, 'no 1');
+   assertEquals(calls, 1);
+   // The first gives up while the second still runs: the second one counts.
+   calls = 0;
+   assertEquals(await askTwiceIfSlow(async (_stop) => {
+      const n = ++calls;
+      await wait(n === 1 ? 40 : 60);
+      if (n === 1) throw new Error('slow');
+      return n;
+   }, 20), 2);
+});
+
+Deno.test('three slow judges: the score still comes from judges', async () => {
+   const was = slowAfter.judge;
+   slowAfter.judge = 20;
+   let n = 0;
+   try {
+      const { out, of } = await world(() => gradeByGoals('g', input()), { judge: async () => { if (++n <= 3) await new Promise((r) => setTimeout(r, 200)); return usual.judge; } });
+      assertEquals([out.check.judges, of('judge').length], [3, 6]);
+      await new Promise((r) => setTimeout(r, 200));
+   } finally {
+      slowAfter.judge = was;
+   }
 });
