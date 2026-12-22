@@ -92,6 +92,7 @@ select pg_temp.check('on: asked for a call, then promised, then late and silent 
 -- Paid someone who pretended to be us (on hold as paid_scammer): not called about paying, still called when they asked
 update public.loans set on_hold_reason = 'paid_scammer';
 select pg_temp.check('paid_scammer: only the one who asked for a call stays', pg_temp.names() = 'asked:Ana R.', pg_temp.names());
+select pg_temp.check('paid_scammer: not in the morning message', not exists (select 1 from public.call_today_list()));
 update public.loans set on_hold_reason = 'team_check';
 select pg_temp.check('any other hold reason changes nothing', pg_temp.names() = 'asked:Ana R.,promised:Dan C.,silent:Ben,silent:Jo L.', pg_temp.names());
 update public.loans set on_hold_reason = null;
@@ -348,8 +349,9 @@ select pg_temp.check('reach_state = the base definition + the call_promise, numb
     || E'                           then to_jsonb(app_private.call_wrong_phones(u.id)) else ''[]''::jsonb end,\n', ''),
     '(u.reach_at is null or app_private.call_number_wrong_at(u.id) is not null)', 'u.reach_at is null')
     = (select d from public.base_defs where f = 'reach_state'));
-select pg_temp.check('silent_late_borrowers = the base definition with only the pause condition changed',
-  replace(replace(pg_get_functiondef('private.silent_late_borrowers()'::regprocedure),
+select pg_temp.check('silent_late_borrowers = the base definition with only the pause and paid_scammer conditions changed',
+  replace(replace(replace(pg_get_functiondef('private.silent_late_borrowers()'::regprocedure),
+    E'       and l.on_hold_reason is distinct from ''paid_scammer''\n', ''),
     'and (app_private.call_queue_on() or not exists', 'and not exists'), '''7 days''))', '''7 days'')')
     = (select d from public.base_defs where f = 'silent'));
 -- F7: save_reach keeps what the card says it showed, strictly true/false

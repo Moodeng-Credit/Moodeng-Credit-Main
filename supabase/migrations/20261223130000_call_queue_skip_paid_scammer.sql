@@ -1,7 +1,8 @@
 -- "Call today" (owner, 2026-12-22): a borrower whose loan is on hold as 'paid_scammer' already paid someone who
 -- pretended to be us, and is not asked to pay again (20261223110000). The list still told the team to phone one of them
 -- as late and silent. They stay on it only when they asked us for a call themselves (kind 1).
--- ROLLBACK: re-create private.call_queue_rows from 20261220200000_call_queue.sql.
+-- The team's morning message (call_today_list) reads silent_late_borrowers directly, so that skips them too.
+-- ROLLBACK: re-create both functions from 20261220200000_call_queue.sql.
 
 create or replace function private.call_queue_rows()
 returns table(kind int, loan_id uuid, user_id uuid, name text, username text, owed numeric, days_late int, due_on date,
@@ -69,4 +70,54 @@ as $$
     join public.users u on u.id = o.uid
     left join public.loan_fee_discounts d on d.loan_id = o.id
    order by o.kind, o.late desc, o.owed desc;
+$$;
+
+create or replace function private.silent_late_borrowers()
+returns table(loan_id uuid, user_id uuid, name text, owed numeric, days_late int, phone text, night boolean, whatsapp_checked boolean)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with late as (
+    select l.id, l.borrower_user_id uid, coalesce(nullif(l.due_timezone, ''), 'Asia/Manila') tz,
+           greatest(coalesce(l.total_repayment_amount, 0) - coalesce(l.repaid_amount, 0), 0) owed,
+           app_private.loan_next_due_on(l.id) due_on
+      from public.loans l
+     where l.loan_status = 'Lent' and l.repayment_status in ('Unpaid', 'Partial') and coalesce(l.is_test, false) = false
+       and l.on_hold_reason is distinct from 'paid_scammer'
+       and (app_private.call_queue_on() or not exists (select 1 from public.call_today_listed c
+                        where c.loan_id = l.id and c.listed_at > now() - interval '7 days'))
+  ),
+  w as (
+    select x.*, (x.due_on::timestamp at time zone x.tz) since from late x
+     where x.due_on is not null and x.owed > 0 and (now() at time zone x.tz)::date - x.due_on >= 3
+  )
+  select x.id, x.uid, app_private.reminder_name(x.uid), x.owed, ((now() at time zone x.tz)::date - x.due_on)::int,
+         coalesce(nullif(u.reach ->> 'phone', ''),
+                  case when regexp_replace(coalesce(u.whatsapp_number, ''), '\D', '', 'g') ~ '^[0-9]{8,15}$'
+                       then '+' || regexp_replace(u.whatsapp_number, '\D', '', 'g') end,
+                  (select '+' || regexp_replace(a.phone, '\D', '', 'g') from auth.users a
+                    where a.id = x.uid and a.phone_confirmed_at is not null and coalesce(a.phone, '') <> '')),
+         coalesce(u.reach ->> 'awake' = 'night', false),
+         coalesce(app_private.whatsapp_reply_log_since() <= x.since, false)
+    from w x
+    join public.users u on u.id = x.uid
+   where coalesce(u.market, '') <> 'ID'
+     and app_private.reminder_answers_on(x.uid)
+     and not exists (select 1 from public.messenger_contacts m
+                      where (m.user_id = x.uid or (u.messenger_psid is not null and m.contact_id = u.messenger_psid))
+                        and m.last_seen_at >= x.since)
+     and not exists (select 1 from public.widget_messages wm
+                       join public.widget_conversations wc on wc.id = wm.conversation_id
+                      where wm.sender = 'visitor' and wm.created_at >= x.since
+                        and ((nullif(btrim(u.email), '') is not null and lower(wc.visitor_email) = lower(btrim(u.email)))
+                             or (u.messenger_psid is not null and wc.messenger_contact_id = u.messenger_psid)))
+     and not exists (select 1 from public.support_sessions ss
+                      where u.chat_id is not null and ss.customer_chat_id = u.chat_id and ss.created_at >= x.since)
+     and not exists (select 1 from public.whatsapp_contact_events we
+                      where we.user_id = x.uid and we.direction = 'in' and we.occurred_at >= x.since)
+     and not exists (select 1 from public.reminder_answers r
+                      where r.user_id = x.uid and r.created_at >= x.since)
+   order by 5 desc, x.owed desc;
 $$;
