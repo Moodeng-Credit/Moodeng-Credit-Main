@@ -4,6 +4,7 @@ import { type BillPhoto, billPhotosOf } from '@/app/admin/scorecard/billPhoto';
 import { buildHouseholdBudget, type HouseholdBudget } from '@/app/admin/scorecard/householdBudget';
 import { buildIncomePicture, HISTORY_TYPES, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
 import { buildMoneyGoes, type MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
+import { docRef, type PaperRef } from '@/app/admin/scorecard/paperRef';
 import { pickIncomeDoc, truthFunnel } from '@/app/admin/truthFunnelModel';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
 import { idNameOf, profileBand, profileMonthly, toClaimsInput, withoutPay, withReads } from '@/app/admin/user/evidenceInput';
@@ -85,6 +86,8 @@ export interface ScoreCell {
    ai?: boolean;
    /** On an AI cell: the number was already under 50 before the AI read added to it, so it still fails the must. */
    weakWithoutAi?: boolean;
+   /** The paper the line was read from, when it is one paper. Never stored. */
+   from?: PaperRef;
 }
 
 /**
@@ -309,14 +312,14 @@ const claimOf = (claims: Claim[], id: Claim['id']) => claims.find((c) => c.id ==
 const isGraded = (p: Dossier['prescreens'][number]) => p.status === 'graded';
 
 // ── The three musts ─────────────────────────────────────────────────────────────────────────────────────────
-type Source = { score: number; fact: string };
+type Source = { score: number; fact: string; from?: PaperRef };
 
 /** Red gambling flags on income documents (incomeDocs.ts flag {code:'gambling', severity:'red', detail}). */
 function docGambling(docs: ScorecardIncomeDoc[] | null): Source | null {
    for (const doc of docs ?? []) {
       const flags = Array.isArray(doc.flags) ? doc.flags : [];
       const hit = flags.map(obj).find((f) => f.code === 'gambling' && f.severity === 'red');
-      if (hit) return { score: 0, fact: stripEmoji(str(hit.detail) ?? 'Gambling on an income document') };
+      if (hit) return { score: 0, fact: stripEmoji(str(hit.detail) ?? 'Gambling on an income document'), from: docRef(doc) };
    }
    return null;
 }
@@ -377,7 +380,15 @@ function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeD
         : 'No money history read yet';
    // Said once: without a number the line is already about the photos.
    const fact = [best?.fact ?? none, open && !best ? null : unread, apps].filter(Boolean).join(' · ');
-   return cell('gambling', 'No gambling', 'musts', best?.score ?? null, fact);
+   // The paper whose own flag the line repeats.
+   const flagged = (docs ?? []).find((x) =>
+      (Array.isArray(x.flags) ? x.flags.map(obj) : []).some((f) => {
+         const said = str(f.detail);
+         return /^gambling_(?:maybe|not_checked)$/.test(String(f.code)) && said !== null && fact.includes(stripEmoji(said));
+      })
+   );
+   const from = best?.from ?? (flagged ? docRef(flagged) : undefined);
+   return { ...cell('gambling', 'No gambling', 'musts', best?.score ?? null, fact), ...(from ? { from } : {}) };
 }
 
 type TimeHeld = { bonus: number; capped: boolean; known: boolean; text: string; ai?: boolean };

@@ -2,6 +2,7 @@ import type { BillPhoto } from '@/app/admin/scorecard/billPhoto';
 import type { ChecklistItem, EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { billsWords, householdMoney } from '@/app/admin/scorecard/householdBudget';
 import { HEAVY_SHARE, HISTORY_ENOUGH_DAYS, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
+import type { PaperRef, Quote } from '@/app/admin/scorecard/paperRef';
 import { payRoutePartsOf } from '@/app/admin/scorecard/payRouteView';
 import { band, type CellKey, GAMBLING_UNREAD, type Scorecard, type ScoreCell } from '@/app/admin/scorecard/scorecardModel';
 import type { LandedPay } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
@@ -48,6 +49,8 @@ export type EvidenceRow = {
    fact: string;
    /** A second fact, when there is one. */
    more?: string;
+   /** The paper the fact was read from: "See the paper" opens it first. */
+   quote?: Quote;
 };
 
 /** A part of "Also checked": words, never a number. */
@@ -149,6 +152,25 @@ const notTheirs = (r: EvidenceRow, own: boolean): EvidenceRow =>
         ? { ...r, state: 'partly', word: WORD.partly, more: join(['One payslip is in another name', r.more], '. ') }
         : r;
 
+/** What a row quotes; undefined when the read does not say which paper it came from. */
+const quoteOf = (from: PaperRef | undefined, amount?: number | null, say?: string): Quote | undefined =>
+   from ? { paper: from, ...(amount != null && say ? { amount, say } : {}) } : undefined;
+const landingQuote = (income: IncomePicture | null | undefined): Quote | undefined => {
+   const l = income?.landing;
+   return l ? quoteOf(l.from, l.php, moneyText(income.currency, l.php)) : undefined;
+};
+const matchedQuote = (m: LandedPay | undefined, income: IncomePicture | null | undefined): Quote | undefined =>
+   m && quoteOf(m.from, m.net, moneyText(income?.currency ?? 'PHP', m.net));
+/** The history a pay on this day was seen in. */
+const paidOn = (iso: string | null | undefined, income: IncomePicture | null | undefined, landed: LandedPay[]): Quote | undefined => {
+   const day = iso?.slice(0, 10);
+   if (!day) return undefined;
+   return (
+      matchedQuote(landed.filter((m) => m.date === day).at(-1), income) ??
+      (income?.landing?.date?.slice(0, 10) === day ? landingQuote(income) : undefined)
+   );
+};
+
 function payslipRow(paper: ChecklistItem | null, income: IncomePicture | null): EvidenceRow {
    const p = income?.payslip ?? null;
    const money = (n: number) => moneyText(income?.currency ?? 'PHP', n);
@@ -163,10 +185,11 @@ function payslipRow(paper: ChecklistItem | null, income: IncomePicture | null): 
       p && p.detail === 'total' && p.taken >= HEAVY_SHARE
          ? `${Math.round(p.taken * 100)}% is taken and the payslip does not say what for. Ask: it is often a loan.`
          : undefined;
+   const quote = p ? quoteOf(p.from, p.net, money(p.net)) : undefined;
    const label = paper && /earnings/i.test(paper.label) ? 'Earnings papers' : LABEL.payslip;
    if (paper?.status === 'not_needed') return row('payslip', label, 'not_needed', paper.text.replace(/^Not needed: /, ''));
-   if (paper?.status === 'ok') return row('payslip', label, 'covered', read ?? 'On file for the whole month', { more });
-   if (p) return row('payslip', label, 'partly', read as string, { more: more ?? 'Not yet the whole month' });
+   if (paper?.status === 'ok') return row('payslip', label, 'covered', read ?? 'On file for the whole month', { more, quote });
+   if (p) return row('payslip', label, 'partly', read as string, { more: more ?? 'Not yet the whole month', quote });
    if (income?.payslipUnreadable) return row('payslip', label, 'partly', 'Sent, but the numbers on it do not add up');
    if (paper?.status === 'unknown') return unjudged('payslip', label, paper);
    if (paper && /^On file/.test(paper.text)) return row('payslip', label, 'partly', paper.text);
@@ -176,12 +199,15 @@ function payslipRow(paper: ChecklistItem | null, income: IncomePicture | null): 
 function historyRow(paper: ChecklistItem | null, income: IncomePicture | null): EvidenceRow {
    const h = income?.history ?? null;
    const held = h ? join([plural(h.days, 'day'), h.paper]) : null;
+   const quote = quoteOf(h?.from);
    if (paper?.status === 'ok')
-      return row('history', LABEL.history, 'covered', held && h && h.days >= HISTORY_ENOUGH_DAYS ? held : join([paper.text, h?.paper]));
+      return row('history', LABEL.history, 'covered', held && h && h.days >= HISTORY_ENOUGH_DAYS ? held : join([paper.text, h?.paper]), {
+         quote
+      });
    if (paper?.status === 'unknown') return unjudged('history', LABEL.history, paper, held);
-   if (h && h.days < HISTORY_ENOUGH_DAYS) return row('history', LABEL.history, 'partly', `${held}. A month is needed`);
+   if (h && h.days < HISTORY_ENOUGH_DAYS) return row('history', LABEL.history, 'partly', `${held}. A month is needed`, { quote });
    // Long enough, but the papers rule does not count it (older than 90 days, or not all of it readable).
-   if (h) return row('history', LABEL.history, 'partly', held as string, { more: paper ? paper.text : undefined });
+   if (h) return row('history', LABEL.history, 'partly', held as string, { more: paper ? paper.text : undefined, quote });
    if (paper && /^Only \d/.test(paper.text)) return row('history', LABEL.history, 'partly', `${paper.text}. A month is needed`);
    return row('history', LABEL.history, 'missing', paper?.text && paper.text !== 'Missing' ? paper.text : 'None on file');
 }
@@ -201,19 +227,32 @@ function landingRow(card: Scorecard, user: DossierUser | null | undefined, lande
    const l = income?.landing ?? null;
    const slip = income?.payslip ?? null;
    const server = serverLanding(user);
+   const quote = landingQuote(income);
+   const onDay = paidOn(server.on, income, landed);
    const seen = l ? join([`${money(l.php)}${dayMonth(l.date) ? ` on ${dayMonth(l.date)}` : ''}`, l.paper]) : null;
    // The amount is there, but they moved it in themselves: not yet pay landing from an employer.
    if (server.fromSelf && server.status === 'landed') {
       const on = dayMonth(server.on);
-      return row('landing', LABEL.landing, 'partly', `The payslip’s amount came in${on ? ` on ${on}` : ''}, under their own name`);
+      return row('landing', LABEL.landing, 'partly', `The payslip’s amount came in${on ? ` on ${on}` : ''}, under their own name`, {
+         quote: onDay
+      });
    }
-   if (income?.agree) return row('landing', LABEL.landing, 'covered', `${seen}. Same amount as the payslip`);
+   if (income?.agree) return row('landing', LABEL.landing, 'covered', `${seen}. Same amount as the payslip`, { quote });
    if (server.status === 'landed')
-      return row('landing', LABEL.landing, 'covered', `The payslip’s pay landed${dayMonth(server.on) ? ` on ${dayMonth(server.on)}` : ''}`);
+      return row(
+         'landing',
+         LABEL.landing,
+         'covered',
+         `The payslip’s pay landed${dayMonth(server.on) ? ` on ${dayMonth(server.on)}` : ''}`,
+         {
+            quote: onDay
+         }
+      );
    // Somebody else's pay not arriving here is no question for them.
    if (server.status === 'not_landed' && !(otherName && !slip))
       return row('landing', LABEL.landing, 'ask', 'The payslip’s pay is not in the history on payday. Ask where it arrives', {
-         more: seen ? `Seen instead: ${seen}` : undefined
+         more: seen ? `Seen instead: ${seen}` : undefined,
+         quote
       });
    // The reader matched a payslip's own pay to one line of a history.
    const matched = landed.at(-1);
@@ -222,14 +261,17 @@ function landingRow(card: Scorecard, user: DossierUser | null | undefined, lande
          'landing',
          LABEL.landing,
          'covered',
-         `The payslip’s ${money(matched.net)} landed${dayMonth(matched.date) ? ` on ${dayMonth(matched.date)}` : ''} in ${matched.where}`
+         `The payslip’s ${money(matched.net)} landed${dayMonth(matched.date) ? ` on ${dayMonth(matched.date)}` : ''} in ${matched.where}`,
+         { quote: matchedQuote(matched, income) }
       );
    if (obj(user?.screening_papers)?.paid_in_cash)
       return row('landing', LABEL.landing, 'partly', 'They say they are paid in cash. Confirm with the employer');
-   if (l && !l.named) return row('landing', LABEL.landing, 'partly', `${seen}. The line does not say it is pay`);
+   if (l && !l.named) return row('landing', LABEL.landing, 'partly', `${seen}. The line does not say it is pay`, { quote });
    if (l && slip)
-      return row('landing', LABEL.landing, 'partly', `${seen}. The payslip says ${money(slip.net)}, so check they are the same pay`);
-   if (l) return row('landing', LABEL.landing, 'partly', `${seen}. No payslip to compare it with`);
+      return row('landing', LABEL.landing, 'partly', `${seen}. The payslip says ${money(slip.net)}, so check they are the same pay`, {
+         quote
+      });
+   if (l) return row('landing', LABEL.landing, 'partly', `${seen}. No payslip to compare it with`, { quote });
    if (slip)
       return row(
          'landing',
@@ -240,17 +282,23 @@ function landingRow(card: Scorecard, user: DossierUser | null | undefined, lande
    return row('landing', LABEL.landing, 'missing', income?.history ? 'No pay seen in the history' : 'No history to look in');
 }
 
-function routeRow(card: Scorecard, user: DossierUser | null | undefined): EvidenceRow {
+function routeRow(card: Scorecard, user: DossierUser | null | undefined, landed: LandedPay[]): EvidenceRow {
    const route = card.household?.route ?? null;
    if (!route) return row('route', LABEL.route, 'not_asked', 'Which account the pay goes into, and who sends it');
    const parts = payRoutePartsOf(user);
-   if (route.tone === 'good') return row('route', LABEL.route, 'covered', route.said, { more: route.seen });
+   const quote = paidOn(parts?.seenOn, card.income, landed);
+   if (route.tone === 'good') return row('route', LABEL.route, 'covered', route.said, { more: route.seen, quote });
    if (route.tone === 'ask')
       return row('route', LABEL.route, 'ask', route.said, {
          word: parts?.status === 'not_found' && !route.landedInstead ? 'Not seen' : WORD.ask,
-         more: route.seen
+         more: route.seen,
+         quote
       });
-   return row('route', LABEL.route, 'partly', route.said, { word: route.landedInstead ? WORD.partly : 'Said only', more: route.seen });
+   return row('route', LABEL.route, 'partly', route.said, {
+      word: route.landedInstead ? WORD.partly : 'Said only',
+      more: route.seen,
+      quote
+   });
 }
 
 function paydayRow(card: Scorecard, user: DossierUser | null | undefined, answer: ChecklistItem | null, matched: LandedPay[]): EvidenceRow {
@@ -269,23 +317,28 @@ function paydayRow(card: Scorecard, user: DossierUser | null | undefined, answer
       (server.status === 'not_landed' ? null : (matched.at(-1)?.date ?? null)) ??
       (l && (l.named || card.income?.agree) ? l.date : null);
    const on = dayMonth(landed);
+   const quote = paidOn(landed, card.income, matched);
    const came = server.fromSelf ? 'That amount came in' : 'Pay landed';
    const fits = parts?.day ?? (said.length && landed && on ? paydayFits(said, landed) : null);
    if (fits === true)
-      return row('payday', LABEL.payday, 'covered', `${saidText}. ${came}${on ? ` on ${on}` : ' on those days'}`, { word: 'Matches' });
+      return row('payday', LABEL.payday, 'covered', `${saidText}. ${came}${on ? ` on ${on}` : ' on those days'}`, {
+         word: 'Matches',
+         quote
+      });
    if (fits === false)
       return row(
          'payday',
          LABEL.payday,
          'ask',
-         `${saidText}, but ${server.fromSelf ? 'that amount came in' : 'the pay landed'}${on ? ` on ${on}` : ' on another day'}`
+         `${saidText}, but ${server.fromSelf ? 'that amount came in' : 'the pay landed'}${on ? ` on ${on}` : ' on another day'}`,
+         { quote }
       );
    return row(
       'payday',
       LABEL.payday,
       'partly',
       on ? `${saidText}. ${came} on ${on}` : `${saidText}. No pay seen landing to check it against`,
-      { word: 'Said only' }
+      { word: 'Said only', quote }
    );
 }
 
@@ -311,6 +364,10 @@ export function billPhotoText(b: BillPhoto): string {
 function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistItem | null): EvidenceRow {
    const c = card.household?.costs ?? null;
    const photos = (card.billPhotos ?? []).map(billPhotoText).join('. ') || undefined;
+   const shot = card.billPhotos?.[0];
+   const quote = shot?.path
+      ? quoteOf({ paths: [shot.path] }, shot.amountPhp || null, shot.amountPhp ? householdMoney(shot.amountPhp) : undefined)
+      : undefined;
    const said = join(
       [
          c?.rentPhp != null
@@ -336,8 +393,8 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
    const bill = `${card.household?.billsUsed.photo} bill`;
    const over = card.household?.billOver ? `${saidLine}, but ${c?.billsPhp ? `the ${bill} alone is more` : `they sent the ${bill}`}` : null;
    // A paper this loan needs and does not have comes first; the two figures are still said next to it.
-   if (over && paper?.status !== 'missing') return row('bills', LABEL.bills, 'ask', over, { more });
-   if (paper?.status === 'ok') return row('bills', LABEL.bills, 'covered', join(['The bill is on file', saidLine], '. '), { more });
+   if (over && paper?.status !== 'missing') return row('bills', LABEL.bills, 'ask', over, { more, quote });
+   if (paper?.status === 'ok') return row('bills', LABEL.bills, 'covered', join(['The bill is on file', saidLine], '. '), { more, quote });
    if (paper?.status === 'missing') {
       // The bill in hand is another one, or too old: never read as the one that is missing.
       const other = photos ? `Not the paper this loan needs: ${photos}` : undefined;
@@ -350,12 +407,13 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
    }
    if (paper?.status === 'unknown' && !said && /^Sent/.test(paper.text))
       return unjudged('bills', LABEL.bills, paper, photos && `The one before it: ${photos}`);
-   if (said && seen) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: 'Seen paid', more });
-   if (said) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: photos ? WORD.partly : 'Said only', more });
+   if (said && seen) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: 'Seen paid', more, quote });
+   if (said) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: photos ? WORD.partly : 'Said only', more, quote });
    return row('bills', LABEL.bills, 'not_asked', 'What they pay for rent, water and electricity', { more });
 }
 
 function gamblingRow(c: ScoreCell | undefined, card: Scorecard, history: EvidenceRow): EvidenceRow {
+   const quote = quoteOf(c?.from);
    const bet = card.goes?.kinds.find((k) => k.kind === 'betting');
    const spent =
       bet && card.goes ? `${moneyText(card.goes.currency, bet.php)} went to betting in the ${card.goes.paper ?? 'history'}` : undefined;
@@ -369,16 +427,18 @@ function gamblingRow(c: ScoreCell | undefined, card: Scorecard, history: Evidenc
          none ? 'No money history to check' : (c?.fact ?? 'The history was not checked'),
          {
             word: none ? 'Not checked' : 'Not fully checked',
-            more: spent
+            more: spent,
+            quote
          }
       );
    }
-   if (c.score < 50) return row('gambling', LABEL.gambling, 'found', c.fact, { more: spent });
-   if (c.score < 70) return row('gambling', LABEL.gambling, 'ask', c.fact, { word: 'Ask about it', more: spent });
+   if (c.score < 50) return row('gambling', LABEL.gambling, 'found', c.fact, { more: spent, quote });
+   if (c.score < 70) return row('gambling', LABEL.gambling, 'ask', c.fact, { word: 'Ask about it', more: spent, quote });
    const whole = c.score === 100 && !c.fact.includes(GAMBLING_UNREAD);
    return row('gambling', LABEL.gambling, whole ? 'covered' : 'partly', c.fact, {
       word: whole ? 'None found' : 'None found yet',
-      more: spent
+      more: spent,
+      quote
    });
 }
 
@@ -389,18 +449,21 @@ function leftRow(card: Scorecard): EvidenceRow {
    if (!h || h.payMonth == null)
       return row('left', LABEL.left, 'missing', 'Cannot be worked out: we do not know their pay', { word: 'Not known' });
    const from = `${householdMoney(h.payMonth)} a month (${PAY_FROM[h.payFrom ?? 'said']})`;
+   const slip = card.income?.payslip;
+   const quote = h.payFrom === 'payslip' ? quoteOf(slip?.from) : h.payFrom === 'seen' ? quoteOf(card.income?.landing?.from) : undefined;
    const costs = h.sendsPhp > 0 ? 'rent, bills, debts and money to family' : 'rent, bills and debts';
    if (h.leftAfterBills == null)
-      return row('left', LABEL.left, 'partly', `Pay is ${from}. Not asked yet: ${h.notAsked ?? 'rent and bills'}`);
+      return row('left', LABEL.left, 'partly', `Pay is ${from}. Not asked yet: ${h.notAsked ?? 'rent and bills'}`, { quote });
    if (h.leftAfterBills <= 0)
-      return row('left', LABEL.left, 'ask', `Pay is ${from}, and ${costs} take all of it`, { word: 'Nothing left' });
+      return row('left', LABEL.left, 'ask', `Pay is ${from}, and ${costs} take all of it`, { word: 'Nothing left', quote });
    return row(
       'left',
       LABEL.left,
       h.payFrom === 'said' ? 'partly' : 'covered',
       `${householdMoney(h.leftAfterBills)} of ${from}, after ${costs}`,
       {
-         word: h.payFrom === 'said' ? 'Said only' : 'Worked out'
+         word: h.payFrom === 'said' ? 'Said only' : 'Worked out',
+         quote
       }
    );
 }
@@ -454,7 +517,7 @@ export function buildEvidenceCard(
       payslipInOtherName ? notTheirs(payslip, !!card.income?.payslip) : payslip,
       history,
       landingRow(card, user, landed, payslipInOtherName),
-      routeRow(card, user),
+      routeRow(card, user, landed),
       paydayRow(card, user, answer('payday'), landed),
       billsRow(card, paper('bill'), answer('home')),
       gamblingRow(cellOf('gambling'), card, history),

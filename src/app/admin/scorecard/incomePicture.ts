@@ -1,3 +1,4 @@
+import { docRef, pageOfAmount, type PaperRef, pathRef } from '@/app/admin/scorecard/paperRef';
 import { accountsOf, currencyOf } from '@/lib/docAccounts';
 import { pesos } from '@/lib/evidence/docMeaning';
 import { isPayLine, parseScanFacts, type ScanRow, typeLabel } from '@/lib/evidence/teamView';
@@ -49,6 +50,7 @@ type SlipRead = {
    /** Days the payslip covers, when both dates were read and make sense (1 to 62). */
    periodDays: number | null;
    lines: Array<{ label: string; amount: number }>;
+   from?: PaperRef;
 };
 
 export type BarPart = { key: BarKey; label: string; php: number; share: number; lines: Array<{ label: string; php: number }> };
@@ -68,10 +70,12 @@ export type PayslipPicture = {
    detail: 'lines' | 'total';
    /** The loan lines by name ("Coop Loan", "Pag-IBIG Loan"). */
    lenders: string[];
+   /** The paper it was read from. */
+   from?: PaperRef;
 };
 
-export type PayLanding = { php: number; date: string | null; text: string; paper: string; named: boolean };
-export type HistoryWindow = { days: number; paper: string };
+export type PayLanding = { php: number; date: string | null; text: string; paper: string; named: boolean; from?: PaperRef };
+export type HistoryWindow = { days: number; paper: string; from?: PaperRef };
 export type MissingItem = { key: string; text: string; why: string };
 
 export type IncomePicture = {
@@ -92,6 +96,9 @@ export type IncomePicture = {
 
 /** An income_documents row, as much of it as the picture reads. */
 export type PictureDoc = {
+   /** The dossier's copy has neither: its files are then found by when it was sent. */
+   id?: string;
+   files?: unknown;
    created_at: string;
    doc_type: string | null;
    verdict?: string | null;
@@ -103,6 +110,8 @@ export type PictureDoc = {
    /** In somebody else's name: no payslip and no pay landing is read from it. */
    other_name?: boolean;
 };
+
+type PictureStatement = { days_covered?: number | null; source_app?: string | null; files?: Array<{ path: string }> };
 
 export const HISTORY_TYPES = new Set(['bank_statement', 'gcash_history', 'maya_history']);
 /** A history under this many days cannot show a pay cycle (15th and 30th). */
@@ -148,7 +157,8 @@ function slipFromDoc(doc: PictureDoc): SlipRead | null {
       total: pay.total_deductions,
       period: to ?? from,
       periodDays: slipDays(from, to),
-      lines: lines.length ? lines : cleanLines(p.deduction_sections)
+      lines: lines.length ? lines : cleanLines(p.deduction_sections),
+      from: docRef(doc, pageOfAmount(ex, [pay.net_pay, pay.gross_pay]))
    };
 }
 
@@ -163,7 +173,8 @@ function slipFromScan(scan: ScanRow): SlipRead | null {
       total: p.total_deductions,
       period: p.period_end ?? p.period_start,
       periodDays: slipDays(p.period_start, p.period_end),
-      lines: p.deductions.filter((d) => d.amount > 0).map((d) => ({ label: d.label, amount: d.amount }))
+      lines: p.deductions.filter((d) => d.amount > 0).map((d) => ({ label: d.label, amount: d.amount })),
+      from: pathRef(scan.paths)
    };
 }
 
@@ -216,7 +227,8 @@ function pictureOf(s: SlipRead, ok: { gross: number; net: number; taken: number 
       taken: ok.taken / ok.gross,
       bar: [...taken, part('left', ok.net, [])],
       detail: named ? 'lines' : 'total',
-      lenders: (byKind.get('loans') ?? []).map((l) => l.label)
+      lenders: (byKind.get('loans') ?? []).map((l) => l.label),
+      ...(s.from ? { from: s.from } : {})
    };
 }
 
@@ -240,6 +252,13 @@ const daysBetween = (from: string | null, to: string | null, unseen?: unknown): 
    return days < 1 || days > 366 ? null : days;
 };
 
+/** The page of the newest deposit of this amount. */
+const pageOfDeposit = (extracted: unknown, php: number): unknown =>
+   list(obj(extracted).transactions)
+      .map(obj)
+      .filter((t) => num(t.amount) === php)
+      .sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')))[0]?.page;
+
 function landingOf(docs: PictureDoc[], scans: ScanRow[], reads: Json, currency: string): PayLanding | null {
    const found: Array<PayLanding & { at: number }> = [];
    for (const d of docs) {
@@ -251,7 +270,7 @@ function landingOf(docs: PictureDoc[], scans: ScanRow[], reads: Json, currency: 
             const php = num(t.amount);
             const text = str(t.description) ?? '';
             if (php != null && php > 0 && isPayLine(text))
-               found.push({ php, date: str(t.date), text, paper: typeLabel(a.doc_type), named: true, at });
+               found.push({ php, date: str(t.date), text, paper: typeLabel(a.doc_type), named: true, from: docRef(d, t.page), at });
          }
       }
       if (!d.doc_type || !HISTORY_TYPES.has(d.doc_type)) continue;
@@ -266,6 +285,7 @@ function landingOf(docs: PictureDoc[], scans: ScanRow[], reads: Json, currency: 
             text: str(pay.description) ?? str(regular.description) ?? 'A repeating deposit',
             paper,
             named: false,
+            from: docRef(d, pageOfDeposit(d.extracted, php)),
             at
          });
    }
@@ -281,6 +301,7 @@ function landingOf(docs: PictureDoc[], scans: ScanRow[], reads: Json, currency: 
                   text: t.text,
                   paper: typeLabel(s.doc_type),
                   named: true,
+                  from: pathRef(s.paths),
                   at: Date.parse(s.created_at) || 0
                });
       if (!f.pay_sender) continue;
@@ -292,6 +313,7 @@ function landingOf(docs: PictureDoc[], scans: ScanRow[], reads: Json, currency: 
             text: `From ${f.pay_sender}`,
             paper: typeLabel(s.doc_type),
             named: false,
+            from: pathRef(s.paths),
             at: Date.parse(s.created_at) || 0
          });
    }
@@ -304,28 +326,37 @@ function landingOf(docs: PictureDoc[], scans: ScanRow[], reads: Json, currency: 
          const php = num(t.php);
          const text = str(t.text);
          if (php != null && php > 0 && isPayLine(text))
-            found.push({ php, date: str(t.date), text: text as string, paper: typeLabel(type), named: true, at: 0 });
+            found.push({
+               php,
+               date: str(t.date),
+               text: text as string,
+               paper: typeLabel(type),
+               named: true,
+               from: pathRef([str(r.path)]),
+               at: 0
+            });
       }
    }
    // A line that says payroll first, then the bigger amount, then the newer paper.
    found.sort((a, b) => Number(b.named) - Number(a.named) || b.php - a.php || b.at - a.at);
    const best = found[0];
-   return best ? { php: best.php, date: best.date, text: best.text, paper: best.paper, named: best.named } : null;
+   if (!best) return null;
+   const { php, date, text, paper, named, from } = best;
+   return { php, date, text, paper, named, ...(from ? { from } : {}) };
 }
 
-function historyOf(
-   docs: PictureDoc[],
-   statements: Array<{ days_covered?: number | null; source_app?: string | null }>
-): HistoryWindow | null {
+function historyOf(docs: PictureDoc[], statements: PictureStatement[]): HistoryWindow | null {
    const found: HistoryWindow[] = [];
    for (const d of docs) {
       if (!d.doc_type || !HISTORY_TYPES.has(d.doc_type)) continue;
       const ex = obj(d.extracted);
       const days = daysBetween(str(ex.period_start), str(ex.period_end), ex.unseen);
-      if (days != null) found.push({ days, paper: typeLabel(d.doc_type) });
+      if (days != null) found.push({ days, paper: typeLabel(d.doc_type), from: docRef(d) });
    }
    for (const s of statements) {
-      if (typeof s.days_covered === 'number' && s.days_covered > 0) found.push({ days: s.days_covered, paper: '30-day money history' });
+      if (typeof s.days_covered !== 'number' || s.days_covered <= 0) continue;
+      const from = pathRef(s.files?.map((f) => f.path));
+      found.push({ days: s.days_covered, paper: '30-day money history', ...(from ? { from } : {}) });
    }
    return found.sort((a, b) => b.days - a.days)[0] ?? null;
 }
@@ -350,7 +381,7 @@ export type PictureInput = {
    docs: PictureDoc[] | null;
    /** document_scans rows (evidenceApi.ts loadScans); null = could not load. */
    scans: ScanRow[] | null;
-   statements?: Array<{ days_covered?: number | null; source_app?: string | null }> | null;
+   statements?: PictureStatement[] | null;
    /** The sign-up reads (pre_screenings.intake_reads), for the pay lines in a history sent there. */
    intakeReads?: unknown;
    /** The currency when no paper names one (a payslip known only from scan facts): 'IDR' for Indonesia. Default PHP. */

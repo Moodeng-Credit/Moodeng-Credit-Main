@@ -1,4 +1,5 @@
 import type { AdminIncomeDocument } from '@/app/admin/adminSupabase';
+import { docRef, type PaperRef } from '@/app/admin/scorecard/paperRef';
 import type { EvidenceStatement } from '@/app/admin/user/evidenceInput';
 import { aiReadOf, RESEND_REASON, sameFilesAs } from '@/app/admin/user/proofSends';
 import { allRowsOf } from '@/lib/docAccounts';
@@ -139,12 +140,24 @@ const slipOf = (doc: { extracted?: ProofDoc['extracted'] }) => obj(obj(doc.extra
 export const cleanPayslip = (doc: Pick<ProofDoc, 'doc_type' | 'verdict' | 'decision' | 'flags'>): boolean =>
    doc.doc_type === 'payslip' && doc.verdict !== 'resend' && doc.decision !== 'declined' && !(doc.flags ?? []).some((f) => f.severity === 'red');
 
-type LandedFrom = Pick<ProofDoc, 'flags' | 'verdict'> & Partial<Pick<ProofDoc, 'doc_type' | 'decision' | 'extracted'>>;
+type LandedFrom = Pick<ProofDoc, 'flags' | 'verdict'> &
+   Partial<Pick<ProofDoc, 'id' | 'created_at' | 'files' | 'doc_type' | 'decision' | 'extracted'>>;
+/** The history that shows this pay on this day, and the page it is on; the flag can sit on the payslip instead. */
+function landedIn(docs: LandedFrom[], net: number, date: string): PaperRef | undefined {
+   for (const d of docs) {
+      if (!d.created_at || d.doc_type === 'payslip') continue;
+      const row = allRowsOf(d.extracted).find(
+         (t) => String(t.date ?? '').slice(0, 10) === date && Math.abs((num(t.amount) ?? 0) - net) <= Math.max(net * 0.02, 1)
+      );
+      if (row) return docRef({ id: d.id, created_at: d.created_at, files: d.files }, row.page);
+   }
+   return undefined;
+}
 /**
  * A payslip's take-home pay found in one of their histories (the reader's salary_landed flag), each one once, oldest
  * first. Not when the only payslips with that pay are ones with a red flag (another person's name), sent back or declined.
  */
-export type LandedPay = { net: number; date: string; where: string };
+export type LandedPay = { net: number; date: string; where: string; from?: PaperRef };
 export function landedPays(docs: LandedFrom[]): LandedPay[] {
    const out = new Map<string, LandedPay>();
    for (const d of docs) {
@@ -155,7 +168,8 @@ export function landedPays(docs: LandedFrom[]): LandedPay[] {
          const net = Number(m[1]);
          const slips = docs.filter((s) => s.doc_type === 'payslip' && Math.abs((num(slipOf(s).net_pay) ?? 0) - net) <= 1);
          if (slips.length && !slips.some((s) => cleanPayslip({ doc_type: 'payslip', verdict: s.verdict, decision: s.decision, flags: s.flags }))) continue;
-         out.set(`${m[1]}|${m[2]}`, { net, date: m[2], where: m[3].replace(/\s*\(.*$/, '') });
+         const from = landedIn(docs, net, m[2]);
+         out.set(`${m[1]}|${m[2]}`, { net, date: m[2], where: m[3].replace(/\s*\(.*$/, ''), ...(from ? { from } : {}) });
       }
    }
    return [...out.values()].sort((a, b) => a.date.localeCompare(b.date));

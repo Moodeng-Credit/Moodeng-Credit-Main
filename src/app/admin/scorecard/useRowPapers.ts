@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { RowPaper } from '@/app/admin/requestPipeline';
 import type { EvidenceRow } from '@/app/admin/scorecard/evidenceRows';
 import type { About } from '@/app/admin/user/files/FileViewer';
-import { papersForRow } from '@/app/admin/user/files/theatreModel';
+import { papersForRow, quotedSpot } from '@/app/admin/user/files/theatreModel';
 import { useRequestFiles } from '@/app/admin/useRequestFiles';
 
 // "See the paper" on the evidence card: the papers behind one row, in the big view. Their files are read on the first
@@ -30,16 +30,20 @@ export function useRowPapers(userId: string) {
       setAsked(false);
       setAbout(null);
    }, [userId]);
-   const items = useMemo(() => (about && files.ready ? papersForRow(files.items, about.row) : []), [about, files.ready, files.items]);
+   const items = useMemo(
+      () => (about && files.ready ? papersForRow(files.items, about.row, about.quote?.paper) : []),
+      [about, files.ready, files.items]
+   );
 
    const { ready, open, onOpen } = files;
    const first = items[0]?.key;
+   const spot = quotedSpot(items[0], about?.quote?.paper);
    const [shown, setShown] = useState<About | null>(null);
    useEffect(() => {
       // Once per tap: closing the view must not open it again.
       if (!about || !ready || shown === about || !first) return;
       setShown(about);
-      onOpen(first, 0);
+      onOpen(first, spot.file, spot.page);
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [about, ready, shown, first]);
 
@@ -56,7 +60,7 @@ export function useRowPapers(userId: string) {
       see: (r) => {
          if (files.failed || files.notLoaded.length) files.again();
          setAsked(true);
-         setAbout({ row: r.key, label: r.label, fact: r.fact });
+         setAbout({ row: r.key, label: r.label, fact: r.fact, quote: r.quote });
       },
       opening: about && !ready && !files.failed ? about.row : null,
       say: about && text ? { row: about.row, text } : null
