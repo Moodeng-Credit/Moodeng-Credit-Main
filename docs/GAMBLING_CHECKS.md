@@ -1,6 +1,7 @@
 # Gambling checks
 
-Rule (George, 2026-12-13): **if a borrower has any of these names in their money history, reject.**
+Rule (George, 2026-12-13): **if a borrower has any of these names in their money history, reject.** Since 2026-12-22
+only from ₱1,000 in all; a little betting is a warning and a hold (see [How much was bet](#how-much-was-bet)).
 No gambling is one of the three borrower musts.
 
 ## Names to look for
@@ -47,7 +48,7 @@ The full list the checks use is longer. It is made of two parts, added together:
 
 A listed name in a history they send with pre-screening, as proof of income, or as the 30-day money history
 before a loan request turns them down automatically
-(George, 2026-12-13). One line is enough.
+(George, 2026-12-13), when ₱1,000 or more was bet in all. Less than that: see the next part.
 
 | Who                                 | What happens                                                                                                    |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -59,6 +60,24 @@ before a loan request turns them down automatically
 - Undo: `/reopen @user`.
 - Switch: `telegram_bot_settings.income_doc_gambling_reject` = `reject` (default), `observe` or `off`.
 - Only a find made now counts. Nobody already in is looked at again by this rule.
+
+## How much was bet
+
+George, 2026-12-22: "users with some betting, under a total of 1000 pesos, it should warn us... a loan hold instead of an
+outright rejection". Real people had been turned down over ₱10 and ₱80.
+
+| Betting in all             | What happens                                                                                              |
+| -------------------------- | --------------------------------------------------------------------------------------------------------- |
+| ₱1,000 or more             | The table above.                                                                                          |
+| Under ₱1,000               | Nobody is turned down. The team gets a ⚠️ line, no automatic ✅, and a loan request waits off the board.   |
+| The amount can't be read   | The same as under ₱1,000: nobody is turned down on an amount we never saw.                                |
+
+- "In all" is the biggest total any one of their papers shows, never the sum: the same history is often sent twice. Money
+  won back is not counted (`_shared/betSize.ts`, `app_private.betting_finds`).
+- A request that waits has `on_hold_reason = 'team_check'`. Admin → Requests says how much was bet: Approve puts it on the
+  board, or remove it. After Approve the same find does not hold them again; a new one does. The borrower only sees that
+  our team is checking it.
+- The line is `telegram_bot_settings.request_decline` → `gambling_hold_under` (1000; 0 = any betting turns down).
 
 ## Photos
 
