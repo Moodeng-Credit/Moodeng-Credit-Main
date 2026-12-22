@@ -406,6 +406,7 @@ export default function FilesSection({
                order={order.map((i) => i.key)}
                setOpen={setOpen}
                urls={urls}
+               userId={userId}
             />
          ) : null}
       </section>

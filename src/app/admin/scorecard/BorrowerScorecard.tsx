@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import { buildEmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { EmmaChecklistBlock } from '@/app/admin/scorecard/EmmaChecklistBlock';
@@ -20,6 +20,7 @@ import {
    type ScorecardLoads,
    toStoredRow
 } from '@/app/admin/scorecard/scorecardStore';
+import { useRowPapers } from '@/app/admin/scorecard/useRowPapers';
 import { sharedAiRead, sharedDossier, sharedIncomeDocs, sharedRiskChecks, sharedVideoAnswers } from '@/app/admin/sharedLoads';
 import { type EvidenceLoad, loadPaperNotes, sharedEvidence } from '@/app/admin/user/evidenceApi';
 import { landedPays } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
@@ -40,6 +41,8 @@ import { type DoubtInput, notAddingUp, payslipNotTheirs } from '../../../../supa
 // when it fails the card is built and saved as if there were none.
 /** Below this width (the call sheet's left column) each row stacks: the facts go under the name. */
 const NARROW_PX = 520;
+// The big view brings its own styles and is opened by few: not part of the card's own download.
+const FileViewer = lazy(() => import('@/app/admin/user/files/FileViewer'));
 
 function Skeleton() {
    return (
@@ -223,6 +226,8 @@ export default function BorrowerScorecard({
 
    const checklist = useMemo(() => withJobDoubt(answered, doubts), [answered, doubts]);
 
+   const { rows, about, order, files, isOpen } = useRowPapers(userId);
+
    const landed = useMemo(() => landedPays((loaded?.docs ?? []) as Parameters<typeof landedPays>[0]), [loaded]);
 
    // Save the numbers once they have been still for SAVE_DELAY_MS. Never for another person's reads, a failed read
@@ -263,6 +268,7 @@ export default function BorrowerScorecard({
                landed={landed}
                narrow={narrow}
                notes={paperNotes}
+               papers={rows}
                payslipInOtherName={payslipNotTheirs(doubts)}
                said={said}
                user={loaded?.dossier?.user}
@@ -270,6 +276,21 @@ export default function BorrowerScorecard({
          )}
          {checklist ? <EmmaChecklistBlock checklist={checklist} narrow={narrow} /> : null}
          <PapersPassBlock key={userId} userId={userId} />
+         {isOpen && about && files.open ? (
+            <Suspense fallback={null}>
+               <FileViewer
+                  about={about}
+                  items={files.items}
+                  onClose={() => files.setOpen(null)}
+                  onMark={files.onMark}
+                  open={files.open}
+                  order={order}
+                  setOpen={files.setOpen}
+                  urls={files.urls}
+                  userId={userId}
+               />
+            </Suspense>
+         ) : null}
       </section>
    );
 }
