@@ -10,6 +10,7 @@ import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
 import { gamblingBenchText } from '../_shared/gamblingBenchText.ts';
 import { backupGamblingPhotos, retryGamblingPhotos } from '../_shared/gamblingRetry.ts';
 import { hearGateTry } from '../_shared/hearGate.ts';
+import { incomeDocReadDry } from '../_shared/incomeDocDry.ts';
 import { payPapersFor } from '../_shared/incomeDocPapers.ts';
 import {
    ackUnaskedProof,
@@ -378,6 +379,8 @@ serve(async (req) => {
       income_doc?: string;
       statement_card?: string;
       payslip_dry?: string;
+      /** An income_documents id, or { files: [{ mime, base64 }] }. */
+      income_doc_read_dry?: unknown;
       prescreen_payslip?: string;
       photos?: unknown[];
       keep?: boolean;
@@ -773,6 +776,15 @@ serve(async (req) => {
       if (!UUID_RE.test(body.payslip_dry)) return jsonResponse({ error: 'bad payslip_dry id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await payslipMonthDry(svc, body.payslip_dry, Deno.env.get('DEEPSEEK_API_KEY')));
+   }
+   // Read-only: what the live reader makes of one saved send, or of 1 to 6 pictures in the body, and whether it would be
+   // refused for cut-off amounts (nothing saved, posted or sent). See _shared/incomeDocDry.ts. It shows what is on a
+   // borrower's paper, so unlike the crons it never opens without the admin token.
+   if (body.income_doc_read_dry !== undefined) {
+      if (!(Deno.env.get('ADMIN_API_TOKEN') ?? '').trim()) return jsonResponse({ error: 'unauthorized' }, 401);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const { status, ...out } = await incomeDocReadDry(svc, body.income_doc_read_dry, Deno.env.get('DEEPSEEK_API_KEY'));
+      return jsonResponse(out, status);
    }
    // A finished 30-day statement (trigger borrower_statements_finished_card, migration 20261206180000): its card in
    // the Pre Screening group, once per statement. See _shared/statementCard.ts.

@@ -16,6 +16,7 @@ import { type AskCard, asksOf, withAsks, withoutAsks } from './intakeFollowups.t
 import { fileMarkers, imageInfo, isAiSize } from './fileForensics.ts';
 import { walletNotable } from './businessWallet.ts';
 import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, type Metrics, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, slipsOf } from './incomeDocs.ts';
+import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intakeBusiness.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
@@ -366,11 +367,11 @@ export async function readIntakeUpload(
          const all = files as Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }>;
          const chunks: Array<typeof all> = [];
          for (let i = 0; i < all.length; i += HISTORY_CHUNK_FILES) chunks.push(all.slice(i, i + HISTORY_CHUNK_FILES));
-         const { lists, scans, definitions, photos } = await settings;
+         const { lists, scans, definitions, photos, refuseCutOff } = await settings;
          const outs = (
             await Promise.all(
                chunks.map(async (c, n) => {
-                  const o = await readIncomeDoc(apiKey, c, { bill: card === 'bill', ...(card === 'proof' ? { note: PAYSLIP_LIST_NOTE } : {}), ...(scans ? { scan: true } : {}), ...(definitions ? { definitions: true } : {}), ...photoReaderIf(photos === true, svc) }).catch(() => null);
+                  const o = await readIncomeDoc(apiKey, c, { bill: card === 'bill', ...(card === 'proof' ? { note: PAYSLIP_LIST_NOTE } : {}), ...(scans ? { scan: true } : {}), ...(definitions ? { definitions: true } : {}), ...photoReaderIf(photos === true, svc), ...(refuseCutOff ? { refuseCutOff } : {}) }).catch(() => null);
                   // document_scans on: keep the reader's full output for this read (background, never fails the read).
                   if (scans && o?.doc) {
                      const from = n * HISTORY_CHUNK_FILES;
@@ -816,7 +817,7 @@ export async function loadLists(svc: SupabaseClient): Promise<Lists> {
 }
 
 type Switch = { value: string | null; testIds: string | null };
-export type IntakeSettings = { lists: Lists; scans: boolean; definitions: boolean; photos?: true; evidenceSignup: Switch; paperQuestions: Switch };
+export type IntakeSettings = { lists: Lists; scans: boolean; definitions: boolean; photos?: true; refuseCutOff?: true; evidenceSignup: Switch; paperQuestions: Switch };
 /** Are lines on their papers asked about: evidence_signup (with its other cards) or signup_paper_questions alone. Pure. */
 export const paperQuestionsOn = (s: Pick<IntakeSettings, 'evidenceSignup' | 'paperQuestions'>, userId: string | null | undefined): boolean =>
    evidenceSignupOn(s.evidenceSignup.value, s.evidenceSignup.testIds, userId) || evidenceSignupOn(s.paperQuestions.value, s.paperQuestions.testIds, userId);
@@ -832,7 +833,7 @@ export async function loadIntakeSettings(
       const { data } = await svc
          .from('telegram_bot_settings')
          .select('key, value')
-         .in('key', ['gambling_merchants', 'lender_names', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY, 'evidence_signup', 'evidence_signup_test_user_ids', 'signup_paper_questions', 'signup_paper_questions_test_user_ids']);
+         .in('key', ['gambling_merchants', 'lender_names', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, 'evidence_signup', 'evidence_signup_test_user_ids', 'signup_paper_questions', 'signup_paper_questions_test_user_ids']);
       const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
       const parse = (key: string) => {
          try {
@@ -846,6 +847,7 @@ export async function loadIntakeSettings(
          scans: scansOnValue(rows.find((r) => r.key === DOCUMENT_SCANS_KEY)?.value),
          definitions: incomeDefinitionsFromRows(rows),
          ...(photoReaderOnValue(rows.find((r) => r.key === PHOTO_READER_KEY)?.value) ? { photos: true as const } : {}),
+         ...(paperCutOffOn(rows) ? { refuseCutOff: true as const } : {}),
          // EVIDENCE: the evidence_signup switch (off | test | on) and its test user ids; decided per person by the caller.
          evidenceSignup: {
             value: rows.find((r) => r.key === 'evidence_signup')?.value ?? null,

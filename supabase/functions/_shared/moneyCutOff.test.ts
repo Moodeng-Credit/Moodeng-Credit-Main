@@ -1,11 +1,14 @@
 // A money list with the amount columns cut off is refused (George, 2026-12-21). incomeDocs.moneyCutOff.
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { type Extracted, mergeExtracted, MONEY_CUT_OFF_REASON, moneyCutOff, normalizeExtracted, readerSystem, readIncomeDoc } from './incomeDocs.ts';
+import { cutOffRefused, type Extracted, mergeExtracted, MONEY_CUT_OFF_REASON, moneyCutOff, normalizeExtracted as normalize, readerSystem, readIncomeDoc } from './incomeDocs.ts';
 import { setMainAi } from './mainAi.ts';
+import { paperCutOffOn } from './paperCutOff.ts';
 import { makePhotoReader, PHOTO_NOTE } from './photoReader.ts';
 import { classifyRead } from './statementRead.ts';
 
+// The refusal itself: the switch paper_cut_off on (off is tested below).
+const normalizeExtracted = (raw: Record<string, unknown>) => normalize(raw, { refuseCutOff: true });
 const row = (date: string, description: string, amount: number | null) => ({ date, description, amount, balance: null, page: 1, source_text: `${date} ${description}` });
 // What the reader gives for a GCash PDF shown so that only date, description and reference show.
 const cutRows = [
@@ -66,7 +69,7 @@ Deno.test('the borrower is asked for the whole page, not a clearer photo', async
    assert(!/light|clearer|retake/i.test(RESEND_TEXT.cut_off));
 });
 
-// ---- The Gemini photo reader (made-up papers, faked answers) ----
+// ---- The switch, and the Gemini photo reader (made-up papers, faked answers) ----
 // deno-lint-ignore no-explicit-any
 type Any = any;
 const goodRows = Array.from({ length: 6 }, (_, i) => ({ ...row(`2026-11-${10 + i}`, `Received ${i}`, 500 + i), balance: 1000 + i, reference: `100${i}`, time: '06:53 PM' }));
@@ -87,6 +90,11 @@ const readPhotosOf = async (answers: unknown[], opts: Any = {}) => {
    return { ...(await readIncomeDoc('ds', files, { splitAccounts: true, photoReader, ...opts })), prompts };
 };
 
+Deno.test('the switch: only "on" is on', () => {
+   assertEquals(['on', ' ON ', 'off', 'test', '', null].map((value) => paperCutOffOn([{ key: 'paper_cut_off', value }])), [true, true, false, false, false, false]);
+   assertEquals([paperCutOffOn([]), paperCutOffOn(null), paperCutOffOn([{ key: 'paper_retry', value: 'on' }])], [false, false, false]);
+});
+
 Deno.test('Gemini photo reader: its prompt asks for the mark, says when it is false, and that readable does not change', async () => {
    const { prompts } = await readPhotosOf([good()]);
    assert(prompts[0].includes(readerSystem(PHOTO_NOTE)));
@@ -94,21 +102,21 @@ Deno.test('Gemini photo reader: its prompt asks for the mark, says when it is fa
       assert(prompts[0].includes(words), words);
 });
 
-Deno.test('Gemini photo reader: a marked photo is refused as cut off, down to the statement card', async () => {
-   const { read, doc } = await readPhotosOf([cutPage]);
-   assertEquals([read.readable, read.problem, doc?.money_cut_off, doc?.read_by, doc?.money_cut_off === true], [false, MONEY_CUT_OFF_REASON, true, 'gemini-3.8-flash', true]);
+Deno.test('Gemini photo reader, switch on: a marked photo is refused as cut off, down to the statement card', async () => {
+   const { read, doc } = await readPhotosOf([cutPage], { refuseCutOff: true });
+   assertEquals([read.readable, read.problem, doc?.money_cut_off, doc?.read_by, cutOffRefused(doc)], [false, MONEY_CUT_OFF_REASON, true, 'gemini-3.8-flash', true]);
    const c = classifyRead({ read, doc }, { accountNames: [] });
    assertEquals([c.problem, c.cut], ['unreadable', true]);
    // The reader may call such a page unreadable itself: still the cut-off ask. A blurry photo keeps its own.
-   const own = await readPhotosOf([gcash({ readable: false, unreadable_reason: 'amount column not visible', money_cut_off: true, transactions: [] })]);
+   const own = await readPhotosOf([gcash({ readable: false, unreadable_reason: 'amount column not visible', money_cut_off: true, transactions: [] })], { refuseCutOff: true });
    assertEquals(own.read.problem, MONEY_CUT_OFF_REASON);
-   const blurry = await readPhotosOf([gcash({ readable: false, unreadable_reason: 'too blurry', money_cut_off: true, transactions: [] })]);
-   assertEquals([blurry.read.problem, blurry.doc?.money_cut_off === true], ['too blurry', false]);
+   const blurry = await readPhotosOf([gcash({ readable: false, unreadable_reason: 'too blurry', money_cut_off: true, transactions: [] })], { refuseCutOff: true });
+   assertEquals([blurry.read.problem, cutOffRefused(blurry.doc)], ['too blurry', false]);
 });
 
-Deno.test('Gemini photo reader: a complete history, and one ending in a short last screen, are not refused', async () => {
+Deno.test('Gemini photo reader, switch on: a complete history, and one ending in a short last screen, are not refused', async () => {
    for (const pages of [[good()], [good(), gcash({ money_cut_off: false, transactions: [row('2026-11-20', 'Received', 90)] })]]) {
-      const { read, doc } = await readPhotosOf(pages);
+      const { read, doc } = await readPhotosOf(pages, { refuseCutOff: true });
       assertEquals([read.readable, doc?.money_cut_off, doc?.transactions.length], [true, undefined, pages.length === 1 ? 6 : 7]);
    }
 });
@@ -116,22 +124,42 @@ Deno.test('Gemini photo reader: a complete history, and one ending in a short la
 Deno.test('several good pages + one cut page: the whole send is refused, wherever the cut page is', async () => {
    const page = (i: number) => gcash({ transactions: goodRows.map((r) => ({ ...r, date: `2026-1${i}-05`, description: `p${i}` })) });
    for (const pages of [[page(0), page(1), cutPage], [cutPage, page(0), page(1)]]) {
-      const { doc } = await readPhotosOf(pages);
-      assertEquals([doc?.money_cut_off === true, doc?.transactions.length], [true, 0]);
+      const { doc } = await readPhotosOf(pages, { refuseCutOff: true });
+      assertEquals([cutOffRefused(doc), doc?.transactions.length], [true, 0]);
    }
-   assert((await readPhotosOf([cutPage, cutPage])).doc?.money_cut_off === true);
+   assert(cutOffRefused((await readPhotosOf([cutPage, cutPage], { refuseCutOff: true })).doc));
    // Next to another account of theirs, and next to a half payslip (which is read again together): refused too.
    const bank = gcash({ doc_type: 'bank_statement', institution: 'Sample Bank', currency: 'SAR', transactions: goodRows });
-   assert((await readPhotosOf([page(0), bank, cutPage])).doc?.money_cut_off === true);
+   assert(cutOffRefused((await readPhotosOf([page(0), bank, cutPage], { refuseCutOff: true })).doc));
    const half = { readable: true, doc_type: 'payslip', payslip: { employer: 'Sample Co', gross_pay: 10_000, net_pay: null } };
-   assert((await readPhotosOf([half, cutPage])).doc?.money_cut_off === true);
+   assert(cutOffRefused((await readPhotosOf([half, cutPage], { refuseCutOff: true })).doc));
 });
 
 Deno.test('a mark on a payslip, a bill or an ID means nothing, alone or among good pages', async () => {
    for (const doc_type of ['payslip', 'other', 'remittance', 'gig_earnings']) {
       const odd = { readable: true, doc_type, money_cut_off: true, transactions: cutRows };
-      const { read, doc } = await readPhotosOf([good(), odd]);
+      const { read, doc } = await readPhotosOf([good(), odd], { refuseCutOff: true });
       assertEquals([doc_type, read.readable, doc?.money_cut_off], [doc_type, true, undefined]);
    }
 });
 
+Deno.test('switch off: the same read as without the mark, on every kind of send; the mark is only carried', async () => {
+   const { money_cut_off: _m, ...plain } = cutPage as Any;
+   const some = { ...cutPage, transactions: [...cutRows, ...goodRows] };
+   for (const [marked, bare] of [[[some], [{ ...some, money_cut_off: false, transactions: goodRows }]], [[good(), cutPage], [good(), { ...plain, transactions: [] }]]] as Any[]) {
+      const [a, b] = [await readPhotosOf(marked), await readPhotosOf(bare)];
+      const { money_cut_off: mark, ...doc } = a.doc as Any;
+      assertEquals([mark, a.read, doc], [true, b.read, b.doc]);
+      const c = classifyRead({ read: a.read, doc: a.doc }, { accountNames: [] });
+      assertEquals(c.cut, undefined);
+   }
+   // Unreadable in the reader's own words, "cut off" included: today's card.
+   const own = await readPhotosOf([gcash({ readable: false, unreadable_reason: 'cut off at the right side', money_cut_off: true, transactions: [] })]);
+   const c = classifyRead({ read: own.read, doc: own.doc }, { accountNames: [] });
+   assertEquals([own.read.problem, c.problem, c.cut], ['cut off at the right side', 'unreadable', undefined]);
+});
+
+Deno.test('PDF text has every column: never marked, never refused', () => {
+   const doc = normalize(gcash({ money_cut_off: true, transactions: cutRows }), { refuseCutOff: true, text: true });
+   assertEquals([doc.readable, doc.money_cut_off], [true, undefined]);
+});

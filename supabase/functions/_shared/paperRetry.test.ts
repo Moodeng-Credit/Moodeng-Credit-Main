@@ -22,7 +22,7 @@ const noon = () => (Math.ceil(Date.now() / 86_400_000) + 1) * 86_400_000 + 4 * 3
 // deno-lint-ignore no-explicit-any
 type Any = any;
 
-const fake = (tables: Record<string, Any[]>, files: Record<string, Uint8Array>) => {
+const fake = (tables: Record<string, Any[]>, files: Record<string, Uint8Array>, geminiKey: string | null = null) => {
    const from = (table: string) => {
       const tests: Array<(r: Any) => boolean> = [];
       let patch: Any = null;
@@ -55,7 +55,7 @@ const fake = (tables: Record<string, Any[]>, files: Record<string, Uint8Array>) 
    };
    return {
       from,
-      rpc: () => Promise.resolve({ data: null, error: null }),
+      rpc: (fn: string) => Promise.resolve({ data: fn === 'gemini_api_key' ? geminiKey : null, error: null }),
       auth: { admin: { getUserById: () => Promise.resolve({ data: { user: null } }) } },
       storage: {
          from: () => ({
@@ -85,6 +85,11 @@ const withAi = async (ai: Ai, fn: () => Promise<unknown>, history: Any = HISTORY
    const real = globalThis.fetch;
    globalThis.fetch = ((u: Any, i: Any) => {
       const url = String(typeof u === 'string' ? u : u.url ?? u);
+      if (url.includes('generativelanguage')) {
+         const reader = String(i.body).includes('You read proof-of-income documents');
+         if (reader) reads.push(String(i.body));
+         return Promise.resolve(Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(reader ? history : { lines: [] }) }] } }] }));
+      }
       if (url.includes('deepseek')) {
          const reader = String(i.body).includes('You read proof-of-income documents');
          if (reader) reads.push(String(i.body));
@@ -244,4 +249,43 @@ t('words and times', () => {
    const now = Date.now();
    assertEquals(waitAfter({ error: 'read failed: DeepSeek 402', tries: 9, createdAt: new Date(now - 8 * 1440 * MIN).toISOString(), now }), null);
    assertEquals([awake(Date.parse('2026-12-21T22:59:00Z')), awake(Date.parse('2026-12-21T23:00:00Z')), awake(Date.parse('2026-12-21T14:00:00Z'))], [false, true, false]);
+});
+
+// ---- A history with its amount columns cut off (paperCutOff.ts), with the photos read by Gemini as on live ----
+const CUT = { ...HISTORY, money_cut_off: true, transactions: HISTORY.transactions.map((x) => ({ ...x, amount: null })) };
+const cutSetup = (cutOff: string | null, docs?: Any[]) => {
+   const s = setup({ docs });
+   s.tables.telegram_bot_settings.push({ key: 'statement_photo_reader', value: 'gemini' }, ...(cutOff ? [{ key: 'paper_cut_off', value: cutOff }] : []));
+   return { ...s, svc: fake(s.tables, { [`${U}/a.png`]: PNG }, 'k') };
+};
+t('cut off, switch on: a real answer about the paper, so it is asked for again and never waits for another read', async () => {
+   const { svc, doc } = cutSetup('on');
+   const { posts, reads } = await withAi('up', () => analyseIncomeDocument(svc, D1, 'key'), CUT);
+   assertEquals([doc.status, doc.verdict, doc.resend_reason, doc.read_retry_at, doc.model], ['failed', 'resend', 'cut_off', null, 'gemini-3.8-flash']);
+   assertEquals(reads.length, 1);
+   assert(posts.some((p) => /amounts are cut off/.test(p)));
+   assertEquals(await retryPapers(svc, {}, deps(svc)), { waiting: 0 });
+});
+t('cut off, switch on: a waiting paper read later gets the cut-off ask; an older one only tells the team', async () => {
+   const waiting = () => send(D1, { status: 'failed', error: 'read failed: photo reader: gemini 503', read_retry_at: new Date(Date.now() - MIN).toISOString() });
+   const { svc, doc } = cutSetup('on', [waiting()]);
+   const { out } = await withAi('up', () => retryPapers(svc, {}, deps(svc)), CUT);
+   assertEquals([out.read, doc.verdict, doc.resend_reason, doc.read_retry_at], [D1.slice(0, 8), 'resend', 'cut_off', null]);
+   const late = cutSetup('on', [waiting(), send(D2, { status: 'done', created_at: new Date(Date.now() + MIN).toISOString() })]);
+   await withAi('up', () => retryPapers(late.svc, {}, deps(late.svc)), CUT);
+   assertEquals([late.doc.verdict, late.doc.resend_reason ?? null, late.doc.read_retry_at], ['needs_review', null, null]);
+});
+t('cut off, switch off or missing: the same outcome as a paper without the mark', async () => {
+   const run = async (cutOff: string | null, history: Any) => {
+      const { svc, doc } = cutSetup(cutOff, [send(D1, { created_at: '2026-12-16T04:00:00Z' })]);
+      const { posts } = await withAi('up', () => analyseIncomeDocument(svc, D1, 'key'), history);
+      const { extracted, analyzed_at: _a, notified_at, ...rest } = doc;
+      const { money_cut_off: _m, ...read } = extracted;
+      return { rest, told: !!notified_at, read, posts };
+   };
+   for (const amounts of [CUT.transactions, HISTORY.transactions]) {
+      const today = await run(null, { ...HISTORY, transactions: amounts });
+      for (const value of [null, 'off']) assertEquals(await run(value, { ...CUT, transactions: amounts }), today);
+      assert(today.rest.resend_reason !== 'cut_off');
+   }
 });

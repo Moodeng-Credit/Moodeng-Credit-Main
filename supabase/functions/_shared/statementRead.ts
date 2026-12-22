@@ -34,7 +34,8 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { type DocKind, docKindOf } from './docKind.ts';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, type ScanInput, scansOnValue } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue } from './incomeDefinitions.ts';
-import { type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
+import { cutOffRefused, type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
+import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
@@ -191,8 +192,8 @@ export const classifyRead = (
    if (docType && !HISTORY_TYPES.has(docType)) return { problem: 'wrong_doc', docWord: docWordOf(docType, r.read.problem), docKind: docKindOf(docType, r.read.problem ?? r.doc?.unreadable_reason), rows: [] };
    if (!r.read.readable || !r.doc) {
       const reason = r.read.problem ?? r.doc?.unreadable_reason ?? '';
-      // The amounts cut off (incomeDocs moneyCutOff): the photo is clear, so the card asks for the whole page, not a clearer one.
-      const cut = r.doc?.money_cut_off === true || /^\s*cut off\b/i.test(reason);
+      // Refused for its cut-off amounts (incomeDocs cutOffRefused, never with the switch off): the photo is clear, so the card asks for the whole page, not a clearer one.
+      const cut = cutOffRefused(r.doc);
       if (!reason || BLUR.test(reason) || /no file the AI can open/.test(reason)) return { problem: 'unreadable', docWord: null, rows: [], ...(cut ? { cut: true } : {}) };
       return { problem: 'wrong_doc', docWord: docWordOf(docType, reason), docKind: docKindOf(docType, reason), rows: [] };
    }
@@ -482,7 +483,7 @@ const statementSettings = new WeakMap<SupabaseClient, Promise<Record<string, str
 const settingsOf = (svc: SupabaseClient) => {
    let got = statementSettings.get(svc);
    if (!got) {
-      got = Promise.resolve(svc.from('telegram_bot_settings').select('key, value').in('key', ['statement_min_days_covered', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY])).then(
+      got = Promise.resolve(svc.from('telegram_bot_settings').select('key, value').in('key', ['statement_min_days_covered', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY])).then(
          ({ data }) => Object.fromEntries(((data as Array<{ key: string; value: string | null }> | null) ?? []).map((r) => [r.key, r.value])),
          () => ({})
       );
@@ -554,7 +555,8 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
          ...(password ? { passwords: { [file.name]: password } } : {}),
          ...(opts?.scan ? { scan: true } : {}),
          ...(definitions ? { definitions: true } : {}),
-         ...photoReaderIf(photoReaderOnValue((await settingsOf(svc))[PHOTO_READER_KEY]), svc)
+         ...photoReaderIf(photoReaderOnValue((await settingsOf(svc))[PHOTO_READER_KEY]), svc),
+         ...(paperCutOffOn([{ key: PAPER_CUT_OFF_KEY, value: (await settingsOf(svc))[PAPER_CUT_OFF_KEY] }]) ? { refuseCutOff: true } : {})
       });
       return failedPages ? { ...out, failedPages } : out;
    },

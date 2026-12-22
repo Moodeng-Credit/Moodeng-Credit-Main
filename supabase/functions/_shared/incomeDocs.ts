@@ -38,6 +38,7 @@ import {
 import { docMonthlyPhp, incomeLadderLine, saidIncome } from './incomeLadder.ts';
 import { nameLevel } from './nameLevel.ts';
 import { loanWords, PAPER_CHECKS_SWITCH, type NameRead, type PaperChecks, paperChecks } from './paperChecks.ts';
+import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import { DecidedMeanwhile, GAVE_UP_LINE, KILLED_AFTER_MS, PAPER_RETRY_KEY, paperRetryOn, TEAM_ONLY_LINE, WAIT_LINE, waitAfter, waitingError } from './paperWait.ts';
 import { readNameAgain, withSecondName } from './secondName.ts';
 import { namesMatch } from './proofGaps.ts';
@@ -153,7 +154,7 @@ export type Extracted = {
    name_read?: NameRead;
    /** The model that read the photos, when it was not the usual reader (photoReader.ts). Absent = READER_MODEL. */
    read_by?: string;
-   /** Only when true: a money list with its amount / balance columns cut off (moneyCutOff). Such a paper is refused. */
+   /** Only when true: a money list with its amount / balance columns cut off (moneyCutOff). Refused only with the switch on (cutOffRefused). */
    money_cut_off?: true;
 };
 
@@ -1647,6 +1648,10 @@ export type PdfOpen = {
    splitAccounts?: boolean;
    /** Picture pages are read with this instead of the usual reader (photoReader.ts). Absent = exactly as before. */
    photoReader?: PhotoReader;
+   /** paper_cut_off setting on (paperCutOff.ts): a money history with its amounts cut off is refused. Absent = only marked. */
+   refuseCutOff?: boolean;
+   /** Every answer as the reader gave it, and whether it read PDF text (incomeDocDry.ts). Absent = nobody looks. */
+   onRaw?: (raw: Record<string, unknown>, text: boolean) => void;
 };
 
 export type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'high' } };
@@ -1792,8 +1797,9 @@ const payoutOf = (p: Record<string, unknown>): Pick<Payslip, 'pay_date' | 'paid_
 
 // A money list with the amounts cut off (George, 2026-12-21: a GCash history PDF shown so that only date, description and
 // reference show, with "Payment to Play Zone" twice on it; we think it was cut to hide the betting). Nothing on it can be
-// counted, so the paper is refused like an unreadable one and they are asked for the whole page. The reader says so
-// itself (money_cut_off), or its rows show it: 3+ rows, a quarter or more of them, with a date and a description but no
+// counted, so the paper is refused like an unreadable one and they are asked for the whole page
+// (only with the switch paper_cut_off on, paperCutOff.ts; off = the mark alone). The reader says so itself
+// (money_cut_off), or its rows show it: 3+ rows, a quarter or more of them, with a date and a description but no
 // amount. The reason starts "cut off" so the statement step calls it unreadable (statementRead BLUR), not a wrong paper.
 export const MONEY_CUT_OFF_REASON = 'cut off: the amount and balance columns are cut off, so how much came in and went out cannot be seen. Not counted: ask for the whole page.';
 const MONEY_LISTS = new Set(['gcash_history', 'maya_history', 'bank_statement']);
@@ -1813,12 +1819,18 @@ const DOC_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement', 'p
 /** The mark on one answer: also when the reader calls the page unreadable, unless that is for a blurry or dark photo. Pure. */
 const cutOffMark = (raw: Record<string, unknown>): boolean =>
    moneyCutOff(raw) && (raw.readable !== false || (raw.money_cut_off === true && !/blur|dark|glare|unclear|too small/i.test(String(raw.unreadable_reason ?? ''))));
+/** Refused for its cut-off amounts: only a read made with the switch on (paperCutOff.ts) gives this reason with the mark. Pure. */
+export const cutOffRefused = (doc: Pick<Extracted, 'readable' | 'unreadable_reason' | 'money_cut_off'> | null | undefined): boolean =>
+   doc?.readable === false && doc.money_cut_off === true && doc.unreadable_reason === MONEY_CUT_OFF_REASON;
 
-/** Make whatever came back match Extracted exactly (JSON mode has no schema). Pure. */
-export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: boolean } = {}): Extracted => {
+/**
+ * Make whatever came back match Extracted exactly (JSON mode has no schema). `text`: read from PDF text, where every
+ * column is there, so it is never marked as cut off. Pure.
+ */
+export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: boolean; refuseCutOff?: boolean; text?: boolean } = {}): Extracted => {
    const p = raw.payslip as Record<string, unknown> | null | undefined;
-   const cut = cutOffMark(raw);
-   if (cut) return { ...normalizeExtracted({ ...raw, money_cut_off: false, transactions: [] }, opts), readable: false, unreadable_reason: MONEY_CUT_OFF_REASON, money_cut_off: true };
+   const cut = opts.text !== true && cutOffMark(raw);
+   if (cut && opts.refuseCutOff) return { ...normalizeExtracted({ ...raw, money_cut_off: false, transactions: [] }, opts), readable: false, unreadable_reason: MONEY_CUT_OFF_REASON, money_cut_off: true };
    return {
       readable: raw.readable !== false,
       unreadable_reason: strOrNull(raw.unreadable_reason),
@@ -1865,7 +1877,8 @@ export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: 
                  .map((x) => ({ page: Number(x?.page) || 0, institution: strOrNull(x?.institution), currency: strOrNull(x?.currency), holder_name: strOrNull(x?.holder_name) }))
                  .filter((x) => x.page > 0)
            }
-         : {})
+         : {}),
+      ...(cut ? { money_cut_off: true as const } : {})
    };
 };
 
@@ -1964,7 +1977,7 @@ export const pdfJpegs = (bytes: Uint8Array, max = 6): Uint8Array[] => {
  */
 export const mergeExtracted = (parts: Extracted[]): Extracted => {
    // One page with the amounts cut off refuses the whole send: the other pages must not carry it through (moneyCutOff).
-   const cut = parts.find((p) => p.money_cut_off);
+   const cut = parts.find(cutOffRefused);
    if (cut) return cut;
    const read = parts.filter((p) => p.readable);
    if (!read.length) return parts[0];
@@ -2020,7 +2033,8 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
       transactions,
       visual_anomalies: [...new Set(read.flatMap((p) => p.visual_anomalies))],
       id_numbers: read.flatMap((p) => p.id_numbers ?? []),
-      slips: read.flatMap((p) => p.slips ?? [])
+      slips: read.flatMap((p) => p.slips ?? []),
+      ...(parts.some((p) => p.money_cut_off) ? { money_cut_off: true as const } : {})
    };
 };
 
@@ -2109,7 +2123,8 @@ const halfPayslip = (doc: Extracted): boolean => !!doc.payslip && (doc.payslip.g
 const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number, extraSystem: string, open: PdfOpen): Promise<Extracted[]> => {
    const opts = { system: readerSystem(extraSystem + PHOTO_NOTE, open.definitions), feature: open.feature ?? 'income_read' };
    const norm = (raw: Record<string, unknown>): Extracted => {
-      const { page_accounts: _alone, ...doc } = normalizeExtracted(raw, { scan: extraSystem.includes(SCAN_NOTE) });
+      open.onRaw?.(raw, false);
+      const { page_accounts: _alone, ...doc } = normalizeExtracted(raw, { scan: extraSystem.includes(SCAN_NOTE), refuseCutOff: open.refuseCutOff });
       return doc;
    };
    const few = photos.length > 1 && photos.length <= 3;
@@ -2117,7 +2132,7 @@ const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number
    if (few && extraSystem.includes(PAYSLIP_RECHECK_NOTE)) return together();
    const alone = (await reader.read(photos, opts)).map((raw, i) => onPage(norm(raw), from + i + 1));
    // A refused page is an answer about this send: a second read of all the photos as one payslip must not lose it.
-   return few && !alone.some((p) => p.money_cut_off) && alone.some(halfPayslip) ? together() : alone;
+   return few && !alone.some(cutOffRefused) && alone.some(halfPayslip) ? together() : alone;
 };
 
 const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
@@ -2169,7 +2184,11 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
          [...batch.flat(), { type: 'text', text: `Read ${of} as one person's proof of income. Keep the page numbers printed above each page. Reply in json.` }],
          16000,
          { feature: open.feature ?? 'income_read', ...(open.batchTimeoutMs ? { timeoutMs: open.batchTimeoutMs } : {}) }
-      ).then((raw) => normalizeExtracted(raw, { scan: extraSystem.includes(SCAN_NOTE) }));
+      ).then((raw) => {
+         const text = !batch.flat().some((p) => p.type === 'image_url');
+         open.onRaw?.(raw, text);
+         return normalizeExtracted(raw, { scan: extraSystem.includes(SCAN_NOTE), refuseCutOff: open.refuseCutOff, text });
+      });
 
    const readBatch = async (from: number, batch: ChatPart[][], system: string): Promise<Extracted[]> => {
       try {
@@ -2306,12 +2325,13 @@ export type IncomeProofRead = {
 export const readIncomeProof = async (
    apiKey: string,
    files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string }>,
-   opts: { definitions?: boolean; photoReader?: PhotoReader } = {}
+   opts: { definitions?: boolean; photoReader?: PhotoReader; refuseCutOff?: boolean } = {}
 ): Promise<IncomeProofRead> =>
    (
       await readIncomeDoc(apiKey, files, {
          ...(opts.definitions === true ? { definitions: true } : {}),
-         ...(opts.photoReader ? { photoReader: opts.photoReader } : {})
+         ...(opts.photoReader ? { photoReader: opts.photoReader } : {}),
+         ...(opts.refuseCutOff ? { refuseCutOff: true } : {})
       })
    ).read;
 
@@ -2372,6 +2392,8 @@ export const readIncomeDoc = async (
          ...(opts.onPagesFailed ? { onPagesFailed: opts.onPagesFailed } : {}),
          ...(opts.splitAccounts ? { splitAccounts: true } : {}),
          ...(opts.photoReader ? { photoReader: opts.photoReader } : {}),
+         ...(opts.refuseCutOff ? { refuseCutOff: true } : {}),
+         ...(opts.onRaw ? { onRaw: opts.onRaw } : {}),
          ...(opts.definitions === true ? { definitions: true } : {})
       });
    } catch (err) {
@@ -3471,7 +3493,7 @@ export const analyseIncomeDocument = async (
          .maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
@@ -3945,6 +3967,7 @@ export const analyseIncomeDocument = async (
          passwords,
          splitAccounts: true,
          ...photoReaderIf(photosOn, supabase),
+         ...(paperCutOffOn(chatRows) ? { refuseCutOff: true } : {}),
          ...(definitions ? { definitions: true } : {})
       });
       // Everything below (the stored read, checks, opinion, decision) sees the read without the scan-only keys, so
@@ -4056,7 +4079,7 @@ export const analyseIncomeDocument = async (
    if (!doc.readable) {
       // A money history with the amounts cut off (moneyCutOff): refused, but its descriptions still show, and that is where
       // the betting is (George 2026-12-21: "Payment to Play Zone" on one). The photos' betting read is kept for the team.
-      const cutBets = doc.money_cut_off ? photoFindings(null, await photosBacked, { redCode: GAMBLING_FLAG, history: true, rowsFromPhotos: 0 }) : null;
+      const cutBets = cutOffRefused(doc) ? photoFindings(null, await photosBacked, { redCode: GAMBLING_FLAG, history: true, rowsFromPhotos: 0 }) : null;
       const cutFlags = cutBets ? [...(cutBets.red ? [cutBets.red] : []), ...cutBets.hold] : [];
       // "not income" (wrong kind of screen) vs "unreadable" (right kind, can't read it) — the team line says which.
       const note = `${doc.doc_type === 'other' ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}${cutFlags.map((f) => `\n${f.detail}`).join('')}`;
@@ -4071,7 +4094,7 @@ export const analyseIncomeDocument = async (
       if (doc.doc_type === 'other') return askResend(patch, 'not_financial', fileWarnings ? `${note}\n${fileWarnings}` : note);
       if (fileWarnings) return finish({ ...patch, verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: ${note}\n${fileWarnings}`);
       // Cut off: its own ask (the photo is clear, the amounts are missing), not "retake it in good light".
-      return askResend(patch, doc.money_cut_off ? 'cut_off' : 'unreadable', note);
+      return askResend(patch, cutOffRefused(doc) ? 'cut_off' : 'unreadable', note);
    }
    // Unasked: one payment receipt (a repayment screenshot) reads as a 1-row history; keep only what looks like proof.
    if (unasked && unaskedNotProof({ docType: doc.doc_type, rows: doc.transactions?.length ?? 0, fileWarnings: !!fileWarnings })) {
