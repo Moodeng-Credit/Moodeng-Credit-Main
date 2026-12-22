@@ -754,6 +754,12 @@ function ownPayOnly(input: ScorecardInput): Pick<ScorecardInput, 'evidence' | 'i
    };
 }
 
+/** The claims the scorecard's numbers rest on, from the same own-papers-only reads. Pure. */
+export function claimsFor(input: ScorecardInput): Claim[] {
+   const { evidence, incomeDocs } = ownPayOnly(input);
+   return evidenceViews(input.dossier, evidence, incomeDocs).claims;
+}
+
 export function buildScorecard(input: ScorecardInput): Scorecard {
    const { dossier: d, risk, now } = input;
    const { evidence, incomeDocs } = ownPayOnly(input);

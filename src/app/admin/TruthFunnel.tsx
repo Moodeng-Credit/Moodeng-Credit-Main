@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ChevronDown, Circle, CircleCheck, MessageSquareText, OctagonAlert, Phone, TriangleAlert } from 'lucide-react';
 
 import type { AdminProofRequest, AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
+import { allWorries } from '@/app/admin/proof/paperWorries';
+import WorryProof from '@/app/admin/proof/WorryProof';
 import { withSender } from '@/app/admin/scorecard/notAddingUpInput';
 import { payLandingOf } from '@/app/admin/scorecard/payRouteView';
 import { sharedDossier, sharedIncomeDocs, sharedProofRequests, sharedRiskChecks } from '@/app/admin/sharedLoads';
@@ -56,6 +58,23 @@ const plain = (t: string) =>
 function OwnLook({ texts, landing }: { texts: ReadonlyArray<string | null | undefined>; landing: unknown }) {
    const found = ownLook(texts, landing);
    return found ? <span className="mt-0.5 block text-[13px] leading-snug text-[#cfc6dd]">{found}</span> : null;
+}
+
+/** What is wrong with their papers, each with the evidence for it. */
+function Worries({ step }: { step: TruthStep }) {
+   return step.worries?.length ? (
+      <ul className="mt-2 space-y-3">
+         {step.worries.map((w) => (
+            <li className="flex items-start gap-2 text-[14px] leading-snug" key={`${w.code}-${w.fact}`}>
+               <StatusIcon status={w.level === 'red' ? 'stop' : 'watch'} />
+               <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-white">{w.title}</p>
+                  <WorryProof worry={w} />
+               </div>
+            </li>
+         ))}
+      </ul>
+   ) : null;
 }
 
 function CheckList({ checks, landing }: { checks: AdminRiskCheck[]; landing: unknown }) {
@@ -177,6 +196,7 @@ function Steps({
                      )}
                      {expanded && s.sources ? (
                         <div className="px-3 pb-3">
+                           <Worries step={s} />
                            <CheckList checks={s.sources} landing={landing} />
                         </div>
                      ) : null}
@@ -224,7 +244,10 @@ export default function TruthFunnel({ userId, dossier }: { userId: string; dossi
    }, [userId, dossier]);
 
    const steps = useMemo(
-      () => (d && requests && risk !== undefined ? truthFunnel(withReads(d, docs), requests, Date.now(), risk?.checks) : null),
+      () =>
+         d && requests && risk !== undefined
+            ? truthFunnel(withReads(d, docs), requests, Date.now(), risk?.checks, docs && allWorries(docs))
+            : null,
       [d, requests, risk, docs]
    );
    const extra = otherChecks(risk?.checks);

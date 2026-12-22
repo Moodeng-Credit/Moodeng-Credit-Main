@@ -703,6 +703,18 @@ function startOn(d: CheckDoc, today: string): Start | null {
    };
 }
 
+/** Is an employer named, and not just "N/A" or "not shown"? Pure. */
+export const namesEmployer = (s: string | null): boolean => employerKey(s) !== '';
+
+/** Does a work certificate (or contract) say the job is over: an end date gone by, "resigned", "was employed"? Pure. */
+export function saysJobEnded(d: CheckDoc, today: string): boolean {
+   const start = startOn(d, today);
+   if (start) return (start.end != null && start.end < today) || start.someEnd;
+   return list(obj(d.extracted).fields)
+      .map(obj)
+      .some((f) => HAS_LEFT.test(str(f.value) ?? '') || HAS_LEFT.test(str(f.source_text) ?? ''));
+}
+
 /**
  * A start date printed on a certificate of employment, else on a contract (a contract can be a renewal), the newest send
  * first. The income reader has no type of its own for those: a Documents send is one when the paper reader saved it as such

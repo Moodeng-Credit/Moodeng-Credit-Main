@@ -123,6 +123,28 @@ export const fileMarkers = (b: Uint8Array): FileMarkers => {
    return { aiLabel, generator, editor };
 };
 
+export type AiStamp = { maker: string | null; notes: string[] };
+/**
+ * The stamp's own words, for the team to read: Content Credentials keep each step's "description" as text ("Created by
+ * Google Generative AI."). Null when the file has no AI stamp; notes can be empty (a stamp without words). Pure.
+ */
+export const aiStamp = (b: Uint8Array): AiStamp | null => {
+   if (!fileMarkers(b).aiLabel) return null;
+   const text = new TextDecoder('latin1').decode(b);
+   const notes: string[] = [];
+   for (let k = text.indexOf('kdescription'); k >= 0; k = text.indexOf('kdescription', k + 1)) {
+      // CBOR text: 0x60 + length for a short one, or 0x78 and one byte of length.
+      const at = k + 12;
+      const long = b[at] === 0x78;
+      const length = long ? b[at + 1] : b[at] >= 0x60 && b[at] < 0x78 ? b[at] - 0x60 : 0;
+      const from = at + (long ? 2 : 1);
+      const note = text.slice(from, from + length).replace(/\.$/, '').trim();
+      if (note.length > 3 && /^[\x20-\x7e]+$/.test(note) && !notes.includes(note)) notes.push(note);
+   }
+   const maker = /Google C2PA/.test(text) ? 'Google' : /OpenAI|ChatGPT/.test(text) ? 'OpenAI' : /Adobe/.test(text) ? 'Adobe' : null;
+   return { maker, notes: notes.slice(0, 4) };
+};
+
 /** date|amount for each transaction, to compare histories across accounts. Pure. */
 export const rowKeys = (rows: Array<{ date: string; amount: number }>) => [...new Set(rows.map((r) => `${r.date}|${Math.round(r.amount * 100) / 100}`))];
 

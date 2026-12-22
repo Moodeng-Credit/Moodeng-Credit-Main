@@ -1,5 +1,5 @@
 import { type AdminStatus, deriveAccessRequestStatus, deriveLoanStatus } from '@/app/admin/adminStatus';
-import { redLabels } from '@/app/admin/incomeDocRedLabel';
+import { paperWorries } from '@/app/admin/proof/paperWorries';
 import { DEFAULT_LOAN_TIMEZONE, getLoanTimezone, isPastDueDay } from '@/lib/loanDeadline';
 import { currentDueDate, parseRepaymentSchedule } from '@/lib/repaymentSchedule';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
@@ -251,7 +251,6 @@ export function buildIncomeDocEvents(docs: Row[]): AdminHistoryEvent[] {
    return docs.flatMap((d) => {
       const userId = str(d.user_id);
       const events: AdminHistoryEvent[] = [];
-      const red = redLabels(str(d.risk), d.flags);
       const created = str(d.created_at);
       const viaMessenger = typeof d.note === 'string' && d.note.startsWith('Sent on Messenger');
       const parts = [
@@ -259,8 +258,7 @@ export function buildIncomeDocEvents(docs: Row[]): AdminHistoryEvent[] {
          str(d.doc_type)?.replace(/_/g, ' ') ?? null,
          str(d.verdict) ? (INCOME_VERDICT[String(d.verdict)] ?? String(d.verdict)) : null,
          typeof d.score === 'number' ? `${d.score}/100` : null,
-         red.fraud ? 'fraud signs' : null,
-         red.gambling ? 'gambling' : null,
+         ...(str(d.risk) === 'red' ? paperWorries({ flags: d.flags }).map((w) => w.title) : []),
          str(d.ai_note)
       ].filter(Boolean);
       if (created)

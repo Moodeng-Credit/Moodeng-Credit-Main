@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { AdminRiskCheck } from '@/app/admin/adminSupabase';
+import { allWorries } from '@/app/admin/proof/paperWorries';
 import {
    firstCallAt,
    NO_PROOF_LINE,
@@ -148,7 +149,7 @@ describe('truthFunnel', () => {
       });
       expect(step(truthFunnel(fits, [], NOW), 'income')).toMatchObject({
          status: 'proven',
-         evidence: '1 send · AI: looks good · 82/100 · shows ~₱15k/mo vs said ₱12k–23k'
+         evidence: '1 send · AI: looks good · shows ~₱15k/mo vs said ₱12k–23k'
       });
       // Under half the low end of what they said: no longer "proven".
       const low = dossier({
@@ -337,7 +338,7 @@ describe('income papers: how long and which currency', () => {
       );
    it('half a month is written for its days and not compared', () => {
       const s = paper({ net_pay: 5_000, months_covered: 0.49 });
-      expect(s.evidence).toBe('1 send · AI: looks good · 82/100 · shows ~₱5k for 15 days');
+      expect(s.evidence).toBe('1 send · AI: looks good · shows ~₱5k for 15 days');
       expect(s.status).toBe('proven');
    });
    it('a few days of money in are never "/mo"', () => {
@@ -360,10 +361,10 @@ describe('income papers: how long and which currency', () => {
       const evidence = (over: object) =>
          step(truthFunnel(dossier({ income_docs: [history as never], ...over }, { monthly_income: 'under_200' }), [], NOW), 'income')
             .evidence;
-      expect(evidence({})).toBe(`1 send · AI: looks good · 82/100 · ${money}`);
+      expect(evidence({})).toBe(`1 send · AI: looks good · ${money}`);
       const sent = { created_at: '2026-11-20T00:00:00Z', payslip_month: { status: 'full', gross: 20_000, net: 16_500, months: 1 } };
       expect(evidence({ prescreens: [sent as never] })).toBe(
-         `1 send · AI: looks good · 82/100 · ${money} · payslips add up to ₱16,500 a month vs said under ₱12k`
+         `1 send · AI: looks good · ${money} · payslips add up to ₱16,500 a month vs said under ₱12k`
       );
    });
    it('what they said is their sign-up answer, not the band we placed them in', () => {
@@ -380,7 +381,7 @@ describe('income papers: how long and which currency', () => {
       expect(usd.status).toBe('proven');
    });
    it('currency not loaded yet: no amount', () => {
-      expect(paper({ net_pay: 15_000 }, { currency: undefined }).evidence).toBe('1 send · AI: looks good · 82/100');
+      expect(paper({ net_pay: 15_000 }, { currency: undefined }).evidence).toBe('1 send · AI: looks good');
    });
 });
 
@@ -444,5 +445,38 @@ describe('first call and since', () => {
       expect(keys(dossier({ income_docs: [paper('2026-12-01T00:00:00.000Z', { verdict: 'resend' })] }, came)).since).toContain('income');
       // Never sent any: we had none at the call.
       expect(keys(dossier({}, came)).then).toContain('income');
+   });
+});
+
+describe('income papers: red needs evidence', () => {
+   const line = '1 send: latest (Dec 14) payslip needs_review score 30, AI repay chance ~33%, payslip shows ~₱16,969/month';
+   const risk = (code: string): AdminRiskCheck[] => [
+      { key: 'income', title: 'Proof of income', status: 'stop', lines: [line, `fake / someone else’s signs: ${code}`] } as never
+   ];
+   const paper = dossier({
+      income_docs: [{ created_at: '2026-11-22T00:00:00Z', currency: 'PHP', verdict: 'needs_review', score: 30, risk: 'red' } as never]
+   });
+   const income = (code: string, flags?: unknown[]) =>
+      step(truthFunnel(paper, [], NOW, risk(code), flags && allWorries([{ flags, files: [] }])), 'income');
+   const words = (s: TruthStep) => [s.evidence, ...(s.reasons ?? []), ...(s.sources ?? []).flatMap((c) => c.lines)].join(' ');
+
+   it('an AI stamp stays red and says so in words, never as a code or a score', () => {
+      const s = income('ai label', [{ code: 'ai_label', severity: 'red', detail: 'a.jpg is labelled as AI-made.' }]);
+      expect(s.status).toBe('flag');
+      expect(s.worries?.[0].title).toBe('The photo file says AI made it');
+      expect(words(s)).not.toMatch(/ai label|fraud signs|score|30\/100|repay chance|needs_review/);
+      expect(words(s)).toContain('payslip, needs a look, payslip shows ~₱16,969/month');
+   });
+
+   it('a weak sign is amber: nothing hard to show', () => {
+      const s = income('ai image size', [{ code: 'ai_image_size', severity: 'orange', detail: 'a.jpg is 2048×1536.' }]);
+      expect(s.status).toBe('check');
+      expect(s.reasons).toEqual(['🟡 The photo has an unusual size']);
+   });
+
+   it('papers that did not load change no colour, and the code is still put in words', () => {
+      const s = income('ai label');
+      expect(s.status).toBe('flag');
+      expect(words(s)).toContain('The photo file says AI made it');
    });
 });

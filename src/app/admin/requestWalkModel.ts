@@ -56,9 +56,6 @@ export function loanHistory(loans: Dossier['loans'], now: number): LoanHistory {
 export const loansOf = (d: DossierLoad, now: number): LoanHistory | 'loading' | 'failed' =>
    d === undefined ? 'loading' : d?.loans ? loanHistory(d.loans, now) : 'failed';
 
-/** Their ID went through (the same rule as "ID verified" on the person page). Not loaded or not done = we don't say it. Pure. */
-export const idChecked = (d: DossierLoad): boolean => Boolean(d && (d.user.is_didit === 'ACTIVE' || d.user.is_world_id));
-
 // ── The request ──────────────────────────────────────────────────────────────────────────────────────────────
 /** "Jan 6": the day they pay back, as the calendar date it is. Pure. */
 export function dueWords(due: string | null): string | null {
