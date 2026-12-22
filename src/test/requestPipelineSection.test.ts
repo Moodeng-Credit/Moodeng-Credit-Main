@@ -18,7 +18,14 @@ vi.mock('@/app/admin/adminSupabase', () => ({
    adminRequestApprove: (...args: unknown[]) => adminRequestApprove(...args),
    turnDownRequest: vi.fn(),
    draftAskPapers: (...args: unknown[]) => draftAskPapers(...args),
-   askForPapers: (...args: unknown[]) => askForPapers(...args)
+   askForPapers: (...args: unknown[]) => askForPapers(...args),
+   getAdminCallFaces: async () => ({})
+}));
+// The PDF reader is not needed here, and neither is a real database client (the ID selfie asks it).
+vi.mock('@/app/admin/user/files/pdfPages', () => ({ openPdf: vi.fn() }));
+vi.mock('@/lib/supabase/client', () => ({
+   isSupabaseBrowserConfigured: false,
+   getSupabaseBrowserClient: () => ({ functions: { invoke: async () => ({ data: { sessions: [] }, error: null }) } })
 }));
 const sharedDossier = vi.fn();
 vi.mock('@/app/admin/sharedLoads', () => ({ sharedDossier: (...args: unknown[]) => sharedDossier(...args) }));
@@ -51,6 +58,7 @@ const button = (text: string) => {
    if (!hit) throw new Error(`no button: ${text}`);
    return hit;
 };
+const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
 const tap = (text: string) => act(async () => button(text).click());
 
 beforeEach(() => {
@@ -63,6 +71,8 @@ beforeEach(() => {
    draftAskPapers.mockReset().mockResolvedValue({ ai: true, message: 'A payslip is enough, no COE needed.', notes: [] });
    askForPapers.mockReset().mockResolvedValue({ asked: 'Payslips for the whole month', remove_at: null });
    sharedDossier.mockReset().mockResolvedValue({
+      loans: [],
+      prescreens: [],
       user: { video_call_starts_at: '2026-12-10T05:00:00Z', video_call_host: 'Emma', video_call_outcome: 'attended' },
       call_screenings: [
          {
@@ -205,12 +215,74 @@ describe('RequestPipelineSection', () => {
       expect(host.querySelector('[data-paper=papers_payslips]')?.textContent).toContain('Not loaded');
    });
 
-   it('a second click on the same person closes the drop-down', async () => {
+   it('on a narrow screen a person takes the place of the list, and Back returns to their card', async () => {
+      await show({ facts: PIPELINE_FIXTURES });
+      // Nobody opens by itself there: the list is the page.
+      expect(host.querySelector('[role=region]')).toBeNull();
+      await tap('Bea Cruz');
+      expect(document.activeElement?.textContent).toBe('Bea Cruz');
+      expect(document.activeElement?.tagName).toBe('H2');
+      expect(document.getElementById('request-u-bea')?.closest('[hidden]')).not.toBeNull();
+      await act(async () => {
+         host.querySelector<HTMLButtonElement>('button[aria-label="Back to Loan requests"]')!.click();
+         await nextFrame();
+      });
+      expect(host.querySelector('[role=region]')).toBeNull();
+      expect(document.activeElement?.id).toBe('request-u-bea');
+   });
+
+   it('Escape closes the open form first, and only then the person', async () => {
       await show({ facts: PIPELINE_FIXTURES });
       await tap('Bea Cruz');
-      expect(host.querySelector('[role=region]')).not.toBeNull();
-      await tap('Bea Cruz');
+      await tap('Approve: put it on the board');
+      const escape = () =>
+         act(async () => {
+            document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+            await nextFrame();
+         });
+      await escape();
+      expect(host.querySelector('form')).toBeNull();
+      expect(document.activeElement?.textContent).toBe('Approve: put it on the board');
+      await escape();
       expect(host.querySelector('[role=region]')).toBeNull();
+      expect(document.activeElement?.id).toBe('request-u-bea');
+   });
+
+   describe('on a wide screen', () => {
+      beforeEach(() => {
+         vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1160);
+      });
+      afterEach(() => vi.restoreAllMocks());
+      const opened = () => host.querySelector('[role=region]')?.getAttribute('aria-label');
+
+      it('the first person who needs us is already open, next to the list, and nothing takes the focus', async () => {
+         await show({ facts: PIPELINE_FIXTURES });
+         const first = host.querySelector('[id^=request-u-]')!;
+         expect(first.getAttribute('aria-expanded')).toBe('true');
+         expect(first.closest('[hidden]')).toBeNull();
+         expect(opened()).toBe(`Request from ${first.querySelector('.bento-card-name')?.textContent}`);
+         expect(document.activeElement).toBe(document.body);
+      });
+
+      it('the request picked in the search wins over the one that opens by itself', async () => {
+         await show({ facts: PIPELINE_FIXTURES, findRequestId: 'L-dan', onFindDone: vi.fn() });
+         expect(opened()).toBe('Request from Dan Lim');
+      });
+
+      it('another tab opens its own first person, never one who is not on it', async () => {
+         await show({ facts: PIPELINE_FIXTURES });
+         await tap('Bea Cruz');
+         await tap('Closed');
+         expect(opened()).not.toBe('Request from Bea Cruz');
+         expect(host.querySelector('[aria-expanded=true]')?.id).toBe(host.querySelector('[id^=request-u-]')?.id);
+      });
+
+      it('the page is told which request is on screen', async () => {
+         const onOpenRequest = vi.fn();
+         await show({ facts: PIPELINE_FIXTURES, onOpenRequest });
+         await tap('Dan Lim');
+         expect(onOpenRequest).toHaveBeenLastCalledWith('L-dan');
+      });
    });
 
    it('a paper with no file under it points at the other files, and those are open', async () => {
@@ -304,5 +376,17 @@ describe('RequestPipelineSection', () => {
       await tap('Ask for 2 missing papers');
       await act(async () => button('Send').click());
       expect(host.querySelector('form [role=alert]')?.textContent).toBe('We asked them for this less than an hour ago');
+   });
+
+   it('turned down by a rule: it says so and that it closes by itself, with no decision to make', async () => {
+      const facts = PIPELINE_FIXTURES.filter((f) => f.user_id === 'u-bea').map((f) => ({
+         ...f,
+         request: { ...f.request!, hold: 'not_sent' }
+      }));
+      await show({ facts });
+      await act(async () => host.querySelector<HTMLButtonElement>('#request-u-bea')!.click());
+      expect(host.querySelector('.bento-ask')?.textContent).toContain('It closes by itself.');
+      expect(host.textContent).not.toContain('Decide on their page');
+      expect(host.textContent).not.toContain('Our move');
    });
 });

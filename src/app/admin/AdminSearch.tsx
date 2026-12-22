@@ -164,7 +164,7 @@ export default function AdminSearch({ pages, users, requests, onSelect }: AdminS
 
    return (
       <div ref={wrapperRef} className="relative w-full">
-         <div className="flex h-11 items-center gap-2 rounded-xl border border-[#3d1f6e] bg-[#1c0a3a] px-3 focus-within:border-[#8336f0]">
+         <div className="bento-search">
             <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4 shrink-0 fill-none stroke-[#a89bb8] stroke-2">
                <circle cx="8.5" cy="8.5" r="5.5" />
                <path d="m13 13 4 4" strokeLinecap="round" />
@@ -182,7 +182,7 @@ export default function AdminSearch({ pages, users, requests, onSelect }: AdminS
                aria-expanded={showPanel}
                aria-controls="admin-search-results"
                aria-label="Search the admin panel"
-               placeholder="Search or ask in plain words — “who's late this week”, a user, email, wallet…"
+               placeholder="Search, or ask in plain words"
                className="min-w-0 flex-1 bg-transparent text-base text-white placeholder:text-[#a89bb8] focus:outline-none"
             />
             <kbd className="hidden shrink-0 rounded-md border border-[#3d1f6e] px-1.5 py-0.5 text-[11px] font-bold text-[#a89bb8] sm:block">

@@ -124,7 +124,7 @@ export default function FraudAlertQueue() {
             <h3 className="text-3xl font-black">
                Alert queue <span className="text-xl font-bold text-[#a89bb8]">({counts.open} open)</span>
             </h3>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
                {(['open', 'confirmed', 'ignored', 'all'] as const).map((f) => (
                   <button
                      key={f}

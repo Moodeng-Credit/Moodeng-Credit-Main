@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { BOX } from '@/app/admin/scorecard/scorecardLook';
-import { agoText, band, boxText, type CellKey } from '@/app/admin/scorecard/scorecardModel';
+import { ChevronDown } from 'lucide-react';
+
+import { BentoState, type BentoTone } from '@/app/admin/bento/Bento';
+import { agoText, band, type CellKey, gamblingWord } from '@/app/admin/scorecard/scorecardModel';
 import {
    CELL_KEYS,
    type DueWhy,
@@ -19,7 +21,7 @@ import {
    toStoredRow
 } from '@/app/admin/scorecard/scorecardStore';
 
-// Admin → Users: the borrower scorecard numbers on each borrower's row, "Sort by" one of them, and "Update numbers"
+// Admin → Users: the borrower scorecard numbers inside each borrower's Manage panel, "Sort by" one of them, and "Update numbers"
 // to work out the missing or old ones. Team only, never shown to a borrower. The numbers come from
 // public.borrower_scorecards (scorecardStore.ts); the rules that make them are only in scorecardModel.ts. Who needs
 // working out again comes from the database (public.admin_scorecards_due: something about them changed since). If
@@ -28,7 +30,7 @@ import {
 type DirectoryPerson = { id: string; user_role?: string | null };
 
 /** "Sort by" choices, in this order, with the card's names. */
-const SORT_LABEL: Record<CellKey, string> = {
+export const SORT_LABEL: Record<CellKey, string> = {
    gambling: 'No gambling',
    job: 'Job and income held',
    ambition: 'Ambition',
@@ -40,21 +42,6 @@ const SORT_LABEL: Record<CellKey, string> = {
    accounts: 'Other accounts',
    fraud: 'Fraud signals',
    repays: 'Repays on time'
-};
-
-/** The short names on a row's strip. */
-const SHORT_LABEL: Record<CellKey, string> = {
-   gambling: 'Gambling',
-   job: 'Job',
-   ambition: 'Ambition',
-   income_proof: 'Income',
-   adds_up: 'Story',
-   answers: 'Answers',
-   call: 'Call',
-   identity: 'ID',
-   accounts: 'Accounts',
-   fraud: 'Fraud',
-   repays: 'Repays'
 };
 
 const MUSTS: CellKey[] = ['gambling', 'job', 'ambition'];
@@ -180,22 +167,27 @@ export function useDirectoryScores(active: boolean): DirectoryScores {
    return { ready, failed, stored, due, reload, sortKey, setSortKey, direction, setDirection, sort, sortText, fill, startFill, stopFill };
 }
 
+/** One number in words, with its icon tone. A low number that rests only on an AI read is "Check it", never "Weak". Pure. */
+export function checkView(k: CellKey, value: number | null | undefined, ai = false): { words: string; tone: BentoTone } {
+   const b = band(value);
+   if (value == null || b === 'none') return { words: 'Not seen yet', tone: 'plain' };
+   const tone: BentoTone = b === 'good' ? 'good' : b === 'check' || ai ? 'warn' : 'bad';
+   if (k === 'gambling')
+      return { words: { None: 'None found', Said: 'They mentioned it', Found: 'Found' }[gamblingWord(value) ?? ''] ?? '', tone };
+   return { words: tone === 'good' ? 'OK' : tone === 'warn' ? 'Check it' : 'Weak', tone };
+}
+
 /**
- * "Sort by" in the Users filter bar, plus Highest first / Lowest first once a number is chosen. "Smart order" (the
- * 'newest' key, kept so nothing stored changes) leaves the order to the tab (usersDirectory/directoryStages.ts).
+ * "Sort" at the top right of the Users tab, plus Highest first / Lowest first once a number is chosen. "Smart order"
+ * (the 'newest' key, kept so nothing stored changes) leaves the order to the tab (usersDirectory/directoryStages.ts).
  */
 export function DirectorySortControl({ scores }: { scores: DirectoryScores }) {
    if (!scores.ready || scores.failed) return null;
    return (
-      <span className="flex items-center gap-2">
-         <label className="flex items-center gap-2 text-sm font-black text-[#a89bb8]">
-            Sort by
-            <select
-               className="rounded-full border border-[#3d1f6e] bg-[#241044] px-3 py-1.5 text-sm font-black text-white"
-               data-testid="directory-sort"
-               onChange={(e) => scores.setSortKey(e.target.value as SortKey)}
-               value={scores.sortKey}
-            >
+      <span className="bento-users-sort">
+         <label className="bento-chip bento-sort">
+            Sort:
+            <select data-testid="directory-sort" onChange={(e) => scores.setSortKey(e.target.value as SortKey)} value={scores.sortKey}>
                <option value="newest">Smart order</option>
                {CELL_KEYS.map((k) => (
                   <option key={k} value={k}>
@@ -203,10 +195,11 @@ export function DirectorySortControl({ scores }: { scores: DirectoryScores }) {
                   </option>
                ))}
             </select>
+            <ChevronDown aria-hidden size={18} strokeWidth={3} />
          </label>
          {scores.sortKey !== 'newest' ? (
             <button
-               className="rounded-full bg-[#241044] px-4 py-1.5 text-sm font-black text-[#a89bb8]"
+               className="bento-chip"
                data-testid="directory-sort-direction"
                onClick={() => scores.setDirection(scores.direction === 'high' ? 'low' : 'high')}
                type="button"
@@ -237,20 +230,15 @@ export function DirectoryFillButton({ scores, users }: { scores: DirectoryScores
    return (
       <>
          {fill.status === 'running' ? (
-            <span className="flex items-center gap-2 text-sm font-black text-white" data-testid="directory-fill-running">
-               Working out {fill.at} of {fill.total} …
-               <button
-                  className="rounded-full bg-[#34234f] px-4 py-1.5 text-sm font-black text-white"
-                  data-testid="directory-fill-stop"
-                  onClick={scores.stopFill}
-                  type="button"
-               >
+            <span className="bento-fill" data-testid="directory-fill-running" role="status">
+               Working out {fill.at} of {fill.total}, keep this tab open
+               <button className="bento-link" data-testid="directory-fill-stop" onClick={scores.stopFill} type="button">
                   Stop
                </button>
             </span>
-         ) : (
+         ) : !users.length ? null : (
             <button
-               className={`rounded-full px-4 py-1.5 text-sm font-black ${queue.length ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
+               className="bento-link"
                data-testid="directory-fill"
                disabled={!queue.length}
                onClick={() => scores.startFill(queue)}
@@ -259,10 +247,8 @@ export function DirectoryFillButton({ scores, users }: { scores: DirectoryScores
                {queue.length ? `Update numbers (${queue.length})` : 'Numbers up to date'}
             </button>
          )}
-         {fill.status === 'running' ? (
-            <span className="basis-full text-sm font-bold text-[#a89bb8]">Keep this tab open. Each person takes a few seconds.</span>
-         ) : done ? (
-            <span className="basis-full text-sm font-bold text-[#a89bb8]" data-testid="directory-fill-result">
+         {done ? (
+            <span className="bento-fill" data-testid="directory-fill-result" role="status">
                {done}
             </span>
          ) : null}
@@ -270,13 +256,22 @@ export function DirectoryFillButton({ scores, users }: { scores: DirectoryScores
    );
 }
 
-/** The numbers under a borrower's name: the three musts, a divider, the other eight, then when they were worked out. */
-export function DirectoryScoreStrip({ scores, user }: { scores: DirectoryScores; user: DirectoryPerson }) {
+/** Every number about a borrower in words: the three musts first, then the other eight, then when they were worked out. */
+export function DirectoryScoreStrip({
+   scores,
+   user,
+   aiAmbition = false
+}: {
+   scores: DirectoryScores;
+   user: DirectoryPerson;
+   /** Their ambition number comes from an AI read, not from a host's tap. */
+   aiAmbition?: boolean;
+}) {
    if (!scores.ready || scores.failed || user.user_role !== 'borrower') return null;
    const row = scores.stored.get(user.id);
    if (!row) {
       return (
-         <p className="mt-1 text-xs font-bold text-[#8c7fa3]" data-testid="score-strip-empty">
+         <p className="bento-dim" data-testid="score-strip-empty">
             Numbers not worked out yet
          </p>
       );
@@ -284,30 +279,43 @@ export function DirectoryScoreStrip({ scores, user }: { scores: DirectoryScores;
    const now = Date.now();
    const ago = agoText(row.computed_at, now);
    const why = outOfDateWhy(row, now, scores.due?.get(user.id));
-   const box = (k: CellKey) => {
+   const check = (k: CellKey) => {
       const v = row[k];
-      const ring = scores.sortKey === k ? 'ring-2 ring-[#8336f0]' : '';
+      const ai = aiAmbition && k === 'ambition';
+      const { words, tone } = checkView(k, v, ai);
       return (
-         <span className="inline-flex items-center gap-1" data-cell={k} key={k}>
-            <span className="text-[11px] font-bold text-[#8c7fa3]">{SHORT_LABEL[k]}</span>
-            <span
-               className={`grid h-5 min-w-[1.75rem] place-items-center rounded-md px-1 text-xs font-black tabular-nums ${BOX[band(v)]} ${ring}`}
-               data-band={band(v)}
-            >
-               {v == null ? '–' : boxText(k, v)}
-            </span>
-         </span>
+         <li
+            data-band={band(v)}
+            data-cell={k}
+            data-must={MUSTS.includes(k) ? k : undefined}
+            data-sorted={scores.sortKey === k ? '' : undefined}
+            key={k}
+         >
+            <span>{SORT_LABEL[k]}</span>
+            <BentoState tone={tone}>
+               {words}
+               {v != null && k !== 'gambling' ? <span className="bento-check-n">{v}</span> : null}
+               {ai ? (
+                  <span className="bento-check-n" data-testid="must-ai">
+                     AI read
+                  </span>
+               ) : null}
+            </BentoState>
+         </li>
       );
    };
    return (
-      <div className="mt-1.5 flex items-center gap-2.5 overflow-x-auto whitespace-nowrap pb-0.5" data-testid="score-strip">
-         {MUSTS.map(box)}
-         <span aria-hidden="true" className="h-4 w-px shrink-0 bg-[#3d1f6e]" />
-         {OTHERS.map(box)}
-         <span className="text-[11px] font-bold text-[#8c7fa3]">
-            {ago ? `worked out ${ago}` : null}
-            {why === 'old_rules' ? ' · old rules' : why === 'changed' ? ' · needs update' : null}
-         </span>
+      <div className="bento-checks" data-testid="score-strip">
+         <ul className="bento-checks-must" aria-label="The three musts">
+            {MUSTS.map(check)}
+         </ul>
+         <ul aria-label="Other checks" data-testid="row-dots">
+            {OTHERS.map(check)}
+         </ul>
+         <p className="bento-dim">
+            {ago ? `Worked out ${ago}` : null}
+            {why === 'old_rules' ? ', old rules' : why === 'changed' ? ', needs update' : null}
+         </p>
       </div>
    );
 }

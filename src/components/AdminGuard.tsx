@@ -9,7 +9,7 @@ interface AdminGuardProps {
 }
 
 export function AdminGuard({ children }: AdminGuardProps) {
-   // The admin's own look (light Figma style or the original dark), only while an admin page is open.
+   // The admin's own look (bento), only while an admin page is open.
    useEffect(() => applyAdminLook(), []);
    return <ProtectedRoute>{children}</ProtectedRoute>;
 }
