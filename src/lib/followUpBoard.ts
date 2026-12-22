@@ -996,6 +996,24 @@ export function splitRows(rows: FollowUpRow[], now: Date = new Date()): Record<F
 }
 
 /** 95 → "95%", 90.5 → "90.5%". */
+/** What is left today on one list: people to contact, and people already contacted. */
+export function todayCounts(rows: FollowUpRow[], now: Date = new Date()): { left: number; done: number } {
+   const s = splitRows(rows, now);
+   return { left: s.unsaved.length + s.broken.length + s.top.length + s.evening.length, done: s.done_today.length };
+}
+
+/** Finds people by any part of a name, @username or number ("0917…" and "+63 917…" both work). Under 2 letters: nobody. */
+export function findRows(rows: FollowUpRow[], query: string): FollowUpRow[] {
+   const q = query.trim().toLowerCase().replace(/^@/, '');
+   if (q.length < 2) return [];
+   const digits = /^[\d\s()+-]+$/.test(q) ? q.replace(/\D/g, '').replace(/^0+/, '') : '';
+   return rows.filter(
+      (r) =>
+         [r.full_name, r.first_name, r.username, r.facebook_name].some((t) => t?.toLowerCase().includes(q)) ||
+         (digits.length >= 3 && [r.phone, r.whatsapp].some((t) => t?.includes(digits)))
+   );
+}
+
 const pctText = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
 
 /** The pay box for one month: a headline and the small lines (each only when that part is on). */
@@ -1293,6 +1311,7 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          days_late: 4,
          last_contact_at: hoursAgo(48),
          last_channel: 'call',
+         wrong_number: true,
          last_result: 'wrong_number',
          last_contact_id: 9003,
          contacts: 1,
