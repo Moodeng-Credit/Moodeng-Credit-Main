@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+
 import {
    addMonths,
    bkkDay,
@@ -321,8 +322,8 @@ export default function RepaymentCalendar({ loans, paydayDays, now }: { loans: R
       return () => seen.disconnect();
    }, []);
    return (
-      <section ref={box} className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-         <h2 className="mb-2 text-lg font-bold text-white">How they repay</h2>
+      <section ref={box} className="min-w-0">
+         <h2 className="mb-3 border-b border-[#3d1f6e] pb-2 text-lg font-bold text-white">How they repay</h2>
          <p className={rows.length ? 'text-base font-bold text-white' : 'text-sm text-[#a89bb8]'}>{repaySummary(rows, today)}</p>
          {rows.length ? (
             <>

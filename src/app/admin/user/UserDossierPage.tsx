@@ -3,7 +3,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { ArrowLeft, BadgeCheck, Check, ChevronDown, ClipboardList, Copy, ExternalLink, TriangleAlert, X } from 'lucide-react';
+import {
+   Archive,
+   ArrowLeft,
+   BadgeCheck,
+   Check,
+   ChevronDown,
+   ClipboardCheck,
+   ClipboardList,
+   Copy,
+   ExternalLink,
+   HandCoins,
+   IdCard,
+   ListChecks,
+   Paperclip,
+   TriangleAlert,
+   X
+} from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
@@ -41,7 +57,7 @@ import { MoneyHistoryRow } from '@/app/admin/user/MoneyHistoryRow';
 import MoveMessengerButton from '@/app/admin/user/MoveMessengerButton';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
 import PaceRow from '@/app/admin/user/PaceRow';
-import { BUTTON, CARD, Card, Empty, LINK, Pill, Row } from '@/app/admin/user/pageParts';
+import { BUTTON, CARD, Card, Empty, LINK, Pill, Row, Section } from '@/app/admin/user/pageParts';
 import {
    approvedByBackfill,
    bestKyc,
@@ -525,13 +541,13 @@ function Loans({ d }: { d: Dossier }) {
    );
    if (!loans.length)
       return (
-         <Card id="loans" title="Loans">
+         <Card flat id="loans" title="Loans">
             <MoneyLine d={d} />
             <Empty>No loans yet.</Empty>
          </Card>
       );
    return (
-      <Card id="loans" title={`Loans (${loans.length})`}>
+      <Card flat id="loans" title={`Loans (${loans.length})`}>
          <MoneyLine d={d} />
          {chart.length > 1 ? (
             <div className="mb-4 h-40">
@@ -684,7 +700,8 @@ function Identity({ d, media, mediaError }: { d: Dossier; media: DiditSessionMed
       : [];
    return (
       <Card
-         title="Identity"
+         flat
+         title="ID check"
          right={latest?.status ? <Pill tone={latest.status === 'Approved' ? 'good' : 'warn'}>{latest.status}</Pill> : null}
       >
          {!kyc && !media?.length && u.is_didit !== 'ACTIVE' && !u.is_world_id ? <Empty>Not verified yet.</Empty> : null}
@@ -771,7 +788,7 @@ function Income({ d }: { d: Dossier }) {
    const payslips = payslipText(d);
    const empty = !job && !payday && !payslips && !u.monthly_income && !u.income_type && !u.about_age;
    return (
-      <Card title="Work and income">
+      <Card flat title="Work and income">
          {empty ? <Empty>Nothing filled in yet.</Empty> : null}
          <Row label="Job">{job}</Row>
          <Row label="Income type">{u.income_type}</Row>
@@ -805,6 +822,7 @@ function Call({ d }: { d: Dossier }) {
    const minutes = callMinutes(u);
    return (
       <Card
+         flat
          id="call"
          title="Call and call sheet"
          right={
@@ -978,7 +996,7 @@ function Activity({ d }: { d: Dossier }) {
    const a = d.activity;
    const u = d.user;
    return (
-      <Card id="activity" title="Activity and devices">
+      <Card flat id="activity" title="Activity and devices">
          <Row label="Sign-ins">{`${a.sign_ins}${a.last_sign_in ? ` · last ${bkkDateTime(a.last_sign_in)}` : ''}`}</Row>
          <Row label="Days active">{`${a.days_seen}${a.last_seen ? ` · last seen ${bkkDateTime(a.last_seen)}` : ''}`}</Row>
          <Row label="Devices / IPs">{`${a.devices === 0 && a.ips > 0 ? 'devices not recorded' : `${a.devices} device${a.devices === 1 ? '' : 's'}`} · ${a.ips} IPs${a.push_devices ? ` · ${a.push_devices} with push` : ''}`}</Row>
@@ -1045,7 +1063,7 @@ function Rewards({ d }: { d: Dossier }) {
    const r = d.rewards;
    const ref = d.referrals;
    return (
-      <Card title="Rewards and referrals">
+      <Card flat title="Rewards and referrals">
          <Row label="Invited by">
             {ref.invited_by ? (
                <Link to={`/admin/user/${ref.invited_by.id}`} className="text-[#c9a7ff] hover:underline">
@@ -1109,7 +1127,7 @@ function RepeatSignals({ userId }: { userId: string }) {
    }, [userId]);
    if (!s || (!s.why_now.length && !s.check_ins.length && !s.verdicts.length && !s.repay_sources.length)) return null;
    return (
-      <Card title="Repeat loans, watching only">
+      <Card flat title="Repeat loans, watching only">
          {s.verdicts.length ? (
             <div className="mb-3">
                <p className="mb-1 text-[13px] font-semibold text-[#a89bb8]">Would auto-approve (last 5)</p>
@@ -1250,81 +1268,136 @@ function DossierBody({ userId }: { userId: string }) {
    const faceStrip = face ? { ...face, proof: face.proof?.filter((p) => p.label === 'Pre-screen proof') } : face;
    const again = () => void load();
    return (
-      <div className="space-y-5">
-         <SamePersonBanner userId={userId} loans={stats.count} status={u.loan_access_status} />
-         <Header d={d} selfie={selfie} face={face} onChanged={again} />
+      <div>
+         <div className="space-y-5">
+            <SamePersonBanner userId={userId} loans={stats.count} status={u.loan_access_status} />
+            <Header d={d} selfie={selfie} face={face} onChanged={again} />
+         </div>
          <PageLinks />
 
-         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]" id="evidence-card">
-            <BorrowerScorecard dossier={d} evidenceLoad={evidenceLoad} userId={userId} />
-            <div className="min-w-0 space-y-5">
-               {faceStrip && (faceStrip.avatar || faceStrip.clip || faceStrip.photos.length || faceStrip.proof?.length) ? (
-                  <Card title="Face and intro video">
-                     <FaceStrip face={faceStrip} />
-                  </Card>
-               ) : null}
-               <InterviewVideosBlock userId={userId} />
-               <VideoAnswersBlock userId={userId} />
-               <TruthFunnel dossier={d} userId={userId} />
-               <CallBriefCard userId={userId} auto={false} newestDataAt={newestDataAt(d)} />
-               <OtherAccountsRow userId={userId} />
-               <ReachBlock userId={userId} />
-               <MoneyHistoryRow userId={userId} />
+         <Section
+            description="What they told us, and what we hold that backs each part."
+            first
+            icon={ListChecks}
+            id="s-story"
+            kind="open"
+            title="What backs their story"
+         >
+            <div className="grid scroll-mt-16 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_24rem]" id="evidence-card">
+               <div className="min-w-0 space-y-5">
+                  <BorrowerScorecard dossier={d} evidenceLoad={evidenceLoad} userId={userId} />
+                  <CallBriefCard userId={userId} auto={false} newestDataAt={newestDataAt(d)} />
+               </div>
+               <div className="min-w-0 space-y-5">
+                  <TruthFunnel dossier={d} userId={userId} />
+                  <OtherAccountsRow userId={userId} />
+                  <ReachBlock userId={userId} />
+               </div>
             </div>
-         </div>
+         </Section>
 
-         <div className={`${CARD} scroll-mt-16`} id="files">
-            <FilesSection evidenceLoad={evidenceLoad} onChanged={again} reloadKey={d.income_docs.length} userId={userId} />
-         </div>
+         <Section
+            description="Their videos, papers, photos and chat pictures, as they sent them."
+            icon={Paperclip}
+            id="s-sent"
+            kind="open"
+            title="What they sent us"
+         >
+            <div className="space-y-5">
+               <div className="grid items-start gap-5 empty:hidden md:grid-cols-2 xl:grid-cols-3">
+                  {faceStrip && (faceStrip.avatar || faceStrip.clip || faceStrip.photos.length || faceStrip.proof?.length) ? (
+                     <Card title="Face and intro video">
+                        <FaceStrip face={faceStrip} />
+                     </Card>
+                  ) : null}
+                  <InterviewVideosBlock userId={userId} />
+                  <VideoAnswersBlock userId={userId} />
+               </div>
+               <div className={`${CARD} scroll-mt-16`} id="files">
+                  <FilesSection evidenceLoad={evidenceLoad} onChanged={again} reloadKey={d.income_docs.length} userId={userId} />
+               </div>
+            </div>
+         </Section>
 
-         <Loans d={d} />
-         {stats.count ? <RepaymentCalendar loans={d.loans} paydayDays={u.payday_days} /> : null}
+         <Section
+            description="What they borrowed, when it was due and when it came back."
+            icon={HandCoins}
+            id="s-loans"
+            kind="sheet"
+            title="Loans and paying back"
+         >
+            <div className="space-y-10">
+               <Loans d={d} />
+               {stats.count ? <RepaymentCalendar loans={d.loans} paydayDays={u.payday_days} /> : null}
+               <div className="grid items-start gap-x-12 gap-y-10 lg:grid-cols-2">
+                  <RepeatSignals userId={userId} />
+                  <MoneyHistoryRow userId={userId} />
+               </div>
+            </div>
+         </Section>
 
-         <div className="grid scroll-mt-16 items-start gap-5 xl:grid-cols-2" id="person">
-            <Identity d={d} media={media} mediaError={mediaError} />
-            <div className="min-w-0 space-y-5">
+         <Section
+            description="Their limit, the checks before funding, and what the team was told each time."
+            icon={ClipboardCheck}
+            id="s-decided"
+            kind="band"
+            title="What we decided"
+         >
+            <div className="space-y-5">
+               <div className="grid scroll-mt-16 items-start gap-5 lg:grid-cols-2" id="limits">
+                  <div className="min-w-0 space-y-5">
+                     <Approval d={d} />
+                     <LimitHistoryPanel userId={userId} />
+                  </div>
+                  <div className="min-w-0 space-y-5">
+                     <Risk d={d} />
+                     <RiskVerdictsPanel dossier={d} userId={userId} />
+                  </div>
+               </div>
+               <TeamSummaries d={d} />
+            </div>
+         </Section>
+
+         <Section
+            description="Their ID, work, the call sheet, and how they use the app."
+            icon={IdCard}
+            id="s-person"
+            kind="sheet"
+            title="Who they are"
+         >
+            <div className="grid scroll-mt-16 items-start gap-x-12 gap-y-10 lg:grid-cols-2 xl:grid-cols-3" id="person">
+               <Identity d={d} media={media} mediaError={mediaError} />
                <Income d={d} />
                <Call d={d} />
-            </div>
-         </div>
-
-         <div className="grid scroll-mt-16 items-start gap-5 xl:grid-cols-2" id="limits">
-            <div className="min-w-0 space-y-5">
-               <Approval d={d} />
-               <LimitHistoryPanel userId={userId} />
-            </div>
-            <div className="min-w-0 space-y-5">
-               <Risk d={d} />
-               <RiskVerdictsPanel dossier={d} userId={userId} />
-            </div>
-         </div>
-
-         <TeamSummaries d={d} />
-
-         <div className="grid items-start gap-5 xl:grid-cols-2">
-            <Activity d={d} />
-            <div className="min-w-0 space-y-5">
+               <Activity d={d} />
                <Rewards d={d} />
-               <RepeatSignals userId={userId} />
             </div>
-         </div>
+         </Section>
 
-         <FullReads dossier={d} evidenceLoad={evidenceLoad} userId={userId} />
-         <BorrowerTimeline userId={userId} linkedRejectedAt={d.linked_alert?.auto_rejected_at ?? null} />
+         <Section
+            description="Everything the AI wrote, and every change on this account."
+            icon={Archive}
+            id="s-record"
+            kind="open"
+            title="The full record"
+         >
+            <div className="space-y-5">
+               <FullReads dossier={d} evidenceLoad={evidenceLoad} userId={userId} />
+               <BorrowerTimeline userId={userId} linkedRejectedAt={d.linked_alert?.auto_rejected_at ?? null} />
+            </div>
+         </Section>
       </div>
    );
 }
 
+/** One link per section of the page. */
 const PAGE_LINKS = [
-   ['evidence-card', 'Evidence'],
-   ['files', 'Files they sent'],
-   ['loans', 'Loans'],
-   ['person', 'Person'],
-   ['call', 'Call'],
-   ['limits', 'Limits and risk'],
-   ['notes', 'Team notes'],
-   ['activity', 'Activity'],
-   ['full-reads', 'Full AI reads']
+   ['s-story', 'Their story'],
+   ['s-sent', 'What they sent'],
+   ['s-loans', 'Loans'],
+   ['s-decided', 'What we decided'],
+   ['s-person', 'Who they are'],
+   ['s-record', 'Full record']
 ] as const;
 
 /** The parts of this long page, always one tap away. */
@@ -1332,7 +1405,7 @@ function PageLinks() {
    return (
       <nav
          aria-label="On this page"
-         className="sticky top-0 z-20 mx-[calc(50%-50vw)] overflow-x-auto border-b border-[#2a1453] bg-[#120429] px-[calc(50vw-50%)]"
+         className="sticky top-0 z-20 mt-5 mx-[calc(50%-50vw)] overflow-x-auto border-b border-[#2a1453] bg-[#120429] px-[calc(50vw-50%)]"
       >
          <ul className="flex gap-1 py-1.5">
             {PAGE_LINKS.map(([id, label]) => (
