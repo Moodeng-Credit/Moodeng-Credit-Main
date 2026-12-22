@@ -168,7 +168,7 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
    // Only once lenders could fund it too: before that, our check comes first.
    const pay = indonesian && groupOf(row) === 'board' && requestId && onWhole;
    // Ours to decide, but not with a button here (not approved yet, over their cap): their own page has it.
-   const elsewhere = row.whose === 'us' && !row.approve && !pay;
+   const elsewhere = row.whose === 'us' && !row.approve && !row.closesItself && !pay;
    const askForm = ask ? (
       <RequestAskForm
          userId={row.userId}
@@ -221,7 +221,7 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
                      {move.words}
                   </BentoState>
                </p>
-               {onARow ? null : <p className="break-words">{closed ? row.headline : words}</p>}
+               {onARow ? null : <p className="break-words">{closed || row.closesItself ? row.headline : words}</p>}
 
                <div className="bento-ask-do">
                   {failed ? (

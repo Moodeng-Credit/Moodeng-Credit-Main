@@ -377,4 +377,16 @@ describe('RequestPipelineSection', () => {
       await act(async () => button('Send').click());
       expect(host.querySelector('form [role=alert]')?.textContent).toBe('We asked them for this less than an hour ago');
    });
+
+   it('turned down by a rule: it says so and that it closes by itself, with no decision to make', async () => {
+      const facts = PIPELINE_FIXTURES.filter((f) => f.user_id === 'u-bea').map((f) => ({
+         ...f,
+         request: { ...f.request!, hold: 'not_sent' }
+      }));
+      await show({ facts });
+      await act(async () => host.querySelector<HTMLButtonElement>('#request-u-bea')!.click());
+      expect(host.querySelector('.bento-ask')?.textContent).toContain('It closes by itself.');
+      expect(host.textContent).not.toContain('Decide on their page');
+      expect(host.textContent).not.toContain('Our move');
+   });
 });

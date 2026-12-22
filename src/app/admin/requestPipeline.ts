@@ -121,6 +121,8 @@ export type PipelineRow = {
    approve: { label: string; after: string } | null;
    /** Never sent and approved: close the account with the kind message (loanAccess.stopNewLoans). */
    canClose: boolean;
+   /** A rule turned it down and it closes on its own: on our side, but nothing for us to do. */
+   closesItself?: boolean;
    /** Papers still missing on a request that waits: "Ask for them" (public.admin_ask_papers). null = nothing to ask. */
    ask: AskMissing | null;
    /** The proof link, step by step, for the open row. */
@@ -479,7 +481,8 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
                funded: ['todo', '', null]
             }),
             approve: null,
-            canClose: false
+            canClose: false,
+            closesItself: true
          };
       }
       if (req.hold === 'over_cap') {

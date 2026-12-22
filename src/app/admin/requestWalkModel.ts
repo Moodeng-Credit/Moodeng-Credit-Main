@@ -72,6 +72,7 @@ export function moveOf(row: PipelineRow, now: number): { tone: BentoTone; words:
    if (group === 'funded') return { tone: 'good', words: 'Funded' };
    if (group === 'removed') return { tone: 'bad', words: 'Removed' };
    if (row.whose === 'nobody') return { tone: 'bad', words: 'Can’t borrow now' };
+   if (row.closesItself) return { tone: 'plain', words: 'Turned down by a rule' };
    const time = howLong(row.since, now);
    const who = row.whose === 'us' ? 'Our move' : row.whose === 'lenders' ? 'Lenders can fund it' : 'Their move';
    return { tone: row.whose === 'us' ? 'warn' : 'plain', words: time ? `${who}, waiting ${time}` : who };
