@@ -786,10 +786,8 @@ serve(async (req) => {
       return jsonResponse(await payslipMonthDry(svc, body.payslip_dry, Deno.env.get('DEEPSEEK_API_KEY')));
    }
    // Read-only: what the live reader makes of one saved send, or of 1 to 6 pictures in the body, and whether it would be
-   // refused for cut-off amounts (nothing saved, posted or sent). See _shared/incomeDocDry.ts. It shows what is on a
-   // borrower's paper, so unlike the crons it never opens without the admin token.
+   // refused for cut-off amounts (nothing saved, posted or sent). See _shared/incomeDocDry.ts.
    if (body.income_doc_read_dry !== undefined) {
-      if (!(Deno.env.get('ADMIN_API_TOKEN') ?? '').trim()) return jsonResponse({ error: 'unauthorized' }, 401);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       const { status, ...out } = await incomeDocReadDry(svc, body.income_doc_read_dry, Deno.env.get('DEEPSEEK_API_KEY'));
       return jsonResponse(out, status);
