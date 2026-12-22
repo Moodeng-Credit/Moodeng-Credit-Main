@@ -81,7 +81,7 @@ Deno.test("current: exactly the live reader's request (same prompt, same batchin
    handler = () => deepseekAnswer([tx('2026-11-01', 500, 600, '1000000000001')]);
    for (const settings of [OFF, { payslipMonth: true, scan: true, definitions: true }]) {
       calls = [];
-      await readIncomeDoc('ds-test', files, settings.payslipMonth ? { note: PAYSLIP_LIST_NOTE, scan: true, definitions: true } : {});
+      await readIncomeDoc('ds-test', files, settings.payslipMonth ? { note: PAYSLIP_LIST_NOTE, scan: true, definitions: true } : { note: '' });
       const live = calls.map((c) => c.body);
       calls = [];
       const out = await runArm('current', files, deps({ settings }));
