@@ -316,6 +316,11 @@ describe('their payslips added up to a month', () => {
       expect(buildHouseholdBudget({ user, income: income(9000, 15), goes: null, payslipMonth })?.payMonth).toBe(18000);
       expect(buildHouseholdBudget({ user, income: income(9000, 17), goes: null, payslipMonth: null })?.payMonth).toBe(13000);
    });
+   it('payslips added up in one send come before one payslip times two', () => {
+      const two = income(9000, 15);
+      const added = { ...two, payslip: two?.payslip && { ...two.payslip, month: { net: 19500, count: 2 } } } as typeof two;
+      expect(buildHouseholdBudget({ user, income: added, goes: null, payslipMonth })?.payMonth).toBe(19500);
+   });
    it('decides the missing-money question too, and says which numbers it used', () => {
       expect(payGapOf(typed)?.text).toContain('(₱25,000 pay, ₱13,000 received)');
       expect(payGapOf(typed, { gross: 24000, net: 21000 })).toBeNull();

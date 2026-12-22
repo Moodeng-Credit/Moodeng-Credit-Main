@@ -49,9 +49,14 @@ type SlipRead = {
    period: string | null;
    /** Days the payslip covers, when both dates were read and make sense (1 to 62). */
    periodDays: number | null;
+   /** Several payslips in one send, added up to one month by the document check. */
+   month?: PayslipsMonth;
    lines: Array<{ label: string; amount: number }>;
    from?: PaperRef;
 };
+
+/** One month of take-home pay from several payslips; `count` = how many were added up. */
+export type PayslipsMonth = { net: number; count: number };
 
 export type BarPart = { key: BarKey; label: string; php: number; share: number; lines: Array<{ label: string; php: number }> };
 
@@ -60,6 +65,8 @@ export type PayslipPicture = {
    period: string | null;
    /** Days the payslip covers; null = not read, or the dates make no sense. Under 20 = a half-month payslip. */
    periodDays: number | null;
+   /** The month their payslips add up to; absent = one payslip, or no whole month. */
+   month?: PayslipsMonth;
    gross: number;
    net: number;
    /** Deductions as a share of gross, 0-1. */
@@ -134,6 +141,17 @@ function slipDays(from: string | null, to: string | null): number | null {
    return days <= 62 ? days : null;
 }
 
+/** The month a send with several payslips adds up to (metrics.pay_month, payslipMonth.ts). */
+function monthFromDoc(doc: PictureDoc): PayslipsMonth | null {
+   const m = obj(doc.metrics);
+   const net = num(m.net_pay);
+   const { status, count } = obj(m.pay_month);
+   if (list(obj(doc.extracted).slips).length < 2 || status !== 'full' || net == null || net <= 0) return null;
+   // Two 14-day payslips are a month of pay; only a longer stretch is brought back to one (monthOfPayslips).
+   const months = num(m.months_covered) ?? 1;
+   return { net: round(net / (months > 1.2 ? months : 1)), count: num(count) ?? 1 };
+}
+
 function slipFromDoc(doc: PictureDoc): SlipRead | null {
    const ex = obj(doc.extracted);
    const p = ex.payslip && typeof ex.payslip === 'object' ? obj(ex.payslip) : null;
@@ -143,6 +161,7 @@ function slipFromDoc(doc: PictureDoc): SlipRead | null {
    const days = slipPeriod(ex as Parameters<typeof slipPeriod>[0]);
    const from = str(days.period_start);
    const to = str(days.period_end);
+   const month = monthFromDoc(doc);
    // The same sum the document checks use: tax printed under its own heading is part of what was taken.
    const pay = reconcilePayslip({
       employer: str(p.employer),
@@ -159,6 +178,7 @@ function slipFromDoc(doc: PictureDoc): SlipRead | null {
       total: pay.total_deductions,
       period: to ?? from,
       periodDays: slipDays(from, to),
+      ...(month ? { month } : {}),
       lines: lines.length ? lines : cleanLines(p.deduction_sections),
       from: docRef(doc, pageOfAmount(ex, [pay.net_pay, pay.gross_pay]))
    };
@@ -224,6 +244,7 @@ function pictureOf(s: SlipRead, ok: { gross: number; net: number; taken: number 
       employer: s.employer,
       period: s.period,
       periodDays: s.periodDays,
+      ...(s.month ? { month: s.month } : {}),
       gross: ok.gross,
       net: ok.net,
       taken: ok.taken / ok.gross,
@@ -400,7 +421,17 @@ export function buildIncomePicture(input: PictureInput): IncomePicture | null {
 
    // Pay on a paper in somebody else's name is not their pay.
    const theirs = docs.filter((d) => !d.other_name);
-   const reads = [...theirs.map(slipFromDoc), ...scans.map(slipFromScan)].filter((s): s is SlipRead => s !== null);
+   const papers = theirs.map(slipFromDoc).filter((s): s is SlipRead => s !== null);
+   // The scan of a send with several payslips has one payslip's pay next to the days of them all: the paper's own
+   // read knows which days are whose.
+   const scanned = scans
+      .map(slipFromScan)
+      .filter((s): s is SlipRead => s !== null)
+      .map((s) => {
+         const same = papers.find((p) => p.month && s.net != null && p.net != null && Math.abs(p.net - s.net) <= 1);
+         return same ? { ...s, period: same.period, periodDays: same.periodDays, month: same.month } : s;
+      });
+   const reads = [...papers, ...scanned];
    const { payslip, unreadable } = bestPayslip(reads);
    const landing = landingOf(theirs, scans, obj(input.intakeReads), currency);
    const history = historyOf(docs, input.statements ?? []);

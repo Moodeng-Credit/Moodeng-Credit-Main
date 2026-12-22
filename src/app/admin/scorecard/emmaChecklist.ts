@@ -291,11 +291,13 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
         ? ok(
              'pay',
              'Monthly pay',
-             perMonth === 1
-                ? `${php(slip.net)} after deductions`
-                : perMonth != null
-                  ? `${php(slip.net)} after deductions per payslip (${slip.periodDays} days)`
-                  : `${php(slip.net)} after deductions on one payslip`,
+             slip.month
+                ? `${php(slip.month.net)} after deductions a month${slip.month.count > 1 ? ` (${slip.month.count} payslips added up)` : ''}`
+                : perMonth === 1
+                  ? `${php(slip.net)} after deductions`
+                  : perMonth != null
+                    ? `${php(slip.net)} after deductions per payslip (${slip.periodDays} days)`
+                    : `${php(slip.net)} after deductions on one payslip`,
              'payslip'
           )
         : band && BANDS[band]
@@ -640,7 +642,8 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
    // Emma's rule is the WHOLE month: a payslip read as a month, or payslips that add up to one. pay_paper alone is any
    // pay paper in 90 days (one half-month slip too), so a payslip person gets a tick only with a whole month shown.
    const inOtherName = othersPayslipOnly(input.checks?.docs, idNameOf(d));
-   const wholeMonth = payMonthRule || perMonth === 1 || (d?.prescreens ?? []).some((p) => p.payslip_month?.status === 'full');
+   const wholeMonth =
+      payMonthRule || perMonth === 1 || slip?.month != null || (d?.prescreens ?? []).some((p) => p.payslip_month?.status === 'full');
    const p2Label = earnings ? 'Earnings papers for the whole month' : 'Payslips for the whole month';
    const p2 =
       work === 'family' || work === 'none' || work === 'student'
