@@ -78,6 +78,8 @@ describe('the list of rules', () => {
       const of = (line: string) => ruleForLine(line, 'new').id;
       expect(of('no proof of income provided')).toBe('noproof');
       expect(of('🎰 Gambling in their statement: Lucky Reels (1 line)')).toBe('bet');
+      expect(of('🎰 Small betting in their statement: Lucky Reels (1 line, ₱10)')).toBe('betsmall');
+      expect(of('🎰 Betting in their statement: Lucky Reels (3 lines, amount not read)')).toBe('betsmall');
       expect(of('money doesn’t fit them: frequent gambling transactions'.replace('’', "'"))).toBe('betai');
       expect(of("money doesn't fit them: high inflow for a small shop")).toBe('bigmoney');
       expect(of('says ₱25,000, document shows about ₱193,000 monthly in')).toBe('mismatch');

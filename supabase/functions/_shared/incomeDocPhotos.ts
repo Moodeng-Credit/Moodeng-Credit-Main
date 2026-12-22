@@ -17,6 +17,7 @@
 import { backupOnly } from './gamblingBackup.ts';
 import type { CheckSection, Flag } from './incomeDocs.ts';
 import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
+import { biggestBet } from './betSize.ts';
 import type { PhotoCheck } from './statementGambling.ts';
 
 export const GAMBLING_MAYBE_FLAG = 'gambling_maybe';
@@ -83,11 +84,15 @@ export const photoFindings = (
       .map((n) => `${n.name} ${n.count}`)
       .join(', ');
    const count = extra.reduce((s, n) => s + n.count, 0);
+   // The rows and the photo read are the same history twice: the bigger amount counts (betSize.ts).
+   const bet = biggestBet([rows?.bet, extra.length || rows ? photo.bet : null]);
    const red: Flag | null = !extra.length
-      ? rows
+      ? rows && bet
+         ? { ...rows, bet }
+         : rows
       : rows
-        ? { ...rows, detail: `${rows.detail} Also read on the photos: ${names}.` }
-        : { code: o.redCode, severity: 'red', detail: `🎰 Gambling in the history: ${count} line${count === 1 ? '' : 's'} read on the photos (${names}${extra.length > 3 ? ', …' : ''}).` };
+        ? { ...rows, ...(bet ? { bet } : {}), detail: `${rows.detail} Also read on the photos: ${names}.` }
+        : { code: o.redCode, severity: 'red', ...(bet ? { bet } : {}), detail: `🎰 Gambling in the history: ${count} line${count === 1 ? '' : 's'} read on the photos (${names}${extra.length > 3 ? ', …' : ''}).` };
    const hold: Flag[] = [];
    if (maybe.length)
       hold.push({ code: GAMBLING_MAYBE_FLAG, severity: 'orange', detail: `🎰 May be betting, not on our list: ${maybe.slice(0, 3).join(', ')}. Please look at the photos.` });

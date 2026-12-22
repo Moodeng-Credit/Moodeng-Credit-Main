@@ -288,9 +288,19 @@ e2e('whole read, Gemini down: told to the team, not approved, nobody turned down
 
 e2e('whole read, a listed name only the photo read saw: the existing rule turns a new person down', async () => {
    const w = world({ access: 'pending' });
-   await run([...CLEAN.map((t) => line(t)), line('Payment to ArionPlay 100.00', true, 'ArionPlay')], () => analyseIncomeDocument(w.svc, D(1), 'key'));
+   await run([...CLEAN.map((t) => line(t)), { ...line('Payment to ArionPlay 1,500.00', true, 'ArionPlay'), amount: 1500, dir: 'out' }], () => analyseIncomeDocument(w.svc, D(1), 'key'));
    assertEquals([check(w.doc()).status, flagsOf(w.doc())], ['fail', [GAMBLING_FLAG]]);
    assertEquals([w.doc().decision, w.doc().decided_by, w.user().loan_access_status], ['declined', GAMBLING_DECIDED_BY, 'rejected']);
+});
+
+e2e('whole read, ₱100 of betting on the photos: a warning for the team, nobody turned down, no approval by itself', async () => {
+   const w = world({ access: 'pending' });
+   const sent = await run([...CLEAN.map((t) => line(t)), { ...line('Payment to ArionPlay 100.00', true, 'ArionPlay'), amount: 100, dir: 'out' }], () => analyseIncomeDocument(w.svc, D(1), 'key'));
+   assertEquals([check(w.doc()).status, flagsOf(w.doc())], ['warn', [GAMBLING_FLAG]]);
+   const flag = w.doc().flags.find((f: Any) => f.code === GAMBLING_FLAG);
+   assertEquals([flag.severity, flag.bet], ['orange', { php: 100, open: 0 }]);
+   assertEquals([w.doc().decision ?? null, w.user().loan_access_status], [null, 'pending']);
+   assert(/₱100/.test(toTeam(sent)) && /nobody is turned down/.test(toTeam(sent)));
 });
 
 e2e('whole read, a name only the AI calls betting: a flag, no reject, no approval', async () => {

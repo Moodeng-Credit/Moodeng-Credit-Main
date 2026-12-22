@@ -34,7 +34,8 @@ import { gamblingLines, listedGamblingNames, loadGamblingMerchants, type Stateme
 export { listedGamblingNames };
 import { type LatePapers, latePapersOf, unreadPaperFlag } from './latePapers.ts';
 import { remindLockedPdfs } from './lockedPdfAsk.ts';
-import { closedForGambling, loadGamblingRejectMode, rejectForGambling } from './incomeDocGambling.ts';
+import { BETS_SETTING_KEY, isSmallBetting, smallBetsUnder } from './betSize.ts';
+import { closedForGambling, loadGamblingRejectMode, rejectForGambling, smallBettingLine } from './incomeDocGambling.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
 import { linkedHoldKind } from './linkedHoldGate.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
@@ -624,7 +625,7 @@ const FLAG_SYSTEM = `A small lender auto-approves people whose pre-screening sco
 - "sick_family": the loan is for a sick or hospitalised family member's medical costs (their OWN illness does not count)
 - "debt_cycle": this loan is to pay off another loan or debt, or they are paying other lending apps now (Tala, GLoan, Billease, SLoan…), from their answers or the proof of income
 - "allowance_only": their money is ONLY an allowance or family support, with no income from their own work (work plus some family money is fine)
-- "mule_or_gambling": money in their account doesn't fit the person: far MORE coming in than they said or than their job could make (e.g. ₱100k+ a month for someone who says ₱15k, or a small "business" with huge flows), money that comes in and goes straight out to others, or gambling (Casino Plus, BingoPlus, Arena Plus, OKBet, e-sabong…; buying things in a game is not gambling) — a possible mule or gambling account
+- "mule_or_gambling": money in their account doesn't fit the person: far MORE coming in than they said or than their job could make (e.g. ₱100k+ a month for someone who says ₱15k, or a small "business" with huge flows), money that comes in and goes straight out to others, or ₱1,000 or more put into gambling (Casino Plus, BingoPlus, Arena Plus, OKBet, e-sabong…; less than that in all is not this flag, and buying things in a game is not gambling) — a possible mule or gambling account
 - "self_issued_proof": the proof of income is a payslip, certificate or salary letter from a business they own or run themselves (they are its owner, CEO, founder or proprietor): self-made, so not proof
 - "no_real_need": they plainly don't need a small loan: a big income (about ₱50,000+ a month) or plenty of savings, or they say they can pay it anyway, don't need the money, or just want to try or test how it works (a worker abroad / OFW earning more is normal: not this flag on income alone)
 Reply with only json: {"red_flags": [{"code": "name_mismatch" | "fake_document" | "sick_family" | "debt_cycle" | "allowance_only" | "mule_or_gambling" | "self_issued_proof" | "no_real_need", "why": "a few plain words"}]} — an empty list when there are none.`;
@@ -692,7 +693,7 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
 
 /**
  * Listed gambling names in the history they sent with pre-screening → turned down automatically (George
- * 2026-12-13: "do it for all future ones"), by the same rule as a proof of income (incomeDocGambling.ts: new
+ * 2026-12-13: "do it for all future ones"; under ₱1,000 in all only a warning since 2026-12-22, betSize.ts), by the same rule as a proof of income (incomeDocGambling.ts: new
  * person rejected, approved / funded borrower gets no new loans, let back in by the team → nothing automatic,
  * setting observe / off respected). True when it closed the pre-screening. Never throws: on any failure the 🎰
  * flag still stops the automatic ✅ and the team decides, as before.
@@ -704,6 +705,7 @@ async function gamblingNotFit(svc: SupabaseClient, row: Row, card: { chat: numbe
       const names = listedGamblingNames(g, await loadGamblingMerchants(svc));
       if (!names.length) return false;
       const reason = `Gambling in their history: ${names.slice(0, 4).join(', ')}`;
+      const bet = g.bet ?? null;
       const close = () =>
          svc
             .from('pre_screenings')
@@ -719,6 +721,14 @@ async function gamblingNotFit(svc: SupabaseClient, row: Row, card: { chat: numbe
       if (!row.user_id) {
          const mode = await loadGamblingRejectMode(svc);
          if (mode === 'off') return false;
+         // A little betting (betSize.ts): a warning, and a person decides.
+         const under = smallBetsUnder(await setting(svc, BETS_SETTING_KEY));
+         if (isSmallBetting(bet, under)) {
+            await sendTelegramMessage(card.chat, `${smallBettingLine(bet, 'pre-screening history', under, { borrower: false })}\n${names.slice(0, 4).join(', ')}`, {
+               replyToMessageId: card.msg
+            }).catch(() => undefined);
+            return false;
+         }
          if (mode === 'observe') {
             await sendTelegramMessage(
                card.chat,
@@ -745,9 +755,9 @@ async function gamblingNotFit(svc: SupabaseClient, row: Row, card: { chat: numbe
          .select('username, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
          .eq('id', row.user_id)
          .maybeSingle();
-      const result = await rejectForGambling(svc, row.user_id, user, 'pre-screening history');
+      const result = await rejectForGambling(svc, row.user_id, user, 'pre-screening history', bet);
       if (!result) return false;
-      await sendTelegramMessage(card.chat, `${result.line}\n${reason}`, { replyToMessageId: card.msg }).catch(() => undefined);
+      await sendTelegramMessage(card.chat, `${result.line}\n${result.done === 'held' ? names.slice(0, 4).join(', ') : reason}`, { replyToMessageId: card.msg }).catch(() => undefined);
       if (!closedForGambling(result)) return false;
       // Already acted on (rejectUser / stopNewLoans): stamped so the decision step doesn't run a second reject.
       await close();

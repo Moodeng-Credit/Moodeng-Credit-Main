@@ -48,7 +48,7 @@ Deno.test('a surname like Casiño/Casino is not a casino', () => {
 Deno.test('red flag line names the sites, most lines first', () => {
    const g = summarizeGambling(gamblingInLines(GCASH, GAMBLING_SEED), { pdfs: 1, images: 0, lines: 7, skipped: 0 });
    assertEquals(g.count, 4);
-   assertEquals(gamblingRedFlag(g), '🎰 Gambling in their statement: GameZone ×2, ArionPlay, BingoPlus (4 lines)');
+   assertEquals(gamblingRedFlag(g), '🎰 Gambling in their statement: GameZone ×2, ArionPlay, BingoPlus (4 lines, ₱1,231)');
    assertEquals(gamblingRedFlag(summarizeGambling([], g.checked)), null);
 });
 

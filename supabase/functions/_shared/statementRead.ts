@@ -28,6 +28,7 @@
 //     replaces the list, it never adds to it. intake_save_read clears the old answers about the 'gcash' card whenever
 //     a new read is saved, as on the GCash card. Switch off: no extra query, the same saved read as before.
 // Dependencies are injected (StatementDeps) so the deno tests run without DeepSeek or a database.
+import { type BetSize, sizeOfLines } from './betSize.ts';
 import { getDocumentProxy } from 'npm:unpdf@1.8.1';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -85,12 +86,14 @@ export type FileOut = {
    problem: Problem | null;
    /** A photo's gambling read (photoGambling.ts). Saved for the team; never in the reply to the borrower. */
    gambling?: PhotoMark;
+   /** How much was bet, from the photo read or a long PDF's text (betSize.ts). For the team too, never in the reply. */
+   bet?: BetSize;
 };
 export type StatementReadReply =
    | { ok: false; error: string }
    | {
         ok: true;
-        files: Array<Omit<FileOut, 'gambling'> & { doc_word?: string | null; doc_kind?: DocKind | null }>;
+        files: Array<Omit<FileOut, 'gambling' | 'bet'> & { doc_word?: string | null; doc_kind?: DocKind | null }>;
         problem: Problem | null;
         doc_word: string | null;
         /** What a wrong document was (home screen, receipt, QR, ID…); null when not a wrong document. */
@@ -138,7 +141,7 @@ export type StatementDeps = {
     * page limit; George 2026-12-13: page 1 of a 92-page Maya statement was all betting, the reader stops at 12).
     * Null = its text could not be read. Absent = not checked.
     */
-   gamblingNames?: (bytes: Uint8Array<ArrayBuffer>, password: string | null, ownNames: string[]) => Promise<string[] | null>;
+   gamblingNames?: (bytes: Uint8Array<ArrayBuffer>, password: string | null, ownNames: string[]) => Promise<{ names: string[]; bet?: BetSize } | string[] | null>;
    /**
     * A scanned PDF (photos of pages, no text) longer than the reader's STATEMENT_SCAN_PAGES photos: the listed
     * gambling names from an AI read of every page photo (the text check above finds nothing in a scan). Null = not
@@ -338,7 +341,9 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          if (base.mime === 'application/pdf' && ((base.pages ?? 0) > STATEMENT_MAX_PAGES || (r?.failedPages ?? 0) > 0)) {
             pageCapped = true;
             const found = await (deps.gamblingNames?.(got.bytes, password, account.names) ?? Promise.resolve(null)).catch(() => null);
-            if (found) longPdfNames.push(...found);
+            const names = Array.isArray(found) ? found : (found?.names ?? []);
+            longPdfNames.push(...names);
+            if (names.length && found && !Array.isArray(found) && found.bet) base.bet = found.bet;
          }
          password = null;
          // document_scans on: keep the reader's full output for this file (background, never fails the read).
@@ -354,6 +359,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          const c = classifyRead(r, { accountNames: account.names });
          // Rows on the photo but not one line in the betting read: that read saw nothing, so it is not a check.
          if (photo) base.gambling = photoMark(photo, c.rows.length);
+         if (photo?.bet) base.bet = photo.bet;
          const range = c.problem === 'wrong_doc' || c.problem === 'unreadable' ? null : fileRange({ start: r.read.period_start, end: r.read.period_end }, c.rows.map((t) => t.date), today, { photo: base.mime.startsWith('image/') });
          const problem: Problem | null = c.problem ?? (isOld(range, today) ? 'old' : null);
          return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows: c.rows, docWord: c.docWord, docKind: c.docKind ?? null, read: r, undated: c.undated === true, cut: c.cut === true };
@@ -453,7 +459,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    return {
       ok: true,
       // Without the betting marks: the borrower is never told what was looked for.
-      files: results.map(({ out: { gambling: _marks, ...out }, docWord, docKind }) => ({ ...out, doc_word: docWord, doc_kind: docKind })),
+      files: results.map(({ out: { gambling: _marks, bet: _bet, ...out }, docWord, docKind }) => ({ ...out, doc_word: docWord, doc_kind: docKind })),
       problem: worst,
       doc_word: worstFile?.docWord ?? null,
       doc_kind: worst === 'wrong_doc' ? (worstFile?.docKind ?? 'other') : null,
@@ -590,7 +596,8 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
       const lines = await pdfLines(bytes, password);
       if (!lines) return null;
       const { merchants } = (await intakeSettingsOf(svc)).lists;
-      return [...new Set(gamblingInLines(lines, merchants, ownNames).map((h) => h.name))];
+      const hits = gamblingInLines(lines, merchants, ownNames);
+      return { names: [...new Set(hits.map((h) => h.name))], bet: sizeOfLines(hits) };
    },
    scanNames: async (bytes, ownNames) => {
       const [geminiKey, settings] = await Promise.all([geminiKeyOnce(svc), intakeSettingsOf(svc)]);

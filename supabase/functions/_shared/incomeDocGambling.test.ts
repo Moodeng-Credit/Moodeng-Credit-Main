@@ -7,7 +7,8 @@ import {
    gamblingRejectLine,
    gamblingRejectMode,
    gamblingRejectPlan,
-   rejectForGambling
+   rejectForGambling,
+   smallBettingLine
 } from './incomeDocGambling.ts';
 import { unaskedAckSkipped } from './incomeDocs.ts';
 
@@ -72,10 +73,17 @@ Deno.test('reason label and decided-by are the automatic ones', () => {
 });
 
 // A tiny stand-in for the two reads rejectForGambling makes before deciding.
-const fakeSvc = (setting: string | null, funded: number, loansError: string | null = null, clearedAt: string | null = null) => {
+const BIG = { php: 5000, open: 0 };
+const fakeSvc = (setting: string | null, funded: number, loansError: string | null = null, clearedAt: string | null = null, saved: unknown = null, held: unknown = null) => {
    const calls: string[] = [];
+   const rpcs: Array<{ fn: string; args: unknown }> = [];
    const svc = {
       calls,
+      rpcs,
+      rpc(fn: string, args: unknown) {
+         rpcs.push({ fn, args });
+         return Promise.resolve({ data: fn === 'betting_size' ? saved : held, error: null });
+      },
       from(table: string) {
          calls.push(table);
          const q: Record<string, unknown> = {};
@@ -83,13 +91,14 @@ const fakeSvc = (setting: string | null, funded: number, loansError: string | nu
          q.select = self;
          q.eq = self;
          q.not = self;
-         q.maybeSingle = () =>
-            Promise.resolve(
-               table === 'linked_account_alerts'
-                  ? { data: clearedAt ? { team_cleared_at: clearedAt } : null, error: null }
-                  : { data: setting == null ? null : { value: setting }, error: null }
+         q.in = self;
+         q.maybeSingle = () => Promise.resolve({ data: clearedAt ? { team_cleared_at: clearedAt } : null, error: null });
+         q.then = (resolve: (v: unknown) => unknown) =>
+            resolve(
+               table === 'telegram_bot_settings'
+                  ? { data: setting == null ? [] : [{ key: 'income_doc_gambling_reject', value: setting }], error: null }
+                  : { count: funded, error: loansError ? { message: loansError } : null }
             );
-         q.then = (resolve: (v: unknown) => unknown) => resolve({ count: funded, error: loansError ? { message: loansError } : null });
          return q;
       }
    };
@@ -99,7 +108,7 @@ const fakeSvc = (setting: string | null, funded: number, loansError: string | nu
 
 Deno.test('observe + approved borrower: says so, nothing is changed', async () => {
    const svc = fakeSvc('observe', 1);
-   const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'approved' });
+   const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'approved' }, 'proof of income', BIG);
    assertEquals(r?.done, 'observed');
    assert(!svc.calls.includes('loan_access_requests'));
    assert(!svc.calls.includes('users'));
@@ -107,7 +116,7 @@ Deno.test('observe + approved borrower: says so, nothing is changed', async () =
 
 Deno.test('observe: says so, no reject is attempted', async () => {
    const svc = fakeSvc('observe', 0);
-   const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'pending' });
+   const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'pending' }, 'proof of income', BIG);
    assertEquals(r?.done, 'observed');
    assert(!svc.calls.includes('loan_access_requests'));
 });
@@ -144,11 +153,12 @@ const stopSvc = (funded: number, loans: LoanRow[] | null, borrower: Record<strin
    const writes: Array<{ table: string; patch: Record<string, unknown> }> = [];
    const svc = {
       writes,
+      rpc: () => Promise.resolve({ data: null, error: null }),
       from(table: string) {
          const q: Record<string, unknown> = {};
          let updating = false;
          const self = () => q;
-         for (const m of ['select', 'eq', 'neq', 'not', 'is', 'or']) q[m] = self;
+         for (const m of ['select', 'eq', 'neq', 'not', 'is', 'or', 'in']) q[m] = self;
          q.update = (patch: Record<string, unknown>) => {
             updating = true;
             writes.push({ table, patch });
@@ -172,7 +182,7 @@ const stopSvc = (funded: number, loans: LoanRow[] | null, borrower: Record<strin
 
 Deno.test('approved borrower with a loan: no new loans, the loan itself is not written to', async () => {
    const svc = stopSvc(1, [OPEN]);
-   const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'approved' });
+   const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'approved' }, 'proof of income', BIG);
    assertEquals(r?.done, 'stopped');
    assert(r?.line.includes('No new loans'));
    assert(r?.line.includes('to repay the loan they have'));
@@ -192,7 +202,7 @@ const toldAfterStop = async (funded: number, loans: LoanRow[] | null): Promise<s
    }) as typeof fetch;
    try {
       const svc = stopSvc(funded, loans, { chat_id: 555, notif_account_activity: true });
-      await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'approved' });
+      await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'approved' }, 'proof of income', BIG);
    } finally {
       globalThis.fetch = realFetch;
    }
@@ -216,4 +226,36 @@ Deno.test('gambling stop: the words follow their loans, and never say why', asyn
    assert(unread.includes('Please repay your current loan'));
    assert(!unread.includes("don't owe"));
    for (const t of [repaid, owing, never, unread]) assert(!/gambl|reject|declin/i.test(t));
+});
+
+Deno.test('a little betting (under ₱1,000 in all, or no amount read): nobody is turned down, a person decides (George 2026-12-22)', async () => {
+   for (const status of ['none', 'pending', 'approved']) assertEquals(gamblingRejectPlan('reject', { loan_access_status: status }, 0, false, true), 'hold');
+   assertEquals(gamblingRejectPlan('reject', { loan_access_status: 'approved' }, 3, false, true), 'hold');
+   assertEquals(gamblingRejectPlan('off', { loan_access_status: 'none' }, 0, false, true), 'none');
+   assertEquals(gamblingRejectPlan('reject', { loan_access_status: 'rejected' }, 0, false, true), 'none');
+   assertEquals(closedForGambling({ done: 'held', line: '' }), false);
+
+   for (const bet of [{ php: 10, open: 0 }, { php: 999.99, open: 0 }, { php: 0, open: 10 }, null]) {
+      const svc = fakeSvc(null, 0);
+      const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'none' }, 'proof of income', bet);
+      assertEquals(r?.done, 'held', JSON.stringify(bet));
+      assert(r?.line.includes('nobody is turned down'));
+      assert(!svc.calls.includes('loan_access_requests') && !svc.calls.includes('users'));
+   }
+});
+
+Deno.test('an open request goes off the board, and the team line says which one', async () => {
+   const svc = fakeSvc(null, 1, null, null, null, { id: 'l1', amount: 35 });
+   const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'approved' }, 'money history', { php: 100, open: 0 });
+   assertEquals(svc.rpcs[1], { fn: 'hold_request_for_bets', args: { p_user: 'u1', p_facts: { bet_php: 100, bet_open: 0 } } });
+   assert(r?.line.includes('₱100') && r?.line.includes('Their $35 request waits off the board'));
+   assert(smallBettingLine({ php: 100, open: 0 }, 'money history', 1000, { borrower: true }).includes('next loan request will wait'));
+   assert(smallBettingLine(null, 'pre-screening history', 1000, { borrower: false }).includes('amount not read'));
+});
+
+Deno.test('a little on this paper but ₱3,000 on another one is not a little', async () => {
+   const svc = fakeSvc('observe', 0, null, null, { php: 3000, open: 0 });
+   // Not held as small: the rule for big betting runs (here on observe).
+   const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'none' }, 'proof of income', { php: 80, open: 0 });
+   assertEquals(r?.done, 'observed');
 });

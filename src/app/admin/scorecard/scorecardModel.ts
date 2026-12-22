@@ -314,15 +314,21 @@ const isGraded = (p: Dossier['prescreens'][number]) => p.status === 'graded';
 // ── The three musts ─────────────────────────────────────────────────────────────────────────────────────────
 type Source = { score: number; fact: string; from?: PaperRef };
 
-/** Red gambling flags on income documents (incomeDocs.ts flag {code:'gambling', severity:'red', detail}). */
+/** Gambling flags on income documents (incomeDocs.ts): red = 0; orange = under ₱1,000 in all, a warning (betSize.ts). */
 function docGambling(docs: ScorecardIncomeDoc[] | null): Source | null {
    for (const doc of docs ?? []) {
       const flags = Array.isArray(doc.flags) ? doc.flags : [];
-      const hit = flags.map(obj).find((f) => f.code === 'gambling' && f.severity === 'red');
-      if (hit) return { score: 0, fact: stripEmoji(str(hit.detail) ?? 'Gambling on an income document'), from: docRef(doc) };
+      const hit = flags.map(obj).find((f) => f.code === 'gambling' && (f.severity === 'red' || f.severity === 'orange'));
+      if (hit) return { score: hit.severity === 'red' ? 0 : 50, fact: stripEmoji(str(hit.detail) ?? 'Gambling on an income document'), from: docRef(doc) };
    }
    return null;
 }
+
+/** Every betting line of their statements has an amount, and none reaches ₱1,000: a warning, not a no. Pure. */
+const littleBetting = (flags: readonly string[]): boolean => {
+   const bets = flags.filter((f) => /^Betting (?:in|on) /.test(f));
+   return bets.length > 0 && bets.every((f) => Number(f.match(/: ₱([\d,]+)/)?.[1]?.replace(/,/g, '') ?? Number.NaN) < 1000);
+};
 
 /** In the gambling line when a file could not be read: none found there is not an all-clear. */
 export const GAMBLING_UNREAD = 'the gambling check could not read every file';
@@ -335,7 +341,7 @@ function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeD
    // Photos nobody could check for gambling, in a statement or in proof of income (incomeDocPhotos.ts).
    const open = betting?.flags.find((f) => PHOTOS_NOT_CHECKED.test(f)) ?? str(flagOf('gambling_not_checked')?.detail);
    const maybe = betting?.flags.find((f) => f.startsWith(MAYBE_BETTING)) ?? str(flagOf('gambling_maybe')?.detail);
-   if (betting?.status === 'off') sources.push({ score: 0, fact: betting.flags[0] ?? 'Betting in their money history' });
+   if (betting?.status === 'off') sources.push({ score: littleBetting(betting.flags) ? 50 : 0, fact: betting.flags[0] ?? 'Betting in their money history' });
    else if (betting?.status === 'checked') sources.push({ score: 100, fact: 'None found in a month or more of money history' });
    // A short history with unchecked photos gives no number: "none found" there would look like a clean one.
    else if (betting?.status === 'shown' && !open) sources.push({ score: 75, fact: 'None found, but under a month of history read' });

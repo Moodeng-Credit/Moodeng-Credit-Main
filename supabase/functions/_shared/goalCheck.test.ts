@@ -598,12 +598,12 @@ Deno.test('odd money: the best guess is on the card, its question is asked once,
    assertEquals([small.reads[0].flags, small.check.money?.kind], [[], 'load']);
 });
 
-Deno.test('gambling on our list keeps the score under 50 with the goal check on; a name not on the list, or the switch off, does not', async () => {
-   const bets = (name: string) => ({ count: 6, names: [{ name, count: 6 }], lines: [], checked: { pdfs: 1, images: 0, skipped: 0, unread_scans: 0 }, error: null });
+Deno.test('₱1,000 or more of betting on our list keeps the score under 50 with the goal check on; less, a name not on the list, or the switch off, does not', async () => {
+   const bets = (name: string, php = 4000) => ({ bet: { php, open: 0 }, count: 6, names: [{ name, count: 6 }], lines: [], checked: { pdfs: 1, images: 0, skipped: 0, unread_scans: 0 }, error: null });
    const judge = { ...(usual.judge as object), answers: ['intro', 'job', 'pay'].map((q) => ({ q, score: 9, note: '' })), income: { score: 9, note: '', read: null } };
-   const past = (name: string) => person({ status: 'graded', grade: { overall: 79, flags: [], answers: [], summary: 'Before.', gambling: bets(name) } });
-   const score = async (name: string) => ((await world(() => gradePreScreening(dbWith(past(name), 'on').svc, ID, 'd', { tryGoals: true }), { judge })).out as unknown as { by_goals: { score: number } }).by_goals.score;
-   assertEquals([await score('BingoPlus'), await score('LuckyDuck88')], [49, 90]);
+   const past = (name: string, php?: number) => person({ status: 'graded', grade: { overall: 79, flags: [], answers: [], summary: 'Before.', gambling: bets(name, php) } });
+   const score = async (name: string, php?: number) => ((await world(() => gradePreScreening(dbWith(past(name, php), 'on').svc, ID, 'd', { tryGoals: true }), { judge })).out as unknown as { by_goals: { score: number } }).by_goals.score;
+   assertEquals([await score('BingoPlus'), await score('LuckyDuck88'), await score('BingoPlus', 999)], [49, 90, 90]);
    const repay = async (name: string) => {
       const { out } = await world(() => gradePreScreening(dbWith(past(name), 'on').svc, ID, 'd', { tryGoals: true }), { judge });
       return (out as unknown as { check: GoalCheck }).check.goals.find((g) => g.goal === 'repay')?.result;
@@ -713,8 +713,8 @@ Deno.test('no rule the judge is pointed to is missing, and no two rules fight', 
          assert(p.includes('close to either one'));
       }
       assert(!usual.includes('blurry, cut off or not a document'));
-      // Any gambling, in both places.
-      assert(judge.includes('one line is enough') && judge.includes('any gambling in their history') && !judge.includes('much of their money goes to gambling'));
+      // The same line, ₱1,000 in all, in both places (George 2026-12-22): less is a warning.
+      assert(judge.includes('₱1,000 or more put into gambling in all') && judge.includes('₱1,000 or more went into gambling in all') && !judge.includes('any gambling in their history') && !judge.includes('much of their money goes to gambling'));
    }
 });
 

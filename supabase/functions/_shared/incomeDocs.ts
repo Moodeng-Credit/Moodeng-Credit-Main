@@ -1,4 +1,5 @@
 import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
+import { BETS_SETTING_KEY, type BetSize, betWords, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { chatPasswords, noteLockedPdfsLater, openPathOf } from './lockedPdfs.ts';
 import { loadPasswordAccount, opensWith, unlockLockedPdfs, unlockTeamLine, withTypedPassword } from './pdfUnlock.ts';
@@ -176,7 +177,13 @@ export type Extracted = {
    left_out?: LeftOut[];
 };
 
-export type Flag = { code: string; severity: 'red' | 'orange' | 'info'; detail: string };
+export type Flag = {
+   code: string;
+   severity: 'red' | 'orange' | 'info';
+   detail: string;
+   /** Only on the 'gambling' flag: how much was bet (betSize.ts). Pesos only; another currency counts as not read. */
+   bet?: BetSize;
+};
 
 export type Metrics = {
    months_covered: number;
@@ -1418,6 +1425,7 @@ export const gamblingFlag = (
    let count = 0;
    let out = 0;
    let moneyIn = 0;
+   let open = 0;
    for (const t of doc.transactions ?? []) {
       const line = cleanLine(typeof t.description === 'string' && t.description.trim() ? t.description : String(t.source_text ?? ''));
       if (!line) continue;
@@ -1426,10 +1434,10 @@ export const gamblingFlag = (
       count += 1;
       byName.set(name, (byName.get(name) ?? 0) + 1);
       const amount = Number(t.amount);
-      if (Number.isFinite(amount)) {
+      if (Number.isFinite(amount) && amount !== 0) {
          if (amount < 0) out += -amount;
          else moneyIn += amount;
-      }
+      } else open += 1;
    }
    if (!count) return null;
    const cur = (doc.currency ?? 'PHP').toUpperCase();
@@ -1442,6 +1450,7 @@ export const gamblingFlag = (
    return {
       code: GAMBLING_FLAG,
       severity: 'red',
+      bet: cur === 'PHP' ? { php: round2(out), open } : { php: 0, open: count },
       detail: `🎰 Gambling in the history: ${count} line${count === 1 ? '' : 's'} (${names}${byName.size > 3 ? ', …' : ''})${totals ? `. ${totals}` : ''}.`
    };
 };
@@ -1451,8 +1460,19 @@ export const gamblingInSend = (doc: Extracted, merchants: readonly string[], own
       const f = gamblingFlag(a, merchants, [...ownNames, a.holder_name]);
       return f ? [{ ...f, detail: doc.accounts?.length ? f.detail.replace('in the history', `in ${accountLabel(a)}`) : f.detail }] : [];
    });
-   return found.length ? { ...found[0], detail: found.map((f) => f.detail).join(' ') } : null;
+   if (!found.length) return null;
+   // Two accounts are two histories: what was bet from each is added up.
+   const bet = { php: round2(found.reduce((s, f) => s + (f.bet?.php ?? 0), 0)), open: found.reduce((s, f) => s + (f.bet?.open ?? 0), 0) };
+   return { ...found[0], bet, detail: found.map((f) => f.detail).join(' ') };
 };
+/**
+ * The flag as this send gets it: under the line (₱1,000 in all, betSize.ts) it is an orange warning for a person, never a
+ * turn-down; at or over it, red as before. A flag with no amount on it (saved before 2026-12-22) stays as it is. Pure.
+ */
+export const sizedGambling = <T extends Flag | null>(flag: T, under: number): T =>
+   flag?.bet && flag.severity === 'red' && isSmallBetting(flag.bet, under)
+      ? { ...flag, severity: 'orange' as const, detail: `${flag.detail} Bet: ${betWords(flag.bet)}. ${smallBetNote(under)}` }
+      : flag;
 /**
  * The other accounts in one send (docAccounts.ts): each one's own balances and the name on it, and one line that says
  * how many there are. A misread photo of a second account is an orange note: the main account's figures still stand. Pure.
@@ -1483,7 +1503,7 @@ const countsForGambling = (doc: Extracted | null): boolean =>
 export const gamblingCheck = (flag: Flag | null): CheckSection => ({
    key: GAMBLING_FLAG,
    label: 'No gambling',
-   status: flag ? 'fail' : 'pass',
+   status: !flag ? 'pass' : flag.severity === 'red' ? 'fail' : 'warn',
    notes: flag ? [flag.detail] : []
 });
 
@@ -3714,7 +3734,7 @@ export const analyseIncomeDocument = async (
          .maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', BETS_SETTING_KEY, PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
@@ -3734,6 +3754,7 @@ export const analyseIncomeDocument = async (
    const photosOn = photoReaderOnValue(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PHOTO_READER_KEY)?.value);
    // The team's gambling list (else the seed), as pre-screening uses it.
    const merchants = gamblingMerchantsFrom(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === 'gambling_merchants')?.value);
+   const betsUnder = smallBetsUnder(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === BETS_SETTING_KEY)?.value);
 
    // The amount they were asking for when they sent it (loan form), else their open request.
    const askedAmount = row.requested_amount != null ? Number(row.requested_amount) : loan ? Number(loan.loan_amount) : null;
@@ -4152,12 +4173,12 @@ export const analyseIncomeDocument = async (
          prev.memo = [...(prev.memo ?? '').split('\n').filter((l) => !old.some((d) => l.includes(d))), ...latePhotos.hold.map((f) => `🟠 ${f.detail}`)].join('\n');
          Object.assign(copied, {
             flags: prevFlags,
-            checks: [...prevChecks.filter((c) => c.key !== GAMBLING_FLAG), withPhotoNotes(gamblingCheck(latePhotos.red), latePhotos)],
+            checks: [...prevChecks.filter((c) => c.key !== GAMBLING_FLAG), withPhotoNotes(gamblingCheck(sizedGambling(latePhotos.red, betsUnder)), latePhotos)],
             risk: riskOf(prevFlags),
             memo: prev.memo
          });
       }
-      const lateGambling = latePhotos ? latePhotos.red : lateRows;
+      const lateGambling = sizedGambling(latePhotos ? latePhotos.red : lateRows, betsUnder);
       if (lateGambling) {
          const flags2 = [...prevFlags, lateGambling];
          Object.assign(copied, {
@@ -4165,14 +4186,14 @@ export const analyseIncomeDocument = async (
             risk: riskOf(flags2),
             score: prev.score == null || !prev.metrics ? prev.score : scoreOf(prevDoc as Extracted, prev.metrics as Metrics, flags2),
             checks: [...prevChecks.filter((c) => c.key !== GAMBLING_FLAG), latePhotos ? withPhotoNotes(gamblingCheck(lateGambling), latePhotos) : gamblingCheck(lateGambling)],
-            memo: `${prev.memo ?? ''}\n🔴 ${lateGambling.detail}`
+            memo: `${prev.memo ?? ''}\n${lateGambling.severity === 'red' ? '🔴' : '🟠'} ${lateGambling.detail}`
          });
       }
       const copiedVerdict: Verdict = (lateGambling || gamblingHeld(prevFlags)) && verdict === 'looks_good' ? 'needs_review' : verdict;
       // Gambling, found now or with the first read: the automatic reject (incomeDocGambling.ts). Rejected → this
       // copy is declined, whatever the first one's decision was.
       const copiedGambling = lateGambling ?? prevFlags.find((f) => f.code === GAMBLING_FLAG) ?? null;
-      const copiedReject = copiedGambling && canAsk ? await rejectForGambling(supabase, row.user_id, user) : null;
+      const copiedReject = copiedGambling && canAsk ? await rejectForGambling(supabase, row.user_id, user, 'proof of income', copiedGambling.bet) : null;
       if (closedForGambling(copiedReject)) Object.assign(copied, { decision: 'declined', decided_at: new Date().toISOString(), decided_by: GAMBLING_DECIDED_BY, questions: null });
       return finish(
          { ...copied, status: 'done', file_hashes: hashes, verdict: copiedVerdict, resend_reason: null },
@@ -4451,7 +4472,8 @@ export const analyseIncomeDocument = async (
    // A history waits for its photo read. Anything else (a payslip) only for a moment: nothing in it depends on it.
    const photoSeen = countsForGambling(doc) ? await photosBacked : await within(photosRead, 8_000);
    const gamblingSeen = photoFindings(gamblingInSend(doc, merchants, [doc.holder_name, kyc?.full_name, user?.display_name]), photoSeen, photoRows(doc));
-   const gambling = gamblingSeen.red;
+   // Under ₱1,000 in all: a warning, and a person decides (betSize.ts).
+   const gambling = sizedGambling(gamblingSeen.red, betsUnder);
    if (gambling) flags.push(gambling);
    // Only the AI calls it betting, or the photos could not be checked: for the team, no automatic approval.
    flags.push(...gamblingSeen.hold);
@@ -4600,7 +4622,7 @@ export const analyseIncomeDocument = async (
    // A resend ask still shows the team everything that was read: checks, what the document is, income, flags.
    // Gambling lines → turned down automatically (incomeDocGambling.ts: a new person is rejected; an approved
    // borrower or anyone with a funded loan gets no new loans). Before any resend ask: they are not asked for more.
-   const gamblingReject = gambling && canAsk ? await rejectForGambling(supabase, row.user_id, user) : null;
+   const gamblingReject = gambling && canAsk ? await rejectForGambling(supabase, row.user_id, user, 'proof of income', gambling.bet) : null;
    const rejectedNow = closedForGambling(gamblingReject);
    if (verdict === 'resend' && reason && !rejectedNow)
       return askResend(
@@ -4834,7 +4856,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    const [{ data: user, error: userError }, { data: chatRows }, { data: loan }, { data: leanSwitchRow }, { data: kyc }] = await Promise.all([
       supabase.from('users').select('username, display_name, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at').eq('id', claimed.user_id).maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts) and the gambling list, in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, 'gambling_merchants', PAPER_CHECKS_SWITCH]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, 'gambling_merchants', BETS_SETTING_KEY, PAPER_CHECKS_SWITCH]),
       supabase
          .from('loans')
          .select('loan_amount, total_repayment_amount, due_date')
@@ -4866,8 +4888,9 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    // Gambling lines in the rows (from the first read: no AI). A send graded before this check gets the flag now, so
    // the re-read hears it and it can't approve by itself. Flag and check only: its score and risk stay as saved.
    const merchants = gamblingMerchantsFrom(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === 'gambling_merchants')?.value);
+   const betsUnder = smallBetsUnder(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === BETS_SETTING_KEY)?.value);
    const savedGambling = ((claimed.flags ?? []) as Flag[]).find((f) => f.code === GAMBLING_FLAG) ?? null;
-   const newGambling = !savedGambling && doc && Array.isArray(doc.transactions) ? gamblingInSend(doc, merchants, [doc.holder_name, kyc?.full_name, user?.display_name]) : null;
+   const newGambling = sizedGambling(!savedGambling && doc && Array.isArray(doc.transactions) ? gamblingInSend(doc, merchants, [doc.holder_name, kyc?.full_name, user?.display_name]) : null, betsUnder);
    if (newGambling) {
       const flags = [...((claimed.flags ?? []) as Flag[]), newGambling];
       const checks = [...((claimed.checks ?? []) as CheckSection[]).filter((c) => c.key !== GAMBLING_FLAG), gamblingCheck(newGambling)];
@@ -4883,7 +4906,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    const photosLine = photosOpen && !gambling && claimed.decision == null ? PHOTOS_OPEN_LINE : null;
    // Found only now (a send read before the check): the automatic reject (incomeDocGambling.ts). A flag saved
    // with the first read already ran it then.
-   const gamblingReject = newGambling && canAsk ? await rejectForGambling(supabase, claimed.user_id, user) : null;
+   const gamblingReject = newGambling && canAsk ? await rejectForGambling(supabase, claimed.user_id, user, 'proof of income', newGambling.bet) : null;
    if (closedForGambling(gamblingReject)) {
       await supabase.from('income_documents').update({ decision: 'declined', decided_at: new Date().toISOString(), decided_by: GAMBLING_DECIDED_BY }).eq('id', id).is('decision', null);
    }
@@ -4996,7 +5019,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       canAsk ? null : BLOCKED_LINE,
       approvedNow ? `✅ Approved automatically: AI said ${ai!.direction} with their answers` : null,
       photosLine ? `⚪ ${photosLine}` : null,
-      newGambling ? `🔴 ${newGambling.detail}` : null,
+      newGambling ? `${newGambling.severity === 'red' ? '🔴' : '🟠'} ${newGambling.detail}` : null,
       gamblingReject?.line ?? null,
       answersText(who, pairs, ai),
       source ? sourceLine(source.read, source.flag) : null

@@ -14,10 +14,16 @@
 //                                      linked_account_alerts.team_cleared_at, as for call strikes and linked
 //                                      accounts): otherwise the same file would reject them again at once.
 //
+//   Under ₱1,000 in all, or the    → nobody is turned down (George 2026-12-22: "it should warn us... a loan hold instead
+//   amount could not be read         of an outright rejection"). The team is told, no automatic yes, and a loan request
+//                                    of theirs waits off the board until a person decides (betSize.ts;
+//                                    migration 20261223100000_small_betting_hold).
+//
 // Where it runs: a proof of income (incomeDocs.ts), a pre-screening history (preScreeningAsk.gamblingNotFit) and the
 // 30-day money history asked before a loan request (statementCard.statementGamblingNames).
 // Only a find made now counts: nobody already in is looked at again by this rule.
 // Setting income_doc_gambling_reject (both places): reject (default) | observe (say what it would do) | off.
+import { BETS_SETTING_KEY, type BetSize, betWords, biggestBet, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { REJECT_LABEL } from './callStrikes.ts';
@@ -41,17 +47,18 @@ export type GamblingRejectUser = {
    loan_requests_blocked?: boolean | null;
    blocked_for_good_at?: string | null;
 };
-export type GamblingRejectPlan = 'none' | 'keep' | 'observe' | 'reject' | 'stop';
+export type GamblingRejectPlan = 'none' | 'keep' | 'hold' | 'observe' | 'reject' | 'stop';
 /**
  * What to do with someone whose history has gambling lines. Pure.
  * none: switched off, or they are rejected / blocked already. keep: the team let them back in, the team decides.
- * reject: a new person. stop: approved or has a funded loan, so no new loans (their open loan is not touched).
+ * hold: a little betting, the team decides. reject: a new person. stop: approved or has a funded loan, so no new loans (their open loan is not touched).
  */
 export const gamblingRejectPlan = (
    mode: GamblingRejectMode,
    user: GamblingRejectUser | null | undefined,
    fundedLoans: number,
-   reopened = false
+   reopened = false,
+   small = false
 ): GamblingRejectPlan => {
    if (mode === 'off' || !user) return 'none';
    if (
@@ -62,13 +69,14 @@ export const gamblingRejectPlan = (
    )
       return 'none';
    if (reopened) return 'keep';
+   if (small) return 'hold';
    if (mode === 'observe') return 'observe';
    return user.loan_access_status === 'approved' || fundedLoans > 0 ? 'stop' : 'reject';
 };
 
 /** Where the lines were found, for the team's line. */
 export type GamblingWhere = 'proof of income' | 'pre-screening history' | 'money history';
-export type GamblingRejectResult = { done: 'rejected' | 'stopped' | 'observed' | 'kept'; line: string };
+export type GamblingRejectResult = { done: 'rejected' | 'stopped' | 'observed' | 'kept' | 'held'; line: string };
 /** Did this result turn them down (a new person rejected, or a borrower stopped from new loans)? Pure. */
 export const closedForGambling = (r: GamblingRejectResult | null | undefined): boolean => r?.done === 'rejected' || r?.done === 'stopped';
 /** The team's line for each outcome. Pure. */
@@ -89,6 +97,21 @@ export const gamblingRejectLine = (
    return `⚠️ Gambling in their ${where}, but they were let back in by the team: NOT turned down automatically. You decide.`;
 };
 
+/** The team's line for a little betting. `request`: their open request was taken off the board. Pure. */
+export const smallBettingLine = (
+   bet: BetSize | null,
+   where: GamblingWhere,
+   under: number,
+   loan: { borrower: boolean; request?: { amount?: number | string | null } | null }
+): string => {
+   const next = loan.request
+      ? `Their $${Number(loan.request.amount ?? 0)} request waits off the board: Admin → Requests → Approve, or remove it.`
+      : loan.borrower
+        ? 'Their next loan request will wait for you too.'
+        : 'No automatic ✅.';
+   return `⚠️ Betting in their ${where}: ${betWords(bet)}. ${smallBetNote(under)} ${next}`;
+};
+
 /** The setting (reject unless it says observe or off). Unread → reject is NOT assumed: throws. */
 export const loadGamblingRejectMode = async (svc: SupabaseClient): Promise<GamblingRejectMode> => {
    const { data, error } = await svc.from('telegram_bot_settings').select('value').eq('key', GAMBLING_REJECT_KEY).maybeSingle();
@@ -104,22 +127,37 @@ export const rejectForGambling = async (
    svc: SupabaseClient,
    userId: string,
    user: GamblingRejectUser | null | undefined,
-   where: GamblingWhere = 'proof of income'
+   where: GamblingWhere = 'proof of income',
+   bet: BetSize | null = null
 ): Promise<GamblingRejectResult | null> => {
    try {
-      const [{ data: setting }, { data: mark, error: markError }, { count, error: loansError }] = await Promise.all([
-         svc.from('telegram_bot_settings').select('value').eq('key', GAMBLING_REJECT_KEY).maybeSingle(),
+      const [{ data: settings, error: settingsError }, { data: mark, error: markError }, { count, error: loansError }, saved] = await Promise.all([
+         svc.from('telegram_bot_settings').select('key, value').in('key', [GAMBLING_REJECT_KEY, BETS_SETTING_KEY]),
          svc.from('linked_account_alerts').select('team_cleared_at').eq('user_id', userId).maybeSingle(),
-         svc.from('loans').select('id', { count: 'exact', head: true }).eq('borrower_user_id', userId).not('funded_at', 'is', null)
+         svc.from('loans').select('id', { count: 'exact', head: true }).eq('borrower_user_id', userId).not('funded_at', 'is', null),
+         // What their other papers show: ₱80 here and ₱3,000 on another paper is not a little.
+         svc.rpc('betting_size', { p_user: userId })
       ]);
+      if (settingsError) throw new Error(settingsError.message);
       // Loans or the reopen mark unread: don't guess that there are none.
       if (loansError) throw new Error(loansError.message);
       if (markError) throw new Error(markError.message);
       const funded = count ?? 0;
       const reopened = !!(mark as { team_cleared_at?: string | null } | null)?.team_cleared_at;
-      const plan = gamblingRejectPlan(gamblingRejectMode((setting as { value?: string | null } | null)?.value), user, funded, reopened);
+      const valueOf = (key: string) => ((settings ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === key)?.value;
+      const under = smallBetsUnder(valueOf(BETS_SETTING_KEY));
+      if (saved.error) console.warn('gambling: their other papers not read', userId, saved.error.message);
+      const all = saved.data as { php?: number | null; open?: number | null } | null;
+      const size = biggestBet([bet, all && (all.php != null || all.open) ? { php: Number(all.php) || 0, open: Number(all.open) || 0 } : null]);
+      const plan = gamblingRejectPlan(gamblingRejectMode(valueOf(GAMBLING_REJECT_KEY)), user, funded, reopened, isSmallBetting(size, under));
       if (plan === 'none') return null;
       if (plan === 'keep') return { done: 'kept', line: gamblingRejectLine('kept', user, userId, funded, where) };
+      if (plan === 'hold') {
+         const borrower = user?.loan_access_status === 'approved' || funded > 0;
+         const { data: held, error: holdError } = await svc.rpc('hold_request_for_bets', { p_user: userId, p_facts: { bet_php: size?.php ?? null, bet_open: size?.open ?? null } });
+         if (holdError) console.error('gambling: request not held', userId, holdError.message);
+         return { done: 'held', line: smallBettingLine(size, where, under, { borrower, request: held as { amount?: number } | null }) };
+      }
       if (plan === 'observe') return { done: 'observed', line: gamblingRejectLine('observed', user, userId, funded, where) };
       if (plan === 'stop') {
          const stopped = await stopNewLoans(svc, userId, REJECT_LABEL.gambling, 'gambling');

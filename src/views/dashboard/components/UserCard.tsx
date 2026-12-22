@@ -965,6 +965,12 @@ export default function UserCard(loan: UserCardProps) {
                            <p className="text-md-b2 font-semibold text-[#8a5300]">Our team is checking this amount</p>
                            <p className="text-md-b3 text-[#8a5300]">We&apos;ll message you soon.</p>
                         </>
+                     ) : loanData.onHoldReason === 'team_check' ? (
+                        // A person looks at it first (20261223100000_small_betting_hold). Never why.
+                        <>
+                           <p className="text-md-b2 font-semibold text-[#8a5300]">Our team is checking this request</p>
+                           <p className="text-md-b3 text-[#8a5300]">We&apos;ll message you soon.</p>
+                        </>
                      ) : loanData.onHoldReason === 'awaiting_proof' ? (
                         <ParkedForInfo />
                      ) : loanData.onHoldReason === 'not_sent' ? (
@@ -990,7 +996,7 @@ export default function UserCard(loan: UserCardProps) {
                            </p>
                         </>
                      )}
-                     {loanData.onHoldReason === 'over_cap' || loanData.onHoldReason === 'awaiting_proof' || loanData.onHoldReason === 'not_sent' ? null : (
+                     {loanData.onHoldReason === 'over_cap' || loanData.onHoldReason === 'team_check' || loanData.onHoldReason === 'awaiting_proof' || loanData.onHoldReason === 'not_sent' ? null : (
                         <button
                            type="button"
                            onClick={() => setShowRebook(true)}

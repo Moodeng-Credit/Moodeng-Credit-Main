@@ -343,12 +343,21 @@ export const RULES: Rule[] = [
    {
       id: 'bet',
       group: 'gambling',
-      name: 'Known betting name',
-      when: 'A name on our betting list is in their money history.',
+      name: 'Betting, ₱1,000 or more',
+      when: 'Names on our betting list are in their money history, and ₱1,000 or more went to them in all.',
       effect: 'no',
       then: 'The answer is no by itself.',
       mark: /gambling in their (statement|history)/,
       on: (s) => !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '')
+   },
+   {
+      id: 'betsmall',
+      group: 'gambling',
+      name: 'A little betting',
+      when: 'Under ₱1,000 went to betting in all, or the amount could not be read.',
+      effect: 'hold',
+      then: `The team gets a warning. ${HELD} If they ask for a loan, it waits off the board too.`,
+      mark: /(small )?betting in their (statement|history)|small betting|betting, amount not read/
    },
    {
       id: 'betai',
@@ -628,10 +637,19 @@ export const RULES: Rule[] = [
    {
       id: 'd_bet',
       group: 'decline',
-      name: 'Betting in their history',
-      when: 'A betting name in a history, a paper or their sign-up. Not if a person approved it before.',
+      name: 'Betting, ₱1,000 or more',
+      when: '₱1,000 or more went to betting, in a history, a paper or their sign-up. Not if a person approved it before.',
       effect: 'no',
-      then: 'This request is turned down and we say why.',
+      then: 'This request is turned down with kind words. We never say why.',
+      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true
+   },
+   {
+      id: 'd_betsmall',
+      group: 'decline',
+      name: 'A little betting',
+      when: 'Under ₱1,000 went to betting in all, or the amount could not be read. Not if a person approved it before.',
+      effect: 'hold',
+      then: 'The request waits off the board. The team gets a warning, and a person approves or removes it.',
       on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true
    },
    {

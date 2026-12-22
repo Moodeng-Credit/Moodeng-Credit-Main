@@ -8,6 +8,7 @@
 //   - pay lines are quoted as printed
 //   - two reads that disagree are called out, and neither number is presented as the truth
 // Nothing here decides anything: the saved grade, its flags and every auto rule are untouched. Pure.
+import { type BetSize, betWords, isSmallBetting } from './betSize.ts';
 import { type GoalCheck, type GoalCheckFailed, goalCardLines, isCheckFlag } from './goalCheck.ts';
 import { BANDS, type BandId, type IntakeAnswers, type IntakeRead, OPTIONS } from './intakeCards.ts';
 import { backupWords, type GamblingBackup, historyAfterBackup, withoutBackupRead } from './gamblingBackup.ts';
@@ -47,7 +48,7 @@ export type PreScreenCardRow = {
       answers?: Array<{ q: string; transcript?: string | null }>;
       income?: { files?: number; read?: ProofRead | null } | null;
       medical?: { severity?: string; has_problem?: boolean | null; condition?: string | null; who?: string | null; ungraded?: boolean; consistent?: boolean | null } | null;
-      gambling?: { count?: number; names?: Array<{ name: string; count: number }>; error?: string | null; checked?: { unread_scans?: number; skipped?: number } } | null;
+      gambling?: { count?: number; bet?: BetSize; names?: Array<{ name: string; count: number }>; error?: string | null; checked?: { unread_scans?: number; skipped?: number } } | null;
       left_out_photos?: LeftOut | null;
       late_papers?: LatePapers | null;
       gambling_backup?: GamblingBackup | null;
@@ -223,7 +224,7 @@ const gamblingCheck = (row: PreScreenCardRow): { found: string | null; notChecke
    const g = row.grade?.gambling;
    if (g?.count)
       return {
-         found: `Gambling in their history: ${(g.names ?? []).slice(0, 4).map((n) => (n.count > 1 ? `${n.name} ×${n.count}` : n.name)).join(', ')}`,
+         found: `${g.bet && isSmallBetting(g.bet) ? 'Betting' : 'Gambling'} in their history: ${(g.names ?? []).slice(0, 4).map((n) => (n.count > 1 ? `${n.name} ×${n.count}` : n.name)).join(', ')}${g.bet ? ` (${betWords(g.bet)})` : ''}`,
          notChecked: false
       };
    const bet = row.intake_reads?.gcash?.history?.bet as { count?: number; days?: number; total?: number; names?: string[] } | undefined;
