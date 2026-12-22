@@ -60,7 +60,7 @@ export default function ProofBoxes({ items, links }: { items: ProofItem[]; links
                      {shown && ready ? (
                         <div id={`${id}-${it.key}`} role="region" aria-label={`${it.label}: why`} className="bento-proof-why">
                            <h3>
-                              {it.label}: {it.word.charAt(0).toLowerCase() + it.word.slice(1)}. Why?
+                              {it.label}: {it.word.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}. Why?
                            </h3>
                            <ul>
                               {it.parts.map((p, i) => {

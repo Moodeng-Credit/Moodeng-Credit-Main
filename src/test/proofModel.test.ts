@@ -303,6 +303,13 @@ describe('identity', () => {
       expect(boxes({ d: person(over) }).identity).toMatchObject({ state: 'look', word: 'ID passed, but look' });
    });
 
+   it('marked verified with no approved check saved: no tick for the check, and it says what was saved', () => {
+      const { identity } = boxes({ d: person({ kyc: [kyc({ session_status: 'In Review' })] }) });
+      expect(identity).toMatchObject({ state: 'look', word: 'Check the ID', todo: 'Open their check in Didit before you decide.' });
+      expect(facts(identity)).toContain('look: No approved ID check saved: Marked verified, but the newest check we saved says: in review');
+      expect(facts(identity)).not.toContain('ID check passed');
+   });
+
    it('an account the team cleared is no trouble', () => {
       const linked_alert = { detail: null, alerted_at: '2026-12-01', team_cleared_at: '2026-12-02' };
       expect(boxes({ d: person({ linked_alert }) }).identity.state).toBe('proven');
