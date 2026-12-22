@@ -1439,7 +1439,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                      style={active ? { backgroundImage: PURPLE_GRADIENT } : undefined}
                   >
                      <span className="max-w-full truncate">{t.label}</span>
-                     {t.kind !== 'log' && t.kind !== 'contract' && t.kind !== 'calls' ? (
+                     {t.kind !== 'mahjid' && t.kind !== 'log' && t.kind !== 'contract' && t.kind !== 'calls' ? (
                         <span className={clsx('text-[12px] font-semibold tabular-nums', active ? 'text-white/85' : MUTED)}>
                            {rowsOf(board, t.kind).length}
                         </span>

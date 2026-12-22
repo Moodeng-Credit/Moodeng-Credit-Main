@@ -6,7 +6,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import MahjidCalls from '@/app/follow-up/MahjidCalls';
-import { groupMahjid, mahjidProgress, mahjidResultLine, mahjidSpeech, parseMahjidList, withAnswer } from '@/lib/mahjidCalls';
+import {
+   groupMahjid,
+   mahjidProgress,
+   mahjidResultLine,
+   type MahjidRow,
+   mahjidSpeech,
+   parseMahjidList,
+   withAnswer
+} from '@/lib/mahjidCalls';
 
 const db = vi.hoisted(() => ({ rows: [] as unknown[], calls: [] as Array<[string, unknown]>, error: null as unknown }));
 vi.mock('@/lib/supabase/client', () => ({
@@ -77,7 +85,7 @@ describe('Mahjid list: data', () => {
    });
    it('puts everyone in exactly one group', () => {
       const g = groupMahjid(rows, NOW);
-      expect(Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v.map((r) => r.key)]))).toEqual({
+      expect(Object.fromEntries(Object.entries(g).map(([k, v]) => [k, (v as MahjidRow[]).map((r) => r.key)]))).toEqual({
          owes: ['late'],
          others: ['free', 'missed-before'],
          tomorrow: ['missed'],
