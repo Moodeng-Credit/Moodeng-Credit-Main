@@ -138,7 +138,9 @@ describe('repayment numbers on the admin home', () => {
          loan('b', 'n2', '2026-12-02', '2027-01-10', null),
          loan('c', 'n3', '2026-12-02', '2027-01-10', null),
          loan('d', 'n4', '2026-11-12', '2026-12-01', null), // late, key ends in 5 days
-         loan('e', 'n5', '2026-11-12', '2026-12-01', '2026-12-01')
+         loan('e', 'n5', '2026-11-12', '2026-12-01', '2026-12-01'),
+         loan('f', 'old1', '2026-09-25', '2026-11-24', null), // given before Nov 1: not in this panel
+         loan('g', '56c16e1c-team', '2026-12-03', '2027-01-06', null) // team account
       ];
       const key = (loan_id: string, day: string) => ({ loan_id, valid_until: `${day}T04:00:00Z` });
       const { open, withKey } = autoPayLoans(
@@ -149,7 +151,9 @@ describe('repayment numbers on the admin home', () => {
             key('b', '2027-02-24'),
             key('c', '2026-12-20'),
             key('d', '2026-12-27'),
-            key('e', '2027-02-01')
+            key('e', '2027-02-01'),
+            key('f', '2027-02-01'),
+            key('g', '2027-02-01')
          ],
          NOW
       );

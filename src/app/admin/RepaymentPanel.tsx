@@ -8,20 +8,17 @@ import BorrowerNameLink from '@/app/admin/BorrowerNameLink';
 import { Panel, usd } from '@/app/admin/creditLineUi';
 import { loadRepayment } from '@/app/admin/repaymentData';
 import {
-   type AutoPayKeyRow,
    type AutoPayLoan,
-   autoPayLoans,
    curveRows,
    GROUP_LABEL,
    loansRate,
    moneyBack,
-   newBorrowers,
    type PersonStanding,
    REPAY_GROUPS,
    type RepayGroup,
    type RepayLoan,
-   type RepayLoanRow,
-   repayLoans,
+   type RepaymentPicture,
+   repaymentPicture,
    type Standing,
    STANDING_LABEL,
    STANDINGS
@@ -31,7 +28,6 @@ import '@/app/admin/repaymentPanel.css';
 // Admin → Home, first thing on the page: four numbers. Tap one for its chart, tap the chart for the people behind it.
 
 type View = 'loans' | 'people' | 'money' | 'autopay';
-export type RepaymentData = { rows: RepayLoanRow[]; keys: AutoPayKeyRow[] };
 
 const pct = (n: number | null) => (n == null ? '–' : `${Math.round(n * 100)}%`);
 const color = (name: string) => `var(--rv-${name})`;
@@ -40,6 +36,8 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const dayWords = (day: number) =>
    day === 0 ? 'On the due day' : day < 0 ? `${plural(-day, 'day')} before due` : `${plural(day, 'day')} after due`;
 const LIST_SHORT = 6;
+/** Days a key must outlast the due day, as in autoPayLoans. */
+const KEY_SPARE_DAYS = 3;
 
 const STANDING_COLOR: Record<Standing, string> = { paid_all: color('good'), paid_then_late: color('warn'), never_paid: color('bad') };
 
@@ -420,16 +418,19 @@ function AutoPayView({ open, withKey }: { open: number; withKey: AutoPayLoan[] }
    const list = picked ? withKey.filter((k) => k.loanId === picked) : withKey;
    return (
       <>
-         <ChartTitle note="Each dot is an open loan with auto-pay. Left of the line, the key stops before the due day and auto-pay can't collect.">
+         <ChartTitle note="Each dot is an open loan with auto-pay. A key has to last 3 days past the due day, so late money can still be collected.">
             Days the auto-pay key lasts after the due day
          </ChartTitle>
          {withKey.length ? (
             <div className="px-3">
                <div className="relative" style={{ height: 34 + tallest * pitch }}>
                   <span className="absolute inset-x-0 bottom-0 h-px" style={{ background: color('axis') }} />
-                  <span className="absolute bottom-0 top-0" style={{ left: `${x(0)}%`, borderLeft: `1.5px dashed ${color('ink-2')}` }} />
-                  <span className="rv-ink-2 absolute top-0 whitespace-nowrap pl-1.5 text-xs" style={{ left: `${x(0)}%` }}>
-                     Due day
+                  <span
+                     className="absolute bottom-0 top-0"
+                     style={{ left: `${x(KEY_SPARE_DAYS)}%`, borderLeft: `1.5px dashed ${color('ink-2')}` }}
+                  />
+                  <span className="rv-ink-2 absolute top-0 whitespace-nowrap pl-1.5 text-xs" style={{ left: `${x(KEY_SPARE_DAYS)}%` }}>
+                     Must last to here
                   </span>
                   {dots.map((k) => (
                      <button
@@ -459,7 +460,7 @@ function AutoPayView({ open, withKey }: { open: number; withKey: AutoPayLoan[] }
                      .filter((d) => d <= to)
                      .map((d) => (
                         <span className="absolute -translate-x-1/2 whitespace-nowrap" key={d} style={{ left: `${x(d)}%` }}>
-                           {d === 0 ? '0' : `+${d} days`}
+                           {d === 0 ? 'Due day' : `+${d} days`}
                         </span>
                      ))}
                </div>
@@ -505,12 +506,9 @@ function AutoPayView({ open, withKey }: { open: number; withKey: AutoPayLoan[] }
    );
 }
 
-export function RepaymentCharts({ data, now, startView = null }: { data: RepaymentData; now: number; startView?: View | null }) {
+export function RepaymentCharts({ picture, startView = null }: { picture: RepaymentPicture; startView?: View | null }) {
    const [view, setView] = useState<View | null>(startView);
-   const { due, people, auto } = useMemo(() => {
-      const loans = repayLoans(data.rows, now);
-      return { due: loans.filter((l) => l.cameDue), people: newBorrowers(loans), auto: autoPayLoans(data.rows, data.keys, now) };
-   }, [data, now]);
+   const { due, people, auto } = picture;
    const rate = loansRate(due);
    const money = moneyBack(due);
    const late = people.filter((p) => p.standing !== 'paid_all').length;
@@ -570,13 +568,18 @@ export function RepaymentCharts({ data, now, startView = null }: { data: Repayme
 }
 
 export default function RepaymentPanel() {
-   const [data, setData] = useState<{ rows: RepaymentData; now: number } | null>(null);
+   const [picture, setPicture] = useState<RepaymentPicture | null>(null);
    const [failed, setFailed] = useState(false);
    useEffect(() => {
       let alive = true;
+      // The numbers are worked out here too, so one odd row shows the message below instead of a blank admin page.
       loadRepayment()
-         .then((rows) => alive && setData({ rows, now: Date.now() }))
-         .catch(() => alive && setFailed(true));
+         .then(({ rows, keys }) => repaymentPicture(rows, keys, Date.now()))
+         .then((next) => alive && setPicture(next))
+         .catch((error) => {
+            console.error('Repayment numbers failed to load', error);
+            if (alive) setFailed(true);
+         });
       return () => {
          alive = false;
       };
@@ -586,8 +589,8 @@ export default function RepaymentPanel() {
          aside={<span className="text-xs text-[#a89bb8]">Loans given since Nov 1, team accounts left out</span>}
          title="Are people paying us back?"
       >
-         {data ? (
-            <RepaymentCharts data={data.rows} now={data.now} />
+         {picture ? (
+            <RepaymentCharts picture={picture} />
          ) : (
             <p className="text-sm text-[#a89bb8]">{failed ? "Couldn't load the loans. Reload the page to try again." : 'Loading…'}</p>
          )}

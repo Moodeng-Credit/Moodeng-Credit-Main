@@ -229,14 +229,24 @@ export interface AutoPayLoan {
    spare: number;
    endsEarly: boolean;
 }
-/** Every open loan's auto-pay key. "Ends early" is the rule of auto_repay_key_needed_until (20261222040000). */
+/** The auto-pay key of every open loan given since Nov 1, team accounts left out. "Ends early" is the rule of auto_repay_key_needed_until (20261222040000). */
 export function autoPayLoans(rows: RepayLoanRow[], keys: AutoPayKeyRow[], now: number): { open: number; withKey: AutoPayLoan[] } {
    const best = new Map<string, number>();
    for (const key of keys) {
       const ends = key.valid_until ? Date.parse(key.valid_until) : NaN;
       if (ends > now && ends > (best.get(key.loan_id) ?? 0)) best.set(key.loan_id, ends);
    }
-   const open = rows.filter((r) => r.repayment_status !== 'Paid' && !r.repaid_at && r.due_date && !r.borrower?.is_test);
+   const since = Date.parse(REPAY_SINCE);
+   const open = rows.filter(
+      (r) =>
+         r.repayment_status !== 'Paid' &&
+         !r.repaid_at &&
+         r.due_date &&
+         r.borrower &&
+         !r.borrower.is_test &&
+         !TEAM_ACCOUNTS.has(r.borrower_user_id.slice(0, 8)) &&
+         Date.parse(r.funded_at) >= since
+   );
    const withKey = open.flatMap((r) => {
       const ends = best.get(r.id);
       if (!ends || !r.due_date) return [];
@@ -255,4 +265,15 @@ export function autoPayLoans(rows: RepayLoanRow[], keys: AutoPayKeyRow[], now: n
       ];
    });
    return { open: open.length, withKey: withKey.sort((a, b) => a.spare - b.spare) };
+}
+
+export interface RepaymentPicture {
+   due: RepayLoan[];
+   people: PersonStanding[];
+   auto: { open: number; withKey: AutoPayLoan[] };
+}
+/** Everything the panel shows, worked out once after loading. */
+export function repaymentPicture(rows: RepayLoanRow[], keys: AutoPayKeyRow[], now: number): RepaymentPicture {
+   const loans = repayLoans(rows, now);
+   return { due: loans.filter((l) => l.cameDue), people: newBorrowers(loans), auto: autoPayLoans(rows, keys, now) };
 }
