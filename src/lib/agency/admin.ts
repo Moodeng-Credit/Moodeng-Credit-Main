@@ -118,8 +118,12 @@ export type AgencySelfLoan = {
    user_id: string;
    name: string;
    employer: string;
+   /** self = they pay it themselves | not_taken = the company could not take it (or the pay did not come). */
+   state: 'self' | 'not_taken';
    /** before_payday | list_closed | consent_off | left | no_pay | other. */
    reason: string | null;
+   /** The pay day list the loan sits on. Null = it was never on one (due before the next pay day). */
+   pay_on: string | null;
    amount: number;
    due_on: string | null;
 };

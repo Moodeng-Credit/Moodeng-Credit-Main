@@ -199,6 +199,7 @@ const UserDossierPage = lazy(() => import('@/app/admin/user/UserDossierPage'));
 const IncomeCheckDetailPage = lazy(() => import('@/app/admin/incomeCheck/IncomeCheckDetailPage'));
 const LessonsPreviewPage = lazy(() => import('@/app/admin/LessonsPreviewPage'));
 const CallTodayPreview = lazy(() => import('@/views/dashboard-v2/CallTodayPreview'));
+const AgenciesPreview = lazy(() => import('@/app/admin/agencies/AgenciesPreview'));
 
 function Layout({ children }: { children: React.ReactNode }) {
    return (
@@ -591,6 +592,16 @@ export default function App() {
                   element={
                      <Suspense fallback={null}>
                         <CallTodayPreview />
+                     </Suspense>
+                  }
+               />
+            ) : null}
+            {import.meta.env.DEV ? (
+               <Route
+                  path="/agencies-preview"
+                  element={
+                     <Suspense fallback={null}>
+                        <AgenciesPreview />
                      </Suspense>
                   }
                />

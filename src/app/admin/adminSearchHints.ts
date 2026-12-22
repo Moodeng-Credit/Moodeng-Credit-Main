@@ -17,6 +17,8 @@ export const TAB_HINTS: Record<AdminTab, string> = {
    requests: 'Loan requests waiting to be funded; fund, reject, remove a request',
    'coming-due': 'Loans due soon and late or overdue payers this week; repayment reminders, who to chase',
    extensions: 'Extend a loan due date; give more days to repay',
+   agencies:
+      'Companies that confirm their staff and take repayments from pay: private links, pay day lists, transfers, late pay, moved pay days',
    refunds: 'Refund a borrower or lender; overpayment, money back',
    defaults: 'Overdue loans and default recovery cases; collections',
    'credit-line': 'BitRepo credit line: balances, interest owed, monthly lender report, fund-flow ledger',
