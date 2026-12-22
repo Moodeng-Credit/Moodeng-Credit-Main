@@ -8,10 +8,11 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { DOCUMENT_SCANS_KEY, scansFromRows } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefinitions.ts';
-import { cutOffRefused, normalizeExtracted, PAYSLIP_LIST_NOTE, PAYSLIP_MONTH_SWITCH, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
+import { type Extracted, cutOffRefused, normalizeExtracted, PAYSLIP_LIST_NOTE, PAYSLIP_MONTH_SWITCH, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { chatPasswords, openPathOf } from './lockedPdfs.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
+import { photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
 import { loadPasswordAccount, opensWith, unlockLockedPdfs } from './pdfUnlock.ts';
 import { makePhotoReader, PHOTO_READER_KEY, photoReaderOnValue } from './photoReader.ts';
 
@@ -62,6 +63,13 @@ export const dryRows = (answers: Answer[]) => {
 /** Would this send be refused with the switch on: one marked page is enough (incomeDocs.mergeExtracted). Pure. */
 export const wouldRefuse = (answers: Answer[]): boolean => answers.some((a) => cutOffRefused(normalizeExtracted(a.raw, { refuseCutOff: true, text: a.text })));
 
+/** What the reader said about one picture: read or not, why, how many rows, first and last date. Pure. */
+export const dryAnswer = (a: Answer) => {
+   const d: Extracted = normalizeExtracted(a.raw, { text: a.text });
+   const days = d.transactions.map((t) => t.date).filter((x) => /^\d{4}-\d{2}-\d{2}/.test(x)).sort();
+   return { readable: d.readable, unread: !a.text && photoUnread(d), doc_type: d.doc_type, why: d.unreadable_reason?.slice(0, 160) ?? null, rows: d.transactions.length, from: days[0] ?? null, to: days[days.length - 1] ?? null };
+};
+
 type Out = { status: number; ok: boolean } & Record<string, unknown>;
 const no = (status: number, error: string): Out => ({ status, ok: false, error });
 
@@ -111,7 +119,7 @@ export async function incomeDocReadDry(svc: SupabaseClient, input: unknown, apiK
    const { data, error } = await svc
       .from('telegram_bot_settings')
       .select('key, value')
-      .in('key', [INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, PHOTO_READER_KEY, PAYSLIP_MONTH_SWITCH, PAPER_CUT_OFF_KEY]);
+      .in('key', [INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, PHOTO_READER_KEY, PAYSLIP_MONTH_SWITCH, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY]);
    // Never a guess: with the settings unread this would be another reader than the live one.
    if (error) return no(500, `settings not read: ${error.message}`);
    const rows = (data ?? []) as Array<{ key: string; value: string | null }>;
@@ -127,6 +135,8 @@ export async function incomeDocReadDry(svc: SupabaseClient, input: unknown, apiK
       // The live photo reader, without its "Gemini is failing" post to the team.
       ...(photoReaderOnValue(valueOf(PHOTO_READER_KEY)) ? { photoReader: makePhotoReader({ key: () => geminiKeyOf(svc), alert: () => Promise.resolve() }) } : {}),
       ...(switchOn ? { refuseCutOff: true } : {}),
+      // Always on here: this door is where the refusal is tried before it is switched on.
+      refuseUnread: true,
       onRaw: (raw, text) => void answers.push({ raw, text })
    });
    if (out.failed) return no(502, `read failed: ${out.read.problem ?? 'no answer'}`);
@@ -141,6 +151,11 @@ export async function incomeDocReadDry(svc: SupabaseClient, input: unknown, apiK
       money_cut_off: out.doc?.money_cut_off === true,
       ...dryRows(answers),
       would_refuse_cut_off: wouldRefuse(answers),
-      switch_on: switchOn
+      switch_on: switchOn,
+      // One line per answer, in the order they came back; a photo that could not be read has a second one at the end.
+      answers: answers.map((a) => dryAnswer(a)),
+      would_refuse_unread: (out.doc?.photo_unread ?? null) !== null || out.doc === null,
+      left_out: (out.doc?.left_out ?? []).length,
+      unread_switch_on: unreadPhotosOn(rows)
    };
 }

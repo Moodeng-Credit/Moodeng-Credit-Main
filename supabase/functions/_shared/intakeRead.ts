@@ -15,8 +15,9 @@ import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefin
 import { type AskCard, asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { fileMarkers, imageInfo, isAiSize } from './fileForensics.ts';
 import { walletNotable } from './businessWallet.ts';
-import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, type Metrics, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, slipsOf } from './incomeDocs.ts';
+import { type ChatPart, computeMetrics, cutOffRefused, deepseekJson, type Extracted, type IncomeProofRead, type Metrics, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, slipsOf } from './incomeDocs.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
+import { UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intakeBusiness.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
@@ -367,11 +368,11 @@ export async function readIntakeUpload(
          const all = files as Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }>;
          const chunks: Array<typeof all> = [];
          for (let i = 0; i < all.length; i += HISTORY_CHUNK_FILES) chunks.push(all.slice(i, i + HISTORY_CHUNK_FILES));
-         const { lists, scans, definitions, photos, refuseCutOff } = await settings;
+         const { lists, scans, definitions, photos, refuseCutOff, refuseUnread } = await settings;
          const outs = (
             await Promise.all(
                chunks.map(async (c, n) => {
-                  const o = await readIncomeDoc(apiKey, c, { bill: card === 'bill', ...(card === 'proof' ? { note: PAYSLIP_LIST_NOTE } : {}), ...(scans ? { scan: true } : {}), ...(definitions ? { definitions: true } : {}), ...photoReaderIf(photos === true, svc), ...(refuseCutOff ? { refuseCutOff } : {}) }).catch(() => null);
+                  const o = await readIncomeDoc(apiKey, c, { bill: card === 'bill', ...(card === 'proof' ? { note: PAYSLIP_LIST_NOTE } : {}), ...(scans ? { scan: true } : {}), ...(definitions ? { definitions: true } : {}), ...photoReaderIf(photos === true, svc), ...(refuseCutOff ? { refuseCutOff } : {}), ...(refuseUnread ? { refuseUnread } : {}) }).catch(() => null);
                   // document_scans on: keep the reader's full output for this read (background, never fails the read).
                   if (scans && o?.doc) {
                      const from = n * HISTORY_CHUNK_FILES;
@@ -384,12 +385,14 @@ export async function readIntakeUpload(
          // One part our reader broke on (AI down, no credit) = nothing is known about this card: never half a history, and
          // never "we can't read your file".
          const broke = outs.some((o) => o.failed);
-         const out = broke ? null : (outs.find((o) => o.read.readable) ?? outs[0] ?? null);
+         // A photo or file nobody could read (or with its amounts cut off) in any part: the whole card is asked for again.
+         const blocked = refuseUnread && !broke ? outs.find((o) => !o.read.readable && (!o.doc || o.doc.photo_unread || cutOffRefused(o.doc))) : undefined;
+         const out = broke ? null : (blocked ?? outs.find((o) => o.read.readable) ?? outs[0] ?? null);
          const docs = outs.flatMap((o) => (o.doc ? [o.doc] : []));
          // Each chunk counts its pages from 1: the stretches no photo shows are looked for across all of them. Not next
          // to a PDF, whose own dates are not known apart here.
          const gaps = docs.length > 1 && !all.some((x) => x.mime === 'application/pdf') ? photoGaps(docs.flatMap((d, i) => d.transactions.map((t) => ({ ...t, page: i * 100 + t.page })))) : [];
-         const doc = out?.doc && outs.length > 1 ? { ...out.doc, unseen: gaps, transactions: mergeTransactions(docs) } : (out?.doc ?? null);
+         const doc = out?.doc && outs.length > 1 && !blocked ? { ...out.doc, unseen: gaps, transactions: mergeTransactions(docs) } : (out?.doc ?? null);
          read = out ? toIntakeRead(card as 'proof' | 'bill' | 'gcash' | 'extra', path, out.read, doc, { lists }) : failed(path, 'failed');
          // A payslip: which cut-offs came, which one is still needed, and the month's pay once both are in.
          if (card === 'proof' && out) read = payslipCard(read, doc);
@@ -817,7 +820,7 @@ export async function loadLists(svc: SupabaseClient): Promise<Lists> {
 }
 
 type Switch = { value: string | null; testIds: string | null };
-export type IntakeSettings = { lists: Lists; scans: boolean; definitions: boolean; photos?: true; refuseCutOff?: true; evidenceSignup: Switch; paperQuestions: Switch };
+export type IntakeSettings = { lists: Lists; scans: boolean; definitions: boolean; photos?: true; refuseCutOff?: true; refuseUnread?: true; evidenceSignup: Switch; paperQuestions: Switch };
 /** Are lines on their papers asked about: evidence_signup (with its other cards) or signup_paper_questions alone. Pure. */
 export const paperQuestionsOn = (s: Pick<IntakeSettings, 'evidenceSignup' | 'paperQuestions'>, userId: string | null | undefined): boolean =>
    evidenceSignupOn(s.evidenceSignup.value, s.evidenceSignup.testIds, userId) || evidenceSignupOn(s.paperQuestions.value, s.paperQuestions.testIds, userId);
@@ -833,7 +836,7 @@ export async function loadIntakeSettings(
       const { data } = await svc
          .from('telegram_bot_settings')
          .select('key, value')
-         .in('key', ['gambling_merchants', 'lender_names', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, 'evidence_signup', 'evidence_signup_test_user_ids', 'signup_paper_questions', 'signup_paper_questions_test_user_ids']);
+         .in('key', ['gambling_merchants', 'lender_names', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, 'evidence_signup', 'evidence_signup_test_user_ids', 'signup_paper_questions', 'signup_paper_questions_test_user_ids']);
       const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
       const parse = (key: string) => {
          try {
@@ -848,6 +851,7 @@ export async function loadIntakeSettings(
          definitions: incomeDefinitionsFromRows(rows),
          ...(photoReaderOnValue(rows.find((r) => r.key === PHOTO_READER_KEY)?.value) ? { photos: true as const } : {}),
          ...(paperCutOffOn(rows) ? { refuseCutOff: true as const } : {}),
+         ...(unreadPhotosOn(rows) ? { refuseUnread: true as const } : {}),
          // EVIDENCE: the evidence_signup switch (off | test | on) and its test user ids; decided per person by the caller.
          evidenceSignup: {
             value: rows.find((r) => r.key === 'evidence_signup')?.value ?? null,

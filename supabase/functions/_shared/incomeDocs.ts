@@ -39,6 +39,7 @@ import { docMonthlyPhp, incomeLadderLine, saidIncome } from './incomeLadder.ts';
 import { nameLevel } from './nameLevel.ts';
 import { loanWords, PAPER_CHECKS_SWITCH, type NameRead, type PaperChecks, paperChecks } from './paperChecks.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
+import { leftOutLine, photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn, unreadReason } from './unreadPhotos.ts';
 import { DecidedMeanwhile, GAVE_UP_LINE, KILLED_AFTER_MS, PAPER_RETRY_KEY, paperRetryOn, TEAM_ONLY_LINE, WAIT_LINE, waitAfter, waitingError } from './paperWait.ts';
 import { readNameAgain, withSecondName } from './secondName.ts';
 import { namesMatch } from './proofGaps.ts';
@@ -156,6 +157,10 @@ export type Extracted = {
    read_by?: string;
    /** Only when true: a money list with its amount / balance columns cut off (moneyCutOff). Refused only with the switch on (cutOffRefused). */
    money_cut_off?: true;
+   /** The page of a photo nobody could read (unreadPhotos.ts): the whole send is refused for it. Absent = none. */
+   photo_unread?: number;
+   /** Clear photos in the send that are not proof of income: not counted, and said to the team. Absent = none. */
+   left_out?: Array<{ page: number; what: string }>;
 };
 
 export type Flag = { code: string; severity: 'red' | 'orange' | 'info'; detail: string };
@@ -1650,6 +1655,8 @@ export type PdfOpen = {
    photoReader?: PhotoReader;
    /** paper_cut_off setting on (paperCutOff.ts): a money history with its amounts cut off is refused. Absent = only marked. */
    refuseCutOff?: boolean;
+   /** unread_photo_blocks setting on (unreadPhotos.ts): a photo or file that can't be read refuses the send. Absent = left out, as before. */
+   refuseUnread?: boolean;
    /** Every answer as the reader gave it, and whether it read PDF text (incomeDocDry.ts). Absent = nobody looks. */
    onRaw?: (raw: Record<string, unknown>, text: boolean) => void;
 };
@@ -2123,7 +2130,7 @@ const halfPayslip = (doc: Extracted): boolean => !!doc.payslip && (doc.payslip.g
  * photos, so when one comes back half (or doesn't add up: the recheck) up to three are read together. Any picture not
  * read = the whole read throws; half a history is never handed on.
  */
-const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number, extraSystem: string, open: PdfOpen): Promise<Extracted[]> => {
+const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number, extraSystem: string, open: PdfOpen, pdfPage: (page: number) => boolean): Promise<Extracted[]> => {
    const opts = { system: readerSystem(extraSystem + PHOTO_NOTE, open.definitions), feature: open.feature ?? 'income_read' };
    const norm = (raw: Record<string, unknown>): Extracted => {
       open.onRaw?.(raw, false);
@@ -2133,9 +2140,22 @@ const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number
    const few = photos.length > 1 && photos.length <= 3;
    const together = async () => [pagesInSend(norm((await reader.read(photos, { ...opts, together: true }))[0]), from, photos.length)];
    if (few && extraSystem.includes(PAYSLIP_RECHECK_NOTE)) return together();
-   const alone = (await reader.read(photos, opts)).map((raw, i) => onPage(norm(raw), from + i + 1));
+   const first = (await reader.read(photos, opts)).map((raw, i) => onPage(norm(raw), from + i + 1));
+   const unread = (doc: Extracted, i: number) => open.refuseUnread === true && !cutOffRefused(doc) && photoUnread(doc, pdfPage(from + i));
+   // A clear photo that is not proof of income: nothing to count, but it goes on the read (left_out).
+   const seen = (doc: Extracted, i: number): Extracted =>
+      open.refuseUnread !== true || doc.readable || cutOffRefused(doc) || pdfPage(from + i) ? doc : { ...doc, left_out: [{ page: from + i + 1, what: doc.unreadable_reason ?? 'not proof of income' }] };
+   // A photo it can't read is read once more before the send is refused for it. No second answer (no time left, AI down):
+   // the first one stands.
+   const alone = await Promise.all(
+      first.map(async (doc, i) => {
+         if (!unread(doc, i)) return seen(doc, i);
+         const again = await reader.read([photos[i]], opts).then((raws) => onPage(norm(raws[0]), from + i + 1)).catch(() => doc);
+         return unread(again, i) ? { ...again, photo_unread: from + i + 1 } : seen(again, i);
+      })
+   );
    // A refused page is an answer about this send: a second read of all the photos as one payslip must not lose it.
-   return few && !alone.some(cutOffRefused) && alone.some(halfPayslip) ? together() : alone;
+   return few && !alone.some((d) => cutOffRefused(d) || d.photo_unread) && alone.some(halfPayslip) ? together() : alone;
 };
 
 const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
@@ -2177,8 +2197,9 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
          });
       }
    }
-   // Only throw when nothing at all could be read; one bad PDF shouldn't sink the others.
-   if (!pages.length) throw new Error(`${unreadable.join(', ')} is a scanned PDF with no text — ask for screenshots`);
+   // Only throw when nothing at all could be read; one bad PDF shouldn't sink the others. With unread_photo_blocks on it
+   // does: a file we can't read is asked for again, never left out.
+   if (!pages.length || (open.refuseUnread && unreadable.length)) throw new Error(`${unreadable.join(', ')} is a scanned PDF with no text — ask for screenshots`);
 
    const read = (batch: ChatPart[][], of: string, system: string) =>
       deepseekJson<Record<string, unknown>>(
@@ -2216,7 +2237,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    const readRun = async (from: number, run: ChatPart[][], system: string): Promise<{ docs: Extracted[]; whole: boolean }> => {
       const photos = photosOf(from, run).filter((p): p is PagePhoto => p !== null);
       if (open.photoReader && photos.length === run.length) {
-         const docs = await readPhotos(open.photoReader, photos, from, system, open);
+         const docs = await readPhotos(open.photoReader, photos, from, system, open, (page) => pages[page]?.pdf === true);
          return { docs, whole: docs.length === 1 };
       }
       if (run.length <= 3) {
@@ -2245,12 +2266,34 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
       return runs.length === 1 ? runs[0] : { docs: runs.flatMap((r) => r.docs), whole: false };
    };
 
+   /** The send refused for a photo nobody could read, or null. Cut-off amounts have their own refusal (mergeExtracted). */
+   const unreadSend = (docs: Extracted[]): Extracted | null => {
+      const bad = docs.find((d) => d.photo_unread);
+      if (!bad || docs.some(cutOffRefused)) return null;
+      return signed({
+         ...bad,
+         readable: false,
+         unreadable_reason: unreadReason(bad.photo_unread as number, pages.length, bad.unreadable_reason),
+         // What the send is, from the photos that could be read.
+         doc_type: docs.map((d) => d.doc_type).find((t) => t !== 'other') ?? bad.doc_type,
+         transactions: [],
+         payslip: null
+      });
+   };
+   /** The clear photos that are not proof of income go on the read, so nobody has to wonder where they went. */
+   const withLeftOut = (doc: Extracted, docs: Extracted[]): Extracted => {
+      const left = docs.flatMap((d) => d.left_out ?? []);
+      return left.length && doc.readable ? { ...doc, left_out: left } : doc;
+   };
+
    if (!open.splitAccounts || files.length < 2) {
       const { docs, whole } = await readAll();
       if (!docs.length) throw new Error('no page could be read in time');
+      const refused = unreadSend(docs);
+      if (refused) return refused;
       const doc = whole ? docs[0] : mergeExtracted(docs);
       // Read together with a PDF, the PDF's own dates are not known apart: nothing is taken off.
-      return signed(pages.some((p) => p.pdf) ? doc : withUnseen(doc));
+      return signed(withLeftOut(pages.some((p) => p.pdf) ? doc : withUnseen(doc), docs));
    }
    // Two accounts in one send must never be read as one history (docAccounts.ts): every PDF on its own, the photos
    // together in runs of neighbouring pages (the reader says which account each photo shows).
@@ -2279,16 +2322,17 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    );
    const parts = reads.flat();
    if (!parts.length) throw new Error('no page could be read in time');
-   return signed(
-      withUnseen(
+   const refused = unreadSend(parts.map((p) => p.doc));
+   if (refused) return refused;
+   const joined = withUnseen(
          splitAccounts(
             parts,
             (docs) => dropInterestTable(mergeExtracted(docs)),
             (d) => monthlyIncomeUsd(d, computeMetrics(d))
          ),
          dates
-      )
    );
+   return signed(withLeftOut(joined, parts.map((p) => p.doc)));
 };
 
 /** What the pre-screening (no account yet, _shared/preScreening.ts) keeps from a proof-of-income read. */
@@ -2328,13 +2372,14 @@ export type IncomeProofRead = {
 export const readIncomeProof = async (
    apiKey: string,
    files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string }>,
-   opts: { definitions?: boolean; photoReader?: PhotoReader; refuseCutOff?: boolean } = {}
+   opts: { definitions?: boolean; photoReader?: PhotoReader; refuseCutOff?: boolean; refuseUnread?: boolean } = {}
 ): Promise<IncomeProofRead> =>
    (
       await readIncomeDoc(apiKey, files, {
          ...(opts.definitions === true ? { definitions: true } : {}),
          ...(opts.photoReader ? { photoReader: opts.photoReader } : {}),
-         ...(opts.refuseCutOff ? { refuseCutOff: true } : {})
+         ...(opts.refuseCutOff ? { refuseCutOff: true } : {}),
+         ...(opts.refuseUnread ? { refuseUnread: true } : {})
       })
    ).read;
 
@@ -2349,6 +2394,7 @@ export const readIncomeDoc = async (
 ): Promise<{ read: IncomeProofRead; doc: Extracted | null; failed?: true }> => {
    const warnings: string[] = [];
    const loaded: LoadedFile[] = [];
+   let cantOpen: string | null = null;
    for (const f of files) {
       const markers = fileMarkers(f.bytes);
       if (markers.aiLabel) warnings.push(`${f.name} is ${markers.aiLabel}`);
@@ -2360,6 +2406,7 @@ export const readIncomeDoc = async (
          }
       } else if (!IMAGE_TYPES.has(f.mime)) {
          warnings.push(`${f.name}: file type the AI can’t open`);
+         cantOpen ??= f.name;
          continue;
       }
       loaded.push(f);
@@ -2385,6 +2432,7 @@ export const readIncomeDoc = async (
       warnings
    });
    if (!loaded.length) return { read: empty('no file the AI can open'), doc: null };
+   if (cantOpen && opts.refuseUnread) return { read: empty(`${cantOpen} cannot be read: file type the AI can’t open`), doc: null };
    let doc: Extracted;
    try {
       doc = await extract(apiKey, loaded, readerNote(opts), {
@@ -2396,6 +2444,7 @@ export const readIncomeDoc = async (
          ...(opts.splitAccounts ? { splitAccounts: true } : {}),
          ...(opts.photoReader ? { photoReader: opts.photoReader } : {}),
          ...(opts.refuseCutOff ? { refuseCutOff: true } : {}),
+         ...(opts.refuseUnread ? { refuseUnread: true } : {}),
          ...(opts.onRaw ? { onRaw: opts.onRaw } : {}),
          ...(opts.definitions === true ? { definitions: true } : {})
       });
@@ -3529,7 +3578,7 @@ export const analyseIncomeDocument = async (
          .maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
@@ -3902,7 +3951,8 @@ export const analyseIncomeDocument = async (
    // One locked PDF is enough to ask, also next to files we can read (George, 2026-12-15: a bank PDF was skipped, the
    // rest scored 85, nobody asked her for the password and her request went out). /documents shows the password box;
    // once it opens, the whole send is read together (incomeDocPassword.ts). Until then it opens no loan request.
-   if (locked || !loaded.length) {
+   // The same for a photo type we can't open (HEIC) next to good files, with unread_photo_blocks on.
+   if (locked || !loaded.length || (unsupported && unreadPhotosOn(chatRows))) {
       const reason: ResendReason = locked ? 'password_protected' : 'unsupported_file';
       const note = locked ? `password-protected PDF${loaded.length ? ' (the other files are read once it is opened)' : ''}` : 'file type the AI can’t open (HEIC?)';
       if (fileWarnings) return finish({ ...unreadablePatch(note), verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: ${note}\n${fileWarnings}`);
@@ -4004,6 +4054,7 @@ export const analyseIncomeDocument = async (
          splitAccounts: true,
          ...photoReaderIf(photosOn, supabase),
          ...(paperCutOffOn(chatRows) ? { refuseCutOff: true } : {}),
+         ...(unreadPhotosOn(chatRows) ? { refuseUnread: true } : {}),
          ...(definitions ? { definitions: true } : {})
       });
       // Everything below (the stored read, checks, opinion, decision) sees the read without the scan-only keys, so
@@ -4115,10 +4166,10 @@ export const analyseIncomeDocument = async (
    if (!doc.readable) {
       // A money history with the amounts cut off (moneyCutOff): refused, but its descriptions still show, and that is where
       // the betting is (George 2026-12-21: "Payment to Play Zone" on one). The photos' betting read is kept for the team.
-      const cutBets = cutOffRefused(doc) ? photoFindings(null, await photosBacked, { redCode: GAMBLING_FLAG, history: true, rowsFromPhotos: 0 }) : null;
+      const cutBets = cutOffRefused(doc) || doc.photo_unread ? photoFindings(null, await photosBacked, { redCode: GAMBLING_FLAG, history: true, rowsFromPhotos: 0 }) : null;
       const cutFlags = cutBets ? [...(cutBets.red ? [cutBets.red] : []), ...cutBets.hold] : [];
       // "not income" (wrong kind of screen) vs "unreadable" (right kind, can't read it) — the team line says which.
-      const note = `${doc.doc_type === 'other' ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}${cutFlags.map((f) => `\n${f.detail}`).join('')}`;
+      const note = `${doc.doc_type === 'other' && !doc.photo_unread ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}${cutFlags.map((f) => `\n${f.detail}`).join('')}`;
       // Unasked and unreadable: they didn't send it as proof, so no "let's try again" — it's in their ticket.
       if (!teamOnly && !cutFlags.length && (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings))) {
          return await dropNotProof(doc.unreadable_reason ?? 'not a financial document', doc.institution ?? null);
@@ -4127,7 +4178,7 @@ export const analyseIncomeDocument = async (
       const base = unreadablePatch(note, { doc_type: doc.doc_type, extracted: doc, model: doc.read_by ?? MODEL });
       const patch = cutFlags.length ? { ...base, flags: [...fileFakeFlags, ...cutFlags], risk: cutBets?.red || fileFakeFlags.length ? 'red' : 'orange' } : base;
       // Not a financial document: ask for a real one (AI tags are still listed for the team).
-      if (doc.doc_type === 'other') return askResend(patch, 'not_financial', fileWarnings ? `${note}\n${fileWarnings}` : note);
+      if (doc.doc_type === 'other' && !doc.photo_unread) return askResend(patch, 'not_financial', fileWarnings ? `${note}\n${fileWarnings}` : note);
       if (fileWarnings) return finish({ ...patch, verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: ${note}\n${fileWarnings}`);
       // Cut off: its own ask (the photo is clear, the amounts are missing), not "retake it in good light".
       return askResend(patch, cutOffRefused(doc) ? 'cut_off' : 'unreadable', note);
@@ -4221,6 +4272,7 @@ export const analyseIncomeDocument = async (
       reused: reusedIn(flags)
    });
    const loansLine = docChecks && loanWords(docChecks);
+   if (doc.left_out?.length) flags.push({ code: 'photo_not_proof', severity: 'info', detail: leftOutLine(doc.left_out) });
    if (loansLine) flags.push({ code: 'payslip_loans', severity: 'info', detail: `${loansLine}.` });
    // A name nobody could settle never approves itself, whatever the switch says.
    const heldByChecks = flags.some((f) => f.code === 'name_unsure') || (Boolean(docChecks?.hold.length) && settingOf(chatRows, PAPER_CHECKS_SWITCH) === 'on');
