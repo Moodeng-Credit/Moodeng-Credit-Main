@@ -13,6 +13,9 @@ export type Slip = {
    net_pay: number | null;
    employer: string | null;
    frequency: PayFrequency | null;
+   /** What was taken out, for the sum check only (payslipSum.ts). Absent when not read. */
+   total_deductions?: number;
+   deduction_sections?: Array<{ label: string; amount: number }>;
 };
 
 export type PayMonth = {
