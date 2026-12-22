@@ -1,0 +1,52 @@
+/* Chart colors for Admin → Home → "Are people paying us back?". Dark by default, light under the Figma look.
+   Checked for color-blind readers on both card colors; the lighter ones always have a label beside them. */
+.repay-viz {
+   --rv-surface: #1a0838;
+   --rv-ink: #ffffff;
+   --rv-ink-2: #a89bb8;
+   --rv-grid: #2a1453;
+   --rv-axis: #4a3478;
+   --rv-wash: rgb(255 255 255 / 0.05);
+   --rv-new_first: #338ced;
+   --rv-new_later: #e76624;
+   --rv-older: #00a888;
+   --rv-good: #0aac23;
+   --rv-warn: #fbb315;
+   --rv-bad: #dc3c3d;
+   --rv-neutral: #7f6fa3;
+}
+html.admin-figma .repay-viz {
+   --rv-surface: #ffffff;
+   --rv-ink: #1c1530;
+   --rv-ink-2: #5f5675;
+   --rv-grid: #ece6f7;
+   --rv-axis: #c9bfdf;
+   --rv-wash: rgb(131 54 240 / 0.06);
+   --rv-new_first: #257de0;
+   --rv-new_later: #f47230;
+   --rv-older: #00b894;
+   --rv-neutral: #8d82a6;
+}
+.repay-viz .rv-ink {
+   color: var(--rv-ink);
+}
+.repay-viz .rv-ink-2 {
+   color: var(--rv-ink-2);
+}
+.repay-viz .rv-line {
+   border-color: var(--rv-grid);
+}
+.repay-viz .rv-pick:hover,
+.repay-viz .rv-pick[aria-pressed='true'],
+.repay-viz .rv-pick[aria-selected='true'] {
+   background: var(--rv-wash);
+}
+.repay-viz :focus-visible {
+   outline: 2px solid #8336f0;
+   outline-offset: 2px;
+}
+.repay-viz .rv-tip {
+   background: var(--rv-surface);
+   border: 1px solid var(--rv-axis);
+   color: var(--rv-ink);
+}
