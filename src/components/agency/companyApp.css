@@ -158,16 +158,17 @@
    gap: 7px;
    min-height: 44px;
    border: 0;
-   border-bottom: 3px solid transparent;
    background: none;
    color: var(--soft);
-   padding: 6px 4px;
+   /* 3px more below: room for the current tab's underline, which is drawn inside the button (a shadow, not a
+      border), so the same buttons can be rounded pills in the wide sidebar. */
+   padding: 6px 4px 9px;
    font-size: 13.5px;
    font-weight: 700;
    white-space: nowrap;
 }
 .cx-nav button[aria-current='page'] {
-   border-bottom-color: var(--ink);
+   box-shadow: inset 0 -3px 0 var(--ink);
    color: var(--ink);
 }
 .cx-nav em {
@@ -838,7 +839,6 @@ div.cx-row-extra {
       justify-content: flex-start;
       gap: 9px;
       min-height: 40px;
-      border: 0;
       border-radius: 10px;
       padding: 8px 10px;
       transition:
@@ -850,6 +850,7 @@ div.cx-row-extra {
    }
    .cx-nav button[aria-current='page'] {
       background: var(--ink);
+      box-shadow: none;
       color: #fff9ec;
    }
    .cx-nav em {
