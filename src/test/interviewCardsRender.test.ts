@@ -191,6 +191,51 @@ describe('VideoCard / ShowMeCard', () => {
       await settle(260);
    };
 
+   it('"I can’t record this": the reasons, the answer to the one tapped, back to the record button; no skip', async () => {
+      const c = card({ show: true, needed: true });
+      await mount(c.el);
+      expect(text()).toContain('We need this video.');
+      await click(byText('I can’t record this'));
+      expect(lastLine(c.stages)).toMatch(/We need this video/);
+      expect($$('.opt')).toHaveLength(6);
+      expect($('.recb')).toBeNull();
+      await click($('.opt[data-id=not_allowed]'));
+      expect(lastLine(c.stages)).toMatch(/company ID/);
+      expect(c.out).toEqual([{ kind: 'event', name: 'interview:video_excuse', data: { excuse: 'not_allowed', how: 'tapped', worked: false } }]);
+      expect($$('button').map((b) => b.textContent)).toEqual(['Okay, I’ll record', 'It’s something else']);
+      await click(byText('Okay, I’ll record'));
+      expect($('.recb')).not.toBeNull();
+      expect(c.stages.at(-1)).not.toHaveProperty('lines');
+   });
+   it('a video that is not required has no such link', async () => {
+      await mount(card().el);
+      expect(byText('I can’t record this')).toBeNull();
+   });
+   it('an excuse typed as the answer comes back twice, then goes through; a real answer goes at once', async () => {
+      const c = card({ needed: true, notHeard: 'type' });
+      await mount(c.el);
+      const put = async (v: string) => {
+         const field = $('textarea, input.field') as HTMLTextAreaElement | HTMLInputElement;
+         const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+         await act(async () => {
+            Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(field, v);
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+         });
+      };
+      const typed = () => c.out.filter((o) => o.kind === 'type');
+      await put('my phone camera is broken');
+      await click($('[data-main]'));
+      expect(typed()).toHaveLength(0);
+      expect($('[role=alert]')?.textContent).toContain('We can’t go on without your answer');
+      await click($('[data-main]'));
+      expect(typed()).toHaveLength(0);
+      await click($('[data-main]'));
+      expect(typed()).toEqual([{ kind: 'type', text: 'my phone camera is broken' }]);
+      await put('I sell fish at the market, paid every day');
+      await click($('[data-main]'));
+      expect(typed()).toHaveLength(2);
+   });
+
    it('ready → rec (the camera is asked only on the tap) → too early → preview → Retake → last one: no Retake → sent', async () => {
       const c = card();
       await mount(c.el);

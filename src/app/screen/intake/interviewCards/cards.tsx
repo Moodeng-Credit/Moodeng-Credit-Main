@@ -12,6 +12,7 @@ import { detectInAppBrowser } from '@/lib/inAppBrowser';
 import type { ILang } from '@/lib/intake/interview';
 import { isSilent, shortQuestion, silentStepOf } from '@/lib/intake/voice';
 import { STAGGER_MS, type TurnLine } from '@/lib/intake/typewriter';
+import { EXCUSE_COPY, EXCUSE_LIST, excuseAnswer, type ExcuseId, excuseOf, EXCUSES, TYPED_PUSHES } from '@/lib/videoExcuses';
 
 export type Stage = {
    lines?: TurnLine[];
@@ -83,7 +84,19 @@ function Picker({ multiple, onFiles, children }: { multiple?: boolean; onFiles: 
    );
 }
 
-export function TypeBox({ lang, busy, placeholder, onSend }: { lang: ILang; busy?: boolean; placeholder?: string; onSend: (t: string) => void }) {
+export function TypeBox({
+   lang,
+   busy,
+   placeholder,
+   note,
+   onSend
+}: {
+   lang: ILang;
+   busy?: boolean;
+   placeholder?: string;
+   note?: string | null;
+   onSend: (t: string) => void;
+}) {
    const L = useL(lang);
    const [text, setText] = useState('');
    return (
@@ -104,6 +117,12 @@ export function TypeBox({ lang, busy, placeholder, onSend }: { lang: ILang; busy
                placeholder={placeholder ?? L('typeHere')}
                value={text}
             />
+            {note ? (
+               <div className="note rise" role="alert">
+                  <i aria-hidden="true">✎</i>
+                  <span>{note}</span>
+               </div>
+            ) : null}
          </Body>
          <Footer>
             <Main disabled={busy || !text.trim()} type="submit">
@@ -309,8 +328,14 @@ export function VideoCard({
    onOut,
    voiceGate = false,
    notHeard = null,
-   typeFirst = false
+   typeFirst = false,
+   workedBefore = false,
+   needed = false
 }: Base & {
+   /** This video is required (not the "or answer by video" ways): reasons not to record get an answer, never a skip. */
+   needed?: boolean;
+   /** A video of theirs already came through in this interview (so the camera works). */
+   workedBefore?: boolean;
    /** Our AI made out no words in their last recording: 'again' = record once more (typing comes after that), 'type' = only typing is left. */
    notHeard?: 'again' | 'type' | null;
    /** "Type instead" shows before any recording (a phone we could not hear, twice). */
@@ -332,6 +357,10 @@ export function VideoCard({
    const [early, setEarly] = useState(false);
    const [typing, setTyping] = useState(false);
    const [chrome, setChrome] = useState(false);
+   // "I can't record this": the reasons to tap, then what to do about the one they tapped (src/lib/videoExcuses.ts).
+   const [excuse, setExcuse] = useState<'list' | ExcuseId | null>(null);
+   const [pushes, setPushes] = useState(0);
+   const askKind = show ? 'show' : 'talk';
    const camApp = useRef<HTMLInputElement>(null);
    // Recordings made before this card, as they were when it opened (the parent's count moves on as this card reports).
    const before = useRef(used).current;
@@ -380,9 +409,18 @@ export function VideoCard({
             hip: 'h-clap'
          });
       else if (rec.phase === 'fail') stage({ lines: [{ text: L('vFail') }], vf: null, vfNode: null, big: false, hip: 'h-think' });
+      else if (excuse)
+         stage({
+            lines: [{ text: excuse === 'list' ? EXCUSE_COPY.need[lang] : excuseAnswer(excuse, askKind, lang, workedBefore) }],
+            vf: null,
+            vfNode: null,
+            big: false,
+            hip: excuse === 'list' ? 'h-think' : 'h-listen'
+         });
+      // Back from the reasons: the question again.
       else stage({ vf: null, vfNode: null });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- by state
-   }, [rec.phase, early, sending, rec.live, clipUrl, silentNow, silentTries]);
+   }, [rec.phase, early, sending, rec.live, clipUrl, silentNow, silentTries, excuse]);
    useEffect(() => {
       if (rec.phase === 'fail') onOut({ kind: 'event', name: 'interview:video_fail', data: { reason: rec.reason, browser: browserHint(navigator.userAgent), attempts } });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once per failure
@@ -390,6 +428,7 @@ export function VideoCard({
 
    const record = () => {
       if (left <= 0) return;
+      setExcuse(null);
       // This page cannot record (no MediaRecorder / camera access): the phone's own camera app, straight away.
       if (!canRecordHere()) {
          onOut({ kind: 'event', name: 'interview:video_fallback', data: { which: 'camera_app_direct', browser: browserHint(navigator.userAgent) } });
@@ -407,7 +446,57 @@ export function VideoCard({
    };
 
    if (!said && rec.phase === 'ready') return <Body />;
-   if (typing || notHeard === 'type') return <TypeBox busy={busy} lang={lang} onSend={(text) => onOut({ kind: 'type', text })} placeholder={L('vTypePh')} />;
+   if (typing || notHeard === 'type')
+      return (
+         <TypeBox
+            busy={busy}
+            lang={lang}
+            note={pushes > 0 ? EXCUSE_COPY.typed[lang] : null}
+            onSend={(text) => {
+               const why = needed && pushes < TYPED_PUSHES ? excuseOf(text) : null;
+               if (!why) return onOut({ kind: 'type', text });
+               setPushes((n) => n + 1);
+               onOut({ kind: 'event', name: 'interview:video_excuse', data: { excuse: why, how: 'typed' } });
+            }}
+            placeholder={L('vTypePh')}
+         />
+      );
+   if (excuse && rec.phase === 'ready')
+      return (
+         <>
+            <Body>
+               {excuse === 'list' ? (
+                  <div className="opts" role="group">
+                     {EXCUSE_LIST[askKind].map((id, i) => (
+                        <button
+                           className="opt rise"
+                           data-id={id}
+                           key={id}
+                           onClick={() => {
+                              setExcuse(id);
+                              onOut({ kind: 'event', name: 'interview:video_excuse', data: { excuse: id, how: 'tapped', worked: workedBefore } });
+                           }}
+                           style={rise(i)}
+                           type="button"
+                        >
+                           <span className="tx">{EXCUSES[id].label[lang]}</span>
+                        </button>
+                     ))}
+                  </div>
+               ) : null}
+            </Body>
+            <Footer>
+               {excuse === 'list' ? (
+                  <LinkBtn onClick={() => setExcuse(null)}>{L('back')}</LinkBtn>
+               ) : (
+                  <>
+                     <Main onClick={() => setExcuse(null)}>{EXCUSE_COPY.record[lang]}</Main>
+                     <LinkBtn onClick={() => setExcuse('list')}>{EXCUSE_COPY.other[lang]}</LinkBtn>
+                  </>
+               )}
+            </Footer>
+         </>
+      );
 
    const again = notHeard === 'again';
    const caption =
@@ -456,8 +545,8 @@ export function VideoCard({
             ) : null}
             {rec.phase === 'ready' ? (
                <div className="note sun rise" style={rise(2)}>
-                  <i aria-hidden="true">{again ? '🔇' : '☀'}</i>
-                  <span>{L(again ? 'vUnheardTip' : 'vTip')}</span>
+                  <i aria-hidden="true">{again ? '🔇' : show ? '🎥' : '☀'}</i>
+                  <span>{again ? L('vUnheardTip') : show ? EXCUSE_COPY.showNeed[lang] : L('vTip')}</span>
                </div>
             ) : null}
             {/* The last recording did not work (the engine allows typing now): the other way stays on screen. */}
@@ -516,6 +605,7 @@ export function VideoCard({
                   <p className="reccap">{caption}</p>
                </div>
             ) : null}
+            {rec.phase === 'ready' && needed && !typeLink && left > 0 ? <LinkBtn onClick={() => setExcuse('list')}>{EXCUSE_COPY.link[lang]}</LinkBtn> : null}
             {silentNow ? (
                <>
                   <Main onClick={() => (rec.reset(), record())}>{L('vRecAgain')}</Main>
