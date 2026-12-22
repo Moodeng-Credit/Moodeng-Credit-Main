@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { aboutYouFrom, buildGrade, carriedPdfRead, lockedPdfFacts, lockedPdfState, otherNamesFrom, verdictFor } from './preScreening.ts';
+import { aboutYouFrom, buildGrade, carriedPdfRead, lockedPdfFacts, lockedPdfState, openedBefore, otherNamesFrom, verdictFor } from './preScreening.ts';
 
 const QUESTIONS = [
    { id: 'work', text: 'Job?' },
@@ -260,28 +260,41 @@ Deno.test('card links: 👤 Open profile once they have an account, kept on the 
 const LOCKED = { passwords: {}, stillLocked: ['statement.pdf'], unlock: null };
 
 Deno.test('lockedPdfState: nothing opens it → locked, "could not open" (the ask goes out)', () => {
-   const s = lockedPdfState(LOCKED, undefined, false);
+   const s = lockedPdfState(LOCKED, undefined);
    assertEquals([s.locked, s.how, s.stillLocked], [true, 'failed', ['statement.pdf']]);
 });
 
 Deno.test('lockedPdfState: the password they typed opens it → not locked, "typed", password for the reader only', () => {
-   const s = lockedPdfState(LOCKED, { 'statement.pdf': 'pw-1' }, false);
+   const s = lockedPdfState(LOCKED, { 'statement.pdf': 'pw-1' });
    assertEquals([s.locked, s.how, s.stillLocked, s.passwords], [false, 'typed', [], { 'statement.pdf': 'pw-1' }]);
 });
 
 Deno.test('lockedPdfState: a re-grade after it was opened (read on the row) → not locked again, no second ask', () => {
-   const s = lockedPdfState(LOCKED, undefined, true);
+   const s = lockedPdfState(LOCKED, undefined, ['statement.pdf']);
    assertEquals([s.locked, s.how], [false, 'typed']);
 });
 
 Deno.test('lockedPdfState: the published-rule password still wins and says "standard"', () => {
-   const s = lockedPdfState({ passwords: { 'statement.pdf': 'rule' }, stillLocked: [], unlock: 'standard' }, { 'statement.pdf': 'typed' }, false);
+   const s = lockedPdfState({ passwords: { 'statement.pdf': 'rule' }, stillLocked: [], unlock: 'standard' }, { 'statement.pdf': 'typed' });
    assertEquals([s.locked, s.how, s.passwords], [false, 'standard', { 'statement.pdf': 'rule' }]);
 });
 
 Deno.test('lockedPdfState: two locked files, the typed password opens one → the other still counts as locked', () => {
-   const s = lockedPdfState({ passwords: {}, stillLocked: ['a.pdf', 'b.pdf'], unlock: null }, { 'a.pdf': 'pw' }, false);
+   const s = lockedPdfState({ passwords: {}, stillLocked: ['a.pdf', 'b.pdf'], unlock: null }, { 'a.pdf': 'pw' });
    assertEquals([s.locked, s.how, s.stillLocked], [true, 'typed', ['b.pdf']]);
+});
+
+Deno.test('lockedPdfState: one of two opened earlier → the re-grade still knows nobody has read the other', () => {
+   const files = [{ path: 'tok/a.pdf', name: 'a.pdf' }, { path: 'tok/b.pdf', name: 'b.pdf' }];
+   const both = { passwords: {}, stillLocked: ['a.pdf', 'b.pdf'], unlock: null };
+   const grade = { pdf_unlocked_at: '2026-12-22T01:00:00Z', pdf_opened: ['tok/a.pdf'] };
+   // The re-grade right after the password, and any later one without it.
+   for (const typed of [{ 'a.pdf': 'pw' }, undefined]) assertEquals(lockedPdfState(both, typed, openedBefore(grade, files, both.stillLocked)).locked, true);
+   // Opened, and nothing else is locked: not asked again.
+   assertEquals(lockedPdfState({ ...both, stillLocked: ['a.pdf'] }, undefined, openedBefore(grade, files, ['a.pdf'])).locked, false);
+   // Before the files were remembered: one locked file is the one that was opened; with two nobody can tell, so it is locked.
+   const old = { pdf_unlocked_at: '2026-12-01T01:00:00Z' };
+   assertEquals([openedBefore(old, files, ['a.pdf']), openedBefore(old, files, ['a.pdf', 'b.pdf']), openedBefore(null, files, ['a.pdf'])], [['a.pdf'], [], []]);
 });
 
 const OPENED_READ = {

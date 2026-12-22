@@ -280,6 +280,29 @@ Deno.test('tryPdfPassword: the right password opens the PDF, and nothing stores,
    assert(seen.some((r) => r.kind.startsWith('fetch:api.telegram.org') && r.detail.includes('fresh card follows')));
 });
 
+Deno.test('tryPdfPassword: two PDFs with the same name, the password opens one → the other stays locked and is asked for', async () => {
+   const base = world();
+   const two: Fixture = (table, ops) => {
+      const data = base(table, ops) as Array<Record<string, unknown>>;
+      if (table !== 'pre_screenings') return data;
+      const file = (n: number) => ({ path: `ps/${n}.pdf`, name: 'statement.pdf', mime: 'application/pdf' });
+      return [{ ...data[0], income_files: [file(1), file(2)] }];
+   };
+   const files = { 'ps/1.pdf': makeStatementPdf(['GCASH TRANSACTION HISTORY'], CANARY), 'ps/2.pdf': makeStatementPdf(['GCASH TRANSACTION HISTORY'], 'theRealOne77') };
+   const regrades: Array<Record<string, string>> = [];
+   await run(async () => {
+      await tryPdfPassword(fakeSvc(two, files) as never, PS, CANARY, async (_svc, _id, opts) => void regrades.push(opts.passwords));
+   });
+   assertEquals(leaks(), []);
+   // Only the one it opened gets the password in the re-grade, and the grade says the other is still locked.
+   assertEquals(regrades, [{ 'statement.pdf': CANARY }]);
+   const saved = seen.filter((r) => r.kind === 'db.update:pre_screenings').at(-1)!.detail;
+   assert(saved.includes('"pdf_locked":true') && saved.includes('"pdf_opened":["ps/1.pdf"]'), saved);
+   const toThem = seen.filter((r) => r.kind.startsWith('fetch:api.sendpulse.com') && r.detail.includes('Another one is still locked'));
+   assertEquals(toThem.length, 1);
+   assert(seen.some((r) => r.kind === 'db.update:locked_pdfs' && r.detail.includes('asked_at')), 'the second file counts as asked for');
+});
+
 Deno.test('tryPdfPassword: a wrong password, and a text that is not password-shaped, leave no trace either', async () => {
    const files = { 'ps/statement.pdf': makeStatementPdf(['GCASH TRANSACTION HISTORY'], 'theRealOne77') };
    let wrong: unknown;

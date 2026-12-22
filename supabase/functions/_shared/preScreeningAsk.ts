@@ -32,6 +32,7 @@ import { outsideMarketFlag } from './marketCountry.ts';
 import { freetimeGamblingFlag } from './freetimeGambling.ts';
 import { gamblingLines, loadGamblingMerchants, type StatementGambling } from './statementGambling.ts';
 import { type LatePapers, latePapersOf, unreadPaperFlag } from './latePapers.ts';
+import { remindLockedPdfs } from './lockedPdfAsk.ts';
 import { closedForGambling, loadGamblingRejectMode, rejectForGambling } from './incomeDocGambling.ts';
 import { matchGambling } from './intakeInterviewSignals.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
@@ -641,6 +642,8 @@ const FLAG_LABEL: Record<string, string> = {
    no_real_need: 'doesn’t need a small loan (big income / just testing us)'
 };
 
+/** A PDF they sent is still locked: lockedPdfAsk.ts asks them for the password, and the re-grade after it decides. */
+export const LOCKED_PDF_FLAG = 'they sent a PDF with a password and our AI has not read it';
 /**
  * Red flags we can see without asking the AI: nobody on camera, a document tagged as AI-made, and (v2)
  * a high medical grade or a job photo that was late, skipped, an old file or a screen/printout. Pure.
@@ -669,6 +672,8 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    // Free-time questions (Emma 2026-12-03): betting or game money in what they typed.
    const freetime = freetimeGamblingFlag(grade?.answers);
    if (freetime) out.push(freetime);
+   // Whatever the score and the warnings say: a paper nobody has read never gets an automatic ✅ (George 2026-12-22).
+   if ((grade as { pdf_locked?: boolean } | null | undefined)?.pdf_locked) out.push(LOCKED_PDF_FLAG);
    const medical = medicalRedFlag(grade?.medical);
    if (medical) out.push(medical);
    out.push(...photoRedFlags(grade?.answers ?? []));
@@ -1777,6 +1782,7 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       auto_declined: [] as string[],
       loop: [] as string[],
       other_half: [] as string[],
+      locked_pdf: [] as string[],
       late_papers: [] as string[],
       gambling_retry: [] as string[],
       skipped_night: false
@@ -1808,6 +1814,9 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
 
    // 0a) ✅ with half a month of pay: asked once for the other payslip (prescreenPayslip.ts; switch off = none).
    if (borrowerDaytime(now)) out.other_half = (await askOtherHalves(svc, { dry, now })).map((x) => `${x.id}: ${x.sent ? 'asked' : (x.why ?? 'not sent')}`);
+
+   // 0b) Their PDF is still locked hours after we asked for the password: one reminder (lockedPdfAsk.ts).
+   if (borrowerDaytime(now)) out.locked_pdf = await remindLockedPdfs(svc, { dry, now });
 
    // 1) Nudge them on Messenger (not on a Manila day they already got a "no papers" message: signupNoPapers.ts).
    if (borrowerDaytime(now)) {
