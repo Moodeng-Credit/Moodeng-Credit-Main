@@ -352,7 +352,7 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
       tone: red.length ? 'bad' : checks.length || unseen.length ? 'check' : 'good',
       facts,
       checks: checks.slice(0, MAX_CHECKS),
-      aiNotes: aiNotesOf(flags.filter((f) => !isCheckFlag(f))),
+      aiNotes: aiNotesOf(g?.goal_check && !('failed' in g.goal_check) ? flags.filter((f) => !isCheckFlag(f)) : flags),
       footer: [
          g?.overall != null ? `AI score ${g.overall}/100${blind ? ' (from their words only)' : ''}` : 'No AI score: watch the answers',
          unheard ? `${unheard} answer${unheard === 1 ? '' : 's'} not heard` : null,

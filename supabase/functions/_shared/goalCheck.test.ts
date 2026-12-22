@@ -22,6 +22,7 @@ import {
 } from './goalCheck.ts';
 import { gradeByGoals, loadGoalCheck } from './goalCheckRun.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
+import { setMainAi } from './mainAi.ts';
 import { preScreenCard } from './preScreenCard.ts';
 import { gradePreScreening, type PreScreenGrade } from './preScreening.ts';
 import { gradeWarnings } from './preScreeningAsk.ts';
@@ -149,11 +150,13 @@ Deno.test('our own misread is for the team: never a flag, never a question to th
       const lines = goalCardLines({ goals: [], problems: r, dropped: [], challenger: 'deepseek', looked_again: [], ms: 1 }).checks;
       assertEquals(lines, ['Two readings of the paper differ: “money in per month 46,170” on the paper, “money in per month 3,770” on the paper, read a second time. Look yourself']);
    }
-   assertEquals(goalCardLines({ goals: [], problems: [], dropped: [], challenger: 'gemini', looked_again: [], ms: 1 }).footer, 'second AI was down, only one AI checked this');
+   const footer = (challenger: GoalCheck['challenger']) => goalCardLines({ goals: [], problems: [], dropped: [], challenger, looked_again: [], ms: 1 }).footer;
+   assertEquals(footer('gemini'), 'goal check: Gemini only, no second AI');
+   assertEquals(footer('deepseek'), 'goal check: Gemini, problems looked for by DeepSeek');
 });
 
 // ── the calls ──────────────────────────────────────────────────────────────────────────────────────────────────
-type Call = { step: 'clips' | 'papers' | 'second' | 'challenger' | 'judge' | 'usual'; via: 'gemini' | 'deepseek'; system: string; text: string; media: string[]; raw: string };
+type Call = { step: 'clips' | 'papers' | 'second' | 'challenger' | 'judge' | 'usual'; via: 'gemini' | 'deepseek'; system: string; text: string; media: string[]; raw: string; url: string; key: string | null };
 type Reply = unknown | ((c: Call) => unknown);
 type Replies = Partial<Record<Call['step'], Reply>>;
 const seenOk = { person_visible: true, one_person: true, live_person: true, reading: false, language: 'Taglish', light: 'good', place: 'indoors', moving: false, posture: 'sitting', sound: 'clear', serious: true, messy: false, note: 'At home' };
@@ -191,7 +194,7 @@ const world = async <T>(run: () => Promise<T>, replies: Replies = {}): Promise<{
    const elsewhere: string[] = [];
    globalThis.fetch = (async (url: unknown, init: RequestInit) => {
       const u = String(url);
-      const via = u.includes('generativelanguage') ? 'gemini' : u.includes('api.deepseek.com') ? 'deepseek' : null;
+      const via = u.includes('generativelanguage') || u.includes('aiplatform.googleapis.com') ? 'gemini' : u.includes('api.deepseek.com') ? 'deepseek' : null;
       if (!via) {
          elsewhere.push(u);
          return new Response('{}');
@@ -205,9 +208,9 @@ const world = async <T>(run: () => Promise<T>, replies: Replies = {}): Promise<{
          : system.includes('challenger in a check') ? 'challenger'
          : system.includes('HOW IT IS DONE THIS TIME') ? 'judge'
          : system.includes('Score each answer 0-10') ? 'usual'
-         : via === 'deepseek' && parts.length === 1 && !system.includes('Score') ? 'second' : null;
+         : system.includes('You read proof-of-income documents') || (via === 'deepseek' && parts.length === 1 && !system.includes('Score')) ? 'second' : null;
       if (!step) return new Response('{}', { status: 500 });
-      const call: Call = { step, via, system, text: parts.map((p) => p.text ?? '').join('\n'), media: parts.flatMap((p) => (p.inlineData ? [atob(p.inlineData.data)] : [])), raw };
+      const call: Call = { step, via, system, text: parts.map((p) => p.text ?? '').join('\n'), media: parts.flatMap((p) => (p.inlineData ? [atob(p.inlineData.data)] : [])), raw, url: u, key: new Headers(init.headers).get('x-goog-api-key') };
       calls.push(call);
       const r = replies[step] ?? usual[step];
       const v = (typeof r === 'function' ? await r(call) : r) as { __status?: number; __text?: string };
@@ -244,7 +247,7 @@ const input = (over: Record<string, unknown> = {}) =>
       incomeFiles: [{ name: 'secretfile.jpg', mime: 'image/jpeg', bytes: bytes('PAPER') }],
       examples: ['secretexample'],
       paperAnswers: ['secretpaperanswer'],
-      deepseekKey: 'd',
+      chatKey: 'd',
       ...over
    }) as unknown as Parameters<typeof gradeByGoals>[1];
 const challenge = claim('income', ['typed:pay', '15,000 a month'], ['paper', 'net pay: 7500']);
@@ -309,15 +312,54 @@ Deno.test('"made by AI" needs both looks; the health answer is the worse of the 
    assertEquals(sick.out.medical?.severity, 'medium');
 });
 
-Deno.test('DeepSeek down, no key or nonsense: Gemini looks instead, and the grade says who it was', async () => {
+Deno.test('DeepSeek is the main AI and is down, refuses or talks nonsense: Gemini looks instead, and the grade says who it was', async () => {
    const viaGemini = (r: unknown) => (c: Call) => (c.via === 'deepseek' ? r : usual.challenger);
    for (const r of [{ __status: 402 }, { __text: 'sorry' }, { __text: '{}' }]) {
       const { out, of } = await world(() => gradeByGoals('g', input()), { challenger: viaGemini(r) });
       assertEquals([out.check.challenger, of('challenger').map((c) => c.via)], ['gemini', ['deepseek', 'gemini']]);
    }
-   const { out } = await world(() => gradeByGoals('g', input({ deepseekKey: undefined })));
+   const { out } = await world(() => gradeByGoals('g', input({ chatKey: undefined })), { challenger: viaGemini({ __status: 401 }) });
    assertEquals(out.check.challenger, 'gemini');
 });
+
+const withGemini = async <T>(run: () => Promise<T>): Promise<T> => {
+   setMainAi({ gemini: true, key: 'vertex vk sk' });
+   try {
+      return await run();
+   } finally {
+      setMainAi(null);
+   }
+};
+
+Deno.test('Gemini is the main AI: every step goes to Vertex with its own key, DeepSeek is never asked, and the grade says so', () =>
+   withGemini(async () => {
+      const { out, calls, of } = await world(() => gradeByGoals('vertex vk sk', input()));
+      assertEquals(calls.map((c) => c.step).sort(), ['challenger', 'clips', 'judge', 'papers']);
+      for (const c of calls) {
+         assert(c.url.startsWith('https://aiplatform.googleapis.com/'), c.url);
+         assertEquals([c.key, JSON.parse(c.raw).generationConfig.thinkingConfig.thinkingLevel], ['vk', 'low']);
+      }
+      assertEquals([of('challenger')[0].media, out.check.challenger], [[], 'gemini']);
+      // An invented quote is thrown out whoever says it.
+      const lie = await world(() => gradeByGoals('vertex vk sk', input()), { challenger: { problems: [claim('work', ['video:job', 'I am a driver'], ['paper', 'Test Shop'])], missing: [] } });
+      assertEquals([lie.out.check.problems.length, lie.out.check.dropped.length], [0, 1]);
+   }));
+
+Deno.test('Gemini is the main AI and gives no answer: asked once more at most, never after a refusal, never DeepSeek', () =>
+   withGemini(async () => {
+      const steps: Call[] = [];
+      const say = (...replies: unknown[]) => (c: Call) => (steps.push(c), replies[Math.min(steps.length, replies.length) - 1]);
+      const { out } = await world(() => gradeByGoals('vertex vk sk', input()), { challenger: say({ __status: 503 }, usual.challenger) });
+      assertEquals([steps.length, out.check.challenger], [2, 'gemini']);
+      for (const bad of [{ __status: 503 }, { __text: 'sorry' }, { __text: '{}' }]) {
+         steps.length = 0;
+         await assertRejects(() => world(() => gradeByGoals('vertex vk sk', input()), { challenger: say(bad) }), Error);
+         assertEquals([steps.length, steps.every((c) => c.via === 'gemini')], [2, true]);
+      }
+      steps.length = 0;
+      await assertRejects(() => world(() => gradeByGoals('vertex vk sk', input()), { challenger: say({ __status: 400 }) }), Error, '400');
+      assertEquals(steps.length, 1);
+   }));
 
 Deno.test('any step that fails stops the check: never a grade from half the evidence', async () => {
    const empty = { __text: '{}' };
@@ -390,8 +432,8 @@ Deno.test('switch on: graded by goals, saved with what it found, and said on the
    const check = g.goal_check as GoalCheck;
    assertEquals([of('usual').length, db.row.status, g.summary, g.income?.read?.net_pay], [0, 'graded', 'Cooks at a canteen.', 7500]);
    assertEquals(check.goals.find((x) => x.goal === 'income')?.result, 'unclear');
-   assert(g.flags.includes('not clear yet, ask: How often are you paid?'));
-   assert(!g.flags.some((f) => f.includes('disagreed')));
+   assert((g.flags ?? []).includes('not clear yet, ask: How often are you paid?'));
+   assert(!(g.flags ?? []).some((f) => f.includes('disagreed')));
    const card = preScreenCard({ row: { name: 'Test Person', grade: g }, url: 'https://x.test', account: null } as unknown as Parameters<typeof preScreenCard>[0]);
    assert(card.checks.includes('Not clear: “15,000 a month” typed, “net pay: 7500” on the paper'));
    assertEquals(card.facts.find((f) => f.label === 'Goals')?.value, 'Proven: who they are, their work, where the money goes, how they repay');
@@ -420,6 +462,25 @@ Deno.test('switch on with the usual copy: that same read is the second look at t
    assertEquals((gradeOf(down.row).goal_check as GoalCheck).papers_read_twice, false);
    assert(Date.now() - t < 4_000);
 });
+
+Deno.test('switch on, Gemini is the main AI: the papers still get two reads of their own, and a gap between them is seen', () =>
+   withGemini(async () => {
+      const second = { ...(usual.second as object), payslip: { employer: 'Test Shop', gross_pay: null, total_deductions: null, net_pay: 750 } };
+      for (const scans of [true, false]) {
+         const db = dbWith(person(), 'on', scans);
+         const { of, calls } = await world(() => gradePreScreening(db.svc, ID, 'd', { quiet: true }), { second });
+         const check = gradeOf(db.row).goal_check as GoalCheck;
+         assertEquals([of('second').length, of('papers').length, check.papers_read_twice, check.problems.map((p) => p.id)], [1, 1, true, ['p1']], String(scans));
+         // Two different questions about the same paper, both to Gemini.
+         assert(of('second')[0].system !== of('papers')[0].system);
+         assertEquals([of('second')[0].media, of('papers')[0].media[0]], [['tok/slip.jpg'], 'tok/slip.jpg']);
+         assert(calls.every((c) => c.via === 'gemini'));
+      }
+      // The second read fails: nobody says the papers were read twice.
+      const down = dbWith(person(), 'on', true);
+      await world(() => gradePreScreening(down.svc, ID, 'd', { quiet: true }), { second: FAIL(503) });
+      assertEquals([(gradeOf(down.row).goal_check as GoalCheck).papers_read_twice, (gradeOf(down.row).goal_check as GoalCheck).problems], [false, []]);
+   }));
 
 Deno.test('trying it on someone with an account and money questions: nothing written, nobody told, papers read twice', async () => {
    const db = dbWith(person({ status: 'graded', user_id: '00000000-0000-4000-8000-000000000002', intake_flow: true, intake: { band: 'b1' }, team_card: { chat: 1, msg: 2 }, grade: { overall: 61, flags: [], answers: [], summary: 'Before.' } }), 'on', true);

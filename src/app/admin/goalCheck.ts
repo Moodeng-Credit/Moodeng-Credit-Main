@@ -13,8 +13,8 @@ export type GoalCheck = {
 };
 export type GoalCheckView = {
    failed: boolean;
-   /** The other AI was down: the one that wrote the evidence down also looked for problems in it. */
-   oneAi: boolean;
+   /** Which AI looked for problems, and if it is the one that wrote the evidence down (always Gemini). */
+   aiLine: string | null;
    /** What was not checked twice, and what was heard before the second listen. */
    notes: string[];
    goals: Array<{ key: string; line: string }>;
@@ -28,6 +28,10 @@ const GOAL: Record<string, string> = {
    spending: 'Where the money goes',
    repay: 'How they repay'
 };
+const AI_LINE = {
+   gemini: 'Gemini did all of this check: it read the evidence and looked for problems in it. No second AI.',
+   deepseek: 'Gemini read the evidence, DeepSeek looked for problems in it.'
+} as const;
 const RESULT = { proven: '✅ proven', contradicted: '❌ does not fit', unclear: '❓ not clear', missing: '➖ not shown' } as const;
 const RULING = { upheld: '❌ Does not fit', not_upheld: '✅ Checked, it fits', cant_tell: '❓ Not clear' } as const;
 const PLACE: Record<string, string> = { typed: 'typed', video: 'video', camera: 'on camera', photo: 'photo', account: 'account' };
@@ -36,10 +40,10 @@ const place = (where: string) => (where === 'paper' ? 'paper' : where.startsWith
 /** Null = this person was not checked this way. */
 export const goalCheckView = (c: GoalCheck | null | undefined): GoalCheckView | null => {
    if (!c) return null;
-   if (c.failed) return { failed: true, oneAi: false, notes: [], goals: [], problems: [] };
+   if (c.failed) return { failed: true, aiLine: null, notes: [], goals: [], problems: [] };
    return {
       failed: false,
-      oneAi: c.challenger === 'gemini',
+      aiLine: c.challenger ? AI_LINE[c.challenger] : null,
       notes: [
          c.papers_read_twice === false ? 'The papers were read once only.' : '',
          ...Object.entries(c.heard_first ?? {}).map(([q, words]) => `Heard again (${q}). The first time it heard: “${words}”`)

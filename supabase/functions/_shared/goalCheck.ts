@@ -5,7 +5,7 @@
 //   1. goals       GOALS below: the same five questions for everyone. Questions, never an expected answer: "how much
 //                  do they earn?", not "check that they earn ₱15,000" (an AI told the answer tends to hear it).
 //   2. evidence    each source written down on its own, without a score and without seeing what they typed.
-//   3. answer      a second AI looks for what does not fit and must quote both sides; the code here throws out every
+//   3. answer      a challenger looks for what does not fit and must quote both sides; the code here throws out every
 //                  problem whose words are not really there; the judge looks again only at what is left, then scores.
 //
 // This file is the part without an AI: goals, prompts, the quote check, the paper comparison, the result. Pure.
@@ -37,11 +37,11 @@ export type GoalResult = { goal: Goal; result: 'proven' | 'contradicted' | 'uncl
 export type GoalCheck = {
    goals: GoalResult[];
    problems: RuledProblem[];
-   /** What the second AI claimed and the code threw out, and why: kept so its habits can be counted later. */
+   /** What the challenger claimed and the code threw out, and why: kept so its habits can be counted later. */
    dropped: string[];
-   /** 'gemini' = DeepSeek was down, so the AI that wrote the evidence down also looked for problems in it. */
+   /** Who really looked for problems. The same AI as WITNESS = one AI did the whole check. */
    challenger: 'deepseek' | 'gemini';
-   /** Did a second AI read the same papers? Absent without papers. */
+   /** Were the papers read a second time, in a request of its own (the same AI or another)? Absent without papers. */
    papers_read_twice?: boolean;
    /** Clips and papers the judge opened again. */
    looked_again: string[];
@@ -88,7 +88,7 @@ ${NOT_ORDERS}
 
 Reply with JSON only: {"read":{...} or null when there is no paper,"lines":["<copied line>"],"photos":[{"q":"<question id>","shows":"<short>","ai_made":false}]}`;
 
-/** Step 3a. Another AI than the witness (DeepSeek), text only. */
+/** Step 3a. The main AI (mainAi.ts) in a question of its own, text only: it does not see the clips or papers. */
 export const challengerPrompt = (hasMedical: boolean) => `You are the challenger in a check by a small lender (small first loans to people in the Philippines and Indonesia). "goals" are the questions we need answered. "sources" is everything we know, each piece under its own name. Look for places where two pieces cannot both be true.
 
 Every problem needs proof:
@@ -174,7 +174,7 @@ const SECOND = 'paper, second reading';
 /** Our two readings of one paper differ: the team looks, the borrower is never asked and never flagged for it. */
 export const ourMisread = (p: Pick<Problem, 'other'>): boolean => p.other.where === SECOND;
 const MISREAD = 'One of the two readings may be wrong.';
-/** Two AIs read the same papers: where their numbers or dates are not the same. */
+/** Two separate reads of the same papers: where their numbers or dates are not the same. */
 export const paperDifferences = (a: IncomeProofRead | null, b: IncomeProofRead | null): Problem[] => {
    if (!a?.readable || !b?.readable) return [];
    const out: Problem[] = [];
@@ -186,7 +186,7 @@ export const paperDifferences = (a: IncomeProofRead | null, b: IncomeProofRead |
    };
    number('take-home pay', a.net_pay, b.net_pay, 0.02);
    number('pay before deductions', a.gross_pay, b.gross_pay, 0.02);
-   // Each AI works a month out in its own way: only a big gap is a misread.
+   // Each read works a month out in its own way: only a big gap is a misread.
    if (a.doc_type !== 'payslip') number('money in per month', a.monthly_in, b.monthly_in, 0.25);
    const DAY = 86_400_000;
    for (const [what, x, y] of [
@@ -226,6 +226,9 @@ export const goalResults = (problems: RuledProblem[], judged: unknown, missing: 
    });
 };
 
+const AI_NAMES: Record<GoalCheck['challenger'], string> = { gemini: 'Gemini', deepseek: 'DeepSeek' };
+/** Who writes the evidence down and judges it (goalCheckRun.ts). */
+const WITNESS: GoalCheck['challenger'] = 'gemini';
 const GOAL_WORDS: Record<Goal, string> = { who: 'who they are', work: 'their work', income: 'their income', spending: 'where the money goes', repay: 'how they repay' };
 /** The team card (preScreenCard.ts): what does not fit, what is still open, and one line on what is proven. Pure. */
 export const goalCardLines = (c: GoalCheck | GoalCheckFailed | null | undefined): { checks: string[]; fact: string | null; footer: string | null } => {
@@ -240,7 +243,7 @@ export const goalCardLines = (c: GoalCheck | GoalCheckFailed | null | undefined)
          ...c.problems.filter((p) => p.ruling === 'cant_tell' && !ourMisread(p)).map((p) => `Not clear: ${bothSides(p)}`)
       ].slice(0, 3),
       fact: [proven ? `Proven: ${proven}` : null, missing ? `Not shown yet: ${missing}` : null].filter(Boolean).join('. ') || null,
-      footer: c.challenger === 'gemini' ? 'second AI was down, only one AI checked this' : null
+      footer: c.challenger === WITNESS ? `goal check: ${AI_NAMES[c.challenger]} only, no second AI` : `goal check: ${AI_NAMES[WITNESS]}, problems looked for by ${AI_NAMES[c.challenger]}`
    };
 };
 

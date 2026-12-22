@@ -1102,7 +1102,7 @@ export async function gradePreScreening(
          };
          if (goals) {
             try {
-               const done = await gradeByGoals(geminiKey, { ...toGrade, deepseekKey: apiKey, secondPaperRead });
+               const done = await gradeByGoals(geminiKey, { ...toGrade, chatKey: apiKey, secondPaperRead });
                goalCheck = done.check;
                gemini = done;
             } catch (err) {

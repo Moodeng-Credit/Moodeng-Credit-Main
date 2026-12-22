@@ -1,9 +1,9 @@
 // The AI calls of the goals → evidence → answer check (goalCheck.ts says what it is and holds everything without an AI).
 //
 //   witness     Gemini, twice at the same time: the clips (it only knows the questions) and the papers with the photos
-//               (it knows nothing). The papers also get their usual second read by DeepSeek (copyGeminiGraded), which
-//               is made anyway; here its numbers are compared with the first.
-//   challenger  DeepSeek, text only. When it is down, Gemini does this step from the same text.
+//               (it knows nothing). The papers also get their usual second read by the main AI (copyGeminiGraded):
+//               a request of its own with other instructions; here its numbers are compared with the first.
+//   challenger  the main AI (mainAi.ts), text only. No answer: Gemini is asked once from the same text.
 //   judge       Gemini with the usual grading rules. It gets a clip or the papers again only when something about them is
 //               in doubt. Job photos and the certificate always, because judging them needs the job they typed.
 //
@@ -14,6 +14,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { chatTokens, geminiTokens, logAiUsage } from './aiUsage.ts';
 import { withToday } from './aiToday.ts';
+import { geminiFetch } from './geminiModel.ts';
 import {
    fitIncomeFiles,
    GEMINI_MODEL,
@@ -45,6 +46,7 @@ import {
    type Sources
 } from './goalCheck.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
+import { aiName, chatFetch, geminiOnly } from './mainAi.ts';
 import { paperAnswersForAi } from './paperAnswers.ts';
 import { type PhotoCheck, toMedical, toPhotoCheck, worstMedical } from './prescreenV2.ts';
 
@@ -55,6 +57,7 @@ const CHALLENGER_MS = 15_000;
 const JUDGE_MS = 35_000;
 /** How much longer than the witness the second read of the papers may take. */
 const SECOND_READ_MS = 8_000;
+/** The name DeepSeek is asked for; with Gemini as main AI, mainAi.ts sends Gemini's own. */
 const CHALLENGER_MODEL = 'deepseek-v4-pro';
 
 /** Never throws: missing or unreadable = off. */
@@ -88,9 +91,9 @@ const timer = (until: number) => (cap: number) => {
 };
 
 async function askGemini(key: string, feature: string, system: string, parts: Part[], signal: () => AbortSignal, again = true): Promise<Json> {
-   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+   const res = await geminiFetch(key, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      headers: { 'Content-Type': 'application/json' },
       signal: signal(),
       body: JSON.stringify({
          systemInstruction: { parts: [{ text: withToday(system) }] },
@@ -110,29 +113,52 @@ async function askGemini(key: string, feature: string, system: string, parts: Pa
    }
 }
 
-async function askDeepSeek(key: string, system: string, input: unknown, signal: AbortSignal): Promise<Json> {
-   const res = await fetch('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      signal,
-      body: JSON.stringify({
-         model: CHALLENGER_MODEL,
-         thinking: { type: 'disabled' },
-         max_tokens: 2000,
-         temperature: 0.2,
-         response_format: { type: 'json_object' },
-         messages: [
-            { role: 'system', content: withToday(system) },
-            { role: 'user', content: JSON.stringify(input) }
-         ]
-      })
-   });
-   if (!res.ok) throw new Error(`deepseek ${res.status}`);
-   const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-   logAiUsage('goal_challenger', CHALLENGER_MODEL, chatTokens(json));
-   const out = JSON.parse(json.choices?.[0]?.message?.content ?? '') as Json;
-   if (!Array.isArray(out?.problems)) throw new Error('deepseek: no answer');
-   return out;
+/** Our question or key is refused, or the quota is used up: the same AI says the same again. */
+const REFUSED = [400, 401, 402, 403, 404, 429];
+
+/**
+ * Step 3a, words only, through the one door for chat questions (mainAi.ts): Gemini or DeepSeek, whichever is the main AI.
+ * No good answer = Gemini is asked once from the same words, unless it was Gemini itself that refused. `by` = who
+ * gave the answer that is used.
+ */
+async function challenge(key: string, chatKey: string | undefined, system: string, input: unknown, signal: () => AbortSignal): Promise<{ doubts: Json; by: GoalCheck['challenger'] }> {
+   const user = JSON.stringify(input);
+   let by: GoalCheck['challenger'] = (await geminiOnly()) ? 'gemini' : 'deepseek';
+   let refused = false;
+   try {
+      const res = await chatFetch({
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${chatKey ?? ''}` },
+         signal: signal(),
+         body: JSON.stringify({
+            model: CHALLENGER_MODEL,
+            thinking: { type: 'disabled' },
+            max_tokens: 2000,
+            temperature: 0.2,
+            response_format: { type: 'json_object' },
+            messages: [
+               { role: 'system', content: withToday(system) },
+               { role: 'user', content: user }
+            ]
+         })
+      });
+      by = aiName(res) === 'Gemini' ? 'gemini' : 'deepseek';
+      if (!res.ok) {
+         refused = REFUSED.includes(res.status);
+         throw new Error(`${by} ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
+      }
+      const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+      logAiUsage('goal_challenger', CHALLENGER_MODEL, chatTokens(json));
+      const doubts = parseGeminiJson(json.choices?.[0]?.message?.content ?? '') as Json;
+      if (!Array.isArray(doubts?.problems)) throw new Error(`${by}: no answer`);
+      return { doubts, by };
+   } catch (err) {
+      if (by === 'gemini' && refused) throw err;
+      console.warn('goal check: no answer on what does not fit, asking Gemini once', err instanceof Error ? err.message : err);
+   }
+   const doubts = await askGemini(key, 'goal_challenger', system, [{ text: user }], signal, false);
+   if (!Array.isArray(doubts?.problems)) throw new Error('goal check: nobody looked for what does not fit');
+   return { doubts, by: 'gemini' };
 }
 
 /** A paper read as plain lines, so words can be found in it. */
@@ -152,8 +178,9 @@ const within = <T>(work: Promise<T | null> | null | undefined, ms: number): Prom
 };
 
 export type GoalInput = Input & {
-   deepseekKey?: string;
-   /** The usual second read of the same papers by DeepSeek, already on its way. */
+   /** Passed on to the main AI's door (mainAi.ts), like every chat question; not used when Gemini is the main AI. */
+   chatKey?: string;
+   /** The usual second read of the same papers by the main AI, already on its way. */
    secondPaperRead?: Promise<IncomeProofRead | null> | null;
 };
 
@@ -230,17 +257,7 @@ export async function gradeByGoals(key: string, input: GoalInput): Promise<Gemin
       sources,
       ...(hasMedical ? { medical_choice: input.questions.flatMap((q) => (q.kind === 'medical' ? [answerOf(q)?.extra ?? {}] : [])) } : {})
    };
-   let challenger: GoalCheck['challenger'] = 'deepseek';
-   let doubts: Json;
-   try {
-      if (!input.deepseekKey) throw new Error('no key');
-      doubts = await askDeepSeek(input.deepseekKey, challengerPrompt(hasMedical), toChallenge, signal(CHALLENGER_MS));
-   } catch (err) {
-      console.warn('goal check: DeepSeek did not answer, Gemini looks for what does not fit', err instanceof Error ? err.message : err);
-      challenger = 'gemini';
-      doubts = await askGemini(key, 'goal_challenger', challengerPrompt(hasMedical), [{ text: JSON.stringify(toChallenge) }], () => signal(CHALLENGER_MS));
-      if (!Array.isArray(doubts.problems)) throw new Error('goal check: nobody looked for what does not fit');
-   }
+   const { doubts, by: challenger } = await challenge(key, input.chatKey, challengerPrompt(hasMedical), toChallenge, () => signal(CHALLENGER_MS));
    const { kept, dropped } = provenProblems(doubts.problems, sources);
    const problems: Problem[] = [...paperDifferences(paper, secondPaper).slice(0, 3), ...kept];
 

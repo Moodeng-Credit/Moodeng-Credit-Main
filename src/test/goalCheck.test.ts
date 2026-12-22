@@ -10,7 +10,7 @@ describe('goalCheckView', () => {
       expect(goalCheckView(undefined)).toBeNull();
    });
    it('says when the check did not finish', () => {
-      expect(goalCheckView({ failed: 'gemini 503' })).toEqual({ failed: true, oneAi: false, notes: [], goals: [], problems: [] });
+      expect(goalCheckView({ failed: 'gemini 503' })).toEqual({ failed: true, aiLine: null, notes: [], goals: [], problems: [] });
    });
    it('says what was not read twice, and what was heard first', () => {
       const v = goalCheckView({ papers_read_twice: false, heard_first: { job: 'I am a cook' }, problems: [{ id: 'p1', one: side('paper', 'pay 7,500'), other: side('paper, second reading', 'pay 750'), could_be: '', ruling: 'upheld', why: '', ask: null }] });
@@ -18,9 +18,10 @@ describe('goalCheckView', () => {
       expect(v?.problems[0].line).toBe('👀 Two readings of the paper differ, look yourself: “pay 7,500” (paper) and “pay 750” (paper, read again).');
       expect(goalCheckView({ papers_read_twice: true })?.notes).toEqual([]);
    });
-   it('says when only one AI looked', () => {
-      expect(goalCheckView({ challenger: 'gemini' })?.oneAi).toBe(true);
-      expect(goalCheckView({ challenger: 'deepseek' })?.oneAi).toBe(false);
+   it('says which AI looked for problems', () => {
+      expect(goalCheckView({ challenger: 'gemini' })?.aiLine).toContain('No second AI');
+      expect(goalCheckView({ challenger: 'deepseek' })?.aiLine).toBe('Gemini read the evidence, DeepSeek looked for problems in it.');
+      expect(goalCheckView({})?.aiLine).toBeNull();
    });
    it('puts both sides and the question in one line', () => {
       const v = goalCheckView({
