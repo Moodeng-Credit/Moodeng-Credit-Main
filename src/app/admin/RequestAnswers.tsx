@@ -20,7 +20,7 @@ const NOUN: Record<string, string> = {
    papers_bill: 'bill',
    papers_electric: 'electric bill',
    papers_gscore: 'GScore',
-   papers_pay_lands: 'page with their pay'
+   papers_pay_lands: 'pay page'
 };
 const noun = (id: string | null) => NOUN[id ?? ''] ?? 'paper';
 /** A longer note is cut on the row; it is whole below. */

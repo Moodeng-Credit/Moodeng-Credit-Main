@@ -512,6 +512,33 @@ export async function loadTeamExamples(svc: SupabaseClient, excludeId: string): 
    }));
 }
 
+/** The flags the instructions name word for word: two reads saying the same one differ only in the details after it. */
+const FLAG_KINDS: ReadonlyArray<[kind: string, mark: RegExp]> = [
+   // Before the money one: "money doesn't fit them: 3 BingoPlus lines" is another fact than a big turnover.
+   ['gambling', /gambl|betting|casino|bingo ?plus|arena ?plus|okbet|e-?sabong/i],
+   ['money', /^money doesn['’]t fit them/i],
+   ['part', /^only (?:part of the month|half-month pay) shown/i],
+   ['names', /^different names:/i],
+   ['gap', /^said ₱?[\d,.]+k?, shows/i],
+   ['no need', /^doesn['’]t need a small loan/i],
+   ['own paper', /^self-issued payslip/i],
+   ['family money', /^money is only allowance/i],
+   ['other loans', /^pays other lending apps/i],
+   ['loan for loan', /^borrowing to repay another loan/i]
+];
+const flagKind = (f: string) => FLAG_KINDS.find(([, mark]) => mark.test(f))?.[0] ?? null;
+/** Every read's flags in order. What an earlier read already said is not said again: only the first few are kept. Pure. */
+export const flagsOnce = (reads: ReadonlyArray<readonly string[]>): string[] => {
+   const said = new Set<string>();
+   const out: string[] = [];
+   for (const read of reads) {
+      const fresh = read.filter((f) => !out.includes(f) && !said.has(flagKind(f) ?? ''));
+      out.push(...new Set(fresh));
+      for (const f of fresh) said.add(flagKind(f) ?? f);
+   }
+   return out;
+};
+
 /**
  * Several reads of the same answers → one: each score is the rounded average of the reads that gave
  * one; summary and notes come from the first read; flags are every read's, without repeats. Pure.
@@ -553,14 +580,9 @@ export const combineReads = (reads: ModelRead[]): ModelRead | null => {
       ? { score: avg(incomes.map((i) => i.score)), note: incomes.find((i) => typeof i.note === 'string')?.note ?? '' }
       : null;
    if (spread(incomes.map((i) => i.score)) >= 4) unsureOn.push('proof of income');
-   const flags = [
-      ...new Set(
-         ok
-            .flatMap((r) => (Array.isArray(r.flags) ? r.flags : []))
-            .filter((f): f is string => typeof f === 'string' && Boolean(f.trim()))
-            .map((f) => f.trim())
-      )
-   ].slice(0, 6);
+   const flags = flagsOnce(
+      ok.map((r) => (Array.isArray(r.flags) ? r.flags : []).filter((f): f is string => typeof f === 'string' && Boolean(f.trim())).map((f) => f.trim()))
+   ).slice(0, 6);
    if (unsureOn.length) flags.unshift(`🤔 The AI’s ${ok.length} reads disagreed on: ${unsureOn.join(', ')} — check this one yourself`);
    // The most severe medical read (only stops auto ✅, so erring careful is cheap).
    const medical = worstMedical(ok.map((r) => toMedical(r.medical)));

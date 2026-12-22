@@ -474,6 +474,13 @@ textarea.bento-field {
    align-items: center;
    gap: 8px 12px;
 }
+/* Long words wrap inside the box, never out of it. */
+.bento-row-state .bento-btn {
+   max-width: 100%;
+   padding-block: 8px;
+   line-height: 1.2;
+   white-space: normal;
+}
 .bento-why {
    flex-basis: 100%;
    font-weight: 700;
