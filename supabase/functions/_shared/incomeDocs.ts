@@ -61,6 +61,7 @@ import { photoBackup } from './gamblingBackupRead.ts';
 // incomeDocGambling.ts → loanAccess.ts: only called inside functions here, never at load time.
 import { closedForGambling, GAMBLING_DECIDED_BY, rejectForGambling } from './incomeDocGambling.ts';
 import { walletLines, walletNotable, walletParty, type WalletRead, walletRead } from './businessWallet.ts';
+import { moneyReason, type MoneyReason, moneyReasonLine, oddMoney } from './moneyReason.ts';
 // docAccounts.ts imports this file too: its names are only used inside functions here, never at load time.
 import { type AccountRead, ACCOUNTS_NOTE, accountLabel, accountsLine, allRows, otherAccounts, type PageAccount, pageGroups, pagesInSend, type ReadPart, splitAccounts } from './docAccounts.ts';
 import { datesOf, photoGaps, unseenDays } from './photoGaps.ts';
@@ -1142,6 +1143,8 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    if (walletNotable(metrics.wallet)) {
       flags.push({ code: 'business_wallet', severity: 'info', detail: walletLines(metrics.wallet, doc.currency && doc.currency.toUpperCase() !== 'PHP' ? `${doc.currency} ` : '₱').map((l) => l.replace(/^\S+\s/, '')).join(' ') });
    }
+   const money = oddMoneyReason(doc, metrics);
+   if (money) flags.push({ code: 'money_pattern', severity: 'info', detail: `${moneyReasonLine(money)}${money.ask ? ` Ask: ${money.ask}` : ''}` });
    // Money came in, but none of it counts as income (it all went round with their own accounts, was a loan, or
    // left again the same day): until 2026-12-12 "no income figure" meant no affordability flag at all, so a
    // statement of pure pass-through passed "Can afford the repayment" and earned its points.
@@ -2335,6 +2338,12 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    return signed(withLeftOut(joined, parts.map((p) => p.doc)));
 };
 
+/** The most likely reason for money that is out of the ordinary, from the rows of one history in pesos. Pure. */
+const oddMoneyReason = (doc: Extracted, m: Metrics): MoneyReason | null =>
+   doc.doc_type !== 'payslip' && (doc.currency ?? 'PHP').toUpperCase() === 'PHP' && oddMoney(m.monthly_in, m.wallet)
+      ? moneyReason(doc.transactions, { php: notIncomeRows(doc.transactions).find((n) => n.kind === 'own_account')?.total, holder: doc.holder_name })
+      : null;
+
 /** What the pre-screening (no account yet, _shared/preScreening.ts) keeps from a proof-of-income read. */
 export type IncomeProofRead = {
    readable: boolean;
@@ -2361,6 +2370,8 @@ export type IncomeProofRead = {
    /** What the monthly income figure stands on, in words (incomeBasis), and the wallet's picture (2026-12-13). */
    income_basis?: string | null;
    wallet?: WalletRead | null;
+   /** Money that does not look like pay: the most likely reason (moneyReason.ts, 2026-12-22). */
+   money?: MoneyReason | null;
    warnings: string[];
 };
 
@@ -2474,6 +2485,7 @@ export const readIncomeDoc = async (
       job: jobStability(doc, metrics).kind,
       income_basis: incomeBasis(doc, metrics),
       wallet: walletNotable(metrics.wallet) ? metrics.wallet : null,
+      money: oddMoneyReason(doc, metrics),
       warnings: [...warnings, ...doc.visual_anomalies.map((a) => `looks edited: ${a}`)].slice(0, 8)
    };
    return { read, doc };

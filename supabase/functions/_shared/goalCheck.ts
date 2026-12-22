@@ -13,6 +13,7 @@
 // The calls are in goalCheckRun.ts. Switch: telegram_bot_settings.goal_check, exactly 'on' (missing = off).
 import { moneyIn } from './heardCompare.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
+import { BIG_MONEY_IN } from './moneyReason.ts';
 import { MEDICAL_PROMPT } from './prescreenV2.ts';
 import { namesMatch } from './proofGaps.ts';
 
@@ -51,6 +52,8 @@ export type GoalCheck = {
    heard_first?: Record<string, string>;
    /** How many judges answered: their scores are averaged. */
    judges?: number;
+   /** Money that does not look like pay: the best guess at what it is, and the question that settles it (moneyReason.ts). */
+   money?: { kind: string; line: string; ask: string | null };
    ms: number;
 };
 /** Switched on but not finished: this person was graded the usual way. */
@@ -232,14 +235,13 @@ const byMost = (judges: unknown[], id: 'id' | 'goal', answer: 'ruling' | 'result
 export const agreedRulings = (judges: unknown[]): Row[] => byMost(judges, 'id', 'ruling', 'cant_tell');
 export const agreedGoals = (judges: unknown[]): Row[] => byMost(judges, 'goal', 'result', 'not_proven');
 
-/** This much a month through one account is not the pay for the work people here tell us about (the grader's own ₱100k rule). */
-const BIG_MONEY_IN = 100_000;
 /**
  * "money doesn't fit them", worked out here so it never depends on what an AI finds worth saying: the biggest total any
  * of our reads of their history gave. A payslip that high is a salary, not money passing through. Pure.
  */
-export const bigMoneyFlag = (reads: ReadonlyArray<IncomeProofRead | null | undefined>): string | null => {
-   const most = Math.max(0, ...reads.map((r) => (r?.readable && r.currency === 'PHP' && r.doc_type !== 'payslip' ? (r.monthly_in ?? 0) : 0)));
+type MoneyRead = Partial<Pick<IncomeProofRead, 'readable' | 'currency' | 'doc_type' | 'monthly_in'>>;
+export const bigMoneyFlag = (reads: ReadonlyArray<MoneyRead | null | undefined>): string | null => {
+   const most = Math.max(0, ...reads.map((r) => (r && r.readable !== false && r.currency === 'PHP' && r.doc_type !== 'payslip' ? (r.monthly_in ?? 0) : 0)));
    return most >= BIG_MONEY_IN ? `money doesn't fit them: about ₱${Math.round(most).toLocaleString('en-US')} a month comes in, ask where it is from` : null;
 };
 
@@ -274,6 +276,15 @@ export const goalResults = (problems: RuledProblem[], judged: unknown, missing: 
    });
 };
 
+/**
+ * Money that only passes through, and money that is bet away, never show how a loan is repaid, whatever the judges say
+ * (2026-12-22: "frequent liquidity" was called proof for ₱490k a month of other people's transfers). Pure.
+ */
+export const notProof = (goals: GoalResult[], goal: Goal[], because: string): GoalResult[] =>
+   goals.map((g) => (g.result === 'proven' && goal.includes(g.goal) ? { goal: g.goal, result: 'missing', because } : g));
+export const PASSES_THROUGH = 'A lot of money passes through the account, so their own pay is not clear.';
+export const BET_AWAY = 'Their history has betting in it, so what is left for a loan is not clear.';
+
 const AI_NAMES: Record<GoalCheck['challenger'], string> = { gemini: 'Gemini', deepseek: 'DeepSeek' };
 /** Who writes the evidence down and judges it (goalCheckRun.ts). */
 const WITNESS: GoalCheck['challenger'] = 'gemini';
@@ -286,6 +297,7 @@ export const goalCardLines = (c: GoalCheck | GoalCheckFailed | null | undefined)
    const [proven, missing] = [words('proven'), words('missing')];
    return {
       checks: [
+         ...(c.money ? [c.money.line] : []),
          ...c.problems.filter((p) => ourMisread(p) && p.ruling !== 'not_upheld').map((p) => `Two readings of the paper differ: ${bothSides(p)}. Look yourself`),
          ...c.problems.filter((p) => p.ruling === 'upheld' && !ourMisread(p)).map((p) => `Does not fit: ${bothSides(p)}`),
          ...c.problems.filter((p) => p.ruling === 'cant_tell' && !ourMisread(p)).map((p) => `Not clear: ${bothSides(p)}`)
@@ -305,7 +317,7 @@ export const bothSides = (p: Pick<Problem, 'one' | 'other'>): string =>
    `“${p.one.says.slice(0, 90)}” ${placeWords(p.one.where)}, “${p.other.says.slice(0, 90)}” ${placeWords(p.other.where)}`;
 
 const FITS = 'does not fit: ';
-const OPEN = 'not clear yet, ask: ';
+export const OPEN = 'not clear yet, ask: ';
 const NOT_SHOWN = 'Not shown yet: ';
 const NOT_CLEAR = 'Not clear yet, ';
 const NO_FIT = 'Does not fit, ';

@@ -9,6 +9,8 @@ export type GoalCheck = {
    challenger?: 'deepseek' | 'gemini' | null;
    papers_read_twice?: boolean | null;
    heard_first?: Record<string, string> | null;
+   /** Money that does not look like pay: the best guess and the question that settles it. */
+   money?: { kind: string; line: string; ask: string | null } | null;
    failed?: string | null;
 };
 export type GoalCheckView = {
@@ -45,6 +47,7 @@ export const goalCheckView = (c: GoalCheck | null | undefined): GoalCheckView | 
       failed: false,
       aiLine: c.challenger ? AI_LINE[c.challenger] : null,
       notes: [
+         c.money ? `🧭 ${c.money.line} A best guess from the lines of their history.${c.money.ask ? ` Ask: ${c.money.ask}` : ''}` : '',
          c.papers_read_twice === false ? 'The papers were read once only.' : '',
          ...Object.entries(c.heard_first ?? {}).map(([q, words]) => `Heard again (${q}). The first time it heard: “${words}”`)
       ].filter(Boolean),
