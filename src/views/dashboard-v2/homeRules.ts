@@ -67,11 +67,12 @@ export const getLimitLine = (
    // Only the small raise for paying on time is left: no better days to name.
    if (!((open?.fullAmount ?? 0) > 0)) return copy.onTime;
    const start = open?.fullFrom ? Date.parse(open.fullFrom) : Number.NaN;
-   // The loan's last due day, read as "Pay by" reads it (the server's due_date is midnight UTC, a day off in some zones).
-   const end = Date.parse(main.finalDeadline ?? main.deadline) - 60_000;
-   const from = shortDay(start, open?.zone ?? main.zone);
-   const to = shortDay(end, main.zone ?? open?.zone);
-   return from && to && end >= start ? copy.window(dayRange(from, to)) : copy.onTime;
+   // The window ends on the very day "Pay by" says, read the same way: two different days on one card would let them pay
+   // late. A loan in two payments ends later than its next payment: then no days are named.
+   const lastDay = dueDay({ deadline: main.finalDeadline ?? main.deadline, zone: main.zone });
+   const from = shortDay(start, main.zone);
+   const to = dueDay(main);
+   return from && to && lastDay === to && Date.parse(main.deadline) - 60_000 >= start ? copy.window(dayRange(from, to)) : copy.onTime;
 };
 
 /** Money waiting for them goes above the pay block while paying is still more than 3 days away (and with no loan). */
