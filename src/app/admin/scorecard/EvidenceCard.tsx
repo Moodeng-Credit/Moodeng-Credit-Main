@@ -1,6 +1,17 @@
 import { type ReactNode, useId, useState } from 'react';
 
-import { ChevronDown, Circle, CircleCheck, CircleDot, CircleHelp, Clock3, Minus, OctagonAlert, TriangleAlert } from 'lucide-react';
+import {
+   ChevronDown,
+   Circle,
+   CircleCheck,
+   CircleDot,
+   CircleHelp,
+   Clock3,
+   Maximize2,
+   Minus,
+   OctagonAlert,
+   TriangleAlert
+} from 'lucide-react';
 
 import type { EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { type AlsoRow, buildEvidenceCard, dayMonth, type EvidenceRow, type EvidenceState } from '@/app/admin/scorecard/evidenceRows';
@@ -9,6 +20,7 @@ import { MoneyLeftBlock } from '@/app/admin/scorecard/MoneyLeftBlock';
 import { noteAbout, notesForRow, type TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
 import { PayslipSplit } from '@/app/admin/scorecard/PayslipSplit';
 import { type Scorecard, WEAK_MUST_TITLE, weakMustText } from '@/app/admin/scorecard/scorecardModel';
+import { mayHavePaper, type RowPapers } from '@/app/admin/scorecard/useRowPapers';
 import type { LandedPay } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import type { DossierUser, LoanOutcome } from '@/app/admin/user/userDossierModel';
 import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
@@ -46,6 +58,9 @@ const OUTCOME: Record<LoanOutcome, { box: string; word: string }> = {
    requested: { box: 'border border-dashed border-[#4a3a66]', word: 'requested' }
 };
 
+const ROW_BTN =
+   'inline-flex items-center gap-1 rounded px-1 py-0.5 text-[13px] font-semibold text-[#c9a7ff] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7]';
+
 /** Their own words about a paper, on the day they wrote them. Never in a recording of the team's screen either. */
 function TheirNote({ n, about }: { n: TeamPaperNote; about?: boolean }) {
    return (
@@ -68,17 +83,20 @@ function Row({
    narrow,
    detail,
    notes,
+   papers,
    startOpen = false
 }: {
    r: EvidenceRow;
    narrow: boolean;
    detail?: { label: string; body: ReactNode };
    notes?: TeamPaperNote[];
+   papers?: RowPapers;
    startOpen?: boolean;
 }) {
    const [open, setOpen] = useState(startOpen);
    const id = useId();
    const { Icon, tone } = LOOK[r.state];
+   const see = papers && mayHavePaper(r) ? papers : null;
    return (
       <li className="border-t border-[#2a1453] py-2.5" data-cell={r.key} data-state={r.state}>
          <div className={narrow ? '' : 'grid grid-cols-[12.5rem_minmax(0,1fr)] gap-x-4'}>
@@ -97,20 +115,42 @@ function Row({
                {notes?.map((n) => (
                   <TheirNote key={n.paper} n={n} />
                ))}
-               {detail ? (
-                  <button
-                     aria-controls={id}
-                     aria-expanded={open}
-                     className="-ml-1 mt-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-[13px] font-semibold text-[#c9a7ff] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7]"
-                     onClick={() => setOpen((v) => !v)}
-                     type="button"
-                  >
-                     {open ? `Hide ${detail.label}` : `Show ${detail.label}`}
-                     <ChevronDown
-                        aria-hidden="true"
-                        className={`size-3.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
-                     />
-                  </button>
+               {see || detail ? (
+                  <div className="-ml-1 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                     {see ? (
+                        <button
+                           aria-label={`See the paper: ${r.label}`}
+                           className={ROW_BTN}
+                           data-testid="see-paper"
+                           aria-busy={see.opening === r.key || undefined}
+                           onClick={() => see.opening !== r.key && see.see(r)}
+                           type="button"
+                        >
+                           <Maximize2 aria-hidden="true" className="size-3.5" />
+                           {see.opening === r.key ? 'Opening…' : 'See the paper'}
+                        </button>
+                     ) : null}
+                     {detail ? (
+                        <button
+                           aria-controls={id}
+                           aria-expanded={open}
+                           className={ROW_BTN}
+                           onClick={() => setOpen((v) => !v)}
+                           type="button"
+                        >
+                           {open ? `Hide ${detail.label}` : `Show ${detail.label}`}
+                           <ChevronDown
+                              aria-hidden="true"
+                              className={`size-3.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+                           />
+                        </button>
+                     ) : null}
+                  </div>
+               ) : null}
+               {see?.say?.row === r.key ? (
+                  <p className="mt-0.5 text-[#a89bb8]" role="status">
+                     {see.say.text}
+                  </p>
                ) : null}
                {detail && open ? (
                   <div className="mt-2" id={id}>
@@ -146,7 +186,8 @@ export function EvidenceCardBody({
    said,
    landed,
    payslipInOtherName = false,
-   notes
+   notes,
+   papers
 }: {
    card: Scorecard;
    checklist: EmmaChecklist | null;
@@ -160,6 +201,8 @@ export function EvidenceCardBody({
    payslipInOtherName?: boolean;
    /** What they wrote next to their papers on the loan form. */
    notes?: TeamPaperNote[];
+   /** Opens the papers behind a row (useRowPapers.ts); left out, the rows have no such button. */
+   papers?: RowPapers;
 }) {
    const view = buildEvidenceCard(card, checklist, user, landed, payslipInOtherName);
    const weak = weakMustText(view.weakMusts);
@@ -211,7 +254,15 @@ export function EvidenceCardBody({
          </div>
          <ul className="mt-3 border-b border-[#2a1453]">
             {view.rows.map((r) => (
-               <Row detail={detailOf(r)} key={r.key} narrow={narrow} notes={notesForRow(notes, r.key)} r={r} startOpen={r.key === 'left'} />
+               <Row
+                  detail={detailOf(r)}
+                  key={r.key}
+                  narrow={narrow}
+                  notes={notesForRow(notes, r.key)}
+                  papers={papers}
+                  r={r}
+                  startOpen={r.key === 'left'}
+               />
             ))}
          </ul>
          {notesForRow(notes, null).map((n) => (

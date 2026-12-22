@@ -240,6 +240,7 @@ export default function RequestDocuments({ papers, files }: { papers: RowPaper[]
                order={[...docs.papers.flatMap((p) => p.items), ...docs.others].map((i) => i.key)}
                setOpen={files.setOpen}
                urls={urls}
+               userId={files.userId}
             />
          ) : null}
       </div>

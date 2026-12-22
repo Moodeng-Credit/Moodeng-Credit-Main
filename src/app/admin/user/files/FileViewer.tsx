@@ -1,26 +1,63 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { ChevronLeft, ChevronRight, ExternalLink, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, PanelRight, RotateCw, X } from 'lucide-react';
 
+import type { EvidenceKey } from '@/app/admin/scorecard/evidenceRows';
 import { freshLink } from '@/app/admin/user/files/filesApi';
 import type { SentItem } from '@/app/admin/user/files/filesModel';
 import { LabelAsk, LabelLines, type Mark, Tile } from '@/app/admin/user/files/FilesSection';
+import { PaperStage, type StageMark } from '@/app/admin/user/files/PaperStage';
+import '@/app/admin/user/files/paperTheatre.css';
+import { openPdf, type PdfPages } from '@/app/admin/user/files/pdfPages';
+import { MARK_LOOK, ROW_LOOK, splitMarks } from '@/app/admin/user/files/theatreModel';
+import { useMarks } from '@/app/admin/user/files/useMarks';
 
-// One file, large, next to its label. Left and right arrows go through every page of every file in the list, so a person
-// can check a whole send without going back. Esc closes it.
+// A paper on the big screen: the page on a dark stage as large as the window, with the useful parts circled by the AI,
+// and beside it the list of those parts and the paper's label. Opened from "Files they sent", a loan request, or a row of
+// the evidence card (`about`), which then says what to look for. Left and right arrows go through every page; Esc lets go
+// of a picked part first, then closes.
 
 const BTN =
    'inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#3d1f6e] px-3 text-[13px] font-semibold text-white hover:bg-[#241044] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7] disabled:opacity-40';
+const LINK =
+   'inline-flex items-center gap-1 rounded text-[13px] font-semibold text-[#c9a7ff] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7]';
+
+export type About = { row: EvidenceKey; label: string; fact: string };
+
+function MarkRow({ m, on, onPick }: { m: StageMark; on: boolean; onPick: (id: string | null) => void }) {
+   const look = MARK_LOOK[m.mark.kind];
+   return (
+      <li>
+         <button
+            aria-pressed={on}
+            className={`flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-[#241044] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7] ${on ? 'bg-[#241044]' : ''}`}
+            onClick={() => onPick(on ? null : m.id)}
+            type="button"
+         >
+            <span aria-hidden="true" className="pt-dot" data-tone={look.tone}>
+               {m.no}
+            </span>
+            <span className="min-w-0 text-[13px] leading-snug">
+               <span className="block font-semibold text-white">{look.name}</span>
+               <span className="block break-words text-[#cfc6dd]">{m.mark.text}</span>
+            </span>
+         </button>
+      </li>
+   );
+}
 
 export default function FileViewer({
+   userId,
    items,
    order,
    open,
    setOpen,
    onClose,
    onMark,
-   urls
+   urls,
+   about
 }: {
+   userId: string;
    items: SentItem[];
    /** The keys in the order the list shows them, fixed when the viewer opens (a mark must not move the next file). */
    order: string[];
@@ -29,53 +66,130 @@ export default function FileViewer({
    onClose: () => void;
    onMark: Mark;
    urls: Record<string, string>;
+   /** The evidence row it was opened from. */
+   about?: About;
 }) {
    const dialog = useRef<HTMLDialogElement>(null);
    const keys = useRef(order).current;
    const [failed, setFailed] = useState(false);
+   const [wide, setWide] = useState(false);
+   const [picked, setPicked] = useState<string | null>(null);
    const item = items.find((i) => i.key === open.key);
    const file = item?.files[open.file];
-   const pages = keys.flatMap((key) => (items.find((i) => i.key === key)?.files ?? []).map((_, n) => ({ key, file: n })));
+   const pages = keys.flatMap((key) => (items.find((i) => i.key === key)?.files ?? []).map((f, n) => ({ key, file: n, sent: f })));
    const at = pages.findIndex((p) => p.key === open.key && p.file === open.file);
-   const go = (step: number) => {
-      const next = pages[at + step];
-      if (next) {
-         setFailed(false);
-         setOpen(next);
-      }
-   };
+   const found = useMarks(
+      userId,
+      pages.map((p) => p.sent),
+      file,
+      Boolean(about)
+   );
 
    useEffect(() => {
       const el = dialog.current;
-      if (el && !el.open) el.showModal?.();
+      if (!el || el.open) return;
+      el.showModal?.();
+      // Not the first button: its ring would be the first thing seen.
+      el.focus();
    }, []);
 
-   // A PDF shows in the page on a computer; phones only draw its first page, so there it opens in a new tab.
-   const [pdf, setPdf] = useState<{ path: string; url: string } | null>(null);
+   // A PDF is drawn page by page, so it zooms and carries marks like a photo.
+   const [pdf, setPdf] = useState<{ path: string; pages: PdfPages } | 'failed' | null>(null);
+   const [pdfPage, setPdfPage] = useState(1);
+   const [shown, setShown] = useState<{ path: string; page: number; src: string } | null>(null);
    const pdfFile = file?.kind === 'pdf' ? file : null;
    const pdfPath = pdfFile?.path;
    useEffect(() => {
-      if (!pdfFile || !window.matchMedia?.('(min-width: 768px) and (pointer: fine)').matches) return;
+      setPdf(null);
+      if (!pdfFile) return undefined;
       let live = true;
-      let url: string | null = null;
-      // Its own copy, not the storage link: storage may refuse to be shown inside a page. No copy = the button below.
+      let mine: PdfPages | null = null;
       void freshLink(pdfFile)
          .then((link) => fetch(link))
-         .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
-         .then((b) => {
-            if (!live) return;
-            url = URL.createObjectURL(new Blob([b], { type: 'application/pdf' }));
-            setPdf({ path: pdfFile.path, url });
+         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+         .then(openPdf)
+         .then((p) => {
+            mine = p;
+            if (live) setPdf({ path: pdfFile.path, pages: p });
+            else p.close();
          })
-         .catch(() => undefined);
+         .catch(() => live && setPdf('failed'));
       return () => {
          live = false;
-         if (url) URL.revokeObjectURL(url);
+         mine?.close();
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [pdfPath]);
+   const pdfNow = pdf && pdf !== 'failed' && pdf.path === pdfPath ? pdf.pages : null;
+   const count = pdfNow?.count ?? 1;
+   useEffect(() => {
+      if (!pdfNow || !pdfPath) return undefined;
+      let live = true;
+      void pdfNow.page(pdfPage).then(
+         (src) => live && setShown({ path: pdfPath, page: pdfPage, src }),
+         () => live && setPdf('failed')
+      );
+      return () => {
+         live = false;
+      };
+   }, [pdfNow, pdfPage, pdfPath]);
+
+   // Their screen recordings play right here.
+   const videoFile = file?.kind === 'video' ? file : null;
+   const videoPath = videoFile?.path;
+   const [video, setVideo] = useState<{ path: string; src: string } | null>(null);
+   useEffect(() => {
+      if (!videoFile) return undefined;
+      let live = true;
+      void freshLink(videoFile).then(
+         (link) => live && setVideo({ path: videoFile.path, src: link }),
+         () => undefined
+      );
+      return () => {
+         live = false;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [videoPath]);
 
    if (!item || !file) return null;
+   const page = file.kind === 'pdf' ? pdfPage : 1;
+   const to = (next: { key: string; file: number } | undefined, pageNo = 1) => {
+      if (!next) return;
+      setFailed(false);
+      setPicked(null);
+      setPdfPage(pageNo);
+      setOpen({ key: next.key, file: next.file });
+   };
+   const go = (step: number) => {
+      if (file.kind === 'pdf' && page + step >= 1 && page + step <= count) to(open, page + step);
+      else to(pages[at + step]);
+   };
+   const src =
+      file.kind === 'photo' ? urls[file.path] : shown && shown.path === file.path && shown.page === page && pdfNow ? shown.src : undefined;
+
+   const marks = found.of(file);
+   const row = about ? ROW_LOOK[about.row] : null;
+   const { main, rest } = splitMarks(Array.isArray(marks) ? marks : [], page, row?.kinds ?? null);
+   const numbered: StageMark[] = [...main, ...rest].map((mark, i) => ({
+      mark,
+      id: `${mark.kind}:${mark.page}:${mark.x}:${mark.y}`,
+      no: i + 1,
+      main: i < main.length
+   }));
+   /** Other pages of this row that do have what it is about, to go straight there. */
+   const elsewhere =
+      row && !main.length
+         ? pages.flatMap((p) => {
+              const m = found.of(p.sent);
+              const hit = Array.isArray(m) ? m.find((x) => row.kinds.includes(x.kind)) : undefined;
+              return hit && !(p.key === open.key && p.file === open.file && hit.page === page) ? [{ ...p, page: hit.page }] : [];
+           })[0]
+         : undefined;
+   const hits = (n: number): number => {
+      const m = found.of(pages[n].sent);
+      return row && Array.isArray(m) ? m.filter((x) => row.kinds.includes(x.kind)).length : 0;
+   };
+
    const openTab = () => {
       // Opened before the wait: a tab opened after it is blocked by the browser.
       const tab = window.open('', '_blank');
@@ -89,85 +203,187 @@ export default function FileViewer({
          }
       );
    };
+   const first = at <= 0 && page <= 1;
+   const last = at >= pages.length - 1 && page >= count;
    return (
       <dialog
-         aria-label={item.name}
-         className="m-auto h-[min(900px,94dvh)] w-[min(1180px,96vw)] max-w-none overflow-hidden rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-0 text-white backdrop:bg-black/60"
-         onClick={(e) => e.target === dialog.current && onClose()}
+         aria-label={about ? `${about.label}: ${item.name}` : item.name}
+         className="pt ph-no-capture"
+         data-clarity-mask="true"
+         data-wide={wide || undefined}
+         onCancel={(e) => {
+            if (!picked) return;
+            e.preventDefault();
+            setPicked(null);
+         }}
          onClose={onClose}
          onKeyDown={(e) => {
+            // The call page closes its own sheet on Esc: here Esc only closes the picture.
+            if (e.key === 'Escape') e.stopPropagation();
             if ((e.target as HTMLElement).tagName === 'SELECT') return;
             if (e.key === 'ArrowRight') go(1);
             if (e.key === 'ArrowLeft') go(-1);
-            // The call page closes its own sheet on Esc: here Esc only closes the picture.
-            if (e.key === 'Escape') e.stopPropagation();
          }}
          ref={dialog}
+         tabIndex={-1}
       >
-         <div className="flex h-full flex-col md:flex-row">
-            <div className="flex min-h-0 flex-1 items-center justify-center bg-[#14062b] p-4">
-               {file.kind === 'photo' && urls[file.path] ? (
-                  <img
-                     alt={`${item.name}, as they sent it`}
-                     className="max-h-full max-w-full object-contain"
-                     key={file.path}
-                     src={urls[file.path]}
-                  />
-               ) : pdf && pdf.path === file.path ? (
-                  <iframe className="h-full w-full rounded-lg border-0 bg-white" src={pdf.url} title={`${item.name}, as they sent it`} />
-               ) : (
-                  <div className="space-y-3 text-center">
+         <div className="pt-left">
+            <div className="pt-bar">
+               <p className="pt-title">
+                  {about ? about.label : item.name}
+                  <span>{[about ? item.name : null, count > 1 ? `page ${page} of ${count}` : null].filter(Boolean).join(', ')}</span>
+               </p>
+               <button
+                  aria-label={wide ? 'Show the list' : 'Hide the list'}
+                  aria-pressed={wide}
+                  className="pt-icon pt-only-wide"
+                  onClick={() => setWide((w) => !w)}
+                  title={wide ? 'Show the list' : 'Hide the list'}
+                  type="button"
+               >
+                  <PanelRight aria-hidden="true" />
+               </button>
+               <button aria-label="Close" className="pt-icon" onClick={() => dialog.current?.close()} title="Close" type="button">
+                  <X aria-hidden="true" />
+               </button>
+            </div>
+            {src ? (
+               <PaperStage
+                  alt={`${item.name}, as they sent it`}
+                  key={`${file.path}:${page}`}
+                  marks={numbered}
+                  onPick={setPicked}
+                  picked={picked}
+                  src={src}
+               />
+            ) : file.kind === 'video' && video?.path === file.path ? (
+               <div className="pt-stage">
+                  <video className="pt-video" controls key={file.path} playsInline src={video.src} />
+               </div>
+            ) : file.kind === 'pdf' && pdf !== 'failed' ? (
+               <div className="pt-stage">
+                  <p className="pt-word">Opening the PDF…</p>
+               </div>
+            ) : (
+               <div className="pt-stage">
+                  <div className="pt-word">
                      <Tile className="mx-auto h-32 w-24" file={file} url={undefined} />
-                     <p className="max-w-xs text-sm text-[#a89bb8]">
+                     <p>
                         {file.kind === 'pdf'
-                           ? 'A PDF. Open it in a new tab if it does not show here.'
+                           ? 'This PDF does not open here. It may still be locked with a password.'
                            : file.kind === 'heic'
                              ? 'This iPhone photo type does not show in the browser. Open it to download it.'
                              : 'This cannot be shown here.'}
                      </p>
-                     <button className={BTN} onClick={openTab} type="button">
-                        <ExternalLink aria-hidden="true" className="size-4" /> Open the file
+                     <button className="pt-button" onClick={openTab} type="button">
+                        <ExternalLink aria-hidden="true" /> Open the file
                      </button>
                   </div>
-               )}
-            </div>
-            <div className="flex w-full shrink-0 flex-col gap-4 overflow-y-auto border-t border-[#2a1453] p-5 md:w-[21rem] md:border-l md:border-t-0">
-               <div className="flex items-start justify-between gap-3">
-                  <h3 className="text-lg font-bold leading-snug text-white">{item.name}</h3>
-                  <button
-                     aria-label="Close"
-                     className="-mr-1 -mt-1 rounded-lg p-1.5 text-[#a89bb8] hover:bg-[#241044] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7]"
-                     onClick={onClose}
-                     type="button"
-                  >
-                     <X aria-hidden="true" className="size-5" />
+               </div>
+            )}
+            {pages.length > 1 || count > 1 ? (
+               <div className="pt-strip">
+                  <button aria-label="Previous page" className="pt-icon" disabled={first} onClick={() => go(-1)} type="button">
+                     <ChevronLeft aria-hidden="true" />
+                  </button>
+                  <div className="pt-thumbs">
+                     {pages.map((p, n) => {
+                        const name = items.find((i) => i.key === p.key)?.name ?? 'File';
+                        const spots = hits(n);
+                        return (
+                           <button
+                              aria-current={n === at || undefined}
+                              aria-label={`${name}, ${n + 1} of ${pages.length}${spots ? `, ${spots} marked` : ''}`}
+                              className="pt-thumb"
+                              key={`${p.key}:${p.file}`}
+                              onClick={() => to(p)}
+                              ref={n === at ? (el) => el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) : undefined}
+                              title={name}
+                              type="button"
+                           >
+                              <Tile className="block h-14 w-11" file={p.sent} url={urls[p.sent.path]} />
+                              {spots ? <span aria-hidden="true">{spots}</span> : null}
+                           </button>
+                        );
+                     })}
+                  </div>
+                  <button aria-label="Next page" className="pt-icon" disabled={last} onClick={() => go(1)} type="button">
+                     <ChevronRight aria-hidden="true" />
                   </button>
                </div>
-               <div className="space-y-1.5">
+            ) : null}
+         </div>
+         <div className="pt-side bg-[#1c0a3a] text-white">
+            {about ? (
+               <div>
+                  <h3 className="text-lg font-bold leading-snug text-white">{about.label}</h3>
+                  <p className="mt-0.5 text-[13px] leading-snug text-white">{about.fact}</p>
+               </div>
+            ) : null}
+            {found.markable ? (
+               <section aria-label="Marked on this page" data-testid="paper-marks">
+                  <h4 className="text-sm font-bold text-white">{about ? 'Look here' : 'Useful parts'}</h4>
+                  <div aria-live="polite" className="mt-1 text-[13px] text-[#a89bb8]">
+                     {marks === undefined || marks === 'looking' ? (
+                        <p className="animate-pulse motion-reduce:animate-none">Our AI is looking for the useful parts…</p>
+                     ) : marks === 'failed' ? (
+                        <p>
+                           Our AI could not mark this one.{' '}
+                           <button className={LINK} onClick={found.again} type="button">
+                              <RotateCw aria-hidden="true" className="size-3.5" /> Try again
+                           </button>
+                        </p>
+                     ) : !main.length ? (
+                        <p>
+                           {row?.none ?? 'Nothing marked on this page.'}{' '}
+                           {elsewhere ? (
+                              <button className={LINK} onClick={() => to(elsewhere, elsewhere.page)} type="button">
+                                 Go to the page that has it
+                              </button>
+                           ) : null}
+                        </p>
+                     ) : null}
+                  </div>
+                  {main.length ? (
+                     <ul className="-mx-2 mt-1">
+                        {numbered.slice(0, main.length).map((m) => (
+                           <MarkRow key={m.id} m={m} on={m.id === picked} onPick={setPicked} />
+                        ))}
+                     </ul>
+                  ) : null}
+                  {rest.length ? (
+                     <>
+                        <h4 className="mt-3 text-sm font-bold text-white">Also on this page</h4>
+                        <ul className="-mx-2 mt-1">
+                           {numbered.slice(main.length).map((m) => (
+                              <MarkRow key={m.id} m={m} on={m.id === picked} onPick={setPicked} />
+                           ))}
+                        </ul>
+                     </>
+                  ) : null}
+                  {Array.isArray(marks) ? (
+                     <p className="mt-2 text-[13px] leading-snug text-[#a89bb8]">
+                        Marked by our AI. It can miss a line, so look at the page too.
+                     </p>
+                  ) : null}
+               </section>
+            ) : null}
+            <section className={found.markable || about ? 'border-t border-[#2a1453] pt-4' : ''}>
+               <h4 className="text-[15px] font-bold leading-snug text-white">{item.name}</h4>
+               <div className="mt-1 space-y-1.5">
                   <LabelLines item={item} />
                </div>
-               <LabelAsk item={item} key={item.key} onMark={onMark} />
-               {file.name ? <p className="break-all text-[13px] text-[#a89bb8]">File name: {file.name}</p> : null}
-               <button className={`${BTN} self-start`} onClick={openTab} type="button">
-                  <ExternalLink aria-hidden="true" className="size-4" /> Open full size
-               </button>
-               {failed ? (
-                  <p className="text-[13px] font-semibold text-red-300" role="alert">
-                     Could not open it. Try again.
-                  </p>
-               ) : null}
-               <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-                  <button aria-label="Previous file" className={BTN} disabled={at <= 0} onClick={() => go(-1)} type="button">
-                     <ChevronLeft aria-hidden="true" className="size-4" /> Back
-                  </button>
-                  <span className="text-[13px] tabular-nums text-[#a89bb8]">
-                     {at + 1} of {pages.length}
-                  </span>
-                  <button aria-label="Next file" className={BTN} disabled={at >= pages.length - 1} onClick={() => go(1)} type="button">
-                     Next <ChevronRight aria-hidden="true" className="size-4" />
-                  </button>
-               </div>
-            </div>
+            </section>
+            <LabelAsk item={item} key={item.key} onMark={onMark} />
+            {file.name ? <p className="break-all text-[13px] text-[#a89bb8]">File name: {file.name}</p> : null}
+            <button className={`${BTN} self-start`} onClick={openTab} type="button">
+               <ExternalLink aria-hidden="true" className="size-4" /> Open in a new tab
+            </button>
+            {failed ? (
+               <p className="text-[13px] font-semibold text-red-300" role="alert">
+                  Could not open it. Try again.
+               </p>
+            ) : null}
          </div>
       </dialog>
    );
