@@ -81,9 +81,16 @@ Deno.test('logos, other files and too many or too big files are left out and nam
    assertEquals(r.status, 'nothing');
    assertEquals(r.files?.map((f) => f.at), ['skipped', 'skipped', 'skipped', 'skipped']);
    assertEquals(t.log.proofs.length, 0);
+   assertEquals(t.log.told.length, 1);
    const many = setup(Array.from({ length: 12 }, (_, i) => ({ name: `${i}.pdf`, bytes: pdf(String(i)), kind: 'history' as const })));
    const m = await processEmailPapers(many.deps, JOB);
    assertEquals(m.files?.filter((f) => f.at === 'skipped').length, 2);
+});
+
+Deno.test('only a logo in their signature: no post to the team', async () => {
+   const t = setup([{ name: 'logo.png', bytes: jpg(900), kind: 'history' }]);
+   assertEquals((await processEmailPapers(t.deps, JOB)).status, 'nothing');
+   assertEquals(t.log.told, []);
 });
 
 Deno.test('a locked PDF is never shown to the sorter and goes in unsorted', async () => {

@@ -190,7 +190,7 @@ export const processEmailPapers = async (deps: EmailPapersDeps, id: string): Pro
          const n = i + 1;
          const name = f.name?.trim().slice(0, 120) || `file ${n}`;
          if (has(n)) continue;
-         const skip = (why: string) => keep({ n, name, kind: null, at: 'skipped', why });
+         const skip = (why: string, kind: PaperKind | null = null) => keep({ n, name, kind, at: 'skipped', why });
          if (n > MAX_FILES) await skip(`Only the first ${MAX_FILES} files are taken.`);
          else if ((f.size ?? 0) > MAX_BYTES) await skip('Over 10 MB.');
          else {
@@ -198,7 +198,7 @@ export const processEmailPapers = async (deps: EmailPapersDeps, id: string): Pro
             const type = sniffFile(bytes);
             if (bytes.length > MAX_BYTES) await skip('Over 10 MB.');
             else if (!type) await skip('Not a PDF or a photo.');
-            else if (type.mime !== 'application/pdf' && bytes.length < MIN_PICTURE_BYTES) await skip(`A small picture (${kb(bytes.length)}), like a logo.`);
+            else if (type.mime !== 'application/pdf' && bytes.length < MIN_PICTURE_BYTES) await skip(`A small picture (${kb(bytes.length)}), like a logo.`, 'not_a_paper');
             else ready.push({ n, name, bytes, type });
          }
       }
@@ -233,8 +233,9 @@ export const processEmailPapers = async (deps: EmailPapersDeps, id: string): Pro
       done.sort((a, b) => a.n - b.n);
       const added = done.filter((f) => f.at !== 'skipped');
       await deps.save(id, { status: added.length ? 'done' : 'nothing', result: done });
-      // The proof link posts for itself (proofRequests.ts). This says what that post doesn't: bills, GScores, left out.
-      if (done.some((f) => f.at !== 'proof'))
+      // The proof link posts for itself (proofRequests.ts). This says what that post doesn't: bills, GScores, a file we
+      // could not take. A logo in their signature is no news.
+      if (done.some((f) => f.at === 'card' || (f.at === 'skipped' && f.kind !== 'not_a_paper')))
          await deps.tell(userId, (who) => [`📧 ${who} emailed ${plural(done.length, 'file')} to support@`, ...done.map(fileLine)].join('\n'));
       return { ok: true, status: added.length ? 'done' : 'nothing', files: done };
    } catch (err) {
@@ -327,10 +328,15 @@ export const emailPapersDeps = (svc: SupabaseClient): EmailPapersDeps => {
          must(found.error, 'proof link');
          let row = found.data as { token: string; status: string } | null;
          if (row && row.status !== 'open') return; // sent on an earlier try
-         if (!row) {
+         const asked = items.map((i) => ({ ...i, kind: 'proof', hint: null }));
+         if (row) {
+            // Made on an earlier try that broke before the send: the files may be sorted differently now.
+            const { error } = await svc.from('proof_requests').update({ items: asked }).eq('id', id).eq('status', 'open');
+            must(error, 'proof link');
+         } else {
             const made = await svc
                .from('proof_requests')
-               .insert({ id, user_id: userId, created_by: EMAIL_PAPERS, items: items.map((i) => ({ ...i, kind: 'proof', hint: null })) })
+               .insert({ id, user_id: userId, created_by: EMAIL_PAPERS, items: asked })
                .select('token, status')
                .single();
             must(made.error, 'proof link');
@@ -368,16 +374,21 @@ export const emailPapersDeps = (svc: SupabaseClient): EmailPapersDeps => {
 };
 
 /**
- * {"email_papers_dry": "<Message-ID>"}: what would happen with an email we already got. Writes nothing, tells nobody, and
+ * {"email_papers_dry": "<Message-ID>"} (or Resend's own id of it): what would happen with an email we already got. Writes nothing, tells nobody, and
  * says no name or address.
  */
 export const emailPapersDry = async (svc: SupabaseClient, messageId: string) => {
    const deps = emailPapersDeps(svc);
    const want = messageId.replace(/[<>\s]/g, '');
-   const list = (await resendGet('?limit=100')) as { data?: Array<{ id: string; message_id?: string | null }> };
-   const hit = (list.data ?? []).find((e) => String(e.message_id ?? '').replace(/[<>\s]/g, '') === want);
-   if (!hit) return { ok: false, error: 'email not found', looked_at: list.data?.length ?? 0, has_message_id: list.data?.[0]?.message_id !== undefined };
-   const mail = await deps.mail(hit.id);
+   let emailId = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(want) ? want : null;
+   if (!emailId) {
+      const same = (x: unknown) => String(x ?? '').replace(/[<>\s]/g, '') === want;
+      const list = ((await resendGet('?limit=100')) as { data?: Array<{ id: string; message_id?: string | null; created_at?: string }> }).data ?? [];
+      emailId = list.find((e) => same(e.message_id))?.id ?? null;
+      // A list without Message-IDs: the ids and times, to ask again with the right one.
+      if (!emailId) return { ok: false, error: 'email not found', newest: list.slice(0, 15).map((e) => ({ id: e.id, at: e.created_at, has_message_id: !!e.message_id })) };
+   }
+   const mail = await deps.mail(emailId);
    const files = [];
    for (const f of mail.files.slice(0, MAX_FILES)) {
       const bytes = await deps.download(f);
