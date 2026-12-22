@@ -41,6 +41,15 @@ const NOTHING_ON_IT = /\bblank\b|\bempty (image|photo|picture|page)\b|(all|compl
 const NO_DATES = /^\s*nodate\s*:/i;
 const NAMED = /^\s*(home|receipt|qr|id|payslip|bill|other)\s*:/i;
 
+/** The first words about a photo that is no paper, without what they say of something behind it ("an unreadable certificate in the background"). */
+const ofThePhoto = (why: string): string =>
+   why
+      .replace(NAMED, '')
+      .split(/[;.\n]/)[0]
+      .split(/,|\band\b|\bwith\b/i)
+      .filter((part) => !/\bbackground\b|\bon the wall\b/i.test(part))
+      .join(',');
+
 type Read = { readable: boolean; unreadable_reason: string | null; doc_type: string };
 /**
  * Could this picture not be read, as opposed to read and found not to be proof, or showing only part of a paper? The
@@ -53,7 +62,7 @@ export const photoUnread = (doc: Read, pdfPage = false): boolean => {
    const why = (doc.unreadable_reason ?? '').trim();
    if (NOTHING_ON_IT.test(why)) return !pdfPage;
    if (NO_DATES.test(why)) return false;
-   return !why || CANT_READ.test(doc.doc_type === 'other' ? why.replace(NAMED, '').split(/[;.\n]/)[0] : why);
+   return !why || CANT_READ.test(doc.doc_type === 'other' ? ofThePhoto(why) : why);
 };
 /** The team's reason. "cannot be read" also makes the statement step call it unreadable (statementRead BLUR). Pure. */
 export const unreadReason = (page: number, pages: number, why: string | null): string =>
