@@ -213,10 +213,13 @@ describe('follow-up page (sample)', () => {
       expect(panel.querySelectorAll('[data-testid="call-row"]').length).toBe(before - 1);
    });
 
-   it('Soon tab: due today and in the next 2 days on top, the rest under it', async () => {
+   it('Soon tab: due in the next 3 days on top and counted for today, with what an extension costs; the rest can wait', async () => {
       await click(Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]')).find((t) => t.textContent?.startsWith('Soon'))!);
       const titles = Array.from(container.querySelectorAll('[role="tabpanel"] h2')).map((h) => h.textContent);
-      expect(titles.slice(0, 2)).toEqual(['Due today and in the next 2 days', 'Due in 3 to 10 days']);
+      expect(titles.slice(0, 2)).toEqual(['Due today and in the next 3 days', 'Due in 4 to 10 days']);
+      expect(container.querySelector('[data-testid="follow-up-today"]')!.textContent).toBe('1 left today · 1 done');
+      expect(container.querySelectorAll('[data-testid="follow-up-extend"]')).toHaveLength(1);
+      expect(container.querySelector('[data-testid="follow-up-extend"]')!.textContent).toContain('1 week: +$1, pays $30.00 by Dec 27');
    });
 
    it('Contract tab: who signed and when, the text, and Copy', async () => {
