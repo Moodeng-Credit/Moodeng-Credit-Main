@@ -10,8 +10,9 @@ import type { Mark } from '@/app/admin/user/files/FilesSection';
 /** Links to the pictures last 10 minutes; a request can stay open for longer. */
 const LINK_MS = 8 * 60_000;
 
-/** The files and link answers of one opened request, read once: the documents and "Ask for what's missing" share them. */
-export function useRequestFiles(userId: string, papers: RowPaper[]) {
+/** The files and link answers of one opened request, read once: the documents and "Ask for what's missing" share them.
+ *  `on` false = nothing is read yet. */
+export function useRequestFiles(userId: string, papers: RowPaper[], on = true) {
    const [load, setLoad] = useState<FilesLoad | null>(null);
    const [failed, setFailed] = useState(false);
    const [turn, setTurn] = useState(0);
@@ -23,6 +24,7 @@ export function useRequestFiles(userId: string, papers: RowPaper[]) {
       let live = true;
       setLoad(null);
       setFailed(false);
+      if (!on) return undefined;
       loadFiles(userId).then(
          (l) => live && setLoad(l),
          () => live && setFailed(true)
@@ -30,7 +32,7 @@ export function useRequestFiles(userId: string, papers: RowPaper[]) {
       return () => {
          live = false;
       };
-   }, [userId, turn]);
+   }, [userId, turn, on]);
 
    const view = useMemo<FilesView | null>(() => (load ? filesTheySent(load.input) : null), [load]);
    const docs = useMemo<RequestDocuments>(() => requestDocuments(papers, view?.items ?? []), [papers, view]);
@@ -54,6 +56,7 @@ export function useRequestFiles(userId: string, papers: RowPaper[]) {
       setLoad((cur) => (cur ? { ...cur, input: { ...cur.input, checks: labels.checks, sentFor: labels.sentFor } } : cur));
    };
    return {
+      userId,
       items: view?.items ?? [],
       docs,
       answers,

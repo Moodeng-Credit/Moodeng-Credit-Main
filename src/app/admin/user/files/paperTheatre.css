@@ -1,0 +1,348 @@
+/* The big view of a paper (FileViewer.tsx): a dark stage as large as the window, and the page's own light or dark list
+   beside it. The stage keeps its own colours: a paper is easiest to read with the lights off, in either admin look. */
+.pt {
+   --pay: #0c9a4b;
+   --owe: #c56a00;
+   --bet: #d81f45;
+   --info: #3b62e8;
+   position: fixed;
+   inset: 0;
+   width: 100vw;
+   height: 100dvh;
+   max-width: none;
+   max-height: none;
+   margin: 0;
+   padding: 0;
+   border: 0;
+   overflow: hidden;
+   background: #0d0914;
+}
+.pt[open] {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr) 21.5rem;
+   animation: pt-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.pt:focus {
+   outline: none;
+}
+.pt[data-wide] {
+   grid-template-columns: minmax(0, 1fr) 0;
+}
+.pt[data-wide] .pt-side {
+   visibility: hidden;
+}
+.pt::backdrop {
+   background: #0d0914;
+}
+.pt-left {
+   display: flex;
+   flex-direction: column;
+   min-width: 0;
+   min-height: 0;
+}
+.pt-side {
+   display: flex;
+   flex-direction: column;
+   gap: 1rem;
+   min-height: 0;
+   overflow-y: auto;
+   overscroll-behavior: contain;
+   padding: 1.25rem;
+}
+
+.pt-bar {
+   display: flex;
+   align-items: center;
+   gap: 0.25rem;
+   padding: 0.5rem 0.5rem 0.5rem 1.25rem;
+}
+.pt-title {
+   flex: 1;
+   min-width: 0;
+   overflow: hidden;
+   text-overflow: ellipsis;
+   white-space: nowrap;
+   font-size: 0.9375rem;
+   font-weight: 700;
+   color: #f4f0fb;
+}
+.pt-title span {
+   margin-left: 0.625rem;
+   font-size: 0.8125rem;
+   font-weight: 400;
+   color: #aea4c0;
+}
+.pt-icon,
+.pt-zoom button {
+   display: inline-grid;
+   place-items: center;
+   flex: none;
+   width: 2.75rem;
+   height: 2.75rem;
+   border-radius: 0.625rem;
+   color: #e6dff2;
+}
+.pt-icon svg,
+.pt-zoom svg {
+   width: 1.25rem;
+   height: 1.25rem;
+}
+.pt-icon:hover:not(:disabled),
+.pt-zoom button:hover {
+   background: #2b2338;
+}
+.pt-icon:disabled {
+   opacity: 0.3;
+}
+.pt :where(.pt-icon, .pt-zoom button, .pt-tag, .pt-thumb, .pt-button):focus-visible {
+   outline: 2px solid #a996ff;
+   outline-offset: 2px;
+}
+
+.pt-stage {
+   position: relative;
+   flex: 1;
+   min-height: 0;
+   overflow: hidden;
+   touch-action: none;
+   cursor: grab;
+   user-select: none;
+}
+.pt-stage:active {
+   cursor: grabbing;
+}
+.pt-page {
+   position: absolute;
+   top: 0;
+   left: 0;
+   max-width: none;
+   transform-origin: 0 0;
+   transition: opacity 180ms ease-out;
+}
+.pt-video {
+   width: 100%;
+   height: 100%;
+   object-fit: contain;
+}
+.pt-word {
+   position: absolute;
+   inset: 0;
+   display: flex;
+   flex-direction: column;
+   align-items: center;
+   justify-content: center;
+   gap: 0.875rem;
+   padding: 1.5rem;
+   text-align: center;
+   font-size: 0.875rem;
+   color: #cdc4dc;
+   cursor: default;
+}
+.pt-word p {
+   max-width: 20rem;
+}
+.pt-button {
+   display: inline-flex;
+   align-items: center;
+   gap: 0.375rem;
+   min-height: 2.75rem;
+   padding: 0 1rem;
+   border: 1px solid #52466a;
+   border-radius: 0.625rem;
+   font-weight: 600;
+   color: #f4f0fb;
+}
+.pt-button svg {
+   width: 1rem;
+   height: 1rem;
+}
+
+.pt [data-tone='pay'] {
+   --tone: var(--pay);
+}
+.pt [data-tone='owe'] {
+   --tone: var(--owe);
+}
+.pt [data-tone='bet'] {
+   --tone: var(--bet);
+}
+.pt [data-tone='info'] {
+   --tone: var(--info);
+}
+
+.pt-ink {
+   position: absolute;
+   inset: 0;
+   pointer-events: none;
+}
+.pt-dim {
+   fill: rgb(13 9 20 / 0.6);
+   animation: pt-fade 200ms ease-out;
+}
+.pt-mark {
+   transition: opacity 160ms ease-out;
+}
+.pt-mark rect,
+.pt-arrow {
+   fill: none;
+   stroke: var(--tone);
+   stroke-width: 1.5;
+   stroke-linecap: round;
+   stroke-linejoin: round;
+}
+.pt-mark rect {
+   stroke-opacity: 0.55;
+}
+.pt-mark[data-main] rect {
+   stroke-width: 3;
+   stroke-opacity: 1;
+   stroke-dasharray: 1;
+   animation: pt-draw 480ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+   animation-delay: calc(min(var(--i), 8) * 55ms);
+}
+.pt-arrow {
+   stroke-width: 2;
+   animation: pt-fade 260ms ease-out backwards;
+   animation-delay: calc(min(var(--i), 8) * 55ms + 260ms);
+}
+.pt-mark[data-off] {
+   opacity: 0.25;
+}
+.pt-tag {
+   position: absolute;
+   transform: translateY(-50%);
+   height: 1.625rem;
+   padding: 0 0.625rem;
+   border-radius: 0.8125rem;
+   background: var(--tone);
+   color: #fff;
+   font-size: 0.8125rem;
+   font-weight: 700;
+   line-height: 1.625rem;
+   white-space: nowrap;
+   cursor: pointer;
+   transition: opacity 160ms ease-out;
+   animation: pt-fade 260ms ease-out backwards;
+   animation-delay: calc(min(var(--i), 8) * 55ms + 260ms);
+}
+.pt-tag[data-off],
+.pt-no[data-off] {
+   opacity: 0.35;
+}
+.pt-no,
+.pt-dot {
+   display: inline-grid;
+   place-items: center;
+   flex: none;
+   min-width: 1.25rem;
+   height: 1.25rem;
+   border-radius: 0.625rem;
+   background: var(--tone);
+   color: #fff;
+   font-size: 0.75rem;
+   font-weight: 700;
+   line-height: 1;
+}
+.pt-no {
+   position: absolute;
+   transform: translate(-50%, -50%);
+   pointer-events: none;
+}
+
+.pt-zoom {
+   position: absolute;
+   left: 0.75rem;
+   bottom: 0.75rem;
+   display: flex;
+   flex-direction: column;
+   border-radius: 0.75rem;
+   background: #1b1526;
+   cursor: default;
+}
+.pt-strip {
+   display: flex;
+   align-items: center;
+   gap: 0.25rem;
+   padding: 0.375rem 0.5rem;
+}
+.pt-thumbs {
+   display: flex;
+   flex: 1;
+   gap: 0.5rem;
+   min-width: 0;
+   overflow-x: auto;
+   padding: 0.5rem 0.375rem 0.375rem;
+}
+.pt-thumbs::before,
+.pt-thumbs::after {
+   content: '';
+   margin: auto;
+}
+.pt-thumb {
+   position: relative;
+   flex: none;
+   border-radius: 0.5rem;
+   opacity: 0.6;
+}
+.pt-thumb:hover {
+   opacity: 0.85;
+}
+.pt-thumb[aria-current] {
+   opacity: 1;
+   box-shadow: 0 0 0 2px #a996ff;
+}
+.pt-thumb > span:last-child:not(:first-child) {
+   position: absolute;
+   top: -0.4375rem;
+   right: -0.4375rem;
+   min-width: 1.125rem;
+   height: 1.125rem;
+   padding: 0 0.25rem;
+   border-radius: 0.5625rem;
+   background: #f4f0fb;
+   color: #1b1526;
+   font-size: 0.75rem;
+   font-weight: 700;
+   line-height: 1.125rem;
+   text-align: center;
+}
+
+@media (max-width: 767px) {
+   .pt[open],
+   .pt[data-wide] {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 64dvh) minmax(0, 1fr);
+   }
+   .pt .pt-only-wide {
+      display: none;
+   }
+   .pt[data-wide] .pt-side {
+      visibility: visible;
+   }
+}
+
+@keyframes pt-in {
+   from {
+      opacity: 0;
+      transform: scale(0.985);
+   }
+}
+@keyframes pt-fade {
+   from {
+      opacity: 0;
+   }
+}
+@keyframes pt-draw {
+   from {
+      stroke-dashoffset: 1;
+   }
+}
+@media (prefers-reduced-motion: reduce) {
+   .pt[open],
+   .pt-dim,
+   .pt-tag,
+   .pt-arrow,
+   .pt-mark[data-main] rect {
+      animation: none;
+   }
+}

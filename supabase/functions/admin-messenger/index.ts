@@ -95,6 +95,8 @@ import { weekdayProblem } from '../_shared/weekdayCheck.ts';
 //   { action: 'archive_backfill', days?, dry? } → save older Messenger photos/files (messenger_attachments).
 //   { action: 'sort_check', ids } → TEST: what DeepSeek would call these saved photos (up to 10), nothing saved.
 //   { action: 'messenger_files', userId } → one person's saved Messenger photos/files + 1-hour links.
+//   { action: 'paper_marks', files: [{ bucket, path }], userId?, make?, wait? } → where the useful parts of a paper are
+//                                      (saved ones; make = look at the first file now if nothing is saved).
 //   { action: 'didit_media', userId } → their Didit sessions: method, document, scores + fresh photo links
 //                                      (_shared/diditMedia.ts; rides here because of the edge function cap).
 //   { action: 'msg_template_probe', userId, name, language?, params, shapes?, messages? } → TEST: tries to send an
@@ -289,6 +291,19 @@ serve(async (req) => {
    if (body.action === 'sort_check') {
       const ids = (Array.isArray(body.ids) ? body.ids : []).filter((x: unknown): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x)).slice(0, 10);
       return json(await checkBackupSort(svc, ids));
+   }
+   // paper_marks: where the useful parts of a paper are, for the big view (_shared/paperMarks.ts). wait: false = answer now
+   // and save when done, for a server-side call: the database sends its calls in turn, and a slow one holds up the rest.
+   if (body.action === 'paper_marks') {
+      const { paperMarks } = await import('../_shared/paperMarks.ts');
+      const run = paperMarks(svc, body);
+      const rt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+      if (body.wait === false && rt?.waitUntil) {
+         rt.waitUntil(run);
+         return json({ started: true });
+      }
+      const out = await run;
+      return json(out.body, out.status);
    }
    // messenger_files: one person's saved Messenger photos/files with 1-hour links (Admin → their page).
    if (body.action === 'messenger_files') {
