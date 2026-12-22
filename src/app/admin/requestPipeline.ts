@@ -462,6 +462,26 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
             canClose: false
          };
       }
+      // Turned down by a rule (request_decline): parked for a few minutes, then closed. Lenders never see it.
+      if (req.hold === 'not_sent') {
+         return {
+            ...base,
+            stage: 'our_check',
+            whose: 'us',
+            since: req.hold_since,
+            headline: `Sent ${money(req.amount)}: a rule turned it down, so lenders can’t see it. It closes by itself.`,
+            steps: steps({
+               form,
+               papers: [papersState(false), papersWords, null],
+               sent,
+               check: ['now', 'Turned down by a rule', req.hold_since],
+               board: ['todo', '', null],
+               funded: ['todo', '', null]
+            }),
+            approve: null,
+            canClose: false
+         };
+      }
       if (req.hold === 'over_cap') {
          return {
             ...base,

@@ -1,0 +1,724 @@
+// Every rule that decides about a borrower, in the team's words, for the rules map (Admin → Pre-screening and Requests).
+// The rules themselves run on the server (supabase/functions/_shared, supabase/migrations): this is the list to read.
+// `mark` finds the line a rule leaves on a person; a rule without one is matched in rulesMatch.ts, or leaves no mark. Pure.
+
+/** no = the answer is no; hold = no automatic yes, a person decides; score = points off; ask = we ask them; note = the team sees it. */
+export type Effect = 'no' | 'hold' | 'score' | 'ask' | 'note';
+export type Side = 'new' | 'loan';
+export type Switches = Record<string, string>;
+export type Rule = {
+   id: string;
+   group: string;
+   name: string;
+   /** When it goes off. */
+   when: string | ((s: Switches) => string);
+   effect: Effect;
+   /** What happens then. */
+   then: string | ((s: Switches) => string);
+   mark?: RegExp;
+   /** Off when this says so. No answer from the database = not said. */
+   on?: (s: Switches) => boolean;
+};
+export type RuleGroup = { id: string; side: Side; name: string; about: string };
+
+const json = (raw: string | undefined): Record<string, unknown> => {
+   if (!raw?.startsWith('{')) return {};
+   try {
+      return JSON.parse(raw) as Record<string, unknown>;
+   } catch {
+      return {};
+   }
+};
+const isOn = (key: string) => (s: Switches) => s[key] === 'on';
+const notOff = (key: string) => (s: Switches) => s[key] !== 'off';
+const n = (s: Switches, key: string, usual: number) => (Number(s[key]) > 0 ? Number(s[key]) : usual);
+
+export const GROUPS: RuleGroup[] = [
+   { id: 'score', side: 'new', name: 'Score', about: 'How the points add up, and when the AI may say yes by itself.' },
+   { id: 'video', side: 'new', name: 'Video', about: 'Who is on camera and how they recorded it.' },
+   { id: 'answers', side: 'new', name: 'Answers', about: 'What they said and typed.' },
+   { id: 'photos', side: 'new', name: 'Job photos', about: 'Photos of their work, and work papers from abroad.' },
+   { id: 'proof', side: 'new', name: 'Proof of income', about: 'If the paper can be read, is theirs, and shows a full month.' },
+   { id: 'money', side: 'new', name: 'Odd money', about: 'More money than their job explains, and the most likely reason.' },
+   { id: 'gambling', side: 'new', name: 'Gambling', about: 'Betting names in their money history and photos.' },
+   { id: 'goals', side: 'new', name: 'Five questions', about: 'Three AI judges say if each one is proven.' },
+   { id: 'income', side: 'new', name: 'Income questions', about: 'What they typed about income, bills and debts.' },
+   { id: 'links', side: 'new', name: 'Linked accounts', about: 'Same person, phone, home or wallet as another account.' },
+   { id: 'time', side: 'new', name: 'Waiting and calls', about: 'What happens when they do not answer or do not come.' },
+   { id: 'may', side: 'loan', name: 'May they ask', about: 'Checked before any paper.' },
+   { id: 'papers', side: 'loan', name: 'Papers we need', about: 'What the loan form wants before it can go out.' },
+   { id: 'fit', side: 'loan', name: 'Is the paper good', about: 'If each paper is readable, theirs, recent and whole.' },
+   { id: 'inside', side: 'loan', name: 'What the paper shows', about: 'The money, the sums and signs of editing.' },
+   { id: 'decline', side: 'loan', name: 'Request turned down', about: 'This request only. The account stays open.' },
+   { id: 'limit', side: 'loan', name: 'How much', about: 'What caps the amount.' },
+   { id: 'wait', side: 'loan', name: 'Waiting on papers', about: 'Reminders, and when a request is taken down.' }
+];
+
+const HELD = 'No automatic yes. A person decides.';
+
+export const RULES: Rule[] = [
+   // --- New people ---
+   {
+      id: 'bar',
+      group: 'score',
+      name: 'Score for an automatic yes',
+      when: (s) => `Their score is under ${n(s, 'prescreen_auto_good_at', 70)} of 100.`,
+      effect: 'hold',
+      then: 'No automatic yes. At or over it, with no warning, the AI says yes by itself.'
+   },
+   {
+      id: 'nobody',
+      group: 'score',
+      name: 'Nobody there',
+      when: 'No face on camera and nothing said.',
+      effect: 'score',
+      then: 'That answer gets 0.',
+      mark: /nobody on camera/
+   },
+   {
+      id: 'disagree',
+      group: 'score',
+      name: 'The AI’s own reads disagree',
+      when: 'It grades the answers more than once and the scores are 4 or more points of 10 apart.',
+      effect: 'hold',
+      then: `${HELD} The card says which answer.`,
+      mark: /reads disagreed on/
+   },
+   {
+      id: 'recorded',
+      group: 'video',
+      name: 'How they recorded',
+      when: 'Dark (4), messy room they did not bother about (4), not serious (4), riding (5), in a vehicle (3), walking (3), bad sound (3), outside (2).',
+      effect: 'score',
+      then: 'Those points come off, 12 at most. The job video does not count.',
+      mark: /for how they recorded/
+   },
+   {
+      id: 'lying',
+      group: 'video',
+      name: 'Lying down',
+      when: 'They are lying down in the video.',
+      effect: 'score',
+      then: 'Score is 49 at most, and a person decides.',
+      mark: /lying down in the video/
+   },
+   {
+      id: 'camera',
+      group: 'video',
+      name: 'Not really them, live',
+      when: 'No face, a photo or a screen instead of a person, someone telling them what to say, or reading a script.',
+      effect: 'hold',
+      then: HELD,
+      mark: /no face on camera|not a live person|someone else is there|reading from a script|nobody on camera in an answer/
+   },
+   {
+      id: 'unheard',
+      group: 'video',
+      name: 'We could not hear them',
+      when: 'The video has no words we can hear, or they typed it instead.',
+      effect: 'hold',
+      then: `${HELD} Watch the video first.`,
+      mark: /could not hear their intro|video is (completely )?silent|no spoken (words|introduction)|unheard|intro transcript/
+   },
+   {
+      id: 'urgent',
+      group: 'answers',
+      name: 'Urgent, or typing in capitals',
+      when: 'They write that it is urgent or an emergency, or type in CAPS.',
+      effect: 'score',
+      then: '30 points off, 49 at most, and a person decides.',
+      mark: /urgency:|urgently need the loan|typed answers in caps/
+   },
+   {
+      id: 'health',
+      group: 'answers',
+      name: 'Health cost too high',
+      when: 'A health cost that goes on, about 30% of their income or more, or a serious long illness.',
+      effect: 'no',
+      then: 'A person has 2 hours. After that the answer is no by itself, if the cost is high and the story fits together.',
+      mark: /medical:|medical (costs|emergency)|costs too high for income|ongoing medical|sick family|loan for a sick/
+   },
+   {
+      id: 'nojob',
+      group: 'answers',
+      name: 'No job of their own',
+      when: 'They say someone else supports them.',
+      effect: 'hold',
+      then: HELD,
+      mark: /no job of their own|only allowance/
+   },
+   {
+      id: 'job',
+      group: 'answers',
+      name: 'Job to look at by hand',
+      when: 'Sensitive work, or they changed the job 3 times or more in the form.',
+      effect: 'hold',
+      then: HELD,
+      mark: /sensitive work|changed the job/
+   },
+   {
+      id: 'betsay',
+      group: 'answers',
+      name: 'Betting in their answers',
+      when: 'They talk about betting or game money.',
+      effect: 'hold',
+      then: HELD,
+      mark: /betting \/ game money/
+   },
+   {
+      id: 'otherloans',
+      group: 'answers',
+      name: 'Loan to pay other loans',
+      when: 'The loan is to pay another lender, or they pay lending apps now.',
+      effect: 'hold',
+      then: HELD,
+      mark: /repay other loans|other lending apps|gloan|salary loan deductions/
+   },
+   {
+      id: 'nosmall',
+      group: 'answers',
+      name: 'Does not need a small loan',
+      when: 'Big income, or it looks like they are only testing us.',
+      effect: 'hold',
+      then: HELD,
+      mark: /need a small loan/
+   },
+   {
+      id: 'country',
+      group: 'answers',
+      name: 'Outside our countries',
+      when: 'Their internet is never from the Philippines or Indonesia.',
+      effect: 'hold',
+      then: HELD,
+      mark: /outside the philippines and indonesia/
+   },
+   {
+      id: 'weak',
+      group: 'answers',
+      name: 'Weak answer',
+      when: 'An answer gets 4 of 10 or less.',
+      effect: 'hold',
+      then: `${HELD} We can ask again.`,
+      mark: /weak answer to|is vague|not a back-up plan|job (description|details?) (is|are|not|un)?\W*(vague|thin|verified|unverified)/
+   },
+   {
+      id: 'jobphoto',
+      group: 'photos',
+      name: 'Job photo problem',
+      when: 'Skipped, later than 5 minutes, older than 60 days, a photo of a screen, not live, or not what we asked for.',
+      effect: 'hold',
+      then: HELD,
+      mark: /job photo|job id photo|workspace photo/
+   },
+   {
+      id: 'permit',
+      group: 'photos',
+      name: 'Work permit abroad',
+      when: 'Missing, run out, under 2 months left, or not theirs.',
+      effect: 'score',
+      then: 'Score is 49 at most, and a person decides.',
+      mark: /ofw:/
+   },
+   {
+      id: 'aimade',
+      group: 'photos',
+      name: 'Made by an AI tool',
+      when: 'The photo or the paper has the mark of an AI tool.',
+      effect: 'no',
+      then: 'The answer is no by itself.',
+      mark: /tagged as ai-made|made by an ai tool|ai-generated/,
+      on: isOn('prescreen_auto_reject')
+   },
+   {
+      id: 'noproof',
+      group: 'proof',
+      name: 'No proof of income',
+      when: 'No readable paper. People who apply now cannot send without one.',
+      effect: 'hold',
+      then: HELD,
+      mark: /no (readable )?(proof of income|income (proof|document))|no payslip or salary|job and income un/,
+      on: notOff('proof_required')
+   },
+   {
+      id: 'oneunread',
+      group: 'proof',
+      name: 'One bad photo stops the send',
+      when: 'One photo, scan or file in the send cannot be read. A clear photo that is just not a paper stops nothing.',
+      effect: 'ask',
+      then: 'Nothing in that send counts, and we ask for all of it again.',
+      mark: /nothing was counted/,
+      on: isOn('unread_photo_blocks')
+   },
+   {
+      id: 'unreadable',
+      group: 'proof',
+      name: 'Could not be read',
+      when: 'The photo or file is not readable.',
+      effect: 'hold',
+      then: `${HELD} We ask for a better one.`,
+      mark: /could not be read|unreadable|not readable|not been read yet/
+   },
+   {
+      id: 'locked',
+      group: 'proof',
+      name: 'PDF with a password',
+      when: 'We cannot open it.',
+      effect: 'ask',
+      then: 'We ask for the password and remind once. Never an automatic yes while it is closed.',
+      mark: /password.protected|pdf with a password/
+   },
+   {
+      id: 'cutoff',
+      group: 'proof',
+      name: 'Cut off',
+      when: 'The side with the amounts is missing.',
+      effect: 'ask',
+      then: 'The paper is refused and we ask for the PDF file from the app.',
+      mark: /cut.off/,
+      on: isOn('paper_cut_off')
+   },
+   {
+      id: 'othername',
+      group: 'proof',
+      name: 'Another name',
+      when: 'The name on the paper is not theirs, or there is no name.',
+      effect: 'hold',
+      then: HELD,
+      mark: /another name|different names?|name mismatch|no name (on|visible)|name on (the |payslip|document)|holder name not|account holder name|about_you says/
+   },
+   {
+      id: 'fake',
+      group: 'proof',
+      name: 'Looks fake or edited',
+      when: 'The sums do not add up, or it looks changed or like a template.',
+      effect: 'hold',
+      then: HELD,
+      mark: /looks? (fake|edited|off)|looks? fake or edited|appears edited|fake-looking|falsified|does not add up/
+   },
+   {
+      id: 'part',
+      group: 'proof',
+      name: 'Only part of the month',
+      when: 'Under 25 days, or one half of a payslip month.',
+      effect: 'ask',
+      then: 'We ask for the rest. No automatic yes until it is there.',
+      mark: /part of the month|half-month pay|whole month/
+   },
+   {
+      id: 'mismatch',
+      group: 'proof',
+      name: 'Income does not match',
+      when: 'They say much more than the paper shows, or the paper is for another job.',
+      effect: 'hold',
+      then: HELD,
+      mark: /income (mismatch|doesn't match)|does(n't| not) (fit|match) (the |their )?(stated )?job|job mismatch|far below|very low activity|document low|no clear pay pattern|(say|said|claim)s? (₱|php)? ?[\d,.]+.*(show|document)|proof of income is weak|no income$/
+   },
+   {
+      id: 'ownslip',
+      group: 'proof',
+      name: 'Payslip they wrote themselves',
+      when: 'The payslip is from their own business.',
+      effect: 'hold',
+      then: `It counts as no proof. ${HELD}`,
+      mark: /their own business/
+   },
+   {
+      id: 'bigmoney',
+      group: 'money',
+      name: 'More money than fits them',
+      when: '₱100,000 a month or more comes in, and it is not a payslip.',
+      effect: 'hold',
+      then: `${HELD} It does not count as proof of income.`,
+      mark: /^(?!.*(gambl|gaming)).*(money doesn't fit them|money does not fit|mule|passing through|turnover)/
+   },
+   {
+      id: 'reason',
+      group: 'money',
+      name: 'Most likely reason',
+      when: 'The pattern looks like a small shop, cash-in and cash-out, paluwagan, crypto, collecting for someone, family money or loans.',
+      effect: 'ask',
+      then: 'The team sees the best guess, the lines behind it and one question to ask. Never a yes or no by itself.',
+      on: isOn('goal_check')
+   },
+   {
+      id: 'bet',
+      group: 'gambling',
+      name: 'Known betting name',
+      when: 'A name on our betting list is in their money history.',
+      effect: 'no',
+      then: 'The answer is no by itself.',
+      mark: /gambling in their (statement|history)/,
+      on: (s) => !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '')
+   },
+   {
+      id: 'betai',
+      group: 'gambling',
+      name: 'The AI thinks it is betting',
+      when: 'The name is not on our list, or it is on a photo they left out or sent later.',
+      effect: 'hold',
+      then: `${HELD} The AI alone never says no.`,
+      mark: /may be betting|gambling on|backup reader saw|gambl|gaming/
+   },
+   {
+      id: 'betblind',
+      group: 'gambling',
+      name: 'Could not check for betting',
+      when: 'A page or photo could not be read.',
+      effect: 'hold',
+      then: HELD,
+      mark: /gambling check could|checked for gambling|main ai could/
+   },
+   ...(
+      [
+         ['who', 'Who they are', 'their name, face and papers are the same person'],
+         ['work', 'Their work', 'the job they say is real'],
+         ['income', 'Income each month', 'the money comes in, and it is pay'],
+         ['spending', 'Where the money goes', 'we can see what they spend on, and it is not betting'],
+         ['repay', 'How they pay back', 'there is money left for it when the loan is due']
+      ] as const
+   ).map(([id, name, what]): Rule => ({
+      id: `goal_${id}`,
+      group: 'goals',
+      name,
+      when: `Asks if ${what}. Goes off when it is not proven.`,
+      effect: 'hold',
+      then: `${HELD} We ask one question about it.`,
+      on: isOn('goal_check')
+   })),
+   ...(
+      [
+         ['health', 'Family member’s health', 'The loan is for a family member’s health.'],
+         ['unsure', 'Not sure how to pay back', 'They say they are not sure how they will pay it back.'],
+         ['family', 'Money from family', 'It comes from family or relatives, or is not regular.'],
+         ['late', 'Bills or debts late', 'A bill is over 2 months late, or the loan is for a lending app they are late with.'],
+         ['costs', 'Nothing left over', 'Rent, bills and debts take all of it.'],
+         ['bet', 'Betting too much', 'Over a fifth of their income, or it made them miss a bill.'],
+         ['unproven', 'Said much more than shown', 'They typed at least twice what the paper shows.'],
+         ['no_read', 'Proof not good enough', 'The proof could not be read, some answers are missing, or there is no 30-day history.'],
+         ['tier1', 'Under ₱10,000 a month', 'The stricter check for very low income did not pass.']
+      ] as const
+   ).map(([id, name, when]): Rule => ({ id: `q_${id}`, group: 'income', name, when, effect: 'hold', then: HELD })),
+   {
+      id: 'notyet',
+      group: 'income',
+      name: 'No income of their own yet',
+      when: 'A student, nothing coming in now, an allowance, or help now and then.',
+      effect: 'no',
+      then: 'The answer is “not yet”.',
+      mark: /not yet: /
+   },
+   {
+      id: 'same',
+      group: 'links',
+      name: 'Same person as a turned-down account',
+      when: 'Same Facebook, wallet or ID, or same home and name.',
+      effect: 'no',
+      then: 'The answer is no by itself.',
+      mark: /same person as a rejected/,
+      on: (s) => !['off', 'observe'].includes(s.linked_auto_reject ?? '')
+   },
+   {
+      id: 'badlink',
+      group: 'links',
+      name: 'Linked to a bad account',
+      when: 'Shares a phone, home or wallet with someone turned down, blocked, or 3 days late or more.',
+      effect: 'no',
+      then: 'New accounts are blocked for good. A person can undo it.',
+      mark: /linked to (a|\d+) bad account/,
+      on: (s) => !['off', 'observe'].includes(s.linked_auto_block ?? '')
+   },
+   {
+      id: 'home',
+      group: 'links',
+      name: 'One borrower per home',
+      when: 'Someone at home already borrows and has not paid back 2 loans on time yet.',
+      effect: 'hold',
+      then: 'They wait until that person has.',
+      on: (s) => !['off', 'observe'].includes(s.linked_new_hold ?? '')
+   },
+   {
+      id: 'rounds',
+      group: 'time',
+      name: 'Asked again, still no good answer',
+      when: (s) =>
+         `We ask up to 4 times. Each time without a good answer takes 10 points off. No at ${n(s, 'prescreen_auto_reject_at', 50)} or lower after 2 tries.`,
+      effect: 'no',
+      then: 'The answer is no by itself.',
+      mark: /auto: (asked|\d+ rounds)|still no good answers/,
+      on: isOn('prescreen_auto_reject')
+   },
+   {
+      id: 'nopapers',
+      group: 'time',
+      name: 'No papers in 7 days',
+      when: 'Reminders on day 2 and day 5. Nothing by day 7.',
+      effect: 'no',
+      then: 'The answer is no by itself.',
+      mark: /no papers sent/,
+      on: (s) => json(s.signup_no_papers).on === true
+   },
+   {
+      id: 'calls',
+      group: 'time',
+      name: 'Missed or moved calls',
+      when: '2 missed calls, or moved 3 times.',
+      effect: 'no',
+      then: 'The answer is no by itself.',
+      mark: /missed \d+ calls|rescheduled \d+ times/
+   },
+   // --- Loan requests ---
+   {
+      id: 'rejected',
+      group: 'may',
+      name: 'Account turned down or blocked',
+      when: 'The account was turned down, blocked or banned.',
+      effect: 'no',
+      then: 'They cannot ask.'
+   },
+   {
+      id: 'notapproved',
+      group: 'may',
+      name: 'Not approved yet',
+      when: 'Nobody approved the account yet, or the ID check is not done.',
+      effect: 'hold',
+      then: 'They cannot ask until we decide.'
+   },
+   {
+      id: 'owes',
+      group: 'may',
+      name: 'Still owes a loan',
+      when: 'A loan is out, or late.',
+      effect: 'hold',
+      then: 'No new loan until it is paid.'
+   },
+   {
+      id: 'call',
+      group: 'may',
+      name: 'First video call',
+      when: 'Their call is not done, or they missed it.',
+      effect: 'hold',
+      then: 'Lenders do not see the request until the call is done.'
+   },
+   ...(
+      [
+         ['papers_history', 'One month of history', 'Every request. GCash or bank, 28 days or more, not older than 90 days.'],
+         ['papers_payslips', 'Payslips for the month', 'They have a job or sell. A whole month, or a work certificate the team agreed to.'],
+         ['papers_bill', 'The bill', 'The loan is for a bill, rent, school or medicine. Not older than 90 days.'],
+         ['papers_electric', 'Electric bill', 'Every request.'],
+         ['papers_gscore', 'GScore', 'They use lending apps, or we see one in their history.'],
+         ['papers_pay_lands', 'Where the pay lands', 'We do not find their pay in the history they sent.']
+      ] as const
+   ).map(([id, name, when]): Rule => ({
+      id,
+      group: 'papers',
+      name,
+      when,
+      effect: 'ask',
+      then: 'The form asks for it. The request waits, and lenders do not see it.',
+      on: id === 'papers_electric' ? (s) => isOn('papers_rule')(s) && Boolean(s.electric_bill_always) : isOn('papers_rule')
+   })),
+   {
+      id: 'f_short',
+      group: 'fit',
+      name: 'Too few days, or too old',
+      when: 'The history shows under 28 days, half a month of pay, or is old.',
+      effect: 'ask',
+      then: 'We ask for the rest.'
+   },
+   {
+      id: 'f_read',
+      group: 'fit',
+      name: 'Cannot be read, locked or cut off',
+      when: 'Not readable, a password, the amounts cut off, or the wrong paper.',
+      effect: 'ask',
+      then: 'We say what is wrong and ask again.'
+   },
+   {
+      id: 'f_all',
+      group: 'fit',
+      name: 'One bad photo stops the send',
+      when: 'One photo, scan or file in the send cannot be read. A clear photo that is just not a paper stops nothing.',
+      effect: 'ask',
+      then: 'Nothing in that send counts, and we ask for all of it again. Half a paper is not counted either, and a person looks.',
+      on: isOn('unread_photo_blocks')
+   },
+   {
+      id: 'f_name',
+      group: 'fit',
+      name: 'Name on the paper',
+      when: 'Another name, no name, or only a business name.',
+      effect: 'hold',
+      then: 'The paper waits for a person, or they say whose it is.',
+      on: isOn('paper_checks')
+   },
+   {
+      id: 'f_edit',
+      group: 'fit',
+      name: 'Edited, or used before',
+      when: 'Signs of editing, an AI tool’s mark, sums that do not add up, or the same file from another account.',
+      effect: 'hold',
+      then: 'The paper waits for a person.',
+      on: isOn('paper_checks')
+   },
+   {
+      id: 'f_sum',
+      group: 'fit',
+      name: 'Payslip that does not add up',
+      when: 'On any payslip in the send, the pay minus the deductions is not the take-home pay, the same in two reads.',
+      effect: 'ask',
+      then: 'The app shows them both numbers and asks why. No automatic yes: a person reads the answer.'
+   },
+   {
+      id: 'f_ask',
+      group: 'fit',
+      name: 'Open question or our read failed',
+      when: 'Our AI asked something they have not answered, or could not read it.',
+      effect: 'hold',
+      then: 'It waits for their answer or for a person.'
+   },
+   {
+      id: 'i_bet',
+      group: 'inside',
+      name: 'May be betting, or not checked',
+      when: 'The AI sees betting that is not on our list, or could not read every page.',
+      effect: 'hold',
+      then: 'No automatic yes on the paper. A person looks.'
+   },
+   {
+      id: 'i_nopay',
+      group: 'inside',
+      name: 'No regular pay',
+      when: 'No pay in the history, or it does not come regularly.',
+      effect: 'score',
+      then: '10 points off the paper.'
+   },
+   {
+      id: 'i_low',
+      group: 'inside',
+      name: 'Too little for this loan',
+      when: 'The payment is too big for what comes in, or nothing is left.',
+      effect: 'score',
+      then: '10 to 35 points off the paper.'
+   },
+   {
+      id: 'i_story',
+      group: 'inside',
+      name: 'Does not match what they said',
+      when: 'The paper tells another story, or the pay they told us does not land.',
+      effect: 'note',
+      then: 'The team sees it. It does not stop anything.'
+   },
+   {
+      id: 'i_odd',
+      group: 'inside',
+      name: 'Odd money',
+      when: 'One big deposit, many payers, or a pattern that is not pay.',
+      effect: 'note',
+      then: 'The team sees the most likely reason and one question.'
+   },
+   {
+      id: 'd_bet',
+      group: 'decline',
+      name: 'Betting in their history',
+      when: 'A betting name in a history, a paper or their sign-up. Not if a person approved it before.',
+      effect: 'no',
+      then: 'This request is turned down and we say why.',
+      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true
+   },
+   {
+      id: 'd_cash',
+      group: 'decline',
+      name: 'Cash pay that never lands',
+      when: 'They say they are paid in cash, and it never shows in GCash or the bank.',
+      effect: 'no',
+      then: 'This request is turned down and we say what to send next time.',
+      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).cash_not_landed === true
+   },
+   {
+      id: 'l_cap',
+      group: 'limit',
+      name: 'Over their cap',
+      when: 'They ask for more than the cap the team set.',
+      effect: 'hold',
+      then: 'Lenders do not see it.'
+   },
+   {
+      id: 'l_income',
+      group: 'limit',
+      name: 'Income sets the top',
+      when: 'Under ₱10,000 a month: no loan. To 14,000: $25. To 20,000: $35. To 25,000: $60. Over: $80. The lower of said and shown counts.',
+      effect: 'note',
+      then: 'Their limit cannot grow past it.'
+   },
+   {
+      id: 'l_raise',
+      group: 'limit',
+      name: 'A raise needs proof',
+      when: 'Their limit would go up.',
+      effect: 'ask',
+      then: 'It waits for income, history and a bill.',
+      on: isOn('raise_needs_proof')
+   },
+   {
+      id: 'w_guard',
+      group: 'wait',
+      name: 'Nothing sent in 24 hours',
+      when: (s) => {
+         const g = json(s.proof_guard);
+         return `We ask, remind after ${g.remind_h ?? 4} and ${g.last_h ?? 20} hours, and nothing came by ${g.remove_h ?? 24}.`;
+      },
+      effect: 'no',
+      then: 'The request is taken down. They can ask again.',
+      on: (s) => json(s.proof_guard).on === true
+   },
+   {
+      id: 'w_pass',
+      group: 'wait',
+      name: 'Pass from the team',
+      when: 'A person said they may go without the rest.',
+      effect: 'note',
+      then: 'The papers rule is off for one loan, for 7 days.'
+   }
+];
+
+/** A line an AI or a check wrote that is none of the rules above. */
+export const OTHER: Record<Side, Rule> = {
+   new: {
+      id: 'other',
+      group: 'score',
+      name: 'Other AI note',
+      when: 'The AI wrote a warning in its own words.',
+      effect: 'hold',
+      then: HELD
+   },
+   loan: {
+      id: 'other_loan',
+      group: 'inside',
+      name: 'Other note',
+      when: 'A check wrote something down that is not one of the rules here.',
+      effect: 'note',
+      then: 'The team sees it.'
+   }
+};
+
+const GROUP = new Map(GROUPS.map((g) => [g.id, g]));
+export const sideOf = (r: Rule): Side => GROUP.get(r.group)?.side ?? 'new';
+export const groupsOf = (side: Side) => GROUPS.filter((g) => g.side === side);
+export const rulesOf = (groupId: string) => RULES.filter((r) => r.group === groupId);
+export const say = (words: Rule['when'], s: Switches | null) => (typeof words === 'function' ? words(s ?? {}) : words);
+/** null = we do not know (the switches could not be read), or it has no switch. */
+export const ruleOn = (r: Rule, s: Switches | null): boolean | null => (r.on && s ? r.on(s) : null);
+/** Curly quotes, long dashes and capitals differ from writer to writer. */
+export const plain = (line: string) => line.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—−]/g, '-').toLowerCase().trim();
+export const ruleForLine = (line: string, side: Side): Rule => {
+   const p = plain(line);
+   return RULES.find((r) => sideOf(r) === side && r.mark?.test(p)) ?? OTHER[side];
+};
+
+export const EFFECT: Record<Effect, { name: string; about: string }> = {
+   no: { name: 'Automatic no', about: 'The answer is no without a person.' },
+   hold: { name: 'A person decides', about: 'No automatic yes.' },
+   score: { name: 'Points off', about: 'The score goes down.' },
+   ask: { name: 'We ask them', about: 'They get a question or are asked for a paper.' },
+   note: { name: 'Team sees it', about: 'Shown to the team, stops nothing.' }
+};

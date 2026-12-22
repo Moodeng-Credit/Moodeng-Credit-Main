@@ -44,6 +44,7 @@ import { DecidedMeanwhile, GAVE_UP_LINE, KILLED_AFTER_MS, PAPER_RETRY_KEY, paper
 import { readNameAgain, withSecondName } from './secondName.ts';
 import { namesMatch } from './proofGaps.ts';
 import { otherNameOn } from './notAddingUp.ts';
+import { OTHER_PAYSLIP_FLAG, payslipSumQuestion, sameOff, slipsOff, type SumOff, sumOffLine } from './payslipSum.ts';
 import { whoseBusinessQuestion, whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
 import { loadBorrowerPapers, missingFor, restateSends } from './borrowerPapers.ts';
 import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper } from './moreAsks.ts';
@@ -142,6 +143,8 @@ export type Extracted = {
    id_numbers?: Array<{ type: string; value: string }>;
    /** Every separate payslip on the pages (payslipMonth.ts adds them up to a month). Absent on older reads. */
    slips?: Slip[];
+   /** Payslips of this send whose own numbers don't add up, the same in two reads (payslipSum.ts). Absent = none. */
+   sums_off?: SumOff[];
    /** Other bank or wallet accounts in the same send (docAccounts.ts). Absent with one account. */
    accounts?: AccountRead[];
    /** A payslip with a history in the same send: the history's own name and dates (the rows above are its rows). */
@@ -1046,6 +1049,9 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
          detail: `Gross ${p.gross_pay} − deductions ${p.total_deductions} = ${round2(p.gross_pay - p.total_deductions)}, but net pay says ${p.net_pay}${p.rechecked ? ' (read twice, same result)' : ''}.`
       });
    }
+   // An older payslip of the same send: a person looks, and the borrower is asked why (payslipSum.ts).
+   const older = (doc.sums_off ?? []).filter((o) => !(p?.net_pay != null && Math.abs(o.net - p.net_pay) <= 1 && Math.abs(o.gross - (p.gross_pay ?? 0)) <= 1));
+   if (older.length) flags.push({ code: OTHER_PAYSLIP_FLAG, severity: 'orange', detail: older.map((o) => sumOffLine(o, doc.currency)).join(' ') });
    for (const pdf of ctx.pdfs) {
       const tool = [pdf.producer, pdf.creator].filter(Boolean).join(' / ');
       if (tool && EDITOR_RE.test(tool)) {
@@ -1558,7 +1564,7 @@ export type CheckSection = {
 
 // Which flag belongs to which named check. Anything that could mean a fake is in FAKE_SECTIONS.
 const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
-   { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end'] },
+   { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', OTHER_PAYSLIP_FLAG, 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end'] },
    { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', 'gcash_ref_repeated', 'gcash_ref_format'] },
    { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id', 'name_unsure', 'name_read_again'] },
    { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account'] },
@@ -1881,7 +1887,8 @@ export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: 
          gross_pay: numOrNull(x.gross_pay),
          net_pay: numOrNull(x.net_pay),
          employer: strOrNull(x.employer),
-         frequency: frequencyOf(x.frequency)
+         frequency: frequencyOf(x.frequency),
+         ...(numOrNull(x.total_deductions) != null ? { total_deductions: numOrNull(x.total_deductions) as number, deduction_sections: sectionsOf(x.deduction_sections) } : {})
       })),
       // Only when the reader was asked for it and saw more than one account (ACCOUNTS_NOTE).
       ...(arr<unknown>(raw.page_accounts).length
@@ -1984,6 +1991,13 @@ export const pdfJpegs = (bytes: Uint8Array, max = 6): Uint8Array[] => {
    return found;
 };
 
+/** A photo's own full read of its payslip knows the deductions best: they go with it onto the list (payslipSum.ts). Pure. */
+const withTotals = (doc: Extracted, slips: Slip[]): Slip[] => {
+   const p = doc.payslip;
+   const own = p?.total_deductions != null ? slipOf(p, slips) : undefined;
+   return own ? slips.map((s) => (s === own ? { ...s, total_deductions: p?.total_deductions as number, deduction_sections: p?.deduction_sections ?? [] } : s)) : slips;
+};
+
 /**
  * Several reads of one send (a long history split into batches of screenshots) → one document. Rows
  * that show up twice because screenshots overlap are kept once. Pure.
@@ -2035,7 +2049,7 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
    const whole = withPayslip.filter((p) => !halfPayslip(p)).sort((a, b) => (b.period_end ?? '').localeCompare(a.period_end ?? ''));
    const payslip = (whole[0] ?? withPayslip[0])?.payslip ?? null;
    // A page whose payslip the AI did not list still counts as one, with its own days. Photographed twice, it is one.
-   const slips = read.flatMap((p) => (p.slips?.length || halfPayslip(p) ? (p.slips ?? []) : slipsOf(p)));
+   const slips = read.flatMap((p) => withTotals(p, p.slips?.length || halfPayslip(p) ? (p.slips ?? []) : slipsOf(p)));
    const sameSlip = (a: Slip, b: Slip) => a.period_start === b.period_start && a.period_end === b.period_end && a.gross_pay === b.gross_pay && a.net_pay === b.net_pay;
    return {
       readable: true,
@@ -2132,13 +2146,20 @@ export const onePayslip = (doc: Extracted): Extracted => {
 
 const extract = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
    const { page_accounts: _pages, ...doc }: Extracted = onePayslip(dropInterestTable(await extractOnce(apiKey, files, extraSystem, open)));
-   if (doc.doc_type !== 'payslip' || !doc.payslip || payslipAddsUp(doc.payslip) !== false) return doc;
+   // Any payslip of the send, not only the newest (payslipSum.ts).
+   const off = slipsOff(doc);
+   if (doc.doc_type !== 'payslip' || !doc.payslip || !off.length) return doc;
    // Doesn't add up: one more read of the payslip alone before the team sees "edited?" (~1¢, rare).
    const again = await extractOnce(apiKey, files, extraSystem + PAYSLIP_RECHECK_NOTE, open).catch((err) => {
       console.error('payslip recheck failed', err instanceof Error ? err.message : err);
       return null;
    });
-   return { ...doc, payslip: pickRecheckedPayslip(doc.payslip, again?.payslip ?? null) };
+   const twice = again ? sameOff(off, slipsOff(again)) : [];
+   return {
+      ...doc,
+      ...(payslipAddsUp(doc.payslip) === false ? { payslip: pickRecheckedPayslip(doc.payslip, again?.payslip ?? null) } : {}),
+      ...(twice.length ? { sums_off: twice } : {})
+   };
 };
 
 /** A history with the stretches its photos leave out, each account on its own (photoGaps.ts). None = the same read. Pure. */
@@ -2812,7 +2833,7 @@ export const PAYSLIP_MONTH_SWITCH = 'payslip_month';
 export const PAYSLIP_LIST_NOTE = `
 
 ONE MORE KEY in the json object, "payslips":
-- payslips: only for payslips, one entry for EVERY separate payslip on the pages (a first-half and a second-half payslip are two entries, never added together): [{"period_start": "2026-11-01", "period_end": "2026-11-15", "gross_pay": 12000, "net_pay": 10500, "employer": "ABC Corp", "frequency": "semi_monthly"}]. period_start and period_end are the days the pay covers as printed; when only a pay date is printed, put it in period_end and leave period_start null. Never guess a period. frequency is monthly, semi_monthly, biweekly or weekly ONLY when the payslip prints it, else null. Empty for other documents. The single "payslip" above stays the newest one.`;
+- payslips: only for payslips, one entry for EVERY separate payslip on the pages (a first-half and a second-half payslip are two entries, never added together): [{"period_start": "2026-11-01", "period_end": "2026-11-15", "gross_pay": 12000, "net_pay": 10500, "employer": "ABC Corp", "frequency": "semi_monthly", "total_deductions": 1500, "deduction_sections": [{"label": "Government", "amount": 1500}]}]. total_deductions and deduction_sections follow the same rules as in "payslip", for this payslip only, copied as printed: never change a number to make it add up, null when not printed. period_start and period_end are the days the pay covers as printed; when only a pay date is printed, put it in period_end and leave period_start null. Never guess a period. frequency is monthly, semi_monthly, biweekly or weekly ONLY when the payslip prints it, else null. Empty for other documents. The single "payslip" above stays the newest one.`;
 
 /**
  * The money in one read, worked out with today's sums, so two reads of the same files can be compared (2026-12-22:
@@ -4523,7 +4544,7 @@ export const analyseIncomeDocument = async (
    // Never when the photos could not be checked for gambling, or may show some (incomeDocPhotos.ts): a person looks.
    // Never with a failed paper check while those hold papers (paperChecks.ts).
    // Never while something is missing, or while another paper of theirs is still being read (it can show a second wallet).
-   const autoApprove = canAsk && !halfHold && !missingPapers.length && allRead && !gambling && !gamblingHeld(flags) && !others.length && !readIncomplete(flags) && !heldByChecks && (stepAuto || aiAuto);
+   const autoApprove = canAsk && !halfHold && !missingPapers.length && allRead && !gambling && !gamblingHeld(flags) && !others.length && !readIncomplete(flags) && !heldByChecks && !doc.sums_off?.length && (stepAuto || aiAuto);
    // The AI's questions, worded for the borrower: they answer on /documents or on Messenger (DOCS), and
    // the answers go back into the opinion (reviewWithAnswers). Not when it approved itself, and not on
    // fraud signs (those are the team's to raise).
@@ -4539,6 +4560,8 @@ export const analyseIncomeDocument = async (
    const otherName = rejectedNow ? null : otherNameOn({ doc_type: doc.doc_type, extracted: doc }, kyc?.full_name ?? null);
    const business = !rejectedNow && docChecks?.hold.includes('business_name') ? doc.holder_name : null;
    const whosePaper = otherName ? [whosePaperQuestion(otherName, country)] : business ? [whoseBusinessQuestion(business, country)] : [];
+   // Its own numbers don't add up: asked why, red or not (payslipSum.ts).
+   const sumAsk = doc.sums_off?.length && !rejectedNow ? [payslipSumQuestion(doc.sums_off, country, doc.currency)] : [];
    const proofQuestions = doc.doc_type === 'payslip' && !rejectedNow ? payslipProofQuestions(country, { askHistory: !otherName && !hasHistoryForPayday(doc, otherDocs) }) : [];
    const aiQuestions =
       !autoApprove && !rejectedNow && risk !== 'red' && aiNote?.ask.length && Date.now() - startedAt < 100_000
@@ -4569,6 +4592,7 @@ export const analyseIncomeDocument = async (
       ? []
       : [
            ...whosePaper,
+           ...sumAsk,
            ...(halfHold && risk !== 'red' ? [otherHalfQuestion(country)] : []),
            ...missingAsks,
            ...proofQuestions,
@@ -4864,6 +4888,8 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       !otherNameOn({ doc_type: doc?.doc_type, extracted: doc }, kyc?.full_name ?? null) &&
       // A name nobody could settle, or a failed paper check while those hold papers: a person looks (paperChecks.ts).
       !((claimed.flags ?? []) as Flag[]).some((f) => f.code === 'name_unsure') &&
+      // A payslip that doesn't add up: a person reads why.
+      !doc?.sums_off?.length &&
       !((claimed.doc_checks as PaperChecks | null)?.hold.length && settingOf(chatRows, PAPER_CHECKS_SWITCH) === 'on') &&
       // Half a month still waiting: a typed answer never approves it, the other payslip (or the team) does.
       !((claimed.flags ?? []) as Flag[]).some((f) => f.code === HALF_MONTH_FLAG) &&
