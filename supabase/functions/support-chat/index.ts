@@ -7,6 +7,7 @@ import { sendTelegramMessage } from '../_shared/telegram.ts';
 // of knowledge.md would find nothing on the deployed function). Regenerate both
 // with: node tools/build-support-knowledge.mjs
 import { KNOWLEDGE } from './knowledge.ts';
+import { firstAnswer } from '../_shared/firstAnswer.ts';
 import { chatFetch } from '../_shared/mainAi.ts';
 
 const corsHeaders = {
@@ -25,9 +26,14 @@ const jsonResponse = (body: Record<string, unknown>, status = 200) =>
 // 2026-07-24) and now just points at v4-flash, so we name it explicitly. Flash
 // is the cheap, fast non-thinking model — right choice for short grounded Q&A.
 const DEEPSEEK_MODEL = 'deepseek-v4-flash';
-// Chat answers are longer than the loan-input classifier, so give DeepSeek more
-// room before we give up and hand the user to a human.
-const AI_TIMEOUT_MS = 20000;
+// The AI is usually done in 2-6 s, but at busy times one call can hang past 20 s while the next takes 6 (2026-12-22).
+// So a second call starts after 6 s and a third after 14 s; the first good answer wins (firstAnswer.ts).
+const ASK_AGAIN_AT_MS = [0, 6_000, 14_000];
+const GIVE_UP_MS = 40_000;
+// The looser tries after a blank answer share what is left of this.
+const TURN_MS = 50_000;
+/** Key, billing or a wrong question: asking again changes nothing. */
+const NO_USE_ASKING_AGAIN = [400, 401, 402, 403];
 
 // Bound the token cost of a single turn: only the most recent turns are sent, and
 // each message is truncated. A support chat never needs deep history.
@@ -41,6 +47,13 @@ const HANDOFF_LINE_EN =
    "I'm not totally sure about this one — I don't want to guess about anything to do with your money. I can connect you with the Moodeng team, who can help directly.";
 const HANDOFF_LINE_FIL =
    'Hindi ako sigurado dito — ayokong manghula sa kahit anong may kinalaman sa pera mo. Puwede kitang ikonekta sa Moodeng team na makakatulong nang direkta.';
+// The AI never answered. "I'm not sure" would be wrong here: it was slow, and the same question works a minute later.
+const SLOW_LINE_EN =
+   "Sorry, I'm very slow right now and couldn't answer in time. Please ask me again in a minute, or I can connect you with the Moodeng team.";
+// NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
+const SLOW_LINE_FIL =
+   'Pasensya na, mabagal ako ngayon at hindi ako nakasagot agad. Pakitanong ulit pagkalipas ng isang minuto, o puwede kitang ikonekta sa Moodeng team.';
+const slowLine = (context: ChatContext): string => (context.locale === 'fil' ? SLOW_LINE_FIL : SLOW_LINE_EN);
 const handoffLine = (context: ChatContext): string => (context.locale === 'fil' ? HANDOFF_LINE_FIL : HANDOFF_LINE_EN);
 
 // Warm fallback for the rare case where the model returns nothing usable even
@@ -243,7 +256,7 @@ const parseAiReply = (content: string): { reply: string; offer_human?: boolean }
    return { reply: '' };
 };
 
-// One call to DeepSeek. Separated out so we can make a second, looser attempt
+// One question to the AI, asked again while we wait when it is slow. Separated out so we can make a second, looser attempt
 // when the first returns nothing usable (v4-flash occasionally degenerates to a
 // blank string under strict JSON mode on short/ambiguous follow-ups like
 // "and then what?"). jsonMode=false + a higher temperature reliably breaks that.
@@ -257,14 +270,12 @@ const callDeepSeek = async (
    apiKey: string,
    systemPrompt: string,
    messages: ChatMessage[],
-   opts: { jsonMode: boolean; temperature: number }
+   opts: { jsonMode: boolean; temperature: number; giveUpMs: number }
 ): Promise<DeepSeekResult> => {
-   const ctrl = new AbortController();
-   const timeout = setTimeout(() => ctrl.abort(), AI_TIMEOUT_MS);
-   try {
+   const ask = async (signal: AbortSignal): Promise<DeepSeekResult> => {
       const res = await chatFetch({
          method: 'POST',
-         signal: ctrl.signal,
+         signal,
          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
          body: JSON.stringify({
             model: DEEPSEEK_MODEL,
@@ -277,12 +288,16 @@ const callDeepSeek = async (
       if (!res.ok) return { ok: false, status: res.status };
       const data = await res.json();
       return { ok: true, content: data?.choices?.[0]?.message?.content ?? '' };
-   } catch (err) {
-      console.error('support-chat: DeepSeek fetch failed', err);
-      return { ok: false, networkError: true };
-   } finally {
-      clearTimeout(timeout);
-   }
+   };
+   const started = Date.now();
+   const { value, calls } = await firstAnswer(
+      ask,
+      (r) => (r.ok ? 'good' : NO_USE_ASKING_AGAIN.includes(r.status ?? 0) ? 'final' : 'again'),
+      { startsAt: ASK_AGAIN_AT_MS, giveUpMs: opts.giveUpMs }
+   );
+   if (calls > 1 || !value?.ok)
+      console.warn(JSON.stringify({ evt: 'support_chat_slow_ai', calls, ms: Date.now() - started, answered: value?.ok === true, status: value?.status ?? null }));
+   return value ?? { ok: false, networkError: true };
 };
 
 // Keep only well-formed, non-empty turns; truncate over-long content; keep the tail.
@@ -364,15 +379,17 @@ serve(async (req) => {
       // what?", scared one-liners). We ask for JSON in the prompt instead and
       // parse leniently (parseAiReply handles fences, prose, and malformed JSON),
       // which removes the degeneration at the source.
-      const first = await callDeepSeek(apiKey, systemPrompt, messages, { jsonMode: false, temperature: 0.3 });
+      const turnStarted = Date.now();
+      const first = await callDeepSeek(apiKey, systemPrompt, messages, { jsonMode: false, temperature: 0.3, giveUpMs: GIVE_UP_MS });
       if (first.networkError) {
-         return jsonResponse({ reply: handoffLine(context), offer_human: true, degraded: 'ai_unreachable' });
+         return jsonResponse({ reply: slowLine(context), offer_human: true, degraded: 'ai_unreachable' });
       }
       if (!first.ok) {
          console.error('support-chat: DeepSeek error', first.status);
          // Debounced ping to the admin KYC group — otherwise Mecha degrades silently.
          await alertDeepSeekFailure('support-chat', first.status ?? 0);
-         return jsonResponse({ reply: handoffLine(context), offer_human: true, degraded: 'ai_error' });
+         const passes = !NO_USE_ASKING_AGAIN.includes(first.status ?? 0);
+         return jsonResponse({ reply: passes ? slowLine(context) : handoffLine(context), offer_human: true, degraded: 'ai_error' });
       }
 
       let parsed = parseAiReply(first.content ?? '');
@@ -393,6 +410,8 @@ serve(async (req) => {
             'Always give a real, helpful sentence.';
          const retryTemps = [0.7, 0.95];
          for (const temperature of retryTemps) {
+            const left = TURN_MS - (Date.now() - turnStarted);
+            if (left < 3_000) break;
             // Re-anchor the model on the actual question by appending a short
             // instruction to the last user turn (does not change what we log).
             const augmented = messages.map((m, i) =>
@@ -403,7 +422,7 @@ serve(async (req) => {
                     }
                   : m
             );
-            const retry = await callDeepSeek(apiKey, nudge, augmented, { jsonMode: false, temperature });
+            const retry = await callDeepSeek(apiKey, nudge, augmented, { jsonMode: false, temperature, giveUpMs: left });
             if (retry.ok && retry.content) {
                const retryParsed = parseAiReply(retry.content);
                if (retryParsed.reply) {
