@@ -176,9 +176,12 @@ function payslipRow(paper: ChecklistItem | null, income: IncomePicture | null): 
    const money = (n: number) => moneyText(income?.currency ?? 'PHP', n);
    const read = p
       ? join([
-           `${money(p.gross)} gross, ${money(p.net)} received`,
+           p.month
+              ? `${money(p.month.net)} received in a month${p.month.count > 1 ? `, ${p.month.count} payslips added up` : ''}`
+              : `${money(p.gross)} gross, ${money(p.net)} received`,
            p.employer,
-           join([p.periodDays ? plural(p.periodDays, 'day') : null, p.period ? `to ${dayMonthYear(p.period)}` : null], ' ') || null
+           join([p.periodDays && !p.month ? plural(p.periodDays, 'day') : null, p.period ? `to ${dayMonthYear(p.period)}` : null], ' ') ||
+              null
         ])
       : null;
    const more =
@@ -189,7 +192,11 @@ function payslipRow(paper: ChecklistItem | null, income: IncomePicture | null): 
    const label = paper && /earnings/i.test(paper.label) ? 'Earnings papers' : LABEL.payslip;
    if (paper?.status === 'not_needed') return row('payslip', label, 'not_needed', paper.text.replace(/^Not needed: /, ''));
    if (paper?.status === 'ok') return row('payslip', label, 'covered', read ?? 'On file for the whole month', { more, quote });
-   if (p) return row('payslip', label, 'partly', read as string, { more: more ?? 'Not yet the whole month', quote });
+   if (p)
+      return row('payslip', label, 'partly', read as string, {
+         more: more ?? (p.month ? 'Not accepted yet' : 'Not yet the whole month'),
+         quote
+      });
    if (income?.payslipUnreadable) return row('payslip', label, 'partly', 'Sent, but the numbers on it do not add up');
    if (paper?.status === 'unknown') return unjudged('payslip', label, paper);
    if (paper && /^On file/.test(paper.text)) return row('payslip', label, 'partly', paper.text);

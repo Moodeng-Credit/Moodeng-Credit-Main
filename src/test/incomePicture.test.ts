@@ -337,3 +337,53 @@ describe('pay landing in a history sent at sign-up', () => {
       expect(landing(undefined, [{ ...scan(facts), doc_type: 'bank_statement' }])).toMatchObject({ php: 9_500, named: true });
    });
 });
+
+describe('two half-month payslips in one send', () => {
+   const half = (from: string, to: string, net: number) => ({
+      period_start: from,
+      period_end: to,
+      gross_pay: net,
+      net_pay: net,
+      employer: 'Sample Trading'
+   });
+   const both = (metrics: Record<string, unknown>) =>
+      payslipDoc(
+         {},
+         {
+            extracted: {
+               currency: 'PHP',
+               period_start: '2026-11-01',
+               period_end: '2026-11-30',
+               payslip: { employer: 'Sample Trading', gross_pay: 8000, net_pay: 8000, total_deductions: 0 },
+               slips: [half('2026-11-16', '2026-11-30', 8000), half('2026-11-01', '2026-11-15', 9100)]
+            },
+            metrics
+         }
+      );
+   const full = { net_pay: 17100, gross_pay: 17100, months_covered: 1, pay_month: { status: 'full', count: 2 } };
+   // The newer scan of the same send: one payslip's pay, the days of both.
+   const later = scan({
+      payslip: {
+         employer: 'Sample Trading',
+         gross_pay: 8000,
+         net_pay: 8000,
+         total_deductions: 0,
+         deductions: [],
+         period_start: '2026-11-01',
+         period_end: '2026-11-30'
+      }
+   });
+
+   it('one payslip’s pay is never shown as the month', () => {
+      for (const scans of [[], [later]]) {
+         const slip = buildIncomePicture({ docs: [both(full)], scans })?.payslip;
+         expect(slip).toMatchObject({ net: 8000, periodDays: 15, month: { net: 17100, count: 2 } });
+      }
+   });
+
+   it('a longer stretch is brought back to one month, and less than a month is no month', () => {
+      const month = (m: Record<string, unknown>) => buildIncomePicture({ docs: [both({ ...full, ...m })], scans: [] })?.payslip?.month;
+      expect(month({ net_pay: 34200, months_covered: 2, pay_month: { status: 'full', count: 4 } })).toEqual({ net: 17100, count: 4 });
+      expect(month({ pay_month: { status: 'part', count: 1 } })).toBeUndefined();
+   });
+});

@@ -244,12 +244,14 @@ export function buildHouseholdBudget(input: {
    const slip = input.income?.payslip ?? null;
    const php = (input.income?.currency ?? 'PHP') === 'PHP';
    const perMonth = slip ? slipsPerMonth(slip.periodDays) : null;
+   // Payslips added up are the real month; one payslip times two only stands in for it.
+   const added = php ? (slip?.month?.net ?? null) : null;
    const slipMonth = slip && php && perMonth != null && slip.net > 0 ? round(slip.net * perMonth) : null;
    const pay = payAnswersFrom(input.user?.pay_answers);
    const route = payRouteViewOf(input.user);
    const seenMonth = route?.seenMonth ?? null;
    const slips = php ? (input.payslipMonth ?? null) : null;
-   const paperMonth = slipMonth ?? (slips ? round(slips.net) : null);
+   const paperMonth = added ?? slipMonth ?? (slips ? round(slips.net) : null);
    const payMonth = paperMonth ?? seenMonth ?? pay?.net ?? route?.saidMonth ?? null;
    const payFrom = paperMonth != null ? 'payslip' : seenMonth != null ? 'seen' : payMonth != null ? 'said' : null;
    if (people == null && payMonth == null && kids == null) return null;
