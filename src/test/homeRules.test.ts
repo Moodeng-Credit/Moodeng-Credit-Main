@@ -86,8 +86,9 @@ describe('the quiet limit line', () => {
       );
       expect(dayRange('Dec 27', 'Dec 27')).toBe('Dec 27');
    });
-   it('a loan paid in two parts: the days run to its last due day', () => {
-      expect(line(growth(), [due({ finalDeadline: '2026-12-30T16:00:00.000Z' })])).toContain('Dec 24–30');
+   it('a loan paid in two parts: no days, only "on time"', () => {
+      // Two payments: the loan ends later than this payment, so no days are named (never a day after "Pay by").
+      expect(line(growth(), [due({ finalDeadline: '2026-12-30T16:00:00.000Z' })])).toBe(limitLine.onTime);
    });
    it('inside them: pay now', () => {
       expect(line(growth({ phase: 'full' }))).toBe('Pay now and your limit will probably be higher.');
@@ -108,6 +109,16 @@ describe('the quiet limit line', () => {
          const words = homeCopy(locale).limitLine;
          expect(`${words.now} ${words.onTime} ${words.window('Dec 24–27')}`).not.toMatch(/[$₱+]/);
       }
+   });
+});
+
+describe('the line and "Pay by" never name two different last days', () => {
+   it.each(['Asia/Manila', 'Asia/Bangkok', 'Asia/Dubai', 'America/New_York', undefined])('zone %s', (zone) => {
+      // One hour after midnight in Manila: read in the growth answer's zone instead of the loan's, it is a day later.
+      const main = due({ zone, deadline: '2026-12-27T17:00:00.000Z' });
+      const line = getLimitLine(growth(), [main], homeCopy('en').limitLine) ?? '';
+      const end = dueDay(main)?.split(' ')[1];
+      expect(line).toMatch(new RegExp(`–(?:[A-Z][a-z]{2} )?${end} `));
    });
 });
 
