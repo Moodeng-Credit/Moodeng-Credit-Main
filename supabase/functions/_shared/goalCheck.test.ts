@@ -567,10 +567,35 @@ Deno.test('switch on: ₱490,000 a month for a small job is a warning even when 
    const flags = gradeOf(db.row).flags ?? [];
    assertEquals(flags.filter((f) => f.includes('fit them')).length, 1);
    assert(stops(flags.filter((f) => f.includes('fit them'))));
+   // Money passing through is no proof of their pay or of repaying, also when all the judges say it is.
+   // (Income is unclear here for another reason: the second read of the paper saw another amount.)
+   const goals = (row: Record<string, unknown>) => Object.fromEntries((gradeOf(row).goal_check as GoalCheck).goals.map((g) => [g.goal, g.result]));
+   assertEquals(goals(db.row), { who: 'proven', work: 'proven', income: 'unclear', spending: 'proven', repay: 'missing' });
    // A judge that says it in its own words: not said twice.
    const own = dbWith(person(), 'on');
    await world(() => gradePreScreening(own.svc, ID, 'd', { quiet: true }), { papers, judge: { ...(usual.judge as object), flags: ["money doesn't fit them: ₱490k for a bookkeeper"] } });
    assertEquals((gradeOf(own.row).flags ?? []).filter((f) => f.includes('fit them')), ["money doesn't fit them: ₱490k for a bookkeeper"]);
+});
+
+Deno.test('a PDF opened with their password counts as money passing through; a payslip next to it still shows their pay', async () => {
+   const lockedPdfRead = { doc_type: 'bank_statement', currency: 'PHP', monthly_in: 490_808 };
+   const about = async (over: object) => {
+      const { out } = await world(() => gradeByGoals('g', input({ lockedPdfRead, ...over })));
+      return [out.reads[0].flags as string[], out.check.goals.filter((g) => g.result === 'missing').map((g) => g.goal)];
+   };
+   const flag = bigMoneyFlag([lockedPdfRead as never])!;
+   assertEquals(await about({ incomeFiles: [] }), [[flag], ['income', 'repay']]);
+   assertEquals(await about({}), [[flag], []]);
+});
+
+Deno.test('odd money: the best guess is on the card, its question is asked once, and a small shop is not held for it', async () => {
+   const money = { kind: 'load', why: ['bought load 25 times for 19 different numbers'], ask: 'Do you sell load?', or: null };
+   const check = async (monthly_in: number) => (await world(() => gradeByGoals('g', input({ incomeFiles: [], lockedPdfRead: { doc_type: 'bank_statement', currency: 'PHP', monthly_in, money } })))).out;
+   const big = await check(490_808);
+   assertEquals([(big.reads[0].flags as string[])[1], (big.reads[1].flags as string[]).length], ['not clear yet, ask: Do you sell load?', 0]);
+   assertEquals(goalCardLines(big.check).checks[0], 'Most likely selling load: bought load 25 times for 19 different numbers.');
+   const small = await check(40_000);
+   assertEquals([small.reads[0].flags, small.check.money?.kind], [[], 'load']);
 });
 
 Deno.test('gambling on our list keeps the score under 50 with the goal check on; a name not on the list, or the switch off, does not', async () => {
@@ -579,6 +604,11 @@ Deno.test('gambling on our list keeps the score under 50 with the goal check on;
    const past = (name: string) => person({ status: 'graded', grade: { overall: 79, flags: [], answers: [], summary: 'Before.', gambling: bets(name) } });
    const score = async (name: string) => ((await world(() => gradePreScreening(dbWith(past(name), 'on').svc, ID, 'd', { tryGoals: true }), { judge })).out as unknown as { by_goals: { score: number } }).by_goals.score;
    assertEquals([await score('BingoPlus'), await score('LuckyDuck88')], [49, 90]);
+   const repay = async (name: string) => {
+      const { out } = await world(() => gradePreScreening(dbWith(past(name), 'on').svc, ID, 'd', { tryGoals: true }), { judge });
+      return (out as unknown as { check: GoalCheck }).check.goals.find((g) => g.goal === 'repay')?.result;
+   };
+   assertEquals([await repay('BingoPlus'), await repay('LuckyDuck88')], ['missing', 'proven']);
    const off = dbWith(past('BingoPlus'), null);
    await world(() => gradePreScreening(off.svc, ID, 'd', { quiet: true }));
    assertEquals(gradeOf(off.row).overall, 50);

@@ -21,7 +21,7 @@ import { postDiscord } from './discord.ts';
 import { readCoeFor } from './coeSalary.ts';
 import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiAnswer, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, MAX_INLINE_BYTES, settingCut } from './geminiPreScreen.ts';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
-import { evidenceFlags, type GoalCheck, type GoalCheckFailed, goalFlags } from './goalCheck.ts';
+import { BET_AWAY, evidenceFlags, type GoalCheck, type GoalCheckFailed, goalFlags, notProof } from './goalCheck.ts';
 import { gradeByGoals, loadGoalCheck } from './goalCheckRun.ts';
 import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
@@ -282,6 +282,7 @@ export const lockedPdfFacts = (r: IncomeProofRead) => ({
    monthly_income_usd: r.monthly_income_usd,
    ...(r.income_basis ? { income_stands_on: r.income_basis } : {}),
    ...(walletLines(r.wallet).length ? { wallet_pattern: walletLines(r.wallet) } : {}),
+   ...(r.money ? { money: r.money } : {}),
    net_pay: r.net_pay,
    warnings: r.warnings
 });
@@ -1343,6 +1344,7 @@ export async function gradePreScreening(
    // Goal check on: names on the team's gambling list (what turns someone down) also keep the score down, whoever graded.
    const goalsCount = late ? !!row.grade?.goal_check : await byGoals;
    const bets = goalsCount && gamblingNow?.count ? listedGamblingNames(gamblingNow, await merchants).length > 0 : false;
+   if (bets && goalCheck && !('failed' in goalCheck)) goalCheck = { ...goalCheck, goals: notProof(goalCheck.goals, ['repay'], BET_AWAY) };
    const beforeBets = capForPermit(applyUrgency(afterLying, urgency), permit);
    const overall = bets && beforeBets != null ? Math.min(beforeBets, GAMBLING_CAP) : beforeBets;
    const leftOut = await leftOutRead;

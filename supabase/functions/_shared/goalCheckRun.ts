@@ -40,6 +40,9 @@ import {
    type GoalCheck,
    goalCheckOnValue,
    goalResults,
+   OPEN,
+   notProof,
+   PASSES_THROUGH,
    GOALS,
    judgePrompt,
    paperAfterLook,
@@ -52,6 +55,7 @@ import {
 } from './goalCheck.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
 import { aiName, chatFetch, geminiOnly } from './mainAi.ts';
+import { moneyReasonLine } from './moneyReason.ts';
 import { paperAnswersForAi } from './paperAnswers.ts';
 import { type PhotoCheck, toMedical, toPhotoCheck, worstMedical } from './prescreenV2.ts';
 
@@ -344,7 +348,12 @@ export async function gradeByGoals(key: string, input: GoalInput): Promise<Gemin
    const reread = papersAgain ? judges.map((j) => toIncomeRead(incomeOf(j)?.read)) : [];
    const income = paper ? { ...paperAfterLook(paper, reread), ai_made: paper.ai_made === true && reread.length > 0 && reread.every((r) => r?.ai_made === true) } : null;
    const found = ruled(problems, agreedRulings(judges.map((j) => j.rulings)));
-   const bigMoney = bigMoneyFlag([paper, secondPaper, income]);
+   // The PDF opened with their password counts too: no AI here sees that file, only its numbers.
+   const moneyReads = [paper, secondPaper, income, (input.lockedPdfRead ?? null) as Partial<IncomeProofRead> | null];
+   const bigMoney = bigMoneyFlag(moneyReads);
+   const goals = goalResults(found, agreedGoals(judges.map((j) => j.goals)), doubts.missing);
+   const reason = (secondPaper?.money ?? (input.lockedPdfRead as Partial<IncomeProofRead> | null | undefined)?.money) || null;
+   const slip = [paper, input.lockedPdfRead].some((r) => r?.doc_type === 'payslip');
    return {
       transcripts,
       seen,
@@ -358,7 +367,15 @@ export async function gradeByGoals(key: string, input: GoalInput): Promise<Gemin
          return {
             summary: j.summary,
             // Once, and first: only the first few flags are kept.
-            flags: i === 0 && bigMoney && !judges.some((x) => JSON.stringify(x.flags ?? []).includes('fit them')) ? [bigMoney, ...flags] : flags,
+            flags:
+               i !== 0
+                  ? flags
+                  : [
+                       ...(bigMoney && !judges.some((x) => JSON.stringify(x.flags ?? []).includes('fit them')) ? [bigMoney] : []),
+                       // The one question that settles where the money is from. Only for a lot of money: a busy small shop is not held for it.
+                       ...(bigMoney && reason?.ask ? [`${OPEN}${reason.ask}`] : []),
+                       ...flags
+                    ],
             repay_chance: j.repay_chance,
             reasons: j.reasons,
             income: said ? { score: said.score, note: said.note } : null,
@@ -366,7 +383,9 @@ export async function gradeByGoals(key: string, input: GoalInput): Promise<Gemin
          };
       }),
       check: {
-         goals: goalResults(found, agreedGoals(judges.map((j) => j.goals)), doubts.missing),
+         // A payslip still shows their own pay, whatever else goes through the account.
+         ...(reason ? { money: { kind: reason.kind, line: moneyReasonLine(reason), ask: reason.ask } } : {}),
+         goals: bigMoney && !slip ? notProof(goals, ['income', 'repay'], PASSES_THROUGH) : goals,
          problems: found,
          dropped,
          challenger,
