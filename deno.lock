@@ -109,7 +109,6 @@
         "npm:lightgallery@^2.9.0",
         "npm:lucide-react@0.562",
         "npm:msw@^2.10.4",
-        "npm:pdfjs-dist@5.4.296",
         "npm:postcss@^8.5.6",
         "npm:posthog-js@^1.150.0",
         "npm:prettier@^3.7.4",
