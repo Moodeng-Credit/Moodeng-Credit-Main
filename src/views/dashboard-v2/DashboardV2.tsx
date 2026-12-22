@@ -455,7 +455,7 @@ export default function DashboardV2() {
                         <LimitStaysCard
                            language={language}
                            preview={!isReal}
-                           previewLate={!isReal ? searchParams.get('limit') === 'late' : null}
+                           previewLate={!isReal && searchParams.get('limit') === 'late'}
                            hideStays={Boolean(limitGrowth)}
                         />
                      ) : null}
