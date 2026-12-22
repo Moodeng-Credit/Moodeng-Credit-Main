@@ -6,9 +6,10 @@
 //   challenger  the main AI (mainAi.ts), text only. No answer: Gemini is asked once from the same text.
 //   judge       Gemini with the usual grading rules. It gets a clip or the papers again only when something about them is
 //               in doubt. Job photos and the certificate always, because judging them needs the job they typed.
+//               Asked three times at once, like the usual grade: one judge alone gave the same person 79, 86 and 96.
 //
 // Gives back what gradeWithGemini gives back, so everything after the grade is the same code. "Made by AI" can turn
-// someone down by itself, so the witness and the judge must both say it. The health answer is the worse of two reads.
+// someone down by itself, so the witness and every judge must say it. The health answer is the worse of two reads.
 // Any step failing, or running out of time, throws: the caller then grades the usual way (preScreening.ts).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -29,6 +30,9 @@ import {
    toIncomeRead
 } from './geminiPreScreen.ts';
 import {
+   agreedGoals,
+   agreedRulings,
+   bigMoneyFlag,
    challengerPrompt,
    checkFlags,
    clipWitnessPrompt,
@@ -38,6 +42,7 @@ import {
    goalResults,
    GOALS,
    judgePrompt,
+   paperAfterLook,
    paperDifferences,
    paperWitnessPrompt,
    type Problem,
@@ -55,6 +60,7 @@ export const TOTAL_MS = 60_000;
 const WITNESS_MS = 35_000;
 const CHALLENGER_MS = 15_000;
 const JUDGE_MS = 35_000;
+const JUDGES = 3;
 /** How much longer than the witness the second read of the papers may take. */
 const SECOND_READ_MS = 8_000;
 /** The name DeepSeek is asked for; with Gemini as main AI, mainAi.ts sends Gemini's own. */
@@ -90,16 +96,23 @@ const timer = (until: number) => (cap: number) => {
    return AbortSignal.timeout(Math.min(cap, left));
 };
 
-async function askGemini(key: string, feature: string, system: string, parts: Part[], signal: () => AbortSignal, again = true): Promise<Json> {
+const askGemini = (key: string, feature: string, system: string, parts: Part[], signal: () => AbortSignal, again = true): Promise<Json> =>
+   sendGemini(key, feature, geminiBody(system, parts), signal, again);
+
+/** Written out once: the judges all get the same words and files. */
+const geminiBody = (system: string, parts: Part[]): string =>
+   JSON.stringify({
+      systemInstruction: { parts: [{ text: withToday(system) }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 6000, thinkingConfig: { thinkingLevel: 'low' } }
+   });
+
+async function sendGemini(key: string, feature: string, body: string, signal: () => AbortSignal, again = true): Promise<Json> {
    const res = await geminiFetch(key, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: signal(),
-      body: JSON.stringify({
-         systemInstruction: { parts: [{ text: withToday(system) }] },
-         contents: [{ role: 'user', parts }],
-         generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 6000, thinkingConfig: { thinkingLevel: 'low' } }
-      })
+      body
    });
    if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
    const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
@@ -109,7 +122,7 @@ async function askGemini(key: string, feature: string, system: string, parts: Pa
       return parseGeminiJson(reply) as Json;
    } catch (err) {
       if (!again) throw err;
-      return await askGemini(key, feature, system, parts, signal, false);
+      return await sendGemini(key, feature, body, signal, false);
    }
 }
 
@@ -269,54 +282,54 @@ export async function gradeByGoals(key: string, input: GoalInput): Promise<Gemin
    let room = MAX_INLINE_BYTES - photoBytes - (papersAgain ? papers.reduce((n, f) => n + size(f), 0) : 0);
    const clipsSent = clipsAgain.filter((c) => size(c.file) <= room && ((room -= size(c.file)), true));
    const again = new Set(clipsSent.map((c) => c.q.id));
-   const judged = await askGemini(
-      key,
-      'goal_judge',
-      judgePrompt(system),
-      [
-         {
-            text: JSON.stringify({
-               name: input.name,
-               ...(input.otherNames?.length ? { other_names: input.otherNames } : {}),
-               ...(input.aboutYou ? { about_you: input.aboutYou } : {}),
-               questions: input.questions.map((q) => {
-                  const a = answerOf(q);
-                  const clip = clips.find((c) => c.q.id === q.id);
-                  return {
-                     q: q.id,
-                     ...(q.kind && q.kind !== 'text' && q.kind !== 'video' ? { kind: q.kind } : {}),
-                     question: q.text,
-                     ...(q.alt ? { alt: q.alt } : {}),
-                     good_answer: q.good ?? '',
-                     typed: !clip && !a?.photo && !a?.doc && (Boolean(a?.text?.trim()) || q.kind === 'text'),
-                     answer: transcripts[q.id] ?? (a?.photo ? 'photo below' : a?.doc ? 'file below' : null),
-                     ...(clip?.sound ? { sound_only: true } : {}),
-                     ...(seen[q.id] ? { seen: seen[q.id] } : {}),
-                     ...(again.has(q.id) ? { clip: 'attached below, listen again' } : {}),
-                     ...(a?.extra ?? {})
-                  };
-               }),
-               income_files: papers.length,
-               ...(paper ? { papers: { ...paper, lines: paperLines, ...(papersAgain ? { files: 'attached below, read them again' } : {}) } } : {}),
-               ...(input.lockedPdfRead ? { locked_pdf_read: input.lockedPdfRead } : {}),
-               ...paperAnswersForAi(input.paperAnswers ?? []),
-               ...(input.examples.length ? { team_examples: input.examples } : {}),
-               goals: GOALS,
-               to_check: problems
-            })
-         },
-         ...clipsSent.flatMap(clipParts),
-         ...photoParts,
-         ...(papersAgain ? paperParts : [])
-      ],
-      () => signal(JUDGE_MS)
-   );
-   const answers = list(judged.answers);
-   if (!answers.length) throw new Error('goal check: the judge gave no score');
+   const toJudge = geminiBody(judgePrompt(system), [
+      {
+         text: JSON.stringify({
+            name: input.name,
+            ...(input.otherNames?.length ? { other_names: input.otherNames } : {}),
+            ...(input.aboutYou ? { about_you: input.aboutYou } : {}),
+            questions: input.questions.map((q) => {
+               const a = answerOf(q);
+               const clip = clips.find((c) => c.q.id === q.id);
+               return {
+                  q: q.id,
+                  ...(q.kind && q.kind !== 'text' && q.kind !== 'video' ? { kind: q.kind } : {}),
+                  question: q.text,
+                  ...(q.alt ? { alt: q.alt } : {}),
+                  good_answer: q.good ?? '',
+                  typed: !clip && !a?.photo && !a?.doc && (Boolean(a?.text?.trim()) || q.kind === 'text'),
+                  answer: transcripts[q.id] ?? (a?.photo ? 'photo below' : a?.doc ? 'file below' : null),
+                  ...(clip?.sound ? { sound_only: true } : {}),
+                  ...(seen[q.id] ? { seen: seen[q.id] } : {}),
+                  ...(again.has(q.id) ? { clip: 'attached below, listen again' } : {}),
+                  ...(a?.extra ?? {})
+               };
+            }),
+            income_files: papers.length,
+            ...(paper ? { papers: { ...paper, lines: paperLines, ...(papersAgain ? { files: 'attached below, read them again' } : {}) } } : {}),
+            ...(input.lockedPdfRead ? { locked_pdf_read: input.lockedPdfRead } : {}),
+            ...paperAnswersForAi(input.paperAnswers ?? []),
+            ...(input.examples.length ? { team_examples: input.examples } : {}),
+            goals: GOALS,
+            to_check: problems
+         })
+      },
+      ...clipsSent.flatMap(clipParts),
+      ...photoParts,
+      ...(papersAgain ? paperParts : [])
+   ]);
+   const asked = await Promise.allSettled(Array.from({ length: JUDGES }, () => sendGemini(key, 'goal_judge', toJudge, () => signal(JUDGE_MS))));
+   const judges = asked.flatMap((r) => (r.status === 'fulfilled' && list(r.value.answers).length ? [r.value] : []));
+   // One judge alone is what made the score jump: at least two, or the usual way.
+   if (judges.length < 2) {
+      const why = asked.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason;
+      throw why ?? new Error('goal check: the judges gave no score');
+   }
+   const answersOf = judges.map((j) => list(j.answers));
 
    const heardFirst: Record<string, string> = {};
    for (const c of clipsSent) {
-      const now = text(answers.find((x) => x.q === c.q.id)?.transcript);
+      const now = answersOf.map((answers) => text(answers.find((x) => x.q === c.q.id)?.transcript)).find((t) => t);
       const before = transcripts[c.q.id];
       if (!now || now === before) continue;
       if (before) heardFirst[c.q.id] = before;
@@ -324,38 +337,43 @@ export async function gradeByGoals(key: string, input: GoalInput): Promise<Gemin
    }
    const photoSeen: GeminiResult['photoSeen'] = {};
    for (const p of photos) {
-      const check: PhotoCheck | null = toPhotoCheck(answers.find((x) => x.q === p.q.id)?.seen);
-      photoSeen[p.q.id] = check ? { ...check, ai_made: check.ai_made === true && photoSaid.get(p.q.id)?.ai_made === true } : null;
+      const checks = answersOf.map((answers) => toPhotoCheck(answers.find((x) => x.q === p.q.id)?.seen)).filter((c): c is PhotoCheck => !!c);
+      photoSeen[p.q.id] = checks.length ? { ...checks[0], ai_made: checks.every((c) => c.ai_made === true) && photoSaid.get(p.q.id)?.ai_made === true } : null;
    }
-   const judgeIncome = (judged.income ?? null) as Json | null;
-   const reread = papersAgain ? toIncomeRead(judgeIncome?.read) : null;
-   const income = paper ? { ...(reread?.readable ? reread : paper), ai_made: paper.ai_made === true && reread?.ai_made === true } : null;
-   const found = ruled(problems, judged.rulings);
+   const incomeOf = (j: Json) => (j.income ?? null) as Json | null;
+   const reread = papersAgain ? judges.map((j) => toIncomeRead(incomeOf(j)?.read)) : [];
+   const income = paper ? { ...paperAfterLook(paper, reread), ai_made: paper.ai_made === true && reread.length > 0 && reread.every((r) => r?.ai_made === true) } : null;
+   const found = ruled(problems, agreedRulings(judges.map((j) => j.rulings)));
+   const bigMoney = bigMoneyFlag([paper, secondPaper, income]);
    return {
       transcripts,
       seen,
       photoSeen,
-      medical: hasMedical ? worstMedical([toMedical(judged.medical), toMedical(doubts.medical)]) : null,
+      medical: hasMedical ? worstMedical([...judges.map((j) => toMedical(j.medical)), toMedical(doubts.medical)]) : null,
       income,
       papersRead: papers.length,
-      reads: [
-         {
-            summary: judged.summary,
-            flags: checkFlags(judged.flags, found),
-            repay_chance: judged.repay_chance,
-            reasons: judged.reasons,
-            income: judgeIncome ? { score: judgeIncome.score, note: judgeIncome.note } : null,
-            answers: answers.map((x) => ({ q: x.q, score: x.score, note: x.note }))
-         }
-      ],
+      reads: judges.map((j, i) => {
+         const flags = checkFlags(j.flags, found);
+         const said = incomeOf(j);
+         return {
+            summary: j.summary,
+            // Once, and first: only the first few flags are kept.
+            flags: i === 0 && bigMoney && !judges.some((x) => JSON.stringify(x.flags ?? []).includes('fit them')) ? [bigMoney, ...flags] : flags,
+            repay_chance: j.repay_chance,
+            reasons: j.reasons,
+            income: said ? { score: said.score, note: said.note } : null,
+            answers: answersOf[i].map((x) => ({ q: x.q, score: x.score, note: x.note }))
+         };
+      }),
       check: {
-         goals: goalResults(found, judged.goals, doubts.missing),
+         goals: goalResults(found, agreedGoals(judges.map((j) => j.goals)), doubts.missing),
          problems: found,
          dropped,
          challenger,
          ...(papers.length ? { papers_read_twice: secondPaper?.readable === true } : {}),
          looked_again: [...clipsSent.map((c) => `video:${c.q.id}`), ...(papersAgain ? ['paper'] : [])],
          ...(Object.keys(heardFirst).length ? { heard_first: heardFirst } : {}),
+         judges: judges.length,
          ms: Date.now() - started
       }
    };

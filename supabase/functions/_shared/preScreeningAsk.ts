@@ -30,11 +30,11 @@ import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from 
 import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadCountedLinks } from './linkedAccounts.ts';
 import { outsideMarketFlag } from './marketCountry.ts';
 import { freetimeGamblingFlag } from './freetimeGambling.ts';
-import { gamblingLines, loadGamblingMerchants, type StatementGambling } from './statementGambling.ts';
+import { gamblingLines, listedGamblingNames, loadGamblingMerchants, type StatementGambling } from './statementGambling.ts';
+export { listedGamblingNames };
 import { type LatePapers, latePapersOf, unreadPaperFlag } from './latePapers.ts';
 import { remindLockedPdfs } from './lockedPdfAsk.ts';
 import { closedForGambling, loadGamblingRejectMode, rejectForGambling } from './incomeDocGambling.ts';
-import { matchGambling } from './intakeInterviewSignals.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
 import { linkedHoldKind } from './linkedHoldGate.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
@@ -684,14 +684,6 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    if ((grade?.income?.read as { ai_made?: unknown } | null | undefined)?.ai_made === true) out.push('proof of income looks made by an AI tool');
    return out;
 };
-
-/**
- * The names in a pre-screening's gambling find that are on the team's list. A line only the AI called betting
- * (a site not on the list), the free-time answers and a history that couldn't be checked are NOT here: those stay
- * flags for the team, never an automatic reject. Pure.
- */
-export const listedGamblingNames = (g: StatementGambling | null | undefined, merchants: readonly string[]): string[] =>
-   !g?.count ? [] : (g.names ?? []).filter((n) => n?.name && matchGambling(n.name, merchants)).map((n) => n.name);
 
 /**
  * Listed gambling names in the history they sent with pre-screening → turned down automatically (George
