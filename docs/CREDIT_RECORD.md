@@ -5,8 +5,9 @@ the `credit_record` switch is `on`: every borrower sees the card and can share. 
 with no account stopped getting names, usernames and wallet addresses (George, 22 December: "hide names
 and wallets first, then turn the record on"). See "Built so far" below.** The home page in `public/landing/`
 was trimmed the same day so it says only what is true today: it shows a sample record and what goes
-on it, and it does not promise sharing, the payslip path or an agency flow. The parts that were cut
-(the "Take it with you" section, the "Show it to" chips, the "Who can see my record?" answer, the
+on it, and it does not promise the payslip path or an agency flow. The "Take it with you" section and
+the "Who can see my record?" answer went back on the home page on 22 December, when sharing went on
+for everyone. The parts still cut (the "Show it to" chips, the
 "It starts with your payslip" screens, the agency steps and the `/agencies` page) are in commit
 `f42c577e7` and come back as each piece below is built.
 
