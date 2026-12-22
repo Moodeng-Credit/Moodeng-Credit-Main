@@ -2703,8 +2703,36 @@ ONE MORE KEY in the json object, "payslips":
 - payslips: only for payslips, one entry for EVERY separate payslip on the pages (a first-half and a second-half payslip are two entries, never added together): [{"period_start": "2026-11-01", "period_end": "2026-11-15", "gross_pay": 12000, "net_pay": 10500, "employer": "ABC Corp", "frequency": "semi_monthly"}]. period_start and period_end are the days the pay covers as printed; when only a pay date is printed, put it in period_end and leave period_start null. Never guess a period. frequency is monthly, semi_monthly, biweekly or weekly ONLY when the payslip prints it, else null. Empty for other documents. The single "payslip" above stays the newest one.`;
 
 /**
- * Read-only test of the payslip list on a saved send: kyc-cross-check {"payslip_dry": id}. Nothing is saved,
- * posted or sent. Answers the payslips the AI lists and the month they make, next to what is saved now.
+ * The money in one read, worked out with today's sums, so two reads of the same files can be compared (2026-12-22:
+ * the papers DeepSeek read before the switch to Gemini). Rows carry no names or descriptions. Pure.
+ */
+export const readNumbers = (doc: Extracted) => {
+   const rows = signsFromBalance(doc.transactions ?? []).transactions;
+   const read = { ...doc, transactions: rows, fields: doc.fields ?? [] };
+   const m = withPayMonth(computeMetrics(read), monthOfPay(read, []));
+   return {
+      readable: doc.readable,
+      doc_type: doc.doc_type,
+      currency: doc.currency,
+      period: [doc.period_start, doc.period_end],
+      months: m.months_covered,
+      gross_pay: m.gross_pay ?? null,
+      net_pay: m.net_pay,
+      total_in: m.total_in,
+      total_out: m.total_out,
+      income_in: m.income_in ?? null,
+      pay: m.pay?.monthly ?? null,
+      monthly_income_usd: monthlyIncomeUsd(read, m),
+      opening_balance: doc.opening_balance,
+      closing_balance: doc.closing_balance,
+      other_accounts: doc.accounts?.length ?? 0,
+      rows: rows.map((t) => [t.date, t.amount, t.balance])
+   };
+};
+
+/**
+ * Read-only second read of a saved send: kyc-cross-check {"payslip_dry": id}. Nothing is saved, posted or sent.
+ * Answers the payslips the AI lists and the month they make, and the money numbers, next to what is saved now.
  */
 export const payslipMonthDry = async (supabase: SupabaseClient, id: string, apiKey: string | null | undefined) => {
    if (!apiKey) return { ok: false, error: 'no AI key' };
@@ -2712,8 +2740,9 @@ export const payslipMonthDry = async (supabase: SupabaseClient, id: string, apiK
    const definitions = loadIncomeDefinitions(supabase);
    const { data: row } = await supabase.from('income_documents').select('id, files, doc_type, extracted, metrics').eq('id', id).maybeSingle();
    if (!row) return { ok: false, error: 'not found' };
+   const files = (row.files ?? []) as Array<{ path: string; name?: string; mime?: string }>;
    const loaded: LoadedFile[] = [];
-   for (const f of (row.files ?? []) as Array<{ path: string; name?: string; mime?: string }>) {
+   for (const f of files) {
       const { data: blob } = await supabase.storage.from('income-docs').download(f.path);
       if (!blob) continue;
       const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -2722,11 +2751,15 @@ export const payslipMonthDry = async (supabase: SupabaseClient, id: string, apiK
       loaded.push({ name: f.name ?? f.path, mime, bytes });
    }
    if (!loaded.length) return { ok: false, error: 'no file the AI can open' };
-   const doc = await extract(apiKey, loaded, PAYSLIP_LIST_NOTE, { ...((await definitions) ? { definitions: true } : {}), ...(await photoReaderFor(supabase)) });
+   const doc = await extract(apiKey, loaded, PAYSLIP_LIST_NOTE, { splitAccounts: true, ...((await definitions) ? { definitions: true } : {}), ...(await photoReaderFor(supabase)) });
    const saved = row.extracted as Extracted | null;
    const { employer: _e, ...pay } = doc.payslip ?? { employer: null };
    return {
       ok: true,
+      // Locked or missing files are left out: with any, the two reads did not see the same pages.
+      files_left_out: files.length - loaded.length,
+      now: readNumbers(doc),
+      before: saved ? readNumbers(saved) : null,
       doc_type: doc.doc_type,
       period: [doc.period_start, doc.period_end],
       payslip: pay,
