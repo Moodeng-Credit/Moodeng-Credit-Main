@@ -1335,12 +1335,13 @@ begin
     'self_loans', (
       select coalesce(jsonb_agg(jsonb_build_object(
                'loan_id', l.id, 'tracking_id', l.tracking_id, 'user_id', el.user_id, 'name', app_private.agency_person_name(el.user_id),
-               'employer', e.name, 'reason', el.state_reason, 'amount', app_private.agency_owed(l), 'due_on', app_private.agency_due_day(l))
+               'employer', e.name, 'state', el.state, 'reason', el.state_reason, 'pay_on', el.pay_on,
+               'amount', app_private.agency_owed(l), 'due_on', app_private.agency_due_day(l))
                order by l.due_date), '[]'::jsonb)
         from app_private.employer_loans el
         join public.loans l on l.id = el.loan_id
         join app_private.employers e on e.id = el.employer_id
-       where el.state = 'self' and el.payday_id is null and app_private.agency_loan_open(l)),
+       where el.state in ('self', 'not_taken') and app_private.agency_loan_open(l)),
     'moves', (
       select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at desc), '[]'::jsonb)
         from (select m.created_at, m.kind, m.days, m.previous_due_date, m.new_due_date, m.loan_id, l.tracking_id, l.borrower_user_id as user_id,
@@ -1560,6 +1561,14 @@ begin
   end if;
   select x.* into p from app_private.employer_paydays x where x.id = p_payday for update;
   if not found then raise exception 'not found' using errcode = '22023'; end if;
+  -- The pay came after all: the people the "pay did not come" mark took off the list are on it again
+  -- (not the ones the company itself said it could not take).
+  if p.no_pay_at is not null then
+    update app_private.employer_loans
+       set state = 'listed', state_reason = null, state_at = now(), state_by_admin = v_admin
+     where payday_id = p.id and state = 'not_taken' and state_reason = 'no_pay'
+       and state_by_admin is not null and state_by_contact is null;
+  end if;
   -- Expected = what the company said it sent, else what the list asks for now.
   select coalesce(p.sent_amount, coalesce(sum(app_private.agency_owed(l)), 0)) into v_expected
     from app_private.employer_loans el join public.loans l on l.id = el.loan_id
@@ -1579,7 +1588,8 @@ begin
 end;
 $$;
 
--- The pay never landed. The loans stay with the people, on their dates.
+-- The pay never landed. The loans stay with the people, on their dates: everyone still on the list now pays by
+-- themselves ('not_taken', reason 'no_pay'), so their card stops saying "comes out of your pay" at once.
 create or replace function public.admin_agency_no_pay(p_payday uuid, p_note text default null)
 returns jsonb
 language plpgsql
@@ -1596,6 +1606,9 @@ begin
    where id = p_payday and landed_on is null
   returning employer_id into v_employer;
   if v_employer is null then return jsonb_build_object('status', 'closed'); end if;
+  update app_private.employer_loans
+     set state = 'not_taken', state_reason = 'no_pay', state_at = now(), state_by_contact = null, state_by_admin = v_admin
+   where payday_id = p_payday and state = 'listed';
   perform app_private.agency_log('no_pay', v_employer, null, v_admin, null, p_payday, null, null);
   return jsonb_build_object('status', 'no_pay');
 end;

@@ -484,7 +484,8 @@ select pg_temp.check('board: a confirmation whose pay day differs from what the 
 select pg_temp.check('board: moved dates with who moved them', jsonb_array_length((:'bd'::jsonb)->'moves') = 7
   and (select bool_and(e->>'moved_by' = 'Dana Reyes' and e->>'employer' = 'Northwind Staffing') from jsonb_array_elements((:'bd'::jsonb)->'moves') e), ((:'bd'::jsonb)->'moves')::text);
 select pg_temp.check('board: loans people pay themselves', (select string_agg(e->>'name' || ':' || (e->>'reason'), ', ' order by e->>'name')
-  from jsonb_array_elements((:'bd'::jsonb)->'self_loans') e) = 'Mara Dela Cruz:before_payday', ((:'bd'::jsonb)->'self_loans')::text);
+  from jsonb_array_elements((:'bd'::jsonb)->'self_loans') e) = 'Mara Dela Cruz:before_payday, Noel Santos:list_closed, Rico Valdez:left, Xia Perez:consent_off',
+  ((:'bd'::jsonb)->'self_loans')::text);
 select e->>'id' as pd5_id from jsonb_array_elements((:'bd'::jsonb)->'paydays') e where e->>'employer_id' = :'a_id' and (e->>'pay_on')::date = pg_temp.today() + 5 \gset
 select e->>'id' as pdm3_id from jsonb_array_elements((:'bd'::jsonb)->'paydays') e where e->>'employer_id' = :'a_id' and (e->>'pay_on')::date = pg_temp.today() - 3 \gset
 select e->>'id' as pdb_id from jsonb_array_elements((:'bd'::jsonb)->'paydays') e where e->>'employer_id' = :'b_id' \gset
@@ -527,6 +528,20 @@ select pg_temp.check('no pay: closed for the company, the date stays', public.ad
   and jsonb_array_length(public.agency_page(:'tok_b')->'paydays') = 1 and public.agency_page(:'tok_b')->'paydays'->0->>'status' = 'closed'
   and pg_temp.due_in(207) = 37
   and (select e->>'landed' = 'no' from jsonb_array_elements(public.admin_agency_board()->'paydays') e where e->>'id' = :'pdb_id'));
+select pg_temp.as_user(103);
+select pg_temp.check('no pay: the person is told at once that they pay it themselves', (select bool_and(e->>'state' = 'not_taken' and e->>'reason' = 'no_pay')
+  from jsonb_array_elements(public.my_agency()->'loans') e), (public.my_agency()->'loans')::text);
+select pg_temp.as_user(7);
+select pg_temp.check('no pay: on the team''s list of people who pay by themselves, with the company''s own "could not take"', (select string_agg(e->>'name' || ':' || (e->>'state') || ':' || (e->>'reason'), ', ' order by e->>'name')
+  from jsonb_array_elements(public.admin_agency_board()->'self_loans') e where e->>'state' = 'not_taken') like '%Olive Tan:not_taken:no_pay%',
+  (public.admin_agency_board()->'self_loans')::text);
+select public.admin_agency_landed(:'pdb_id', pg_temp.today())->>'status' as came \gset
+select pg_temp.check('no pay, then the pay came after all: they are on the list again', :'came' = 'landed'
+  and (select el.state = 'listed' and el.state_reason is null from app_private.employer_loans el where el.loan_id = pg_temp.l(207))
+  and (select e->>'landed' = 'yes' and e->>'no_pay_at' is null from jsonb_array_elements(public.admin_agency_board()->'paydays') e where e->>'id' = :'pdb_id')
+  and public.admin_agency_no_pay(:'pdb_id')->>'status' = 'closed',
+  :'came' || ' ' || (select el.state || ':' || coalesce(el.state_reason, '-') from app_private.employer_loans el where el.loan_id = pg_temp.l(207))
+  || ' ' || (select e::text from jsonb_array_elements(public.admin_agency_board()->'paydays') e where e->>'id' = :'pdb_id'));
 
 -- The team answers for a company
 select w.id as w115 from app_private.employer_workers w where w.user_id = pg_temp.u(115) \gset
