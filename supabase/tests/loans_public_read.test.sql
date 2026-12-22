@@ -9,6 +9,9 @@
 --   4. this file with -v run_tests=1. Expected last line "N/N passed", the same from both starting points.
 -- Everyone here is made up.
 --
+-- Since 20261222180000_visitors_no_names_no_wallets.sql the public rule is for people with an account only
+-- (a visitor reads no row): that later step has its own tests, supabase/tests/visitor_reads.sh.
+--
 -- What it proves:
 --   A. the rules that exist afterwards, and that the write rules were not touched
 --   B. a visitor with no account reads only open requests and notes that can really be bought

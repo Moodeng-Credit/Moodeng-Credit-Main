@@ -79,7 +79,7 @@ export const guidePhotoSrc = (slot: GuideSlot, photos: ReadonlySet<string> = GUI
 export type GuideShot = { slot: GuideSlot; ok: boolean; caption: string };
 
 /** These fixes have no guide picture and no sheet: the fix line (and the password box) says it all. */
-const NO_GUIDE_CODES: readonly PaperCode[] = ['unreadable', 'locked_pdf', 'short_earnings'];
+const NO_GUIDE_CODES: readonly PaperCode[] = ['unreadable', 'cut_off', 'locked_pdf', 'short_earnings'];
 export const codeTakesGuide = (code: PaperCode | null): boolean => !code || !NO_GUIDE_CODES.includes(code);
 
 /** The row's state as the guide sees it: missing, or not_enough with the fix code the row shows. */

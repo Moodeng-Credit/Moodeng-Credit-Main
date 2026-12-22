@@ -24,6 +24,7 @@ import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { evidenceFlags, type GoalCheck, type GoalCheckFailed, goalFlags } from './goalCheck.ts';
 import { gradeByGoals, loadGoalCheck } from './goalCheckRun.ts';
 import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
+import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
@@ -827,15 +828,16 @@ async function missingLines(svc: SupabaseClient, row: Row, grade: PreScreenGrade
  * the document_scans setting (documentScans.ts) and the income_definitions setting (incomeDefinitions.ts). Never
  * throws: unreadable = the seed, scans off and definitions off.
  */
-async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: readonly string[]; scans: boolean; definitions: boolean; photos: boolean }> {
+async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: readonly string[]; scans: boolean; definitions: boolean; photos: boolean; refuseCutOff?: true }> {
    try {
-      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY]);
+      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY]);
       const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
       return {
          merchants: gamblingMerchantsFrom(rows.find((r) => r.key === 'gambling_merchants')?.value),
          scans: scansOnValue(rows.find((r) => r.key === DOCUMENT_SCANS_KEY)?.value),
          definitions: incomeDefinitionsFromRows(rows),
-         photos: photoReaderOnValue(rows.find((r) => r.key === PHOTO_READER_KEY)?.value)
+         photos: photoReaderOnValue(rows.find((r) => r.key === PHOTO_READER_KEY)?.value),
+         ...(paperCutOffOn(rows) ? { refuseCutOff: true as const } : {})
       };
    } catch {
       return { merchants: GAMBLING_SEED, scans: false, definitions: false, photos: false };
@@ -1030,14 +1032,15 @@ export async function gradePreScreening(
          const openFiles = files.filter((f) => !isLockedPdf(f));
          const openedFiles = unlocked ? files.filter((f) => unlocked.passwords[f.name]) : [];
          // An opened PDF is read first, so Gemini grades the answers knowing what it shows (it never gets the file).
-         const { scans, definitions, photos } = await settings;
+         const { scans, definitions, photos, refuseCutOff } = await settings;
          const pdfRead =
             openedFiles.length && apiKey
                ? await readIncomeDoc(apiKey, openedFiles, {
                     passwords: unlocked!.passwords,
                     ...(scans ? { scan: true } : {}),
                     ...(definitions ? { definitions: true } : {}),
-                    ...photoReaderIf(photos, svc)
+                    ...photoReaderIf(photos, svc),
+                    ...(refuseCutOff ? { refuseCutOff } : {})
                  }).then(
                     (r) => {
                        if (scans) keepScan(r.doc, incomeFiles.filter((_, i) => openedFiles.includes(files[i])).map((f) => f.path), openedFiles.map((f) => f.bytes));
@@ -1190,8 +1193,8 @@ export async function gradePreScreening(
                     merchants: await merchants,
                     ownNames: [row.name, ...otherNames]
                  }).catch(() => null);
-                 const { scans, definitions, photos } = await settings;
-                 const defs = { ...(definitions ? { definitions: true } : {}), ...photoReaderIf(photos, svc) };
+                 const { scans, definitions, photos, refuseCutOff } = await settings;
+                 const defs = { ...(definitions ? { definitions: true } : {}), ...photoReaderIf(photos, svc), ...(refuseCutOff ? { refuseCutOff } : {}) };
                  if (scans) {
                     const out = await readIncomeDoc(apiKey, loaded, { ...(unlocked ? { passwords: unlocked.passwords } : {}), scan: true, ...defs });
                     keepScan(out.doc, incomeFiles.map((f) => f.path), loaded.map((f) => f.bytes));
