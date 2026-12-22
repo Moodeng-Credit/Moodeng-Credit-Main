@@ -89,6 +89,12 @@ select pg_temp.check('signed out: not allowed', public.call_queue_list()->>'allo
 select pg_temp.as_user(7);
 select pg_temp.check('on: asked for a call, then promised, then late and silent (most days late first)',
   pg_temp.names() = 'asked:Ana R.,promised:Dan C.,silent:Ben,silent:Jo L.', pg_temp.names());
+-- Paid someone who pretended to be us (on hold as paid_scammer): not called about paying, still called when they asked
+update public.loans set on_hold_reason = 'paid_scammer';
+select pg_temp.check('paid_scammer: only the one who asked for a call stays', pg_temp.names() = 'asked:Ana R.', pg_temp.names());
+update public.loans set on_hold_reason = 'team_check';
+select pg_temp.check('any other hold reason changes nothing', pg_temp.names() = 'asked:Ana R.,promised:Dan C.,silent:Ben,silent:Jo L.', pg_temp.names());
+update public.loans set on_hold_reason = null;
 select pg_temp.check('on: the morning pause is skipped (Ben was listed this morning, he is still here)',
   pg_temp.row_of(5) is not null and exists (select 1 from public.call_today_list() j where j->>'loan_id' = pg_temp.l(5)::text));
 select pg_temp.check('Ana''s row: night shift, her reach phone, not late (0, never negative), due in 2 days, not tried',

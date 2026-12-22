@@ -45,4 +45,7 @@ psql -qX -v ON_ERROR_STOP=1 -d "$db" -c "create table public.base_defs as
   union all select 'silent', pg_get_functiondef('private.silent_late_borrowers()'::regprocedure)"
 run "$db" supabase/migrations/20261220200000_call_queue.sql 2>/dev/null
 run "$db" supabase/migrations/20261220200000_call_queue.sql 2>/dev/null
+psql -qX -v ON_ERROR_STOP=1 -d "$db" -c "alter table public.loans add column if not exists on_hold_reason text"
+run "$db" supabase/migrations/20261223130000_call_queue_skip_paid_scammer.sql
+run "$db" supabase/migrations/20261223130000_call_queue_skip_paid_scammer.sql
 psql -qXAt -d "$db" -v run_tests=1 -f supabase/tests/call_queue.test.sql 2>&1 | grep -v '^|*$' | grep -v 'NOTICE' | tail -40
