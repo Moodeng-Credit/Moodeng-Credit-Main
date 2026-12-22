@@ -19,7 +19,7 @@ import LoanRequestModal from '@/views/dashboard/components/LoanRequestModal';
 const HISTORY = {
    id: 'papers_history',
    label: 'One month of GCash or bank history',
-   hint: 'Screenshots or a PDF of the last 30 days, with the dates showing'
+   hint: 'The last 30 days, or last month’s full statement, with the dates showing'
 };
 const PAYSLIPS = {
    id: 'papers_payslips',
@@ -500,7 +500,7 @@ describe('papers step: switched on', () => {
       const props = modalProps();
       await open(props);
       await submit();
-      expect(container.textContent).toContain('This shows 12 days. Send the last 30 days.');
+      expect(container.textContent).toContain('This shows 12 days. Send the last 30 days, or all of last month.');
       expect(container.textContent).toContain('Reading…');
       expect(sendButton()?.disabled).toBe(true);
       expect(props.handleSubmit).not.toHaveBeenCalled();

@@ -115,13 +115,13 @@ describe('may the request go out', () => {
 describe('words', () => {
    it('the one thing to fix', () => {
       expect(paperFixLine({ id: 'papers_history', code: 'short_history', days: 12 }, 'en')).toBe(
-         'This shows 12 days. Send the last 30 days.'
+         'This shows 12 days. Send the last 30 days, or all of last month.'
       );
       expect(paperFixLine({ id: 'papers_payslips', code: 'half_month', days: null }, 'en')).toBe(
          'This is one half. Send the other payslip too.'
       );
       expect(paperFixLine({ id: 'papers_history', code: 'short_history', days: 12 }, 'fil')).toBe(
-         '12 araw lang ito. I-send ang huling 30 araw.'
+         '12 araw lang ito. I-send ang huling 30 araw, o ang buong nakaraang buwan.'
       );
       expect(paperFixLine({ id: 'papers_bill', code: 'wrong_paper', days: null }, 'en')).toBe('This isn’t a bill. Send the bill.');
       expect(paperFixLine({ id: 'papers_history', code: 'locked_pdf', days: null }, 'en')).toBe('This PDF is locked. Type its password.');

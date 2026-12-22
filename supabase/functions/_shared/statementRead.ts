@@ -44,7 +44,7 @@ import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions, toLines } from './intakeHistory.ts';
 import { matchGambling } from './intakeInterviewSignals.ts';
 import { loadIntakeSettings, paperQuestionsOn, takesPapers, toIntakeRead } from './intakeRead.ts';
-import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range, thinStatement } from './statementCoverage.ts';
+import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, monthShown, type Range, thinStatement } from './statementCoverage.ts';
 import { photoBackup } from './gamblingBackupRead.ts';
 import type { PhotoMark } from './photoGambling.ts';
 import { checkPhotosForGambling, gamblingInLines, pdfLines, type PhotoCheck, photoMark, scannedPdfNames } from './statementGambling.ts';
@@ -266,7 +266,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    if (attach) {
       const files: FileOut[] = paths.map((p) => ({ path: p, mime: mimeOf(p, ''), pages: null, from: null, to: null, problem: null }));
       await deps.saveRead(id, files, {});
-      return { ok: true, files, problem: null, doc_word: null, doc_kind: null, locked_path: null, coverage: coverageOf(prevRanges(row), today, { minDays }) };
+      return { ok: true, files, problem: null, doc_word: null, doc_kind: null, locked_path: null, coverage: coverageOf(prevRanges(row), today, { minDays, month: monthShown(prevFiles(row), today) }) };
    }
 
    const account = await deps.account(userId);
@@ -380,10 +380,18 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    const merged = mergeTransactions([{ transactions: before }, ...results.map((x) => ({ transactions: x.rows }))]);
    await deps.saveDraft(id, merged);
    const counted = [...prevRanges(row), ...results.map((x) => (x.out.from && x.out.to ? { from: x.out.from, to: x.out.to } : null))];
-   const coverage = coverageOf(counted, today, { minDays });
-   const recent = merged.filter((t) => t.date.slice(0, 10) >= addDays(today, -(LOOKBACK_DAYS - 1)) && t.date.slice(0, 10) <= today);
+   // Last month's full statement is enough (monthShown). Its money in, betting and lenders are then read from its first
+   // day, not only from the 35 days: else a "complete" month would show a third of the pay and miss earlier betting.
+   const month = monthShown([...prevFiles(row), ...results.map((x) => fileOf(x.out))], today);
+   const coverage = coverageOf(counted, today, { minDays, month });
+   if (coverage.month) for (const x of results) if (x.out.problem === 'old' && x.out.to && x.out.to >= coverage.month.to) x.out.problem = null;
+   const since = [addDays(today, -(LOOKBACK_DAYS - 1)), ...(coverage.month ? [coverage.month.from] : [])].sort()[0];
+   const recent = merged.filter((t) => t.date.slice(0, 10) >= since && t.date.slice(0, 10) <= today);
    const lists = await deps.lists().catch(() => DEFAULT_LISTS);
    const facts = historyFacts({ transactions: recent }, lists, null, today);
+   // Money in is one month's: with last month's statement accepted, pages of this month never add to it.
+   const m = coverage.month;
+   const moneyIn = m ? historyFacts({ transactions: recent.filter((t) => t.date.slice(0, 10) >= m.from && t.date.slice(0, 10) <= m.to) }, lists, null, today).money_in : facts.money_in;
    const ranges = counted.filter((r): r is Range => Boolean(r));
    const holders = results.map((x) => x.out.problem === 'other_name' ? false : x.read?.read.holder_name ? true : null);
    const anyPdf = results.some((x) => x.out.mime === 'application/pdf');
@@ -395,7 +403,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       .flatMap((f) => (Array.isArray(f.gambling?.names) ? f.gambling.names : []));
    const summary: Record<string, unknown> = {
       days_covered: coverage.days,
-      income_in_php: facts.money_in,
+      income_in_php: moneyIn,
       date_from: ranges.length ? ranges.map((r) => r.from).sort()[0] : null,
       date_to: ranges.length ? ranges.map((r) => r.to).sort().slice(-1)[0] : null,
       gaps: { need: coverage.need, longest_gap_days: facts.longest_gap_days, stops_early: facts.stops_early },
@@ -431,7 +439,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          period_end: summary.date_to as string | null,
          months_covered: Math.max(1, Math.round(coverage.days / 30)),
          transactions: recent.length,
-         monthly_in: facts.money_in
+         monthly_in: moneyIn
       };
       const doc = firstRead.doc ? { ...firstRead.doc, transactions: recent } : null;
       const firstPath = files.find((f) => f.path.includes('/intake-gcash-'))?.path ?? files[0].path;
@@ -473,11 +481,16 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       ...(worst === 'unreadable' && results.filter((x) => x.out.problem === 'unreadable').every((x) => 'cut' in x && x.cut) ? { cut: true } : {}),
       locked_path: results.find((x) => x.out.problem === 'locked')?.out.path ?? null,
       coverage,
-      ...(pageCapped || row.page_capped ? {} : { seen: { money_in: Math.round(Number(facts.money_in) || 0), rows: recent.length } }),
+      ...(pageCapped || row.page_capped ? {} : { seen: { money_in: Math.round(Number(moneyIn) || 0), rows: recent.length } }),
       ...(intakeRead ? { intake_read: intakeRead } : {})
    };
 }
 
+const fileOf = (f: { mime?: string | null; from?: string | null; to?: string | null; problem?: string | null }) => ({
+   mime: f.mime ?? '',
+   range: f.from && f.to && f.problem !== 'wrong_doc' && f.problem !== 'unreadable' ? { from: f.from, to: f.to } : null
+});
+const prevFiles = (row: StatementRowLite) => row.files.map(fileOf);
 const prevRanges = (row: StatementRowLite): Array<Range | null> =>
    row.files.map((f) => (f.from && f.to && f.problem !== 'wrong_doc' && f.problem !== 'unreadable' ? { from: f.from, to: f.to } : null));
 

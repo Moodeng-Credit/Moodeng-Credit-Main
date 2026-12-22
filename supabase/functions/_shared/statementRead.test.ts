@@ -329,17 +329,37 @@ Deno.test('our reader broke (no AI credit): the check failed, never "wrong docum
    assertEquals(state.saved.length, 0);
 });
 
-Deno.test('last month only: marked old (the card says what is still needed)', async () => {
+Deno.test('the month before last only: marked old (the card says what is still needed)', async () => {
    const rows: Tx[] = [];
-   for (let d = 1; d <= 31; d++) rows.push(tx(`2026-10-${String(d).padStart(2, '0')}`, 100, 'Received'));
-   const { deps } = world({ files: { [P('oct.pdf')]: makeStatementPdf(['October statement']) }, reads: { 'October statement': doc({ period_start: '2026-10-01', period_end: '2026-10-31', transactions: rows }) } });
-   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('oct.pdf')] });
+   for (let d = 1; d <= 30; d++) rows.push(tx(`2026-09-${String(d).padStart(2, '0')}`, 100, 'Received'));
+   const { deps } = world({ files: { [P('sep.pdf')]: makeStatementPdf(['September statement']) }, reads: { 'September statement': doc({ period_start: '2026-09-01', period_end: '2026-09-30', transactions: rows }) } });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('sep.pdf')] });
    assert(r.ok);
    assertEquals(r.problem, 'old');
-   // 27–31 Oct are inside the 35-day lookback (they count), but none of the last 30 days is seen.
-   assertEquals(r.coverage.days, 5);
+   assertEquals([r.coverage.days, r.coverage.complete, r.coverage.month], [0, false, undefined]);
    assertEquals(r.coverage.seen, []);
    assertEquals(r.coverage.need, [{ from: '2026-11-01', to: '2026-11-30' }]);
+});
+
+Deno.test('last month\'s full statement alone: enough, money in and betting from its first day', async () => {
+   const rows: Tx[] = [tx('2026-11-02', 500, 'Received'), tx('2026-11-03', -300, 'Payment to BingoPlus'), tx('2026-11-28', 700, 'Received')];
+   const extra = [tx('2026-12-05', 900, 'Received')];
+   const { deps, state } = world({
+      files: { [P('nov.pdf')]: makeStatementPdf(['November statement']), [P('dec.png')]: img('december page') },
+      reads: { 'November statement': doc({ period_start: '2026-11-01', period_end: '2026-11-30', transactions: rows }), 'december page': doc({ transactions: extra }) }
+   });
+   deps.today = () => '2026-12-31';
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('nov.pdf')] });
+   assert(r.ok);
+   assertEquals(r.problem, null);
+   assertEquals([r.coverage.days, r.coverage.complete, r.coverage.month], [30, true, { from: '2026-11-01', to: '2026-11-30' }]);
+   assertEquals(state.saved[0].summary.income_in_php, 1200);
+   assertEquals(state.saved[0].summary.bet_total_php, 300);
+   // A page of December added later: still enough, and its money is not added to November's.
+   const r2 = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('dec.png')] });
+   assert(r2.ok);
+   assertEquals(r2.coverage.complete, true);
+   assertEquals(state.saved[1].summary.income_in_php, 1200);
 });
 
 Deno.test('registration: files in the pre-screening folder, the read saved as the income questions\' GCash history', async () => {

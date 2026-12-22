@@ -669,8 +669,8 @@ export const HOWTO = {
                }
             ],
             note: {
-               en: 'Statements are by month. Use last month’s, plus screenshots for this month.',
-               fil: 'Kada buwan ang statement. Gamitin ang sa nakaraang buwan, at i-screenshot ang buwang ito.'
+               en: 'Statements are by month. Last month’s full one is enough.',
+               fil: 'Kada buwan ang statement. Sapat na ang buong nakaraang buwan.'
             },
             password_note: null,
             password_rule: null
@@ -773,8 +773,8 @@ export const HOWTO = {
                }
             ],
             note: {
-               en: 'Statements are by month. Use last month’s, plus screenshots for this month.',
-               fil: 'Kada buwan ang statement. Gamitin ang sa nakaraang buwan, at i-screenshot ang buwang ito.'
+               en: 'Statements are by month. Last month’s full one is enough.',
+               fil: 'Kada buwan ang statement. Sapat na ang buong nakaraang buwan.'
             },
             password_note: null,
             password_rule: null
@@ -1120,7 +1120,11 @@ export const HOWTO = {
                   fil: 'I-screenshot ang bawat page ng huling 30 araw'
                }
             ],
-            note: null,
+            // FIL: native check
+            note: {
+               en: 'Have a PDF statement? Last month’s full one is enough.',
+               fil: 'May PDF statement ka? Sapat na ang buong nakaraang buwan.'
+            },
             password_note: null,
             password_rule: null
          }

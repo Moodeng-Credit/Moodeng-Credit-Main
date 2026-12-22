@@ -7,7 +7,7 @@ import type { TurnLine } from '@/lib/intake/typewriter';
 import { STATEMENT_STRINGS, type StatementKey } from '@/lib/statement/strings';
 
 export type Range = { from: string; to: string };
-export type CoverageView = { days: number; complete: boolean; all: boolean; seen: Range[]; need: Range[] };
+export type CoverageView = { days: number; complete: boolean; all: boolean; seen: Range[]; need: Range[]; /** Enough by last month's full statement (missing on an older reader). */ month?: Range };
 
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -27,6 +27,8 @@ export const longDayWord = (at: string | null | undefined) => {
    const d = new Date(t + 8 * 3_600_000);
    return `${d.getUTCDate()} ${LONG[d.getUTCMonth()]}`;
 };
+/** "2026-11-01" → "November". */
+export const monthWord = (iso: string) => LONG[Number(ISO.exec(iso)?.[2] ?? 0) - 1] ?? '';
 const span = (r: Range) => Math.round((Date.parse(`${r.to}T00:00:00Z`) - Date.parse(`${r.from}T00:00:00Z`)) / 86_400_000);
 /** The two longest runs, in date order (a sentence names at most two). */
 export const twoLongest = (list: Range[]) =>
@@ -49,6 +51,7 @@ export const coverageLines = (c: CoverageView, lang: ILang, opts: { old?: boolea
    coverageLinesRaw(c, lang, opts).map((l) => ({ ...l, text: oneDayRanges(l.text) }));
 const coverageLinesRaw = (c: CoverageView, lang: ILang, opts: { old?: boolean } = {}): TurnLine[] => {
    if (c.all) return [{ text: S('u_full', lang) }];
+   if (c.month) return [{ text: S('u_month', lang, { m: monthWord(c.month.from) }) }];
    // The days after the last page (up to today). An account that went quiet has nothing to show for them, so:
    // enough days already → they are not asked for; not enough → she says what to do when there is nothing more.
    const lastSeen = c.seen.length ? c.seen[c.seen.length - 1].to : null;
@@ -79,6 +82,7 @@ const coverageLinesRaw = (c: CoverageView, lang: ILang, opts: { old?: boolean } 
 export const seenLabel = (c: CoverageView | null, lang: ILang) => {
    if (!c || !c.seen.length) return S('u_none', lang);
    if (c.all) return S('u_seen_all', lang);
+   if (c.month) return S('u_seen_month', lang, { m: monthWord(c.month.from) });
    const s = twoLongest(c.seen);
    return oneDayRanges(s.length === 1
       ? S('u_seen_lab', lang, { a: dayWord(s[0].from), b: dayWord(s[0].to) })
@@ -87,7 +91,7 @@ export const seenLabel = (c: CoverageView | null, lang: ILang) => {
 
 /** The coverage bar: each covered run as its own segment (left %, width %) over the 30-day window. */
 export const barSegments = (c: CoverageView | null, windowFrom: string, windowDays = 30) =>
-   (c?.seen ?? []).map((r) => {
+   c?.month ? [{ left: 0, width: 100 }] : (c?.seen ?? []).map((r) => {
       const a = Math.max(0, Math.round((Date.parse(`${r.from}T00:00:00Z`) - Date.parse(`${windowFrom}T00:00:00Z`)) / 86_400_000));
       const n = span(r) + 1;
       return { left: (a / windowDays) * 100, width: (Math.min(n, windowDays - a) / windowDays) * 100 };

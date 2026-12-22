@@ -11,7 +11,7 @@ import PapersStep from '@/views/dashboard/components/PapersStep';
 const HISTORY = {
    id: 'papers_history',
    label: 'One month of GCash or bank history',
-   hint: 'Screenshots or a PDF of the last 30 days, with the dates showing',
+   hint: 'The last 30 days, or last month’s full statement, with the dates showing',
    code: null,
    days: null,
    doc: null

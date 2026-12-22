@@ -299,6 +299,7 @@ export const PAPERS_COPY = {
 const FIL_TEXT: Record<string, string> = {
    'One month of GCash or bank history': 'Isang buwan ng GCash o bank history',
    'Screenshots or a PDF of the last 30 days, with the dates showing': 'Screenshots o PDF ng huling 30 araw, kita ang mga petsa',
+   'The last 30 days, or last month’s full statement, with the dates showing': 'Huling 30 araw, o buong statement ng nakaraang buwan, kita ang mga petsa',
    'Payslips for the whole month': 'Payslips ng buong buwan',
    'Paid twice a month? Send both payslips. A COE with your pay also works':
       'Dalawang beses ang sahod? I-send ang dalawang payslip. Puwede rin ang COE na may sahod mo',
@@ -355,9 +356,9 @@ export function paperFixLine(
       case 'short_history':
          if (paper.days)
             return fil
-               ? `${paper.days} araw lang ito. I-send ang huling 30 araw.`
-               : `This shows ${paper.days} days. Send the last 30 days.`;
-         return fil ? 'Kulang ang araw nito. I-send ang huling 30 araw.' : 'This is too short. Send the last 30 days.';
+               ? `${paper.days} araw lang ito. I-send ang huling 30 araw, o ang buong nakaraang buwan.`
+               : `This shows ${paper.days} days. Send the last 30 days, or all of last month.`;
+         return fil ? 'Kulang ang araw nito. I-send ang huling 30 araw, o ang buong nakaraang buwan.' : 'This is too short. Send the last 30 days, or all of last month.';
       case 'old_history':
          if (paper.id === 'papers_payslips')
             return earnings
@@ -376,7 +377,7 @@ export function paperFixLine(
             return fil
                ? 'Kulang ito. I-send hanggang ngayon.' // FIL: native check
                : 'This stops too early. Send it up to today.';
-         return fil ? 'Luma na ito. I-send ang huling 30 araw.' : 'This is too old. Send the last 30 days.';
+         return fil ? 'Luma na ito. I-send ang huling 30 araw, o ang buong nakaraang buwan.' : 'This is too old. Send the last 30 days, or all of last month.';
       case 'half_month':
          return fil ? 'Kalahati lang ito. I-send din ang isa pang payslip.' : 'This is one half. Send the other payslip too.';
       case 'short_earnings':

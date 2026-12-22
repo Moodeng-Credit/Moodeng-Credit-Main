@@ -11,12 +11,14 @@
 //   checked for gambling" stands in its place (photoGambling.ts).
 // Pure functions first (vitest imports this file); the loaders take any Supabase client.
 import { type BettingFacts, bettingNotes, bettingView, type MarkedFile } from './photoGambling.ts';
+import { addDays, manilaToday, RECENT_DAYS } from './statementCoverage.ts';
 
 export type StatementRow = BettingFacts & {
    id?: string;
    status: 'open' | 'complete' | 'partial' | 'no_statement' | 'alternative' | string;
    income_in_php?: number | null;
    days_covered?: number | null;
+   date_to?: string | null;
    bet_days?: number | null;
    bet_hold?: boolean | null;
    lender_out_php?: number | null;
@@ -41,6 +43,13 @@ const ALT_WORDS: Record<string, string> = {
 };
 const peso = (n: number | null | undefined) => `₱${Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US')}`;
 
+/**
+ * Complete by last month's full statement alone (statementCoverage.monthShown): the day it ends, else null. Any other
+ * complete statement shows the week before it was sent. Pure.
+ */
+export const monthOnlyEnd = (s: { status: string; date_to?: string | null; submitted_at?: string | null }): string | null =>
+   s.status === 'complete' && s.date_to && s.submitted_at && s.date_to < addDays(manilaToday(Date.parse(s.submitted_at)), -(RECENT_DAYS - 1)) ? s.date_to : null;
+
 /** The one line. `fresh` false (required, nothing recent on file) → the old-app line. Pure. */
 export const statementTeamLine = (row: StatementRow | null, fresh: boolean): string => {
    if (!row || !fresh) return '🧾 no fresh statement (old app)';
@@ -59,6 +68,7 @@ export const statementTeamLine = (row: StatementRow | null, fresh: boolean): str
    else if (row.unlock === 'failed') suffix.push('🔒 could not open');
    if (row.holder_match === false) suffix.push(row.holder_said_mine ? '⚠️ other name on it (they say it is theirs)' : '⚠️ other name on it');
    if (row.route === 'photo') suffix.push('photo of a screen');
+   if (monthOnlyEnd(row)) suffix.push(`last month’s statement, nothing after ${row.date_to}`);
    if (row.page_capped) suffix.push('long PDF: not every page read for amounts, all pages checked for gambling names');
    return [...parts, ...suffix].join(' · ');
 };
@@ -194,7 +204,7 @@ export const statementForPreScreening = async (svc: Svc, preScreeningId: string)
       if (v !== 'on' && v !== 'test') return null;
       const { data, error } = await svc
          .from('borrower_statements')
-         .select('status, income_in_php, days_covered, bet_total_php, bet_days, bet_names, bet_hold, files, lender_out_php, holder_match, holder_said_mine, unlock, unlock_surname_match, route, alternative, page_capped, submitted_at, problems')
+         .select('status, income_in_php, days_covered, date_to, bet_total_php, bet_days, bet_names, bet_hold, files, lender_out_php, holder_match, holder_said_mine, unlock, unlock_surname_match, route, alternative, page_capped, submitted_at, problems')
          .eq('pre_screening_id', preScreeningId)
          .neq('status', 'open')
          .order('submitted_at', { ascending: false })
