@@ -1,3 +1,8 @@
+// NOW A WARNING ONLY (George 2026-12-23: "do not hold them up, just send us a warning"): the setting is on `observe`.
+// Nobody is held or told anything; the team gets one ⚠️ that names both accounts, what matched and whether it looks
+// like one person with two accounts (homeWarning). All six people ever held were the same person on a second account,
+// not a housemate. What follows about holding only applies when the setting is `hold`.
+//
 // One new borrower per home (George 2026-12-02): "if the system detects the applicant is within the vicinity
 // of someone who has a first loan… only if the current user already has built a strong record… we can proceed".
 //
@@ -15,14 +20,16 @@
 // message (the first one's words), both listed for the team. A really bad link is blocked before this runs.
 //
 // Runs in the 30-minute linked sweep (new accounts, last 3 days) and when a pre-screening card is posted.
-// Setting linked_new_hold: hold | observe (team hears who it WOULD hold; nobody is held) | off.
+// Setting linked_new_hold: hold | observe (the team is warned; nobody is held) | off.
 // Skips: test, lenders, approved/rejected, anyone with a funded loan, Indonesia track, anyone the team
 // cleared (/reopen), anyone held once already. Affiliates' accounts never hold anyone (SQL).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { type Household, householdRecord, loadHousehold } from './householdLinks.ts';
 import { isIdTrackUser } from './idTrack.ts';
 import { BORROWER_COLUMNS, type BorrowerRow, getAdminChatId, notifyBorrower } from './loanAccess.ts';
 import { holdKindOf } from './linkedHoldGate.ts';
+import { nameParts, PERSON_VIA, sameHandset, sameName } from './linkedRead.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 export type HoldLink = { user_id: string; username: string | null; via: string[]; funded: number; on_time: number; late: number; overdue: boolean };
@@ -92,6 +99,101 @@ export const holdLine = (a: HoldLink) => {
    return `${nameOf(a)} — ${a.via.join(', ')} (${record})`;
 };
 
+export type HomePerson = { username: string | null; display_name: string | null; facebook_name: string | null; email: string | null };
+
+const lettersOf = (v: string | null | undefined) =>
+   (v ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z]/g, '');
+// Made-up addresses of phone and Facebook sign-ups ("facebook_5dd3…") say nothing about the person.
+const mailOf = (p: HomePerson) => (/^(facebook|phone)_/i.test(p.email ?? '') ? '' : lettersOf((p.email ?? '').split('@')[0]));
+const EMAIL_START = 7;
+
+/**
+ * Why two linked accounts look like ONE person, in the team's words, or null. `sure` = the same name or a link only one
+ * person has; not sure = the same first name, or emails that start the same. Only words for the warning: rejecting and
+ * blocking keep their own, stricter rule (samePersonLinks). Pure.
+ */
+export const samePersonWhy = (me: HomePerson, other: HomePerson, via: string[]): { sure: boolean; why: string } | null => {
+   const person = via.find((v) => PERSON_VIA.has(v));
+   if (person) return { sure: true, why: person };
+   if (sameHandset(via)) return { sure: true, why: 'same phone and same WhatsApp number' };
+   const mine = nameParts(me.facebook_name, me.display_name);
+   const theirs = nameParts(other.facebook_name, other.display_name);
+   if (sameName(mine, theirs)) return { sure: true, why: 'same name' };
+   const why: string[] = [];
+   if ([...mine.firsts].some((f) => theirs.firsts.has(f))) why.push('same first name');
+   const [a, b] = [mailOf(me), mailOf(other)];
+   if (a.length >= EMAIL_START && a.slice(0, EMAIL_START) === b.slice(0, EMAIL_START)) why.push('emails start the same');
+   return why.length ? { sure: false, why: why.join(', ') } : null;
+};
+
+const shownName = (p: HomePerson | undefined) => {
+   const names = [...new Set([p?.display_name, p?.facebook_name].map((n) => n?.trim()).filter(Boolean))];
+   return names.length ? ` (${names.map((n) => `“${n}”`).join(', Facebook ')})` : '';
+};
+
+/**
+ * The ⚠️ the team gets instead of a hold: who, what matched, whether it looks like one person, the other account's
+ * record, that nothing was stopped, and what to do. Pure.
+ */
+export const homeWarning = (
+   me: HomePerson & { id: string },
+   links: Array<HoldLink | NoPapersLink>,
+   people: Map<string, HomePerson>,
+   home: Household | null
+): string => {
+   const who = nameOf({ user_id: me.id, username: me.username });
+   const reads = links.map((l) => ({ l, same: people.has(l.user_id) ? samePersonWhy(me, people.get(l.user_id) as HomePerson, l.via) : null }));
+   const best = reads.some((r) => r.same?.sure) ? 'sure' : reads.some((r) => r.same) ? 'maybe' : 'other';
+   const head = {
+      sure: `⚠️ Second account? ${who} looks like the same person as another account`,
+      maybe: `⚠️ Second account? ${who} may be the same person as another account`,
+      other: `⚠️ Same home: ${who} shares a home with another account`
+   }[best];
+   const known = new Map((home?.links ?? []).map((l) => [l.user_id, l]));
+   const blocks = reads.map(({ l, same }) => {
+      const full = known.get(l.user_id);
+      const record =
+         'no_papers' in l
+            ? 'turned down for sending no papers'
+            : full
+              ? householdRecord(full)
+              : `${l.funded} loan${l.funded === 1 ? '' : 's'}, ${l.on_time} repaid on time${l.late ? `, ${l.late} late` : ''}${l.overdue ? ', PAST DUE' : ''}`;
+      return [
+         `Other account: ${nameOf(l)}${shownName(people.get(l.user_id))}`,
+         `• Their record: ${record}`,
+         `• What matched: ${l.via.join(', ')}`,
+         `• Our read: ${
+            same
+               ? `${same.sure ? 'very likely' : 'maybe'} one person with two accounts (${same.why})`
+               : people.has(l.user_id)
+                 ? 'names are different, so probably family or a housemate'
+                 : 'could not compare the names'
+         }`
+      ].join('\n');
+   });
+   return [
+      head,
+      '',
+      `New account: ${who}${shownName(me)}`,
+      ...blocks,
+      '',
+      'Nothing was stopped. They can carry on, and we told them nothing.',
+      best === 'other' ? 'Nothing to do unless something looks off.' : 'If it is one person: ask them to use their first account.',
+      `Look: https://moodeng.app/admin?user=${me.id}`
+   ].join('\n');
+};
+
+/** Names and emails for the warning. Any failure: no names, and the warning says so. Never throws. */
+const loadHomePeople = async (svc: SupabaseClient, ids: string[]): Promise<Map<string, HomePerson>> => {
+   const { data, error } = await svc.from('users').select('id, username, display_name, facebook_name, email').in('id', ids);
+   if (error) console.error('linked hold: names not read', error.message);
+   return new Map(((data ?? []) as Array<HomePerson & { id: string }>).map((p) => [p.id, p]));
+};
+
 const whoOf = (u: { username?: string | null; display_name?: string | null; id: string }) => (u.username ? `@${u.username}` : (u.display_name ?? u.id.slice(0, 8)));
 
 /**
@@ -132,14 +234,13 @@ export async function holdIfLinkedToNew(svc: SupabaseClient, userId: string, opt
       const now = new Date().toISOString();
       const call = u.video_call_starts_at && Date.parse(u.video_call_starts_at) > Date.now() ? u.video_call_starts_at : null;
       if (mode === 'observe') {
+         const [people, home] = await Promise.all([loadHomePeople(svc, [userId, ...detail.map((l) => l.user_id)]), loadHousehold(svc, userId)]);
+         const mine = people.get(userId) ?? { username: u.username ?? null, display_name: u.display_name ?? null, facebook_name: null, email: null };
          await svc.from('linked_account_alerts').upsert({ user_id: userId, hold_observed_at: now, hold_detail: detail });
          if (chat)
-            await sendTelegramMessage(
-               chat,
-               [`👀 One borrower per home (observe only, nobody held) — would hold ${who}, linked to someone ${links.length ? 'still new' : 'turned down for sending no papers'}:`, ...lines.map((l) => `• ${l}`)].join(
-                  '\n'
-               )
-            ).catch(() => undefined);
+            await sendTelegramMessage(chat, homeWarning({ ...mine, id: userId }, detail, people, home), { aboutUserIds: [userId] }).catch((err) =>
+               console.error('linked hold: telegram failed', err)
+            );
          return { user: who, links: lines, done: 'observed' };
       }
 
@@ -192,10 +293,12 @@ export async function releaseLinkedHolds(svc: SupabaseClient, opts: { dry?: bool
          .limit(200);
       if (!rows?.length) return out;
       const strong = strongLoansOf(await setting(svc, 'linked_hold_strong_loans'));
+      // Warning only: a borrower who is still new holds nobody any more. A bad link still does: that one is the team's.
+      const holds = holdModeOf(await setting(svc, 'linked_new_hold')) === 'hold';
       const chat = opts.dry ? null : await getAdminChatId(svc);
       for (const { user_id, hold_detail } of rows as Array<{ user_id: string; hold_detail?: unknown }>) {
          const [holding, { data: linked, error: linkedError }, { data: me }] = await Promise.all([
-            loadHoldLinks(svc, user_id, strong),
+            holds ? loadHoldLinks(svc, user_id, strong) : Promise.resolve([] as HoldLink[]),
             svc.rpc('linked_accounts', { p_user: user_id }),
             svc.from('users').select(BORROWER_COLUMNS).eq('id', user_id).maybeSingle()
          ]);
@@ -215,13 +318,19 @@ export async function releaseLinkedHolds(svc: SupabaseClient, opts: { dry?: bool
          if (!free || opts.dry) continue;
          await svc.from('linked_account_alerts').update({ hold_released_at: new Date().toISOString() }).eq('user_id', user_id);
          if (decided) continue;
-         await notifyBorrower(svc, u, 'linked_hold_released');
+         // Warning only: usually their own second account, so it opens quietly instead of inviting a second application.
+         if (holds) await notifyBorrower(svc, u, 'linked_hold_released');
          if (chat)
-            await sendTelegramMessage(chat, `▶️ Hold lifted on its own: ${who} — ${
-               holdKindOf(hold_detail) === 'home' ? 'nobody they are linked to is turned down for sending no papers any more' : "everyone they're linked to now has a strong record"
-            }. They were told to book their call.`).catch(
-               () => undefined
-            );
+            await sendTelegramMessage(
+               chat,
+               holds
+                  ? `▶️ Hold lifted on its own: ${who} — ${
+                       holdKindOf(hold_detail) === 'home'
+                          ? 'nobody they are linked to is turned down for sending no papers any more'
+                          : "everyone they're linked to now has a strong record"
+                    }. They were told to book their call.`
+                  : `▶️ Hold lifted: ${who} — sharing a home is only a warning now. We told them nothing.`
+            ).catch(() => undefined);
       }
    } catch (err) {
       console.error('linked hold: release sweep failed', err instanceof Error ? err.message : err);

@@ -91,8 +91,8 @@ type LinkedPerson = { id: string; display_name: string | null; facebook_name: st
 /**
  * The links as they count against THIS person. Someone turned down automatically only because they sent no papers
  * (reason no_papers) is bad news about nobody else: on a DIFFERENT person in the same home their link is no longer
- * "bad" (no red flag, no block). What happens to them is the one-borrower-per-home hold (linkedHold.ts): they wait,
- * they are told, the team decides. On the same person coming back (samePersonLinks) it stays. Pure.
+ * "bad" (no red flag, no block). What happens to them is the same-home check (linkedHold.ts): the team is
+ * warned, nobody waits. On the same person coming back (samePersonLinks) it stays. Pure.
  */
 export const countedLinks = (myNames: NameParts, links: LinkedAccount[], others: LinkedPerson[]): LinkedAccount[] => {
    const byId = new Map(others.map((o) => [o.id, o]));
