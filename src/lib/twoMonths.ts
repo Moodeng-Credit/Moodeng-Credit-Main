@@ -160,3 +160,37 @@ export const TWO_MONTHS_COPY: Record<PapersLanguage, TwoMonthsWords> = {
       shotsLine: (max) => `Bawat page, kita ang petsa. Hanggang ${max} bawat send.`
    }
 };
+
+/** The tray for a history: they add photos, add more, and say when that is all. */
+export const TRAY_COPY: Record<
+   PapersLanguage,
+   {
+      added: (n: number) => string;
+      more: string;
+      done: string;
+      full: (max: number) => string;
+      remove: (n: number) => string;
+      showAll: string;
+      both: string;
+   }
+> = {
+   en: {
+      added: (n) => `${n} added`,
+      more: 'Add more',
+      done: 'Done, check them',
+      full: (max) => `That’s ${max}, the most at one time. Check these first, then add the rest.`,
+      remove: (n) => `Remove file ${n}`,
+      showAll: 'Show all files',
+      both: 'We have both months'
+   },
+   // FIL: native check (all of it)
+   fil: {
+      added: (n) => `${n} na ang na-add`,
+      more: 'Mag-add pa',
+      done: 'Tapos na, i-check na',
+      full: (max) => `Hanggang ${max} lang sa isang send. I-check muna ito, tapos i-add ang iba.`,
+      remove: (n) => `Alisin ang file ${n}`,
+      showAll: 'Ipakita lahat ng file',
+      both: 'Kumpleto na ang dalawang buwan'
+   }
+};

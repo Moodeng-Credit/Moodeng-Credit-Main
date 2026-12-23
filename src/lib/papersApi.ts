@@ -1,6 +1,7 @@
 import { answerIncomeDocQuestionWithPhoto, MAX_BYTES, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
 import type { BillNameAnswer } from '@/lib/billName';
 import { readSendFile, SEND_MAX_BYTES, type SendPurpose, type SendReply, uploadSendFile } from '@/lib/evidence/cardSend';
+import { HISTORY_MAX_FILES } from '@/lib/paperBatches';
 import { type MyPapers, type PaperId, paperRoute, parseMyPapers, parsePaperNotes } from '@/lib/papersStep';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -108,7 +109,11 @@ export async function savePaperNote(id: PaperId, note: string, who: string | nul
 
 export type PaperSendResult =
    | { ok: true }
-   | { ok: false; error: 'too_many' | 'too_many_files' | 'too_big' | 'failed' | 'signin' | 'limit' }
+   | {
+        ok: false;
+        error: 'too_many' | 'too_many_files' | 'too_big' | 'failed' | 'signin' | 'limit';
+        /** Files that did go in. */ sent?: number;
+     }
    /** A bill / GScore read that came back: the row can say the exact fix at once. */
    | { ok: true; card: SendReply };
 
@@ -135,11 +140,7 @@ export async function sayBillName(key: string, answer: BillNameAnswer): Promise<
    }
 }
 
-/** Two months of GCash is more than 6 screenshots (submit_income_document takes 20). The reader holds them all in memory. */
-export const PAPER_MAX_FILES = 10;
-const PAPER_MAX_TOTAL = 60 * 1024 * 1024;
-
-/** Send one paper's files (one send per paper, with all its files: the /documents cap is 5 sends a day). */
+/** Send one paper's files, 10 a send (paperBatches). */
 export async function sendPaper(
    id: PaperId,
    files: File[],
@@ -149,15 +150,14 @@ export async function sendPaper(
    if (route.kind === 'document') {
       if (files.some((f) => f.size > MAX_BYTES)) return { ok: false, error: 'too_big' };
       // Never a part of what they picked: a month left out without a word looks like a month we did not get.
-      if (files.length > PAPER_MAX_FILES || files.reduce((sum, f) => sum + f.size, 0) > PAPER_MAX_TOTAL)
-         return { ok: false, error: 'too_many_files' };
+      if (files.length > HISTORY_MAX_FILES) return { ok: false, error: 'too_many_files' };
       const result = await uploadIncomeDocuments(files, {
          paper: id,
          amount: terms.amount ?? null,
          repay: terms.repay ?? null,
          onFileDone: terms.onFileDone
       });
-      return result.ok ? { ok: true } : { ok: false, error: result.error };
+      return result.ok ? { ok: true } : result;
    }
    // The bill / GScore read takes one file at a time: read each until one is good.
    let last: SendReply | null = null;

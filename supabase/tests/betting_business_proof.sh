@@ -144,9 +144,11 @@ create or replace function app_private.paper_link_scans(p_user uuid) returns tab
 create or replace function public.my_papers(p_reason text) returns jsonb language sql stable as $$ select app_private.papers_check('00000000-0000-0000-0000-000000000080', p_reason) $$;
 CREATE OR REPLACE FUNCTION app_private.paper_states(p_user uuid, p_reason text) RETURNS jsonb LANGUAGE plpgsql STABLE AS $function$
 declare
-  v_days int; v_code text;
+  v_days int; v_code text; v_state text; v_doc uuid; v_link jsonb; x jsonb;
 begin
+  if p_reason = '' then return '[]'::jsonb; end if;
           v_code := case when coalesce(v_days, 0) >= 28 then 'old_history' else 'short_history' end;
+      if v_state in ('missing', 'not_enough') then v_link := app_private.paper_link_state(p_user, x->>'id'); end if;
   return '[]'::jsonb;
 end;
 $function$;
@@ -165,11 +167,16 @@ begin
   if jsonb_typeof(p_files) <> 'array' or jsonb_array_length(p_files) not between 1 and 6 then
     raise exception 'send 1 to 6 files';
   end if;
+  if (select count(*) from public.income_documents where user_id = auth.uid() and created_at > now() - interval '1 day') >= 5 then raise exception 'too many sends today'; end if;
   return gen_random_uuid();
 end;
 \$f\$"
-run -f $M/20261223220000_two_months_screen.sql
-run -f $M/20261223220000_two_months_screen.sql
+run -f $M/20261223221000_two_months_screen.sql
+run -f $M/20261223221000_two_months_screen.sql
+# Batches of one sitting are read together.
+run -c "alter table public.income_documents add column if not exists resend_reason text, add column if not exists decision text; create table if not exists public.paper_sends (doc_id uuid primary key, user_id uuid, paper text, created_at timestamptz default now())"
+run -f $M/20261223230000_history_batches.sql
+run -f $M/20261223230000_history_batches.sql
 
 ok=0
 n=0
@@ -522,6 +529,25 @@ check 'nothing sent: nothing to draw' "$(seen 99 " is null")" 't'
 sub() { echo "select public.submit_income_document((select jsonb_agg(jsonb_build_object('path', i)) from generate_series(1, $1) i)) is not null"; }
 check '10 files in one send' "$(sub 10)" 't'
 check '11 files: refused' "select pg_get_functiondef('public.submit_income_document(jsonb,text,numeric,numeric)'::regprocedure) like '%between 1 and 10 then%'" 't'
+user 90
+batch() { # doc number, seconds ago, status, verdict, reason
+  run -c "insert into public.income_documents (id, user_id, doc_type, status, verdict, resend_reason, created_at, extracted, flags) values ('$(id "$1")', '$(id 90)', 'gcash_history', '$3', nullif('$4', ''), nullif('$5', ''), now() - interval '$2 seconds', '{}', '[]');
+          insert into public.paper_sends (doc_id, user_id, paper, created_at) values ('$(id "$1")', '$(id 90)', 'papers_history', now() - interval '$2 seconds')"
+}
+hb() { echo "select state || ' ' || coalesce(code, '-') || ' ' || right(doc::text, 2) from app_private.history_batch('$(id 90)', '$(id "$1")', '$2', nullif('$3', ''))"; }
+batch 91 40 processing '' ''; batch 92 38 done needs_review ''
+check 'the first batch is still being read: wait' "$(hb 92 not_enough short_history)" 'reading - 92'
+run -c "update public.income_documents set status = 'done' where id = '$(id 91)'"
+check 'both read, days missing: as it says' "$(hb 92 not_enough short_history)" 'not_enough short_history 92'
+run -c "update public.income_documents set verdict = 'resend', resend_reason = 'unreadable' where id = '$(id 91)'"
+check 'the first was blurry: named' "$(hb 92 not_enough short_history)" 'not_enough unreadable 91'
+run -c "update public.income_documents set resend_reason = 'password_protected' where id = '$(id 91)'"
+check 'a locked PDF in the first: its password is asked' "$(hb 92 not_enough short_history)" 'not_enough locked_pdf 91'
+check 'the newest has its own fault: that one' "$(hb 92 not_enough cut_off)" 'not_enough cut_off 92'
+run -c "update public.paper_sends set created_at = now() - interval '10 minutes' where doc_id = '$(id 91)'"
+check 'an older sitting does not count' "$(hb 92 not_enough short_history)" 'not_enough short_history 92'
+check 'the list asks for all batches' "select pg_get_functiondef('app_private.paper_states(uuid,text)'::regprocedure) like '%history_batch(p_user, v_doc%'" 't'
+check '10 sends a day' "select pg_get_functiondef('public.submit_income_document(jsonb,text,numeric,numeric)'::regprocedure) like '%1 day'') >= 10 then%'" 't'
 user 81; paid 81; hist 81 '0 hours' 61 0 null; ins h9 81 25
 run -c "update public.income_documents set extracted = extracted || jsonb_build_object('unseen', jsonb_build_array(jsonb_build_object('from', '$(day 40)', 'to', '$(day 30)'))) where user_id = '$(id 81)'"
 check 'days left out do not count' "$(together 81)" '51'

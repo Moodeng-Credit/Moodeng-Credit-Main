@@ -78,6 +78,25 @@ describe('uploadIncomeDocuments', () => {
       expect(db.rpc.mock.calls[0][0]).toBe('submit_my_paper');
    });
 
+   it('a history of 23 files: all uploaded first, then 10 + 10 + 3, in order', async () => {
+      const many = Array.from({ length: 23 }, (_, i) => photo(`${i}.png`));
+      db.rpc.mockImplementation(async () => {
+         expect(db.upload).toHaveBeenCalledTimes(23);
+         return { data: `doc-${db.rpc.mock.calls.length}`, error: null };
+      });
+      expect(await send({ paper: 'papers_history' }, many)).toEqual({ ok: true, count: 23, id: 'doc-3' });
+      expect(db.rpc.mock.calls.map(([, a]) => a.p_files.length)).toEqual([10, 10, 3]);
+      expect(db.rpc.mock.calls.flatMap(([, a]) => a.p_files.map((f: { name: string }) => f.name))).toEqual(many.map((f) => f.name));
+   });
+
+   it('the second send fails: says how many went in, so only the rest is sent again', async () => {
+      const many = Array.from({ length: 12 }, (_, i) => photo(`${i}.png`));
+      db.rpc
+         .mockResolvedValueOnce({ data: 'doc-1', error: null })
+         .mockResolvedValueOnce({ data: null, error: { message: 'too many sends today' } });
+      expect(await send({ paper: 'papers_history' }, many)).toEqual({ ok: false, error: 'too_many', sent: 10 });
+   });
+
    it('all fine: one upload each, no waiting', async () => {
       expect(await send()).toEqual({ ok: true, count: 3, id: 'doc-1' });
       expect(db.upload).toHaveBeenCalledTimes(3);
