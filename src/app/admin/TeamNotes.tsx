@@ -17,7 +17,7 @@ const DARK = {
 };
 const LOOK = {
    /** Inside the first card of their page. */
-   page: { ...DARK, box: 'mt-5 border-t border-[#2a1453] pt-4 text-sm text-white' },
+   page: { ...DARK, box: 'mb-5 mt-5 border-t border-[#2a1453] pt-4 text-sm text-white' },
    /** On its own, on the call sheet. */
    card: { ...DARK, box: `${CARD} text-sm text-white` },
    /** In an opened loan request. */
