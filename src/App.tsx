@@ -191,10 +191,10 @@ const WithdrawRoute = /* @__PURE__ */ lazyPage(() => import('@/views/withdraw/Wi
 const WorldIdVerification = /* @__PURE__ */ lazyPage(() => import('@/app/verify-world-id/page'));
 
 // Base lessons hook: the Play list loads as its own chunk.
-const BasePlayPage = lazy(() => import('@/views/baseLessons/BasePlayPage'));
+const BasePlayPage = /* @__PURE__ */ lazyPage(() => import('@/views/baseLessons/BasePlayPage'));
 // Pandesal hook: Moodeng's Panaderya and "While you wait" load as their own chunks.
-const BakeryPage = lazy(() => import('@/views/pandesal/BakeryPage'));
-const WaitHubPage = lazy(() => import('@/views/pandesal/WaitHubPage'));
+const BakeryPage = /* @__PURE__ */ lazyPage(() => import('@/views/pandesal/BakeryPage'));
+const WaitHubPage = /* @__PURE__ */ lazyPage(() => import('@/views/pandesal/WaitHubPage'));
 
 // The team pages load as their own chunks, only when someone opens /admin (review 2026-11-30, S9): the tier
 // names, the tier table and its peso edges live in them and must not be in what every borrower downloads.
@@ -220,7 +220,7 @@ function Layout({ children }: { children: React.ReactNode }) {
 }
 
 // Tansan hook: caps + fiesta games (/play, /play/cap) load as their own chunk.
-const TansanPage = lazy(() => import('@/views/tansan/TansanPage'));
+const TansanPage = /* @__PURE__ */ lazyPage(() => import('@/views/tansan/TansanPage'));
 
 /** <Routes> whose pages load from their own files: the loading screen while one is on its way, one button if it fails. */
 // Page → the pages people usually open from it. Their files are fetched once the first one has settled.
@@ -293,15 +293,15 @@ const canShowPreviewRoutes = () => {
 };
 
 // Income interview's own page: loaded only when its link is opened (with the interview's styles and art).
-const InterviewResumePage = lazy(() => import('@/app/screen/InterviewResumePage'));
-const HistoryGuidePage = lazy(() => import('@/app/screen/HistoryGuidePage'));
+const InterviewResumePage = /* @__PURE__ */ lazyPage(() => import('@/app/screen/InterviewResumePage'));
+const HistoryGuidePage = /* @__PURE__ */ lazyPage(() => import('@/app/screen/HistoryGuidePage'));
 // "3 things to know before your call" on its own page (the call messages' link): its own chunk.
-const BeforeYourCallPage = lazy(() => import('@/app/before-your-call/page'));
+const BeforeYourCallPage = /* @__PURE__ */ lazyPage(() => import('@/app/before-your-call/page'));
 // Credit record (switch 'credit_record', off by default): the shared page and her own "See all" page.
-const CreditRecordPage = lazy(() => import('@/app/r/page'));
-const MyRecordPage = lazy(() => import('@/app/record/page'));
-const CompanyPage = lazy(() => import('@/app/company/page'));
-const CompanyDemoPage = lazy(() => import('@/app/company/demo/page'));
+const CreditRecordPage = /* @__PURE__ */ lazyPage(() => import('@/app/r/page'));
+const MyRecordPage = /* @__PURE__ */ lazyPage(() => import('@/app/record/page'));
+const CompanyPage = /* @__PURE__ */ lazyPage(() => import('@/app/company/page'));
+const CompanyDemoPage = /* @__PURE__ */ lazyPage(() => import('@/app/company/demo/page'));
 
 export default function App() {
    const location = useLocation();

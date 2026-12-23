@@ -131,7 +131,7 @@ import { Card, DoneRow, GoldButton, SoftButton, StepHead, WaitRow } from '@/view
 import WaltRepaySteps from '@/views/indonesia/walt/WaltRepaySteps';
 import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
 // Base lessons hook (base-lessons branch): off = this flow is unchanged.
-import { BaseAddressReveal, BaseLessonGate, useBaseLessons } from '@/views/baseLessons/BaseLessonGate';
+import { BaseAddressReveal, BaseLessonGate, preloadBaseLessonSteps, useBaseLessons } from '@/views/baseLessons/BaseLessonGate';
 import { LOST_LINE } from '@/views/baseLessons/strings';
 import { repayVariant } from '@/views/baseLessons/placement';
 import AppGuideSteps, { guideCardTotal } from '@/views/repay/AppGuideSteps';
@@ -808,7 +808,7 @@ export default function Repay() {
    const [fundSource, setFundSource] = useState<FundSourceId>(heroSourceId);
    // Step 3 open: fetch the games chunk now, so it's ready by the address card (its 8 s give-up starts there).
    useEffect(() => {
-      if (wizardStep === 'send' && !inIndonesia) void import('@/views/baseLessons/BaseLessonSteps');
+      if (wizardStep === 'send' && !inIndonesia) preloadBaseLessonSteps();
    }, [wizardStep, inIndonesia]);
    const [showCoinsPaused, setShowCoinsPaused] = useState(false);
    const selectFundSource = (id: FundSourceId) => {

@@ -5,7 +5,7 @@
 // Behaviour: Back keeps answers; the phone's Back moves one card back; a reload picks up from the saved
 // answers (draft_intake); one-tap answers go on after a 250 ms highlight; after every card change input is
 // ignored for 350 ms so a double tap can't answer the next card unseen.
-import { type ComponentType, lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { type ComponentType, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import type { StatementResult } from '@/components/statement/StatementStep';
 
@@ -101,6 +101,7 @@ import {
    screenFrac,
    varietyPicture
 } from '@/lib/intake/variety';
+import { lazyPage } from '@/lib/lazyPage';
 import type { StatementState } from '@/lib/statement/machine';
 import { fetchProofStatus } from '@/lib/statement/api';
 import { FULL_LIST_METER_STEPS, isMiss, type MeterEvent, type MeterFacts, readsHaveProof } from '@/lib/statement/meter';
@@ -108,13 +109,13 @@ import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/state
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // HOOK income interview: loaded only when the start reply says it is on (its styles and art come with it).
-const InterviewFlow = lazy(() => import('@/app/screen/intake/InterviewFlow'));
+const InterviewFlow = lazyPage(() => import('@/app/screen/intake/InterviewFlow'));
 // HOOK statement step (spec 3.11 update): the 30-day history, for every tier, when my_statement_state() says
 // required (switch statement_required). It replaces the GCash card's ask and, for anyone the questions did not
 // ask, comes after the last card. Off / failing → nothing of it mounts.
-const StatementStep = lazy(() => import('@/components/statement/StatementStep'));
+const StatementStep = lazyPage(() => import('@/components/statement/StatementStep'));
 // HOOK proof required (switch proof_required): the small "Your approval chances" meter on the income cards.
-const ChancesMeter = lazy(() => import('@/components/statement/ChancesMeter'));
+const ChancesMeter = lazyPage(() => import('@/components/statement/ChancesMeter'));
 
 
 const card = 'flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card';

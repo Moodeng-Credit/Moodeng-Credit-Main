@@ -24,6 +24,11 @@ export type LazyPage<T extends AnyPage> = ComponentType<ComponentProps<T>> & { p
 
 // What to forget once a failed load has been shown, so opening the page again asks the network again.
 const failedPages = new Set<() => void>();
+/** Call it where a failed page is caught (componentDidCatch): never earlier, or the loading screen starts over for good. */
+export const forgetFailedPages = () => {
+   failedPages.forEach((forget) => forget());
+   failedPages.clear();
+};
 
 /**
  * React.lazy, plus:
@@ -85,8 +90,7 @@ export class PageLoadBoundary extends Component<BoundaryProps, BoundaryState> {
    }
 
    componentDidCatch() {
-      failedPages.forEach((forget) => forget());
-      failedPages.clear();
+      forgetFailedPages();
       void reloadIfNewBuild();
    }
 
@@ -108,6 +112,6 @@ export class PageLoadBoundary extends Component<BoundaryProps, BoundaryState> {
    }
 }
 
-const isPageLoadError = (error: unknown) =>
+export const isPageLoadError = (error: unknown) =>
    isStaleChunkError(error instanceof Error ? error.message : error) ||
    /unable to preload css/i.test(error instanceof Error ? error.message : String(error));

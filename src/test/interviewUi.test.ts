@@ -65,7 +65,7 @@ describe('the switch: off = today’s flow', () => {
       // The only changes to the copied file are marked hooks.
       expect(src.match(/HOOK income interview|HOOK: income interview/g)?.length).toBe(6);
       // Loaded only when it is on (its styles and art come with it).
-      expect(src).toContain("const InterviewFlow = lazy(() => import('@/app/screen/intake/InterviewFlow'));");
+      expect(src).toContain("const InterviewFlow = lazyPage(() => import('@/app/screen/intake/InterviewFlow'));");
       // "Not yet" applicants never get the interview.
       // (the phone knows "Not yet" from the answers alone; the end itself comes from the server)
       expect(src).toContain('const notYet = notYetReason(visibleAnswers(answers, reads));');

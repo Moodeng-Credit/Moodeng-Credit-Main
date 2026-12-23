@@ -1,9 +1,10 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import posthog from 'posthog-js';
 
 import { companyLine, fetchMyAgency, loanLine, MY_AGENCY_QUERY_KEY, type MyAgency, WORKER_COPY } from '@/lib/agency/worker';
+import { lazyPage } from '@/lib/lazyPage';
 
 // "Pay from your pay" on the home screen (agency flow; George + Emma, 2026-12-20, built 2026-12-22).
 // Her company takes each repayment from her pay on pay day and sends it to Moodeng. Faces of one card:
@@ -16,7 +17,7 @@ import { companyLine, fetchMyAgency, loanLine, MY_AGENCY_QUERY_KEY, type MyAgenc
 // renders nothing. Not a money action, so the button is purple. English only for now (data-i18n-skip).
 // Previews: /dashboard-v2-preview?agency=none|asked|on|dollars|limit|waiting|empty|moved|nottaken|self|declined.
 
-const PayFromPaySheet = lazy(() => import('@/views/dashboard-v2/components/PayFromPaySheet'));
+const PayFromPaySheet = lazyPage(() => import('@/views/dashboard-v2/components/PayFromPaySheet'));
 
 const purple =
    'mt-4 flex h-12 w-full items-center justify-center rounded-2xl bg-[#6b55f7] px-4 text-[16px] font-semibold text-white shadow-[0_4px_0_#4a35c9] transition-transform duration-150 active:scale-[0.97]';
