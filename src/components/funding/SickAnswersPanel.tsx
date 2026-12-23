@@ -42,7 +42,7 @@ export function SickAnswersView({ info }: { info: LoanSickInfo }) {
    const level = info.answers && sick ? LEVEL[sickLevel(info.answers)] : null;
    return (
       <div
-         className="ph-no-capture mb-md-3 rounded-[16px] border border-[#f0f0f0] p-md-3"
+         className="ph-no-capture rounded-[16px] border border-[#f0f0f0] p-md-3"
          data-clarity-mask="True"
          data-testid="sick-answers-panel"
       >
@@ -94,6 +94,6 @@ export default function SickAnswersPanel({ loanId }: { loanId: string }) {
       };
    }, [loanId]);
    if (info === 'error')
-      return <p className="mb-md-3 text-md-b3 text-md-neutral-1200">Couldn’t check if this loan is about illness. Read the loan reason.</p>;
+      return <p className="text-md-b3 text-md-neutral-1200">Couldn’t check if this loan is about illness. Read the loan reason.</p>;
    return info ? <SickAnswersView info={info} /> : null;
 }

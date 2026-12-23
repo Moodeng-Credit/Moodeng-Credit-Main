@@ -26,10 +26,12 @@ import {
 } from '@/lib/loanNotes/api';
 import IdBoardFund from '@/views/dashboard/components/IdBoardFund';
 import ProofAskGate, { useProofAsk } from '@/components/funding/ProofAskGate';
-import RiskVerdictPanel from '@/components/funding/RiskVerdictPanel';
+import FundCheck from '@/components/funding/FundCheck';
 import SickAnswersPanel from '@/components/funding/SickAnswersPanel';
-import BorrowerTierPanel from '@/components/funding/BorrowerTierPanel';
+import { useBorrowerRead } from '@/components/funding/useBorrowerRead';
 import { type RepaymentMilestone, formatMilestoneDay } from '@/lib/repaymentSchedule';
+import '@/app/admin/bento/bento.css';
+import '@/components/funding/fund.css';
 import { BITREPO_VAULT_URL, type VaultStatus, drawFromVault, readVaultStatus, vaultBorrowerId } from '@/lib/web3/bitrepoVault';
 
 export interface FundLoanTarget {
@@ -61,12 +63,14 @@ interface Props {
    onFunded?: () => void;
 }
 
-const fieldClass =
-   'min-h-[48px] w-full rounded-[14px] border border-[#d8d0e2] bg-white px-3 py-2 text-md-b2 text-md-heading focus:border-md-primary-900 focus:outline-none focus:ring-2 focus:ring-md-primary-100';
+const fieldClass = 'fund-field';
 const primaryButton =
-   'flex w-full items-center justify-center gap-2 rounded-md-lg bg-md-primary-1200 py-md-3 text-md-b1 font-semibold text-md-neutral-100 transition-all duration-150 hover:brightness-110 active:scale-[0.98] active:brightness-90 disabled:cursor-not-allowed disabled:opacity-50';
-const backButton =
-   'flex w-full items-center justify-center gap-1 rounded-md-lg border border-[#e6e1ec] py-md-3 text-md-b2 font-semibold text-md-neutral-1500 transition hover:bg-[#faf8fc] disabled:opacity-50';
+   'flex w-full items-center justify-center gap-2 rounded-[17px] bg-[#040033] py-3.5 text-[16px] font-extrabold text-white shadow-[0_4px_0_#000] transition active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50';
+const backButton = 'fund-textbtn';
+
+// The bento look's two fonts: this window opens on the request board, where the admin's own page has not loaded them.
+const FONT_ID = 'admin-fonts';
+const FONT_HREF = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400..900&family=Gabarito:wght@700;800&display=swap';
 
 // Connecting a wallet can remount the request board (and drop this modal). Remember which loan's
 // modal was open, and on which tab, so the card can reopen it right where the admin left off.
@@ -122,6 +126,15 @@ const shortAddress = (address?: string) => (address ? `${address.slice(0, 6)}…
  */
 export default function FundingMethodModal({ target, onClose, onDirectLend, onFunded }: Props) {
    const { showToast } = useToast();
+   useEffect(() => {
+      if (document.getElementById(FONT_ID)) return;
+      const link = document.createElement('link');
+      link.id = FONT_ID;
+      link.rel = 'stylesheet';
+      link.href = FONT_HREF;
+      link.referrerPolicy = 'no-referrer';
+      document.head.appendChild(link);
+   }, []);
    const { address } = useAccount();
    const { openConnectModal } = useConnectModal();
    const connected = Boolean(address);
@@ -173,6 +186,8 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
    };
    // eslint-disable-next-line react-hooks/exhaustive-deps
    useEffect(() => checkRisk(), [target.loanId]);
+   // Their tier, their loans with us and the other AI read: shown together with the risk check, one line per issue.
+   const borrowerRead = useBorrowerRead(target.borrowerUserId ?? null);
    // Info the team asked for that never came (Alvin, 2026-12-15): funding stops here until it's sent or a reason is written.
    const proofAsk = useProofAsk(target.loanId);
    const submitOverride = async () => {
@@ -193,6 +208,7 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
    const [totalOwed, setTotalOwed] = useState(String(target.totalOwed || ''));
    const [salePrice, setSalePrice] = useState(String(target.principal || ''));
    const [dueDate, setDueDate] = useState(target.dueDate ? target.dueDate.slice(0, 10) : '');
+   const [editTerms, setEditTerms] = useState(false);
    const schedule = target.repaymentSchedule?.length ? target.repaymentSchedule : null;
 
    // Inline field validation — surfaced under each input, never as a toast. `termsValid` gates
@@ -453,7 +469,7 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
    };
 
    const isIndo = target.market === 'ID';
-   const title = isIndo || method === 'vault' ? 'Vault Lend' : method === 'smart' ? 'Smart Contract Lend' : 'How do you want to fund this?';
+   const title = isIndo || method === 'vault' ? 'Vault Lend' : method === 'smart' ? 'Smart Contract Lend' : 'Fund this loan';
 
    const ringTitle = drawStage
       ? drawStage === 'signing'
@@ -490,83 +506,56 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
       message ? <p className="rounded-[16px] bg-[rgba(255,237,161,0.35)] px-md-3 py-2.5 text-md-b3 text-[#8a6d00]">{message}</p> : null;
 
    const usd = (n: number | null | undefined) => `$${Number(n ?? 0).toFixed(2).replace(/\.00$/, '')}`;
-   const linkGate: ReactNode =
-      links === 'checking' ? (
-         <p className="rounded-[16px] bg-[#faf8fc] px-md-3 py-2.5 text-md-b3 text-md-neutral-1500">Checking for other accounts on the same WhatsApp / Facebook…</p>
-      ) : linksOk ? null : links === 'error' ? (
-         <div className="space-y-md-2">
-            <p className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5 text-md-b3 text-[#b42318]">
-               Couldn’t check for other accounts on the same WhatsApp / Facebook. Check this borrower in admin first.
-            </p>
-            <button type="button" onClick={checkLinks} className={primaryButton}>
-               Try again
-            </button>
-            <button type="button" onClick={() => setLinksOk(true)} className="w-full text-center text-md-b3 font-semibold text-md-neutral-1500 underline">
-               I checked, continue
-            </button>
-         </div>
-      ) : links.length ? (
-         <div className="space-y-md-2">
-            <div className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5">
-               <p className="text-md-b1 font-semibold text-[#b42318]">🚨 Same person? Shares details with {links.length === 1 ? 'another account' : `${links.length} other accounts`}</p>
-               <ul className="mt-1 space-y-1">
-                  {links.slice(0, 5).map((l) => (
-                     <li key={l.user_id} className="text-md-b3 text-[#b42318]">
-                        <a href={`/admin/user/${l.user_id}`} target="_blank" rel="noreferrer" className="font-semibold underline">
-                           {l.username ? `@${l.username}` : l.user_id.slice(0, 8)}
-                        </a>
-                        {l.name ? ` (${l.name})` : ''} · {l.status ?? 'none'} · {l.loans} loan{l.loans === 1 ? '' : 's'}
-                        {Number(l.owed) > 0 ? ` · owes ${usd(l.owed)}` : ''}
-                        <br />
-                        {l.via.join(', ')}
-                     </li>
-                  ))}
-               </ul>
-               <p className="mt-1 text-md-b3 text-[#b42318]">This can be a mule or second account. The team is told if you fund it.</p>
-            </div>
-            <button type="button" onClick={() => setLinksOk(true)} className={primaryButton}>
-               I checked, fund anyway
-            </button>
-         </div>
-      ) : null;
-   const riskGate: ReactNode =
+   // Red lines are read in the check above (FundCheck); here is only the tick that lets the money move. One tick covers the
+   // accounts that share details and a red risk check, because both are on screen together.
+   const linkList = Array.isArray(links) ? links : [];
+   const riskStop = risk !== null && risk !== 'checking' && risk !== 'error' && risk.verdict === 'stop';
+   const needsTick = (linkList.length > 0 && !linksOk) || (riskStop && !riskOk);
+   const failed = (message: string, again: () => void, goOn: () => void) => (
+      <div className="fund-send">
+         <p className="rounded-[16px] bg-[#ffd5db] px-3.5 py-3 text-[14px] text-[#b60413]" role="alert">
+            {message}
+         </p>
+         <button type="button" onClick={again} className={primaryButton}>
+            Try again
+         </button>
+         <button type="button" onClick={goOn} className="fund-textbtn">
+            I checked, continue
+         </button>
+      </div>
+   );
+   const checkGate: ReactNode =
       risk === 'checking' ? (
-         <p className="rounded-[16px] bg-[#faf8fc] px-md-3 py-2.5 text-md-b3 text-md-neutral-1500">Running the risk check (fraud, mule accounts, income proof)…</p>
-      ) : riskOk || risk === null ? null : risk === 'error' ? (
-         <div className="space-y-md-2">
-            <p className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5 text-md-b3 text-[#b42318]">Couldn’t run the risk check. Check this borrower in admin first.</p>
-            <button type="button" onClick={() => checkRisk()} className={primaryButton}>
-               Try again
-            </button>
-            <button type="button" onClick={() => setRiskOk(true)} className="w-full text-center text-md-b3 font-semibold text-md-neutral-1500 underline">
-               I checked, continue
-            </button>
-         </div>
-      ) : risk.verdict === 'stop' ? (
-         <div className="space-y-md-2">
-            <div className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5">
-               <p className="text-md-b1 font-semibold text-[#b42318]">🔴 The risk check says STOP</p>
-               <ul className="mt-1 space-y-1">
-                  {risk.checks
-                     .filter((c) => c.status === 'stop')
-                     .map((c) => (
-                        <li key={c.key} className="text-md-b3 text-[#b42318]">
-                           <span className="font-semibold">{c.title}</span>
-                           {c.lines.length ? <br /> : null}
-                           {c.lines.join(' · ')}
-                        </li>
-                     ))}
-               </ul>
-               <p className="mt-1 text-md-b3 text-[#b42318]">The team is told if you fund it anyway.</p>
-            </div>
-            <button type="button" onClick={() => setRiskOk(true)} className={primaryButton}>
+         // The check above already shows that it is loading.
+         <span className="sr-only">Checking</span>
+      ) : links === 'checking' ? (
+         <p className="fund-small" role="status">
+            One moment, still checking…
+         </p>
+      ) : links === 'error' && !linksOk ? (
+         failed('Couldn’t check for other accounts on the same WhatsApp or Facebook. Check this borrower in admin first.', checkLinks, () => setLinksOk(true))
+      ) : risk === 'error' && !riskOk ? (
+         failed('Couldn’t run the risk check. Check this borrower in admin first.', () => checkRisk(), () => setRiskOk(true))
+      ) : needsTick ? (
+         <div className="fund-send">
+            <button
+               type="button"
+               onClick={() => {
+                  setLinksOk(true);
+                  setRiskOk(true);
+               }}
+               className={primaryButton}
+            >
                I checked the red lines, fund anyway
             </button>
+            <p className="fund-small text-center">The team is told if you fund it.</p>
          </div>
       ) : null;
    const capGate: ReactNode =
       cap === 'checking' ? (
-         <p className="rounded-[16px] bg-[#faf8fc] px-md-3 py-2.5 text-md-b3 text-md-neutral-1500">Checking this borrower’s cap…</p>
+         <p className="fund-small" role="status">
+            One moment, still checking…
+         </p>
       ) : cap === 'error' ? (
          <div className="space-y-md-2">
             <p className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5 text-md-b3 text-[#b42318]">Couldn’t check this borrower’s cap.</p>
@@ -603,12 +592,12 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
       ) : null;
    const capOverrideNote =
       cap !== 'checking' && cap !== 'error' && cap.override ? (
-         <p className="mb-md-3 rounded-[16px] bg-[#faf8fc] px-md-3 py-2.5 text-md-b3 text-md-neutral-1500">
+         <p className="rounded-[16px] bg-[#faf8fc] px-md-3 py-2.5 text-md-b3 text-md-neutral-1500">
             Cap {usd(cap.override.cap ?? cap.cap)} overridden: {cap.override.reason}
          </p>
       ) : cap !== 'checking' && cap !== 'error' && cap.soft && cap.over ? (
          // Soft cap: a heads-up only, funding goes ahead as normal.
-         <div className="mb-md-3 rounded-[16px] border border-[#f5c56b] bg-[#fff6e0] p-md-3">
+         <div className="rounded-[16px] border border-[#f5c56b] bg-[#fff6e0] p-md-3">
             <p className="text-md-b2 font-semibold text-[#8a5300]">Over this borrower’s soft cap</p>
             <p className="mt-1 text-md-b3 text-[#8a5300] tabular-nums">
                Cap {usd(cap.cap)} · {usd(cap.inUse)} in use · this loan {usd(cap.amount)}
@@ -622,7 +611,7 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
       <ChecklistStep number={1} state={connected ? 'done' : 'active'} title={connected ? 'Wallet connected' : stepTitle}>
          {connected ? (
             <span className="mt-1 inline-flex items-center gap-1.5 rounded-md-pill bg-md-green-100 px-3 py-1 text-md-b3 font-semibold text-md-green-800">
-               <Wallet className="h-3.5 w-3.5" aria-hidden="true" /> {shortAddress(address)} connected
+               <Wallet className="h-3.5 w-3.5" aria-hidden="true" /> {shortAddress(address)}
             </span>
          ) : (
             <button
@@ -639,77 +628,78 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
       </ChecklistStep>
    );
 
-   return (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" onClick={close}>
-         <div
-            className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-[24px] border border-[#f0f0f0] bg-white p-md-4 shadow-[0px_11px_24px_0px_rgba(0,0,0,0.02)]"
-            onClick={(e) => e.stopPropagation()}
-         >
-            {!proofAsk.blocking && !linkGate && !riskGate && !capGate && method === 'vault' && drawStage ? <PaymentProgressOverlay percent={ringPercent} title={ringTitle} hint={ringHint} /> : null}
-            {!proofAsk.blocking && !linkGate && !riskGate && !capGate && method === 'vault' && !drawStage && ringStage ? <VaultLensLoader percent={ringPercent} title={ringTitle} hint={ringHint} /> : null}
+   const blocked = proofAsk.blocking || Boolean(checkGate) || Boolean(capGate);
+   const due = dueDate
+      ? new Date(`${dueDate}T00:00:00Z`).toLocaleDateString('en-US', {
+           month: 'short',
+           day: 'numeric',
+           timeZone: 'UTC',
+           ...(dueDate.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: 'numeric' as const })
+        })
+      : '?';
+   // The terms are in the purple box; the fields open to change them, or by themselves when something in them is wrong.
+   const termsOpen = editTerms || Boolean(errors.principal || errors.totalOwed || errors.dueDate || (vaultIssue && !vault?.paused));
 
-            <div className="mb-md-3 flex items-center gap-2">
+   return (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 sm:p-4" role="dialog" aria-modal="true" aria-label={title} onClick={close}>
+         <div className="fund bento" onClick={(e) => e.stopPropagation()}>
+            {!blocked && method === 'vault' && drawStage ? <PaymentProgressOverlay percent={ringPercent} title={ringTitle} hint={ringHint} /> : null}
+            {!blocked && method === 'vault' && !drawStage && ringStage ? <VaultLensLoader percent={ringPercent} title={ringTitle} hint={ringHint} /> : null}
+
+            <div className="fund-top">
                {method !== 'choose' ? (
-                  <button
-                     type="button"
-                     onClick={backToChoose}
-                     disabled={busy}
-                     className="-ml-1 rounded-full p-1 text-md-neutral-1000 hover:bg-[#f5f2f8] hover:text-md-neutral-1700 disabled:opacity-50"
-                     aria-label="Back"
-                  >
-                     <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                  <button type="button" onClick={backToChoose} disabled={busy} className="fund-icon" aria-label="Back">
+                     <ChevronLeft aria-hidden="true" />
                   </button>
                ) : null}
-               <h2 className="flex-1 text-md-h5 font-semibold text-md-heading">{title}</h2>
-               <button type="button" onClick={close} disabled={busy} className="text-md-neutral-1000 hover:text-md-neutral-1700" aria-label="Close">
-                  <X className="h-5 w-5" aria-hidden="true" />
+               <h2>{title}</h2>
+               <button type="button" onClick={close} disabled={busy} className="fund-icon" aria-label="Close">
+                  <X aria-hidden="true" />
                </button>
             </div>
 
-            {/* Read-only loan summary */}
-            <div className="mb-md-3 rounded-[16px] border border-[#f0f0f0] p-md-3">
-               <div className="flex items-center justify-between">
-                  <span className="text-md-b2 text-[#585858]">Borrower</span>
-                  <span className="text-md-b1 font-semibold text-md-heading">{target.borrowerName}</span>
-               </div>
-               <div className="mt-md-2 grid grid-cols-3 gap-2 text-center">
-                  <SummaryStat label="Principal" value={`${target.principal} USDC`} />
-                  <SummaryStat label="Total owed" value={`${target.totalOwed} USDC`} />
-                  <SummaryStat label={schedule ? 'Last payment' : 'Due'} value={target.dueDate ? target.dueDate.slice(0, 10) : '—'} />
-               </div>
+            {/* The loan, said once. It follows the fields below when they are changed. */}
+            <div className="fund-money">
+               <p className="fund-who">{target.borrowerName} asks for</p>
+               <b className="bento-num">{usd(Number(principal))}</b>
+               <p>
+                  Pays back {usd(Number(totalOwed))} {schedule ? `in ${schedule.length} parts, the last` : 'on'} {due}
+               </p>
                {schedule ? (
-                  <div className="mt-md-2 rounded-[12px] bg-md-primary-100/60 px-md-2 py-2">
-                     <p className="text-md-b3 font-semibold text-md-heading">Paid back in {schedule.length} parts</p>
-                     <ul className="mt-1 space-y-0.5">
-                        {schedule.map((part, index) => (
-                           <li key={part.due} className="flex justify-between text-md-b3 text-md-neutral-1500 tabular-nums">
-                              <span>
-                                 Payment {index + 1} · {formatMilestoneDay(part.due)}
-                              </span>
-                              <span className="font-semibold text-md-heading">{part.amount.toFixed(2)} USDC</span>
-                           </li>
-                        ))}
-                     </ul>
-                     <p className="mt-1 text-md-b3 text-md-neutral-1200">One draw for the whole loan, due on the last payment. The vault takes part payments as they come in.</p>
-                  </div>
+                  <ul>
+                     {schedule.map((part) => (
+                        <li key={part.due}>
+                           {formatMilestoneDay(part.due)}: {usd(part.amount)}
+                        </li>
+                     ))}
+                  </ul>
                ) : null}
+               <img src="/admin/moodeng-hello.webp" alt="" />
             </div>
 
             <SickAnswersPanel loanId={target.loanId} />
-            {/* Why this tier + the AI's read; "Change tier" pins a tier with a reason. Never blocks funding. */}
-            {target.borrowerUserId ? <BorrowerTierPanel userId={target.borrowerUserId} /> : null}
-            {risk && risk !== 'checking' && risk !== 'error' ? <RiskVerdictPanel verdict={risk} onRerun={() => checkRisk(true)} rerunning={riskRerun} /> : null}
+            <FundCheck
+               risk={risk}
+               links={linkList}
+               linksFailed={links === 'error'}
+               read={borrowerRead}
+               userId={target.borrowerUserId ?? null}
+               compact={method !== 'choose' && !blocked}
+               rerunning={riskRerun}
+               onRerun={() => {
+                  checkRisk(true);
+                  void borrowerRead.ask();
+               }}
+            />
 
             <ProofAskGate ask={proofAsk} name={target.borrowerName} userId={target.borrowerUserId ?? null} />
-            {proofAsk.blocking ? null : linkGate ?? riskGate ?? capGate ?? (
+            {proofAsk.blocking ? null : checkGate ?? capGate ?? (
             <>
             {capOverrideNote}
             {/* Indonesia: the vault's USDC is bridged to BNB Chain and sent to the borrower's Walt. */}
             {isIndo ? (
-               <div className="space-y-md-2">
-                  <p className="text-md-b3 text-md-neutral-1500">
-                     The vault’s USDC goes from Base to BNB Chain and lands in the borrower’s Walt as the exact loan amount. They repay us in Walt as usual.
-                  </p>
+               <div className="fund-send">
+                  <p className="fund-small">The vault’s USDC lands in their Walt as the exact loan amount, on BNB Chain. They repay us in Walt as usual.</p>
                   <IdBoardFund
                      loanId={target.loanId}
                      amount={target.principal}
@@ -722,113 +712,85 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
             ) : null}
 
             {method === 'choose' && !isIndo ? (
-               <div className="space-y-md-2">
-                  {/* BitRepo vault — recommended: the money comes straight from the vault, not our wallet */}
-                  <button
-                     type="button"
-                     onClick={() => setMethod('vault')}
-                     className="block w-full rounded-md-lg border-2 border-md-primary-1200 bg-md-primary-100 p-4 text-left transition-all duration-150 active:scale-[0.99]"
-                  >
-                     <div className="flex items-center gap-2">
-                        <Landmark className="h-5 w-5 text-md-primary-1200" aria-hidden="true" />
-                        <span className="text-md-b1 font-semibold text-md-heading">Vault Lend</span>
-                        <span className="rounded-md-pill bg-md-primary-1200 px-2 py-0.5 text-[11px] font-semibold text-md-neutral-100">Recommended</span>
-                     </div>
-                     <p className="mt-1 text-md-b3 text-md-neutral-1500">
-                        BitRepo’s vault sends USDC straight to the borrower — not from your wallet. Borrowers repay us as usual; then pay the vault from Admin →
-                        Credit line.
-                     </p>
+               <div className="fund-ways">
+                  {/* BitRepo vault, the usual way: the money comes straight from the vault, not our wallet */}
+                  <button type="button" onClick={() => setMethod('vault')} className="bento-btn" data-kind="go">
+                     <Landmark aria-hidden="true" /> Vault Lend {usd(target.principal)}
                   </button>
-
-                  <button
-                     type="button"
-                     onClick={() => setMethod('smart')}
-                     className="block w-full rounded-md-lg border border-[#f0f0f0] p-4 text-left transition-all duration-150 hover:bg-[#faf8fc] active:scale-[0.99]"
-                  >
-                     <span className="text-md-b1 font-semibold text-md-heading">Smart Contract Lend</span>
-                     <p className="mt-1 text-md-b3 text-md-neutral-1200">
-                        Fund through the LoanManager contract. Creates a Loan Note so Moodeng can recover liquidity later when a moo-lender funds this loan.
-                     </p>
-                  </button>
-
-                  <button
-                     type="button"
-                     onClick={handleDirectLend}
-                     className="block w-full rounded-md-lg border border-[#f0f0f0] p-4 text-left transition-all duration-150 hover:bg-[#faf8fc] active:scale-[0.99]"
-                  >
-                     <span className="text-md-b1 font-semibold text-md-heading">Direct Lend</span>
-                     <p className="mt-1 text-md-b3 text-md-neutral-1200">Send USDC directly to the borrower. No Loan Note is created.</p>
-                     <p className="mt-1 text-md-b3 text-[#8a6d00]">Not sellable later through the Liquidity Relay.</p>
-                  </button>
+                  <p className="fund-small">BitRepo’s money, straight to the borrower.</p>
+                  <div className="fund-other">
+                     <button type="button" onClick={() => setMethod('smart')}>
+                        <b>Smart Contract Lend</b>
+                        <span>Our wallet. We can sell the loan later.</span>
+                     </button>
+                     <button type="button" onClick={handleDirectLend}>
+                        <b>Direct Lend</b>
+                        <span>Our wallet. Can’t be sold later.</span>
+                     </button>
+                  </div>
                </div>
             ) : null}
 
             {method === 'vault' ? (
-               <div className="space-y-md-3">
-                  <div className="grid grid-cols-2 gap-3">
-                     <Field label="Principal (USDC)" error={errors.principal}>
-                        <input type="number" min="0" value={principal} onChange={(e) => setPrincipal(e.target.value)} className={fieldClass} />
-                     </Field>
-                     <Field label="Total owed (USDC)" error={errors.totalOwed}>
-                        <input type="number" min="0" value={totalOwed} onChange={(e) => setTotalOwed(e.target.value)} disabled={Boolean(schedule)} className={fieldClass} />
-                     </Field>
-                     <Field label="Due date" error={errors.dueDate} wide>
-                        <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} disabled={Boolean(schedule)} className={fieldClass} />
-                     </Field>
-                  </div>
+               <div className="fund-send">
+                  <dl className="fund-lines">
+                     <div>
+                        <dt>In the vault now</dt>
+                        <dd className="tabular-nums">
+                           {vaultAvailable == null ? (vaultError ? 'Not known' : '…') : `${vaultAvailable.toFixed(2)} USDC`}{' '}
+                           <a href={BITREPO_VAULT_URL} target="_blank" rel="noreferrer" className="text-[#6010d2]" aria-label="Open the vault">
+                              <ExternalLink className="inline h-3.5 w-3.5" aria-hidden="true" />
+                           </a>
+                        </dd>
+                     </div>
+                     {target.borrowerWallet ? (
+                        <div>
+                           <dt>Goes to</dt>
+                           <dd>{shortAddress(target.borrowerWallet)}</dd>
+                        </div>
+                     ) : null}
+                     <div>
+                        <dt>The vault charges us</dt>
+                        <dd>15% a year</dd>
+                     </div>
+                  </dl>
+
+                  {termsOpen ? (
+                     <div className="grid grid-cols-2 gap-3">
+                        <Field label="Loan (USDC)" error={errors.principal}>
+                           <input type="number" min="0" value={principal} onChange={(e) => setPrincipal(e.target.value)} className={fieldClass} />
+                        </Field>
+                        <Field label="They pay back (USDC)" error={errors.totalOwed}>
+                           <input type="number" min="0" value={totalOwed} onChange={(e) => setTotalOwed(e.target.value)} disabled={Boolean(schedule)} className={fieldClass} />
+                        </Field>
+                        <Field label="Due date" error={errors.dueDate} wide>
+                           <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} disabled={Boolean(schedule)} className={fieldClass} />
+                        </Field>
+                     </div>
+                  ) : (
+                     <button type="button" className="fund-textbtn" onClick={() => setEditTerms(true)}>
+                        Change the amount or date
+                     </button>
+                  )}
 
                   {warningBox(errors.missingWallet)}
-
-                  <div className="rounded-[16px] bg-md-primary-100/60 px-md-3 py-2.5">
-                     <div className="flex items-center justify-between">
-                        <span className="text-md-b3 font-medium text-md-neutral-1500">Available in the vault</span>
-                        <span className="text-md-b1 font-semibold text-md-heading tabular-nums">
-                           {vaultAvailable == null ? (vaultError ? '—' : '…') : `${vaultAvailable.toFixed(2)} USDC`}
-                        </span>
-                     </div>
-                     <p className="mt-1 text-md-b3 text-md-neutral-1200">
-                        {target.borrowerWallet ? `Sends to ${shortAddress(target.borrowerWallet)}. ` : ''}
-                        The vault charges 15%/yr on what’s out; the rest of the total owed is our margin.{' '}
-                        <a
-                           href={BITREPO_VAULT_URL}
-                           target="_blank"
-                           rel="noreferrer"
-                           className="inline-flex items-center gap-0.5 font-semibold text-md-primary-1200 underline underline-offset-2"
-                        >
-                           Open vault <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                        </a>
-                     </p>
-                  </div>
-
                   {warningBox(vaultError || vaultIssue)}
 
                   <div>
                      {connectStep('Connect Moodeng’s lending wallet')}
                      <div className={`ml-[15px] h-4 w-0.5 ${connected ? 'bg-md-green-600' : 'bg-[#e6e1ec]'}`} aria-hidden="true" />
-                     <ChecklistStep number={2} state={connected ? 'active' : 'locked'} title="Draw from the vault" highlight={connected}>
-                        {connected ? (
-                           <div className="mt-2 space-y-2">
-                              <p className="text-md-b3 text-md-neutral-1200">Next step: send the loan to the borrower.</p>
-                              <button
-                                 type="button"
-                                 onClick={handleVaultDraw}
-                                 disabled={busy || !vaultReady}
-                                 className={`${primaryButton} ${vaultReady && !busy ? 'shadow-[0_0_0_4px_rgba(103,30,226,0.18)]' : ''}`}
-                              >
-                                 {busy ? 'Sending…' : vaultChecking ? 'Checking the vault…' : `Send ${Number(principal) || 0} USDC to borrower`}
-                                 {!busy && !vaultChecking ? <Send className="h-5 w-5" aria-hidden="true" /> : null}
-                              </button>
-                           </div>
-                        ) : (
-                           <p className="text-md-b3 text-md-neutral-1000">Unlocks once your wallet is connected</p>
-                        )}
+                     <ChecklistStep number={2} state={connected ? 'active' : 'locked'} title="Send it from the vault">
+                        {connected ? null : <p className="fund-small">Opens once your wallet is connected</p>}
                      </ChecklistStep>
                   </div>
+                  {connected ? (
+                     <button type="button" onClick={handleVaultDraw} disabled={busy || !vaultReady} className="bento-btn" data-kind="go">
+                        {busy ? 'Sending…' : vaultChecking ? 'Checking the vault…' : `Send ${Number(principal) || 0} USDC`}
+                        {!busy && !vaultChecking ? <Send aria-hidden="true" /> : null}
+                     </button>
+                  ) : null}
 
                   {noticeBox}
-                  <button type="button" onClick={backToChoose} disabled={busy} className={backButton}>
-                     <ChevronLeft className="h-4 w-4" aria-hidden="true" /> Back
-                  </button>
                </div>
             ) : null}
 
@@ -887,15 +849,6 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
    );
 }
 
-function SummaryStat({ label, value }: { label: string; value: string }) {
-   return (
-      <div className="rounded-[12px] bg-[#faf8fc] px-1 py-2">
-         <p className="text-[12px] font-medium leading-[18px] tracking-[-0.24px] text-[#585858]">{label}</p>
-         <p className="mt-0.5 text-md-b2 font-semibold text-md-heading tabular-nums">{value}</p>
-      </div>
-   );
-}
-
 function Field({ label, error, wide, children }: { label: string; error: string | null; wide?: boolean; children: ReactNode }) {
    return (
       <label className={`block ${wide ? 'col-span-2' : ''}`}>
@@ -910,14 +863,11 @@ function ChecklistStep({
    number,
    state,
    title,
-   highlight,
    children
 }: {
    number: number;
    state: 'done' | 'active' | 'locked';
    title: string;
-   /** The step to do now: outlined card so it stands out from the done/locked ones. */
-   highlight?: boolean;
    children: ReactNode;
 }) {
    const badgeClass =
@@ -929,7 +879,7 @@ function ChecklistStep({
 
    return (
       <div
-         className={`flex gap-3 ${state === 'locked' ? 'py-1 opacity-50' : highlight ? '-mx-2 rounded-[16px] border border-md-primary-1200/40 bg-md-primary-100/50 p-2' : 'py-1'}`}
+         className={`flex gap-3 ${state === 'locked' ? 'py-1 opacity-50' : 'py-1'}`}
       >
          <span className={`flex h-8 w-8 flex-none items-center justify-center rounded-full text-md-b3 font-semibold ${badgeClass}`}>
             {state === 'done' ? <Check className="h-4 w-4" aria-hidden="true" /> : number}
