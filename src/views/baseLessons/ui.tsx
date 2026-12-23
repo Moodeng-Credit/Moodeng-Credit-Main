@@ -169,7 +169,7 @@ export function GameFooter({
 export function HoldButton({ copy, held, ms, label, onClick, fill = '' }: { copy: BaseCopy; held: boolean; ms: number; label: string; onClick: () => void; fill?: string }) {
    return (
       <button
-         key={`${fill}-${held}`}
+         key={fill}
          type="button"
          className={`bl-main ${held ? 'ready' : 'hold'}`}
          style={{ '--hold': `${ms}ms` } as CSSProperties}

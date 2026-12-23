@@ -202,6 +202,24 @@ describe('the way forward is always the big button', () => {
       await wait(2600);
       expect(state()).toEqual([['Start the check', 'false']]);
    });
+   it('no app known yet (replay): no button that looks stuck, only the two apps to pick from', async () => {
+      box = document.createElement('div');
+      root = createRoot(box);
+      await act(async () => root!.render(h(BaseLesson, { app: null, rec: rec(), onDone: () => void done++ })));
+      await wait(3000);
+      expect(big()).toEqual([]);
+      await act(async () => box.querySelector<HTMLButtonElement>('.bl-apps button')!.click());
+      await wait(10);
+      expect(big()).toHaveLength(1);
+   });
+   it('keeps the keyboard focus when the hold ends', async () => {
+      await open();
+      document.body.appendChild(box);
+      big()[0].focus();
+      await wait(2600);
+      expect(document.activeElement).toBe(big()[0]);
+      box.remove();
+   });
    it('a question shows no grey button, says to tap an answer, and still needs the right one', async () => {
       await open();
       await readAll();

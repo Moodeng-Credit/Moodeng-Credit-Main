@@ -189,14 +189,16 @@ export default function BaseLesson({
          footer={
             view === 'read' ? (
                <>
-                  <HoldButton
-                     copy={c}
-                     held={app !== null && held}
-                     ms={PANEL_HOLD_MS}
-                     fill={`card${cur}`}
-                     label={canStart ? c.startCheck : c.next}
-                     onClick={forward}
-                  />
+                  {app ? (
+                     <HoldButton
+                        copy={c}
+                        held={held}
+                        ms={PANEL_HOLD_MS}
+                        fill={`card${cur}`}
+                        label={canStart ? c.startCheck : c.next}
+                        onClick={forward}
+                     />
+                  ) : null}
                   <p className="bl-hint">{c.readCardsHint}</p>
                </>
             ) : view === 'how' && how ? (
