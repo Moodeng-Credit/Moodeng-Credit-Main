@@ -194,7 +194,7 @@ export default function DashboardV2Milestones() {
             <header className="relative flex h-16 items-end justify-center px-5 pb-1">
                <Link
                   to={`/dashboard${previewSearch}`}
-                  className="absolute bottom-1 left-5 text-[#594d65] dark:text-[#d9cfe6]"
+                  className="absolute bottom-1 left-5 text-[#594d65] before:absolute before:-inset-3 before:content-[''] dark:text-[#d9cfe6]"
                   aria-label="Back to dashboard"
                >
                   <ChevronLeft className="h-6 w-6" strokeWidth={2} />

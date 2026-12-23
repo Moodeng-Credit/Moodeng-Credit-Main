@@ -1059,9 +1059,21 @@ export default function Repay() {
            // apply, with the ID check at the end of the request) — same as everywhere else.
            {
               actionLabel: journey.cta,
-              body: `${journey.body} Repayments will show here after a moo-lender funds your first loan.`,
+              // Two pieces each, so every one is a whole line the app can show in their language.
+              body: (
+                 <>
+                    <span>{journey.body}</span> <span>Repayments will show here after a moo-lender funds your first loan.</span>
+                 </>
+              ),
               onAction: journey.go,
-              title: journey.onboarding && journey.step ? `Step ${journey.step} of 3: ${journey.title}` : journey.title
+              title:
+                 journey.onboarding && journey.step ? (
+                    <>
+                       <span>{`Step ${journey.step} of 3:`}</span> <span>{journey.title}</span>
+                    </>
+                 ) : (
+                    journey.title
+                 )
            }
          : !hasCompletedBaseWalletSetup
            ? {

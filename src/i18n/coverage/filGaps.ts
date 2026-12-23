@@ -176,6 +176,20 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'Then come back and tap again.': 'Tapos bumalik dito at i-tap ulit.',
    '. Then come back and tap again.': '. Tapos bumalik dito at i-tap ulit.',
 
+   // The next step (verificationJourney.ts), on home and on the Pay page before a first loan
+   'See your check': 'Tingnan ang check mo',
+   'We’re checking your proof': 'Tinitingnan namin ang proof mo',
+   'Show us your income': 'Ipakita ang kita mo',
+   'Usually a few minutes — we’ll message you.': 'Kadalasan ilang minuto lang. Magme-message kami.',
+   '1 month of income + 3 short videos.': '1 buwan ng kita + 3 maikling video.',
+   'See details': 'Tingnan ang detalye',
+   'About your application': 'Tungkol sa application mo',
+   "Thank you for applying. We can't offer you a loan yet.": 'Salamat sa pag-apply. Hindi ka pa namin mabibigyan ng loan.',
+   "Thank you for applying. We can't offer you a loan.": 'Salamat sa pag-apply. Hindi ka namin mabibigyan ng loan.',
+   'Step 1 of 3:': 'Step 1 ng 3:',
+   'Repayments will show here after a moo-lender funds your first loan.':
+      'Lalabas dito ang mga bayad kapag na-fund na ng moo-lender ang unang loan mo.',
+
    // Pay page
    'Next loan: up to $15': 'Susunod na loan: hanggang $15',
    'New limit: $': 'Bagong limit: $',

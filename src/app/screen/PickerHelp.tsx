@@ -148,7 +148,7 @@ function ThisPageHelp({
             </div>
          ) : null}
          {browser.browser ? (
-            <button className="text-center text-[14px] font-semibold text-[#7661f9] underline" onClick={browser.open} type="button">
+            <button className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] text-center text-[14px] font-semibold text-[#7661f9] underline" onClick={browser.open} type="button">
                {words?.chrome.replace('Chrome', browser.browser) ??
                   `Or open this page in ${browser.browser} (you may need to sign in again)`}
             </button>

@@ -70,7 +70,7 @@ export function NewUserPauseScreen({ lang }: { lang: 'en' | 'fil' }) {
             </a>
             <Link
                to="/sign-out"
-               className="mt-5 text-[14px] font-semibold text-[#8f80a3] underline-offset-2 hover:underline dark:text-[#9d8fb2]"
+               className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] mt-5 text-[14px] font-semibold text-[#8f80a3] underline-offset-2 hover:underline dark:text-[#9d8fb2]"
             >
                {fil ? 'Mag-sign out' : 'Sign out'}
             </Link>

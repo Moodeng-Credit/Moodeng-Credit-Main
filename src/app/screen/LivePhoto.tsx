@@ -408,7 +408,11 @@ export default function LivePhoto({
             </button>
          ) : null}
          {alt && !useAlt && (state === 'ready' || state === 'live') ? (
-            <button className="text-center text-[14px] font-semibold text-[#7661f9] underline" onClick={onUseAlt} type="button">
+            <button
+               className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] text-center text-[14px] font-semibold text-[#7661f9] underline"
+               onClick={onUseAlt}
+               type="button"
+            >
                Not at work right now?
             </button>
          ) : null}

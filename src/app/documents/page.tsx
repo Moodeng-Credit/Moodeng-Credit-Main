@@ -687,7 +687,7 @@ export default function DocumentsPage({
                         </GoldButton>
                         {picker.blocked ? null : (
                            <button
-                              className="text-center text-[14px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]"
+                              className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] text-center text-[14px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]"
                               onClick={() => picker.setBlocked(true)}
                               type="button"
                            >
@@ -702,11 +702,19 @@ export default function DocumentsPage({
                   </p>
                   <div className="flex items-center justify-center gap-4 text-[14px] font-bold text-[#8a7c9c] dark:text-[#a99cbb]">
                      {noteOpen ? null : (
-                        <button className="underline" onClick={() => setNoteOpen(true)} type="button">
+                        <button
+                           className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] underline"
+                           onClick={() => setNoteOpen(true)}
+                           type="button"
+                        >
                            Add a note
                         </button>
                      )}
-                     <button className="underline" onClick={backFromKind} type="button">
+                     <button
+                        className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] underline"
+                        onClick={backFromKind}
+                        type="button"
+                     >
                         Send something else
                      </button>
                   </div>
@@ -1070,7 +1078,11 @@ export default function DocumentsPage({
             ) : null}
 
             {(phase === 'in_review' || phase === 'approved') && !currentQuestion && !weakSend ? (
-               <button className="text-center text-[14px] font-semibold text-[#7b6b8c] underline" onClick={startOver} type="button">
+               <button
+                  className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] text-center text-[14px] font-semibold text-[#7b6b8c] underline"
+                  onClick={startOver}
+                  type="button"
+               >
                   Send another document
                </button>
             ) : null}

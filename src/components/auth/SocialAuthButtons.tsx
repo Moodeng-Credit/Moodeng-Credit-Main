@@ -373,7 +373,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
                   {/* Telegram: plain icon tile that redirects to Telegram OAuth (no embedded widget). Not on the
                       Philippines sign-up (Indonesia signs up with Telegram at /id). */}
                   {philippines && isSignUp ? null : (
-                     <div className="relative">
+                     <div className="relative empty:hidden">
                         <TelegramLoginTile />
                         {lastUsed === 'telegram' && <LastUsedBadge size="sm" className="-top-2 left-1/2 -translate-x-1/2" />}
                      </div>
@@ -382,7 +382,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
                   {/* LINE: sign-in only, for the 2 accounts made with it (none since Oct 2026); not in the Philippines.
                       Redirects to LINE Login OAuth, handled by the line-login edge fn. */}
                   {isSignUp || philippines ? null : (
-                     <div className="relative">
+                     <div className="relative empty:hidden">
                         <LineLoginButton isSignUp={isSignUp} iconOnly />
                         {lastUsed === 'line' && <LastUsedBadge size="sm" className="-top-2 left-1/2 -translate-x-1/2" />}
                      </div>
@@ -393,7 +393,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
             {/* TikTok: redirects to TikTok Login Kit, handled by the tiktok-login edge fn (hidden until the app is approved / ?tiktok=1).
                 Philippines page: only inside TikTok's own browser. */}
             {philippines && !tiktokInApp ? null : (
-               <div className="relative">
+               <div className="relative empty:hidden">
                   <TikTokLoginButton isSignUp={isSignUp} iconOnly />
                   {lastUsed === 'tiktok' && <LastUsedBadge size="sm" className="-top-2 left-1/2 -translate-x-1/2" />}
                </div>

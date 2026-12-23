@@ -178,7 +178,8 @@ export function SendInBrowser({
 }) {
    const send = useSendInBrowser(place, { paper, twoMonths, address });
    const app = hostAppName(send.info);
-   const link = 'text-center text-[15px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]';
+   const link =
+      "relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] text-center text-[15px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]";
    return (
       <div
          className="flex flex-col gap-3 rounded-[16px] border-2 border-[#f5c46b] bg-[#fff8e8] px-4 py-4 text-left dark:border-[#6b5420] dark:bg-[#2e2512]"
