@@ -29,30 +29,11 @@ import ProofAskGate, { useProofAsk } from '@/components/funding/ProofAskGate';
 import FundCheck from '@/components/funding/FundCheck';
 import SickAnswersPanel from '@/components/funding/SickAnswersPanel';
 import { useBorrowerRead } from '@/components/funding/useBorrowerRead';
-import { type RepaymentMilestone, formatMilestoneDay } from '@/lib/repaymentSchedule';
+import { type FundLoanTarget, type FundMethod, readFundResume, saveFundResume } from '@/components/funding/fundResume';
+import { formatMilestoneDay } from '@/lib/repaymentSchedule';
 import '@/app/admin/bento/bento.css';
 import '@/components/funding/fund.css';
 import { BITREPO_VAULT_URL, type VaultStatus, drawFromVault, readVaultStatus, vaultBorrowerId } from '@/lib/web3/bitrepoVault';
-
-export interface FundLoanTarget {
-   loanId: string; // loans.id (UUID)
-   borrowerUserId?: string | null;
-   borrowerWallet: string | null;
-   borrowerName: string;
-   principal: number; // USDC
-   totalOwed: number; // USDC
-   dueDate: string; // ISO
-   /** 'ID' = Indonesia track: paid to the borrower's Walt on BNB Chain, never to a Base wallet. */
-   market?: 'ID' | null;
-   /**
-    * Paid back in 2 parts (src/lib/repaymentSchedule.ts). The loan is still ONE draw: dueDate is the
-    * last payment and totalOwed the full total, so both are locked to match the schedule (the
-    * database refuses a funding record that would pull them apart).
-    */
-   repaymentSchedule?: RepaymentMilestone[] | null;
-}
-
-type Method = 'choose' | 'smart' | 'vault';
 
 interface Props {
    target: FundLoanTarget;
@@ -71,39 +52,6 @@ const backButton = 'fund-textbtn';
 // The bento look's two fonts: this window opens on the request board, where the admin's own page has not loaded them.
 const FONT_ID = 'admin-fonts';
 const FONT_HREF = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400..900&family=Gabarito:wght@700;800&display=swap';
-
-// Connecting a wallet can remount the request board (and drop this modal). Remember which loan's
-// modal was open, and on which tab, so the card can reopen it right where the admin left off.
-const FUND_RESUME_KEY = 'moodeng:fund-modal-resume';
-const FUND_RESUME_TTL_MS = 5 * 60 * 1000;
-
-export function readFundResume(loanId: string): Method | null {
-   try {
-      const raw = window.sessionStorage.getItem(FUND_RESUME_KEY);
-      if (!raw) return null;
-      const saved = JSON.parse(raw) as { loanId?: string; method?: Method; at?: number };
-      if (saved.loanId !== loanId || !saved.method || Date.now() - (saved.at ?? 0) > FUND_RESUME_TTL_MS) return null;
-      return saved.method;
-   } catch {
-      return null;
-   }
-}
-
-function saveFundResume(loanId: string, method: Method) {
-   try {
-      window.sessionStorage.setItem(FUND_RESUME_KEY, JSON.stringify({ loanId, method, at: Date.now() }));
-   } catch {
-      /* storage blocked: the modal just won't reopen on its own */
-   }
-}
-
-export function clearFundResume() {
-   try {
-      window.sessionStorage.removeItem(FUND_RESUME_KEY);
-   } catch {
-      /* ignore */
-   }
-}
 
 const shortAddress = (address?: string) => (address ? `${address.slice(0, 6)}…${address.slice(-4)}` : '');
 
@@ -139,7 +87,7 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
    const { openConnectModal } = useConnectModal();
    const connected = Boolean(address);
 
-   const [method, setMethod] = useState<Method>(() => readFundResume(target.loanId) ?? 'choose');
+   const [method, setMethod] = useState<FundMethod>(() => readFundResume(target.loanId) ?? 'choose');
    const [busy, setBusy] = useState(false);
    // Non-blocking status shown inline in the modal (replaces the old pile of error/warning toasts).
    const [notice, setNotice] = useState<{ tone: 'error' | 'pending'; message: ReactNode } | null>(null);

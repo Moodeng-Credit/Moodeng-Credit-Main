@@ -1,4 +1,4 @@
-import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type MouseEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { describeSchedule } from '@/lib/repaymentSchedule';
 import type { RequestCard } from '@/lib/requestStatus';
@@ -10,7 +10,7 @@ import { Link } from 'react-router-dom';
 import { useAccount, useSwitchChain } from 'wagmi';
 import { getAccount } from 'wagmi/actions';
 
-import FundingMethodModal, { type FundLoanTarget, clearFundResume, readFundResume } from '@/components/funding/FundingMethodModal';
+import { clearFundResume, type FundLoanTarget, readFundResume } from '@/components/funding/fundResume';
 import IndonesiaBadge, { INDONESIA_CARD_ACCENT } from '@/components/IndonesiaBadge';
 import PaymentProgressRing from '@/components/loading/PaymentProgressRing';
 import { FlipFace, useFloatingParticles, useReplayClass, useTapFlip } from '@/components/motion/TapDelight';
@@ -19,6 +19,7 @@ import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 
 import { useIsFundingAdmin } from '@/hooks/useIsFundingAdmin';
+import { lazyPage } from '@/lib/lazyPage';
 import { trackPaymentStep } from '@/lib/analytics/paymentSteps';
 import { holdAtFull, type PaymentStage, useStagedProgress } from '@/hooks/useStagedProgress';
 import useWallet, { type PaymentMethod, toSettlementMethod, useActivePaymentMethod } from '@/hooks/useWallet';
@@ -61,6 +62,9 @@ import LendChecklistModal from '@/views/dashboard/components/LendChecklistModal'
 import ParkedForInfo from '@/views/dashboard/components/ParkedForInfo';
 import SentRequestStatus from '@/views/dashboard/components/SentRequestStatus';
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
+
+// Team only (about 90 KB with what it brings, before compression): never part of what a borrower downloads for the board.
+const FundingMethodModal = lazyPage(() => import('@/components/funding/FundingMethodModal'));
 
 type UserCardProps = Loan & {
    currentUserId?: string;
@@ -203,6 +207,10 @@ export default function UserCard(loan: UserCardProps) {
    // Help"; everyone else falls through to the normal lend flow, byte-for-byte unchanged.
    const isFundingAdmin = useIsFundingAdmin();
    const [showFundingModal, setShowFundingModal] = useState(false);
+   // The window is its own file; fetched now so the tap opens it at once.
+   useEffect(() => {
+      if (isFundingAdmin) void FundingMethodModal.preload();
+   }, [isFundingAdmin]);
    // Reopen it if the card remounted while the admin was connecting a wallet inside it.
    useEffect(() => {
       if (isFundingAdmin && readFundResume(loanData.id) !== null) setShowFundingModal(true);
@@ -1141,27 +1149,29 @@ export default function UserCard(loan: UserCardProps) {
 
          {/* Internal funding fork (George/Emma only): Direct Lend vs Smart Contract Lend */}
          {showFundingModal ? (
-            <FundingMethodModal
-               target={
-                  {
-                     loanId: loanData.id,
-                     borrowerUserId: loanData.borrowerUser ?? null,
-                     borrowerWallet: loanData.borrowerWallet ?? null,
-                     borrowerName: borrowerDisplayName,
-                     principal: Number(loanData.loanAmount ?? 0),
-                     totalOwed: Number(loanData.totalRepaymentAmount ?? 0),
-                     dueDate: loanData.dueDate ?? '',
-                     market: isIndoLoan ? 'ID' : null,
-                     repaymentSchedule: loanData.repaymentSchedule ?? null
-                  } satisfies FundLoanTarget
-               }
-               onClose={() => {
-                  clearFundResume();
-                  setShowFundingModal(false);
-               }}
-               onDirectLend={runDirectLend}
-               onFunded={handleFetch}
-            />
+            <Suspense fallback={null}>
+               <FundingMethodModal
+                  target={
+                     {
+                        loanId: loanData.id,
+                        borrowerUserId: loanData.borrowerUser ?? null,
+                        borrowerWallet: loanData.borrowerWallet ?? null,
+                        borrowerName: borrowerDisplayName,
+                        principal: Number(loanData.loanAmount ?? 0),
+                        totalOwed: Number(loanData.totalRepaymentAmount ?? 0),
+                        dueDate: loanData.dueDate ?? '',
+                        market: isIndoLoan ? 'ID' : null,
+                        repaymentSchedule: loanData.repaymentSchedule ?? null
+                     } satisfies FundLoanTarget
+                  }
+                  onClose={() => {
+                     clearFundResume();
+                     setShowFundingModal(false);
+                  }}
+                  onDirectLend={runDirectLend}
+                  onFunded={handleFetch}
+               />
+            </Suspense>
          ) : null}
 
       </>
