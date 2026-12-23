@@ -34,6 +34,7 @@ import ProofBoxes from '@/app/admin/proof/ProofBoxes';
 import { useProof } from '@/app/admin/proof/useProof';
 import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
+import TeamNotes from '@/app/admin/TeamNotes';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import UnsentLoanRequestsSection from '@/app/admin/UnsentLoanRequestsSection';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
@@ -483,6 +484,7 @@ function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
                ) : null}
             </dl>
          ) : null}
+         <TeamNotes userId={u.id} />
          {/* A new loan request they started or sent and is still waiting: why, and Approve / Reject. */}
          <UnsentLoanRequestsSection userId={u.id} />
          <CanBorrowCard userId={u.id} />
