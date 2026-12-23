@@ -26,33 +26,35 @@ Deno.test('one real paper among the photos keeps the usual reply', () => {
    }
 });
 
-Deno.test('no word from the AI: quiet only for someone with a loan', () => {
-   assertEquals(asksForHelp([null], 'opted_in', true), true);
-   assertEquals(asksForHelp([null], 'opted_in', false), false);
-   assertEquals(asksForHelp([null], 'payslip_screenshot', true), false);
+Deno.test('no word from the AI for a photo: the usual reply', () => {
+   assertEquals(asksForHelp([null], 'opted_in', true), false);
+   assertEquals(asksForHelp(['wallet_screen', null], 'opted_in', true), false);
    assertEquals(asksForHelp([], 'opted_in', true), false);
 });
 
-Deno.test('a loan counts while it is open and for three days after', () => {
-   assertEquals(loanInPlay([loan()], NOW), true);
-   assertEquals(loanInPlay([loan({ repayment_status: 'Paid', repaid_at: '2026-12-22T07:00:00Z' })], NOW), true);
-   assertEquals(loanInPlay([loan({ repayment_status: 'Paid', repaid_at: '2026-12-01T07:00:00Z' })], NOW), false);
-   assertEquals(loanInPlay([loan({ loan_status: 'Requested' }), loan({ refunded_at: '2026-12-20T00:00:00Z' })], NOW), false);
+Deno.test('a loan counts while it is open and for three days after, unless they are applying for the next one', () => {
+   const yesterday = [loan({ repayment_status: 'Paid', repaid_at: '2026-12-22T07:00:00Z' })];
+   assertEquals(loanInPlay([loan()], 'opted_in', NOW), true);
+   assertEquals(loanInPlay([loan()], 'prescreen_skipped', NOW), true); // a first loan being cashed out
+   assertEquals(loanInPlay(yesterday, 'opted_in', NOW), true);
+   assertEquals(loanInPlay(yesterday, 'loan_requested', NOW), false);
+   assertEquals(loanInPlay([loan({ repayment_status: 'Paid', repaid_at: '2026-12-01T07:00:00Z' })], 'opted_in', NOW), false);
+   assertEquals(loanInPlay([loan({ loan_status: 'Requested' }), loan({ refunded_at: '2026-12-20T00:00:00Z' })], 'opted_in', NOW), false);
 });
 
 /** Two accounts on one chat; only the other one has the loan. */
 const svc = (loans: Record<string, unknown[]>) => ({
    from: (table: string) => ({
       select: () => ({
-         eq: () => Promise.resolve({ data: table === 'users' ? [{ id: 'with-loan' }, { id: 'no-loan' }] : [] }),
+         eq: (column: string, value: string) => Promise.resolve({ data: table === 'users' && column === 'messenger_psid' && value === 'psid' ? [{ id: 'with-loan' }, { id: 'no-loan' }] : [] }),
          in: (_c: string, ids: string[]) => Promise.resolve({ data: ids.flatMap((i) => loans[i] ?? []) })
       })
    })
 });
 
 Deno.test('the loan is found on the other account of the same chat', async () => {
-   assertEquals(await chatHasLoan(svc({ 'with-loan': [loan()] }), 'psid', 'no-loan', NOW), true);
-   assertEquals(await chatHasLoan(svc({}), 'psid', 'no-loan', NOW), false);
+   assertEquals(await chatHasLoan(svc({ 'with-loan': [loan()] }), 'psid', 'no-loan', 'opted_in', NOW), true);
+   assertEquals(await chatHasLoan(svc({}), 'psid', 'no-loan', 'opted_in', NOW), false);
 });
 
 Deno.test('the case of 2026-12-23: GCrypto home, proof wanted since the morning, loan on the other account', async () => {
@@ -73,6 +75,13 @@ Deno.test('the wait ends at the first paper, when all are named, when the archiv
    off.done();
    assertEquals(await off.wait(60_000), [null]);
    assertEquals(await photoLabels([url(1)]).wait(5), [null]);
+});
+
+Deno.test('a PDF in the same message does not end the wait for the photo', async () => {
+   const labels = photoLabels([url(1)]);
+   labels.add('https://cdn.fbsbx.com/v/statement.pdf', 'file');
+   setTimeout(() => labels.add(url(1), 'wallet_screen'), 5);
+   assertEquals(await labels.wait(60_000), ['wallet_screen']);
 });
 
 Deno.test('the loans cannot be read: the usual reply', async () => {

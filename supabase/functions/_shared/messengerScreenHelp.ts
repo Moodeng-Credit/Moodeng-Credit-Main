@@ -9,7 +9,9 @@
 //                                 loan. Without one they are applying, and are told what to send instead, as before
 //   anything else                 a paper: the usual reply
 // A question gets no "add your papers here". It goes to the team's support ticket at once, and the income AI still reads
-// it quietly ('unasked'), so a real paper with the wrong label is not lost.
+// it quietly ('unasked'): a readable paper with the wrong label is kept. One it can't read, or a receipt or two, is only
+// in the ticket, so the team decides.
+// No word from the AI (slow, down, out of credit) = the usual reply.
 import { sourceKey } from './messengerAttachmentArchive.ts';
 import type { IntakeReason } from './messengerPhotoIntake.ts';
 
@@ -25,7 +27,9 @@ const isPaper = (label: PhotoLabel) => label !== null && label !== 'screenshot' 
 
 /** How long the reply waits for the AI's word. One photo usually takes 5 to 15 seconds. */
 export const LABEL_WAIT_MS = 30_000;
-/** A receipt sent just after the loan closed is still about that loan. */
+/** Waiting for a new loan: a receipt now is a wrong paper for that request, not about the loan they just closed. */
+const APPLYING = new Set<IntakeReason>(['loan_requested', 'prescreen_open', 'prescreen_skipped', 'prescreen_recent', 'docs']);
+/** Otherwise a receipt sent just after the loan closed is still about that loan. */
 const JUST_REPAID_MS = 3 * 86_400_000;
 
 /** Collects the AI's word on each photo of one message, as the archive gets it. */
@@ -37,6 +41,8 @@ export const photoLabels = (urls: string[]) => {
    return {
       /** The archive calls this for every photo it names. */
       add: (url: string, category: string | null) => {
+         // A PDF in the same message is not one of the photos.
+         if (!keys.includes(sourceKey(url))) return;
          const label = category && !NO_WORD.has(category) ? category : null;
          got.set(sourceKey(url), label);
          // One paper settles it: a long history does not wait for its last page.
@@ -54,35 +60,34 @@ export const photoLabels = (urls: string[]) => {
 };
 
 /**
- * Is this message a question for the team, not a paper? One paper among the photos makes it a paper. A photo the AI has
- * no word for counts as a question only when they have a loan. Pure.
+ * Is this message a question for the team, not a paper? One paper among the photos, or one the AI has no
+ * word for, makes it a paper. Pure.
  */
 export const asksForHelp = (labels: PhotoLabel[], reason: IntakeReason, hasLoan: boolean): boolean =>
    labels.length > 0 &&
    labels.every((label) => {
-      if (isPaper(label)) return false;
       // We asked for a screenshot of the chat their payslip came in: that is what this is.
-      if (reason === 'payslip_screenshot' && !(label && MONEY_SCREENS.has(label))) return false;
-      return label === 'screenshot' || hasLoan;
+      if (label === 'screenshot') return reason !== 'payslip_screenshot';
+      return label !== null && MONEY_SCREENS.has(label) && hasLoan;
    });
 
 type LoanRow = { loan_status: string | null; repayment_status: string | null; repaid_at: string | null; refunded_at: string | null };
 
-/** A loan to pay back, or one closed in the last days. Pure. */
-export const loanInPlay = (loans: LoanRow[], now: number): boolean =>
+/** A loan to pay back, or one closed in the last days (not while they are applying for the next). Pure. */
+export const loanInPlay = (loans: LoanRow[], reason: IntakeReason, now: number): boolean =>
    loans.some(
-      (l) => l.loan_status === 'Lent' && !l.refunded_at && (l.repayment_status !== 'Paid' || (l.repaid_at !== null && now - Date.parse(l.repaid_at) < JUST_REPAID_MS))
+      (l) => l.loan_status === 'Lent' && !l.refunded_at && (l.repayment_status !== 'Paid' || (!APPLYING.has(reason) && l.repaid_at !== null && now - Date.parse(l.repaid_at) < JUST_REPAID_MS))
    );
 
 /**
  * Has the person in this chat a loan? Every account on the chat counts: the borrower above has two, and the bot
  * answered as the one without the loan. Can't be read = no (the usual reply).
  */
-export const chatHasLoan = async (svc: Svc, contactId: string, userId: string, now = Date.now()): Promise<boolean> => {
+export const chatHasLoan = async (svc: Svc, contactId: string, userId: string, reason: IntakeReason, now = Date.now()): Promise<boolean> => {
    const { data: users } = await svc.from('users').select('id').eq('messenger_psid', contactId);
    const ids = [...new Set([userId, ...((users ?? []) as Array<{ id: string }>).map((u) => u.id)])];
    const { data: loans } = await svc.from('loans').select('loan_status, repayment_status, repaid_at, refunded_at').in('borrower_user_id', ids);
-   return loanInPlay((loans ?? []) as LoanRow[], now);
+   return loanInPlay((loans ?? []) as LoanRow[], reason, now);
 };
 
 /** The whole question, for sendpulse-events. Never throws: when in doubt, the usual reply. */
@@ -93,7 +98,7 @@ export const isHelpScreen = async (
    try {
       const labels = await o.labels.wait();
       if (asksForHelp(labels, o.reason, false)) return true;
-      return asksForHelp(labels, o.reason, true) && (await chatHasLoan(svc, o.contactId, o.userId));
+      return asksForHelp(labels, o.reason, true) && (await chatHasLoan(svc, o.contactId, o.userId, o.reason));
    } catch (err) {
       console.error('messenger screen help failed', err instanceof Error ? err.message : err);
       return false;
