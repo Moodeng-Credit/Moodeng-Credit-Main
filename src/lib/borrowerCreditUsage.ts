@@ -1,5 +1,3 @@
-import { format } from 'date-fns';
-
 import { parseDateSafely } from '@/utils/dateFormatters';
 import { isLoanPastDue } from '@/utils/loanOverdue';
 
@@ -87,11 +85,4 @@ export const getRequestBoardExpiry = (loan: Pick<Loan, 'createdAt' | 'loanStatus
       daysRemaining: Math.floor(msRemaining / DAY_MS),
       hoursRemaining: Math.max(1, Math.ceil(msRemaining / HOUR_MS))
    };
-};
-
-export const formatBoardExpiryLabel = ({ postedAt, daysRemaining }: RequestBoardExpiry) => {
-   // "Less than a day" (not "leaves today") because the final <24h can span midnight.
-   const dayLabel = daysRemaining < 1 ? 'Less than a day' : daysRemaining === 1 ? '1 day' : `${daysRemaining} days`;
-
-   return `Posted ${format(postedAt, 'EEE, MMM d')} · ${dayLabel} left on the board`;
 };

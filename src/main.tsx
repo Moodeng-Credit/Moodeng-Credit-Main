@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 
-import '@fortawesome/fontawesome-free/css/all.min.css';
+import '@/styles/icons/icons.css';
 import '@rainbow-me/rainbowkit/styles.css';
 import type { CaptureResult as PostHogEvent, CapturedNetworkRequest } from 'posthog-js';
 import { PostHogProvider } from 'posthog-js/react';

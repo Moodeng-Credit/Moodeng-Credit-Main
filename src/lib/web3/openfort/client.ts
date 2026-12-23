@@ -11,6 +11,8 @@
 // name — importing the bare name typechecks but throws at runtime. Use the exported alias.
 import { Openfort, ThirdPartyOAuthProvider } from '@openfort/openfort-js';
 
+// Before the first client is made: our rules for every axios request (cookies, signed out on a 401), which it copies.
+import '@/lib/axios';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { OPENFORT_PUBLISHABLE_KEY, OPENFORT_SHIELD_PUBLISHABLE_KEY } from '@/lib/web3/openfort/config';
 

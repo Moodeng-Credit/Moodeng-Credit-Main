@@ -1,5 +1,6 @@
-import { getPaymentStatus, pay, type PaymentStatus } from '@base-org/account';
+import type { PaymentStatus } from '@base-org/account';
 
+import { loadWithRetry } from '@/lib/lazyPage';
 import { BASE_ALCHEMY_RPC_URL } from '@/lib/web3/baseAlchemy';
 import { ERROR_CODES, type ErrorCode } from '@/types/errorCodes';
 
@@ -18,6 +19,20 @@ import { ERROR_CODES, type ErrorCode } from '@/types/errorCodes';
 // production. An env override exists purely so a testnet build can exercise the flow.
 const USE_TESTNET = import.meta.env.VITE_BASE_PAY_TESTNET === 'true';
 
+type BasePaySdk = Pick<typeof import('@base-org/account'), 'getPaymentStatus' | 'pay'>;
+
+// The library is big (about 120 KB) and most borrowers pay another way, so it comes only to people who would pay with
+// it: useWallet asks for it as their page opens (preloadBasePay). Once it is here a tap uses it at once, with no wait in
+// between, because browsers only allow a payment popup right after a tap. A tap that beats the download still works:
+// if the browser then blocks the popup, the library shows its own "Try again" button.
+let sdk: BasePaySdk | null = null;
+const loadSdk = async (): Promise<BasePaySdk> => (sdk = await loadWithRetry(() => import('@base-org/account')));
+
+/** Fetch the payment library ahead of the tap. Never throws: a file that won't load is asked for again on use. */
+export const preloadBasePay = (): void => {
+   if (!sdk) void loadSdk().catch(() => undefined);
+};
+
 // Where getPaymentStatus asks "did this payment land?". SDK 2.5.x defaults to a Coinbase developer
 // key that Coinbase shut off when it moved status checks to chain-proxy.wallet.coinbase.com (SDK
 // 2.6.0, Oct 29 2026): every call got 401 "request denied", so Base Pay payments never confirmed,
@@ -30,6 +45,7 @@ export const BASE_PAY_STATUS_URLS: string[] = USE_TESTNET
 
 /** getPaymentStatus through each status endpoint in turn; the first definite answer wins. */
 export async function getBasePaymentStatus(id: string): Promise<PaymentStatus> {
+   const { getPaymentStatus } = sdk ?? (await loadSdk());
    if (BASE_PAY_STATUS_URLS.length === 0) return getPaymentStatus({ id, testnet: USE_TESTNET });
    let lastAnswer: PaymentStatus | null = null;
    let lastError: unknown = null;
@@ -135,6 +151,7 @@ export async function startBasePayment({
    dataSuffix?: `0x${string}`;
 }): Promise<{ id: string; to: string }> {
    try {
+      const { pay } = sdk ?? (await loadSdk());
       const result = await pay({
          amount: usdAmount,
          to,

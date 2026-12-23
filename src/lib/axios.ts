@@ -1,14 +1,9 @@
+// Loaded with the Instant Wallet (openfort/client.ts): its library is the only thing in the app that sends with axios.
 import axios from 'axios';
 
 import { clearAuthCookieClient } from '@/lib/utils/cookieConfig';
 
 axios.defaults.withCredentials = true;
-
-let storeRef: { dispatch: (action: unknown) => void } | null = null;
-
-export const setStoreRef = (store: { dispatch: (action: unknown) => void }) => {
-   storeRef = store;
-};
 
 // Add request interceptor for debugging
 axios.interceptors.request.use(
@@ -38,13 +33,11 @@ axios.interceptors.response.use(
 
          clearAuthCookieClient();
 
-         if (storeRef) {
-            import('@/store/slices/authSlice')
-               .then(({ clearAuth }) => {
-                  storeRef?.dispatch(clearAuth());
-               })
-               .catch((err) => console.error('Failed to clear auth:', err));
-         }
+         Promise.all([import('@/store/store'), import('@/store/slices/authSlice')])
+            .then(([{ store }, { clearAuth }]) => {
+               store.dispatch(clearAuth());
+            })
+            .catch((err) => console.error('Failed to clear auth:', err));
       }
 
       return Promise.reject(error);

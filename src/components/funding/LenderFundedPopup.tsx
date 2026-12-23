@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { isValid, parseISO } from 'date-fns';
 
@@ -11,7 +11,6 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { formatCurrency } from '@/utils/decimalHelpers';
 
 import { type LocaleCode, useLocalization } from '@/i18n';
-import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { getPushPermission, isPushConfigured, isPushSupported, needsHomeScreenForPush } from '@/lib/push/webPushClient';
 
 const formatDueDayUtc = (date: Date): string =>
@@ -138,7 +137,7 @@ const pickPushAsk = (): PushAsk => {
    return needsHomeScreenForPush() ? 'home-screen' : null;
 };
 
-interface Props {
+export interface LenderFundedPopupProps {
    userId: string | null | undefined;
    borrowerName: string;
    totalRepayment: number;
@@ -155,7 +154,7 @@ interface Props {
  * the channel on that device for good). iPhones can't be switched on from here (push needs the app on
  * the Home Screen first), so there the button shows how instead.
  */
-export default function LenderFundedPopup({ userId, borrowerName, totalRepayment, dueDate, isRepeatLender = false, onClose }: Props) {
+export default function LenderFundedPopup({ userId, borrowerName, totalRepayment, dueDate, isRepeatLender = false, onClose }: LenderFundedPopupProps) {
    // Decided once on mount, so marking the ask seen below doesn't change the popup mid-screen.
    const pushAsk = useMemo(pickPushAsk, []);
    const push = usePushNotifications(userId, { autoPrompt: false });
@@ -226,52 +225,4 @@ export default function LenderFundedPopup({ userId, borrowerName, totalRepayment
          )}
       </LenderPopupShell>
    );
-}
-
-type LenderFundedDetail = Omit<Props, 'onClose' | 'isRepeatLender'>;
-
-const LENDER_FUNDED_EVENT = 'moodeng:lender-funded';
-
-// The popup opens after the funding is saved, so the count already includes this loan: more than one
-// means they've lent before. If the count fails, thank them rather than call a veteran "new".
-const fetchIsRepeatLender = async (userId: string | null | undefined): Promise<boolean> => {
-   if (!userId) return false;
-   const { count, error } = await getSupabaseBrowserClient()
-      .from('loans')
-      .select('id', { count: 'exact', head: true })
-      .eq('lender_user_id', userId);
-   return error ? true : (count ?? 0) > 1;
-};
-
-/**
- * Opens the funded popup from anywhere. It used to live inside the request card, but funding
- * re-pulls the board, which drops the funded card and took the popup with it, leaving only a
- * corner toast. The host below is mounted once at the app root, so the popup stays up.
- */
-export const openLenderFundedPopup = (detail: LenderFundedDetail) => {
-   window.dispatchEvent(new CustomEvent<LenderFundedDetail>(LENDER_FUNDED_EVENT, { detail }));
-};
-
-export function LenderFundedPopupHost() {
-   const [detail, setDetail] = useState<(LenderFundedDetail & { isRepeatLender: boolean }) | null>(null);
-
-   const close = useCallback(() => setDetail(null), []);
-
-   useEffect(() => {
-      // Decide the wording before showing, so the title never swaps while the lender is reading it.
-      const handleFunded = (event: Event) => {
-         const funded = (event as CustomEvent<LenderFundedDetail>).detail;
-         void fetchIsRepeatLender(funded.userId)
-            .catch(() => true)
-            .then((isRepeatLender) => setDetail({ ...funded, isRepeatLender }));
-      };
-
-      window.addEventListener(LENDER_FUNDED_EVENT, handleFunded);
-
-      return () => {
-         window.removeEventListener(LENDER_FUNDED_EVENT, handleFunded);
-      };
-   }, []);
-
-   return detail ? <LenderFundedPopup {...detail} onClose={close} /> : null;
 }

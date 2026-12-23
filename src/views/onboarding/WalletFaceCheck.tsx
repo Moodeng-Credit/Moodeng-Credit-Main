@@ -19,6 +19,7 @@ import { isAndroidDevice, isIOSDevice } from '@/components/worldId/worldIdLaunch
 
 import {
    hasEmbeddedWallet,
+   preloadWalletKit,
    startWalletFaceScan,
    syncWalletFaceStatus,
    useOpenfort,
@@ -63,6 +64,7 @@ export default function WalletFaceCheck() {
    const [searchParams] = useSearchParams();
    const user = useSelector((state: RootState) => state.auth.user);
    const openfort = useOpenfort();
+   useEffect(preloadWalletKit, []);
 
    const returnTo = (location.state as { returnTo?: string } | null)?.returnTo || searchParams.get('returnTo') || undefined;
 

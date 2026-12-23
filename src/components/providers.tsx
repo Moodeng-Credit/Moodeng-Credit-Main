@@ -8,7 +8,7 @@ import { WagmiProvider } from 'wagmi';
 
 import { AuthInitializer } from '@/components/AuthInitializer';
 import BasePaymentReconciler from '@/components/BasePaymentReconciler';
-import { LenderFundedPopupHost } from '@/components/funding/LenderFundedPopup';
+import { LenderFundedPopupHost } from '@/components/funding/LenderFundedPopupHost';
 import Loading from '@/components/Loading';
 import AccountLocaleSync from '@/components/AccountLocaleSync';
 import LiveChatHost from '@/components/support/LiveChatHost';
@@ -20,7 +20,6 @@ import { ToastInitializer } from '@/components/ToastSystem/ToastInitializer';
 import { WalletSyncInitializer } from '@/components/WalletSyncInitializer';
 
 import { ALLOWED_CHAIN_ID } from '@/config/wagmiConfig';
-import { setStoreRef } from '@/lib/axios';
 import { config } from '@/lib/config/wagmi';
 import { OpenfortProvider } from '@/lib/web3/openfort';
 import { persistor, store } from '@/store/store';
@@ -28,13 +27,6 @@ import { persistor, store } from '@/store/store';
 const queryClient = new QueryClient();
 
 function WalletConnectionLogger() {
-   return null;
-}
-
-function StoreInitializer() {
-   useEffect(() => {
-      setStoreRef(store);
-   }, []);
    return null;
 }
 
@@ -60,7 +52,6 @@ export function Providers({ children }: { children: ReactNode }) {
    return (
       <Provider store={store}>
          <PersistGate loading={<Loading />} persistor={persistor}>
-            <StoreInitializer />
             <WagmiProvider config={config} reconnectOnMount={false}>
                <QueryClientProvider client={queryClient}>
                   <RainbowKitProvider theme={darkTheme()} initialChain={ALLOWED_CHAIN_ID}>

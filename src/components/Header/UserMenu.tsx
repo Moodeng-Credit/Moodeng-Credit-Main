@@ -1,10 +1,13 @@
-import { Link } from 'react-router-dom';
+import { Suspense } from 'react';
 
-import UserNetwork from '@/components/UserNetwork';
+import { Link } from 'react-router-dom';
 
 import { useClickOutside } from '@/hooks/useClickOutside';
 
 import { useLocalization } from '@/i18n';
+import { lazyPage } from '@/lib/lazyPage';
+
+const UserNetwork = lazyPage(() => import('@/components/UserNetwork'));
 
 interface UserMenuProps {
    dashboardHref?: string;
@@ -34,11 +37,16 @@ export default function UserMenu({ dashboardHref = '/dashboard', showMenu, onTog
          <button
             aria-label={t('user.userProfile')}
             onClick={onToggleMenu}
+            onPointerDown={() => void UserNetwork.preload()}
             className="bg-blue-600 text-white px-3 py-2 rounded-full hover:bg-blue-700 transition cursor-pointer"
          >
             <i className="fas fa-user"></i>
          </button>
-         {showMenu ? <UserNetwork /> : null}
+         {showMenu ? (
+            <Suspense fallback={null}>
+               <UserNetwork />
+            </Suspense>
+         ) : null}
       </div>
    );
 }

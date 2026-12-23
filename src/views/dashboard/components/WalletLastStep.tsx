@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useDisconnect } from 'wagmi';
 
-import type { WalletSetupPhase } from '@/lib/web3/openfort/embeddedWallet';
 import { useOpenfort } from '@/lib/web3/openfort/OpenfortContext';
 import { isCashoutHoldCode } from '@/lib/web3/openfort/walletFaceGate';
+import { preloadWalletKit, type WalletSetupPhase } from '@/lib/web3/openfort/walletKit';
 import { ConnectHero, GhostButton, PrimaryButton, StepTrail } from '@/views/dashboard/components/connectKit';
 import GrowingWalletHippo from '@/views/onboarding/GrowingWalletHippo';
 
@@ -21,6 +21,7 @@ export default function WalletLastStep({ onDone, onClose }: { onDone: (address: 
    const { disconnectAsync } = useDisconnect();
    const [phase, setPhase] = useState<WalletSetupPhase | null>(null);
    const [busy, setBusy] = useState(false);
+   useEffect(preloadWalletKit, []);
 
    const create = async () => {
       setBusy(true);

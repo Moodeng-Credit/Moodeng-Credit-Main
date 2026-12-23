@@ -4,14 +4,14 @@
 // must behave identically, because the differences are exactly the kind that produce a
 // wallet on one screen and a dead end on the other. Notably: dropping the live wagmi session
 // first, and choosing between "needs a face check" and "this is just a recovery".
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { useNavigate } from 'react-router-dom';
 import { useDisconnect } from 'wagmi';
 
-import type { WalletSetupPhase } from '@/lib/web3/openfort/embeddedWallet';
 import { useOpenfort } from '@/lib/web3/openfort/OpenfortContext';
 import { isCashoutHoldCode } from '@/lib/web3/openfort/walletFaceGate';
+import { preloadWalletKit, type WalletSetupPhase } from '@/lib/web3/openfort/walletKit';
 
 /**
  * Where to send the user once the wallet exists — the same short enum the onboarding flow
@@ -31,6 +31,7 @@ export const useCreateInstantWallet = (returnTo?: InstantWalletReturnTo) => {
    // Which stage the wallet setup is in, for the progress shown inside the button. Local to the
    // screen that started it, so it's gone the next time anyone lands on a wallet screen.
    const [phase, setPhase] = useState<WalletSetupPhase | null>(null);
+   useEffect(preloadWalletKit, []);
 
    const createInstantWallet = useCallback(async () => {
       // Drop any live wagmi session first. useWalletSync re-saves a connected wallet whenever

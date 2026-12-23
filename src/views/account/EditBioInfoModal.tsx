@@ -6,6 +6,7 @@ import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { usePaydayDue } from '@/hooks/usePaydayDue';
 import type { BorrowerContextState } from '@/lib/borrowerContextFit';
+import { emptyBorrowerContext, INCOME_SETUP_TO_TYPE, mapBorrowerContextForSave, PAYDAY_WINDOW_TO_CONFIG } from '@/lib/borrowerContextSave';
 import { paydayWindowFromDays, readPaydayWindow } from '@/lib/paydayDates';
 import { updateBorrowerContext } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
@@ -14,15 +15,11 @@ import {
    BorrowerContextChipSection,
    BorrowerContextRadioSection,
    cashGapOptions,
-   emptyBorrowerContext,
    incomeSetupOptions,
-   INCOME_SETUP_TO_TYPE,
    inputShellClass,
-   mapBorrowerContextForSave,
    monthlyExpensesOptions,
-   monthlyIncomeOptions,
-   PAYDAY_WINDOW_TO_CONFIG
-} from '@/views/dashboard/components/LoanRequestModal';
+   monthlyIncomeOptions
+} from '@/views/dashboard/components/BorrowerContextStep';
 import PaydayPicker from '@/views/dashboard/components/PaydayPicker';
 
 // ─── Reverse mappings: saved DB values → UI option codes ───

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { formatBoardExpiryLabel } from '@/lib/boardExpiryLabel';
 import {
-   formatBoardExpiryLabel,
    getBorrowerActiveLoanCount,
    getBorrowerUsedCreditAmount,
    getRequestBoardExpiry,

@@ -7,14 +7,14 @@ export {
 } from '@/lib/web3/openfort/config';
 export { OpenfortProvider, useOpenfort, type OpenfortStatus } from '@/lib/web3/openfort/OpenfortContext';
 export {
-   ensureEmbeddedWalletReady,
    exportEmbeddedPrivateKey,
+   preloadWalletKit,
    repayVaultFromEmbeddedWallet,
    sendUsdcFromEmbeddedWallet,
    vaultOwesAtLeast,
-   VaultRepayNotSentError,
    type WalletSetupPhase
-} from '@/lib/web3/openfort/embeddedWallet';
+} from '@/lib/web3/openfort/walletKit';
+export { VaultRepayNotSentError, WalletKitLoadError } from '@/lib/web3/openfort/sendErrors';
 export { useCreateInstantWallet, type InstantWalletReturnTo } from '@/lib/web3/openfort/useCreateInstantWallet';
 export {
    WALLET_FACE_GATE_ENABLED,
