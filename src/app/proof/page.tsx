@@ -813,7 +813,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                              ) : null}
                                              <button
                                                 aria-label={`Remove ${p.file.name}`}
-                                                className="absolute right-1 top-1 grid size-7 place-items-center rounded-full bg-black/60 text-white"
+                                                className="absolute right-1 top-1 grid size-8 place-items-center rounded-full bg-black/60 text-white before:absolute before:-inset-1.5 before:content-['']"
                                                 onClick={() => setPicked((prev) => prev.filter((x) => x.key !== p.key))}
                                                 type="button"
                                              >
@@ -921,7 +921,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                  )}
                                  {mine.length || (earlier && !askedAgain) ? null : (
                                     <button
-                                       className="self-start text-[14px] font-semibold text-[#7b6b8c] underline dark:text-[#b9abcc]"
+                                       className="-my-1.5 min-h-11 self-start pr-4 text-[14px] font-semibold text-[#7b6b8c] underline dark:text-[#b9abcc]"
                                        onClick={() =>
                                           setAnswer(item.id, asksWhoseName(item) ? { missing: true, text: '' } : { missing: true })
                                        }

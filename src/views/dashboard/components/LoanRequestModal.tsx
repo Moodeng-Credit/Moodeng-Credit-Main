@@ -356,7 +356,7 @@ function InfoTooltip({
          <button
             aria-expanded={isOpen}
             aria-label={label}
-            className="inline-flex shrink-0 items-center justify-center text-md-primary-900"
+            className="relative inline-flex shrink-0 items-center justify-center text-md-primary-900 before:absolute before:-inset-3 before:content-['']"
             onClick={(event) => {
                event.stopPropagation();
                setActiveTooltip(isOpen ? null : id);

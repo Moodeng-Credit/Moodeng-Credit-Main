@@ -95,6 +95,8 @@ function Wheel({
             }}
             role="img"
             aria-label="Prize wheel"
+            // The words are drawn to fit a slice: translated one by one they ran over the edge ("Subukan" + "again").
+            data-i18n-skip
          >
             <circle cx="160" cy="160" r="158" fill="#ffd84d" />
             {WHEEL_SLICES.map((slice, index) => {

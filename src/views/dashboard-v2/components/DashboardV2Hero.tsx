@@ -225,8 +225,13 @@ export default function DashboardV2Hero({
                   className="relative inline-flex h-[26px] touch-manipulation items-center gap-[3px] whitespace-nowrap rounded-full bg-white/[0.78] pl-2.5 pr-1.5 text-[13px] font-semibold text-[#4f36ef] before:absolute before:-inset-x-1 before:-inset-y-[9px] before:content-['']"
                >
                   {MOODENG_TIERS[currentTierIndex].label}
-                  <span className="font-medium text-[#594d65] max-[359px]:hidden">
+                  <span className="font-medium text-[#594d65] max-[399px]:hidden">
                      · {pandesalEarnedLabel ?? `${model.pandesal} pandesal`}
+                  </span>
+                  {/* Under 400px the words ran under Help: the number and a small pandesal instead. */}
+                  <span className="hidden items-center gap-[3px] font-medium text-[#594d65] max-[399px]:inline-flex">
+                     · {pandesalEarnedLabel?.match(/\d[\d,.]*/)?.[0] ?? model.pandesal}
+                     <DesignImage src={DASHBOARD_V2_ASSETS.pandesalSmall} alt="pandesal" className="h-4 w-4 object-contain" />
                   </span>
                   <ChevronRight
                      className={clsx(

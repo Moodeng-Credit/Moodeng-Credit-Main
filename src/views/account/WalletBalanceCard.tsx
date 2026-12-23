@@ -290,7 +290,7 @@ export default function WalletBalanceCard({ previewAddress, previewBalance, prev
                   type="button"
                   onClick={() => setShowDetails(true)}
                   aria-haspopup="dialog"
-                  className="-my-1 rounded-full bg-white/15 px-3 py-1 text-md-b3 font-semibold text-white/90 transition duration-150 hover:bg-white/25 active:scale-95"
+                  className="relative -my-1 rounded-full before:absolute before:-inset-x-2 before:-inset-y-[9px] before:content-[''] bg-white/15 px-3 py-1 text-md-b3 font-semibold text-white/90 transition duration-150 hover:bg-white/25 active:scale-95"
                >
                   {copy.details}
                </button>

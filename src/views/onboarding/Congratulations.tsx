@@ -214,8 +214,8 @@ function ActionRow({ icon, title, subtitle, onClick, noBorder }: ActionRowProps)
          <div className="flex min-w-0 flex-1 items-center gap-[10px]">
             {icon}
             <div className="flex min-w-0 flex-1 flex-col justify-center">
-               <p className="truncate text-[16px] font-[510] leading-6 tracking-[-0.02em] text-[#0f172b]">{title}</p>
-               <p className="truncate text-[12px] font-normal leading-[18px] tracking-[-0.02em] text-[#45556c]">{subtitle}</p>
+               <p className="text-[16px] font-[510] leading-6 tracking-[-0.02em] text-[#0f172b]">{title}</p>
+               <p className="text-[12px] font-normal leading-[18px] tracking-[-0.02em] text-[#45556c]">{subtitle}</p>
             </div>
          </div>
          <span
@@ -346,13 +346,13 @@ export default function Congratulations() {
             </section>
 
             <section className="flex min-h-[136px] w-full items-end gap-3 overflow-hidden rounded-[16px] border border-md-neutral-600 bg-md-neutral-300">
-               <div className="flex h-[136px] w-[144px] shrink-0 items-end justify-center overflow-hidden">
+               <div className="flex h-[136px] w-[clamp(96px,30vw,144px)] shrink-0 items-end justify-center overflow-hidden">
                   <img src="/hippos/thinking.png" alt="Moodeng community hippo" className="h-[132px] w-auto object-contain object-bottom" />
                </div>
                <div className="flex min-w-0 flex-1 flex-col items-start gap-2 self-center py-4 pr-4">
                   <div className="flex w-full flex-col">
-                     <p className="truncate text-[16px] font-[510] leading-6 tracking-[-0.02em] text-[#0f172b]">{copy.communityTitle}</p>
-                     <p className="line-clamp-2 text-[12px] font-normal leading-[18px] tracking-[-0.02em] text-[#45556c]">
+                     <p className="text-[16px] font-[510] leading-5 tracking-[-0.02em] text-[#0f172b]">{copy.communityTitle}</p>
+                     <p className="text-[12px] font-normal leading-[18px] tracking-[-0.02em] text-[#45556c]">
                         {copy.communityBody}
                      </p>
                   </div>
@@ -361,7 +361,7 @@ export default function Congratulations() {
                      onClick={() => openExternal(FACEBOOK_COMMUNITY_URL)}
                      className="flex items-center gap-1 rounded-[12px] border border-[#6010d2] px-3 py-2 text-[14px] font-[590] leading-[21px] tracking-[-0.02em] text-[#6010d2] active:scale-[0.98]"
                   >
-                     <span className="whitespace-nowrap">{copy.joinCommunity}</span>
+                     <span className="text-left">{copy.joinCommunity}</span>
                      <span
                         className="block size-[18px] bg-[#6010d2] flex-shrink-0"
                         style={{

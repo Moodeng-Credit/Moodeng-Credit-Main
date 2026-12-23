@@ -4,7 +4,8 @@ import { loadScreenCoverage } from '@/i18n/coverage';
 import { buildPhraseMap, normalizePhrase, translateKnownPhrases } from '@/i18n/phraseTranslation';
 
 // The translator as it was before 2026-12-23: every phrase's pattern compiled up front and run on every text. Kept here
-// only as the reference: the faster one must give the same words for everything.
+// only as the reference: the faster one must give the same words. Since 2026-12-24 a sentence with English left over stays
+// whole in English (phraseTranslation.test.ts), so the reference is for the texts that are still swapped.
 const escapePattern = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const oldPattern = (phrase: string) => {
    const start = /^[A-Za-z0-9]/.test(phrase) ? '(^|[^\\p{L}\\p{N}])' : '()';
@@ -18,10 +19,16 @@ const oldTranslator = (phraseMap: Map<string, string>) => {
       .map(([english, translated]): [RegExp, string] => [oldPattern(english), translated]);
    return (value: string) => {
       if (normalizePhrase(value).length > 96) return null;
+      // Kept apart until the end: it used to translate its own words again ("mula sa ang ang authenticator app").
+      const done: string[] = [];
       let out = value;
       for (const [pattern, translated] of patterns) {
-         out = out.replace(pattern, (_match, before: string, _phrase, after: string) => `${before}${translated}${after}`);
+         out = out.replace(
+            pattern,
+            (_match, before: string, _phrase, after: string) => `${before}\uE010${done.push(translated) - 1}\uE011${after}`
+         );
       }
+      out = out.replace(/\uE010(\d+)\uE011/g, (_match, at: string) => done[Number(at)]);
       return out === value ? null : out;
    };
 };
@@ -58,7 +65,7 @@ const samples = (phraseMap: Map<string, string>, step: number) => {
    return list;
 };
 
-describe('the faster translator says exactly what the old one said', () => {
+describe('the faster translator says what the old one said', () => {
    it.each([
       ['fil', 23],
       ['id', 71],
@@ -70,9 +77,15 @@ describe('the faster translator says exactly what the old one said', () => {
          const phraseMap = buildPhraseMap(locale, await loadScreenCoverage(locale));
          const old = oldTranslator(phraseMap);
          const list = samples(phraseMap, step);
-         const expected = list.map(old);
-         expect(list.map((value) => translateKnownPhrases(phraseMap, value))).toEqual(expected);
-         expect(expected.filter((value) => value !== null).length).toBeGreaterThan(100);
+         // One sentence each: with two, one may be swapped and the other not.
+         const oneSentence = list.filter((value) => !/[.!?…]\s/.test(value));
+         const now = oneSentence
+            .map((value) => [value, translateKnownPhrases(phraseMap, value)] as const)
+            .filter(([, words]) => words !== null);
+         expect(now.map(([, words]) => words)).toEqual(now.map(([value]) => old(value)));
+         expect(now.length).toBeGreaterThan(100);
+         // Nothing new is swapped that the old one left alone.
+         for (const value of list) if (old(value) === null) expect(translateKnownPhrases(phraseMap, value)).toBeNull();
       },
       240_000
    );

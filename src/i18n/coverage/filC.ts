@@ -517,7 +517,7 @@ export const filipinoCoverageC: Record<string, string> = {
    'See the people building borrower trust.': 'Kilalanin ang mga taong bumubuo ng tiwala para sa mga borrower.',
 
    // src/views/transactions/TransactionDetail.tsx
-   Due: 'Due na',
+   Due: 'Hanggang',
    'Optional Gift': 'Opsyonal na regalo',
    'Would you like to return the interest as a gift?': 'Gusto mo bang ibalik ang interest bilang regalo?',
    'Interest to return': 'Interest na ibabalik',

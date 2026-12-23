@@ -71,7 +71,7 @@ export function OnboardingHeader({ title, onBack, hideBack = false, tooltip, sou
                   type="button"
                   onClick={handleBack}
                   aria-label={copy.goBack}
-                  className="size-6 inline-flex items-center justify-center shrink-0"
+                  className="relative size-6 inline-flex items-center justify-center shrink-0 before:absolute before:-inset-3 before:content-['']"
                >
                   <span
                      className="block size-6 bg-md-primary-2000 dark:bg-md-neutral-100"
@@ -89,7 +89,7 @@ export function OnboardingHeader({ title, onBack, hideBack = false, tooltip, sou
                </button>
             ) : null}
             {title ? (
-               <h1 className="truncate text-[28px] font-semibold leading-[1.1] tracking-[-0.02em] text-md-primary-2000 dark:text-md-neutral-100">
+               <h1 className="line-clamp-2 text-[clamp(22px,6.8vw,28px)] font-semibold leading-[1.1] tracking-[-0.02em] text-md-primary-2000 dark:text-md-neutral-100">
                   {title}
                </h1>
             ) : null}

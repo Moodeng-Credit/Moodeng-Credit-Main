@@ -3291,7 +3291,7 @@ export default function Repay() {
                <button
                   type="button"
                   onClick={() => setPayLess(true)}
-                  className="mx-auto text-[15px] font-bold text-[#8a7a5a] underline underline-offset-2 dark:text-[#c9b98f]"
+                  className="-my-2 mx-auto min-h-11 px-4 text-[15px] font-bold text-[#8a7a5a] underline underline-offset-2 dark:text-[#c9b98f]"
                >
                   Pay less
                </button>

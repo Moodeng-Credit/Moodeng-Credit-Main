@@ -5,6 +5,7 @@ import { filipinoCoverageE } from '@/i18n/coverage/filE';
 import { filipinoCoverageF } from '@/i18n/coverage/filF';
 import { filipinoCoverageG } from '@/i18n/coverage/filG';
 import { filipinoCoverageH } from '@/i18n/coverage/filH';
+import { filipinoCoverageI } from '@/i18n/coverage/filI';
 import { filipinoCoverageLanding } from '@/i18n/coverage/filLanding';
 
 export const screenCoverage: Record<string, string> = {
@@ -15,5 +16,6 @@ export const screenCoverage: Record<string, string> = {
    ...filipinoCoverageF,
    ...filipinoCoverageG,
    ...filipinoCoverageH,
+   ...filipinoCoverageI,
    ...filipinoCoverageLanding
 };
