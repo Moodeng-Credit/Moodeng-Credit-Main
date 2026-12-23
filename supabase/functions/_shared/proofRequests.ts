@@ -202,7 +202,11 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
       return { ok: true };
    }
    const lines = summaryLines(row.items as Item[], (row.answers ?? {}) as Record<string, Answer>, (row.files ?? []) as FileRow[]);
-   const head = `📎 Proof sent by ${who}${row.submit_count > 1 ? ` (again, #${row.submit_count})` : ''}${row.created_by ? ` · asked by ${row.created_by}` : ''}`;
+   // Nobody asked for these: they came by email and were put on the account by themselves (emailPapers.ts).
+   const emailed = row.created_by === 'Email' && row.submit_count <= 1;
+   const head = emailed
+      ? `📧 ${who} emailed papers to support@. They are on their account now`
+      : `📎 Proof sent by ${who}${row.submit_count > 1 ? ` (again, #${row.submit_count})` : ''}${row.created_by && row.created_by !== 'Email' ? ` · asked by ${row.created_by}` : ''}`;
    const text = [head, ...lines].join('\n');
    if (chat?.value) {
       await sendTelegramMessage(chat.value, text.slice(0, 3900), { inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]] }).catch(
@@ -210,7 +214,7 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
       );
    }
    await postDiscord(
-      { embeds: [{ title: `📎 Proof sent — ${who}`, description: `${lines.join('\n').slice(0, 3800)}\n${ADMIN_URL}`, color: 0x6b55f7 }] },
+      { embeds: [{ title: emailed ? `📧 Papers by email — ${who}` : `📎 Proof sent — ${who}`, description: `${lines.join('\n').slice(0, 3800)}\n${ADMIN_URL}`, color: 0x6b55f7 }] },
       { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
    ).catch(() => undefined);
 

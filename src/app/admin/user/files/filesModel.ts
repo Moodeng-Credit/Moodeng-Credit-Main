@@ -458,13 +458,14 @@ export function filesTheySent(input: FilesInput): FilesView {
             drafts.push({
                files: part.files.map((f) => fileOf(f, 'proof_request')),
                at: r.submitted_at ?? r.created_at,
-               place: 'Proof link',
+               // Emailed to support@ and put here by itself (supabase/functions/_shared/emailPapers.ts).
+               place: r.created_by === 'Email' ? 'Sent by email' : 'Proof link',
                sentAs: PROOF_ITEM[item] ?? null,
                label: null,
                readAs: part.scan?.doc_type ?? null,
                by: part.scan?.model ?? null,
                state: stateOf(part.scan),
-               facts: named.get(item) ? [`Asked for: ${named.get(item)}`] : [],
+               facts: named.get(item) && r.created_by !== 'Email' ? [`Asked for: ${named.get(item)}`] : [],
                docId: null,
                slot: item.startsWith('papers_') ? item : null
             });
@@ -605,7 +606,7 @@ export function filesTheySent(input: FilesInput): FilesView {
       drafts.push({
          files: files.map((f) => fileOf(f, s.origin)),
          at: s.created_at,
-         place: SCAN_PLACE[s.origin] ?? 'Proof page',
+         place: /\/bill-elec-mail-/.test(files[0].path) ? 'Sent by email' : (SCAN_PLACE[s.origin] ?? 'Proof page'),
          sentAs: s.slot ? (PAPER_SLOT[s.slot] ?? INTAKE_SLOT[s.slot] ?? null) : null,
          label: null,
          readAs: s.doc_type,
@@ -625,7 +626,7 @@ export function filesTheySent(input: FilesInput): FilesView {
       drafts.push({
          files: files.map((f) => fileOf(f, 'income_doc')),
          at: c.at,
-         place: 'Loan form',
+         place: /\/(bill-elec|gscore)-mail-/.test(c.path) ? 'Sent by email' : 'Loan form',
          sentAs: kind,
          label: c.readable ? kind : null,
          readAs: c.readable ? kind : null,

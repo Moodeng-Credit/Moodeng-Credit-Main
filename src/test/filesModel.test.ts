@@ -82,6 +82,15 @@ describe('what a file is labelled', () => {
       expect(one({ proofs: [proof(files)] }).whyText).toBe('Named by what they sent it as. No AI checked it');
    });
 
+   it('emailed to support@: says so, and never "Asked for"', () => {
+      const files = [{ item: 'papers_history', path: 't/email-1-statement.pdf', name: 'statement.pdf', mime: 'application/pdf' }] as AdminProofRequest['files'];
+      const mailed = { ...proof(files), created_by: 'Email', items: [{ id: 'papers_history', kind: 'proof', label: 'One month of GCash or bank history' }] } as AdminProofRequest;
+      expect(one({ proofs: [mailed] })).toMatchObject({ place: 'Sent by email', facts: [] });
+      expect(one({ proofs: [{ ...mailed, created_by: 'Emma' }] })).toMatchObject({ place: 'Proof link', facts: ['Asked for: One month of GCash or bank history'] });
+      expect(one({ cards: [{ path: 'u1/evidence/bill-elec-mail-abcdef12-2.jpg', card: 'bill', readable: true, failed: false, at: AT }] })).toMatchObject({ place: 'Sent by email', group: 'bill' });
+      expect(one({ cards: [{ path: 'u1/evidence/bill-elec-abc.jpg', card: 'bill', readable: true, failed: false, at: AT }] })).toMatchObject({ place: 'Loan form' });
+   });
+
    it('sent as a bill, read as a payslip: check it', () => {
       const files = [{ item: 'cf_bills', path: 'u1/bill.jpg', name: 'bill.jpg', mime: 'image/jpeg' }] as AdminProofRequest['files'];
       expect(one({ proofs: [proof(files)], scans: [scan(['u1/bill.jpg'], 'payslip', { origin: 'proof_request' })] })).toMatchObject({ name: 'Payslip', why: 'differs' });
