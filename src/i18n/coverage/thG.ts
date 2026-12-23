@@ -782,6 +782,7 @@ export const thaiCoverageG: Record<string, string> = {
    "GCrypto send fee": "ค่าส่งของ GCrypto",
    "Send fee + 1 USDC minimum": "ค่าส่ง + ขั้นต่ำ 1 USDC",
    "Tap Trade, then Buy, then USDC (Base).": "แตะ Trade แล้ว Buy แล้ว USDC (Base)",
+   "See every step with pictures": "ดูทุกขั้นตอนพร้อมรูป",
    "Copy amount": "คัดลอก",
    "Type this in pesos, then Buy": "พิมพ์จำนวนนี้เป็นเปโซ แล้ว Buy",
    "Send on Base only": "ส่งผ่าน Base เท่านั้น",
@@ -862,5 +863,8 @@ export const thaiCoverageG: Record<string, string> = {
    'Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little. Your Dashboard shows it.':
       'วงเงินแรกของคุณจะน้อย กู้เต็มวงเงิน ชำระคืนตรงเวลา แล้ววงเงินน่าจะเพิ่มขึ้นทีละนิด แดชบอร์ดจะแสดงวงเงินของคุณ',
    'Credit Levels reward one clear pattern: borrow your full limit and repay it on time. Then your limit will probably go up.':
-      'ระดับเครดิตให้รางวัลกับรูปแบบเดียวที่ชัดเจน: กู้เต็มวงเงินและชำระคืนตรงเวลา แล้ววงเงินของคุณน่าจะเพิ่มขึ้น'
+      'ระดับเครดิตให้รางวัลกับรูปแบบเดียวที่ชัดเจน: กู้เต็มวงเงินและชำระคืนตรงเวลา แล้ววงเงินของคุณน่าจะเพิ่มขึ้น',
+
+   // src/views/dashboard/components/WhyNowStep.tsx: needs a native speaker check
+   'That file is too big. Send a screenshot instead.': 'ไฟล์นี้ใหญ่เกินไป ส่งภาพหน้าจอแทน'
 };

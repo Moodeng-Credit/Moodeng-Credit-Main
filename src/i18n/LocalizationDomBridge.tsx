@@ -10,6 +10,8 @@ const translatedTextNodes = new WeakSet<Text>();
 // What we last wrote into each text node. If the node now holds something else, React put new text
 // there (a reused node, e.g. the next guide card's title) and that new text is the original.
 const textWritten = new WeakMap<Text, string>();
+// Whether this page load has written any translation yet. Until then there is nothing to put back in English.
+let hasTranslated = false;
 const LOCALIZED_ATTRIBUTES = ['aria-label', 'title', 'alt', 'placeholder'] as const;
 
 function localizeTextNode(node: Text, locale: LocaleCode, phraseMap: Map<string, string>) {
@@ -39,6 +41,7 @@ function localizeTextNode(node: Text, locale: LocaleCode, phraseMap: Map<string,
       textOriginals.set(node, originalValue);
       translatedTextNodes.add(node);
       textWritten.set(node, nextValue);
+      hasTranslated = true;
       node.nodeValue = nextValue;
    }
 }
@@ -66,6 +69,7 @@ function localizeElementAttributes(element: Element, locale: LocaleCode, phraseM
             attributeOriginals.set(element, originalAttributes);
          }
          originalAttributes.set(attributeName, originalValue);
+         hasTranslated = true;
          element.setAttribute(attributeName, translatedValue);
       }
    });
@@ -92,6 +96,7 @@ function localizeElementAttributes(element: Element, locale: LocaleCode, phraseM
             attributeOriginals.set(element, originalAttributes);
          }
          originalAttributes.set('value', originalValue);
+         hasTranslated = true;
          element.value = translatedValue;
       }
    }
@@ -157,6 +162,9 @@ export function LocalizationDomBridge({ locale }: { locale: LocaleCode }) {
 
    useEffect(() => {
       if (typeof document === 'undefined') return;
+      // English from the start: no text to change, so don't walk the page on every update. Choosing a language
+      // runs this again; back in English after that, it keeps watching (a kept node may still hold a translation).
+      if (locale === 'en' && !hasTranslated) return;
 
       const localizeDocument = () => {
          if (document.body) {

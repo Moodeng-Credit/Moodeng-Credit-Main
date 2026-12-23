@@ -78,7 +78,7 @@ export default function ContinuePage() {
    if (!settled || signedIn) {
       return (
          <div className="flex min-h-screen items-center justify-center bg-white dark:bg-[#08040f]">
-            <img alt="" className="h-24 w-auto animate-pulse" src="/hippos/connect/hello.png" />
+            <img alt="" className="h-24 w-auto animate-pulse" src="/hippos/connect/hello.webp" width={366} height={480} />
          </div>
       );
    }
@@ -86,7 +86,7 @@ export default function ContinuePage() {
    return (
       <div className="connect-ui flex min-h-screen items-start justify-center bg-gradient-to-b from-[#fbfafd] to-white px-4 pt-10 dark:from-[#08040f] dark:via-[#12091f] dark:to-[#08040f]">
          <div className="flex w-full max-w-[400px] flex-col items-center gap-4 text-center">
-            <img alt="" className="h-28 w-auto" src="/hippos/connect/approved.png" />
+            <img alt="" className="h-28 w-auto" src="/hippos/connect/approved.webp" width={355} height={480} />
             <h1 className="text-[24px] font-extrabold leading-[30px] text-[#26143f]">Sign in to continue</h1>
             <p className="text-[16px] leading-[22px] text-[#594d65]">
                {facebookPrimary

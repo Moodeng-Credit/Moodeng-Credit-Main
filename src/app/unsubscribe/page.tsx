@@ -42,7 +42,7 @@ export default function UnsubscribePage() {
    return (
       <div className="flex min-h-screen items-center justify-center bg-[#fbfafd] px-4 dark:bg-[#08040f]">
          <div className="w-full max-w-[420px] rounded-2xl bg-white p-6 text-center shadow-sm dark:bg-[#140a22]">
-            <img alt="" aria-hidden="true" className="mx-auto mb-4 size-20 object-contain" src="/hippos/welcome.png" />
+            <img alt="" aria-hidden="true" className="mx-auto mb-4 size-20 object-contain" src="/hippos/welcome.webp" width={330} height={288} />
             <h1 className="text-xl font-semibold text-[#2d2438] dark:text-[#ede6f7]">{copy[state].title}</h1>
             {copy[state].body ? <p className="mt-2 text-[15px] leading-6 text-[#594d65] dark:text-[#b8abc8]">{copy[state].body}</p> : null}
             {state === 'ask' ? (

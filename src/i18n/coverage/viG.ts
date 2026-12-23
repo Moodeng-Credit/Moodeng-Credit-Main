@@ -653,6 +653,7 @@ export const vietnameseCoverageG: Record<string, string> = {
    "GCrypto send fee": "Phí gửi của GCrypto",
    "Send fee + 1 USDC minimum": "Phí gửi + tối thiểu 1 USDC",
    "Tap Trade, then Buy, then USDC (Base).": "Nhấn Trade, rồi Buy, rồi USDC (Base).",
+   "See every step with pictures": "Xem từng bước có hình",
    "Copy amount": "Sao chép",
    "Type this in pesos, then Buy": "Nhập số này bằng peso, rồi Buy",
    "Send on Base only": "Chỉ gửi qua Base",
@@ -733,5 +734,8 @@ export const vietnameseCoverageG: Record<string, string> = {
    'Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little. Your Dashboard shows it.':
       'Hạn mức đầu tiên của bạn nhỏ. Hãy vay toàn bộ hạn mức, trả đúng hạn, và hạn mức nhiều khả năng sẽ tăng, từng chút một. Bảng điều khiển hiển thị hạn mức của bạn.',
    'Credit Levels reward one clear pattern: borrow your full limit and repay it on time. Then your limit will probably go up.':
-      'Hạng tín dụng thưởng cho một quy luật rõ ràng: vay toàn bộ hạn mức và trả đúng hạn. Sau đó hạn mức của bạn nhiều khả năng sẽ tăng.'
+      'Hạng tín dụng thưởng cho một quy luật rõ ràng: vay toàn bộ hạn mức và trả đúng hạn. Sau đó hạn mức của bạn nhiều khả năng sẽ tăng.',
+
+   // src/views/dashboard/components/WhyNowStep.tsx: needs a native speaker check
+   'That file is too big. Send a screenshot instead.': 'Tệp này quá lớn. Hãy gửi ảnh chụp màn hình.'
 };

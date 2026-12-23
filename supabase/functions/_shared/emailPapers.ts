@@ -48,7 +48,8 @@ export const KIND_WORDS: Record<PaperKind, string> = {
 
 /** The proof link's rows. The ids are the papers rule's own, so the loan form knows them (app_private.paper_of_item). */
 const PROOF_ITEM: Record<Exclude<PaperKind, 'electric_bill' | 'gscore' | 'not_a_paper'>, { id: string; label: string }> = {
-   history: { id: 'papers_history', label: 'One month of GCash or bank history' },
+   // No number of months: over $20 needs two, $20 or less needs one (history_two_months).
+   history: { id: 'papers_history', label: 'GCash or bank history' },
    payslip: { id: 'papers_payslips', label: 'Payslips for the whole month' },
    other_bill: { id: 'papers_bill', label: 'The bill' },
    other_paper: { id: 'email_other', label: 'Other paper from their email' }

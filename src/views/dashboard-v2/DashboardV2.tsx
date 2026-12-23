@@ -12,6 +12,7 @@ import GuidedTourPreview from '@/components/GuidedTourPreview';
 import InfoNeededCard from '@/components/InfoNeeded';
 import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
 import PaperQuestionsCard from '@/components/PaperQuestionsCard';
+import ReservedSlot from '@/components/ReservedSlot';
 import VerifyYourselfModal from '@/components/verification/VerifyYourselfModal';
 
 import { useBorrowAgain } from '@/hooks/useBorrowAgain';
@@ -41,6 +42,7 @@ import { getVerificationUiState } from '@/lib/verificationUiState';
 import { getUserLoans } from '@/store/slices/loanSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import WalletBalanceCard from '@/views/account/WalletBalanceCard';
+import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import ClaimCardPreview from '@/views/dashboard-v2/ClaimCardPreview';
 import AddIncomeCard from '@/views/dashboard-v2/components/AddIncomeCard';
 import AtTopCardV2 from '@/views/dashboard-v2/components/AtTopCardV2';
@@ -53,6 +55,7 @@ import {
 import DashboardV2Hero from '@/views/dashboard-v2/components/DashboardV2Hero';
 import { MilestonePopup, MilestoneStreakPopup } from '@/views/dashboard-v2/components/DashboardV2Popups';
 import { RewardsWaitingCard } from '@/views/dashboard-v2/components/DashboardV2Sections';
+import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import ExtensionWarningCard from '@/views/dashboard-v2/components/ExtensionWarningCard';
 import { buildFastRepayPreviewLoan, FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
 import HelpMoodengSayYes from '@/views/dashboard-v2/components/HelpMoodengSayYes';
@@ -142,7 +145,16 @@ const SKELETON_BLOCKS = [
 function DashboardV2Skeleton() {
    return (
       <div aria-busy="true" aria-label="Loading your dashboard">
-         <div className="h-[244px] w-full animate-pulse bg-[#ece9f1] dark:bg-dv2-card" />
+         {/* The real scene (it is the same for everyone), so its picture loads while the numbers do. */}
+         <div className="relative h-[244px] w-full overflow-hidden bg-[#ece9f1] dark:bg-dv2-card">
+            <DesignImage
+               src={DASHBOARD_V2_ASSETS.heroBackground}
+               width={880}
+               height={828}
+               fetchPriority="high"
+               className="absolute left-0 top-[-40px] h-[414px] w-full object-cover dark:brightness-[0.85]"
+            />
+         </div>
          <Sheet>
             <div className="mx-auto h-[214px] w-full max-w-[280px] animate-pulse rounded-[28px] bg-white/60 dark:bg-dv2-card" />
          </Sheet>
@@ -368,18 +380,24 @@ export default function DashboardV2() {
          className={anyLate ? 'mb-3.5 mt-1.5' : 'mx-5'}
       />
    ) : null;
+   // Cards that ask the server before they show keep the room they took last time on this phone (heights only).
+   const slotUserId = isReal ? userId : null;
    // Money waiting for them. Above the pay block unless paying is near.
    const money = (
       <>
          {/* USDC they sent on the wrong network (e.g. Ethereum): one tap brings it home (renders nothing otherwise). */}
-         {isReal ? <WrongNetworkCard language={language} /> : null}
+         <ReservedSlot slot="home-1" userId={slotUserId}>
+            {isReal ? <WrongNetworkCard language={language} /> : null}
+         </ReservedSlot>
          {/* Nothing to cash out here, but money waits on the same person's other account (null when off). */}
-         {otherCashout ? <OtherAccountCashout info={otherCashout} lang={language} where="dashboard" className="mx-5" /> : null}
+         <ReservedSlot slot="home-2" userId={slotUserId}>
+            {otherCashout ? <OtherAccountCashout info={otherCashout} lang={language} where="dashboard" className="mx-5" /> : null}
+         </ReservedSlot>
          {/* Instant-wallet borrowers' balance + Cash out (renders nothing otherwise), as on /dashboard. */}
          {isReal ? (
-            <div className="px-5 empty:hidden">
+            <ReservedSlot slot="home-3" userId={slotUserId} className="px-5">
                <WalletBalanceCard />
-            </div>
+            </ReservedSlot>
          ) : null}
          {model.showWithdraw ? <WithdrawBanner onWithdraw={() => navigate('/withdraw')} /> : null}
       </>
@@ -420,80 +438,108 @@ export default function DashboardV2() {
                      {anyLate ? null : payBlock}
                      {moneyFirst ? null : money}
                      {/* Their income proof stops counting soon: a fresh one keeps their limit. */}
-                     {proofEnds ? (
-                        <p className="mx-5 text-center text-[14px] leading-[19px] text-[#70617f] dark:text-[#a99cb8]" data-i18n-skip="">
-                           {copy.proofUntil(proofEnds)}{' '}
-                           <Link
-                              to="/documents"
-                              className="inline-flex min-h-[44px] items-center font-semibold text-[#4f36ef] underline underline-offset-2 dark:text-[#b3a6ff]"
-                           >
-                              {copy.proofLink}
-                           </Link>
-                        </p>
-                     ) : null}
+                     <ReservedSlot slot="home-4" userId={slotUserId}>
+                        {proofEnds ? (
+                           <p className="mx-5 text-center text-[14px] leading-[19px] text-[#70617f] dark:text-[#a99cb8]" data-i18n-skip="">
+                              {copy.proofUntil(proofEnds)}{' '}
+                              <Link
+                                 to="/documents"
+                                 className="inline-flex min-h-[44px] items-center font-semibold text-[#4f36ef] underline underline-offset-2 dark:text-[#b3a6ff]"
+                              >
+                                 {copy.proofLink}
+                              </Link>
+                           </p>
+                        ) : null}
+                     </ReservedSlot>
                      {claimPreview === '1' || claimPreview === 'done' ? (
                         <ClaimCardPreview className="mx-5" done={claimPreview === 'done'} />
                      ) : null}
                      {/* Their loan request: where it is and what is missing. Papers or a PDF password we still wait for, each with
                       its own button, when that card is off or doesn't already say it, then what our AI asks about a paper they sent
                       (renders nothing otherwise). */}
-                     {isReal && userId ? (
-                        <HomeRequestCard
-                           key={userId}
-                           language={language}
-                           otherwise={<InfoNeededCard language={language} />}
-                           questions={<PaperQuestionsCard language={language} />}
-                           userId={userId}
-                        />
-                     ) : null}
+                     <ReservedSlot slot="home-5" userId={slotUserId}>
+                        {isReal && userId ? (
+                           <HomeRequestCard
+                              key={userId}
+                              language={language}
+                              otherwise={<InfoNeededCard language={language} />}
+                              questions={<PaperQuestionsCard language={language} />}
+                              userId={userId}
+                           />
+                        ) : null}
+                     </ReservedSlot>
                      {/* A Limit Spin they haven't watched yet, one still waiting to open, or a raise waiting to be claimed. */}
-                     {isReal ? <PandesalBasketChip className="mx-5 -mb-1" /> : null}
-                     {isReal ? <LimitSpinPrompt className="mx-5" /> : null}
+                     <ReservedSlot slot="home-6" userId={slotUserId}>
+                        {isReal ? <PandesalBasketChip className="mx-5 -mb-1" /> : null}
+                     </ReservedSlot>
+                     <ReservedSlot slot="home-7" userId={slotUserId}>
+                        {isReal ? <LimitSpinPrompt className="mx-5" /> : null}
+                     </ReservedSlot>
                      {/* Why their limit didn't go up: paid late / a little late, or repaid too early = "Repaid early 🎉, play
                       to grow" with ONE gold Play now (2026-12-02: moved up here, it is the news right after a repayment). */}
-                     {isReal || (previewParams && searchParams.has('limit')) ? (
-                        <LimitStaysCard
-                           language={language}
-                           preview={!isReal}
-                           previewLate={!isReal && searchParams.get('limit') === 'late'}
-                           hideStays={Boolean(limitGrowth)}
-                        />
-                     ) : null}
+                     <ReservedSlot slot="home-8" userId={slotUserId}>
+                        {isReal || (previewParams && searchParams.has('limit')) ? (
+                           <LimitStaysCard
+                              language={language}
+                              preview={!isReal}
+                              previewLate={!isReal && searchParams.get('limit') === 'late'}
+                              hideStays={Boolean(limitGrowth)}
+                           />
+                        ) : null}
+                     </ReservedSlot>
                      {/* "Why didn't my limit go up?": one card with the reason for their last repayment and the next step (renders
                       nothing when it grew, or while the card above already explains it). Preview: ?why=top|small|…(&play=1) */}
-                     {isReal ? (
-                        <LimitWhyCard className="mx-5" language={language} />
-                     ) : previewParams && searchParams.has('why') ? (
-                        <LimitWhyCard
-                           className="mx-5"
-                           language={language}
-                           preview={previewLimitWhy(searchParams.get('why'))}
-                           previewCanPlay={searchParams.get('play') === '1'}
-                        />
-                     ) : null}
+                     <ReservedSlot slot="home-9" userId={slotUserId}>
+                        {isReal ? (
+                           <LimitWhyCard className="mx-5" language={language} />
+                        ) : previewParams && searchParams.has('why') ? (
+                           <LimitWhyCard
+                              className="mx-5"
+                              language={language}
+                              preview={previewLimitWhy(searchParams.get('why'))}
+                              previewCanPlay={searchParams.get('play') === '1'}
+                           />
+                        ) : null}
+                     </ReservedSlot>
                      {/* "My record": how they repay, as the page they can share shows it (switch 'credit_record', off by default:
                       renders nothing until it is on for them). Preview: ?record=1|shared|new|late|overdue|rough|noid */}
-                     {isReal ? (
-                        <MyRecordCard className="mx-5" />
-                     ) : previewParams && searchParams.has('record') ? (
-                        <MyRecordCard className="mx-5" preview={myRecordSample(searchParams.get('record'))} />
-                     ) : null}
+                     <ReservedSlot slot="home-10" userId={slotUserId}>
+                        {isReal ? (
+                           <MyRecordCard className="mx-5" />
+                        ) : previewParams && searchParams.has('record') ? (
+                           <MyRecordCard className="mx-5" preview={myRecordSample(searchParams.get('record'))} />
+                        ) : null}
+                     </ReservedSlot>
                      {/* "Pay from your pay": her company takes each repayment from her pay (switch 'agency_flow', off by default:
                       renders nothing until it is on for her). Preview: ?agency=none|asked|on|empty|moved|nottaken|self|declined */}
-                     {isReal ? (
-                        <PayFromPayCard className="mx-5" />
-                     ) : previewParams && searchParams.has('agency') ? (
-                        <PayFromPayCard className="mx-5" preview={myAgencySample(searchParams.get('agency'))} />
-                     ) : null}
+                     <ReservedSlot slot="home-11" userId={slotUserId}>
+                        {isReal ? (
+                           <PayFromPayCard className="mx-5" />
+                        ) : previewParams && searchParams.has('agency') ? (
+                           <PayFromPayCard className="mx-5" preview={myAgencySample(searchParams.get('agency'))} />
+                        ) : null}
+                     </ReservedSlot>
                      {/* The daily Pandesal loop: renders nothing unless spending is on for them. */}
-                     {isReal ? <TodayCard className="mx-5" growth={limitGrowth} /> : null}
-                     {isReal ? <PaceQuestCard className="mx-5" quest={pace?.quest ?? null} language={language} /> : null}
+                     <ReservedSlot slot="home-12" userId={slotUserId}>
+                        {isReal ? <TodayCard className="mx-5" growth={limitGrowth} /> : null}
+                     </ReservedSlot>
+                     <ReservedSlot slot="home-13" userId={slotUserId}>
+                        {isReal ? <PaceQuestCard className="mx-5" quest={pace?.quest ?? null} language={language} /> : null}
+                     </ReservedSlot>
                      {/* Phone sign-ups: add an email after the first loan request, then confirm it with a code. */}
-                     {isReal && hasRequestedLoan ? <AddEmailCard /> : null}
-                     {isReal ? <ConfirmEmailReminder placement="dashboard" /> : null}
-                     {isReal && !showConnectFacebook ? <ContactLinesCard className="mx-5" /> : null}
+                     <ReservedSlot slot="home-14" userId={slotUserId}>
+                        {isReal && hasRequestedLoan ? <AddEmailCard /> : null}
+                     </ReservedSlot>
+                     <ReservedSlot slot="home-15" userId={slotUserId}>
+                        {isReal ? <ConfirmEmailReminder placement="dashboard" /> : null}
+                     </ReservedSlot>
+                     <ReservedSlot slot="home-16" userId={slotUserId}>
+                        {isReal && !showConnectFacebook ? <ContactLinesCard className="mx-5" /> : null}
+                     </ReservedSlot>
                      {/* Existing accounts: attach Facebook so "Continue with Facebook" opens this account next time. */}
-                     {isReal ? <ConnectFacebookLoginCard language={language} /> : null}
+                     <ReservedSlot slot="home-17" userId={slotUserId}>
+                        {isReal ? <ConnectFacebookLoginCard language={language} /> : null}
+                     </ReservedSlot>
                      {showConnectFacebook ? (
                         <ConnectFacebookBanner
                            declined={verificationState === 'declined'}
@@ -501,9 +547,11 @@ export default function DashboardV2() {
                            onConnect={() => navigate('/verify')}
                         />
                      ) : null}
-                     {waitingRewards.length ? (
-                        <RewardsWaitingCard claimable={waitingRewards} onClaim={() => setClaimingVoucher(waitingRewards[0])} />
-                     ) : null}
+                     <ReservedSlot slot="home-18" userId={slotUserId}>
+                        {waitingRewards.length ? (
+                           <RewardsWaitingCard claimable={waitingRewards} onClaim={() => setClaimingVoucher(waitingRewards[0])} />
+                        ) : null}
+                     </ReservedSlot>
                      {model.showConnectWallet ? <ConnectWalletBanner onConnect={() => navigate('/onboarding/wallet')} /> : null}
                      {showRemindersBanner ? (
                         <TurnOnRemindersBanner
@@ -514,44 +562,58 @@ export default function DashboardV2() {
                         />
                      ) : null}
                      {/* Team added days to a loan as a one-time warning (loan_extensions.borrower_warning). Preview: ?extwarn=1 */}
-                     {isReal || (previewParams && searchParams.has('extwarn')) ? (
-                        <ExtensionWarningCard language={language} preview={!isReal} />
-                     ) : null}
+                     <ReservedSlot slot="home-19" userId={slotUserId}>
+                        {isReal || (previewParams && searchParams.has('extwarn')) ? (
+                           <ExtensionWarningCard language={language} preview={!isReal} />
+                        ) : null}
+                     </ReservedSlot>
                      {/* Never answered the income question: one tap sets a limit that fits them (2026-11-27). The
                       Track A/B card is gone: borrowers only see their own next number. */}
-                     {isReal && userId && model.isVerified && liveCeiling?.source === 'sign_up' && !liveCeiling.answered ? (
-                        <AddIncomeCard userId={userId} language={language} />
-                     ) : null}
+                     <ReservedSlot slot="home-20" userId={slotUserId}>
+                        {isReal && userId && model.isVerified && liveCeiling?.source === 'sign_up' && !liveCeiling.answered ? (
+                           <AddIncomeCard userId={userId} language={language} />
+                        ) : null}
+                     </ReservedSlot>
                      {/* (At their top with cards v2, the at-the-top card below carries "Show my income": not both.) */}
-                     {isReal && userId && !(cardsV2 && atCeiling) ? (
-                        <ShowIncomeCard
-                           userId={userId}
-                           language={language}
-                           verified={model.isVerified}
-                           joinedAt={authUser?.createdAt}
-                           hasOpenOverdueLoan={model.dues.some((due) => due.isOverdue)}
-                        />
-                     ) : null}
+                     <ReservedSlot slot="home-21" userId={slotUserId}>
+                        {isReal && userId && !(cardsV2 && atCeiling) ? (
+                           <ShowIncomeCard
+                              userId={userId}
+                              language={language}
+                              verified={model.isVerified}
+                              joinedAt={authUser?.createdAt}
+                              hasOpenOverdueLoan={model.dues.some((due) => due.isOverdue)}
+                           />
+                        ) : null}
+                     </ReservedSlot>
                      {/* cards v2 hook (switch cards_v2): at their own top, card A2/B4 invites proof of income. */}
-                     {cardsV2 && atCeiling ? (
-                        <AtTopCardV2 limit={payOnTimeLimit} variant={ladder?.mode === 'budget' ? 'flag' : 'steps'} locale={language} />
-                     ) : null}
+                     <ReservedSlot slot="home-22" userId={slotUserId}>
+                        {cardsV2 && atCeiling ? (
+                           <AtTopCardV2 limit={payOnTimeLimit} variant={ladder?.mode === 'budget' ? 'flag' : 'steps'} locale={language} />
+                        ) : null}
+                     </ReservedSlot>
                      {/* "Help Moodeng say yes" (switch evidence_dashboard, off by default): renders nothing and asks nothing while off. */}
-                     {isReal && userId && model.isVerified ? <HelpMoodengSayYes userId={userId} language={language} /> : null}
+                     <ReservedSlot slot="home-23" userId={slotUserId}>
+                        {isReal && userId && model.isVerified ? <HelpMoodengSayYes userId={userId} language={language} /> : null}
+                     </ReservedSlot>
                      {/* "Who is this?" (switch money_goes_ask, off by default): the server answers "off" and nothing renders. */}
-                     {isReal && userId && model.isVerified ? <WhoIsThisCard userId={userId} language={language} /> : null}
+                     <ReservedSlot slot="home-24" userId={slotUserId}>
+                        {isReal && userId && model.isVerified ? <WhoIsThisCard userId={userId} language={language} /> : null}
+                     </ReservedSlot>
                      {/* "A few questions about your money" (switch returning_card_home, off by default): under anything about a
                       due or late loan, never while locked to /repay. DEV preview: ?money=1 */}
-                     {isReal && userId ? (
-                        <MoneyNowHomeCard userId={userId} language={language} locked={model.dues.some((due) => due.isOverdue)} />
-                     ) : import.meta.env.DEV && previewParams && searchParams.get('money') === '1' ? (
-                        <MoneyNowHomeCard
-                           userId="preview"
-                           language={language}
-                           locked={model.dues.some((due) => due.isOverdue)}
-                           preview={{ known: { work: 'job', jobstart: 'gt12', rent: { mode: 'pay', amount: 3500 } } }}
-                        />
-                     ) : null}
+                     <ReservedSlot slot="home-25" userId={slotUserId}>
+                        {isReal && userId ? (
+                           <MoneyNowHomeCard userId={userId} language={language} locked={model.dues.some((due) => due.isOverdue)} />
+                        ) : import.meta.env.DEV && previewParams && searchParams.get('money') === '1' ? (
+                           <MoneyNowHomeCard
+                              userId="preview"
+                              language={language}
+                              locked={model.dues.some((due) => due.isOverdue)}
+                              preview={{ known: { work: 'job', jobstart: 'gt12', rent: { mode: 'pay', amount: 3500 } } }}
+                           />
+                        ) : null}
+                     </ReservedSlot>
                      <MoreCard
                         className="mx-5"
                         model={model}

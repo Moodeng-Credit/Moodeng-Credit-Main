@@ -346,3 +346,29 @@ Deno.test('which hold it is: only no-papers links = home; anything else = new', 
       ['home', 'new', 'new', 'new']
    );
 });
+
+Deno.test('warning only (the live setting): nobody is held or told, the team is warned once, call times stay open', async () => {
+   for (const o of [{ holders: [ben], links: [] }, {}]) {
+      const w = world('no_papers', { ...o, mode: 'observe' });
+      const sent = await caught(async () => {
+         await linkedSweep(w.svc);
+         await linkedSweep(w.svc);
+      });
+      assertEquals([w.alert()?.hold_at ?? null, await linkedHoldKind(w.svc, 'maria'), to(sent, '777')], [null, null, []]);
+      const team = to(sent, '-100');
+      assertEquals(team.length, 1);
+      assertStringIncludes(team[0], '🏠 Same home: @maria_s');
+      assertStringIncludes(team[0], 'Nothing was stopped');
+   }
+});
+
+Deno.test('warning only: an old hold opens quietly, unless the other account is a bad one', async () => {
+   const held = [{ user_id: 'maria', hold_at: '2026-12-01T00:00:00Z', hold_detail: [ben] }];
+   const w = world(null, { mode: 'observe', links: [], holders: [ben], alerts: structuredClone(held) });
+   const sent = await caught(() => releaseLinkedHolds(w.svc));
+   assert(w.alert()?.hold_released_at);
+   assertEquals([to(sent, '777').length, to(sent, '-100').length], [0, 1]);
+   const bad = world(null, { mode: 'observe', links: [ana({ why: 'loan overdue' })], alerts: structuredClone(held) });
+   await caught(() => releaseLinkedHolds(bad.svc));
+   assertEquals(bad.alert()?.hold_released_at ?? null, null);
+});

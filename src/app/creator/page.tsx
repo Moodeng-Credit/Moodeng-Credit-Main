@@ -522,7 +522,7 @@ function NumberPill({ value }: { value: string }) {
 function Done({ appNumber, onTrack }: { appNumber: string; onTrack: () => void }) {
    return (
       <section className="rounded-[24px] bg-white p-6 text-center shadow-[0_6px_24px_rgba(91,68,230,0.08)]">
-         <img src="/hippos/party.png" alt="" className="mx-auto h-[130px] w-auto" />
+         <img src="/hippos/party.webp" width={480} height={424} alt="" className="mx-auto h-[130px] w-auto" />
          <h2 className="mt-2 text-[26px] font-black italic text-[#1d1636]">Application sent!</h2>
          <p className="mb-4 mt-1 text-[#7a7396]">We’ll email you soon.</p>
          <NumberPill value={appNumber} />

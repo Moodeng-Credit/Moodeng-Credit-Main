@@ -14,6 +14,7 @@ import { deductionType } from './deductionType.ts';
 import { matchLender } from './intakeInterviewSignals.ts';
 import { nameLevel } from './nameLevel.ts';
 import { nameWords, ownNameOnLine, saysEmployerSent } from './ownName.ts';
+import { moneyText, typedMoney } from './foreignPay.ts';
 import { monthOfPayslips, payLandedOf } from './payLanded.ts';
 import { saidPay } from './saidPay.ts';
 import { whosePaperAnswer } from './whosePaper.ts';
@@ -978,7 +979,8 @@ function payAmounts(input: DoubtInput): { compared: boolean; line: Doubt | null 
    const kept = num(told.net);
    const month = input.market === 'ID' ? null : monthOfPayslips(input.payslipMonth?.month, input.payslipMonth?.at, input.now);
    const monthNet = month?.net ?? null;
-   const one = payLandedOf(input.landing)?.net ?? null;
+   // In pesos: they type pesos, and the payslip can be in yen.
+   const one = payLandedOf(input.landing)?.php ?? null;
    // One payslip can be for half a month: more than it, twice a month, is too much whichever it is; less says nothing.
    const paper = times && monthNet != null ? monthNet / times : times === 2 && one != null && typed != null && typed > one ? one : null;
    const shown = paper != null && one != null && !payFar(one, paper) ? one : paper;
@@ -990,8 +992,8 @@ function payAmounts(input: DoubtInput): { compared: boolean; line: Doubt | null 
    const firstOff = first != null && (first.more || (first.less && (eachOff || monthOff)));
    if (!eachOff && !monthOff && !firstOff) return { compared, line: null };
    const parts = [
-      eachOff ? `They typed ${peso(typed)} each payday, but the payslip shows ${peso(shown as number)}.` : null,
-      monthOff ? `They said ${peso(kept)} a month is left after deductions, but the payslips add up to ${peso(monthNet)}.` : null,
+      eachOff ? `They typed ${typedMoney({ amount: typed, typed: route.typed, currency: route.currency })} each payday, but the payslip shows ${peso(shown as number)}.` : null,
+      monthOff ? `They said ${typedMoney({ amount: kept, typed: obj(told.typed).net, currency: told.currency })} a month is left after deductions, but the payslips add up to ${peso(monthNet)}.` : null,
       firstOff ? `${first.words}${monthOff ? '' : `, but the payslips add up to ${peso(monthNet as number)} after deductions`}.` : null
    ].filter(Boolean);
    const gross = num(told.gross) ?? month?.gross ?? null;
@@ -1003,7 +1005,7 @@ function payAmounts(input: DoubtInput): { compared: boolean; line: Doubt | null 
          topic: 'pay',
          label: DOUBT_LABEL.pay,
          text: parts.join(' '),
-         ask: `${eachOff || monthOff ? 'Ask how much arrives each payday.' : 'Ask how much they really take home in a month.'}${whole ? ` ${peso(typed)} looks like their whole month before deductions.` : ''}`,
+         ask: `${eachOff || monthOff ? 'Ask how much arrives each payday.' : 'Ask how much they really take home in a month.'}${whole ? ` ${typedMoney({ amount: typed, typed: route.typed, currency: route.currency })} looks like their whole month before deductions.` : ''}`,
          file: slipsOf(input)[0]?.file ?? ALL_FILES
       }
    };
@@ -1033,7 +1035,7 @@ function payFromSelf(input: DoubtInput): { compared: boolean; line: Doubt | null
    if (day == null || input.now - day > PAID_DAYS * DAY) return { compared: false, line: null };
    if (!landedFromSelf(input)) return { compared: true, line: null };
    const [row] = rows;
-   const money = `${peso(row.amount)} on ${dayText(day, input.now)}`;
+   const money = `${moneyText(row.amount, payLandedOf(input.landing)?.currency)} on ${dayText(day, input.now)}`;
    const name = quoted(row.text.replace(/\s*[—–-]*\s*\btransfer(?:red)?\s*$/i, ''), 60);
    const heard = videoOn(input, 'money_in');
    const said = heard && heard.paper.includes(peso(row.amount)) && saysEmployerSent(heard.said) ? heard.said : null;

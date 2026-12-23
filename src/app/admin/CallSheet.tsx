@@ -40,6 +40,7 @@ import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import { AMBITION_LABEL, JOB_TIME_LABEL } from '@/app/admin/scorecard/scorecardModel';
 import { sharedDossier } from '@/app/admin/sharedLoads';
 import SocialHandlesLine from '@/app/admin/SocialHandlesLine';
+import TeamNotes from '@/app/admin/TeamNotes';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import FilesSection from '@/app/admin/user/files/FilesSection';
 import { CARD } from '@/app/admin/user/pageParts';
@@ -854,6 +855,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                   className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-92px)] lg:overflow-y-auto lg:pr-1"
                >
                   <CallBriefCard light newestDataAt={newestAt} userId={row.userId} />
+                  <TeamNotes look="card" userId={row.userId} />
                   {/* Papers, pay landing, paydays, bills, gambling and what is left. Shares its reads with the funnel. */}
                   <BorrowerScorecard
                      ambitionOverride={profile ? (answers.ambition ?? null) : undefined}

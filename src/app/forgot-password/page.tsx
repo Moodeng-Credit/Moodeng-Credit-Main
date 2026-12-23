@@ -5,6 +5,7 @@ import { ArrowLeft, CheckCircle2, HelpCircle, Mail, ShieldCheck } from 'lucide-r
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useResendCooldown } from '@/hooks/useResendCooldown';
 import { getAuthRedirectUrl } from '@/lib/authRedirect';
+import { isNetworkError, NETWORK_ERROR_MESSAGE } from '@/lib/otpErrors';
 import { markPasswordRecoveryReady } from '@/lib/passwordRecovery';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 
@@ -128,7 +129,11 @@ export default function ForgotPasswordPage(): JSX.Element {
          });
 
          if (verifyError) {
-            setError('That code is invalid or expired. Check the latest email or request a new code.');
+            setError(
+               isNetworkError(verifyError)
+                  ? NETWORK_ERROR_MESSAGE
+                  : 'That code is invalid or expired. Check the latest email or request a new code.'
+            );
             return;
          }
 
@@ -137,7 +142,8 @@ export default function ForgotPasswordPage(): JSX.Element {
          markPasswordRecoveryReady();
          navigate('/reset-password', { replace: true });
       } catch (verifyError) {
-         setError(verifyError instanceof Error ? verifyError.message : 'Could not verify that code. Try again in a moment.');
+         if (isNetworkError(verifyError)) setError(NETWORK_ERROR_MESSAGE);
+         else setError(verifyError instanceof Error ? verifyError.message : 'Could not verify that code. Try again in a moment.');
       } finally {
          setLoading(false);
       }
@@ -238,7 +244,6 @@ export default function ForgotPasswordPage(): JSX.Element {
                                  type="text"
                                  inputMode="numeric"
                                  autoComplete="one-time-code"
-                                 maxLength={CODE_LENGTH}
                                  value={code}
                                  onChange={(event) => {
                                     setCode(event.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH));
@@ -252,7 +257,7 @@ export default function ForgotPasswordPage(): JSX.Element {
                         </div>
 
                         {error ? (
-                           <p className="rounded-2xl border border-[#FFD2D8] bg-[#FFF0F2] px-4 py-3 text-sm font-semibold leading-5 text-[#B60413] dark:border-[#4A1A20] dark:bg-[#2A0F14] dark:text-[#FF8090]">
+                           <p role="alert" className="rounded-2xl border border-[#FFD2D8] bg-[#FFF0F2] px-4 py-3 text-sm font-semibold leading-5 text-[#B60413] dark:border-[#4A1A20] dark:bg-[#2A0F14] dark:text-[#FF8090]">
                               {error}
                            </p>
                         ) : null}
@@ -309,7 +314,7 @@ export default function ForgotPasswordPage(): JSX.Element {
                         </div>
 
                         {error ? (
-                           <p className="rounded-2xl border border-[#FFD2D8] bg-[#FFF0F2] px-4 py-3 text-sm font-semibold leading-5 text-[#B60413] dark:border-[#4A1A20] dark:bg-[#2A0F14] dark:text-[#FF8090]">
+                           <p role="alert" className="rounded-2xl border border-[#FFD2D8] bg-[#FFF0F2] px-4 py-3 text-sm font-semibold leading-5 text-[#B60413] dark:border-[#4A1A20] dark:bg-[#2A0F14] dark:text-[#FF8090]">
                               {error}
                            </p>
                         ) : null}

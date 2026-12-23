@@ -15,16 +15,16 @@ import { playSuccess } from '@/lib/uiSounds';
 
 // Per-moment hippo art (same character as the dashboard's Rookie hippos, one pose per moment).
 export const CONNECT_HIPPOS = {
-   hello: '/hippos/connect/hello.png', // waving with a phone — Messenger
-   call: '/hippos/connect/call.png', // headset + laptop — book the call
-   waiting: '/hippos/connect/waiting.png', // hugging the calendar — call booked
-   approved: '/hippos/connect/approved.png', // confetti — ready to apply
-   cashout: '/hippos/connect/cashout.png', // wallet — what's the loan for
-   missed: '/hippos/connect/missed.png', // "oops" + reschedule — coming back after a rejection
-   codeCopied: '/hippos/connect/code-copied.png', // thumbs up + code card — code copied, go paste it
-   connected: '/hippos/connect/connected.png', // confetti + Messenger check — Facebook connected
-   notifications: '/hippos/connect/notifications.png', // bell ringing — turn on notifications
-   whatsapp: '/hippos/connect/whatsapp.png' // WhatsApp phone — reminders where notifications can't work
+   hello: '/hippos/connect/hello.webp', // waving with a phone — Messenger
+   call: '/hippos/connect/call.webp', // headset + laptop — book the call
+   waiting: '/hippos/connect/waiting.webp', // hugging the calendar — call booked
+   approved: '/hippos/connect/approved.webp', // confetti — ready to apply
+   cashout: '/hippos/connect/cashout.webp', // wallet — what's the loan for
+   missed: '/hippos/connect/missed.webp', // "oops" + reschedule — coming back after a rejection
+   codeCopied: '/hippos/connect/code-copied.webp', // thumbs up + code card — code copied, go paste it
+   connected: '/hippos/connect/connected.webp', // confetti + Messenger check — Facebook connected
+   notifications: '/hippos/connect/notifications.webp', // bell ringing — turn on notifications
+   whatsapp: '/hippos/connect/whatsapp.webp' // WhatsApp phone — reminders where notifications can't work
 } as const;
 
 const FIGMA = {
@@ -141,7 +141,7 @@ export function StepTrail({ steps, current }: { steps: string[]; current: number
                   {/* As wide as its own step: a long name (other languages) goes on two lines, never over the next one. */}
                   <span
                      key={locale} // a new language starts from the English name again
-                     className={`w-full text-balance px-px text-center font-semibold leading-[14px] ${many ? 'text-[11px] max-[359px]:text-[10px] max-[359px]:tracking-tight' : 'text-[11px]'} ${now ? 'text-[#6b55f7] dark:text-[#b4a6ff]' : done ? 'text-[#594d65] dark:text-[#d9cfe8]' : 'text-[#b3a9bf] dark:text-[#6f6280]'}`}
+                     className={`w-full text-balance px-px text-center font-semibold leading-[14px] ${many ? 'text-[11px] max-[359px]:text-[10px] max-[359px]:tracking-tight' : 'text-[11px]'} ${now ? 'text-[#6b55f7] dark:text-[#b4a6ff]' : done ? 'text-[#594d65] dark:text-[#d9cfe8]' : 'text-[#70617F] dark:!text-[#6f6280]'}`}
                      data-i18n-skip={KEEP_ENGLISH[locale]?.includes(label) ? '' : undefined}
                   >
                      {label}
@@ -265,7 +265,9 @@ function OpenOptionCard({
 // "Step 1 · Connect Facebook" above a card, so a two-part screen reads in order. Green with a tick once done.
 export function StepLabel({ n, text, done = false }: { n: number; text: string; done?: boolean }) {
    return (
-      <p className={`-mb-2 text-[13px] font-bold uppercase tracking-[0.08em] ${done ? 'text-[#2f7a3a] dark:text-[#7ee2a0]' : 'text-[#6b55f7] dark:text-[#b4a6ff]'}`}>
+      <p
+         className={`-mb-2 text-[13px] font-bold uppercase tracking-[0.08em] ${done ? 'text-[#2f7a3a] dark:text-[#7ee2a0]' : 'text-[#6b55f7] dark:text-[#b4a6ff]'}`}
+      >
          Step {n}
          {done ? ' ✓' : ''} · {text}
       </p>
@@ -300,10 +302,10 @@ export function LockedStepCard({ icon, title, hint, onTap }: { icon: ReactNode; 
       >
          <span className="grid size-11 shrink-0 place-items-center opacity-40">{icon}</span>
          <span className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-[20px] font-bold leading-[24px] text-[#a49cb5]">{title}</span>
+            <span className="text-[20px] font-bold leading-[24px] text-[#70617F] dark:!text-[#a49cb5]">{title}</span>
             <span
                className={`flex items-center gap-1 text-[14px] leading-[18px] transition-colors duration-200 ${
-                  isHintLit ? 'font-bold text-[#6b55f7] dark:text-[#b4a6ff]' : 'text-[#a49cb5]'
+                  isHintLit ? 'font-bold text-[#6b55f7] dark:text-[#b4a6ff]' : 'text-[#70617F] dark:!text-[#a49cb5]'
                }`}
             >
                <Lock aria-hidden="true" className="size-3.5" strokeWidth={2.5} />
@@ -335,7 +337,7 @@ export function PrimaryButton({ children, className = '', disabled, ...rest }: B
 export function GhostButton({ children, className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
    return (
       <button
-         className={`min-h-[44px] w-full rounded-[16px] text-[15px] font-bold text-[#8a7c9c] transition duration-150 ease-out hover:text-[#594d65] dark:text-[#a99cbb] dark:hover:text-[#e8e0f5] ${className}`}
+         className={`min-h-[44px] w-full rounded-[16px] text-[15px] font-bold text-[#70617F] transition duration-150 ease-out hover:text-[#594d65] dark:!text-[#a99cbb] dark:hover:!text-[#e8e0f5] ${className}`}
          type="button"
          {...rest}
       >

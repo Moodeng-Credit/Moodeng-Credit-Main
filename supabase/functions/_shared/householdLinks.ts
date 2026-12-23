@@ -49,6 +49,18 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const HOME_VIA = /home internet|address/i;
 
+/** "approved · 2 loans, 2 repaid on time · owes $28.60, due Jan 13". Pure. */
+export const householdRecord = (l: HouseholdLink): string =>
+   [
+      l.status && l.status !== 'none' ? l.status : null,
+      l.funded ? `${plural(l.funded, 'loan')}, ${l.on_time} repaid on time${l.late ? `, ${l.late} late` : ''}` : 'no loans',
+      Number(l.owed) > 0 ? `owes ${usd(l.owed)}${l.overdue ? ', PAST DUE' : l.due ? `, due ${day(l.due)}` : ''}` : null,
+      Number(l.requested) > 0 ? `asking for ${usd(l.requested)} now` : null,
+      l.applying ? 'applying now' : null
+   ]
+      .filter(Boolean)
+      .join(' · ');
+
 /** "🏠 Lives with @x (said so + same home internet) · approved · 2 loans, 2 on time · owes $28.60, due Jan 13". Pure. */
 export const householdLine = (l: HouseholdLink): string => {
    const who = l.username ? `@${l.username}` : l.user_id.slice(0, 8);
@@ -63,14 +75,7 @@ export const householdLine = (l: HouseholdLink): string => {
       : said
         ? `Lives with ${who}`
         : `${l.via.some((v) => HOME_VIA.test(v)) ? 'Same home as' : 'Shares details with'} ${who}`;
-   const record = [
-      l.status && l.status !== 'none' ? l.status : null,
-      l.funded ? `${plural(l.funded, 'loan')}, ${l.on_time} repaid on time${l.late ? `, ${l.late} late` : ''}` : 'no loans',
-      Number(l.owed) > 0 ? `owes ${usd(l.owed)}${l.overdue ? ', PAST DUE' : l.due ? `, due ${day(l.due)}` : ''}` : null,
-      Number(l.requested) > 0 ? `asking for ${usd(l.requested)} now` : null,
-      l.applying ? 'applying now' : null
-   ].filter(Boolean);
-   return `🏠 ${lead} (${how}) · ${record.join(' · ')}`;
+   return `🏠 ${lead} (${how}) · ${householdRecord(l)}`;
 };
 
 /** They named someone and no account goes by that name. Their own name is not a housemate. Pure. */

@@ -16,6 +16,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { linkRows } from './adminCards.ts';
 import { withToday } from './aiToday.ts';
+import { inGroups } from './inGroups.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { blockRows, hasLinkedFlag } from './blockForGood.ts';
@@ -1344,8 +1345,8 @@ const PHOTO_THANKS: Record<Lang, string> = {
    fil: 'Natanggap na namin ang photo mo ✅ Titingnan namin ito kasama ng mga sagot mo at magme-message kami dito. 🦛',
    id: 'Fotonya sudah kami terima ✅ Kami lihat bersama jawabanmu dan kabari di sini ya. 🦛'
 };
-// A whole month of app history is often more than 6 screenshots (wholeMonthProof.ts).
-const MAX_ROUND_PHOTOS = 10;
+// A whole month of app history is often more than 6 screenshots (wholeMonthProof.ts); one came as 17 (2026-12-23).
+const MAX_ROUND_PHOTOS = 30;
 
 /**
  * sendpulse-events: photos from someone we're waiting on for follow-up answers (a payslip screenshot, a
@@ -1365,19 +1366,19 @@ export const handlePreScreeningPhotos = async (
       if (!row) return false;
       if (await teamStepIn(svc, contactId, row.followup_sent_at!)) return false;
       const already = answerPhotos(row.followup_answers).length;
-      const saved: FollowupAnswer[] = [];
-      for (const url of urls.slice(0, Math.max(0, MAX_ROUND_PHOTOS - already))) {
+      const kept = await inGroups(urls.slice(0, Math.max(0, MAX_ROUND_PHOTOS - already)), 5, async (url): Promise<FollowupAnswer | null> => {
          const img = await download(url);
-         if (!img) continue;
+         if (!img) return null;
          const ext = img.mime === 'image/png' ? 'png' : img.mime === 'image/webp' ? 'webp' : 'jpg';
          const path = `${userId}/followup-${crypto.randomUUID()}.${ext}`;
          const { error } = await svc.storage.from('income-docs').upload(path, img.bytes, { contentType: img.mime, upsert: false });
          if (error) {
             console.error('pre-screening ask: photo upload failed', error.message);
-            continue;
+            return null;
          }
-         saved.push({ photo: path, at: new Date().toISOString() });
-      }
+         return { photo: path, at: new Date().toISOString() };
+      });
+      const saved = kept.filter((a) => a !== null);
       if (!saved.length) return already >= MAX_ROUND_PHOTOS; // over the cap: still ours, just not kept
       // Appended in SQL: photos arriving seconds apart never overwrite each other.
       const { data: appended } = await svc.rpc('append_followup_answers', { p_id: row.id, p_items: saved });
@@ -1521,7 +1522,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
                      photos_sent: photos.length,
                      other_messages: await otherMessages(svc, row.user_id, since, texts)
                   },
-                  45_000,
+                  photos.length > 10 ? 75_000 : 45_000,
                   await photosInline(svc, photos)
                )
             );

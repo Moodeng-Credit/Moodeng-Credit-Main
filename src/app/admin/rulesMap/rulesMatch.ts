@@ -432,7 +432,10 @@ export function requestMap(f: PipelineFacts, docs: DocRow[], declines: DeclineRo
       (d) => d.user_id === f.user_id && d.mode === 'on' && asked !== null && Date.parse(d.created_at) >= asked
    );
    // A little betting: the request waits for a person (on_hold_reason 'team_check').
-   if (req?.hold === 'team_check') add('d_betsmall', 'account', 'This request waits for you: a little betting in their history.');
+   if (req?.hold === 'team_check')
+      req.check?.bet_hidden?.length
+         ? add('d_bethidden', 'account', 'This request waits for you: betting in an older history is not in the new one.')
+         : add('d_betsmall', 'account', 'This request waits for you: a little betting in their history.');
    for (const d of declined) {
       if (d.reasons.includes('gambling')) add('d_bet', 'account', 'This request was turned down for betting.');
       if (d.reasons.includes('cash_not_landed')) add('d_cash', 'account', 'This request was turned down: the cash pay never landed.');

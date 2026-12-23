@@ -20,7 +20,7 @@ export default function MessengerSwitchGuide({ code, onClose }: { code: string; 
             <p id="messenger-switch-guide-title" className="pb-2 text-[22px] font-extrabold leading-[28px]">
                Send your code on Messenger
             </p>
-            <img alt="" className="pointer-events-none mr-4 h-28 w-auto shrink-0" src="/hippos/connect/code-copied.png" />
+            <img alt="" className="pointer-events-none mr-4 h-28 w-auto shrink-0" src="/hippos/connect/code-copied.webp" width={411} height={480} />
          </div>
          <div className="mt-3 flex w-full max-w-[380px] flex-col gap-4">
             <Step n={1} title="Open your Messenger app">
@@ -41,7 +41,7 @@ export default function MessengerSwitchGuide({ code, onClose }: { code: string; 
                <div className="relative flex flex-col gap-2 rounded-xl bg-white px-3 py-2.5 text-[#1c1c1e]">
                   <span className="rounded-full bg-[#f0f0f2] px-3 py-1.5 text-[14px] text-[#8e8e93]">🔍 Moodeng Credit</span>
                   <span className={`flex items-center gap-2 rounded-lg px-1.5 py-1 text-[15px] font-semibold ${RING}`}>
-                     <img alt="" className="size-8 rounded-full bg-[#fff4d6] object-contain" src="/hippos/connect/hello.png" />
+                     <img alt="" className="size-8 rounded-full bg-[#fff4d6] object-contain" src="/hippos/connect/hello.webp" width={366} height={480} />
                      Moodeng Credit
                   </span>
                   <TapFinger left="45%" top="74%" />

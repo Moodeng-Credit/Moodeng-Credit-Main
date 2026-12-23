@@ -50,7 +50,7 @@ const supa = vi.hoisted(() => {
    });
    const rpc = (fn: string, args: unknown) => {
       rpcCalls.push({ fn, args });
-      if (fn === 'my_papers') {
+      if (fn === 'my_papers' || fn === 'my_papers_for') {
          const answer = state.papersError ? { data: null, error: { message: 'boom' } } : { data: state.papers, error: null };
          return state.slow ? new Promise((r) => setTimeout(() => r(answer), 300)) : Promise.resolve(answer);
       }
@@ -213,7 +213,8 @@ const submit = async () => {
    });
    for (let i = 0; i < 10; i++) await settle(40);
 };
-const papersCallsAtSend = () => supa.rpcCalls.filter((c) => c.fn === 'my_papers' && (c.args as { p_reason?: string }).p_reason !== '');
+const papersCallsAtSend = () =>
+   supa.rpcCalls.filter((c) => c.fn.startsWith('my_papers') && (c.args as { p_reason?: string }).p_reason !== '');
 const sendButton = () => container.querySelector('[data-testid=papers-send]') as HTMLButtonElement | null;
 
 describe('papers step: switched off', () => {
@@ -264,6 +265,98 @@ describe('the IncomeAskStep ("show your income", Not now)', () => {
       expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
       expect(container.textContent).not.toContain('Not now');
       expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+});
+
+describe('a history: add 10, add 10 more, then check them', () => {
+   const HISTORY = {
+      id: 'papers_history',
+      label: 'Two months of GCash or bank history',
+      hint: '',
+      state: 'missing',
+      code: null,
+      days: null,
+      doc: null
+   };
+   const on = (over: object = {}) => ({ on: true, park: true, two_months: { over: 20, have: false }, papers: [{ ...HISTORY, ...over }] });
+   const $ = (id: string) => container.querySelector(`[data-testid=${id}]`) as HTMLElement | null;
+   const shots = (n: number, from: string) =>
+      Array.from({ length: n }, (_, i) => new File(['x'], `${from}${i}.png`, { type: 'image/png', lastModified: 1 }));
+   const choose = async (files: File[]) => {
+      const input = $('paper-input-papers_history') as HTMLInputElement;
+      Object.defineProperty(input, 'files', { value: files, configurable: true });
+      await act(async () => {
+         input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+   };
+   const tap = async (id: string) => {
+      await act(async () => $(id)?.click());
+      await settle(60);
+   };
+   beforeEach(() => {
+      URL.createObjectURL ??= () => 'blob:x';
+      URL.revokeObjectURL ??= () => undefined;
+      supa.state.papers = on();
+   });
+   it('nothing goes before "Done"; then all of it, and the tray is empty', async () => {
+      const api = await import('@/lib/papersApi');
+      const sent = vi.spyOn(api, 'sendPaper').mockResolvedValue({ ok: true });
+      await open({ ...modalProps(), loanAmount: '25', totalRepaymentAmount: '27.5', availableCreditLimit: 60 });
+      await submit();
+      await choose(shots(10, 'a'));
+      expect($('file-tray')?.textContent).toContain('10 added');
+      await choose(shots(10, 'b'));
+      expect($('file-tray')?.textContent).toContain('20 added');
+      expect($('tray-all')?.textContent).toBe('+11');
+      expect(sent).not.toHaveBeenCalled();
+      await tap('tray-done');
+      expect(sent).toHaveBeenCalledTimes(1);
+      expect(sent.mock.calls[0][1]).toHaveLength(20);
+      expect($('file-tray')).toBeNull();
+      sent.mockRestore();
+   });
+   it('it stops halfway: what went in leaves the tray, the rest is one tap away', async () => {
+      const api = await import('@/lib/papersApi');
+      const sent = vi.spyOn(api, 'sendPaper').mockResolvedValue({ ok: false, error: 'failed', sent: 10 });
+      await open({ ...modalProps(), loanAmount: '25', totalRepaymentAmount: '27.5', availableCreditLimit: 60 });
+      await submit();
+      await choose(shots(12, 'a'));
+      await tap('tray-done');
+      expect($('file-tray')?.textContent).toContain('2 added');
+      expect(container.textContent).toContain('That didn’t send. Try again.');
+      sent.mockRestore();
+   });
+   it('a blurry batch and days missing: both are said', async () => {
+      const window = { from: '2026-10-23', to: '2026-12-23', seen: [{ from: '2026-11-23', to: '2026-12-23' }] };
+      supa.state.papers = on({ state: 'not_enough', code: 'unreadable', from: '2026-10-23', window });
+      await open({ ...modalProps(), loanAmount: '25', totalRepaymentAmount: '27.5', availableCreditLimit: 60 });
+      await submit();
+      expect($('paper-fix')?.textContent).toBe('We can’t read this. Send a clearer one.Now add 23 Oct to 22 Nov.');
+   });
+});
+
+describe('over $20 needs two months: said at the amount field', () => {
+   const HISTORY = {
+      id: 'papers_history',
+      label: 'One month of GCash or bank history',
+      hint: '',
+      state: 'done',
+      code: null,
+      days: 31,
+      doc: null
+   };
+   const line = () => container.querySelector('[data-testid=amount-two-months]');
+   it('over the line with one month on file: the line; at $20, or with two months on file: nothing', async () => {
+      supa.state.papers = { on: true, park: true, two_months: { over: 20, have: false }, papers: [HISTORY] };
+      await open({ ...modalProps(), loanAmount: '25' });
+      expect(line()?.textContent).toBe('Over $20 needs two months of GCash or bank history.');
+      await open({ ...modalProps(), loanAmount: '20' });
+      expect(line()).toBeNull();
+   });
+   it('two months on file, or an older server: nothing', async () => {
+      supa.state.papers = { on: true, park: true, two_months: { over: 20, have: true }, papers: [HISTORY] };
+      await open({ ...modalProps(), loanAmount: '60' });
+      expect(line()).toBeNull();
    });
 });
 
@@ -511,6 +604,10 @@ describe('papers step: switched on', () => {
       await open(modalProps({ reason }));
       await submit();
       expect(papersCallsAtSend().map((c) => (c.args as { p_reason: string }).p_reason)).toContain(reason);
+      // The amount goes with it: over $20 the history is two months.
+      expect(papersCallsAtSend().every((c) => c.fn === 'my_papers_for' && Number((c.args as { p_amount?: number }).p_amount) > 0)).toBe(
+         true
+      );
    });
    it('"Emergency" + "A bill that can\u2019t wait": the check hears it is for a bill', async () => {
       supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] };

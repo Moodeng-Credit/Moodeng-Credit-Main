@@ -112,6 +112,7 @@ import { useStatementGate } from '@/lib/statement/useStatementGate';
 import { uploadAvatarForCurrentUser } from '@/lib/supabase/avatarStorage';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { playDing, playSuccess, setSoundsEnabled, useSoundsEnabled } from '@/lib/uiSounds';
+import { TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import { getVerificationUiState, VERIFICATION_STATE_CTA } from '@/lib/verificationUiState';
 import {
@@ -993,11 +994,14 @@ export function BorrowerContextLoanStep({
 
             {context.incomeSetup === 'contract' ? (
                <div className="flex flex-col gap-1.5">
-                  <p className="text-md-b2 font-[590] text-md-heading">Describe your situation</p>
+                  <p className="text-md-b2 font-[590] text-md-heading" id="bio-situation-label">
+                     Describe your situation
+                  </p>
                   <p className="text-md-b3 text-md-neutral-700">Tell moo-lenders how you earn, in your own words.</p>
                   <textarea
+                     aria-labelledby="bio-situation-label"
                      autoFocus
-                     className="w-full resize-none rounded-md-input border border-md-neutral-600 bg-md-neutral-100 px-md-3 py-md-2 text-md-b2 text-md-heading placeholder:text-md-neutral-600 shadow-md-card focus:border-md-primary-900 focus:outline-none focus:ring-2 focus:ring-md-primary-100"
+                     className="w-full resize-none rounded-md-input border border-md-neutral-600 bg-md-neutral-100 px-md-3 py-md-2 text-md-b1 text-md-heading placeholder:text-md-neutral-600 shadow-md-card focus:border-md-primary-900 focus:outline-none focus:ring-2 focus:ring-md-primary-100"
                      maxLength={200}
                      rows={3}
                      onChange={(e) => onIncomeDescriptionChange(e.target.value)}
@@ -1015,7 +1019,8 @@ export function BorrowerContextLoanStep({
                   </p>
                </div>
                <input
-                  className="min-h-[48px] w-full rounded-[14px] border border-[#d8d0e2] bg-white px-3 py-2 text-md-b2 text-md-heading placeholder:text-md-neutral-600 focus:border-md-primary-900 focus:outline-none focus:ring-2 focus:ring-md-primary-100"
+                  aria-label="What do you do for work?"
+                  className="min-h-[48px] w-full rounded-[14px] border border-[#d8d0e2] bg-white px-3 py-2 text-md-b1 text-md-heading placeholder:text-md-neutral-600 focus:border-md-primary-900 focus:outline-none focus:ring-2 focus:ring-md-primary-100"
                   maxLength={60}
                   onChange={(e) => onProfessionChange(e.target.value)}
                   placeholder="e.g. teacher"
@@ -1097,8 +1102,9 @@ export function BorrowerContextLoanStep({
             </div>
             {hasOtherIncome && (
                <input
+                  aria-label="Any other income sources?"
                   autoFocus
-                  className="min-h-[48px] w-full rounded-[14px] border border-[#d8d0e2] bg-white px-3 py-2 text-md-b2 text-md-heading placeholder:text-md-neutral-600 focus:border-md-primary-900 focus:outline-none focus:ring-2 focus:ring-md-primary-100"
+                  className="min-h-[48px] w-full rounded-[14px] border border-[#d8d0e2] bg-white px-3 py-2 text-md-b1 text-md-heading placeholder:text-md-neutral-600 focus:border-md-primary-900 focus:outline-none focus:ring-2 focus:ring-md-primary-100"
                   maxLength={60}
                   onChange={(e) => onOtherIncomeChange(e.target.value)}
                   placeholder="e.g. tutoring on weekends"
@@ -1861,6 +1867,7 @@ export default function LoanRequestModal({
    // Papers before send (papers_rule, 2026-12-15): after the form is filled and before the request goes out, the
    // papers this person still needs (my_papers). Replaces the IncomeAskStep for them; off = the form as before.
    const papersAtOpen = useMyPapersAtOpen(isOpen && !isIdLoan);
+   const overTwoMonths = papersAtOpen.twoMonthsOver !== null && Number(loanAmount) > papersAtOpen.twoMonthsOver;
    const [papersStep, setPapersStep] = useState<Extract<MyPapers, { on: true }> | null>(null);
    // One send past the papers check (set right before the handler runs again); each tap checks afresh.
    const papersPassRef = useRef(false);
@@ -2302,7 +2309,7 @@ export default function LoanRequestModal({
          // Back on the papers step (reload from the photo picker, or later that day): show it again with
          // what the server has now. Nothing is sent by itself; they tap "Send request".
          if (resume.flow.showPapersStep && !isIdLoan) {
-            void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason))).then((res) => {
+            void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason)), Number(loanAmount)).then((res) => {
                if (res && res.on && papersStepNeeded(res)) {
                   papersRuleOnRef.current = true;
                   setPapersStep(res);
@@ -3230,7 +3237,7 @@ export default function LoanRequestModal({
             event.preventDefault();
             if (papersCheckingRef.current) return;
             papersCheckingRef.current = true;
-            void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason))).then((res) => {
+            void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason)), Number(loanAmount)).then((res) => {
                papersCheckingRef.current = false;
                papersRuleOnRef.current = res?.on === true;
                // "Send my request" on their card: nothing left for them to do on the papers step, so it isn't shown again.
@@ -4133,7 +4140,7 @@ export default function LoanRequestModal({
                                  alt=""
                                  aria-hidden="true"
                                  className="h-[86px] w-[96px] shrink-0 object-contain"
-                                 src="/hippos/welcome.png"
+                                 src="/hippos/welcome.webp"
                               />
                            </div>
                         ) : null}
@@ -4237,6 +4244,12 @@ export default function LoanRequestModal({
                                           />
                                        </div>
                                        {termErrors.amount ? <FieldError message={termErrors.amount} /> : null}
+                                       {!termErrors.amount && overTwoMonths ? (
+                                          // Before they fill in the rest: over $20 the history is two months.
+                                          <p className="text-md-b3 font-medium text-md-heading" data-testid="amount-two-months">
+                                             {TWO_MONTHS_COPY[reasonLocale === 'fil' ? 'fil' : 'en'].amount(papersAtOpen.twoMonthsOver ?? 0)}
+                                          </p>
+                                       ) : null}
                                        {!termErrors.amount && incomeGateNow && !incomeGateNow.ok ? (
                                           // Said up front, so the last step isn't a surprise. Not "$100+ needs…": that
                                           // read as "only big loans need it" when proof of income starts at $40.

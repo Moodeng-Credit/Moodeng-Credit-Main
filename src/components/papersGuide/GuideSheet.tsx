@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 
 import { Upload, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
@@ -18,15 +18,18 @@ export default function GuideSheet({
    button,
    closeLabel,
    onPick,
-   onClose
+   onClose,
+   children
 }: {
-   spec: GuideSheetSpec;
+   /** ok and no: the pictures, unless there is a body of its own (children). */
+   spec: Pick<GuideSheetSpec, 'title' | 'helper'> & Partial<Pick<GuideSheetSpec, 'ok' | 'no'>>;
    /** The row's upload words (PAPERS_COPY.upload / uploadAgain). */
    button: string;
    closeLabel: string;
    /** Synchronous: close, then picker.open(input). */
    onPick: () => void;
    onClose: () => void;
+   children?: ReactNode;
 }) {
    const panelRef = useRef<HTMLDivElement>(null);
    const closeNow = useRef(onClose);
@@ -74,7 +77,7 @@ export default function GuideSheet({
                {spec.title}
             </h3>
             <p className="-mt-1.5 text-[15px] leading-[20px] text-[#7b6b8c] dark:text-[#b9abcc]">{spec.helper}</p>
-            <GuideBody spec={spec} />
+            {children ?? (spec.ok && spec.no ? <GuideBody spec={{ ok: spec.ok, no: spec.no }} /> : null)}
             <PrimaryButton className="mt-1 flex items-center justify-center gap-2" data-testid="guide-sheet-pick" onClick={onPick}>
                <Upload aria-hidden="true" size={18} strokeWidth={2.5} />
                {button}

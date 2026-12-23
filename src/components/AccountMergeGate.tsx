@@ -79,7 +79,7 @@ function MergeCard({
             data-testid={testId}
             className="w-full max-w-[400px] rounded-[20px] bg-white px-5 pb-5 pt-4 text-center shadow-[0_2px_12px_rgba(64,0,128,0.08)] dark:bg-[#17121F]"
          >
-            <img src="/hippos/connect/hello.png" alt="" className="mx-auto h-[88px] w-auto object-contain" />
+            <img src="/hippos/connect/hello.webp" width={366} height={480} alt="" className="mx-auto h-[88px] w-auto object-contain" />
             <h2 className="mt-2 text-[22px] font-bold leading-[1.2] tracking-[-0.03em] text-[#040033] dark:text-[#F0EAFF]">{title}</h2>
             <p className="mt-2 text-base leading-6 text-[#4B3F5C] dark:text-[#C9BEDA]">{line}</p>
             <button

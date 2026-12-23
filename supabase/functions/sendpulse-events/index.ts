@@ -14,6 +14,7 @@ import { handleReminderChannelReply } from '../_shared/callReminderChannel.ts';
 import { logMessengerContact, rememberMessengerContact, saveFacebookName } from '../_shared/messengerContactLog.ts';
 import { handleIncomeDocMessage } from '../_shared/messengerIncomeDocReply.ts';
 import { download as downloadMessengerPhoto, handleProofKeyword, intakeMessengerPhotos, photoIntakeReason, readUnaskedPhotos } from '../_shared/messengerPhotoIntake.ts';
+import { isHelpScreen, photoLabels } from '../_shared/messengerScreenHelp.ts';
 import { handlePreScreeningAnswer, handlePreScreeningPhotos } from '../_shared/preScreeningAsk.ts';
 import { copyUnlockReply } from '../_shared/lockedPdfAsk.ts';
 import { gatePasswordReply, handleHiddenPasswordReply } from '../_shared/pdfPasswordReply.ts';
@@ -397,7 +398,9 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
          await saveFacebookName(svc, known.userId, messengerDisplayName(await getMessengerContact(event.contactId)));
       }
       // Keep a copy of every photo/file they send (George, 2026-12-02), whatever happens to the message next.
-      const archiving = archiveEventAttachments(svc, event, known?.userId ?? null);
+      // The AI names each photo there; the photo step below waits for its word (messengerScreenHelp.ts).
+      const labels = photoLabels(event.imageUrls);
+      const archiving = archiveEventAttachments(svc, event, known?.userId ?? null, labels.add).finally(labels.done);
       const rt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
       if (rt?.waitUntil) rt.waitUntil(archiving);
       else await archiving;
@@ -482,7 +485,10 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
       // Photos while we wait for their follow-up answers: part of the answers (read with the text).
       if (known?.userId && event.imageUrls.length && (await handlePreScreeningPhotos(svc, known.userId, contactId, event.imageUrls, downloadMessengerPhoto))) return;
       if (known?.userId && event.imageUrls.length) {
-         const reason = await photoIntakeReason(svc, known.userId).catch(() => null);
+         const expected = await photoIntakeReason(svc, known.userId).catch(() => null);
+         // A GCash / GCrypto screen or an error from someone who needs help is not a paper: no "add your papers
+         // here", it goes to the team below (George, 2026-12-23).
+         const reason = expected && (await isHelpScreen(svc, { contactId, userId: known.userId, reason: expected, labels })) ? null : expected;
          const taken =
             reason &&
             (await intakeMessengerPhotos(svc, known.userId, contactId, event.imageUrls, reason).catch((err) => {

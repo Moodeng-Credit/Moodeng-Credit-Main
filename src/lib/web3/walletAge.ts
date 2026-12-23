@@ -1,8 +1,6 @@
-const ALCHEMY_API_KEY = import.meta.env.VITE_ALCHEMY_ID ?? '';
+import { BASE_ALCHEMY_RPC_URL } from '@/lib/web3/baseAlchemy';
 
-const CHAINS = [
-   { rpcUrl: `https://base-mainnet.g.alchemy.com/v2/${ALCHEMY_API_KEY}` }
-];
+const CHAINS = [{ rpcUrl: BASE_ALCHEMY_RPC_URL }];
 
 export interface WalletAgeInfo {
    address: string;
@@ -38,6 +36,8 @@ async function fetchTransferData(rpcUrl: string, address: string, direction: 'fr
    const key = direction === 'from' ? 'fromAddress' : 'toAddress';
    const params = {
       [key]: address,
+      // Alchemy refuses the whole request without a category list.
+      category: ['external', 'erc20'],
       withMetadata: true,
       excludeZeroValue: false
    };
@@ -66,20 +66,21 @@ async function fetchTransferData(rpcUrl: string, address: string, direction: 'fr
    ]);
 
    const [ascData, descData] = (await Promise.all([ascRes.json(), descRes.json()])) as [AlchemyTransferResponse, AlchemyTransferResponse];
-   const ascTransfers = ascData.result?.transfers ?? [];
-   const descTransfers = descData.result?.transfers ?? [];
+   // A refused call (bad key, limit reached) also answers in JSON. That is "couldn't check", never "no history".
+   if (!ascRes.ok || !descRes.ok || !ascData.result || !descData.result) throw new Error('wallet history unavailable');
+   const ascTransfers = ascData.result.transfers ?? [];
+   const descTransfers = descData.result.transfers ?? [];
    const toSeconds = (iso: string | undefined) => (iso ? Math.floor(new Date(iso).getTime() / 1000) : null);
 
    return {
       earliestTimestamp: toSeconds(ascTransfers[0]?.metadata?.blockTimestamp),
       latestTimestamp: toSeconds(descTransfers[0]?.metadata?.blockTimestamp),
-      count: descData.result?.pageKey ? 100 : descTransfers.length,
-      hasMore: Boolean(descData.result?.pageKey)
+      count: descData.result.pageKey ? 100 : descTransfers.length,
+      hasMore: Boolean(descData.result.pageKey)
    };
 }
 
 async function fetchWalletAgeInfo(address: string): Promise<WalletAgeInfo | null> {
-   if (!ALCHEMY_API_KEY) return null;
    if (!address?.startsWith('0x') || address.length !== 42) return null;
 
    try {
@@ -126,7 +127,6 @@ async function fetchWalletAgeInfo(address: string): Promise<WalletAgeInfo | null
 }
 
 export async function getWalletAgeInfo(address: string): Promise<WalletAgeInfo | null> {
-   if (!ALCHEMY_API_KEY) return null;
    if (!address?.startsWith('0x') || address.length !== 42) return null;
 
    const cacheKey = address.toLowerCase();

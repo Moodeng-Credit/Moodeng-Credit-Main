@@ -5,7 +5,7 @@ import PapersStep from '@/views/dashboard/components/PapersStep';
 
 /**
  * Dev only: the loan form's papers step (papers_rule) in each state, no account and no calls.
- * ?state=missing|guide|half|seller|wrong|reading|fix|done|pay|account|cash|medical|deel|ask|photo|electric|electricbill|billname|billnoname, &lang=fil for Filipino.
+ * ?state=missing|two|twohalf|twostatement|twogaps|twosame|guide|half|seller|wrong|reading|fix|done|pay|account|cash|medical|deel|ask|photo|electric|electricbill|billname|billnoname, &lang=fil for Filipino.
  * The example sheet opens on the first upload tap (once per load here) or a tap on the ✓ / ✗ strip. Made-up papers, no real person.
  */
 const HISTORY = {
@@ -15,6 +15,14 @@ const HISTORY = {
    code: null,
    days: null,
    doc: null
+} as const;
+// Loans over $20: two months (history_two_months).
+const OVER_20 = { over: 20, have: false };
+const TWO_MONTHS = {
+   ...HISTORY,
+   label: 'Two months of GCash or bank history',
+   hint: 'From 23 Oct to today, or the last two months’ full statements',
+   from: '2026-10-23'
 } as const;
 const PAYSLIPS = {
    id: 'papers_payslips',
@@ -57,6 +65,62 @@ const MEDICAL = {
 } as const;
 
 const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
+   // Over $20: nothing sent yet · one month sent · the same app as last time (they signed a betting limit).
+   two: { on: true, park: true, twoMonths: OVER_20, papers: [{ ...TWO_MONTHS, state: 'missing' }] },
+   twohalf: {
+      on: true,
+      park: true,
+      twoMonths: OVER_20,
+      papers: [
+         {
+            ...TWO_MONTHS,
+            state: 'not_enough',
+            code: 'short_history',
+            days: 31,
+            window: { from: '2026-10-23', to: '2026-12-23', seen: [{ from: '2026-11-23', to: '2026-12-23' }] }
+         }
+      ]
+   },
+   // Last month's statement and nothing else; gaps in the middle.
+   twostatement: {
+      on: true,
+      park: true,
+      twoMonths: OVER_20,
+      papers: [
+         {
+            ...TWO_MONTHS,
+            state: 'missing',
+            window: { from: '2026-09-30', to: '2026-11-30', seen: [{ from: '2026-11-01', to: '2026-11-30' }] }
+         }
+      ]
+   },
+   twogaps: {
+      on: true,
+      park: true,
+      twoMonths: OVER_20,
+      papers: [
+         {
+            ...TWO_MONTHS,
+            state: 'not_enough',
+            code: 'short_history',
+            days: 30,
+            window: {
+               from: '2026-10-23',
+               to: '2026-12-23',
+               seen: [
+                  { from: '2026-11-01', to: '2026-11-20' },
+                  { from: '2026-12-14', to: '2026-12-23' }
+               ]
+            }
+         }
+      ]
+   },
+   twosame: {
+      on: true,
+      park: true,
+      twoMonths: OVER_20,
+      papers: [{ ...TWO_MONTHS, hint: 'From the same GCash as last time, from 23 Oct to today', state: 'missing' }]
+   },
    // "What to send" guide: the pair card + strips, nothing sent yet (with the pay row: "Same pay. Same account.").
    guide: {
       on: true,

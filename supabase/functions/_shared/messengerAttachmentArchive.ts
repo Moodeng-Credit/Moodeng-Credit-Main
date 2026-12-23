@@ -16,6 +16,7 @@
 // 12-07 had no label, and nothing ever went back to them.
 // Switch: telegram_bot_settings.messenger_archive ('off' = save nothing).
 import { deepseekCategory, photoRelevance, readablePhoto } from './messengerAttachmentRelevance.ts';
+import { inGroups } from './inGroups.ts';
 import { parseSendPulseEvents } from './sendpulseEvents.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -23,7 +24,9 @@ type Svc = any;
 
 export const BUCKET = 'messenger-attachments';
 export const MAX_BYTES = 10 * 1024 * 1024;
+const AT_ONCE = 5;
 
+export type OnLabel = (url: string, category: string | null) => void;
 export type ArchiveItem = { kind: 'image' | 'file' | 'video'; url: string };
 
 /** The media's stable identity: the fbcdn URL without its signed query (which changes per delivery). */
@@ -151,52 +154,57 @@ export async function sortUnchecked(svc: Svc, limit = CATCH_UP): Promise<number>
 /**
  * Save one message's attachments. Items already saved for this contact are skipped. Returns how many new
  * rows were written (stored or listed as skipped), and whether the AI sorted a photo.
+ * `onLabel` hears each photo's category as soon as it is known (null = none), also for one saved before.
  */
 export async function archiveAttachments(
    svc: Svc,
-   input: { contactId: string; userId: string | null; at: number; items: ArchiveItem[] }
+   input: { contactId: string; userId: string | null; at: number; items: ArchiveItem[]; onLabel?: OnLabel }
 ): Promise<{ written: number; aiSorted: boolean }> {
    if (!input.items.length) return { written: 0, aiSorted: false };
    const keys = input.items.map((i) => sourceKey(i.url));
-   const { data: existing } = await svc.from('messenger_attachments').select('source_key').eq('contact_id', input.contactId).in('source_key', keys);
-   const have = new Set(((existing as Array<{ source_key: string }> | null) ?? []).map((r) => r.source_key));
+   const { data: existing } = await svc.from('messenger_attachments').select('source_key, category').eq('contact_id', input.contactId).in('source_key', keys);
+   const saved = new Map(((existing as Array<{ source_key: string; category: string | null }> | null) ?? []).map((r) => [r.source_key, r.category]));
+   const have = new Set(saved.keys());
+   for (const item of input.items) if (saved.has(sourceKey(item.url))) input.onLabel?.(item.url, saved.get(sourceKey(item.url)) ?? null);
    const sentAt = new Date(input.at).toISOString();
    let written = 0;
    let aiSorted = false;
-   for (const item of input.items) {
+   const todo = input.items.filter((item) => {
       const key = sourceKey(item.url);
-      if (have.has(key)) continue;
+      if (have.has(key)) return false;
       have.add(key);
-      const row: Row = { contact_id: input.contactId, user_id: input.userId, kind: item.kind, source_key: key, path: null, mime: null, size: null, skipped: null, category: null, second_category: null, sent_at: sentAt };
-      if (item.kind === 'video') {
-         row.skipped = 'video_not_stored';
-      } else {
-         const got = await fetchBytes(item.url);
-         const relevance = 'skipped' in got ? null : await photoRelevance(svc, got);
-         if (relevance) Object.assign(row, { category: relevance.category, second_category: relevance.second });
-         if (relevance && !['file', 'unchecked', 'unsorted'].includes(relevance.category)) aiSorted = true;
-         if ('skipped' in got) {
-            row.skipped = got.skipped;
-         } else if (relevance && !relevance.keep) {
-            row.skipped = 'not_relevant';
-         } else {
-            const path = `${folderOf(input.userId, input.contactId)}/${sentAt.slice(0, 10)}-${crypto.randomUUID()}.${extOf(got.mime)}`;
-            const { error } = await svc.storage.from(BUCKET).upload(path, got.bytes, { contentType: got.mime, upsert: false });
-            if (error) {
-               row.skipped = `upload_failed: ${String(error.message).slice(0, 80)}`;
-            } else {
-               Object.assign(row, { path, mime: got.mime, size: got.bytes.length });
-            }
+      return true;
+   });
+   // Five at a time: one by one, 6 photos took up to 68 s and 30 would outlive the function.
+   const store = async (item: ArchiveItem): Promise<Row> => {
+      const row: Row = { contact_id: input.contactId, user_id: input.userId, kind: item.kind, source_key: sourceKey(item.url), path: null, mime: null, size: null, skipped: null, category: null, second_category: null, sent_at: sentAt };
+      if (item.kind === 'video') return { ...row, skipped: 'video_not_stored' };
+      const got = await fetchBytes(item.url);
+      if ('skipped' in got) {
+         input.onLabel?.(item.url, null);
+         return { ...row, skipped: got.skipped };
+      }
+      const relevance = await photoRelevance(svc, got);
+      input.onLabel?.(item.url, relevance.category);
+      if (relevance) Object.assign(row, { category: relevance.category, second_category: relevance.second });
+      if (relevance && !['file', 'unchecked', 'unsorted'].includes(relevance.category)) aiSorted = true;
+      if (relevance && !relevance.keep) return { ...row, skipped: 'not_relevant' };
+      const path = `${folderOf(input.userId, input.contactId)}/${sentAt.slice(0, 10)}-${crypto.randomUUID()}.${extOf(got.mime)}`;
+      const { error } = await svc.storage.from(BUCKET).upload(path, got.bytes, { contentType: got.mime, upsert: false });
+      return error ? { ...row, skipped: `upload_failed: ${String(error.message).slice(0, 80)}` } : { ...row, path, mime: got.mime, size: got.bytes.length };
+   };
+   for (let i = 0; i < todo.length; i += AT_ONCE) {
+      // The rows go in one by one, in the order they were sent.
+      for (const row of await inGroups(todo.slice(i, i + AT_ONCE), AT_ONCE, store)) {
+         const { error } = await svc.from('messenger_attachments').upsert(row, { onConflict: 'contact_id,source_key', ignoreDuplicates: true });
+         if (error) {
+            console.error('messenger archive: row insert failed', error.message);
+            // Don't leave an orphan object behind a row that didn't save.
+            if (row.path) await svc.storage.from(BUCKET).remove([row.path]).catch(() => null);
+            continue;
          }
+         written++;
       }
-      const { error } = await svc.from('messenger_attachments').upsert(row, { onConflict: 'contact_id,source_key', ignoreDuplicates: true });
-      if (error) {
-         console.error('messenger archive: row insert failed', error.message);
-         // Don't leave an orphan object behind a row that didn't save.
-         if (row.path) await svc.storage.from(BUCKET).remove([row.path]).catch(() => null);
-         continue;
-      }
-      written++;
    }
    return { written, aiSorted };
 }
@@ -205,13 +213,14 @@ export async function archiveAttachments(
 export async function archiveEventAttachments(
    svc: Svc,
    event: { contactId: string | null; at: number; imageUrls: string[]; fileUrls: string[]; videoUrls: string[] },
-   userId: string | null
+   userId: string | null,
+   onLabel?: OnLabel
 ): Promise<void> {
    const items = itemsOf(event);
    if (!items.length || !event.contactId) return;
    try {
       if (!(await archiveOn(svc))) return;
-      const { aiSorted } = await archiveAttachments(svc, { contactId: event.contactId, userId, at: event.at, items });
+      const { aiSorted } = await archiveAttachments(svc, { contactId: event.contactId, userId, at: event.at, items, onLabel });
       if (aiSorted) await sortUnchecked(svc);
    } catch (err) {
       console.error('messenger archive failed', err instanceof Error ? err.message : err);

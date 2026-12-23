@@ -309,7 +309,7 @@ export default function TwoFactorSettings() {
             <div className="flex min-h-[68px] items-center gap-md-2 px-md-3 py-md-2">
                {/* The 3D icons ship with their own rounded-square backdrop, so they sit bare here
                    rather than inside the lavender bg-md-primary-100 tile other rows use. */}
-               <img src="/icons/two-factor-3d.png" alt="" className="size-10 shrink-0 object-contain" aria-hidden="true" />
+               <img src="/icons/two-factor-3d.webp" width={120} height={120} alt="" className="size-10 shrink-0 object-contain" aria-hidden="true" />
                <div className="min-w-0 flex-1">
                   <p className="text-md-b1 font-semibold text-md-heading">Authenticator app</p>
                   <p className="text-md-b2 font-medium text-md-neutral-1200">{totpFactor ? 'Enabled' : 'Not set up'}</p>
@@ -332,7 +332,7 @@ export default function TwoFactorSettings() {
          {isPasskeySupported ? (
             <SettingsGroup label="Passkey" description="Optional. Use Face ID, Touch ID, or a security key on this device.">
                <div className="flex min-h-[68px] items-center gap-md-2 px-md-3 py-md-2">
-                  <img src="/icons/passkey-3d.png" alt="" className="size-10 shrink-0 object-contain" aria-hidden="true" />
+                  <img src="/icons/passkey-3d.webp" width={120} height={120} alt="" className="size-10 shrink-0 object-contain" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
                      <p className="text-md-b1 font-semibold text-md-heading">Passkey</p>
                      <p className="text-md-b2 font-medium text-md-neutral-1200">

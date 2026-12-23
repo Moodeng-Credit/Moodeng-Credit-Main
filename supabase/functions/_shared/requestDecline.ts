@@ -1,6 +1,6 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { betWords, smallBetNote } from './betSize.ts';
+import { betWords, hiddenWords, smallBetNote } from './betSize.ts';
 import { postDiscord } from './discord.ts';
 import { sendEmail } from './email.ts';
 import { sendPushToUser } from './pushDelivery.ts';
@@ -23,7 +23,7 @@ export type DeclineRow = {
    tracking_id: string | null;
    amount: number | string | null;
    reasons: string[];
-   facts: { bet_names?: string[]; gambling_papers?: number; gambling_prescreens?: number; payday?: string; bet_php?: number; bet_open?: number } | null;
+   facts: { bet_names?: string[]; gambling_papers?: number; gambling_prescreens?: number; payday?: string; bet_php?: number; bet_open?: number; bet_limit?: number; bet_hidden?: Array<{ d: string; php: number }> } | null;
    /** hold: a little betting (betSize.ts). The request waits for a person; the borrower is told nothing about why. */
    mode: 'observe' | 'on' | 'hold';
    created_at: string;
@@ -56,9 +56,12 @@ export const borrowerText = (row: Pick<DeclineRow, 'reasons' | 'amount'>): { tit
 export const reasonLines = (row: Pick<DeclineRow, 'reasons' | 'facts'>): string[] => {
    const f = row.facts ?? {};
    const out: string[] = [];
-   if (has(row, 'gambling') || has(row, 'small_betting')) {
+   if (f.bet_hidden?.length) {
+      out.push(`🚨 May be hiding betting: ${hiddenWords(f.bet_hidden)} is in an older history of theirs and not in the new one`);
+   } else if (has(row, 'gambling') || has(row, 'small_betting')) {
       const where = [
          f.bet_php != null || f.bet_open ? betWords({ php: Number(f.bet_php) || 0, open: Number(f.bet_open) || 0 }) : null,
+         f.bet_limit != null ? `they signed for no more than ₱${Math.round(Number(f.bet_limit)).toLocaleString('en-US')} a month` : null,
          f.bet_names?.length ? f.bet_names.join(', ') : null,
          f.gambling_papers ? `${f.gambling_papers} paper${f.gambling_papers === 1 ? '' : 's'} flagged` : null,
          f.gambling_prescreens ? 'pre-screening' : null
@@ -84,7 +87,7 @@ export const observeLine = (row: Pick<DeclineRow, 'reasons' | 'facts'>) => `👀
 
 /** Above the team's request card when a little betting keeps the request off the board (on_hold_reason 'team_check'). Pure. */
 export const teamCheckNote = (row: Pick<DeclineRow, 'reasons' | 'facts'> | null): string =>
-   `⏸ WAITING FOR YOU, not shown to lenders.\n${row ? `${reasonLines(row).join('\n')}\n${smallBetNote()}` : 'A person has to look first.'}\n` +
+   `⏸ WAITING FOR YOU, not shown to lenders.\n${row ? `${reasonLines(row).join('\n')}\n${row.facts?.bet_hidden?.length ? 'Compare the two histories. Hidden for real: close the account for good on their page.' : smallBetNote()}` : 'A person has to look first.'}\n` +
    'Admin → Requests: Approve puts it on the board, or remove it. The borrower only sees that we are checking.\n\n';
 
 type Borrower = {

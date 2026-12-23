@@ -89,6 +89,9 @@ export const betWords = (size: BetSize | null | undefined): string => {
    if (size.php <= 0) return 'only money back from it, no bets seen';
    return size.open ? `${peso(size.php)} or more (${size.open} amount${size.open === 1 ? '' : 's'} not read)` : peso(size.php);
 };
+/** "₱100 on 2026-12-05, ₱60 on 2026-12-09". Pure. */
+export const hiddenWords = (days: ReadonlyArray<{ d: string; php: number }>): string =>
+   days.slice(0, 4).map((x) => `${peso(Number(x.php) || 0)} on ${x.d}`).join(', ') + (days.length > 4 ? ` and ${days.length - 4} more` : '');
 /** What the team is told next to a small find. Pure. */
 export const smallBetNote = (under: number = SMALL_BETS_UNDER): string => `Not over ${peso(under)} that we can see, so nobody is turned down: you decide.`;
 

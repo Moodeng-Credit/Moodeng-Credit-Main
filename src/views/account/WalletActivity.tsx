@@ -6,13 +6,14 @@ import { type LocaleCode, useLocalization } from '@/i18n';
 
 import { BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
 import { getBaseWalletLockStatus } from '@/lib/walletProvider';
+import { BASE_ALCHEMY_RPC_URL } from '@/lib/web3/baseAlchemy';
 import type { RootState } from '@/store/store';
 
 // Recent money in/out for the borrower's instant wallet — the GCash-style transaction list
 // that makes the balance believable ("my repayment went through", "the loan really landed").
 // Reads USDC Transfer history straight from chain via Alchemy's transfers API (the same
-// provisioned key the RPC transports use), newest first. Renders nothing when the key is
-// missing or the fetch fails — the balance card stands alone fine.
+// provisioned key the RPC transports use), newest first. Renders nothing when
+// the fetch fails — the balance card stands alone fine.
 
 type ActivityCopy = {
    title: string;
@@ -28,7 +29,6 @@ const ACTIVITY_COPY: Record<LocaleCode, ActivityCopy> = {
    vi: { title: 'Hoạt động gần đây', moneyIn: 'Tiền vào', moneyOut: 'Tiền ra' }
 };
 
-const ALCHEMY_ID = import.meta.env.VITE_ALCHEMY_ID ?? '';
 const MAX_ROWS = 5;
 
 export type ActivityRow = {
@@ -45,7 +45,7 @@ type AlchemyTransfer = {
 };
 
 async function fetchTransfers(address: string, direction: 'in' | 'out', signal: AbortSignal): Promise<ActivityRow[]> {
-   const res = await fetch(`https://base-mainnet.g.alchemy.com/v2/${ALCHEMY_ID}`, {
+   const res = await fetch(BASE_ALCHEMY_RPC_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal,
@@ -99,7 +99,7 @@ export default function WalletActivity({ previewRows }: { previewRows?: Activity
    const isInstant = previewRows ? true : walletLock.isConfirmedOpenfort;
 
    useEffect(() => {
-      if (previewRows || !address || !isInstant || !ALCHEMY_ID) return;
+      if (previewRows || !address || !isInstant) return;
       const controller = new AbortController();
       Promise.all([fetchTransfers(address, 'in', controller.signal), fetchTransfers(address, 'out', controller.signal)])
          .then(([incoming, outgoing]) => {
@@ -113,7 +113,7 @@ export default function WalletActivity({ previewRows }: { previewRows?: Activity
    }, [address, isInstant, previewRows]);
 
    // Quietly absent unless this is an instant wallet with something to show (or loading).
-   if (!previewRows && (!address || !isInstant || !ALCHEMY_ID)) return null;
+   if (!previewRows && (!address || !isInstant)) return null;
    // Nothing to show (loading, failed, or a brand-new wallet) → stay quietly absent;
    // the balance card's empty-state line already covers the fresh-wallet story.
    if (failed || rows == null || rows.length === 0) return null;

@@ -9,6 +9,7 @@
     { "src": "^/how-it-works/?$", "dest": "/landing/how-it-works.html" },
     { "src": "^/how-to-cash-out/?$", "dest": "/landing/how-to-cash-out.html" },
     { "src": "^/how-to-repay/?$", "dest": "/landing/how-to-repay.html" },
+    { "src": "^/gcrypto(?:/[0-9.]+)?/?$", "dest": "/gcrypto-guide.html" },
     { "src": "^/credit-levels/?$", "dest": "/landing/credit-levels.html" },
     { "src": "^/stocks/?$", "dest": "/landing/stocks.html" },
     { "src": "^/about/?$", "dest": "/landing/about.html" },
@@ -69,6 +70,18 @@
       "continue": true
     },
     { "handle": "filesystem" },
-    { "src": "^/.*$", "dest": "/index.html" }
+    { "src": "^/assets/.*$", "status": 404 },
+    { "src": "^/.*$", "dest": "/index.html" },
+    { "handle": "hit" },
+    {
+      "src": "^/assets/.*$",
+      "headers": { "Cache-Control": "public, max-age=31536000, immutable" },
+      "continue": true
+    },
+    {
+      "src": "^/(?!assets/).*\\.(?:png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|otf)$",
+      "headers": { "Cache-Control": "public, max-age=86400" },
+      "continue": true
+    }
   ]
 }

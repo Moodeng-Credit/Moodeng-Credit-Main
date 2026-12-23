@@ -790,7 +790,7 @@ export default function TransactionDetail() {
                   {isPendingFunding ? (
                      // New-dashboard (Figma) look: lavender card + the "waiting" Moodeng, a few words.
                      <div className="flex items-center gap-md-3 rounded-[16px] bg-[#f8f1ff] py-2 pl-2 pr-md-4">
-                        <img src="/dashboard-v2/moodeng-rookie-1.png" alt="" className="h-[72px] w-[72px] shrink-0 object-contain" />
+                        <img src="/dashboard-v2/moodeng-rookie-1.webp" width={328} height={328} alt="" className="h-[72px] w-[72px] shrink-0 object-contain" />
                         <div className="flex min-w-0 flex-col gap-0.5">
                            <span className="text-[17px] font-black italic leading-6 text-[#735dfa]">Waiting for a moo-lender</span>
                            <span className="text-[14px] leading-5 text-[#6e6680]">Nothing to pay until it’s funded.</span>

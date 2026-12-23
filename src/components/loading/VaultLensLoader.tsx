@@ -14,7 +14,7 @@ const SCENES = [
    { src: '/vault-lens/vault-closed.webp', from: 0 },
    { src: '/vault-lens/vault-open.webp', from: 34 },
    { src: '/vault-lens/vault-bread.webp', from: 67 },
-   { src: '/dashboard-v2/pandesal-large.png', from: 100 }
+   { src: '/dashboard-v2/pandesal-large.webp', from: 100 }
 ] as const;
 
 // Display can't run ahead faster than this (percent per second), so a quick check still plays every scene.

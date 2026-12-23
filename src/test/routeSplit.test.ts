@@ -1,0 +1,115 @@
+import { globSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+import { pageSources, PRELOADED_ROUTES, preloadScript, routeFiles } from '../../scripts/routePreloads';
+
+const read = (path: string) => readFileSync(path, 'utf8');
+const app = read('src/App.tsx');
+
+describe('pages load as their own files', () => {
+   it('App.tsx imports no page directly', () => {
+      const SETTINGS_ONLY = ['@/views/dashboard-v2/previewParams']; // a few lines, no screen
+      const direct = [...app.matchAll(/^import (?!type)[^;]*from '(@\/(?:app|views)\/[^']+)';/gm)].map((m) => m[1]);
+      expect(direct.filter((path) => !SETTINGS_ONLY.includes(path))).toEqual([]);
+   });
+
+   it('every preloaded address names a page and a route that exist in App.tsx', () => {
+      const sources = pageSources(app);
+      for (const [route, page] of Object.entries(PRELOADED_ROUTES)) {
+         expect(sources[page], `${page} for ${route}`).toBeTruthy();
+         expect(app).toContain(`path="${route}"`);
+      }
+   });
+
+   it('asks only for what the page adds to the main file', () => {
+      const appSource = "const Login = /* @__PURE__ */ lazyPage(() => import('@/app/x/page'));";
+      const all = Object.values(PRELOADED_ROUTES)
+         .map((page) => appSource.replace('Login', page))
+         .join('\n');
+      const bundle = {
+         'main.js': { type: 'chunk', isEntry: true, imports: ['shared.js'] },
+         'shared.js': { type: 'chunk', imports: [] },
+         'page.js': { type: 'chunk', facadeModuleId: '/repo/src/app/x/page.tsx', imports: ['shared.js', 'form.js'] },
+         'form.js': { type: 'chunk', imports: ['page.js'] }
+      };
+      expect(routeFiles(bundle, all)['/sign-in']).toEqual(['page.js', 'form.js']);
+   });
+
+   it('the script in index.html adds the files for the open address only', () => {
+      const script = preloadScript({ '/sign-in': ['a.js', 'b.js'], '/screen': ['c.js'] });
+      const asked = (path: string) => {
+         document.head.innerHTML = '';
+         window.history.replaceState(null, '', path);
+         new Function(script)();
+         return [...document.head.querySelectorAll('link[rel=modulepreload]')].map((link) => link.getAttribute('href'));
+      };
+      expect(asked('/sign-in/')).toEqual(['/a.js', '/b.js']);
+      expect(asked('/screen/ABC')).toEqual(['/c.js']);
+      expect(asked('/team')).toEqual([]);
+      expect(asked('/constructor')).toEqual([]);
+   });
+});
+
+describe('page stylesheets', () => {
+   // Loaded with their own page before 2026-12-23 too, so they always came after Tailwind.
+   const OWN_FILE = [
+      'src/app/screen/intake/interviewCards/iv.css',
+      'src/components/agency/companyApp.css',
+      'src/components/creditRecord/recordDocument.css',
+      'src/components/statement/meter.css',
+      'src/components/statement/statement.css',
+      'src/views/pandesal/pandesal.css',
+      'src/views/tansan/handoff.css',
+      'src/views/tansan/tansan.css',
+      // New on 2026-12-23: the Fund window (admins only) loads it, with the admin's bento.css, on top of Tailwind.
+      'src/components/funding/fund.css'
+   ];
+   // Used by nothing that is live.
+   const UNUSED = ['src/components/mecha/mecha.css', 'src/views/landing/styles/MainLandingPage.css', 'src/views/login/styles/Login.css'];
+
+   it('are in the main file ahead of Tailwind, or known to load with their page', () => {
+      const listed = [...read('src/styles/pageStyles.ts').matchAll(/import '@\/([^']+\.css)'/g)].map((m) => `src/${m[1]}`);
+      const found = globSync('src/{views,components,app}/**/*.css').filter((path) => !path.startsWith('src/app/admin/'));
+      expect(found.filter((path) => ![...listed, ...OWN_FILE, ...UNUSED].includes(path))).toEqual([]);
+      const main = read('src/main.tsx');
+      expect(main.indexOf('@/styles/pageStyles')).toBeGreaterThan(-1);
+      expect(main.indexOf('@/styles/pageStyles')).toBeLessThan(main.indexOf('./globals.css'));
+   });
+
+   it('keep their order (later ones win ties; sorting them alphabetically changes how pages look)', () => {
+      const names = [...read('src/styles/pageStyles.ts').matchAll(/^import '.*\/([^/]+)\.css';$/gm)].map((m) => m[1]);
+      expect(names.join(' ')).toBe(
+         'BorrowerBenefits MoodengBlogs AcademyGuide CreditLevelingGuide papersGuide HowCreditLevelsWork PublicGuide WhyUsdc signup cards2 style LenderBenefits recordSeal requestStatus baseLessons withdraw-theme'
+      );
+   });
+
+   it('no stylesheet waits for another server before the page can show', () => {
+      expect(read('src/globals.css')).not.toMatch(/@import\s+(url\()?['"]?https?:/);
+      expect(read('src/styles/fonts.css').match(/font-family: 'SF Pro Display'/g)?.length).toBe(
+         read('src/styles/fonts.css').match(/font-display: swap/g)?.length
+      );
+   });
+});
+
+describe('vercel.json file caching', () => {
+   type Route = { src?: string; dest?: string; status?: number; handle?: string; headers?: Record<string, string>; continue?: boolean };
+   const routes = (JSON.parse(read('vercel.json')) as { routes: Route[] }).routes;
+   const hit = routes.findIndex((r) => r.handle === 'hit');
+   const files = routes.findIndex((r) => r.handle === 'filesystem');
+   const cacheOf = (path: string) => routes.slice(hit + 1).find((r) => new RegExp(r.src ?? '').test(path))?.headers?.['Cache-Control'];
+
+   it('a missing code file is a real 404, never the app page', () => {
+      const first = routes.slice(files + 1, hit).find((r) => new RegExp(r.src ?? '').test('/assets/gone-123.js'));
+      expect(first).toEqual({ src: '^/assets/.*$', status: 404 });
+      expect(routes.slice(files + 1, hit).find((r) => new RegExp(r.src ?? '').test('/dashboard'))?.dest).toBe('/index.html');
+   });
+
+   it('the long cache is only given to files that were found', () => {
+      expect(cacheOf('/assets/index-abc.js')).toBe('public, max-age=31536000, immutable');
+      expect(cacheOf('/hippos/loadstory/frame-a.webp')).toBe('public, max-age=86400');
+      expect(cacheOf('/landing/site.js')).toBeUndefined();
+      expect(cacheOf('/index.html')).toBeUndefined();
+      expect(routes.slice(0, hit).some((r) => r.headers?.['Cache-Control'])).toBe(false);
+      expect(routes.slice(hit + 1).every((r) => r.continue && !r.dest && !r.status)).toBe(true);
+   });
+});

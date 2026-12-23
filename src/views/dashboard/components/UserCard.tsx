@@ -68,6 +68,8 @@ type UserCardProps = Loan & {
    isAuthenticated?: boolean;
    isHighlighted?: boolean;
    isPreviewRequest?: boolean;
+   /** The board is still fetching the borrowers' names for every card. */
+   areNamesLoading?: boolean;
    isDeletingOwnRequest?: boolean;
    onDeleteOwnRequest?: (loan: Loan) => void;
    /** Opens the edit sheet for your own pending request (Philippines only; see EditLoanRequestModal). */
@@ -174,6 +176,7 @@ export default function UserCard(loan: UserCardProps) {
       isAuthenticated = true,
       isHighlighted = false,
       isPreviewRequest = false,
+      areNamesLoading = false,
       isDeletingOwnRequest = false,
       onDeleteOwnRequest,
       onEditOwnRequest,
@@ -249,13 +252,15 @@ export default function UserCard(loan: UserCardProps) {
    // between), this card showed "Unknown user" until the next 60s refresh. Fetch its own, twice at most.
    const [profileTries, setProfileTries] = useState(0);
    useEffect(() => {
+      // The board is fetching everyone's names right now: wait for that one instead of asking per card.
+      if (areNamesLoading) return;
       if (!borrowerUserId || borrowerProfile || tourBorrowerUsername || profileTries >= 2) return;
       const timer = window.setTimeout(() => {
          setProfileTries((n) => n + 1);
          void dispatch(fetchUserProfiles([borrowerUserId]));
       }, profileTries === 0 ? 300 : 3000);
       return () => window.clearTimeout(timer);
-   }, [borrowerUserId, borrowerProfile, tourBorrowerUsername, profileTries, dispatch]);
+   }, [areNamesLoading, borrowerUserId, borrowerProfile, tourBorrowerUsername, profileTries, dispatch]);
    // Unknown on the lender side: the loan list here is RLS-limited to the viewer's own loans, so
    // counting it made repeat borrowers look like first-timers. No server source exposes these yet.
    const borrowerFundedLoanCount: number | undefined = undefined;
@@ -275,6 +280,8 @@ export default function UserCard(loan: UserCardProps) {
       getSafeProfileText(borrowerProfile?.displayName) ||
       borrowerUsername ||
       (!borrowerUserId ? VISITOR_BORROWER_NAME : profileTries < 2 ? '…' : 'Unknown user');
+   // Their name is still on its way: a bar about as wide as one, so the line keeps its size when it lands.
+   const isNamePending = Boolean(borrowerUserId) && !borrowerProfile && !borrowerUsername && profileTries < 2;
    const due = parseISO(loanData.dueDate);
 
    const handleFetch = async () => {
@@ -865,6 +872,11 @@ export default function UserCard(loan: UserCardProps) {
                            ) : (
                               <span className="text-[#d0588b]">{borrowerDisplayName}</span>
                            )
+                        ) : isNamePending ? (
+                           <span
+                              className="inline-block h-[0.8em] w-24 animate-pulse rounded-full bg-md-neutral-300 align-baseline"
+                              data-testid="borrower-name-pending"
+                           />
                         ) : (
                            <span className="text-md-neutral-700">{borrowerDisplayName}</span>
                         )}

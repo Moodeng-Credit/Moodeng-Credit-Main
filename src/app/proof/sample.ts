@@ -130,6 +130,23 @@ export const PROOF_PAGE_PAPERS_READY_SAMPLE: ProofPagePreview = {
    request: { ...PROOF_PAGE_PAPERS_SAMPLE.request!, answers: { papers_bill: { text: 'Name on it: Maria Cruz, my mother' } } }
 };
 
+/** A loan over $20: two months of history (/proof-preview/two-months). */
+export const PROOF_PAGE_TWO_MONTHS_SAMPLE: ProofPagePreview = {
+   stage: 'open',
+   request: {
+      ...PROOF_PAGE_PAPERS_SAMPLE.request!,
+      on_file: [],
+      items: [
+         {
+            id: 'papers_history',
+            kind: 'proof',
+            label: 'Two months of GCash or bank history',
+            hint: 'From 23 Oct to today, or the last two months’ full statements'
+         }
+      ]
+   }
+};
+
 /** Their own link, signed in, with a request that waits and a locked PDF. */
 export const PROOF_PAGE_LOCKED_SAMPLE: ProofPagePreview = {
    stage: 'open',

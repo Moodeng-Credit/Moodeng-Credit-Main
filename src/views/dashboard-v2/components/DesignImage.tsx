@@ -7,13 +7,18 @@ interface DesignImageProps {
    alt?: string;
    className?: string;
    style?: CSSProperties;
+   /** The file's own size, so its shape is known before it loads. */
+   width?: number;
+   height?: number;
+   /** 'high' for the one big picture a screen opens with. */
+   fetchPriority?: 'high' | 'low' | 'auto';
 }
 
 /**
  * Figma art for the dashboard preview. Until the exported file exists in `public/dashboard-v2/`,
  * a soft lavender placeholder holds its slot so the layout still reads correctly.
  */
-export default function DesignImage({ src, alt = '', className, style }: DesignImageProps) {
+export default function DesignImage({ src, alt = '', className, style, width, height, fetchPriority }: DesignImageProps) {
    const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
    if (failedSrc === src) {
@@ -29,6 +34,16 @@ export default function DesignImage({ src, alt = '', className, style }: DesignI
    }
 
    return (
-      <img src={src} alt={alt} className={clsx('block', className)} style={style} onError={() => setFailedSrc(src)} draggable={false} />
+      <img
+         src={src}
+         alt={alt}
+         width={width}
+         height={height}
+         fetchPriority={fetchPriority}
+         className={clsx('block', className)}
+         style={style}
+         onError={() => setFailedSrc(src)}
+         draggable={false}
+      />
    );
 }

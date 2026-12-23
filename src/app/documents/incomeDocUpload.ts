@@ -1,3 +1,4 @@
+import { paperBatches } from '@/lib/paperBatches';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // Proof-of-income sending, shared by /documents (src/app/documents/page.tsx) and the Indonesia
@@ -68,47 +69,75 @@ export const answerIncomeDocQuestionWithPhoto = async (
    return save(docId, questionId, `photo:${path}`);
 };
 
+type UploadedFile = { path: string; name: string; mime: string; size: number };
+const UPLOAD_AGAIN_MS = 1000;
+
+/** One try at one file. A new path every time: a try whose answer got lost may have left the file there. */
+const uploadOnce = async (userId: string, file: File): Promise<UploadedFile | null> => {
+   const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'document';
+   const path = `${userId}/${crypto.randomUUID()}-${safeName}`;
+   try {
+      const { error } = await getSupabaseBrowserClient()
+         .storage.from('income-docs')
+         .upload(path, file, { contentType: file.type, upsert: false });
+      return error ? null : { path, name: file.name.slice(0, 200), mime: file.type, size: file.size };
+   } catch {
+      return null;
+   }
+};
+
 /**
  * Uploads the files to the private income-docs bucket and records the send (submit_income_document),
- * which pings the team and starts the automatic checks. `onFileDone` ticks once per file. `paper`: sent from
+ * which pings the team and starts the automatic checks. All or nothing: a file that fails is tried once more, and if
+ * it fails again nothing is submitted (a send with a page missing looked fine to them and came back as "not enough").
+ * `onFileDone` ticks once per file. `paper`: sent from
  * the loan form's papers step (submit_my_paper: the same send, plus which paper it was for). `id` = the send.
  */
 export const uploadIncomeDocuments = async (
    files: File[],
    options: { note?: string; amount?: number | null; repay?: number | null; onFileDone?: () => void; paper?: string } = {}
-): Promise<{ ok: true; count: number; id: string | null } | { ok: false; error: 'signin' | 'too_many' | 'failed' }> => {
+): Promise<
+   | { ok: true; count: number; id: string | null }
+   | { ok: false; error: 'signin' | 'too_many' | 'failed'; /** Files that did go in before it failed. */ sent?: number }
+> => {
    const supabase = getSupabaseBrowserClient();
    const { data: auth } = await supabase.auth.getUser();
    const userId = auth.user?.id;
    if (!userId) return { ok: false, error: 'signin' };
-   const uploaded: Array<{ path: string; name: string; mime: string; size: number }> = [];
+   const uploaded: UploadedFile[] = [];
    for (const file of files) {
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'document';
-      const path = `${userId}/${crypto.randomUUID()}-${safeName}`;
-      const { error: uploadError } = await supabase.storage
-         .from('income-docs')
-         .upload(path, file, { contentType: file.type, upsert: false });
-      if (!uploadError) uploaded.push({ path, name: file.name.slice(0, 200), mime: file.type, size: file.size });
+      let sent = await uploadOnce(userId, file);
+      if (!sent) {
+         await new Promise<void>((resolve) => setTimeout(resolve, UPLOAD_AGAIN_MS));
+         sent = await uploadOnce(userId, file);
+      }
+      if (!sent) return { ok: false, error: 'failed' };
+      uploaded.push(sent);
       options.onFileDone?.();
+   }
+   if (options.paper && uploaded.length) {
+      // Everything is uploaded first, so the sends go in back to back and the server reads them as one.
+      let sent = 0;
+      let id: string | null = null;
+      for (const files of paperBatches(uploaded)) {
+         const { data, error } = await supabase.rpc(
+            'submit_my_paper' as never,
+            { p_paper: options.paper, p_files: files, p_amount: options.amount ?? null, p_repay: options.repay ?? null } as never
+         );
+         if (error) return { ok: false, error: /too many/i.test(error.message) ? 'too_many' : 'failed', ...(sent ? { sent } : {}) };
+         sent += files.length;
+         id = typeof data === 'string' ? data : null;
+      }
+      return { ok: true, count: sent, id };
    }
    const { data: sentId, error: submitError } = !uploaded.length
       ? { data: null, error: new Error('nothing uploaded') }
-      : options.paper
-        ? await supabase.rpc(
-             'submit_my_paper' as never,
-             {
-                p_paper: options.paper,
-                p_files: uploaded,
-                p_amount: options.amount ?? null,
-                p_repay: options.repay ?? null
-             } as never
-          )
-        : await supabase.rpc('submit_income_document', {
-             p_files: uploaded,
-             p_note: options.note?.trim() || null,
-             p_amount: options.amount ?? null,
-             p_repay: options.repay ?? null
-          });
+      : await supabase.rpc('submit_income_document', {
+           p_files: uploaded,
+           p_note: options.note?.trim() || null,
+           p_amount: options.amount ?? null,
+           p_repay: options.repay ?? null
+        });
    if (submitError) return { ok: false, error: /too many/i.test(submitError.message) ? 'too_many' : 'failed' };
    return { ok: true, count: uploaded.length, id: typeof sentId === 'string' ? sentId : null };
 };

@@ -7,6 +7,7 @@
 // The pictures: @/components/papersGuide. Sample data only (Juan Dela Cruz, ₱9,300), the same for everyone.
 import type { Paper, PaperCode, PaperId, PapersLanguage } from '@/lib/papersStep';
 import { STATEMENT_STRINGS } from '@/lib/statement/strings';
+import { TWO_MONTHS_LABEL } from '@/lib/twoMonths';
 
 /** history = GCash or bank history · payslips = a job's payslips · earnings = a seller's / rider's earnings · lands = where the pay arrives */
 export type GuideKey = 'history' | 'payslips' | 'earnings' | 'lands';
@@ -97,6 +98,7 @@ export function stripFor(row: GuideRow, lang: PapersLanguage): GuideShot[] | nul
    if (!codeTakesGuide(code)) return null;
    const w = guideWords(lang);
    if (guide === 'history') {
+      if (row.label === TWO_MONTHS_LABEL && code !== 'no_money') return firstShots('history', lang);
       if (code === 'short_history')
          return [
             { slot: 'history-scroll', ok: true, caption: w.sheet.history.ok },
@@ -150,7 +152,11 @@ export const signupProofGuide = (work: 'job' | 'sell' | 'family', payday: string
    work === 'job' && payday === 'd1530' ? 'payslips' : null;
 
 /** A /proof ask's pictures, and what a tap on them does: the example sheet, or (sheet false) straight to the picker. */
-export type AskGuide = { guide: Exclude<GuideKey, 'lands'>; sheet: boolean };
+export type AskGuide = {
+   guide: Exclude<GuideKey, 'lands'>;
+   sheet: boolean;
+   /** Over $20: the two-month sheet (TwoMonthsBody). */ twoMonths?: true;
+};
 
 /**
  * A /proof link's file ask, by its id, never by words (hand-written asks want "your latest payslip", receipts…):
@@ -163,7 +169,7 @@ export type AskGuide = { guide: Exclude<GuideKey, 'lands'>; sheet: boolean };
  */
 export function guideForAsk(item: { id: string; label: string }): AskGuide | null {
    const guide = guideFor({ id: item.id as Paper['id'], label: item.label });
-   if (guide && guide !== 'lands') return { guide, sheet: true };
+   if (guide && guide !== 'lands') return { guide, sheet: true, ...(item.label === TWO_MONTHS_LABEL ? { twoMonths: true as const } : {}) };
    if (item.id === 'cf_payslips') return { guide: 'payslips', sheet: true };
    if (item.id === 'wallet' || item.id === 'cf_bank') return { guide: 'history', sheet: false };
    return null;
@@ -251,16 +257,18 @@ export function sendPageLanguage(
 }
 
 // ── remembered: the first-tap sheet shows once per paper ────────────────────────────────────────────────────────
-const SEEN_KEY = (id: PaperId) => `papers_guide_seen:${id}`;
+/** Two months has its own sheet: seeing the one-month one does not count. */
+type SeenId = PaperId | 'papers_history_two';
+const SEEN_KEY = (id: SeenId) => `papers_guide_seen:${id}`;
 /** Has this phone already shown that paper's sheet? Storage blocked (private mode, in-app browsers) = no. */
-export function guideSeen(id: PaperId): boolean {
+export function guideSeen(id: SeenId): boolean {
    try {
       return window.localStorage.getItem(SEEN_KEY(id)) === '1';
    } catch {
       return false;
    }
 }
-export function markGuideSeen(id: PaperId): void {
+export function markGuideSeen(id: SeenId): void {
    try {
       window.localStorage.setItem(SEEN_KEY(id), '1');
    } catch {

@@ -2,6 +2,7 @@
 // (which reads the histories) so the loan-request function only carries this much.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { currencyOf, PER_USD, typedMoney } from './foreignPay.ts';
 import { landedInstead } from './payLanded.ts';
 
 export type PayRoute = {
@@ -11,8 +12,11 @@ export type PayRoute = {
    when: 'once' | 'twice' | 'weekly' | 'changes';
    /** Days of the month; 31 = the last day. Empty for weekly and changes. */
    days: number[];
-   /** Pesos each time they are paid; for "changes", in a normal month. */
+   /** Pesos each time they are paid; for "changes", in a normal month. Always pesos, whatever they typed it in. */
    amount: number;
+   /** What they typed, when it was in another currency (JPY); both missing = pesos. */
+   currency?: string;
+   typed?: number;
    who: 'employer' | 'customers' | 'family';
    from: string | null;
    /** The account they named first, when they changed it on the form (change_pay_account). */
@@ -47,7 +51,7 @@ export const payRouteSaid = (r: PayRoute): string => {
    const ord = (d: number) => (d === 31 ? 'the last day' : `the ${d}${d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'}`);
    const when = r.when === 'weekly' ? 'every week' : r.when === 'changes' ? 'a month, days change' : `on ${r.days.map(ord).join(' and ')}`;
    const who = r.who === 'customers' ? 'from customers' : `from ${r.from}${r.who === 'family' ? ' (family)' : ''}`;
-   return `₱${num(r.amount)} ${when}, ${who}, into ${where(r)}${r.was ? ` (first said ${r.was})` : ''}`;
+   return `${typedMoney(r)} ${when}, ${who}, into ${where(r)}${r.was ? ` (first said ${r.was})` : ''}`;
 };
 
 /** A saved answer, or null when it is missing or not one. Pure. */
@@ -59,7 +63,9 @@ export const payRouteFrom = (v: unknown): PayRoute | null => {
    if ((o.when === 'once' && days.length !== 1) || (o.when === 'twice' && days.length !== 2)) return null;
    // One line each, as short as the card allows: these go into a team message.
    const line = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '') || null;
-   return { where: o.where!, account: line(o.account, 40), when: o.when!, days, amount: o.amount!, who: o.who!, from: line(o.from, 60), ...(line(o.was, 40) ? { was: line(o.was, 40) } : {}) };
+   const code = currencyOf(o.currency);
+   const own = code !== 'PHP' && PER_USD[code] && Number.isFinite(o.typed) && (o.typed as number) > 0 ? { currency: code, typed: o.typed } : {};
+   return { where: o.where!, account: line(o.account, 40), when: o.when!, days, amount: o.amount!, ...own, who: o.who!, from: line(o.from, 60), ...(line(o.was, 40) ? { was: line(o.was, 40) } : {}) };
 };
 
 type Svc = Pick<SupabaseClient, 'from'>;
@@ -85,7 +91,7 @@ export const loadPayRouteLines = async (svc: Svc, userId: string | null | undefi
       const [u, c, l] = await Promise.all([
          svc.from('users').select('pay_route, pay_route_at').eq('id', userId).maybeSingle(),
          svc.from('pay_route_checks').select('status, detail, payday, route_at').eq('user_id', userId).maybeSingle(),
-         svc.from('pay_landings').select('status, payslip_net, landed_on, landed_in').eq('user_id', userId).maybeSingle()
+         svc.from('pay_landings').select('status, payslip_net, currency, landed_on, landed_in').eq('user_id', userId).maybeSingle()
       ]);
       const user = u.error ? null : (u.data as { pay_route?: unknown; pay_route_at?: string | null } | null);
       const route = payRouteFrom(user?.pay_route);

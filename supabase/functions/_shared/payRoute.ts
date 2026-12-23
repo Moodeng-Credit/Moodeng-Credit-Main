@@ -9,7 +9,8 @@
 // payRouteCheck is pure (no I/O, no clock); refreshPayRoute loads, works it out and saves one row per person.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { computeMetrics, type Extracted, type ExtractedTransaction, notIncomeRows, PER_USD } from './incomeDocs.ts';
+import { computeMetrics, type Extracted, type ExtractedTransaction, notIncomeRows } from './incomeDocs.ts';
+import { isJapanesePay, toPhp, typedMoney } from './foreignPay.ts';
 import { bankOf, coversPayday, type HistoryDoc, refreshPayLanding } from './payLanding.ts';
 import { matchGambling } from './intakeInterviewSignals.ts';
 import { fromOwnNumber, LINE_WORDS, onlyTheirName } from './ownName.ts';
@@ -30,6 +31,7 @@ const LOOK_BACK = 90;
 const EARLY = 4;
 const LATE = 5;
 const PAY_WORD = /\b(payroll|salary|sahod|sweldo|wages?|pay\s?out)\b/i;
+const saysPay = (text: string) => PAY_WORD.test(text) || isJapanesePay(text);
 
 /** Their paydays from `today` back, newest first. A 29, 30 or 31 in a short month is that month's last day. Pure. */
 export const paydaysBack = (days: number[], today: string, back = LOOK_BACK): string[] => {
@@ -104,7 +106,7 @@ export const senderMatches = (said: string | null, t: Pick<ExtractedTransaction,
       if (got.length === 1) {
          // One word of several: yes when no other name is printed, and the initial right after it fits ("MARIA S.").
          const saidJoined = all.join('');
-         const another = words(seen ?? '').some((w) => w.length >= 3 && !COMMON.has(w) && !LINE_WORDS.has(w) && !PAY_WORD.test(w) && !bankOf(w) && !saidJoined.includes(w));
+         const another = words(seen ?? '').some((w) => w.length >= 3 && !COMMON.has(w) && !LINE_WORDS.has(w) && !saysPay(w) && !bankOf(w) && !saidJoined.includes(w));
          if (another) return person ? false : null;
          const next = line[line.indexOf(got[0]) + 1] ?? '';
          return line.includes(got[0]) && /^[a-z]$/.test(next) && !all.some((w) => w !== got[0] && w[0] === next) ? null : true;
@@ -122,29 +124,25 @@ export const senderMatches = (said: string | null, t: Pick<ExtractedTransaction,
       return hidden.some(same) ? true : null;
    }
    // "Payroll credit", a bank's own name, a number: nobody is named.
-   if (!seen || PAY_WORD.test(seen) || bankOf(seen) || !/[a-z]{3}/i.test(seen)) return null;
+   if (!seen || saysPay(seen) || bankOf(seen) || !/[a-z]{3}/i.test(seen)) return null;
    return false;
 };
 
 const lineOf = (t: Pick<ExtractedTransaction, 'description' | 'source_text'>) => t.description?.trim() || t.source_text || '';
 /** Did the borrower send this money themselves? A payroll line prints the worker's name, so there it says nothing. Pure. */
 export const underOwnName = (t: Pick<ExtractedTransaction, 'description' | 'source_text'>, name: string | null | undefined): boolean =>
-   !PAY_WORD.test(textOf(t)) && onlyTheirName(lineOf(t), name);
+   !saysPay(textOf(t)) && onlyTheirName(lineOf(t), name);
 /** Money in from the borrower themselves around payday: a question for the team, never their pay. */
 const ownMoneyNote = (money: string, day: string, byNumber: boolean): string =>
    `${money} came in ${byNumber ? 'from their own number' : 'under their own name'} on ${day}: ask which account it came from`;
 
 type Row = { t: ExtractedTransaction; h: HistoryDoc; php: number | null; day: string };
-const phpOf = (amount: number, currency: string | null | undefined): number | null => {
-   const rate = PER_USD[(currency ?? 'PHP').toUpperCase()];
-   return rate ? (amount / rate) * PER_USD.PHP : null;
-};
 /** Money in that could be pay: never a refund, a loan paid out, or their own money coming back. */
 const moneyIn = (h: HistoryDoc): Row[] => {
    const not = new Set(notIncomeRows(h.transactions).filter((x) => x.kind === 'loan' || x.kind === 'reversal').flatMap((x) => x.refs));
    return h.transactions.flatMap((t, i) => {
       const day = dayOf(t.date);
-      return t.amount > 0 && day && !not.has(`T${i + 1}`) ? [{ t, h, day, php: phpOf(t.amount, h.currency) }] : [];
+      return t.amount > 0 && day && !not.has(`T${i + 1}`) ? [{ t, h, day, php: toPhp(t.amount, h.currency) }] : [];
    });
 };
 const printed = (r: Row) => `${(r.h.currency ?? 'PHP').toUpperCase() === 'PHP' ? '₱' : `${r.h.currency} `}${num(r.t.amount)}`;
@@ -231,7 +229,7 @@ export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: strin
       const long = only ? all.filter((h) => moneyIn(h).some((x) => x.day >= from && only(x))) : all;
       if (!long.length) return notThere(null, all[0]);
       const aMonth = (h: HistoryDoc): number | null => {
-         if (!only) return phpOf(computeMetrics(h as Extracted).income_in ?? 0, h.currency);
+         if (!only) return toPhp(computeMetrics(h as Extracted).income_in ?? 0, h.currency);
          const php = moneyIn(h).filter((x) => x.day >= from && only(x)).map((x) => x.php);
          return php.includes(null) ? null : php.reduce((sum: number, n) => sum + (n ?? 0), 0) / Math.max(1, span(h) / 30.4);
       };
@@ -242,12 +240,12 @@ export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: strin
       const ok = best.php == null ? null : best.php >= said * 0.75;
       const money = best.php == null ? `money in ${best.h.currency}, not compared` : `about ₱${num(best.php)} a month comes in`;
       const at = printedBank(best.h) ?? where(r);
-      return { ...NONE, status: ok === false ? 'mismatch' : 'matched', seen_in: at, monthly: best.php == null ? null : Math.round(best.php), amount_ok: ok, detail: `${at}: ${money}${ok === false ? `, they said ₱${num(said)}` : ''}.` };
+      return { ...NONE, status: ok === false ? 'mismatch' : 'matched', seen_in: at, monthly: best.php == null ? null : Math.round(best.php), amount_ok: ok, detail: `${at}: ${money}${ok === false ? `, they said ${typedMoney(r, perMonth[r.when])}` : ''}.` };
    };
    if (r.who === 'customers') return asTotal();
 
    // "CASINO PLUS payout" is no pay.
-   const payWord = (x: Row) => PAY_WORD.test(textOf(x.t)) && !matchGambling(textOf(x.t));
+   const payWord = (x: Row) => saysPay(textOf(x.t)) && !matchGambling(textOf(x.t));
    const nameOn = (x: Row) => idName || (x.h as Partial<Extracted>).holder_name;
    const senderOk = (x: Row): boolean | null => {
       const ok = senderMatches(r.from, x.t, r.who === 'family');
@@ -407,8 +405,8 @@ export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: strin
       missing,
       dayOk === false ? `paid on ${dayMonth(x.day)}, not ${r.days.map((d) => (d === 31 ? 'the last day' : `day ${d}`)).join(' or ')}` : null,
       amountOk !== false ? null
-      : r.when === 'changes' ? `about ₱${num(monthly ?? 0)} a month came in, they said ₱${num(r.amount)}`
-      : `${printedSeen}${foreign ? ` (about ₱${num(x.php ?? 0)})` : ''} came in, they said ₱${num(r.amount)}`,
+      : r.when === 'changes' ? `about ₱${num(monthly ?? 0)} a month came in, they said ${typedMoney(r)}`
+      : `${printedSeen}${foreign ? ` (about ₱${num(x.php ?? 0)})` : ''} came in, they said ${typedMoney(r)}`,
       own && fromSelf(x) ? ownNote(x)
       : own ? `${printed(x)} on ${dayMonth(x.day)} came in as “${(x.t.description || x.t.source_text || '').replace(/\s+/g, ' ').trim().slice(0, 40)}”, which can be their own money`
       : sender === false ? `sent by “${seenBy}”, they said ${r.from}`

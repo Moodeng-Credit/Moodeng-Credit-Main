@@ -67,6 +67,12 @@ const NOT_FROM_PERSON = /outgoing|outbound|operator|bot_message|unsubscri|block|
 const FROM_PERSON = /subscri|incoming|message/i;
 
 const PAYLOAD_MAX_CHARS = 4000;
+/**
+ * Photos kept from one message. It was 6: a borrower sent 17 bank screenshots in one message and 11 were dropped without
+ * a word (2026-12-23). The same number as messengerPhotoIntake.MAX_FILES and the income_documents trigger.
+ */
+export const MAX_MESSAGE_PHOTOS = 30;
+const MAX_MESSAGE_FILES = 10;
 // Messenger's 👍 like: small, medium, large.
 const LIKE_STICKERS = new Set(['369239263222822', '369239343222814', '369239383222810']);
 
@@ -99,7 +105,7 @@ const readMessage = (e: Json, contact: Json | null, incoming: boolean) => {
       .filter((a) => a && /image/i.test(asString(a.type) ?? ''))
       .map((a) => asString(asObject(a!.payload)?.url))
       .filter((u): u is string => !!u && /^https:\/\//.test(u))
-      .slice(0, 6);
+      .slice(0, MAX_MESSAGE_PHOTOS);
    const videoUrls = others
       .filter((a) => a && /video/i.test(asString(a.type) ?? ''))
       .map((a) => asString(asObject(a!.payload)?.url))
@@ -109,7 +115,7 @@ const readMessage = (e: Json, contact: Json | null, incoming: boolean) => {
       .filter((a) => a && asString(a.type) === 'file')
       .map((a) => asString(asObject(a!.payload)?.url))
       .filter((u): u is string => !!u && /^https:\/\//.test(u))
-      .slice(0, 6);
+      .slice(0, MAX_MESSAGE_FILES);
    // A like counts as a typed 👍 (so "ok"-style handlers answer it); other stickers stay an attachment.
    return {
       // (contact.last_message for a sticker is no text of theirs, so the like wins over it.)

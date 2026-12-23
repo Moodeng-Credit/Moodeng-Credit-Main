@@ -32,5 +32,14 @@ export function useMyPapersAtOpen(enabled: boolean) {
    const refreshIncomeFacts = useCallback(async () => {
       await queryClient?.refetchQueries({ queryKey: ['income-doc-requirement'] }).catch(() => undefined);
    }, [queryClient]);
-   return { off: answer?.value?.on === false, on: answer?.value?.on === true, known: answer !== null, refreshIncomeFacts };
+   // Over this amount they would need a longer history than we have: said at the amount field, before the rest of the form.
+   const two =
+      answer?.value?.on === true && answer.value.papers.some((p) => p.id === 'papers_history') ? answer.value.twoMonths : undefined;
+   return {
+      twoMonthsOver: two && !two.have ? two.over : null,
+      off: answer?.value?.on === false,
+      on: answer?.value?.on === true,
+      known: answer !== null,
+      refreshIncomeFacts
+   };
 }

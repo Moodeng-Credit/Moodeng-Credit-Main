@@ -1,6 +1,7 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { parseSendPulseEvents } from './sendpulseEvents.ts';
+import { MAX_FILES } from './messengerPhotoIntake.ts';
+import { MAX_MESSAGE_PHOTOS, parseSendPulseEvents } from './sendpulseEvents.ts';
 
 const NOW = Date.parse('2026-09-29T07:23:00Z');
 
@@ -192,4 +193,21 @@ Deno.test('a video they sent: Messenger’s shape (type video, payload.url) give
    assertEquals([b.hasAttachment, b.videoUrls], [true, []]);
    const c = parseSendPulseEvents([vid([{ type: 'file', payload: { url: 'https://cdn.fbsbx.com/v/a.mov' } }])], NOW)[0];
    assertEquals([c.hasAttachment, c.videoUrls, c.imageUrls], [true, [], []]);
+});
+
+Deno.test('every photo of one message is kept, up to 30, in the order sent (17 bank screenshots came as 6, 2026-12-23)', () => {
+   const message = (n: number) => ({
+      ...subscribe,
+      title: 'incoming_message',
+      contact: { ...subscribe.contact, last_message: null },
+      info: { message: { channel_data: { message: { attachments: Array.from({ length: n }, (_, i) => ({ type: 'image', payload: { url: `https://scontent.xx.fbcdn.net/v/${i}.jpg?x=1` } })) } } } }
+   });
+   const urls = parseSendPulseEvents([message(17)], NOW)[0].imageUrls;
+   assertEquals([urls.length, urls[0], urls[16]], [17, 'https://scontent.xx.fbcdn.net/v/0.jpg?x=1', 'https://scontent.xx.fbcdn.net/v/16.jpg?x=1']);
+   assertEquals(parseSendPulseEvents([message(40)], NOW)[0].imageUrls.length, MAX_MESSAGE_PHOTOS);
+});
+
+Deno.test('the bot, the intake and the database keep the same number of photos', async () => {
+   const sql = await Deno.readTextFile(new URL('../../migrations/20261223213000_income_documents_30_files.sql', import.meta.url));
+   assertEquals([MAX_FILES, Number(sql.match(/where i <= (\d+)/)?.[1])], [MAX_MESSAGE_PHOTOS, MAX_MESSAGE_PHOTOS]);
 });

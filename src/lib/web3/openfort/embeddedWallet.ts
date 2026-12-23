@@ -4,35 +4,40 @@
 // `feeSponsorship` (our gas policy) so the borrower never needs ETH — the paymaster covers
 // gas, including the very first send that also deploys the smart account. None of it touches
 // wagmi/RainbowKit, so the Base rail is untouched.
-
 import { AccountTypeEnum, ChainTypeEnum, type EmbeddedAccount, EmbeddedState, type Provider, RecoveryMethod } from '@openfort/openfort-js';
-import { type Chain, createPublicClient, createWalletClient, custom, erc20Abi, http, parseAbi, parseUnits } from 'viem';
+import {
+   type Chain,
+   createPublicClient,
+   createWalletClient,
+   custom,
+   erc20Abi,
+   fallback,
+   http,
+   isAddressEqual,
+   parseAbi,
+   parseUnits,
+   recoverMessageAddress
+} from 'viem';
 import { base, baseSepolia } from 'viem/chains';
 
+import { BASE_RPC_URLS, pickBaseRpcUrl } from '@/lib/web3/baseAlchemy';
 import { autoRepaySessionPlan, readRegisteredSession } from '@/lib/web3/openfort/autoRepaySession';
 import { getOpenfortClient } from '@/lib/web3/openfort/client';
-import { OPENFORT_CHAIN_ID, OPENFORT_POLICY_ID, getOpenfortUsdcAddress } from '@/lib/web3/openfort/config';
+import { getOpenfortUsdcAddress, OPENFORT_CHAIN_ID, OPENFORT_POLICY_ID } from '@/lib/web3/openfort/config';
+import { hashOfPendingKey, isPendingRegistrationError } from '@/lib/web3/openfort/pendingAutoPayKey';
 import { InstantWalletReconnectError, isLostSignerError } from '@/lib/web3/openfort/sendErrors';
-import { createShieldEncryptionSession, prepareInstantWalletGas } from '@/lib/web3/openfort/shieldSession';
+import { createShieldEncryptionSession, fetchPendingAutoPayKey, prepareInstantWalletGas } from '@/lib/web3/openfort/shieldSession';
 
 // The viem chain the embedded wallet transacts on, resolved from config so test mode (Base
 // Sepolia) and prod (Base mainnet) both build a correctly-chained wallet client.
 const openfortChain: Chain = OPENFORT_CHAIN_ID === baseSepolia.id ? baseSepolia : base;
 
-// Route Openfort's reads through our provisioned Alchemy endpoint when we have one — same
-// non-blocked infra the wagmi transports use (src/config/wagmiConfig.tsx). Falls back to
-// Openfort's managed RPC (api.openfort.io, also not ISP-blocked) when no key is set.
-// Prod's VITE_ALCHEMY_ID was the literal placeholder "your_alchemy_id", which built a dead RPC
-// URL (…/v2/your_alchemy_id). With no fallback here, every embedded-wallet send failed at network
-// detection ("could not detect network"), so the account never deployed and 0 userOps ever landed
-// — the Base rail only survived because its wagmi transport falls back to a public RPC. Treat a
-// missing/placeholder key as absent and fall back to a known-good public Base Alchemy key
-// (client-exposed by design, like every VITE_ key). A real VITE_ALCHEMY_ID still takes precedence.
-const DEFAULT_BASE_ALCHEMY_ID = 'E5yDrf19k4QC9THtY7xec';
-const rawAlchemyId = import.meta.env.VITE_ALCHEMY_ID?.trim();
-const ALCHEMY_ID = rawAlchemyId && rawAlchemyId !== 'your_alchemy_id' ? rawAlchemyId : DEFAULT_BASE_ALCHEMY_ID;
-const openfortChains: Record<number, string> | undefined =
-   OPENFORT_CHAIN_ID === base.id ? { [base.id]: `https://base-mainnet.g.alchemy.com/v2/${ALCHEMY_ID}` } : undefined;
+// How the wallet reaches Base: our Alchemy endpoint, then public ones (baseAlchemy.ts). The library holds ONE
+// url for the life of the tab and every send starts by asking it for the network, so a dead url fails every
+// send ("could not detect network": the placeholder key once, the used-up monthly limit on 2026-12-23).
+// So the url is checked before the library gets it.
+const openfortChains = async (): Promise<Record<number, string> | undefined> =>
+   OPENFORT_CHAIN_ID === base.id ? { [base.id]: await pickBaseRpcUrl() } : undefined;
 
 // Dedupe concurrent provisioning: both the connect tap and an on-demand send can trigger it, and
 // a rapid connect-then-pay must not mint two Shield sessions or run configure() twice. Callers
@@ -88,9 +93,10 @@ export const ensureEmbeddedWalletReady = async (): Promise<EmbeddedAccount> => {
 /** The sponsored EIP-1193 provider for the (already-configured) embedded wallet. */
 export const getEmbeddedProvider = async (): Promise<Provider> => {
    const openfort = getOpenfortClient();
+   const chains = await openfortChains();
    return openfort.embeddedWallet.getEthereumProvider({
       feeSponsorship: OPENFORT_POLICY_ID || undefined,
-      chains: openfortChains,
+      chains,
       // The SDK announces this provider over EIP-6963 by default, so wagmi picked it up as an
       // injected "Openfort" wallet and auto-connected it mid-send. useWalletSync then saw a
       // borrower on a non-Base wallet, toasted "Use your Instant Wallet or a Base Account" at
@@ -114,17 +120,26 @@ const waitForSignerTeardown = async (): Promise<void> => {
    }
 };
 
+// One reset at a time: auto-pay setup in the background and a tap on Pay can both find the signer gone, and a second
+// logout would tear down the signer the first one is rebuilding.
+let resetInFlight: Promise<void> | null = null;
+
 /**
  * Throw away this tab's Openfort session — the stored account, the third-party login it cached,
  * and the signer iframe with its persisted state — so the next provision starts as clean as a
  * fresh login. That's what got the stuck Safari borrower paid; doing it here means they don't
  * have to find it themselves. Does not touch the wallet itself or the Moodeng session.
  */
-const resetEmbeddedSigner = async (): Promise<void> => {
-   await getOpenfortClient()
-      .auth.logout()
-      .catch(() => undefined);
-   await waitForSignerTeardown();
+const resetEmbeddedSigner = (): Promise<void> => {
+   resetInFlight ??= (async () => {
+      await getOpenfortClient()
+         .auth.logout()
+         .catch(() => undefined);
+      await waitForSignerTeardown();
+   })().finally(() => {
+      resetInFlight = null;
+   });
+   return resetInFlight;
 };
 
 const sendUsdcOnce = async ({ to, usdAmount }: { to: string; usdAmount: string }): Promise<`0x${string}`> => {
@@ -161,7 +176,12 @@ const VAULT_REPAY_ABI = parseAbi([
    'function getLoan(string loanId) view returns (uint256 loanPrincipal, uint256 interest, uint256 dueDate, bool pastDue, uint256 totalDueLeft)'
 ]);
 
-const vaultReader = () => createPublicClient({ chain: openfortChain, transport: http(openfortChains?.[openfortChain.id]) });
+// With backups: a failed read here sends a vault loan's repayment to the lending wallet instead of the vault.
+const vaultReader = () =>
+   createPublicClient({
+      chain: openfortChain,
+      transport: openfortChain.id === base.id ? fallback(BASE_RPC_URLS.map((url) => http(url))) : http()
+   });
 
 /**
  * Whether the vault still owes at least `usdAmount` on this loan. The vault reverts a repay on a loan it
@@ -336,6 +356,34 @@ const SESSION_KEYS_ABI = parseAbi([
    'function sessionKeys(address key) view returns (uint48 validAfter, uint48 validUntil, uint48 limit, bool masterSessionKey, bool whitelisting, address registrarAddress)'
 ]);
 
+type AutoRepayGrantArgs = {
+   vault: string;
+   owedUsd: number;
+   sessionAddress: string;
+   validUntil: Date;
+   callLimit: number;
+   /** Their saved wallet: never set anything up on a different account. */
+   expectedAddress: string;
+};
+type AutoRepayGrant = { sessionId: string; allowance: number; validUntil: Date };
+
+/** Sign the key Openfort kept from a setup that stopped halfway (pendingAutoPayKey.ts checks it first). */
+const finishPendingAutoPayKey = async (args: AutoRepayGrantArgs): Promise<void> => {
+   const pending = await fetchPendingAutoPayKey();
+   if (!pending) throw new Error('pending key: Openfort shows none');
+   const hash = hashOfPendingKey(pending, {
+      wallet: args.expectedAddress,
+      sessionKey: args.sessionAddress,
+      vault: args.vault,
+      chainId: openfortChain.id
+   });
+   const openfort = getOpenfortClient();
+   const signature = await openfort.embeddedWallet.signMessage(hash, { hashMessage: true, arrayifyMessage: true });
+   const signer = await recoverMessageAddress({ message: { raw: hash }, signature: signature as `0x${string}` });
+   if (!isAddressEqual(signer, pending.owner as `0x${string}`)) throw new Error('pending key: signed by another owner');
+   await openfort.proxy.sendSignatureSessionRequest(pending.id, signature);
+};
+
 /**
  * Auto-pay setup for one vault loan (migration 20261202013000_auto_repay.sql). Runs silently: the wallet is
  * unlocked the same way a send does it (automatic recovery, no prompt), and only if it is the borrower's own:
@@ -346,17 +394,10 @@ const SESSION_KEYS_ABI = parseAbi([
  *      the same registration, and it is renewed when it can't do this loan (autoRepaySession.ts).
  * Returns the session id and how long it lasts. Throws on any failure (the caller records it and tries again another day).
  */
-export const grantAutoRepaySession = async (args: {
-   vault: string;
-   owedUsd: number;
-   sessionAddress: string;
-   validUntil: Date;
-   callLimit: number;
-   /** Their saved wallet: never set anything up on a different account. */
-   expectedAddress: string;
-}): Promise<{ sessionId: string; allowance: number; validUntil: Date }> => {
+const grantAutoRepaySessionOnce = async (args: AutoRepayGrantArgs): Promise<AutoRepayGrant> => {
    const account = await ensureEmbeddedWalletReady();
-   if (account.address.toLowerCase() !== args.expectedAddress.toLowerCase()) throw new Error('wallet on this device is not their saved wallet');
+   if (account.address.toLowerCase() !== args.expectedAddress.toLowerCase())
+      throw new Error('wallet on this device is not their saved wallet');
    if (account.accountType !== AccountTypeEnum.SMART_ACCOUNT) throw new Error(`unsupported account type ${account.accountType}`);
    const usdc = getOpenfortUsdcAddress();
    if (!usdc) throw new Error('USDC is not configured for the active chain.');
@@ -405,23 +446,50 @@ export const grantAutoRepaySession = async (args: {
       for (let i = 0; i < 10 && (await registered()); i++) await new Promise((r) => setTimeout(r, 2000));
    }
    const expiry = Math.max(3600, Math.floor((args.validUntil.getTime() - Date.now()) / 1000));
-   const granted = (await provider.request({
-      method: 'wallet_grantPermissions',
-      params: [
-         {
-            signer: { type: 'account', data: { id: args.sessionAddress } },
-            expiry,
-            permissions: [
-               {
-                  type: 'contract-call',
-                  data: { address: spender, calls: [] },
-                  policies: [{ type: { custom: 'call-limit' }, data: { limit: args.callLimit } }]
-               }
-            ]
-         }
-      ]
-   })) as { permissionsContext?: string } | null;
+   let granted: { permissionsContext?: string } | null;
+   try {
+      granted = (await provider.request({
+         method: 'wallet_grantPermissions',
+         params: [
+            {
+               signer: { type: 'account', data: { id: args.sessionAddress } },
+               expiry,
+               permissions: [
+                  {
+                     type: 'contract-call',
+                     data: { address: spender, calls: [] },
+                     policies: [{ type: { custom: 'call-limit' }, data: { limit: args.callLimit } }]
+                  }
+               ]
+            }
+         ]
+      })) as { permissionsContext?: string } | null;
+   } catch (err) {
+      if (!isPendingRegistrationError(err)) throw err;
+      let failed: unknown = null;
+      await finishPendingAutoPayKey(args).catch((e) => (failed = e));
+      // The wallet itself says whether the key is there (another tab may have finished it).
+      let now = await registered();
+      for (let i = 0; i < 10 && !now && !failed; i++) {
+         await new Promise((r) => setTimeout(r, 2000));
+         now = await registered();
+      }
+      if (now && now.callsLeft > 0 && now.validUntil.getTime() > Date.now())
+         return { sessionId: `registered:${sessionKey}`, allowance: allowed, validUntil: now.validUntil };
+      throw failed ?? new Error('pending key: signed, but not on the wallet yet');
+   }
    const sessionId = granted?.permissionsContext ?? '';
    if (!sessionId) throw new Error('Openfort returned no session id');
    return { sessionId, allowance: allowed, validUntil: args.validUntil };
+};
+
+/** As above, with one more try after a reset when this tab has lost its signer (nothing was signed then), like a send. */
+export const grantAutoRepaySession = async (args: AutoRepayGrantArgs): Promise<AutoRepayGrant> => {
+   try {
+      return await grantAutoRepaySessionOnce(args);
+   } catch (err) {
+      if (!isLostSignerError(err)) throw err;
+   }
+   await resetEmbeddedSigner();
+   return grantAutoRepaySessionOnce(args);
 };

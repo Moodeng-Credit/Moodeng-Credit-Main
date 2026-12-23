@@ -1212,7 +1212,7 @@ function PaidPopup({ amount, count, onClose }: { amount: number; count: number; 
             className="w-full max-w-[340px] rounded-[24px] bg-white px-5 pb-6 pt-5 text-center dark:bg-[#1d1726]"
             onClick={(e) => e.stopPropagation()}
          >
-            <img src="/hippos/party.png" alt="" className="mx-auto h-[130px] w-auto" />
+            <img src="/hippos/party.webp" width={480} height={424} alt="" className="mx-auto h-[130px] w-auto" />
             <p id="aff-paid-title" className="mt-2 text-[30px] font-black italic leading-9 text-[#6b55f7] dark:text-[#b3a6ff]">
                You got paid {money(amount)}!
             </p>

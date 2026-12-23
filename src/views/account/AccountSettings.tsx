@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { useConnectModal } from '@rainbow-me/rainbowkit';
 import { AlertCircle, ArrowLeft, Camera, CheckCircle2, ChevronRight, Clock3, ExternalLink, WalletCards } from 'lucide-react';
@@ -26,7 +26,8 @@ import { WALLET_CONNECTOR_NAMES } from '@/config/wagmiConfig';
 import { useLocalization } from '@/i18n';
 import { copyTextFromTap } from '@/lib/inAppHandoff';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
-import { checkPhPhone, formatPhPhone, isPlaceholderEmail, isSmsLoginEnabled, SMS_NON_PH_MESSAGE } from '@/lib/phoneAuth';
+import { isNetworkError, NETWORK_ERROR_MESSAGE } from '@/lib/otpErrors';
+import { checkPhPhone, EMAIL_CODE_LENGTH, formatPhPhone, isPlaceholderEmail, isSmsLoginEnabled, SMS_NON_PH_MESSAGE } from '@/lib/phoneAuth';
 import { uploadAvatarForCurrentUser } from '@/lib/supabase/avatarStorage';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { getVerificationUiState, VERIFICATION_STATE_LABEL, type VerificationUiState } from '@/lib/verificationUiState';
@@ -313,18 +314,25 @@ function PasswordInput({
    placeholder?: string;
 }) {
    const [visible, setVisible] = useState(false);
+   const inputId = useId();
    return (
       <div className="flex flex-col gap-md-1 w-full">
-         <p className="text-md-b2 font-semibold text-md-heading">{label}</p>
+         <label htmlFor={inputId} className="text-md-b2 font-semibold text-md-heading">{label}</label>
          <div className="flex items-center bg-md-neutral-100 border border-md-neutral-600 rounded-md-input shadow-md-card px-md-3 py-md-2 overflow-hidden">
             <input
+               id={inputId}
                type={visible ? 'text' : 'password'}
                value={value}
                onChange={(e) => onChange(e.target.value)}
                placeholder={placeholder}
                className="flex-1 bg-transparent text-md-b1 text-md-neutral-1200 outline-none min-w-0"
             />
-            <button type="button" onClick={() => setVisible(!visible)} className="shrink-0 ml-2">
+            <button
+               type="button"
+               onClick={() => setVisible(!visible)}
+               aria-label={visible ? 'Hide password' : 'Show password'}
+               className="-my-2.5 -ml-1 -mr-3 flex h-11 w-11 shrink-0 items-center justify-center"
+            >
                <div
                   className="w-5 h-5 bg-md-neutral-1000"
                   style={{
@@ -391,7 +399,7 @@ function ChangePasswordModal({ isOpen, onClose, authPhone }: { isOpen: boolean; 
       const { error: verifyError } = await supabase.auth.signInWithPassword({ ...signInId, password: oldPassword });
       if (verifyError) {
          setIsSubmitting(false);
-         setError('Current password is incorrect');
+         setError(isNetworkError(verifyError) ? NETWORK_ERROR_MESSAGE : 'Current password is incorrect');
          return;
       }
 
@@ -430,7 +438,7 @@ function ChangePasswordModal({ isOpen, onClose, authPhone }: { isOpen: boolean; 
                   />
                </div>
             </div>
-            {error ? <p className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
+            {error ? <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
             <button
                type="button"
                disabled={isSubmitting}
@@ -549,7 +557,7 @@ function AddPhoneModal({ isOpen, onClose, onAdded }: { isOpen: boolean; onClose:
       const { error: verifyError } = await getSupabaseBrowserClient().auth.verifyOtp({ phone: e164, token: code, type: 'phone_change' });
       setIsSubmitting(false);
       if (verifyError) {
-         setError('That code did not work. Check the latest text from Moodeng.');
+         setError(isNetworkError(verifyError) ? NETWORK_ERROR_MESSAGE : 'That code did not work. Check the latest text from Moodeng.');
          return;
       }
       showToast(TOAST_TYPES.SUCCESS, 'Phone added', `You can now log in with a code sent to ${formatPhPhone(e164)}.`);
@@ -604,7 +612,7 @@ function AddPhoneModal({ isOpen, onClose, onAdded }: { isOpen: boolean; onClose:
                   className="w-full bg-md-neutral-100 border border-md-neutral-600 rounded-md-input shadow-md-card px-md-3 py-md-2 text-center text-md-h5 tracking-[0.18em] text-md-neutral-1200 outline-none"
                />
             )}
-            {error ? <p className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
+            {error ? <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
             <button
                type="button"
                disabled={isSubmitting}
@@ -638,6 +646,9 @@ function ChangeEmailModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
    const [error, setError] = useState('');
    const [isSubmitting, setIsSubmitting] = useState(false);
    const [isResending, setIsResending] = useState(false);
+   const newEmailId = useId();
+   const confirmEmailId = useId();
+   const codeId = useId();
 
    const resetForm = () => {
       setStep('enterEmail');
@@ -663,18 +674,22 @@ function ChangeEmailModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
 
    const handleSendCode = async () => {
       setError('');
-      if (!newEmail || !confirmEmail) {
+      // Accounts are saved in small letters, and a phone keyboard likes to start with a capital.
+      const email = newEmail.trim().toLowerCase();
+      const again = confirmEmail.trim().toLowerCase();
+      if (!email || !again) {
          setError('All fields are required');
          return;
       }
-      if (newEmail !== confirmEmail) {
+      if (email !== again) {
          setError('Emails do not match');
          return;
       }
 
       setIsSubmitting(true);
       try {
-         await sendChangeRequest(newEmail);
+         await sendChangeRequest(email);
+         setNewEmail(email);
          setCode('');
          setStep('enterCode');
       } catch (sendError) {
@@ -714,7 +729,9 @@ function ChangeEmailModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
          showToast(TOAST_TYPES.SUCCESS, 'Email updated', 'Your email address has been changed.');
          handleClose();
       } else {
-         setError(result.error?.message || 'Invalid or expired code. Please try again.');
+         setError(
+            isNetworkError(result.error) ? NETWORK_ERROR_MESSAGE : result.error?.message || 'Invalid or expired code. Please try again.'
+         );
       }
    };
 
@@ -743,10 +760,12 @@ function ChangeEmailModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
                      </div>
                      <div className="flex flex-col gap-md-5 w-full">
                         <div className="flex flex-col gap-md-1 w-full">
-                           <p className="text-md-b2 font-semibold text-md-heading">New Email</p>
+                           <label htmlFor={newEmailId} className="text-md-b2 font-semibold text-md-heading">New Email</label>
                            <div className="flex items-center bg-md-neutral-100 border border-md-neutral-600 rounded-md-input shadow-md-card px-md-3 py-md-2 overflow-hidden">
                               <input
+                                 id={newEmailId}
                                  type="email"
+                                 autoComplete="email"
                                  value={newEmail}
                                  onChange={(e) => setNewEmail(e.target.value)}
                                  className="flex-1 bg-transparent text-md-b1 text-md-neutral-1200 outline-none min-w-0"
@@ -754,10 +773,12 @@ function ChangeEmailModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
                            </div>
                         </div>
                         <div className="flex flex-col gap-md-1 w-full">
-                           <p className="text-md-b2 font-semibold text-md-heading">Confirm Email</p>
+                           <label htmlFor={confirmEmailId} className="text-md-b2 font-semibold text-md-heading">Confirm Email</label>
                            <div className="flex items-center bg-md-neutral-100 border border-md-neutral-600 rounded-md-input shadow-md-card px-md-3 py-md-2 overflow-hidden">
                               <input
+                                 id={confirmEmailId}
                                  type="email"
+                                 autoComplete="email"
                                  value={confirmEmail}
                                  onChange={(e) => setConfirmEmail(e.target.value)}
                                  className="flex-1 bg-transparent text-md-b1 text-md-neutral-1200 outline-none min-w-0"
@@ -766,7 +787,7 @@ function ChangeEmailModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
                         </div>
                      </div>
                   </div>
-                  {error ? <p className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
+                  {error ? <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
                   <div className="flex flex-col gap-md-3 w-full">
                      <button
                         type="button"
@@ -801,21 +822,22 @@ function ChangeEmailModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
                      <div className="flex flex-col gap-2 items-center text-center">
                         <h2 className="text-md-h4 font-semibold text-md-heading">Enter Verification Code</h2>
                         <p className="text-md-b1 text-md-neutral-1200">
-                           We sent a 6-digit code to <span className="font-semibold">{newEmail}</span>. Enter it below to confirm the
-                           change.
+                           Enter the verification code we sent to your new email
+                           <span className="block break-words font-semibold">{newEmail}</span>
                         </p>
                      </div>
                      <div className="flex flex-col gap-md-1 w-full">
-                        <p className="text-md-b2 font-semibold text-md-heading">Verification Code</p>
+                        <label htmlFor={codeId} className="text-md-b2 font-semibold text-md-heading">Verification Code</label>
                         <div className="flex items-center bg-md-neutral-100 border border-md-neutral-600 rounded-md-input shadow-md-card px-md-3 py-md-2 overflow-hidden">
                            <input
+                              id={codeId}
                               type="text"
                               inputMode="numeric"
-                              maxLength={8}
+                              autoComplete="one-time-code"
                               value={code}
-                              onChange={(e) => setCode(e.target.value)}
-                              placeholder="123456"
-                              className="flex-1 bg-transparent text-md-b1 text-md-neutral-1200 outline-none min-w-0 tracking-[0.3em]"
+                              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, EMAIL_CODE_LENGTH))}
+                              placeholder="Enter code"
+                              className="flex-1 bg-transparent text-md-b1 text-md-neutral-1200 outline-none min-w-0 tracking-[0.3em] placeholder:tracking-normal"
                            />
                         </div>
                      </div>
@@ -828,7 +850,7 @@ function ChangeEmailModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
                         {isResending ? 'Resending...' : "Didn't get a code? Resend"}
                      </button>
                   </div>
-                  {error ? <p className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
+                  {error ? <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
                   <div className="flex flex-col gap-md-3 w-full">
                      <button
                         type="button"
@@ -937,7 +959,7 @@ function ChangeDisplayNameModal({ isOpen, onClose, currentName }: { isOpen: bool
                   </div>
                </div>
             </div>
-            {error ? <p className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
+            {error ? <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
             <div className="flex flex-col gap-md-3 w-full">
                <button
                   type="button"
@@ -1099,7 +1121,7 @@ function TelegramAlertsModal({
             <div className={`w-full ${isSubmitting ? 'pointer-events-none opacity-60' : ''}`}>
                <TelegramAuthButton onAuth={handleTelegramAuth} buttonSize="large" requestWriteAccess />
             </div>
-            {error ? <p className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
+            {error ? <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
             <button
                type="button"
                onClick={handleClose}
@@ -1458,7 +1480,7 @@ function ChangeWalletModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =
                      </div>
                   )}
 
-                  {error ? <p className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
+                  {error ? <p role="alert" className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
 
                   <button
                      type="button"
@@ -1966,7 +1988,7 @@ export default function AccountSettings() {
                      <SettingsRow
                         title={securitySectionTitle}
                         summary={sectionSummaries.security}
-                        icon={<img src="/icons/security-lock-3d.png" alt="" className="size-7 object-contain" />}
+                        icon={<img src="/icons/security-lock-3d.webp" alt="" className="size-7 object-contain" />}
                         summaryIcon={showIdentityVerification ? <VerificationStateIcon state={verificationState} /> : undefined}
                         onClick={() => openSettingsSection('security')}
                      />
@@ -1980,7 +2002,7 @@ export default function AccountSettings() {
                            isBaseAccountWallet ? (
                               <img src="/icons/base-account.svg" alt="" className="size-9 rounded-md-md" />
                            ) : (
-                              <img src="/icons/wallet-card-3d.png" alt="" className="size-7 object-contain" />
+                              <img src="/icons/wallet-card-3d.webp" alt="" className="size-7 object-contain" />
                            )
                         }
                         onClick={() => openSettingsSection('wallet')}
@@ -1991,13 +2013,13 @@ export default function AccountSettings() {
                      <SettingsRow
                         title="Notifications"
                         summary={sectionSummaries.notifications}
-                        icon={<img src="/icons/notification-bell-3d.png" alt="" className="size-7 object-contain" />}
+                        icon={<img src="/icons/notification-bell-3d.webp" alt="" className="size-7 object-contain" />}
                         onClick={() => openSettingsSection('notifications')}
                      />
                      <SettingsRow
                         title="Appearance & language"
                         summary={sectionSummaries.preferences}
-                        icon={<img src="/icons/translation-3d.png" alt="" className="size-7 object-contain" />}
+                        icon={<img src="/icons/translation-3d.webp" alt="" className="size-7 object-contain" />}
                         onClick={() => openSettingsSection('preferences')}
                      />
                   </SettingsGroup>
@@ -2142,7 +2164,7 @@ export default function AccountSettings() {
                                     {/* Not yet verified (never started or left halfway): the 3D gold shield, at the
                                         same 24px-in-a-40px-tile size as the account menu's 3D icons. */}
                                     {verificationState === 'unfinished' || verificationState === 'unverified' ? (
-                                       <img src="/icons/verification-unfinished-3d.png" alt="" aria-hidden="true" className="size-6 object-contain" />
+                                       <img src="/icons/verification-unfinished-3d.webp" alt="" aria-hidden="true" className="size-6 object-contain" />
                                     ) : (
                                        <VerificationStateIcon state={verificationState} className="size-5" />
                                     )}
@@ -2320,7 +2342,7 @@ export default function AccountSettings() {
 
                            {borrowerHasConfirmedBaseWallet ? (
                               <div className="flex items-start gap-md-2 px-md-3 py-md-2">
-                                 <img src="/icons/verified-check-3d.png" alt="" className="mt-0.5 size-6 shrink-0 object-contain" />
+                                 <img src="/icons/verified-check-3d.webp" alt="" className="mt-0.5 size-6 shrink-0 object-contain" />
                                  <div className="min-w-0 flex-1">
                                     <p className="text-md-b2 font-semibold text-md-heading">{walletLabel} confirmed</p>
                                     <p className="text-md-b2 font-medium leading-5 text-md-neutral-1200">

@@ -93,7 +93,7 @@ export default function LenderHomeScreenPushPrompt({ userId }: { userId: string 
             </p>
             <p className="mt-1 text-[20px] leading-6">{copy.body}</p>
          </div>
-         <img src="/icons/bell-ringing-3d.png" alt="" className="h-[94px] w-[94px] object-contain" />
+         <img src="/icons/bell-ringing-3d.webp" width={288} height={288} alt="" className="h-[94px] w-[94px] object-contain" />
          <TurnOnButton label={copy.turnOn} status={status} onTurnOn={() => void turnOn()} onDone={close} />
       </LenderPopupShell>
    );

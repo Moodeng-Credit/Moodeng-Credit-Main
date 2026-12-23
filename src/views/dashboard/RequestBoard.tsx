@@ -628,7 +628,8 @@ function RequestBoard$() {
          if (error) throw error;
          return data;
       },
-      enabled: !isBorrower && !isLenderTourPreview && Boolean(effectiveUser?.id)
+      enabled: !isBorrower && !isLenderTourPreview && Boolean(effectiveUser?.id),
+      staleTime: 60_000
    });
    const lenderIouPoints = isLenderTourPreview ? String(effectiveUser?.cs ?? 0) : formatPointsMajor(lenderPointsData?.points_total ?? 0);
    const tourUserId = effectiveUser?.id;
@@ -660,6 +661,8 @@ function RequestBoard$() {
    const rawFloanRequests = useSelector((state: RootState) => state.loans?.loans?.floans);
    const floanRequests = useMemo(() => rawFloanRequests || [], [rawFloanRequests]);
    const [hasLoadedRequestBoardLoans, setHasLoadedRequestBoardLoans] = useState(false);
+   // The list shows before its borrowers' names: the cards hold a name's space and don't each ask for their own.
+   const [areBorrowerNamesLoading, setAreBorrowerNamesLoading] = useState(false);
    const liveRequestBoardLoans = hasLoadedRequestBoardLoans ? floanRequests : EMPTY_LOANS;
    const previewRequestBoardLoans = useMemo(buildPreviewRequestBoardLoans, []);
    const shouldUsePreviewRequestBoardLoans =
@@ -2310,8 +2313,11 @@ function RequestBoard$() {
       // re-fetches in the background without blanking the board.
       const loadLoans = async (silent = false) => {
          if (!silent) setHasLoadedRequestBoardLoans(false);
+         setAreBorrowerNamesLoading(true);
          try {
             const loans = await dispatch(fetchLoans()).unwrap();
+            // The requests show now, their borrowers' names a moment later.
+            setHasLoadedRequestBoardLoans(true);
             const borrowerUserIds = [...new Set(loans.map((loan: Loan) => loan.borrowerUser).filter(Boolean))] as string[];
             if (borrowerUserIds.length > 0) {
                await dispatch(fetchUserProfiles(borrowerUserIds)).unwrap();
@@ -2322,6 +2328,7 @@ function RequestBoard$() {
             }
          } finally {
             if (!silent) setHasLoadedRequestBoardLoans(true);
+            setAreBorrowerNamesLoading(false);
          }
       };
       loadLoans();
@@ -3014,6 +3021,7 @@ function RequestBoard$() {
                                     onRequestStatusChanged={myRequest.refresh}
                                     statusLanguage={cardLanguage}
                                     isPreviewRequest={isPreviewRequestBoardLoan(loan)}
+                                    areNamesLoading={areBorrowerNamesLoading}
                                     isDeletingOwnRequest={Boolean(isDeletingRequest && requestToDelete?.id === loan.id)}
                                     onDeleteOwnRequest={handleDeleteOwnRequestClick}
                                     onEditOwnRequest={handleEditOwnRequestClick}
@@ -3093,7 +3101,7 @@ function RequestBoard$() {
          {formOpen && card === 'family' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             <FamilyStep kidsBefore={familyCard.kids} onDone={familyCard.done} />
          ) : null}
-         {formOpen && card === 'pay' && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayStep onDone={payCard.done} /> : null}
+         {formOpen && card === 'pay' && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayStep offered={payCard.currency} onDone={payCard.done} /> : null}
          {formOpen && card === 'route' && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayRouteStep onDone={payRouteCard.done} /> : null}
          {formOpen && card === 'reach' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             // "Not now" (only when the card cannot be finished, e.g. the one number they have is marked wrong): the form

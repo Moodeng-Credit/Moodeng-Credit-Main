@@ -5,6 +5,8 @@ import path from 'path';
 import { defineConfig, type Plugin, type PreviewServer, type ViteDevServer } from 'vite';
 import mkcert from 'vite-plugin-mkcert';
 
+import { routePreloadsPlugin } from './scripts/routePreloads';
+
 const require = createRequire(import.meta.url);
 
 const getPackageRoot = (packageName: string, resolvePaths?: string[]) => {
@@ -100,7 +102,13 @@ export default defineConfig(() => {
    const isLocal = process.env.npm_lifecycle_event === 'dev:local';
 
    return {
-      plugins: [wasmMimePlugin(), react(), isLocal ? mkcert() : null, forceExitAfterBuildPlugin()].filter(Boolean),
+      plugins: [
+         wasmMimePlugin(),
+         react(),
+         isLocal ? mkcert() : null,
+         routePreloadsPlugin(() => readFileSync(path.resolve(__dirname, 'src/App.tsx'), 'utf8')),
+         forceExitAfterBuildPlugin()
+      ].filter(Boolean),
       resolve: {
          alias: {
             '@': path.resolve(__dirname, './src')

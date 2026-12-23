@@ -11,6 +11,15 @@ export type OtpErrorView = {
 
 export const BANNED_MESSAGE = 'This account has been closed. If you think this is a mistake, message us on Messenger.';
 
+export const NETWORK_ERROR_MESSAGE = 'Could not reach the server. Check your connection and try again.';
+
+/** The request never got an answer (dropped connection), so nothing they typed was judged right or wrong. */
+export function isNetworkError(err: unknown): boolean {
+   const message = (err as { message?: unknown } | null | undefined)?.message;
+   const lower = typeof message === 'string' ? message.toLowerCase() : '';
+   return lower.includes('failed to fetch') || lower.includes('load failed') || lower.includes('network');
+}
+
 /**
  * Turns a signInWithOtp / verifyOtp failure into something a borrower can act on. Messages from
  * our Send SMS hook (cooldown, daily cap, non-PH) already read well and are passed through.
@@ -69,9 +78,7 @@ export function describeOtpError(err: unknown, channel: OtpChannel): OtpErrorVie
       return { message: "We couldn't send a text right now. Use your email instead.", switchToEmail: true };
    }
 
-   if (lower.includes('failed to fetch') || lower.includes('load failed') || lower.includes('network')) {
-      return { message: 'Could not reach the server. Check your connection and try again.' };
-   }
+   if (isNetworkError(err)) return { message: NETWORK_ERROR_MESSAGE };
 
    if (lower.includes('invalid') && lower.includes('email')) return { message: 'Check your email address and try again.' };
    if (lower.includes('invalid') && lower.includes('phone')) return { message: 'Check your mobile number and try again.' };

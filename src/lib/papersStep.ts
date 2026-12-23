@@ -4,6 +4,7 @@
 // pure part: reading the server's answer, whether the request may go out, and the words for each row.
 // The step itself: @/views/dashboard/components/PapersStep. The trigger + proof guard stay as the backstop.
 import { type BillWhose, parseBillWhose } from '@/lib/billName';
+import { daysToSend, type HistoryWindow, isTwoMonths, parseHistoryWindow, rangeWords, sameApp, TWO_MONTHS_COPY } from '@/lib/twoMonths';
 
 export type PaperId = 'papers_history' | 'papers_payslips' | 'papers_bill' | 'papers_electric' | 'papers_gscore' | 'papers_pay_lands';
 export const PAPER_IDS: readonly PaperId[] = [
@@ -72,10 +73,13 @@ export type Paper = {
    checking?: boolean;
    /** A bill in another name: who that is to them (migration 20261218020000). */
    whose?: BillWhose;
+   /** Two months of history (over $20): the days we have so far, from every file they sent. */
+   window?: HistoryWindow;
 };
 
 /** off: the form is exactly as before (switch off, test account, Indonesia, a pass). park: the proof guard is on. */
-export type MyPapers = { on: false } | { on: true; park: boolean; papers: Paper[] };
+/** twoMonths: over this many dollars the history is two months; have = theirs already is (my_papers_for). */
+export type MyPapers = { on: false } | { on: true; park: boolean; papers: Paper[]; twoMonths?: { over: number; have: boolean } };
 
 /** The longest note next to a paper (public.save_paper_note keeps the same). */
 export const PAPER_NOTE_MAX = 300;
@@ -141,6 +145,7 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
            ? 'done'
            : 'missing';
       const ask = parsePaperAsk(p.ask);
+      const window = p.id === 'papers_history' && state !== 'done' ? parseHistoryWindow(p.window) : null;
       const whose = p.id === 'papers_bill' || p.id === 'papers_electric' ? parseBillWhose(p.whose) : null;
       papers.push({
          id: p.id as PaperId,
@@ -151,15 +156,22 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          days: typeof p.days === 'number' && p.days > 0 && p.days < 1000 ? Math.round(p.days) : null,
          doc: typeof p.doc === 'string' && p.doc ? p.doc : null,
          ...(p.id === 'papers_bill' && p.kind === 'medical' ? { kind: 'medical' as const } : {}),
-         ...(p.id === 'papers_pay_lands' ? { from: dayOf(p.from) } : {}),
+         ...(p.id === 'papers_pay_lands' || (p.id === 'papers_history' && p.from) ? { from: dayOf(p.from) } : {}),
          ...(p.id === 'papers_pay_lands' && (p.cash === 'offer' || p.cash === 'said') ? { cash: p.cash } : {}),
          ...(p.id === 'papers_electric' && (p.none === 'offer' || p.none === 'said') ? { none: p.none } : {}),
          ...(ask ? { ask } : {}),
          ...(whose ? { whose } : {}),
+         ...(window ? { window } : {}),
          ...(p.checking === true ? { checking: true } : {})
       });
    }
-   return { on: true, park: r.park === true, papers };
+   const two = r.two_months && typeof r.two_months === 'object' ? (r.two_months as Record<string, unknown>) : null;
+   return {
+      on: true,
+      park: r.park === true,
+      papers,
+      ...(two && typeof two.over === 'number' && two.over > 0 ? { twoMonths: { over: two.over, have: two.have === true } } : {})
+   };
 }
 
 /** A question about it is open, or a newer send is still being read and may bring one. Pure. */
@@ -229,6 +241,8 @@ export const PAPERS_COPY = {
       back: 'Change my request',
       tooMany: 'Too many sends today. Try again tomorrow.',
       sendFailed: 'That didn’t send. Try again.',
+      tooManyFiles: 'Too many files at once. Send up to 20, then the rest.',
+      uploadingOf: (n: number, total: number) => `Sending ${n} of ${total}…`,
       tooBig: 'That file is too big. Send one under 10 MB.',
       password: 'PDF password',
       openPdf: 'Open',
@@ -272,6 +286,8 @@ export const PAPERS_COPY = {
       back: 'Baguhin ang request',
       tooMany: 'Marami ka nang na-send ngayon. Subukan ulit bukas.',
       sendFailed: 'Hindi na-send. Subukan ulit.',
+      tooManyFiles: 'Masyadong maraming file. Mag-send ng hanggang 20, tapos ang natitira.',
+      uploadingOf: (n: number, total: number) => `Sine-send ${n} ng ${total}…`,
       tooBig: 'Masyadong malaki ang file. Mag-send ng below 10 MB.',
       password: 'Password ng PDF',
       openPdf: 'Buksan',
@@ -298,8 +314,14 @@ export const PAPERS_COPY = {
 // FIL: native check
 const FIL_TEXT: Record<string, string> = {
    'One month of GCash or bank history': 'Isang buwan ng GCash o bank history',
+   'Two months of GCash or bank history': 'Dalawang buwan ng GCash o bank history',
+   'From the same GCash as last time: all of the last 30 days, with the dates showing':
+      'Mula sa parehong GCash tulad ng dati: buong huling 30 araw, kita ang mga petsa',
+   'From the same Maya as last time: all of the last 30 days, with the dates showing':
+      'Mula sa parehong Maya tulad ng dati: buong huling 30 araw, kita ang mga petsa',
    'Screenshots or a PDF of the last 30 days, with the dates showing': 'Screenshots o PDF ng huling 30 araw, kita ang mga petsa',
-   'The last 30 days, or last month’s full statement, with the dates showing': 'Huling 30 araw, o buong statement ng nakaraang buwan, kita ang mga petsa',
+   'The last 30 days, or last month’s full statement, with the dates showing':
+      'Huling 30 araw, o buong statement ng nakaraang buwan, kita ang mga petsa',
    'Payslips for the whole month': 'Payslips ng buong buwan',
    'Paid twice a month? Send both payslips. A COE with your pay also works':
       'Dalawang beses ang sahod? I-send ang dalawang payslip. Puwede rin ang COE na may sahod mo',
@@ -323,6 +345,10 @@ const PAY_FROM = /^The history of the account your pay goes into, from (\d{1,2} 
 // The account they named on the "How do you get paid?" card: "The history of your BPI, from 30 Nov to today".
 // FIL: native check
 const YOUR_PAY_FROM = /^The history of your (.{2,40}), from (\d{1,2} [A-Z][a-z]{2}) to today$/;
+// Over $20 the history is two months. Signed a betting limit: from the same app as last time.
+// FIL: native check
+const TWO_FROM = /^From (\d{1,2} [A-Z][a-z]{2}) to today, or the last two months’ full statements$/;
+const SAME_FROM = /^From the same (GCash|Maya) as last time, from (\d{1,2} [A-Z][a-z]{2}) to today$/;
 /** The account that row asks for by name (what they said on the "How do you get paid?" card), or null. Pure. */
 export const payAccountAsked = (p: Pick<Paper, 'id' | 'state' | 'hint'>): string | null =>
    p.id === 'papers_pay_lands' && (p.state === 'missing' || p.state === 'not_enough') ? (YOUR_PAY_FROM.exec(p.hint)?.[1] ?? null) : null;
@@ -332,6 +358,10 @@ export const paperText = (text: string, lang: PapersLanguage): string => {
    if (yours) return `History ng ${yours[1]} mo, mula ${yours[2]} hanggang ngayon`;
    const from = PAY_FROM.exec(text);
    if (from) return `History ng account kung saan pumapasok ang sahod mo, mula ${from[1]} hanggang ngayon`;
+   const two = TWO_FROM.exec(text);
+   if (two) return `Mula ${two[1]} hanggang ngayon, o buong statements ng huling dalawang buwan`;
+   const same = SAME_FROM.exec(text);
+   if (same) return `Mula sa parehong ${same[1]} tulad ng dati, mula ${same[2]} hanggang ngayon`;
    return FIL_TEXT[text] ?? text;
 };
 
@@ -344,9 +374,20 @@ export const paperTakesPlatformPay = (p: Pick<Paper, 'id' | 'label' | 'state' | 
    p.label === 'Payslips for the whole month' &&
    (p.state === 'missing' || (p.state === 'not_enough' && p.code === 'wrong_paper'));
 
+/** "Now add 23 Oct to 22 Nov.": two months are asked and we have some of them. Null = nothing seen yet. Pure. */
+export function missingDaysLine(paper: Pick<Paper, 'id' | 'label' | 'hint' | 'from' | 'window'>, lang: PapersLanguage): string | null {
+   if (!isTwoMonths(paper) || !paper.window) return null;
+   const { ranges, today, rest } = daysToSend(paper);
+   if (!rest) return null;
+   const and = lang === 'fil' ? ' at ' : ' and ';
+   // Many small holes: the whole of it says it better than a list of dates.
+   const list = ranges.length > 2 ? [{ from: ranges[0].from, to: ranges[ranges.length - 1].to }] : ranges;
+   return TWO_MONTHS_COPY[lang].addNow(list.map((r) => rangeWords(r, today, lang)).join(and), sameApp(paper.hint));
+}
+
 /** The ONE thing to fix, in plain words, for a paper that was read but is not enough. Pure. */
 export function paperFixLine(
-   paper: Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from'> & { label?: string },
+   paper: Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from' | 'window'> & { label?: string; hint?: string },
    lang: PapersLanguage
 ): string {
    const fil = lang === 'fil';
@@ -354,11 +395,28 @@ export function paperFixLine(
    const earnings = paper.id === 'papers_payslips' && paper.label === 'Proof of what you earn';
    switch (paper.code) {
       case 'short_history':
+         // Two months are asked (history_two_months): all the files they sent count together.
+         if (paper.id === 'papers_history' && paper.from) {
+            const rest = missingDaysLine(
+               { id: paper.id, label: paper.label ?? '', hint: paper.hint ?? '', from: paper.from, window: paper.window },
+               lang
+            );
+            if (rest) return rest;
+            if (!paper.days)
+               return fil
+                  ? `Wala pa rito ang mga petsang kailangan. I-send mula ${dayMonthOf(paper.from)} hanggang ngayon.` // FIL: native check
+                  : `The dates we need aren’t on this. Send it from ${dayMonthOf(paper.from)} to today.`;
+            return fil
+               ? `${paper.days} araw pa lang ang kita namin. I-send mula ${dayMonthOf(paper.from)} hanggang ngayon.` // FIL: native check
+               : `We see ${paper.days} days so far. Send it from ${dayMonthOf(paper.from)} to today.`;
+         }
          if (paper.days)
             return fil
                ? `${paper.days} araw lang ito. I-send ang huling 30 araw, o ang buong nakaraang buwan.`
                : `This shows ${paper.days} days. Send the last 30 days, or all of last month.`;
-         return fil ? 'Kulang ang araw nito. I-send ang huling 30 araw, o ang buong nakaraang buwan.' : 'This is too short. Send the last 30 days, or all of last month.';
+         return fil
+            ? 'Kulang ang araw nito. I-send ang huling 30 araw, o ang buong nakaraang buwan.'
+            : 'This is too short. Send the last 30 days, or all of last month.';
       case 'old_history':
          if (paper.id === 'papers_payslips')
             return earnings
@@ -377,7 +435,9 @@ export function paperFixLine(
             return fil
                ? 'Kulang ito. I-send hanggang ngayon.' // FIL: native check
                : 'This stops too early. Send it up to today.';
-         return fil ? 'Luma na ito. I-send ang huling 30 araw, o ang buong nakaraang buwan.' : 'This is too old. Send the last 30 days, or all of last month.';
+         return fil
+            ? 'Luma na ito. I-send ang huling 30 araw, o ang buong nakaraang buwan.'
+            : 'This is too old. Send the last 30 days, or all of last month.';
       case 'half_month':
          return fil ? 'Kalahati lang ito. I-send din ang isa pang payslip.' : 'This is one half. Send the other payslip too.';
       case 'short_earnings':

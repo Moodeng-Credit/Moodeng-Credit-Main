@@ -21,7 +21,7 @@ const navItems = [
 
 const LogoMark = ({ className = 'size-12' }: { className?: string }) => (
    <span className={`inline-flex shrink-0 items-center justify-center rounded-md-lg ${className}`}>
-      <img src="/brand/moodeng-logo.png" alt="Moodeng Credit logo" className="h-full w-full object-contain" />
+      <img src="/brand/moodeng-logo.webp" width={216} height={190} alt="Moodeng Credit logo" className="h-full w-full object-contain" />
    </span>
 );
 

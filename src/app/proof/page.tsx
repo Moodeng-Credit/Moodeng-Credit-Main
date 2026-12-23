@@ -8,15 +8,17 @@ import { OriginalsOnly } from '@/components/OriginalsOnly';
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
+import { TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
 import { SignPromise } from '@/components/SignPromise';
 
 import { usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { fetchLockedLink, type InfoNeeded, type LockedLink } from '@/lib/infoNeeded';
 import { answerLinkQuestion, fetchLinkQuestions, LINK_MAX_FILES } from '@/lib/paperQuestions';
 import { firstShots, guideForAsk, type GuideKey, guideWords, sheetFor } from '@/lib/papersGuide';
-import { type PaperAsk, PAPERS_COPY } from '@/lib/papersStep';
+import { type PaperAsk, PAPERS_COPY, paperText } from '@/lib/papersStep';
 import {
    asksWhoseName,
    BILL_MINE,
@@ -30,6 +32,7 @@ import {
    signProblem
 } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { isTwoMonths, TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // moodeng.app/proof/<token> — the link the team sends a new applicant after their call, to back up
@@ -42,7 +45,8 @@ import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/co
 // A link made by the papers rule (a loan request waits for papers, migration 20261215220000) says "One more thing",
 // that the request waits and is not rejected, and ticks the papers we already have (on_file).
 
-const MAX_FILES_PER_ITEM = 6;
+// Two months of GCash is more than 6 screenshots (the server takes 30 for the whole link).
+const MAX_FILES_PER_ITEM = 10;
 const MAX_BYTES = 10 * 1024 * 1024;
 const ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf';
 const ACCEPTED = new Set(ACCEPT.split(','));
@@ -62,7 +66,7 @@ type Request = {
    /** A loan request waits for this link (the betting rule's). */
    request_waits?: boolean;
    /** The words they sign, when the link asks for a promise. */
-   promise?: { en: string; fil: string };
+   promise?: { en: string; fil: string; terms?: string };
 };
 type Picked = { key: string; item: string; file: File; preview: string | null; error: string | null };
 
@@ -221,7 +225,11 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    const picker = usePickerWatch();
    const [pickFor, setPickFor] = useState<string | null>(null);
    // The papers guide's example sheet for one ask (the same pictures as the loan form), or null.
-   const [guideSheet, setGuideSheet] = useState<{ item: string; guide: Exclude<GuideKey, 'lands'> } | null>(null);
+   const [guideSheet, setGuideSheet] = useState<{ item: string; guide: Exclude<GuideKey, 'lands'>; twoMonths?: true } | null>(null);
+   /** They picked more than fits one ask: said, never dropped quietly. */
+   const [overFull, setOverFull] = useState<string | null>(null);
+   // The two-month ask has our own Filipino; the rest of this page is translated by the site.
+   const ownLang = useOptionalLocalization()?.locale === 'fil' ? 'fil' : 'en';
    const camera = useRef<HTMLInputElement | null>(null);
    const loadLockedLink = useCallback(async () => {
       if (preview) return;
@@ -427,6 +435,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       if (!list?.length) return;
       picker.setBlocked(false);
       const already = picked.filter((p) => p.item === item).length;
+      setOverFull(already + list.length > MAX_FILES_PER_ITEM ? item : null);
       const next = Array.from(list)
          .slice(0, MAX_FILES_PER_ITEM - already)
          .map((file, i) => ({
@@ -574,13 +583,31 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                   picker.setBlocked(false);
                   picker.open(inputs.current[id]);
                }}
-               spec={sheetFor(guideSheet.guide, 'en')}
-            />
+               spec={
+                  guideSheet.twoMonths
+                     ? { title: TWO_MONTHS_COPY[ownLang].sheetTitle, helper: TWO_MONTHS_COPY[ownLang].sheetHelper }
+                     : sheetFor(guideSheet.guide, 'en')
+               }
+            >
+               {guideSheet.twoMonths ? (
+                  <TwoMonthsBody
+                     language={ownLang}
+                     max={MAX_FILES_PER_ITEM}
+                     paper={{ hint: items.find((i) => i.id === guideSheet.item)?.hint ?? '' }}
+                  />
+               ) : undefined}
+            </GuideSheet>
          ) : null}
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-28">
             <header className="flex h-16 items-end justify-center pb-1">
                <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">
-                  {promise ? 'Your promise' : waiting ? 'One more thing' : 'Finish your application'}
+                  {promise
+                     ? promise.terms === 'limit'
+                        ? 'Your agreement'
+                        : 'Your promise'
+                     : waiting
+                       ? 'One more thing'
+                       : 'Finish your application'}
                </h1>
             </header>
 
@@ -713,9 +740,13 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                  {isDone ? <Check aria-hidden="true" className="size-4" strokeWidth={3} /> : index + 1}
                               </span>
                               <div className="min-w-0">
-                                 <h2 className="text-[17px] font-bold leading-[22px] text-[#3b2f4a] dark:text-[#f5f0ff]">{item.label}</h2>
+                                 <h2 className="text-[17px] font-bold leading-[22px] text-[#3b2f4a] dark:text-[#f5f0ff]">
+                                    {isTwoMonths(item) ? paperText(item.label, ownLang) : item.label}
+                                 </h2>
                                  {item.hint ? (
-                                    <p className="mt-0.5 text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">{item.hint}</p>
+                                    <p className="mt-0.5 text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
+                                       {isTwoMonths(item) ? paperText(item.hint, ownLang) : item.hint}
+                                    </p>
                                  ) : null}
                               </div>
                            </div>
@@ -800,9 +831,15 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                     const guide = pics.guide;
                                     return (
                                        <GuideStrip
-                                          label={pics.sheet ? sheetFor(guide, 'en').title : `Add photo or PDF: ${item.label}`}
+                                          label={
+                                             pics.twoMonths
+                                                ? TWO_MONTHS_COPY.en.sheetTitle
+                                                : pics.sheet
+                                                  ? sheetFor(guide, 'en').title
+                                                  : `Add photo or PDF: ${item.label}`
+                                          }
                                           onOpen={() => {
-                                             if (pics.sheet) return setGuideSheet({ item: item.id, guide });
+                                             if (pics.sheet) return setGuideSheet({ item: item.id, guide, twoMonths: pics.twoMonths });
                                              setPickFor(item.id);
                                              picker.setBlocked(false);
                                              picker.open(inputs.current[item.id]);
@@ -811,6 +848,11 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                        />
                                     );
                                  })()}
+                                 {overFull === item.id ? (
+                                    <p className="text-[14px] font-semibold text-[#b4540a] dark:text-[#ffb067]" role="alert">
+                                       That’s {MAX_FILES_PER_ITEM}, the most here at one time. Send these first, then add the rest.
+                                    </p>
+                                 ) : null}
                                  {mine.length < MAX_FILES_PER_ITEM ? (
                                     <>
                                        <button
@@ -965,7 +1007,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      title={signed ? 'Signed ✅' : stage === 'done' ? 'All set ✅' : 'Thanks, we got it!'}
                      subtitle={
                         signed
-                           ? 'Thank you. We saved your promise.'
+                           ? 'Thank you. We saved it.'
                            : stage === 'done'
                              ? 'The team has checked what you sent.'
                              : lockedAsk || linkAsk

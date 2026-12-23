@@ -162,7 +162,7 @@ export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now())
             .order('updated_at', { ascending: false })
             .limit(1)
       ),
-      rows('pay landing', svc.from('pay_landings').select('status, payslip_net, landed_on, landed_in').eq('user_id', userId).limit(1)),
+      rows('pay landing', svc.from('pay_landings').select('status, payslip_net, currency, landed_on, landed_in').eq('user_id', userId).limit(1)),
       rows(
          'proof links',
          svc

@@ -74,7 +74,7 @@ export default function ProofAskGate({ ask, name, userId }: { ask: ReturnType<ty
 
    if (state.state === 'submitted') {
       return (
-         <div className="mb-md-3 rounded-[16px] border border-[#f5c56b] bg-[#fff6e0] p-md-3 text-md-b3 text-[#8a5300]">
+         <div className="rounded-[16px] border border-[#f5c56b] bg-[#fff6e0] p-md-3 text-md-b3 text-[#8a5300]">
             <p className="text-md-b2 font-semibold">They sent the info. Nobody has reviewed it yet.</p>
             {list}
             <a href="/admin/proof-requests" target="_blank" rel="noreferrer" className="mt-1 inline-block font-semibold underline">
@@ -85,7 +85,7 @@ export default function ProofAskGate({ ask, name, userId }: { ask: ReturnType<ty
    }
    if (state.fund_anyway) {
       return (
-         <p className="mb-md-3 rounded-[16px] bg-[#faf8fc] px-md-3 py-2.5 text-md-b3 text-md-neutral-1500">
+         <p className="rounded-[16px] bg-[#faf8fc] px-md-3 py-2.5 text-md-b3 text-md-neutral-1500">
             Funding without their info: {state.fund_anyway.reason}
          </p>
       );

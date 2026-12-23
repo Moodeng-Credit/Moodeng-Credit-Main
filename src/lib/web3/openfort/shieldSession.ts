@@ -10,6 +10,7 @@
 // holds the key, and the user can still `exportPrivateKey()` to leave for MetaMask.
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { OPENFORT_SHIELD_SESSION_URL } from '@/lib/web3/openfort/config';
+import type { PendingAutoPayKey } from '@/lib/web3/openfort/pendingAutoPayKey';
 import { WalletGateError } from '@/lib/web3/openfort/walletFaceGate';
 
 /**
@@ -97,4 +98,19 @@ export const prepareInstantWalletGas = async (): Promise<InstantWalletGasMode> =
       console.warn('[openfort] gas_prep failed; using sponsored gas', err);
       return 'sponsored';
    }
+};
+
+/** Their half-made auto-pay key, if Openfort is holding one (openfort-shield-session `pending_auto_pay_key`). */
+export const fetchPendingAutoPayKey = async (): Promise<PendingAutoPayKey | null> => {
+   const {
+      data: { session }
+   } = await getSupabaseBrowserClient().auth.getSession();
+   if (!OPENFORT_SHIELD_SESSION_URL || !session?.access_token) return null;
+   const response = await fetch(OPENFORT_SHIELD_SESSION_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ action: 'pending_auto_pay_key' })
+   });
+   if (!response.ok) throw new Error(`pending auto-pay key: ${response.status}`);
+   return ((await response.json()) as { pending?: PendingAutoPayKey | null }).pending ?? null;
 };

@@ -31,6 +31,7 @@ import {
    waitText,
    whatsAppLine
 } from './autoRepay.ts';
+import { callBaseRpc, inboundUsdcFromLogs } from './baseRpc.ts';
 import { DEFAULT_CASHOUT_ALERT_CHAT_ID } from './cashoutAlert.ts';
 import { checkinFirstName, isCheckinSendHour } from './cashoutCheckin.ts';
 import type { MetaPsidForContact, ResolveMessengerContact } from './cashoutCheckinRun.ts';
@@ -294,19 +295,12 @@ const recordRepayOnce = async (loanId: string, userId: string, hash: string) => 
 // ---------------------------------------------------------------------------------------------------------
 // Chain reads.
 
-const rpcBatch = async (calls: Array<{ method: string; params: unknown[] }>) => {
-   if (!calls.length) return [] as unknown[];
-   const res = await fetch(ALCHEMY_BASE_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(calls.map((c, i) => ({ jsonrpc: '2.0', id: i, ...c }))),
-      signal: AbortSignal.timeout(20_000)
+/** One read. null = it failed, which every caller treats as "don't know" (never as 0). */
+const readChain = (method: string, params: unknown[]): Promise<unknown> =>
+   callBaseRpc(ALCHEMY_BASE_URL, method, params, 20_000).catch((err) => {
+      console.error('[auto-repay] chain read failed', method, err instanceof Error ? err.message : err);
+      return null;
    });
-   const arr = (await res.json()) as Array<{ id: number; result?: unknown }>;
-   const out: unknown[] = new Array(calls.length).fill(null);
-   for (const r of Array.isArray(arr) ? arr : []) out[r.id] = r.result ?? null;
-   return out;
-};
 
 const pad = (addr: string) => addr.toLowerCase().replace(/^0x/, '').padStart(64, '0');
 const hexMicros = (v: unknown) => (typeof v === 'string' && v.startsWith('0x') && v.length > 2 ? BigInt(v) : 0n);
@@ -337,7 +331,7 @@ const usdcBalances = async (wallets: string[]) => {
             }))
          ]
       });
-      const [r] = await rpcBatch([{ method: 'eth_call', params: [{ to: MULTICALL3, data }, 'latest'] }]);
+      const r = await readChain('eth_call', [{ to: MULTICALL3, data }, 'latest']);
       if (typeof r !== 'string' || r === '0x') continue;
       const results = viem.decodeFunctionResult({ abi, functionName: 'aggregate3', data: r as `0x${string}` }) as ReadonlyArray<{
          success: boolean;
@@ -351,9 +345,7 @@ const usdcBalances = async (wallets: string[]) => {
 };
 
 const vaultAllowance = async (wallet: string) => {
-   const [r] = await rpcBatch([
-      { method: 'eth_call', params: [{ to: USDC_ADDRESS, data: `0xdd62ed3e${pad(wallet)}${pad(VAULT_ADDRESS)}` }, 'latest'] }
-   ]);
+   const r = await readChain('eth_call', [{ to: USDC_ADDRESS, data: `0xdd62ed3e${pad(wallet)}${pad(VAULT_ADDRESS)}` }, 'latest']);
    return hexMicros(r);
 };
 
@@ -362,35 +354,36 @@ const vaultDueLeft = async (loanId: string): Promise<bigint | null> => {
    const abi = viem.parseAbi([
       'function getLoan(string loanId) view returns (uint256 loanPrincipal, uint256 interest, uint256 dueDate, bool pastDue, uint256 totalDueLeft)'
    ]);
-   const [r] = await rpcBatch([
-      {
-         method: 'eth_call',
-         params: [{ to: VAULT_ADDRESS, data: viem.encodeFunctionData({ abi, functionName: 'getLoan', args: [loanId] }) }, 'latest']
-      }
+   const r = await readChain('eth_call', [
+      { to: VAULT_ADDRESS, data: viem.encodeFunctionData({ abi, functionName: 'getLoan', args: [loanId] }) },
+      'latest'
    ]);
    if (typeof r !== 'string' || r === '0x') return null;
    const out = viem.decodeFunctionResult({ abi, functionName: 'getLoan', data: r as `0x${string}` }) as readonly unknown[];
    return out[4] as bigint;
 };
 
-const inboundUsdc = async (wallet: string): Promise<Inbound[]> => {
-   const [r] = await rpcBatch([
+/**
+ * USDC that came into the wallet. Only Alchemy has the ready-made list; without it, Base's own logs since the
+ * loan was funded (all the caller looks at). Throws when neither can be read: never "nothing came in".
+ */
+const inboundUsdc = async (wallet: string, fundedAt: string | null, balanceReadAt: number): Promise<Inbound[]> => {
+   const r = await readChain('alchemy_getAssetTransfers', [
       {
-         method: 'alchemy_getAssetTransfers',
-         params: [
-            {
-               fromBlock: '0x0',
-               toBlock: 'latest',
-               toAddress: wallet,
-               contractAddresses: [USDC_ADDRESS],
-               category: ['erc20'],
-               withMetadata: true,
-               order: 'desc',
-               maxCount: '0x32'
-            }
-         ]
+         fromBlock: '0x0',
+         toBlock: 'latest',
+         toAddress: wallet,
+         contractAddresses: [USDC_ADDRESS],
+         category: ['erc20'],
+         withMetadata: true,
+         order: 'desc',
+         maxCount: '0x32'
       }
    ]);
+   if (!Array.isArray((r as { transfers?: unknown[] } | null)?.transfers)) {
+      if (!fundedAt) throw new Error('no deposit list');
+      return inboundUsdcFromLogs({ wallet, usdc: USDC_ADDRESS, sinceIso: fundedAt, freshAfterMs: balanceReadAt });
+   }
    const transfers = ((r as { transfers?: unknown[] } | null)?.transfers ?? []) as Array<{
       hash?: string;
       from?: string;
@@ -658,6 +651,7 @@ export const runAutoRepay = async (
    const waitingLoans = new Set(((waitingRows ?? []) as Array<{ loan_id: string }>).map((r) => r.loan_id));
    if (!dry) mine = mine.filter((l) => grantedAt.has(l.id) || waitingLoans.has(l.id));
    const walletsToRead = [...new Set(mine.map((l) => l.borrower_wallet!.toLowerCase()))];
+   const balancesReadAt = Date.now();
    const balances = await usdcBalances(walletsToRead);
    // Last balance seen per wallet: a wallet that didn't move (and has no new grant / waiting row) is skipped.
    const { data: watchRows } = walletsToRead.length
@@ -783,7 +777,16 @@ export const runAutoRepay = async (
       const early = isEarly(timing, Date.now());
       // Only money THEY sent in since funding (minus what's been repaid) can pay: never the loan money
       // still sitting in the wallet. One inbound read per wallet that holds anything.
-      const inbound = await inboundUsdc(wallet).catch(() => [] as Inbound[]);
+      let inbound: Inbound[];
+      try {
+         inbound = await inboundUsdc(wallet, loan.funded_at, balancesReadAt);
+      } catch (err) {
+         // Forget the balance too: saved as "seen", this deposit would be skipped on every later run.
+         console.error('[auto-repay] deposits unreadable, trying again next run', loan.id, err instanceof Error ? err.message : err);
+         balances.delete(wallet);
+         if (dry) lines.push({ loan: loan.id, who, note: 'deposits unreadable this run' });
+         continue;
+      }
       const ours = [VAULT_ADDRESS, VAULT_OPERATOR, loan.lender_wallet ?? '', loan.vault_address ?? ''];
       const own = ownMoney(inbound, { fundedAt: loan.funded_at, ours, repaid: Number(loan.repaid_amount ?? 0) });
       const usable = own < balance ? own : balance;

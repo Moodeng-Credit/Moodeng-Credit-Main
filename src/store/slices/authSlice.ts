@@ -1,4 +1,4 @@
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSlice, original } from '@reduxjs/toolkit';
 import type { User as SupabaseAuthUser } from '@supabase/supabase-js';
 
 import { clarityEvent } from '@/lib/analytics/clarity';
@@ -27,6 +27,7 @@ import { recordSessionIp } from '@/lib/recordSessionIp';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { Database } from '@/lib/supabase/types';
 import { clearAuthCookieClient } from '@/lib/utils/cookieConfig';
+import { keepRecentEqual } from '@/store/keepRecentEqual';
 import {
    type AccountStatus,
    type AuthState,
@@ -1422,7 +1423,7 @@ const authSlice = createSlice({
          })
          .addCase(fetchUser.fulfilled, (state, action) => {
             state.isLoading = false;
-            state.user = action.payload;
+            state.user = keepRecentEqual(state.user ? original(state.user) : null, action.payload);
             state.username = action.payload.username;
          })
          .addCase(fetchUser.rejected, (state, action) => {

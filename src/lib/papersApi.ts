@@ -1,6 +1,7 @@
-import { answerIncomeDocQuestionWithPhoto, MAX_BYTES, MAX_FILES, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
+import { answerIncomeDocQuestionWithPhoto, MAX_BYTES, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
 import type { BillNameAnswer } from '@/lib/billName';
 import { readSendFile, SEND_MAX_BYTES, type SendPurpose, type SendReply, uploadSendFile } from '@/lib/evidence/cardSend';
+import { HISTORY_MAX_FILES } from '@/lib/paperBatches';
 import { type MyPapers, type PaperId, paperRoute, parseMyPapers, parsePaperNotes } from '@/lib/papersStep';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -19,10 +20,16 @@ export async function sayPaidInCash(): Promise<boolean> {
    }
 }
 
-/** my_papers(reason) for the signed-in borrower. Null on any error: the request may go out, the backstop checks it. */
-export async function fetchMyPapers(reason: string): Promise<MyPapers | null> {
+/**
+ * my_papers(reason) for the signed-in borrower. Null on any error: the request may go out, the backstop checks it.
+ * `amount` = what they ask for on the form: over $20 the history is two months. No amount (null) = the list as it is.
+ */
+export async function fetchMyPapers(reason: string, amount?: number | null): Promise<MyPapers | null> {
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc('my_papers' as never, { p_reason: reason ?? '' } as never);
+      const { data, error } = await getSupabaseBrowserClient().rpc(
+         'my_papers_for' as never,
+         { p_reason: reason ?? '', p_amount: amount || null } as never
+      );
       return error ? null : parseMyPapers(data);
    } catch {
       return null;
@@ -102,7 +109,11 @@ export async function savePaperNote(id: PaperId, note: string, who: string | nul
 
 export type PaperSendResult =
    | { ok: true }
-   | { ok: false; error: 'too_many' | 'too_big' | 'failed' | 'signin' | 'limit' }
+   | {
+        ok: false;
+        error: 'too_many' | 'too_many_files' | 'too_big' | 'failed' | 'signin' | 'limit';
+        /** Files that did go in. */ sent?: number;
+     }
    /** A bill / GScore read that came back: the row can say the exact fix at once. */
    | { ok: true; card: SendReply };
 
@@ -129,18 +140,24 @@ export async function sayBillName(key: string, answer: BillNameAnswer): Promise<
    }
 }
 
-/** Send one paper's files (one send per paper, with all its files: the /documents cap is 5 sends a day). */
+/** Send one paper's files, 10 a send (paperBatches). */
 export async function sendPaper(
    id: PaperId,
    files: File[],
-   terms: { amount?: number | null; repay?: number | null; medical?: boolean } = {}
+   terms: { amount?: number | null; repay?: number | null; medical?: boolean; onFileDone?: () => void } = {}
 ): Promise<PaperSendResult> {
    const route = paperRoute(id);
    if (route.kind === 'document') {
-      const picked = files.slice(0, MAX_FILES);
-      if (picked.some((f) => f.size > MAX_BYTES)) return { ok: false, error: 'too_big' };
-      const result = await uploadIncomeDocuments(picked, { paper: id, amount: terms.amount ?? null, repay: terms.repay ?? null });
-      return result.ok ? { ok: true } : { ok: false, error: result.error };
+      if (files.some((f) => f.size > MAX_BYTES)) return { ok: false, error: 'too_big' };
+      // Never a part of what they picked: a month left out without a word looks like a month we did not get.
+      if (files.length > HISTORY_MAX_FILES) return { ok: false, error: 'too_many_files' };
+      const result = await uploadIncomeDocuments(files, {
+         paper: id,
+         amount: terms.amount ?? null,
+         repay: terms.repay ?? null,
+         onFileDone: terms.onFileDone
+      });
+      return result.ok ? { ok: true } : result;
    }
    // The bill / GScore read takes one file at a time: read each until one is good.
    let last: SendReply | null = null;

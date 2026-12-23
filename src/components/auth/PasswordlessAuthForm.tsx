@@ -133,6 +133,8 @@ export function PasswordlessAuthForm({
    // Compact box: the send button is an arrow inside it, for phone and email alike (Smart numbers get
    // "Log in with email" instead). Purple once what's typed can be sent.
    const compactArrow = compact && !smartBlocked;
+   // The line under the box (otp-help) is left out in the compact box, except to say a Smart number can't get a text.
+   const showsHelp = !compactArrow;
    const readyToSend = isSms ? phoneCheck?.kind === 'ok' : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
    // "Use phone number instead" is for the Philippines (SMS codes are PH-only): left off the compact email box elsewhere.
    const offerSwitch = smsEnabled && !smartBlocked && (!compact || isSms || isLikelyPhilippines());
@@ -358,7 +360,9 @@ export function PasswordlessAuthForm({
                placeholder={isSms ? '0917 123 4567' : 'you@example.com'}
                value={value}
                onChange={handleChange}
-               aria-describedby="otp-help"
+               enterKeyHint="send"
+               aria-invalid={error ? true : undefined}
+               aria-describedby={[showsHelp ? 'otp-help' : '', error ? 'otp-error' : ''].filter(Boolean).join(' ') || undefined}
                className="min-w-0 flex-1 bg-transparent text-base text-[#040033] outline-none placeholder:text-[#70617F] dark:text-[#F0EAFF] dark:placeholder:text-[#6B5880]"
             />
             {compactArrow && networkOk ? (
@@ -384,7 +388,7 @@ export function PasswordlessAuthForm({
                </button>
             ) : null}
          </div>
-         {compact && !smartBlocked ? null : isSms && networkOk ? (
+         {!showsHelp ? null : isSms && networkOk ? (
             <p
                id="otp-help"
                role="status"
@@ -418,6 +422,7 @@ export function PasswordlessAuthForm({
          ) : null}
          {error ? (
             <div
+               id="otp-error"
                role="alert"
                className="rounded-2xl border border-[#FFD2D8] bg-[#FFF0F2] px-4 py-3 text-sm font-semibold leading-5 text-[#B60413] dark:border-[#4A1A20] dark:bg-[#2A0F14] dark:text-[#FF8090]"
             >

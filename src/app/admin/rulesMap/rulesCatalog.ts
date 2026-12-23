@@ -448,11 +448,11 @@ export const RULES: Rule[] = [
    {
       id: 'home',
       group: 'links',
-      name: 'One borrower per home',
-      when: 'Someone at home already borrows and has not paid back 2 loans on time yet.',
-      effect: 'hold',
-      then: 'They wait until that person has.',
-      on: (s) => !['off', 'observe'].includes(s.linked_new_hold ?? '')
+      name: 'Same home as another borrower',
+      when: 'Same home as someone who has not paid back 2 loans on time yet, or who sent no papers. Often it is one person with two accounts.',
+      effect: 'note',
+      then: 'The team is told. Nobody waits, second accounts are fine.',
+      on: (s) => !['off', 'false'].includes(s.linked_new_hold ?? '')
    },
    {
       id: 'rounds',
@@ -519,7 +519,7 @@ export const RULES: Rule[] = [
    },
    ...(
       [
-         ['papers_history', 'One month of history', 'Every request. GCash or bank, 28 days or more, not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'],
+         ['papers_history', 'GCash or bank history', '$20 or less: one month (28 days or more). Over $20: two months (56 days or more), several files count together. Not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'],
          ['papers_payslips', 'Payslips for the month', 'They have a job or sell. A whole month, or a work certificate the team agreed to.'],
          ['papers_bill', 'The bill', 'The loan is for a bill, rent, school or medicine. Not older than 90 days.'],
          ['papers_electric', 'Electric bill', 'Every request.'],
@@ -665,10 +665,28 @@ export const RULES: Rule[] = [
       id: 'd_betsmall',
       group: 'decline',
       name: 'A little betting',
-      when: 'Under ₱1,000 went to betting in all, or the amount could not be read. Not if a person approved it before.',
+      when: 'Under ₱1,000 went to betting in all, or the amount could not be read. Not if a person approved it before 23 December 2026.',
       effect: 'hold',
-      then: 'The request waits off the board. The team gets a warning, and a person approves or removes it.',
-      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true
+      then: 'The request waits and the app asks who made the payments. The AI reads the answer. If it makes sense, they get the agreement to sign. If not, a person reads it.',
+      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true && Number(json(s.request_decline).gambling_pay_percent ?? 0) > 0
+   },
+   {
+      id: 'd_betlimit',
+      group: 'decline',
+      name: 'The signed betting limit',
+      when: 'We accepted what they said about the betting.',
+      effect: 'hold',
+      then: 'They sign: no more than 5% of their take-home pay a month, from any account they use or share. After that, every loan needs a new history from the same app. Over the limit, that request is turned down.',
+      on: (s) => json(s.request_decline).mode === 'on' && Number(json(s.request_decline).gambling_pay_percent ?? 0) > 0
+   },
+   {
+      id: 'd_bethidden',
+      group: 'decline',
+      name: 'Hidden betting',
+      when: 'An older GCash or Maya history shows betting on a day, and a newer one that covers that day does not.',
+      effect: 'hold',
+      then: 'The request is off the board and the team sees which days. A person compares the two and closes the account for good if it was hidden.',
+      on: (s) => json(s.request_decline).mode === 'on' && Number(json(s.request_decline).gambling_pay_percent ?? 0) > 0
    },
    {
       id: 'd_betproof',
@@ -676,7 +694,7 @@ export const RULES: Rule[] = [
       name: 'New betting after we approved it once',
       when: 'A person approved their betting before, and more than ₱500 of new bets show up since then. Bets from before that day do not count.',
       effect: 'hold',
-      then: 'The request waits. The app asks them to show that people sent them the money for it, and a person looks at that. ₱500 or less: a person looks, nothing is asked.',
+      then: 'The request waits. The app asks them to show that people sent them the money for it, and a person looks at that. ₱500 or less: the same as a little betting.',
       on: (s) => json(s.request_decline).mode === 'on' && Number(json(s.request_decline).gambling_proof_over ?? -1) >= 0
    },
    {

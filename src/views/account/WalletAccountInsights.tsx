@@ -222,7 +222,7 @@ function BalanceRow({ address, preview }: { address: string; preview: boolean })
             <div className="flex flex-col gap-md-2 min-[350px]:flex-row min-[350px]:items-start min-[350px]:justify-between min-[350px]:gap-md-3">
                <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                     <img src="/icons/balance-coin-3d.png" alt="" className="size-9 shrink-0 object-contain" />
+                     <img src="/icons/balance-coin-3d.webp" width={108} height={107} alt="" className="size-9 shrink-0 object-contain" />
                      <div>
                         <p className="text-md-b2 font-semibold text-md-neutral-1200">USDC on Base</p>
                         {isLoading && !preview ? (
@@ -275,11 +275,11 @@ function ActivityIcon({ direction }: { direction: WalletActivityItem['direction'
    // 3D icons carry their own tile/badge background, so they render bare (no wrapper).
    const src =
       direction === 'in'
-         ? '/icons/tx-received-3d.png'
+         ? '/icons/tx-received-3d.webp'
          : direction === 'out'
-           ? '/icons/tx-sent-3d.png'
-           : '/icons/verified-check-3d.png';
-   return <img src={src} alt="" className="size-9 shrink-0 object-contain" />;
+           ? '/icons/tx-sent-3d.webp'
+           : '/icons/verified-check-3d.webp';
+   return <img src={src} width={36} height={36} alt="" className="size-9 shrink-0 object-contain" />;
 }
 
 // Full ids look like "LOAN-1786944883861-5le6mca" — long enough to push the date
@@ -354,7 +354,9 @@ function HistoryEventRow({ event, isCurrent }: { event: WalletConnectionEvent; i
    return (
       <div className="flex min-h-[68px] items-center gap-md-2 px-md-3 py-md-2">
          <img
-            src={isCurrent ? '/icons/wallet-3d.png' : '/icons/wallet-previous-3d.png'}
+            src={isCurrent ? '/icons/wallet-3d.webp' : '/icons/wallet-previous-3d.webp'}
+            width={36}
+            height={36}
             alt=""
             className="size-9 shrink-0 object-contain"
          />
@@ -577,7 +579,7 @@ export default function WalletAccountInsights({ userId, address, role, preview =
                         aria-expanded={showHistory}
                         className="flex min-h-[68px] w-full items-center gap-md-2 px-md-3 py-md-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-primary-900"
                      >
-                        <img src="/icons/wallet-history-3d.png" alt="" className="size-9 shrink-0 object-contain" />
+                        <img src="/icons/wallet-history-3d.webp" width={108} height={100} alt="" className="size-9 shrink-0 object-contain" />
                         <span className="min-w-0 flex-1">
                            <span className="block text-md-b1 font-semibold text-md-heading">
                               {walletCount} {walletCount === 1 ? 'wallet' : 'wallets'} used

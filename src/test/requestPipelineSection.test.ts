@@ -13,6 +13,7 @@ const listRequestPipeline = vi.fn<() => Promise<PipelineFacts[]>>();
 const adminRequestApprove = vi.fn();
 const draftAskPapers = vi.fn();
 const askForPapers = vi.fn();
+vi.mock('@/app/admin/teamNotesApi', async (real) => ({ ...(await real<object>()), loadTeamNotes: async () => [] }));
 vi.mock('@/app/admin/adminSupabase', () => ({
    listRequestPipeline: () => listRequestPipeline(),
    adminRequestApprove: (...args: unknown[]) => adminRequestApprove(...args),

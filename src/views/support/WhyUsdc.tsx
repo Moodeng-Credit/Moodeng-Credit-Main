@@ -353,7 +353,7 @@ export default function WhyUsdc(): JSX.Element {
                   <h2>Real-world use vs DeFi use</h2>
                   <p>USDC works in two worlds. Here is which is which — and where Moodeng fits.</p>
                </div>
-               <img src="/hippos/community.png" alt="" className="hclw-section-mascot hclw-section-mascot--wide" loading="lazy" />
+               <img src="/hippos/community.webp" width={326} height={185} alt="" className="hclw-section-mascot hclw-section-mascot--wide" loading="lazy" />
             </div>
             <div className="hclw-loan-grid">
                {useCases.map((item) => (
@@ -425,7 +425,7 @@ export default function WhyUsdc(): JSX.Element {
                   <h2>Related guides</h2>
                   <p>USDC is the money layer under everything you do on Moodeng.</p>
                </div>
-               <img src="/hippos/party.png" alt="" className="hclw-section-mascot" loading="lazy" />
+               <img src="/hippos/party.webp" width={480} height={424} alt="" className="hclw-section-mascot" loading="lazy" />
             </div>
             <div className="hclw-related-grid">
                {relatedGuides.map((item) => (

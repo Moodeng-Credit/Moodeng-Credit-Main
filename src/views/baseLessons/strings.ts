@@ -73,6 +73,8 @@ export const BASE_STRINGS = {
    soundOff: { en: 'Sound off', fil: 'Walang tunog' },
    whichApp: { en: 'Which app do you use?', fil: 'Aling app ang gamit mo?' },
    tapOne: { en: 'Tap one.', fil: 'Pumili ng isa.' },
+   // NEW 2026-12-23: under the answers of every question, until they tap one. Native check.
+   tapToAnswer: { en: '👆 Tap one to answer', fil: '👆 Mag-tap ng isa para sumagot' },
    inGcash: { en: 'in GCash', fil: 'sa GCash' },
    usdcIsMoney: {
       en: 'USDC is your money. The network is the jeep it rides.',

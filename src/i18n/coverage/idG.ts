@@ -750,6 +750,7 @@ export const indonesianCoverageG: Record<string, string> = {
    "GCrypto send fee": "Biaya kirim GCrypto",
    "Send fee + 1 USDC minimum": "Biaya kirim + minimum 1 USDC",
    "Tap Trade, then Buy, then USDC (Base).": "Ketuk Trade, lalu Buy, lalu USDC (Base).",
+   "See every step with pictures": "Lihat setiap langkah dengan gambar",
    "Copy amount": "Salin jumlah",
    "Type this in pesos, then Buy": "Ketik ini dalam peso, lalu Buy",
    "Send on Base only": "Kirim lewat Base saja",
@@ -830,5 +831,8 @@ export const indonesianCoverageG: Record<string, string> = {
    'Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little. Your Dashboard shows it.':
       'Limit pertamamu kecil. Pinjam sebesar limit penuhmu, bayar tepat waktu, dan limitnya kemungkinan akan naik, sedikit demi sedikit. Dashboard menunjukkannya.',
    'Credit Levels reward one clear pattern: borrow your full limit and repay it on time. Then your limit will probably go up.':
-      'Level Kredit menghargai satu pola yang jelas: pinjam sebesar limit penuhmu dan bayar tepat waktu. Setelah itu limitmu kemungkinan akan naik.'
+      'Level Kredit menghargai satu pola yang jelas: pinjam sebesar limit penuhmu dan bayar tepat waktu. Setelah itu limitmu kemungkinan akan naik.',
+
+   // src/views/dashboard/components/WhyNowStep.tsx: needs a native speaker check
+   'That file is too big. Send a screenshot instead.': 'File ini terlalu besar. Kirim screenshot saja.'
 };

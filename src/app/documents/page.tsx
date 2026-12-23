@@ -501,7 +501,7 @@ export default function DocumentsPage({
       <div className="min-h-screen bg-dv2-page">
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-5 pb-28">
             <header className="relative flex h-16 items-end justify-center pb-1">
-               <Link to="/dashboard" className="absolute bottom-1 left-0 text-[#594d65] dark:text-[#d9cfe6]" aria-label="Back to dashboard">
+               <Link to="/dashboard" className="absolute -bottom-1.5 -left-2.5 p-2.5 text-[#594d65] dark:text-[#d9cfe6]" aria-label="Back to dashboard">
                   <ChevronLeft className="h-6 w-6" strokeWidth={2} />
                </Link>
                <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">

@@ -95,11 +95,12 @@ export function getTranslation(phraseMap: Map<string, string>, value: string) {
 // like "Make Your Permintaan", "Lanjutkan to application" and "Set Repayment Tanggal", which
 // Indonesian-locale borrowers were shown in the loan request (seen in PostHog, 2026-09). A string
 // with no translation stays in readable English instead.
-// The qualifying phrases, longest first, with their patterns compiled once per phrase map rather
-// than on every text node the bridge visits.
-const phrasePatternCache = new WeakMap<Map<string, string>, Array<[RegExp, string]>>();
+// The qualifying phrases, longest first, listed once per phrase map. A phrase's pattern is only compiled
+// when a text really contains it: compiling all ~4,400 for the first untranslated text froze the page.
+type KnownPhrase = { english: string; normalized: string; translated: string; pattern?: RegExp };
+const phrasePatternCache = new WeakMap<Map<string, string>, KnownPhrase[]>();
 
-function getPhrasePatterns(phraseMap: Map<string, string>) {
+function getKnownPhrases(phraseMap: Map<string, string>) {
    let patterns = phrasePatternCache.get(phraseMap);
    if (!patterns) {
       patterns = Array.from(phraseMap.entries())
@@ -107,21 +108,28 @@ function getPhrasePatterns(phraseMap: Map<string, string>) {
             ([englishValue, translatedPhrase]) => englishValue.length >= 4 && englishValue !== translatedPhrase && /\s/.test(englishValue)
          )
          .sort(([left], [right]) => right.length - left.length)
-         .map(([englishValue, translatedPhrase]): [RegExp, string] => [getPhrasePattern(englishValue), translatedPhrase]);
+         .map(([english, translated]): KnownPhrase => ({ english, normalized: normalizePhrase(english), translated }));
       phrasePatternCache.set(phraseMap, patterns);
    }
    return patterns;
 }
 
 export function translateKnownPhrases(phraseMap: Map<string, string>, value: string) {
-   if (normalizePhrase(value).length > 96) return null;
+   // The text with runs of spaces as one: when the phrase isn't in it, its pattern can't match either.
+   let searchable = normalizePhrase(value);
+   if (searchable.length > 96) return null;
 
    let translatedValue = value;
 
-   getPhrasePatterns(phraseMap).forEach(([pattern, translatedPhrase]) => {
-      translatedValue = translatedValue.replace(pattern, (_match, leadingBoundary, _phrase, trailingBoundary) => {
-         return `${leadingBoundary}${translatedPhrase}${trailingBoundary}`;
+   getKnownPhrases(phraseMap).forEach((known) => {
+      if (!searchable.includes(known.normalized)) return;
+      known.pattern ??= getPhrasePattern(known.english);
+      const nextValue = translatedValue.replace(known.pattern, (_match, leadingBoundary, _phrase, trailingBoundary) => {
+         return `${leadingBoundary}${known.translated}${trailingBoundary}`;
       });
+      if (nextValue === translatedValue) return;
+      translatedValue = nextValue;
+      searchable = normalizePhrase(translatedValue);
    });
 
    return translatedValue === value ? null : translatedValue;

@@ -307,7 +307,7 @@ export default function Welcome() {
             {/* The language chips sit in the open space beside the hippo, so "Get started" fits on the
                 first screen without scrolling. */}
             <div className="flex items-start gap-md-3 w-full">
-               <img src="/hippos/welcome.png" alt="Moodeng hippo" className="w-[96px] h-[84px] object-cover shrink-0" />
+               <img src="/hippos/welcome.webp" width={330} height={288} alt="Moodeng hippo" className="w-[96px] h-[84px] object-cover shrink-0" />
                <OnboardingLanguagePicker compact />
             </div>
 
