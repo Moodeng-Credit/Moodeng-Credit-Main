@@ -37,7 +37,7 @@
 .bl .bl-main:disabled { background: #e8e3ef; color: #8a7c9c; box-shadow: 0 4px 0 #d6cfe0; cursor: not-allowed; }
 .bl .bl-main:not(:disabled):active { transform: translateY(2px); box-shadow: 0 2px 0 #4a35c9; }
 .bl .bl-sec { min-height: 46px; padding: 0 18px; border: 2px solid var(--bl-line); border-bottom-width: 4px; border-radius: 14px; background: #fff; color: var(--bl-purple); font-size: 16px; font-weight: 800; }
-.bl .bl-hint { margin: 0 0 8px; font-size: 13px; line-height: 17px; color: var(--bl-muted); text-align: center; }
+.bl .bl-hint { margin: 10px 0 0; font-size: 13px; line-height: 17px; color: var(--bl-muted); text-align: center; }
 .bl .bl-skip { display: block; margin: 12px auto 0; min-height: 40px; padding: 0 12px; background: none; border: 0; color: var(--bl-muted); font-size: 14px; font-weight: 700; text-decoration: underline; }
 .bl .bl-sign { display: inline-flex; align-items: center; justify-content: center; min-width: 0; width: 100%; height: 32px; padding: 0 2px; box-sizing: border-box; border-radius: 8px; border: 2px solid #fff; box-shadow: 0 2px 0 rgba(0,0,0,.2); color: #fff; font-size: 11px; font-weight: 900; letter-spacing: 0.02em; white-space: nowrap; }
 .bl .bl-jeepwrap { display: block; width: 100%; }
@@ -95,7 +95,6 @@
 .bl .bl-dots i { width: 9px; height: 9px; border-radius: 999px; background: #d9d0e6; }
 .bl .bl-dots i.on { background: var(--bl-purple); width: 22px; }
 .bl .bl-dots i.seen { background: #b9adf9; }
-.bl .bl-navrow { display: flex; justify-content: center; }
 .bl .bl-rt { display: grid; grid-template-columns: 66px 1fr 74px; align-items: center; gap: 6px; width: 100%; padding: 0 12px; box-sizing: border-box; }
 .bl .bl-rt + .bl-rt { margin-top: 2px; }
 .bl .bl-rd { height: 0; border-top: 4px dotted #b3a9bf; position: relative; }
@@ -108,6 +107,11 @@
 .bl .bl-fone img { width: 21px; }
 
 /* quiz */
+/* The answers are the only buttons on a question, so they have to look like it: purple edge, and a slow glow until one is tapped. */
+.bl .bl-qv .bl-opt:not(.yes):not(.no) { border-color: var(--bl-purple); }
+.bl .bl-qv:not([data-picked]) .bl-opt { animation: bl-ask 1.8s ease-in-out 0.8s infinite; }
+.bl .bl-fb.ask { color: var(--bl-purple); }
+@keyframes bl-ask { 0%, 100% { box-shadow: 0 0 0 0 rgba(107,85,247,0); } 50% { box-shadow: 0 0 0 4px rgba(107,85,247,.22); } }
 .bl .bl-stepn { font-size: 12px; font-weight: 800; color: var(--bl-muted); margin-bottom: 4px; }
 .bl .bl-qarea { margin-top: 12px; }
 .bl .bl-shot { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: start; margin-bottom: 8px; }

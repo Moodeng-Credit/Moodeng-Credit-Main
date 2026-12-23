@@ -142,3 +142,33 @@ describe('the saved spot', () => {
       expect(readLessonSpot('repay', 'GCrypto', 2)?.cards).toBe(0);
    });
 });
+
+// Dec 2026: a borrower with a loan due that day sat on question 1 three times. The only big button was a grey "Continue".
+describe('the way forward is always the big button', () => {
+   const big = () => [...box.querySelectorAll<HTMLButtonElement>('.bl-main')];
+   it('while reading it is Next, then Start the check, and it still waits until the card is read', async () => {
+      await open();
+      expect(big().map((b) => [b.textContent, b.disabled])).toEqual([['Next', true]]);
+      await wait(2600);
+      expect(big().map((b) => [b.textContent, b.disabled])).toEqual([['Next', false]]);
+      await tap('Next');
+      expect(big()[0].disabled).toBe(true);
+      await wait(2600);
+      expect(big().map((b) => [b.textContent, b.disabled])).toEqual([['Start the check', false]]);
+   });
+   it('a question shows no grey button, says to tap an answer, and still needs the right one', async () => {
+      await open();
+      await readAll();
+      expect(big()).toEqual([]);
+      expect([...box.querySelectorAll('button')].filter((b) => b.disabled)).toEqual([]);
+      expect(box.textContent).toContain('Tap one to answer');
+      await act(async () => box.querySelector<HTMLButtonElement>('[data-id="Polygon"]')!.click());
+      await wait(3000);
+      expect(question()).toBe('1');
+      expect(box.textContent).not.toContain('Tap one to answer');
+      await act(async () => box.querySelector<HTMLButtonElement>('[data-id="Base"]')!.click());
+      await wait(3000);
+      expect(question()).toBe('2');
+      expect(done).toBe(0);
+   });
+});
