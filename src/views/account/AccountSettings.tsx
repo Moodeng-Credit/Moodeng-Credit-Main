@@ -1965,7 +1965,7 @@ export default function AccountSettings() {
                <h1
                   ref={detailHeadingRef}
                   tabIndex={activeSection ? -1 : undefined}
-                  className={`truncate font-semibold text-md-heading outline-none ${activeSection ? 'text-md-h6' : 'text-md-h3'}`}
+                  className={`truncate font-semibold text-md-heading outline-none ${activeSection ? 'text-md-h6' : 'text-md-h3 max-[374px]:text-[23px]'}`}
                >
                   {activeSection
                      ? activeSection === 'security'

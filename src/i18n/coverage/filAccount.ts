@@ -160,6 +160,15 @@ export const filipinoCoverageAccount: Record<string, string> = {
    'Say:': 'Sabihin:',
    'Earn $5 per friend': 'Kumita ng $5 bawat kaibigan',
    'Invite friends who borrow and repay.': 'Mag-invite ng kaibigang hihiram at magbabayad.',
+   'Chomp the illegal OLA sharks!': 'Habulin ang mga illegal OLA na pating!',
+   'Illegal OLAs and 5-6 lenders trap people with huge interest. Help Moodeng chase them away.':
+      'Binabaon ng illegal OLA at 5-6 ang mga tao sa laki ng interest. Tulungan si Moodeng na palayasin sila.',
+   'Move your finger to swim · tap to chomp · grab snacks for power': 'Igalaw ang daliri · i-tap para kumagat',
+   'Move your finger to swim · tap to chomp': 'Igalaw ang daliri para lumangoy · i-tap para kumagat',
+   'The sharks got you!': 'Nahuli ka ng mga pating!',
+   '🎉 New best!': '🎉 Bagong best score!',
+   'In real life, say no to illegal OLAs and 5-6. Moodeng has your back.':
+      'Sa totoong buhay, tumanggi sa illegal OLA at 5-6. Kasama mo si Moodeng.',
    'Affiliate dashboard': 'Dashboard ng affiliate',
    'Your code isn’t ready yet': 'Hindi pa handa ang code mo',
    "Try again in a minute. If it still doesn't show, message us and we'll set it up.":
