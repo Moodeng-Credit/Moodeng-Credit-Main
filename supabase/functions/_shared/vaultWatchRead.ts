@@ -1,5 +1,6 @@
 // Reads the BitRepo vault's live state for the vault watch (see vaultWatch.ts). Kept apart from the pure
 // check so vitest never has to resolve the npm: import.
+import { rpcUrlsFor } from './baseRpc.ts';
 import { VAULT_ADDRESS, VAULT_OPERATOR, type VaultSnapshot } from './vaultWatch.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -16,9 +17,14 @@ const VAULT_ABI = [
 ] as const;
 
 export async function readVaultSnapshot(supabase: SupabaseLike, rpcUrl: string): Promise<VaultSnapshot> {
-   const { createPublicClient, http, parseAbi } = await import('npm:viem@2');
+   const { createPublicClient, fallback, http, parseAbi } = await import('npm:viem@2');
    const { base } = await import('npm:viem@2/chains');
-   const client = createPublicClient({ chain: base, transport: http(rpcUrl) });
+   // All loans in one Multicall3 call: one call per loan every 5 minutes used most of our Alchemy month (2026-12-23).
+   const client = createPublicClient({
+      chain: base,
+      transport: fallback(rpcUrlsFor(rpcUrl, ['eth_call']).map((url) => http(url))),
+      batch: { multicall: { batchSize: 100_000 } }
+   });
    const abi = parseAbi(VAULT_ABI);
    const address = VAULT_ADDRESS as `0x${string}`;
    // deno-lint-ignore no-explicit-any

@@ -1,7 +1,8 @@
 // Reads for the old-wallet watch (see oldWalletWatch.ts): who still owes, which wallets they used before, and
 // what USDC sits in each. Kept apart from the pure check so vitest never has to resolve Deno imports.
+import { rpcUrlsFor } from './baseRpc.ts';
 import type { OpenLoanBorrower } from './oldWalletWatch.ts';
-import { rpcCall, USDC_ADDRESS } from './usdcTransfer.ts';
+import { USDC_ADDRESS } from './usdcTransfer.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseLike = { from: (table: string) => any };
@@ -90,18 +91,35 @@ export async function readOpenLoanBorrowers(supabase: SupabaseLike): Promise<Ope
    }));
 }
 
-/** USDC balance (in dollars) of each wallet on Base. A wallet whose read fails is left out, not counted as 0. */
+/**
+ * USDC balance (in dollars) of each wallet on Base, all in one Multicall3 call (one call per wallet every 5
+ * minutes used up our Alchemy month, 2026-12-23). A wallet whose read fails is left out, not counted as 0.
+ */
 export async function readUsdcBalances(rpcUrl: string, wallets: string[]): Promise<{ balances: Record<string, number>; failed: string[] }> {
    const balances: Record<string, number> = {};
    const failed: string[] = [];
-   for (const wallet of wallets) {
-      try {
-         const data = `0x70a08231000000000000000000000000${wallet.slice(2)}`;
-         const result = (await rpcCall(rpcUrl, 'eth_call', [{ to: USDC_ADDRESS, data }, 'latest'])) as string;
-         balances[wallet] = Number(BigInt(result && result !== '0x' ? result : '0x0')) / 1e6;
-      } catch (_err) {
-         failed.push(wallet);
-      }
-   }
+   if (!wallets.length) return { balances, failed };
+   const { createPublicClient, erc20Abi, fallback, http } = await import('npm:viem@2');
+   const { base } = await import('npm:viem@2/chains');
+   const client = createPublicClient({
+      chain: base,
+      transport: fallback(rpcUrlsFor(rpcUrl, ['eth_call']).map((url) => http(url))),
+      batch: { multicall: { batchSize: 100_000 } }
+   });
+   await Promise.all(
+      wallets.map(async (wallet) => {
+         try {
+            const micros = await client.readContract({
+               address: USDC_ADDRESS as `0x${string}`,
+               abi: erc20Abi,
+               functionName: 'balanceOf',
+               args: [wallet as `0x${string}`]
+            });
+            balances[wallet] = Number(micros) / 1e6;
+         } catch (_err) {
+            failed.push(wallet);
+         }
+      })
+   );
    return { balances, failed };
 }
