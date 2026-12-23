@@ -115,7 +115,7 @@ export default function MessengerChatButton(): JSX.Element {
       <a
          {...link}
          aria-label="Chat with Moodeng on Messenger"
-         className={`fixed bottom-5 right-4 z-[60] inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-[#00b2ff] to-[#006aff] py-1.5 pl-1.5 text-[15px] font-semibold text-white shadow-lg shadow-[#006aff]/30 transition-transform active:scale-95 ${scrolled ? 'pr-1.5' : 'pr-4'}`}
+         className={`messenger-chat-button fixed bottom-5 right-4 z-[60] inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-[#00b2ff] to-[#006aff] py-1.5 pl-1.5 text-[15px] font-semibold text-white shadow-lg shadow-[#006aff]/30 transition-transform active:scale-95 ${scrolled ? 'pr-1.5' : 'pr-4'}`}
          style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
       >
          <SupportAvatar />

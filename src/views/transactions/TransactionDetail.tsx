@@ -556,6 +556,8 @@ export default function TransactionDetail() {
    const isPreview = import.meta.env.DEV && searchParams.get('mockData') === 'rich';
    const previewAsLender = isPreview && searchParams.get('role') === 'lender';
    const previewPending = isPreview && searchParams.get('status') === 'pending';
+   // Opened by its address (or refreshed): the loans have not been asked for yet, so "not found" means nothing.
+   const [loansAsked, setLoansAsked] = useState(false);
    const [modalOpen, setModalOpen] = useState(false);
    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
    const [showEdit, setShowEdit] = useState(false);
@@ -582,7 +584,8 @@ export default function TransactionDetail() {
       // old "Pending" status until a full page reload.
       dispatch(getUserLoans({ userId: user.id }))
          .unwrap()
-         .catch((err: Error) => console.error('Error loading loan:', err.message));
+         .catch((err: Error) => console.error('Error loading loan:', err.message))
+         .finally(() => setLoansAsked(true));
    }, [dispatch, user?.id, isPreview]);
 
    useEffect(() => {
@@ -706,7 +709,7 @@ export default function TransactionDetail() {
       }
    }, [dispatch, isDeletingRequest, isPreview, loan, navigate, showToast, user?.id]);
 
-   if (isLoansLoading && !loan) {
+   if (!loan && (isLoansLoading || !loansAsked)) {
       return (
          <div className="min-h-screen bg-md-neutral-200 flex justify-center items-center">
             <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-md-primary-900" />
@@ -776,11 +779,13 @@ export default function TransactionDetail() {
                      <div className="flex-1 min-w-0 flex flex-col gap-1">
                         <p className="text-md-b1 font-semibold text-md-primary-2000 line-clamp-2">{loan.reason || 'Loan'}</p>
                         <span className="text-md-b3 text-md-neutral-1200">
-                           {isLender
-                              ? `Borrowed by ${counterpartyName}`
-                              : isPendingFunding
-                                ? 'Moo-lender has not accepted yet'
-                                : `Lent by ${counterpartyName}`}
+                           {isPendingFunding && !isLender ? (
+                              'Moo-lender has not accepted yet'
+                           ) : (
+                              <>
+                                 <span>{isLender ? 'Borrowed by' : 'Lent by'}</span> <span data-i18n-skip="">{counterpartyName}</span>
+                              </>
+                           )}
                         </span>
                      </div>
                   </div>
@@ -826,7 +831,7 @@ export default function TransactionDetail() {
                      </div>
                      <div className="flex flex-col gap-1">
                         <span className="text-md-b3 text-md-neutral-1000">Outstanding</span>
-                        <span className={`text-md-b1 font-semibold ${isPendingFunding ? 'text-md-neutral-600' : 'text-md-red-500'}`}>
+                        <span className={`text-md-b1 font-semibold ${isPendingFunding || outstanding < 0.005 ? 'text-md-neutral-600' : 'text-md-red-500'}`}>
                            {isPendingFunding ? 'Not active' : formatCurrency(outstanding)}
                         </span>
                      </div>

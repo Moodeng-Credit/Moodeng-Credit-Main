@@ -2805,11 +2805,7 @@ function RequestBoard$() {
                                  <>
                                     <p className="text-md-h5 font-semibold text-md-heading max-[374px]:text-[22px]">Need short-term support?</p>
                                     <p className="text-md-b2 font-medium text-md-neutral-700">
-                                       <span className="max-[374px]:hidden">
-                                          Borrow USDC to build trust and
-                                          <br />
-                                          unlock higher loan levels.
-                                       </span>
+                                       <span className="max-[374px]:hidden">Borrow USDC to build trust and unlock higher loan levels.</span>
                                        <span className="hidden max-[374px]:inline">Borrow USDC to build trust. Unlock higher levels.</span>
                                     </p>
                                  </>
@@ -2855,7 +2851,7 @@ function RequestBoard$() {
                         <img
                            src={isFreshlyApproved ? CONNECT_HIPPOS.approved : '/hippos/thumb-up.webp'}
                            alt=""
-                           className="absolute right-0 top-0 h-full object-contain pointer-events-none max-[374px]:right-1 max-[374px]:top-2 max-[374px]:h-[92px]"
+                           className="absolute bottom-0 right-0 h-[136px] object-contain pointer-events-none max-[374px]:bottom-auto max-[374px]:right-1 max-[374px]:top-2 max-[374px]:h-[92px]"
                         />
                      </div>
                   ) : !isAuthenticated ? (
@@ -2867,11 +2863,7 @@ function RequestBoard$() {
                            <div className="flex flex-col gap-1 max-w-[232px] max-[374px]:max-w-none max-[374px]:pr-[76px]">
                               <p className="text-md-h5 font-semibold text-md-heading max-[374px]:text-[22px]">Need short-term support?</p>
                               <p className="text-md-b2 font-medium text-md-neutral-700">
-                                 <span className="max-[374px]:hidden">
-                                    Borrow USDC to build trust and
-                                    <br />
-                                    unlock higher loan levels.
-                                 </span>
+                                 <span className="max-[374px]:hidden">Borrow USDC to build trust and unlock higher loan levels.</span>
                                  <span className="hidden max-[374px]:inline">Borrow USDC to build trust. Unlock higher levels.</span>
                               </p>
                            </div>
@@ -2885,7 +2877,7 @@ function RequestBoard$() {
                         <img
                            src="/hippos/thumb-up.webp"
                            alt=""
-                           className="absolute right-0 top-0 h-full object-contain pointer-events-none max-[374px]:right-1 max-[374px]:top-2 max-[374px]:h-[92px]"
+                           className="absolute bottom-0 right-0 h-[136px] object-contain pointer-events-none max-[374px]:bottom-auto max-[374px]:right-1 max-[374px]:top-2 max-[374px]:h-[92px]"
                         />
                      </div>
                   ) : null}
@@ -2897,12 +2889,7 @@ function RequestBoard$() {
                            <div className="flex flex-col gap-1 max-w-[232px] max-[374px]:max-w-none max-[374px]:pr-[76px]">
                               <p className="text-md-h5 font-semibold text-md-heading max-[374px]:text-[22px]">Need USDC on Base?</p>
                               <p className="text-md-b2 font-medium text-md-neutral-700">
-                                 <span className="max-[374px]:hidden">
-                                    Buy or bridge USDC to fund
-                                    <br />
-                                    loans on the platform.
-                                 </span>
-                                 <span className="hidden max-[374px]:inline">Buy or bridge USDC to fund loans.</span>
+                                 Buy or bridge USDC to fund loans.
                               </p>
                            </div>
                            <button
@@ -2916,7 +2903,7 @@ function RequestBoard$() {
                         <img
                            src="/hippos/thumb-up.webp"
                            alt=""
-                           className="absolute right-0 top-0 h-full object-contain pointer-events-none max-[374px]:right-1 max-[374px]:top-2 max-[374px]:h-[92px]"
+                           className="absolute bottom-0 right-0 h-[136px] object-contain pointer-events-none max-[374px]:bottom-auto max-[374px]:right-1 max-[374px]:top-2 max-[374px]:h-[92px]"
                         />
                      </div>
                   )}

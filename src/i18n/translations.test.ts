@@ -78,7 +78,7 @@ describe('localization translations', () => {
       expect(translations.fil['bottomNav.account']).toBe('Account');
       expect(filipinoScreenTranslations['Transaction History']).toBe('Transaction history');
       expect(filipinoScreenTranslations['Learn the Moodeng Basics']).toBe('Alamin ang basics ng Moodeng');
-      expect(filipinoScreenTranslations['Lent by']).toBe('Pinahiram ng');
+      expect(filipinoScreenTranslations['Lent by']).toBe('Pinahiram ni');
       expect(screenTranslationsByLocale.id['Transaction History']).toBe('Riwayat transaksi');
       expect(screenTranslationsByLocale.id['Need short-term support?']).toBe('Butuh dana jangka pendek?');
       expect(screenTranslationsByLocale.th['Transaction History']).toBe('ประวัติธุรกรรม');

@@ -582,6 +582,11 @@ html.dark .trust-gauge-track {
    bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
 }
 
+/* The Messenger button sat on top of the tabs: above them when they are on the page. */
+body:has(.bottom-nav-shell) .messenger-chat-button {
+   bottom: 118px;
+}
+
 html.dark .bottom-nav-primary-button {
    border-color: #1b1525;
 }

@@ -126,9 +126,7 @@ function TransactionRow({ loan, counterpartyName, counterpartyAvatar, variant, s
    const showReceived = isBorrower && showBadge && isFunded;
    const amountColor = showReceived ? (status === 'DEFAULT' ? 'text-md-red-500' : 'text-md-green-800') : 'text-md-primary-2000';
    const amountPrefix = showReceived ? '+' : '';
-   const counterpartyLabel = isBorrower
-      ? (isFunded ? `Lent by ${counterpartyName}` : 'Awaiting moo-lender')
-      : `Borrowed by ${counterpartyName}`;
+   const awaitingLender = isBorrower && !isFunded;
 
    const Content = (
       <div className="flex items-start gap-md-1 py-md-0">
@@ -147,12 +145,22 @@ function TransactionRow({ loan, counterpartyName, counterpartyAvatar, variant, s
                {isIndonesianLoan(loan) ? <IndonesiaBadge compact className="mr-1 align-middle" /> : null}
                {loan.reason || 'Loan'}
             </p>
-            <div className="flex items-center gap-1 flex-wrap">
-               <span className="text-md-b3 text-md-neutral-1200">
-                  {counterpartyLabel}
-               </span>
-               <span className="w-1 h-1 rounded-full bg-md-neutral-600 shrink-0" />
-               <span className="text-md-b3 text-md-neutral-1200 shrink-0">{formatDate(loan.fundedAt ?? loan.updatedAt)}</span>
+            {/* The dot between the two is outside the box (clipped) when the date starts its own line. */}
+            <div className="overflow-hidden">
+               <div className="-ml-3 flex flex-wrap items-center text-md-b3 text-md-neutral-1200">
+                  <span className="pl-3">
+                     {awaitingLender ? (
+                        'Awaiting moo-lender'
+                     ) : (
+                        <>
+                           <span>{isBorrower ? 'Lent by' : 'Borrowed by'}</span> <span data-i18n-skip="">{counterpartyName}</span>
+                        </>
+                     )}
+                  </span>
+                  <span className="relative shrink-0 pl-3 before:absolute before:left-1 before:top-1/2 before:h-1 before:w-1 before:-translate-y-1/2 before:rounded-full before:bg-md-neutral-600 before:content-['']">
+                     {formatDate(loan.fundedAt ?? loan.updatedAt)}
+                  </span>
+               </div>
             </div>
             {interestReturned && interestReturned > 0.005 ? (
                <div className="flex items-center gap-1 mt-0.5">

@@ -121,7 +121,7 @@ function StandardTab({ tab, isActive, isBorrower, isLocked }: { tab: NavTab; isA
          </div>
          <span
             className={[
-               'w-full text-center text-md-b4 font-medium',
+               'w-full text-center text-md-b4 font-medium leading-[11px]',
                isLocked ? 'text-md-neutral-700' : isActive ? 'text-md-primary-900' : 'text-md-neutral-1000'
             ].join(' ')}
          >
