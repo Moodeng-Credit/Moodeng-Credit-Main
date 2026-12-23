@@ -782,6 +782,7 @@ export const thaiCoverageG: Record<string, string> = {
    "GCrypto send fee": "ค่าส่งของ GCrypto",
    "Send fee + 1 USDC minimum": "ค่าส่ง + ขั้นต่ำ 1 USDC",
    "Tap Trade, then Buy, then USDC (Base).": "แตะ Trade แล้ว Buy แล้ว USDC (Base)",
+   "See every step with pictures": "ดูทุกขั้นตอนพร้อมรูป",
    "Copy amount": "คัดลอก",
    "Type this in pesos, then Buy": "พิมพ์จำนวนนี้เป็นเปโซ แล้ว Buy",
    "Send on Base only": "ส่งผ่าน Base เท่านั้น",

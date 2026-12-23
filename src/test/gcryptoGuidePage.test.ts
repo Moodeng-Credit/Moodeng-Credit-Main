@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { LOCALE_STORAGE_KEY } from '@/i18n/translations';
 import { suggestedBuyAmount } from '@/views/repay/gcryptoBuyAmount';
+import { gcryptoGuideHref } from '@/views/repay/RepayStory';
 
 const routes = (JSON.parse(readFileSync('vercel.json', 'utf8')) as { routes: { src?: string; dest?: string }[] }).routes;
 const servedBy = (path: string) => routes.find((r) => r.src && r.dest && new RegExp(r.src).test(path))?.dest;
@@ -35,6 +37,12 @@ describe('the public GCrypto guide (moodeng.app/gcrypto)', () => {
       for (const path of ['/repay', '/gcryptox', '/gcrypto/abc']) expect(servedBy(path), path).toBe('/index.html');
    });
 
+   it('the repay page opens it with the amount still missing', () => {
+      expect(gcryptoGuideHref(16.5)).toBe('/gcrypto/16.50');
+      for (const missing of [null, 0]) expect(gcryptoGuideHref(missing)).toBe('/gcrypto');
+      expect(servedBy(gcryptoGuideHref(16.5))).toBe('/gcrypto-guide.html');
+   });
+
    it('every picture is there', () => {
       const pictures = [...page.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1]);
       expect(pictures.length).toBe(5);
@@ -60,6 +68,13 @@ describe('the public GCrypto guide (moodeng.app/gcrypto)', () => {
       await open('/gcrypto', 64.27);
       expect(text('buy')).toBe('your loan + 0.01');
       for (const id of ['owe', 'pesos', 'copy']) expect(shown(id), id).toBe(false);
+   });
+
+   it('opens in the language they use in the app', async () => {
+      window.localStorage.setItem(LOCALE_STORAGE_KEY, 'fil');
+      await open('/gcrypto', null);
+      window.localStorage.removeItem(LOCALE_STORAGE_KEY);
+      expect(document.documentElement.lang).toBe('fil');
    });
 
    it('switches to Filipino and back, and keeps the amount', async () => {

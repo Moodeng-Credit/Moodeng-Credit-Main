@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 
-import { Check, Copy } from 'lucide-react';
+import { Check, ChevronRight, Copy } from 'lucide-react';
 
 import { MessengerGlyph, messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 
@@ -149,6 +149,36 @@ export function RepayHelpRow({ label = 'Stuck? Ask us', source }: { label?: stri
             </span>
          </a>
       </div>
+   );
+}
+
+/**
+ * The whole GCrypto guide on one page (public/gcrypto-guide.html), with this loan's amount filled in. Same tab on
+ * purpose: Messenger's browser has no tabs, and the guide's "Get my address" comes back here to the saved step.
+ */
+export const gcryptoGuideHref = (missingUsd: number | null) =>
+   missingUsd !== null && missingUsd > 0 ? `/gcrypto/${missingUsd.toFixed(2)}` : '/gcrypto';
+
+export function GcryptoGuideLink({
+   missingUsd,
+   onOpen,
+   className = ''
+}: {
+   missingUsd: number | null;
+   onOpen: () => void;
+   className?: string;
+}) {
+   return (
+      <a
+         href={gcryptoGuideHref(missingUsd)}
+         onClick={onOpen}
+         data-testid="gcrypto-guide-link"
+         className={`flex min-h-12 items-center gap-3 rounded-2xl bg-[#f3ebff] px-3.5 py-2.5 text-[16px] font-bold leading-5 text-[#6010D2] transition active:scale-[0.99] dark:bg-[#2a1d44] dark:text-[#d9c4ff] ${className}`}
+      >
+         <img src="/icons/guide.png" alt="" aria-hidden="true" className="size-6 shrink-0 dark:brightness-[2.2]" />
+         <span className="flex-1">See every step with pictures</span>
+         <ChevronRight className="size-5 shrink-0" aria-hidden="true" />
+      </a>
    );
 }
 

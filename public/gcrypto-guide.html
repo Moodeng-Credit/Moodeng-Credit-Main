@@ -105,7 +105,7 @@
                   <span class="n">3</span>
                   <div>
                      <h2 data-fil="Kopyahin ang Moodeng address mo">Copy your Moodeng address</h2>
-                     <p data-fil="Piliin ang GCrypto. Sundan hanggang makita ang address mo.">Choose GCrypto. Follow it until you see your address.</p>
+                     <p data-fil="Piliin ang GCash. Sundan hanggang makita ang address mo.">Choose GCash. Follow it until you see your address.</p>
                   </div>
                </div>
                <a class="gold" href="/repay" data-fil="Kunin ang address ko">Get my address</a>
@@ -179,7 +179,10 @@
             buttons.forEach(function (b) {
                b.addEventListener('click', function () { setLang(b.getAttribute('data-lang')); });
             });
-            if (/^(fil|tl)/i.test(navigator.language || '')) setLang('fil');
+            // The language they use in the app (LOCALE_STORAGE_KEY), else the phone's.
+            var saved = null;
+            try { saved = localStorage.getItem('md_locale'); } catch (e) { saved = null; }
+            if (/^(fil|tl)/i.test(saved || navigator.language || '')) setLang('fil');
 
             // Messenger's browser can refuse the clipboard: fall back to the old copy, and only say Copied when it worked.
             var oldCopy = function (text) {

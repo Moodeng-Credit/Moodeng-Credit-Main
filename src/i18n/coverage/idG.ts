@@ -750,6 +750,7 @@ export const indonesianCoverageG: Record<string, string> = {
    "GCrypto send fee": "Biaya kirim GCrypto",
    "Send fee + 1 USDC minimum": "Biaya kirim + minimum 1 USDC",
    "Tap Trade, then Buy, then USDC (Base).": "Ketuk Trade, lalu Buy, lalu USDC (Base).",
+   "See every step with pictures": "Lihat setiap langkah dengan gambar",
    "Copy amount": "Salin jumlah",
    "Type this in pesos, then Buy": "Ketik ini dalam peso, lalu Buy",
    "Send on Base only": "Kirim lewat Base saja",

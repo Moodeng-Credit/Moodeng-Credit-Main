@@ -227,6 +227,7 @@ export const filipinoCoverageH: Record<string, string> = {
    'GCrypto send fee': 'Bayad sa pag-send ng GCrypto',
    'Send fee + 1 USDC minimum': 'Bayad sa pag-send + minimum na 1 USDC',
    'Tap Trade, then Buy, then USDC (Base).': 'I-tap ang Trade, tapos Buy, tapos USDC (Base).',
+   'See every step with pictures': 'Tingnan ang bawat step na may pictures',
    'Copy amount': 'Kopyahin',
    'Type this in pesos, then Buy': 'I-type ito sa pesos, tapos Buy',
    'Send on Base only': 'Sa Base lang mag-send',
