@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { findPendingAutoPayKey } from '../_shared/pendingAutoPayKey.ts';
 import { gasWalletStatus, prepareGas } from '../_shared/selfGas.ts';
 import {
    ensureOpenfortContracts,
@@ -124,6 +125,12 @@ serve(async (req) => {
       // ever goes to this caller's own stored Instant Wallet.
       if (body.action === 'gas_prep') {
          return jsonResponse(await prepareGas(supabase, userData.user.id));
+      }
+
+      // Auto-pay setup that stopped halfway: their own unsigned vault-only key, for the app to check and sign
+      // (_shared/pendingAutoPayKey.ts). Read-only; the mint below still decides whether the wallet may sign at all.
+      if (body.action === 'pending_auto_pay_key') {
+         return jsonResponse(await findPendingAutoPayKey(supabase, userData.user.id));
       }
 
       // Their own money on the wrong network: list + fresh quote, then the signed operation that brings it back.
