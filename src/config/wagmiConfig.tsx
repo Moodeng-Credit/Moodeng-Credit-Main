@@ -10,12 +10,12 @@ import {
    trustWallet,
    walletConnectWallet
 } from '@rainbow-me/rainbowkit/wallets';
-import { createConfig, http } from 'wagmi';
 import { fallback, webSocket } from 'viem';
+import { createConfig, http } from 'wagmi';
 import { arbitrum, base, baseSepolia, bsc, type Chain, optimism, polygon, sepolia } from 'wagmi/chains';
 
 import { installBaseAccountPopupSizePatch } from '@/lib/baseAccountPopup';
-import { BASE_ALCHEMY_ID } from '@/lib/web3/baseAlchemy';
+import { BASE_ALCHEMY_ID, BASE_RPC_URLS } from '@/lib/web3/baseAlchemy';
 import { type CustomChainConfig } from '@/types/wagmiTypes';
 
 export type { CustomChainConfig };
@@ -249,30 +249,27 @@ const walletConnectProjectId = import.meta.env.VITE_WALLET_CONNECT_PROJECT_ID ||
 // moment someone taps that wallet. We never auto-reconnect (reconnectOnMount={false}).
 const LAZY_SETUP_CONNECTOR_IDS = new Set(['metaMaskSDK', 'walletConnect']);
 const withLazySdk = (connectorFns: ReturnType<typeof connectorsForWallets>) =>
-   connectorFns.map(
-      (createConnectorFn): (typeof connectorFns)[number] =>
-         (wagmiConfig) => {
-            const connector = createConnectorFn(wagmiConfig);
-            return LAZY_SETUP_CONNECTOR_IDS.has(connector.id) ? { ...connector, setup: undefined } : connector;
-         }
-   );
+   connectorFns.map((createConnectorFn): (typeof connectorFns)[number] => (wagmiConfig) => {
+      const connector = createConnectorFn(wagmiConfig);
+      return LAZY_SETUP_CONNECTOR_IDS.has(connector.id) ? { ...connector, setup: undefined } : connector;
+   });
 
 const connectors = withLazySdk(
    connectorsForWallets(
-   [
+      [
+         {
+            groupName: 'Recommended',
+            wallets: [baseAccount, metaMaskWallet, phantomWallet, walletConnectWallet]
+         },
+         {
+            groupName: 'Other',
+            wallets: [trustWallet, rainbowWallet, argentWallet]
+         }
+      ],
       {
-         groupName: 'Recommended',
-         wallets: [baseAccount, metaMaskWallet, phantomWallet, walletConnectWallet]
-      },
-      {
-         groupName: 'Other',
-         wallets: [trustWallet, rainbowWallet, argentWallet]
+         appName: 'Moodeng',
+         projectId: walletConnectProjectId
       }
-   ],
-   {
-      appName: 'Moodeng',
-      projectId: walletConnectProjectId
-   }
    )
 );
 
@@ -290,9 +287,9 @@ const ALCHEMY_ID = BASE_ALCHEMY_ID;
 const transportForChain = (chain: Chain) => {
    if (chain.id === base.id && ALCHEMY_ID) {
       return fallback([
-         http(`https://base-mainnet.g.alchemy.com/v2/${ALCHEMY_ID}`),
-         webSocket(`wss://base-mainnet.g.alchemy.com/v2/${ALCHEMY_ID}`),
-         http() // public Base RPC — last resort if Alchemy is unreachable
+         ...BASE_RPC_URLS.map((url) => http(url)), // Alchemy, then the public ones
+         // Last: without quota the websocket keeps reconnecting, and every read waited for it.
+         webSocket(`wss://base-mainnet.g.alchemy.com/v2/${ALCHEMY_ID}`)
       ]);
    }
    // No key (or non-Base chain): keep the original public-RPC behaviour.

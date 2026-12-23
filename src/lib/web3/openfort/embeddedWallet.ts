@@ -4,14 +4,14 @@
 // `feeSponsorship` (our gas policy) so the borrower never needs ETH — the paymaster covers
 // gas, including the very first send that also deploys the smart account. None of it touches
 // wagmi/RainbowKit, so the Base rail is untouched.
-
 import { AccountTypeEnum, ChainTypeEnum, type EmbeddedAccount, EmbeddedState, type Provider, RecoveryMethod } from '@openfort/openfort-js';
-import { type Chain, createPublicClient, createWalletClient, custom, erc20Abi, http, parseAbi, parseUnits } from 'viem';
+import { type Chain, createPublicClient, createWalletClient, custom, erc20Abi, fallback, http, parseAbi, parseUnits } from 'viem';
 import { base, baseSepolia } from 'viem/chains';
 
+import { BASE_RPC_URLS, pickBaseRpcUrl } from '@/lib/web3/baseAlchemy';
 import { autoRepaySessionPlan, readRegisteredSession } from '@/lib/web3/openfort/autoRepaySession';
 import { getOpenfortClient } from '@/lib/web3/openfort/client';
-import { OPENFORT_CHAIN_ID, OPENFORT_POLICY_ID, getOpenfortUsdcAddress } from '@/lib/web3/openfort/config';
+import { getOpenfortUsdcAddress, OPENFORT_CHAIN_ID, OPENFORT_POLICY_ID } from '@/lib/web3/openfort/config';
 import { InstantWalletReconnectError, isLostSignerError } from '@/lib/web3/openfort/sendErrors';
 import { createShieldEncryptionSession, prepareInstantWalletGas } from '@/lib/web3/openfort/shieldSession';
 
@@ -19,20 +19,12 @@ import { createShieldEncryptionSession, prepareInstantWalletGas } from '@/lib/we
 // Sepolia) and prod (Base mainnet) both build a correctly-chained wallet client.
 const openfortChain: Chain = OPENFORT_CHAIN_ID === baseSepolia.id ? baseSepolia : base;
 
-// Route Openfort's reads through our provisioned Alchemy endpoint when we have one — same
-// non-blocked infra the wagmi transports use (src/config/wagmiConfig.tsx). Falls back to
-// Openfort's managed RPC (api.openfort.io, also not ISP-blocked) when no key is set.
-// Prod's VITE_ALCHEMY_ID was the literal placeholder "your_alchemy_id", which built a dead RPC
-// URL (…/v2/your_alchemy_id). With no fallback here, every embedded-wallet send failed at network
-// detection ("could not detect network"), so the account never deployed and 0 userOps ever landed
-// — the Base rail only survived because its wagmi transport falls back to a public RPC. Treat a
-// missing/placeholder key as absent and fall back to a known-good public Base Alchemy key
-// (client-exposed by design, like every VITE_ key). A real VITE_ALCHEMY_ID still takes precedence.
-const DEFAULT_BASE_ALCHEMY_ID = 'E5yDrf19k4QC9THtY7xec';
-const rawAlchemyId = import.meta.env.VITE_ALCHEMY_ID?.trim();
-const ALCHEMY_ID = rawAlchemyId && rawAlchemyId !== 'your_alchemy_id' ? rawAlchemyId : DEFAULT_BASE_ALCHEMY_ID;
-const openfortChains: Record<number, string> | undefined =
-   OPENFORT_CHAIN_ID === base.id ? { [base.id]: `https://base-mainnet.g.alchemy.com/v2/${ALCHEMY_ID}` } : undefined;
+// How the wallet reaches Base: our Alchemy endpoint, then public ones (baseAlchemy.ts). The library holds ONE
+// url for the life of the tab and every send starts by asking it for the network, so a dead url fails every
+// send ("could not detect network": the placeholder key once, the used-up monthly limit on 2026-12-23).
+// So the url is checked before the library gets it.
+const openfortChains = async (): Promise<Record<number, string> | undefined> =>
+   OPENFORT_CHAIN_ID === base.id ? { [base.id]: await pickBaseRpcUrl() } : undefined;
 
 // Dedupe concurrent provisioning: both the connect tap and an on-demand send can trigger it, and
 // a rapid connect-then-pay must not mint two Shield sessions or run configure() twice. Callers
@@ -88,9 +80,10 @@ export const ensureEmbeddedWalletReady = async (): Promise<EmbeddedAccount> => {
 /** The sponsored EIP-1193 provider for the (already-configured) embedded wallet. */
 export const getEmbeddedProvider = async (): Promise<Provider> => {
    const openfort = getOpenfortClient();
+   const chains = await openfortChains();
    return openfort.embeddedWallet.getEthereumProvider({
       feeSponsorship: OPENFORT_POLICY_ID || undefined,
-      chains: openfortChains,
+      chains,
       // The SDK announces this provider over EIP-6963 by default, so wagmi picked it up as an
       // injected "Openfort" wallet and auto-connected it mid-send. useWalletSync then saw a
       // borrower on a non-Base wallet, toasted "Use your Instant Wallet or a Base Account" at
@@ -161,7 +154,12 @@ const VAULT_REPAY_ABI = parseAbi([
    'function getLoan(string loanId) view returns (uint256 loanPrincipal, uint256 interest, uint256 dueDate, bool pastDue, uint256 totalDueLeft)'
 ]);
 
-const vaultReader = () => createPublicClient({ chain: openfortChain, transport: http(openfortChains?.[openfortChain.id]) });
+// With backups: a failed read here sends a vault loan's repayment to the lending wallet instead of the vault.
+const vaultReader = () =>
+   createPublicClient({
+      chain: openfortChain,
+      transport: openfortChain.id === base.id ? fallback(BASE_RPC_URLS.map((url) => http(url))) : http()
+   });
 
 /**
  * Whether the vault still owes at least `usdAmount` on this loan. The vault reverts a repay on a loan it
@@ -356,7 +354,8 @@ export const grantAutoRepaySession = async (args: {
    expectedAddress: string;
 }): Promise<{ sessionId: string; allowance: number; validUntil: Date }> => {
    const account = await ensureEmbeddedWalletReady();
-   if (account.address.toLowerCase() !== args.expectedAddress.toLowerCase()) throw new Error('wallet on this device is not their saved wallet');
+   if (account.address.toLowerCase() !== args.expectedAddress.toLowerCase())
+      throw new Error('wallet on this device is not their saved wallet');
    if (account.accountType !== AccountTypeEnum.SMART_ACCOUNT) throw new Error(`unsupported account type ${account.accountType}`);
    const usdc = getOpenfortUsdcAddress();
    if (!usdc) throw new Error('USDC is not configured for the active chain.');
