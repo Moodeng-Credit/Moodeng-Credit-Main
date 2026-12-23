@@ -350,7 +350,7 @@ export default function FundWalletSheet({ isOpen, onClose, walletAddress }: Fund
                         Stays in the app
                      </span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                      <span className="text-[11px] text-md-neutral-800 leading-tight">Supported in</span>
                      {STRIPE_SUPPORTED_REGIONS.map(({ Flag, label }) => (
                         <span key={label} className="inline-flex items-center gap-1">
@@ -393,7 +393,7 @@ export default function FundWalletSheet({ isOpen, onClose, walletAddress }: Fund
                         Coinbase account needed
                      </span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                      <span className="text-[11px] text-md-neutral-800 leading-tight">Supported in</span>
                      {COINBASE_SUPPORTED_REGIONS.map(({ Flag, label }) => (
                         <span key={label} className="inline-flex items-center gap-1">

@@ -1112,7 +1112,7 @@ export const filipinoCoverageG: Record<string, string> = {
    "Team decision": "Desisyon ng team",
    "Apply for your loan": "Mag-apply ng loan",
    "Send your loan request": "Ipadala ang loan request",
-   "Usually within a day": "Kadalasan within a day",
+   "Usually within a day": "Kadalasan sa loob ng isang araw",
    "Right after the call": "Pagkatapos ng call",
    "Opens when you’re approved": "Bubukas kapag approved ka na",
    "Thanks for joining! We’ll message you on Messenger.": "Salamat sa pag-join! Magme-message kami sa Messenger.",
@@ -1218,7 +1218,7 @@ export const filipinoCoverageG: Record<string, string> = {
    'Please come back later.': 'Bumalik ka na lang mamaya.',
    'Please come back later to finish your loan request.': 'Bumalik ka na lang mamaya para tapusin ang loan request mo.',
    'Send “DOCS” to us on Messenger so we can reach you there.': 'I-send ang “DOCS” sa amin sa Messenger para ma-contact ka namin doon.',
-   'Send “DOCS” on Messenger': 'I-send ang “DOCS” sa Messenger',
+   'Send “DOCS” on Messenger': 'I-message ang “DOCS”',
    'We have your paper': 'Nasa amin na ang papel mo',
    'We have your paper, but our reader isn’t working right now. No need to send it again. Please come back later to finish your request.':
       'Nasa amin na ang papel mo, pero hindi gumagana ang reader namin ngayon. Hindi na kailangang i-send ulit. Bumalik ka na lang mamaya para tapusin ang request mo.'

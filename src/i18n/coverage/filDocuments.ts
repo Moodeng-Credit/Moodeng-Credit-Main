@@ -95,13 +95,11 @@ export const filipinoCoverageDocuments: Record<string, string> = {
    'Not only one day': 'Hindi lang isang araw',
    'Not only orders or likes': 'Hindi lang orders o likes',
    'Not only your profile': 'Hindi lang profile mo',
-   'Use a photo or PDF': 'Photo o PDF lang',
    'Max 10 MB': 'Hanggang 10 MB',
    'Too small to read': 'Masyadong maliit',
    'Add more': 'Magdagdag pa',
    'Add photos': 'Mag-add ng photos',
    'Add a photo or PDF': 'Mag-add ng photo o PDF',
-   'Opening your photos…': 'Binubuksan ang photos mo…',
    'Can’t open your photos?': 'Hindi mabuksan ang photos mo?',
    'One photo is too small to read. Send the full screenshot, not a preview.':
       'Masyadong maliit ang isang photo. I-send ang buong screenshot, hindi ang preview.',
@@ -115,14 +113,12 @@ export const filipinoCoverageDocuments: Record<string, string> = {
    'Send 2 photos': 'I-send ang 2 photos',
    'Please sign in again, then send.': 'Mag-sign in ulit, tapos i-send.',
    'You’ve sent a lot today. Try again tomorrow, or message us.': 'Marami ka nang na-send ngayon. Subukan ulit bukas, o i-message kami.',
-   'Couldn’t send. Check your connection and try again.': 'Hindi na-send. I-check ang internet mo at subukan ulit.',
 
    // Sending and checking
    'Uploading…': 'Ina-upload…',
    'Keep this screen open for a moment.': 'Huwag munang isara ang screen na ito.',
    'Uploading 1 of 3…': 'Ina-upload ang 1 sa 3…',
    'Checking your document': 'Tinitingnan ang document mo',
-   'About a minute. Then your loan request goes out by itself.': 'Mga 1 minuto. Tapos kusang mase-send ang loan request mo.',
    'This takes about a minute. You can leave this page.': 'Mga 1 minuto ito. Puwede kang umalis sa page na ito.',
    'Reading your document 🔍': 'Binabasa ang document mo 🔍',
    'Checking the details…': 'Tinitingnan ang mga detalye…',
@@ -147,7 +143,6 @@ export const filipinoCoverageDocuments: Record<string, string> = {
    'Your answer': 'Sagot mo',
    'Add files instead': 'Files na lang ang i-add',
    'Or answer on Messenger: send “DOCS”': 'O sumagot sa Messenger: i-send ang “DOCS”',
-   'Send “DOCS” on Messenger': 'I-message ang “DOCS”',
    'Thanks for your answers!': 'Salamat sa mga sagot mo!',
 
    // Where it stands
@@ -156,7 +151,6 @@ export const filipinoCoverageDocuments: Record<string, string> = {
    'on Messenger and here. You don’t need to do anything until then.': 'sa Messenger at dito. Wala ka nang kailangang gawin hanggang doon.',
    'The team can check your document while lenders see it.': 'Puwedeng tingnan ng team ang document mo habang nakikita ito ng lenders.',
    'This is taking longer than usual.': 'Mas matagal ito kaysa karaniwan.',
-   'Sorry! Message us on Facebook and we’ll check it right away.': 'Pasensya na! I-message kami sa Facebook at titingnan namin agad.',
    'Send my loan request': 'I-send ang loan request ko',
    'Send another document': 'Mag-send ng iba',
    'Back to my steps': 'Balik sa steps ko',
@@ -195,13 +189,9 @@ export const filipinoCoverageDocuments: Record<string, string> = {
       'Hindi namin mabasa nang malinaw. Kunan ulit sa maliwanag, kita ang 4 na sulok at malinaw ang mga numero.',
    'The amounts are cut off on this. Please send the PDF file from your app itself, not a screenshot of it. No PDF? Send the whole page, with the amount and balance showing on every line.':
       'Putol ang mga halaga rito. I-send ang PDF file mismo mula sa app mo, hindi ang screenshot nito. Walang PDF? I-send ang buong page, kita ang halaga at balance sa bawat linya.',
-   'Some printed words on this photo came out wrong. Please message us on Facebook to continue.':
-      'May mga salitang mali ang pagkaka-print sa photo na ito. I-message kami sa Facebook para magpatuloy.',
    'This isn’t a money paper. Send your payslip, or your GCash or bank history.':
       'Hindi ito papel tungkol sa pera. I-send ang payslip mo, o ang GCash o bank history mo.',
    'This is more than 2 months old. Please send your latest one.': 'Mahigit 2 buwan na ito. I-send ang pinakabago mo.',
-   'This shows less than 2 months. Please send your last 2–3 months of history.':
-      'Kulang sa 2 buwan ang nakikita rito. I-send ang huling 2–3 buwan ng history mo.',
    'We couldn’t see money coming in. Please send a history or statement that shows the money you receive.':
       'Wala kaming nakitang pumapasok na pera. I-send ang history o statement na kita ang perang natatanggap mo.',
    'We couldn’t approve it': 'Hindi namin ito ma-approve',
@@ -217,7 +207,6 @@ export const filipinoCoverageDocuments: Record<string, string> = {
    'PDF password': 'Password ng PDF',
    'That didn’t open it. 1 try left.': 'Hindi ito nabuksan. 1 subok na lang.',
    'That didn’t open it. 4 tries left.': 'Hindi ito nabuksan. 4 na subok pa.',
-   'We couldn’t check it. Please try again.': 'Hindi namin na-check. Subukan ulit.',
    'Used once to open this file. We never save it.': 'Isang beses lang gagamitin para buksan ang file. Hindi namin ito sine-save.',
    'Send screenshots instead': 'Screenshots na lang ang i-send',
 

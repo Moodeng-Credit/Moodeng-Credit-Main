@@ -65,7 +65,7 @@ function TikTokMessengerSteps() {
          <ol className="mt-1 list-decimal pl-5">
             <li>Leave TikTok and open the <b>Messenger</b> app</li>
             <li>
-               Search <b>Moodeng Credit</b>
+               Search for <b>Moodeng Credit</b>
             </li>
             <li>
                <b>Paste</b> the code and tap <b>Send</b>, then come back here

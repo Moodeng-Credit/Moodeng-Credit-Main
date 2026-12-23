@@ -3730,7 +3730,7 @@ export default function Repay() {
                            {growthActive ? growthChoice : rewardChip ? <div className="flex justify-center">{rewardChip}</div> : null}
                            {overdueNote}
                            {usdcBalance !== null && !amountFunded ? (
-                              <SoftButton onClick={() => goTo('source')}>Add ${formatCurrency(amountShortfall ?? 0)} first</SoftButton>
+                              <SoftButton onClick={() => goTo('source')}>{`Add $${formatCurrency(amountShortfall ?? 0)} first`}</SoftButton>
                            ) : (
                               payControls
                            )}
