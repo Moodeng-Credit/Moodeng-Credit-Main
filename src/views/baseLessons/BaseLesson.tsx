@@ -1,6 +1,8 @@
 // Card 1 "Read this once" + the 3-question check (prototype cards mr / mrp / ck). Starts with "Which app do you use?"
-// (GCrypto first, nothing preselected) unless the flow already knows the app. The main button stays grey until
-// every panel is seen and the check is passed. Every wrong answer is explained and can be retried.
+// (GCrypto first, nothing preselected) unless the flow already knows the app. Every wrong answer is explained and can
+// be retried. The big button is always the next thing to do (Dec 2026: a borrower with a loan due that day read the
+// grey "Continue" as "blocked", three times, and never saw that the jeeps are buttons): Next / Start the check while
+// reading, none at all on a question (the answers are the buttons), Continue after the check is passed.
 // Each card stays on screen PANEL_HOLD_MS before it counts as read and Next unlocks (owner 2026-12-02: a borrower
 // flicked past the cards and repaid on Ethereum), so the cards can't be swiped through unread.
 // After they type "Base" (owner 2026-12-03): "How will you send it?" — they tap the app they will pay from and see
@@ -132,6 +134,14 @@ export default function BaseLesson({
    const allSeen = seen.size >= n;
    const canStart = app !== null && cur === n - 1 && allSeen;
 
+   const forward = () => {
+      if (!canStart) return go(Math.min(cur + 1, Math.max(-1, ...seen) + 1, n - 1));
+      leavePanel(-1);
+      rec.checkTry();
+      setQuestion((q) => q ?? 0);
+      setView('quiz');
+   };
+
    const choose = (a: BaseApp) => {
       setApp(a);
       rec.setApp(a);
@@ -145,17 +155,23 @@ export default function BaseLesson({
          copy={c}
          className="bl-lesson"
          footer={
-            <>
-               {view === 'read' ? <p className="bl-hint">{c.readCardsHint}</p> : null}
+            view === 'read' ? (
+               <>
+                  <button type="button" className="bl-main" disabled={!app || !held} onClick={forward}>
+                     {canStart ? c.startCheck : c.next}
+                  </button>
+                  <p className="bl-hint">{c.readCardsHint}</p>
+               </>
+            ) : view === 'quiz' ? null : (
                <button
                   type="button"
                   className="bl-main"
-                  disabled={view === 'pass' ? !typedOk : view === 'how' ? !how || !howHeld : true}
+                  disabled={view === 'pass' ? !typedOk : !how || !howHeld}
                   onClick={view === 'pass' ? () => setView('how') : finish}
                >
                   {c.continue}
                </button>
-            </>
+            )
          }
       >
          <div className="bl-bd">
@@ -227,24 +243,6 @@ export default function BaseLesson({
                      {panels.map((p, i) => (
                         <i key={p} className={i === cur ? 'on' : seen.has(i) ? 'seen' : ''} />
                      ))}
-                  </div>
-                  <div className="bl-navrow">
-                     <button
-                        type="button"
-                        className="bl-sec"
-                        style={{ visibility: app ? 'visible' : 'hidden' }}
-                        disabled={!held}
-                        onClick={() => {
-                           if (canStart) {
-                              leavePanel(-1);
-                              rec.checkTry();
-                              setQuestion((q) => q ?? 0);
-                              setView('quiz');
-                           } else go(Math.min(cur + 1, Math.max(-1, ...seen) + 1, n - 1));
-                        }}
-                     >
-                        {canStart ? c.startCheck : c.next}
-                     </button>
                   </div>
                </div>
             ) : view === 'quiz' && app ? (
@@ -471,8 +469,8 @@ export function Quiz({
    let sub: string;
    let body: ReactNode;
    if (i === 0) {
-      head = c.whichNetwork;
-      sub = c.tapJeepThatStops;
+      head = c.tapJeepThatStops;
+      sub = c.whichNetwork;
       body = (
          <Picker
             pickKey={`${app}q1`}
@@ -552,15 +550,15 @@ export function Quiz({
       );
    }
    return (
-      <div className="bl-qv" data-q={i + 1}>
+      <div className="bl-qv" data-q={i + 1} data-picked={fb.k || undefined}>
          <div className="bl-stepn">{c.checkNofThree(i + 1)}</div>
          <h1 className="bl-t">{head}</h1>
          <p className="bl-s">{sub}</p>
          <div className="bl-qarea" key={i}>
             {body}
          </div>
-         <p className={`bl-fb ${fb.k}`} aria-live="polite">
-            {fb.t}
+         <p className={`bl-fb ${fb.k || 'ask'}`} aria-live="polite">
+            {fb.t || c.tapToAnswer}
          </p>
          {onReadAgain ? (
             <button type="button" className="bl-again" onClick={onReadAgain}>
