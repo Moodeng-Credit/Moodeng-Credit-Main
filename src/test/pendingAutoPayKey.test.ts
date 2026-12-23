@@ -1,3 +1,4 @@
+import type * as Viem from 'viem';
 import { encodeFunctionData, type Hex, parseAbi } from 'viem';
 import { entryPoint06Address, getUserOperationHash } from 'viem/account-abstraction';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -68,7 +69,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('viem', async (orig) => ({
-   ...(await orig<typeof import('viem')>()),
+   ...(await orig<typeof Viem>()),
    createPublicClient: () => ({
       getCode: () => Promise.resolve('0x01'),
       readContract: ({ functionName }: { functionName: string }) =>

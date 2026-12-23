@@ -120,17 +120,26 @@ const waitForSignerTeardown = async (): Promise<void> => {
    }
 };
 
+// One reset at a time: auto-pay setup in the background and a tap on Pay can both find the signer gone, and a second
+// logout would tear down the signer the first one is rebuilding.
+let resetInFlight: Promise<void> | null = null;
+
 /**
  * Throw away this tab's Openfort session — the stored account, the third-party login it cached,
  * and the signer iframe with its persisted state — so the next provision starts as clean as a
  * fresh login. That's what got the stuck Safari borrower paid; doing it here means they don't
  * have to find it themselves. Does not touch the wallet itself or the Moodeng session.
  */
-const resetEmbeddedSigner = async (): Promise<void> => {
-   await getOpenfortClient()
-      .auth.logout()
-      .catch(() => undefined);
-   await waitForSignerTeardown();
+const resetEmbeddedSigner = (): Promise<void> => {
+   resetInFlight ??= (async () => {
+      await getOpenfortClient()
+         .auth.logout()
+         .catch(() => undefined);
+      await waitForSignerTeardown();
+   })().finally(() => {
+      resetInFlight = null;
+   });
+   return resetInFlight;
 };
 
 const sendUsdcOnce = async ({ to, usdAmount }: { to: string; usdAmount: string }): Promise<`0x${string}`> => {
