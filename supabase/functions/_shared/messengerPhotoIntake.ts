@@ -29,6 +29,7 @@
 // Several photos sent together arrive as separate messages seconds apart: they join one document, and the
 // check starts ~40 s after the first one.
 import { gifToPng, isGif } from './gifToPng.ts';
+import { inGroups } from './inGroups.ts';
 import { langOf, questionsOpen } from './messengerIncomeDocReply.ts';
 import { nextTimeLine, sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
@@ -55,8 +56,10 @@ export const NOTE_UNASKED = 'Sent on Messenger · unasked';
 export const PROOF_IMAGE_RE = /^image\/(jpeg|png|webp|gif)$/;
 const JOIN_WINDOW_MS = 3 * 60_000;
 const START_CHECK_AFTER_MS = 40_000;
-// A whole month of app history (George 2026-12-02: "not just 1 or 2") is often more than 6 screens.
-const MAX_FILES = 10;
+// A whole month of app history (George 2026-12-02: "not just 1 or 2") is often more than 6 screens; one came as 17
+// (2026-12-23). The income_documents trigger (fg_income_documents) keeps the same number.
+export const MAX_FILES = 30;
+const AT_ONCE = 5;
 const MAX_BYTES = 10 * 1024 * 1024;
 const DOCS_RE = /^\s*docs?\s*[.!]*\s*$/i;
 
@@ -321,19 +324,19 @@ export async function intakeMessengerPhotos(
    // The payslip screenshot question: the first photo is the answer (no new document).
    if (reason === 'payslip_screenshot') return await answerPayslipScreenshot(svc, userId, contactId, urls);
    const note = reason === 'unasked' ? NOTE_UNASKED : NOTE;
-   const saved: Array<{ path: string; name: string; mime: string; size: number }> = [];
-   for (const url of urls.slice(0, MAX_FILES)) {
+   const kept = await inGroups(urls.slice(0, MAX_FILES), AT_ONCE, async (url) => {
       const img = await downloadProof(url);
-      if (!img) continue;
+      if (!img) return null;
       const ext = extOf(img.mime);
       const path = `${userId}/messenger-${crypto.randomUUID()}.${ext}`;
       const { error } = await svc.storage.from('income-docs').upload(path, img.bytes, { contentType: img.mime, upsert: false });
       if (error) {
          console.error('messenger photo intake: upload failed', error.message);
-         continue;
+         return null;
       }
-      saved.push({ path, name: `messenger-${ext === 'pdf' ? 'file' : 'photo'}.${ext}`, mime: img.mime, size: img.bytes.length });
-   }
+      return { path, name: `messenger-${ext === 'pdf' ? 'file' : 'photo'}.${ext}`, mime: img.mime, size: img.bytes.length };
+   });
+   const saved = kept.filter((f) => f !== null);
    if (!saved.length) return false;
 
    // Photos a few seconds apart join the document they started, while it hasn't been checked yet.
@@ -349,8 +352,9 @@ export async function intakeMessengerPhotos(
       .maybeSingle();
    let docId: string;
    let total: number;
-   if (recent && (recent.files?.length ?? 0) < MAX_FILES) {
-      const files = [...(recent.files ?? []), ...saved].slice(0, MAX_FILES);
+   // Too many for one document: they start a new one, none is dropped.
+   if (recent && (recent.files?.length ?? 0) + saved.length <= MAX_FILES) {
+      const files = [...(recent.files ?? []), ...saved];
       const { error } = await svc.from('income_documents').update({ files }).eq('id', recent.id).eq('status', 'pending');
       if (error) throw new Error(error.message);
       docId = recent.id;

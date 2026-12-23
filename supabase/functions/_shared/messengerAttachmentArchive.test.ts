@@ -124,3 +124,9 @@ Deno.test('a new photo Google could not look at is kept as unchecked, and nothin
    const r = await world(w, [{ status: 402 }], (svc) => archiveEventAttachments(svc, photo, 'u1'));
    assertEquals([r.added[0].category, r.looks(), w.every((x) => x.category === 'unchecked')], ['unchecked', 1, true]);
 });
+
+Deno.test('a message with 17 photos: all are saved, in the order sent, and the same link twice is saved once', async () => {
+   const urls = Array.from({ length: 17 }, (_, i) => `https://scontent.xx.fbcdn.net/v/${i}.jpg?x=1`);
+   const r = await world([], Array(17).fill({ status: 200, category: 'money_history' }), (svc) => archiveEventAttachments(svc, { ...photo, imageUrls: [...urls, urls[0]] }, 'u1'));
+   assertEquals(r.added.map((a) => (a as unknown as { source_key: string }).source_key), urls.map(sourceKey));
+});
