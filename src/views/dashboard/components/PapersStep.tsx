@@ -147,7 +147,7 @@ export default function PapersStep({
 
    const refresh = useCallback(async () => {
       if (preview) return;
-      const next = await fetchMyPapers(reason);
+      const next = await fetchMyPapers(reason, amount);
       if (!aliveRef.current) return;
       // Turned off, or a pass, meanwhile: nothing left to ask here.
       if (next && !next.on) {
@@ -158,7 +158,7 @@ export default function PapersStep({
          return;
       }
       if (next) setPapers(next);
-   }, [preview, reason]);
+   }, [preview, reason, amount]);
 
    // The reason changed (to or from a bill): the list changes with it.
    useEffect(() => {

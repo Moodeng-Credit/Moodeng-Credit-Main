@@ -2307,7 +2307,7 @@ export default function LoanRequestModal({
          // Back on the papers step (reload from the photo picker, or later that day): show it again with
          // what the server has now. Nothing is sent by itself; they tap "Send request".
          if (resume.flow.showPapersStep && !isIdLoan) {
-            void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason))).then((res) => {
+            void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason)), Number(loanAmount)).then((res) => {
                if (res && res.on && papersStepNeeded(res)) {
                   papersRuleOnRef.current = true;
                   setPapersStep(res);
@@ -3235,7 +3235,7 @@ export default function LoanRequestModal({
             event.preventDefault();
             if (papersCheckingRef.current) return;
             papersCheckingRef.current = true;
-            void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason))).then((res) => {
+            void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason)), Number(loanAmount)).then((res) => {
                papersCheckingRef.current = false;
                papersRuleOnRef.current = res?.on === true;
                // "Send my request" on their card: nothing left for them to do on the papers step, so it isn't shown again.

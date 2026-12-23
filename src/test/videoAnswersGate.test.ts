@@ -24,7 +24,7 @@ const supa = vi.hoisted(() => {
    });
    const rpc = (fn: string) => {
       calls.push(fn);
-      if (fn === 'my_papers') return Promise.resolve({ data: state.papers, error: null });
+      if (fn === 'my_papers' || fn === 'my_papers_for') return Promise.resolve({ data: state.papers, error: null });
       if (fn === 'my_video_questions')
          return Promise.resolve(state.videosError ? { data: null, error: { message: 'boom' } } : { data: state.videos, error: null });
       return Promise.resolve({ data: null, error: null });
@@ -214,9 +214,9 @@ describe('surprise video questions in the loan form', () => {
       const props = await open();
       await send();
       expect(videos()).not.toBeNull();
-      const checks = supa.calls.filter((c) => c === 'my_papers').length;
+      const checks = supa.calls.filter((c) => c.startsWith('my_papers')).length;
       await tap('answered');
       expect(props.handleSubmit).toHaveBeenCalledTimes(1);
-      expect(supa.calls.filter((c) => c === 'my_papers').length).toBe(checks);
+      expect(supa.calls.filter((c) => c.startsWith('my_papers')).length).toBe(checks);
    });
 });

@@ -19,10 +19,16 @@ export async function sayPaidInCash(): Promise<boolean> {
    }
 }
 
-/** my_papers(reason) for the signed-in borrower. Null on any error: the request may go out, the backstop checks it. */
-export async function fetchMyPapers(reason: string): Promise<MyPapers | null> {
+/**
+ * my_papers(reason) for the signed-in borrower. Null on any error: the request may go out, the backstop checks it.
+ * `amount` = what they ask for on the form: over $20 the history is two months (my_papers_for).
+ */
+export async function fetchMyPapers(reason: string, amount?: number | null): Promise<MyPapers | null> {
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc('my_papers' as never, { p_reason: reason ?? '' } as never);
+      const { data, error } = await getSupabaseBrowserClient().rpc(
+         (amount ? 'my_papers_for' : 'my_papers') as never,
+         { p_reason: reason ?? '', ...(amount ? { p_amount: amount } : {}) } as never
+      );
       return error ? null : parseMyPapers(data);
    } catch {
       return null;

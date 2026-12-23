@@ -519,7 +519,7 @@ export const RULES: Rule[] = [
    },
    ...(
       [
-         ['papers_history', 'One month of history', 'Every request. GCash or bank, 28 days or more, not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'],
+         ['papers_history', 'GCash or bank history', '$20 or less: one month (28 days or more). Over $20: two months (56 days or more), several files count together. Not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'],
          ['papers_payslips', 'Payslips for the month', 'They have a job or sell. A whole month, or a work certificate the team agreed to.'],
          ['papers_bill', 'The bill', 'The loan is for a bill, rent, school or medicine. Not older than 90 days.'],
          ['papers_electric', 'Electric bill', 'Every request.'],
@@ -667,7 +667,7 @@ export const RULES: Rule[] = [
       name: 'The signed betting limit',
       when: 'We accepted what they said about the betting.',
       effect: 'hold',
-      then: 'They sign: no more than 5% of their take-home pay a month, from any account they use or share. After that, every loan needs a new 30-day history from the same app. Over the limit, that request is turned down.',
+      then: 'They sign: no more than 5% of their take-home pay a month, from any account they use or share. After that, every loan needs a new history from the same app. Over the limit, that request is turned down.',
       on: (s) => json(s.request_decline).mode === 'on' && Number(json(s.request_decline).gambling_pay_percent ?? 0) > 0
    },
    {

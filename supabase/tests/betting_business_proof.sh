@@ -90,6 +90,7 @@ run -f $M/20261223180000_betting_contract.sql
 # The papers functions come from live; here only the pieces the next file changes.
 run <<'SQL'
 alter table public.income_documents add column if not exists decided_at timestamptz;
+alter table public.borrower_statements add column if not exists submitted_at timestamptz default now();
 create or replace function app_private.evidence_try_date(p text) returns date language sql immutable as $$ select case when p ~ '^\d{4}-\d{2}-\d{2}$' then p::date end $$;
 CREATE OR REPLACE FUNCTION app_private.papers_history_ok(p_user uuid) RETURNS boolean LANGUAGE plpgsql STABLE AS $function$
 declare
@@ -97,7 +98,7 @@ declare
 begin
   return exists (select 1 from public.income_documents d where d.user_id = p_user and d.created_at >= v_since
         and d.doc_type in ('gcash_history', 'maya_history', 'bank_statement'))
-    or exists (select 1 from (select b.*, b.created_at as submitted_at from public.borrower_statements b) b where b.user_id = p_user and b.submitted_at >= v_since and b.status = 'complete')
+    or exists (select 1 from public.borrower_statements b where b.user_id = p_user and b.submitted_at >= v_since and b.status = 'complete')
     or exists (select 1 from (select null::text as s_type, null::timestamptz as s_created where false) s
       where s.s_type in ('gcash_history', 'maya_history', 'bank_statement'));
 end;
@@ -118,6 +119,46 @@ cut_fn 20261216230000_history_days_shown.sql app_private.paper_shown
 cut_fn 20261216230000_history_days_shown.sql app_private.paper_unseen_days
 run -f $M/20261223190000_betting_explain_contract.sql
 run -f $M/20261223190000_betting_explain_contract.sql
+run <<'SQL'
+create or replace function app_private.paper_held(jsonb, text default null, text default null) returns boolean language sql stable as $$ select false $$;
+alter table public.income_documents add column if not exists doc_checks jsonb;
+alter table public.borrower_statements add column if not exists date_from date, add column if not exists date_to date, add column if not exists days_covered int,
+  add column if not exists submitted_at timestamptz default now(), add column if not exists source_app text, add column if not exists gaps jsonb;
+create or replace function app_private.paper_file_held(text) returns boolean language sql stable as $$ select false $$;
+create or replace function app_private.evidence_intake_read(jsonb, jsonb, text) returns jsonb language sql stable as $$ select null::jsonb $$;
+create or replace function app_private.evidence_read_days(jsonb) returns numeric language sql stable as $$ select 0::numeric $$;
+alter table public.pre_screenings add column if not exists intake jsonb, add column if not exists draft_intake jsonb, add column if not exists intake_reads jsonb;
+create or replace function app_private.paper_link_state(p_user uuid, p_paper text, p_medical boolean default false) returns jsonb language plpgsql stable as $function$
+declare
+  v_span int; f record;
+begin
+        if v_span is not null then
+          return null;
+        end if;
+  return null;
+end;
+$function$;
+create or replace function public.admin_rules_map(p_users uuid[]) returns text language sql stable as $function$ select 'x' where 'a' in ('proof_required', 'papers_rule', 'z') $function$;
+create or replace function app_private.paper_link_scans(p_user uuid) returns table(s_slot text, s_paths text[], s_type text, s_extracted jsonb, s_created timestamptz)
+  language sql stable as $$ select null::text, null::text[], null::text, null::jsonb, null::timestamptz where false $$;
+create or replace function public.my_papers(p_reason text) returns jsonb language sql stable as $$ select app_private.papers_check('00000000-0000-0000-0000-000000000080', p_reason) $$;
+CREATE OR REPLACE FUNCTION app_private.paper_states(p_user uuid, p_reason text) RETURNS jsonb LANGUAGE plpgsql STABLE AS $function$
+declare
+  v_days int; v_code text;
+begin
+          v_code := case when coalesce(v_days, 0) >= 28 then 'old_history' else 'short_history' end;
+  return '[]'::jsonb;
+end;
+$function$;
+CREATE OR REPLACE FUNCTION app_private.papers_recheck(p_loan public.loans) RETURNS void LANGUAGE plpgsql AS $function$
+begin
+  perform set_config('moodeng.papers_recheck', p_loan.borrower_user_id::text, true);
+  perform set_config('moodeng.papers_recheck', '', true);
+end;
+$function$;
+SQL
+run -f $M/20261223200000_history_two_months.sql
+run -f $M/20261223200000_history_two_months.sql
 
 ok=0
 n=0
@@ -426,6 +467,52 @@ check 'signed: a new one from the same app' "select app_private.papers_history_o
 user 71; paid 71; hist 71 '70 days' 100 70 null
 check 'not signed: as before' "select app_private.papers_history_ok('$(id 71)')" 't'
 check 'nobody else may call it' "set role authenticated; select public.bet_explain_review('$E', true, 'x')" 'ERROR:  permission denied for function bet_explain_review'
+
+# --- Two months over $20, for everybody (20261223200000).
+two() { echo "select app_private.history_two_months('$(id "$1")')"; }
+hok() { echo "select app_private.papers_history_ok('$(id "$1")')"; }
+together() { echo "select app_private.history_days_together('$(id "$1")')"; }
+user 72; paid 72; hist 72 '0 hours' 30 0 null; ins h1 72 25
+check 'two months: off without the setting' "$(two 72)" 'f'
+run -c "insert into public.telegram_bot_settings (key, value) values ('history_two_months', '{\"over\": 20, \"from\": \"2026-01-01T00:00:00Z\"}')"
+check 'over 20: two months' "$(two 72)" 't'
+check 'over 20: one month is not enough' "$(hok 72)" 'f'
+check 'over 20: 31 days so far' "$(together 72)" '31'
+has 'over 20: says two months' "select app_private.papers_check('$(id 72)', '')->0->>'label'" 'Two months'
+has 'over 20: says from when' "select app_private.papers_check('$(id 72)', '')->0->>'hint'" 'to today, or the last two months'
+hist 72 '0 hours' 61 31 null
+check 'a month each: together they do' "$(hok 72)" 't'
+user 73; paid 73; hist 73 '0 hours' 30 0 null; ins h2 73 20
+check '20 exactly: one month' "$(two 73)" 'f'
+check '20 exactly: one month is enough' "$(hok 73)" 't'
+user 74; paid 74; hist 74 '0 hours' 30 0 null; ins h3 74 20.5
+check 'a little over 20: two months' "$(two 74)" 't'
+user 75; hist 75 '0 hours' 30 0 null; ins h4 75 40
+check 'a first loan too' "$(hok 75)" 'f'
+user 76; paid 76; hist 76 '0 hours' 61 0 null; ins h5 76 25
+check 'one file of two months' "$(hok 76)" 't'
+user 77; paid 77; hist 77 '9 days' 70 9 null; ins h6 77 25
+check 'sent nine days ago: still enough' "$(hok 77)" 't'
+user 78; paid 78; hist 78 '0 hours' 30 0 null; hist 78 '0 hours' 61 31 null; ins h7 78 25
+run -c "update public.income_documents set doc_type = 'bank_statement' where user_id = '$(id 78)' and extracted->>'period_end' = '$(day 0)'"
+check 'a month of one account and an older one of another: no' "$(hok 78)" 'f'
+user 79; paid 79; ins h8 79 25
+run -c "insert into public.income_documents (user_id, doc_type, status, extracted, flags) select '$(id 79)', 'bank_statement', 'done', jsonb_build_object('period_start', (date_trunc('month', current_date) - interval '2 months')::date, 'period_end', date_trunc('month', current_date)::date - 1), '[]'"
+check 'the last two full monthly statements' "$(hok 79)" 't'
+user 80; paid 80; hist 80 '0 hours' 30 0 null
+has 'the form, 25 typed' "select public.my_papers_for('', 25)->0->>'label'" 'Two months'
+has 'the form, 20 typed' "select public.my_papers_for('', 20)->0->>'label'" 'One month'
+check 'the amount does not stay behind' "select public.my_papers_for('', 25) is not null and app_private.history_two_months('$(id 80)')" 'f'
+user 81; paid 81; hist 81 '0 hours' 61 0 null; ins h9 81 25
+run -c "update public.income_documents set extracted = extracted || jsonb_build_object('unseen', jsonb_build_array(jsonb_build_object('from', '$(day 40)', 'to', '$(day 30)'))) where user_id = '$(id 81)'"
+check 'days left out do not count' "$(together 81)" '51'
+user 82; paid 82; signed 82 70; hist 82 '80 days' 110 80 "$(one 85 100)"; hist 82 '61 days' 122 61 null; hist 82 '0 hours' 30 0 null; ins k1 82 25
+check 'signed a limit: only what came after the last loan' "$(together 82)" '31'
+has 'signed a limit: the same app' "select app_private.papers_check('$(id 82)', '')->0->>'hint'" 'same GCash as last time, from'
+user 83; paid 83; run -c "insert into public.borrower_statements (user_id, status, source_app, date_from, date_to, days_covered, submitted_at) values ('$(id 83)', 'complete', 'bdo', current_date - 61, current_date, 30, now())"; ins k2 83 25
+check 'a statement on file with two months' "$(hok 83)" 't'
+run -c "update public.telegram_bot_settings set value = jsonb_build_object('over', 20, 'from', now() + interval '1 hour')::text where key = 'history_two_months'"
+check 'a request from before the rule is not asked again' "$(hok 74)" 't'
 
 echo "betting_business_proof: $ok/$n passed"
 [ "$ok" = "$n" ]

@@ -30,7 +30,7 @@ export const isVideoAnswerUrl = (url: string): boolean =>
 // travel with every `users` row. So does "Can't pay on time?" (@/lib/reminderAnswers): the number we would call, and why.
 // And the team's "Call today" page (@/lib/callQueue): names, numbers and the call notes (p_note), also on the helper's Calls tab.
 export const isPayAnswerUrl = (url: string): boolean =>
-   /\/rest\/v1\/rpc\/(save_pay_route|pay_route_state|save_reach|reach_state|admin_user_reach|reminder_answer_state|answer_reminder|my_papers|save_paper_note|my_paper_notes|admin_paper_notes|admin_user_dossier|call_queue_list|followup_call_list|call_queue_mark|call_queue_number_right)\b/.test(url);
+   /\/rest\/v1\/rpc\/(save_pay_route|pay_route_state|save_reach|reach_state|admin_user_reach|reminder_answer_state|answer_reminder|my_papers|my_papers_for|save_paper_note|my_paper_notes|admin_paper_notes|admin_user_dossier|call_queue_list|followup_call_list|call_queue_mark|call_queue_number_right)\b/.test(url);
 
 export const maskReplayInput = (text: string, element?: HTMLElement | null): string =>
    isSensitiveReplayInput(element) ? '*'.repeat(text.length) : text;

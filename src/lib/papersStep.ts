@@ -151,7 +151,7 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          days: typeof p.days === 'number' && p.days > 0 && p.days < 1000 ? Math.round(p.days) : null,
          doc: typeof p.doc === 'string' && p.doc ? p.doc : null,
          ...(p.id === 'papers_bill' && p.kind === 'medical' ? { kind: 'medical' as const } : {}),
-         ...(p.id === 'papers_pay_lands' ? { from: dayOf(p.from) } : {}),
+         ...(p.id === 'papers_pay_lands' || (p.id === 'papers_history' && p.from) ? { from: dayOf(p.from) } : {}),
          ...(p.id === 'papers_pay_lands' && (p.cash === 'offer' || p.cash === 'said') ? { cash: p.cash } : {}),
          ...(p.id === 'papers_electric' && (p.none === 'offer' || p.none === 'said') ? { none: p.none } : {}),
          ...(ask ? { ask } : {}),
@@ -298,6 +298,11 @@ export const PAPERS_COPY = {
 // FIL: native check
 const FIL_TEXT: Record<string, string> = {
    'One month of GCash or bank history': 'Isang buwan ng GCash o bank history',
+   'Two months of GCash or bank history': 'Dalawang buwan ng GCash o bank history',
+   'From the same GCash as last time: all of the last 30 days, with the dates showing':
+      'Mula sa parehong GCash tulad ng dati: buong huling 30 araw, kita ang mga petsa',
+   'From the same Maya as last time: all of the last 30 days, with the dates showing':
+      'Mula sa parehong Maya tulad ng dati: buong huling 30 araw, kita ang mga petsa',
    'Screenshots or a PDF of the last 30 days, with the dates showing': 'Screenshots o PDF ng huling 30 araw, kita ang mga petsa',
    'The last 30 days, or last month’s full statement, with the dates showing': 'Huling 30 araw, o buong statement ng nakaraang buwan, kita ang mga petsa',
    'Payslips for the whole month': 'Payslips ng buong buwan',
@@ -323,6 +328,10 @@ const PAY_FROM = /^The history of the account your pay goes into, from (\d{1,2} 
 // The account they named on the "How do you get paid?" card: "The history of your BPI, from 30 Nov to today".
 // FIL: native check
 const YOUR_PAY_FROM = /^The history of your (.{2,40}), from (\d{1,2} [A-Z][a-z]{2}) to today$/;
+// Over $20 the history is two months. Signed a betting limit: from the same app as last time.
+// FIL: native check
+const TWO_FROM = /^From (\d{1,2} [A-Z][a-z]{2}) to today, or the last two months’ full statements$/;
+const SAME_FROM = /^From the same (GCash|Maya) as last time, from (\d{1,2} [A-Z][a-z]{2}) to today$/;
 /** The account that row asks for by name (what they said on the "How do you get paid?" card), or null. Pure. */
 export const payAccountAsked = (p: Pick<Paper, 'id' | 'state' | 'hint'>): string | null =>
    p.id === 'papers_pay_lands' && (p.state === 'missing' || p.state === 'not_enough') ? (YOUR_PAY_FROM.exec(p.hint)?.[1] ?? null) : null;
@@ -332,6 +341,10 @@ export const paperText = (text: string, lang: PapersLanguage): string => {
    if (yours) return `History ng ${yours[1]} mo, mula ${yours[2]} hanggang ngayon`;
    const from = PAY_FROM.exec(text);
    if (from) return `History ng account kung saan pumapasok ang sahod mo, mula ${from[1]} hanggang ngayon`;
+   const two = TWO_FROM.exec(text);
+   if (two) return `Mula ${two[1]} hanggang ngayon, o buong statements ng huling dalawang buwan`;
+   const same = SAME_FROM.exec(text);
+   if (same) return `Mula sa parehong ${same[1]} tulad ng dati, mula ${same[2]} hanggang ngayon`;
    return FIL_TEXT[text] ?? text;
 };
 
@@ -354,6 +367,11 @@ export function paperFixLine(
    const earnings = paper.id === 'papers_payslips' && paper.label === 'Proof of what you earn';
    switch (paper.code) {
       case 'short_history':
+         // Two months are asked (history_two_months): all the files they sent count together.
+         if (paper.id === 'papers_history' && paper.from)
+            return fil
+               ? `${paper.days ?? 0} araw pa lang ang kita namin. I-send mula ${dayMonthOf(paper.from)} hanggang ngayon.` // FIL: native check
+               : `We see ${paper.days ?? 0} days so far. Send it from ${dayMonthOf(paper.from)} to today.`;
          if (paper.days)
             return fil
                ? `${paper.days} araw lang ito. I-send ang huling 30 araw, o ang buong nakaraang buwan.`

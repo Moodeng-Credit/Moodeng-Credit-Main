@@ -70,6 +70,7 @@ describe('what a recording may carry of a request', () => {
          'save_pay_route',
          'pay_route_state',
          'my_papers',
+         'my_papers_for',
          'save_paper_note',
          'my_paper_notes',
          'admin_paper_notes',
