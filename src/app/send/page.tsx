@@ -7,6 +7,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import GuideBody from '@/components/papersGuide/GuideBody';
 import SaysVsLands, { type PairSide } from '@/components/papersGuide/SaysVsLands';
+import { TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
 
 import { ACCEPT, ACCEPTED, MAX_BYTES } from '@/app/documents/incomeDocUpload';
@@ -15,6 +16,7 @@ import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
 import { type GuideKey, guideWords, sendPageGuide, sendPageLanguage, sheetFor } from '@/lib/papersGuide';
 import { fetchSendLink, type SendLink, type SendStage, sendThroughLink } from '@/lib/sendLink';
+import { TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // moodeng.app/send/<token>: add papers with no sign-in, in any browser (George, 2026-12-16: papers come in through the
@@ -178,7 +180,9 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
               ? 'payslips'
               : 'history'
            : null;
-   const guideSpec = chosen ? sheetFor(chosen, language) : null;
+   // ?m=2: opened from the loan form of somebody asking for more than $20.
+   const two = known?.kind === 'guide' && chosen === 'history' && params.get('m') === '2';
+   const guideSpec = chosen ? { ...sheetFor(chosen, language), ...(two ? { helper: TWO_MONTHS_COPY[language].sheetHelper } : {}) } : null;
    const shownKey = guideOn ? (chosen ?? known?.kind ?? null) : null;
    useEffect(() => {
       if (shownKey) track('papers_guide_shown', { surface: 'send_page', guide: shownKey });
@@ -243,11 +247,15 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                               </>
                            ) : undefined)
                         }
-                        title={says?.title ?? 'Add your papers here 📄'}
+                        title={says?.title ?? (two && guideOn ? TWO_MONTHS_COPY[language].sheetTitle : 'Add your papers here 📄')}
                      />
                      {guideOn && said !== 'other' ? (
                         <div className="flex flex-col gap-2" data-testid="send-guide">
-                           {guideSpec ? <GuideBody spec={guideSpec} /> : null}
+                           {two ? (
+                              <TwoMonthsBody language={language} max={MAX_FILES} paper={{ hint: '' }} />
+                           ) : guideSpec ? (
+                              <GuideBody spec={guideSpec} />
+                           ) : null}
                            {known?.kind === 'pair' ? (
                               <SaysVsLands
                                  language={language}

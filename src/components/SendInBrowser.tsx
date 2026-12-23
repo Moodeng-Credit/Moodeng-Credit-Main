@@ -41,10 +41,13 @@ export function useSendInBrowser(
    place: string,
    {
       paper = null,
+      twoMonths = false,
       address: fixed,
       enabled = true
    }: {
       paper?: string | null;
+      /** Loans over $20: the send page explains two months, not one. */
+      twoMonths?: boolean;
       /** Open this address instead of asking for a send link. */
       address?: string;
       /** Ask for the link only once it may be needed. */
@@ -66,11 +69,11 @@ export function useSendInBrowser(
    useEffect(() => {
       if (fixed || !enabled) return;
       let alive = true;
-      void fetchMySendLink(paper).then((link) => alive && setAsked(link));
+      void fetchMySendLink(paper).then((link) => alive && setAsked(link && twoMonths ? `${link}?m=2` : link));
       return () => {
          alive = false;
       };
-   }, [paper, fixed, enabled]);
+   }, [paper, twoMonths, fixed, enabled]);
 
    // No link (signed out, switched off): this very page. The pre-screening and the proof link work signed out too.
    const address = () => url ?? withArrivedTag(window.location.href);
@@ -150,6 +153,7 @@ export function useSendInBrowser(
 export function SendInBrowser({
    place,
    paper = null,
+   twoMonths,
    onCamera,
    onSkip,
    skipLabel,
@@ -161,6 +165,8 @@ export function SendInBrowser({
    place: string;
    /** The loan form's paper this is for, so the file lands on that row. */
    paper?: string | null;
+   /** Loans over $20: two months of history. */
+   twoMonths?: boolean;
    onCamera?: () => void;
    onSkip?: () => void;
    skipLabel?: string;
@@ -170,7 +176,7 @@ export function SendInBrowser({
    /** They tapped the way out: the page can start looking for the file. */
    onOpened?: () => void;
 }) {
-   const send = useSendInBrowser(place, { paper, address });
+   const send = useSendInBrowser(place, { paper, twoMonths, address });
    const app = hostAppName(send.info);
    const link = 'text-center text-[15px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]';
    return (

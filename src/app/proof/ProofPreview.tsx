@@ -11,7 +11,8 @@ import {
    PROOF_PAGE_PAPERS_SAMPLE,
    PROOF_PAGE_PROMISE_SAMPLE,
    PROOF_PAGE_QUESTIONS_SAMPLE,
-   PROOF_PAGE_SAMPLE
+   PROOF_PAGE_SAMPLE,
+   PROOF_PAGE_TWO_MONTHS_SAMPLE
 } from '@/app/proof/sample';
 
 const SAMPLES: Record<string, ProofPagePreview> = {
@@ -23,7 +24,8 @@ const SAMPLES: Record<string, ProofPagePreview> = {
    papers: PROOF_PAGE_PAPERS_SAMPLE,
    'papers-ready': PROOF_PAGE_PAPERS_READY_SAMPLE,
    promise: PROOF_PAGE_PROMISE_SAMPLE,
-   questions: PROOF_PAGE_QUESTIONS_SAMPLE
+   questions: PROOF_PAGE_QUESTIONS_SAMPLE,
+   'two-months': PROOF_PAGE_TWO_MONTHS_SAMPLE
 };
 
 /** /proof-preview and /proof-preview/<name> (design check only): its own file, so the samples reach no borrower. */

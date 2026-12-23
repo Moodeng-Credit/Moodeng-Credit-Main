@@ -112,6 +112,7 @@ import { useStatementGate } from '@/lib/statement/useStatementGate';
 import { uploadAvatarForCurrentUser } from '@/lib/supabase/avatarStorage';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { playDing, playSuccess, setSoundsEnabled, useSoundsEnabled } from '@/lib/uiSounds';
+import { TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import { getVerificationUiState, VERIFICATION_STATE_CTA } from '@/lib/verificationUiState';
 import {
@@ -1866,6 +1867,7 @@ export default function LoanRequestModal({
    // Papers before send (papers_rule, 2026-12-15): after the form is filled and before the request goes out, the
    // papers this person still needs (my_papers). Replaces the IncomeAskStep for them; off = the form as before.
    const papersAtOpen = useMyPapersAtOpen(isOpen && !isIdLoan);
+   const overTwoMonths = papersAtOpen.twoMonthsOver !== null && Number(loanAmount) > papersAtOpen.twoMonthsOver;
    const [papersStep, setPapersStep] = useState<Extract<MyPapers, { on: true }> | null>(null);
    // One send past the papers check (set right before the handler runs again); each tap checks afresh.
    const papersPassRef = useRef(false);
@@ -4242,6 +4244,12 @@ export default function LoanRequestModal({
                                           />
                                        </div>
                                        {termErrors.amount ? <FieldError message={termErrors.amount} /> : null}
+                                       {!termErrors.amount && overTwoMonths ? (
+                                          // Before they fill in the rest: over $20 the history is two months.
+                                          <p className="text-md-b3 font-medium text-md-heading" data-testid="amount-two-months">
+                                             {TWO_MONTHS_COPY[reasonLocale === 'fil' ? 'fil' : 'en'].amount(papersAtOpen.twoMonthsOver ?? 0)}
+                                          </p>
+                                       ) : null}
                                        {!termErrors.amount && incomeGateNow && !incomeGateNow.ok ? (
                                           // Said up front, so the last step isn't a surprise. Not "$100+ needs…": that
                                           // read as "only big loans need it" when proof of income starts at $40.

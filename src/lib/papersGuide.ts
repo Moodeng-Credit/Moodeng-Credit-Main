@@ -7,6 +7,7 @@
 // The pictures: @/components/papersGuide. Sample data only (Juan Dela Cruz, ₱9,300), the same for everyone.
 import type { Paper, PaperCode, PaperId, PapersLanguage } from '@/lib/papersStep';
 import { STATEMENT_STRINGS } from '@/lib/statement/strings';
+import { TWO_MONTHS_LABEL } from '@/lib/twoMonths';
 
 /** history = GCash or bank history · payslips = a job's payslips · earnings = a seller's / rider's earnings · lands = where the pay arrives */
 export type GuideKey = 'history' | 'payslips' | 'earnings' | 'lands';
@@ -14,8 +15,6 @@ export type GuideKey = 'history' | 'payslips' | 'earnings' | 'lands';
 /** The labels my_papers sends for papers_payslips (the same two paperFixLine and paperTakesPlatformPay compare). */
 const PAYSLIPS_LABEL = 'Payslips for the whole month';
 const EARNINGS_LABEL = 'Proof of what you earn';
-/** Loans over $20 (history_two_months): the pictures fit, but the sheet's "30 days" and "whole month" do not. */
-const TWO_MONTHS_LABEL = 'Two months of GCash or bank history';
 
 /** The guide for one paper row, or null (bills, GScore, an unknown label: their hints already work). Pure. */
 export function guideFor(paper: Pick<Paper, 'id' | 'label'>): GuideKey | null {
@@ -153,7 +152,11 @@ export const signupProofGuide = (work: 'job' | 'sell' | 'family', payday: string
    work === 'job' && payday === 'd1530' ? 'payslips' : null;
 
 /** A /proof ask's pictures, and what a tap on them does: the example sheet, or (sheet false) straight to the picker. */
-export type AskGuide = { guide: Exclude<GuideKey, 'lands'>; sheet: boolean };
+export type AskGuide = {
+   guide: Exclude<GuideKey, 'lands'>;
+   sheet: boolean;
+   /** Over $20: the two-month sheet (TwoMonthsBody). */ twoMonths?: true;
+};
 
 /**
  * A /proof link's file ask, by its id, never by words (hand-written asks want "your latest payslip", receipts…):
@@ -166,7 +169,7 @@ export type AskGuide = { guide: Exclude<GuideKey, 'lands'>; sheet: boolean };
  */
 export function guideForAsk(item: { id: string; label: string }): AskGuide | null {
    const guide = guideFor({ id: item.id as Paper['id'], label: item.label });
-   if (guide && guide !== 'lands') return { guide, sheet: item.label !== TWO_MONTHS_LABEL };
+   if (guide && guide !== 'lands') return { guide, sheet: true, ...(item.label === TWO_MONTHS_LABEL ? { twoMonths: true as const } : {}) };
    if (item.id === 'cf_payslips') return { guide: 'payslips', sheet: true };
    if (item.id === 'wallet' || item.id === 'cf_bank') return { guide: 'history', sheet: false };
    return null;
@@ -201,7 +204,7 @@ export function sheetFor(guide: GuideKey, lang: PapersLanguage): GuideSheetSpec 
  * that is being read, waits for the team or is done. Pure.
  */
 export function sheetOnUpload(row: GuideRow, seen: boolean): 'upload' | 'fix' | null {
-   if (!guideFor(row) || row.label === TWO_MONTHS_LABEL) return null;
+   if (!guideFor(row)) return null;
    if (row.state === 'missing') return seen ? null : 'upload';
    if (row.state === 'not_enough') return codeTakesGuide(row.code) ? 'fix' : null;
    return null;
@@ -254,16 +257,18 @@ export function sendPageLanguage(
 }
 
 // ── remembered: the first-tap sheet shows once per paper ────────────────────────────────────────────────────────
-const SEEN_KEY = (id: PaperId) => `papers_guide_seen:${id}`;
+/** Two months has its own sheet: seeing the one-month one does not count. */
+type SeenId = PaperId | 'papers_history_two';
+const SEEN_KEY = (id: SeenId) => `papers_guide_seen:${id}`;
 /** Has this phone already shown that paper's sheet? Storage blocked (private mode, in-app browsers) = no. */
-export function guideSeen(id: PaperId): boolean {
+export function guideSeen(id: SeenId): boolean {
    try {
       return window.localStorage.getItem(SEEN_KEY(id)) === '1';
    } catch {
       return false;
    }
 }
-export function markGuideSeen(id: PaperId): void {
+export function markGuideSeen(id: SeenId): void {
    try {
       window.localStorage.setItem(SEEN_KEY(id), '1');
    } catch {
