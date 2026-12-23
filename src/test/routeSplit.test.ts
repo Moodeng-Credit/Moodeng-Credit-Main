@@ -60,7 +60,9 @@ describe('page stylesheets', () => {
       'src/components/statement/statement.css',
       'src/views/pandesal/pandesal.css',
       'src/views/tansan/handoff.css',
-      'src/views/tansan/tansan.css'
+      'src/views/tansan/tansan.css',
+      // New on 2026-12-23: the Fund window (admins only) loads it, with the admin's bento.css, on top of Tailwind.
+      'src/components/funding/fund.css'
    ];
    // Used by nothing that is live.
    const UNUSED = ['src/components/mecha/mecha.css', 'src/views/landing/styles/MainLandingPage.css', 'src/views/login/styles/Login.css'];
