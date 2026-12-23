@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { localizeNode } from '@/i18n/LocalizationDomBridge';
+import { localizeNode } from '@/i18n/localizeNode';
 
 const phrases = new Map([
    ['Open PDAX → Cash in', 'Buksan ang PDAX → Cash in'],

@@ -44,3 +44,22 @@ export class InstantWalletReconnectError extends Error {
       this.name = 'InstantWalletReconnectError';
    }
 }
+
+/**
+ * The vault repay failed before the repay itself was sent (only the approval at most), so no USDC
+ * moved: the caller can safely pay the lending wallet instead. Lost-signer errors pass through as-is.
+ */
+export class VaultRepayNotSentError extends Error {
+   constructor(readonly reason: unknown) {
+      super('The vault repayment was not sent.');
+   }
+}
+
+/** The wallet's own code would not download (weak signal). Nothing was signed or sent. The words "could not reach"
+ *  make friendlyConnectError say "check your internet". */
+export class WalletKitLoadError extends Error {
+   constructor(cause: unknown) {
+      super('Could not reach the server for the wallet code.', { cause });
+      this.name = 'WalletKitLoadError';
+   }
+}

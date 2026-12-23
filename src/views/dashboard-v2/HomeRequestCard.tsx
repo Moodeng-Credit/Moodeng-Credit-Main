@@ -1,12 +1,15 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, Suspense, useEffect, useState } from 'react';
 
 import { useNavigate } from 'react-router-dom';
 
 import { useRequestStatus } from '@/hooks/useRequestStatus';
 
+import { lazyPage } from '@/lib/lazyPage';
 import { cardAsks, cardOnlyAsks, dismissedRequestCard, dismissRequestCard, requestCardId } from '@/lib/requestStatus';
-import RequestFixSheet from '@/views/dashboard/components/RequestFixSheet';
 import RequestStatusCard from '@/views/dashboard/components/RequestStatusCard';
+
+// Opened by a tap on "what's missing"; fetched as soon as the card says something is.
+const RequestFixSheet = lazyPage(() => import('@/views/dashboard/components/RequestFixSheet'));
 
 /**
  * "Your request" on the home screen: the same card as on the board, for an unsent request and a sent one. `otherwise`
@@ -31,6 +34,10 @@ export default function HomeRequestCard({
    const request = read?.request ?? null;
    const isDraft = request?.stage === 'draft';
    const shows = request && card && !(isDraft && requestCardId(request) === dismissed);
+   const needsYou = card?.key === 'needs_you';
+   useEffect(() => {
+      if (needsYou) void RequestFixSheet.preload();
+   }, [needsYou]);
    const covers = shows && request.stage === 'sent' && request.hold === 'info';
 
    const act = () => {
@@ -55,14 +62,16 @@ export default function HomeRequestCard({
          {covers ? null : otherwise}
          {shows && cardAsks(card) ? null : questions}
          {fixing ? (
-            <RequestFixSheet
-               asks={cardOnlyAsks(card) ? 'only' : cardAsks(card) ? 'too' : 'no'}
-               language={language}
-               onClose={() => {
-                  setFixing(false);
-                  void refresh();
-               }}
-            />
+            <Suspense fallback={null}>
+               <RequestFixSheet
+                  asks={cardOnlyAsks(card) ? 'only' : cardAsks(card) ? 'too' : 'no'}
+                  language={language}
+                  onClose={() => {
+                     setFixing(false);
+                     void refresh();
+                  }}
+               />
+            </Suspense>
          ) : null}
       </>
    );

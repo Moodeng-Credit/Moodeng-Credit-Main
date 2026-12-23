@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+
 import { useSelector } from 'react-redux';
 import { BaseError, ChainMismatchError, InsufficientFundsError, parseUnits, UserRejectedRequestError } from 'viem';
 import { useAccount, useWriteContract } from 'wagmi';
@@ -7,7 +9,7 @@ import { useToast } from '@/components/ToastSystem/hooks/useToast';
 
 import { ALLOWED_CHAIN_DISPLAY_NAME, getAllowedChainTokenConfig } from '@/config/wagmiConfig';
 import { errorText, trackPaymentStep } from '@/lib/analytics/paymentSteps';
-import { BasePaymentError, startBasePayment, waitForBasePayment } from '@/lib/basePay';
+import { BasePaymentError, preloadBasePay, startBasePayment, waitForBasePayment } from '@/lib/basePay';
 import { isStaleChunkError, reloadOnceForStaleChunk } from '@/lib/staleChunkReload';
 import { WALLET_RESPONSE_TIMEOUT_MS, WalletTimeoutError, withTimeout } from '@/lib/withTimeout';
 import {
@@ -16,7 +18,8 @@ import {
    sendUsdcFromEmbeddedWallet,
    vaultOwesAtLeast,
    VaultRepayNotSentError,
-   WalletGateError
+   WalletGateError,
+   WalletKitLoadError
 } from '@/lib/web3/openfort';
 import { reportInstantWalletFailure } from '@/lib/web3/openfort/reportFailure';
 import { InstantWalletReconnectError } from '@/lib/web3/openfort/sendErrors';
@@ -138,6 +141,15 @@ export const useActivePaymentMethod = (): PaymentMethod => {
 
 const useWallet = () => {
    const { writeContractAsync } = useWriteContract();
+   // This screen can pay: when that would be with Base Pay, have its library here before they tap. Not for visitors
+   // who can't pay yet, nor while their own wallet is still connecting.
+   const paysWithBase = useActivePaymentMethod() === 'base';
+   const { status: walletStatus } = useAccount();
+   const isSignedIn = useSelector((state: RootState) => Boolean(state.auth?.user));
+   const needsBasePay = isSignedIn && paysWithBase && walletStatus === 'disconnected';
+   useEffect(() => {
+      if (needsBasePay) preloadBasePay();
+   }, [needsBasePay]);
    const { showToast, showToastByConfig } = useToast();
 
    // Show the failure toast and, when it's a genuine failure (not a user-cancelled transaction),
@@ -321,6 +333,12 @@ const useWallet = () => {
             // Error" — this is the failure that stranded instant-wallet borrowers on withdrawal.
             if (isStaleChunkError(err instanceof Error ? err.message : err)) {
                reloadOnceForStaleChunk();
+               return null;
+            }
+            // Weak signal: the wallet's code never arrived, so nothing was sent. Say that, and don't alert the team.
+            if (err instanceof WalletKitLoadError) {
+               trackPaymentStep('failed', { method, loan_id: loanId, error: errorText(err) });
+               showToastByConfig(getToastKeyFromErrorCode(ERROR_CODES.NETWORK_ERROR));
                return null;
             }
             console.error('[payUsdc:openfort] send failed', err);

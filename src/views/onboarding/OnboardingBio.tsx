@@ -6,6 +6,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { usePaydayDue } from '@/hooks/usePaydayDue';
 import type { BorrowerContextState } from '@/lib/borrowerContextFit';
+import { emptyBorrowerContext, mapBorrowerContextForSave } from '@/lib/borrowerContextSave';
 import { paydayWindowFromDays, readPaydayWindow } from '@/lib/paydayDates';
 import { uploadAvatarForCurrentUser } from '@/lib/supabase/avatarStorage';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -13,7 +14,7 @@ import { updateBorrowerContext, updateUser } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
 import type { User } from '@/types/authTypes';
 import AvatarUploadModal from '@/views/account/AvatarUploadModal';
-import { BorrowerContextLoanStep, emptyBorrowerContext, mapBorrowerContextForSave } from '@/views/dashboard/components/LoanRequestModal';
+import { BorrowerContextLoanStep } from '@/views/dashboard/components/BorrowerContextStep';
 
 // The two-page bio ("How lenders see you": photo, name, work, payday, income, expenses) inside the
 // pre-KYC gate (/onboarding/connect), so the team sees it on the Telegram card before the intro call.

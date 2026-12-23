@@ -7,25 +7,14 @@ import { useReplayClass } from '@/components/motion/TapDelight';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { playSuccess } from '@/lib/uiSounds';
+import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectHippos';
 
 // Visual kit for the Connect → Approve → Apply screens, taken from the Milestone_9.23 Figma
 // (verify_popup / milestones): a lavender-to-white hero with a 3D hippo, a short bold title, a
 // step trail, big tappable option cards (#f8f1ff fill, #7661f9 border, speech-bubble badge) and a
 // purple gradient pill CTA. Kept deliberately text-light — one line of copy per idea.
 
-// Per-moment hippo art (same character as the dashboard's Rookie hippos, one pose per moment).
-export const CONNECT_HIPPOS = {
-   hello: '/hippos/connect/hello.webp', // waving with a phone — Messenger
-   call: '/hippos/connect/call.webp', // headset + laptop — book the call
-   waiting: '/hippos/connect/waiting.webp', // hugging the calendar — call booked
-   approved: '/hippos/connect/approved.webp', // confetti — ready to apply
-   cashout: '/hippos/connect/cashout.webp', // wallet — what's the loan for
-   missed: '/hippos/connect/missed.webp', // "oops" + reschedule — coming back after a rejection
-   codeCopied: '/hippos/connect/code-copied.webp', // thumbs up + code card — code copied, go paste it
-   connected: '/hippos/connect/connected.webp', // confetti + Messenger check — Facebook connected
-   notifications: '/hippos/connect/notifications.webp', // bell ringing — turn on notifications
-   whatsapp: '/hippos/connect/whatsapp.webp' // WhatsApp phone — reminders where notifications can't work
-} as const;
+export { CONNECT_HIPPOS };
 
 const FIGMA = {
    heading: '#594d65',

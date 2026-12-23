@@ -1,0 +1,53 @@
+/* Made by scripts/build-icons.mjs, don't edit by hand. Icons from Font Awesome Free (https://fontawesome.com),
+   Copyright (c) Fonticons, Inc., cut down to the ones used here. Fonts: SIL OFL 1.1 (https://scripts.sil.org/OFL). */
+@font-face{font-family:"Moodeng Icons";font-style:normal;font-weight:900;font-display:block;src:url(./icons-solid-900.woff2) format("woff2")}
+@font-face{font-family:"Moodeng Icon Brands";font-style:normal;font-weight:400;font-display:block;src:url(./icons-brands-400.woff2) format("woff2")}
+.fa,.fa-brands,.fa-regular,.fa-solid,.fab,.far,.fas{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;display:inline-block;font-family:"Moodeng Icons";font-feature-settings:normal;font-style:normal;font-synthesis:none;font-variant:normal;font-weight:900;line-height:1;text-align:center;text-rendering:auto;width:1.25em}
+.fa-brands,.fab{font-family:"Moodeng Icon Brands";font-weight:400}
+.fa-regular,.far{font-weight:400}
+:is(.fas,.far,.fab,.fa-solid,.fa-regular,.fa-brands,.fa):before{content:var(--fa)/""}
+@supports not (content:""/""){:is(.fas,.far,.fab,.fa-solid,.fa-regular,.fa-brands,.fa):before{content:var(--fa)}}
+.fa-apple{--fa:"\f179"}
+.fa-arrow-up-right-from-square{--fa:"\f08e"}
+.fa-bars{--fa:"\f0c9"}
+.fa-bell{--fa:"\f0f3"}
+.fa-chart-bar{--fa:"\f080"}
+.fa-check-circle{--fa:"\f058"}
+.fa-chevron-right{--fa:"\f054"}
+.fa-chrome{--fa:"\f268"}
+.fa-circle-info{--fa:"\f05a"}
+.fa-clock{--fa:"\f017"}
+.fa-cog{--fa:"\f013"}
+.fa-coins{--fa:"\f51e"}
+.fa-exchange-alt{--fa:"\f362"}
+.fa-exclamation-circle{--fa:"\f06a"}
+.fa-exclamation-triangle{--fa:"\f071"}
+.fa-external-link-alt{--fa:"\f35d"}
+.fa-facebook{--fa:"\f09a"}
+.fa-facebook-messenger{--fa:"\f39f"}
+.fa-file-alt{--fa:"\f15c"}
+.fa-filter{--fa:"\f0b0"}
+.fa-fingerprint{--fa:"\f577"}
+.fa-gem{--fa:"\f3a5"}
+.fa-google-play{--fa:"\f3ab"}
+.fa-headset{--fa:"\f590"}
+.fa-history{--fa:"\f1da"}
+.fa-home{--fa:"\f015"}
+.fa-info-circle{--fa:"\f05a"}
+.fa-lock{--fa:"\f023"}
+.fa-money-bill-wave{--fa:"\f53a"}
+.fa-play-circle{--fa:"\f144"}
+.fa-plus{--fa:"\2b"}
+.fa-question-circle{--fa:"\f059"}
+.fa-safari{--fa:"\f267"}
+.fa-search{--fa:"\f002"}
+.fa-sign-out-alt{--fa:"\f2f5"}
+.fa-tag{--fa:"\f02b"}
+.fa-telegram{--fa:"\f2c6"}
+.fa-times{--fa:"\f00d"}
+.fa-trophy{--fa:"\f091"}
+.fa-user{--fa:"\f007"}
+.fa-user-friends{--fa:"\f500"}
+.fa-viber{--fa:"\f409"}
+.fa-whatsapp{--fa:"\f232"}
+.fa-wifi{--fa:"\f1eb"}

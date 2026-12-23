@@ -3,6 +3,7 @@ import {
    type FormEvent,
    type MouseEvent,
    type RefObject,
+   Suspense,
    useCallback,
    useEffect,
    useLayoutEffect,
@@ -26,6 +27,7 @@ import ContactLinesCard from '@/components/ContactLinesCard';
 import FilterSidebar from '@/components/filters/FilterSidebar';
 import GuidedTourPreview, { type TourRoleOption } from '@/components/GuidedTourPreview';
 import IouPointHistoryModal from '@/components/IouPointHistoryModal';
+import Loading from '@/components/Loading';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import UserAvatar from '@/components/UserAvatar';
@@ -55,6 +57,7 @@ import { STARTING_CREDIT_LIMIT } from '@/config/creditTiers';
 import { logoImageSrc } from '@/config/navigationConfig';
 import { useLocalization } from '@/i18n';
 import type { BorrowerContextProfileData } from '@/lib/borrowerContextFit';
+import { mapBorrowerContextForSave } from '@/lib/borrowerContextSave';
 import { cardTurn } from '@/lib/cardTurn';
 import { getBorrowerActiveLoanCount, getBorrowerUsedCreditAmount, isRequestBoardLoanVisible } from '@/lib/borrowerCreditUsage';
 import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
@@ -73,6 +76,7 @@ import {
 } from '@/lib/guidedTourStorage';
 import { ID_PATHS } from '@/lib/idTrack';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
+import { lazyPage } from '@/lib/lazyPage';
 import { isTransientNetworkError } from '@/lib/isTransientNetworkError';
 import { isUserVerified, isVerificationPending } from '@/lib/isUserVerified';
 import { checkIdLoanTerms, ID_NO_RATE_TEXT, idLoanTermMessage, idUsdForIdr } from '@/lib/loanMarket';
@@ -109,11 +113,7 @@ import type { User } from '@/types/authTypes';
 import { ERROR_CODES } from '@/types/errorCodes';
 import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
 import { type CreateLoanData, type Loan, LoanStatus, RepaymentStatus } from '@/types/loanTypes';
-import LoanRequestModal, {
-   type AppliedReferralCode,
-   type LoanRequestResume,
-   mapBorrowerContextForSave
-} from '@/views/dashboard/components/LoanRequestModal';
+import type { AppliedReferralCode, LoanRequestResume } from '@/views/dashboard/components/LoanRequestModal';
 import { ApprovedNextSteps, CONNECT_HIPPOS, markCelebrated, StepCelebration, wasCelebrated } from '@/views/dashboard/components/connectKit';
 import DeleteLoanRequestModal from '@/views/dashboard/components/DeleteLoanRequestModal';
 import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestModal';
@@ -125,10 +125,8 @@ import { PaceQuestCard } from '@/views/pace/PaceCards';
 import RequestStatusCard from '@/views/dashboard/components/RequestStatusCard';
 import SuccessModal from '@/views/dashboard/components/SuccessModal';
 import UserCard from '@/views/dashboard/components/UserCard';
-import FundWalletSheet from '@/views/fund/FundWalletSheet';
 import LoadMoreButton from '@/views/profile/components/shared/LoadMoreButton';
 import InviteEarnLabel from '@/views/referral/InviteEarnLabel';
-import { getFaqsForLocale } from '@/views/support/data/faqs';
 
 // Temporarily hides the lender "IMPORTANT NOTE" fee banner on the request board.
 // Flip to `true` to restore it (see the banner block below, gated on this flag).
@@ -160,7 +158,17 @@ const DASHBOARD_TOUR_STEP_COUNT = 3;
 const TOUR_STEP_EXTRA_DURATION_MS = 3500;
 const REQUEST_BOARD_COMPLETION_HIGHLIGHT_MS = 5000;
 // Shown before sign-up, so the ladder gate is never known here: staging's wording (src/lib/ladderGate.ts).
-const PUBLIC_COMMON_QUESTIONS = getFaqsForLocale('en');
+
+// The loan form is as big as the board itself: it comes once the board shows, so it is there by the time they tap
+// Request. A tap before that shows the loading hippo until it opens.
+const FundWalletSheet = lazyPage(() => import('@/views/fund/FundWalletSheet'));
+const PublicQuestionsMenu = lazyPage(() => import('@/views/dashboard/components/PublicQuestionsMenu'));
+const LoanRequestModal = lazyPage(() => import('@/views/dashboard/components/LoanRequestModal'));
+const LoanFormLoading = () => (
+   <div className="fixed inset-0 z-[80]">
+      <Loading />
+   </div>
+);
 
 const getDefaultRequestFilters = (): LoanFilters => ({
    amount: '',
@@ -503,7 +511,6 @@ function RequestBoard$() {
 
    const [showModal, setShowModal] = useState(false);
    const [showPurple, setShowPurple] = useState(false);
-   const [showBioStep, setShowBioStep] = useState(false);
    // Location priming (PH market only): show our own "share location" step, then
    // let doCreateLoan fire the native prompt based on the borrower's choice.
    const [showLocationPriming, setShowLocationPriming] = useState(false);
@@ -763,6 +770,10 @@ function RequestBoard$() {
       ]
    );
    const formOpen = showModal && payFirst === null;
+   // Their list comes first, then the form's file; asked for sooner if the form opens (or the tour is about to open it).
+   // Once wanted it stays, so a refresh of the list never takes the form away with what they typed.
+   const [loanFormWanted, setLoanFormWanted] = useState(false);
+   if (!loanFormWanted && (hasLoadedRequestBoardLoans || formOpen || shouldShowBorrowerTour)) setLoanFormWanted(true);
    // my_pace answered lower than the stored limit: an amount already in the form (a resumed draft, a
    // default set before the answer) that is above what is free comes down to it. Nothing changes otherwise.
    useEffect(() => {
@@ -1287,7 +1298,6 @@ function RequestBoard$() {
    }, [keepForCard]);
    const handleCloseModal = useCallback(() => {
       setShowModal(false);
-      setShowBioStep(false);
       setSkipWhichLoan(false);
       pendingLoanDataRef.current = null;
       setLoanRequestResume(null);
@@ -2091,8 +2101,7 @@ function RequestBoard$() {
                   return;
                }
                pendingLoanDataRef.current = loanData;
-               setShowBioStep(true);
-               // The modal owns the bio pages and doesn't read showBioStep, so on its own this was a
+               // The modal owns the bio pages, so without a word this was a
                // silent no-op — borrowers rage-tapped "Make Your Request" with nothing happening.
                showToast(
                   TOAST_TYPES.ERROR,
@@ -2254,7 +2263,6 @@ function RequestBoard$() {
       } catch (error) {
          console.error('Failed to save borrower context:', error);
       }
-      setShowBioStep(false);
       const pending = pendingLoanDataRef.current;
       pendingLoanDataRef.current = null;
       if (pending) {
@@ -2663,6 +2671,7 @@ function RequestBoard$() {
                      </div>
                      <button
                         type="button"
+                        onPointerDown={() => void PublicQuestionsMenu.preload()}
                         onClick={() => setShowPublicQuestions((isOpen) => !isOpen)}
                         data-tour-target="request-common-questions"
                         aria-label={showPublicQuestions ? 'Close common questions' : 'Open common questions'}
@@ -2671,11 +2680,14 @@ function RequestBoard$() {
                      >
                         {showPublicQuestions ? <X className="size-5" strokeWidth={2.25} /> : <Menu className="size-5" strokeWidth={2.25} />}
                      </button>
-                     <PublicQuestionsMenu
-                        isOpen={showPublicQuestions}
-                        clickOutsideRef={publicQuestionsRef}
-                        onClose={() => setShowPublicQuestions(false)}
-                     />
+                     {showPublicQuestions ? (
+                        <Suspense fallback={null}>
+                           <PublicQuestionsMenu
+                              clickOutsideRef={publicQuestionsRef}
+                              onClose={() => setShowPublicQuestions(false)}
+                           />
+                        </Suspense>
+                     ) : null}
                   </div>
                )}
 
@@ -2894,6 +2906,7 @@ function RequestBoard$() {
                               </p>
                            </div>
                            <button
+                              onPointerDown={() => void FundWalletSheet.preload()}
                               onClick={() => setShowFundSheet(true)}
                               className="inline-flex min-h-[56px] w-fit items-center justify-center gap-md-1 rounded-md-lg bg-md-primary-1200 px-md-4 py-md-3 text-md-b1 font-semibold text-md-neutral-100 shadow-md-card transition-all duration-150 hover:brightness-110 active:scale-[0.97] active:brightness-90 max-[374px]:min-h-12 max-[374px]:px-5 max-[374px]:py-3 max-[374px]:text-[15px]"
                            >
@@ -3114,65 +3127,67 @@ function RequestBoard$() {
 
          {((isAuthenticated && isBorrower) || isGuestBorrowerTour) && (
             <>
-               <LoanRequestModal
-                  isOpen={formOpen && !idNeedsOnboarding && !isIdOnboardingLoading && card === null}
-                  whyNowCard={whyNowCard.show === true}
-                  whyNowQuestion={whyNowCard.question}
-                  sickQuestions={sickQuestions}
-                  idLoanRules={isGuestBorrowerTour ? null : idLoanRules}
-                  repayIdr={repayIdr}
-                  setRepayIdr={setRepayIdr}
-                  usdIdrRate={usdIdrRate}
-                  isUsdIdrRateLoading={isUsdIdrRateLoading}
-                  onClose={handleCloseModal}
-                  showVerify={isGuestBorrowerTour ? false : showVerify}
-                  isPending={isGuestBorrowerTour ? false : isPending}
-                  user={effectiveUser || REFERRAL_TEST_USER}
-                  loanAmount={loanAmount}
-                  setLoanAmount={setLoanAmount}
-                  totalRepaymentAmount={totalRepaymentAmount}
-                  setTotalRepaymentAmount={setTotalRepaymentAmount}
-                  reason={reason}
-                  setReason={(value) => {
-                     setReason(value);
-                     if (reasonWarning) setReasonWarning('');
-                  }}
-                  reasonWarning={reasonWarning}
-                  days={days}
-                  today={today}
-                  handleDays={handleDays}
-                  payInParts={payInParts}
-                  setPayInParts={setPayInParts}
-                  salaryDay={salaryDay}
-                  setSalaryDay={setSalaryDay}
-                  onPaydaysChange={setPaydays}
-                  handleSubmit={handleSubmit}
-                  onReferralApplied={setAppliedReferral}
-                  onReferralRedeemed={handleReferralRedeemed}
-                  isSubmitting={isSubmitting || isCheckingReason}
-                  availableCreditLimit={availableCreditLimit}
-                  creditInUse={usedCreditAmount > 0}
-                  whichLoan={isGuestBorrowerTour || idLoanRules ? null : whichLoanCard}
-                  topNotice={
-                     paceState.pace?.quest ? (
-                        <PaceQuestCard quest={paceState.pace.quest} language={locale === 'fil' ? 'fil' : 'en'} />
-                     ) : null
-                  }
-                  canUseReferralBoost={canUseReferralBoost && !isIndo}
-                  loanFlow={loanFlow}
-                  startOnReferralStep={!shouldShowBorrowerTour && canUseReferralBoost && !isIndo}
-                  showBioStep={showBioStep}
-                  onBioSave={handleBioSave}
-                  resume={loanRequestResume}
-                  onFlowStateChange={handleLoanRequestFlowStateChange}
-                  onVerifyToSend={handleVerifyToSend}
-                  onLeaveForDocuments={handleLeaveForDocuments}
-                  autoSubmit={autoSendLoanRequest}
-                  onAutoSubmitStarted={handleAutoSubmitStarted}
-                  onBackdropPress={handleLoanModalBackdropPress}
-                  keepsChecking={myRequest.on === true}
-                  clickOutsideRef={loanRequestModalRef}
-               />
+               {loanFormWanted ? (
+                  <Suspense fallback={formOpen ? <LoanFormLoading /> : null}>
+                     <LoanRequestModal
+                        isOpen={formOpen && !idNeedsOnboarding && !isIdOnboardingLoading && card === null}
+                        whyNowCard={whyNowCard.show === true}
+                        whyNowQuestion={whyNowCard.question}
+                        sickQuestions={sickQuestions}
+                        idLoanRules={isGuestBorrowerTour ? null : idLoanRules}
+                        repayIdr={repayIdr}
+                        setRepayIdr={setRepayIdr}
+                        usdIdrRate={usdIdrRate}
+                        isUsdIdrRateLoading={isUsdIdrRateLoading}
+                        onClose={handleCloseModal}
+                        showVerify={isGuestBorrowerTour ? false : showVerify}
+                        isPending={isGuestBorrowerTour ? false : isPending}
+                        user={effectiveUser || REFERRAL_TEST_USER}
+                        loanAmount={loanAmount}
+                        setLoanAmount={setLoanAmount}
+                        totalRepaymentAmount={totalRepaymentAmount}
+                        setTotalRepaymentAmount={setTotalRepaymentAmount}
+                        reason={reason}
+                        setReason={(value) => {
+                           setReason(value);
+                           if (reasonWarning) setReasonWarning('');
+                        }}
+                        reasonWarning={reasonWarning}
+                        days={days}
+                        today={today}
+                        handleDays={handleDays}
+                        payInParts={payInParts}
+                        setPayInParts={setPayInParts}
+                        salaryDay={salaryDay}
+                        setSalaryDay={setSalaryDay}
+                        onPaydaysChange={setPaydays}
+                        handleSubmit={handleSubmit}
+                        onReferralApplied={setAppliedReferral}
+                        onReferralRedeemed={handleReferralRedeemed}
+                        isSubmitting={isSubmitting || isCheckingReason}
+                        availableCreditLimit={availableCreditLimit}
+                        creditInUse={usedCreditAmount > 0}
+                        whichLoan={isGuestBorrowerTour || idLoanRules ? null : whichLoanCard}
+                        topNotice={
+                           paceState.pace?.quest ? (
+                              <PaceQuestCard quest={paceState.pace.quest} language={locale === 'fil' ? 'fil' : 'en'} />
+                           ) : null
+                        }
+                        canUseReferralBoost={canUseReferralBoost && !isIndo}
+                        loanFlow={loanFlow}
+                        startOnReferralStep={!shouldShowBorrowerTour && canUseReferralBoost && !isIndo}
+                        resume={loanRequestResume}
+                        onFlowStateChange={handleLoanRequestFlowStateChange}
+                        onVerifyToSend={handleVerifyToSend}
+                        onLeaveForDocuments={handleLeaveForDocuments}
+                        autoSubmit={autoSendLoanRequest}
+                        onAutoSubmitStarted={handleAutoSubmitStarted}
+                        onBackdropPress={handleLoanModalBackdropPress}
+                        keepsChecking={myRequest.on === true}
+                        clickOutsideRef={loanRequestModalRef}
+                     />
+                  </Suspense>
+               ) : null}
                {/* No tap-outside dismiss: a stray tap where the borrower just tapped "Make Your
                    Request" was closing this before they registered the request went through. They
                    dismiss it deliberately via "Go to dashboard" or a swipe down. */}
@@ -3275,7 +3290,11 @@ function RequestBoard$() {
             method={failedVerifyMethod ?? (verifyFailedPreview === 'didit' ? 'didit' : 'worldid')}
             onClose={() => setFailedVerifyMethod(null)}
          />
-         <FundWalletSheet isOpen={showFundSheet} onClose={() => setShowFundSheet(false)} walletAddress={effectiveUser?.walletAddress} />
+         {showFundSheet ? (
+            <Suspense fallback={null}>
+               <FundWalletSheet isOpen onClose={() => setShowFundSheet(false)} walletAddress={effectiveUser?.walletAddress} />
+            </Suspense>
+         ) : null}
       </>
    );
 }
@@ -3313,91 +3332,6 @@ function GuestWorldIdTourPreview() {
                </div>
             </div>
             <p className="text-md-b3 text-md-neutral-700 text-center">World App users can verify with World ID instead.</p>
-         </div>
-      </div>
-   );
-}
-
-function PublicQuestionsMenu({
-   isOpen,
-   clickOutsideRef,
-   onClose
-}: {
-   isOpen: boolean;
-   clickOutsideRef: RefObject<HTMLDivElement>;
-   onClose: () => void;
-}) {
-   // Answers are clamped to 3 lines by default; tapping a question expands the full
-   // text. Previously the clamp produced a dead "…" with no way to read the rest.
-   const [expandedQuestion, setExpandedQuestion] = useState<string | null>(null);
-
-   if (!isOpen) return null;
-
-   return (
-      <div
-         ref={clickOutsideRef}
-         className="absolute left-md-4 right-md-4 top-[calc(100%+4px)] z-[70] rounded-[22px] border border-md-primary-100 bg-white p-md-4 shadow-[0_18px_46px_rgba(44,19,82,0.16)]"
-      >
-         <div className="mb-md-3 flex items-start justify-between gap-md-3">
-            <div>
-               <p className="text-md-h5 font-semibold text-md-heading">Common questions</p>
-               <p className="mt-1 text-md-b3 font-medium text-md-neutral-800">Quick answers before you sign up.</p>
-            </div>
-            <button
-               type="button"
-               onClick={onClose}
-               aria-label="Close common questions"
-               className="size-9 shrink-0 rounded-full bg-md-neutral-200 text-md-neutral-1000 inline-flex items-center justify-center active:bg-md-neutral-300"
-            >
-               <X className="size-5" strokeWidth={2.25} />
-            </button>
-         </div>
-
-         <div
-            className="max-h-[56vh] overflow-y-auto overscroll-contain flex flex-col divide-y divide-md-neutral-400 rounded-md-lg border border-md-neutral-400 bg-md-neutral-100"
-            data-tour-target="request-common-questions-panel"
-         >
-            {PUBLIC_COMMON_QUESTIONS.map((item) => {
-               const isExpanded = expandedQuestion === item.question;
-               return (
-                  <button
-                     key={item.question}
-                     type="button"
-                     onClick={() => setExpandedQuestion(isExpanded ? null : item.question)}
-                     aria-expanded={isExpanded}
-                     className="px-md-3 py-md-3 text-left"
-                  >
-                     <p className="text-md-b2 font-semibold text-md-heading">{item.question}</p>
-                     <p
-                        className={`mt-1 whitespace-pre-line text-md-b3 font-medium leading-[1.45] text-md-neutral-800 ${
-                           isExpanded ? '' : 'line-clamp-3'
-                        }`}
-                     >
-                        {item.answer}
-                     </p>
-                     <span className="mt-1 inline-block text-md-b3 font-semibold text-md-primary-1200">
-                        {isExpanded ? 'Show less' : 'Read more'}
-                     </span>
-                  </button>
-               );
-            })}
-         </div>
-
-         <div className="mt-md-3 grid grid-cols-2 gap-md-2">
-            <Link
-               to={`/request-board?tour=1&tourRun=${Date.now()}`}
-               onClick={onClose}
-               className="rounded-md-lg bg-md-primary-1200 px-md-3 py-md-3 text-center text-md-b2 font-semibold text-md-neutral-100"
-            >
-               Take tour
-            </Link>
-            <Link
-               to="/support/getting-started"
-               onClick={onClose}
-               className="rounded-md-lg border border-md-primary-200 bg-md-primary-100 px-md-3 py-md-3 text-center text-md-b2 font-semibold text-md-primary-1200"
-            >
-               See more
-            </Link>
          </div>
       </div>
    );

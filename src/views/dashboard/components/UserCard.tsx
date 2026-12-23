@@ -14,7 +14,7 @@ import { clearFundResume, type FundLoanTarget, readFundResume } from '@/componen
 import IndonesiaBadge, { INDONESIA_CARD_ACCENT } from '@/components/IndonesiaBadge';
 import PaymentProgressRing from '@/components/loading/PaymentProgressRing';
 import { FlipFace, useFloatingParticles, useReplayClass, useTapFlip } from '@/components/motion/TapDelight';
-import { openLenderFundedPopup } from '@/components/funding/LenderFundedPopup';
+import { openLenderFundedPopup } from '@/components/funding/LenderFundedPopupHost';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 
@@ -34,8 +34,8 @@ import {
    buildBorrowerContextFit,
    normalizeBorrowerContextProfile
 } from '@/lib/borrowerContextFit';
+import { formatBoardExpiryLabel } from '@/lib/boardExpiryLabel';
 import {
-   formatBoardExpiryLabel,
    getRequestBoardExpiry,
    isExpiredUnfundedRequest,
    isRequestPastItsDueDay,

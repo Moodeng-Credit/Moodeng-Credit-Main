@@ -18,7 +18,7 @@ import {
    splitFitsPaydays
 } from '@/lib/paydayDates';
 import { buildTwoPartSchedule, canSplitRepayment, daysBetween } from '@/lib/repaymentSchedule';
-import { emptyBorrowerContext, mapBorrowerContextForSave } from '@/views/dashboard/components/LoanRequestModal';
+import { emptyBorrowerContext, mapBorrowerContextForSave } from '@/lib/borrowerContextSave';
 
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const lastOfMonth = (day: string) => {

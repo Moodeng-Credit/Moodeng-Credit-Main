@@ -7,25 +7,24 @@
 // unaffected whether or not Openfort is configured.
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import { EmbeddedState } from '@openfort/openfort-js';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { TOAST_TYPES } from '@/components/ToastSystem/types';
 
-import { getOpenfortClient } from '@/lib/web3/openfort/client';
 import { isOpenfortConfigured, OPENFORT_CHAIN_ID, OPENFORT_CONNECTOR_NAME, OPENFORT_WALLET_PROVIDER } from '@/lib/web3/openfort/config';
-import {
-   exportEmbeddedPrivateKey,
-   logoutEmbeddedWallet,
-   provisionEmbeddedWallet,
-   sendUsdcFromEmbeddedWallet,
-   type WalletSetupPhase
-} from '@/lib/web3/openfort/embeddedWallet';
 import { friendlyConnectError } from '@/lib/web3/openfort/errors';
 import { reportInstantWalletFailure } from '@/lib/web3/openfort/reportFailure';
 import { retryAsync } from '@/lib/web3/openfort/retry';
 import { WalletGateError } from '@/lib/web3/openfort/walletFaceGate';
+import {
+   exportEmbeddedPrivateKey,
+   logoutEmbeddedWallet,
+   provisionEmbeddedWallet,
+   readReadyWalletAddress,
+   sendUsdcFromEmbeddedWallet,
+   type WalletSetupPhase
+} from '@/lib/web3/openfort/walletKit';
 import { updateUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 
@@ -81,11 +80,10 @@ export function OpenfortProvider({ children }: { children: ReactNode }) {
       let cancelled = false;
       (async () => {
          try {
-            const openfort = getOpenfortClient();
-            if ((await openfort.embeddedWallet.getEmbeddedState()) !== EmbeddedState.READY) return;
-            const account = await openfort.embeddedWallet.get();
+            const readyAddress = await readReadyWalletAddress();
+            if (!readyAddress) return;
             if (!cancelled) {
-               setAddress(account.address);
+               setAddress(readyAddress);
                setStatus('ready');
             }
          } catch {

@@ -8,9 +8,8 @@
 import { encodeAbiParameters, encodeFunctionData, keccak256, recoverMessageAddress } from 'viem';
 
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { getOpenfortClient } from '@/lib/web3/openfort/client';
 import { OPENFORT_SHIELD_SESSION_URL } from '@/lib/web3/openfort/config';
-import { ensureEmbeddedWalletReady } from '@/lib/web3/openfort/embeddedWallet';
+import { ensureEmbeddedWalletReady, signHashWithEmbeddedWallet } from '@/lib/web3/openfort/walletKit';
 
 import {
    buildRecoveryOp,
@@ -91,7 +90,7 @@ export const bringBackWrongNetworkFunds = async (item: WrongNetworkItem): Promis
       gas: q.gas
    });
    const hash = userOpHashV06(viemOps, unsigned, chain.id);
-   const signature = (await getOpenfortClient().embeddedWallet.signMessage(hash, { arrayifyMessage: true })) as Hex;
+   const signature = (await signHashWithEmbeddedWallet(hash)) as Hex;
    const signer = await recoverMessageAddress({ message: { raw: hash }, signature });
    if (!sameAddress(signer, q.owner)) throw new Error('Wallet check failed. Our team will help you.');
 

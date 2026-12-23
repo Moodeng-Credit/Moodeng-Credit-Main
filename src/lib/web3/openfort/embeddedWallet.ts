@@ -25,8 +25,9 @@ import { autoRepaySessionPlan, readRegisteredSession } from '@/lib/web3/openfort
 import { getOpenfortClient } from '@/lib/web3/openfort/client';
 import { getOpenfortUsdcAddress, OPENFORT_CHAIN_ID, OPENFORT_POLICY_ID } from '@/lib/web3/openfort/config';
 import { hashOfPendingKey, isPendingRegistrationError } from '@/lib/web3/openfort/pendingAutoPayKey';
-import { InstantWalletReconnectError, isLostSignerError } from '@/lib/web3/openfort/sendErrors';
+import { InstantWalletReconnectError, isLostSignerError, VaultRepayNotSentError } from '@/lib/web3/openfort/sendErrors';
 import { createShieldEncryptionSession, fetchPendingAutoPayKey, prepareInstantWalletGas } from '@/lib/web3/openfort/shieldSession';
+import type { WalletSetupPhase } from '@/lib/web3/openfort/walletKit';
 
 // The viem chain the embedded wallet transacts on, resolved from config so test mode (Base
 // Sepolia) and prod (Base mainnet) both build a correctly-chained wallet client.
@@ -43,9 +44,6 @@ const openfortChains = async (): Promise<Record<number, string> | undefined> =>
 // a rapid connect-then-pay must not mint two Shield sessions or run configure() twice. Callers
 // racing while one is in flight share its promise.
 let provisionInFlight: Promise<EmbeddedAccount> | null = null;
-
-/** The real stages of creating a wallet, reported so the screen can show what's happening. */
-export type WalletSetupPhase = 'securing' | 'creating' | 'saving' | 'done';
 
 /**
  * Ensure the signed-in Supabase user has a ready non-custodial smart account and return it.
@@ -88,6 +86,17 @@ export const ensureEmbeddedWalletReady = async (): Promise<EmbeddedAccount> => {
       return openfort.embeddedWallet.get();
    }
    return provisionEmbeddedWallet();
+};
+
+/** Sign a 32-byte hash with their key (as bytes, not as text). */
+export const signHashWithEmbeddedWallet = (hash: string): Promise<string> =>
+   getOpenfortClient().embeddedWallet.signMessage(hash, { arrayifyMessage: true });
+
+/** The address of a wallet that is already live in this tab, or null. Read-only: never creates or recovers one. */
+export const readReadyWalletAddress = async (): Promise<string | null> => {
+   const openfort = getOpenfortClient();
+   if ((await openfort.embeddedWallet.getEmbeddedState()) !== EmbeddedState.READY) return null;
+   return (await openfort.embeddedWallet.get()).address;
 };
 
 /** The sponsored EIP-1193 provider for the (already-configured) embedded wallet. */
@@ -224,16 +233,6 @@ const sendingWalletClient = async (address: `0x${string}`) => {
 // allowance already covers it, e.g. a retry after the approve landed), then vault.repay(loanId). Two
 // sends, each with its own gas prep. Returns the repay tx hash; confirm-loan-payment finds the vault's
 // Repaid event for this loan in it.
-/**
- * The vault repay failed before the repay itself was sent (only the approval at most), so no USDC
- * moved: the caller can safely pay the lending wallet instead. Lost-signer errors pass through as-is.
- */
-export class VaultRepayNotSentError extends Error {
-   constructor(readonly reason: unknown) {
-      super('The vault repayment was not sent.');
-   }
-}
-
 const repayVaultOnce = async ({
    vault,
    loanId,

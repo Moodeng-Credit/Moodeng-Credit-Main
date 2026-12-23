@@ -8,7 +8,7 @@ import { useIsBorrower } from '@/hooks/useIsBorrower';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { RootState } from '@/store/store';
-import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectKit';
+import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectHippos';
 import { GoldButton } from '@/views/indonesia/ui';
 
 // Which of the two lines a loan request needs is still missing on this account. WhatsApp only counts

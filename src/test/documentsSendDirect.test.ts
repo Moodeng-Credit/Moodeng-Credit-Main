@@ -9,7 +9,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { screenCoverage } from '@/i18n/coverage/fil';
-import { localizeNode } from '@/i18n/LocalizationDomBridge';
+import { localizeNode } from '@/i18n/localizeNode';
 import { buildPhraseMap, getTranslation } from '@/i18n/phraseTranslation';
 import { gateMessage, incomeDocGate } from '@/lib/incomeDocSteps';
 
