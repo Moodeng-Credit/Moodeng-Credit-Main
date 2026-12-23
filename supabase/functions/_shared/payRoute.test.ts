@@ -516,4 +516,5 @@ Deno.test('they typed yen (20261224000000): both amounts in the team text, the s
    assertEquals([less.status, less.amount_ok], ['mismatch', false]);
    assertEquals(less.detail, 'Not as they said: JPY 90,000 (about ₱31,091) came in, they said JPY 200,000 (about ₱69,091).');
    assertEquals(payRouteFrom(yen), yen);
+   assertEquals('currency' in payRouteFrom(said())!, false);
 });

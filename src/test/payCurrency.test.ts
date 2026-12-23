@@ -14,7 +14,6 @@ import { type PayRoute, payRouteSaid, validPayRoute } from '@/lib/payRoute';
 import { MAX_PESOS } from '@/lib/pesos';
 
 import { landedInstead } from '../../supabase/functions/_shared/payLanded.ts';
-import { payRouteFrom, payRouteSaid as payRouteSaidServer } from '../../supabase/functions/_shared/payRouteLine.ts';
 
 const fake = vi.hoisted(() => ({
    state: {} as Record<string, unknown>,
@@ -88,12 +87,9 @@ describe('what is saved and what the team reads', () => {
       expect(validPayRoute({ ...route, currency: undefined })).toBe(false);
       expect(validPayRoute({ ...route, typed: 1.5 })).toBe(false);
       expect(validPayRoute({ ...route, currency: 'XYZ' })).toBe(false);
-      expect(payRouteFrom(route)).toMatchObject({ amount: 69091, currency: 'JPY', typed: 200000 });
-      expect(payRouteFrom({ ...route, currency: undefined, typed: undefined })).not.toHaveProperty('currency');
    });
-   it('says both, the same in the app and in the team posts', () => {
+   it('says both amounts (the team posts' twin: payRoute.test.ts)', () => {
       expect(payRouteSaid(route)).toContain('JPY 200,000 (about ₱69,091) ');
-      expect(payRouteSaidServer(route as never)).toContain('JPY 200,000 (about ₱69,091) ');
       expect(payRouteSaid({ ...route, currency: undefined, typed: undefined })).toContain('₱69,091 ');
    });
    it('"Your pay": pesos in every amount, the yen kept', () => {
