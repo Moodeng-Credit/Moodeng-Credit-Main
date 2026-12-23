@@ -521,7 +521,7 @@ export const filipinoScreenTranslations: Record<string, string> = {
    'Old to New': 'Luma hanggang bago',
    'out of': 'sa',
    'Pay Now': 'Magbayad ngayon',
-   'Past due': 'Lampas na sa due date',
+   'Past due': 'Late na',
    'Read Moodeng Blogs': 'Basahin ang mga blog ng Moodeng',
    REPAID: 'BAYAD NA',
    'Request a loan': 'Mag-request ng loan',

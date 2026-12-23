@@ -544,7 +544,7 @@ export default function LenderDashboard() {
                         <input
                            value={searchQuery}
                            onChange={(e) => setSearchQuery(e.target.value)}
-                           className="flex-1 bg-transparent text-md-b2 text-md-neutral-2000 placeholder:text-md-neutral-800 outline-none"
+                           className="flex-1 bg-transparent text-[16px] text-md-neutral-2000 placeholder:text-md-neutral-800 outline-none"
                            placeholder="Search Fundings"
                            type="search"
                         />

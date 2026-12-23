@@ -172,7 +172,8 @@ export const filipinoCoverageI: Record<string, string> = {
    'Couldn’t add it. Try again.': 'Hindi naidagdag. Subukan ulit.',
 
    // Repay
-   'How much to pay': 'Magkano ang babayaran',
+   // One line at 360 px (a longer title pushed the Pay button off the screen); "Babayaran mo" is right under it.
+   'How much to pay': 'Magkano?',
    // Shown BEFORE they pay: never "bayad na" (already paid).
    'Clears your loan': 'Buong bayad',
    'Time left': 'Natitirang oras',
