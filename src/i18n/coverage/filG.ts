@@ -736,7 +736,7 @@ export const filipinoCoverageG: Record<string, string> = {
    Refunded: 'Na-refund',
    'Waiting for moo-lender': 'Naghihintay ng moo-lender',
    'Repayment schedule': 'Iskedyul ng pagbabayad',
-   'Repayment due': 'Due na ang bayad',
+   'Repayment due': 'Petsa ng bayad',
    'Partial repayment': 'Partial na bayad',
    'Interest returned': 'Naibalik ang interest',
    'paid back in full': 'ay nagbayad nang buo',

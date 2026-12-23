@@ -3192,7 +3192,7 @@ export default function Repay() {
                            picked ? 'border-[#ffbe1a] shadow-[0_3px_0_#d99a00]' : 'border-[#f0e6c8] dark:border-[#2e2638]'
                         }`}
                      >
-                        <span className="line-clamp-1 text-[14px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
+                        <span className="line-clamp-2 text-[14px] font-bold leading-[18px] text-[#7a6a4f] dark:text-[#bfb29a]">
                            {loan.reason || 'Loan'}
                         </span>
                         <span className="text-[22px] font-extrabold leading-none">

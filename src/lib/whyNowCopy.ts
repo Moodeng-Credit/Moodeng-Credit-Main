@@ -36,7 +36,7 @@ export const WHY_NOW_OPTIONS: ReadonlyArray<{ value: WhyNowCategory; label: stri
 export const WHY_NOW_FIL: Record<string, string> = {
    [WHY_NOW_TITLE]: 'Bakit ngayon?',
    [WHY_NOW_SUBTITLE]: 'Walang maling sagot. Makakatulong ito para mas mabilis kaming maka-oo.',
-   [WHY_NOW_NOTE_LABEL]: 'May gusto ka pang idagdag? (optional)',
+   [WHY_NOW_NOTE_LABEL]: 'May idadagdag? (optional)',
    [WHY_NOW_PHOTO_LABEL]: 'Magdagdag ng photo (optional)',
    [WHY_NOW_PHOTO_TOO_BIG]: 'Masyadong malaki ang file. Screenshot na lang.',
    'My salary is delayed': 'Na-delay ang sahod ko',

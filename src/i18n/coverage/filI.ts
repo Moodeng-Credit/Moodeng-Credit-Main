@@ -286,7 +286,7 @@ export const filipinoCoverageI: Record<string, string> = {
       'Binabasa na namin ito. Huwag munang umalis nang ilang minuto: baka may tanong kami.',
    'Keep this screen open for a moment.': 'Huwag munang isara ang screen na ito.',
    'Type your answer': 'I-type ang sagot mo',
-   'Anything to add? (optional)': 'May idadagdag ka? (hindi required)',
+   'Anything to add? (optional)': 'May idadagdag? (optional)',
    'Please answer this one.': 'Pakisagot ito.',
    'Please answer above, so the team can decide faster.': 'Pakisagot sa itaas, para mas mabilis makapagpasya ang team.',
    'Please tell us why.': 'Pakisabi kung bakit.',
@@ -566,5 +566,6 @@ export const filipinoCoverageI: Record<string, string> = {
    '⏱ Repaid counts only in the last 2 weeks before it’s due. Paying earlier doesn’t count.':
       '⏱ Bilang lang ang bayad sa huling 2 linggo bago ang due date. Hindi bilang ang mas maaga.',
    'Paid more than 2 weeks before it was due — doesn’t count. If they pay their next loan in its last 2 weeks, you get $2.':
-      'Nagbayad nang higit 2 linggo bago ang due date, kaya hindi bilang. Kapag binayaran nila ang susunod na loan sa huling 2 linggo nito, may $2 ka.'
+      'Nagbayad nang higit 2 linggo bago ang due date, kaya hindi bilang. Kapag binayaran nila ang susunod na loan sa huling 2 linggo nito, may $2 ka.',
+   '1. Send': '1. I-send'
 };
