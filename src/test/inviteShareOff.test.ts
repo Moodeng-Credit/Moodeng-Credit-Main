@@ -126,7 +126,7 @@ describe('invite_reward = cash and share_wins = off: the screens are exactly ori
          html(createElement(SharkFighterRow, { stamps, every: 10, rewardUsd: 2, bonusUsd: 20, unlocked, onOpen: noop }));
       expect(row(3, true)).toContain('3 of 10 · $2 each');
       expect(row(3, true)).toContain('aria-label="Shark Fighter Card: 3 of 10 friends. $2 per friend who repays on time."');
-      expect(row(3, true).match(/h-5 w-5 rounded-full object-cover/g)).toHaveLength(3);
+      expect(row(3, true).match(/w-5 min-w-0 rounded-full object-cover/g)).toHaveLength(3);
       expect(row(3, true)).toContain('title="+$20"');
       expect(row(0, false)).toContain('Repay first to start 🔒');
       expect(row(0, false)).not.toContain('$2 each');

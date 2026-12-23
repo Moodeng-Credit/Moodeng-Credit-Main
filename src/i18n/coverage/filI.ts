@@ -394,5 +394,110 @@ export const filipinoCoverageI: Record<string, string> = {
    'Send a new code': 'Magpadala ng bagong code',
    // The same words as lib/originalsOnly.ts, for the pages that show the English card.
    'Original photos only': 'Original na photo lang',
-   'No photo enhancers, no AI apps. A little blurry is okay.': 'Bawal ang photo enhancer at AI app. Okay lang kung medyo malabo.'
+   'No photo enhancers, no AI apps. A little blurry is okay.': 'Bawal ang photo enhancer at AI app. Okay lang kung medyo malabo.',
+
+   // Sign in and sign up. Facebook's own Filipino words for the button, short enough for a 360 px phone.
+   'Welcome back': 'Welcome ulit',
+   'We never post or message your friends.': 'Hindi kami magpo-post o magme-message sa mga kaibigan mo.',
+   'or your email': 'o email mo',
+   'Use a code instead': 'Gumamit ng code',
+   'Use phone number': 'Gumamit ng phone number',
+   'Use phone or email': 'Gumamit ng phone o email',
+   'Need help?': 'May tanong?',
+   'New?': 'Bago ka?',
+   'Email or 0917 123 4567': 'Email o 0917 123 4567',
+   'One tap with Facebook.': 'Isang tap gamit ang Facebook.',
+   'Opening Facebook...': 'Binubuksan ang Facebook...',
+   'Facebook and email work here.': 'Gumagana rito ang Facebook at email.',
+   'Email works here.': 'Gumagana rito ang email.',
+   'Facebook sign-in could not start. Please try again or use email.':
+      'Hindi nabuksan ang Facebook sign-in. Subukan ulit o gumamit ng email.',
+   'Facebook sign-up could not start. Please try again or use email.':
+      'Hindi nabuksan ang Facebook sign-up. Subukan ulit o gumamit ng email.',
+   'This email already has a Moodeng account. We can email you a code to sign in.':
+      'May Moodeng account na ang email na ito. Puwede ka naming padalhan ng code para mag-sign in.',
+   'Pick a password, then enter the 8-digit code we email you.': 'Pumili ng password, tapos ilagay ang 8-digit code na ie-email namin.',
+   'That is already your password.': 'Iyan na ang password mo.',
+
+   // ID check
+   'Verification didn’t go through': 'Hindi natuloy ang verification',
+   'Verify Yourself': 'I-verify ang sarili mo',
+   'Verify Your ID': 'I-verify ang ID mo',
+   'Almost done 💜': 'Malapit na 💜',
+   'Not Started': 'Hindi pa nasisimulan',
+   'In Progress': 'Ginagawa na',
+   'Add Facebook': 'Idagdag ang Facebook',
+   "Then you'll submit your national ID.": 'Pagkatapos, ise-send mo ang national ID mo.',
+   "You'll be brought back here automatically when it's done.": 'Kusa kang babalik dito kapag tapos na.',
+   'Tap the button to open the face scan in a new tab. Keep this page open — it will update automatically when done.':
+      'I-tap ang button para buksan ang face scan sa bagong tab. Huwag isara ang page na ito. Kusa itong mag-a-update kapag tapos na.',
+   "Tap the button to start the face scan — you'll be brought back here automatically when it's done.":
+      'I-tap ang button para simulan ang face scan. Kusa kang babalik dito kapag tapos na.',
+   "Your verification needs a quick human review — this usually takes a few hours but can take up to 1 business day. We'll message you on Facebook the moment it's done.":
+      'Titingnan muna ng team ang verification mo. Madalas ilang oras lang, pero puwedeng umabot ng 1 business day. Ime-message ka namin sa Facebook kapag tapos na.',
+
+   // Connect wallet banner and the pages around it
+   'View Terms of Service': 'Tingnan ang Terms of Service',
+   'View Privacy Policy': 'Tingnan ang Privacy Policy',
+   'Money & getting started': 'Pera at pagsisimula',
+
+   // Invite friends (Shark Fighter)
+   'for every friend who repays': 'sa bawat kaibigang magbayad',
+   'My Referral Code': 'Referral code ko',
+   'Your code': 'Code mo',
+   'Share my code': 'I-share ang code ko',
+   'Friends sign up with your link, or type': 'Magsa-sign up ang kaibigan gamit ang link mo, o ita-type ang',
+   'For you, per friend who repays': 'Para sa iyo, bawat kaibigang magbayad',
+   '$2 per friend who repays on time': '$2 bawat kaibigang magbayad on time',
+   '3 of 10 friends · $6 earned': '3 sa 10 kaibigan · $6 ang kinita',
+   '7 more → +$20 bonus 🎁': '7 pa → +$20 bonus 🎁',
+   '3 of 10 · $2 each': '3 sa 10 · $2 bawat isa',
+   'How to invite 🦛': 'Paano mag-invite 🦛',
+   'How to invite': 'Paano mag-invite',
+   'Send your link': 'I-send ang link mo',
+   'Tap Share. Your code is already inside the link.': 'I-share ang message. Nasa loob na ng link ang code mo.',
+   'Friend signs up': 'Magsa-sign up ang kaibigan',
+   'They open the link and make an account. Done, you’re linked.': 'Bubuksan nila ang link at gagawa ng account. Tapos na, linked na kayo.',
+   'Friend repays on time': 'Magbabayad on time ang kaibigan',
+   'No link? Give your code': 'Walang link? Ibigay ang code mo',
+   'On the first screen “Who invited you?” they type:': 'Sa unang screen na “Sino ang nag-invite sa’yo?” ita-type nila:',
+   'Message to send': 'Message na ise-send',
+   'Share message': 'I-share ang message',
+   'Copy message instead': 'Kopyahin na lang ang message',
+   'Message copied': 'Nakopya ang message',
+   'Copy this link': 'Kopyahin ang link na ito',
+   'Your Friends': 'Mga kaibigan mo',
+   'Your friends': 'Mga kaibigan mo',
+   'Your Money': 'Pera mo',
+   'Your money': 'Pera mo',
+   'Paid to you': 'Nabayad na sa iyo',
+   'Owed to you': 'Utang namin sa iyo',
+   'If they repay': 'Kung magbabayad sila',
+   'Money we sent you': 'Perang na-send namin sa iyo',
+   'We’re checking': 'Tinitingnan namin',
+   'Being checked': 'Tinitingnan pa',
+   'Has a loan': 'May loan',
+   'Signed up': 'Naka-sign up',
+   'Hasn’t finished signing up yet': 'Hindi pa tapos mag-sign up',
+   'Not yours yet. You only get this if those friends repay their loan.':
+      'Hindi pa sa iyo. Makukuha mo lang ito kung magbabayad ng loan ang mga kaibigang iyon.',
+   'Remind them kindly to repay in the app. Never share or post their debt publicly.':
+      'Paalalahanan sila nang maayos na magbayad sa app. Huwag i-share o i-post ang utang nila.',
+   'Remind them kindly to repay in the Moodeng app. Never share their number or their debt with anyone.':
+      'Paalalahanan sila nang maayos na magbayad sa Moodeng app. Huwag i-share kahit kanino ang number o utang nila.',
+   'Repay your first loan to unlock. Friends who join now still count.':
+      'Bayaran ang una mong loan para mabuksan. Bilang pa rin ang mga kaibigang sasali ngayon.',
+   'Repay your first loan to start collecting': 'Bayaran ang una mong loan para makapagsimula',
+   'Repay first to start 🔒': 'Magbayad muna para makapagsimula 🔒',
+   'You earn your reward. We pay on the 15th and the 30th of every month.':
+      'Makukuha mo ang reward mo. Nagbabayad kami tuwing ika-15 at ika-30 ng buwan.',
+   'They borrow and pay back on time. Paying back too early doesn’t count.':
+      'Hihiram sila at magbabayad on time. Hindi bilang ang sobrang agang bayad.',
+   'Your friend signs up with your code and gets approved.': 'Magsa-sign up ang kaibigan mo gamit ang code mo at maa-approve.',
+   'We check them and send their first loan.': 'Iche-check namin sila at ise-send ang una nilang loan.',
+   'Continue with Facebook': 'Magpatuloy sa Facebook',
+   Use: 'Gumamit ng',
+   instead: 'na lang',
+   'EARN $2': '$2 SA IYO',
+   'for you, per friend who repays': 'para sa iyo, bawat kaibigang magbayad'
 };

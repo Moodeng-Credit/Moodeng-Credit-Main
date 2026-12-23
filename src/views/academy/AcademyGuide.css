@@ -40,6 +40,13 @@
    line-height: 1;
 }
 
+/* On a phone the circle sat on top of the words. */
+@media (max-width: 640px) {
+   .academy-reading-progress {
+      display: none;
+   }
+}
+
 .academy-toast {
    position: fixed;
    top: 18px;

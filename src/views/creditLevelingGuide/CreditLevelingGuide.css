@@ -449,7 +449,7 @@
    .credit-leveling-how-list,
    .credit-leveling-example-grid,
    .credit-leveling-ladder {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
    }
 
    .credit-leveling-ladder {
@@ -525,8 +525,9 @@
    }
 
    .credit-leveling-hero h1 {
-      font-size: clamp(3rem, 15vw, 4.6rem);
-      line-height: 0.92;
+      font-size: clamp(2.3rem, 12vw, 4.6rem);
+      line-height: 0.98;
+      overflow-wrap: break-word;
    }
 
    .credit-leveling-section h2,
