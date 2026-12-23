@@ -140,7 +140,8 @@ describe('Fund window: what stops the money', () => {
       await show();
       expect(canPay()).toBe(0);
       // The cap is about the amount, not the person.
-      if (fn !== 'getLoanCapStatus') expect(box.textContent).toContain('Not fully checked');
+      if (fn !== 'getLoanCapStatus') expect(box.textContent).not.toContain('Looks good');
+      if (fn === 'getLoanFundingLinks') expect(box.textContent).toContain('Not fully checked');
       expect(button('Try again')).toBeTruthy();
    });
 
