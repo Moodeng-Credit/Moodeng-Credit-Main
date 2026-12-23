@@ -1,0 +1,83 @@
+// deno test --no-lock --allow-env supabase/functions/_shared/messengerScreenHelp.test.ts
+import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
+import { asksForHelp, chatHasLoan, isHelpScreen, loanInPlay, photoLabels } from './messengerScreenHelp.ts';
+
+const NOW = Date.parse('2026-12-23T07:06:00Z');
+const loan = (over = {}) => ({ loan_status: 'Lent', repayment_status: 'Unpaid', repaid_at: null, refunded_at: null, ...over });
+const url = (n: number, sig = 'a') => `https://scontent.xx.fbcdn.net/v/${n}.jpg?oh=${sig}`;
+
+Deno.test('a GCash or GCrypto screen, a receipt: a question from someone with a loan, a wrong paper from an applicant', () => {
+   for (const label of ['wallet_screen', 'payment_proof']) {
+      assertEquals(asksForHelp([label], 'opted_in', true), true);
+      assertEquals(asksForHelp([label], 'prescreen_open', false), false);
+   }
+});
+
+Deno.test('an error or an app page is a question whoever sends it, but not when we asked for that screenshot', () => {
+   assertEquals(asksForHelp(['screenshot'], 'prescreen_open', false), true);
+   assertEquals(asksForHelp(['screenshot'], 'payslip_screenshot', true), false);
+   assertEquals(asksForHelp(['wallet_screen'], 'payslip_screenshot', true), true);
+});
+
+Deno.test('one real paper among the photos keeps the usual reply', () => {
+   for (const paper of ['money_history', 'payslip', 'job_paper', 'remittance', 'bill', 'document', 'id', 'work_or_business']) {
+      assertEquals(asksForHelp([paper], 'opted_in', true), false);
+      assertEquals(asksForHelp(['wallet_screen', paper], 'opted_in', true), false);
+   }
+});
+
+Deno.test('no word from the AI: quiet only for someone with a loan', () => {
+   assertEquals(asksForHelp([null], 'opted_in', true), true);
+   assertEquals(asksForHelp([null], 'opted_in', false), false);
+   assertEquals(asksForHelp([null], 'payslip_screenshot', true), false);
+   assertEquals(asksForHelp([], 'opted_in', true), false);
+});
+
+Deno.test('a loan counts while it is open and for three days after', () => {
+   assertEquals(loanInPlay([loan()], NOW), true);
+   assertEquals(loanInPlay([loan({ repayment_status: 'Paid', repaid_at: '2026-12-22T07:00:00Z' })], NOW), true);
+   assertEquals(loanInPlay([loan({ repayment_status: 'Paid', repaid_at: '2026-12-01T07:00:00Z' })], NOW), false);
+   assertEquals(loanInPlay([loan({ loan_status: 'Requested' }), loan({ refunded_at: '2026-12-20T00:00:00Z' })], NOW), false);
+});
+
+/** Two accounts on one chat; only the other one has the loan. */
+const svc = (loans: Record<string, unknown[]>) => ({
+   from: (table: string) => ({
+      select: () => ({
+         eq: () => Promise.resolve({ data: table === 'users' ? [{ id: 'with-loan' }, { id: 'no-loan' }] : [] }),
+         in: (_c: string, ids: string[]) => Promise.resolve({ data: ids.flatMap((i) => loans[i] ?? []) })
+      })
+   })
+});
+
+Deno.test('the loan is found on the other account of the same chat', async () => {
+   assertEquals(await chatHasLoan(svc({ 'with-loan': [loan()] }), 'psid', 'no-loan', NOW), true);
+   assertEquals(await chatHasLoan(svc({}), 'psid', 'no-loan', NOW), false);
+});
+
+Deno.test('the case of 2026-12-23: GCrypto home, proof wanted since the morning, loan on the other account', async () => {
+   const labels = photoLabels([url(1)]);
+   setTimeout(() => labels.add(url(1, 'other-signature'), 'wallet_screen'), 5);
+   assertEquals(await isHelpScreen(svc({ 'with-loan': [loan()] }), { contactId: 'psid', userId: 'no-loan', reason: 'opted_in', labels }), true);
+});
+
+Deno.test('the wait ends at the first paper, when all are named, when the archive is done, or at the limit', async () => {
+   const paper = photoLabels([url(1), url(2)]);
+   paper.add(url(2), 'money_history');
+   assertEquals(await paper.wait(60_000), [null, 'money_history']);
+   const all = photoLabels([url(1), url(2)]);
+   all.add(url(1), 'wallet_screen');
+   all.add(url(2), 'unchecked');
+   assertEquals(await all.wait(60_000), ['wallet_screen', null]);
+   const off = photoLabels([url(1)]);
+   off.done();
+   assertEquals(await off.wait(60_000), [null]);
+   assertEquals(await photoLabels([url(1)]).wait(5), [null]);
+});
+
+Deno.test('the loans cannot be read: the usual reply', async () => {
+   const labels = photoLabels([url(1)]);
+   labels.add(url(1), 'wallet_screen');
+   const down = { from: () => { throw new Error('down'); } };
+   assertEquals(await isHelpScreen(down, { contactId: 'psid', userId: 'u', reason: 'opted_in', labels }), false);
+});
