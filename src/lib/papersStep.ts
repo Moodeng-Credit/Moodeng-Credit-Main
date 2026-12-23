@@ -323,6 +323,7 @@ const FIL_TEXT: Record<string, string> = {
    'The last 30 days, or last month’s full statement, with the dates showing':
       'Huling 30 araw, o buong statement ng nakaraang buwan, kita ang mga petsa',
    'Payslips for the whole month': 'Payslips ng buong buwan',
+   'Your latest payslip': 'Pinakabagong payslip mo',
    'Paid twice a month? Send both payslips. A COE with your pay also works':
       'Dalawang beses ang sahod? I-send ang dalawang payslip. Puwede rin ang COE na may sahod mo',
    'Proof of what you earn': 'Patunay ng kinikita mo',
@@ -349,6 +350,9 @@ const YOUR_PAY_FROM = /^The history of your (.{2,40}), from (\d{1,2} [A-Z][a-z]{
 // FIL: native check
 const TWO_FROM = /^From (\d{1,2} [A-Z][a-z]{2}) to today, or the last two months’ full statements$/;
 const SAME_FROM = /^From the same (GCash|Maya) as last time, from (\d{1,2} [A-Z][a-z]{2}) to today$/;
+// The betting question names the site it saw (betting_business_proof).
+// FIL: native check
+const BETS_SEEN = /^We saw payments to (.{2,80}) in your history\. If they were for your customers, show us/;
 /** The account that row asks for by name (what they said on the "How do you get paid?" card), or null. Pure. */
 export const payAccountAsked = (p: Pick<Paper, 'id' | 'state' | 'hint'>): string | null =>
    p.id === 'papers_pay_lands' && (p.state === 'missing' || p.state === 'not_enough') ? (YOUR_PAY_FROM.exec(p.hint)?.[1] ?? null) : null;
@@ -362,6 +366,9 @@ export const paperText = (text: string, lang: PapersLanguage): string => {
    if (two) return `Mula ${two[1]} hanggang ngayon, o buong statements ng huling dalawang buwan`;
    const same = SAME_FROM.exec(text);
    if (same) return `Mula sa parehong ${same[1]} tulad ng dati, mula ${same[2]} hanggang ngayon`;
+   const bets = BETS_SEEN.exec(text);
+   if (bets)
+      return `May nakita kaming bayad sa ${bets[1]} sa history mo. Kung para sa mga customer mo iyon, ipakita na sila ang nagpadala ng pera: GCash receipts o chats ninyo.`;
    return FIL_TEXT[text] ?? text;
 };
 

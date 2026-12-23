@@ -32,7 +32,7 @@ import {
    signProblem
 } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { isTwoMonths, TWO_MONTHS_COPY } from '@/lib/twoMonths';
+import { TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // moodeng.app/proof/<token> — the link the team sends a new applicant after their call, to back up
@@ -156,6 +156,8 @@ function WhoseName({ text, onChange }: { text: string | undefined; onChange: (te
 
 export default function ProofRequestPage({ preview }: { preview?: ProofPagePreview } = {}) {
    const { token = '' } = useParams();
+   // The papers' names, the password box and the promise have our own Filipino; the site translates the rest.
+   const ownLang = useOptionalLocalization()?.locale === 'fil' ? 'fil' : 'en';
    const [stage, setStage] = useState<Stage>(preview?.stage ?? 'loading');
    const [request, setRequest] = useState<Request | null>(preview?.request ?? null);
    const [answers, setAnswers] = useState<ProofAnswers>(preview?.request?.answers ?? {});
@@ -189,7 +191,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    const lockedBox =
       ownLink && info?.locked ? (
          <section className="rounded-[20px] bg-white p-3 dark:bg-dv2-card">
-            <LockedPdfBox key={info.locked.doc} locked={info.locked} onDone={() => void refresh()} onOpened={onOpened} />
+            <LockedPdfBox key={info.locked.doc} language={ownLang} locked={info.locked} onDone={() => void refresh()} onOpened={onOpened} />
          </section>
       ) : null;
    // Not signed in here (the email's link), or back after sending: say the PDF is locked and where to type its password.
@@ -228,8 +230,6 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    const [guideSheet, setGuideSheet] = useState<{ item: string; guide: Exclude<GuideKey, 'lands'>; twoMonths?: true } | null>(null);
    /** They picked more than fits one ask: said, never dropped quietly. */
    const [overFull, setOverFull] = useState<string | null>(null);
-   // The two-month ask has our own Filipino; the rest of this page is translated by the site.
-   const ownLang = useOptionalLocalization()?.locale === 'fil' ? 'fil' : 'en';
    const camera = useRef<HTMLInputElement | null>(null);
    const loadLockedLink = useCallback(async () => {
       if (preview) return;
@@ -317,9 +317,9 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                {ask.total > 1 ? 'A few questions about what you sent' : 'One question about what you sent'}
             </p>
             <PaperQuestionBox
-               addFiles={{ onClick: () => addMore.current?.click(), label: addState === 'busy' ? 'Sending…' : PAPERS_COPY.en.addFiles }}
+               addFiles={{ onClick: () => addMore.current?.click(), label: addState === 'busy' ? 'Sending…' : PAPERS_COPY[ownLang].addFiles }}
                ask={ask}
-               copy={PAPERS_COPY.en}
+               copy={PAPERS_COPY[ownLang]}
                onAnswer={(id, answer) => onAnswer(id, typeof answer === 'string' ? answer : [answer])}
                place="proof_question"
             />
@@ -347,6 +347,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       <section className="rounded-[20px] bg-white p-3 dark:bg-dv2-card">
          <LockedPdfBox
             key={lockedLink.files.join()}
+            language={ownLang}
             locked={lockedLink}
             onDone={() => void loadLockedLink()}
             onShots={() => {
@@ -363,7 +364,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          />
       </section>
    ) : null;
-   const openedLine = pdfOpened || linkOpened ? <PdfOpenedLine /> : null;
+   const openedLine = pdfOpened || linkOpened ? <PdfOpenedLine language={ownLang} /> : null;
    const lockedAsk =
       lockedBox ??
       (pdfLocked && (preview || !ownLink) ? (
@@ -586,7 +587,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                spec={
                   guideSheet.twoMonths
                      ? { title: TWO_MONTHS_COPY[ownLang].sheetTitle, helper: TWO_MONTHS_COPY[ownLang].sheetHelper }
-                     : sheetFor(guideSheet.guide, 'en')
+                     : sheetFor(guideSheet.guide, ownLang)
                }
             >
                {guideSheet.twoMonths ? (
@@ -642,7 +643,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                            subtitle="Please send proof of what you told us on the call. It takes about 2 minutes."
                         />
                      )}
-                     {papers ? (
+                     {/* In Filipino the line above already says it. */}
+                     {papers && ownLang === 'en' ? (
                         // FIL: native check
                         <p className="-mt-2 text-center text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
                            Naghihintay ang request mo, hindi ito rejected.
@@ -659,7 +661,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                     <Check aria-hidden="true" className="size-3.5" strokeWidth={3} />
                                  </span>
                                  <span className="flex min-w-0 flex-col">
-                                    {label}
+                                    {paperText(label, ownLang)}
                                     <span className="text-[13px] font-normal text-[#2f8a3c]">We have this</span>
                                  </span>
                               </li>
@@ -701,6 +703,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
 
                   {promise ? (
                      <SignPromise
+                        initialLanguage={ownLang}
                         onSign={async (name, language) => {
                            if (preview) return { ok: true };
                            const { data, error: signError } = await getSupabaseBrowserClient().rpc(
@@ -741,11 +744,11 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                               </span>
                               <div className="min-w-0">
                                  <h2 className="text-[17px] font-bold leading-[22px] text-[#3b2f4a] dark:text-[#f5f0ff]">
-                                    {isTwoMonths(item) ? paperText(item.label, ownLang) : item.label}
+                                    {paperText(item.label, ownLang)}
                                  </h2>
                                  {item.hint ? (
                                     <p className="mt-0.5 text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
-                                       {isTwoMonths(item) ? paperText(item.hint, ownLang) : item.hint}
+                                       {paperText(item.hint, ownLang)}
                                     </p>
                                  ) : null}
                               </div>
@@ -833,9 +836,9 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                        <GuideStrip
                                           label={
                                              pics.twoMonths
-                                                ? TWO_MONTHS_COPY.en.sheetTitle
+                                                ? TWO_MONTHS_COPY[ownLang].sheetTitle
                                                 : pics.sheet
-                                                  ? sheetFor(guide, 'en').title
+                                                  ? sheetFor(guide, ownLang).title
                                                   : `Add photo or PDF: ${item.label}`
                                           }
                                           onOpen={() => {
@@ -844,7 +847,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                              picker.setBlocked(false);
                                              picker.open(inputs.current[item.id]);
                                           }}
-                                          shots={firstShots(guide, 'en')}
+                                          shots={firstShots(guide, ownLang)}
                                        />
                                     );
                                  })()}

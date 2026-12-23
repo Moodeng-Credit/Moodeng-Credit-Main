@@ -340,7 +340,7 @@ export const filipinoScreenTranslations: Record<string, string> = {
    'Our roadmap': 'Roadmap namin',
    Now: 'Ngayon',
    Next: 'Susunod',
-   Later: 'Mamaya na',
+   Later: 'Sa hinaharap',
    Goal: 'Layunin',
    'From Moodeng credit to a portable credit passport': 'Mula Moodeng credit hanggang portable credit passport',
    'The goal is not to promise instant bank approval. It is to help borrowers turn reliable repayment behavior into a record that can become more useful over time.':
