@@ -6,6 +6,7 @@ import posthog from 'posthog-js';
 import PayAccountChange from '@/components/aboutYou/PayAccountChange';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
+import { FileTray } from '@/components/papersGuide/FileTray';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
 import SaysVsLands from '@/components/papersGuide/SaysVsLands';
@@ -14,20 +15,13 @@ import { SendInBrowser } from '@/components/SendInBrowser';
 
 import { NO_NOTE, type NoteState, usePaperNotes } from '@/hooks/usePaperNotes';
 
-import { ACCEPT, sendIncomeDocPassword } from '@/app/documents/incomeDocUpload';
+import { ACCEPT, MAX_BYTES, sendIncomeDocPassword } from '@/app/documents/incomeDocUpload';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import type { BillNameAnswer } from '@/lib/billName';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
-import {
-   answerPaperQuestion,
-   fetchMyPapers,
-   PAPER_MAX_FILES,
-   sayBillName,
-   sayNoElectricBill,
-   sayPaidInCash,
-   sendPaper
-} from '@/lib/papersApi';
+import { addToTray, HISTORY_MAX_FILES } from '@/lib/paperBatches';
+import { answerPaperQuestion, fetchMyPapers, sayBillName, sayNoElectricBill, sayPaidInCash, sendPaper } from '@/lib/papersApi';
 import {
    guideFor,
    type GuideKey,
@@ -65,7 +59,7 @@ import {
    payAccountAsked
 } from '@/lib/papersStep';
 import { REQUEST_COPY } from '@/lib/requestStatusCopy';
-import { daysToSend, isTwoMonths, TWO_MONTHS_COPY } from '@/lib/twoMonths';
+import { daysToSend, isTwoMonths, TRAY_COPY, TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import BillNameBox from '@/views/dashboard/components/BillNameBox';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -132,6 +126,8 @@ export default function PapersStep({
    const [notes, setNotes] = useState<Partial<Record<PaperId, RowNote>>>({});
    /** "Sending 3 of 14…": two months of screenshots take a while on a phone. */
    const [sent, setSent] = useState<Partial<Record<PaperId, { n: number; total: number }>>>({});
+   /** Their history, added but not sent yet: 10, then 10 more, then "Done". */
+   const [tray, setTray] = useState<File[]>([]);
    const [passwords, setPasswords] = useState<Partial<Record<PaperId, string>>>({});
    const written = usePaperNotes(preview, (id, removed) => track('papers_step_note', { paper: id, removed }));
    const readingSinceRef = useRef<number | null>(null);
@@ -206,7 +202,34 @@ export default function PapersStep({
    const pick = async (paper: Paper, event: ChangeEvent<HTMLInputElement>) => {
       const files = Array.from(event.target.files ?? []);
       event.target.value = '';
-      if (!files.length || preview) return;
+      await sendFiles(paper, files);
+   };
+
+   const addFiles = (event: ChangeEvent<HTMLInputElement>) => {
+      const picked = Array.from(event.target.files ?? []);
+      event.target.value = '';
+      if (!picked.length) return;
+      const fits = picked.filter((f) => f.size <= MAX_BYTES);
+      const next = addToTray(tray, fits);
+      setTray(next.files);
+      track('papers_step_tray', { added: fits.length, total: next.files.length });
+      const text = fits.length < picked.length ? copy.tooBig : next.full ? TRAY_COPY[language].full(HISTORY_MAX_FILES) : null;
+      setNotes((n) => ({ ...n, papers_history: text ? { kind: 'error', text } : undefined }));
+   };
+
+   const sendFiles = async (paper: Paper, files: File[]) => {
+      if (!files.length) return;
+      const fromTray = files === tray;
+      if (preview) {
+         // The dev preview: as if it is being read.
+         setNotes((n) => ({ ...n, [paper.id]: undefined }));
+         setTray([]);
+         setPapers((prev) => ({
+            ...prev,
+            papers: prev.papers.map((p) => (p.id === paper.id ? { ...p, state: 'reading' as const, code: null } : p))
+         }));
+         return;
+      }
       setBusy((b) => ({ ...b, [paper.id]: true }));
       setNotes((n) => ({ ...n, [paper.id]: undefined }));
       track('papers_step_send', { paper: paper.id, files: files.length });
@@ -219,6 +242,8 @@ export default function PapersStep({
       });
       if (!aliveRef.current) return;
       setSent((s) => ({ ...s, [paper.id]: undefined }));
+      // What went in leaves the tray; the rest stays, so "try again" is one tap.
+      if (fromTray) setTray(result.ok ? [] : files.slice(result.sent ?? 0));
       if (!result.ok) {
          const text =
             result.error === 'too_many' || result.error === 'limit'
@@ -325,7 +350,7 @@ export default function PapersStep({
       return true;
    };
 
-   const canSend = papersCanSend(papers) && !hold && !Object.values(busy).some(Boolean);
+   const canSend = papersCanSend(papers) && !hold && !tray.length && !Object.values(busy).some(Boolean);
    const pair = pairCardFor(papers.papers);
    const hasPair = pair !== null;
    useEffect(() => {
@@ -356,6 +381,16 @@ export default function PapersStep({
                   onPassword={(value) => setPasswords((p) => ({ ...p, [paper.id]: value }))}
                   onOpenPdf={() => void openPdf(paper)}
                   onPick={(event) => void pick(paper, event)}
+                  tray={
+                     paper.id === 'papers_history'
+                        ? {
+                             files: tray,
+                             onAdd: addFiles,
+                             onRemove: (file) => setTray((had) => had.filter((f) => f !== file)),
+                             onDone: () => void sendFiles(paper, tray)
+                          }
+                        : undefined
+                  }
                   onAway={() => setAway(true)}
                   onPaidCash={() => void paidCash(paper)}
                   onNoBill={(how) => noBill(paper, how)}
@@ -437,6 +472,7 @@ function PaperRow({
    onPassword,
    onOpenPdf,
    onPick,
+   tray,
    onAway,
    onPaidCash,
    onNoBill,
@@ -467,6 +503,13 @@ function PaperRow({
    onPassword: (value: string) => void;
    onOpenPdf: () => void;
    onPick: (event: ChangeEvent<HTMLInputElement>) => void;
+   /** A history: files collect here first and go when they say that is all. */
+   tray?: {
+      files: File[];
+      onAdd: (event: ChangeEvent<HTMLInputElement>) => void;
+      onRemove: (file: File) => void;
+      onDone: () => void;
+   };
    onAway: () => void;
    onPaidCash: () => void;
    onNoBill: (how: string) => Promise<boolean>;
@@ -502,13 +545,15 @@ function PaperRow({
    const camera = useRef<HTMLInputElement>(null);
    const onFiles = (event: ChangeEvent<HTMLInputElement>) => {
       picker.setBlocked(false);
-      onPick(event);
+      if (tray && canUpload) tray.onAdd(event);
+      else onPick(event);
    };
 
    // The guide: only while nothing was sent or what was sent needs a fix, never under an open question.
    const guide = guideFor(paper);
    const guideRow: GuideRow = { id: paper.id, label: paper.label, state: paper.state, code: fixCode };
-   const guided = Boolean(guide) && canUpload && !paper.ask;
+   const filling = canUpload && Boolean(tray?.files.length);
+   const guided = Boolean(guide) && canUpload && !paper.ask && !filling;
    // Over $20: two months. With some of it in hand the bar and the missing days say it, not the example pictures.
    const two = isTwoMonths(paper);
    const twoWords = TWO_MONTHS_COPY[language] ?? TWO_MONTHS_COPY.en;
@@ -562,7 +607,7 @@ function PaperRow({
                   {paperText(paper.label, language)}
                </p>
                {done && !paper.checking ? (
-                  <p className="text-[14px] font-semibold text-[#2f8a4a]">{copy.have}</p>
+                  <p className="text-[14px] font-semibold text-[#2f8a4a]">{two ? TRAY_COPY[language].both : copy.have}</p>
                ) : reading ? (
                   <p className="flex items-center gap-1.5 text-[14px] font-semibold text-[#6b55f7]">
                      <Loader2 aria-hidden="true" className="animate-spin" size={14} />
@@ -592,6 +637,8 @@ function PaperRow({
                         },
                         language
                      )}
+                     {/* A blurry photo in one batch: what to fix, and the days we still need. */}
+                     {rest && fixCode !== 'short_history' ? <span className="block">{rest}</span> : null}
                   </p>
                ) : (
                   // The pay line can name their bank: never in a recording.
@@ -661,7 +708,18 @@ function PaperRow({
                {copy.lastBillAsk}
             </p>
          ) : null}
-         {canUpload ? (
+         {filling && tray ? (
+            <FileTray
+               files={tray.files}
+               language={language}
+               max={HISTORY_MAX_FILES}
+               onDone={tray.onDone}
+               onMore={() => picker.open(input.current)}
+               onRemove={tray.onRemove}
+               opening={picker.checking}
+            />
+         ) : null}
+         {canUpload && !filling ? (
             <button
                className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9aef9] text-[15px] font-bold text-[#6b55f7] dark:border-[#4a3d80]"
                onClick={upload}
@@ -681,7 +739,7 @@ function PaperRow({
                       : copy.uploadAgain}
             </button>
          ) : null}
-         {two && over && canUpload && onAskLess ? (
+         {two && over && canUpload && !filling && onAskLess ? (
             <button
                className="min-h-[36px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
                data-testid="two-months-less"
@@ -768,7 +826,7 @@ function PaperRow({
                   two ? { title: rest ? twoWords.sheetRest : twoWords.sheetTitle, helper: twoWords.sheetHelper } : sheetFor(guide, language)
                }
             >
-               {two ? <TwoMonthsBody language={language} max={PAPER_MAX_FILES} paper={paper} /> : undefined}
+               {two ? <TwoMonthsBody language={language} max={HISTORY_MAX_FILES} paper={paper} /> : undefined}
             </GuideSheet>
          ) : null}
       </li>

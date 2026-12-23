@@ -1,3 +1,4 @@
+import { paperBatches } from '@/lib/paperBatches';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // Proof-of-income sending, shared by /documents (src/app/documents/page.tsx) and the Indonesia
@@ -95,7 +96,10 @@ const uploadOnce = async (userId: string, file: File): Promise<UploadedFile | nu
 export const uploadIncomeDocuments = async (
    files: File[],
    options: { note?: string; amount?: number | null; repay?: number | null; onFileDone?: () => void; paper?: string } = {}
-): Promise<{ ok: true; count: number; id: string | null } | { ok: false; error: 'signin' | 'too_many' | 'failed' }> => {
+): Promise<
+   | { ok: true; count: number; id: string | null }
+   | { ok: false; error: 'signin' | 'too_many' | 'failed'; /** Files that did go in before it failed. */ sent?: number }
+> => {
    const supabase = getSupabaseBrowserClient();
    const { data: auth } = await supabase.auth.getUser();
    const userId = auth.user?.id;
@@ -111,24 +115,29 @@ export const uploadIncomeDocuments = async (
       uploaded.push(sent);
       options.onFileDone?.();
    }
+   if (options.paper && uploaded.length) {
+      // Everything is uploaded first, so the sends go in back to back and the server reads them as one.
+      let sent = 0;
+      let id: string | null = null;
+      for (const files of paperBatches(uploaded)) {
+         const { data, error } = await supabase.rpc(
+            'submit_my_paper' as never,
+            { p_paper: options.paper, p_files: files, p_amount: options.amount ?? null, p_repay: options.repay ?? null } as never
+         );
+         if (error) return { ok: false, error: /too many/i.test(error.message) ? 'too_many' : 'failed', ...(sent ? { sent } : {}) };
+         sent += files.length;
+         id = typeof data === 'string' ? data : null;
+      }
+      return { ok: true, count: sent, id };
+   }
    const { data: sentId, error: submitError } = !uploaded.length
       ? { data: null, error: new Error('nothing uploaded') }
-      : options.paper
-        ? await supabase.rpc(
-             'submit_my_paper' as never,
-             {
-                p_paper: options.paper,
-                p_files: uploaded,
-                p_amount: options.amount ?? null,
-                p_repay: options.repay ?? null
-             } as never
-          )
-        : await supabase.rpc('submit_income_document', {
-             p_files: uploaded,
-             p_note: options.note?.trim() || null,
-             p_amount: options.amount ?? null,
-             p_repay: options.repay ?? null
-          });
+      : await supabase.rpc('submit_income_document', {
+           p_files: uploaded,
+           p_note: options.note?.trim() || null,
+           p_amount: options.amount ?? null,
+           p_repay: options.repay ?? null
+        });
    if (submitError) return { ok: false, error: /too many/i.test(submitError.message) ? 'too_many' : 'failed' };
    return { ok: true, count: uploaded.length, id: typeof sentId === 'string' ? sentId : null };
 };

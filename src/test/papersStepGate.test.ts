@@ -268,6 +268,73 @@ describe('the IncomeAskStep ("show your income", Not now)', () => {
    });
 });
 
+describe('a history: add 10, add 10 more, then check them', () => {
+   const HISTORY = {
+      id: 'papers_history',
+      label: 'Two months of GCash or bank history',
+      hint: '',
+      state: 'missing',
+      code: null,
+      days: null,
+      doc: null
+   };
+   const on = (over: object = {}) => ({ on: true, park: true, two_months: { over: 20, have: false }, papers: [{ ...HISTORY, ...over }] });
+   const $ = (id: string) => container.querySelector(`[data-testid=${id}]`) as HTMLElement | null;
+   const shots = (n: number, from: string) =>
+      Array.from({ length: n }, (_, i) => new File(['x'], `${from}${i}.png`, { type: 'image/png', lastModified: 1 }));
+   const choose = async (files: File[]) => {
+      const input = $('paper-input-papers_history') as HTMLInputElement;
+      Object.defineProperty(input, 'files', { value: files, configurable: true });
+      await act(async () => {
+         input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+   };
+   const tap = async (id: string) => {
+      await act(async () => $(id)?.click());
+      await settle(60);
+   };
+   beforeEach(() => {
+      URL.createObjectURL ??= () => 'blob:x';
+      URL.revokeObjectURL ??= () => undefined;
+      supa.state.papers = on();
+   });
+   it('nothing goes before "Done"; then all of it, and the tray is empty', async () => {
+      const api = await import('@/lib/papersApi');
+      const sent = vi.spyOn(api, 'sendPaper').mockResolvedValue({ ok: true });
+      await open({ ...modalProps(), loanAmount: '25', totalRepaymentAmount: '27.5', availableCreditLimit: 60 });
+      await submit();
+      await choose(shots(10, 'a'));
+      expect($('file-tray')?.textContent).toContain('10 added');
+      await choose(shots(10, 'b'));
+      expect($('file-tray')?.textContent).toContain('20 added');
+      expect($('tray-all')?.textContent).toBe('+11');
+      expect(sent).not.toHaveBeenCalled();
+      await tap('tray-done');
+      expect(sent).toHaveBeenCalledTimes(1);
+      expect(sent.mock.calls[0][1]).toHaveLength(20);
+      expect($('file-tray')).toBeNull();
+      sent.mockRestore();
+   });
+   it('it stops halfway: what went in leaves the tray, the rest is one tap away', async () => {
+      const api = await import('@/lib/papersApi');
+      const sent = vi.spyOn(api, 'sendPaper').mockResolvedValue({ ok: false, error: 'failed', sent: 10 });
+      await open({ ...modalProps(), loanAmount: '25', totalRepaymentAmount: '27.5', availableCreditLimit: 60 });
+      await submit();
+      await choose(shots(12, 'a'));
+      await tap('tray-done');
+      expect($('file-tray')?.textContent).toContain('2 added');
+      expect(container.textContent).toContain('That didn’t send. Try again.');
+      sent.mockRestore();
+   });
+   it('a blurry batch and days missing: both are said', async () => {
+      const window = { from: '2026-10-23', to: '2026-12-23', seen: [{ from: '2026-11-23', to: '2026-12-23' }] };
+      supa.state.papers = on({ state: 'not_enough', code: 'unreadable', from: '2026-10-23', window });
+      await open({ ...modalProps(), loanAmount: '25', totalRepaymentAmount: '27.5', availableCreditLimit: 60 });
+      await submit();
+      expect($('paper-fix')?.textContent).toBe('We can’t read this. Send a clearer one.Now add 23 Oct to 22 Nov.');
+   });
+});
+
 describe('over $20 needs two months: said at the amount field', () => {
    const HISTORY = {
       id: 'papers_history',
