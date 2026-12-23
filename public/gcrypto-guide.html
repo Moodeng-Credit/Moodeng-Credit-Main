@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+   <!-- moodeng.app/gcrypto: the GCrypto repay steps for anyone, no sign-in. Same pictures as the Repay guide
+        (src/views/repay/AppGuideSteps.tsx). moodeng.app/gcrypto/16.50 fills in the amounts for a $16.50 loan. -->
+   <head>
+      <meta charset="utf-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+      <title>Pay your Moodeng loan with GCash</title>
+      <meta name="description" content="Buy USDC in GCrypto and pay your loan, step by step with pictures." />
+      <meta property="og:type" content="website" />
+      <meta property="og:site_name" content="Moodeng Credit" />
+      <meta property="og:title" content="Pay your Moodeng loan with GCash" />
+      <meta property="og:description" content="5 steps with pictures." />
+      <meta property="og:image" content="https://moodeng.app/landing/assets/og/og-share.jpg" />
+      <meta name="twitter:card" content="summary_large_image" />
+      <link rel="canonical" href="https://moodeng.app/gcrypto" />
+      <link rel="icon" href="/favicon.ico" />
+      <style>
+         :root { color-scheme: light; }
+         * { box-sizing: border-box; }
+         html { -webkit-text-size-adjust: 100%; }
+         body { margin: 0; background: #fff9ea; color: #2a1d0e; font: 500 17px/1.45 Figtree, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+         main { max-width: 480px; margin: 0 auto; padding: 16px 16px 56px; }
+         .bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+         .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; }
+         .brand img { width: 30px; height: 30px; }
+         .lang { display: flex; border-radius: 999px; background: #f3e8c8; padding: 3px; }
+         .lang button { min-height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: #6b5432; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+         .lang button[aria-pressed='true'] { background: #fff; color: #2a1d0e; box-shadow: 0 1px 3px rgba(74, 42, 0, 0.18); }
+         h1 { margin: 0; font-size: 30px; line-height: 1.12; letter-spacing: -0.02em; font-weight: 800; }
+         .owe { margin: 8px 0 0; font-size: 19px; font-weight: 700; color: #6b5432; }
+         ol { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 14px; }
+         .card { background: #fff; border: 1px solid #f0e6c8; border-radius: 22px; padding: 16px; display: grid; gap: 12px; }
+         .head { display: flex; gap: 12px; align-items: flex-start; }
+         .n { flex: none; width: 36px; height: 36px; border-radius: 50%; background: #ffd75a; color: #4a2a00; display: grid; place-items: center; font-weight: 800; }
+         h2 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 800; }
+         .head p { margin: 4px 0 0; color: #5c4d36; }
+         .shot { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid #f0e6c8; }
+         .tip { margin: 0; padding: 10px 12px; border: 2px dotted #b9a67c; border-radius: 14px; text-align: center; font-size: 18px; font-weight: 800; color: #3b2a12; }
+         .boxes { display: grid; gap: 8px; padding: 12px; border-radius: 14px; background: #f4f7fc; color: #0b2a5b; font-weight: 700; }
+         .boxes span { font-size: 14px; }
+         .box { margin-top: 2px; padding: 8px 12px; border: 1px solid #d5dbe6; border-radius: 8px; background: #fff; }
+         .off { opacity: 0.5; }
+         .on .box { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 2.5px solid #6010d2; }
+         .on b { font-size: 19px; }
+         .copy { min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: #6010d2; color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+         .gold { display: flex; align-items: center; justify-content: center; min-height: 56px; border-radius: 18px; background: linear-gradient(#ffe27a, #ffbe1a); box-shadow: 0 4px 0 #d99a00; color: #4a2a00; font-size: 18px; font-weight: 800; text-decoration: none; }
+         .warn { margin: 0; color: #9b1c1c; font-weight: 700; text-align: center; }
+         .help { margin: 24px 0 0; text-align: center; font-weight: 700; }
+         .help a { display: inline-block; padding: 12px; color: #6010d2; }
+         button:focus-visible, a:focus-visible { outline: 3px solid #6010d2; outline-offset: 2px; }
+         [hidden] { display: none !important; }
+      </style>
+   </head>
+   <body>
+      <main>
+         <div class="bar">
+            <div class="brand"><img src="/moodenglogo.png" alt="" />Moodeng Credit</div>
+            <div class="lang">
+               <button type="button" data-lang="en" aria-pressed="true">English</button>
+               <button type="button" data-lang="fil" aria-pressed="false">Filipino</button>
+            </div>
+         </div>
+
+         <h1 data-fil="Bayaran ang loan mo gamit ang GCash">Pay your loan with GCash</h1>
+         <p class="owe" id="owe" hidden><span data-fil="Babayaran:">To pay:</span> <span id="owe-usd"></span></p>
+
+         <ol>
+            <li class="card">
+               <div class="head">
+                  <span class="n">1</span>
+                  <div>
+                     <h2 data-fil="Buksan ang GCrypto, mag-top up ng pesos">Open GCrypto, top up pesos</h2>
+                     <p>GCash → GCrypto → Top Up</p>
+                  </div>
+               </div>
+               <img class="shot" src="/repay-guides/gcrypto/step1-topup.webp" alt="GCrypto: the Top Up button" />
+               <p class="tip" id="pesos" hidden><span data-fil="Mag-top up ng at least">Top up at least</span> <span id="pesos-php"></span></p>
+            </li>
+
+            <li class="card">
+               <div class="head">
+                  <span class="n">2</span>
+                  <div>
+                     <h2 data-fil="Bumili ng USDC (Base)">Buy USDC (Base)</h2>
+                     <p data-fil="I-tap ang Trade, tapos Buy, tapos USDC (Base).">Tap Trade, then Buy, then USDC (Base).</p>
+                  </div>
+               </div>
+               <img class="shot" src="/repay-guides/gcrypto/step2-trade.webp" alt="GCrypto: the Trade button" loading="lazy" />
+               <b data-fil="Sa kahon sa ibaba ilagay ang halaga">Type the amount in the bottom box</b>
+               <div class="boxes">
+                  <div class="off"><span>Peso Amount</span><div class="box">PHP</div></div>
+                  <div class="on">
+                     <span>Crypto Quantity</span>
+                     <div class="box">
+                        <span>USDC <b id="buy" data-fil="loan mo + 0.01">your loan + 0.01</b></span>
+                        <button class="copy" type="button" id="copy" data-fil="Kopyahin" hidden>Copy</button>
+                     </div>
+                  </div>
+               </div>
+            </li>
+
+            <li class="card">
+               <div class="head">
+                  <span class="n">3</span>
+                  <div>
+                     <h2 data-fil="Kopyahin ang Moodeng address mo">Copy your Moodeng address</h2>
+                     <p data-fil="Piliin ang GCash. Sundan hanggang makita ang address mo.">Choose GCash. Follow it until you see your address.</p>
+                  </div>
+               </div>
+               <a class="gold" href="/repay" data-fil="Kunin ang address ko">Get my address</a>
+               <p class="warn" data-fil="Sa address na iyon lang magpadala. Huwag sa ibang tao.">Send only to that address. Never to a person.</p>
+            </li>
+
+            <li class="card">
+               <div class="head">
+                  <span class="n">4</span>
+                  <div>
+                     <h2 data-fil="I-paste, i-tap ang MAX, Send">Paste it, tap MAX, Send</h2>
+                     <p data-fil="Siguraduhing USDC (Base) ang nakalagay.">Check it says USDC (Base).</p>
+                  </div>
+               </div>
+               <img class="shot" src="/repay-guides/gcrypto/step3-send.webp" alt="GCrypto send screen: MAX and the address box" loading="lazy" />
+            </li>
+
+            <li class="card">
+               <div class="head">
+                  <span class="n">5</span>
+                  <div>
+                     <h2 data-fil="Makikita mo ang “processing”">You’ll see “processing”</h2>
+                     <p data-fil="Bumalik sa moodeng.app/repay at tingnan kung bayad na ang loan mo.">Go back to moodeng.app/repay and check your loan is paid.</p>
+                  </div>
+               </div>
+               <img class="shot" src="/repay-guides/gcrypto/step5-processing.webp" alt="GCrypto: we are processing your send request" loading="lazy" />
+            </li>
+         </ol>
+
+         <p class="help"><a href="https://m.me/61589106561061?ref=gcrypto_guide" data-fil="Naguguluhan? I-message kami">Stuck? Message us</a></p>
+      </main>
+
+      <script>
+         (function () {
+            var byId = function (id) { return document.getElementById(id); };
+            var lang = 'en';
+            var buy = null;
+
+            // Same sums as the Repay page: gcryptoBuyAmount.ts (0.01 send fee, 1 USDC minimum) and gcryptoPesos in Repay.tsx.
+            var match = /^\/gcrypto\/(\d{1,4}(?:\.\d{1,2})?)\/?$/.exec(location.pathname);
+            var owed = match ? Number(match[1]) : 0;
+            if (owed > 0) {
+               buy = Math.max(1.01, Math.round((owed + 0.01) * 100) / 100).toFixed(2);
+               byId('owe-usd').textContent = '$' + owed.toFixed(2);
+               byId('owe').hidden = false;
+               byId('buy').removeAttribute('data-fil');
+               byId('buy').textContent = buy;
+               byId('copy').hidden = false;
+               // No live rate = no peso line: a stale rate would tell them to top up too little.
+               fetch('https://api.coingecko.com/api/v3/simple/price?ids=usd-coin&vs_currencies=php')
+                  .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+                  .then(function (d) {
+                     var rate = d && d['usd-coin'] && d['usd-coin'].php;
+                     if (!(rate > 0)) return;
+                     byId('pesos-php').textContent = '₱' + (Math.ceil((Number(buy) * rate * 1.02) / 10) * 10).toLocaleString('en-PH');
+                     byId('pesos').hidden = false;
+                  })
+                  .catch(function () {});
+            }
+
+            var lines = Array.prototype.map.call(document.querySelectorAll('[data-fil]'), function (el) {
+               return { el: el, en: el.textContent, fil: el.getAttribute('data-fil') };
+            });
+            var buttons = document.querySelectorAll('[data-lang]');
+            var setLang = function (next) {
+               lang = next;
+               document.documentElement.lang = next;
+               lines.forEach(function (l) { l.el.textContent = l[next]; });
+               buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === next)); });
+            };
+            buttons.forEach(function (b) {
+               b.addEventListener('click', function () { setLang(b.getAttribute('data-lang')); });
+            });
+            // The language they use in the app (LOCALE_STORAGE_KEY), else the phone's.
+            var saved = null;
+            try { saved = localStorage.getItem('md_locale'); } catch (e) { saved = null; }
+            if (/^(fil|tl)/i.test(saved || navigator.language || '')) setLang('fil');
+
+            // Messenger's browser can refuse the clipboard: fall back to the old copy, and only say Copied when it worked.
+            var oldCopy = function (text) {
+               var box = document.createElement('textarea');
+               box.value = text;
+               box.setAttribute('readonly', '');
+               box.style.position = 'fixed';
+               box.style.opacity = '0';
+               document.body.appendChild(box);
+               box.select();
+               box.setSelectionRange(0, text.length);
+               var ok = false;
+               try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+               box.remove();
+               return ok;
+            };
+            byId('copy').addEventListener('click', function () {
+               var button = this;
+               var say = function (ok) {
+                  if (!ok) return;
+                  button.textContent = lang === 'fil' ? 'Nakopya ✓' : 'Copied ✓';
+                  setTimeout(function () { button.textContent = lang === 'fil' ? 'Kopyahin' : 'Copy'; }, 2000);
+               };
+               if (navigator.clipboard && navigator.clipboard.writeText) {
+                  navigator.clipboard.writeText(buy).then(function () { say(true); }, function () { say(oldCopy(buy)); });
+               } else say(oldCopy(buy));
+            });
+         })();
+      </script>
+   </body>
+</html>

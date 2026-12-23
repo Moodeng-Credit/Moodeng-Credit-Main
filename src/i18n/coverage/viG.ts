@@ -653,6 +653,7 @@ export const vietnameseCoverageG: Record<string, string> = {
    "GCrypto send fee": "Phí gửi của GCrypto",
    "Send fee + 1 USDC minimum": "Phí gửi + tối thiểu 1 USDC",
    "Tap Trade, then Buy, then USDC (Base).": "Nhấn Trade, rồi Buy, rồi USDC (Base).",
+   "See every step with pictures": "Xem từng bước có hình",
    "Copy amount": "Sao chép",
    "Type this in pesos, then Buy": "Nhập số này bằng peso, rồi Buy",
    "Send on Base only": "Chỉ gửi qua Base",

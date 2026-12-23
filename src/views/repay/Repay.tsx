@@ -137,7 +137,7 @@ import { repayVariant } from '@/views/baseLessons/placement';
 import AppGuideSteps, { guideCardTotal } from '@/views/repay/AppGuideSteps';
 import { clearLessonSpot } from '@/views/baseLessons/lessonSpot';
 import { paidLoans, paidWhileAway } from '@/views/repay/paidLoans';
-import { BaseOnlyBox, BuyAmountBox, CopyAmountField, GcryptoBuyBoxes, RepayHelpRow, RepayStoryHead } from '@/views/repay/RepayStory';
+import { BaseOnlyBox, BuyAmountBox, CopyAmountField, GcryptoBuyBoxes, GcryptoGuideLink, RepayHelpRow, RepayStoryHead } from '@/views/repay/RepayStory';
 import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/gcryptoBuyAmount';
 import GcryptoPictureSteps from '@/views/repay/GcryptoPictureSteps';
 import RepaySourceCard from '@/views/repay/RepaySourceCard';
@@ -3629,6 +3629,13 @@ export default function Repay() {
                                     </span>
                                     <ChevronRight className="size-5 shrink-0 text-[#9a8a6a]" aria-hidden="true" />
                                  </button>
+                                 {id === 'gcrypto' ? (
+                                    <GcryptoGuideLink
+                                       className="mx-4 mb-3.5"
+                                       missingUsd={amountShortfall}
+                                       onOpen={() => trackRepay('repay_gcrypto_guide_open', { from: 'pick_app' })}
+                                    />
+                                 ) : null}
                               </li>
                            ))}
                         </ul>
@@ -3648,6 +3655,9 @@ export default function Repay() {
                         </p>
                      </div>
                   </div>
+               ) : null}
+               {wizardStep === 'send' && !amountFunded && activeSource.id === 'gcrypto' ? (
+                  <GcryptoGuideLink missingUsd={amountShortfall} onOpen={() => trackRepay('repay_gcrypto_guide_open', { from: 'steps' })} />
                ) : null}
                {wizardStep === 'send' ? (
                   amountFunded ? (
