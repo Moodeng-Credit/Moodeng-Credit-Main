@@ -88,7 +88,7 @@ describe('what is saved and what the team reads', () => {
       expect(validPayRoute({ ...route, typed: 1.5 })).toBe(false);
       expect(validPayRoute({ ...route, currency: 'XYZ' })).toBe(false);
    });
-   it('says both amounts (the team posts' twin: payRoute.test.ts)', () => {
+   it('says both amounts (the twin for team posts is tested in payRoute.test.ts)', () => {
       expect(payRouteSaid(route)).toContain('JPY 200,000 (about ₱69,091) ');
       expect(payRouteSaid({ ...route, currency: undefined, typed: undefined })).toContain('₱69,091 ');
    });
