@@ -15,7 +15,8 @@ import {
    useCashOutBaseTick
 } from '@/views/baseLessons/BaseLessonGate';
 import type { BaseLessonsServerState, QueryStatus } from '@/views/baseLessons/placement';
-import { bookedGain, bookVoice, MAX_GAIN, pop, resetVoices, setSoundOn, tone } from '@/views/baseLessons/sound';
+import { bookedGain, bookVoice, isSoundOn, MAX_GAIN, pop, resetVoices, setSoundOn, tone } from '@/views/baseLessons/sound';
+import { isSoundOn as tansanSoundOn } from '@/views/tansan/sound';
 
 vi.mock('@/i18n', () => ({ useLocalization: () => ({ locale: 'en' }) }));
 
@@ -133,7 +134,16 @@ describe('sound: one shared limiter, never louder than 0.12', () => {
       expect(bookedGain(t + 30)).toBeLessThanOrEqual(MAX_GAIN);
       expect(bookVoice('right', 0.12, 0.2, t + 600)).toBe(0.12);
    });
+   it('the Base games start silent; the bottle-cap game keeps its own start, and one tap covers both', () => {
+      expect(isSoundOn()).toBe(false);
+      expect(tansanSoundOn()).toBe(true);
+      setSoundOn(true);
+      expect([isSoundOn(), tansanSoundOn()]).toEqual([true, true]);
+      setSoundOn(false);
+      expect([isSoundOn(), tansanSoundOn()]).toEqual([false, false]);
+   });
    it('with a stub AudioContext, a burst of every sound stays at or under 0.12 and sound off plays nothing', () => {
+      setSoundOn(true);
       resetVoices();
       const peaks: number[] = [];
       class FakeParam {

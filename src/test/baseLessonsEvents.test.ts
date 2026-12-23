@@ -157,7 +157,7 @@ describe('createRecorder', () => {
    });
    it('a replay is marked replay', async () => {
       const sent: BaseEventPayload[] = [];
-      const rec = createRecorder({ kind: 'toss', where: 'play', app: null, replay: true, lang: 'fil', send: async (p) => (sent.push(p), null) });
+      const rec = createRecorder({ kind: 'basket', where: 'play', app: null, replay: true, lang: 'fil', send: async (p) => (sent.push(p), null) });
       rec.start();
       rec.finish();
       await new Promise((r) => setTimeout(r, 0));

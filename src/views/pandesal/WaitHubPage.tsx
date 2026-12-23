@@ -53,14 +53,14 @@ const HEART = (
    </svg>
 );
 // Every game that counts toward play days (CHANGES 30): Shark Chomp, the four points games (/play, from the games
-// port) and the three Base games played again for fun (/base-games).
+// port) and the two Base games played again for fun (/base-games).
 const ROLL_ICON = <img src={PDL_ART('roll')} alt="" draggable={false} style={{ width: 26, height: 20, objectFit: 'contain' }} />;
 // Shark Chomp as the fifth fiesta game (games switch on): the same look as the four, with its own art from /chomp
 // and a "Free to play" note. Games off: its entry below renders exactly as before.
 const CHOMP_ICON = <img src="/chomp/chomp-open.webp" alt="" draggable={false} style={{ width: 26, height: 20, objectFit: 'contain' }} />;
 const GAMES: {
    id: string;
-   key: 'gChomp' | 'gMunch' | 'gBite' | 'gTug' | 'gPin' | 'gBas' | 'gCoin';
+   key: 'gChomp' | 'gMunch' | 'gBite' | 'gTug' | 'gPin' | 'gBas';
    to: string;
    icon: ReactNode;
 }[] = [
@@ -98,17 +98,6 @@ const GAMES: {
          <svg viewBox="0 0 26 26" aria-hidden="true">
             <path d="M4 11h18l-2.5 11h-13z" fill="#d9a55b" />
             <path d="M7 11c0-4 3-7 6-7s6 3 6 7" fill="none" stroke="#b07a2e" strokeWidth="2.2" />
-         </svg>
-      )
-   },
-   {
-      id: 'coin',
-      key: 'gCoin',
-      to: '/base-games',
-      icon: (
-         <svg viewBox="0 0 26 26" aria-hidden="true">
-            <circle cx="13" cy="13" r="9.5" fill="#f2b632" />
-            <circle cx="13" cy="13" r="6" fill="none" stroke="#fff3c4" strokeWidth="2" />
          </svg>
       )
    }

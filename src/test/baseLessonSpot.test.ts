@@ -132,8 +132,12 @@ describe('the saved spot', () => {
          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Base');
          input.dispatchEvent(new Event('input', { bubbles: true }));
       });
-      await tap('Continue');
-      await tap('GCryptoin GCash');
+      // it moves on by itself, straight to the picture of the app they already chose
+      await wait(1000);
+      expect(box.querySelector('input')).toBeNull();
+      expect(box.textContent).toContain('Change app');
+      await tap('Read this first…');
+      expect(done).toBe(0);
       await wait(2600);
       await tap('Continue');
       expect(done).toBe(1);
@@ -143,18 +147,78 @@ describe('the saved spot', () => {
    });
 });
 
+describe('typing "Base"', () => {
+   const input = () => box.querySelector('input');
+   const type = (v: string) =>
+      act(async () => {
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), v);
+         input()!.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+   const atTyping = async () => {
+      saveLessonSpot('repay', { app: 'GCrypto', cards: 2, question: 2 });
+      await open();
+      await tap('$USDCBASE');
+      await wait(1200);
+   };
+   it('another word never moves on, and stuck people see what to type', async () => {
+      await atTyping();
+      expect(box.textContent).not.toContain('4 letters');
+      await type('Polygon');
+      await wait(20000);
+      expect(input()).not.toBeNull();
+      expect(box.textContent).toContain('Type these 4 letters');
+      expect(box.querySelectorAll('.bl-main')).toHaveLength(0);
+   });
+   it('works without a phone keyboard: they still spell it themselves', async () => {
+      await atTyping();
+      await wait(6100);
+      for (const k of ['B', 'O', '⌫', 'A', 'S']) await tap(k);
+      await wait(3000);
+      expect(input()?.value).toBe('Bas');
+      await tap('E');
+      await wait(1000);
+      expect(input()).toBeNull();
+      expect(done).toBe(0);
+   });
+});
+
 // Dec 2026: a borrower with a loan due that day sat on question 1 three times. The only big button was a grey "Continue".
 describe('the way forward is always the big button', () => {
    const big = () => [...box.querySelectorAll<HTMLButtonElement>('.bl-main')];
    it('while reading it is Next, then Start the check, and it still waits until the card is read', async () => {
       await open();
-      expect(big().map((b) => [b.textContent, b.disabled])).toEqual([['Next', true]]);
+      // not grey while they read: it says what it is waiting for, and tapping it early does nothing
+      const held = ['Read this first…', 'true'];
+      const state = () => big().map((b) => [b.textContent, b.getAttribute('aria-disabled')]);
+      expect(state()).toEqual([held]);
+      await tap('Read this first…');
+      expect(state()).toEqual([held]);
       await wait(2600);
-      expect(big().map((b) => [b.textContent, b.disabled])).toEqual([['Next', false]]);
+      expect(state()).toEqual([['Next', 'false']]);
       await tap('Next');
-      expect(big()[0].disabled).toBe(true);
+      expect(state()).toEqual([held]);
+      await tap('Read this first…');
+      expect(question()).toBeNull();
       await wait(2600);
-      expect(big().map((b) => [b.textContent, b.disabled])).toEqual([['Start the check', false]]);
+      expect(state()).toEqual([['Start the check', 'false']]);
+   });
+   it('no app known yet (replay): no button that looks stuck, only the two apps to pick from', async () => {
+      box = document.createElement('div');
+      root = createRoot(box);
+      await act(async () => root!.render(h(BaseLesson, { app: null, rec: rec(), onDone: () => void done++ })));
+      await wait(3000);
+      expect(big()).toEqual([]);
+      await act(async () => box.querySelector<HTMLButtonElement>('.bl-apps button')!.click());
+      await wait(10);
+      expect(big()).toHaveLength(1);
+   });
+   it('keeps the keyboard focus when the hold ends', async () => {
+      await open();
+      document.body.appendChild(box);
+      big()[0].focus();
+      await wait(2600);
+      expect(document.activeElement).toBe(big()[0]);
+      box.remove();
    });
    it('a question shows no grey button, says to tap an answer, and still needs the right one', async () => {
       await open();

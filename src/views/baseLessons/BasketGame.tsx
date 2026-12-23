@@ -1,42 +1,14 @@
-// Game A, push the BASE sign into Moodeng's big basket (before the first repayment shows the pay-to address).
-// 3 BASE catches, then slide to confirm. The physics is sims/basketSim.ts; this shell draws and reads pointers.
+// Basket (before every repayment shows the pay-to address): drag the Base name into Moodeng's big basket.
+// 3 catches, then slide to confirm. The physics is sims/basketSim.ts; this shell draws and reads pointers.
 
 import { useEffect, useRef, useState } from 'react';
 
-import { ASSET, type BaseApp, NET, type Net, wrongNets } from '@/views/baseLessons/networks';
+import { drawCoinCard, fitCoinFont } from '@/views/baseLessons/coinCard';
+import { ASSET, type BaseApp, type Net } from '@/views/baseLessons/networks';
 import type { BaseRecorder } from '@/views/baseLessons/recorder';
-import { type Basket, createBasket, SH, SW } from '@/views/baseLessons/sims/basketSim';
+import { type Basket, createBasket, SH, type Sign } from '@/views/baseLessons/sims/basketSim';
 import { buzz, pop, tone } from '@/views/baseLessons/sound';
-import { BaseCard, canvasImg, imgReady, Picker, signItems, Slider, useBaseCopy, Yay } from '@/views/baseLessons/ui';
-
-function signBoard(ctx: CanvasRenderingContext2D, net: Net, x: number, y: number, w: number, h: number, rot: number, alpha: number) {
-   const t = net.toUpperCase();
-   ctx.save();
-   ctx.globalAlpha = alpha;
-   ctx.translate(x, y);
-   ctx.rotate(rot || 0);
-   ctx.fillStyle = 'rgba(30,20,50,.28)';
-   ctx.beginPath();
-   ctx.roundRect(-w / 2 + 1, -h / 2 + 3, w, h, 8);
-   ctx.fill();
-   ctx.fillStyle = NET[net].c;
-   ctx.beginPath();
-   ctx.roundRect(-w / 2, -h / 2, w, h, 8);
-   ctx.fill();
-   ctx.lineWidth = 2.5;
-   ctx.strokeStyle = '#fff';
-   ctx.stroke();
-   const fs = net === 'Base' ? 17 : 12;
-   ctx.font = `900 ${fs}px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif`;
-   const mw = ctx.measureText(t).width;
-   const mx = w - 12;
-   if (mw > mx) ctx.scale(mx / mw, 1);
-   ctx.fillStyle = '#fff';
-   ctx.textAlign = 'center';
-   ctx.textBaseline = 'middle';
-   ctx.fillText(t, 0, 1);
-   ctx.restore();
-}
+import { BaseCard, canvasImg, coinItems, GameFooter, imgReady, Picker, Slider, useBaseCopy, wrongCoinText, Yay } from '@/views/baseLessons/ui';
 
 export default function BasketGame({
    app,
@@ -52,7 +24,6 @@ export default function BasketGame({
    kick?: string;
 }) {
    const c = useBaseCopy();
-   // The real game for everyone (owner 2026-12-01): Reduce Motion no longer swaps in the tap version; the "Tap version" button stays.
    const [tapMode, setTapMode] = useState(false);
    const [say, setSay] = useState<{ t: string; k: '' | 'good' | 'bad' }>({ t: c.basketHow, k: '' });
    const [caught, setCaught] = useState(0);
@@ -60,6 +31,7 @@ export default function BasketGame({
    const [unlocked, setUnlocked] = useState(false);
    const [yay, setYay] = useState({ w: '', n: 0 });
    const [tapRound, setTapRound] = useState(0);
+   const [strays, setStrays] = useState(0);
    const cv = useRef<HTMLCanvasElement>(null);
    const sc = useRef<HTMLDivElement>(null);
    const simRef = useRef<Basket | null>(null);
@@ -78,8 +50,8 @@ export default function BasketGame({
             tone('low');
             buzz(60);
             rec.wrong(e.net, 'basket');
-            setSay({ t: c.notNetLost(e.net), k: 'bad' });
-         } else if (e.type === 'miss') setSay({ t: c.missedTryAgain, k: '' });
+            setSay({ t: wrongCoinText(c, app, e.net), k: 'bad' });
+         } else if (e.type === 'back') setSay({ t: c.basketHow, k: '' });
          else if (e.type === 'won') {
             buzz(20);
             setCaught(3);
@@ -103,6 +75,7 @@ export default function BasketGame({
       const bg = canvasImg(ASSET('push-plaza.jpg'), redraw);
       const bask = canvasImg(ASSET('basket.webp'), redraw);
       const MOOD = { hope: canvasImg(ASSET('m-hope.png'), redraw), cheer: canvasImg(ASSET('m-cheer.png'), redraw), oops: canvasImg(ASSET('m-oops.png'), redraw) };
+      let fs = 0;
       const fit = () => {
          const w = scene.clientWidth || 320;
          const h = scene.clientHeight || 330;
@@ -110,6 +83,7 @@ export default function BasketGame({
          if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) {
             canvas.width = Math.round(w * d);
             canvas.height = Math.round(h * d);
+            fs = 0;
          }
          S.setSize(w, h);
          return { w, h, d };
@@ -125,6 +99,7 @@ export default function BasketGame({
          const { w, h, d } = fit();
          ctx.setTransform(d, 0, 0, d, 0, 0);
          const g = S.geo();
+         if (!fs) fs = fitCoinFont(ctx, app, g.sw);
          ctx.fillStyle = '#e9e0f7';
          ctx.fillRect(0, 0, w, h);
          if (imgReady(bg)) cover(bg, w, h, 0.35);
@@ -133,17 +108,17 @@ export default function BasketGame({
          // shelf
          const sy = g.shelfY;
          ctx.fillStyle = 'rgba(40,25,10,.25)';
-         ctx.fillRect(10, sy + 4, g.shelfEnd - 6, 8);
+         ctx.fillRect(10, sy + 4, w - 20, 8);
          const wg = ctx.createLinearGradient(0, sy, 0, sy + 12);
          wg.addColorStop(0, '#c58a4a');
          wg.addColorStop(1, '#8a5a2b');
          ctx.fillStyle = wg;
          ctx.beginPath();
-         ctx.roundRect(6, sy, g.shelfEnd - 4, 12, 3);
+         ctx.rect(6, sy, w - 12, 10);
          ctx.fill();
          ctx.fillStyle = '#6d4421';
-         ctx.fillRect(14, sy + 12, 8, 22);
-         ctx.fillRect(g.shelfEnd - 30, sy + 12, 8, 22);
+         ctx.fillRect(16, sy + 10, 8, 18);
+         ctx.fillRect(w - 24, sy + 10, 8, 18);
          // Moodeng behind, basket in front of her paws
          const mi = MOOD[S.mood];
          const bw = g.bw;
@@ -162,16 +137,34 @@ export default function BasketGame({
             ctx.ellipse(g.bx, by + bh / 2, bw / 2, bh / 2, 0, 0, 7);
             ctx.fill();
          }
-         for (const s of S.signs) if (s.st !== 'gone' && !s.held) signBoard(ctx, s.net, s.x, s.y, SW, SH, s.rot, s.a);
-         for (const s of S.signs) if (s.held) signBoard(ctx, s.net, s.x, s.y - 2, SW * 1.06, SH * 1.06, 0, 1);
+         // letting go here drops it in: the same gold ring for any name, so it gives nothing away
+         if (S.overBasket()) {
+            ctx.strokeStyle = '#ffce1b';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.ellipse(g.bx, g.rimY + bh * 0.06, bw * 0.48, bh * 0.2, 0, 0, 7);
+            ctx.stroke();
+         }
+         const sign = (s: Sign) => {
+            ctx.save();
+            ctx.globalAlpha = s.a;
+            ctx.translate(s.x, s.y);
+            ctx.rotate(s.rot);
+            if (s.held) ctx.scale(1.06, 1.06);
+            drawCoinCard(ctx, { app, net: s.net, round: S.round, w: g.sw, h: SH, fs, r: 9, mark: S.marks[s.net] });
+            ctx.restore();
+         };
+         for (const s of S.signs) if (s.st !== 'gone' && !s.held) sign(s);
+         for (const s of S.signs) if (s.held) sign(s);
          if (!S.touched && !S.won) {
-            const s = S.signs.find((s) => s.st === 'shelf');
+            // how to play: a finger goes from each name in turn to the basket, never only from one
+            const s = S.signs[Math.floor(S.t / 1.6) % 3];
             if (s) {
                const t = (S.t % 1.6) / 1.6;
-               ctx.globalAlpha = 0.85 * (1 - t);
+               ctx.globalAlpha = 0.9 * Math.min(1, 2.5 * (1 - t));
                ctx.fillStyle = '#fff';
                ctx.beginPath();
-               ctx.arc(s.x - 10 + t * 50, s.y + SH / 2 + 18, 9, 0, 7);
+               ctx.arc(s.x + (g.bx - s.x) * t, s.y + (g.rimY - s.y) * t, 10, 0, 7);
                ctx.fill();
                ctx.globalAlpha = 1;
             }
@@ -217,7 +210,11 @@ export default function BasketGame({
          scene.focus({ preventScroll: true });
          run();
          const [x, y] = pos(e);
-         if (!S.grab(x, y, performance.now())) return;
+         if (!S.grab(x, y)) {
+            // touched empty space, often to scroll: the second time, point at the easier way
+            if (y > S.geo().shelfY + 12) setStrays((n) => n + 1);
+            return;
+         }
          pid = e.pointerId;
          try {
             canvas.setPointerCapture(e.pointerId);
@@ -227,13 +224,13 @@ export default function BasketGame({
       };
       const move = (e: PointerEvent) => {
          if (pid !== e.pointerId) return;
-         S.dragTo(pos(e)[0], performance.now());
-         if (!S.isDragging()) pid = null;
+         const [x, y] = pos(e);
+         S.dragTo(x, y);
       };
       const up = (e: PointerEvent) => {
          if (pid !== e.pointerId) return;
          pid = null;
-         S.release(performance.now());
+         S.release(e.type !== 'pointerup');
       };
       canvas.addEventListener('pointerdown', down);
       canvas.addEventListener('pointermove', move);
@@ -263,9 +260,21 @@ export default function BasketGame({
          copy={c}
          className={`bl-ga ${tapMode ? 'rm' : ''} ${confirm ? 'confirm' : ''}`}
          footer={
-            <button type="button" className="bl-main" disabled={!unlocked} onClick={onDone}>
-               {doneLabel ?? c.showMyAddress}
-            </button>
+            <GameFooter
+               copy={c}
+               done={unlocked ? { label: doneLabel ?? c.showMyAddress, onClick: onDone } : null}
+               nudge={strays >= 2}
+               onTap={
+                  tapMode || confirm
+                     ? null
+                     : () => {
+                          rec.tapVersion();
+                          setTapMode(true);
+                          setTapRound(S.caught);
+                          setSay({ t: c.basketTapHow, k: '' });
+                       }
+               }
+            />
          }
       >
          <div ref={sc} className="bl-sc pg" tabIndex={0} role="group" aria-label={c.basketAria}>
@@ -276,46 +285,33 @@ export default function BasketGame({
                ))}
             </div>
             {tapMode && !confirm ? (
-               <div className="bl-rmbox">
+               <div className="bl-rows">
                   <Picker
                      pickKey="garm"
                      round={tapRound}
-                     items={signItems(['Base', ...wrongNets(app)])}
+                     cols={1}
+                     cls="row"
+                     items={coinItems(app, tapRound)}
                      onRight={() => {
                         if (caught < 2) pop();
                         S.tapCatch();
                         handle();
-                        setTimeout(() => setTapRound((r) => r + 1), 350);
+                        setTimeout(() => setTapRound((r) => r + 1), 600);
                      }}
                      onWrong={(it) => {
                         S.tapWrong(it.id as Net);
                         rec.wrong(it.id, 'tap');
                         pop('bad');
-                        setSay({ t: c.notNetLost(it.id), k: 'bad' });
+                        setSay({ t: wrongCoinText(c, app, it.id as Net), k: 'bad' });
                      }}
                   />
                </div>
             ) : null}
             <Yay word={yay.w} n={yay.n} />
          </div>
-         <div className="bl-pbc">
-            <p className={`bl-cs ${say.k}`} aria-live="polite">
-               {say.t}
-            </p>
-            {!tapMode && !confirm ? (
-               <button
-                  type="button"
-                  className="bl-tv"
-                  onClick={() => {
-                     rec.tapVersion();
-                     setTapMode(true);
-                     setSay({ t: c.basketTapHow, k: '' });
-                  }}
-               >
-                  {c.tapVersion}
-               </button>
-            ) : null}
-         </div>
+         <p className={`bl-cs ${say.k}`} aria-live="polite">
+            {say.t}
+         </p>
          {confirm ? (
             <div className="bl-slw">
                <Slider

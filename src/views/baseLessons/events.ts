@@ -6,7 +6,7 @@
 import type { BaseApp } from '@/views/baseLessons/networks';
 import type { BaseLang } from '@/views/baseLessons/strings';
 
-export type BaseKind = 'lesson' | 'pinball' | 'basket' | 'toss' | 'cashout_tick' | 'repay_reminder';
+export type BaseKind = 'lesson' | 'pinball' | 'basket' | 'cashout_tick' | 'repay_reminder';
 export type BaseShownAt = 'cashout' | 'repay' | 'play';
 export type BaseAction = 'start' | 'finish' | 'abandon';
 

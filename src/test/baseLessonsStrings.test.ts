@@ -22,7 +22,7 @@ describe('Base lesson strings', () => {
       const same = Object.entries(BASE_STRINGS)
          .filter(([, v]) => v.en === v.fil)
          .map(([k]) => k);
-      expect(same.sort()).toEqual(['basket', 'pinball']);
+      expect(same.sort()).toEqual(['basket']);
    });
    it('the consequence line is exactly the owner\'s line', () => {
       expect(LOST_LINE).toBe("Wrong network = money lost. We can't get it back.");
@@ -47,7 +47,7 @@ describe('Base lesson strings', () => {
    it('patterns fill in names in both languages', () => {
       expect(BASE_PATTERNS.notNetLost.en('Polygon')).toBe('Not Polygon. Money sent there is lost. Try again.');
       expect(BASE_PATTERNS.notNetLost.fil('Polygon')).toBe('Hindi Polygon. Mawawala ang perang ipapadala doon. Ulitin.');
-      expect(BASE_PATTERNS.jeepIsLost.fil('Worldchain')).toBe('Worldchain ang jeep na yan. Mawawala ang pera roon.');
+      expect(BASE_PATTERNS.notCoinLost.en('plain USDC', 'Ethereum')).toBe('Not plain USDC. That is Ethereum. Money sent there is lost.');
       expect(BASE_PATTERNS.checkNofThree.fil(2)).toBe('Check 2 sa 3');
    });
    it('fil locale -> Taglish, every other locale -> English', () => {

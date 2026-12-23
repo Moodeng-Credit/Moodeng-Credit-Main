@@ -57,7 +57,7 @@ You can also skip recovery: the borrower sends the amount again on Base, and you
 
 - The 3-question quiz is shown before the first repayment to everyone who hasn't passed it and has never repaid, including people who cashed out before the lessons launched. It has no "Skip for now".
 - Each education card stays on screen 2.5 s before it counts as read and Next unlocks.
-- The first repayment has two games in a row: pinball, then the basket.
+- The first repayment has two games in a row: aim the coin (saved as `pinball`), then the basket.
 - For GCrypto, the wrong picks in the games are **Ethereum** (plain USDC) and **Polygon** (USDCPOL). Both accept a 0x address and lose the money.
 
 Code: `src/views/baseLessons/placement.ts`, `BaseLessonSteps.tsx`, `BaseLesson.tsx`, `networks.ts`.
