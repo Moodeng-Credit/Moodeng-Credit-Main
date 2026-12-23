@@ -104,3 +104,11 @@ it('a loan that is not theirs goes to the list, once the loans are read', async 
    await act(async () => read.finish());
    expect(box.textContent).toContain('THE LIST');
 });
+
+it('shows the due day everyone else sees, also for a lender in America', async () => {
+   vi.stubEnv('TZ', 'America/New_York');
+   await open('/history/loan-1');
+   await act(async () => read.finish());
+   expect(box.textContent).toContain('Jan 01, 2099');
+   vi.unstubAllEnvs();
+});

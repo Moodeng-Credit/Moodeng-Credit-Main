@@ -105,6 +105,12 @@ function formatDate(dateStr: string | undefined | null): string {
    return new Date(dateStr).toLocaleDateString(currentDateLocale(), { month: 'short', day: '2-digit', year: 'numeric' });
 }
 
+/** A due date is a calendar date saved as midnight UTC: read in UTC, or a lender in America sees the day before. */
+const formatDueDate = (dateStr: string | undefined | null): string =>
+   dateStr
+      ? new Date(dateStr).toLocaleDateString(currentDateLocale(), { month: 'short', day: '2-digit', year: 'numeric', timeZone: 'UTC' })
+      : '—';
+
 function StatusChip({ status }: { status: TransactionLoanStatus }) {
    const map: Record<TransactionLoanStatus, { label: string; className: string; icon: React.ReactNode }> = {
       REPAID: {
@@ -210,7 +216,7 @@ function buildTimeline(loan: Loan): TimelineStep[] {
       if (key === 'repaid') {
          if (state === 'done') return formatDate(loan.repaidAt ?? loan.updatedAt);
          if (loan.loanStatus === 'Requested') return 'Available after funding';
-         return `Due ${formatDate(loan.dueDate)}`;
+         return `Due ${formatDueDate(loan.dueDate)}`;
       }
       if (key === 'interest_returned') {
          return formatDate(loan.interestReturnedAt);
@@ -838,7 +844,7 @@ export default function TransactionDetail() {
                      <div className="flex flex-col gap-1 col-span-2">
                         <span className="text-md-b3 text-md-neutral-1000">{isPendingFunding ? 'Requested on' : 'Due Date'}</span>
                         <span className="text-md-b1 font-semibold text-md-primary-2000">
-                           {isPendingFunding ? formatDate(loan.createdAt) : formatDate(loan.dueDate)}
+                           {isPendingFunding ? formatDate(loan.createdAt) : formatDueDate(loan.dueDate)}
                         </span>
                      </div>
                   </div>
