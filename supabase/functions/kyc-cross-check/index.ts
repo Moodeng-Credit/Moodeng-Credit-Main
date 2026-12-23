@@ -1,3 +1,4 @@
+import { checkBetAnswer } from '../_shared/betExplain.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -394,6 +395,7 @@ serve(async (req) => {
       proof_request?: string;
       proof_request_send?: string;
       proof_answers?: string;
+      bet_explain_try?: string;
       proof_questions_try?: string;
       asks?: unknown;
       proof_guard?: boolean;
@@ -674,6 +676,12 @@ serve(async (req) => {
       if (!UUID_RE.test(id)) return jsonResponse({ error: 'bad proof request id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(body.proof_request ? await pingProofRequest(svc, id) : await sendProofRequest(svc, id));
+   }
+   // Quiet: {"bet_explain_try": "<an answer>"} = what the AI makes of an answer about betting payments. Saves and sends nothing.
+   if (typeof body.bet_explain_try === 'string') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const row = { id: 'try', items: [{ id: 'bet_explain', bet: { php: 300, open: 0, names: ['Play Zone'] } }], answers: { bet_explain: { text: body.bet_explain_try.slice(0, 1000) } } };
+      return jsonResponse(await checkBetAnswer(svc, row, 'Test', { dry: true }));
    }
    // Every 15 min: remind the borrower and the team about info that was asked for and never came, then remove the
    // request ({"dry": true} only shows it). {"proof_fund_anyway": id} = someone funds without it. See _shared/proofGuard.ts.

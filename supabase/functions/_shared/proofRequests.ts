@@ -10,6 +10,7 @@ import { isLocked, openedPdf } from './lockedPdfs.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { CHECK_ICON, type CopiedPapers, historyOf, type PayHistory } from './proofChecks.ts';
 import { nextRound, type ProofAsk, questionLines, withQuestionAnswers, writeProofQuestions } from './proofQuestions.ts';
+import { checkBetAnswer, EXPLAIN_ITEM } from './betExplain.ts';
 import { checkProofBets } from './proofBets.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
@@ -34,6 +35,8 @@ type Item = {
    hint?: string | null;
    /** When the papers rule put it on a link that was already out (20261215250000_papers_gaps). */
    added_at?: string | null;
+   /** On the promise: 'limit' = the agreement about how much betting (20261223180000), else the promise after a proof. */
+   terms?: string | null;
 };
 type Answer = { text?: string; missing?: boolean };
 type FileRow = { item: string };
@@ -61,6 +64,18 @@ export const sendMessage = (items: Item[], askAgainNote: string | null, createdB
    ]
       .filter(Boolean)
       .join(' and ');
+   if (items.length === 1 && items[0].id === PROMISE_ITEM && items[0].terms === 'limit') {
+      return {
+         title: 'Please read and sign ✍️',
+         body: 'Your request is waiting for one thing: read our agreement about betting and type your full name. It takes 1 minute.'
+      };
+   }
+   if (items.length === 1 && items[0].id === EXPLAIN_ITEM) {
+      return {
+         title: 'One question about your loan 💬',
+         body: `Your request is waiting, not rejected. ${items[0].hint ?? ''} It takes 1 minute.`.replace(/ {2,}/g, ' ')
+      };
+   }
    if (items.length === 1 && items[0].id === PROMISE_ITEM) {
       return {
          title: 'Thank you, we accept your proof ✍️',
@@ -119,7 +134,8 @@ export const sendProofRequest = async (supabase: SupabaseClient, id: string) => 
       ? sendMessage(added, null, PAPERS_RULE)
       : sendMessage(row.items as Item[], row.review === 'ask_again' ? row.review_note : null, row.created_by ?? null);
    const url = proofLink(row.token);
-   const button = (row.items as Item[]).every((i) => i.id === PROMISE_ITEM) ? 'Read and sign' : 'Send my proof';
+   const only = (id: string) => (row.items as Item[]).every((i) => i.id === id);
+   const button = only(PROMISE_ITEM) ? 'Read and sign' : only(EXPLAIN_ITEM) ? 'Answer' : 'Send my proof';
    const sent: string[] = [];
 
    try {
@@ -168,6 +184,23 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
    const chat = ((settingRows ?? []) as Array<{ key: string; value: string }>).find((r) => r.key === 'kyc_alert_chat_id') ?? null;
    const scans = scansFromRows(settingRows);
    const who = personOf(user, row.user_id);
+   // Who made the betting payments: its own read and its own post, not a paper to look at (betExplain.ts).
+   if ((row.items as Item[]).every((i) => i.id === EXPLAIN_ITEM)) {
+      const work = checkBetAnswer(supabase, row, who).then(({ text }) =>
+         Promise.all([
+            chat?.value
+               ? sendTelegramMessage(chat.value, text.slice(0, 3900), { inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]] }).catch((err) => console.error('bet answer ping failed', err))
+               : null,
+            postDiscord(
+               { embeds: [{ title: text.split('\n')[0].slice(0, 250), description: `${text.split('\n').slice(1).join('\n').slice(0, 3800)}\n${ADMIN_URL}`, color: 0x6b55f7 }] },
+               { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
+            ).catch(() => undefined)
+         ])
+      );
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
+      else await work;
+      return { ok: true };
+   }
    const lines = summaryLines(row.items as Item[], (row.answers ?? {}) as Record<string, Answer>, (row.files ?? []) as FileRow[]);
    const head = `📎 Proof sent by ${who}${row.submit_count > 1 ? ` (again, #${row.submit_count})` : ''}${row.created_by ? ` · asked by ${row.created_by}` : ''}`;
    const text = [head, ...lines].join('\n');

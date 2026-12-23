@@ -37,7 +37,7 @@ export type PipelineFacts = {
       hold: string | null;
       hold_since: string | null;
       /** Why a person has to look ('team_check'): what was bet, from public.request_declines. */
-      check?: { bet_php?: number | null; bet_open?: number | null; bet_names?: string[] | null } | null;
+      check?: { bet_php?: number | null; bet_open?: number | null; bet_names?: string[] | null; bet_hidden?: Array<{ d: string; php: number }> | null } | null;
    } | null;
    link: {
       id: string;
@@ -491,18 +491,21 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
       if (req.hold === 'team_check') {
          const php = Number(req.check?.bet_php ?? 0);
          const names = (req.check?.bet_names ?? []).slice(0, 3).join(', ');
+         const hidden = req.check?.bet_hidden ?? [];
          const bet = `${php > 0 ? `₱${Math.round(php).toLocaleString('en-US')}${req.check?.bet_open ? ' or more' : ''} of betting` : req.check && !req.check.bet_open ? 'only money back from betting, no bets seen' : 'betting, amount not read'}${names ? ` (${names})` : ''}`;
          return {
             ...base,
             stage: 'our_check',
             whose: 'us',
             since: req.hold_since,
-            headline: `Sent ${money(req.amount)}, off the board. Their history shows ${bet}: you decide.`,
+            headline: hidden.length
+               ? `Sent ${money(req.amount)}, off the board. May be hiding betting: ${hidden.slice(0, 3).map((h) => `₱${Math.round(Number(h.php)).toLocaleString('en-US')} on ${h.d}`).join(', ')} is in an older history and not in the new one. Compare them.`
+               : `Sent ${money(req.amount)}, off the board. Their history shows ${bet}: you decide.`,
             steps: steps({
                form,
                papers: [papersState(false), papersWords, null],
                sent,
-               check: ['now', 'A little betting: a person must decide', req.hold_since],
+               check: ['now', hidden.length ? 'Betting may be hidden: a person must compare' : 'A little betting: a person must decide', req.hold_since],
                board: ['todo', '', null],
                funded: ['todo', '', null]
             }),

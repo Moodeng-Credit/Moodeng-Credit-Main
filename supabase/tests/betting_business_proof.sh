@@ -84,6 +84,40 @@ create trigger zz_hold_request_proof before insert or update of on_hold_since on
 SQL
 run -f $M/20261223150000_betting_business_proof.sql
 run -f $M/20261223150000_betting_business_proof.sql
+run -c 'alter table public.pre_screenings add column if not exists payslip_month jsonb; alter table public.income_documents add column if not exists metrics jsonb, add column if not exists extracted jsonb'
+run -f $M/20261223180000_betting_contract.sql
+run -f $M/20261223180000_betting_contract.sql
+# The papers functions come from live; here only the pieces the next file changes.
+run <<'SQL'
+alter table public.income_documents add column if not exists decided_at timestamptz;
+create or replace function app_private.evidence_try_date(p text) returns date language sql immutable as $$ select case when p ~ '^\d{4}-\d{2}-\d{2}$' then p::date end $$;
+CREATE OR REPLACE FUNCTION app_private.papers_history_ok(p_user uuid) RETURNS boolean LANGUAGE plpgsql STABLE AS $function$
+declare
+  v_since timestamptz := now() - interval '90 days';
+begin
+  return exists (select 1 from public.income_documents d where d.user_id = p_user and d.created_at >= v_since
+        and d.doc_type in ('gcash_history', 'maya_history', 'bank_statement'))
+    or exists (select 1 from (select b.*, b.created_at as submitted_at from public.borrower_statements b) b where b.user_id = p_user and b.submitted_at >= v_since and b.status = 'complete')
+    or exists (select 1 from (select null::text as s_type, null::timestamptz as s_created where false) s
+      where s.s_type in ('gcash_history', 'maya_history', 'bank_statement'));
+end;
+$function$;
+CREATE OR REPLACE FUNCTION app_private.papers_check(p_user uuid, p_reason text) RETURNS jsonb LANGUAGE plpgsql STABLE AS $function$
+declare
+  v_ok text[] := '{}';
+  out jsonb := '[]'::jsonb;
+begin
+  out := out || jsonb_build_array(jsonb_build_object('id', 'papers_history', 'label', 'One month of GCash or bank history',
+    'hint', 'The last 30 days, or last month’s full statement, with the dates showing',
+    'done', app_private.papers_history_ok(p_user) or 'papers_history' = any(v_ok)));
+  return out;
+end;
+$function$;
+SQL
+cut_fn 20261216230000_history_days_shown.sql app_private.paper_shown
+cut_fn 20261216230000_history_days_shown.sql app_private.paper_unseen_days
+run -f $M/20261223190000_betting_explain_contract.sql
+run -f $M/20261223190000_betting_explain_contract.sql
 
 ok=0
 n=0
@@ -272,6 +306,126 @@ user 30; user 31; paid 31; user 32; paid 32; ins t 32 29
 has 'text: new' "select private.approved_sms('$(id 30)'); select body from public.texts order by ctid desc limit 1" 'ask for your first loan'
 has 'text: borrowed before' "select private.approved_sms('$(id 31)'); select body from public.texts order by ctid desc limit 1" 'Welcome back!'
 has 'text: request waiting' "select private.approved_sms('$(id 32)'); select body from public.texts order by ctid desc limit 1" 'We have your $29 loan request'
+
+# --- The contract (20261223180000): betting of a husband on a shared account.
+user 40; paid 40; bets 40 977 null; ins ct 40
+run -c "insert into public.pre_screenings (user_id, payslip_month) values ('$(id 40)', '{\"net\": 9938, \"status\": \"full\", \"agreed\": true, \"months\": 1}')"
+run -c "insert into public.kyc_identities (user_id, session_status, full_name) values ('$(id 40)', 'Approved', 'Bea Lim Santos')"
+check 'contract: first held for a person' "$(held ct)" 'team_check'
+check 'contract: take-home pay' "select app_private.take_home_php('$(id 40)')::int" '9938'
+run -c "select app_private.bet_contract_send('$(id 40)', 'My husband plays, we share the GCash.')" > /dev/null
+check 'contract: now their turn' "$(held ct)" 'awaiting_proof'
+check 'contract: one link, sent once' "select count(*) || ' ' || (select count(*) from public.calls c join public.proof_requests p on p.id = c.id where p.user_id = '$(id 40)') from public.proof_requests where user_id = '$(id 40)'" '1 1'
+check 'contract: asking twice is one link' "select app_private.bet_contract_send('$(id 40)', 'x') = (select id from public.proof_requests where user_id = '$(id 40)')" 't'
+C=$(tok 40)
+has 'contract: limit in pesos' "select public.get_proof_request('$C')->'promise'->>'en'" 'more than ₱496 a month. That is 5% of my take-home pay of ₱9,938'
+has 'contract: their own words' "select public.get_proof_request('$C')->'promise'->>'fil'" 'My husband plays, we share the GCash.'
+has 'contract: not her name' "select public.sign_proof_promise('$C', 'Juan Cruz')" 'not the name on the ID'
+check 'contract: signed' "set role anon; select public.sign_proof_promise('$C', 'Bea Santos')->>'ok'" 'true'
+check 'contract: what we keep' "select terms || ' ' || limit_php || ' ' || pay_php || ' ' || (body like '%₱496%') || ' ' || (for_link is null) from public.borrower_promises where user_id = '$(id 40)'" 'limit 496 9938 true true'
+check 'contract: signed, not held for the old bets' "$(held ct)" '-'
+gone ct; ins ct2 40
+check 'contract: next request, nothing new' "$(held ct2)" '-'
+user 41; has 'contract: pay not known' "select app_private.bet_contract_text('en', app_private.bet_contract_item('$(id 41)', null))" 'more than 5% of my take-home pay a month'
+
+# --- Explanation, contract, limit, hidden (20261223190000).
+stage() { echo "select app_private.bet_gate_state('$(id "$1")')->>'stage'"; }
+hist() { # user, sent (interval ago), from day, to day (days ago), bets json or null, open
+  run -c "insert into public.income_documents (user_id, created_at, doc_type, status, extracted, flags) values ('$(id "$1")', clock_timestamp() - interval '$2', 'gcash_history', 'done',
+    jsonb_build_object('period_start', '$(day "$3")', 'period_end', '$(day "$4")'),
+    case when $5 is null then '[]'::jsonb else jsonb_build_array(jsonb_build_object('code', 'gambling', 'bet', jsonb_build_object('php', (select sum((x->>'php')::numeric) from jsonb_array_elements($5) x), 'open', ${6:-0}, 'days', $5))) end)"; }
+one() { echo "jsonb_build_array(jsonb_build_object('d', '$(day "$1")', 'php', $2))"; }
+pay() { run -c "insert into public.pre_screenings (user_id, payslip_month) values ('$(id "$1")', '{\"net\": 10000, \"status\": \"full\", \"agreed\": true, \"months\": 1}')"; }
+signed() { # user, days ago
+  run -c "insert into public.borrower_promises (user_id, signed_on, signed_name, lang, body, signed_at, terms, pay_php, percent, limit_php) values ('$(id "$1")', gen_random_uuid(), 'A B', 'en', 'x', now() - interval '$2 days', 'limit', 10000, 5, 500)"; }
+user 50; paid 50; bets 50 300 null; ins e0 50
+check 'switch off: a person looks, as before' "$(held e0)" 'team_check'
+run -c "update public.telegram_bot_settings set value = '{\"mode\": \"on\", \"gambling_proof_over\": 500, \"gambling_pay_percent\": 5, \"gambling_contract_from\": \"2026-01-01T00:00:00Z\"}' where key = 'request_decline'"
+
+user 51; paid 51; pay 51; bets 51 600 null; ins e1 51
+check 'little betting: waits' "$(held e1)" 'awaiting_proof'
+check 'little betting: the question' "$(line 51)" 'bet_explain'
+T=$(tok 51)
+run -c "select public.submit_proof_request('$T', '{\"bet_explain\": {\"text\": \"My husband uses it too\"}}', '[]')" > /dev/null
+check 'answered: still waits' "$(held e1)" 'awaiting_proof'
+E=$(val "select id from public.proof_requests where token = '$T'")
+check 'not clear: stays with a person' "select public.bet_explain_review('$E', false, 'says nothing')" 't'
+check 'not clear: no contract yet' "$(line 51)" ''
+check 'accepted' "select public.bet_explain_review('$E', true, 'husband')" 't'
+check 'accepted: contract next' "$(line 51)" 'bet_promise'
+check 'accepted: still waits' "$(held e1)" 'awaiting_proof'
+T=$(tok 51)
+has 'contract: their words and limit' "select public.get_proof_request('$T')->'promise'->>'en'" 'My husband uses it too'
+has 'contract: 5 percent' "select public.get_proof_request('$T')->'promise'->>'en'" '₱500 a month'
+check 'contract: signed' "select public.sign_proof_promise('$T', 'Ana Cruz')->>'ok'" 'true'
+check 'signed: goes up' "$(held e1)" '-'
+check 'signed: nothing new' "$(stage 51)" 'none'
+
+user 52; paid 52; bets 52 1500 null; ins xe2 52
+check 'a lot of betting: turned down, as before' "$(held xe2)" 'not_sent'
+user 53; paid 53; ins e3 53
+check 'no betting: not asked' "$(held e3)" '-'
+user 54; run -c "insert into public.pre_screenings (user_id, grade, team_decision, team_decided_by, team_decided_at) values ('$(id 54)', '{\"gambling\": {\"count\": 2, \"bet\": {\"php\": 90, \"open\": 0}}}', 'good', 'Mia', now())"
+ins e4 54
+check 'let in by a person with betting: still asked' "$(line 54)" 'bet_explain'
+user 55; run -c "insert into public.pre_screenings (user_id, grade, team_decision, team_decided_by, team_decided_at) values ('$(id 55)', '{\"gambling\": {\"count\": 2, \"bet\": {\"php\": 90, \"open\": 0}}}', 'good', 'Mia', '2025-12-01')"
+ins e5 55
+check 'let in before the rule: left alone' "$(held e5)" '-'
+user 56; bets 56 200 null; run -c "insert into public.paper_passes (user_id, ends_at) values ('$(id 56)', now() + interval '1 day')"; ins e6 56
+check 'team pass: not asked' "$(held e6)" '-'
+
+user 57; paid 57; signed 57 40; hist 57 '1 hour' 30 0 "$(one 10 400)"
+check 'signed, under the limit: fine' "$(stage 57)" 'within'
+ins f1 57; check 'signed, under the limit: goes up' "$(held f1)" '-'
+user 58; paid 58; signed 58 40; hist 58 '1 hour' 30 0 "$(one 10 501)"
+check 'signed, over the limit' "$(stage 58)" 'over'
+ins f2 58; check 'over the limit: turned down' "$(held f2)" 'not_sent'
+check 'over the limit: the team is told the limit' "select facts->>'bet_limit' || ' ' || mode from public.request_declines where user_id = '$(id 58)'" '500 on'
+user 59; paid 59; signed 59 80; hist 59 '1 hour' 70 0 "$(one 60 400) || $(one 5 400)"
+check 'two months, each under the limit' "$(stage 59)" 'within'
+user 60; paid 60; signed 60 80; hist 60 '1 hour' 70 0 "$(one 20 400) || $(one 5 400)"
+check 'same month together over the limit' "$(stage 60)" 'over'
+user 61; paid 61; signed 61 5; hist 61 '1 hour' 30 0 "$(one 20 900)"
+check 'bets from before they signed do not count' "$(stage 61)" 'none'
+user 62; paid 62; signed 62 40; hist 62 '1 hour' 30 0 "$(one 10 100)" 2; ins f6 62
+check 'amounts not read: a person' "$(held f6)" 'team_check'
+user 63; paid 63; signed 63 40; ins f7 63
+check 'on the board' "$(held f7)" '-'
+hist 63 '0 hours' 30 0 "$(one 10 800)"
+check 'over while on the board: asked result' "select public.betting_proof_ask('$(id 63)')->>'stage'" 'over'
+check 'over while on the board: off, turned down' "$(held f7)" 'not_sent'
+user 64; paid 64; signed 64 40
+run -c "insert into public.loans (tracking_id, loan_amount, loan_status, borrower_user_id, on_hold_since, on_hold_reason) values ('f8', 20, 'Requested', '$(id 64)', now(), 'awaiting_proof')"
+hist 64 '0 hours' 30 0 "$(one 10 800)"
+run -c "select app_private.sync_proof_holds('$(id 64)')" > /dev/null
+check 'over, found while it waited: turned down' "$(held f8)" 'not_sent'
+
+user 65; paid 65; hist 65 '20 days' 50 20 "$(one 30 100) || $(one 25 60)"; signed 65 19; hist 65 '1 hour' 35 0 null
+check 'hidden: gone from the newer history' "$(stage 65)" 'hidden'
+check 'hidden: which days' "select app_private.bet_gate_state('$(id 65)')->'hidden'->0->>'php'" '100'
+ins g1 65; check 'hidden: off the board, a person decides' "$(held g1)" 'team_check'
+check 'hidden: the team sees it' "select jsonb_array_length(facts->'bet_hidden') from public.request_declines where user_id = '$(id 65)'" '2'
+user 66; paid 66; hist 66 '20 days' 50 20 "$(one 30 100)"; signed 66 19; hist 66 '1 hour' 35 0 "$(one 30 100)"
+check 'shown again: not hidden' "$(stage 66)" 'none'
+user 67; paid 67; hist 67 '20 days' 50 20 "$(one 30 100)"; signed 67 19; hist 67 '1 hour' 30 0 null
+check 'first day may be cut: not hidden' "$(stage 67)" 'none'
+user 68; paid 68; hist 68 '20 days' 50 20 "$(one 30 100)"; signed 68 19; hist 68 '1 hour' 35 0 null
+run -c "update public.income_documents set flags = '[{\"code\": \"gambling_not_checked\"}]' where user_id = '$(id 68)' and flags = '[]'"
+check 'our check failed: not hidden' "$(stage 68)" 'none'
+user 69; paid 69; hist 69 '20 days' 50 20 "$(one 30 100)"; signed 69 19; hist 69 '1 hour' 35 0 null
+run -c "update public.income_documents set extracted = extracted || jsonb_build_object('unseen', jsonb_build_array(jsonb_build_object('from', '$(day 31)', 'to', '$(day 29)'))) where user_id = '$(id 69)' and flags = '[]'"
+check 'day they did not show: not hidden' "$(stage 69)" 'none'
+
+user 70; paid 70; hist 70 '70 days' 100 70 "$(one 80 100)"; signed 70 69
+check 'signed: a history from before the last loan is too old' "select app_private.papers_history_ok('$(id 70)')" 'f'
+has 'signed: asked for the same app' "select app_private.papers_check('$(id 70)', '')->0->>'hint'" 'same GCash'
+run -c "insert into public.income_documents (user_id, doc_type, flags) values ('$(id 70)', 'bank_statement', '[]')"
+check 'signed: another account does not do' "select app_private.papers_history_ok('$(id 70)')" 'f'
+hist 70 '0 hours' 30 0 null
+check 'signed: a new one from the same app' "select app_private.papers_history_ok('$(id 70)')" 't'
+user 71; paid 71; hist 71 '70 days' 100 70 null
+check 'not signed: as before' "select app_private.papers_history_ok('$(id 71)')" 't'
+check 'nobody else may call it' "set role authenticated; select public.bet_explain_review('$E', true, 'x')" 'ERROR:  permission denied for function bet_explain_review'
 
 echo "betting_business_proof: $ok/$n passed"
 [ "$ok" = "$n" ]
