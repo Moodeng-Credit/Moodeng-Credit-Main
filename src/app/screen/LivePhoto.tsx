@@ -354,7 +354,7 @@ export default function LivePhoto({
          <input accept="image/*" className="hidden" onChange={(e) => void onFile(e.target.files?.[0], true)} ref={galleryRef} type="file" />
          {error ? <p className={errorClass}>{error}</p> : null}
          {picker.blocked && state !== 'review' ? (
-            <p className={errorClass}>Your camera won’t open in this app. Tap “{skipLabel}” below to go on.</p>
+            <p className={errorClass}>{`Your camera won’t open in this app. Tap “${skipLabel}” below to go on.`}</p>
          ) : null}
          {tip && state === 'review' ? (
             <div className="rounded-[14px] bg-[#fff6e0] px-4 py-3 text-[15px] leading-[21px] text-[#5a4300] dark:bg-[#2e2512] dark:text-[#f3dfa8]">

@@ -341,7 +341,7 @@ function PasswordSignUpPage() {
                            )}
                            {facebookInApp ? (
                               <p className="mt-2 max-w-[400px] text-center text-sm leading-5 text-[#5b5470]">
-                                 Works right here in {inApp.appName}: we&apos;ll email you an 8-digit code.
+                                 {`Works right here in ${inApp.appName}: we'll email you an 8-digit code.`}
                               </p>
                            ) : null}
                            <DividerWithText text="OR" lineColor="#9285A0" textColor="#877897" className="my-6" />

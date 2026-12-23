@@ -238,8 +238,11 @@ export function SendInBrowser({
             <details className="rounded-[12px] bg-white/70 px-3 py-2 text-[14px] leading-[20px] text-[#5a4300] dark:bg-black/20 dark:text-[#f3dfa8]">
                <summary className="cursor-pointer font-semibold">{`Or let ${app} use your photos`}</summary>
                <p className="mt-1">
-                  Phone <b>Settings</b> → <b>Apps</b> → <b>{app}</b> → <b>Permissions</b> → <b>Photos and videos</b> → <b>Allow all</b>.
-                  Then come back and tap again.
+                  {/* Their phone's own menu words: never translated. */}
+                  <span data-i18n-skip="">
+                     Phone <b>Settings</b> → <b>Apps</b> → <b>{app}</b> → <b>Permissions</b> → <b>Photos and videos</b> → <b>Allow all</b>.
+                  </span>{' '}
+                  <span>Then come back and tap again.</span>
                </p>
             </details>
          ) : null}

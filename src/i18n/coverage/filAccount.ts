@@ -1,0 +1,168 @@
+// Filipino (simple Taglish) for sign-in inside Facebook and TikTok, confirming the email, opening the page in Chrome or
+// Safari, changing a request, the proof link and the pre-screening's error lines (2026-12-24). Keyed by the exact English
+// text. Words on another app's own buttons and menus stay in English, so they match what the person sees there.
+// FIL: native check (the whole file)
+
+const byName: Record<string, string> = {};
+const APPS = ['Facebook', 'Messenger', 'Instagram', 'TikTok'];
+for (const app of APPS) {
+   byName[`Google sign-in doesn't work inside ${app}.`] = `Hindi gumagana ang Google sign-in sa loob ng ${app}.`;
+   byName[`Works right here in ${app}: we'll email you an 8-digit code.`] =
+      `Gumagana rito mismo sa ${app}: ie-email namin sa iyo ang 8-digit code.`;
+   byName[`That ${app} name doesn't look right.`] = `Parang mali ang ${app} name na iyan.`;
+}
+byName["Google sign-in doesn't work inside this app."] = 'Hindi gumagana ang Google sign-in sa loob ng app na ito.';
+for (const browser of ['Chrome', 'Safari']) {
+   for (const app of APPS) {
+      byName[`Google sign-in works in ${browser}, not inside ${app}.`] =
+         `Gumagana ang Google sign-in sa ${browser}, hindi sa loob ng ${app}.`;
+   }
+   byName[`. Moodeng opens in ${browser}, already signed in.`] = `. Magbubukas ang Moodeng sa ${browser}, naka-sign in na.`;
+   byName[`If ${browser} opens without Moodeng, paste it in the address bar.`] =
+      `Kung bumukas ang ${browser} pero walang Moodeng, i-paste ito sa address bar.`;
+   byName[`So you can paste it if ${browser} opens without Moodeng.`] = `Para ma-paste mo kung bumukas ang ${browser} pero walang Moodeng.`;
+   byName[`${browser} opens straight on sign-up.`] = `Diretso sa sign-up ang bubuksan ng ${browser}.`;
+   byName[`Add them in ${browser}. No sign-in needed.`] = `I-add ang mga ito sa ${browser}. Hindi kailangang mag-sign in.`;
+}
+for (const icon of ['⋮', '⋯']) byName[`Tap ${icon} at the top right`] = `I-tap ang ${icon} sa kanang itaas`;
+for (const item of ['Open in Chrome', 'Open in external browser']) byName[`Tap “${item}”`] = `I-tap ang “${item}”`;
+for (const month of ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']) {
+   byName[`by ${month} 5, 2026`] = `hanggang ${month} 5, 2026`;
+}
+
+export const filipinoCoverageAccount: Record<string, string> = {
+   ...byName,
+
+   // Sign in with Google from inside another app
+   'at the top right, choose': 'sa kanang itaas, piliin ang',
+   ', then tap Google there. Or use email below.': ', tapos i-tap ang Google doon. O gamitin ang email sa ibaba.',
+   ', then tap Google there.': ', tapos i-tap ang Google doon.',
+   'For Google, tap': 'Para sa Google, i-tap ang',
+   'TikTok and email work here.': 'Gumagana rito ang TikTok at email.',
+
+   // Confirm the email, then a password (accounts that started without one)
+   'Email confirmed ✅': 'Na-confirm na ang email ✅',
+   'Last step: set a password so you can sign in from any phone or browser.':
+      'Huling step: gumawa ng password para makapag-sign in ka sa kahit anong phone o browser.',
+   'At least 8 characters': 'Hindi bababa sa 8 characters',
+   'Open your email app and find our email sent to': 'Buksan ang email app mo at hanapin ang email namin na ipinadala sa',
+   'Your email': 'Email mo',
+   'your email': 'email mo',
+   'Type the 8-digit code from the email we sent to': 'I-type ang 8-digit code mula sa email na ipinadala namin sa',
+   'Or type the 8-digit code from the email we sent to': 'O i-type ang 8-digit code mula sa email na ipinadala namin sa',
+   '(check spam too).': '(tingnan din ang spam).',
+   'Confirm email': 'I-confirm ang email',
+
+   // Add a phone number, saving
+   'Enter the code we texted to 0917 123 4567.': 'Ilagay ang code na tinext namin sa 0917 123 4567.',
+   'Saving...': 'Sine-save...',
+   'Resending...': 'Ipinapadala ulit...',
+   'Notifications are blocked in your browser settings. Allow them there, then try again.':
+      'Naka-block ang notifications sa settings ng browser mo. I-allow doon, tapos subukan ulit.',
+   'Push notifications on this device': 'Push notifications sa device na ito',
+
+   // Instagram or TikTok name
+   'Add your Instagram or TikTok. One is enough.': 'Ilagay ang Instagram o TikTok mo. Kahit isa lang.',
+   'Check it': 'Tingnan',
+   "I don't use these": 'Hindi ko ginagamit ang mga ito',
+
+   // Change a request
+   'Edit your request': 'Baguhin ang request mo',
+   'Close edit request': 'Isara',
+   'How much (USDC)': 'Magkano (USDC)',
+   '30 days to pay': '30 araw para magbayad',
+   '7 to 40 days away': '7 hanggang 40 araw mula ngayon',
+   "What it's for": 'Para saan ito',
+   'Borrow $20.00, pay back': 'Hihiram ng $20.00, magbabayad ng',
+   'in 2 parts:': 'sa 2 hati:',
+   'You can only lower the amount here (up to $20). To borrow more, delete this request and ask again.':
+      'Babaan lang ang puwede rito (hanggang $20). Para humiram ng mas malaki, i-delete ang request na ito at mag-request ulit.',
+   'Pick a date 7 to 40 days from today.': 'Pumili ng petsa na 7 hanggang 40 araw mula ngayon.',
+
+   // Loan request: what they pay back is low
+   'For $20.00 over a month or less, moo-lenders usually look for at least':
+      'Para sa $20.00 na isang buwan o mas maikli, kadalasang hanap ng moo-lenders ang hindi bababa sa',
+   'For $20.00 over about 2 months, moo-lenders usually look for at least':
+      'Para sa $20.00 na mga 2 buwan, kadalasang hanap ng moo-lenders ang hindi bababa sa',
+   'For $20.00 over about 1.5 months, moo-lenders usually look for at least':
+      'Para sa $20.00 na mga 1.5 buwan, kadalasang hanap ng moo-lenders ang hindi bababa sa',
+   'back — about 10% a month. Requests below that rarely get funded.':
+      'na ibabalik, mga 10% kada buwan. Bihirang ma-fund ang mas mababa roon.',
+   'Use $24.00': 'Gamitin ang $24.00',
+   'Keep $24.00 and send': 'Hayaan sa $24.00 at i-send',
+   '30 days to pay: the day after your payday. On time = probably a bigger limit next time.':
+      '30 araw para magbayad: isang araw pagkatapos ng sahod mo. On time = malamang mas mataas na limit sa susunod.',
+
+   // The proof link
+   'Please sign your promise first, above.': 'Pirmahan muna ang pangako mo sa itaas.',
+   'This link is closed. Message us on Facebook and we’ll help.':
+      'Sarado na ang link na ito. I-message kami sa Facebook at tutulungan ka namin.',
+   'Message us on Facebook and we’ll send you a new one.': 'I-message kami sa Facebook at padadalhan ka namin ng bago.',
+   'Tell us why, or what you can send instead': 'Sabihin kung bakit, o kung ano ang puwede mong i-send',
+   '1 file sent before': '1 file na na-send dati',
+   '2 files sent before': '2 files na na-send dati',
+   'That’s 10, the most here at one time. Send these first, then add the rest.':
+      '10 na iyan, ang pinakamarami rito nang sabay. I-send muna ang mga ito, tapos idagdag ang iba.',
+   'Uploading 2 of 5': 'Ina-upload ang 2 sa 5',
+   'Signed ✅': 'Pirmado na ✅',
+
+   // Pre-screening: photos of them at work
+   'We can’t see you in this photo yet. A photo of you at your farm, or your crops, works great 🙂':
+      'Hindi ka pa namin makita sa photo. Ayos ang photo mo sa bukid, o ang mga tanim mo 🙂',
+   'Too many tries. Take the photo now.': 'Masyado nang maraming subok. Kunan na ang photo ngayon.',
+   'Could not start. Check your connection.': 'Hindi nakapagsimula. Tingnan ang internet mo.',
+   'Your camera didn’t start. Tap the button again.': 'Hindi bumukas ang camera mo. I-tap ulit ang button.',
+   'Tap the button again to open your camera.': 'I-tap ulit ang button para buksan ang camera mo.',
+   'Could not take the photo. Try again.': 'Hindi nakunan ang photo. Subukan ulit.',
+   'That photo is older than 2 months. Pick a newer one, or take a new one.':
+      'Mahigit 2 buwan na ang photo na iyan. Pumili ng mas bago, o kumuha ng bago.',
+   'That photo is old. Please take a new one now.': 'Luma na ang photo na iyan. Kumuha ng bago ngayon.',
+   'Could not open that photo. Try again.': 'Hindi mabuksan ang photo na iyan. Subukan ulit.',
+   'Your camera won’t open in this app. Tap “Continue” below to go on.':
+      'Hindi mabuksan ang camera mo sa app na ito. I-tap ang “Magpatuloy” sa ibaba.',
+   'Your camera won’t open in this app. Tap “Skip for now” below to go on.':
+      'Hindi mabuksan ang camera mo sa app na ito. I-tap ang “I-skip muna” sa ibaba.',
+   'Try another photo': 'Ibang photo',
+   'Use this one': 'Gamitin ito',
+
+   // Pre-screening: its other lines
+   'Your camera didn’t start. Use your phone’s camera, or type your answer.':
+      'Hindi bumukas ang camera mo. Gamitin ang camera ng phone mo, o i-type ang sagot mo.',
+   'Tap Record again to open your camera.': 'I-tap ulit ang button para buksan ang camera mo.',
+   'Too short. Please answer the question.': 'Masyadong maikli. Sagutin ang tanong.',
+   'Write 2–3 sentences, like you would say it': 'Magsulat ng 2–3 pangungusap, parang sinasabi mo lang',
+   'Your photo at work didn’t reach us. Take it again, then tap Next.':
+      'Hindi dumating ang photo mo sa trabaho. Kunan ulit, tapos i-tap ang “Susunod”.',
+   'Tell us which bills, like electricity or rent, so we understand.':
+      'Sabihin kung anong bills, tulad ng kuryente o upa, para maintindihan namin.',
+   'Could not send. Check your connection and tap Next again.': 'Hindi na-send. Tingnan ang internet mo at i-tap ulit ang “Susunod”.',
+   'Could not send your files. Check your connection and tap Send again.':
+      'Hindi na-send ang files mo. Tingnan ang internet mo at i-send ulit.',
+   'Could not load the next step. Check your connection and tap Next again.':
+      'Hindi mabuksan ang susunod na step. Tingnan ang internet mo at i-tap ulit ang “Susunod”.',
+   'You can still sign up.': 'Puwede ka pa ring mag-sign up.',
+   'The team says you can keep going.': 'Sabi ng team, puwede kang magpatuloy.',
+   'You’re all set here': 'Okay na ang lahat dito',
+   'Go to Moodeng': 'Pumunta sa Moodeng',
+   '🤳 Record a short video of yourself (camera needed)': '🤳 Mag-record ng maikling video mo (kailangan ng camera)',
+   '💼 Show us your job with your camera': '💼 Ipakita ang trabaho mo gamit ang camera',
+   '📄 Send 1 month of proof of income': '📄 Mag-send ng 1 buwan na proof of income',
+   '💰 A few taps about your money, and proof of your income': '💰 Ilang tap tungkol sa pera mo, at proof ng kita mo',
+   '🩺 One health question': '🩺 Isang tanong tungkol sa kalusugan',
+   'Video 1 of 3': 'Video 1 ng 3',
+   'So we know who we’ll meet on the call.': 'Para kilala namin kung sino ang makakausap sa call.',
+   'A bit more please — 1 or 2 sentences.': 'Dagdagan pa nang kaunti, 1 o 2 pangungusap.',
+   'Is this loan for it?': 'Para ba roon ang loan na ito?',
+   'Add it above, then tap Next.': 'Idagdag sa itaas, tapos i-tap ang “Susunod”.',
+   'Send my permit': 'I-send ang permit ko',
+   'Send my COE': 'I-send ang COE ko',
+   'Continue with the one I sent': 'Ituloy gamit ang na-send ko',
+   'Say:': 'Sabihin:',
+   'Optional. A photo or PDF of your COE.': 'Hindi kailangan. Photo o PDF ng COE mo.',
+   'The page with your name and the end date.': 'Ang page na may pangalan mo at petsa kung hanggang kailan.',
+   'Screenshots or PDF. Up to 6 files.': 'Screenshots o PDF. Hanggang 6 na files.',
+   'Send 1 file': 'I-send ang 1 file',
+   'Send 2 files': 'I-send ang 2 files',
+   '✓ 1 file sent': '✓ 1 file na-send na',
+   '✓ 2 files sent': '✓ 2 files na-send na'
+};

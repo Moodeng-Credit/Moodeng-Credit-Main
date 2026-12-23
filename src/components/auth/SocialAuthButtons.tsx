@@ -293,16 +293,16 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
                   {handOffSteps ? (
                      inApp.os === 'ios' ? (
                         <>
-                           Tap <b>•••</b> at the top, choose <b>Open in Browser</b>, then tap Google there. Or use email below.
+                           Tap <b>•••</b> at the top, choose <b data-i18n-skip="">Open in Browser</b>, then tap Google there. Or use email below.
                         </>
                      ) : (
                         <>
-                           Tap <b>⋮</b> at the top right, choose <b>Open in Chrome</b>, then tap Google there. Or use email below.
+                           Tap <b>⋮</b> at the top right, choose <b data-i18n-skip="">Open in Chrome</b>, then tap Google there. Or use email below.
                         </>
                      )
                   ) : (
                      <>
-                        Google sign-in doesn&apos;t work inside {inApp.appName ?? 'this app'}.{' '}
+                        {`Google sign-in doesn't work inside ${inApp.appName ?? 'this app'}.`}{' '}
                         {facebookPrimary
                            ? 'Facebook and email work here.'
                            : tiktokInApp
@@ -409,16 +409,16 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
                {handOffSteps ? (
                   inApp.os === 'ios' ? (
                      <>
-                        For Google, tap <b>•••</b> at the top, choose <b>Open in Browser</b>, then tap Google there.
+                        For Google, tap <b>•••</b> at the top, choose <b data-i18n-skip="">Open in Browser</b>, then tap Google there.
                      </>
                   ) : (
                      <>
-                        For Google, tap <b>⋮</b> at the top right, choose <b>Open in Chrome</b>, then tap Google there.
+                        For Google, tap <b>⋮</b> at the top right, choose <b data-i18n-skip="">Open in Chrome</b>, then tap Google there.
                      </>
                   )
                ) : (
                   <>
-                     Google sign-in works in {handOffBrowser}, not inside {inApp.appName}.{' '}
+                     {`Google sign-in works in ${handOffBrowser}, not inside ${inApp.appName}.`}{' '}
                      {inApp.os === 'android' ? (
                         <a
                            href={buildAndroidIntentUrl(window.location.href)}

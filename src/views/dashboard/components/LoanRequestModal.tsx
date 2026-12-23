@@ -3981,10 +3981,11 @@ export default function LoanRequestModal({
                   <div className="flex flex-col gap-2">
                      <p className="text-[19px] font-bold text-[#2d2438]">A little low for moo-lenders</p>
                      <p className="text-[15px] leading-[21px] text-[#594d65]">
-                        For ${Number(loanAmount).toFixed(2)} over{' '}
-                        {returnNudge.months <= 1 ? 'a month or less' : `about ${Math.round(returnNudge.months * 10) / 10} months`},
-                        moo-lenders usually look for at least <b>${returnNudge.amount.toFixed(2)}</b> back — about 10% a month. Requests
-                        below that rarely get funded.
+                        {returnNudge.months <= 1
+                           ? `For $${Number(loanAmount).toFixed(2)} over a month or less, moo-lenders usually look for at least`
+                           : `For $${Number(loanAmount).toFixed(2)} over about ${Math.round(returnNudge.months * 10) / 10} months, moo-lenders usually look for at least`}{' '}
+                        <b>${returnNudge.amount.toFixed(2)}</b>{' '}
+                        <span>back — about 10% a month. Requests below that rarely get funded.</span>
                      </p>
                   </div>
                   <button
@@ -3995,7 +3996,7 @@ export default function LoanRequestModal({
                      }}
                      type="button"
                   >
-                     Use ${returnNudge.amount.toFixed(2)}
+                     {`Use $${returnNudge.amount.toFixed(2)}`}
                   </button>
                   <button
                      className="w-full rounded-full px-4 py-2 text-[15px] font-semibold text-[#6b55f7]"
@@ -4007,7 +4008,7 @@ export default function LoanRequestModal({
                      }}
                      type="button"
                   >
-                     Keep ${Number(totalRepaymentAmount).toFixed(2)} and send
+                     {`Keep $${Number(totalRepaymentAmount).toFixed(2)} and send`}
                   </button>
                </div>
             </div>

@@ -791,7 +791,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                        className={`text-[14px] font-semibold ${askedAgain ? 'text-[#7b6b8c] dark:text-[#b9abcc]' : 'text-[#2f8a3c]'}`}
                                     >
                                        {askedAgain ? '' : '✓ '}
-                                       {earlier} {earlier === 1 ? 'file' : 'files'} sent before
+                                       <span>{`${earlier} ${earlier === 1 ? 'file' : 'files'} sent before`}</span>
                                     </p>
                                  ) : null}
                                  {mine.length ? (
@@ -853,7 +853,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                  })()}
                                  {overFull === item.id ? (
                                     <p className="text-[14px] font-semibold text-[#b4540a] dark:text-[#ffb067]" role="alert">
-                                       That’s {MAX_FILES_PER_ITEM}, the most here at one time. Send these first, then add the rest.
+                                       {`That’s ${MAX_FILES_PER_ITEM}, the most here at one time. Send these first, then add the rest.`}
                                     </p>
                                  ) : null}
                                  {mine.length < MAX_FILES_PER_ITEM ? (

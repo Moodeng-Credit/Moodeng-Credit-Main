@@ -86,7 +86,7 @@ export function SocialHandlesStep({
                         </a>
                      ) : null}
                   </label>
-                  {bad(site) ? <p className="px-1 text-[13px] text-red-600 dark:text-red-400">That {label} name doesn&apos;t look right.</p> : null}
+                  {bad(site) ? <p className="px-1 text-[13px] text-red-600 dark:text-red-400">{`That ${label} name doesn't look right.`}</p> : null}
                </div>
             ))}
          </div>

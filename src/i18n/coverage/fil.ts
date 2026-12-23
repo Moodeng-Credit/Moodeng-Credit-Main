@@ -1,4 +1,5 @@
 import { filipinoCoverageA } from '@/i18n/coverage/filA';
+import { filipinoCoverageAccount } from '@/i18n/coverage/filAccount';
 import { filipinoCoverageB } from '@/i18n/coverage/filB';
 import { filipinoCoverageC } from '@/i18n/coverage/filC';
 import { filipinoCoverageDocuments } from '@/i18n/coverage/filDocuments';
@@ -21,5 +22,6 @@ export const screenCoverage: Record<string, string> = {
    ...filipinoCoverageI,
    ...filipinoCoverageDocuments,
    ...filipinoCoverageGaps,
+   ...filipinoCoverageAccount,
    ...filipinoCoverageLanding
 };

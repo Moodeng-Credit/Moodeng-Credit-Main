@@ -188,7 +188,7 @@ export default function MenuGuide({
                      ))}
                      <div className={`flex items-center gap-3 rounded-lg px-2 py-2 font-semibold ${RING.replace('ring-offset-white', 'ring-offset-[#1c1c1e]')}`}>
                         <span className="flex size-5 items-center justify-center rounded bg-white text-[13px] font-black leading-none text-[#1c1c1e]">↗</span>
-                        {menuItem}
+                        <span data-i18n-skip="">{menuItem}</span>
                      </div>
                      <div className="flex items-center gap-3 px-2 py-2.5 opacity-30">
                         <span className="size-5 rounded-full bg-white/60" />
@@ -207,7 +207,7 @@ export default function MenuGuide({
                   <div className="px-2 py-1.5">
                      <div className={`flex items-center gap-2 rounded-lg px-2 py-1.5 font-semibold ${RING}`}>
                         <span aria-hidden="true">{isAndroid ? '🌐' : '🧭'}</span>
-                        {menuItem}
+                        <span data-i18n-skip="">{menuItem}</span>
                      </div>
                   </div>
                   {isAndroid ? <TapFinger left="62%" top="55%" /> : null}
@@ -215,7 +215,7 @@ export default function MenuGuide({
             </Step>
 
             <p className="text-[14px] leading-[20px] text-white/70">
-               Don&apos;t see it? It may say <b>{isAndroid ? 'Open in browser' : 'Open in Safari'}</b>.
+               Don&apos;t see it? It may say <b data-i18n-skip="">{isAndroid ? 'Open in browser' : 'Open in Safari'}</b>.
                {opensOnSignUp ? ` ${browser} opens straight on sign-up.` : ''}
             </p>
          </div>
