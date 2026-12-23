@@ -28,6 +28,7 @@ import {
 import { answerRows, type DossierLoad, dueWords, moveOf } from '@/app/admin/requestWalkModel';
 import RequestWho from '@/app/admin/RequestWho';
 import { sharedDossier } from '@/app/admin/sharedLoads';
+import TeamNotes from '@/app/admin/TeamNotes';
 import { useRequestFiles } from '@/app/admin/useRequestFiles';
 
 const STEP_LOOK: Record<StepState, { tone: BentoTone; said: string }> = {
@@ -265,7 +266,9 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
                               className="bento-field"
                            />
                         </label>
-                        <p className="bento-dim mt-2">Saved with your name. Their proof link is marked as looked at.</p>
+                        <p className="bento-dim mt-2">
+                           Saved with your name. Anything still open is kept as a team note. Their proof link is marked as looked at.
+                        </p>
                         <div className="mt-3 grid gap-3">
                            <button type="submit" disabled={busy || note.trim().length < 3} className="bento-btn" data-kind="go">
                               {busy ? 'Approving…' : row.approve.label}
@@ -329,6 +332,8 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
                ) : null}
             </div>
          </div>
+
+         <TeamNotes look="bento" userId={row.userId} />
 
          <RequestAnswers
             rows={rows}
