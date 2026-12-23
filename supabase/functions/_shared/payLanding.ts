@@ -1,6 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { otherAccounts, ownHistory } from './docAccounts.ts';
+import { currencyOf, moneyText } from './foreignPay.ts';
 import { savePayRouteCheck } from './payRoute.ts';
 import { type Extracted, salaryFlags, slipsOf } from './incomeDocs.ts';
 import { HISTORY_MAX_LINES, mergeTransactions } from './intakeHistory.ts';
@@ -129,6 +130,8 @@ export type LandingStatus = 'landed' | 'not_landed' | 'no_history' | 'no_payslip
 export type Landing = {
    status: LandingStatus;
    payslip_net: number | null;
+   /** What payslip_net is in ("JPY"). A row saved before 2026-12-23 has none: pesos, or not known. */
+   currency: string;
    payday: string | null;
    landed_on: string | null;
    landed_in: string | null;
@@ -173,7 +176,6 @@ const dayOf = (d: string | null | undefined): string | null => {
 };
 const ms = (d: string) => Date.parse(d);
 const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 /** A printed date as YYYY-MM-DD: 2026-11-30, 11/30/2026, Nov 30, 2026, 30 Nov 2026. Null when not sure. Pure. */
@@ -389,6 +391,7 @@ export const payLandingOf = (payslips: SalaryDoc[], all: SalaryDoc[], today = ma
    const histories = all.filter((h) => !h.beside_payslip);
    const base = {
       payslip_net: newest?.payslip?.net_pay ?? null,
+      currency: currencyOf(newest?.currency),
       payday: paydayOf(newest),
       landed_on: null,
       landed_in: null,
@@ -430,10 +433,11 @@ export const payLandingOf = (payslips: SalaryDoc[], all: SalaryDoc[], today = ma
                histories: all.length,
                status: 'landed',
                payslip_net: net,
+               currency: currencyOf(slip.currency),
                payday,
                landed_on: on,
                landed_in: history.institution ?? null,
-               detail: `Payslip net ${peso(net)}${payday ? ` (payday ${payday})` : ''} landed${on ? ` on ${on}` : ''} in ${where}.`
+               detail: `Payslip net ${moneyText(net, slip.currency)}${payday ? ` (payday ${payday})` : ''} landed${on ? ` on ${on}` : ''} in ${where}.`
             };
          }
          if (history.beside_payslip) continue;
@@ -451,7 +455,7 @@ export const payLandingOf = (payslips: SalaryDoc[], all: SalaryDoc[], today = ma
       return {
          ...base,
          status: 'no_history',
-         detail: `Payslip net ${peso(base.payslip_net ?? 0)} (payday ${base.payday}), but no money history to look in.`
+         detail: `Payslip net ${moneyText(base.payslip_net ?? 0, base.currency)} (payday ${base.payday}), but no money history to look in.`
       };
    if (missed) {
       const net = missed.slip.payslip?.net_pay ?? 0;
@@ -459,8 +463,9 @@ export const payLandingOf = (payslips: SalaryDoc[], all: SalaryDoc[], today = ma
          ...base,
          status: 'not_landed',
          payslip_net: net,
+         currency: currencyOf(missed.slip.currency),
          payday: missed.payday,
-         detail: `Payslip net ${peso(net)} (payday ${missed.payday}) is not in ${missed.history.institution ?? 'their history'} around payday. Maybe paid in cash or into another account: ask where it arrives.`
+         detail: `Payslip net ${moneyText(net, missed.slip.currency)} (payday ${missed.payday}) is not in ${missed.history.institution ?? 'their history'} around payday. Maybe paid in cash or into another account: ask where it arrives.`
       };
    }
    // The words "The payslip says it is paid to" are read by app_private.pay_lands_from (20261215250000): keep them.

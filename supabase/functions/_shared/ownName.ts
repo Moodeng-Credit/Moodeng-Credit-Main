@@ -1,5 +1,7 @@
 // Is the name printed on a paper or a bank line the borrower's own? Used by "What doesn't add up" (notAddingUp.ts), the pay
 // card's check (payRoute.ts) and the check of the video answers (videoQuestions.ts). Pure: no I/O.
+import { isJapanesePay } from './foreignPay.ts';
+
 const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const MASK = /[*•●]|x{3,}/;
 /** A name's words; a masked one ("NI*** PA****") keeps only the letters before the mask. Pure. */
@@ -14,6 +16,7 @@ export const nameWords = (name: string): Array<{ letters: string; masked: boolea
 
 /** A payroll line often prints the worker's own name next to these: then the name says nothing about the sender. */
 const PAY_LINE = /\b(payroll|salary|sahod|sweldo|wages?|pay\s?out|credit memo)\b/i;
+const saysPay = (text: string) => PAY_LINE.test(text) || isJapanesePay(text);
 /** Words beside a name on a bank line: nobody's name. */
 export const LINE_WORDS = new Set(
    'via from to instapay pesonet ref reference no number account acct transfer transferred mobile app online received sent money gcash maya paymaya bank'.split(' ')
@@ -66,7 +69,7 @@ export const onlyTheirName = (line: string, name: string | null | undefined): bo
  * all ask here, so they never say two things about one payment. Pure.
  */
 export const ownNameOnLine = (line: string, names: readonly (string | null | undefined)[]): boolean =>
-   !PAY_LINE.test(line) && names.some((name) => onlyTheirName(line, name));
+   !saysPay(line) && names.some((name) => onlyTheirName(line, name));
 
 /** A Philippine mobile number as its last ten digits ("+63 917 …", "0917…"), or null. */
 const mobileKey = (s: string | null | undefined): string | null => /^(?:63|0)?(9\d{9})$/.exec((s ?? '').replace(/\D/g, ''))?.[1] ?? null;
@@ -77,7 +80,7 @@ const mobileKey = (s: string | null | undefined): string | null => /^(?:63|0)?(9
  */
 export const fromOwnNumber = (line: string, numbers: readonly (string | null | undefined)[]): boolean => {
    const sender = mobileKey(/\bfrom\s+(\+?\d[\d\s-]{8,14}\d)(?![\d*•●])/i.exec(line)?.[1]);
-   return sender !== null && !PAY_LINE.test(line) && numbers.some((n) => mobileKey(n) === sender);
+   return sender !== null && !saysPay(line) && numbers.some((n) => mobileKey(n) === sender);
 };
 
 const SAYS_EMPLOYER = /\b(employer|compan(?:y|ies)|salary|sahod|sweldo|payroll|wages?|boss|amo|manager|agency|(?:my|from) (?:work|job))\b/i;

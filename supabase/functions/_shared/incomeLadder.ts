@@ -5,9 +5,10 @@
 // full month by the period it covers (a ₱9k half-month payslip ≈ ₱18k a month); anything else (bank statement, GCash) the biggest regular
 // deposit that looks like pay (metrics.pay, 2026-12-01; rows read before then: the biggest regular
 // deposit), else money in per month less what is plainly not income (metrics.income_in). Mirrors app_private.income_doc_monthly_php
-// (migration 20261127030000), which the income ceiling uses for team-approved documents from the last
+// (latest: 20261223233000_foreign_pay.sql), which the income ceiling uses for team-approved documents from the last
 // 3 months.
 import { ladderGroupForMonthlyPhp } from './creditAndPoints.ts';
+import { currencyOf, toPhp } from './foreignPay.ts';
 
 export type DocMonthlyInput = {
    currency?: string | null;
@@ -42,22 +43,32 @@ export const countedPay = (gross: number | null | undefined, net: number | null 
    return g > 0 ? g : n > 0 ? n : null;
 };
 
+/**
+ * In pesos, whatever currency the document is in (2026-12-23: a payslip in yen counted for nothing). No figure for a
+ * currency we have no rate for, nor for rupiah: Indonesia has its own limits. Pure.
+ */
 export const docMonthlyPhp = (input: DocMonthlyInput): number | null => {
-   if ((input.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
+   if (currencyOf(input.currency) === 'IDR') return null;
+   const own = monthlyInOwnCurrency(input);
+   const php = own == null ? null : toPhp(own, input.currency);
+   return php == null ? null : Math.round(php);
+};
+
+const monthlyInOwnCurrency = (input: DocMonthlyInput): number | null => {
    const net = countedPay(input.gross_pay, input.net_pay) ?? 0;
    if (input.doc_type === 'payslip' && net > 0) {
       // Never multiplied up from under ~12 days (0.4 month): a 9-day "Oct 1–9" payslip showing ₱20.5k net
       // was read as ₱68k a month and put someone on the top tier (2026-12-03). A half-month cutoff still doubles.
       const months = Number(input.months_covered ?? 0);
-      return Math.round(months >= MIN_SCALE_MONTHS && months <= 3 ? net / months : net);
+      return months >= MIN_SCALE_MONTHS && months <= 3 ? net / months : net;
    }
    // A small transfer seen in two months is not income (a store owner read as ₱1,000/month, 2026-12-01).
    const regular = Number(input.pay !== undefined ? (input.pay?.monthly ?? 0) : (input.regular_deposits?.[0]?.amount ?? 0));
-   if (regular > 0) return Math.round(regular);
+   if (regular > 0) return regular;
    // Turnover is not income (2026-12-12): own-account moves, loans, reversals and same-day in-and-out are out.
    const monthlyIn = Number(input.income_in !== undefined ? (input.income_in ?? 0) : (input.monthly_in ?? 0));
-   if (monthlyIn > 0) return Math.round(monthlyIn);
-   return net > 0 ? Math.round(net) : null;
+   if (monthlyIn > 0) return monthlyIn;
+   return net > 0 ? net : null;
 };
 
 // Sign-up answer (users.monthly_income) in pesos, as the team thinks about it. The first four are the old

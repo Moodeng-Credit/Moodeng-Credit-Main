@@ -587,3 +587,14 @@ Deno.test('two reads at once: the one that started first never saves over the on
       ['no_history']
    );
 });
+
+Deno.test('a payslip in yen: the landing keeps the currency and never says pesos', () => {
+   const yen = { ...slip('2026-10-01', '2026-10-31', 200000), currency: 'JPY' };
+   const found = payLandingOf(payslipsOf([{ source: 'doc', group: 'a', extracted: yen, created_at: null, send: 'a' }]), historiesOf([{ source: 'doc', group: 'b', extracted: { ...hist('2026-10-25', '2026-11-20', [['2026-10-31', 200000]], 'JP Bank'), doc_type: 'bank_statement', currency: 'JPY' }, created_at: null, send: 'b' }]));
+   assertEquals([found.status, found.payslip_net, found.currency], ['landed', 200000, 'JPY']);
+   assert(found.detail.startsWith('Payslip net JPY 200,000 '), found.detail);
+   const none = payLandingOf(payslipsOf([{ source: 'doc', group: 'a', extracted: yen, created_at: null, send: 'a' }]), []);
+   assert(none.detail.includes('JPY 200,000') && !none.detail.includes('₱'), none.detail);
+   const pesos = payLandingOf(payslipsOf([{ source: 'doc', group: 'a', extracted: slip('2026-10-01', '2026-10-31', 20000), created_at: null, send: 'a' }]), []);
+   assertEquals([pesos.currency, pesos.detail.includes('₱20,000')], ['PHP', true]);
+});

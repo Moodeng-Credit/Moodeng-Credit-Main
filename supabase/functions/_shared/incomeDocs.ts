@@ -5,6 +5,7 @@ import { chatPasswords, noteLockedPdfsLater, openPathOf } from './lockedPdfs.ts'
 import { loadPasswordAccount, opensWith, unlockLockedPdfs, unlockTeamLine, withTypedPassword } from './pdfUnlock.ts';
 
 import { postDiscord } from './discord.ts';
+import { isJapanesePay, PER_USD } from './foreignPay.ts';
 import { adminProfileUrl } from './adminProfile.ts';
 import { answersPost, incomePost } from './incomePost.ts';
 import { stampIncomePost } from './teamPostStamp.ts';
@@ -104,10 +105,8 @@ export const READER_MODEL = MODEL;
 // model with thinking on is cheap (one call per send).
 export const OPINION_MODEL = 'deepseek-v4-pro';
 const TOO_LONG = 'document too long to read in one pass';
-// Rough rates for the affordability checks only; close enough to compare sizes.
-// The Gulf currencies and the Hong Kong dollar are pegged: many borrowers work there and are paid in them. A currency
-// that is not here is "not compared": never read as pesos.
-export const PER_USD: Record<string, number> = { USD: 1, PHP: 57, IDR: 16300, THB: 33, QAR: 3.64, SAR: 3.75, AED: 3.67, OMR: 0.385, BHD: 0.376, KWD: 0.307, HKD: 7.8 };
+// The rates (rough, for comparing sizes) are in foreignPay.ts. A currency that is not there is "not compared".
+export { PER_USD };
 /** What the borrower types as their income is in one of these, so only these are held against it. */
 const STATED_IN = new Set(['PHP', 'IDR', 'THB']);
 
@@ -295,7 +294,8 @@ const PAY_MIN_SHARE_OF_IN = 0.25;
 const PAYROLL_MIN_SHARE_OF_IN = 0.1;
 // Pay lands at most about weekly; dozens of similar store sales in a month are sales, not a salary.
 const PAY_MAX_PER_MONTH = 5;
-const PAYROLL_DEPOSIT = /\b(payroll|salary|sahod|gaji)\b/i;
+const PAYROLL_WORD = /\b(payroll|salary|sahod|gaji)\b/i;
+const isPayroll = (text: string) => PAYROLL_WORD.test(text) || isJapanesePay(text);
 
 // ---- Money in that is not income (George 2026-12-12: turnover is not income) ----------------------
 // With no payslip and no pay deposit, ALL money in stood in for income: a wallet that ₱104k passed through in
@@ -377,7 +377,7 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
          if (back >= t.amount) return;
       }
       // A deposit that says payroll/salary is pay even when it is cashed out the same day.
-      if (t.amount < IN_AND_OUT_MIN || PAYROLL_DEPOSIT.test(t.description)) return;
+      if (t.amount < IN_AND_OUT_MIN || isPayroll(t.description)) return;
       const day = Date.parse(t.date.slice(0, 10));
       const slack = Math.max(30, t.amount * 0.005);
       const pair = debits.find((d) => !used.has(d.i) && d.day >= day && d.day - day <= 86_400_000 && d.amount >= t.amount - 1 && d.amount <= t.amount + slack);
@@ -458,7 +458,7 @@ export const computeMetrics = (doc: Extracted): Metrics => {
             payday: median(g.days),
             spanDays: g.times.length ? (Math.max(...g.times) - Math.min(...g.times)) / 86_400_000 : 0
          }))
-         .filter((g) => g.spanDays >= PAY_MIN_SPAN_DAYS && g.monthly >= monthlyIn * (PAYROLL_DEPOSIT.test(g.description) ? PAYROLL_MIN_SHARE_OF_IN : PAY_MIN_SHARE_OF_IN))
+         .filter((g) => g.spanDays >= PAY_MIN_SPAN_DAYS && g.monthly >= monthlyIn * (isPayroll(g.description) ? PAYROLL_MIN_SHARE_OF_IN : PAY_MIN_SHARE_OF_IN))
          .sort((a, b) => b.monthly - a.monthly)
          .map(({ spanDays: _span, ...g }) => g)[0] ?? null;
 
@@ -732,7 +732,7 @@ export const jobStability = (doc: Extracted, metrics: Metrics): JobStability => 
    if (doc.doc_type === 'payslip' && employer && GOV_EMPLOYER.test(employer)) return { kind: 'government', why: `government payroll (${employer})` };
    if (doc.doc_type === 'payslip' && GOV_PAY_ITEM.test(fieldText)) return { kind: 'government', why: `government pay items on the payslip${employer ? ` (${employer})` : ''}` };
    if (doc.doc_type === 'payslip' && employer && (doc.payslip?.gross_pay ?? 0) > 0) return { kind: 'regular_payroll', why: `payslip from ${employer}` };
-   const salary = metrics.regular_deposits.find((r) => r.months >= 2 && PAYROLL_DEPOSIT.test(r.description));
+   const salary = metrics.regular_deposits.find((r) => r.months >= 2 && isPayroll(r.description));
    if (salary) return { kind: 'regular_payroll', why: `salary deposit every month ("${salary.description}")` };
    return { kind: 'other', why: 'no payroll shown' };
 };
