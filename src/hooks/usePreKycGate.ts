@@ -73,7 +73,8 @@ export function usePreKycGate(): { isGated: boolean; isLoading: boolean; v2: Jou
    // by sending them to book a call first.
    const uiState = getVerificationUiState(user);
    const cleared =
-      !user ||
+      // Signed out is an empty user, not a missing one: asking for them only earned a refusal from the server.
+      !user?.id ||
       isUserVerified(user) ||
       uiState === 'review' ||
       uiState === 'processing' ||

@@ -974,6 +974,7 @@ export default function LoanRequestModal({
    // video call; the call is for brand-new borrowers. See requestContactSteps.
    const [isExistingBorrower, setIsExistingBorrower] = useState(false);
    useEffect(() => {
+      if (!user.id) return undefined;
       let cancelled = false;
       (async () => {
          const { count } = await getSupabaseBrowserClient()
@@ -1010,6 +1011,7 @@ export default function LoanRequestModal({
    }, [user.id]);
    const needsReminders = (onlyEmail || pushOffHere) && Boolean(user.hasVerifiedContact);
    useEffect(() => {
+      if (!user.id) return undefined;
       let cancelled = false;
       (async () => {
          try {
