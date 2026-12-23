@@ -3975,7 +3975,7 @@ export default function LoanRequestModal({
                   className="flex w-full max-w-[380px] flex-col gap-4 rounded-[20px] bg-white p-5 text-center"
                   onClick={(e) => e.stopPropagation()}
                >
-                  <img alt="" aria-hidden="true" className="mx-auto size-20 object-contain" src="/hippos/thumb-up-right.png" />
+                  <img alt="" aria-hidden="true" className="mx-auto size-20 object-contain" src="/hippos/thumb-up.webp" />
                   <div className="flex flex-col gap-2">
                      <p className="text-[19px] font-bold text-[#2d2438]">A little low for moo-lenders</p>
                      <p className="text-[15px] leading-[21px] text-[#594d65]">

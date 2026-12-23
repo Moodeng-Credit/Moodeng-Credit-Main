@@ -91,7 +91,7 @@ export function PaceResultCard({
    const button = view.button;
    return (
       <section className={`${CARD} ${className}`} aria-live="polite" data-testid="pace-result-card">
-         <img alt="" aria-hidden="true" className="h-[64px] w-[64px] shrink-0 object-contain" src="/hippos/thumb-up-right.png" />
+         <img alt="" aria-hidden="true" className="h-[64px] w-[64px] shrink-0 object-contain" src="/hippos/thumb-up.webp" />
          <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
             <p className="text-[17px] font-semibold leading-6 text-[#040033] dark:text-[#F0EAFF]">{view.title}</p>
             {button.kind === 'retry' && !onRetry ? null : (
