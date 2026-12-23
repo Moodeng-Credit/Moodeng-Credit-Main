@@ -85,7 +85,7 @@ export const loadPayRouteLines = async (svc: Svc, userId: string | null | undefi
       const [u, c, l] = await Promise.all([
          svc.from('users').select('pay_route, pay_route_at').eq('id', userId).maybeSingle(),
          svc.from('pay_route_checks').select('status, detail, payday, route_at').eq('user_id', userId).maybeSingle(),
-         svc.from('pay_landings').select('status, payslip_net, landed_on, landed_in').eq('user_id', userId).maybeSingle()
+         svc.from('pay_landings').select('status, payslip_net, currency, landed_on, landed_in').eq('user_id', userId).maybeSingle()
       ]);
       const user = u.error ? null : (u.data as { pay_route?: unknown; pay_route_at?: string | null } | null);
       const route = payRouteFrom(user?.pay_route);

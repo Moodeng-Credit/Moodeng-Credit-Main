@@ -691,7 +691,7 @@ export const countedFacts = async (svc: Svc, userId: string, facts: Facts): Prom
  * Not loaded: the check goes on without it.
  */
 export const withPayLanding = async (svc: Svc, userId: string, facts: Facts): Promise<Facts> => {
-   const { data, error } = await svc.from('pay_landings').select('status, payslip_net, landed_on, landed_in').eq('user_id', userId).maybeSingle();
+   const { data, error } = await svc.from('pay_landings').select('status, payslip_net, currency, landed_on, landed_in').eq('user_id', userId).maybeSingle();
    if (!error && data) facts.pay_landing = await withSender(svc, userId, data);
    return facts;
 };

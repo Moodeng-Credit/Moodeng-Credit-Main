@@ -495,3 +495,14 @@ Deno.test('two banks that share a common word are two banks', () => {
    assertEquals(check(bank('Rural Bank of Samplestad'), at('Rural Bank of Otherville')).status, 'no_history');
    assertEquals(check(bank('Rural Bank of Samplestad'), at('RB Samplestad')).status, 'matched');
 });
+
+Deno.test('paid in yen at a Japanese bank: seen on payday, said in yen, compared in pesos', () => {
+   const jp = (rows: Any[], p: Any = {}) => hist(rows, { doc_type: 'bank_statement', institution: null, currency: 'JPY', period_start: '2026-11-25', period_end: '2026-11-25', ...p });
+   const r = said({ where: 'bank', account: 'JP Bank', days: [25], amount: 40000, from: 'Sample Corporation' });
+   const c = check(r, jp([tx('2026-11-25', 200000, '給与 カブシキガイシヤサンプル'), tx('2026-11-25', -25600, '送金 SAMPLE')]));
+   assertEquals([c.status, c.payday, c.seen_on, c.seen_amount, c.seen_currency, c.amount_ok, c.sender_ok], ['matched', '2026-11-25', '2026-11-25', 200000, 'JPY', true, null]);
+   assert(c.detail.startsWith('JPY 200,000 on 25 Nov'), c.detail);
+   // Yen is never read as pesos: 18,000 yen is not a pay of 18,000 pesos.
+   const small = check(said({ where: 'bank', account: 'JP Bank', days: [25], amount: 18000 }), jp([tx('2026-11-25', 18000, '給与')]));
+   assertEquals([small.status, small.amount_ok], ['mismatch', false]);
+});
