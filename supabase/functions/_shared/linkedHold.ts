@@ -1,5 +1,5 @@
 // NOW A WARNING ONLY (George 2026-12-23: "do not hold them up, just send us a warning"): the setting is on `observe`.
-// Nobody is held or told anything; the team gets one ⚠️ that names both accounts, what matched and whether it looks
+// Nobody is held or told anything; the team gets one heads-up that names both accounts, what matched and whether it looks
 // like one person with two accounts (homeWarning). All six people ever held were the same person on a second account,
 // not a housemate. What follows about holding only applies when the setting is `hold`.
 //
@@ -136,8 +136,8 @@ const shownName = (p: HomePerson | undefined) => {
 };
 
 /**
- * The ⚠️ the team gets instead of a hold: who, what matched, whether it looks like one person, the other account's
- * record, that nothing was stopped, and what to do. Pure.
+ * The heads-up the team gets instead of a hold: who, what matched, whether it looks like one person, the other account's
+ * record, and that nothing was stopped. Second accounts are fine (George 2026-12-23: several people have one). Pure.
  */
 export const homeWarning = (
    me: HomePerson & { id: string },
@@ -149,9 +149,9 @@ export const homeWarning = (
    const reads = links.map((l) => ({ l, same: people.has(l.user_id) ? samePersonWhy(me, people.get(l.user_id) as HomePerson, l.via) : null }));
    const best = reads.some((r) => r.same?.sure) ? 'sure' : reads.some((r) => r.same) ? 'maybe' : 'other';
    const head = {
-      sure: `⚠️ Second account? ${who} looks like the same person as another account`,
-      maybe: `⚠️ Second account? ${who} may be the same person as another account`,
-      other: `⚠️ Same home: ${who} shares a home with another account`
+      sure: `👥 Second account: ${who} looks like the same person as another account`,
+      maybe: `👥 Second account? ${who} may be the same person as another account`,
+      other: `🏠 Same home: ${who} shares a home with another account`
    }[best];
    const known = new Map((home?.links ?? []).map((l) => [l.user_id, l]));
    const blocks = reads.map(({ l, same }) => {
@@ -181,8 +181,7 @@ export const homeWarning = (
       `New account: ${who}${shownName(me)}`,
       ...blocks,
       '',
-      'Nothing was stopped. They can carry on, and we told them nothing.',
-      best === 'other' ? 'Nothing to do unless something looks off.' : 'If it is one person: ask them to use their first account.',
+      `Just so you know${best === 'other' ? '' : ', second accounts are fine'}. Nothing was stopped, and we told them nothing.`,
       `Look: https://moodeng.app/admin?user=${me.id}`
    ].join('\n');
 };

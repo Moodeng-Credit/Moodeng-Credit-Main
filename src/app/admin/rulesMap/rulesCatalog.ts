@@ -451,7 +451,7 @@ export const RULES: Rule[] = [
       name: 'Same home as another borrower',
       when: 'Same home as someone who has not paid back 2 loans on time yet, or who sent no papers. Often it is one person with two accounts.',
       effect: 'note',
-      then: 'We get a warning. Nobody waits.',
+      then: 'The team is told. Nobody waits, second accounts are fine.',
       on: (s) => !['off', 'false'].includes(s.linked_new_hold ?? '')
    },
    {

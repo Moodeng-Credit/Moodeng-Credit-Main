@@ -55,13 +55,13 @@ Deno.test('one person with two accounts: sure on the same name, maybe on a first
    assertEquals(samePersonWhy(who('Pedro Uy'), who('Lina Torres'), ['same wallet']), { sure: true, why: 'same wallet' });
 });
 
-Deno.test('the warning says who, what matched, our read, that nothing was stopped, and what to do', () => {
+Deno.test('the warning says who, what matched, our read, and that nothing was stopped', () => {
    const link = { user_id: 'b', username: 'lina_t', via: HOME, funded: 1, on_time: 1, late: 0, overdue: false };
    const me = { ...who('Lina Mae Uy'), id: 'a', username: 'lina2' };
    assertEquals(
       homeWarning(me, [link], new Map([['b', who('Lina Mae Torres')]]), null),
       [
-         '⚠️ Second account? @lina2 may be the same person as another account',
+         '👥 Second account? @lina2 may be the same person as another account',
          '',
          'New account: @lina2 (“Lina Mae Uy”)',
          'Other account: @lina_t (“Lina Mae Torres”)',
@@ -69,12 +69,11 @@ Deno.test('the warning says who, what matched, our read, that nothing was stoppe
          '• What matched: same home internet',
          '• Our read: maybe one person with two accounts (same first name)',
          '',
-         'Nothing was stopped. They can carry on, and we told them nothing.',
-         'If it is one person: ask them to use their first account.',
+         'Just so you know, second accounts are fine. Nothing was stopped, and we told them nothing.',
          'Look: https://moodeng.app/admin?user=a'
       ].join('\n')
    );
    const other = homeWarning({ ...me, display_name: 'Pedro Uy' }, [link], new Map([['b', who('Lina Mae Torres')]]), null);
-   assertEquals(other.includes('⚠️ Same home: @lina2') && other.includes('probably family or a housemate'), true);
+   assertEquals(other.includes('🏠 Same home: @lina2') && other.includes('probably family or a housemate'), true);
    assertEquals(homeWarning(me, [link], new Map(), null).includes('could not compare the names'), true);
 });

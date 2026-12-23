@@ -357,7 +357,7 @@ Deno.test('warning only (the live setting): nobody is held or told, the team is 
       assertEquals([w.alert()?.hold_at ?? null, await linkedHoldKind(w.svc, 'maria'), to(sent, '777')], [null, null, []]);
       const team = to(sent, '-100');
       assertEquals(team.length, 1);
-      assertStringIncludes(team[0], '⚠️ Same home: @maria_s');
+      assertStringIncludes(team[0], '🏠 Same home: @maria_s');
       assertStringIncludes(team[0], 'Nothing was stopped');
    }
 });
