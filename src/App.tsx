@@ -356,6 +356,7 @@ export default function App() {
       restricted: shouldShowAccountSupport,
       repayOnlyHere: canRepayWhileDefaulted || canRepayWhileBlocked,
       overdueCheckPending: shouldCheckDefaultedBorrower && !defaultedBorrower.checked,
+      owes: (defaultedBorrower.support.openAmount ?? 0) > 0,
       onRepay: location.pathname === '/repay'
    });
    const showBottomNav = bottomNavMode !== 'none';

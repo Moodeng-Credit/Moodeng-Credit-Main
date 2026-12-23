@@ -602,6 +602,11 @@ function FundedCelebration({ amount }: { amount: number }) {
 
 export default function Repay() {
    const navigate = useNavigate();
+   // Opened from a message there is no page before this one, and the arrow did nothing: go Home then.
+   const leaveRepay = () => {
+      if ((window.history.state as { idx?: number } | null)?.idx) navigate(-1);
+      else navigate('/dashboard', { replace: true });
+   };
    const location = useLocation();
    const dispatch = useDispatch<AppDispatch>();
    const { showToast, showToastByConfig } = useToast();
@@ -3525,7 +3530,7 @@ export default function Repay() {
                            // of Repay from step 1. Never mid-payment.
                            if (isProcessing) return;
                            const at = WIZARD_STEPS.indexOf(wizardStep);
-                           if (quickPay || at <= 0) navigate(-1);
+                           if (quickPay || at <= 0) leaveRepay();
                            else goTo(WIZARD_STEPS[at - 1]);
                         }}
                         aria-label="Go back"
@@ -3770,7 +3775,7 @@ export default function Repay() {
                <div className="flex items-start gap-3">
                   <button
                      type="button"
-                     onClick={() => navigate(-1)}
+                     onClick={leaveRepay}
                      className="mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-md-pill bg-md-neutral-100 text-md-primary-1200 shadow-md-card transition hover:bg-md-primary-100 focus:outline-none focus:ring-2 focus:ring-md-primary-500"
                      aria-label="Go back"
                   >

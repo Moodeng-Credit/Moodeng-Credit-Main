@@ -80,7 +80,7 @@ export function RepayStoryHead({
                alt=""
                aria-hidden="true"
                draggable={false}
-               className="block h-[min(164px,22vh)] w-full select-none object-cover"
+               className="block h-[min(164px,22vh)] w-full select-none object-cover [@media(max-height:700px)]:h-[92px]"
             />
          ) : band ? (
             <img
