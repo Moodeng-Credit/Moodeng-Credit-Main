@@ -333,6 +333,8 @@ const FIL_TEXT: Record<string, string> = {
    'A photo of the bill this loan will pay': 'Photo ng bill na babayaran ng loan na ito',
    'Your electric bill': 'Ang electric bill mo',
    'The newest one, whole page. Another name on it is fine': 'Ang pinakabago, buong page. Okay lang kung ibang pangalan ang nakalagay',
+   'The newest one, whole page': 'Ang pinakabago, buong page',
+   'Your latest payslip': 'Ang pinakabagong payslip mo',
    'Your GScore': 'Ang GScore mo',
    'A screenshot of the GScore screen in your GCash app': 'Screenshot ng GScore sa GCash app mo',
    'Where your pay arrives': 'Kung saan pumapasok ang sahod mo',

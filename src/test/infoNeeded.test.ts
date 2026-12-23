@@ -29,7 +29,7 @@ describe('what we still need from a borrower', () => {
 
    it('the card names each thing, with the link and the password box', () => {
       const out = html(BOTH);
-      for (const part of ['We need 2 things from you', '$40 request', 'Your latest payslip', 'href="/proof/tok"', 'bank.pdf is locked', 'aria-label="PDF password"'])
+      for (const part of ['We need 2 things from you', '$40 request', 'Your latest payslip', 'href="/proof/tok"', 'Password for bank.pdf', 'aria-label="PDF password"'])
          expect(out).toContain(part);
    });
 
@@ -38,7 +38,9 @@ describe('what we still need from a borrower', () => {
       expect(payslipOnly).toContain('We need 1 thing from you');
       expect(payslipOnly).not.toContain('PDF password');
       const pdfOnly = html({ ...BOTH, amount: null, token: null, items: [] });
-      expect(pdfOnly).toContain('Your PDF password');
+      expect(pdfOnly).toContain('Password for bank.pdf');
+      // No single name (none known, or several files in one card): the general words.
+      expect(html({ ...BOTH, items: [], locked: { doc: 'd1', files: ['a.pdf', 'b.pdf'], triesLeft: 10 } })).toContain('Your PDF password');
       expect(pdfOnly).not.toContain('/proof/');
       expect(pdfOnly).not.toContain('request');
       expect(html({ amount: 40, token: null, items: [], locked: null })).toBe('');
@@ -69,7 +71,8 @@ describe('what we still need from a borrower', () => {
       expect(parsed?.lockedLink).toEqual({ token: 'tok', files: ['Your latest payslip'], triesLeft: 10 });
       expect(infoNeededCount(parsed)).toBe(2);
       const out = html(parsed as InfoNeeded);
-      expect(out).toContain('Your latest payslip is locked');
+      expect(out).toContain('Password for bank.pdf');
+      expect(out).toContain('Password for your latest payslip');
       expect(out.match(/type="file"/g)).toHaveLength(1);
       expect(out.match(/ph-no-capture/g)).toHaveLength(2);
       expect(out.match(/aria-label="PDF password"/g)).toHaveLength(2);

@@ -80,7 +80,7 @@ describe('which paper gets which guide', () => {
 
 describe('the ✓ / ✗ strip', () => {
    it('nothing sent: the whole list / not one receipt; both halves / not only one; the whole month / not one day', () => {
-      expect(slots(row('papers_history', 'missing'))).toEqual(['✓history-scroll', '✗history-one-receipt']);
+      expect(slots(row('papers_history', 'missing'))).toEqual(['✓history-list', '✗history-one-receipt']);
       expect(stripFor(row('papers_history', 'missing'), 'en')?.map((s) => s.caption)).toEqual(['The whole list', 'Not one receipt']);
       expect(stripFor(row('papers_history', 'missing'), 'fil')?.map((s) => s.caption)).toEqual(['Buong listahan', 'Hindi resibo']);
       expect(slots(row('papers_payslips', 'missing'))).toEqual(['✓payslip-halves', '✗payslip-one-half']);
@@ -100,12 +100,12 @@ describe('the ✓ / ✗ strip', () => {
    // Every (guide, code) pair, so a new code or label never shows a picture that contradicts the fix line.
    const EXPECTED: Record<'history' | 'payslips' | 'earnings', Partial<Record<PaperCode | 'none', string[] | null>>> = {
       history: {
-         none: ['✓history-scroll', '✗history-one-receipt'],
-         short_history: ['✓history-scroll', '✗history-one-screen'],
-         old_history: ['✓history-scroll'],
-         wrong_paper: ['✓history-scroll', '✗history-one-receipt'],
+         none: ['✓history-list', '✗history-one-receipt'],
+         short_history: ['✓history-list', '✗history-one-screen'],
+         old_history: ['✓history-list'],
+         wrong_paper: ['✓history-list', '✗history-one-receipt'],
          no_money: ['✓lands'],
-         half_month: ['✓history-scroll', '✗history-one-receipt']
+         half_month: ['✓history-list', '✗history-one-receipt']
       },
       payslips: {
          none: ['✓payslip-halves', '✗payslip-one-half'],
@@ -401,6 +401,38 @@ describe('on the loan form', () => {
       await act(async () => (sheet()?.querySelector('button[aria-label=Close]') as HTMLButtonElement).click());
    });
 
+   it('one paper is open at a time: a tap opens another; what needs fixing shows on a closed one', async () => {
+      await mount(
+         papers([
+            { id: 'papers_history', state: 'missing' },
+            { id: 'papers_payslips', state: 'not_enough', code: 'half_month' },
+            { id: 'papers_pay_lands', state: 'missing' }
+         ])
+      );
+      const closed = () => [...host.querySelectorAll('li[data-closed]')].map((x) => x.getAttribute('data-testid'));
+      expect(closed()).toEqual(['paper-papers_payslips', 'paper-papers_pay_lands']);
+      const payslips = host.querySelector('[data-testid=paper-papers_payslips]') as HTMLElement;
+      expect(payslips.textContent).toContain('This is one half. Send the other payslip too.');
+      expect(host.querySelector('[data-testid=paper-body-papers_payslips]')?.className).toBe('hidden');
+      await act(async () => (host.querySelector('[data-testid=paper-open-papers_payslips]') as HTMLButtonElement).click());
+      expect(closed()).toEqual(['paper-papers_history', 'paper-papers_pay_lands']);
+      expect(host.querySelector('[data-testid=paper-body-papers_payslips]')?.className).toBe('contents');
+      expect(host.querySelector('[data-testid=paper-open-papers_payslips]')).toBeNull();
+   });
+
+   it('the first paper that needs something is the open one; a finished one never closes to a tap row', async () => {
+      await mount(
+         papers([
+            { id: 'papers_history', state: 'done' },
+            { id: 'papers_payslips', state: 'missing' },
+            { id: 'papers_pay_lands', state: 'missing' }
+         ])
+      );
+      expect(host.querySelector('[data-testid=paper-open-papers_history]')).toBeNull();
+      expect(host.querySelector('[data-testid=paper-open-papers_payslips]')).toBeNull();
+      expect(host.querySelector('[data-testid=paper-open-papers_pay_lands]')).not.toBeNull();
+   });
+
    it('no pair card once history and payslips are both done', async () => {
       await mount(
          papers([
@@ -496,7 +528,11 @@ describe('the guide on the other upload screens (sign-up, /proof, the history st
       const { guideForAsk } = await import('@/lib/papersGuide');
       expect(guideForAsk({ id: 'papers_history', label: 'One month of GCash or bank history' })).toEqual({ guide: 'history', sheet: true });
       // Two months (over $20): its own sheet, never the one that says 30 days.
-      expect(guideForAsk({ id: 'papers_history', label: 'Two months of GCash or bank history' })).toEqual({ guide: 'history', sheet: true, twoMonths: true });
+      expect(guideForAsk({ id: 'papers_history', label: 'Two months of GCash or bank history' })).toEqual({
+         guide: 'history',
+         sheet: true,
+         twoMonths: true
+      });
       expect(guideForAsk({ id: 'papers_payslips', label: 'Payslips for the whole month' })).toEqual({ guide: 'payslips', sheet: true });
       expect(guideForAsk({ id: 'papers_payslips', label: 'Proof of what you earn' })).toEqual({ guide: 'earnings', sheet: true });
       expect(guideForAsk({ id: 'cf_payslips', label: 'Payslips for one whole month' })).toEqual({ guide: 'payslips', sheet: true });

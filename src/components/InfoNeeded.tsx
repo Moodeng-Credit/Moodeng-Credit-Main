@@ -12,6 +12,7 @@ import {
    type LockedLink,
    sendLinkScreenshots
 } from '@/lib/infoNeeded';
+import { paperText } from '@/lib/papersStep';
 
 // "We need 2 things from you": each thing we still wait for, by name, with the button or box that sends it. The same
 // block on their parked request (ParkedForInfo), the home screen and the /proof link (George, 2026-12-15).
@@ -162,7 +163,9 @@ export function LockedPdfBox({
       return (
          <div className={rowClass} data-testid="locked-pdf-screenshots">
             <div className="min-w-0">
-               <p className={labelClass}>📱 {link ? copy.linkShots(file) : copy.shots}</p>
+               <p className={`break-words ${labelClass}`}>
+                  📱 {link ? copy.linkShots(file ? paperText(file, language) : null) : copy.shots}
+               </p>
                <p className={hintClass}>{link ? copy.linkShotsHint : copy.shotsHint}</p>
             </div>
             {shotsButton(buttonClass, copy.sendShots)}
@@ -173,8 +176,8 @@ export function LockedPdfBox({
       // Never recorded: the password is typed in plain sight (ph-no-capture: PostHog, data-clarity-mask: Clarity).
       <form className={`ph-no-capture ${rowClass}`} data-clarity-mask="true" data-testid="locked-pdf-box" onSubmit={(e) => void submit(e)}>
          <div className="min-w-0">
-            <p className={labelClass}>🔒 {copy.locked}</p>
-            <p className={hintClass}>{copy.lockedHint(file)}</p>
+            <p className={`break-words ${labelClass}`}>🔒 {copy.locked(file ? paperText(file, language) : null)}</p>
+            <p className={hintClass}>{copy.lockedHint}</p>
          </div>
          <input
             aria-label={copy.placeholder}
@@ -200,7 +203,10 @@ export function LockedPdfBox({
          <button className={buttonClass} disabled={!password.trim() || busy} type="submit">
             {busy ? copy.opening : copy.open}
          </button>
-         {shotsButton('text-center text-[14px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]', copy.instead)}
+         {shotsButton(
+            '-my-1.5 flex min-h-[44px] items-center justify-center text-[14px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]',
+            copy.instead
+         )}
       </form>
    );
 }
@@ -224,8 +230,8 @@ export function InfoNeededRows({
             <div className={rowClass}>
                {info.items.map((item) => (
                   <div className="min-w-0" key={item.label}>
-                     <p className={labelClass}>📎 {item.label}</p>
-                     {item.hint ? <p className={hintClass}>{item.hint}</p> : null}
+                     <p className={labelClass}>📎 {paperText(item.label, language)}</p>
+                     {item.hint ? <p className={hintClass}>{paperText(item.hint, language)}</p> : null}
                   </div>
                ))}
                <a className={buttonClass} href={`/proof/${info.token}`}>

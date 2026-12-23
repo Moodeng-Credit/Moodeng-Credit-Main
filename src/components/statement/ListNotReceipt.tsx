@@ -32,7 +32,7 @@ const ROWS: Array<[day: string, amount: string]> = [
 ];
 
 export default function ListNotReceipt({ lang }: { lang: ILang }) {
-   const listPhoto = guidePhotoSrc('history-scroll');
+   const listPhoto = guidePhotoSrc('history-list');
    const receiptPhoto = guidePhotoSrc('history-one-receipt');
    return (
       <div aria-label={S('eg_both', lang)} className="lnr rise" data-testid="list-not-receipt" role="img">
