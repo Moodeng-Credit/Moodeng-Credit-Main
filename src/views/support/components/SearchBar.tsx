@@ -66,8 +66,8 @@ export default function SearchBar({
                   className="w-6 h-6 bg-md-primary-900"
                   style={{
                      ...ICON_MASK_BASE,
-                     WebkitMaskImage: "url('/icons/filter.png')",
-                     maskImage: "url('/icons/filter.png')"
+                     WebkitMaskImage: "url('/icons/filter.svg')",
+                     maskImage: "url('/icons/filter.svg')"
                   }}
                />
             </button>

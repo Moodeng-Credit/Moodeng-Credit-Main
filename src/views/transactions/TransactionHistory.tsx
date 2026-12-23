@@ -489,7 +489,7 @@ export default function TransactionHistory() {
                         className="w-[48px] h-[48px] rounded-[12px] flex items-center justify-center border border-md-primary-1200"
                         aria-label="Filter"
                      >
-                        <img src="/icons/filter.png" alt="Filter" className="w-6 h-6 object-contain" />
+                        <img src="/icons/filter.svg" alt="Filter" className="w-6 h-6 object-contain" />
                      </button>
 
                      <FilterModal

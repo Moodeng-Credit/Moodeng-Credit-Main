@@ -186,7 +186,7 @@ const quizFor = (timing: TimingCopy): QuizQuestion[] => [
 
 const quizResultTiers = [
    { min: 5, title: 'Credit Level Legend', blurb: 'Flawless run. You could teach the hippos.', hippo: '/hippos/party.webp' },
-   { min: 3, title: 'Rising Star', blurb: 'Solid! You’ve basically got this down.', hippo: '/hippos/thumb-up-right.png' },
+   { min: 3, title: 'Rising Star', blurb: 'Solid! You’ve basically got this down.', hippo: '/hippos/thumb-up.webp' },
    {
       min: 0,
       title: 'Just getting started',
@@ -702,7 +702,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                      borrowing limit.
                   </p>
                </div>
-               <img src="/hippos/thumb-up-right.png" alt="" className="hclw-section-mascot" loading="lazy" />
+               <img src="/hippos/thumb-up.webp" alt="" className="hclw-section-mascot" loading="lazy" />
             </div>
             <div className="hclw-loan-grid">
                {loanTypes.map((loan) => (

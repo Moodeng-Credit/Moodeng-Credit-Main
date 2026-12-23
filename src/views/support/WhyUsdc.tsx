@@ -326,7 +326,7 @@ export default function WhyUsdc(): JSX.Element {
                   <h2>Four reasons we chose USDC</h2>
                   <p>Free transfers, solid technology, real security, and a value that never drifts.</p>
                </div>
-               <img src="/hippos/thumb-up-right.png" alt="" className="hclw-section-mascot" loading="lazy" />
+               <img src="/hippos/thumb-up.webp" alt="" className="hclw-section-mascot" loading="lazy" />
             </div>
             <div className="hclw-pillars why-usdc-pillars">
                {pillars.map((item, index) => (
@@ -444,7 +444,7 @@ export default function WhyUsdc(): JSX.Element {
                <p>Your loan arrives as USDC and you repay in USDC — gasless on Base, and always worth what it says.</p>
                <Link to="/request-board">Review live requests</Link>
             </div>
-            <img src="/hippos/thumb-up-right.png" alt="" className="hclw-bottom__mascot" loading="lazy" />
+            <img src="/hippos/thumb-up.webp" alt="" className="hclw-bottom__mascot" loading="lazy" />
          </section>
 
          <div className="hclw-footer-area">

@@ -2853,7 +2853,7 @@ function RequestBoard$() {
                            </button>
                         </div>
                         <img
-                           src={isFreshlyApproved ? CONNECT_HIPPOS.approved : '/hippos/thumb-up-right.png'}
+                           src={isFreshlyApproved ? CONNECT_HIPPOS.approved : '/hippos/thumb-up.webp'}
                            alt=""
                            className="absolute right-0 top-0 h-full object-contain pointer-events-none max-[374px]:right-1 max-[374px]:top-2 max-[374px]:h-[92px]"
                         />
@@ -2883,7 +2883,7 @@ function RequestBoard$() {
                            </Link>
                         </div>
                         <img
-                           src="/hippos/thumb-up-right.png"
+                           src="/hippos/thumb-up.webp"
                            alt=""
                            className="absolute right-0 top-0 h-full object-contain pointer-events-none max-[374px]:right-1 max-[374px]:top-2 max-[374px]:h-[92px]"
                         />
@@ -2914,7 +2914,7 @@ function RequestBoard$() {
                            </button>
                         </div>
                         <img
-                           src="/hippos/thumb-up-right.png"
+                           src="/hippos/thumb-up.webp"
                            alt=""
                            className="absolute right-0 top-0 h-full object-contain pointer-events-none max-[374px]:right-1 max-[374px]:top-2 max-[374px]:h-[92px]"
                         />
@@ -2974,7 +2974,7 @@ function RequestBoard$() {
                               }`}
                            >
                               <img
-                                 src="/icons/filter.png"
+                                 src="/icons/filter.svg"
                                  alt=""
                                  className={`w-6 h-6 ${hasActiveRequestFilters ? 'brightness-0 invert' : ''}`}
                               />

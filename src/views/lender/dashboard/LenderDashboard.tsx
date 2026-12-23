@@ -550,14 +550,14 @@ export default function LenderDashboard() {
                         />
                      </div>
 
-                     {/* Filter button — border matches filter.png icon color (purple) */}
+                     {/* Filter button — border matches the filter icon color (purple) */}
                      <div className="relative shrink-0">
                         <button
                            ref={filterBtnRef}
                            onClick={handleFilterToggle}
                            className="w-[46px] h-[46px] rounded-[12px] flex items-center justify-center bg-md-neutral-100 border border-md-primary-900"
                         >
-                           <img src="/icons/filter.png" alt="Filter" className="w-5 h-5 object-contain" />
+                           <img src="/icons/filter.svg" alt="Filter" className="w-5 h-5 object-contain" />
                         </button>
 
                         <FilterDropdown
