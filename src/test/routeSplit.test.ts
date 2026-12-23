@@ -50,6 +50,16 @@ describe('pages load as their own files', () => {
    });
 });
 
+describe('the Fund window (team only)', () => {
+   it('is never imported directly, so borrowers opening the board do not download it', () => {
+      const direct = globSync('src/{views,components,app,hooks,lib}/**/*.{ts,tsx}').filter((path) =>
+         /^(?:import|export) (?!type)[^;]*from '@\/components\/funding\/(?:FundingMethodModal|FundCheck|fundSignals)'/m.test(read(path))
+      );
+      expect(direct.filter((path) => !path.startsWith('src/components/funding/'))).toEqual([]);
+      expect(read('src/views/dashboard/components/UserCard.tsx')).toContain("import('@/components/funding/FundingMethodModal')");
+   });
+});
+
 describe('page stylesheets', () => {
    // Loaded with their own page before 2026-12-23 too, so they always came after Tailwind.
    const OWN_FILE = [

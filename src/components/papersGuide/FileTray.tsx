@@ -64,7 +64,8 @@ export function FileTray({
                   <Thumb file={file} />
                   <button
                      aria-label={words.remove(i + 1)}
-                     className="absolute -right-2 -top-2 grid size-7 place-items-center rounded-full border-2 border-white bg-[#594d65] text-white dark:border-[#171024]"
+                     // Looks small, but the area that takes the tap is 44px.
+                     className="absolute -right-2 -top-2 grid size-7 place-items-center rounded-full before:absolute before:-inset-2 before:content-[''] border-2 border-white bg-[#594d65] text-white dark:border-[#171024]"
                      onClick={() => onRemove(file)}
                      type="button"
                   >
