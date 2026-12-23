@@ -1,7 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-
-
 import { describe, expect, it } from 'vitest';
 
 import { loadScreenCoverage } from '@/i18n/coverage';
@@ -20,10 +18,40 @@ describe('translateKnownPhrases', () => {
       }
    );
 
-   it('still swaps a known multi-word phrase inside a longer string', () => {
-      const [phrase, translated] = Array.from(indonesian.entries()).find(([english]) => english === 'Request Board') ?? [];
-      expect(phrase).toBe('Request Board');
-      expect(translateKnownPhrases(indonesian, 'Open the Request Board today')).toContain(translated);
+   // Lines Filipino readers were shown half translated (2026-12-24).
+   it.each([
+      'Show us 1 month of your income.',
+      'How much to pay',
+      'Clears your loan',
+      'Show your income to go higher ›',
+      'Only to message you about your loan.',
+      'Groceries and transport for the week',
+      'Send USDC to Maya, sell for pesos there'
+   ])('never leaves "%s" half in English', async (line) => {
+      // Without the lines' own translations, so only the phrases inside them are left.
+      const coverage = { ...(await loadScreenCoverage('fil')) };
+      delete coverage[line];
+      const filipino = buildPhraseMap('fil', coverage);
+      expect(translateKnownPhrases(filipino, line)).toBeNull();
+   });
+
+   it('swaps a whole sentence next to one that has no translation', () => {
+      const map = new Map([
+         ['Try again.', 'Subukan ulit.'],
+         ['your loan', 'loan mo']
+      ]);
+      expect(translateKnownPhrases(map, 'We lost your loan. Try again.')).toBe('We lost your loan. Subukan ulit.');
+   });
+
+   it('names, numbers and app buttons around a phrase may stay', () => {
+      const map = new Map([
+         ['Due in', 'Due sa loob ng'],
+         ['Pay from', 'Bayad mula sa']
+      ]);
+      expect(translateKnownPhrases(map, '⏳ Pay from GCash')).toBe('⏳ Bayad mula sa GCash');
+      expect(translateKnownPhrases(map, 'Due in 5')).toBe('Due sa loob ng 5');
+      expect(translateKnownPhrases(map, 'GCash Pay from')).toBe('GCash Bayad mula sa');
+      expect(translateKnownPhrases(map, 'Never Pay from')).toBeNull();
    });
 });
 
@@ -47,7 +75,13 @@ describe('buildPhraseMap with lazily loaded coverage', () => {
       const lines = [...cards.matchAll(/(?:title|text|doneLabel|danger): '([^']+)'/g)].map((m) => m[1]);
       expect(lines.length).toBeGreaterThan(20);
       // Split or shared lines, as they reach the screen.
-      lines.push('Copy this amount', 'In GCrypto, paste it in the bottom box', 'Copy amount', 'Type this in pesos, then Buy', 'Send on Base only');
+      lines.push(
+         'Copy this amount',
+         'In GCrypto, paste it in the bottom box',
+         'Copy amount',
+         'Type this in pesos, then Buy',
+         'Send on Base only'
+      );
       lines.push("Wrong network = money lost. We can't get it back.", 'it looks like this:', 'steps done', 'Stuck? Ask us', 'All paid');
       lines.push('You have nothing to pay right now. Thank you!', 'Already in your wallet', 'GCrypto send fee');
       const onlyAppWords = new Set(['GCash → GCrypto → Top Up.']);
@@ -82,7 +116,9 @@ describe('getTranslation for a number with no translation of its own', () => {
    });
 
    it('reuses the translation written for another number', () => {
-      expect(getTranslation(map, 'Repay on time to reach Level 3 — up to $35.')).toBe('Magbayad on time para maabot ang Level 3 — hanggang $35.');
+      expect(getTranslation(map, 'Repay on time to reach Level 3 — up to $35.')).toBe(
+         'Magbayad on time para maabot ang Level 3 — hanggang $35.'
+      );
       expect(getTranslation(map, 'Repay your $25 loan on time')).toBe('Bayaran on time ang $25 loan mo');
    });
 

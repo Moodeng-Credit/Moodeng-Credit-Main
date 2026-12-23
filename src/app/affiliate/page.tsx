@@ -453,7 +453,7 @@ function MoneyRow({ owed, pending, paid, paused }: { owed: number; pending: numb
                            ? 'text-[#e39b12]'
                            : c.value > 0
                              ? 'text-[#6b55f7] dark:text-[#b3a6ff]'
-                             : 'text-[#c9c1d4] dark:text-[#5b5068]'
+                             : 'text-[#8f819e] dark:text-[#8f819e]'
                      )}
                   >
                      {money(c.value)}
@@ -573,7 +573,7 @@ function StepTrack({ step, tone, flag }: { step: 1 | 2 | 3 | 4; tone: 'purple' |
                   <span
                      className={clsx(
                         'mt-1 text-center text-[11px] leading-3',
-                        reached ? 'font-semibold' : 'text-[#b0a6bc] dark:text-[#6f6480]'
+                        reached ? 'font-semibold' : 'text-[#7b6b8c] dark:text-[#a99cba]'
                      )}
                      style={reached ? { color } : undefined}
                   >

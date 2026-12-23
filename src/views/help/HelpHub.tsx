@@ -115,7 +115,7 @@ export default function HelpHub(): JSX.Element {
          <div className="mx-auto w-full max-w-[440px]">
             {/* Header */}
             <div className="flex items-center gap-3">
-               <span className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-[#f3effe] dark:bg-[#281b35]">
+               <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#f3effe] dark:bg-[#281b35]">
                   <img src="/brand/moodeng-logo.webp" width={216} height={190} alt="" className="h-11 w-11 object-contain" />
                </span>
                <div>

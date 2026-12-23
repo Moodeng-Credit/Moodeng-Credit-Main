@@ -114,23 +114,55 @@ function getKnownPhrases(phraseMap: Map<string, string>) {
    return patterns;
 }
 
+// Names an English sentence can start with and still read right in any language ("WhatsApp · …").
+const NAMES = new Set(
+   'Moodeng Pandesal GCash GCrypto Maya PDAX Moneybees Coinbase Kraken Base USDC Messenger Facebook WhatsApp Telegram Viber Walt TikTok Google'.split(
+      ' '
+   )
+);
+// Swapped phrases wait as one private-use character pair each while the words around them are checked.
+const swapped = (index: number) => `\uE002${index}\uE003`;
+const SWAPPED = /\uE002(\d+)\uE003/g;
+
+/** Are there English words left around the swapped phrases? A capitalised word later on is a name or an app's button. */
+function hasEnglishLeft(sentence: string) {
+   const left = sentence.replace(SWAPPED, '\uE002');
+   if (/(?:^|[^\p{L}\p{N}])[a-z]{2,}(?!\p{L})/u.test(left)) return true;
+   const first = /^[^\p{L}\p{N}\uE002]*([A-Z][A-Za-z’']*) *\uE002/u.exec(left);
+   return Boolean(first && !NAMES.has(first[1]));
+}
+
+// A sentence is swapped whole or not at all (2026-12-24): phrases alone gave Filipino readers "Show us 1 buwan
+// of your income", "Magkano to pay" and "Show your income ang kailangan higher". A sentence with English words left
+// over goes back to English; "Couldn’t save it. Try again." may still have its second sentence translated.
 export function translateKnownPhrases(phraseMap: Map<string, string>, value: string) {
    // The text with runs of spaces as one: when the phrase isn't in it, its pattern can't match either.
    let searchable = normalizePhrase(value);
    if (searchable.length > 96) return null;
 
-   let translatedValue = value;
+   let marked = value;
+   const swaps: { from: string; to: string }[] = [];
 
    getKnownPhrases(phraseMap).forEach((known) => {
       if (!searchable.includes(known.normalized)) return;
       known.pattern ??= getPhrasePattern(known.english);
-      const nextValue = translatedValue.replace(known.pattern, (_match, leadingBoundary, _phrase, trailingBoundary) => {
-         return `${leadingBoundary}${known.translated}${trailingBoundary}`;
+      const next = marked.replace(known.pattern, (_match, leadingBoundary, phrase, trailingBoundary) => {
+         swaps.push({ from: phrase, to: known.translated });
+         return `${leadingBoundary}${swapped(swaps.length - 1)}${trailingBoundary}`;
       });
-      if (nextValue === translatedValue) return;
-      translatedValue = nextValue;
-      searchable = normalizePhrase(translatedValue);
+      if (next === marked) return;
+      marked = next;
+      searchable = normalizePhrase(marked);
    });
+   if (!swaps.length) return null;
+
+   const translatedValue = marked
+      .split(/(?<=[.!?]\s+)/)
+      .map((sentence) => {
+         const back = hasEnglishLeft(sentence);
+         return sentence.replace(SWAPPED, (_match, at: string) => swaps[Number(at)][back ? 'from' : 'to']);
+      })
+      .join('');
 
    return translatedValue === value ? null : translatedValue;
 }

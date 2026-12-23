@@ -1,4 +1,4 @@
-import { type JSX, type MouseEvent } from 'react';
+import { type JSX, type MouseEvent, useEffect, useState } from 'react';
 
 import posthog from 'posthog-js';
 
@@ -102,16 +102,24 @@ export function messengerSupportLinkProps(source = 'support_button'): {
 
 export default function MessengerChatButton(): JSX.Element {
    const link = messengerSupportLinkProps();
+   // The words make room once they start reading: the wide button sat on top of the text.
+   const [scrolled, setScrolled] = useState(false);
+   useEffect(() => {
+      const onScroll = () => setScrolled(window.scrollY > 24);
+      onScroll();
+      window.addEventListener('scroll', onScroll, { passive: true });
+      return () => window.removeEventListener('scroll', onScroll);
+   }, []);
 
    return (
       <a
          {...link}
          aria-label="Chat with Moodeng on Messenger"
-         className="fixed bottom-5 right-4 z-[60] inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-[#00b2ff] to-[#006aff] py-1.5 pl-1.5 pr-4 text-[15px] font-semibold text-white shadow-lg shadow-[#006aff]/30 transition-transform active:scale-95"
+         className={`fixed bottom-5 right-4 z-[60] inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-[#00b2ff] to-[#006aff] py-1.5 pl-1.5 text-[15px] font-semibold text-white shadow-lg shadow-[#006aff]/30 transition-transform active:scale-95 ${scrolled ? 'pr-1.5' : 'pr-4'}`}
          style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
       >
          <SupportAvatar />
-         <span>Chat on Messenger</span>
+         {scrolled ? null : <span>Chat on Messenger</span>}
       </a>
    );
 }

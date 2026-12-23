@@ -3192,7 +3192,7 @@ export default function Repay() {
                            picked ? 'border-[#ffbe1a] shadow-[0_3px_0_#d99a00]' : 'border-[#f0e6c8] dark:border-[#2e2638]'
                         }`}
                      >
-                        <span className="line-clamp-1 text-[14px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
+                        <span className="line-clamp-2 text-[14px] font-bold leading-[18px] text-[#7a6a4f] dark:text-[#bfb29a]">
                            {loan.reason || 'Loan'}
                         </span>
                         <span className="text-[22px] font-extrabold leading-none">
@@ -3291,7 +3291,7 @@ export default function Repay() {
                <button
                   type="button"
                   onClick={() => setPayLess(true)}
-                  className="mx-auto text-[15px] font-bold text-[#8a7a5a] underline underline-offset-2 dark:text-[#c9b98f]"
+                  className="-my-2 mx-auto min-h-11 px-4 text-[15px] font-bold text-[#8a7a5a] underline underline-offset-2 dark:text-[#c9b98f]"
                >
                   Pay less
                </button>

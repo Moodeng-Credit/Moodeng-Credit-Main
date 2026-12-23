@@ -2953,7 +2953,7 @@ function RequestBoard$() {
                               <input
                                  value={searchLoan}
                                  onChange={(e) => setSearchLoan(e.target.value)}
-                                 className="flex-1 bg-transparent text-md-b2 font-normal text-md-neutral-2000 placeholder:text-md-neutral-800 outline-none"
+                                 className="min-w-0 flex-1 bg-transparent text-[16px] font-normal text-md-neutral-2000 placeholder:text-md-neutral-800 outline-none"
                                  placeholder="Search requests"
                                  type="search"
                               />
