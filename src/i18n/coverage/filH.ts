@@ -40,7 +40,7 @@ export const filipinoCoverageH: Record<string, string> = {
    'Send USDC': 'Magpadala ng USDC',
    'Which app do you use?': 'Anong app ang gamit mo?',
    'Pay less': 'Magbayad nang mas kaunti',
-   'Clears your loan ✓': 'Bayad na ang loan mo ✓',
+   'Clears your loan ✓': 'Buong bayad sa loan mo ✓',
    'left after': 'natitira pagkatapos',
    'Pay your loan': 'Bayaran ang loan mo',
    'Next loan: up to': 'Susunod na loan: hanggang',
