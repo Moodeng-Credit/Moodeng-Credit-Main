@@ -323,7 +323,6 @@ const FIL_TEXT: Record<string, string> = {
    'The last 30 days, or last month’s full statement, with the dates showing':
       'Huling 30 araw, o buong statement ng nakaraang buwan, kita ang mga petsa',
    'Payslips for the whole month': 'Payslips ng buong buwan',
-   'Your latest payslip': 'Pinakabagong payslip mo',
    'Paid twice a month? Send both payslips. A COE with your pay also works':
       'Dalawang beses ang sahod? I-send ang dalawang payslip. Puwede rin ang COE na may sahod mo',
    'Proof of what you earn': 'Patunay ng kinikita mo',

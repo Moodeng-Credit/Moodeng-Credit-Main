@@ -40,6 +40,7 @@ import {
 import HippoStory from '@/app/screen/HippoStory';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { isStaleIncomeReview } from '@/lib/incomeAsk';
 import { type IncomeDocStep, stepAsk, stepFor } from '@/lib/incomeDocSteps';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -79,7 +80,8 @@ const RESEND_FIX: Record<string, string> = {
    scanned_pdf: 'We couldn’t read your PDF. Please send screenshots of your history instead.',
    unsupported_file: 'We couldn’t open that photo type. Please send a screenshot or a JPG/PNG photo instead.',
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',
-   cut_off: 'The amounts are cut off on this. Please send the PDF file from your app itself, not a screenshot of it. No PDF? Send the whole page, with the amount and balance showing on every line.',
+   cut_off:
+      'The amounts are cut off on this. Please send the PDF file from your app itself, not a screenshot of it. No PDF? Send the whole page, with the amount and balance showing on every line.',
    garbled_print: 'Some printed words on this photo came out wrong. Please message us on Facebook to continue.',
    not_financial: 'This isn’t a money paper. Send your payslip, or your GCash or bank history.',
    old_document: 'This is more than 2 months old. Please send your latest one.',
@@ -177,6 +179,7 @@ export default function DocumentsPage({
    const cameraRef = useRef<HTMLInputElement>(null);
    const answerCameraRef = useRef<HTMLInputElement>(null);
    const navigate = useNavigate();
+   const ownLang = useOptionalLocalization()?.locale === 'fil' ? 'fil' : 'en';
    // Sent here from the loan form ("Send proof of income", loans of $60+): offer the way back to it.
    const [searchParams] = useSearchParams();
    const fromLoan = searchParams.get('back') === 'loan';
@@ -469,7 +472,7 @@ export default function DocumentsPage({
 
    const facebookButton = (
       <a
-         className="flex min-h-[48px] items-center justify-center gap-2 rounded-[16px] border-2 border-[#e2dcee] bg-white px-4 text-[15px] font-bold text-[#6b55f7] dark:border-[#3a2d4f] dark:bg-transparent dark:text-[#b4a6ff]"
+         className="flex min-h-[48px] items-center justify-center gap-2 rounded-[16px] border-2 border-[#e2dcee] bg-white px-4 py-2 text-center text-[15px] font-bold text-[#6b55f7] dark:border-[#3a2d4f] dark:bg-transparent dark:text-[#b4a6ff]"
          href={facebookHref()}
          rel="noreferrer"
          target="_blank"
@@ -484,7 +487,7 @@ export default function DocumentsPage({
    // Messenger in place only from a tap on <a>).
    const docsButton = (
       <a
-         className="flex min-h-[48px] items-center justify-center gap-2 rounded-[16px] border-2 border-[#e2dcee] bg-white px-4 text-[15px] font-bold text-[#6b55f7] dark:border-[#3a2d4f] dark:bg-transparent dark:text-[#b4a6ff]"
+         className="flex min-h-[48px] items-center justify-center gap-2 rounded-[16px] border-2 border-[#e2dcee] bg-white px-4 py-2 text-center text-[15px] font-bold text-[#6b55f7] dark:border-[#3a2d4f] dark:bg-transparent dark:text-[#b4a6ff]"
          href={facebookHref()}
          onClick={() => void navigator.clipboard?.writeText(DOCS_WORD).catch(() => undefined)}
          rel="noreferrer"
@@ -501,7 +504,11 @@ export default function DocumentsPage({
       <div className="min-h-screen bg-dv2-page">
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-5 pb-28">
             <header className="relative flex h-16 items-end justify-center pb-1">
-               <Link to="/dashboard" className="absolute -bottom-1.5 -left-2.5 p-2.5 text-[#594d65] dark:text-[#d9cfe6]" aria-label="Back to dashboard">
+               <Link
+                  to="/dashboard"
+                  className="absolute -bottom-1.5 -left-2.5 p-2.5 text-[#594d65] dark:text-[#d9cfe6]"
+                  aria-label="Back to dashboard"
+               >
                   <ChevronLeft className="h-6 w-6" strokeWidth={2} />
                </Link>
                <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">
@@ -559,7 +566,7 @@ export default function DocumentsPage({
                   <ConnectHero image={CONNECT_HIPPOS.cashout} title={kind.title} subtitle={askFor(kind, monthsNeeded)} />
                   {kind.id === 'wallet_history' ? (
                      <div className="pgx">
-                        <ListNotReceipt lang="en" />
+                        <ListNotReceipt lang={ownLang} />
                      </div>
                   ) : null}
                   <DocExample spec={kind.example} mustShow={kind.mustShow} />
@@ -895,7 +902,11 @@ export default function DocumentsPage({
                   <ConnectHero
                      image={CONNECT_HIPPOS.waiting}
                      title={answeredAll ? 'Thanks for your answers!' : 'Thanks, we got it!'}
-                     subtitle={waitingRead ? 'Our reader isn’t working right now. We’ll read your paper later.' : 'The team is reviewing your document.'}
+                     subtitle={
+                        waitingRead
+                           ? 'Our reader isn’t working right now. We’ll read your paper later.'
+                           : 'The team is reviewing your document.'
+                     }
                   />
                   <ul className="flex flex-col gap-3 rounded-[16px] border-2 border-[#e2dcee] px-4 py-4 dark:border-[#3a2d4f]">
                      <StepRow
@@ -927,8 +938,13 @@ export default function DocumentsPage({
                         </>
                      ) : (
                         <>
-                           <b>We’ll reply by {sentAt ? whenText(sentAt + REVIEW_HOURS * 3_600_000, Date.now()) : 'within 24 hours'}</b> on
-                           Messenger and here. You don’t need to do anything until then.
+                           {/* One whole string: split in pieces it can't be translated. */}
+                           <b>
+                              {sentAt
+                                 ? `We’ll reply by ${whenText(sentAt + REVIEW_HOURS * 3_600_000, Date.now())}`
+                                 : 'We’ll reply within 24 hours'}
+                           </b>{' '}
+                           on Messenger and here. You don’t need to do anything until then.
                         </>
                      )}
                   </div>
@@ -1001,7 +1017,7 @@ export default function DocumentsPage({
                   />
                   {pdfWrongLeft != null ? (
                      <p className="text-[15px] font-semibold leading-[20px] text-[#c0392b] dark:text-[#f2a39b]" role="alert">
-                        That didn’t open it. {pdfWrongLeft} {pdfWrongLeft === 1 ? 'try' : 'tries'} left.
+                        {`That didn’t open it. ${pdfWrongLeft} ${pdfWrongLeft === 1 ? 'try' : 'tries'} left.`}
                      </p>
                   ) : pdfFailed ? (
                      <p className="text-[15px] font-semibold leading-[20px] text-[#c0392b] dark:text-[#f2a39b]" role="alert">
@@ -1025,7 +1041,9 @@ export default function DocumentsPage({
                      image={CONNECT_HIPPOS.missed}
                      title={reason === 'garbled_print' ? 'We can’t use this photo' : 'Let’s try that again'}
                      subtitle={
-                        reason === 'garbled_print' ? 'Message us and we’ll help you continue.' : 'We need a clearer document before the team can review it.'
+                        reason === 'garbled_print'
+                           ? 'Message us and we’ll help you continue.'
+                           : 'We need a clearer document before the team can review it.'
                      }
                   />
                   <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
@@ -1200,7 +1218,7 @@ function StepRow({ state, label }: { state: 'done' | 'active' | 'todo'; label: s
             <span className="size-7 shrink-0 rounded-full border-2 border-[#e2dcee] dark:border-[#3a2d4f]" />
          )}
          <span
-            className={`min-w-0 truncate text-[16px] ${state === 'todo' ? 'text-[#a49cb5]' : 'font-semibold text-[#3b2f4a] dark:text-[#f5f0ff]'}`}
+            className={`line-clamp-2 min-w-0 break-words text-[16px] leading-[21px] ${state === 'todo' ? 'text-[#a49cb5]' : 'font-semibold text-[#3b2f4a] dark:text-[#f5f0ff]'}`}
          >
             {label}
          </span>
