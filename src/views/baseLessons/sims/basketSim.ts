@@ -1,16 +1,19 @@
-// Push-into-basket (Game A, before the first repayment): push the BASE sign off the shelf into Moodeng's big
-// basket, 3 times, then slide to confirm. Pure simulation ported from the prototype's init.ga. The scene size
-// comes from the shell (setSize); time is passed in (step(dt)); input is grab / drag / release.
-// The prototype re-laid the shelf 500 ms after a catch with setTimeout; here that is 0.5 s of sim time.
+// Basket (Game A, before every repayment shows the pay-to address): drag the Base name into Moodeng's big basket,
+// 3 times, then slide to confirm. Since 2026-12-23 it is a fair choice: same-size signs with the coin names from the
+// borrower's own app, a basket that stands still, and a drop instead of a flick (the flick decided the catch, so a
+// right answer could miss). Pure simulation: the scene size comes from the shell (setSize), time is passed in
+// (step(dt)), input is grab / drag / release.
 
 import { type BaseApp, type Net, orderWithBaseMoved, type Rng, wrongNets } from '@/views/baseLessons/networks';
 
-export const SW = 64;
-export const SH = 30;
+export const SH = 44;
 const GRAV = 2200;
-const FRIC = 520;
+const GLIDE = 0.25;
+/** After a wrong sign, before the next grab: time to read why. */
+const WRONG_HOLD = 1.1;
 
-export type SignState = 'shelf' | 'fall' | 'out' | 'gone';
+/** shelf → (held) → fall → gone (Base) or out (bounced) → shelf; dropped elsewhere → back → shelf. */
+export type SignState = 'shelf' | 'fall' | 'out' | 'back' | 'gone';
 export type Sign = {
    net: Net;
    slot: number;
@@ -22,9 +25,10 @@ export type Sign = {
    st: SignState;
    a: number;
    drop: number;
+   back?: { x: number; y: number; t: number };
    held?: boolean;
 };
-export type BasketEvent = { type: 'in'; caught: number } | { type: 'out'; net: Net } | { type: 'miss'; net: Net } | { type: 'won' };
+export type BasketEvent = { type: 'in'; caught: number } | { type: 'out'; net: Net } | { type: 'back' } | { type: 'won' };
 export type Basket = ReturnType<typeof createBasket>;
 
 export function createBasket(opts: { app?: BaseApp | null; rng?: Rng; w?: number; h?: number } = {}) {
@@ -37,12 +41,16 @@ export function createBasket(opts: { app?: BaseApp | null; rng?: Rng; w?: number
       caught: 0,
       won: false,
       t: 0,
-      sway: 0,
       mood: 'hope' as 'hope' | 'cheer' | 'oops',
       moodT: 0,
       lastBase: -1,
+      /** Catches when these signs were laid out (which of GCrypto's two Base names to show). */
+      round: 0,
       relayT: 0,
+      lock: 0,
       touched: false,
+      /** Wrong names tried this round stay marked until the names move. */
+      marks: {} as Partial<Record<Net, 'no'>>,
       log: [] as string[],
       wrongPicks: [] as Net[],
       events: [] as BasketEvent[]
@@ -52,188 +60,154 @@ export function createBasket(opts: { app?: BaseApp | null; rng?: Rng; w?: number
    // geometry from the scene size
    const geo = () => {
       const { w, h } = S;
-      const shelfY = Math.round(Math.min(h * 0.25, 120));
-      const shelfEnd = Math.round(w * 0.62);
-      const bw = Math.min(w * 0.52, h * 0.42, 200);
-      const slot = (i: number) => 14 + SW / 2 + i * (SW + 6);
-      const bx = w * 0.7 + (S.caught >= 2 && !S.won ? w * 0.1 * Math.sin(S.sway) : 0);
+      const sw = Math.floor((w - 28 - 12) / 3);
+      const shelfY = 82;
+      const bw = Math.min(w * 0.5, 190);
       const rimY = h - bw * 0.62;
-      return { w, h, shelfY, shelfEnd, bw, slot, bx, rimY, open: bw * 0.42 + 12 };
+      return { w, h, sw, shelfY, bw, bx: w / 2, rimY, slot: (i: number) => 14 + sw / 2 + i * (sw + 6), dropTop: shelfY + 50 };
+   };
+   const inDrop = (x: number, y: number) => {
+      const g = geo();
+      return Math.abs(x - g.bx) <= g.bw * 0.5 && y >= g.dropTop;
    };
 
    function lay() {
       const ord = orderWithBaseMoved(nets, S.lastBase, rng);
       S.lastBase = ord.indexOf('Base');
+      S.round = S.caught;
+      S.marks = {};
       const g = geo();
       S.signs = ord.map((n, i) => ({ net: n, slot: i, x: g.slot(i), y: g.shelfY - SH / 2, vx: 0, vy: 0, rot: 0, st: 'shelf', a: 1, drop: 0 }));
    }
    lay();
 
-   const backToShelf = (s: Sign) => {
-      const g = geo();
-      Object.assign(s, { x: g.slot(s.slot), y: g.shelfY - SH / 2 - 60, vx: 0, vy: 0, rot: 0, st: 'shelf', a: 0, drop: 0.35 });
-   };
-
-   function result(s: Sign, kind: 'in' | 'out' | 'miss') {
-      S.log.push(kind + ':' + s.net);
-      if (kind === 'in') {
-         S.caught++;
-         S.mood = 'cheer';
-         S.moodT = 1.4;
-         s.st = 'gone';
-         if (S.caught >= 3) {
-            S.won = true;
-            emit({ type: 'won' });
-            return;
-         }
-         emit({ type: 'in', caught: S.caught });
-         S.relayT = 0.5;
-      } else if (kind === 'out') {
-         S.mood = 'oops';
-         S.moodT = 1.4;
-         S.wrongPicks.push(s.net);
-         emit({ type: 'out', net: s.net });
-      } else emit({ type: 'miss', net: s.net });
+   function catchBase() {
+      S.caught++;
+      S.mood = 'cheer';
+      S.moodT = 1.4;
+      if (S.caught >= 3) {
+         S.won = true;
+         emit({ type: 'won' });
+         return;
+      }
+      emit({ type: 'in', caught: S.caught });
    }
 
    function step(dt: number) {
       S.t += dt;
-      if (S.caught >= 2) S.sway += (dt * 2 * Math.PI) / 6.5;
+      S.lock = Math.max(0, S.lock - dt);
       S.moodT = Math.max(0, S.moodT - dt);
       if (!S.moodT) S.mood = 'hope';
       if (S.relayT > 0) {
-         S.relayT -= dt;
-         if (S.relayT <= 0) {
-            S.relayT = 0;
-            if (!S.won) lay();
-         }
+         S.relayT = Math.max(0, S.relayT - dt);
+         if (!S.relayT && !S.won) lay();
       }
       const g = geo();
       for (const s of S.signs) {
-         if (s.st === 'gone') continue;
+         if (s.st === 'gone' || s.held) continue;
          if (s.drop > 0) {
             s.drop = Math.max(0, s.drop - dt);
             s.a = s.drop ? Math.min(1, s.a + dt * 4) : 1;
             s.y = s.drop ? Math.min(g.shelfY - SH / 2, s.y + dt * 240) : g.shelfY - SH / 2;
-            continue;
-         }
-         if (s.held) continue;
-         if (s.st === 'shelf') {
-            if (s.vx) {
-               const d = Math.sign(s.vx) * FRIC * dt;
-               s.vx = Math.abs(d) >= Math.abs(s.vx) ? 0 : s.vx - d;
+         } else if (s.st === 'back' && s.back) {
+            s.back.t = Math.min(1, s.back.t + dt / GLIDE);
+            const q = 1 - (1 - s.back.t) ** 2;
+            s.x = s.back.x + (g.slot(s.slot) - s.back.x) * q;
+            s.y = s.back.y + (g.shelfY - SH / 2 - s.back.y) * q;
+            if (s.back.t >= 1) {
+               s.st = 'shelf';
+               s.back = undefined;
             }
-            s.x += s.vx * dt;
-            if (s.x < 14 + SW / 2) {
-               s.x = 14 + SW / 2;
-               s.vx = Math.abs(s.vx) * 0.3;
-            }
-            if (s.x > g.shelfEnd) {
-               s.st = 'fall';
-               s.vx = Math.min(s.vx, 320) * 0.5;
-            }
-         }
-         if (s.st === 'fall' || s.st === 'out') {
+         } else if (s.st === 'fall' || s.st === 'out') {
             s.vy += GRAV * dt;
-            const oy = s.y;
             s.x += s.vx * dt;
             s.y += s.vy * dt;
             s.rot += s.vx * dt * 0.004;
-            if (s.x > g.w - SW / 2) {
-               s.x = g.w - SW / 2;
-               s.vx = -Math.abs(s.vx) * 0.3;
-            }
-            if (s.x < SW / 2) {
-               s.x = SW / 2;
-               s.vx = Math.abs(s.vx) * 0.3;
-            }
-            // crossing the basket rim on the way down
-            if (s.st === 'fall' && oy < g.rimY && s.y >= g.rimY && s.vy > 0) {
-               const dx = s.x - g.bx;
-               if (Math.abs(dx) < g.open) {
-                  if (s.net === 'Base') {
-                     result(s, 'in');
-                     if (S.won) return;
-                  } else {
-                     s.st = 'out';
-                     s.vy = -560;
-                     s.vx = (dx < 0 ? -1 : 1) * (160 + rng() * 80);
-                     result(s, 'out');
-                  }
-               } else if (Math.abs(dx) < g.open + 18) {
-                  s.vx = (dx < 0 ? -1 : 1) * Math.max(120, Math.abs(s.vx));
-                  s.vy *= 0.5;
+            s.x = Math.max(g.sw / 2, Math.min(g.w - g.sw / 2, s.x));
+            if (s.st === 'fall' && s.y >= g.rimY) {
+               S.log.push((s.net === 'Base' ? 'in:' : 'out:') + s.net);
+               if (s.net === 'Base') {
+                  s.st = 'gone';
+                  S.relayT = 0.5;
+                  catchBase();
+                  if (S.won) return;
+               } else {
+                  s.st = 'out';
+                  s.vy = -560;
+                  s.vx = (rng() < 0.5 ? -1 : 1) * (160 + rng() * 80);
+                  S.mood = 'oops';
+                  S.moodT = 1.4;
+                  S.lock = WRONG_HOLD;
+                  S.marks[s.net] = 'no';
+                  S.wrongPicks.push(s.net);
+                  emit({ type: 'out', net: s.net });
                }
             }
-            if (s.y > g.h + 40) {
-               if (s.st === 'fall') result(s, 'miss');
-               backToShelf(s);
-            }
+            // a sign that bounced out comes back to its place on the shelf
+            if (s.y > g.h + 40) Object.assign(s, { x: g.slot(s.slot), y: g.shelfY - SH / 2 - 60, vx: 0, vy: 0, rot: 0, st: 'shelf', a: 0, drop: 0.35 });
          }
       }
    }
 
-   // input: put a finger on a sign on the shelf and push or flick it sideways (times in ms)
-   let drag: { s: Sign; off: number; lt: number; v: number } | null = null;
-   function grab(x: number, y: number, now: number): boolean {
-      if (S.won) return false;
+   // input: put a finger on a sign, drag it over the basket, let go
+   let drag: { s: Sign; ox: number; oy: number } | null = null;
+   function grab(x: number, y: number): boolean {
+      if (S.won || S.lock > 0 || S.relayT > 0 || drag || S.signs.some((s) => s.st === 'fall')) return false;
+      const g = geo();
       const s = S.signs.filter((s) => s.st === 'shelf' && !s.drop).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
-      if (!s || Math.abs(s.x - x) > SW / 2 + 14 || Math.abs(s.y - y) > SH / 2 + 26) return false;
+      if (!s || Math.abs(s.x - x) > g.sw / 2 + 14 || Math.abs(s.y - y) > SH / 2 + 20) return false;
       S.touched = true;
-      drag = { s, off: s.x - x, lt: now, v: 0 };
+      drag = { s, ox: s.x - x, oy: s.y - y };
       s.held = true;
-      s.vx = 0;
       return true;
    }
-   function dragTo(x: number, now: number) {
+   function dragTo(x: number, y: number) {
       if (!drag) return;
-      const dtm = Math.max(1, now - drag.lt);
+      const g = geo();
+      drag.s.x = Math.max(g.sw / 2, Math.min(g.w - g.sw / 2, x + drag.ox));
+      drag.s.y = Math.max(SH / 2, Math.min(g.h - SH / 2, y + drag.oy));
+   }
+   function release(cancelled = false) {
+      if (!drag) return;
       const s = drag.s;
-      const nx = Math.max(14 + SW / 2, x + drag.off);
-      const v = (nx - s.x) / (dtm / 1000);
-      drag.v = drag.v * 0.5 + v * 0.5;
-      s.x = nx;
-      drag.lt = now;
-      if (s.x > geo().shelfEnd) {
-         s.held = false;
+      drag = null;
+      s.held = false;
+      if (!cancelled && inDrop(s.x, s.y)) {
+         const g = geo();
          s.st = 'fall';
-         s.vx = Math.max(0, Math.min(320, drag.v)) * 0.5;
-         drag = null;
+         s.vx = s.vy = 0;
+         s.x = Math.max(g.bx - g.bw * 0.2, Math.min(g.bx + g.bw * 0.2, s.x));
+         s.y = Math.min(s.y, g.rimY - 8);
+      } else {
+         s.st = 'back';
+         s.back = { x: s.x, y: s.y, t: 0 };
+         emit({ type: 'back' });
       }
    }
-   function release(now: number) {
-      if (!drag) return;
-      const s = drag.s;
-      s.held = false;
-      s.vx = Math.max(-700, Math.min(700, now - drag.lt < 80 ? drag.v : 0));
-      drag = null;
-   }
    const isDragging = () => Boolean(drag);
+   /** A held sign is over the basket: letting go now drops it in. */
+   const overBasket = () => Boolean(drag && inDrop(drag.s.x, drag.s.y));
 
-   /** Tap version: one BASE tap = one catch (the shell runs the picker). */
+   /** Tap version: one tap on the Base name = one catch (the shell runs the picker). */
    function tapCatch() {
-      if (S.won) return;
-      S.caught++;
-      if (S.caught >= 3) {
-         S.won = true;
-         emit({ type: 'won' });
-      } else emit({ type: 'in', caught: S.caught });
+      if (!S.won) catchBase();
    }
    function tapWrong(net: Net) {
       S.wrongPicks.push(net);
    }
 
    function setSize(w: number, h: number) {
+      if (S.w === (w || 320) && S.h === (h || 330)) return;
       S.w = w || 320;
       S.h = h || 330;
       const g = geo();
       for (const s of S.signs)
-         if (s.st === 'shelf' && !s.held && !s.vx && !s.drop) {
+         if (s.st === 'shelf' && !s.held && !s.drop) {
             s.x = g.slot(s.slot);
             s.y = g.shelfY - SH / 2;
          }
    }
    const drain = () => S.events.splice(0, S.events.length);
 
-   return Object.assign(S, { geo, lay, step, grab, dragTo, release, isDragging, tapCatch, tapWrong, setSize, drain });
+   return Object.assign(S, { geo, lay, step, grab, dragTo, release, isDragging, overBasket, tapCatch, tapWrong, setSize, drain });
 }

@@ -93,7 +93,7 @@ describe('/base-games gate', () => {
       );
       await mount();
       expect(container.querySelector('[data-testid="base-games-closed"]')).toBeNull();
-      expect(container.querySelectorAll('.bl-plist [data-go]').length).toBe(3);
+      expect(container.querySelectorAll('.bl-plist [data-go]').length).toBe(2);
       // Opening the list starts nothing by itself.
       expect(rpcNames()).not.toContain('base_lesson_event');
    });

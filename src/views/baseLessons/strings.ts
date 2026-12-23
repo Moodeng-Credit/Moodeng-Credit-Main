@@ -54,7 +54,6 @@ export const BASE_STRINGS = {
    alwaysBase: { en: 'Base. Always Base.', fil: 'Base. Laging Base.' },
    showMyAddress: { en: 'Show my Moodeng address', fil: 'Ipakita ang Moodeng address ko' },
    beforeCashOut: { en: 'Before you cash out', fil: 'Bago ka mag-cash out' },
-   missedTryAgain: { en: 'Missed. Try again.', fil: 'Sablay. Ulitin.' },
    continueToCashOut: { en: 'Continue to cash out', fil: 'Tuloy sa cash out' },
    yesOnlyBaseStops: { en: 'Yes. Only BASE stops at your Moodeng app.', fil: 'Tama. BASE lang ang humihinto sa Moodeng app mo.' },
    iUnderstand: { en: 'I understand', fil: 'Naiintindihan ko' },
@@ -89,57 +88,37 @@ export const BASE_STRINGS = {
    altPdaxList: { en: 'The PDAX list with four kinds of USDC', fil: 'Listahan sa PDAX na may apat na klase ng USDC' },
    thisOneWrong: { en: 'This one is wrong.', fil: 'Mali ang isang ito.' },
    saysWorldchain: { en: 'It says Worldchain. Not Base.', fil: 'Worldchain ang nakasulat. Hindi Base.' },
-   readCardsHint: {
-      en: 'Read the cards, then answer 3 quick questions.',
-      fil: 'Basahin ang mga card, tapos sagutin ang 3 mabilis na tanong.'
-   },
    swipeToRead: { en: 'Short cards. Swipe to read.', fil: 'Maiikling card. I-swipe para basahin.' },
-   pinballHow: {
-      en: 'Pull the plunger down. Get the coin into BASE 2 times.',
-      fil: 'Hilahin ang plunger. Ipasok ang coin sa BASE, 2 beses.'
+   // NEW 2026-12-23: the games show the coin names of the borrower's own app, and nothing looks blocked. Native check.
+   aimHow: { en: 'Drag to aim. Send the coin to the Base one. 2 times.', fil: 'I-drag para itutok. Ipadala ang coin sa Base. 2 beses.' },
+   aimNoLock: { en: 'Aim at one name, then let go.', fil: 'Itutok sa isang pangalan, tapos bitawan.' },
+   aimStart: { en: 'Put your finger on the coin. Drag toward a name.', fil: 'Ilagay ang daliri sa coin. I-drag papunta sa pangalan.' },
+   aimOneGc: { en: 'Yes! 1 of 2. GCrypto also calls it USDCBASE.', fil: 'Tama! 1 sa 2. USDCBASE din ang tawag dito sa GCrypto.' },
+   aimTapHow: { en: 'Tap the Base one. 2 times. The names move.', fil: 'I-tap ang Base. 2 beses. Lumilipat ang mga pangalan.' },
+   aimAria: {
+      en: 'Aim game. Left and right arrows pick a name. Enter sends the coin.',
+      fil: 'Laro ng pagtutok. Kaliwa at kanang arrow para pumili ng pangalan. Enter para ipadala ang coin.'
    },
-   tapVersion: { en: 'Tap version', fil: 'Bersyong tap' },
-   tap: { en: 'tap', fil: 'i-tap' },
-   holdToLaunch: { en: 'Hold to launch', fil: 'Pindutin para i-launch' },
-   drained: { en: 'Down the middle. Launch again. No problem.', fil: 'Nahulog sa gitna. I-launch ulit. Ayos lang.' },
-   launchAgain: { en: 'Launch again.', fil: 'I-launch ulit.' },
-   pinballOneOfTwo: { en: 'Yes! BASE. 1 of 2. The lanes moved.', fil: 'Tama! BASE. 1 sa 2. Lumipat ang mga lane.' },
-   pinballTapHow: { en: 'Tap the BASE jeep. 2 times. The jeeps move.', fil: 'I-tap ang BASE na jeep. 2 beses. Lumilipat ang mga jeep.' },
-   pinballAria: {
-      en: 'Pinball. Left half moves the left flipper, right half the right flipper.',
-      fil: 'Pinball. Kaliwang bahagi para sa kaliwang flipper, kanang bahagi para sa kanang flipper.'
-   },
-   basketHow: {
-      en: 'Push the BASE sign off the shelf into the basket. 3 times.',
-      fil: 'Itulak ang BASE na karatula mula sa istante papunta sa basket. 3 beses.'
-   },
-   basketAria: {
-      en: 'Push game. Push the BASE sign off the shelf into the basket.',
-      fil: 'Laro ng pagtulak. Itulak ang BASE na karatula mula sa istante papunta sa basket.'
-   },
-   basketTapHow: {
-      en: 'Tap the BASE sign. 3 times. The signs move.',
-      fil: 'I-tap ang BASE na karatula. 3 beses. Lumilipat ang mga karatula.'
-   },
+   basketHow: { en: 'Drag the Base one into the basket. 3 times.', fil: 'I-drag ang Base papunta sa basket. 3 beses.' },
+   basketAria: { en: 'Basket game. Drag the Base name into the basket.', fil: 'Laro ng basket. I-drag ang pangalang Base papunta sa basket.' },
+   basketTapHow: { en: 'Tap the Base one. 3 times. The names move.', fil: 'I-tap ang Base. 3 beses. Lumilipat ang mga pangalan.' },
+   tapEasier: { en: 'Easier: just tap', fil: 'Mas madali: i-tap lang' },
+   plainUsdc: { en: 'plain USDC', fil: 'USDC lang' },
+   readFirst: { en: 'Read this first…', fil: 'Basahin muna ito…' },
+   typeHint: { en: 'Type these 4 letters: B a s e', fil: 'I-type ang 4 na letrang ito: B a s e' },
+   tapLetters: { en: 'No keyboard? Tap the letters.', fil: 'Walang keyboard? I-tap ang mga letra.' },
+   deleteLetter: { en: 'Delete the last letter', fil: 'Burahin ang huling letra' },
+   readCardsHint: { en: 'About 1 minute. Then a short game.', fil: 'Mga 1 minuto lang. Tapos, maikling laro.' },
    nowConfirm: { en: 'Now confirm. Slide BASE to the right.', fil: 'Ngayon, i-confirm. I-slide ang BASE pakanan.' },
-   tossHow: { en: 'Hold the coin. Let go to toss it into the BASE jeep.', fil: 'Pindutin ang coin. Bitawan para ihagis sa BASE na jeep.' },
-   tossAria: { en: 'Toss game. Hold the coin, then let go.', fil: 'Laro ng paghagis. Pindutin ang coin, tapos bitawan.' },
-   tossGap: { en: 'Missed. Wait for the BASE jeep.', fil: 'Sablay. Hintayin ang BASE na jeep.' },
-   tossHigh: { en: 'Too far. Let go a bit sooner.', fil: 'Sobrang layo. Bitawan nang mas maaga.' },
-   tossLow: { en: 'Not far enough. Hold a bit longer.', fil: 'Kulang ang layo. Pindutin nang mas matagal.' },
-   tapBaseJeep: { en: 'Tap the BASE jeep.', fil: 'I-tap ang BASE na jeep.' },
    play: { en: 'Play', fil: 'Laro' },
    playAgain: { en: 'Play again', fil: 'Laro ulit' },
    back: { en: 'Back', fil: 'Bumalik' },
-   tossTitle: { en: 'Toss your money onto the BASE jeep', fil: 'Ihagis ang pera mo sa BASE na jeep' },
    playTitle: { en: 'Play and stay sharp', fil: 'Maglaro para laging alerto' },
-   playSub: { en: 'Three short games. Base only, every time.', fil: 'Tatlong maikling laro. Base lang, palagi.' },
-   pinball: { en: 'Pinball', fil: 'Pinball' },
-   pinballSub: { en: 'Get the coin into the BASE lane', fil: 'Ipasok ang coin sa BASE na lane' },
+   playSub: { en: 'Two short games. Base only, every time.', fil: 'Dalawang maikling laro. Base lang, palagi.' },
+   pinball: { en: 'Aim the coin', fil: 'Itutok ang coin' },
+   pinballSub: { en: 'Send the coin to the Base one', fil: 'Ipadala ang coin sa Base' },
    basket: { en: 'Basket', fil: 'Basket' },
-   basketSub: { en: 'Push the BASE sign into the basket', fil: 'Itulak ang BASE na karatula sa basket' },
-   coinToss: { en: 'Coin toss', fil: 'Hagis-coin' },
-   coinTossSub: { en: 'Land the coin in the BASE jeep', fil: 'Ihulog ang coin sa BASE na jeep' },
+   basketSub: { en: 'Drop the Base one in the basket', fil: 'Ihulog ang Base sa basket' },
    // NEW in the app port (not in the prototype): native check.
    skipForNow: { en: 'Skip for now', fil: 'Laktawan muna' },
    // NEW 2026-12-02 (owner): they type the network to finish the quiz. Native check.
@@ -175,14 +154,18 @@ export const BASE_PATTERNS = {
       en: (coin: string, net: string) => `Not ${coin}. That is ${net}. Pick USDCBASE.`,
       fil: (coin: string, net: string) => `Hindi ${coin}. ${net} yan. USDCBASE ang piliin.`
    },
+   aimOne: {
+      en: (name: string) => `Yes! ${name}. 1 of 2. The names moved.`,
+      fil: (name: string) => `Tama! ${name}. 1 sa 2. Lumipat ang mga pangalan.`
+   },
+   notCoinLost: {
+      en: (name: string, net: string) => `Not ${name}. That is ${net}. Money sent there is lost.`,
+      fil: (name: string, net: string) => `Hindi ${name}. ${net} yan. Mawawala ang perang ipapadala doon.`
+   },
    caughtNofThree: { en: (n: number) => `Caught ${n} of 3`, fil: (n: number) => `Nasalo: ${n} sa 3` },
    networkInName: {
       en: (app: string) => `In ${app} the network is in the name.`,
       fil: (app: string) => `Sa ${app}, nasa pangalan ang network.`
-   },
-   jeepIsLost: {
-      en: (net: string) => `That jeep is ${net}. Money sent there is lost.`,
-      fil: (net: string) => `${net} ang jeep na yan. Mawawala ang pera roon.`
    },
    pasteYourAddress: { en: (app: string) => `Paste your ${app} address`, fil: (app: string) => `I-paste ang ${app} address mo` }
 } as const;

@@ -1,4 +1,4 @@
-// /base-games: the Play list (prototype card pl). The three Base games, replayable for fun, from the Account page.
+// /base-games: the Play list (prototype card pl). The two Base games, replayable for fun, from the Account page.
 // Unlocks nothing and never changes lesson progress: every attempt here is recorded with replay = true.
 // Only while the base_lessons switch is on for this account (public.my_base_lessons enabled = true). The route
 // is reachable by typing the URL, so off (enabled false, Indonesia), an error, a missing RPC or no answer shows
@@ -10,17 +10,16 @@ import './baseLessons.css';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import AimGame from '@/views/baseLessons/AimGame';
 import { useBaseLessons } from '@/views/baseLessons/api';
 import BasketGame from '@/views/baseLessons/BasketGame';
-import CoinTossGame from '@/views/baseLessons/CoinTossGame';
 import { ASSET } from '@/views/baseLessons/networks';
-import PinballGame from '@/views/baseLessons/PinballGame';
 import type { BaseLessonsServerState, QueryStatus } from '@/views/baseLessons/placement';
 import { useRecorder } from '@/views/baseLessons/recorder';
 import type { BaseCopy } from '@/views/baseLessons/strings';
 import { BaseCard, useBaseCopy } from '@/views/baseLessons/ui';
 
-type Game = 'pinball' | 'basket' | 'toss';
+type Game = 'pinball' | 'basket';
 
 function Replay({ game, onAgain }: { game: Game; onAgain: () => void }) {
    const c = useBaseCopy();
@@ -29,17 +28,15 @@ function Replay({ game, onAgain }: { game: Game; onAgain: () => void }) {
       rec.finish();
       onAgain();
    };
-   if (game === 'pinball') return <PinballGame app={null} rec={rec} onDone={again} doneLabel={c.playAgain} kick={c.play} />;
-   if (game === 'basket') return <BasketGame app={null} rec={rec} onDone={again} doneLabel={c.playAgain} kick={c.play} />;
-   return <CoinTossGame app={null} rec={rec} onAgain={again} />;
+   if (game === 'pinball') return <AimGame app={null} rec={rec} onDone={again} doneLabel={c.playAgain} kick={c.play} />;
+   return <BasketGame app={null} rec={rec} onDone={again} doneLabel={c.playAgain} kick={c.play} />;
 }
 
 export function PlayList({ onPick, onBack }: { onPick: (g: Game) => void; onBack: () => void }) {
    const c = useBaseCopy();
    const items: { id: Game; img: string; title: string; sub: string }[] = [
       { id: 'pinball', img: 'm-cheer.png', title: c.pinball, sub: c.pinballSub },
-      { id: 'basket', img: 'basket.webp', title: c.basket, sub: c.basketSub },
-      { id: 'toss', img: 'sprite-coin.webp', title: c.coinToss, sub: c.coinTossSub }
+      { id: 'basket', img: 'basket.webp', title: c.basket, sub: c.basketSub }
    ];
    return (
       <BaseCard

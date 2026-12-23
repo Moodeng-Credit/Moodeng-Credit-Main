@@ -2,9 +2,11 @@
 // limiter (bookVoice: overlapping sounds never add up past MAX_GAIN 0.12) and its speaker switch, so one
 // toggle covers every game in the app. Rapid taps never stack: tick / peel at most once per 120 ms.
 
-import { bookVoice, isSoundOn, setSoundOn, subscribeSound } from '@/views/baseLessons/sound';
+import { bookVoice, setSoundOn, soundChoice, subscribeSound } from '@/views/baseLessons/sound';
 
-export { isSoundOn, setSoundOn, subscribeSound };
+/** On until they tap the speaker (the Base games start silent). */
+export const isSoundOn = () => soundChoice() ?? true;
+export { setSoundOn, subscribeSound };
 
 export const TICK_GAP_MS = 120;
 

@@ -14,7 +14,7 @@ import { ASSET, type BaseApp, type Net, shuffle, typedIsBase } from '@/views/bas
 import type { BaseWhere } from '@/views/baseLessons/placement';
 import type { BaseRecorder } from '@/views/baseLessons/recorder';
 import { buzz, pop } from '@/views/baseLessons/sound';
-import { BaseCard, Jeep, netItems, Picker, type PickItem, useBaseCopy, useReducedMotion } from '@/views/baseLessons/ui';
+import { BaseCard, HoldButton, Jeep, netItems, Picker, type PickItem, useBaseCopy, useReducedMotion } from '@/views/baseLessons/ui';
 
 const COINS: Record<string, string> = {
    USDC: 'plain_USDC',
@@ -29,6 +29,11 @@ type HowApp = 'GCrypto' | 'PDAX' | 'Binance' | 'Other';
 const HOW_APPS: HowApp[] = ['GCrypto', 'PDAX', 'Binance', 'Other'];
 
 const PANEL_HOLD_MS = 2500;
+/** "Base" typed: long enough to see the green line, then the next card. */
+const TYPED_OK_MS = 900;
+const TYPE_HELP_MS = 6000;
+/** For someone whose keyboard does not come up: they still spell it themselves. */
+const LETTER_KEYS = ['S', 'O', 'B', 'L', 'E', 'A', 'Y', 'P'];
 
 export default function BaseLesson({
    app: knownApp,
@@ -49,12 +54,14 @@ export default function BaseLesson({
    const spot = useMemo(() => (where ? readLessonSpot(where, knownApp, knownApp === 'PDAX' ? 3 : 2) : null), [where, knownApp]);
    const [question, setQuestion] = useState<number | null>(spot?.question ?? null);
    const [view, setView] = useState<'read' | 'quiz' | 'pass' | 'how'>(spot?.question != null ? 'quiz' : 'read');
-   // Last step (owner 2026-12-02): after passing the check they TYPE the network they will use. Continue stays grey
-   // until it says Base.
+   // Last step (owner 2026-12-02): after passing the check they TYPE the network they will use. Nothing moves on until
+   // it says Base.
    const [typed, setTyped] = useState('');
    const [typedWrong, setTypedWrong] = useState(false);
    const typedOk = typedIsBase(typed);
-   const [how, setHow] = useState<HowApp | null>(null);
+   // Which app they pay from: already picked in the guide, so its picture shows straight away (2026-12-23; until then they
+   // were asked again, and 38 of 42 answered the same app). "Change app" still opens the question.
+   const [how, setHow] = useState<HowApp | null>(knownApp);
    const [howHeld, setHowHeld] = useState(false);
    useEffect(() => {
       if (view !== 'how' || !how) return;
@@ -62,6 +69,31 @@ export default function BaseLesson({
       const t = setTimeout(() => setHowHeld(true), PANEL_HOLD_MS);
       return () => clearTimeout(t);
    }, [view, how]);
+   const toHow = () => {
+      if (knownApp) rec.answer(4, `known_${knownApp}`, true);
+      setView('how');
+      if (typeof window !== 'undefined') window.scrollTo?.({ top: 0 });
+   };
+   const toHowRef = useRef(toHow);
+   toHowRef.current = toHow;
+   // "Base" typed: it moves on by itself. The button to press sat under the phone's keyboard.
+   const typeBox = useRef<HTMLInputElement>(null);
+   useEffect(() => {
+      if (view !== 'pass' || !typedOk) return;
+      const t = setTimeout(() => {
+         typeBox.current?.blur();
+         toHowRef.current();
+      }, TYPED_OK_MS);
+      return () => clearTimeout(t);
+   }, [view, typedOk]);
+   // Stuck on the box (6 s, a wrong word, or opened it twice and typed nothing): say exactly what to type.
+   const [typeHelp, setTypeHelp] = useState(false);
+   const boxOpens = useRef(0);
+   useEffect(() => {
+      if (view !== 'pass') return;
+      const t = setTimeout(() => setTypeHelp(true), TYPE_HELP_MS);
+      return () => clearTimeout(t);
+   }, [view]);
    const pickHow = (a: HowApp) => {
       setHow(a);
       rec.answer(4, a, true);
@@ -157,21 +189,19 @@ export default function BaseLesson({
          footer={
             view === 'read' ? (
                <>
-                  <button type="button" className="bl-main" disabled={!app || !held} onClick={forward}>
-                     {canStart ? c.startCheck : c.next}
-                  </button>
+                  <HoldButton
+                     copy={c}
+                     held={app !== null && held}
+                     ms={PANEL_HOLD_MS}
+                     fill={`card${cur}`}
+                     label={canStart ? c.startCheck : c.next}
+                     onClick={forward}
+                  />
                   <p className="bl-hint">{c.readCardsHint}</p>
                </>
-            ) : view === 'quiz' ? null : (
-               <button
-                  type="button"
-                  className="bl-main"
-                  disabled={view === 'pass' ? !typedOk : !how || !howHeld}
-                  onClick={view === 'pass' ? () => setView('how') : finish}
-               >
-                  {c.continue}
-               </button>
-            )
+            ) : view === 'how' && how ? (
+               <HoldButton copy={c} held={howHeld} ms={PANEL_HOLD_MS} fill={how} label={c.continue} onClick={finish} />
+            ) : null
          }
       >
          <div className="bl-bd">
@@ -270,14 +300,18 @@ export default function BaseLesson({
             ) : view === 'how' ? (
                <HowSend how={how} onPick={pickHow} onChange={() => setHow(null)} />
             ) : (
-               <div className="bl-pv">
-                  <img src={ASSET('app-approved.webp')} alt={c.moodengHappy} />
-                  <h1 className="bl-t">{c.gotIt}</h1>
+               <div className="bl-pv type">
+                  <div className="bl-got">
+                     <img src={ASSET('app-approved.webp')} alt={c.moodengHappy} />
+                     <h1 className="bl-t sm">{c.gotIt}</h1>
+                  </div>
                   <div className="bl-lost">{c.lost}</div>
                   <label className="bl-type">
                      <span>{c.whichNetworkSend}</span>
                      <input
+                        ref={typeBox}
                         type="text"
+                        inputMode="text"
                         value={typed}
                         placeholder={c.typeNetworkHere}
                         autoComplete="off"
@@ -290,17 +324,51 @@ export default function BaseLesson({
                            setTyped(e.target.value);
                            setTypedWrong(false);
                         }}
-                        onBlur={() => setTypedWrong(typed.trim().length > 0 && !typedIsBase(typed))}
+                        onFocus={() => {
+                           if (++boxOpens.current > 1 && !typed) setTypeHelp(true);
+                           const el = typeBox.current;
+                           // after the keyboard is up
+                           setTimeout(() => el?.isConnected && el.scrollIntoView?.({ block: 'center' }), 300);
+                        }}
+                        onBlur={() => {
+                           const wrong = typed.trim().length > 0 && !typedIsBase(typed);
+                           setTypedWrong(wrong);
+                           if (wrong) setTypeHelp(true);
+                        }}
                         onKeyDown={(e) => {
                            if (e.key !== 'Enter') return;
-                           if (typedIsBase(typed)) setView('how');
-                           else setTypedWrong(true);
+                           if (typedIsBase(typed)) toHow();
+                           else {
+                              setTypedWrong(true);
+                              setTypeHelp(true);
+                           }
                         }}
                      />
                   </label>
                   <p className={`bl-type-fb ${typedOk ? 'good' : typedWrong ? 'bad' : ''}`} aria-live="polite">
                      {typedOk ? c.yesBaseOnly : typedWrong ? c.typedNotBase : c.typeToFinish}
                   </p>
+                  {typeHelp && !typedOk ? (
+                     <>
+                        <p className="bl-type-fb help">{c.typeHint}</p>
+                        <p className="bl-hint">{c.tapLetters}</p>
+                        <div className="bl-keys">
+                           {[...LETTER_KEYS, '⌫'].map((k) => (
+                              <button
+                                 key={k}
+                                 type="button"
+                                 aria-label={k === '⌫' ? c.deleteLetter : k}
+                                 onClick={() => {
+                                    setTypedWrong(false);
+                                    setTyped((t) => (k === '⌫' ? t.slice(0, -1) : t + (t ? k.toLowerCase() : k)));
+                                 }}
+                              >
+                                 {k}
+                              </button>
+                           ))}
+                        </div>
+                     </>
+                  ) : null}
                </div>
             )}
          </div>

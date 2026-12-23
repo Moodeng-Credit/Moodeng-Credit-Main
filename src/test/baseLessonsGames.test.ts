@@ -1,282 +1,220 @@
-// Physics sanity for the three Base games, with the stepped-time bots ported from the prototype's test.js / pb-stats.js.
+// The two Base games: the coin goes exactly where the line points, the name is the only clue, and luck never decides.
 import { describe, expect, it } from 'vitest';
 
-import { type Net, type Rng, seeded } from '@/views/baseLessons/networks';
-import { createBasket } from '@/views/baseLessons/sims/basketSim';
-import { createPinball, DT, type Pinball } from '@/views/baseLessons/sims/pinballSim';
-import { createToss, type Toss } from '@/views/baseLessons/sims/tossSim';
+import { coinLabel, type Net, seeded } from '@/views/baseLessons/networks';
+import { AIM, aimLayout, createAim, type Pt, resolveAim } from '@/views/baseLessons/sims/aimSim';
+import { createBasket, SH } from '@/views/baseLessons/sims/basketSim';
 
 const count3 = (xs: number[]) => [0, 1, 2].map((v) => xs.filter((x) => x === v).length);
+const APPS = ['GCrypto', 'PDAX', null] as const;
+const LAYOUTS = [294, 334, 349, 404].flatMap((w) => [true, false].flatMap((two) => [true, false].map((short) => ({ name: `${w}px ${two ? 'two lines' : 'one line'} ${short ? 'short' : 'tall'}`, L: aimLayout(w, two, short) }))));
 
-/* ---- pinball ---- */
-// Casual bot: flips with a 60-180 ms reaction delay when the coin falls toward a flipper, launches with the plunger
-// at a random power after a 0.6-1.4 s pause. Stepped time (0.01 s per tick), like GBBOT(secs, false).
-function pinballCasual(G: Pinball, secs: number, r: Rng) {
-   const st = { react: { L: -1, R: -1 }, la: -1, t: 0 };
-   const tick = (dt: number) => {
-      const b = G.ball;
-      st.t += dt;
-      if (G.state === 'ready') {
-         if (st.la < 0) st.la = st.t + 0.6 + r() * 0.8;
-         if (st.t >= st.la) {
-            st.la = -1;
-            G.pull = 0.2 + r() * 0.8;
-            if (G.pull > 0.08) G.launch();
-         }
+describe('the names', () => {
+   it('are what their own app shows, and the wrong ones never say Base', () => {
+      expect([0, 1, 2].map((r) => coinLabel('GCrypto', 'Base', r).name)).toEqual(['USDC (Base)', 'USDCBASE', 'USDC (Base)']);
+      expect(coinLabel('GCrypto', 'Ethereum')).toEqual({ name: 'USDC' });
+      expect(coinLabel('PDAX', 'Base')).toEqual({ name: 'USDCBASE', sub: 'Base' });
+      expect(coinLabel('PDAX', 'Worldchain')).toEqual({ name: 'USDC', sub: 'Worldchain' });
+      for (const app of APPS) for (const n of createAim({ app }).order.filter((n) => n !== 'Base')) expect(JSON.stringify(coinLabel(app, n))).not.toMatch(/base/i);
+   });
+   it('GCrypto users see Ethereum + Polygon, PDAX users Worldchain + Polygon, in both games', () => {
+      for (const make of [(app: 'GCrypto' | 'PDAX') => createAim({ app }).order, (app: 'GCrypto' | 'PDAX') => createBasket({ app }).signs.map((s) => s.net)]) {
+         expect([...make('GCrypto')].sort().join()).toBe('Base,Ethereum,Polygon');
+         expect([...make('PDAX')].sort().join()).toBe('Base,Polygon,Worldchain');
       }
-      for (const s of ['L', 'R'] as const) {
-         const near = G.state === 'play' && b.vy > 0 && b.y > 325 && b.y < 385 && Math.abs(b.x - (s === 'L' ? 104 : 188)) < 36;
-         if (near && st.react[s] < 0) st.react[s] = st.t + 0.06 + r() * 0.12;
-         if (st.react[s] >= 0 && st.t >= st.react[s] && !G.hold[s].size) G.press(s, s === 'L' ? 1 : 2);
-         if (st.react[s] >= 0 && st.t > st.react[s] + 0.2) {
-            G.release(s, s === 'L' ? 1 : 2);
-            st.react[s] = -1;
-         }
-      }
-   };
-   for (; st.t < secs && !G.won; ) {
-      tick(0.01);
-      G.advance(0.01);
-   }
-   return { t: st.t, won: G.won, score: G.score, log: G.log };
-}
-
-describe('pinball (fixed step 1/480 s)', () => {
-   it('keeps the prototype step: DT = 1/480 and advance() runs round(dt / DT) steps', () => {
-      expect(DT).toBeCloseTo(1 / 480, 12);
-      const G = createPinball({ rng: seeded(1) });
-      const t0 = G.t;
-      G.advance(0.01);
-      expect(G.t - t0).toBeCloseTo(5 * DT, 12);
-      G.frameStep(1);
-      expect(G.t - t0).toBeCloseTo(5 * DT + 24 * DT, 9); // a long frame is capped at 0.05 s
-   });
-   it('is winnable: the casual bot wins 12 of 12 games inside 240 game-seconds', () => {
-      const times: number[] = [];
-      for (let k = 0; k < 12; k++) {
-         const G = createPinball({ rng: seeded(100 + k) });
-         const r = pinballCasual(G, 240, seeded(900 + k));
-         times.push(r.won ? Math.round(r.t) : 999);
-      }
-      expect(times.every((t) => t < 240), String(times)).toBe(true);
-   });
-   it('do-nothing never wins (the plunger needs input)', () => {
-      const G = createPinball({ rng: seeded(7) });
-      for (let i = 0; i < 120; i++) G.advance(1);
-      expect(G.score).toBe(0);
-      expect(G.won).toBe(false);
-      expect(G.state).toBe('ready');
-   });
-   it('wrong-only never wins: 20 shots into wrong lanes are 20 wrong picks and no progress', () => {
-      const G = createPinball({ rng: seeded(8) });
-      for (let i = 0; i < 20; i++) {
-         const wrong = G.lanes.filter((l) => l.net !== 'Base');
-         G.shootAt(wrong[i % 2].net);
-         G.advance(0.4);
-         G.state = 'ready';
-      }
-      expect(G.score).toBe(0);
-      expect(G.won).toBe(false);
-      expect(G.wrongPicks.length).toBeGreaterThanOrEqual(20);
-      expect(G.drain().filter((e) => e.type === 'wrong').length).toBeGreaterThanOrEqual(20);
-   });
-   it('BASE counts 1 of 2, then the lanes shuffle and BASE moves', () => {
-      const G = createPinball({ rng: seeded(9) });
-      const before = G.lanes.findIndex((l) => l.net === 'Base');
-      G.shootAt('Base');
-      G.advance(0.7);
-      expect(G.score).toBe(1);
-      G.advance(1.5);
-      expect(G.lanes.findIndex((l) => l.net === 'Base')).not.toBe(before);
-      G.shootAt('Base');
-      G.advance(0.7);
-      expect(G.won).toBe(true);
-   });
-   it('lanes are random: 30 fresh starts put BASE in every slot, no slot over 20', () => {
-      const c = count3(Array.from({ length: 30 }, (_, k) => createPinball({ rng: seeded(300 + k) }).lanes.findIndex((l) => l.net === 'Base')));
-      expect(c.every((n) => n > 0 && n <= 20), String(c)).toBe(true);
-   });
-   it('GCrypto users see ETHEREUM + POLYGON (plain USDC + USDCPOL), PDAX users WORLDCHAIN + POLYGON', () => {
-      const nets = (app: 'GCrypto' | 'PDAX') => createPinball({ app, rng: seeded(1) }).lanes.map((l) => l.net).sort().join(',');
-      expect(nets('GCrypto')).toBe('Base,Ethereum,Polygon');
-      expect(nets('PDAX')).toBe('Base,Polygon,Worldchain');
-   });
-   it('launch-only (never flips) is reported; it rarely scores twice', () => {
-      let wins = 0;
-      for (let k = 0; k < 10; k++) {
-         const G = createPinball({ rng: seeded(500 + k) });
-         const r = seeded(600 + k);
-         for (let t = 0; t < 60 && !G.won; t += 0.01) {
-            if (G.state === 'ready') {
-               G.pull = r();
-               G.launch();
-            }
-            G.advance(0.01);
-         }
-         if (G.won) wins++;
-      }
-      expect(wins).toBeLessThanOrEqual(5);
    });
 });
 
-/* ---- basket ---- */
-// A push like the prototype's real-mouse test: finger on the sign, move it to the shelf end in 8 steps over `ms`.
-function push(B: ReturnType<typeof createBasket>, net: Net, ms: number, clock: { now: number }) {
-   const s = B.signs.find((x) => x.net === net && x.st === 'shelf' && !x.drop);
-   if (!s) return false;
-   const g = B.geo();
-   const x = s.x;
-   const tx = g.shelfEnd + 10;
-   if (!B.grab(s.x, s.y, clock.now)) return false;
-   for (let i = 1; i <= 8; i++) {
-      clock.now += ms / 8;
-      B.step(ms / 8 / 1000);
-      B.dragTo(x + ((tx - x) * i) / 8, clock.now);
-   }
-   B.release(clock.now);
-   return true;
-}
-const stepFor = (B: ReturnType<typeof createBasket>, secs: number, clock?: { now: number }) => {
-   for (let t = 0; t < secs; t += 0.01) {
-      B.step(0.01);
-      if (clock) clock.now += 10;
-   }
+describe.each(LAYOUTS)('aiming, $name', ({ L }) => {
+   const B = L.ball;
+   const toward = (t: Pt, d: number): Pt => {
+      const k = d / Math.hypot(t.x - B.x, t.y - B.y);
+      return { x: B.x + (t.x - B.x) * k, y: B.y + (t.y - B.y) * k };
+   };
+   it('all three names are the same size, inside the scene, above the coin', () => {
+      expect(new Set(L.cards.map((c) => `${c.w}x${c.h}x${c.y}`)).size).toBe(1);
+      expect(L.cards[2].x + L.cards[2].w).toBeLessThanOrEqual(L.w);
+      expect(L.cards[0].y + L.cards[0].h).toBeLessThan(B.y - AIM.GRAB);
+   });
+   it('a drag toward a name, or a pull back from it, locks that name and ends at its middle', () => {
+      L.cards.forEach((c, i) => {
+         const mid = { x: c.cx, y: c.cy };
+         const p = toward(mid, 60);
+         for (const f of [p, { x: 2 * B.x - p.x, y: 2 * B.y - p.y }, mid]) expect(resolveAim(f, L)).toEqual({ lock: i, ex: c.cx, ey: c.cy });
+      });
+   });
+   it('between two names, too flat or too close: nothing to fire at', () => {
+      for (const i of [0, 1]) expect(resolveAim(toward({ x: (L.cards[i].cx + L.cards[i + 1].cx) / 2, y: L.cards[0].cy }, 60), L)?.lock).toBe(-1);
+      expect(resolveAim({ x: B.x + 80, y: B.y - 20 }, L)).toBeNull();
+      expect(resolveAim({ x: B.x + 5, y: B.y - 20 }, L)).toBeNull();
+   });
+   it('the coin lands on the name the line showed, every time', () => {
+      for (let seed = 0; seed < 6; seed++)
+         L.cards.forEach((c, i) => {
+            const S = createAim({ rng: seeded(seed) });
+            const net = S.order[i];
+            S.press({ x: B.x, y: B.y }, L);
+            S.release(toward({ x: c.cx, y: c.cy }, 70), L);
+            for (let t = 0; t < 0.5; t += 0.01) S.step(0.01);
+            expect(S.wrongPicks).toEqual(net === 'Base' ? [] : [net]);
+            expect(S.score).toBe(net === 'Base' ? 1 : 0);
+         });
+   });
+   it('scrolling over the scene, a resting thumb and a slide off a name do nothing; a clean tap on a name picks it', () => {
+      const S = createAim({ rng: seeded(1) });
+      const c = L.cards[1];
+      const mid = { x: c.cx, y: c.cy };
+      const go = (from: Pt, to: Pt) => {
+         S.press(from, L);
+         S.release(to, L);
+         return S.state;
+      };
+      expect(go({ x: 12, y: B.y - 70 }, { x: 12, y: L.cards[0].cy })).toBe('ready');
+      expect(go(B, B)).toBe('ready');
+      expect(go(mid, { x: L.cards[2].cx, y: c.cy })).toBe('ready');
+      expect(S.drain().map((e) => e.type)).toEqual(['stray', 'nolock']);
+      expect(go(mid, { x: mid.x + 3, y: mid.y })).toBe('fly');
+      expect(S.fly?.i).toBe(1);
+   });
+});
+
+describe('the aim game', () => {
+   const run = (S: ReturnType<typeof createAim>, secs: number) => {
+      for (let t = 0; t < secs; t += 0.01) S.step(0.01);
+   };
+   const shoot = (S: ReturnType<typeof createAim>, net: Net) => S.fire(S.order.indexOf(net));
+   it('Base twice wins, and the names move in between', () => {
+      const S = createAim({ app: 'GCrypto', rng: seeded(9) });
+      const before = S.order.indexOf('Base');
+      shoot(S, 'Base');
+      run(S, 0.5);
+      expect(S.score).toBe(1);
+      run(S, 1);
+      expect(S.order.indexOf('Base')).not.toBe(before);
+      shoot(S, 'Base');
+      run(S, 0.5);
+      expect(S.won).toBe(true);
+      expect(S.drain().map((e) => e.type)).toEqual(['launch', 'right', 'again', 'launch', 'won']);
+   });
+   it('a wrong name never helps, keeps the progress, and waits so the reason is read', () => {
+      const S = createAim({ rng: seeded(8) });
+      shoot(S, 'Base');
+      run(S, 1.5);
+      const order = S.order.join();
+      for (let i = 0; i < 20; i++) {
+         shoot(S, i % 2 ? 'Polygon' : 'Ethereum');
+         run(S, 0.6);
+         shoot(S, 'Base'); // too soon: still showing why
+         expect(S.state).toBe('hold');
+         run(S, 1.1);
+      }
+      expect(S.wrongPicks).toHaveLength(20);
+      expect(S.score).toBe(1);
+      expect(S.won).toBe(false);
+      expect(S.order.join()).toBe(order);
+   });
+   it('doing nothing never wins', () => {
+      const S = createAim();
+      run(S, 90);
+      expect([S.score, S.won, S.state]).toEqual([0, false, 'ready']);
+   });
+   it('the arrow keys start at an end and go round, so no name is the default', () => {
+      const S = createAim();
+      expect(S.kb).toBe(-1);
+      S.arrow(1);
+      expect(S.kb).toBe(0);
+      S.arrow(-1);
+      expect(S.kb).toBe(2);
+      S.fire(S.kb);
+      expect(S.state).toBe('fly');
+   });
+   it('fresh starts put Base in every place', () => {
+      const c = count3(Array.from({ length: 30 }, (_, k) => createAim({ rng: seeded(300 + k) }).order.indexOf('Base')));
+      expect(c.every((n) => n > 0 && n <= 20), String(c)).toBe(true);
+   });
+});
+
+type B = ReturnType<typeof createBasket>;
+const stepFor = (b: B, secs: number) => {
+   for (let t = 0; t < secs; t += 0.01) b.step(0.01);
 };
+const dragTo = (b: B, net: Net, x: number, y: number, cancelled = false) => {
+   const s = b.signs.find((s) => s.net === net)!;
+   if (!b.grab(s.x + 5, s.y + 3)) return false;
+   b.dragTo(x + 5, y + 3);
+   b.release(cancelled);
+   return true;
+};
+const intoBasket = (b: B, net: Net) => dragTo(b, net, b.geo().bx, b.geo().rimY - 40);
 
-describe('push into the basket', () => {
-   it('is winnable: one wrong sign on purpose (bounces out), then BASE pushes win 3 catches', () => {
-      for (let k = 0; k < 10; k++) {
-         const B = createBasket({ rng: seeded(40 + k), w: 340, h: 330 });
-         const clock = { now: 0 };
-         const wrongN = B.signs.find((s) => s.net !== 'Base')!.net;
-         push(B, wrongN, 420, clock);
-         stepFor(B, 1.5, clock);
-         expect(B.wrongPicks).toEqual([wrongN]);
-         expect(B.caught).toBe(0);
-         let pushes = 0;
-         while (B.caught < 3 && pushes < 12) {
-            if (!B.signs.find((s) => s.net === 'Base' && s.st === 'shelf' && !s.drop)) {
-               stepFor(B, 0.25, clock);
-               continue;
+describe('drag into the basket', () => {
+   it('every Base sign dropped over the basket is caught: 3 drops, 3 catches, no luck', () => {
+      for (const w of [294, 334, 349, 404])
+         for (const h of [290, 330])
+            for (const side of [-0.45, 0, 0.45]) {
+               const b = createBasket({ rng: seeded(w + h), w, h });
+               for (let i = 1; i <= 3; i++) {
+                  const g = b.geo();
+                  expect(dragTo(b, 'Base', g.bx + g.bw * side, g.dropTop + 5)).toBe(true);
+                  stepFor(b, 1.2);
+                  expect(b.caught).toBe(i);
+               }
+               expect(b.won).toBe(true);
+               expect(b.wrongPicks).toEqual([]);
             }
-            // a player glances at the swaying basket before pushing
-            for (let j = 0; j < 60 && B.geo().bx < B.geo().w * 0.62; j++) stepFor(B, 0.05, clock);
-            push(B, 'Base', 300 + ((k * 37 + pushes * 53) % 300), clock);
-            pushes++;
-            stepFor(B, 0.8, clock);
-         }
-         expect(B.won, `seed ${k}: ${B.log.join(',')}`).toBe(true);
-         expect(B.caught).toBe(3);
+   });
+   it('the basket stands still, and the three signs are the same size and fit side by side', () => {
+      const b = createBasket({ w: 294 });
+      const { bx, sw, slot, w } = b.geo();
+      b.tapCatch();
+      b.tapCatch();
+      stepFor(b, 3);
+      expect(b.geo().bx).toBe(bx);
+      expect(slot(1) - slot(0)).toBeGreaterThanOrEqual(sw);
+      expect(slot(2) + sw / 2).toBeLessThanOrEqual(w);
+      expect(b.geo().shelfY - SH).toBeGreaterThan(30);
+   });
+   it('let go anywhere else (or interrupted): back to its place, no event but "back", nothing counted', () => {
+      const b = createBasket({ rng: seeded(2), w: 334 });
+      const g = b.geo();
+      const net = b.signs[0].net;
+      expect(dragTo(b, net, 60, g.h - 40)).toBe(true);
+      stepFor(b, 0.4);
+      expect(dragTo(b, net, g.bx, g.rimY - 20, true)).toBe(true);
+      stepFor(b, 0.4);
+      expect(b.drain().map((e) => e.type)).toEqual(['back', 'back']);
+      expect([b.signs[0].st, b.signs[0].x, b.signs[0].y]).toEqual(['shelf', g.slot(0), g.shelfY - SH / 2]);
+      expect(b.wrongPicks).toEqual([]);
+      expect(b.caught).toBe(0);
+   });
+   it('a wrong sign pops out once, waits, comes back, and never counts', () => {
+      const b = createBasket({ rng: seeded(6), w: 334 });
+      const wrong = b.signs.find((s) => s.net !== 'Base')!.net;
+      for (let k = 1; k <= 5; k++) {
+         expect(intoBasket(b, wrong)).toBe(true);
+         stepFor(b, 0.6);
+         expect(intoBasket(b, 'Base')).toBe(false);
+         stepFor(b, 2);
+         expect(b.wrongPicks).toHaveLength(k);
+         expect(b.signs.every((s) => s.st === 'shelf')).toBe(true);
       }
+      expect(b.drain().filter((e) => e.type === 'out')).toHaveLength(5);
+      expect([b.caught, b.won]).toEqual([0, false]);
+      expect(intoBasket(b, 'Base')).toBe(true);
    });
-   it('does not sway before the second catch', () => {
-      const B = createBasket({ rng: seeded(3) });
-      B.tapCatch();
-      stepFor(B, 2);
-      expect(B.sway).toBe(0);
+   it('doing nothing changes nothing', () => {
+      const b = createBasket({ rng: seeded(5) });
+      stepFor(b, 90);
+      expect([b.caught, b.won, b.signs.every((s) => s.st === 'shelf')]).toEqual([0, false, true]);
    });
-   it('do-nothing: 90 game-seconds change nothing', () => {
-      const B = createBasket({ rng: seeded(5) });
-      stepFor(B, 90);
-      expect(B.caught).toBe(0);
-      expect(B.won).toBe(false);
-      expect(B.signs.every((s) => s.st === 'shelf')).toBe(true);
-   });
-   it('wrong-only never wins: wrong signs dropped into the basket bounce out every time', () => {
-      const B = createBasket({ rng: seeded(6) });
-      for (let k = 0; k < 10; k++) {
-         const s = B.signs.find((x) => x.net !== 'Base' && x.st === 'shelf' && !x.drop);
-         if (s) Object.assign(s, { st: 'fall', x: B.geo().shelfEnd + 1, vx: 60, vy: 0 });
-         stepFor(B, 2.5);
-      }
-      expect(B.caught).toBe(0);
-      expect(B.won).toBe(false);
-      expect(B.wrongPicks.length).toBeGreaterThanOrEqual(8);
-   });
-   it('a sign that falls outside the basket is a miss (no wrong pick) and comes back to the shelf', () => {
-      const B = createBasket({ rng: seeded(2) });
-      Object.assign(B.signs[0], { st: 'fall', x: 24, y: 150, vx: 0 });
-      stepFor(B, 1.5);
-      expect(B.log[0]).toMatch(/^miss:/);
-      expect(B.signs[0].st).toBe('shelf');
-      expect(B.wrongPicks).toEqual([]);
-   });
-   it('slots are random: 30 fresh starts use every slot for BASE', () => {
-      const c = count3(Array.from({ length: 30 }, (_, k) => createBasket({ rng: seeded(700 + k) }).signs.find((s) => s.net === 'Base')!.slot));
+   it('fresh starts use every place for Base, and it never stays in the same one', () => {
+      const c = count3(Array.from({ length: 30 }, (_, k) => createBasket({ rng: seeded(700 + k) }).signs.findIndex((s) => s.net === 'Base')));
       expect(c.every((n) => n > 0 && n <= 20), String(c)).toBe(true);
-   });
-   it('BASE never comes back to the same slot after a catch', () => {
-      const B = createBasket({ rng: seeded(11) });
+      const b = createBasket({ rng: seeded(11) });
       for (let i = 0; i < 20; i++) {
-         const before = B.signs.findIndex((s) => s.net === 'Base');
-         B.lay();
-         expect(B.signs.findIndex((s) => s.net === 'Base')).not.toBe(before);
+         const before = b.signs.findIndex((s) => s.net === 'Base');
+         b.lay();
+         expect(b.signs.findIndex((s) => s.net === 'Base')).not.toBe(before);
       }
-   });
-});
-
-/* ---- coin toss ---- */
-// Waits for the target jeep, holds, lets go at the window power (prototype test.js toss()).
-function toss(L: Toss, target: Net, power: number | null) {
-   const stepMs = (ms: number) => {
-      for (let t = 0; t < ms; t += 10) L.step(0.01);
-   };
-   for (let k = 0; k < 3000; k++) {
-      if (!L.coin && !L.charging) {
-         const i = L.jeeps.indexOf(target);
-         const g = L.geo();
-         const x = L.jx(i) + g.jw * 0.49;
-         if (Math.abs(x + 62 * ((power ?? L.want()) * 0.75 + 0.5) - g.cx) < 4) break;
-      }
-      stepMs(20);
-   }
-   L.startCharge();
-   const goal = power ?? L.want();
-   for (let k = 0; k < 200; k++) {
-      if (Math.abs(L.p - goal) < 0.04) break;
-      stepMs(10);
-   }
-   L.toss();
-   stepMs(560);
-}
-
-describe('coin toss', () => {
-   it('a weak toss is a hint only ("low"), no wrong pick', () => {
-      const L = createToss({ rng: seeded(1) });
-      toss(L, 'Base', 0.12);
-      expect(L.log[0]).toBe('low');
-      expect(L.wrongPicks).toEqual([]);
-      expect(L.done).toBe(false);
-   });
-   it('a toss at the window of a wrong jeep is a wrong pick for that network', () => {
-      const L = createToss({ rng: seeded(2) });
-      const wn = L.jeeps.find((n) => n !== 'Base')!;
-      toss(L, wn, null);
-      expect(L.wrongPicks).toEqual([wn]);
-      expect(L.done).toBe(false);
-   });
-   it('is winnable: a toss at the BASE window lands', () => {
-      for (let k = 0; k < 10; k++) {
-         const L = createToss({ rng: seeded(20 + k) });
-         toss(L, 'Base', null);
-         expect(L.done, `seed ${k}: ${L.log}`).toBe(true);
-      }
-   });
-   it('do-nothing: 60 game-seconds, nothing happens', () => {
-      const L = createToss({ rng: seeded(3) });
-      for (let t = 0; t < 60; t += 0.01) L.step(0.01);
-      expect(L.done).toBe(false);
-      expect(L.log).toEqual([]);
-   });
-   it('wrong-only never wins', () => {
-      const L = createToss({ rng: seeded(4) });
-      for (let k = 0; k < 3; k++) toss(L, L.jeeps.filter((n) => n !== 'Base')[k % 2], null);
-      expect(L.done).toBe(false);
-      expect(L.log).toHaveLength(3);
-      expect(L.log.every((x) => x !== 'Base')).toBe(true);
-   });
-   it('jeep order is random over 30 starts', () => {
-      const c = count3(Array.from({ length: 30 }, (_, k) => createToss({ rng: seeded(800 + k) }).jeeps.indexOf('Base')));
-      expect(c.every((n) => n > 0 && n <= 20), String(c)).toBe(true);
    });
 });

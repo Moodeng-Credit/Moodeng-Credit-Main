@@ -1,4 +1,5 @@
-// Sound for the Base lessons (owner's final spec, prototype section (b)1): ON by default but very quiet.
+// Sound for the Base lessons (owner's final spec, prototype section (b)1): very quiet, and OFF until they tap the
+// speaker (owner 2026-12-23).
 // Sine/triangle only, smooth fade in and out, nothing above ~800 Hz, wrong = two soft falling notes (no buzzer).
 // Only on a catch / right / wrong / win (+ soft game ticks and bumps), never on a plain tap.
 // One shared limiter: every sound books its loudness for its length and overlapping sounds never add up
@@ -9,15 +10,17 @@ export const MAX_GAIN = 0.12;
 type Voice = { kind: string; peak: number; end: number };
 const VOICES: Voice[] = [];
 let ctx: AudioContext | null = null;
-let soundOn = true;
+/** What they chose with the speaker button; null = not touched. Shared with the bottle-cap game, whose own start is ON. */
+let choice: boolean | null = null;
 const listeners = new Set<() => void>();
 let lastBump = 0;
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
-export const isSoundOn = () => soundOn;
+export const soundChoice = () => choice;
+export const isSoundOn = () => choice ?? false;
 export function setSoundOn(on: boolean) {
-   soundOn = on;
+   choice = on;
    listeners.forEach((l) => l());
 }
 export function subscribeSound(l: () => void) {
@@ -69,7 +72,7 @@ function play(notes: number[], peak: number, gap: number, wave: OscillatorType, 
 
 /** Right answer / catch ('right'), wrong pick ('bad'), lesson or game won ('win'). */
 export function pop(kind: 'right' | 'bad' | 'win' = 'right') {
-   if (!soundOn) return;
+   if (!isSoundOn()) return;
    try {
       const bad = kind === 'bad';
       const notes = kind === 'win' ? [523, 659, 784] : bad ? [330, 262] : [587];
@@ -90,7 +93,7 @@ const TONES = {
 
 /** Soft game sounds, same rules as pop(). */
 export function tone(kind: keyof typeof TONES) {
-   if (!soundOn) return;
+   if (!isSoundOn()) return;
    try {
       const t = now();
       if (kind === 'bump') {

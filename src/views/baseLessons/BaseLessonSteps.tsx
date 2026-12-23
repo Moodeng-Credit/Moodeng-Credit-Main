@@ -1,14 +1,14 @@
-// The first-timer steps in front of a flow (lazy chunk): lesson + check, pinball, basket, one after the other.
+// The first-timer steps in front of a flow (lazy chunk): lesson + check, aim game (stored as 'pinball'), basket, one after the other.
 // Each step is one attempt row on the server. No "Skip for now" (owner 2026-12-02): the quiz has to be passed
 // (wrong answers can be retried) and the games won (each has a tap version). A game that fails to LOAD still
 // falls back to the flow (BaseLessonGate), so a broken chunk never locks anyone out of their money.
 
 import { useEffect, useState } from 'react';
 
+import AimGame from '@/views/baseLessons/AimGame';
 import BaseLesson from '@/views/baseLessons/BaseLesson';
 import BasketGame from '@/views/baseLessons/BasketGame';
 import type { BaseApp } from '@/views/baseLessons/networks';
-import PinballGame from '@/views/baseLessons/PinballGame';
 import type { BaseStep, BaseWhere } from '@/views/baseLessons/placement';
 import { useRecorder } from '@/views/baseLessons/recorder';
 import { useBaseCopy } from '@/views/baseLessons/ui';
@@ -24,7 +24,7 @@ function Step({ step, where, app, onEnd }: { step: BaseStep; where: BaseWhere; a
    if (step === 'lesson') return <BaseLesson app={app} where={where} rec={rec} onDone={done} />;
    if (step === 'pinball')
       return (
-         <PinballGame
+         <AimGame
             app={app}
             rec={rec}
             onDone={done}

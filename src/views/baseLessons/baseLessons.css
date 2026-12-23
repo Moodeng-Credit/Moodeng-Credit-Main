@@ -106,6 +106,14 @@
 .bl .bl-fone { width: 24px; height: 30px; border-radius: 8px; border: 3px solid var(--bl-ink); background: #e4dafd; margin: 0 auto 2px; overflow: hidden; display: grid; place-items: center; }
 .bl .bl-fone img { width: 21px; }
 
+/* typing "Base": everything at the top of the card, above the phone's keyboard */
+.bl .bl-pv.type { justify-content: flex-start; }
+.bl .bl-pv .bl-got { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.bl .bl-pv .bl-got img { width: 56px; }
+
+.bl .bl-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 256px; margin: 0 auto; }
+.bl .bl-keys button { width: 44px; height: 44px; border: 2px solid #e5ddf0; border-radius: 12px; background: #fff; color: var(--bl-ink, #3b2f4a); font: inherit; font-size: 17px; font-weight: 800; }
+
 /* quiz */
 /* The answers are the only buttons on a question, so they have to look like it: purple edge, and a slow glow until one is tapped. */
 .bl .bl-qv .bl-opt:not(.yes):not(.no) { border-color: var(--bl-purple); }
@@ -122,11 +130,12 @@
 .bl .bl-pv { align-items: center; text-align: center; justify-content: center; padding: 10px 0; }
 .bl .bl-pv img { width: 120px; }
 .bl .bl-type { display: flex; flex-direction: column; gap: 6px; width: 100%; margin: 14px 0 0; font-size: 15px; font-weight: 800; text-align: left; }
-.bl .bl-type input { width: 100%; min-height: 48px; padding: 0 14px; border: 3px solid var(--bl-purple); border-radius: 12px; background: #fff; color: #1f1f24; font-size: 18px; font-weight: 800; }
+.bl .bl-type input { box-sizing: border-box; width: 100%; min-height: 48px; padding: 0 14px; border: 3px solid var(--bl-purple); border-radius: 12px; background: #fff; color: #1f1f24; font-size: 18px; font-weight: 800; }
 .bl .bl-type input[aria-invalid="true"] { border-color: var(--bl-red); }
 .bl .bl-type-fb { margin: 6px 0 0; font-size: 14px; line-height: 19px; font-weight: 700; color: var(--bl-muted); }
 .bl .bl-type-fb.good { color: var(--bl-green); }
 .bl .bl-type-fb.bad { color: var(--bl-red); }
+.bl .bl-type-fb.help { color: var(--bl-purple); font-size: 16px; font-weight: 800; }
 .bl .bl-again { background: none; border: 0; color: var(--bl-muted); font-size: 14px; font-weight: 700; text-decoration: underline; min-height: 36px; }
 
 /* game scenes */
@@ -135,26 +144,43 @@
 .bl .bl-sc canvas { display: block; width: 100%; height: 100%; }
 .bl .bl-yay { position: absolute; left: 50%; top: 38%; translate: -50% -50%; opacity: 0; pointer-events: none; font-size: 30px; font-weight: 900; color: #ffce1b; -webkit-text-stroke: 7px #3b2f4a; paint-order: stroke fill; white-space: nowrap; z-index: 9; }
 .bl .bl-yay.go { animation: bl-yay 0.5s cubic-bezier(.3,1.5,.6,1) both, bl-fade 0.4s 1.3s forwards; }
-.bl .bl-rmbox { position: absolute; left: 12px; right: 12px; top: 50px; }
-.bl .bl-pbc { display: flex; align-items: center; gap: 8px; padding: 4px 14px 0; min-height: 38px; }
 .bl .bl-cs { flex: 1; margin: 0; font-size: 14px; line-height: 18px; color: var(--bl-muted); text-align: center; }
 .bl .bl-cs.bad { color: var(--bl-red); font-weight: 700; }
 .bl .bl-cs.good { color: var(--bl-green); font-weight: 700; }
-.bl .bl-tv { flex: none; background: none; border: 0; padding: 4px 0; color: var(--bl-muted); font-size: 12px; font-weight: 700; text-decoration: underline; min-height: 32px; }
 
-/* pinball */
-.bl .bl-gb .bl-sc.pb { width: 100%; aspect-ratio: 320 / 420; background: #2a1f4a; border-radius: 16px; }
-.bl .bl-gb .bl-sc.pb:after { content: ''; position: absolute; inset: 0; border-radius: 16px; box-shadow: inset 0 0 18px 4px rgba(12,6,30,.55); pointer-events: none; }
-.bl .bl-gb.rm .bl-sc.pb { aspect-ratio: auto; height: 240px; }
-.bl .bl-gb .bl-rmbox { top: 30px; }
-.bl .bl-launch { position: absolute; left: 70.6%; top: 86.4%; width: 18.4%; height: 11%; padding: 0 2px; border: 0; border-radius: 12px; line-height: 14px; white-space: normal; background: #0052ff; color: #fff; font-size: 12px; font-weight: 900; box-shadow: 0 3px 0 #0038b3; z-index: 5; touch-action: none; }
-.bl .bl-launch.hold { background: #2b6bff; transform: translateY(2px); box-shadow: 0 1px 0 #0038b3; }
-.bl .bl-gb:not(.ready) .bl-launch, .bl .bl-gb.won .bl-launch { display: none; }
+/* aim the coin (stored as 'pinball') */
+.bl .bl-gb .bl-sc.pb { width: 100%; background: #3a2d63; border-radius: 16px; }
+.bl .bl-gb .bl-stars { top: auto; bottom: 12px; }
+.bl .bl-gb .bl-stars i { border-color: rgba(255,255,255,.75); background: rgba(255,255,255,.25); }
+
+/* both games: tap version (rows like the list in their app), status line, footer */
+.bl .bl-gb.rm .bl-sc, .bl .bl-ga.rm .bl-sc.pg { height: auto; min-height: 120px; padding: 44px 12px 12px; box-sizing: border-box; background: #f3ecff; touch-action: auto; }
+.bl .bl-gb.rm .bl-stars { top: 10px; bottom: auto; }
+.bl .bl-gb.rm .bl-stars i:not(.on) { border-color: #8a7c9c; background: rgba(255,255,255,.6); }
+.bl .bl-gb .bl-stars i.on, .bl .bl-ga .bl-stars i.on { border: 0; background: var(--bl-green); box-shadow: 0 0 0 2px #fff; }
+.bl .bl-opts.c1 { grid-template-columns: 1fr; }
+.bl .bl-opt.row { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 58px; padding: 8px 14px; text-align: left; }
+.bl .bl-opt.row i { flex: none; width: 30px; height: 30px; border-radius: 999px; background: #2775ca; color: #fff; display: grid; place-items: center; font-style: normal; font-size: 17px; font-weight: 900; }
+.bl .bl-opt.row b { display: block; font-size: 17px; font-weight: 800; }
+.bl .bl-opt.row small { display: block; font-size: 13px; font-weight: 600; color: var(--bl-muted); }
+.bl .bl-ga .bl-cs, .bl .bl-gb .bl-cs { flex: none; min-height: 40px; padding: 10px 16px 0; font-size: 15px; line-height: 20px; font-weight: 700; }
+.bl .bl-ga .bl-ft, .bl .bl-gb .bl-ft { min-height: 82px; box-sizing: border-box; }
+.bl .bl-sec.wide { width: 100%; min-height: 52px; border-color: var(--bl-purple); }
+.bl .bl-sec.nudge { animation: bl-nudge 1.2s ease-in-out 3; }
+@keyframes bl-nudge { 0%, 100% { box-shadow: 0 0 0 0 rgba(107,85,247,0); } 50% { box-shadow: 0 0 0 5px rgba(107,85,247,.25); } }
+
+/* a card that has to stay up a moment: the button fills while they read, then becomes the next step */
+.bl .bl-main.hold { position: relative; overflow: hidden; background: #efebff; color: #4a35c9; box-shadow: 0 4px 0 #cfc7fb; cursor: default; }
+.bl .bl-main.hold:active { transform: none; box-shadow: 0 4px 0 #cfc7fb; }
+.bl .bl-main.hold:before { content: ''; position: absolute; inset: 0; background: #cfc7fb; transform-origin: left; animation: bl-hold var(--hold, 2500ms) linear both; }
+.bl .bl-main.hold span { position: relative; }
+.bl .bl-main.ready { animation: bl-ready 0.3s ease-out; }
+@keyframes bl-hold { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes bl-ready { 50% { transform: scale(1.03); } }
 
 /* basket */
 .bl .bl-ga .bl-sc.pg { height: 330px; }
 .bl .bl-ga .bl-sc.pg canvas { position: absolute; left: 0; top: 0; }
-.bl .bl-ga.rm .bl-sc.pg { height: 240px; }
 .bl .bl-stars { position: absolute; right: 10px; top: 10px; display: flex; gap: 5px; z-index: 5; }
 .bl .bl-stars i { width: 22px; height: 22px; border-radius: 999px; border: 2px dashed #8a7c9c; box-sizing: border-box; background: rgba(255,255,255,.6); }
 .bl .bl-stars i.on { border: 0; background: #0052ff; box-shadow: 0 0 0 2px #fff; }
@@ -170,14 +196,6 @@
 .bl .bl-sl.done .slot { border-color: transparent; }
 .bl .bl-sl.done .slt { font-size: 22px; color: var(--bl-green); }
 .bl .bl-sl.done .h { background: var(--bl-green); box-shadow: 0 3px 0 #1f5a28; }
-
-/* coin toss */
-.bl .bl-lr .bl-sc.ts { height: 230px; border-radius: 18px; margin-top: 10px; background: #cfe3ef; }
-.bl .bl-lr .bl-sc.ts canvas { position: absolute; left: 0; top: 0; }
-.bl .bl-lr.rm .bl-sc.ts { height: 200px; }
-.bl .bl-tossopts { position: absolute; left: 8px; right: 8px; top: 40px; }
-.bl .bl-tossopts .bl-opt { background: rgba(255,255,255,.85); padding: 6px 3px 3px; min-height: 0; }
-.bl .bl-tv.over { position: absolute; left: 10px; top: 4px; z-index: 6; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
 
 /* play list */
 .bl .bl-plist { display: grid; gap: 10px; margin-top: 14px; }
@@ -223,6 +241,7 @@
    .bl .bl-ga .bl-sc.pg { height: 290px; }
 }
 @media (prefers-reduced-motion: reduce) {
+   .bl .bl-main.hold:before { display: none; }
    .bl * { animation: none !important; transition: none !important; }
    .bl .bl-yay.go { opacity: 1; }
 }

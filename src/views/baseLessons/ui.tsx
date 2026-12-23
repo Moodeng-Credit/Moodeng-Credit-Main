@@ -1,10 +1,10 @@
 // Small shared pieces for the Base lessons: copy, jeep / sign, the "pick the right one" block, the slide-to-confirm,
 // the speaker toggle, reduced motion. Ported from the prototype (base-cards.html).
 
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useLocalization } from '@/i18n';
-import { jeep, NET, type Net, randInt, type Rng, shuffle } from '@/views/baseLessons/networks';
+import { type BaseApp, coinLabel, jeep, NET, type Net, randInt, type Rng, shuffle, wrongNets } from '@/views/baseLessons/networks';
 import { buzz, isSoundOn, setSoundOn, subscribeSound } from '@/views/baseLessons/sound';
 import { baseCopy, type BaseCopy, baseLangOf } from '@/views/baseLessons/strings';
 
@@ -64,7 +64,7 @@ export function Picker({
    items: PickItem[];
    pickKey: string;
    round?: number;
-   cols?: 2 | 3;
+   cols?: 1 | 2 | 3;
    cls?: string;
    onRight: (it: PickItem) => void;
    onWrong: (it: PickItem) => void;
@@ -112,6 +112,74 @@ function useMemoOnce<T>(make: () => T, deps: unknown[]): T {
 
 export const netItems = (ns: Net[]): PickItem[] => ns.map((n) => ({ id: n, ok: n === 'Base', node: <Jeep net={n} /> }));
 export const signItems = (ns: Net[]): PickItem[] => ns.map((n) => ({ id: n, ok: n === 'Base', node: <Sign net={n} /> }));
+
+/** The names as rows of the list in their app (the games' tap version). */
+export const coinItems = (app: BaseApp | null, round: number): PickItem[] =>
+   (['Base', ...wrongNets(app)] as Net[]).map((n) => {
+      const l = coinLabel(app, n, round);
+      return {
+         id: n,
+         ok: n === 'Base',
+         node: (
+            <>
+               <i>$</i>
+               <span>
+                  <b>{l.name}</b>
+                  {l.sub ? <small>{l.sub}</small> : null}
+               </span>
+            </>
+         )
+      };
+   });
+
+/** Why a wrong name is wrong: "Not plain USDC. That is Ethereum. Money sent there is lost." */
+export function wrongCoinText(copy: BaseCopy, app: BaseApp | null, net: Net): string {
+   const { name } = coinLabel(app, net);
+   return copy.notCoinLost(name === 'USDC' ? copy.plainUsdc : name, net);
+}
+
+/** Under a game: the easier way while playing, the purple button once it is won. Never a grey button: people read it as
+ * "blocked" (2026-12-23). The row keeps its height, so nothing jumps. */
+export function GameFooter({
+   copy,
+   done,
+   onTap,
+   nudge
+}: {
+   copy: BaseCopy;
+   done: { label: string; onClick: () => void } | null;
+   onTap: (() => void) | null;
+   nudge?: boolean;
+}) {
+   if (done)
+      return (
+         <button type="button" className="bl-main" onClick={done.onClick}>
+            {done.label}
+         </button>
+      );
+   return onTap ? (
+      <button type="button" className={`bl-sec wide ${nudge ? 'nudge' : ''}`} onClick={onTap}>
+         {copy.tapEasier}
+      </button>
+   ) : null;
+}
+
+/** The big button on a card that has to stay up a moment: it fills while they read, then turns into the next step.
+ * It used to be flat grey, which looked blocked. The hold itself is the caller's. */
+export function HoldButton({ copy, held, ms, label, onClick, fill = '' }: { copy: BaseCopy; held: boolean; ms: number; label: string; onClick: () => void; fill?: string }) {
+   return (
+      <button
+         key={`${fill}-${held}`}
+         type="button"
+         className={`bl-main ${held ? 'ready' : 'hold'}`}
+         style={{ '--hold': `${ms}ms` } as CSSProperties}
+         aria-disabled={!held}
+         onClick={() => (held ? onClick() : undefined)}
+      >
+         <span>{held ? label : copy.readFirst}</span>
+      </button>
+   );
+}
 
 /** Slide to confirm. Sideways drags are ours; up-down drags stay with the page (touch-action: pan-y). Tap twice also works. */
 export function Slider({ onDone, copy }: { onDone: (how: 'slide' | 'tap_twice') => void; copy: BaseCopy }) {

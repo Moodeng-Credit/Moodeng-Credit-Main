@@ -23,6 +23,16 @@ export const WRONG: Net[] = ['Worldchain', 'Polygon', 'Solana', 'Avalanche', 'BN
 // address, so it was the least useful wrong pick). GCrypto is the default.
 export const wrongNets = (app: BaseApp | null | undefined): Net[] => (app === 'PDAX' ? ['Worldchain', 'Polygon'] : ['Ethereum', 'Polygon']);
 
+export type CoinLabel = { name: string; sub?: string };
+/** What a network's USDC is called in the borrower's own app. The games show these names, not network names (2026-12-23):
+ * the real mistake is picking plain "USDC" in the app. GCrypto shows Base USDC as "USDC (Base)" on the send form and
+ * "USDCBASE" on the confirm screen, so its rounds take turns. PDAX puts the network under the name. */
+export function coinLabel(app: BaseApp | null | undefined, net: Net, round = 0): CoinLabel {
+   if (app === 'PDAX') return { name: net === 'Base' ? 'USDCBASE' : net === 'Polygon' ? 'USDCPOL' : 'USDC', sub: net };
+   if (net === 'Base') return { name: round % 2 === 0 ? 'USDC (Base)' : 'USDCBASE' };
+   return { name: net === 'Polygon' ? 'USDCPOL' : 'USDC' };
+}
+
 /** The typed answer at the end of the quiz: "Base" in any case/spacing; "USDC (Base)" / "USDCBASE" also count. */
 export function typedIsBase(text: string): boolean {
    const t = text.toLowerCase().replace(/[^a-z]/g, '');
@@ -75,14 +85,5 @@ export function jeepSvg(label: string, c: string): string {
 }
 
 export const jeep = (n: Net) => jeepSvg(n, NET[n].c);
-
-/** The jeep as an image source for canvas drawing. */
-export const jeepDataUrl = (n: Net) =>
-   'data:image/svg+xml;charset=utf-8,' +
-   encodeURIComponent(
-      jeep(n)
-         .replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180" ')
-         .replace('<text ', '<text font-family="Helvetica Neue,Helvetica,Arial,sans-serif" ')
-   );
 
 export const ASSET = (name: string) => `/base-lessons/${name}`;
