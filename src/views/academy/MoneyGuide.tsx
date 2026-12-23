@@ -148,7 +148,7 @@ export default function MoneyGuide() {
                   <span className="text-md-b3 font-semibold uppercase tracking-[0.08em] text-md-primary-1200">Moodeng Academy</span>
                </div>
                <h1 className="mt-1 text-md-h3 font-semibold text-md-heading md:text-md-display">Money &amp; getting started</h1>
-               <p className="mt-1 max-w-lg text-md-b2 font-medium text-md-neutral-800">
+               <p className="mt-1 max-w-lg text-md-b2 font-medium text-md-neutral-1200">
                   Getting verified, funding your wallet, cashing out, and repaying — in one friendly place.
                </p>
             </div>

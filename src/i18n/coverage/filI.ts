@@ -174,7 +174,7 @@ export const filipinoCoverageI: Record<string, string> = {
    // Repay
    'How much to pay': 'Magkano ang babayaran',
    // Shown BEFORE they pay: never "bayad na" (already paid).
-   'Clears your loan': 'Buong bayad sa loan mo',
+   'Clears your loan': 'Buong bayad',
    'Time left': 'Natitirang oras',
    'Not enough in your wallet': 'Kulang ang laman ng wallet mo',
    'Approve it in your wallet': 'I-approve ito sa wallet mo',
