@@ -1067,6 +1067,8 @@ export const filipinoCoverageG: Record<string, string> = {
    "Questions? Message Moodeng Credit on Facebook or email support@moodeng.app — we usually reply within a day.": "May tanong? I-message ang Moodeng Credit sa Facebook o mag-email sa support@moodeng.app — karaniwang sumasagot kami sa loob ng isang araw.",
 
    // src/hooks/useWallet.ts (Instant Wallet send failures)
+   "Could not send it right now": "Hindi maipadala ngayon",
+   "Nothing was sent. Your money is still in your wallet. Wait a few minutes, then try again.": "Walang naipadala. Nasa wallet mo pa rin ang pera mo. Maghintay ng ilang minuto, tapos subukan ulit.",
    "Problem on our side": "Problema sa amin",
    "Your money is safe in your wallet. Our payment system has a problem right now. Tap Get help to tell us and we will fix it.": "Ligtas ang pera mo sa wallet mo. May problema ngayon ang payment system namin. Pindutin ang Get help para sabihan kami at aayusin namin.",
    "Your Instant Wallet needs to reconnect": "Kailangang ikonekta ulit ang Instant Wallet mo",
