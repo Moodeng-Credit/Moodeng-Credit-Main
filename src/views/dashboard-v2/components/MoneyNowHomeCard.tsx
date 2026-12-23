@@ -116,14 +116,14 @@ export function MoneyNowHomeCardView({
                </div>
                <div className="flex items-center gap-2">
                   <button
-                     className="flex h-11 flex-1 items-center justify-center rounded-2xl bg-[#6b55f7] px-4 text-[15px] font-semibold text-white transition-transform duration-150 active:scale-[0.96]"
+                     className="flex min-h-[44px] flex-1 items-center justify-center rounded-2xl bg-[#6b55f7] px-4 py-1 text-center leading-tight text-[15px] font-semibold text-white transition-transform duration-150 active:scale-[0.96]"
                      onClick={onAnswer}
                      type="button"
                   >
                      {copy.button}
                   </button>
                   <button
-                     className="h-11 shrink-0 px-2 text-[15px] font-semibold text-[#8a7c9c] dark:text-[#a99cbb]"
+                     className="min-h-[44px] shrink-0 px-2 text-[15px] font-semibold text-[#8a7c9c] dark:text-[#a99cbb]"
                      onClick={onLater}
                      type="button"
                   >

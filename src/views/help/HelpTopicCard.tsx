@@ -72,10 +72,10 @@ export default function HelpTopicCard({ topic, locale }: HelpTopicCardProps): JS
                {topic.emoji}
             </span>
             <span className="min-w-0 flex-1">
-               <span className="block truncate text-[14px] font-semibold text-[#1b0a36] dark:text-[#F8F4FF]">
+               <span className="block text-[14px] leading-snug font-semibold text-[#1b0a36] dark:text-[#F8F4FF]">
                   {pickText(topic.title, locale)}
                </span>
-               <span className="block truncate text-[13px] text-[#5b5470] dark:text-[#B5ACBE]">{pickText(topic.subtitle, locale)}</span>
+               <span className="line-clamp-2 text-[13px] leading-snug text-[#5b5470] dark:text-[#B5ACBE]">{pickText(topic.subtitle, locale)}</span>
             </span>
             <ChevronDown
                className={`h-4 w-4 shrink-0 text-[#8b8299] transition-transform ${isOpen ? 'rotate-180' : ''}`}

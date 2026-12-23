@@ -47,14 +47,14 @@ export function ShowIncomeCardView({ language, onGo, onLater }: { language: Inco
             <Link
                to="/documents?again=1"
                onClick={onGo}
-               className="flex h-11 flex-1 items-center justify-center rounded-2xl bg-[#6b55f7] px-3 text-center text-[15px] font-semibold text-white transition-transform duration-150 active:scale-[0.96]"
+               className="flex min-h-[44px] flex-1 items-center justify-center rounded-2xl bg-[#6b55f7] px-3 py-1 text-center leading-tight text-[15px] font-semibold text-white transition-transform duration-150 active:scale-[0.96]"
             >
                {copy.cardButton}
             </Link>
             <button
                type="button"
                onClick={onLater}
-               className="h-11 shrink-0 px-2 text-[15px] font-semibold text-[#8a7c9c] dark:text-[#a99cbb]"
+               className="min-h-[44px] shrink-0 px-2 text-[15px] font-semibold text-[#8a7c9c] dark:text-[#a99cbb]"
             >
                {copy.cardLater}
             </button>

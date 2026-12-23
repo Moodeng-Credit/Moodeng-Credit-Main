@@ -32,7 +32,7 @@ interface SocialAuthButtonsProps {
 }
 
 const btnBase =
-   'w-full min-w-0 flex flex-row justify-center items-center gap-2.5 px-4 py-4 h-[56px] min-h-[56px] rounded-xl transition-opacity hover:opacity-95 cursor-pointer overflow-hidden';
+   'w-full min-w-0 flex flex-row justify-center items-center gap-2.5 px-4 py-1.5 min-h-[56px] rounded-xl transition-opacity hover:opacity-95 cursor-pointer overflow-hidden';
 
 const FacebookLogo = ({ size = 30, color = '#1877F2' }: { size?: number; color?: string }) => (
    <svg width={size} height={size} viewBox="0 0 24 24" className="shrink-0" aria-hidden="true">
@@ -162,7 +162,7 @@ export function FacebookAuthButton({ isSignUp, variant, bold = false }: { isSign
                 the one obvious choice: Philippines +63 page and Facebook/Messenger (facebookLeadsCodeLayout). */}
             <FacebookLogo size={24} color={bold ? '#FFFFFF' : '#1877F2'} />
             <span
-               className={`min-w-0 truncate tracking-[-0.02em] ${bold ? 'text-[17px] font-bold text-white' : 'text-base font-semibold text-[#141218] dark:text-[#F8F4FF]'}`}
+               className={`min-w-0 text-center leading-tight tracking-[-0.02em] ${bold ? 'text-[17px] font-bold text-white' : 'text-base font-semibold text-[#141218] dark:text-[#F8F4FF]'}`}
                style={{ fontFamily: 'SF Pro Display, sans-serif' }}
             >
                {isLoading ? 'Opening Facebook...' : label}
@@ -283,7 +283,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
                >
                   <GoogleLogo />
                   <span
-                     className="min-w-0 truncate text-base font-medium tracking-[-0.02em] text-[#141218] dark:text-[#F8F4FF]"
+                     className="min-w-0 text-center leading-tight text-base font-medium tracking-[-0.02em] text-[#141218] dark:text-[#F8F4FF]"
                      style={{ fontFamily: 'SF Pro Display, sans-serif' }}
                   >
                      {googleLabel}
@@ -327,7 +327,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
                >
                   <GoogleLogo />
                   <span
-                     className="min-w-0 truncate text-base font-medium tracking-[-0.02em] text-[#141218] dark:text-[#F8F4FF]"
+                     className="min-w-0 text-center leading-tight text-base font-medium tracking-[-0.02em] text-[#141218] dark:text-[#F8F4FF]"
                      style={{ fontFamily: 'SF Pro Display, sans-serif' }}
                   >
                      {isGoogleLoading ? 'Redirecting...' : googleLabel}

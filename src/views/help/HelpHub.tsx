@@ -201,7 +201,7 @@ export default function HelpHub(): JSX.Element {
                                  <h2 className="text-[15px] font-semibold leading-tight text-[#1b0a36] dark:text-[#F8F4FF]">
                                     {pickText(category.label, locale)}
                                  </h2>
-                                 <p className="truncate text-[12.5px] leading-snug text-[#8b8299] dark:text-[#8f869c]">
+                                 <p className="line-clamp-2 text-[12.5px] leading-snug text-[#8b8299] dark:text-[#8f869c]">
                                     {pickText(category.blurb, locale)}
                                  </p>
                               </div>
