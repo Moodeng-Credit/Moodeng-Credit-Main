@@ -567,5 +567,36 @@ export const filipinoCoverageI: Record<string, string> = {
       '⏱ Bilang lang ang bayad sa huling 2 linggo bago ang due date. Hindi bilang ang mas maaga.',
    'Paid more than 2 weeks before it was due — doesn’t count. If they pay their next loan in its last 2 weeks, you get $2.':
       'Nagbayad nang higit 2 linggo bago ang due date, kaya hindi bilang. Kapag binayaran nila ang susunod na loan sa huling 2 linggo nito, may $2 ka.',
-   '1. Send': '1. I-send'
+   '1. Send': '1. I-send',
+
+   // Pre-screening: buttons and time left (the questions stay as the team wrote them)
+   '⏱ About': '⏱ Mga',
+   'min left': 'min pa',
+   'Question 2 of 13': 'Tanong 2 sa 13',
+   'Question 13 of 13 · Just tap to answer': 'Tanong 13 sa 13 · I-tap lang ang sagot',
+   'Write 1–2 sentences': 'Sumulat ng 1–2 pangungusap',
+   'Type “no”, or what it is': 'I-type ang “no”, o kung ano ito',
+   'Your answer': 'Sagot mo',
+   'Up to': 'Hanggang',
+   seconds: 'segundo',
+   'Open camera': 'Buksan ang camera',
+   'Take photo': 'Kumuha ng photo',
+   'Take again': 'Kumuha ulit',
+   'Use this photo': 'Gamitin ang photo na ito',
+   'Pick a recent photo instead': 'Pumili na lang ng bagong photo',
+   'I can’t take this photo': 'Hindi ko makunan ang photo na ito',
+   'Not at work right now?': 'Wala sa trabaho ngayon?',
+   'Take it now, or pick a photo from the last 2 months.': 'Kunan ngayon, o pumili ng photo mula sa huling 2 buwan.',
+   'Look at the camera. Tap Allow if your phone asks.': 'Tumingin sa camera. I-tap ang Allow kung magtanong ang phone mo.',
+   'Time’s up': 'Tapos na ang oras',
+   'Start again': 'Magsimula ulit',
+   'Start again for 5 more minutes, or pick a recent photo.': 'Magsimula ulit para sa 5 minuto pa, o pumili ng bagong photo.',
+   'Add my COE': 'Idagdag ang COE ko',
+   'Add my work permit': 'Idagdag ang work permit ko',
+   'I don’t have one': 'Wala ako nito',
+   'No, we’re all okay 🙂': 'Wala, okay kaming lahat 🙂',
+   'Yes, me': 'Oo, ako',
+   'Yes, someone in my family': 'Oo, isa sa pamilya ko',
+   'Can’t add a file right now?': 'Hindi makapagdagdag ng file ngayon?',
+   '⚡ Sending it now usually gets you a faster answer.': '⚡ Kapag na-send na ngayon, madalas mas mabilis ang sagot.'
 };

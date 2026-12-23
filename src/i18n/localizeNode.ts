@@ -4,7 +4,8 @@ import { getTranslation, translateKnownPhrases } from '@/i18n/phraseTranslation'
 import type { LocaleCode } from '@/i18n/translations';
 
 const textOriginals = new WeakMap<Text, string>();
-const attributeOriginals = new WeakMap<Element, Map<string, string>>();
+// Per attribute: the English that was there, and what we last wrote over it.
+const attributeOriginals = new WeakMap<Element, Map<string, { original: string; written: string }>>();
 const translatedTextNodes = new WeakSet<Text>();
 // What we last wrote into each text node. If the node now holds something else, React put new text
 // there (a reused node, e.g. the next guide card's title) and that new text is the original.
@@ -42,62 +43,63 @@ function localizeTextNode(node: Text, locale: LocaleCode, phraseMap: Map<string,
    }
 }
 
+/** One attribute, or a button's value. */
+function localizeValue(
+   element: Element,
+   name: string,
+   currentValue: string | null,
+   write: (value: string) => void,
+   locale: LocaleCode,
+   phraseMap: Map<string, string>
+) {
+   if (!currentValue) return;
+   const known = attributeOriginals.get(element);
+   const saved = known?.get(name);
+   // React put a new value there (the same box with the next question's hint): that one is the original now.
+   const stillOurs = saved !== undefined && saved.written === currentValue;
+   if (!stillOurs) known?.delete(name);
+
+   if (locale === 'en') {
+      if (stillOurs) write(saved.original);
+      known?.delete(name);
+      return;
+   }
+
+   const original = stillOurs ? saved.original : currentValue;
+   const translatedValue = getTranslation(phraseMap, original);
+   if (!translatedValue || translatedValue === currentValue) return;
+   const originals = known ?? new Map<string, { original: string; written: string }>();
+   originals.set(name, { original, written: translatedValue });
+   attributeOriginals.set(element, originals);
+   write(translatedValue);
+}
+
 function localizeElementAttributes(element: Element, locale: LocaleCode, phraseMap: Map<string, string>) {
-   LOCALIZED_ATTRIBUTES.forEach((attributeName) => {
-      const currentValue = element.getAttribute(attributeName);
-      if (!currentValue) return;
-
-      if (locale === 'en') {
-         const originalValue = attributeOriginals.get(element)?.get(attributeName);
-         if (originalValue && currentValue !== originalValue) {
-            element.setAttribute(attributeName, originalValue);
-         }
-         attributeOriginals.get(element)?.delete(attributeName);
-         return;
-      }
-
-      const originalValue = attributeOriginals.get(element)?.get(attributeName) ?? currentValue;
-      const translatedValue = getTranslation(phraseMap, originalValue);
-      if (translatedValue && currentValue !== translatedValue) {
-         let originalAttributes = attributeOriginals.get(element);
-         if (!originalAttributes) {
-            originalAttributes = new Map<string, string>();
-            attributeOriginals.set(element, originalAttributes);
-         }
-         originalAttributes.set(attributeName, originalValue);
-         element.setAttribute(attributeName, translatedValue);
-      }
-   });
+   LOCALIZED_ATTRIBUTES.forEach((name) =>
+      localizeValue(element, name, element.getAttribute(name), (value) => element.setAttribute(name, value), locale, phraseMap)
+   );
 
    if (element instanceof HTMLInputElement && ['button', 'submit', 'reset'].includes(element.type)) {
-      const currentValue = element.value;
-      if (!currentValue) return;
-
-      if (locale === 'en') {
-         const originalValue = attributeOriginals.get(element)?.get('value');
-         if (originalValue && currentValue !== originalValue) {
-            element.value = originalValue;
-         }
-         attributeOriginals.get(element)?.delete('value');
-         return;
-      }
-
-      const originalValue = attributeOriginals.get(element)?.get('value') ?? currentValue;
-      const translatedValue = getTranslation(phraseMap, originalValue);
-      if (translatedValue && currentValue !== translatedValue) {
-         let originalAttributes = attributeOriginals.get(element);
-         if (!originalAttributes) {
-            originalAttributes = new Map<string, string>();
-            attributeOriginals.set(element, originalAttributes);
-         }
-         originalAttributes.set('value', originalValue);
-         element.value = translatedValue;
-      }
+      localizeValue(
+         element,
+         'value',
+         element.value,
+         (value) => {
+            element.value = value;
+         },
+         locale,
+         phraseMap
+      );
    }
 }
 
 function shouldSkipElement(element: Element) {
    return Boolean(element.closest('[data-i18n-skip], script, style, textarea, code, pre'));
+}
+
+/** What someone typed in a big text box is never touched, but its hint and its name are ours to translate. */
+function shouldSkipAttributes(element: Element) {
+   return Boolean(element.closest('[data-i18n-skip], script, style, code, pre'));
 }
 
 export function localizeNode(root: Node, locale: LocaleCode, phraseMap: Map<string, string>) {
@@ -111,9 +113,10 @@ export function localizeNode(root: Node, locale: LocaleCode, phraseMap: Map<stri
    if (root.nodeType !== Node.ELEMENT_NODE) return;
 
    const rootElement = root as Element;
-   if (shouldSkipElement(rootElement)) return;
+   if (shouldSkipAttributes(rootElement)) return;
 
    localizeElementAttributes(rootElement, locale, phraseMap);
+   if (shouldSkipElement(rootElement)) return;
 
    const walker = document.createTreeWalker(rootElement, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
    let nextNode = walker.nextNode();
@@ -128,7 +131,7 @@ export function localizeNode(root: Node, locale: LocaleCode, phraseMap: Map<stri
 
       if (nextNode.nodeType === Node.ELEMENT_NODE) {
          const element = nextNode as Element;
-         if (!shouldSkipElement(element)) {
+         if (!shouldSkipAttributes(element)) {
             localizeElementAttributes(element, locale, phraseMap);
          }
       }
