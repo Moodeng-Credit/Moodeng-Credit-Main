@@ -2,7 +2,7 @@
 // worded for the places that would else say "not seen" about the same pay (George 2026-12-16). The pay card asks how much
 // arrives each payday and some type their pay for a whole month, so its check looks for an amount that never comes in.
 // Team only. Pure: no I/O, no clock.
-import { currencyOf, moneyText, moneyWithPhp, toPhp } from './foreignPay.ts';
+import { currencyOf, moneyWithPhp, toPhp, typedMoney } from './foreignPay.ts';
 
 const obj = (v: unknown): Record<string, unknown> =>
    v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -14,7 +14,6 @@ const amount = (v: unknown): number | null => {
    return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : null;
 };
 const dayText = (day: string) => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
-const peso = (n: number) => moneyText(n, 'PHP');
 
 /**
  * The look itself compares the amount and the day, never the sender: whoever says the pay landed says this too, or the other
@@ -60,7 +59,7 @@ export const landedInstead = (route: unknown, check: unknown, landing: unknown):
    // Close to what they typed, and still not found: the day or the sender they gave is what did not fit. Never an all-clear.
    return {
       text: far
-         ? `Not ${peso(r.amount)}: the payslip’s pay, ${found.text}. ${found.sender}`
+         ? `Not ${typedMoney({ amount: r.amount, typed: r.typed, currency: r.currency })}: the payslip’s pay, ${found.text}. ${found.sender}`
          : `The payslip’s pay, ${found.text}. ${found.sender}`,
       far
    };

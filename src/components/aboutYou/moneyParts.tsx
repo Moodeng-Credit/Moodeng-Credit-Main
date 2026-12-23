@@ -1,5 +1,7 @@
 import { chipClass, labelClass } from '@/components/aboutYou/familyParts';
 
+import { nameOf, signOf } from '@/lib/payCurrency';
+
 // The peso box, the No / Yes row and the tap chip shared by the "Your pay" card (PayStep) and the "Your money now"
 // card (MoneyNowStep): one look for every money question a returning borrower answers over the request form.
 
@@ -20,7 +22,7 @@ export function Label({ text, hint }: { text: string; hint?: string }) {
    );
 }
 
-/** A peso box: digits only, commas as they type, the number pad on a phone. */
+/** A money box, in pesos unless told another currency: digits only, commas as they type, the number pad on a phone. */
 export function Peso({
    label,
    hint,
@@ -29,6 +31,7 @@ export function Peso({
    invalid,
    disabled,
    prefilled,
+   currency = null,
    testId
 }: {
    label?: string;
@@ -39,6 +42,8 @@ export function Peso({
    disabled?: boolean;
    /** We filled it in: the first tap selects the number, so typing replaces it and is not added after it. */
    prefilled?: boolean;
+   /** Another currency than pesos (payCurrency.ts): its sign before the number and its name after it. */
+   currency?: string | null;
    testId: string;
 }) {
    return (
@@ -49,7 +54,7 @@ export function Peso({
                invalid ? 'border-[#c2410c]' : 'border-[#e2dcee] dark:border-[#3a2d4f]'
             } ${disabled ? 'opacity-50' : ''}`}
          >
-            <span className="text-[20px] font-extrabold text-[#a99fb6]">₱</span>
+            <span className="text-[20px] font-extrabold text-[#a99fb6]">{signOf(currency)}</span>
             <input
                aria-invalid={invalid}
                aria-label={label ? undefined : hint}
@@ -67,8 +72,31 @@ export function Peso({
                placeholder="0"
                value={withCommas(value)}
             />
+            {/* "¥" could be two countries; "HK$" and "SAR" say it already, and their long names would cover the number. */}
+            {currency && !/[A-Z]/.test(signOf(currency)) ? (
+               <span className="shrink-0 text-[13px] font-bold text-[#8c7fa3]">{nameOf(currency)}</span>
+            ) : null}
          </span>
       </label>
+   );
+}
+
+const SWITCH = {
+   en: (name: string) => `Paid in ${name} instead?`,
+   // FIL: NEEDS A NATIVE SPEAKER CHECK.
+   fil: (name: string) => `${name === 'pesos' ? 'Piso' : name} ba ang sahod mo?`
+};
+/** Under the first money box, only for someone abroad: the other currency. Our guess is from their connection, so it can be wrong. */
+export function CurrencySwitch({ offered, inPesos, lang, onSwitch }: { offered: string; inPesos: boolean; lang: 'en' | 'fil'; onSwitch: () => void }) {
+   return (
+      <button
+         className="-my-2 min-h-[44px] self-start text-left text-[14px] font-bold text-[#6b55f7] underline underline-offset-2 dark:text-[#b9aef9]"
+         data-testid="pay-currency-switch"
+         onClick={onSwitch}
+         type="button"
+      >
+         {SWITCH[lang](nameOf(inPesos ? offered : null))}
+      </button>
    );
 }
 
@@ -125,6 +153,7 @@ export function YesAmount({
    words,
    value,
    onChange,
+   currency = null,
    testId
 }: {
    label: string;
@@ -134,6 +163,7 @@ export function YesAmount({
    words: { no: string; yes: string };
    value: YesAmountValue;
    onChange: (v: YesAmountValue) => void;
+   currency?: string | null;
    testId: string;
 }) {
    return (
@@ -154,7 +184,7 @@ export function YesAmount({
             ))}
          </div>
          {value.yes ? (
-            <Peso label={ask} onChange={(text) => onChange({ yes: true, text })} testId={`${testId}-amount`} value={value.text} />
+            <Peso currency={currency} label={ask} onChange={(text) => onChange({ yes: true, text })} testId={`${testId}-amount`} value={value.text} />
          ) : null}
       </div>
    );

@@ -17,7 +17,7 @@ import { docMeaningOf } from '@/lib/evidence/docMeaning';
 import type { ScanRow } from '@/lib/evidence/teamView';
 import { type BandId, BANDS, OPTIONS } from '@/lib/intake/cards';
 import { type CheckinAnswers, checkinBackupOptions, checkinPaybackOptions } from '@/lib/loanCheckin';
-import { payAnswersFrom } from '@/lib/payAnswers';
+import { payAnswersFrom, paySaid } from '@/lib/payAnswers';
 import { ILLNESS, papersReason, SCHOOL_OR_JOB } from '@/lib/sickReason';
 
 import { othersPaper } from '../../../../supabase/functions/_shared/notAddingUp';
@@ -286,7 +286,7 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
    const band = str(r.get('band')?.v) as BandId | null;
    const profile = d ? profileBand(d as unknown as Parameters<typeof profileBand>[0]) : null;
    const q1 = pay
-      ? ok('pay', 'Monthly pay', `${php(pay.gross)} pay, ${php(pay.net)} received`, 'their pay card')
+      ? ok('pay', 'Monthly pay', `${paySaid(pay, 'gross')} pay, ${paySaid(pay, 'net')} received`, 'their pay card')
       : slip && (input.income?.currency ?? 'PHP') === 'PHP'
         ? ok(
              'pay',
