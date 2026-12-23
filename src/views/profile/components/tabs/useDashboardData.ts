@@ -175,18 +175,33 @@ export const useDashboardData = (activeRole: RoleType) => {
 
       let cancelled = false;
 
-      const refreshData = async () => {
-         await Promise.allSettled([dispatch(getUserLoans({ userId })).unwrap(), dispatch(fetchUser()).unwrap()]);
+      const stopWaiting = () => {
+         window.removeEventListener('online', refreshAgain);
+         document.removeEventListener('visibilitychange', refreshAgain);
+      };
 
-         if (!cancelled) {
-            setIsReady(true);
+      const refreshData = async () => {
+         const [loansRead] = await Promise.allSettled([dispatch(getUserLoans({ userId })).unwrap(), dispatch(fetchUser()).unwrap()]);
+         if (cancelled) return;
+         setIsReady(true);
+         // No signal: read again when it is back, or the screen keeps saying they have no loan to pay.
+         if (loansRead.status === 'rejected') {
+            window.addEventListener('online', refreshAgain);
+            document.addEventListener('visibilitychange', refreshAgain);
          }
       };
+
+      function refreshAgain() {
+         if (document.visibilityState === 'hidden') return;
+         stopWaiting();
+         void refreshData();
+      }
 
       void refreshData();
 
       return () => {
          cancelled = true;
+         stopWaiting();
       };
    }, [dispatch, hasCachedDashboardData, hasFreshDashboardData, userId]);
 
