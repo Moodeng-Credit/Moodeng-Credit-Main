@@ -1,4 +1,4 @@
-import { answerIncomeDocQuestionWithPhoto, MAX_BYTES, MAX_FILES, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
+import { answerIncomeDocQuestionWithPhoto, MAX_BYTES, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
 import type { BillNameAnswer } from '@/lib/billName';
 import { readSendFile, SEND_MAX_BYTES, type SendPurpose, type SendReply, uploadSendFile } from '@/lib/evidence/cardSend';
 import { type MyPapers, type PaperId, paperRoute, parseMyPapers, parsePaperNotes } from '@/lib/papersStep';
@@ -21,13 +21,13 @@ export async function sayPaidInCash(): Promise<boolean> {
 
 /**
  * my_papers(reason) for the signed-in borrower. Null on any error: the request may go out, the backstop checks it.
- * `amount` = what they ask for on the form: over $20 the history is two months (my_papers_for).
+ * `amount` = what they ask for on the form: over $20 the history is two months. No amount (null) = the list as it is.
  */
 export async function fetchMyPapers(reason: string, amount?: number | null): Promise<MyPapers | null> {
    try {
       const { data, error } = await getSupabaseBrowserClient().rpc(
-         (amount ? 'my_papers_for' : 'my_papers') as never,
-         { p_reason: reason ?? '', ...(amount ? { p_amount: amount } : {}) } as never
+         'my_papers_for' as never,
+         { p_reason: reason ?? '', p_amount: amount || null } as never
       );
       return error ? null : parseMyPapers(data);
    } catch {
@@ -108,7 +108,7 @@ export async function savePaperNote(id: PaperId, note: string, who: string | nul
 
 export type PaperSendResult =
    | { ok: true }
-   | { ok: false; error: 'too_many' | 'too_big' | 'failed' | 'signin' | 'limit' }
+   | { ok: false; error: 'too_many' | 'too_many_files' | 'too_big' | 'failed' | 'signin' | 'limit' }
    /** A bill / GScore read that came back: the row can say the exact fix at once. */
    | { ok: true; card: SendReply };
 
@@ -135,17 +135,28 @@ export async function sayBillName(key: string, answer: BillNameAnswer): Promise<
    }
 }
 
+/** Two months of GCash is more than 6 screenshots (submit_income_document takes 20). The reader holds them all in memory. */
+export const PAPER_MAX_FILES = 10;
+const PAPER_MAX_TOTAL = 60 * 1024 * 1024;
+
 /** Send one paper's files (one send per paper, with all its files: the /documents cap is 5 sends a day). */
 export async function sendPaper(
    id: PaperId,
    files: File[],
-   terms: { amount?: number | null; repay?: number | null; medical?: boolean } = {}
+   terms: { amount?: number | null; repay?: number | null; medical?: boolean; onFileDone?: () => void } = {}
 ): Promise<PaperSendResult> {
    const route = paperRoute(id);
    if (route.kind === 'document') {
-      const picked = files.slice(0, MAX_FILES);
-      if (picked.some((f) => f.size > MAX_BYTES)) return { ok: false, error: 'too_big' };
-      const result = await uploadIncomeDocuments(picked, { paper: id, amount: terms.amount ?? null, repay: terms.repay ?? null });
+      if (files.some((f) => f.size > MAX_BYTES)) return { ok: false, error: 'too_big' };
+      // Never a part of what they picked: a month left out without a word looks like a month we did not get.
+      if (files.length > PAPER_MAX_FILES || files.reduce((sum, f) => sum + f.size, 0) > PAPER_MAX_TOTAL)
+         return { ok: false, error: 'too_many_files' };
+      const result = await uploadIncomeDocuments(files, {
+         paper: id,
+         amount: terms.amount ?? null,
+         repay: terms.repay ?? null,
+         onFileDone: terms.onFileDone
+      });
       return result.ok ? { ok: true } : { ok: false, error: result.error };
    }
    // The bill / GScore read takes one file at a time: read each until one is good.

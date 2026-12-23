@@ -495,8 +495,8 @@ describe('the guide on the other upload screens (sign-up, /proof, the history st
    it('/proof asks: by id only; the 2–3 month history asks get the strip without the "whole month" sheet', async () => {
       const { guideForAsk } = await import('@/lib/papersGuide');
       expect(guideForAsk({ id: 'papers_history', label: 'One month of GCash or bank history' })).toEqual({ guide: 'history', sheet: true });
-      // Two months (over $20): the pictures, without the sheet that says 30 days.
-      expect(guideForAsk({ id: 'papers_history', label: 'Two months of GCash or bank history' })).toEqual({ guide: 'history', sheet: false });
+      // Two months (over $20): its own sheet, never the one that says 30 days.
+      expect(guideForAsk({ id: 'papers_history', label: 'Two months of GCash or bank history' })).toEqual({ guide: 'history', sheet: true, twoMonths: true });
       expect(guideForAsk({ id: 'papers_payslips', label: 'Payslips for the whole month' })).toEqual({ guide: 'payslips', sheet: true });
       expect(guideForAsk({ id: 'papers_payslips', label: 'Proof of what you earn' })).toEqual({ guide: 'earnings', sheet: true });
       expect(guideForAsk({ id: 'cf_payslips', label: 'Payslips for one whole month' })).toEqual({ guide: 'payslips', sheet: true });

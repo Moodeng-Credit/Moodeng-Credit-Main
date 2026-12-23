@@ -159,6 +159,17 @@ $function$;
 SQL
 run -f $M/20261223200000_history_two_months.sql
 run -f $M/20261223200000_history_two_months.sql
+# The screen for it: the days we have, and 10 files a send.
+run -c "create or replace function public.submit_income_document(p_files jsonb, p_note text default null, p_amount numeric default null, p_repay numeric default null) returns uuid language plpgsql as \$f\$
+begin
+  if jsonb_typeof(p_files) <> 'array' or jsonb_array_length(p_files) not between 1 and 6 then
+    raise exception 'send 1 to 6 files';
+  end if;
+  return gen_random_uuid();
+end;
+\$f\$"
+run -f $M/20261223220000_two_months_screen.sql
+run -f $M/20261223220000_two_months_screen.sql
 
 ok=0
 n=0
@@ -503,6 +514,14 @@ user 80; paid 80; hist 80 '0 hours' 30 0 null
 has 'the form, 25 typed' "select public.my_papers_for('', 25)->0->>'label'" 'Two months'
 has 'the form, 20 typed' "select public.my_papers_for('', 20)->0->>'label'" 'One month'
 check 'the amount does not stay behind' "select public.my_papers_for('', 25) is not null and app_private.history_two_months('$(id 80)')" 'f'
+seen() { echo "select app_private.history_two_months_seen('$(id "$1")')$2"; }
+check 'the days we have: one run' "$(seen 72 "->'seen'")" "[{\"to\": \"$(day 0)\", \"from\": \"$(day 61)\"}]"
+check 'one month: from the 62nd day back' "$(seen 80 "->>'from'")" "$(day 61)"
+check 'one month: the days we have' "$(seen 80 "->'seen'")" "[{\"to\": \"$(day 0)\", \"from\": \"$(day 30)\"}]"
+check 'nothing sent: nothing to draw' "$(seen 99 " is null")" 't'
+sub() { echo "select public.submit_income_document((select jsonb_agg(jsonb_build_object('path', i)) from generate_series(1, $1) i)) is not null"; }
+check '10 files in one send' "$(sub 10)" 't'
+check '11 files: refused' "select pg_get_functiondef('public.submit_income_document(jsonb,text,numeric,numeric)'::regprocedure) like '%between 1 and 10 then%'" 't'
 user 81; paid 81; hist 81 '0 hours' 61 0 null; ins h9 81 25
 run -c "update public.income_documents set extracted = extracted || jsonb_build_object('unseen', jsonb_build_array(jsonb_build_object('from', '$(day 40)', 'to', '$(day 30)'))) where user_id = '$(id 81)'"
 check 'days left out do not count' "$(together 81)" '51'
