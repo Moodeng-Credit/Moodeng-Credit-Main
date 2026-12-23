@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { trackNewAccount } from '@/lib/metaPixel';
@@ -30,5 +31,45 @@ describe('metaPixel', () => {
    it('does nothing when the pixel is blocked', () => {
       delete (window as Window & { fbq?: unknown }).fbq;
       expect(() => trackNewAccount('user-4', minutesAgo(1), now)).not.toThrow();
+   });
+});
+
+describe('public/meta-pixel.js', () => {
+   const G = '1126927369695411';
+   const UBRIDGE = '1757884122709419';
+   const script = readFileSync('public/meta-pixel.js', 'utf8');
+
+   const callsOn = (path: string) => {
+      const fbq = vi.fn();
+      const fakeWindow = { fbq, location: { pathname: path } };
+      new Function('window', 'document', 'fbq', script)(fakeWindow, document, fbq);
+      return fbq.mock.calls;
+   };
+
+   it('starts both pixels before the first PageView on public and sign-up pages', () => {
+      for (const path of ['/', '/how-it-works', '/onboarding/connect', '/auth-success', '/dashboard', '/sender']) {
+         expect(callsOn(path)).toEqual([
+            ['init', G],
+            ['init', UBRIDGE],
+            ['track', 'PageView']
+         ]);
+      }
+   });
+
+   it('keeps the U-Bridge pixel off private links and team pages', () => {
+      for (const path of [
+         '/proof/abc',
+         '/send/abc',
+         '/partner/abc',
+         '/screen-interview/abc',
+         '/guide/history/abc',
+         '/admin',
+         '/admin/user/1'
+      ]) {
+         expect(callsOn(path)).toEqual([
+            ['init', G],
+            ['track', 'PageView']
+         ]);
+      }
    });
 });

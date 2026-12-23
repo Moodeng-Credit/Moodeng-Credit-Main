@@ -1,5 +1,5 @@
-// Meta pixel conversion events for the "Moodeng Credit | SEA" dataset. The pixel itself (and its
-// PageViews) loads from public/meta-pixel.js; this only adds the events ads can optimize for.
+// Meta pixel conversion events, sent to both of our datasets (G and U-Bridge). The pixels (and their
+// PageViews) load from public/meta-pixel.js; this only adds the events ads can optimize for.
 // Best-effort: if the pixel is blocked or storage is unavailable, nothing is sent and nothing breaks.
 
 type Fbq = (command: 'track', event: string, params?: Record<string, unknown>) => void;
