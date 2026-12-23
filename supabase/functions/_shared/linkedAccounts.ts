@@ -13,9 +13,9 @@
 //                              "make the blocks automatic without requiring me to see it"). Quiet: nothing sent to
 //                              them. Skipped (⚠️ to the team instead) when they or an account on the same Facebook has
 //                              a funded loan. Setting linked_auto_block: block (default) | observe | off.
-//   holdIfLinkedToNew          linked to a borrower who is still NEW (has a loan, no strong record) → on hold,
-//                              no call booking, until that record is strong (linkedHold.ts, 2026-12-02). Also held:
-//                              linked to someone turned down for sending no papers, until the team decides.
+//   holdIfLinkedToNew          linked to a borrower who is still NEW (has a loan, no strong record), or to someone
+//                              turned down for sending no papers → 👥 / 🏠 to the team, nobody is held (linkedHold.ts,
+//                              setting linked_new_hold = observe since 2026-12-23; `hold` = wait, no call booking).
 //   tellHousehold              lives with, or named, anyone else on Moodeng → 🏠 once to the admin chat. Informs only
 //                              (householdLinks.ts, 2026-12-15).
 //
@@ -341,7 +341,7 @@ export async function linkedSweep(svc: SupabaseClient, opts: { dry?: boolean } =
          blocked.push(block);
          if (block.done === 'blocked' || block.done === 'would_block') continue;
       }
-      // Linked to a borrower who is still new (not a bad account) → on hold until that record is strong.
+      // Linked to a borrower who is still new (not a bad account) → the team is warned (or on hold, by the setting).
       const hold = await holdIfLinkedToNew(svc, u.id, opts);
       if (hold) held.push(hold);
       if (already.has(u.id)) continue;

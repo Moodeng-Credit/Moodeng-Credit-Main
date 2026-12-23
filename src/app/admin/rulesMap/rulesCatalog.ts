@@ -448,11 +448,11 @@ export const RULES: Rule[] = [
    {
       id: 'home',
       group: 'links',
-      name: 'One borrower per home',
-      when: 'Someone at home already borrows and has not paid back 2 loans on time yet.',
-      effect: 'hold',
-      then: 'They wait until that person has.',
-      on: (s) => !['off', 'observe'].includes(s.linked_new_hold ?? '')
+      name: 'Same home as another borrower',
+      when: 'Same home as someone who has not paid back 2 loans on time yet, or who sent no papers. Often it is one person with two accounts.',
+      effect: 'note',
+      then: 'The team is told. Nobody waits, second accounts are fine.',
+      on: (s) => !['off', 'false'].includes(s.linked_new_hold ?? '')
    },
    {
       id: 'rounds',
