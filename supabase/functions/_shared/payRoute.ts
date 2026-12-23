@@ -10,7 +10,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { computeMetrics, type Extracted, type ExtractedTransaction, notIncomeRows } from './incomeDocs.ts';
-import { isJapanesePay, toPhp } from './foreignPay.ts';
+import { isJapanesePay, toPhp, typedMoney } from './foreignPay.ts';
 import { bankOf, coversPayday, type HistoryDoc, refreshPayLanding } from './payLanding.ts';
 import { matchGambling } from './intakeInterviewSignals.ts';
 import { fromOwnNumber, LINE_WORDS, onlyTheirName } from './ownName.ts';
@@ -240,7 +240,7 @@ export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: strin
       const ok = best.php == null ? null : best.php >= said * 0.75;
       const money = best.php == null ? `money in ${best.h.currency}, not compared` : `about ₱${num(best.php)} a month comes in`;
       const at = printedBank(best.h) ?? where(r);
-      return { ...NONE, status: ok === false ? 'mismatch' : 'matched', seen_in: at, monthly: best.php == null ? null : Math.round(best.php), amount_ok: ok, detail: `${at}: ${money}${ok === false ? `, they said ₱${num(said)}` : ''}.` };
+      return { ...NONE, status: ok === false ? 'mismatch' : 'matched', seen_in: at, monthly: best.php == null ? null : Math.round(best.php), amount_ok: ok, detail: `${at}: ${money}${ok === false ? `, they said ${typedMoney(r, perMonth[r.when])}` : ''}.` };
    };
    if (r.who === 'customers') return asTotal();
 
@@ -405,8 +405,8 @@ export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: strin
       missing,
       dayOk === false ? `paid on ${dayMonth(x.day)}, not ${r.days.map((d) => (d === 31 ? 'the last day' : `day ${d}`)).join(' or ')}` : null,
       amountOk !== false ? null
-      : r.when === 'changes' ? `about ₱${num(monthly ?? 0)} a month came in, they said ₱${num(r.amount)}`
-      : `${printedSeen}${foreign ? ` (about ₱${num(x.php ?? 0)})` : ''} came in, they said ₱${num(r.amount)}`,
+      : r.when === 'changes' ? `about ₱${num(monthly ?? 0)} a month came in, they said ${typedMoney(r)}`
+      : `${printedSeen}${foreign ? ` (about ₱${num(x.php ?? 0)})` : ''} came in, they said ${typedMoney(r)}`,
       own && fromSelf(x) ? ownNote(x)
       : own ? `${printed(x)} on ${dayMonth(x.day)} came in as “${(x.t.description || x.t.source_text || '').replace(/\s+/g, ' ').trim().slice(0, 40)}”, which can be their own money`
       : sender === false ? `sent by “${seenBy}”, they said ${r.from}`

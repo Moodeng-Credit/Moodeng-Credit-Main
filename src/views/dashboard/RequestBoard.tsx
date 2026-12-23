@@ -3101,7 +3101,7 @@ function RequestBoard$() {
          {formOpen && card === 'family' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             <FamilyStep kidsBefore={familyCard.kids} onDone={familyCard.done} />
          ) : null}
-         {formOpen && card === 'pay' && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayStep onDone={payCard.done} /> : null}
+         {formOpen && card === 'pay' && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayStep offered={payCard.currency} onDone={payCard.done} /> : null}
          {formOpen && card === 'route' && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayRouteStep onDone={payRouteCard.done} /> : null}
          {formOpen && card === 'reach' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             // "Not now" (only when the card cannot be finished, e.g. the one number they have is marked wrong): the form

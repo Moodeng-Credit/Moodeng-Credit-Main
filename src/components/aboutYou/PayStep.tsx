@@ -4,20 +4,21 @@ import { Loader2 } from 'lucide-react';
 import posthog from 'posthog-js';
 
 import { labelClass } from '@/components/aboutYou/familyParts';
-import { chip, Peso, YesAmount, type YesAmountValue } from '@/components/aboutYou/moneyParts';
+import { chip, CurrencySwitch, Peso, YesAmount, type YesAmountValue } from '@/components/aboutYou/moneyParts';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import {
-   MAX_PESOS,
+   answersIn,
    MONTHS_LEFT,
    type MonthsLeft,
    PAY_LOANS,
    type PayAnswers,
-   payCardShow,
+   payCardState,
    type PayLoan,
    savePayAnswers,
    validPayAnswers
 } from '@/lib/payAnswers';
+import { maxTyped } from '@/lib/payCurrency';
 import { ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // English and Filipino only (the loans named are Philippine ones); other languages read the English.
@@ -80,7 +81,7 @@ const COPY = {
 };
 type Copy = (typeof COPY)['en'];
 
-const track = (action: 'shown' | 'answered' | 'save_failed', extra?: Record<string, unknown>) => {
+const track = (action: 'shown' | 'answered' | 'save_failed' | 'currency_switched', extra?: Record<string, unknown>) => {
    try {
       posthog.capture('pay_step', { action, ...extra });
    } catch {
@@ -89,33 +90,43 @@ const track = (action: 'shown' | 'answered' | 'save_failed', extra?: Record<stri
 };
 
 /** Should the pay card show for this signed-in borrower? (switch pay_card, default off; once per person.) null = not known yet. */
-export function usePayCard(enabled: boolean): { show: boolean | null; done: () => void } {
+export function usePayCard(enabled: boolean): { show: boolean | null; currency: string | null; done: () => void } {
    const [show, setShow] = useState<boolean | null>(null);
+   const [currency, setCurrency] = useState<string | null>(null);
    useEffect(() => {
       if (!enabled) return;
       let live = true;
-      void payCardShow().then((s) => {
-         if (live) setShow(s);
+      void payCardState().then((s) => {
+         if (!live) return;
+         setCurrency(s.currency);
+         setShow(s.show);
       });
       return () => {
          live = false;
       };
    }, [enabled]);
-   return { show: enabled ? show : false, done: () => setShow(false) };
+   return { show: enabled ? show : false, currency, done: () => setShow(false) };
 }
 
-const toPesos = (text: string): number | null => (text === '' ? null : Math.min(Number(text), MAX_PESOS));
+/** The number in a box, in the currency it was typed in. */
+const numberIn = (text: string, currency: string | null): number | null =>
+   text === '' ? null : Math.min(Number(text), maxTyped(currency));
 
-const amountOf = (v: YesAmountValue): number | null => (v.yes === false ? 0 : v.yes && Number(v.text) > 0 ? toPesos(v.text) : null);
+const amountOf = (v: YesAmountValue, currency: string | null): number | null =>
+   v.yes === false ? 0 : v.yes && Number(v.text) > 0 ? numberIn(v.text, currency) : null;
 
 /**
  * "Your pay" — three short screens over the loan request form, once per person: pay and what lands; loans taken
  * from pay; cash advance, paluwagan and money sent to family. A failed save shows one retry, then lets them go on
- * (the card comes back next time).
+ * (the card comes back next time). `offered` = the currency of the country they are in: every box is in it, unless they
+ * say they are paid in pesos.
  */
-export default function PayStep({ onDone }: { onDone: () => void }) {
+export default function PayStep({ onDone, offered = null }: { onDone: () => void; offered?: string | null }) {
    const { locale } = useLocalization();
-   const copy: Copy = locale === 'fil' ? COPY.fil : COPY.en;
+   const lang = locale === 'fil' ? 'fil' : 'en';
+   const copy: Copy = COPY[lang];
+   const [pesos, setPesos] = useState(false);
+   const currency = pesos ? null : offered;
    const [step, setStep] = useState(0);
    const [gross, setGross] = useState('');
    const [net, setNet] = useState('');
@@ -132,14 +143,14 @@ export default function PayStep({ onDone }: { onDone: () => void }) {
 
    useEffect(() => track('shown'), []);
 
-   const g = toPesos(gross);
-   const n = toPesos(net);
+   const g = numberIn(gross, currency);
+   const n = numberIn(net, currency);
    const netHigh = g != null && n != null && n > g;
-   const lm = toPesos(loanMonth);
+   const lm = numberIn(loanMonth, currency);
    const ready = [
       g != null && g > 0 && n != null && n > 0 && !netHigh,
       noLoan || (loans.length > 0 && lm != null && lm > 0 && g != null && lm <= g && monthsLeft != null),
-      amountOf(advance) != null && amountOf(paluwagan) != null && amountOf(remit) != null
+      amountOf(advance, currency) != null && amountOf(paluwagan, currency) != null && amountOf(remit, currency) != null
    ][step];
 
    const toggleLoan = (l: PayLoan) => {
@@ -147,19 +158,33 @@ export default function PayStep({ onDone }: { onDone: () => void }) {
       setLoans((now) => (now.includes(l) ? now.filter((x) => x !== l) : [...now, l]));
    };
 
+   /** A number typed as yen is not that many pesos: every box starts again. */
+   const switchCurrency = () => {
+      setPesos(!pesos);
+      setGross('');
+      setNet('');
+      setLoanMonth('');
+      const again = (v: YesAmountValue): YesAmountValue => ({ ...v, text: '' });
+      setAdvance(again);
+      setPaluwagan(again);
+      setRemit(again);
+      track('currency_switched', { to: pesos ? offered : 'PHP' });
+   };
+
    const finish = async () => {
       if (!ready || busy) return;
       if (step < 2) return setStep(step + 1);
-      const answers: Partial<PayAnswers> = {
+      const typed: PayAnswers = {
          gross: g ?? 0,
          net: n ?? 0,
          loans: noLoan ? [] : PAY_LOANS.filter((l) => loans.includes(l)),
          loan_month: noLoan ? 0 : (lm ?? 0),
          months_left: noLoan ? null : monthsLeft,
-         advance: amountOf(advance) ?? 0,
-         paluwagan: amountOf(paluwagan) ?? 0,
-         remit: amountOf(remit) ?? 0
+         advance: amountOf(advance, currency) ?? 0,
+         paluwagan: amountOf(paluwagan, currency) ?? 0,
+         remit: amountOf(remit, currency) ?? 0
       };
+      const answers: PayAnswers = offered && pesos ? { ...typed, currency: 'PHP' } : answersIn(typed, currency);
       if (!validPayAnswers(answers)) return setError(copy.error);
       setBusy(true);
       const ok = await savePayAnswers(answers);
@@ -172,10 +197,11 @@ export default function PayStep({ onDone }: { onDone: () => void }) {
       }
       if (ok)
          track('answered', {
-            loans: answers.loans?.length ?? 0,
-            advance: (answers.advance ?? 0) > 0,
-            paluwagan: (answers.paluwagan ?? 0) > 0,
-            remit: (answers.remit ?? 0) > 0
+            loans: answers.loans.length,
+            advance: answers.advance > 0,
+            paluwagan: answers.paluwagan > 0,
+            remit: answers.remit > 0,
+            currency: currency ?? 'PHP'
          });
       onDone();
    };
@@ -188,8 +214,24 @@ export default function PayStep({ onDone }: { onDone: () => void }) {
 
                {step === 0 ? (
                   <>
-                     <Peso hint={copy.grossHint} label={copy.gross} onChange={setGross} testId="pay-gross" value={gross} />
-                     <Peso hint={copy.netHint} invalid={netHigh} label={copy.net} onChange={setNet} testId="pay-net" value={net} />
+                     <Peso
+                        currency={currency}
+                        hint={copy.grossHint}
+                        label={copy.gross}
+                        onChange={setGross}
+                        testId="pay-gross"
+                        value={gross}
+                     />
+                     {offered ? <CurrencySwitch inPesos={pesos} lang={lang} offered={offered} onSwitch={switchCurrency} /> : null}
+                     <Peso
+                        currency={currency}
+                        hint={copy.netHint}
+                        invalid={netHigh}
+                        label={copy.net}
+                        onChange={setNet}
+                        testId="pay-net"
+                        value={net}
+                     />
                      {netHigh ? <p className="-mt-3 text-[13px] font-semibold text-[#c2410c]">{copy.netHigh}</p> : null}
                   </>
                ) : null}
@@ -231,6 +273,7 @@ export default function PayStep({ onDone }: { onDone: () => void }) {
                      {loans.length ? (
                         <>
                            <Peso
+                              currency={currency}
                               invalid={lm != null && g != null && lm > g}
                               label={copy.loanMonth}
                               onChange={setLoanMonth}
@@ -263,6 +306,7 @@ export default function PayStep({ onDone }: { onDone: () => void }) {
                   <>
                      <YesAmount
                         ask={copy.howMuch}
+                        currency={currency}
                         words={copy}
                         label={copy.advance}
                         onChange={setAdvance}
@@ -271,6 +315,7 @@ export default function PayStep({ onDone }: { onDone: () => void }) {
                      />
                      <YesAmount
                         ask={copy.aMonth}
+                        currency={currency}
                         words={copy}
                         label={copy.paluwagan}
                         onChange={setPaluwagan}
@@ -279,6 +324,7 @@ export default function PayStep({ onDone }: { onDone: () => void }) {
                      />
                      <YesAmount
                         ask={copy.aMonth}
+                        currency={currency}
                         words={copy}
                         hint={copy.remitHint}
                         label={copy.remit}

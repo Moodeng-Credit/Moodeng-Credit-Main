@@ -13,7 +13,7 @@ import { landedPays } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import { aboutVsId, bkkDate, type Dossier } from '@/app/admin/user/userDossierModel';
 import { PAPER_KIND_LABEL, type PayPaperKind, payPapersOf } from '@/lib/evidence/payPapers';
 import { parseScanFacts } from '@/lib/evidence/teamView';
-import { payAnswersFrom } from '@/lib/payAnswers';
+import { payAnswersFrom, paySaid } from '@/lib/payAnswers';
 
 import { notAddingUp, othersScan, payslipNotTheirs, whoseName } from '../../../../supabase/functions/_shared/notAddingUp';
 
@@ -480,19 +480,18 @@ function jobAndIncome(
    );
 
    const band = profileBand(d as unknown as Parameters<typeof profileBand>[0]);
-   const typed = d.user.market === 'id' ? null : (payAnswersFrom((d.user as { pay_answers?: unknown }).pay_answers)?.net ?? null);
+   const told = d.user.market === 'id' ? null : payAnswersFrom((d.user as { pay_answers?: unknown }).pay_answers);
+   const typed = told?.net ?? null;
+   const typedText = told ? paySaid(told, 'net') : '';
    const said = typed
-      ? [`${householdMoney(typed)} a month received`, band ? `At sign-up: ${band}` : null].filter(Boolean).join('. ')
+      ? [`${typedText} a month received`, band ? `At sign-up: ${band}` : null].filter(Boolean).join('. ')
       : (band ?? claim('pay')?.said ?? null);
    const month = d.user.market === 'id' ? null : (card.household?.payMonth ?? null);
    const from = card.household?.payFrom ?? 'said';
    const off = claim('pay')?.status === 'off' ? claim('pay')?.flags.find((f) => /papers show/.test(f)) : undefined;
    const doubt = doubts.lines.find((l) => l.topic === 'pay')?.text;
    // What they typed next to the month on their own payslip.
-   const both =
-      typed && month && from === 'payslip'
-         ? `They typed ${householdMoney(typed)} a month, the payslip shows ${householdMoney(month)}`
-         : null;
+   const both = typed && month && from === 'payslip' ? `They typed ${typedText} a month, the payslip shows ${householdMoney(month)}` : null;
    const far = both ? Math.abs((month as number) - (typed as number)) > (month as number) * 0.25 : false;
    const income = incomeProof(
       slip,

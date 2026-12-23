@@ -3,9 +3,12 @@
 // with the last payday on it. The server compares the history with the answer (supabase/functions/_shared/payRoute.ts)
 // for the team only; nothing here approves, rejects or changes a limit, and the borrower is never told what matched.
 // Server: pay_route_state() / save_pay_route() (migration 20261216130000). The server checks the same shape.
-import { MAX_PESOS } from '@/lib/payAnswers';
+import { otherCurrency, typedOk } from '@/lib/payCurrency';
 import { cleanPaydays } from '@/lib/paydayDates';
+import { MAX_PESOS } from '@/lib/pesos';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+
+import { typedMoney } from '../../supabase/functions/_shared/foreignPay';
 
 export const PAY_WHERE = ['gcash', 'maya', 'bank', 'cash'] as const;
 export type PayWhere = (typeof PAY_WHERE)[number];
@@ -23,8 +26,11 @@ export type PayRoute = {
    when: PayWhen;
    /** Days of the month (31 = the last day): one for once, two for twice, none otherwise. */
    days: number[];
-   /** Pesos each time they are paid; for "changes", in a normal month. */
+   /** Pesos each time they are paid; for "changes", in a normal month. Always pesos, whatever they typed it in. */
    amount: number;
+   /** What they typed, when it was in another currency (payCurrency.ts); both missing = pesos. */
+   currency?: string;
+   typed?: number;
    who: PayWho;
    /** The sender's name; null for customers. */
    from: string | null;
@@ -77,6 +83,7 @@ export const validPayRoute = (r: Partial<PayRoute> | null | undefined): r is Pay
    if (!r || !(PAY_WHERE as readonly unknown[]).includes(r.where) || !(PAY_WHEN as readonly unknown[]).includes(r.when)) return false;
    if (!(PAY_WHO as readonly unknown[]).includes(r.who)) return false;
    if (!Number.isInteger(r.amount) || (r.amount as number) < 1 || (r.amount as number) > MAX_PESOS) return false;
+   if (!typedOk(r.currency, r.typed)) return false;
    if (!Array.isArray(r.days) || r.days.length !== daysWanted(r.when as PayWhen) || cleanPaydays(r.days).length !== r.days.length)
       return false;
    if (r.where === 'bank' ? !isAccountName(r.account) : r.account != null) return false;
@@ -103,7 +110,7 @@ export const payRouteSaid = (r: PayRoute): string => {
    const when =
       r.when === 'weekly' ? 'every week' : r.when === 'changes' ? 'a month, days change' : `on ${r.days.map(ordinal).join(' and ')}`;
    const who = r.who === 'customers' ? 'from customers' : `from ${r.from}${r.who === 'family' ? ' (family)' : ''}`;
-   return `₱${r.amount.toLocaleString('en-US')} ${when}, ${who}, into ${accountName(r) ?? 'cash'}${r.was ? ` (first said ${r.was})` : ''}`;
+   return `${typedMoney(r)} ${when}, ${who}, into ${accountName(r) ?? 'cash'}${r.was ? ` (first said ${r.was})` : ''}`;
 };
 /** Their pay for a month, from what they said. Pure. */
 export const payRouteMonth = (r: Pick<PayRoute, 'when' | 'amount'>): number =>
@@ -113,7 +120,18 @@ export const payRouteMonth = (r: Pick<PayRoute, 'when' | 'amount'>): number =>
 export const amountFromMonth = (net: number | null, when: PayWhen | null): string =>
    net && net > 0 && (when === 'once' || when === 'changes') ? String(Math.min(Math.round(net), MAX_PESOS)) : '';
 
-export type PayRouteState = { show: boolean; net: number | null; days: number[] };
+export type PayRouteState = {
+   show: boolean;
+   /** What lands in a month, in pesos ("Your pay"). */
+   net: number | null;
+   days: number[];
+   /** Offer this currency instead of pesos: the country they are in, or the one they used on "Your pay". */
+   currency?: string | null;
+   /** They chose pesos on "Your pay" already. */
+   pesosPicked?: boolean;
+   /** What lands in a month as they typed it, in `currency`. */
+   netTyped?: number | null;
+};
 const HIDDEN: PayRouteState = { show: false, net: null, days: [] };
 
 /** Signed in: should the card show, and what do we already know? Any failure (offline, older server) = no. */
@@ -122,7 +140,14 @@ export async function payRouteState(): Promise<PayRouteState> {
       const { data, error } = await getSupabaseBrowserClient().rpc('pay_route_state' as never);
       const o = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
       if (error) return HIDDEN;
-      return { show: o.show === true, net: typeof o.net === 'number' ? o.net : null, days: cleanPaydays(o.days) };
+      return {
+         show: o.show === true,
+         net: typeof o.net === 'number' ? o.net : null,
+         days: cleanPaydays(o.days),
+         currency: otherCurrency(o.currency),
+         pesosPicked: o.pesos_picked === true,
+         netTyped: typeof o.net_typed === 'number' ? o.net_typed : null
+      };
    } catch {
       return HIDDEN;
    }

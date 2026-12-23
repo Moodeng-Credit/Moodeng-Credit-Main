@@ -14,7 +14,7 @@ import { deductionType } from './deductionType.ts';
 import { matchLender } from './intakeInterviewSignals.ts';
 import { nameLevel } from './nameLevel.ts';
 import { nameWords, ownNameOnLine, saysEmployerSent } from './ownName.ts';
-import { moneyText } from './foreignPay.ts';
+import { moneyText, typedMoney } from './foreignPay.ts';
 import { monthOfPayslips, payLandedOf } from './payLanded.ts';
 import { saidPay } from './saidPay.ts';
 import { whosePaperAnswer } from './whosePaper.ts';
@@ -992,8 +992,8 @@ function payAmounts(input: DoubtInput): { compared: boolean; line: Doubt | null 
    const firstOff = first != null && (first.more || (first.less && (eachOff || monthOff)));
    if (!eachOff && !monthOff && !firstOff) return { compared, line: null };
    const parts = [
-      eachOff ? `They typed ${peso(typed)} each payday, but the payslip shows ${peso(shown as number)}.` : null,
-      monthOff ? `They said ${peso(kept)} a month is left after deductions, but the payslips add up to ${peso(monthNet)}.` : null,
+      eachOff ? `They typed ${typedMoney({ amount: typed, typed: route.typed, currency: route.currency })} each payday, but the payslip shows ${peso(shown as number)}.` : null,
+      monthOff ? `They said ${typedMoney({ amount: kept, typed: obj(told.typed).net, currency: told.currency })} a month is left after deductions, but the payslips add up to ${peso(monthNet)}.` : null,
       firstOff ? `${first.words}${monthOff ? '' : `, but the payslips add up to ${peso(monthNet as number)} after deductions`}.` : null
    ].filter(Boolean);
    const gross = num(told.gross) ?? month?.gross ?? null;
@@ -1005,7 +1005,7 @@ function payAmounts(input: DoubtInput): { compared: boolean; line: Doubt | null 
          topic: 'pay',
          label: DOUBT_LABEL.pay,
          text: parts.join(' '),
-         ask: `${eachOff || monthOff ? 'Ask how much arrives each payday.' : 'Ask how much they really take home in a month.'}${whole ? ` ${peso(typed)} looks like their whole month before deductions.` : ''}`,
+         ask: `${eachOff || monthOff ? 'Ask how much arrives each payday.' : 'Ask how much they really take home in a month.'}${whole ? ` ${typedMoney({ amount: typed, typed: route.typed, currency: route.currency })} looks like their whole month before deductions.` : ''}`,
          file: slipsOf(input)[0]?.file ?? ALL_FILES
       }
    };

@@ -37,6 +37,17 @@ export const moneyWithPhp = (amount: number, currency: unknown): string => {
 };
 
 /**
+ * An amount they typed, for the team: "₱18,000", or "JPY 200,000 (about ₱69,091)" when they typed it in another currency.
+ * `amount` is always the pesos we saved; `typed` + `currency` are their own words (save_pay_route, save_pay_answers).
+ * `times` = paydays added up. Pure.
+ */
+export const typedMoney = (r: { amount: number; typed?: unknown; currency?: unknown }, times = 1): string => {
+   const pesos = moneyText(r.amount * times, 'PHP');
+   const own = typeof r.typed === 'number' && r.typed > 0 && currencyOf(r.currency) !== 'PHP';
+   return own ? `${moneyText((r.typed as number) * times, r.currency)} (about ${pesos})` : pesos;
+};
+
+/**
  * "Salary" as Japanese banks print it. Apart from the English words: \b never matches next to kanji or kana.
  * 給与 / 給料 = salary; the kana is the same word on older printouts (キユウヨ, half-width too).
  */

@@ -506,3 +506,14 @@ Deno.test('paid in yen at a Japanese bank: seen on payday, said in yen, compared
    const small = check(said({ where: 'bank', account: 'JP Bank', days: [25], amount: 18000 }), jp([tx('2026-11-25', 18000, '給与')]));
    assertEquals([small.status, small.amount_ok], ['mismatch', false]);
 });
+
+Deno.test('they typed yen (20261224000000): both amounts in the team text, the sum still in pesos', () => {
+   const yen = said({ where: 'bank', account: 'Sample Bank', days: [25], amount: 69091, currency: 'JPY', typed: 200000 });
+   assert(payRouteSaid(yen).startsWith('JPY 200,000 (about ₱69,091) '), payRouteSaid(yen));
+   const rows = (amount: number) => hist([tx('2026-11-25', amount, 'SALARY SAMPLE TRADING CORP')], { doc_type: 'bank_statement', institution: 'Sample Bank', currency: 'JPY' });
+   assertEquals(check(yen, rows(200000)).status, 'matched');
+   const less = check(yen, rows(90000));
+   assertEquals([less.status, less.amount_ok], ['mismatch', false]);
+   assertEquals(less.detail, 'Not as they said: JPY 90,000 (about ₱31,091) came in, they said JPY 200,000 (about ₱69,091).');
+   assertEquals(payRouteFrom(yen), yen);
+});
