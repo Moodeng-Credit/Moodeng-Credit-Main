@@ -132,7 +132,7 @@ describe('where borrowers meet it', () => {
       };
       const gate = at('if (videoQuestions.due && !videoAnswersDoneRef.current) {');
       expect(gate).toBeGreaterThan(
-         at('void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason))).then((res) => {\n               papersCheckingRef')
+         at('void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason)), Number(loanAmount)).then((res) => {\n               papersCheckingRef')
       );
       expect(gate).toBeGreaterThan(at('setIncomeGate(gate);'));
       expect(gate).toBeLessThan(at('handleSubmit(event, showBorrowerContextStep || borrowerContextPromptSeen'));

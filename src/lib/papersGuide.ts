@@ -14,6 +14,8 @@ export type GuideKey = 'history' | 'payslips' | 'earnings' | 'lands';
 /** The labels my_papers sends for papers_payslips (the same two paperFixLine and paperTakesPlatformPay compare). */
 const PAYSLIPS_LABEL = 'Payslips for the whole month';
 const EARNINGS_LABEL = 'Proof of what you earn';
+/** Loans over $20 (history_two_months): the pictures fit, but the sheet's "30 days" and "whole month" do not. */
+const TWO_MONTHS_LABEL = 'Two months of GCash or bank history';
 
 /** The guide for one paper row, or null (bills, GScore, an unknown label: their hints already work). Pure. */
 export function guideFor(paper: Pick<Paper, 'id' | 'label'>): GuideKey | null {
@@ -97,6 +99,7 @@ export function stripFor(row: GuideRow, lang: PapersLanguage): GuideShot[] | nul
    if (!codeTakesGuide(code)) return null;
    const w = guideWords(lang);
    if (guide === 'history') {
+      if (row.label === TWO_MONTHS_LABEL && code !== 'no_money') return firstShots('history', lang);
       if (code === 'short_history')
          return [
             { slot: 'history-scroll', ok: true, caption: w.sheet.history.ok },
@@ -163,7 +166,7 @@ export type AskGuide = { guide: Exclude<GuideKey, 'lands'>; sheet: boolean };
  */
 export function guideForAsk(item: { id: string; label: string }): AskGuide | null {
    const guide = guideFor({ id: item.id as Paper['id'], label: item.label });
-   if (guide && guide !== 'lands') return { guide, sheet: true };
+   if (guide && guide !== 'lands') return { guide, sheet: item.label !== TWO_MONTHS_LABEL };
    if (item.id === 'cf_payslips') return { guide: 'payslips', sheet: true };
    if (item.id === 'wallet' || item.id === 'cf_bank') return { guide: 'history', sheet: false };
    return null;
@@ -198,7 +201,7 @@ export function sheetFor(guide: GuideKey, lang: PapersLanguage): GuideSheetSpec 
  * that is being read, waits for the team or is done. Pure.
  */
 export function sheetOnUpload(row: GuideRow, seen: boolean): 'upload' | 'fix' | null {
-   if (!guideFor(row)) return null;
+   if (!guideFor(row) || row.label === TWO_MONTHS_LABEL) return null;
    if (row.state === 'missing') return seen ? null : 'upload';
    if (row.state === 'not_enough') return codeTakesGuide(row.code) ? 'fix' : null;
    return null;

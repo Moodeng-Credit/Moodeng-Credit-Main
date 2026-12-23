@@ -113,6 +113,13 @@ describe('may the request go out', () => {
 });
 
 describe('words', () => {
+   it('two months of history (over $20): how far they are, and from when', () => {
+      const p = { id: 'papers_history' as const, code: 'short_history' as const, days: 30, from: '2026-10-23' };
+      expect(paperFixLine(p, 'en')).toBe('We see 30 days so far. Send it from 23 Oct to today.');
+      expect(paperFixLine({ ...p, from: null }, 'en')).toContain('last 30 days');
+      expect(paperText('From 23 Oct to today, or the last two months’ full statements', 'fil')).toContain('Mula 23 Oct');
+      expect(paperText('From the same GCash as last time, from 23 Oct to today', 'fil')).toContain('GCash tulad ng dati, mula 23 Oct');
+   });
    it('the one thing to fix', () => {
       expect(paperFixLine({ id: 'papers_history', code: 'short_history', days: 12 }, 'en')).toBe(
          'This shows 12 days. Send the last 30 days, or all of last month.'
@@ -162,7 +169,7 @@ describe('words', () => {
             { id: 'papers_pay_lands', label: 'Where your pay arrives', hint: '', state: 'missing', from: 'yesterday' }
          ]
       });
-      expect(parsed?.on && parsed.papers.map((p) => p.from)).toEqual(['2026-11-25', undefined, null]);
+      expect(parsed?.on && parsed.papers.map((p) => p.from)).toEqual(['2026-11-25', '2026-11-25', null]);
    });
    it('never says "safe", promises approval, or speaks of limits', () => {
       const lines = ['short_history', 'old_history', 'half_month', 'unreadable', 'wrong_paper', 'locked_pdf', 'no_money'].flatMap((code) =>

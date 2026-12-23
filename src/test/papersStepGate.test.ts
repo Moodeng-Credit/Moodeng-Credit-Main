@@ -50,7 +50,7 @@ const supa = vi.hoisted(() => {
    });
    const rpc = (fn: string, args: unknown) => {
       rpcCalls.push({ fn, args });
-      if (fn === 'my_papers') {
+      if (fn === 'my_papers' || fn === 'my_papers_for') {
          const answer = state.papersError ? { data: null, error: { message: 'boom' } } : { data: state.papers, error: null };
          return state.slow ? new Promise((r) => setTimeout(() => r(answer), 300)) : Promise.resolve(answer);
       }
@@ -213,7 +213,7 @@ const submit = async () => {
    });
    for (let i = 0; i < 10; i++) await settle(40);
 };
-const papersCallsAtSend = () => supa.rpcCalls.filter((c) => c.fn === 'my_papers' && (c.args as { p_reason?: string }).p_reason !== '');
+const papersCallsAtSend = () => supa.rpcCalls.filter((c) => c.fn.startsWith('my_papers') && (c.args as { p_reason?: string }).p_reason !== '');
 const sendButton = () => container.querySelector('[data-testid=papers-send]') as HTMLButtonElement | null;
 
 describe('papers step: switched off', () => {
@@ -511,6 +511,8 @@ describe('papers step: switched on', () => {
       await open(modalProps({ reason }));
       await submit();
       expect(papersCallsAtSend().map((c) => (c.args as { p_reason: string }).p_reason)).toContain(reason);
+      // The amount goes with it: over $20 the history is two months.
+      expect(papersCallsAtSend().every((c) => c.fn === 'my_papers_for' && Number((c.args as { p_amount?: number }).p_amount) > 0)).toBe(true);
    });
    it('"Emergency" + "A bill that can\u2019t wait": the check hears it is for a bill', async () => {
       supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] };
