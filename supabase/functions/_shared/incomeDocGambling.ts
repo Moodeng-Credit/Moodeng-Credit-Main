@@ -24,12 +24,17 @@
 //                                    once a person says ok to that, they sign a promise with their name. A little: a
 //                                    person looks. (migration 20261223150000_betting_business_proof)
 //
+//   Under ₱1,000, nobody accepted → the app asks who made the payments, the AI reads the answer (betExplain.ts), and they
+//   it before (George 2026-12-23)    sign: no more than 5% of their take-home pay a month. After that only new betting
+//                                    counts: over their limit = that request is turned down, inside it = fine, gone from
+//                                    a newer history = a person decides. (migration 20261223190000_betting_explain_contract)
+//
 // Where it runs: a proof of income (incomeDocs.ts), a pre-screening history (preScreeningAsk.gamblingNotFit) and the
 // 30-day money history asked before a loan request (statementCard.statementGamblingNames), and a history sent on a proof
 // link (proofBets.ts, 2026-12-22).
 // Only a find made now counts: nobody already in is looked at again by this rule.
 // Setting income_doc_gambling_reject (both places): reject (default) | observe (say what it would do) | off.
-import { BETS_SETTING_KEY, type BetSize, betWords, biggestBet, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
+import { BETS_SETTING_KEY, type BetSize, betWords, biggestBet, hiddenWords, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { REJECT_LABEL } from './callStrikes.ts';
@@ -87,10 +92,14 @@ export type GamblingWhere = 'proof of income' | 'pre-screening history' | 'money
 export type GamblingRejectResult = { done: 'rejected' | 'stopped' | 'observed' | 'kept' | 'held' | 'asked'; line: string };
 /** What public.betting_proof_ask answers. null = the rule for people whose betting we accepted before is not about them. */
 export type BetGate = {
-   stage: 'proof' | 'promise' | 'small' | 'none';
+   stage: 'proof' | 'promise' | 'small' | 'none' | 'explain' | 'contract' | 'over' | 'within' | 'hidden';
    php: number;
    open?: number | null;
    over: number;
+   /** The most betting in a month they signed for, in pesos. */
+   limit?: number | null;
+   /** Betting an older history shows and a newer one of the same app does not, by day. */
+   hidden?: Array<{ d: string; php: number }> | null;
    /** Taken off the board and asked just now. */
    asked?: boolean;
    request?: { amount?: number | string | null } | null;
@@ -106,6 +115,21 @@ export const betGateLine = (g: BetGate, where: GamblingWhere): string => {
            : 'When they ask for a loan, the app first asks them to show that people sent them the money for it.';
       return `🎰 New betting in their ${where}: ${pesoWords(g.php)}, over the ${pesoWords(g.over)} line. We accepted their betting before, so nobody is turned down. ${next}`;
    }
+   const amount = Number(g.request?.amount ?? 0);
+   if (g.stage === 'explain' || g.stage === 'contract') {
+      const what =
+         g.stage === 'explain'
+            ? 'the app asks who made the payments, and then they sign: no more than 5% of their take-home pay a month.'
+            : 'they sign: no more than 5% of their take-home pay a month.';
+      return `⚠️ Betting in their ${where}: ${betWords({ php: Number(g.php) || 0, open: Number(g.open) || 0 })}. Under ${pesoWords(g.over)}, so nobody is turned down. ${
+         g.asked ? `Their $${amount} request is off the board: ` : g.request ? `Before their $${amount} request goes up, ` : 'When they ask for a loan, '
+      }${what}`;
+   }
+   if (g.stage === 'over')
+      return `🎰 Betting in their ${where}: ${pesoWords(g.php)} in a month. They signed for no more than ${pesoWords(Number(g.limit) || 0)}. ${
+         g.asked ? `Their $${amount} request was turned down.` : g.request ? `Their $${amount} request is turned down when the rest of it is in.` : 'Their next request will be turned down.'
+      }`;
+   if (g.stage === 'within') return `ℹ️ Betting in their ${where}: ${pesoWords(g.php)} in a month, inside the ${pesoWords(Number(g.limit) || 0)} they signed for. Nothing to do.`;
    return `ℹ️ Betting in their ${where}, but nothing new: these are bets from before we accepted it.`;
 };
 /** Did this result turn them down (a new person rejected, or a borrower stopped from new loans)? Pure. */
@@ -187,6 +211,19 @@ export const rejectForGambling = async (
       if (gateError) console.error('gambling: accepted before or not, not read', userId, gateError.message);
       const gate = (gateData ?? null) as BetGate | null;
       if (gate?.stage === 'proof') return { done: 'asked', line: betGateLine(gate, where) };
+      // No automatic ✅ for a new person, as with any little betting: the question and the agreement come with their request.
+      if (gate?.stage === 'explain' || gate?.stage === 'contract') return { done: 'held', line: betGateLine(gate, where) };
+      if (gate?.stage === 'over') return { done: 'asked', line: betGateLine(gate, where) };
+      if (gate?.stage === 'hidden') {
+         const { data: held, error: holdError } = await svc.rpc('hold_request_for_bets', { p_user: userId, p_facts: { bet_php: gate.php, bet_hidden: gate.hidden } });
+         if (holdError) console.error('gambling: request not held', userId, holdError.message);
+         return {
+            done: 'held',
+            line: `🚨 May be hiding betting: ${hiddenWords(gate.hidden ?? [])} is in an older history of theirs and not in the new one. ${
+               held ? 'Their request is off the board. ' : ''
+            }Please compare the two. Hidden for real: close the account for good on their page.`
+         };
+      }
       if (gate && gate.stage !== 'small') return { done: 'kept', line: betGateLine(gate, where) };
       if (gate) {
          // A little, or not read: only what is new is said, and a person looks.

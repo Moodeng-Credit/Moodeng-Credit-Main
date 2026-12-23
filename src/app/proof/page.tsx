@@ -62,7 +62,7 @@ type Request = {
    /** A loan request waits for this link (the betting rule's). */
    request_waits?: boolean;
    /** The words they sign, when the link asks for a promise. */
-   promise?: { en: string; fil: string };
+   promise?: { en: string; fil: string; terms?: string };
 };
 type Picked = { key: string; item: string; file: File; preview: string | null; error: string | null };
 
@@ -580,7 +580,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-28">
             <header className="flex h-16 items-end justify-center pb-1">
                <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">
-                  {promise ? 'Your promise' : waiting ? 'One more thing' : 'Finish your application'}
+                  {promise ? (promise.terms === 'limit' ? 'Your agreement' : 'Your promise') : waiting ? 'One more thing' : 'Finish your application'}
                </h1>
             </header>
 
@@ -965,7 +965,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      title={signed ? 'Signed ✅' : stage === 'done' ? 'All set ✅' : 'Thanks, we got it!'}
                      subtitle={
                         signed
-                           ? 'Thank you. We saved your promise.'
+                           ? 'Thank you. We saved it.'
                            : stage === 'done'
                              ? 'The team has checked what you sent.'
                              : lockedAsk || linkAsk
