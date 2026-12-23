@@ -17,6 +17,7 @@ import {
    requestEmailChange,
    resendEmailChange
 } from '@/lib/accountEmail';
+import { isNetworkError, NETWORK_ERROR_MESSAGE } from '@/lib/otpErrors';
 import { confirmEmailChange } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
 
@@ -58,8 +59,8 @@ export function ConfirmEmailReminder({ placement }: { placement: 'dashboard' | '
          setCode('');
          notifyAccountEmailChanged();
          refresh();
-      } catch {
-         setError('That code did not work. Check the latest email from Moodeng, or resend it.');
+      } catch (err) {
+         setError(isNetworkError(err) ? NETWORK_ERROR_MESSAGE : 'That code did not work. Check the latest email from Moodeng, or resend it.');
       } finally {
          setBusy(null);
       }
@@ -150,7 +151,7 @@ export function ConfirmEmailReminder({ placement }: { placement: 'dashboard' | '
                   placeholder="you@example.com"
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
-                  className="h-11 min-w-0 flex-1 rounded-[10px] border border-[#B5ACBE] bg-[#FBFAFD] px-3 text-[15px] text-[#040033] outline-none focus:border-[#8336F0] dark:border-[#3D2D5A] dark:bg-transparent dark:text-white"
+                  className="h-11 min-w-0 flex-1 rounded-[10px] border border-[#B5ACBE] bg-[#FBFAFD] px-3 text-[16px] text-[#040033] outline-none focus:border-[#8336F0] dark:border-[#3D2D5A] dark:bg-transparent dark:text-white"
                />
                <button
                   type="submit"
@@ -173,7 +174,7 @@ export function ConfirmEmailReminder({ placement }: { placement: 'dashboard' | '
                      setCode(e.target.value.replace(/\D/g, '').slice(0, CODE_MAX));
                      setError(null);
                   }}
-                  className="h-11 min-w-0 flex-1 rounded-[10px] border border-[#B5ACBE] bg-[#FBFAFD] px-3 text-[15px] tracking-[0.12em] text-[#040033] outline-none focus:border-[#8336F0] dark:border-[#3D2D5A] dark:bg-transparent dark:text-white"
+                  className="h-11 min-w-0 flex-1 rounded-[10px] border border-[#B5ACBE] bg-[#FBFAFD] px-3 text-[16px] tracking-[0.12em] text-[#040033] outline-none focus:border-[#8336F0] dark:border-[#3D2D5A] dark:bg-transparent dark:text-white"
                />
                <button
                   type="submit"

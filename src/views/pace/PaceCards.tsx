@@ -39,7 +39,7 @@ export function PaceQuestCard({
    const when = quest.available ? null : formatManilaDayTime(quest.opensAt, language);
    return (
       <section className={`${CARD} ${className}`} aria-label={t.questTitle} data-testid="pace-quest-card">
-         <img alt="" aria-hidden="true" className="h-[64px] w-[72px] shrink-0 object-contain" src="/hippos/welcome.png" />
+         <img alt="" aria-hidden="true" className="h-[64px] w-[72px] shrink-0 object-contain" src="/hippos/welcome.webp" width={330} height={288} />
          <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
             <p className="text-[16px] font-semibold leading-5 text-[#040033] dark:text-[#F0EAFF]">{t.questTitle}</p>
             {quest.available ? (

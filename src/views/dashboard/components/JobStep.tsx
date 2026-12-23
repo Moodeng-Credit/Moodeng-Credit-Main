@@ -40,8 +40,9 @@ export default function JobStep({
          <ConnectHero image={CONNECT_HIPPOS.call} title="What do you do for work?" />
          <div className="flex flex-col gap-2">
             <input
+               aria-label="What do you do for work?"
                autoFocus
-               className="min-h-[48px] w-full rounded-[14px] border border-[#d8d0e2] bg-white px-3 py-2 text-md-b2 text-md-heading placeholder:text-md-neutral-600 focus:border-md-primary-900 focus:outline-none focus:ring-2 focus:ring-md-primary-100"
+               className="min-h-[48px] w-full rounded-[14px] border border-[#d8d0e2] bg-white px-3 py-2 text-md-b1 text-md-heading placeholder:text-md-neutral-600 focus:border-md-primary-900 focus:outline-none focus:ring-2 focus:ring-md-primary-100"
                maxLength={60}
                onChange={(e) => setJob(e.target.value)}
                onKeyDown={(e) => {
@@ -54,7 +55,7 @@ export default function JobStep({
                type="text"
                value={job}
             />
-            {error ? <p className="text-md-b3 text-md-red-500">{error}</p> : null}
+            {error ? <p className="text-md-b3 text-md-red-500" role="alert">{error}</p> : null}
          </div>
          <div className="flex flex-col gap-2">
             <PrimaryButton disabled={!ready || saving} onClick={() => void save()}>

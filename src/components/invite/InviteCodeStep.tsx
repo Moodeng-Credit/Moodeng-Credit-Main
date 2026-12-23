@@ -288,7 +288,7 @@ export default function InviteCodeStep({
                ) : null}
 
                {blocked ? <BlockedInviteWarning /> : null}
-               {notFound ? <p className="text-center text-[14px] font-semibold text-[#8a7c9c]">{copy.notFound}</p> : null}
+               {notFound ? <p className="text-center text-[14px] font-semibold text-[#70617F] dark:!text-[#8a7c9c]">{copy.notFound}</p> : null}
                {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
 
                <PrimaryButton disabled={!exact || busy} onClick={() => void finish()}>

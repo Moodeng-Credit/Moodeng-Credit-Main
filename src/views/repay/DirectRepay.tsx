@@ -137,7 +137,7 @@ export default function DirectRepay({ preview = false }: { preview?: boolean }) 
                   placeholder="0x…"
                   autoComplete="off"
                   spellCheck={false}
-                  className="min-h-[56px] w-full rounded-[14px] border-2 border-[#f0e6c8] bg-white px-4 font-mono text-[15px] outline-none focus:border-[#e0b43a] dark:border-[#2e2638] dark:bg-[#100d17]"
+                  className="min-h-[56px] w-full rounded-[14px] border-2 border-[#f0e6c8] bg-white px-4 font-mono text-[16px] outline-none focus:border-[#e0b43a] dark:border-[#2e2638] dark:bg-[#100d17]"
                />
                {error ? <ErrorText>{error}</ErrorText> : null}
                <GoldButton busy={busy} disabled={!pasted.trim()} onClick={() => void submit()}>

@@ -80,7 +80,7 @@ export default function LivePhoto({
    const [facing, setFacing] = useState<'environment' | 'user'>(selfie ? 'user' : 'environment');
    const [shot, setShot] = useState<{ blob: Blob; url: string; source: 'camera' | 'file'; takenAt: number; fileModified?: number } | null>(
       preview === 'review' || preview === 'tip'
-         ? { blob: new Blob(), url: '/hippos/connect/cashout.png', source: 'camera', takenAt: Date.now() }
+         ? { blob: new Blob(), url: '/hippos/connect/cashout.webp', source: 'camera', takenAt: Date.now() }
          : null
    );
    const [error, setError] = useState<string | null>(null);

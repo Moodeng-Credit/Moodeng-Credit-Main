@@ -185,7 +185,7 @@ const quizFor = (timing: TimingCopy): QuizQuestion[] => [
 ];
 
 const quizResultTiers = [
-   { min: 5, title: 'Credit Level Legend', blurb: 'Flawless run. You could teach the hippos.', hippo: '/hippos/party.png' },
+   { min: 5, title: 'Credit Level Legend', blurb: 'Flawless run. You could teach the hippos.', hippo: '/hippos/party.webp' },
    { min: 3, title: 'Rising Star', blurb: 'Solid! You’ve basically got this down.', hippo: '/hippos/thumb-up-right.png' },
    {
       min: 0,
@@ -792,7 +792,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                   <h2>Related guides</h2>
                   <p>Credit Levels work hand in hand with your Pandesal points and repayment history.</p>
                </div>
-               <img src="/hippos/community.png" alt="" className="hclw-section-mascot hclw-section-mascot--wide" loading="lazy" />
+               <img src="/hippos/community.webp" width={326} height={185} alt="" className="hclw-section-mascot hclw-section-mascot--wide" loading="lazy" />
             </div>
             <div className="hclw-related-grid">
                {relatedGuides.map((item) => (
@@ -824,7 +824,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                <p>Only request your full limit when you are confident you can repay on time. Smaller loans still build trust.</p>
                <Link to="/request-board">Review live requests</Link>
             </div>
-            <img src="/hippos/party.png" alt="" className="hclw-bottom__mascot" loading="lazy" />
+            <img src="/hippos/party.webp" width={480} height={424} alt="" className="hclw-bottom__mascot" loading="lazy" />
          </section>
 
          <div className="hclw-footer-area">

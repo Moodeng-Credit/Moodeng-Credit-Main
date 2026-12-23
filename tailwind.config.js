@@ -5,7 +5,7 @@ export default {
    theme: {
       extend: {
          fontFamily: {
-            sans: ['SF Pro Display', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+            sans: ['SF Pro Display', 'SF Pro Fallback', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
             knewave: ['Knewave', 'cursive']
          },
          colors: {

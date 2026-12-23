@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux';
 import { Navigate, useLocation } from 'react-router-dom';
 
 import Loading from '@/components/Loading';
+import { hasMfaPass, startMfaCheck } from '@/lib/mfaPass';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import type { RootState } from '@/store/store';
 
@@ -23,29 +24,38 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
    // factor sees nextLevel stay at 'aal1' and passes straight through, unchanged — this
    // is what keeps 2FA opt-in rather than forced on everyone. Passkeys never trigger this:
    // they are a sign-in credential (aal1), not an MFA factor — see usePasskeys.ts.
-   const [needsMfaChallenge, setNeedsMfaChallenge] = useState(false);
-   const [isMfaChecked, setIsMfaChecked] = useState(false);
+   const [mfaCheck, setMfaCheck] = useState<{ userId: string; needsChallenge: boolean } | null>(null);
+   const userId = user?.id ?? '';
+   const ownCheck = mfaCheck?.userId === userId ? mfaCheck : null;
+   const needsMfaChallenge = ownCheck?.needsChallenge ?? false;
+   // Every screen runs its own check. Only someone whose last check in this session passed sees the screen meanwhile.
+   const isMfaChecked = ownCheck !== null || hasMfaPass(userId);
 
    useEffect(() => {
-      if (!isAuthenticated || !isSupabaseBrowserConfigured()) {
-         setNeedsMfaChallenge(false);
-         setIsMfaChecked(true);
+      // Signed out: they are sent to sign-in below, and the next sign-in waits for its own check.
+      if (!isAuthenticated) {
+         setMfaCheck(null);
+         return;
+      }
+      if (!isSupabaseBrowserConfigured()) {
+         setMfaCheck({ userId, needsChallenge: false });
          return;
       }
 
       let cancelled = false;
-      getSupabaseBrowserClient()
-         .auth.mfa.getAuthenticatorAssuranceLevel()
-         .then(({ data, error }) => {
-            if (cancelled) return;
-            setNeedsMfaChallenge(!error && data?.currentLevel === 'aal1' && data?.nextLevel === 'aal2');
-            setIsMfaChecked(true);
-         });
+      const supabase = getSupabaseBrowserClient();
+      const record = startMfaCheck(supabase, userId);
+      supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data, error }) => {
+         const needsChallenge = !error && data?.currentLevel === 'aal1' && data?.nextLevel === 'aal2';
+         record(!error && !needsChallenge && Boolean(data?.currentLevel));
+         if (cancelled) return;
+         setMfaCheck({ userId, needsChallenge });
+      });
 
       return () => {
          cancelled = true;
       };
-   }, [isAuthenticated, user?.id]);
+   }, [isAuthenticated, userId]);
 
    if ((!isAuthChecked || isLoading) && !isAuthenticated) {
       return <Loading />;

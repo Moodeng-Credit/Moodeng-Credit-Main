@@ -68,9 +68,28 @@ export const answerIncomeDocQuestionWithPhoto = async (
    return save(docId, questionId, `photo:${path}`);
 };
 
+type UploadedFile = { path: string; name: string; mime: string; size: number };
+const UPLOAD_AGAIN_MS = 1000;
+
+/** One try at one file. A new path every time: a try whose answer got lost may have left the file there. */
+const uploadOnce = async (userId: string, file: File): Promise<UploadedFile | null> => {
+   const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'document';
+   const path = `${userId}/${crypto.randomUUID()}-${safeName}`;
+   try {
+      const { error } = await getSupabaseBrowserClient()
+         .storage.from('income-docs')
+         .upload(path, file, { contentType: file.type, upsert: false });
+      return error ? null : { path, name: file.name.slice(0, 200), mime: file.type, size: file.size };
+   } catch {
+      return null;
+   }
+};
+
 /**
  * Uploads the files to the private income-docs bucket and records the send (submit_income_document),
- * which pings the team and starts the automatic checks. `onFileDone` ticks once per file. `paper`: sent from
+ * which pings the team and starts the automatic checks. All or nothing: a file that fails is tried once more, and if
+ * it fails again nothing is submitted (a send with a page missing looked fine to them and came back as "not enough").
+ * `onFileDone` ticks once per file. `paper`: sent from
  * the loan form's papers step (submit_my_paper: the same send, plus which paper it was for). `id` = the send.
  */
 export const uploadIncomeDocuments = async (
@@ -81,14 +100,15 @@ export const uploadIncomeDocuments = async (
    const { data: auth } = await supabase.auth.getUser();
    const userId = auth.user?.id;
    if (!userId) return { ok: false, error: 'signin' };
-   const uploaded: Array<{ path: string; name: string; mime: string; size: number }> = [];
+   const uploaded: UploadedFile[] = [];
    for (const file of files) {
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'document';
-      const path = `${userId}/${crypto.randomUUID()}-${safeName}`;
-      const { error: uploadError } = await supabase.storage
-         .from('income-docs')
-         .upload(path, file, { contentType: file.type, upsert: false });
-      if (!uploadError) uploaded.push({ path, name: file.name.slice(0, 200), mime: file.type, size: file.size });
+      let sent = await uploadOnce(userId, file);
+      if (!sent) {
+         await new Promise<void>((resolve) => setTimeout(resolve, UPLOAD_AGAIN_MS));
+         sent = await uploadOnce(userId, file);
+      }
+      if (!sent) return { ok: false, error: 'failed' };
+      uploaded.push(sent);
       options.onFileDone?.();
    }
    const { data: sentId, error: submitError } = !uploaded.length

@@ -70,12 +70,12 @@ export function SetPasswordForm({ onSaved, submitLabel = 'Save password' }: { on
                type="button"
                onClick={() => setVisible((v) => !v)}
                aria-label={visible ? 'Hide password' : 'Show password'}
-               className="text-[#70617F]"
+               className="-m-3 flex h-11 w-11 shrink-0 items-center justify-center text-[#70617F]"
             >
                {visible ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
             </button>
          </div>
-         {error ? <p className="text-left text-sm font-semibold text-[#B60413] dark:text-[#FF8090]">{error}</p> : null}
+         {error ? <p role="alert" className="text-left text-sm font-semibold text-[#B60413] dark:text-[#FF8090]">{error}</p> : null}
          <button
             type="submit"
             disabled={isSaving}

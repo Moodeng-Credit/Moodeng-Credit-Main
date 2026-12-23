@@ -394,7 +394,7 @@ export default function ConnectStep({
                   requireUpcoming
                   userId={userId}
                />
-               {error ? <p className="px-5 pb-4 text-center text-md-b3 font-normal text-md-red-500">{error}</p> : null}
+               {error ? <p className="px-5 pb-4 text-center text-md-b3 font-normal text-md-red-500" role="alert">{error}</p> : null}
             </div>
          );
       }
@@ -431,7 +431,7 @@ export default function ConnectStep({
             <label className="flex flex-col gap-1.5" htmlFor="connect-reason">
                <span className="sr-only">What do you need a loan for?</span>
                <textarea
-                  className="min-h-[104px] w-full resize-none rounded-[18px] border-2 border-[#e2dcee] bg-white px-4 py-3 text-[15px] font-normal leading-[21px] text-[#594d65] placeholder:text-[#b3a9bf] focus:border-[#7661f9] focus:outline-none focus:ring-4 focus:ring-[#6b55f7]/15"
+                  className="min-h-[104px] w-full resize-none rounded-[18px] border-2 border-[#e2dcee] bg-white px-4 py-3 text-[16px] font-normal leading-[21px] text-[#594d65] placeholder:text-[#b3a9bf] focus:border-[#7661f9] focus:outline-none focus:ring-4 focus:ring-[#6b55f7]/15"
                   id="connect-reason"
                   maxLength={MAX_REASON}
                   onChange={(event) => setReason(event.target.value)}
@@ -439,7 +439,7 @@ export default function ConnectStep({
                   value={reason}
                />
                <span
-                  className={`self-end text-[12px] font-medium ${trimmedReason.length < MIN_REASON ? 'text-[#b3a9bf]' : 'text-[#4aa256]'}`}
+                  className={`self-end text-[12px] font-medium ${trimmedReason.length < MIN_REASON ? 'text-[#70617F] dark:!text-[#6f6280]' : 'text-[#4aa256]'}`}
                >
                   {trimmedReason.length < MIN_REASON ? <MoreCharactersLabel count={MIN_REASON - trimmedReason.length} /> : '✓ Looks good'}
                </span>
@@ -452,7 +452,7 @@ export default function ConnectStep({
                </p>
             ) : null}
 
-            {error ? <p className="text-center text-md-b3 font-normal text-md-red-500">{error}</p> : null}
+            {error ? <p className="text-center text-md-b3 font-normal text-md-red-500" role="alert">{error}</p> : null}
 
             <div className="mt-auto flex flex-col gap-1 pt-1">
                <PrimaryButton disabled={!canSend} onClick={() => (mode === 'call' ? setPage('call') : void handleSend())}>

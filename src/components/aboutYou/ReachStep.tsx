@@ -703,7 +703,6 @@ export default function ReachStep({
                      data-ph-mask="true"
                      data-testid="reach-code"
                      inputMode="numeric"
-                     maxLength={SMS_CODE_LENGTH}
                      onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, SMS_CODE_LENGTH))}
                      value={code}
                   />

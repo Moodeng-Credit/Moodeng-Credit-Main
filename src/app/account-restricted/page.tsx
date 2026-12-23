@@ -121,7 +121,10 @@ export default function AccountRestrictedPage() {
       return <Navigate to="/dashboard" replace />;
    }
 
-   if (isCheckingAuth || isCheckingDefaultedLoans) {
+   // Blank only until the first answer. A refresh (after a payment, say) keeps the card it already explains; with nothing
+   // to explain yet it waits as before, because the answer may send them to the dashboard.
+   const isFirstLoanCheck = !isMocked && Boolean(user?.id) && !defaultedBorrower.checked;
+   if (isCheckingAuth || isFirstLoanCheck || (isCheckingDefaultedLoans && !isDefaultedBorrower && !isRestricted)) {
       return <main className={PAGE_CLASS} aria-label="Loading account support" />;
    }
 

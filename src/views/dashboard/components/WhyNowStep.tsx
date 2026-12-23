@@ -14,6 +14,7 @@ import {
    WHY_NOW_NOTE_MAX,
    WHY_NOW_OPTIONS,
    WHY_NOW_PHOTO_LABEL,
+   WHY_NOW_PHOTO_TOO_BIG,
    WHY_NOW_SUBTITLE,
    WHY_NOW_TITLE,
    type WhyNowAnswer,
@@ -39,7 +40,17 @@ export default function WhyNowStep({ onNext, question = null }: { onNext: (answe
    const photoRef = useRef<HTMLInputElement>(null);
    const cameraRef = useRef<HTMLInputElement>(null);
    const picker = usePickerWatch();
-   const pick = (file: File | null | undefined) => setPhoto(file && file.size <= MAX_BYTES ? file : null);
+   const [tooBig, setTooBig] = useState(false);
+   const pick = (file: File | null | undefined) => {
+      const big = Boolean(file && file.size > MAX_BYTES);
+      setTooBig(big);
+      setPhoto(file && !big ? file : null);
+   };
+   const tooBigNote = tooBig ? (
+      <p className="text-[14px] font-semibold text-[#c0392b] dark:text-[#ff8a7a]" role="alert">
+         {WHY_NOW_PHOTO_TOO_BIG}
+      </p>
+   ) : null;
    // The photo picker's two hidden inputs (gallery, camera): the same in both layouts.
    const fileInputs = (
       <>
@@ -148,6 +159,7 @@ export default function WhyNowStep({ onNext, question = null }: { onNext: (answe
                      {photo ? <Check aria-hidden="true" className="h-5 w-5" /> : <Plus aria-hidden="true" className="h-5 w-5" />}
                      <span className="truncate">{photo ? photo.name : WHY_NOW_PHOTO_LABEL}</span>
                   </button>
+                  {tooBigNote}
                   {picker.blocked && !photo ? <PickerHelp onCamera={() => cameraRef.current?.click()} /> : null}
                </>
             ) : (
@@ -216,6 +228,7 @@ export default function WhyNowStep({ onNext, question = null }: { onNext: (answe
             {photo ? <Check aria-hidden="true" className="h-5 w-5" /> : <Plus aria-hidden="true" className="h-5 w-5" />}
             <span className="truncate">{photo ? photo.name : WHY_NOW_PHOTO_LABEL}</span>
          </button>
+         {tooBigNote}
          {picker.blocked && !photo ? <PickerHelp onCamera={() => cameraRef.current?.click()} /> : null}
          <PrimaryButton disabled={!category} onClick={() => category && onNext({ category, note, photo })}>
             {WHY_NOW_NEXT}

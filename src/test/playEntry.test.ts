@@ -13,6 +13,7 @@ import '@/test/showRaiseAmounts';
 import { ToastProvider } from '@/components/ToastSystem/contexts/ToastContext';
 
 import { store } from '@/store/store';
+import { withoutSlots } from '@/test/withoutSlots';
 import DashboardV2 from '@/views/dashboard-v2/DashboardV2';
 import { SAMPLE_STATES } from '@/views/dashboard-v2/sampleStates';
 import { PANDESAL_KEYS, PandesalApiProvider } from '@/views/pandesal/apiContext';
@@ -62,7 +63,7 @@ const render = async (el: ReactElement, presets: string[], tweak?: Tweak, today 
       if (today && api.today) client.setQueryData(PANDESAL_KEYS.today, await api.today());
       if (wardrobe) client.setQueryData(PANDESAL_KEYS.wardrobe, await api.wardrobe());
    }
-   return renderToStaticMarkup(
+   const html = renderToStaticMarkup(
       createElement(
          Provider,
          { store },
@@ -77,6 +78,7 @@ const render = async (el: ReactElement, presets: string[], tweak?: Tweak, today 
          )
       )
    );
+   return withoutSlots(html);
 };
 const dashboard = (presets: string[], tweak?: Tweak, today = false, wardrobe = false) =>
    render(createElement(DashboardV2) as ReactElement, presets, tweak, today, wardrobe);

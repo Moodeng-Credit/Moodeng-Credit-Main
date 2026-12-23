@@ -182,7 +182,7 @@ function RewardPreviewIcon({
                className={`flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#f3eefb] ring-2 ${innerClass}`}
                style={{ backgroundColor: avatarBackground ?? '#f3eefb' }}
             >
-               <img src={avatarUrl || '/icons/avatar-placeholder.png'} alt="" className="h-full w-full object-cover" />
+               <img src={avatarUrl || '/icons/avatar-placeholder.webp'} alt="" className="h-full w-full object-cover" />
             </div>
          </div>
       );

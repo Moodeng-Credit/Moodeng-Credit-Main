@@ -105,7 +105,6 @@ export default function MfaChallengePage() {
                         inputMode="numeric"
                         autoComplete="one-time-code"
                         autoFocus
-                        maxLength={6}
                         value={code}
                         onChange={(e) => {
                            setCode(e.target.value.replace(/\D/g, '').slice(0, 6));
@@ -117,7 +116,7 @@ export default function MfaChallengePage() {
                   </div>
 
                   {error ? (
-                     <p className="rounded-2xl border border-[#FFD2D8] bg-[#FFF0F2] px-4 py-3 text-sm font-semibold leading-5 text-[#B60413] dark:border-[#4A1A20] dark:bg-[#2A0F14] dark:text-[#FF8090]">
+                     <p role="alert" className="rounded-2xl border border-[#FFD2D8] bg-[#FFF0F2] px-4 py-3 text-sm font-semibold leading-5 text-[#B60413] dark:border-[#4A1A20] dark:bg-[#2A0F14] dark:text-[#FF8090]">
                         {error}
                      </p>
                   ) : null}

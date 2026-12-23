@@ -647,7 +647,7 @@ function CashoutBanner({ balanceLine, title }: { balanceLine: string; title: str
    return (
       <div className="relative w-full h-[112px] mb-[16px] rounded-[12px] overflow-hidden text-left bg-[linear-gradient(100deg,#efeaff_0%,#ddd5ff_100%)] dark:bg-[linear-gradient(100deg,#252035_0%,#30285a_100%)]">
          <img
-            src="/dashboard-v2/moo-cashout.png"
+            src="/dashboard-v2/moo-cashout.webp"
             alt=""
             aria-hidden="true"
             className="absolute right-[-10px] bottom-[-30px] h-[142px] w-auto pointer-events-none select-none"
@@ -1619,10 +1619,15 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                value={address}
                onChange={(e) => setAddress(e.target.value)}
                placeholder={`Paste your ${cfg.short} address`}
+               aria-label={`Paste your ${cfg.short} address`}
+               autoCapitalize="none"
+               autoCorrect="off"
+               autoComplete="off"
+               spellCheck={false}
                className="min-w-0 flex-1 bg-transparent text-[16px] font-semibold outline-none placeholder:font-medium placeholder:text-[#a8987a]"
             />
             {address ? (
-               <button type="button" onClick={() => setAddress('')} aria-label="Clear" className="p-1 text-[#8a7a5a]">
+               <button type="button" onClick={() => setAddress('')} aria-label="Clear" className="-m-2.5 flex h-11 w-11 shrink-0 items-center justify-center text-[#8a7a5a]">
                   <X className="size-4" />
                </button>
             ) : (
@@ -2326,10 +2331,20 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
                            value={address}
                            onChange={(e) => setAddress(e.target.value)}
                            placeholder="Paste your Binance address"
+                           aria-label="Your Binance transfer address"
+                           autoCapitalize="none"
+                           autoCorrect="off"
+                           autoComplete="off"
+                           spellCheck={false}
                            className="flex-1 px-[16px] py-[12px] bg-transparent text-[16px] leading-[24px] tracking-[-0.32px] text-[var(--ink)] placeholder:text-[var(--text-muted)] focus:outline-none w-full"
                         />
                         {address ? (
-                           <button onClick={() => setAddress('')} className="pr-[12px] text-[var(--text-muted)] hover:text-[var(--ink)]">
+                           <button
+                              type="button"
+                              onClick={() => setAddress('')}
+                              aria-label="Clear"
+                              className="relative -ml-3.5 -mr-0.5 flex h-11 w-11 shrink-0 items-center justify-center text-[var(--text-muted)] hover:text-[var(--ink)]"
+                           >
                               <X className="w-4 h-4" />
                            </button>
                         ) : (
@@ -2356,7 +2371,9 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
                            className="absolute inset-0 rounded-[12px] border border-[var(--border-strong)] pointer-events-none"
                         />
                         <input
-                           type="number"
+                           type="text"
+                           inputMode="decimal"
+                           aria-label="Amount"
                            value={amount}
                            onChange={(e) => setAmount(e.target.value)}
                            placeholder="0"

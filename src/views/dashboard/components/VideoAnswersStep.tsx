@@ -37,8 +37,8 @@ import { ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/compo
 const HIPPO = {
    ready: '/hippos/prescreen/ready-to-record.webp',
    next: '/hippos/prescreen/jobvideo.webp',
-   watch: '/hippos/connect/code-copied.png',
-   thanks: '/hippos/connect/connected.png'
+   watch: '/hippos/connect/code-copied.webp',
+   thanks: '/hippos/connect/connected.webp'
 } as const;
 
 const track = (event: string, props: Record<string, unknown> = {}) => {

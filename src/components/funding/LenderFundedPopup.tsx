@@ -180,13 +180,13 @@ export default function LenderFundedPopup({ userId, borrowerName, totalRepayment
       ? {
            heading: copy.enableHeading,
            body: repaysLine,
-           art: '/icons/hippo-repaid-coin-3d.png',
+           art: '/icons/hippo-repaid-coin-3d.webp',
            cta: copy.enableCta
         }
       : {
            heading: isRepeatLender ? copy.repeatThanksHeading : copy.thanksHeading,
            body: repaysLine,
-           art: '/hippos/party.png',
+           art: '/hippos/party.webp',
            cta: copy.doneCta
         };
 

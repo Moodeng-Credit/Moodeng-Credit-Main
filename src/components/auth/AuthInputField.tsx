@@ -1,4 +1,4 @@
-import { type ChangeEvent, type ReactNode, useState } from 'react';
+import { type ChangeEvent, type InputHTMLAttributes, type ReactNode, useId, useState } from 'react';
 
 import { AlertTriangle, Eye, EyeOff, HelpCircle } from 'lucide-react';
 
@@ -23,6 +23,8 @@ interface AuthInputFieldProps {
    /** Explicit autocomplete hint so the browser's password manager doesn't guess
     *  the field purpose and cover the next input with a generator overlay. */
    autoComplete?: string;
+   /** What the phone keyboard's Enter key says. */
+   enterKeyHint?: InputHTMLAttributes<HTMLInputElement>['enterKeyHint'];
 }
 
 export function AuthInputField({
@@ -39,15 +41,22 @@ export function AuthInputField({
    showEyeToggle = false,
    isPasswordVisible,
    onTogglePasswordVisibility,
-   autoComplete
+   autoComplete,
+   enterKeyHint
 }: AuthInputFieldProps) {
+   const inputId = useId();
+   const errorId = `${inputId}-error`;
    const [localShowPassword, setLocalShowPassword] = useState(false);
    const showPassword = isPasswordVisible ?? localShowPassword;
    const type = showEyeToggle ? (showPassword ? 'text' : 'password') : initialType;
    const handleTogglePassword = onTogglePasswordVisibility ?? (() => setLocalShowPassword((p) => !p));
 
    const isAmber = error && errorVariant === 'amber';
-   const errorBorder = isAmber ? 'border-[#F8C800]' : error ? 'border-[#FA1024]' : 'border-[#B5ACBE]';
+   const errorBorder = isAmber
+      ? 'border-[#F8C800]'
+      : error
+        ? 'border-[#FA1024]'
+        : 'border-[#B5ACBE] focus-within:border-[#8336F0] dark:focus-within:border-[#C084FC]';
    const errorText = isAmber ? 'text-[#AE8C00]' : error ? 'text-[#B60413]' : 'text-[#70617F]';
    const errorPlaceholder = isAmber ? 'placeholder:text-[#AE8C00]' : error ? 'placeholder:text-[#B60413]' : 'placeholder:text-[#70617F]';
    const errorInputText = isAmber ? 'text-[#AE8C00]' : error ? 'text-[#B60413]' : 'text-[#040033]';
@@ -57,7 +66,12 @@ export function AuthInputField({
          <div className="flex flex-col gap-2">
             <div className="flex flex-row items-center justify-between gap-2">
                <span className="inline-flex items-center gap-2">
-                  <label className="text-base font-semibold tracking-[-0.02em] text-[#040033] dark:text-[#F8F4FF]">{label}</label>
+                  <label
+                     htmlFor={inputId}
+                     className="text-base font-semibold tracking-[-0.02em] text-[#040033] dark:text-[#F8F4FF]"
+                  >
+                     {label}
+                  </label>
                   {tooltip && (
                      <span className="inline-flex">
                         <button
@@ -72,6 +86,8 @@ export function AuthInputField({
                </span>
                {error && errorMessage && (
                   <span
+                     id={errorId}
+                     role="alert"
                      className={`inline-flex items-center gap-2 shrink-0 text-sm font-semibold leading-[21px] tracking-[-0.02em] ${
                         isAmber ? 'text-[#AE8C00]' : 'text-[#8F030F]'
                      }`}
@@ -88,16 +104,20 @@ export function AuthInputField({
             )}
          </div>
          <div
-            className={`flex h-12 w-full items-center gap-2 rounded-[12px] border bg-[#FDFCFD] px-4 py-3 shadow-[0px_2px_4px_rgba(27,28,29,0.04)] dark:border-[#40354F] dark:bg-[#17121F] ${errorBorder}`}
+            className={`flex h-12 w-full items-center gap-2 rounded-[12px] border bg-[#FDFCFD] px-4 py-3 shadow-[0px_2px_4px_rgba(27,28,29,0.04)] focus-within:ring-4 focus-within:ring-[#E9D8FF] dark:border-[#40354F] dark:bg-[#17121F] dark:focus-within:ring-[#2D1F4A] ${errorBorder}`}
          >
             <span className={`shrink-0 w-6 h-6 flex items-center justify-center [&_svg]:text-inherit ${errorText}`}>{icon}</span>
             <input
+               id={inputId}
                type={type}
                placeholder={placeholder}
                value={value}
                onChange={onChange}
                required
                autoComplete={autoComplete}
+               enterKeyHint={enterKeyHint}
+               aria-invalid={error ? true : undefined}
+               aria-describedby={error && errorMessage ? errorId : undefined}
                // Session replay records typed text, but never passwords — including while the eye
                // toggle has switched this box to type="text". See isSensitiveReplayInput in main.tsx.
                data-ph-mask={initialType === 'password' || showEyeToggle ? 'true' : undefined}
@@ -108,7 +128,7 @@ export function AuthInputField({
                <button
                   type="button"
                   onClick={handleTogglePassword}
-                  className="shrink-0 w-6 h-6 flex items-center justify-center text-[#8336F0] hover:opacity-80"
+                  className="shrink-0 -m-2.5 w-11 h-11 flex items-center justify-center text-[#8336F0] hover:opacity-80"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                >
                   {showPassword ? <Eye className="w-5 h-5" /> : <EyeOff className="w-5 h-5" />}

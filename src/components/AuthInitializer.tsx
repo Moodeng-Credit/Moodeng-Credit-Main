@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
 
+import { takeFocusRefresh } from '@/lib/focusRefresh';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { clearAuthCookieClient } from '@/lib/utils/cookieConfig';
 import { clearAuth, fetchUser, setAuthChecked, setPreviewAuth, verifyAuthUser } from '@/store/slices/authSlice';
@@ -38,16 +39,13 @@ export function AuthInitializer() {
    // Refresh the profile when the tab regains focus so server-side changes (webhook
    // verification approvals, admin edits) show up without a manual reload. Throttled
    // so rapid tab switching doesn't spam the API.
-   const lastFocusRefreshRef = useRef(0);
    useEffect(() => {
       if (!isSupabaseBrowserConfigured()) return;
 
       const onFocus = () => {
          if (document.visibilityState !== 'visible') return;
          if (!wasAuthenticatedRef.current) return;
-         const now = Date.now();
-         if (now - lastFocusRefreshRef.current < FOCUS_REFRESH_MIN_INTERVAL_MS) return;
-         lastFocusRefreshRef.current = now;
+         if (!takeFocusRefresh(FOCUS_REFRESH_MIN_INTERVAL_MS)) return;
          dispatch(fetchUser()).catch(() => {
             // Transient network failure — the next focus or token refresh will retry.
          });

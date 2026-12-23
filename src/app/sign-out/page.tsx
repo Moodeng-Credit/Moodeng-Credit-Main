@@ -19,7 +19,7 @@ export default function SignOutPage() {
 
    return (
       <div className="flex min-h-screen items-center justify-center bg-white dark:bg-[#08040f]">
-         <img alt="" className="h-24 w-auto animate-pulse" src="/hippos/connect/hello.png" />
+         <img alt="" className="h-24 w-auto animate-pulse" src="/hippos/connect/hello.webp" width={366} height={480} />
       </div>
    );
 }

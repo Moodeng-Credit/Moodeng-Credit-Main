@@ -111,7 +111,10 @@
 
       <link rel="preconnect" href="https://fonts.googleapis.com" />
       <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+      <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+      <!-- media="print" keeps this from holding back the first screen; it applies as soon as it has loaded. -->
+      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Telex&amp;family=JetBrains+Mono:wght@500&amp;family=Cabin+Condensed:wght@400;700&amp;family=DM+Sans:wght@400;500&amp;family=Poppins:wght@500;600&amp;family=Fira+Code:wght@400;700&amp;family=Geist:wght@500&amp;family=Knewave&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+      <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Telex&amp;family=JetBrains+Mono:wght@500&amp;family=Cabin+Condensed:wght@400;700&amp;family=DM+Sans:wght@400;500&amp;family=Poppins:wght@500;600&amp;family=Fira+Code:wght@400;700&amp;family=Geist:wght@500&amp;family=Knewave&amp;display=swap" rel="stylesheet" /></noscript>
       <!-- Warm the connection to Telegram's login widget origins during page load so the
            "Loading Telegram…" button on sign-in/sign-up doesn't wait on a cold DNS+TLS
            handshake when TelegramAuthButton injects the widget script. -->
@@ -119,8 +122,8 @@
       <link rel="preconnect" href="https://oauth.telegram.org" />
       <link rel="dns-prefetch" href="https://telegram.org" />
       <link rel="dns-prefetch" href="https://oauth.telegram.org" />
-      <script src="/meta-pixel.js"></script>
-      <!-- Boot splash: the app is one big JS file, and on a slow phone the page sat blank for seconds while it
+      <script defer src="/meta-pixel.js"></script>
+      <!-- Boot splash: on a slow phone the page sat blank for seconds while it
            downloaded (PostHog 2026-11-23: ~7.6s p75 on /onboarding/connect). The hippo flip-book from
            HippoStory ('grow') plays in plain CSS until React replaces #root. Fades in after 0.6s so fast loads
            never see it. -->

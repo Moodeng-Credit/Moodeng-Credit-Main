@@ -1195,13 +1195,13 @@ function HippoOrbit({ mode }: { mode: 'orbit' | 'orbit-success' }) {
             {mode === 'orbit' ? (
                /* Orbiting hippo */
                <div style={{ position: 'absolute', animation: 'hippoOrbit 2.4s linear infinite', transformOrigin: 'center' }}>
-                  <img src="/hippos/hippo-with-id-card.png" alt="" aria-hidden="true" className="w-10 h-10 object-contain" />
+                  <img src="/hippos/hippo-with-id-card.webp" width={440} height={384} alt="" aria-hidden="true" className="w-10 h-10 object-contain" />
                </div>
             ) : (
                /* Success: hippo at top with checkmark */
                <div style={{ animation: 'hippoSuccessPop 0.5s cubic-bezier(0.34,1.56,0.64,1) forwards' }}>
                   <div className="relative">
-                     <img src="/hippos/hippo-with-id-card.png" alt="" aria-hidden="true" className="w-14 h-14 object-contain" />
+                     <img src="/hippos/hippo-with-id-card.webp" width={440} height={384} alt="" aria-hidden="true" className="w-14 h-14 object-contain" />
                      <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-md-green-700 flex items-center justify-center">
                         <svg viewBox="0 0 10 10" className="w-3 h-3" fill="none" aria-hidden="true">
                            <path d="M2 5l2 2 4-4" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -1291,7 +1291,7 @@ function StatusScreen({
             {visual === 'orbit' || visual === 'orbit-success' ? (
                <HippoOrbit mode={visual === 'orbit-success' ? 'orbit-success' : 'orbit'} />
             ) : (
-               <img src="/hippos/hippo-with-id-card.png" alt="" aria-hidden="true" className="w-40" />
+               <img src="/hippos/hippo-with-id-card.webp" width={440} height={384} alt="" aria-hidden="true" className="w-40" />
             )}
 
             <div className="flex flex-col gap-md-1">

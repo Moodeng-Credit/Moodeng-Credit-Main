@@ -68,7 +68,7 @@ export default function WorldIdVerification() {
       <div className="min-h-screen bg-gradient-to-b from-[#fbfafd] to-white dark:from-[#08040f] dark:via-[#12091f] dark:to-[#08040f] flex flex-col items-center justify-center max-w-modal mx-auto w-full px-md-4 py-md-5">
          <div className="flex flex-col items-center gap-md-4 w-full">
             <div className="flex flex-col items-center gap-md-1 text-center">
-               <img src="/hippos/hippo-with-id-card.png" alt="" aria-hidden="true" className="w-28" />
+               <img src="/hippos/hippo-with-id-card.webp" width={440} height={384} alt="" aria-hidden="true" className="w-28" />
                <h1 className="text-md-h3 font-semibold text-md-heading">Verify Your Identity</h1>
                <p className="text-md-b2 font-medium text-md-neutral-700">
                   To keep Moodeng safe and prevent fake or duplicate accounts, borrowers complete a short

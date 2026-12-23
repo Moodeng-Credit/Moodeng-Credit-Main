@@ -10,7 +10,7 @@ import { getAvatarRingRewardId, getTrustPointRewardProgress } from '@/views/dash
 import { useTrustPointTotal } from '@/views/dashboard/useTrustPointTotal';
 import { useTrustRewardOwnership } from '@/views/dashboard/useTrustRewardOwnership';
 
-const PLACEHOLDER_AVATAR = '/icons/avatar-placeholder.png';
+const PLACEHOLDER_AVATAR = '/icons/avatar-placeholder.webp';
 
 export { PLACEHOLDER_AVATAR };
 

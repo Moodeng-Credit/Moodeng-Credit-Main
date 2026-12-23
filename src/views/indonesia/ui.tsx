@@ -189,7 +189,11 @@ export function WaitRow({ children }: { children: ReactNode }) {
 
 export function ErrorText({ children }: { children: ReactNode }) {
    if (!children) return null;
-   return <p className="text-[15px] font-semibold text-[#c0392b] dark:text-[#ff8a7a]">{children}</p>;
+   return (
+      <p className="text-[15px] font-semibold text-[#c0392b] dark:text-[#ff8a7a]" role="alert">
+         {children}
+      </p>
+   );
 }
 
 /** Brand icons (Font Awesome is loaded app-wide). */

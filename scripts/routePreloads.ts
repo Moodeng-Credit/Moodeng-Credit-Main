@@ -1,0 +1,96 @@
+import type { Plugin } from 'vite';
+
+// Every page is its own file (App.tsx), so without help a phone would fetch the main file, run it, and only then learn
+// which page file it needs. This puts a tiny script in index.html that knows it from the address and asks for the
+// page's files at the same time as the main one. A page missing from this list still works; it just starts later.
+
+/** Address → the name of its page in App.tsx. The most opened pages (PostHog, December 2026). */
+export const PRELOADED_ROUTES: Record<string, string> = {
+   '/sign-in': 'Login',
+   '/sign-up': 'SignUp',
+   '/auth/verify-code': 'AuthVerifyCode',
+   '/forgot-password': 'ForgotPassword',
+   '/screen': 'PreScreeningPage',
+   '/onboarding/connect': 'ConnectBeforeKycPage',
+   '/dashboard': 'DashboardV2',
+   '/request-board': 'RequestBoard',
+   '/repay': 'RepayRoute',
+   '/withdraw': 'WithdrawRoute',
+   '/documents': 'DocumentsPage',
+   '/history': 'TransactionHistory',
+   '/account': 'Account',
+   '/account/settings': 'AccountSettings',
+   '/account-restricted': 'AccountRestrictedPage',
+   '/affiliate': 'AffiliateDashboardPage',
+   '/lender/dashboard': 'LenderDashboard'
+};
+
+/** Page name → the file App.tsx loads it from, e.g. Login → src/app/sign-in/page. */
+export const pageSources = (appSource: string): Record<string, string> =>
+   Object.fromEntries(
+      [...appSource.matchAll(/const (\w+) = \/\* @__PURE__ \*\/ lazyPage\(\(\) =>\s*import\('@\/([^']+)'\)/g)].map((m) => [
+         m[1],
+         `src/${m[2]}`
+      ])
+   );
+
+type Chunk = {
+   type: string;
+   isEntry?: boolean;
+   imports?: string[];
+   moduleIds?: string[];
+   isDynamicEntry?: boolean;
+   facadeModuleId?: string | null;
+};
+
+const withImports = (start: string, bundle: Record<string, Chunk>, seen = new Set<string>()): Set<string> => {
+   if (seen.has(start) || bundle[start]?.type !== 'chunk') return seen;
+   seen.add(start);
+   for (const next of bundle[start].imports ?? []) withImports(next, bundle, seen);
+   return seen;
+};
+
+/** Address → the files its page needs beyond the ones every page loads. */
+export const routeFiles = (bundle: Record<string, Chunk>, appSource: string): Record<string, string[]> => {
+   const sources = pageSources(appSource);
+   const names = Object.keys(bundle);
+   const everyPage = new Set(names.filter((name) => bundle[name].isEntry).flatMap((name) => [...withImports(name, bundle)]));
+   const out: Record<string, string[]> = {};
+   for (const [route, page] of Object.entries(PRELOADED_ROUTES)) {
+      const source = sources[page];
+      if (!source) throw new Error(`routePreloads: App.tsx has no lazyPage called ${page} (for ${route})`);
+      const isPage = (id?: string | null) =>
+         (id ?? '')
+            .replace(/\\/g, '/')
+            .replace(/\.(tsx|ts)$/, '')
+            .endsWith(`/${source}`);
+      const chunk =
+         names.find((name) => isPage(bundle[name].facadeModuleId)) ?? names.find((name) => (bundle[name].moduleIds ?? []).some(isPage));
+      if (!chunk) throw new Error(`routePreloads: no built file holds ${source} (for ${route})`);
+      out[route] = [...withImports(chunk, bundle)].filter((name) => !everyPage.has(name));
+   }
+   return out;
+};
+
+/** The script for index.html. Files are listed once and pointed at by number, to keep it small. */
+export const preloadScript = (routes: Record<string, string[]>, base = '/'): string => {
+   const files = [...new Set(Object.values(routes).flat())];
+   const byNumber = Object.fromEntries(Object.entries(routes).map(([route, names]) => [route, names.map((name) => files.indexOf(name))]));
+   return `(function(){var f=${JSON.stringify(files)},r=${JSON.stringify(byNumber)},p=location.pathname.replace(/\\/+$/,'').replace(/^\\/screen\\/[^/]+$/,'/screen');(r.hasOwnProperty(p)?r[p]:[]).forEach(function(i){var l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=${JSON.stringify(base)}+f[i];document.head.appendChild(l)})})();`;
+};
+
+export const routePreloadsPlugin = (readApp: () => string): Plugin => ({
+   name: 'route-preloads',
+   apply: 'build',
+   transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+         if (!ctx.bundle) return html;
+         const script = preloadScript(routeFiles(ctx.bundle as unknown as Record<string, Chunk>, readApp()));
+         // After the stylesheet, on purpose: a script there can't run until the stylesheet is in, so these files never
+         // compete with it for a slow line. (The browser's "first paint" number reads later on these pages than what
+         // people see: it misses the hippo fading in and waits for the font. Filmed: hippo at 2.8 s, 3.0 s before.)
+         return { html, tags: [{ tag: 'script', children: script, injectTo: 'head' }] };
+      }
+   }
+});

@@ -49,7 +49,7 @@ export default function VerificationCTA() {
                {isPending ? pendingCta : 'Verify Yourself'}
             </button>
          </div>
-         <img src="/hippos/welcome.png" alt="Moodeng" className="w-20 h-20 object-contain shrink-0" />
+         <img src="/hippos/welcome.webp" width={330} height={288} alt="Moodeng" className="w-20 h-20 object-contain shrink-0" />
          {!isPending && modal}
       </div>
    );

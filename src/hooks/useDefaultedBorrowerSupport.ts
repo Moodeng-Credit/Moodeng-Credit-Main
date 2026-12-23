@@ -6,7 +6,7 @@ import {
    type DefaultableLoan,
    type DefaultedBorrowerSupport
 } from '@/lib/defaultedBorrowerSupport';
-import { withMyFeeDiscounts } from '@/lib/myLoanFeeDiscounts';
+import { fetchMyLoanFeeDiscounts, withMyFeeDiscounts } from '@/lib/myLoanFeeDiscounts';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 
 type DefaultedBorrowerSupportState = {
@@ -26,6 +26,8 @@ export async function fetchDefaultedBorrowerSupport(userId: string): Promise<Def
    // are fetched (not just overdue ones) so a blocked borrower with any open loan can still repay;
    // calculateDefaultedBorrowerSupport applies the end-of-their-day rule (due_timezone).
    const supabase = getSupabaseBrowserClient();
+   // Asked alongside the loans, not after them (never throws: [] when it can't tell).
+   const discounts = fetchMyLoanFeeDiscounts(supabase);
    const { data, error } = await supabase
       .from('loans')
       // '*': those six fields. Their fee discount (team-only table) is merged on below for their own loans.
@@ -38,8 +40,25 @@ export async function fetchDefaultedBorrowerSupport(userId: string): Promise<Def
       throw new Error(error.message);
    }
 
-   return calculateDefaultedBorrowerSupport(await withMyFeeDiscounts<DefaultableLoan & { id?: string | null }>(supabase, data ?? []));
+   return calculateDefaultedBorrowerSupport(await withMyFeeDiscounts<DefaultableLoan & { id?: string | null }>(supabase, data ?? [], discounts));
 }
+
+// The app shell and /account-restricted ask the same thing at the same moment: one read answers both. Only while it is
+// on its way, and only for the same refreshKey: a refresh after a payment never gets a read from before it.
+let sharedRead: { userId: string; refreshKey: unknown; promise: Promise<DefaultedBorrowerSupport> } | null = null;
+
+const readDefaultedBorrowerSupport = (userId: string, refreshKey: unknown): Promise<DefaultedBorrowerSupport> => {
+   if (sharedRead && sharedRead.userId === userId && Object.is(sharedRead.refreshKey, refreshKey)) return sharedRead.promise;
+   const read = {
+      userId,
+      refreshKey,
+      promise: fetchDefaultedBorrowerSupport(userId).finally(() => {
+         if (sharedRead === read) sharedRead = null;
+      })
+   };
+   sharedRead = read;
+   return read.promise;
+};
 
 type DefaultedBorrowerSupportResult = {
    support: DefaultedBorrowerSupport;
@@ -92,7 +111,7 @@ export function useDefaultedBorrowerSupport(userId?: string | null, refreshKey?:
 
       const fetchDefaultedLoans = async () => {
          try {
-            const support = await fetchDefaultedBorrowerSupport(userId);
+            const support = await readDefaultedBorrowerSupport(userId, refreshKey);
 
             if (!isMounted) {
                return;

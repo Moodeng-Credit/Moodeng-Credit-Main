@@ -163,7 +163,7 @@ const SignupScreen = (): JSX.Element => (
       <ProgressDots active={0} />
       <div className="academy-auth-card">
          <div className="academy-screen__brand">
-            <img src="/brand/moodeng-logo.png" alt="" />
+            <img src="/brand/moodeng-logo.webp" width={216} height={190} alt="" />
             <span>Moodeng Credit</span>
          </div>
          <h3>Create your Moodeng Account</h3>
@@ -329,7 +329,7 @@ const BoardScreen = (): JSX.Element => (
          <strong>Microloan Request Board</strong>
       </div>
       <div className="academy-request-row">
-         <img src="/hippos/welcome.png" alt="" />
+         <img src="/hippos/welcome.webp" width={330} height={288} alt="" />
          <div>
             <strong>Moodeng Cute</strong>
             <span>Needs $15 • 2 days</span>
