@@ -129,10 +129,46 @@ describe('asking on until it makes sense', () => {
       expect(n).toBeLessThanOrEqual(MAX_TURNS - 1);
       expect(s.extra ?? 0).toBeLessThanOrEqual(MAX_EXTRA);
    });
-   it('"I don’t know" or nothing: no pushing, the subject is left for a person', () => {
-      const s = go(seedState(NOT_RIGHT, ev, 2), text("I don't know"));
-      expect(s.thread).toBeNull();
-      expect(s.contras.said_vs_shown?.status).toBe('unresolved');
+   it('"I don’t know": the same thing once more with answers to tap, then no pushing', () => {
+      const s = go(seedState(NOT_RIGHT, ev, 2), text('ewan ko po'));
+      const q = ask(s, ev);
+      expect([q.id, q.text, q.options.map((o) => o.id)]).toEqual([
+         'follow:said_vs_shown:t3',
+         UI_COPY.whichOne.en,
+         ['missed', 'proof_right', 'sales', 'cash', 'other_account']
+      ]);
+      expect(nextQuestion(s, ev, 'fil')).toMatchObject({ text: UI_COPY.whichOne.fil });
+      // Still open for a person until they say something.
+      expect(s.contras.said_vs_shown).toMatchObject({ status: 'unresolved', answer: 'it is not right' });
+      const left = go(s, text('di ko alam'));
+      expect(left.contras.said_vs_shown).toMatchObject({ status: 'unresolved', answer: 'it is not right' });
+      const next = nextQuestion(left, ev, 'en');
+      expect(next.done || !next.id.startsWith('follow:said_vs_shown')).toBe(true);
+   });
+   it('would rather not say: not asked again', () => {
+      for (const t of ['ayoko po sabihin', 'private']) {
+         const s = go(seedState(NOT_RIGHT, ev, 2), text(t));
+         const q = nextQuestion(s, ev, 'en');
+         expect(q.done || !q.id.startsWith('follow:said_vs_shown')).toBe(true);
+         expect(s.contras.said_vs_shown).toMatchObject({ status: 'unresolved' });
+      }
+   });
+   it('the answers to tap work like on the first question; "you missed some of my pay" goes to our AI', () => {
+      const s = go(seedState(NOT_RIGHT, ev, 2), text('ewan ko po'));
+      // The lower figure is right: settled, our AI is not needed.
+      expect(needsExplain(s, ev, tap('proof_right'))).toBe(false);
+      expect(go(s, tap('proof_right')).contras.said_vs_shown).toMatchObject({ status: 'resolved', answer: 'proof_right' });
+      // "Cash" without our AI (it is down): kept as the first question keeps it.
+      const first = seedState(ANSWERS(), ev, 2);
+      expect(needsExplain(first, ev, tap('cash'))).toBe(needsExplain(s, ev, tap('cash')));
+      expect(go(s, tap('cash')).contras.said_vs_shown?.answer).toBe('cash');
+      // "You missed some": our AI asks which days; without it, a person looks.
+      expect(needsExplain(s, ev, tap('missed'))).toBe(true);
+      const asked = go(s, tap('missed'), read({ reason: 'paydays', ask: 'Which days are you paid?' }));
+      expect(ask(asked, ev)).toMatchObject({ id: 'follow:said_vs_shown:t4', text: 'Which days are you paid?' });
+      expect(go(s, tap('missed')).contras.said_vs_shown).toMatchObject({ status: 'unresolved' });
+      const found = go(asked, text('5 and 20'), read({ reason: 'paydays', fix: { php: 22_000, days: [5, 20] } }));
+      expect(found.contras.said_vs_shown).toMatchObject({ status: 'resolved' });
    });
    it('our AI down: the words are taken, nothing loops', () => {
       const s = go(seedState(NOT_RIGHT, ev, 2), text('my pay is on the 5th and the 20th'), read({ failed: true, reason: 'unclear' }));

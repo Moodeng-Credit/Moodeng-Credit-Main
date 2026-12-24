@@ -330,7 +330,7 @@ export const RULES: Rule[] = [
       name: 'Income does not match',
       when: 'They say much more than the paper shows, or the paper is for another job.',
       effect: 'hold',
-      then: `In the sign-up they can say “That’s not right, let me explain”, and the AI asks on (up to 4 questions on one subject) until it makes sense. Paydays they name are looked up in their own papers. ${HELD}`,
+      then: `In the sign-up they can say “That’s not right, let me explain”, and the AI asks on (up to 4 questions on one subject) until it makes sense. If they do not know what to say, they get the same question with answers to tap. Paydays they name are looked up in their own papers. ${HELD}`,
       mark: /income (mismatch|doesn't match)|does(n't| not) (fit|match) (the |their )?(stated )?job|job mismatch|far below|very low activity|document low|no clear pay pattern|(say|said|claim)s? (₱|php)? ?[\d,.]+.*(show|document)|proof of income is weak|no income$/
    },
    {
