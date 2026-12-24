@@ -30,13 +30,31 @@ export const cleanAsk = (text: string): string =>
       .replace(/\s*—\s*/g, ', ')
       .replace(/\s+/g, ' ')
       .replace(/ ([,.?!])/g, '$1')
+      // a name that ends in an initial: "… SAMPLE M.."
+      .replace(/([^.])\.\.(?!\.)/g, '$1.')
       .trim()
       .slice(0, ASK_MAX);
 
-/** Asks for something to look at, not for words. */
+const GIVE = 'send|resend|upload|attach|show us|share|add|provide|submit|give us|take(?![- ]home)|retake|record an?';
+const PAPERS =
+   'screenshots?|photos?|pictures?|images?|selfie|payslips?|pay slips?|statements?|history|receipts?|certificates?|contract|permit|IDs?(?! (?:number|no))|COE|PDF|files?|documents?|letter|videos?|recording|bills?|proof';
+const asksToGive = new RegExp(`\\b(?:${GIVE})\\b(?! (?:us |with us )?(?:how|who|why|what|when|where|which|if|whether)\\b)`, 'i');
+const theyGive = new RegExp(`\\b(?:you (?:\\w+ )?(?:${GIVE}|take)|your share)\\b`, 'gi');
+const namesPaper = new RegExp(`\\b(?:${PAPERS})\\b`, 'i');
+/**
+ * Asks for something to look at, not for words. Read a sentence at a time: "you send ₱500 to Ben in your history, who
+ * is he?" is a question. Wrong here = no photo button on their page, or one they have no use for.
+ */
 export const kindOf = (en: string): AskKind =>
-   /\b(?:send|upload|show us|share|add)\b/i.test(en) &&
-   /\b(?:screenshots?|photos?|pictures?|payslips?|statements?|history|receipts?|certificate|contract|permit|ID card|PDF|file|video|bill|proof)\b/i.test(en)
+   (en.match(/[^.?!]+[.?!]*/g) ?? []).some((sentence) => {
+      const said = sentence
+         .trim()
+         .replace(/\b(?:(?:can|could|would|will) you|you (?:can|could))\b/gi, 'please')
+         .replace(theyGive, 'you');
+      if (!/\bplease\b/i.test(said) && /^(?:who|what|why|how|when|where|which|did|do|does|is|are|was|were|has|have)\b/i.test(said))
+         return false;
+      return asksToGive.test(said) && namesPaper.test(said);
+   })
       ? 'proof'
       : 'question';
 
@@ -109,7 +127,8 @@ export type AskLink = {
 export const ASK_LINK_FIELDS = 'user_id, items, answers, files, status, created_at, sent_at, submitted_at, expires_at';
 export const linkIsOpen = (l: Pick<AskLink, 'status' | 'expires_at'>, now: number) => l.status === 'open' && Date.parse(l.expires_at) > now;
 export const linkAskedAt = (l: Pick<AskLink, 'sent_at' | 'created_at'>) => l.sent_at ?? l.created_at;
-export const linkLabels = (items: unknown): string[] => list(items).flatMap((i) => (typeof i?.label === 'string' && i.label.trim() ? [i.label.trim()] : []));
+export const linkLabels = (items: unknown): string[] =>
+   list(items).flatMap((i) => (typeof i?.label === 'string' && i.label.trim() ? [i.label.trim()] : []));
 
 /** What they answered on the link, in one line. */
 export const linkAnswer = (l: Pick<AskLink, 'items' | 'answers' | 'files'>): string => {
