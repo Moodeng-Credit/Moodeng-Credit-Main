@@ -257,9 +257,17 @@ export function InfoNeededRows({
                      {item.hint ? <p className={hintClass}>{paperText(item.hint, language, locale)}</p> : null}
                   </div>
                ))}
-               <a className={gold ? 'ns-btn' : buttonClass} href={`/proof/${info.token}`} onClick={onSend}>
+               {/* A button, not a link: Clarity records where every link on the page goes, and this one is the key to their page. */}
+               <button
+                  className={gold ? 'ns-btn' : buttonClass}
+                  onClick={() => {
+                     onSend?.();
+                     window.location.assign(`/proof/${info.token}`);
+                  }}
+                  type="button"
+               >
                   {info.items.every((item) => item.kind === 'question') ? copy.answer : copy.send}
-               </a>
+               </button>
             </div>
          ) : null}
          {info.locked ? (

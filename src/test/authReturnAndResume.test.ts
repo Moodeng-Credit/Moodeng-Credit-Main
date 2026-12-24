@@ -31,7 +31,7 @@ const { default: AuthSuccessPage } = await import('@/app/auth-success/page');
 
 function Where() {
    const location = useLocation();
-   return createElement('p', { 'data-testid': 'where' }, `${location.pathname}${location.search}`);
+   return createElement('p', { 'data-testid': 'where' }, `${location.pathname}${location.search}`, location.state ? ` ${JSON.stringify(location.state)}` : '');
 }
 
 describe('helpers', () => {
@@ -106,7 +106,9 @@ describe('screens', () => {
       savePendingCode({ channel: 'sms', target: '+639171234567', mode: 'signin' });
       await render('/', createElement(PendingCodeBanner));
       const link = Array.from(container.querySelectorAll('a')).find((a) => a.textContent?.includes('Finish logging in: enter your code'));
-      expect(link?.getAttribute('href')).toBe('/auth/verify-code?phone=%2B639171234567');
+      expect(link?.getAttribute('href')).toBe('/auth/verify-code');
+      await act(async () => link?.click());
+      expect(container.querySelector('[data-testid="where"]')?.textContent).toBe('/auth/verify-code {"phone":"+639171234567"}');
    });
 
    it('no banner when signed in or with nothing pending', async () => {

@@ -13,7 +13,9 @@ import { LocalizationProvider } from '@/i18n';
 import { stashCompanyLink } from '@/lib/agency/link';
 import { initClarity } from '@/lib/analytics/clarity';
 import { maskReplayAttribute, maskReplayInput, redactBody, redactHeaders, REPLAY_INPUT_KINDS } from '@/lib/analytics/replayMasking';
-import { hideSecretAddresses, withoutKeys } from '@/lib/analytics/secretAddress';
+import { hideSecretAddresses, withoutKeysOrContacts } from '@/lib/analytics/secretAddress';
+import { watchAddress } from '@/lib/analytics/trackers';
+import { stashCodeTarget } from '@/lib/authPaths';
 import { leaveBlockedInvite } from '@/lib/blockedInvite';
 import { setupStaleChunkReload } from '@/lib/staleChunkReload';
 import { stashTelegramCallback } from '@/lib/telegramCallbackStash';
@@ -33,9 +35,15 @@ leaveBlockedInvite();
 stashTelegramCallback();
 // A company's private link (moodeng.app/company#SECRET): the secret leaves the address before analytics start.
 stashCompanyLink();
+// The same for a finished pre-screening (moodeng.app/screen, it rides on the sign-up link as ?ps=) and for the email or phone
+// number in old links to the code screen.
+capturePreScreeningToken();
+stashCodeTarget();
 applyThemeMode(getStoredThemeMode());
 setupStaleChunkReload();
 initClarity();
+// Starts Clarity and the Meta pixels, only where the address is not somebody's key (trackers.ts).
+watchAddress();
 
 // iOS Safari only evaluates `:active` CSS (our tap-feedback states) on elements
 // once some touch listener exists in the document — otherwise every button feels
@@ -140,7 +148,7 @@ const posthogOptions = {
          data.requestBody = redactBody(data.requestBody, url) as CapturedNetworkRequest['requestBody'];
          data.responseBody = redactBody(data.responseBody, url) as CapturedNetworkRequest['responseBody'];
          // PostHog also asks this for the page's own address (name only), so the key of a private link goes here too.
-         if (data.name) data.name = withoutKeys(data.name);
+         if (data.name) data.name = withoutKeysOrContacts(data.name);
          return data;
       }
    },
@@ -172,8 +180,6 @@ if (fbCodeAddress) window.history.replaceState(window.history.state, '', fbCodeA
 
 // Remember where this visitor came from (?src= tag or referrer) for sign-up attribution.
 captureFirstTouch();
-// A finished pre-screening (moodeng.app/screen) rides on the sign-up link as ?ps=.
-capturePreScreeningToken();
 capturePrescreenPathFlag();
 
 createRoot(document.getElementById('root')!).render(

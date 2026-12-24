@@ -1,6 +1,8 @@
 // Meta pixel conversion events, sent to both of our datasets (G and U-Bridge). The pixels (and their
-// PageViews) load from public/meta-pixel.js; this only adds the events ads can optimize for.
+// PageViews) load from public/meta-pixel.js; this only adds the events ads can optimize for. An event on a page whose address
+// is a key or holds an email (the end of sign-up) waits for the next page: trackers.ts.
 // Best-effort: if the pixel is blocked or storage is unavailable, nothing is sent and nothing breaks.
+import { whenAddressIsClean } from '@/lib/analytics/trackers';
 
 type Fbq = (command: 'track', event: string, params?: Record<string, unknown>) => void;
 
@@ -14,7 +16,7 @@ const fbq = (): Fbq | null => {
    return typeof fn === 'function' ? fn : null;
 };
 
-export const trackMetaEvent = (event: string, params?: Record<string, unknown>) => {
+const send = (event: string, params?: Record<string, unknown>) => {
    try {
       fbq()?.('track', event, params);
    } catch {
@@ -22,15 +24,21 @@ export const trackMetaEvent = (event: string, params?: Record<string, unknown>) 
    }
 };
 
+export const trackMetaEvent = (event: string, params?: Record<string, unknown>) => whenAddressIsClean(() => send(event, params));
+
 /** Once per account on this browser: CompleteRegistration, only if the account was just created. */
-export const trackNewAccount = (userId: string, createdAt: string | undefined, now = Date.now()) => {
+export const trackNewAccount = (userId: string, createdAt: string | undefined, now?: number) =>
+   // Marked as sent only when it is: a full page load on the way out of sign-up asks again.
+   whenAddressIsClean(() => sendNewAccount(userId, createdAt, now ?? Date.now()));
+
+const sendNewAccount = (userId: string, createdAt: string | undefined, now: number) => {
    try {
       if (!createdAt) return;
       const created = new Date(createdAt).getTime();
       if (Number.isNaN(created) || now - created > NEW_ACCOUNT_WINDOW_MS) return;
       if (window.localStorage.getItem(REGISTRATION_SENT_KEY) === userId) return;
       window.localStorage.setItem(REGISTRATION_SENT_KEY, userId);
-      trackMetaEvent('CompleteRegistration');
+      send('CompleteRegistration');
    } catch {
       // Storage blocked: skip.
    }

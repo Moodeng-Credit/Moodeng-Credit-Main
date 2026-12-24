@@ -42,7 +42,12 @@ const INSTAGRAM_UA =
 
 function Where() {
    const location = useLocation();
-   return createElement('p', { 'data-testid': 'where' }, `${location.pathname}${location.search}`);
+   return createElement(
+      'p',
+      { 'data-testid': 'where' },
+      `${location.pathname}${location.search}`,
+      location.state ? ` ${JSON.stringify(location.state)}` : ''
+   );
 }
 
 describe('pickInitialChannel', () => {
@@ -207,7 +212,7 @@ describe('PasswordlessAuthForm', () => {
       await type('0917 123 4567');
       await submit();
       expect(h.requestOtpCode).toHaveBeenCalledWith({ channel: 'sms', phone: '+639171234567', mode: 'signup' });
-      expect(where()).toBe('/auth/verify-code?phone=%2B639171234567');
+      expect(where()).toBe('/auth/verify-code {"phone":"+639171234567"}');
       expect(JSON.parse(localStorage.getItem('moodeng:pending-code') ?? '{}')).toMatchObject({
          channel: 'sms',
          target: '+639171234567',
@@ -232,7 +237,7 @@ describe('PasswordlessAuthForm', () => {
       h.unwrap.mockResolvedValueOnce({ channel: 'sms' });
       await act(async () => button('Create account')?.click());
       expect(h.requestOtpCode).toHaveBeenLastCalledWith({ channel: 'sms', phone: '+639171234567', mode: 'signup' });
-      expect(where()).toBe('/auth/verify-code?phone=%2B639171234567');
+      expect(where()).toBe('/auth/verify-code {"phone":"+639171234567"}');
    });
 
    it('an incomplete number is not sent', async () => {
@@ -260,7 +265,7 @@ describe('PasswordlessAuthForm', () => {
       await type(' Maria@Example.com ');
       await submit();
       expect(h.requestOtpCode).toHaveBeenCalledWith({ channel: 'email', email: 'maria@example.com', mode: 'signin' });
-      expect(where()).toBe('/auth/verify-code?email=maria%40example.com');
+      expect(where()).toBe('/auth/verify-code {"email":"maria@example.com"}');
       expect(h.rpc).toHaveBeenCalledWith('email_exists', { p_email: 'maria@example.com' });
       expect(h.capture).toHaveBeenCalledWith('otp_requested', {
          channel: 'email',
@@ -348,7 +353,7 @@ describe('PasswordlessAuthForm', () => {
       await submit();
       expect(h.requestOtpCode).toHaveBeenCalledWith({ channel: 'sms', phone: '+639560000000', mode: 'signup' });
       expect(h.startGuestSignup).not.toHaveBeenCalled();
-      expect(where()).toBe('/auth/verify-code?phone=%2B639560000000');
+      expect(where()).toBe('/auth/verify-code {"phone":"+639560000000"}');
    });
 
    it('guest sign-up off (or outside an in-app browser): sign-up still sends a code', async () => {

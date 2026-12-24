@@ -10,7 +10,7 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { useAuthProvider } from '@/hooks/useAuthProvider';
 
 import { partnerPath, readParkedAffiliateInvite } from '@/lib/affiliateInvite';
-import { buildEmailConfirmationPath } from '@/lib/authPaths';
+import { codePage } from '@/lib/authPaths';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { logoutUser } from '@/store/slices/authSlice';
@@ -279,7 +279,7 @@ export default function AuthSuccessPage(): JSX.Element {
             ) : null}
             {isVerifyFlow ? (
                <Link
-                  to={buildEmailConfirmationPath(email)}
+                  {...codePage({ email })}
                   className="flex h-12 w-full items-center justify-center rounded-2xl bg-[#6010D2] text-sm font-semibold text-[#FDFCFD] transition hover:opacity-95"
                >
                   Enter the code from your email
