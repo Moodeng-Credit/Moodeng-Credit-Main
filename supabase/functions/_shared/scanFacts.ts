@@ -7,6 +7,7 @@
 //   senders / months_with_pay / sss / payslip.hire_date / ytd_gross   the "held this job 4+ months" cross-check
 // Pure: no I/O, deterministic, never throws (odd input gives empty facts). Money as numbers, dates YYYY-MM-DD.
 // Server-only; nothing here decides, scores or changes what a borrower sees.
+import { isLoanLine } from './deductionType.ts';
 import { type Payslip, slipPeriod } from './payslipMath.ts';
 
 /**
@@ -173,7 +174,8 @@ const TAX =
 export const deductionKind = (label: unknown): DeductionKind => {
    const s = clean(str(label));
    if (!s) return 'other';
-   if (LOAN.test(s)) return 'loan_advance';
+   // Also what the other screens call a loan: a bank, a lender, "SLOAN", "MP Ln" (deductionType.ts).
+   if (LOAN.test(s) || isLoanLine(s)) return 'loan_advance';
    if (SAVINGS.test(s)) return 'other';
    if (TAX.test(s)) return 'tax_contribution';
    return 'other';

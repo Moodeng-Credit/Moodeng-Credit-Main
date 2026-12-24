@@ -846,3 +846,49 @@ describe('a loan on the payslip next to "no loan"', () => {
       expect(blind.unread).toContain('debts');
    });
 });
+
+// George, 2026-12-24: four banks took half of somebody's pay, and the app asked about one of them.
+describe('every loan and bank on the payslip', () => {
+   const no = { loanForm: form({ debts: { has: 'no', who: [] } }) };
+   const banks: Array<[string, number]> = [
+      ['SSS Contribution', 400],
+      ['SUNNYBANK', 400],
+      ['EASTERN DEMO BANK', 350],
+      ['SUNNY SAVINGS BANK', 450]
+   ];
+   it('names each bank, biggest first, also one called a savings bank and one under 5% of the pay', () => {
+      const input = { ...base, ...no, payAnswers: { loans: ['coop'] }, scans: [slip(banks)] };
+      const found = notAddingUp(input);
+      const [line] = found.lines;
+      expect([line.key, found.lines.length]).toEqual(['payslip_unexplained', 1]);
+      expect(line.text).toBe('Of the ₱1,600 taken off, ₱450 is “SUNNY SAVINGS BANK”, ₱400 is “SUNNYBANK” and ₱350 is “EASTERN DEMO BANK”.');
+      expect(line.borrower?.en).toBe(
+         'Your payslip shows money taken for 3 things: ₱450 for “SUNNY SAVINGS BANK”, ₱400 for “SUNNYBANK” and ₱350 for “EASTERN DEMO BANK”. What are they for? If they are loans, how much is left on each?'
+      );
+      // They said "no debts": never called clear while the banks are open.
+      expect(found.clear).not.toContain('debts');
+   });
+   it('a few pesos to a bank is not worth a question', () => {
+      const found = notAddingUp({ ...base, scans: [slip([['SSS Contribution', 1400], ['SUNNYBANK', 200]])] });
+      expect(found.lines).toEqual([]);
+   });
+   it('one bank or one loan keeps the words it had', () => {
+      const one = notAddingUp({ ...base, scans: [slip([['SSS Contribution', 600], ['SUNNYBANK', 1000]])] }).lines[0];
+      expect(one.text).toBe('₱1,000 of the ₱1,600 taken off is “SUNNYBANK”.');
+      expect(one.borrower?.en).toBe('Your payslip shows ₱1,000 taken for “SUNNYBANK”. What is it for? If it is a loan, how much is left?');
+   });
+   it('"no debts" next to several loans: all of them are named and asked about', () => {
+      const loans: Array<[string, number]> = [
+         ['Demo Safe Loan', 100],
+         ['Demo Coop Loan', 200],
+         ['SSS SLOAN', 300],
+         ['Demo Salary Loan', 400],
+         ['Pag-IBIG MP Ln', 500]
+      ];
+      const line = notAddingUp({ ...base, ...no, scans: [slip([['SSS Contribution', 100], ...loans])] }).lines.find((l) => l.key === 'debts_payslip');
+      expect(line?.text).toContain('₱500 for “Pag-IBIG MP Ln”, ₱400 for “Demo Salary Loan”, ₱300 for “SSS SLOAN”, ₱200 for “Demo Coop Loan” and 1 more.');
+      expect(line?.borrower?.en).toBe(
+         'Your payslip shows money taken for 5 loans: ₱500 for “Pag-IBIG MP Ln”, ₱400 for “Demo Salary Loan”, ₱300 for “SSS SLOAN”, ₱200 for “Demo Coop Loan” and 1 more. How much is left on each, and when is the last payment?'
+      );
+   });
+});

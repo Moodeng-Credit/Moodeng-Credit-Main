@@ -241,6 +241,8 @@ Deno.test('deductionKind: Philippine payslip labels', () => {
       ['', 'other']
    ];
    for (const [label, kind] of cases) assertEquals(deductionKind(label), kind, label);
+   // The same answer as the other screens (deductionType.ts isLoanLine).
+   for (const label of ['SSS SLOAN', 'Pag-IBIG MP Ln', 'SUNNY SAVINGS BANK', 'SUNNYBANK', 'Tendo Deduction']) assertEquals(deductionKind(label), 'loan_advance', label);
    assert(cases.length >= 20);
 });
 
