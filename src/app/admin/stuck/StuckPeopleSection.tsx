@@ -402,9 +402,8 @@ function Opened({ row, id }: { row: StuckRow; id: string }) {
    return (
       <div className="bento-sr-panel" id={id} data-testid="stuck-opened">
          <dl className="bento-sr-facts">
-            {facts.map((f, i) => (
-               // The rows never move, so their place is a good key (two facts may share a word).
-               <div key={i}>
+            {facts.map((f) => (
+               <div key={f.word}>
                   <dt>{f.word}</dt>
                   <dd>
                      {f.tone === 'warn' ? <BentoState tone="warn">{f.evidence}</BentoState> : f.evidence}

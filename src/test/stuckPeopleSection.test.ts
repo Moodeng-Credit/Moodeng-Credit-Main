@@ -14,7 +14,7 @@ vi.mock('@/app/admin/stuck/stuckApi', () => ({
    STUCK_DAYS: 45,
    loadStuckPeople: (fresh?: boolean) => loadStuckPeople(fresh)
 }));
-const getAdminCallFaces = vi.fn(async (_ids: string[]) => ({}));
+const getAdminCallFaces = vi.fn<(ids: string[]) => Promise<object>>(async () => ({}));
 vi.mock('@/app/admin/adminSupabase', () => ({ getAdminCallFaces: (ids: string[]) => getAdminCallFaces(ids) }));
 vi.mock('@/lib/supabase/client', () => ({ isSupabaseBrowserConfigured: false, getSupabaseBrowserClient: () => ({}) }));
 
