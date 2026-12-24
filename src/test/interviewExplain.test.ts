@@ -73,6 +73,8 @@ describe('"That’s not right, let me explain" on the card', () => {
       const q = ask(seedState(NOT_RIGHT, ev, 2), ev);
       expect([q.id, q.kind, q.contra, q.options, q.allowType]).toEqual(['follow:said_vs_shown:t2', 'follow', 'said_vs_shown', [], true]);
       expect(q.text).toBe(UI_COPY.whatWrong.en);
+      // The pay we read is in front of them, so they can point at what is missing.
+      expect(q.sub).toMatch(/^Money in we saw: .*Nov 20 ₱11,000\. Any language is okay\.$/);
    });
    it('engine 1 (a page from before): the usual question is asked, nothing breaks', () => {
       const s = seedState(NOT_RIGHT, ev);

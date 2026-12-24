@@ -436,10 +436,10 @@ export const OPTIONS = {
    rentmode: [o('none', 'I don’t pay rent', 'Walang renta'), o('share', 'I share it', 'Hati kami')], // FIL: native check
    mismatch: [
       o('proof_right', 'The proof is right', 'Tama ang proof'),
+      o('not_right', 'That’s not right, let me explain', 'Mali iyan, ipapaliwanag ko'), // rules.explain only. FIL: native check
       o('sales', 'That was sales, not what I keep', 'Benta iyon, hindi ang natitira sa akin'),
       o('cash', 'I get the rest in cash', 'Cash ko nakukuha ang iba'),
-      o('other_account', 'It’s in another account', 'Nasa ibang account'),
-      o('not_right', 'That’s not right, let me explain', 'Mali iyan, ipapaliwanag ko') // rules.explain only. FIL: native check
+      o('other_account', 'It’s in another account', 'Nasa ibang account')
    ],
    // EVIDENCE cards (evidence spec 2026-12-07, phase 2).
    jobstart: [
@@ -879,7 +879,7 @@ export const CARDS: readonly CardDef[] = [
          if (x?.v === 'other_account') return uploadOk('proof')({ files: x.files }) && (x.files?.length ?? 0) <= 2;
          return true;
       },
-      options: (_, r) => (r?.rules?.explain === true ? OPTIONS.mismatch : OPTIONS.mismatch.slice(0, 4))
+      options: (_, r) => (r?.rules?.explain === true ? OPTIONS.mismatch : OPTIONS.mismatch.filter((x) => x.id !== 'not_right'))
    },
    {
       id: 'mismatch2',
@@ -891,10 +891,10 @@ export const CARDS: readonly CardDef[] = [
          doesNotAddUp(saidLowPhp(a), (proofRead(a, r)?.monthly_php as number) ?? null),
       valid: (v) => {
          const x = v as IntakeAnswers['mismatch2'];
-         if (!has(OPTIONS.mismatch.slice(0, 3), x?.v)) return false;
+         if (!has(OPTIONS.mismatch.filter((x) => x.id !== 'not_right' && x.id !== 'other_account'), x?.v)) return false;
          return x?.v === 'sales' ? peso(x.kept) : true;
       },
-      options: () => OPTIONS.mismatch.slice(0, 3)
+      options: () => OPTIONS.mismatch.filter((x) => x.id !== 'not_right' && x.id !== 'other_account')
    },
    {
       id: 'rent',

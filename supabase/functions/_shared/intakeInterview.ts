@@ -1124,9 +1124,8 @@ const followAsk = (s: InterviewState, ev: Evidence, c: Contradiction, lang: ILan
 /** "That's not right, let me explain", before "I'm not sure". Pure. */
 export const withNotRight = (options: Array<{ id: string; label: string }>, lang: ILang) => {
    if (options.some((x) => x.id === 'not_right')) return options;
-   const at = options.findIndex((x) => x.id === 'unsure');
-   const own = { id: 'not_right', label: UI_COPY.notRight[lang] };
-   return at < 0 ? [...options, own] : [...options.slice(0, at), own, ...options.slice(at)];
+   // Second, so it is on a small phone without scrolling: a wrong read is the first thing to hear about.
+   return [...options.slice(0, 1), { id: 'not_right', label: UI_COPY.notRight[lang] }, ...options.slice(1)];
 };
 const MONTHS: Record<ILang, string[]> = {
    en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
@@ -1150,7 +1149,14 @@ const threadAsk = (s: InterviewState, ev: Evidence, t: Thread, lang: ILang): Omi
       level: Math.min(3, t.turn) as 1 | 2 | 3,
       mode: 'tap',
       text: t.ask ?? UI_COPY.whatWrong[lang],
-      sub: t.choices.length ? (video ? UI_COPY.followSub[lang] : UI_COPY.tapOrType[lang]) : UI_COPY.ownWords[lang],
+      sub: t.choices.length
+         ? video
+            ? UI_COPY.followSub[lang]
+            : UI_COPY.tapOrType[lang]
+         : // "What did we get wrong?": the pay we read is in front of them, so they can point at what is missing.
+           !t.ask && t.on === 'said_vs_shown' && ev.deposits?.length
+           ? `${depositLine(ev.deposits, lang)}. ${UI_COPY.ownWords[lang]}`
+           : UI_COPY.ownWords[lang],
       options: t.choices.map((label, i) => ({ id: `c${i + 1}`, label })),
       allowType: true,
       allowVideo: video,
