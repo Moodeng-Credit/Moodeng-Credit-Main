@@ -252,3 +252,57 @@ Deno.test('the dry run says what it would ask and changes nothing', async () => 
    assertEquals(db.writes, []);
    assertEquals(calls.every((c) => c.body.includes('systemInstruction')), true); // nobody was messaged
 });
+
+Deno.test('a file the AI refuses never blocks what they wrote, and never ends in an automatic yes', async () => {
+   const path = 'u1/link-x/statement.pdf';
+   const locked = new TextEncoder().encode('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R /Encrypt 2 0 R >>\n%%EOF');
+   const open = new TextEncoder().encode('%PDF-1.4\nopened\n%%EOF');
+   const go = async (stored: Record<string, Uint8Array<ArrayBuffer>>, refuse = false) => {
+      const db = fakeSvc(
+         {
+            pre_screenings: [
+               row({
+                  created_at: ago(300),
+                  followup_sent_at: ago(60),
+                  followup_card: { chat: 1, msg: 7 },
+                  followup_questions: [{ team: 't', en: 'Please send your bank history.', local: null }],
+                  followup_answers: [{ text: 'It is my company loan', at: ago(9) }, { photo: path, at: ago(8) }],
+                  auto_check: { stage: 'grade', result: 'held', flags: [DEBT] }
+               })
+            ],
+            users: [{ id: 'u1', messenger_psid: null, market: 'PH' }],
+            telegram_bot_settings: [{ key: 'prescreen_auto_good_at', value: '80' }],
+            messenger_contact_events: []
+         },
+         { gemini_api_key: 'test-key' }
+      );
+      const svc = Object.assign(db, {
+         storage: { from: () => ({ download: (p: string) => Promise.resolve({ data: stored[p] ? new Blob([stored[p]], { type: 'application/pdf' }) : null }) }) }
+      });
+      const real = globalThis.fetch;
+      const sent: Array<{ files: string[]; input: Record<string, unknown> }> = [];
+      globalThis.fetch = ((_u: unknown, init?: { body?: unknown }) => {
+         const body = typeof init?.body === 'string' ? init.body : '';
+         if (!body.includes('systemInstruction')) return Promise.resolve(new Response('{"ok":true,"result":{"message_id":1}}'));
+         const b = JSON.parse(body);
+         if (isFlagCheck(b.systemInstruction.parts[0].text)) return Promise.resolve(new Response('{"candidates":[{"content":{"parts":[{"text":"{\\"red_flags\\":[]}"}]}}]}'));
+         const files = (b.contents[0].parts as Array<{ inlineData?: { data: string } }>).flatMap((x) => (x.inlineData ? [atob(x.inlineData.data)] : []));
+         sent.push({ files, input: JSON.parse(b.contents[0].parts[0].text) });
+         if (refuse && files.length) return Promise.resolve(new Response('{"error":{"code":400}}', { status: 400 }));
+         const read = { read: 'Explained.', answered_all: true, quality: 'good', missing: [], score: 90, cleared: true, desperate: 'none', ai_made: false };
+         return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(read) }] } }] })));
+      }) as typeof fetch;
+      try {
+         const res = await evaluateFollowup(svc as never, row().id, { now: NOW });
+         return { sent, done: res.done, good: db.writes.some((w) => (w.values as { team_decision?: string }).team_decision === 'good') };
+      } finally {
+         globalThis.fetch = real;
+      }
+   };
+   const opened = await go({ [path]: locked, 'u1/link-x/statement.open.pdf': open });
+   assertEquals([opened.sent[0].files.length, opened.sent[0].files[0].includes('opened'), 'files_not_opened' in opened.sent[0].input], [1, true, false]);
+   const shut = await go({ [path]: locked });
+   assertEquals([shut.sent.length, shut.sent[0].files.length, shut.sent[0].input.files_not_opened, shut.done, shut.good], [1, 0, 1, 'red_flag', false]);
+   const refused = await go({ [path]: open }, true);
+   assertEquals([refused.sent.length, refused.sent[1].files.length, refused.sent[1].input.files_not_opened, refused.done, refused.good], [2, 0, 1, 'red_flag', false]);
+});

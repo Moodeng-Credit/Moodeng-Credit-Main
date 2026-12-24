@@ -36,7 +36,8 @@ import { freetimeGamblingFlag } from './freetimeGambling.ts';
 import { gamblingLines, listedGamblingNames, loadGamblingMerchants, type StatementGambling } from './statementGambling.ts';
 export { listedGamblingNames };
 import { type LatePapers, latePapersOf, unreadPaperFlag } from './latePapers.ts';
-import { remindLockedPdfs } from './lockedPdfAsk.ts';
+import { isLockedPdf, remindLockedPdfs } from './lockedPdfAsk.ts';
+import { openPathOf } from './lockedPdfs.ts';
 import { BETS_SETTING_KEY, isSmallBetting, smallBetsUnder } from './betSize.ts';
 import { closedForGambling, loadGamblingRejectMode, rejectForGambling, smallBettingLine } from './incomeDocGambling.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
@@ -284,6 +285,7 @@ const ROUND_SYSTEM = `A small lender (first loans of about $15 to people in the 
 Look at every photo: what it shows, whether it answers a question (a screenshot of payments, a live photo of a workspace, a payslip…), and whether it fits what they said. A photo can answer a question without any text.
 Pay twice a month (15th and 30th, "every 15 days", "kinsenas") is normal: one deposit or payslip is often HALF the monthly pay. If half is shown, that fits; what's left is only where the other half lands.
 ${WHOLE_MONTH_RULE}
+If "files_not_opened" is there: they did send that many files, but we could not open them (a password, or a broken file). Never say they didn't send them; what they were asked for is not answered yet, and "missing" asks for the file without a password or clear screenshots of it.
 In "missing", ask for the rest of the month's screenshots when only part of the month was sent. Sending part of the month still counts as answering that question (it can be "answered_all" and "weak", never "bad" for that alone): only the rest goes under "missing".
 "read": at most 2 short plain English sentences for the team: what they answered or sent (mention the photos), what is still missing, and does anything make repaying more or less likely.
 "answered_all": true only if every question now has a real answer, by text or photo (not a dodge, not "ok", not a question back, not "I'll send later").
@@ -1462,7 +1464,7 @@ const AI_MADE_SYSTEM = `You check photos a stranger sent a small lender. Was any
 async function confirmAiMade(svc: SupabaseClient, photos: string[]) {
    if (!photos.length) return false;
    try {
-      const raw = (await geminiJson(svc, AI_MADE_SYSTEM, { photos: photos.length }, 30_000, await photosInline(svc, photos))) as { ai_made?: unknown };
+      const raw = (await geminiJson(svc, AI_MADE_SYSTEM, { photos: photos.length }, 30_000, (await photosInline(svc, photos)).files)) as { ai_made?: unknown };
       return raw?.ai_made === true;
    } catch {
       return false;
@@ -1487,15 +1489,27 @@ async function otherMessages(svc: SupabaseClient, userId: string, since: string,
       .map((e) => ({ at: e.at, text: e.text.slice(0, 300) }));
 }
 
+/**
+ * The files they sent, for the AI. A PDF with a password goes in as its opened copy (lockedPdfs.ts); one nothing opens
+ * yet is left out and counted: the AI refuses the whole request over it, and then nothing they sent was ever read
+ * (2026-12-24: a good sign-up's answers sat unread behind one bank PDF).
+ */
 async function photosInline(svc: SupabaseClient, paths: string[]) {
-   const out: Array<{ mime: string; data: string }> = [];
+   const files: Array<{ mime: string; data: string }> = [];
+   let locked = 0;
+   const get = async (path: string) => (await svc.storage.from('income-docs').download(path)).data;
    for (const path of paths.slice(-MAX_ROUND_PHOTOS)) {
-      const { data: blob } = await svc.storage.from('income-docs').download(path);
+      const pdf = /\.pdf$/i.test(path);
+      const blob = (pdf ? await get(openPathOf(path)) : null) ?? (await get(path));
       if (!blob) continue;
       const bytes = new Uint8Array(await blob.arrayBuffer());
-      out.push({ mime: blob.type || 'image/jpeg', data: toBase64(bytes) });
+      if (pdf && isLockedPdf({ name: path, mime: blob.type, bytes })) {
+         locked++;
+         continue;
+      }
+      files.push({ mime: blob.type || (pdf ? 'application/pdf' : 'image/jpeg'), data: toBase64(bytes) });
    }
-   return out;
+   return { files, locked };
 }
 
 const saveLoop = (svc: SupabaseClient, row: Row, loop: LoopState, extra: Record<string, unknown> = {}) =>
@@ -1558,12 +1572,17 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
       const { data: ps } = await svc.from('pre_screenings').select('created_at').eq('id', row.id).maybeSingle();
       const since = (ps as { created_at?: string } | null)?.created_at ?? row.followup_sent_at;
       let read: RoundRead | null = null;
+      let notOpened = 0;
       if (texts.length || photos.length) {
          try {
-            read = toRoundRead(
-               await geminiJson(
+            const { files, locked } = await photosInline(svc, photos);
+            notOpened = locked;
+            const system = roundSystem(await definitions);
+            const others = await otherMessages(svc, row.user_id, since, texts);
+            const ask = (send: typeof files) =>
+               geminiJson(
                   svc,
-                  roundSystem(await definitions),
+                  system,
                   {
                      round,
                      questions: (row.followup_questions ?? []).map((q) => q.en),
@@ -1574,11 +1593,21 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
                      ...(earlierRounds(row.asks).length ? { earlier_rounds: earlierRounds(row.asks) } : {}),
                      their_replies: texts,
                      photos_sent: photos.length,
-                     other_messages: await otherMessages(svc, row.user_id, since, texts)
+                     ...(notOpened ? { files_not_opened: notOpened } : {}),
+                     other_messages: others
                   },
                   photos.length > 10 ? 75_000 : 45_000,
-                  await photosInline(svc, photos)
-               )
+                  send
+               );
+            read = toRoundRead(
+               await ask(files).catch((err) => {
+                  // The AI refuses the request itself (not busy, not slow): it is one of the files, and it would refuse
+                  // again every half hour. Read what they wrote without the files, and say they were not opened.
+                  if (!files.length || !/^gemini 400\b/.test(err instanceof Error ? err.message : '')) throw err;
+                  console.warn('pre-screening loop: files refused, reading the words only', err.message);
+                  notOpened = photos.length;
+                  return ask([]);
+               })
             );
          } catch (err) {
             console.warn('pre-screening loop: read failed', err instanceof Error ? err.message : err);
@@ -1597,7 +1626,8 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
       if (read) {
          const extras = [
             read.desperate !== 'none' ? `😰 ${read.desperate === 'clear' ? 'Clearly desperate' : 'A bit desperate'}${read.desperate_why ? `: ${read.desperate_why}` : ''}` : null,
-            read.missing.length ? `Still missing: ${read.missing.join('; ')}` : null
+            read.missing.length ? `Still missing: ${read.missing.join('; ')}` : null,
+            notOpened ? `📎 ${notOpened} file${notOpened === 1 ? '' : 's'} could not be opened (a password, or broken)` : null
          ].filter(Boolean);
          await sendTelegramMessage(
             card.chat,
@@ -1620,6 +1650,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
          let flags = await redFlags(svc, row, texts);
          // Our AI didn't answer: once more now, so our own failure doesn't end the talk with them.
          if (flags.includes(AI_CHECK_FAILED)) flags = await redFlags(svc, row, texts);
+         if (notOpened) flags = [...flags, 'a file they sent on Messenger or the link could not be opened'];
          await saveAutoCheck(svc, row, { stage: 'answers', score: read.score!, bar: goodBar, flags });
          if (!flags.length) {
             await saveLoop(svc, row, { ...seenLoop, score: read.score! });
