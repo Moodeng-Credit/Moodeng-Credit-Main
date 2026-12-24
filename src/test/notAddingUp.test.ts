@@ -229,6 +229,11 @@ describe('the payslip', () => {
          'On video they said “Government deductions and tax”, but ₱1,440 of the ₱1,600 taken off is “Other Company Charge”.'
       );
       expect(line.file?.path).toBe('u/slip.jpg');
+      // Asked in the app too (2026-12-24): what it is, never what they said on video.
+      expect(line.borrower?.en).toBe(
+         'Your payslip shows ₱1,440 taken for “Other Company Charge”. What is it for? If it is a loan, how much is left?'
+      );
+      expect(line.borrower?.local).toContain('Para saan ito?');
    });
    it('is quiet when they named it, when it is small, or when every line has a kind', () => {
       const scans = [
@@ -263,6 +268,8 @@ describe('the payslip', () => {
       expect(line.text).toBe(
          '₱1,440 of the ₱1,600 taken off is “Other Company Charge”. The call note (30 Nov) says “Rent of 3K is deducted from the salary by the company”.'
       );
+      // The note may explain it already: the team looks, they are not asked.
+      expect(line.borrower).toBeUndefined();
       expect(line.ask).toBe('Ask if that is it.');
    });
    it('quotes only the part of a long note that says it', () => {
