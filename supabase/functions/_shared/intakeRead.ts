@@ -16,7 +16,7 @@ import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefin
 import { type AskCard, asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { fileMarkers, imageInfo, isAiSize } from './fileForensics.ts';
 import { walletNotable } from './businessWallet.ts';
-import { type ChatPart, computeMetrics, cutOffRefused, deepseekJson, type Extracted, type IncomeProofRead, type Metrics, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, slipsOf } from './incomeDocs.ts';
+import { type ChatPart, computeMetrics, cutOffRefused, deepseekJson, type Extracted, type IncomeProofRead, type Metrics, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, saysPay, slipsOf } from './incomeDocs.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import { UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
@@ -24,8 +24,9 @@ import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intak
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
 import { payMonth } from './payslipMonth.ts';
-import { paydayPayAll } from './paydayPay.ts';
+import { keptPay, PAY_LOOKBACK_DAYS, paydayPayAll, type PayRow, type SeenRange } from './paydayPay.ts';
 import { photoGaps, unseenDays } from './photoGaps.ts';
+import { addDays, isIsoDay } from './statementCoverage.ts';
 import { hireDateOf, scanFacts } from './scanFacts.ts';
 import { bankInOf, cutoffLabel, day, longestGapOf, manilaToday, otherCutoff } from './proofGaps.ts';
 import { ageMonths, DEFAULT_LISTS, HISTORY_CHUNK_FILES, HISTORY_MAX_FILES, historyFacts, type Lists, mergeTransactions, toList } from './intakeHistory.ts'; // INTERVIEW hook
@@ -137,6 +138,43 @@ export const incomeShare = (metrics: Pick<Metrics, 'total_in' | 'not_income'>): 
    return Math.round(Math.min(1, Math.max(0, 1 - out / metrics.total_in)) * 1000) / 1000;
 };
 
+/**
+ * The deposits the pay is worked out from, and the stretches of days their papers show (paydayPay.ts), from the last
+ * 120 days. `given` = the statement step's: every row and every file's dates (its other numbers are the last 35 days
+ * only, and pay that landed a day earlier was then counted as "no pay"). Else this paper's own dates, without the
+ * days no photo shows. Pure.
+ */
+export const payInput = (
+   doc: Pick<Extracted, 'transactions' | 'unseen'>,
+   from: string | null,
+   to: string | null,
+   today: string,
+   given: { rows: Extracted['transactions']; seen: SeenRange[] } | null = null
+): { rows: PayRow[]; seen: SeenRange[] } => {
+   const since = addDays(today, -(PAY_LOOKBACK_DAYS - 1));
+   const dated = (given?.rows ?? doc.transactions).filter((x) => isIsoDay(String(x.date ?? '').slice(0, 10)));
+   const days = dated.map((x) => x.date.slice(0, 10)).sort();
+   const start = isIsoDay(from) ? from : days[0];
+   const end = isIsoDay(to) ? to : days.at(-1);
+   let seen: SeenRange[] = given?.seen.map((r) => ({ from: r.from, to: r.to })) ?? (start && end && start <= end ? [{ from: start, to: end }] : []);
+   if (!given)
+      for (const g of (Array.isArray(doc.unseen) ? doc.unseen : []).filter((x) => isIsoDay(x?.from) && isIsoDay(x?.to)))
+         seen = seen
+            .flatMap((r) => (g.to < r.from || g.from > r.to ? [r] : [{ from: r.from, to: addDays(g.from, -1) }, { from: addDays(g.to, 1), to: r.to }]))
+            .filter((r) => r.from <= r.to);
+   // An old paper on its own keeps its dates: there is nothing newer to go by.
+   const fresh = seen.some((r) => r.to >= since);
+   return {
+      rows: dated
+         .filter((x) => !fresh || x.date.slice(0, 10) >= since)
+         .map((x) => {
+            const text = `${x.description ?? ''} ${x.source_text ?? ''}`;
+            return { date: x.date.slice(0, 10), amount: Number(x.amount), ...(Number(x.amount) > 0 && saysPay(text) ? { named: true } : {}) };
+         }),
+      seen: fresh ? seen.filter((r) => r.to >= since).map((r) => ({ from: r.from < since ? since : r.from, to: r.to })) : seen
+   };
+};
+
 /** One read, in the shape the cards use. Pure. */
 export const toIntakeRead = (
    card: 'proof' | 'bill' | 'gcash' | 'extra',
@@ -144,7 +182,8 @@ export const toIntakeRead = (
    read: IncomeProofRead,
    doc: Extracted | null,
    // INTERVIEW hook: the team's lists and today's date, for the history facts worked out in code.
-   ctx: { lists?: Lists; today?: string } = {}
+   // pay: every row and every file's dates, for the pay figure (payInput).
+   ctx: { lists?: Lists; today?: string; pay?: { rows: Extracted['transactions']; seen: SeenRange[] } } = {}
 ): IntakeRead => {
    const today = ctx.today ?? new Date().toISOString().slice(0, 10);
    const base: IntakeRead = {
@@ -184,6 +223,7 @@ export const toIntakeRead = (
    const from = [base.period_start, facts?.from].filter((d): d is string => Boolean(d)).sort()[0];
    const to = [base.period_end, facts?.to].filter((d): d is string => Boolean(d)).sort().pop();
    const unseen = history && from && to ? unseenDays(doc.unseen, from, to) : 0;
+   const pay = payInput(doc, read.period_start, read.period_end, today, ctx.pay ?? null);
    return {
       ...base,
       ...(unseen > 0 ? { shown_days: Math.max(0, (days(from as string, to as string) ?? 0) - unseen) } : {}),
@@ -208,11 +248,9 @@ export const toIntakeRead = (
       // they answered; pay_source says whether monthly_php is a pay line found in the rows or just the money in.
       ...(history && doc.transactions.length
          ? {
-              payday_php: paydayPayAll(
-                 doc.transactions.map((x) => ({ date: String(x.date ?? ''), amount: Number(x.amount) })),
-                 read.period_start,
-                 read.period_end
-              ),
+              payday_php: paydayPayAll(pay.rows, null, null, pay.seen),
+              // Kept so that paydays they tell us later ("the 5th and 20th") can be found in the same deposits.
+              ...keptPay(pay.rows, pay.seen),
               pay_source: metrics.pay && (metrics.pay.monthly ?? 0) > 0 ? ('pay_line' as const) : ('money_in' as const)
            }
          : {})

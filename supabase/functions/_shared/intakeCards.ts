@@ -148,6 +148,17 @@ export type IntakeRead = {
    /** A history: monthly_php is a pay line found in the rows, or only the money coming in. Absent on older reads. */
    pay_source?: 'pay_line' | 'money_in';
    /**
+    * A history (2026-12-24): their biggest deposits (day, pesos, n = the line says payroll) and the stretches of days
+    * the papers show, so that paydays they tell us in the interview can be found in them (paydayPay.payOnDays).
+    */
+   pay_rows?: Array<{ d: string; php: number; n?: 1 }>;
+   pay_seen?: Array<{ from: string; to: string }>;
+   /**
+    * The month's pay from the paydays THEY explained in the interview, found in those same deposits by our own sum.
+    * Set by the server when it places them (intakePlacement.ts), never saved on the read and never seen by the questions.
+    */
+   pay_explained?: { php: number; days: number[] };
+   /**
     * TURNOVER IS NOT INCOME (2026-12-13), for the TEAM only: what is left of the money in (monthly_php, when it is the
     * money in) after taking out what plainly is not income: their own accounts, loans, reversals, money going back and
     * forth with the same wallet numbers. Absent = nothing was taken out. It is shown and asked about; it never sets a
@@ -545,8 +556,10 @@ export const statementThin = (a: IntakeAnswers, reads: IntakeReads): { why: 'sho
 export const statementShownPhp = (a: IntakeAnswers, r: IntakeRead): number | null => {
    const own = typeof r.monthly_php === 'number' && r.monthly_php > 0 ? r.monthly_php : null;
    const payday = a.work === 'job' && (a.payday === 'd1530' || a.payday === 'end') ? (r.payday_php?.[a.payday] ?? null) : null;
-   if (payday == null || payday <= 0) return own;
-   return r.pay_source === 'pay_line' && own != null ? Math.max(own, payday) : payday;
+   const explained = r.pay_explained && r.pay_explained.php > 0 ? r.pay_explained.php : null;
+   if (payday == null || payday <= 0) return explained != null ? Math.max(explained, own ?? 0) : own;
+   const shown = r.pay_source === 'pay_line' && own != null ? Math.max(own, payday) : payday;
+   return explained != null ? Math.max(explained, shown) : shown;
 };
 /** Money coming in per month on a history (its days, at least 28, as a month). Null without a history. */
 export const monthlyInOf = (r: IntakeRead | undefined): number | null => {

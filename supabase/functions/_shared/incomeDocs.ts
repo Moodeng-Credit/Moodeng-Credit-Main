@@ -297,6 +297,8 @@ const PAYROLL_MIN_SHARE_OF_IN = 0.1;
 const PAY_MAX_PER_MONTH = 5;
 const PAYROLL_WORD = /\b(payroll|salary|sahod|gaji)\b/i;
 const isPayroll = (text: string) => PAYROLL_WORD.test(text) || isJapanesePay(text);
+/** A money-in line that itself says payroll or salary, and is not a salary loan or advance. Pure. */
+export const saysPay = (text: string): boolean => isPayroll(text) && !LOAN_IN.test(text) && !/\badvance\b/i.test(text);
 
 // ---- Money in that is not income (George 2026-12-12: turnover is not income) ----------------------
 // With no payslip and no pay deposit, ALL money in stood in for income: a wallet that ₱104k passed through in
