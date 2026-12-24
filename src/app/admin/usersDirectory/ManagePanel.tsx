@@ -7,6 +7,7 @@ import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
 import { BentoState, type BentoTone } from '@/app/admin/bento/Bento';
 import DirectoryApprovalControl from '@/app/admin/DirectoryApprovalControl';
 import DirectoryCreditLevelControl from '@/app/admin/DirectoryCreditLevelControl';
+import { type OldLoanPlanRow, planState } from '@/app/admin/oldLoanPlans';
 import ProofHistory from '@/app/admin/ProofHistory';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import { type DirectoryScores, DirectoryScoreStrip } from '@/app/admin/scorecard/DirectoryScores';
@@ -60,6 +61,7 @@ export default function ManagePanel({
    scores,
    aiRead,
    age,
+   plan,
    handleWatchlistUser,
    handleClearRestriction,
    handleBanUser,
@@ -69,6 +71,7 @@ export default function ManagePanel({
    scores: DirectoryScores;
    aiRead: AiRead | undefined;
    age: ListAge | undefined;
+   plan?: OldLoanPlanRow;
 }) {
    const row = scores.ready && !scores.failed ? scores.stored.get(user.id) : undefined;
    const verdict = riskVerdict(row);
@@ -89,6 +92,14 @@ export default function ManagePanel({
                <BentoState tone={user.restriction.status === 'banned' ? 'bad' : 'warn'}>Admin: {user.restriction.status}</BentoState>
             ) : null}
          </div>
+         {plan ? (
+            <p className="ph-no-capture" data-clarity-mask="true" data-testid="manage-plan">
+               <b>Mahjid program:</b> {planState(plan).text}.{' '}
+               <Link className="bento-link" to="/admin/old-loan-plans">
+                  Open the program
+               </Link>
+            </p>
+         ) : null}
          {aiRead?.who ? <p className="bento-mg-who">{aiRead.who}</p> : null}
          <p className="bento-mg-contact">
             {ageShown ? (

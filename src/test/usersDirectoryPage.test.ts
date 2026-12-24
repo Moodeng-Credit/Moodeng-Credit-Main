@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MoneyLoan } from '@/app/admin/adminHomeModel';
 import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
+import type { OldLoanPlanRow } from '@/app/admin/oldLoanPlans';
 import UsersDirectory from '@/app/admin/usersDirectory/UsersDirectory';
 
 // The People page as it is drawn: the "Late right now" box, one row per person, and Manage. Every person is invented.
@@ -111,10 +112,14 @@ describe('Admin → Users, as drawn', () => {
       draw();
       expect(late()?.textContent).toContain('$66.50');
       expect(late()?.textContent).toMatch(/1 person: ?Jomar, [45] days/);
-      expect(row('u1')?.hasAttribute('data-late')).toBe(true);
-      expect(row('u1')?.textContent).toMatch(/[45] days late/);
+      // Late is under Overdue only; Owe now holds who is not late.
+      expect(row('u1')).toBeNull();
       expect(row('u2')?.hasAttribute('data-late')).toBe(false);
       expect(row('u3')).toBeNull();
+      act(() => box.querySelector<HTMLButtonElement>('[data-stage="overdue"]')?.click());
+      expect(row('u1')?.hasAttribute('data-late')).toBe(true);
+      expect(row('u1')?.textContent).toMatch(/[45] days late/);
+      expect(row('u2')).toBeNull();
    });
 
    it('the late box stays on the other tabs, and is gone when nobody is late', () => {
@@ -165,6 +170,31 @@ describe('Admin → Users, as drawn', () => {
       expect(row('u2')?.textContent).toContain('Numbers not worked out yet');
    });
 
+   it('marks who is in the Mahjid program, and keeps the late ones late', () => {
+      const plan = (user_id: string, over: Partial<OldLoanPlanRow>) =>
+         [user_id, { user_id, status: 'offered', owed: 66.5, paid: 0, left: 66.5, per_loan: 1, offered_at: '2026-12-24T03:00:00Z', ...over }] as const;
+      const closed = person('u4', 'Tala Mangga', { activeLoanCount: 0, outstandingDue: 0, totalBorrowedAmount: 15 });
+      const plans = new Map([plan('u1', {}), plan('u4', { status: 'active', left: 15.5, owed: 16.5 })]) as unknown as ReadonlyMap<
+         string,
+         OldLoanPlanRow
+      >;
+      const mark = (id: string) => row(id)?.querySelector('[data-testid="row-plan"]')?.textContent;
+      draw({ plans, users: [jomar, lovely, closed] });
+      expect(late()?.textContent).toContain('$66.50');
+      expect(late()?.querySelector('[data-testid="late-program"]')?.textContent).toBe('$66.50 of it: 1 person offered the Mahjid program');
+      expect(mark('u2')).toBeUndefined();
+      act(() => box.querySelector<HTMLButtonElement>('[data-stage="overdue"]')?.click());
+      expect(row('u1')?.hasAttribute('data-late')).toBe(true);
+      expect(mark('u1')).toBe('Mahjid program, no yes yet');
+      act(() => box.querySelector<HTMLButtonElement>('[data-stage="can_borrow"]')?.click());
+      expect(mark('u4')).toBe('Mahjid program, $15.50 left');
+      expect(row('u4')?.textContent).toContain('1 time');
+      draw({ plans, selectedUserId: 'u4', users: [jomar, lovely, closed] });
+      const manage = row('u4')?.querySelector('[data-testid="manage-plan"]');
+      expect(manage?.textContent).toContain('$15.50 of $16.50 left, $1 a loan');
+      expect(manage?.querySelector('a')?.getAttribute('href')).toBe('/admin/old-loan-plans');
+   });
+
    it('stage chips say which is chosen and how many are in each', () => {
       draw();
       const chips = [...box.querySelectorAll('[data-stage]')].map((c) => [
@@ -173,7 +203,7 @@ describe('Admin → Users, as drawn', () => {
          c.querySelector('[data-count]')?.textContent
       ]);
       expect(chips.slice(0, 2)).toEqual([
-         ['owe', 'true', '2'],
+         ['owe', 'true', '1'],
          ['overdue', 'false', '1']
       ]);
    });

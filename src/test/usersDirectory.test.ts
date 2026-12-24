@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { MoneyLoan } from '@/app/admin/adminHomeModel';
 import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
+import { isFreshRequest } from '@/app/admin/freshRequest';
 import { checkView } from '@/app/admin/scorecard/DirectoryScores';
 import type { StoredScorecard } from '@/app/admin/scorecard/scorecardStore';
 import { inStage, peopleText, stageCounts, stageOrder, stageOrderText, STAGES, stagesOf } from '@/app/admin/usersDirectory/directoryStages';
@@ -18,7 +19,8 @@ import {
    ROW_COLUMNS,
    rowCells,
    shortDate,
-   whoFallback
+   whoFallback,
+   withLateCount
 } from '@/app/admin/usersDirectory/personRowModel';
 
 const person = (id: string, over: Partial<AdminDirectoryUser> = {}): AdminDirectoryUser =>
@@ -54,9 +56,12 @@ describe('stage tabs', () => {
       expect(STAGES.find((s) => s.key === 'overdue')?.tone).toBe('danger');
    });
 
-   it('someone overdue is in Owe now AND Overdue (filters, not a partition)', () => {
+   it('someone who owes is in Owe now or in Overdue, never both', () => {
       const late = person('late', { activeLoanCount: 1, overdueLoanCount: 1, borrowedLoanCount: 2, loan_access_status: 'approved' });
-      expect(stagesOf(late)).toEqual(['owe', 'overdue', 'everyone']);
+      expect(stagesOf(late)).toEqual(['overdue', 'everyone']);
+      expect(stagesOf({ ...late, overdueLoanCount: 0 })).toEqual(['owe', 'everyone']);
+      // One late and one not late: Overdue.
+      expect(stagesOf({ ...late, activeLoanCount: 2 })).toEqual(['overdue', 'everyone']);
    });
 
    it('Asked for a loan, Can borrow, Signing up, Rejected, Lenders', () => {
@@ -85,7 +90,7 @@ describe('stage tabs', () => {
          person('d', { user_role: 'lender', loan_access_status: null })
       ];
       expect(stageCounts(users)).toEqual({
-         owe: 2,
+         owe: 1,
          overdue: 1,
          asked: 0,
          can_borrow: 0,
@@ -98,16 +103,11 @@ describe('stage tabs', () => {
 });
 
 describe('Smart order', () => {
-   it('Owe now / Overdue: overdue first, then the most owed', () => {
-      const users = [
-         person('small', { activeLoanCount: 1, outstandingDue: 10 }),
-         person('late-small', { activeLoanCount: 1, overdueLoanCount: 1, outstandingDue: 5 }),
-         person('big', { activeLoanCount: 1, outstandingDue: 120 }),
-         person('late-big', { activeLoanCount: 1, overdueLoanCount: 2, outstandingDue: 60 })
-      ];
-      expect(stageOrder(users, 'owe').map((u) => u.id)).toEqual(['late-big', 'late-small', 'big', 'small']);
-      expect(stageOrder(users, 'overdue').map((u) => u.id)).toEqual(['late-big', 'late-small', 'big', 'small']);
-      expect(stageOrderText('owe')).toBe('overdue first, then most owed');
+   it('Owe now / Overdue: the most owed first', () => {
+      const users = [person('small', { outstandingDue: 10 }), person('big', { outstandingDue: 120 }), person('mid', { outstandingDue: 60 })];
+      expect(stageOrder(users, 'owe').map((u) => u.id)).toEqual(['big', 'mid', 'small']);
+      expect(stageOrder(users, 'overdue').map((u) => u.id)).toEqual(['big', 'mid', 'small']);
+      expect(stageOrderText('owe')).toBe('most owed first');
    });
 
    it('Asked for a loan: newest loan activity first, no date last', () => {
@@ -247,6 +247,28 @@ describe('when their loans are due', () => {
    });
 });
 
+describe('which tab a loan due today goes under', () => {
+   it('follows the row: due today is Owe now, late is Overdue, no dates = the list’s own count', () => {
+      const u = person('a', { activeLoanCount: 1, overdueLoanCount: 1, borrowedLoanCount: 1, outstandingDue: 20 });
+      const at = (due: string) => withLateCount(u, dueByPerson([loan('a', due, 20)], NOW).get('a'));
+      expect(stagesOf(at('2026-12-22'))).toEqual(['owe', 'everyone']);
+      expect(stagesOf(at('2026-12-20'))).toEqual(['overdue', 'everyone']);
+      expect(withLateCount({ ...u, overdueLoanCount: 0 }, dueByPerson([loan('a', '2026-12-20', 20)], NOW).get('a')).overdueLoanCount).toBe(1);
+      expect(withLateCount(u, undefined)).toBe(u);
+   });
+});
+
+describe('a loan request older than a week', () => {
+   it('is not someone asking any more', () => {
+      const asked = (created_at: string | null) => isFreshRequest({ created_at }, NOW);
+      expect(asked('2026-12-22T08:00:00Z')).toBe(true);
+      expect(asked('2026-12-15T09:00:00Z')).toBe(true);
+      expect(asked('2026-12-15T08:59:00Z')).toBe(false);
+      expect(asked('2026-02-19T00:00:00Z')).toBe(false);
+      expect(asked(null)).toBe(false);
+   });
+});
+
 describe('Late right now', () => {
    const owes = (id: string, name: string, owed: number, over: Partial<AdminDirectoryUser> = {}) =>
       person(id, { display_name: name, activeLoanCount: 1, overdueLoanCount: 1, outstandingDue: owed, ...over });
@@ -299,6 +321,18 @@ describe('the three columns', () => {
       expect(words(first, 'owe')[2]).toBe('First loan, $20 in all');
       expect(words({ ...first, openRequestCount: 1, borrowedLoanCount: 2, totalBorrowedAmount: 60 }, 'owe')[2]).toBe('First loan');
       expect(words(person('b', { openRequestCount: 1, borrowedLoanCount: 1 }), 'asked')).toEqual(['Nothing', 'Not known', 'Not yet']);
+   });
+
+   it('an old loan the Mahjid program closed counts as borrowed, not as "Not yet"', () => {
+      // Stored as refunded, so neither the active nor the repaid count has it.
+      const u = person('m', { borrowedLoanCount: 1, totalBorrowedAmount: 15, cs: 15, loan_access_status: 'approved' });
+      const cells = (over: Partial<AdminDirectoryUser>, stage: Parameters<typeof rowCells>[1], closed: number) =>
+         rowCells({ ...u, ...over }, stage, undefined, NOW, closed).map((c) => [c.main, c.sub].filter(Boolean).join(', '));
+      expect(cells({}, 'can_borrow', 1)[2]).toBe('1 time, $15 in all');
+      expect(cells({}, 'can_borrow', 0)[2]).toBe('Not yet');
+      expect(cells({}, 'everyone', 1)[0]).toBe('1 closed by us');
+      expect(cells({ paidLoanCount: 1, borrowedLoanCount: 3, openRequestCount: 1 }, 'asked', 1)[2]).toBe('2 times');
+      expect(cells({ activeLoanCount: 1, borrowedLoanCount: 2, totalBorrowedAmount: 30 }, 'owe', 1)[2]).toBe('2 times, $30 in all');
    });
 
    it('stages with no loan show what is known there', () => {
