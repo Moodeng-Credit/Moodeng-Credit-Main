@@ -4,7 +4,7 @@ import { assert, assertEquals } from 'jsr:@std/assert@1';
 
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { type ExplainRead, nextQuestion, OPEN_QID } from './intakeInterview.ts';
-import { askChoices, askProblem, ASK_FALLBACK, daysIn, EXPLAIN_PROMPT, type ExplainInput, type ExplainOut, OPEN_PROMPT, type OpenOut, readExplanation, toExplain, writeOpenQuestion } from './intakeInterviewAi.ts';
+import { askChoices, askProblem, ASK_FALLBACK, daysIn, EXPLAIN_PROMPT, type ExplainInput, type ExplainOut, OPEN_PROMPT, type OpenOut, readExplanation, saidYes, toExplain, writeOpenQuestion } from './intakeInterviewAi.ts';
 import { decide } from './intakeInterviewDecide.ts';
 import { answerWords, explainFacts } from './intakeInterviewExplain.ts';
 import { type Deps, explainStep, followWording, handleMessage, type Loaded, replay, startFollowup, type StepRow, type Store } from './intakeInterviewServer.ts';
@@ -449,4 +449,15 @@ Deno.test('a slow or failed answer is asked again while they wait; the first goo
    let refused = 0;
    await readExplanation(INPUT, { apiKey: 'k', fetch: (() => Promise.resolve(((refused += 1), new Response('no', { status: 401 })))) as unknown as typeof fetch });
    assertEquals(refused, 1);
+});
+
+Deno.test('days in OUR question count only after a yes', () => {
+   const card = reply({ reason: 'amount_misread', paydays: [15, 30], clear: true, ask: null });
+   const input = { ...INPUT, earlier: [], question: 'Is your pay on the 15th and 30th?' };
+   for (const answer of ['No', 'ewan', 'hindi po', 'Yes but not the 30th', 'Oo pero iba na ngayon', 'basta']) assertEquals(toExplain(card, { ...input, answer })!.paydays, [], answer);
+   for (const answer of ['Yes', 'Opo', 'Oo, tama po', "Yes, that's my pay", 'That\u2019s right']) assertEquals(toExplain(card, { ...input, answer })!.paydays, [15, 30], answer);
+   // The same for a question asked earlier.
+   const before = (answered: string) => toExplain(card, { ...INPUT, question: 'Anything else?', answer: 'wala na', earlier: [{ asked: 'Is your pay on the 15th and 30th?', answered }] })!.paydays;
+   assertEquals([before('No'), before('Opo')], [[], [15, 30]]);
+   assertEquals([saidYes('yesterday'), saidYes('ooh'), saidYes('')], [false, false, false]);
 });
