@@ -242,6 +242,10 @@
    padding: 8px 0;
    border-top: 2px solid var(--bento-rice-edge);
 }
+.bento-sr-facts > div:first-child {
+   padding-top: 0;
+   border-top: 0;
+}
 .bento-sr-facts dt {
    color: var(--bento-ink2);
 }
