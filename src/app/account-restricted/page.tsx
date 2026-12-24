@@ -5,21 +5,25 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Navigate, useNavigate } from 'react-router-dom';
 
 import RecordLinkOffRow from '@/components/creditRecord/RecordLinkOffRow';
-import { StatusCard, type StatusCardProps, StatusFact, StatusProgress } from '@/components/statusCard/StatusCard';
+import { SecondaryAction, StatusCard, type StatusCardProps, StatusFact, StatusProgress } from '@/components/statusCard/StatusCard';
 
 import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
+import { useOldLoanPlan } from '@/hooks/useOldLoanPlan';
 import { useRepayWalletUsdc } from '@/hooks/useRepayWalletUsdc';
 
 import { formatCurrency } from '@/utils/decimalHelpers';
 
 import { externalLinkTarget, messengerSupportLink } from '@/config/contactVerification';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { MY_RECORD_SAMPLES } from '@/lib/creditRecordSample';
+import { oldLoanSample } from '@/lib/oldLoanPlan';
 import { decideOverdueWalletState, parseOverdueMock } from '@/lib/overdueWalletState';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { fetchUser, logoutUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import type { AccountStatus } from '@/types/authTypes';
+import OldLoanCard from '@/views/dashboard-v2/components/OldLoanCard';
 import WrongNetworkCard from '@/views/dashboard-v2/components/WrongNetworkCard';
 import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectKit';
 
@@ -44,6 +48,8 @@ export default function AccountRestrictedPage() {
    const userLoansFetchedAt = useSelector((state: RootState) => state.loans.userLoansFetchedAt);
    const [isRecoveringSession, setIsRecoveringSession] = useState(false);
    const [isSigningOut, setIsSigningOut] = useState(false);
+   const [isOldLoanClosed, setIsOldLoanClosed] = useState(false);
+   const locale = useOptionalLocalization()?.locale ?? 'en';
    const mockStatus = getMockStatus();
    // Preview hosts only: ?mockOverdue=17&mockBalance=0|8|20 shows each overdue state without an account.
    const overdueMock = mockStatus ? null : parseOverdueMock(window.location.search, isPreviewHost());
@@ -63,6 +69,12 @@ export default function AccountRestrictedPage() {
    // The USDC in the wallet /repay pays from, so the card can say if their money is in. Null = not known.
    const liveUsdcBalance = useRepayWalletUsdc(!isMocked && isDefaultedBorrower && hasProfileSession);
    const usdcBalance = overdueMock ? overdueMock.usdcBalance : liveUsdcBalance;
+   // We offered to close their old loan (src/lib/oldLoanPlan.ts). A late borrower never gets to Home, where that card
+   // is, so it stands here. Preview hosts: ?mockOverdue=16.5&mockBalance=0&oldloan=offered|high.
+   const liveOldLoan = useOldLoanPlan(!isMocked && hasProfileSession && !isRestricted);
+   const mockOldLoan = overdueMock ? new URLSearchParams(window.location.search).get('oldloan') : null;
+   const oldLoan = mockOldLoan ? oldLoanSample(mockOldLoan) : liveOldLoan;
+   const offeredPlan = isDefaultedBorrower && !isRestricted && oldLoan?.status === 'offered' ? oldLoan : null;
    // m.me never opens Messenger from Android Chrome, so Android gets the app link to our chat.
    const supportLink = messengerSupportLink(
       isDefaultedBorrower ? EXTERNAL_LINKS.support.messengerDefaulted : EXTERNAL_LINKS.support.messenger
@@ -124,7 +136,7 @@ export default function AccountRestrictedPage() {
    // Blank only until the first answer. A refresh (after a payment, say) keeps the card it already explains; with nothing
    // to explain yet it waits as before, because the answer may send them to the dashboard.
    const isFirstLoanCheck = !isMocked && Boolean(user?.id) && !defaultedBorrower.checked;
-   if (isCheckingAuth || isFirstLoanCheck || (isCheckingDefaultedLoans && !isDefaultedBorrower && !isRestricted)) {
+   if (isOldLoanClosed || isCheckingAuth || isFirstLoanCheck || (isCheckingDefaultedLoans && !isDefaultedBorrower && !isRestricted)) {
       return <main className={PAGE_CLASS} aria-label="Loading account support" />;
    }
 
@@ -244,7 +256,26 @@ export default function AccountRestrictedPage() {
             <div className="empty:hidden [&>section]:mx-0">
                <WrongNetworkCard language="en" />
             </div>
-            <StatusCard {...card} />
+            {offeredPlan ? (
+               <div>
+                  <OldLoanCard
+                     locale={locale}
+                     // A full load: Home, the limit and the late check all start again with the old loan closed.
+                     onStarted={() => {
+                        setIsOldLoanClosed(true);
+                        window.location.assign('/dashboard');
+                     }}
+                     plan={offeredPlan}
+                     preview={isMocked}
+                  />
+                  <div className="mt-3 flex flex-col">
+                     <SecondaryAction alone={false} label="Repay Now" onClick={goRepay} />
+                     <SecondaryAction alone={false} {...support} />
+                  </div>
+               </div>
+            ) : (
+               <StatusCard {...card} />
+            )}
             {/* Held here, the home screen's "My record" card is out of reach: a shared record link can still be turned
                 off (credit record, switch off by default). Renders nothing without a live link. Preview: ?recordLink */}
             {hasProfileSession ? (

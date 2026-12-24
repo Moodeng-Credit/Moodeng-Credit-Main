@@ -67,7 +67,8 @@ function PrimaryAction({ label, href, target, onClick, icon, tone = 'gold' }: No
    );
 }
 
-function SecondaryAction({ label, href, target, onClick, icon, alone }: StatusCardAction & { alone: boolean }) {
+/** Also used by itself on /account-restricted, under the old loan offer. */
+export function SecondaryAction({ label, href, target, onClick, icon, alone }: StatusCardAction & { alone: boolean }) {
    const content = (
       <>
          {icon}
