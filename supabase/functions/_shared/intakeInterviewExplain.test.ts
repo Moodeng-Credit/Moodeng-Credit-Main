@@ -416,3 +416,37 @@ Deno.test('paydays they never gave are dropped, and we ask which days (2026-12-2
    // "Other days", without which ones: that is the question.
    assertEquals(toExplain(reply({ reason: 'paydays', paydays: [], clear: true, ask: null }), { ...input, answer: 'other days' })!.ask, ASK_FALLBACK.paydays.en);
 });
+
+Deno.test('our AI sees for itself that we misread, but the detail only they can give is still asked for', () => {
+   const facts = (payday: string) => ({ ...INPUT.facts, lines: ['Work: I have a job', `Payday they picked: ${payday}`] });
+   const input = { ...INPUT, facts: facts('15th and 30th'), answer: 'You missed some of my pay', earlier: [], question: 'Which one is closest?' };
+   for (const reason of ['amount_misread', 'missing_page', 'paydays'])
+      assertEquals(toExplain(reply({ reason, paydays: [], clear: true, ask: null }), input)!.ask, ASK_FALLBACK.paydays.en, reason);
+   const sees = reply({ reason: 'amount_misread', paydays: [], clear: true, ask: null });
+   // They gave the amount: that is the detail. Paid by the week: no days of the month to give.
+   assertEquals(toExplain(sees, { ...input, answer: 'the 5,000 should be 15,000' })!.ask, null);
+   assertEquals(toExplain(sees, { ...input, facts: facts('Every week') })!.ask, null);
+   // Any other reason that is clear stays closed.
+   assertEquals(toExplain(reply({ reason: 'cash', paydays: [], clear: true, ask: null }), { ...input, answer: 'cash, 300 a day' })!.ask, null);
+});
+
+Deno.test('a slow or failed answer is asked again while they wait; the first good one counts', async () => {
+   const good = JSON.stringify({ choices: [{ message: { content: JSON.stringify(reply({})) } }] });
+   let calls = 0;
+   const second = ((_u: unknown, o?: RequestInit) => {
+      calls += 1;
+      // The first call never answers until it is stopped.
+      if (calls === 1) return new Promise((_ok, no) => o?.signal?.addEventListener('abort', () => no(new DOMException('stopped', 'AbortError'))));
+      return Promise.resolve(new Response(good));
+   }) as unknown as typeof fetch;
+   const t = Date.now();
+   assertEquals((await readExplanation(INPUT, { apiKey: 'k', fetch: second })).out?.reason, 'paydays');
+   assertEquals([calls, Date.now() - t < 6_000], [2, true]);
+   let failed = 0;
+   const thenGood = (() => Promise.resolve((failed += 1) === 1 ? new Response('busy', { status: 503 }) : new Response(good))) as unknown as typeof fetch;
+   assertEquals([(await readExplanation(INPUT, { apiKey: 'k', fetch: thenGood })).out?.reason, failed], ['paydays', 2]);
+   // A refused key is not asked again.
+   let refused = 0;
+   await readExplanation(INPUT, { apiKey: 'k', fetch: (() => Promise.resolve(((refused += 1), new Response('no', { status: 401 })))) as unknown as typeof fetch });
+   assertEquals(refused, 1);
+});

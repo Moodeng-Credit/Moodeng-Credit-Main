@@ -14,12 +14,13 @@ import { readerKeepsItsPrompt, withIncomeDefinitions } from './incomeDefinitions
 import { type AiRead, EXPLAIN_REASONS, type ExplainReason, FACTS, type FollowTemplate, type VideoRead } from './intakeInterview.ts';
 import { hasBannedWord } from './intakeInterviewSignals.ts';
 import { chatFetch } from './mainAi.ts';
+import { firstAnswer } from './firstAnswer.ts';
 
 const MODEL = 'deepseek-flash';
 export const CLASSIFY_TIMEOUT_MS = 8_000;
 type Fetch = typeof fetch;
 /** incomeDefinitions: the income_definitions setting is on (incomeDefinitions.ts); the system prompt ends with the definitions. */
-export type AiDeps = { apiKey: string | undefined; fetch?: Fetch; timeoutMs?: number; now?: number; incomeDefinitions?: boolean };
+export type AiDeps = { apiKey: string | undefined; fetch?: Fetch; timeoutMs?: number; now?: number; incomeDefinitions?: boolean; signal?: AbortSignal };
 
 const deepseekJson = async (system: string, user: string, maxTokens: number, deps: AiDeps): Promise<{ data: unknown; error?: string }> => {
    if (!deps.apiKey) return { data: null, error: 'no_key' };
@@ -28,7 +29,7 @@ const deepseekJson = async (system: string, user: string, maxTokens: number, dep
    try {
       const res = await chatFetch({
          method: 'POST',
-         signal: ctrl.signal,
+         signal: deps.signal ? AbortSignal.any([ctrl.signal, deps.signal]) : ctrl.signal,
          headers: { Authorization: `Bearer ${deps.apiKey}`, 'Content-Type': 'application/json' },
          body: JSON.stringify({
             model: MODEL,
@@ -258,8 +259,8 @@ Reasons:
 ${Object.entries(REASON_HELP)
    .map(([id, w]) => `- ${id}: ${w}`)
    .join('\n')}
-"clear": true when you know the reason AND the detail that goes with it (which days, which amount, which account and about how much, whose money, since when), or when they say they do not know, do not want to say, or repeat themselves. Otherwise false.
-"paydays" are only days in their own words, never from "facts" or "money_in": the payday in the facts is a tap from before and may be the very thing that is wrong. When pay is missing from what we counted and they have not told you their days, that is the missing detail: "clear" is false and you ask which days their pay comes in.
+"clear": true when you know the reason AND the detail that goes with it (which days, which amount, which account and about how much, how much in cash, whose money and about how much a month, since when), or when they say they do not know, do not want to say, or repeat themselves. Otherwise false.
+"paydays" are only days in their own words, never from "facts" or "money_in": the payday in the facts is a tap from before and may be the very thing that is wrong. When pay is missing from what we counted and they have not told you their days, that is the missing detail: "clear" is false and you ask which days their pay comes in. Seeing in "money_in" yourself that we read it wrong does not make it clear: only their own answer does.
 "ask" (only when clear is false and questions_left is above 0, else null): 
 - It must build on what they JUST said, and ask for the ONE missing detail that would help most. When a deposit in money_in could be what they mean, name its date and amount.
 - At most 25 words, exactly one question mark, words an 8th-grader knows. "en" = simple English, "fil" = everyday Taglish.
@@ -364,8 +365,23 @@ export const daysIn = (words: string): Set<number> => {
    for (const [re, days] of DAY_WORDS) if (re.test(t)) for (const d of days) out.add(d);
    return out;
 };
+/** The line in `facts` with the payday they tapped (explainFacts writes it). */
+export const PAYDAY_FACT = 'Payday they picked';
 const line = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
-const EXPLAIN_MS = 11_000;
+/** They are looking at the screen, and one slow answer in eight took over 11 s: asked again while we wait, the first good one counts. The phone waits 15 s. */
+const ASK_AGAIN_AT_MS = [0, 4_000, 8_000];
+const EXPLAIN_MS = 12_500;
+const askPatiently = async (system: string, user: string, maxTokens: number, deps: AiDeps): Promise<{ data: unknown; error?: string }> => {
+   const giveUpMs = deps.timeoutMs ?? EXPLAIN_MS;
+   const started = Date.now();
+   const { value, calls } = await firstAnswer(
+      (signal) => deepseekJson(system, user, maxTokens, { ...deps, timeoutMs: giveUpMs, signal }),
+      (x) => (x.data != null ? 'good' : /^(no_key|http_4(?!08|29))/.test(x.error ?? '') ? 'final' : 'again'),
+      { startsAt: ASK_AGAIN_AT_MS, giveUpMs }
+   );
+   if (calls > 1 || value?.data == null) console.warn(JSON.stringify({ evt: 'interview_slow_ai', calls, ms: Date.now() - started, answered: value?.data != null, error: value?.error ?? null }));
+   return value ?? { data: null, error: 'timeout' };
+};
 const explainUser = (i: ExplainInput) =>
    JSON.stringify({
       gap: i.gap,
@@ -395,7 +411,12 @@ export const toExplain = (raw: unknown, i: ExplainInput): ExplainOut | null => {
    const told = daysIn([i.question, i.answer, ...i.earlier.map((e) => e.answered)].join(' \n '));
    const paydays = named.every((d) => told.has(d)) ? named : [];
    // It worked with days they never gave, or says "other days" without knowing which: that is what is still missing.
-   const whichDays = !paydays.length && (named.length > 0 || (reason === 'paydays' && !daysIn(i.answer).size));
+   // (our AI sees in the deposits that we misread, calls it clear, and the detail only they can give was never asked)
+   const gaveDetail = daysIn(i.answer).size > 0 || figures(i.answer).some((f) => f.n >= 100);
+   // (someone paid by the day or the week has no days of the month to give)
+   const onPaydays = i.facts.lines.some((l) => l.startsWith(PAYDAY_FACT) && /15th|month/i.test(l));
+   const whichDays =
+      !paydays.length && (named.length > 0 || (!gaveDetail && (reason === 'paydays' || (onPaydays && (reason === 'amount_misread' || reason === 'missing_page')))));
    const out: ExplainOut = { reason, pick, paydays, ask: null, choices: [], note: line(r.note, 220), why: null };
    if ((r.clear && !whichDays) || i.left <= 0) return out;
    const asked = [i.question, ...i.earlier.map((e) => e.asked)];
@@ -412,7 +433,7 @@ export const toExplain = (raw: unknown, i: ExplainInput): ExplainOut | null => {
 };
 /** What they mean, and the next question. Never throws; null = our AI gave nothing usable (the rules go on without it). */
 export const readExplanation = async (i: ExplainInput, deps: AiDeps): Promise<{ out: ExplainOut | null; error?: string }> => {
-   const { data, error } = await deepseekJson(EXPLAIN_PROMPT, explainUser(i), 420, { ...deps, timeoutMs: deps.timeoutMs ?? EXPLAIN_MS });
+   const { data, error } = await askPatiently(EXPLAIN_PROMPT, explainUser(i), 420, deps);
    if (data == null) return { out: null, error };
    const out = toExplain(data, i);
    return out ? { out } : { out: null, error: 'schema' };
@@ -429,7 +450,7 @@ const openUser = (i: OpenInput) =>
 /** The open question at the end, or none. Never throws; anything not allowed = none. */
 export const writeOpenQuestion = async (i: OpenInput, deps: AiDeps): Promise<OpenOut> => {
    const given = openUser(i);
-   const { data, error } = await deepseekJson(OPEN_PROMPT, given, 300, { ...deps, timeoutMs: deps.timeoutMs ?? EXPLAIN_MS });
+   const { data, error } = await askPatiently(OPEN_PROMPT, given, 300, deps);
    const none = (why: string | null): OpenOut => ({ ask: null, choices: [], note: '', why });
    if (!data || typeof data !== 'object' || Array.isArray(data)) return none(error ?? 'schema');
    const r = data as Record<string, unknown>;
