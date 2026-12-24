@@ -251,6 +251,11 @@
    margin-right: 4px;
    vertical-align: bottom;
 }
+/* Their place in the Mahjid program: a line of its own, so it never pushes out who they are. */
+.bento-ur-who .bento-ur-plan {
+   margin-top: 3px;
+   white-space: normal;
+}
 .bento-ur-cell {
    min-width: 0;
    line-height: 1.25;

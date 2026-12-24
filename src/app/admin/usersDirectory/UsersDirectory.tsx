@@ -10,6 +10,7 @@ import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
 import '@/app/admin/bento/bento.css';
 import '@/app/admin/bento/users.css';
 import { activeDirectoryFilterCount, type NeedsYouChip } from '@/app/admin/directoryLayout';
+import { closedByUs } from '@/app/admin/oldLoanPlans';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import { DirectoryCompare } from '@/app/admin/scorecard/DirectoryCompare';
 import {
@@ -43,9 +44,11 @@ import {
    ROW_COLUMNS,
    type RowCell,
    rowCells,
-   whoFallback
+   whoFallback,
+   withLateCount
 } from '@/app/admin/usersDirectory/personRowModel';
 import { useNearFaces } from '@/app/admin/usersDirectory/useNearFaces';
+import type { PlansByUser } from '@/app/admin/usersDirectory/useOldLoanPlans';
 
 // Admin → Users (/admin/users): stage chips with live counts (Owe now first), who is late right now, and one line per
 // person. Their checks and everything we can do are inside Manage. page.tsx passes the data and the handlers;
@@ -84,7 +87,7 @@ function DirectoryFilter({
 }
 
 /** The one number that matters here: how much is late, and whose it is. */
-function LateBox({ late }: { late: LateNow }) {
+function LateBox({ late, program }: { late: LateNow; program: { people: number; amount: number } | null }) {
    return (
       <section aria-label="Late right now" className="bento-box bento-late" data-testid="late-now" data-tone="nori">
          <div>
@@ -93,6 +96,11 @@ function LateBox({ late }: { late: LateNow }) {
             <p className="bento-late-who">
                <b>{peopleText(late.people.length)}:</b> {lateNames(late.people)}
             </p>
+            {program ? (
+               <p className="bento-late-who ph-no-capture" data-clarity-mask="true" data-testid="late-program">
+                  {formatMoney(program.amount)} of it: {peopleText(program.people)} offered the Mahjid program
+               </p>
+            ) : null}
          </div>
          <img alt="" height={480} src="/admin/moodeng-late.webp" width={361} />
       </section>
@@ -113,14 +121,18 @@ export interface UsersDirectoryProps {
    ages: ReadonlyMap<string, ListAge>;
    /** Everyone's real loans, for due dates and days late. Without them a late row just says "Late". */
    loans?: readonly MoneyLoan[] | null;
+   /** Who is in the Mahjid program (their loan money went to a scammer). */
+   plans?: PlansByUser;
    /** The person whose Manage panel is open ('' = none). */
    selectedUserId: string;
    onSelectUser: (id: string) => void;
    handlers: ManagePanelHandlers;
 }
 
+const NO_PLANS: PlansByUser = new Map();
+
 export default function UsersDirectory({
-   users,
+   users: everyone,
    loaded,
    search,
    onClearSearch,
@@ -130,10 +142,13 @@ export default function UsersDirectory({
    aiReads,
    ages,
    loans,
+   plans = NO_PLANS,
    selectedUserId,
    onSelectUser,
    handlers
 }: UsersDirectoryProps) {
+   const dues = useMemo(() => dueByPerson(loans, Date.now()), [loans]);
+   const users = useMemo(() => everyone.map((u) => withLateCount(u, dues.get(u.id))), [everyone, dues]);
    const [stage, setStage] = useState<StageKey>(DEFAULT_STAGE);
    const [roleFilter, setRoleFilter] = useState<PersonRole>('all');
    const [joinedFilter, setJoinedFilter] = useState<JoinedFilter>('any');
@@ -207,15 +222,19 @@ export default function UsersDirectory({
    const [compare, setCompare] = useState(false);
 
    const now = Date.now();
-   const dues = useMemo(() => dueByPerson(loans, Date.now()), [loans]);
    // From everyone loaded, not from this tab. A linked search only loads the people it found, so no total then.
    const late = loaded && !search && !compare ? lateNow(users, dues) : null;
+   // Late people we offered the program are still late; the box says how much of it is theirs.
+   const offeredLate = late?.people.filter((p) => plans.get(p.id)?.status === 'offered' && dues.has(p.id)) ?? [];
+   const lateProgram = offeredLate.length
+      ? { people: offeredLate.length, amount: offeredLate.reduce((sum, p) => sum + (dues.get(p.id)?.lateAmount ?? 0), 0) }
+      : null;
 
    // Sorted by a check: the last column says that check in words, so the order can be understood.
    const sortCheck = smart || scores.sortKey === 'newest' ? null : scores.sortKey;
    const columns = ROW_COLUMNS[stage].map((label, i) => (i === 2 && sortCheck ? SORT_LABEL[sortCheck] : label));
    const cellsOf = (user: AdminDirectoryUser): [RowCell, RowCell, RowCell] => {
-      const cells = rowCells(user, stage, dues.get(user.id), now);
+      const cells = rowCells(user, stage, dues.get(user.id), now, closedByUs(plans.get(user.id)));
       if (sortCheck) {
          const label = SORT_LABEL[sortCheck];
          const { words, tone } = checkView(sortCheck, scores.stored.get(user.id)?.[sortCheck]);
@@ -382,7 +401,7 @@ export default function UsersDirectory({
          ) : null}
 
          <div className="bento-tray">
-            {late ? <LateBox late={late} /> : null}
+            {late ? <LateBox late={late} program={lateProgram} /> : null}
             {!loaded ? (
                <div aria-hidden="true" className="bento-users-wait">
                   <span />
@@ -412,11 +431,19 @@ export default function UsersDirectory({
                               late={dueState(user, dues.get(user.id)) === 'late' ? lateText(dues.get(user.id)) : null}
                               manage={
                                  open ? (
-                                    <ManagePanel age={ages.get(user.id)} aiRead={aiRead} scores={scores} user={user} {...handlers} />
+                                    <ManagePanel
+                                       age={ages.get(user.id)}
+                                       aiRead={aiRead}
+                                       plan={plans.get(user.id)}
+                                       scores={scores}
+                                       user={user}
+                                       {...handlers}
+                                    />
                                  ) : null
                               }
                               onToggleManage={() => onSelectUser(open ? '' : user.id)}
                               open={open}
+                              plan={plans.get(user.id)}
                               user={user}
                               who={aiRead?.who ?? whoFallback(user, now)}
                            />

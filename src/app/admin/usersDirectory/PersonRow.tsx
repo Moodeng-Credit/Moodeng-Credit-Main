@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import type { AdminCallFace, AdminDirectoryUser } from '@/app/admin/adminSupabase';
 import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
 import { directoryName } from '@/app/admin/directoryLoanFilter';
+import { type OldLoanPlanRow, planMark, planState } from '@/app/admin/oldLoanPlans';
 import { AdminLiveRow } from '@/app/admin/useAdminLive';
 import type { RowCell } from '@/app/admin/usersDirectory/personRowModel';
 
@@ -49,6 +50,8 @@ export interface PersonRowProps {
    cells: readonly [RowCell, RowCell, RowCell];
    /** "4 days late"; null when nothing is late. */
    late: string | null;
+   /** Their place in the Mahjid program, when they are in it. */
+   plan?: OldLoanPlanRow;
    face: AdminCallFace | undefined;
    open: boolean;
    onToggleManage: () => void;
@@ -56,7 +59,7 @@ export interface PersonRowProps {
    manage: ReactNode;
 }
 
-export default function PersonRow({ user, who, cells, late, face, open, onToggleManage, manage }: PersonRowProps) {
+export default function PersonRow({ user, who, cells, late, plan, face, open, onToggleManage, manage }: PersonRowProps) {
    const name = directoryName(user);
    // Tabs without a Due column still say it in words, never by the pink alone.
    const lateWords = cells.some((cell) => cell.kind === 'late') ? null : late;
@@ -81,6 +84,11 @@ export default function PersonRow({ user, who, cells, late, face, open, onToggle
                   {who || lateWords ? (
                      <p data-testid="row-who" title={who}>
                         {lateWords ? <BentoState tone="bad">{lateWords}</BentoState> : null} {who}
+                     </p>
+                  ) : null}
+                  {plan ? (
+                     <p className="bento-ur-plan ph-no-capture" data-clarity-mask="true" data-testid="row-plan" title={planState(plan).text}>
+                        <BentoState tone={planState(plan).tone}>{planMark(plan)}</BentoState>
                      </p>
                   ) : null}
                </div>

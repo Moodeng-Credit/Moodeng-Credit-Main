@@ -57,6 +57,16 @@ export function dueState(u: Pick<AdminDirectoryUser, 'activeLoanCount' | 'overdu
    return due.days < 0 ? 'late' : due.days === 0 ? 'today' : 'later';
 }
 
+/**
+ * The person with the late count the rows go by, so nobody sits under Overdue while their row says "Due today".
+ * Without the loans' dates the list's own count stays. Pure.
+ */
+export function withLateCount(u: AdminDirectoryUser, due: PersonDue | undefined): AdminDirectoryUser {
+   if (!due || u.activeLoanCount <= 0) return u;
+   const count = due.days < 0 ? Math.max(1, u.overdueLoanCount) : 0;
+   return count === u.overdueLoanCount ? u : { ...u, overdueLoanCount: count };
+}
+
 export const lateText = (due: PersonDue | undefined): string => (due ? `${plural(-due.days, 'day')} late` : 'Late');
 
 /* The "Late right now" box. */
@@ -158,9 +168,12 @@ function dueCell(u: AdminDirectoryUser, due: PersonDue | undefined, now: number)
    return date ? { label: 'Due', main: date, sub } : { label: 'Due', main: 'Not due yet', sub, kind: 'quiet' };
 }
 
-/** Loans they really had: a request that is still open, or one that was sent back, is not borrowing. */
-function borrowedCell(u: AdminDirectoryUser): RowCell {
-   const times = u.activeLoanCount + u.paidLoanCount;
+/**
+ * Loans they really had: a request that is still open, or one that was sent back, is not borrowing. `closed` = old loans
+ * we closed for them in the Mahjid program: stored like a sent-back loan, but they did borrow that money.
+ */
+function borrowedCell(u: AdminDirectoryUser, closed: number): RowCell {
+   const times = u.activeLoanCount + u.paidLoanCount + closed;
    if (times <= 0) return { label: 'Borrowed', main: 'Not yet', kind: 'quiet' };
    // The total also counts open requests and refunded loans, so it only shows when there are none of those.
    const total = times === u.borrowedLoanCount ? Number(u.totalBorrowedAmount) || 0 : 0;
@@ -194,10 +207,11 @@ const fundedCell = (u: AdminDirectoryUser): RowCell =>
       : { label: 'Funded', main: 'None yet', kind: 'quiet' };
 
 /** Everyone is a mixed list, so each cell says in words what it is. */
-function loansCell(u: AdminDirectoryUser): RowCell {
+function loansCell(u: AdminDirectoryUser, closed: number): RowCell {
    const label = 'Loans';
    if (Number(u.outstandingDue) > 0) return { ...owesCell(u), label, sub: 'owed' };
    if (u.paidLoanCount > 0) return { label, main: `${u.paidLoanCount} repaid`, kind: 'count' };
+   if (closed > 0) return { label, main: `${closed} closed by us`, kind: 'count' };
    if (u.lentLoanCount > 0) return { label, main: `${u.lentLoanCount} funded`, kind: 'count' };
    return { label, main: 'None yet', kind: 'quiet' };
 }
@@ -219,29 +233,38 @@ function nowCell(u: AdminDirectoryUser, due: PersonDue | undefined, now: number)
    return { ...stepCell(u, now), label };
 }
 
-/** A person's three cells under a tab, in the order of ROW_COLUMNS. Never an empty zero. Pure. */
-export function rowCells(u: AdminDirectoryUser, stage: StageKey, due: PersonDue | undefined, now: number): [RowCell, RowCell, RowCell] {
+/**
+ * A person's three cells under a tab, in the order of ROW_COLUMNS. Never an empty zero. `closed` = how many of their old
+ * loans the Mahjid program closed. Pure.
+ */
+export function rowCells(
+   u: AdminDirectoryUser,
+   stage: StageKey,
+   due: PersonDue | undefined,
+   now: number,
+   closed = 0
+): [RowCell, RowCell, RowCell] {
    const joined = dateCell('Joined', u.created_at, now, 'Not known');
    switch (stage) {
       case 'owe':
       case 'overdue':
-         return [owesCell(u), dueCell(u, due, now), borrowedCell(u)];
+         return [owesCell(u), dueCell(u, due, now), borrowedCell(u, closed)];
       case 'asked':
-         return [owesCell(u), dateCell('Last loan activity', u.lastLoanAt, now, 'Not known'), borrowedCell(u)];
+         return [owesCell(u), dateCell('Last loan activity', u.lastLoanAt, now, 'Not known'), borrowedCell(u, closed)];
       case 'can_borrow':
          return [
             { label: 'Limit', main: formatMoney(getEffectiveCreditLimit(u.cs, true)), kind: 'money' },
             dateCell('Last loan', u.lastLoanAt, now, 'None yet'),
-            borrowedCell(u)
+            borrowedCell(u, closed)
          ];
       case 'signing_up':
          return [joined, stepCell(u, now), seenCell(u, now)];
       case 'rejected':
-         return [joined, borrowedCell(u), seenCell(u, now)];
+         return [joined, borrowedCell(u, closed), seenCell(u, now)];
       case 'lenders':
          return [fundedCell(u), dateCell('Last loan', u.lastLoanAt, now, 'None yet'), joined];
       case 'everyone':
-         return [loansCell(u), nowCell(u, due, now), joined];
+         return [loansCell(u, closed), nowCell(u, due, now), joined];
    }
 }
 

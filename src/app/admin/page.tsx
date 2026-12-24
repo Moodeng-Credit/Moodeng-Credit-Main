@@ -35,6 +35,7 @@ import { formatDate, formatMoney, hasPositivePoints, isUserVerified, roleLabel }
 import UsersDirectory from '@/app/admin/usersDirectory/UsersDirectory';
 import { useAiReads } from '@/app/admin/usersDirectory/useAiReads';
 import { useListAges } from '@/app/admin/usersDirectory/useListAges';
+import { useOldLoanPlans } from '@/app/admin/usersDirectory/useOldLoanPlans';
 import { TAB_HINTS } from '@/app/admin/adminSearchHints';
 import { deriveBorrowerStatus } from '@/app/admin/adminStatus';
 import LoanRequestDetail from '@/app/admin/LoanRequestDetail';
@@ -44,6 +45,7 @@ import AdminStatusBadge from '@/app/admin/AdminStatusBadge';
 import type { AdminSearchResult } from '@/app/admin/adminSearchModel';
 import { needsYouChips } from '@/app/admin/directoryLayout';
 import { type EmptyTwin, hideEmptyTwins, loadEmptyTwins } from '@/app/admin/emptyTwins';
+import { isFreshRequest } from '@/app/admin/freshRequest';
 import { AdminLiveProvider, useAdminLiveReload } from '@/app/admin/useAdminLive';
 import { formatPointsMajor, iouPointsAwardRules, loanFundingPointsPerUsdc, pointsAwardRules, trustPointsAwardRules } from '@/shared/points';
 import type { RootState } from '@/store/store';
@@ -224,15 +226,18 @@ function AdminPanel() {
    const [loading, setLoading] = useState(true);
    const [adminDataLoading, setAdminDataLoading] = useState(false);
    const [adminDataLoaded, setAdminDataLoaded] = useState(false);
+   const directoryPlans = useOldLoanPlans(activeTab === 'users' && adminDataLoaded, users);
 
    const currentAdminName = useMemo(
       () => admin?.display_name ?? reduxUser?.username ?? 'Moodeng admin',
       [admin?.display_name, reduxUser?.username]
    );
    const adminInitial = currentAdminName.trim().charAt(0).toUpperCase() || 'M';
+   // Asked in the last 7 days: the same rule as the "Asked for a loan" list.
+   const freshRequestCount = loanRequests.filter((request) => isFreshRequest(request)).length;
    // "Needs you" strip on the directory: only numbers this page has already loaded.
    const directoryNeedsYou = needsYouChips({
-      openRequests: overview?.openLoanRequestCount ?? 0,
+      openRequests: freshRequestCount,
       overdueLoans: overview?.defaultedLoanCount ?? 0,
       callDecisions: callApprovalCount,
       dailyCheckIssues: integrityRun?.issue_count ?? 0,
@@ -242,7 +247,7 @@ function AdminPanel() {
    const tasks = homeTasks({
       overdueLoans: overview?.defaultedLoanCount ?? 0,
       callDecisions: callApprovalCount,
-      openRequests: overview?.openLoanRequestCount ?? 0,
+      openRequests: freshRequestCount,
       preScreenings: queueCounts.preScreenings,
       incomeDocs: queueCounts.incomeDocs,
       recoveryCases: overview?.recoveryReviewCount ?? 0
@@ -663,6 +668,7 @@ function AdminPanel() {
             <UsersDirectory
                users={listUsers}
                loans={homeLoans}
+               plans={directoryPlans}
                loaded={adminDataLoaded}
                search={search}
                onClearSearch={() => void clearLinkedSearch()}

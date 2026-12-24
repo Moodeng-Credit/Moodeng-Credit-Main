@@ -51,7 +51,7 @@ export function homeTasks(c: HomeCounts): HomeTask[] {
          short: 'Loan requests',
          count: c.openRequests,
          title: `${plural(c.openRequests, 'loan request')} open`,
-         detail: 'Asked for a loan, not funded yet',
+         detail: 'Asked in the last 7 days, not funded yet',
          tab: 'requests',
          tone: 'warn'
       },

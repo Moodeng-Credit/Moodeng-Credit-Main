@@ -1,8 +1,9 @@
 import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
 
 // Admin → Users: the stage tabs (Owe now, Overdue, Asked for a loan, …) and each tab's "Smart order". Built only
-// from what the list already loads per person (loan counts, money owed, loan_access_status, role, dates). The tabs
-// are filters, not a partition: someone overdue is in Owe now and in Overdue. Pure: no I/O, no clock, no React.
+// from what the list already loads per person (loan counts, money owed, loan_access_status, role, dates). Someone who
+// owes is in Owe now or in Overdue, never both (George 2026-12-24); the other tabs are filters and can overlap.
+// Pure: no I/O, no clock, no React.
 
 export type StageKey = 'owe' | 'overdue' | 'asked' | 'can_borrow' | 'signing_up' | 'rejected' | 'lenders' | 'everyone';
 
@@ -39,7 +40,7 @@ export const DEFAULT_STAGE: StageKey = 'owe';
 export function inStage(u: StagePerson, stage: StageKey): boolean {
    switch (stage) {
       case 'owe':
-         return u.activeLoanCount > 0;
+         return u.activeLoanCount > 0 && u.overdueLoanCount === 0;
       case 'overdue':
          return u.overdueLoanCount > 0;
       case 'asked':
@@ -77,7 +78,7 @@ const time = (iso: string | null | undefined): number => {
 };
 
 /**
- * A tab's "Smart order": Owe now and Overdue = overdue people first, then the most owed; Asked for a loan = the
+ * A tab's "Smart order": Owe now and Overdue = the most owed first; Asked for a loan = the
  * newest loan activity first; every other tab = newest joined first. People with no date go last; ties keep the
  * order they came in. Returns a new array. Pure.
  */
@@ -89,8 +90,6 @@ export function stageOrder<T extends StagePerson>(users: readonly T[], stage: St
    };
    if (stage === 'owe' || stage === 'overdue') {
       indexed.sort((a, b) => {
-         const late = Number(b.u.overdueLoanCount > 0) - Number(a.u.overdueLoanCount > 0);
-         if (late) return late;
          const owed = (Number(b.u.outstandingDue) || 0) - (Number(a.u.outstandingDue) || 0);
          return owed || a.i - b.i;
       });
@@ -102,9 +101,9 @@ export function stageOrder<T extends StagePerson>(users: readonly T[], stage: St
    return indexed.map((x) => x.u);
 }
 
-/** The words for a tab's Smart order, for the line under the tabs ("66 people · overdue first, then most owed"). */
+/** The words for a tab's Smart order, for the line under the tabs ("66 people · most owed first"). */
 export function stageOrderText(stage: StageKey): string {
-   if (stage === 'owe' || stage === 'overdue') return 'overdue first, then most owed';
+   if (stage === 'owe' || stage === 'overdue') return 'most owed first';
    if (stage === 'asked') return 'newest request first';
    return 'newest joined first';
 }

@@ -76,6 +76,14 @@ export const planState = (r: OldLoanPlanRow): { tone: 'good' | 'warn' | 'plain';
    return { tone: 'good', text: `${usd(r.left)} of ${usd(r.owed)} left, ${usd(r.per_loan)} a loan` };
 };
 
+/** Their mark on the Users list: "Mahjid program, $15.50 left". */
+export const planMark = (r: OldLoanPlanRow): string => {
+   const where = { offered: 'no yes yet', active: `${usd(r.left)} left`, done: 'all paid back', closed: 'repaid it themselves' };
+   return `Mahjid program, ${where[r.status]}`;
+};
+/** Old loans we closed for them: stored as refunded, so the loan counts leave them out. */
+export const closedByUs = (r: OldLoanPlanRow | undefined): number => (r && (r.status === 'active' || r.status === 'done') ? 1 : 0);
+
 /** "Started 24 Dec, they said yes in the app" */
 export const startedLine = (r: OldLoanPlanRow) =>
    r.started_at ? `Started ${day(r.started_at)}, ${r.started_via === 'app' ? 'they said yes in the app' : 'by the team'}` : null;

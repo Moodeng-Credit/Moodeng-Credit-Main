@@ -1,6 +1,7 @@
 import type { MoneyLoan } from '@/app/admin/adminHomeModel';
 import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/calendarModel';
 import type { FormCheck } from '@/app/admin/callFormCheck';
+import { isFreshRequest } from '@/app/admin/freshRequest';
 import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
 import { messengerReadByUser, type MessengerReadState } from '@/app/admin/messengerReadModel';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
@@ -98,6 +99,7 @@ export interface AdminDirectoryUser {
    nal: number | null;
    created_at: string | null;
    updated_at: string | null;
+   /** Loan requests from the last 7 days (freshRequest.ts); older ones no longer count as asking. */
    openRequestCount: number;
    borrowedLoanCount: number;
    activeLoanCount: number;
@@ -497,7 +499,7 @@ async function buildDirectoryRows(
          nal: row.nal ?? null,
          created_at: row.created_at ?? null,
          updated_at: row.updated_at ?? null,
-         openRequestCount: openRequests.length,
+         openRequestCount: openRequests.filter((loan) => isFreshRequest(loan, now)).length,
          borrowedLoanCount: borrowedLoans.length,
          activeLoanCount: activeLoans.length,
          overdueLoanCount: overdueLoans.length,
