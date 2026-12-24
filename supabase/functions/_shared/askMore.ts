@@ -70,6 +70,9 @@ export const nextRound = <Q extends AskQuestion>(asked: readonly Q[], still: rea
    return added.length ? { questions: [...asked, ...added], added, round, answers_reviewed_at: null } : null;
 };
 
+/** Their answers our own papers speak against (notAddingUp.ts `debts_answer`). Pure. */
+export const againstPapers = (doubts: Doubts | null): Doubts['lines'] => (doubts?.lines ?? []).filter((l) => l.key === 'debts_answer');
+
 // ── at the loan request ────────────────────────────────────────────────────────────────────────────────────
 /** What the risk check's AI wrote for the borrower (riskVerdict.ts ask_borrower), as clean questions. Pure. */
 export const toAskBorrower = (raw: unknown): AskQuestion[] =>
@@ -88,7 +91,7 @@ export const REQUEST_MAX = 3;
 /** What our code found first (its words are fixed), then the AI's. Ids say where each came from. Pure. */
 export const requestQuestions = (doubts: Doubts | null, ai: readonly AskQuestion[], before: readonly Asked[]): AskQuestion[] => {
    const ours = (doubts?.lines ?? []).flatMap((l): AskQuestion[] =>
-      l.borrower ? [{ id: `d_${l.key}`, team: `${l.text} ${l.ask}`.slice(0, 300), ...l.borrower, kind: 'text' }] : []
+      l.borrower ? [{ id: `d_${l.key}`, team: `${l.text} ${l.ask}`.slice(0, 300), ...l.borrower, kind: l.borrower.kind ?? 'text' }] : []
    );
    const first = freshQuestions(ours, before);
    const rest = freshQuestions(ai.map((q, i) => ({ ...q, id: `l_q${i + 1}` })), [...before, ...first]);

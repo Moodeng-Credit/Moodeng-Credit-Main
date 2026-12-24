@@ -791,6 +791,38 @@ describe('a loan on the payslip next to "no loan"', () => {
       );
       expect(found.clear).not.toContain('debts');
    });
+   // The same day: "a one time deduction", and two payslips took it. Nobody noticed.
+   it('their answer about the loan is held against all their payslips', () => {
+      const scans = [slip(claim), slip(claim, { period_end: '2026-11-15' })];
+      const said = (a: string) => ({
+         doc_type: 'payslip',
+         created_at: '2026-12-10T02:00:00Z',
+         files: [{ path: 'u/slip.jpg' }],
+         extracted: { period_end: '2026-11-30', payslip: { gross_pay: 10000, net_pay: 8400, total_deductions: 1600 } },
+         answers: [{ id: 'd_debts_payslip', a }]
+      });
+      const debtsOf = (input: Record<string, unknown>) =>
+         notAddingUp({ ...base, ...no, ...input }).lines.filter((l) => l.topic === 'debts');
+      const once = 'Nothing left. It was a one time deduction.';
+      const [line, ...rest] = debtsOf({ scans, docs: [said(once)] });
+      expect([line.key, rest.length]).toEqual(['debts_answer', 0]);
+      expect(line.text).toBe(
+         'Asked about “Demo Salary Loan”, they said “Nothing left. It was a one time deduction”. But 2 payslips each take ₱1,000 for it.'
+      );
+      expect(line.borrower?.kind).toBe('photo');
+      // One payslip, also when it was read twice: nothing speaks against it. The team sees what they said.
+      for (const one of [[slip(claim)], [slip(claim), slip(claim)]]) {
+         const [l] = debtsOf({ scans: one, docs: [said(once)] });
+         expect([l.key, l.borrower]).toEqual(['debts_payslip', undefined]);
+         expect(l.text).toContain('Asked in the app, they said “Nothing left.');
+      }
+      // Another amount is another deduction, and an answer that fits is not doubted.
+      const other = slip([...claim.slice(0, 1), ['Demo Salary Loan', 400]], { period_end: '2026-11-15' });
+      expect(debtsOf({ scans: [slip(claim), other], docs: [said(once)] })[0].key).toBe('debts_payslip');
+      expect(debtsOf({ scans, docs: [said('₱3,000 left, last payment in January')] })[0].key).toBe('debts_payslip');
+      // Not asked yet: the question says on how many payslips it is.
+      expect(debtsOf({ scans, docs: [] })[0].borrower?.en).toContain('2 of your payslips each show ₱1,000');
+   });
    it('only subtotals were read: the paper’s own check knows the loan', () => {
       const doc = {
          doc_type: 'payslip',
