@@ -3,7 +3,7 @@
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import { type AdminCallFace, adminRequestApprove, turnDownRequest } from '@/app/admin/adminSupabase';
 import { afterAsk } from '@/app/admin/askPapers';
@@ -30,6 +30,8 @@ import { answerRows, type DossierLoad, dueWords, moveOf } from '@/app/admin/requ
 import RequestWho from '@/app/admin/RequestWho';
 import { sharedDossier } from '@/app/admin/sharedLoads';
 import TeamNotes from '@/app/admin/TeamNotes';
+import { saveTrail } from '@/app/admin/trail/adminTrail';
+import type { PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 import { useRequestFiles } from '@/app/admin/useRequestFiles';
 
 const STEP_LOOK: Record<StepState, { tone: BentoTone; said: string }> = {
@@ -80,15 +82,18 @@ type Props = {
    onDone: (message: string) => Promise<void>;
    onRemove?: (loanId: string) => boolean;
    onWhole?: () => void;
+   /** The list this request was opened from, so the person page can go back to it and step on. */
+   trail?: PersonLinkTrail;
 };
 
 /**
  * One request, opened: who they are and every time they borrowed, the purple box with the amount and the decision, one
  * row for each thing they answered and sent, and everything in full under it.
  */
-export default function RequestPanel({ row, face, now, closed, indonesian, nameRef, onClose, onDone, onRemove, onWhole }: Props) {
+export default function RequestPanel({ row, face, now, closed, indonesian, nameRef, onClose, onDone, onRemove, onWhole, trail }: Props) {
    const files = useRequestFiles(row.userId, row.papers);
    const { d, again } = useDossier(row.userId);
+   const location = useLocation();
    const panel = useRef<HTMLDivElement>(null);
    const [doing, setDoing] = useState<Doing | null>(null);
    const [note, setNote] = useState('');
@@ -185,6 +190,9 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
       />
    ) : null;
    const page = `/admin/user/${row.userId}`;
+   const rememberList = () => {
+      if (trail) saveTrail({ ...trail, path: trail.path ?? `${location.pathname}${location.search}`, scrollY: window.scrollY });
+   };
 
    return (
       <div
@@ -322,7 +330,7 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
                            </button>
                         ) : null}
                         {elsewhere ? (
-                           <Link to={page} className="bento-btn" data-kind="go">
+                           <Link to={page} onClick={rememberList} className="bento-btn" data-kind="go">
                               Decide on their page
                            </Link>
                         ) : null}
@@ -342,7 +350,7 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
             </section>
 
             <div className="bento-box bento-quiet">
-               <Link to={page} className="bento-link">
+               <Link to={page} onClick={rememberList} className="bento-link">
                   Open their page <ArrowRight aria-hidden className="size-[18px]" strokeWidth={2.6} />
                </Link>
                {requestId && onRemove ? (

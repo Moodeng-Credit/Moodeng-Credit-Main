@@ -6,13 +6,15 @@ import type { AdminCallApprovalRow } from '@/app/admin/adminSupabase';
 // A call counts as "now" from this long before its start — the host may open the panel early.
 export const NOW_WINDOW_MIN = 10;
 
-// Undecided calls older than this stop asking for a decision and move to Completed as "not marked" —
-// unless their call request is still pending, which keeps them waiting until someone decides.
+// Someone already approved for loans whose call was never marked is asked about for this long, then moves to
+// Completed as "not marked": the loan decision was made without the call. Anyone still without a decision stays
+// under "Still to decide" as long as the list has them (the server sends the last 30 days).
 export const DECIDE_WINDOW_H = 48;
 
 export type CallResult = 'approved' | 'no_show' | 'rejected' | 'unmarked';
 
 export interface CallApprovalGroups {
+   // Every call that needs a decision, oldest first. Its length is THE number of calls to decide.
    needsDecision: AdminCallApprovalRow[];
    upcoming: AdminCallApprovalRow[];
    // Completed calls, newest first (by decision time, else call time).
@@ -23,6 +25,20 @@ const startMs = (row: AdminCallApprovalRow) => (row.callStartsAt ? Date.parse(ro
 
 // A no-call approval request (loan flow 'approval'): decided with Approve / Reject.
 export const isApprovalRequest = (row: AdminCallApprovalRow) => row.request !== null && row.request.kind !== 'call';
+
+// They came to the call, but nobody has said yes or no to loans yet.
+export const cameNotDecided = (row: AdminCallApprovalRow) =>
+   row.outcome === 'attended' && row.loanAccessStatus !== 'approved' && row.loanAccessStatus !== 'rejected';
+
+// The call is settled: rejected, a no-show, or they came and were approved.
+const isSettled = (row: AdminCallApprovalRow) => row.loanAccessStatus === 'rejected' || (row.outcome !== null && !cameNotDecided(row));
+
+// Is this call, which has started or has no time, still without a decision?
+const stillToDecide = (row: AdminCallApprovalRow, now: number): boolean => {
+   if (isSettled(row)) return false;
+   if (row.request || row.loanAccessStatus !== 'approved') return true;
+   return startMs(row) >= now - DECIDE_WINDOW_H * 3600000;
+};
 
 // How a completed call ended.
 export const callResult = (row: AdminCallApprovalRow): CallResult => {
@@ -48,10 +64,8 @@ export const groupCallApprovals = (rows: AdminCallApprovalRow[], now: number): C
          continue;
       }
       const start = startMs(row);
-      if (Number.isNaN(start)) continue;
-      if (row.outcome || row.loanAccessStatus === 'rejected') completed.push(row);
-      else if (start > now + NOW_WINDOW_MIN * 60000) upcoming.push(row);
-      else if (start >= now - DECIDE_WINDOW_H * 3600000 || row.request) needsDecision.push(row);
+      if (!row.outcome && !isSettled(row) && start > now + NOW_WINDOW_MIN * 60000) upcoming.push(row);
+      else if (stillToDecide(row, now)) needsDecision.push(row);
       else completed.push(row);
    }
    const byStart = (a: AdminCallApprovalRow, b: AdminCallApprovalRow) =>
@@ -60,6 +74,40 @@ export const groupCallApprovals = (rows: AdminCallApprovalRow[], now: number): C
    upcoming.sort(byStart);
    completed.sort((a, b) => completedAtMs(b) - completedAtMs(a));
    return { needsDecision, upcoming, completed };
+};
+
+// When someone started waiting for a decision: their call, else when they asked. Null when neither is known.
+const waitingSinceMs = (row: AdminCallApprovalRow): number | null => {
+   const at = startMs(row) || Date.parse(row.request?.createdAt ?? '');
+   return Number.isNaN(at) ? null : at;
+};
+
+// "waiting 3 days", counted in whole days.
+export const waitingLabel = (row: AdminCallApprovalRow, now: number): string => {
+   const since = waitingSinceMs(row);
+   if (since === null) return 'waiting, no call time';
+   const days = Math.floor((now - since) / 86400000);
+   if (days < 1) return 'waiting less than a day';
+   return `waiting ${days} ${days === 1 ? 'day' : 'days'}`;
+};
+
+// Has the call started (or was there never a time)? Only then can it be decided from the call sheet unasked.
+export const callIsDue = (row: AdminCallApprovalRow, now: number): boolean => !(startMs(row) > now);
+
+// The next call to decide after `current`, in the order of the list (oldest first), back to the top at the end.
+// `current` may already be decided and gone from `rows`. People in `skip` ("decide later") are passed over.
+export const nextToDecide = (
+   rows: AdminCallApprovalRow[],
+   current: AdminCallApprovalRow,
+   now: number,
+   skip: ReadonlySet<string> = new Set()
+): AdminCallApprovalRow | null => {
+   const list = groupCallApprovals(rows, now).needsDecision.filter((r) => callIsDue(r, now));
+   const free = (r: AdminCallApprovalRow) => r.userId !== current.userId && !skip.has(r.userId);
+   const place = list.findIndex((r) => r.userId === current.userId);
+   const at = waitingSinceMs(current) ?? 0;
+   const after = place >= 0 ? list.slice(place + 1) : list.filter((r) => (waitingSinceMs(r) ?? 0) >= at);
+   return after.find(free) ?? list.find(free) ?? null;
 };
 
 // "in 12 min" / "started 5 min ago" / "2 h ago" — the call's start relative to now.
@@ -100,7 +148,7 @@ export interface CallLine {
 
 export const buildCallLine = (groups: CallApprovalGroups, now: number): CallLine => {
    // Calls about to start sit under "needs a decision" in the groups; on the line they are still ahead.
-   const notStarted = (r: AdminCallApprovalRow) => !isApprovalRequest(r) && startMs(r) > now;
+   const notStarted = (r: AdminCallApprovalRow) => !isApprovalRequest(r) && !r.outcome && startMs(r) > now;
    const ahead = [...groups.needsDecision.filter(notStarted), ...groups.upcoming];
    return {
       onNow: groups.needsDecision.filter((r) => isLiveNow(r, now)),
@@ -129,10 +177,10 @@ export const buildDaySchedule = (rows: AdminCallApprovalRow[], now: number, dayS
       const start = startMs(row);
       if (Number.isNaN(start) || start < dayStart || start >= dayEnd) continue;
       let state: ScheduleState;
-      if (row.outcome || row.loanAccessStatus === 'rejected') state = callResult(row);
+      if (isSettled(row)) state = callResult(row);
       else if (isLiveNow(row, now)) state = 'now';
-      else if (start > now) state = row.userId === nextId ? 'next' : 'upcoming';
-      else state = start >= now - DECIDE_WINDOW_H * 3600000 || row.request ? 'waiting' : 'unmarked';
+      else if (start > now && !row.outcome) state = row.userId === nextId ? 'next' : 'upcoming';
+      else state = stillToDecide(row, now) ? 'waiting' : 'unmarked';
       entries.push({ row, startMs: start, state });
    }
    return entries.sort((a, b) => a.startMs - b.startMs);

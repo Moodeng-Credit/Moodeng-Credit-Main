@@ -385,7 +385,7 @@ describe('stuck people: Home, the person page, and where a row leads', () => {
       const labels = (id: string) => rowLinks(row(id)).map((l) => l.label);
       expect(labels('u-ana')).toEqual(['Open profile', 'Open in New applicants', 'Open Pre-screening']);
       expect(labels('u-bea')).toEqual(['Open profile', 'Open their request']);
-      expect(labels('u-carlo')).toEqual(['Open profile', 'Open Call approvals']);
+      expect(labels('u-carlo')).toEqual(['Open profile', 'Open Calls']);
       expect(labels('u-elmer')).toEqual(['Open profile', 'Open Waiting to book']);
       expect(labels('u-gino')).toEqual(['Open profile']);
       // The Requests page has a loan form for 7 days after they last touched it.

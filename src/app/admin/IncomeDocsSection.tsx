@@ -2,15 +2,35 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { type AdminIncomeDocument, decideIncomeDocument, incomeDocumentUrl, listIncomeDocuments } from '@/app/admin/adminSupabase';
-import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
+import {
+   type AdminIncomeDocument,
+   decideIncomeDocument,
+   INCOME_DOC_SELECT,
+   incomeDocumentUrl,
+   listIncomeDocuments
+} from '@/app/admin/adminSupabase';
+import {
+   loadIncomePapersToDecide,
+   type PaperToDecide,
+   personUndecided,
+   rowsInQueue,
+   waitingText,
+   withOlderRows
+} from '@/app/admin/approvals/papersToDecide';
+import { usePaperQueueLive, useShowParam } from '@/app/admin/approvals/usePaperList';
+import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 import { paperWorries } from '@/app/admin/proof/paperWorries';
 import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
+import PersonLink from '@/app/admin/trail/PersonLink';
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 import { claimedIncome, isPlacedBand } from '../../../supabase/functions/_shared/saidPay';
 
 const personLabel = (p: AdminIncomeDocument['user']) =>
    p ? p.display_name?.trim() || (p.username ? `@${p.username}` : 'Unknown') : 'Deleted account';
+
+const pill = 'rounded-full bg-[#241044] px-4 py-1.5 text-sm font-black text-[#a89bb8]';
+const pillOn = 'rounded-full bg-amber-500 px-4 py-1.5 text-sm font-black text-[#1a0f2e]';
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
 
@@ -130,7 +150,13 @@ export default function IncomeDocsSection({
    const [loading, setLoading] = useState(true);
    const [error, setError] = useState<string | null>(null);
    const [openRows, setOpenRows] = useState<string | null>(null);
-   const [showReviewed, setShowReviewed] = useState(false);
+   // What still needs a decision (papersToDecide.ts), the longest wait first; null until it has loaded.
+   const [queue, setQueue] = useState<PaperToDecide[] | null>(null);
+   // The list opens on those; ?show=all shows every paper.
+   const [show, setShow] = useShowParam();
+   const everything = show === 'all';
+   // A decided paper whose buttons were brought back with "Change decision".
+   const [changing, setChanging] = useState<string | null>(null);
    const [busy, setBusy] = useState<string | null>(null);
    const [declining, setDeclining] = useState<string | null>(null);
    const [reasons, setReasons] = useState<Record<string, string>>({});
@@ -140,18 +166,33 @@ export default function IncomeDocsSection({
    const load = useCallback(async () => {
       setLoading(true);
       try {
-         setDocs(await (userId ? sharedIncomeDocs(userId) : listIncomeDocuments()));
+         if (userId) setDocs(await sharedIncomeDocs(userId));
+         else {
+            const [newest, waiting] = await Promise.all([listIncomeDocuments(), loadIncomePapersToDecide()]);
+            setDocs(
+               await withOlderRows(newest, [focusId, ...waiting.map((p) => p.id)], async (ids) => {
+                  const { data, error: olderError } = await getSupabaseBrowserClient()
+                     .from('income_documents')
+                     .select(INCOME_DOC_SELECT)
+                     .in('id', ids);
+                  if (olderError) throw olderError;
+                  return (data ?? []) as unknown as AdminIncomeDocument[];
+               })
+            );
+            setQueue(waiting);
+         }
          setError(null);
       } catch (err) {
          setError(errorMessage(err));
       } finally {
          setLoading(false);
       }
-   }, [userId]);
+   }, [userId, focusId]);
 
    useEffect(() => {
       void load();
    }, [load]);
+   usePaperQueueLive(!userId, queue, loadIncomePapersToDecide, load);
 
    const openFile = useCallback(async (path: string) => {
       try {
@@ -166,10 +207,12 @@ export default function IncomeDocsSection({
       setError(null);
       try {
          await decideIncomeDocument(doc.id, decision, reason);
+         homeWorkDone('income-docs');
          setDocs((prev) =>
             prev.map((d) => (d.id === doc.id ? { ...d, decision, decision_reason: reason, decided_at: new Date().toISOString() } : d))
          );
          setDeclining(null);
+         setChanging(null);
       } catch (err) {
          setError(errorMessage(err));
       } finally {
@@ -177,23 +220,19 @@ export default function IncomeDocsSection({
       }
    }, []);
 
-   // Yours to decide: no decision yet, not already sent back to the borrower to fix, and not from an
-   // account already rejected. Sent back to the borrower but with fraud signs (risk red) stays on the list.
-   const toReview = docs.filter(incomeDocWaiting);
-   const rejectedAccount = (d: AdminIncomeDocument) => d.user?.loan_access_status === 'rejected';
-   // Sent back to fix: still listed (newest first, like everything else) so the upload can be seen
-   // and approved anyway, but not counted as "to review".
-   const resent = docs.filter((d) => !d.decision && !rejectedAccount(d) && d.verdict === 'resend' && d.risk !== 'red');
+   // Yours to decide. One decided just now stays in its place until the next load, so a slip can be put right.
+   const queueDocs = rowsInQueue(docs, queue ?? []);
+   const toDecide = new Set(queueDocs.filter((d) => !d.decision).map((d) => d.id));
+   // Sent back to the borrower to fix: waiting on them, so only under Everything.
+   const resent = docs.filter((d) => !d.decision && d.user && personUndecided(d.user) && d.verdict === 'resend' && d.risk !== 'red');
    const focused = docs.find((d) => d.id === focusId);
    const sinceMs = since ? Date.parse(since) : NaN;
    const shown = userId
       ? Number.isNaN(sinceMs)
          ? docs
          : docs.filter((d) => Date.parse(d.created_at) >= sinceMs)
-      : [
-           ...(focused ? [focused] : []),
-           ...(showReviewed ? docs : docs.filter((d) => !d.decision && !rejectedAccount(d))).filter((d) => d !== focused)
-        ];
+      : [...(focused ? [focused] : []), ...(everything ? docs : queueDocs).filter((d) => d !== focused)];
+   const trail = userId ? undefined : { label: 'Income papers', ids: shown.map((d) => d.user?.id) };
 
    useEffect(() => {
       if (!loading) onCount?.(shown.length);
@@ -201,7 +240,9 @@ export default function IncomeDocsSection({
 
    useEffect(() => {
       if (focused) document.getElementById(`income-doc-${focused.id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-   }, [focused]);
+      // Once per paper: a reload in the background must not pull the page back to it.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [focused?.id]);
 
    if (since && !shown.length) return null;
 
@@ -225,24 +266,26 @@ export default function IncomeDocsSection({
             <div className="flex flex-wrap items-end justify-between gap-3">
                <div>
                   <h2 className="break-words text-2xl font-black sm:text-3xl">
-                     Income docs{' '}
-                     <span className="text-base font-bold text-[#a89bb8]">
-                        ({toReview.length} to review{resent.length ? ` · ${resent.length} asked to resend` : ''})
-                     </span>
+                     Income papers{' '}
+                     {queue ? (
+                        <span className="text-base font-bold text-[#a89bb8]">
+                           ({toDecide.size} need a decision
+                           {resent.length ? ` · ${resent.length} waiting on the borrower to send again` : ''})
+                        </span>
+                     ) : null}
                   </h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     Proof of income borrowers send from moodeng.app/documents. The AI reads the files; numbers, checks and the score are
-                     worked out in code. The score isn&apos;t a tested prediction yet — compare it with repayments once ~30 loans above $60
-                     have come due.
+                     Proof of income borrowers send from moodeng.app/documents. The AI reads the files and gives a score; the score is not a
+                     proven prediction yet. Papers from people already approved, rejected or banned are under Everything, which shows the
+                     newest 100.
                   </p>
                </div>
-               <div className="flex gap-2">
-                  <button
-                     type="button"
-                     onClick={() => setShowReviewed((v) => !v)}
-                     className="rounded-full bg-[#241044] px-4 py-1.5 text-sm font-black text-[#a89bb8]"
-                  >
-                     {showReviewed ? 'Hide decided' : 'Show decided + rejected too'}
+               <div className="flex flex-wrap gap-2">
+                  <button aria-pressed={!everything} type="button" onClick={() => setShow(null)} className={everything ? pill : pillOn}>
+                     Needs a decision{queue ? ` (${toDecide.size})` : ''}
+                  </button>
+                  <button aria-pressed={everything} type="button" onClick={() => setShow('all')} className={everything ? pillOn : pill}>
+                     Everything
                   </button>
                   <button
                      type="button"
@@ -255,8 +298,10 @@ export default function IncomeDocsSection({
             </div>
          )}
          {error ? <p className="text-sm font-bold text-red-300">{error}</p> : null}
-         {!shown.length && !loading ? (
-            <p className="text-base font-bold text-[#6f6385]">{userId ? 'No proof of income sent yet.' : 'Nothing to review.'}</p>
+         {!shown.length && !loading && !error ? (
+            <p className="text-base font-bold text-[#6f6385]">
+               {userId ? 'No proof of income sent yet.' : everything ? 'No papers yet.' : 'No paper is waiting for a decision.'}
+            </p>
          ) : null}
 
          <ul className="space-y-3">
@@ -292,7 +337,18 @@ export default function IncomeDocsSection({
                                  </span>
                               ) : null}
                               {doc.score != null ? <span className="mr-2 rounded-lg bg-white/10 px-2 py-0.5">{doc.score}/100</span> : null}
-                              {personLabel(doc.user)}
+                              {trail && doc.user ? (
+                                 <PersonLink className="underline underline-offset-4" trail={trail} userId={doc.user.id}>
+                                    {personLabel(doc.user)}
+                                 </PersonLink>
+                              ) : (
+                                 personLabel(doc.user)
+                              )}
+                              {toDecide.has(doc.id) ? (
+                                 <span className="ml-2 rounded-lg bg-amber-500 px-2 py-0.5 text-sm font-black text-[#1a0f2e]">
+                                    {waitingText(doc.created_at)}
+                                 </span>
+                              ) : null}
                            </p>
                            <p className="text-sm font-medium text-[#a89bb8]">
                               {(doc.doc_type ?? 'document').replace(/_/g, ' ')} · sent {bkk(doc.created_at)}
@@ -326,22 +382,57 @@ export default function IncomeDocsSection({
                                  {openRows === doc.id ? 'Hide rows' : `Rows (${rowCount})`}
                               </button>
                            ) : null}
-                           <button
-                              type="button"
-                              disabled={busy === doc.id}
-                              onClick={() => void decide(doc, 'approved', null)}
-                              className="rounded-xl bg-emerald-600 px-3 py-1.5 text-sm font-black text-white disabled:opacity-50"
-                           >
-                              ✅ Approve
-                           </button>
-                           <button
-                              type="button"
-                              disabled={busy === doc.id}
-                              onClick={() => setDeclining((cur) => (cur === doc.id ? null : doc.id))}
-                              className="rounded-xl bg-red-700 px-3 py-1.5 text-sm font-black text-white disabled:opacity-50"
-                           >
-                              ❌ Decline
-                           </button>
+                           {/* Deciding again sends the borrower another message, so a decided paper hides its buttons. */}
+                           {doc.decision && changing !== doc.id ? (
+                              <>
+                                 <span
+                                    className={`rounded-full px-3 py-1 text-sm font-black ${doc.decision === 'approved' ? 'bg-emerald-900/60 text-emerald-200' : 'bg-red-900/60 text-red-200'}`}
+                                 >
+                                    {doc.decision === 'approved' ? '✅ Approved' : '❌ Declined'}
+                                 </span>
+                                 <button
+                                    type="button"
+                                    onClick={() => setChanging(doc.id)}
+                                    className="rounded-full bg-[#241044] px-3 py-1 text-xs font-black text-[#a89bb8]"
+                                 >
+                                    Change decision
+                                 </button>
+                              </>
+                           ) : (
+                              <>
+                                 <button
+                                    type="button"
+                                    disabled={busy === doc.id}
+                                    onClick={() => void decide(doc, 'approved', null)}
+                                    className="rounded-xl bg-emerald-600 px-3 py-1.5 text-sm font-black text-white disabled:opacity-50"
+                                 >
+                                    ✅ Approve
+                                 </button>
+                                 <button
+                                    type="button"
+                                    disabled={busy === doc.id}
+                                    onClick={() => setDeclining((cur) => (cur === doc.id ? null : doc.id))}
+                                    className="rounded-xl bg-red-700 px-3 py-1.5 text-sm font-black text-white disabled:opacity-50"
+                                 >
+                                    ❌ Decline
+                                 </button>
+                                 {doc.decision ? (
+                                    <>
+                                       <button
+                                          type="button"
+                                          onClick={() => {
+                                             setChanging(null);
+                                             setDeclining(null);
+                                          }}
+                                          className="rounded-full bg-[#241044] px-3 py-1 text-xs font-black text-[#a89bb8]"
+                                       >
+                                          Keep it as it is
+                                       </button>
+                                       <span className="w-full text-xs text-[#a89bb8]">They get another message.</span>
+                                    </>
+                                 ) : null}
+                              </>
+                           )}
                         </div>
                      </div>
 

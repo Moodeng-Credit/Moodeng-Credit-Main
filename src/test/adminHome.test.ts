@@ -1,21 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { bareAdminTab, dailyCheckLines, HOME_SHORTCUTS, homeMoney, homeTasks } from '@/app/admin/adminHomeModel';
-import { isAdminTab } from '@/app/admin/adminNav';
-
-const NOTHING = { overdueLoans: 0, callDecisions: 0, openRequests: 0, preScreenings: 0, incomeDocs: 0, recoveryCases: 0 };
+import { bareAdminTab, dailyCheckLines, dailyCheckResult, homeMoney } from '@/app/admin/adminHomeModel';
 
 describe('admin home', () => {
-   it('lists only what has something waiting, most urgent first', () => {
-      expect(homeTasks(NOTHING)).toEqual([]);
-      const tasks = homeTasks({ ...NOTHING, incomeDocs: 2, overdueLoans: 1, callDecisions: 3 });
-      expect(tasks.map((task) => task.id)).toEqual(['overdue', 'calls', 'income-docs']);
-      expect(tasks[0].title).toBe('1 loan overdue');
-      expect(tasks[1].title).toBe('3 call decisions waiting');
-      expect(tasks.map((task) => `${task.count} ${task.short}`)).toEqual(['1 Overdue', '3 Call decisions', '2 Income docs']);
-      expect(tasks.every((task) => isAdminTab(task.tab))).toBe(true);
-   });
-
    it('adds up money still owed, the late part, and what was paid back, from the loans', () => {
       const now = Date.parse('2026-12-07T12:00:00Z');
       const loan = (borrower: string, total: number, repaid: number, status: string, due: string, funded = true) => ({
@@ -60,23 +47,42 @@ describe('admin home', () => {
       expect(dailyCheckLines({ status: 'success', summary })).toEqual([]);
       expect(dailyCheckLines(null)).toEqual([]);
       const lines = dailyCheckLines({ status: 'warning', summary });
-      expect(lines.map((line) => line.count)).toEqual([4, 2, 1]);
-      expect(lines[0]).toMatchObject({ label: 'Overdue loan with no recovery plan', tab: 'defaults' });
-      expect(lines[1]).toMatchObject({ label: 'some new rule', tab: null });
+      // Late loans without a recovery plan are never listed: nobody uses recovery plans.
+      expect(lines.map((line) => line.count)).toEqual([2, 1]);
+      expect(lines[0]).toMatchObject({ label: 'some new rule', tab: null });
+      expect(lines[1]).toMatchObject({ label: 'Flagged request still open', tab: 'requests' });
       expect(dailyCheckLines({ status: 'warning', summary: {} })).toEqual([]);
+   });
+
+   it('passes the daily check when all it found is late loans without a recovery plan, and never hides a real failure', () => {
+      const nag = { overdue_loan_missing_recovery_case: 16 };
+      expect(dailyCheckResult({ status: 'warning', issue_count: 16, summary: { issue_counts: nag } })).toEqual({
+         ok: true,
+         issues: 0,
+         lines: []
+      });
+      const mixed = dailyCheckResult({
+         status: 'warning',
+         issue_count: 18,
+         summary: { issue_counts: { ...nag, verified_borrower_missing_wallet: 2 } }
+      });
+      expect(mixed).toMatchObject({ ok: false, issues: 2 });
+      expect(mixed.lines.map((line) => line.code)).toEqual(['verified_borrower_missing_wallet']);
+      // Found more than it names, or broke: not passed.
+      expect(dailyCheckResult({ status: 'warning', issue_count: 18, summary: { issue_counts: nag } })).toMatchObject({
+         ok: false,
+         issues: 18
+      });
+      expect(dailyCheckResult({ status: 'error', issue_count: 0, summary: {} }).ok).toBe(false);
+      expect(dailyCheckResult({ status: 'success', issue_count: 0, summary: {} }).ok).toBe(true);
    });
 
    it('lands bare /admin on Home but keeps old links working', () => {
       expect(bareAdminTab('')).toBe('home');
       expect(bareAdminTab('?look=figma')).toBe('home');
-      expect(bareAdminTab('?tab=iou')).toBe('points');
-      expect(bareAdminTab('?tab=trust')).toBe('trust-points');
+      for (const gone of ['iou', 'points', 'trust', 'trust-points']) expect(bareAdminTab(`?tab=${gone}`)).toBe('users');
       // The Telegram "Open in admin" cards: /admin?q=name&user=id opens the directory on that person.
       expect(bareAdminTab('?q=someone&user=abc')).toBe('users');
       expect(bareAdminTab('?user=abc')).toBe('users');
-   });
-
-   it('only offers shortcuts to real tools', () => {
-      expect(HOME_SHORTCUTS.every(isAdminTab)).toBe(true);
    });
 });

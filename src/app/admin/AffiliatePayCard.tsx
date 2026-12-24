@@ -6,6 +6,7 @@ import { useConnectModal } from '@rainbow-me/rainbowkit';
 import { useAccount } from 'wagmi';
 
 import { listOwedAffiliates, markPayoutsPaid, type OwedAffiliate } from '@/app/admin/affiliatePayouts';
+import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { txExplorerUrl } from '@/lib/txExplorer';
 import { sendUsdc } from '@/lib/web3/sendUsdc';
@@ -20,7 +21,15 @@ const errorText = (err: unknown, fallback: string) =>
  * Pay one affiliate everything they're owed: Send (USDC on Base from the connected wallet straight to
  * their Moodeng wallet, then every row is marked paid with the tx), or mark paid after sending by hand.
  */
-export function AffiliatePayCard({ affiliate, onPaid }: { affiliate: OwedAffiliate; onPaid: () => void | Promise<void> }) {
+export function AffiliatePayCard({
+   affiliate,
+   onPaid,
+   trail
+}: {
+   affiliate: OwedAffiliate;
+   onPaid: () => void | Promise<void>;
+   trail?: PersonLinkTrail;
+}) {
    const { address } = useAccount();
    const { openConnectModal } = useConnectModal();
    const [busy, setBusy] = useState(false);
@@ -105,7 +114,11 @@ export function AffiliatePayCard({ affiliate, onPaid }: { affiliate: OwedAffilia
       <div className="rounded-2xl border border-[#2a1453] bg-[#1a0838] p-4 text-white">
          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div className="min-w-0">
-               <p className="truncate text-lg font-bold">{name}</p>
+               <p className="truncate text-lg font-bold">
+                  <PersonLink userId={affiliate.user_id} trail={trail} className="hover:underline">
+                     {name}
+                  </PersonLink>
+               </p>
                {affiliate.username && affiliate.display_name ? <p className="text-sm text-[#a89bb8]">@{affiliate.username}</p> : null}
             </div>
             <p className="text-2xl font-black text-amber-300">{usd(affiliate.owed)}</p>

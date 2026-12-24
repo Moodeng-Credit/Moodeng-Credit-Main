@@ -3,7 +3,15 @@
 import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
 
 export type LoanFilter =
-   'all' | 'active' | 'overdue' | 'requested' | 'repaid' | 'never_borrowed' | 'approved_no_loan' | 'waiting_call' | 'rejected';
+   | 'all'
+   | 'active'
+   | 'overdue'
+   | 'requested'
+   | 'repaid'
+   | 'never_borrowed'
+   | 'approved_no_loan'
+   | 'waiting_call'
+   | 'rejected';
 
 type LoanFilterUser = Pick<
    AdminDirectoryUser,
@@ -46,7 +54,22 @@ export function matchesLoanFilter(user: LoanFilterUser, filter: LoanFilter): boo
 }
 
 /** Facebook sign-ups have a placeholder username (user-xxxxxx): show their real name instead. */
-export function directoryName(user: Pick<AdminDirectoryUser, 'username' | 'display_name' | 'facebook_name'>): string {
+export function directoryName(
+   user: Pick<AdminDirectoryUser, 'username'> & Partial<Pick<AdminDirectoryUser, 'display_name' | 'facebook_name'>>
+): string {
    const real = [user.display_name, user.facebook_name].map((n) => n?.trim()).find((n) => n && !/^user-[0-9a-f]+$/i.test(n));
    return real || user.username;
 }
+
+type Party = { username?: string | null; display_name?: string | null; facebook_name?: string | null };
+
+/** The same name for a loan's borrower or lender, whose account can be missing. */
+export const partyName = (party: Party | null | undefined, none = '—'): string =>
+   (party && directoryName({ ...party, username: party.username ?? '' })) || none;
+
+/** Everything a person can be found by on a list: their names and their username. */
+export const directoryNames = (party: Party | null | undefined): Array<string | null | undefined> => [
+   party?.username,
+   party?.display_name,
+   party?.facebook_name
+];

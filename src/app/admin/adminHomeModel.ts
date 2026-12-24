@@ -1,82 +1,8 @@
-// Admin → Home: what needs a decision today, the money out with borrowers, and the daily data check.
-// Pure helpers, built only from numbers the admin page has already loaded (plus two small counts).
+// Admin → Home: the money totals from the loans, the daily data check in plain words, and where bare /admin lands.
+// Pure helpers. What needs somebody now is in home/homeWorkModel.ts.
 import type { AdminTab } from '@/app/admin/adminNav';
-import type { AdminDirectoryUser, AdminIntegrityRun } from '@/app/admin/adminSupabase';
+import type { AdminIntegrityRun } from '@/app/admin/adminSupabase';
 import { isLoanLate, lateOwed } from '@/app/admin/lateRule';
-
-export interface HomeCounts {
-   overdueLoans: number;
-   callDecisions: number;
-   openRequests: number;
-   preScreenings: number;
-   incomeDocs: number;
-   recoveryCases: number;
-}
-
-export interface HomeTask {
-   id: string;
-   title: string;
-   detail: string;
-   tab: AdminTab;
-   tone: 'bad' | 'warn' | 'info';
-   /** How many are waiting, and a one- or two-word name for the Key decisions bar at the top. */
-   count: number;
-   short: string;
-}
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-/** The "Key decisions" list (Home and the bar atop every page), most urgent first. Anything at zero is left out. */
-export function homeTasks(c: HomeCounts): HomeTask[] {
-   const tasks: HomeTask[] = [
-      {
-         id: 'overdue',
-         short: 'Overdue',
-         count: c.overdueLoans,
-         title: `${plural(c.overdueLoans, 'loan')} overdue`,
-         detail: c.recoveryCases > 0 ? `${plural(c.recoveryCases, 'recovery case')} to review` : 'Chase or set a recovery plan',
-         tab: 'defaults',
-         tone: 'bad'
-      },
-      {
-         id: 'calls',
-         short: 'Call decisions',
-         count: c.callDecisions,
-         title: `${plural(c.callDecisions, 'call decision')} waiting`,
-         detail: 'Had their call, not approved or rejected yet',
-         tab: 'calls',
-         tone: 'warn'
-      },
-      {
-         id: 'requests',
-         short: 'Loan requests',
-         count: c.openRequests,
-         title: `${plural(c.openRequests, 'loan request')} open`,
-         detail: 'Asked in the last 7 days, not funded yet',
-         tab: 'requests',
-         tone: 'warn'
-      },
-      {
-         id: 'pre-screening',
-         short: 'Pre-screenings',
-         count: c.preScreenings,
-         title: `${plural(c.preScreenings, 'pre-screening')} to check`,
-         detail: 'Nobody pressed ✅ or ❌ yet',
-         tab: 'pre-screening',
-         tone: 'info'
-      },
-      {
-         id: 'income-docs',
-         short: 'Income docs',
-         count: c.incomeDocs,
-         title: `${plural(c.incomeDocs, 'income document')} to review`,
-         detail: 'Proof of income waiting for a decision',
-         tab: 'income-docs',
-         tone: 'info'
-      }
-   ];
-   return tasks.filter((task) => task.count > 0);
-}
 
 export interface HomeMoney {
    /** Still owed on funded, unpaid loans. */
@@ -134,13 +60,16 @@ export function homeMoney(loans: MoneyLoan[], now: number = Date.now(), countsLa
 // The daily data check's rules (run_admin_daily_integrity_check) in plain words, and the tool to fix each in.
 const DAILY_CHECK_RULES: Record<string, { label: string; tab: AdminTab }> = {
    active_loan_missing_borrower_profile: { label: 'Active loan with no borrower account', tab: 'loans' },
-   overdue_loan_missing_recovery_case: { label: 'Overdue loan with no recovery plan', tab: 'defaults' },
    restriction_account_status_mismatch: { label: 'Ban or watchlist does not match the account status', tab: 'users' },
    open_request_missing_borrower_profile: { label: 'Open request with no borrower account', tab: 'requests' },
    flagged_request_still_open: { label: 'Flagged request still open', tab: 'requests' },
    borrower_over_active_loan_limit: { label: 'Borrower with too many active loans', tab: 'loans' },
    verified_borrower_missing_wallet: { label: 'Verified borrower with no wallet', tab: 'users' }
 };
+
+// Checked every day, but nothing to do: nobody has ever used recovery plans, so it named every late loan, every day.
+// Late loans are followed up on the Collect page.
+const NOT_WORK = new Set(['overdue_loan_missing_recovery_case']);
 
 export interface DailyCheckLine {
    code: string;
@@ -149,7 +78,7 @@ export interface DailyCheckLine {
    tab: AdminTab | null;
 }
 
-/** What the latest daily data check found, one line per rule, biggest first. Empty when it passed. */
+/** What the latest daily data check found that somebody must fix, one line per rule, biggest first. Empty when it passed. */
 export function dailyCheckLines(run: Pick<AdminIntegrityRun, 'status' | 'summary'> | null): DailyCheckLine[] {
    if (!run || run.status === 'success') return [];
    const counts = (run.summary?.issue_counts ?? {}) as Record<string, unknown>;
@@ -160,19 +89,34 @@ export function dailyCheckLines(run: Pick<AdminIntegrityRun, 'status' | 'summary
          count: Number(value) || 0,
          tab: DAILY_CHECK_RULES[code]?.tab ?? null
       }))
-      .filter((line) => line.count > 0)
+      .filter((line) => line.count > 0 && !NOT_WORK.has(line.code))
       .sort((a, b) => b.count - a.count);
+}
+
+/**
+ * The latest check as Home and the sidebar badge show it. Passed also when all it found is not work (NOT_WORK).
+ * A check that found something but does not say what, or that broke, never counts as passed.
+ */
+export function dailyCheckResult(run: Pick<AdminIntegrityRun, 'status' | 'summary' | 'issue_count'> | null): {
+   ok: boolean;
+   issues: number;
+   lines: DailyCheckLine[];
+} {
+   const lines = dailyCheckLines(run);
+   const issues = lines.reduce((sum, line) => sum + line.count, 0);
+   if (!run || run.status === 'success') return { ok: true, issues: 0, lines };
+   const counts = (run.summary?.issue_counts ?? {}) as Record<string, unknown>;
+   const notWork = [...NOT_WORK].reduce((sum, code) => sum + (Number(counts[code]) || 0), 0);
+   const onlyNotWork = run.status === 'warning' && notWork > 0 && Number(run.issue_count ?? 0) <= notWork;
+   return lines.length || onlyNotWork ? { ok: !lines.length, issues, lines } : { ok: false, issues: Number(run.issue_count ?? 0), lines };
 }
 
 /** Where bare /admin lands: legacy ?tab= links first, then the directory for ?q= / ?user= deep links, else Home. */
 export function bareAdminTab(search: string): AdminTab {
    const params = new URLSearchParams(search);
    const tab = params.get('tab');
-   if (tab === 'iou' || tab === 'points') return 'points';
-   if (tab === 'trust' || tab === 'trust-points') return 'trust-points';
+   // The points pages are gone; the numbers are on each person.
+   if (tab === 'iou' || tab === 'points' || tab === 'trust' || tab === 'trust-points') return 'users';
    if (params.get('q') || params.get('user')) return 'users';
    return 'home';
 }
-
-/** The tools opened most (60 days of admin page views, 2026-12-07), for the Home shortcuts. */
-export const HOME_SHORTCUTS: AdminTab[] = ['calls', 'loans', 'pre-screening', 'income-docs', 'users', 'credit-line'];

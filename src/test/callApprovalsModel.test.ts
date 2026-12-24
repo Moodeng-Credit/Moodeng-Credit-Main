@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import type { AdminCallApprovalRow } from '@/app/admin/adminSupabase';
-import { buildCallLine, buildDaySchedule, callResult, groupCallApprovals, relativeStart } from '@/app/admin/callApprovalsModel';
+import {
+   buildCallLine,
+   buildDaySchedule,
+   callResult,
+   groupCallApprovals,
+   nextToDecide,
+   relativeStart,
+   waitingLabel
+} from '@/app/admin/callApprovalsModel';
 
 const NOW = Date.parse('2026-10-10T12:00:00Z');
 const at = (minFromNow: number) => new Date(NOW + minFromNow * 60000).toISOString();
@@ -24,7 +32,11 @@ const row = (over: Partial<AdminCallApprovalRow>): AdminCallApprovalRow => ({
 describe('groupCallApprovals', () => {
    it('puts calls that have started (or start within 10 min) under needs a decision, oldest first', () => {
       const groups = groupCallApprovals(
-         [row({ userId: 'soon', callStartsAt: at(5) }), row({ userId: 'past', callStartsAt: at(-30) }), row({ userId: 'later', callStartsAt: at(60) })],
+         [
+            row({ userId: 'soon', callStartsAt: at(5) }),
+            row({ userId: 'past', callStartsAt: at(-30) }),
+            row({ userId: 'later', callStartsAt: at(60) })
+         ],
          NOW
       );
       expect(groups.needsDecision.map((r) => r.userId)).toEqual(['past', 'soon']);
@@ -34,7 +46,7 @@ describe('groupCallApprovals', () => {
    it('moves decided calls to completed, newest decision first', () => {
       const groups = groupCallApprovals(
          [
-            row({ userId: 'a', callStartsAt: at(-90), outcome: 'attended', outcomeAt: at(-70) }),
+            row({ userId: 'a', callStartsAt: at(-90), outcome: 'attended', outcomeAt: at(-70), loanAccessStatus: 'approved' }),
             row({ userId: 'b', callStartsAt: at(-40), outcome: 'no_show', outcomeAt: at(-10) })
          ],
          NOW
@@ -57,9 +69,59 @@ describe('groupCallApprovals', () => {
       expect(callResult(groups.completed[0])).toBe('rejected');
    });
 
-   it('moves undecided calls older than 2 days to completed as not marked', () => {
+   it('never drops an undecided call, however old, oldest first', () => {
       const groups = groupCallApprovals(
-         [row({ userId: 'recent', callStartsAt: at(-60 * 47) }), row({ userId: 'old', callStartsAt: at(-60 * 49) })],
+         [
+            row({ userId: 'recent', callStartsAt: at(-60 * 47) }),
+            row({ userId: 'old', callStartsAt: at(-60 * 24 * 20) }),
+            row({ userId: 'older', callStartsAt: at(-60 * 24 * 25) })
+         ],
+         NOW
+      );
+      expect(groups.needsDecision.map((r) => r.userId)).toEqual(['older', 'old', 'recent']);
+      expect(groups.completed).toEqual([]);
+   });
+
+   it('keeps people who came but were not approved yet, until they are approved or rejected', () => {
+      const came = { callStartsAt: at(-60 * 72), outcome: 'attended' as const, outcomeAt: at(-60 * 71) };
+      const groups = groupCallApprovals(
+         [
+            row({ userId: 'came', ...came }),
+            row({ userId: 'early', ...came, callStartsAt: at(60) }),
+            row({ userId: 'yes', ...came, loanAccessStatus: 'approved' }),
+            row({ userId: 'no', ...came, loanAccessStatus: 'rejected' })
+         ],
+         NOW
+      );
+      expect(groups.needsDecision.map((r) => r.userId)).toEqual(['came', 'early']);
+      expect(groups.upcoming).toEqual([]);
+      expect(groups.completed.map((r) => r.userId).sort()).toEqual(['no', 'yes']);
+      const line = buildCallLine(groups, NOW);
+      expect(line.waiting.map((r) => r.userId)).toEqual(['came', 'early']);
+      expect(line.upNext).toBeNull();
+      expect(buildDaySchedule([row({ userId: 'came', ...came, callStartsAt: at(-90) })], NOW, NOW - 86400000, NOW)[0].state).toBe(
+         'waiting'
+      );
+   });
+
+   it('keeps a call request that has no call time', () => {
+      const request = { id: 'r3', kind: 'call', reason: null, createdAt: at(-60 * 24 * 4) };
+      const groups = groupCallApprovals(
+         [row({ userId: 'no-time', request }), row({ userId: 'said-no', request, loanAccessStatus: 'rejected' })],
+         NOW
+      );
+      expect(groups.needsDecision.map((r) => r.userId)).toEqual(['no-time']);
+      expect(groups.completed.map((r) => r.userId)).toEqual(['said-no']);
+      expect(waitingLabel(groups.needsDecision[0], NOW)).toBe('waiting 4 days');
+   });
+
+   it('lets a never-marked call go after 2 days when they are already approved for loans', () => {
+      const approved = { loanAccessStatus: 'approved' };
+      const groups = groupCallApprovals(
+         [
+            row({ userId: 'recent', ...approved, callStartsAt: at(-60 * 47) }),
+            row({ userId: 'old', ...approved, callStartsAt: at(-60 * 49) })
+         ],
          NOW
       );
       expect(groups.needsDecision.map((r) => r.userId)).toEqual(['recent']);
@@ -79,6 +141,41 @@ describe('groupCallApprovals', () => {
    it('labels showed-up calls approved and no-shows no-show', () => {
       expect(callResult(row({ outcome: 'attended' }))).toBe('approved');
       expect(callResult(row({ outcome: 'no_show' }))).toBe('no_show');
+   });
+});
+
+describe('nextToDecide', () => {
+   const a = row({ userId: 'a', callStartsAt: at(-3000) });
+   const b = row({ userId: 'b', callStartsAt: at(-2000) });
+   const c = row({ userId: 'c', callStartsAt: at(-1000) });
+   const soon = row({ userId: 'soon', callStartsAt: at(5) });
+   const next = (rows: AdminCallApprovalRow[], from: AdminCallApprovalRow, skip?: Set<string>) =>
+      nextToDecide(rows, from, NOW, skip)?.userId ?? null;
+
+   it('goes down the list, then back to the top, never to a call that has not started', () => {
+      expect(next([c, soon, a, b], a)).toBe('b');
+      expect(next([c, soon, a, b], c)).toBe('a');
+      expect(next([soon, c], c)).toBeNull();
+   });
+
+   it('still knows its place once the current call is decided', () => {
+      const decided = { ...b, outcome: 'no_show' as const, outcomeAt: at(0) };
+      expect(next([a, decided, c], decided)).toBe('c');
+      expect(next([a, c], b)).toBe('c');
+   });
+
+   it('passes over people left for later', () => {
+      expect(next([a, b, c], a, new Set(['a', 'b']))).toBe('c');
+      expect(next([a, b], a, new Set(['a', 'b']))).toBeNull();
+   });
+});
+
+describe('waitingLabel', () => {
+   it('counts whole days since the call', () => {
+      expect(waitingLabel(row({ callStartsAt: at(-60 * 5) }), NOW)).toBe('waiting less than a day');
+      expect(waitingLabel(row({ callStartsAt: at(-60 * 25) }), NOW)).toBe('waiting 1 day');
+      expect(waitingLabel(row({ callStartsAt: at(-60 * 24 * 6) }), NOW)).toBe('waiting 6 days');
+      expect(waitingLabel(row({}), NOW)).toBe('waiting, no call time');
    });
 });
 
@@ -108,11 +205,20 @@ describe('buildCallLine', () => {
    });
 
    it('keeps back-to-back calls from piling up as on now', () => {
-      const rows = [row({ userId: 'a', callStartsAt: at(0) }), row({ userId: 'b', callStartsAt: at(15) }), row({ userId: 'c', callStartsAt: at(30) })];
+      const rows = [
+         row({ userId: 'a', callStartsAt: at(0) }),
+         row({ userId: 'b', callStartsAt: at(15) }),
+         row({ userId: 'c', callStartsAt: at(30) })
+      ];
       const lineAt = (min: number) => {
          const t = NOW + min * 60000;
          const line = buildCallLine(groupCallApprovals(rows, t), t);
-         return [line.onNow.map((r) => r.userId), line.waiting.map((r) => r.userId), line.upNext?.userId ?? null, line.later.map((r) => r.userId)];
+         return [
+            line.onNow.map((r) => r.userId),
+            line.waiting.map((r) => r.userId),
+            line.upNext?.userId ?? null,
+            line.later.map((r) => r.userId)
+         ];
       };
       expect(lineAt(5)).toEqual([['a'], [], 'b', ['c']]);
       expect(lineAt(20)).toEqual([['b'], ['a'], 'c', []]);
@@ -136,7 +242,7 @@ describe('buildDaySchedule', () => {
    it('lists the day in time order with where each call stands', () => {
       const rows = [
          row({ userId: 'later', callStartsAt: at(180) }),
-         row({ userId: 'done', callStartsAt: at(-120), outcome: 'attended', outcomeAt: at(-100) }),
+         row({ userId: 'done', callStartsAt: at(-120), outcome: 'attended', outcomeAt: at(-100), loanAccessStatus: 'approved' }),
          row({ userId: 'missed', callStartsAt: at(-90), outcome: 'no_show', outcomeAt: at(-60) }),
          row({ userId: 'undecided', callStartsAt: at(-60) }),
          row({ userId: 'live', callStartsAt: at(-5) }),

@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+import { partyName } from '@/app/admin/directoryLoanFilter';
+
 import {
    type AdminLoanRecord,
    LOAN_REMOVAL_MESSAGE_LIMIT,
    LOAN_REMOVAL_REASONS,
    type LoanRemovalReasonCode,
    previewLoanRequestRemoval,
-   type RemoveLoanRequestResult,
-   removeLoanRequest
+   removeLoanRequest,
+   type RemoveLoanRequestResult
 } from './adminSupabase';
 
 interface Props {
@@ -83,9 +85,7 @@ export default function RemoveLoanRequestDialog({ loan, onClose, onRemoved }: Pr
       }
    }, [input, onRemoved]);
 
-   const delivered = result
-      ? [result.emailSent ? 'email' : null, result.telegramSent ? 'Telegram' : null].filter(Boolean).join(' + ')
-      : '';
+   const delivered = result ? [result.emailSent ? 'email' : null, result.telegramSent ? 'Telegram' : null].filter(Boolean).join(' + ') : '';
 
    return (
       <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4">
@@ -93,7 +93,10 @@ export default function RemoveLoanRequestDialog({ loan, onClose, onRemoved }: Pr
             <div>
                <h3 className="text-2xl font-black text-white">{result ? 'Request removed' : 'Remove loan request'}</h3>
                <p className="mt-1 font-mono text-sm font-bold text-[#cfc6dd]">
-                  {loan.tracking_id} <span className="font-sans text-[#a89bb8]">· {loan.borrower?.username ?? '—'} · {money(loan.loan_amount)}</span>
+                  {loan.tracking_id}{' '}
+                  <span className="font-sans text-[#a89bb8]">
+                     · {partyName(loan.borrower)} · {money(loan.loan_amount)}
+                  </span>
                </p>
             </div>
 
@@ -197,9 +200,7 @@ export default function RemoveLoanRequestDialog({ loan, onClose, onRemoved }: Pr
                      <div className="rounded-2xl border border-red-900 bg-red-950/40 p-4 text-sm font-bold text-red-300">{error}</div>
                   ) : null}
 
-                  {missingMessage ? (
-                     <p className="text-sm font-bold text-amber-300">Write a message to use the “Other” reason.</p>
-                  ) : null}
+                  {missingMessage ? <p className="text-sm font-bold text-amber-300">Write a message to use the “Other” reason.</p> : null}
 
                   <div className="flex flex-wrap justify-end gap-2">
                      <button

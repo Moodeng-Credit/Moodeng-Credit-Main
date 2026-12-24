@@ -1,0 +1,430 @@
+/* The admin's chart kit (src/app/admin/charts): the colours and the few shapes every chart shares.
+   The colours are the bento look's own (bento/bento.css), so a chart and the card it sits in read as one thing.
+   Light only, like the admin. Checked with the dataviz palette validator on the white card (2026-12-25):
+   - purple, green, red (lent / paid back / not paid): every pair passes, for colour-blind readers too.
+   - series 1 to 4 (purple, orange, teal, blue): every pair passes. Orange and teal are under 3:1 on white, so a chart
+     that uses them names each series in words (a legend, or a label at the end of the line). The last three are the
+     ones "Are people paying us back?" already uses on Home: the bento look has one hue of its own.
+   - amber (a little late) is under 3:1 on white on purpose: it always has its words beside it.
+   Marks wear these colours. Words stay in ink.
+   Plain class names (ck-…), so the generated stylesheet (adminFigmaLook.css) leaves them alone. */
+:root {
+   --chart-surface: #ffffff;
+   --chart-ink: var(--bento-ink, #040033);
+   --chart-ink2: var(--bento-ink2, #473f66);
+   --chart-grid: var(--bento-taro, #e5d6ff);
+   --chart-axis: var(--bento-rim, #cbb6ef);
+   --chart-wash: rgb(96 16 210 / 0.06);
+   --chart-s1: var(--bento-purple, #6010d2);
+   --chart-s2: #f47230;
+   --chart-s3: #00b894;
+   --chart-s4: #257de0;
+   --chart-soft: var(--bento-taro-edge, #c6acf2);
+   --chart-ok: var(--bento-ok, #047857);
+   --chart-bad: var(--bento-bad, #b60413);
+   --chart-today: var(--bento-butter, #ffe08a);
+   /* Three parts butter edge, one part the warning brown; and the second ink, lightened. Plain values first, for a
+      browser that cannot mix colours. */
+   --chart-warn: #d69f3b;
+   --chart-muted: #8d88a0;
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+   :root {
+      --chart-warn: color-mix(in srgb, var(--bento-butter-edge, #edbf4a) 75%, var(--bento-warn, #92400e));
+      --chart-muted: color-mix(in srgb, var(--bento-ink2, #473f66) 62%, #ffffff);
+   }
+}
+
+.ck-ink {
+   color: var(--chart-ink);
+}
+.ck-ink2 {
+   color: var(--chart-ink2);
+}
+.ck-line {
+   border-color: var(--chart-grid);
+}
+.ck-card :focus-visible,
+.ck-chart :focus-visible {
+   outline: 2px solid var(--chart-s1);
+   outline-offset: 2px;
+}
+/* The chart library draws its own focus ring on the plot; the wrapper's ring above is the one to keep. */
+.ck-chart .recharts-surface:focus,
+.ck-chart .recharts-wrapper:focus {
+   outline: none;
+}
+.ck-chart .recharts-wrapper:focus-visible {
+   outline: 2px solid var(--chart-s1);
+   outline-offset: 2px;
+}
+.ck-chart text {
+   font-family: var(--bento-body, Figtree, Inter, system-ui, sans-serif);
+   font-variant-numeric: tabular-nums;
+}
+
+/* Loading, nothing yet, could not load: the same height as a small chart, so the page does not jump. */
+.ck-state {
+   display: flex;
+   min-height: 132px;
+   flex-direction: column;
+   align-items: center;
+   justify-content: center;
+   gap: 8px;
+   border-radius: 16px;
+   background: var(--chart-wash);
+   padding: 16px;
+   text-align: center;
+}
+.ck-state[data-state='failed'] {
+   background: var(--bento-blush, #ffd5db);
+}
+/* A reload keeps the last picture and dims it a little: no flash, no jump. */
+.ck-body[data-busy='true'] {
+   opacity: 0.6;
+   transition: opacity 0.2s;
+}
+
+/* "Updated just now": a short butter flash each time new numbers arrive. */
+.ck-updated {
+   border-radius: 8px;
+   padding: 1px 6px;
+   margin: -1px -6px;
+   color: var(--chart-ink2);
+   font-variant-numeric: tabular-nums;
+   animation: ck-flash 1.6s ease-out;
+}
+@keyframes ck-flash {
+   from {
+      background: var(--chart-today);
+   }
+   to {
+      background: transparent;
+   }
+}
+
+/* The range switch: a row of choices, one pressed. */
+.ck-switch {
+   display: inline-flex;
+   max-width: 100%;
+   gap: 2px;
+   border-radius: 999px;
+   background: var(--bento-taro, #e5d6ff);
+   padding: 3px;
+}
+.ck-switch button {
+   min-height: 32px;
+   border-radius: 999px;
+   padding: 0 12px;
+   color: var(--chart-ink);
+   font: 700 14px/1 var(--bento-body, Figtree, Inter, system-ui, sans-serif);
+   white-space: nowrap;
+}
+.ck-switch button:hover {
+   background: rgb(255 255 255 / 0.7);
+}
+.ck-switch button[aria-pressed='true'] {
+   background: var(--chart-ink);
+   color: #ffffff;
+}
+@media (pointer: coarse) {
+   .ck-switch button {
+      min-height: 40px;
+   }
+}
+
+/* The box that follows the pointer. */
+.ck-tip {
+   max-width: 260px;
+   border: 1px solid var(--chart-axis);
+   border-radius: 12px;
+   background: var(--chart-surface);
+   box-shadow: 0 3px 0 var(--chart-axis);
+   padding: 8px 12px;
+   color: var(--chart-ink);
+   font: 500 14px/1.35 var(--bento-body, Figtree, Inter, system-ui, sans-serif);
+}
+.ck-tip-label {
+   font-weight: 800;
+}
+.ck-tip-row {
+   display: flex;
+   align-items: center;
+   gap: 8px;
+   margin-top: 4px;
+   white-space: nowrap;
+}
+.ck-tip-row strong {
+   font-weight: 800;
+   font-variant-numeric: tabular-nums;
+}
+.ck-tip-row span:last-child {
+   color: var(--chart-ink2);
+}
+.ck-tip-note {
+   margin-top: 4px;
+   color: var(--chart-ink2);
+}
+/* A short stroke of the series colour, never a box. */
+.ck-key {
+   display: inline-block;
+   width: 14px;
+   height: 3px;
+   flex: none;
+   border-radius: 2px;
+}
+.ck-key[data-shape='bar'] {
+   width: 10px;
+   height: 10px;
+   border-radius: 3px 3px 0 0;
+}
+.ck-key[data-shape='dot'] {
+   width: 9px;
+   height: 9px;
+   border-radius: 999px;
+}
+.ck-key[data-shape='dash'] {
+   height: 0;
+   border-radius: 0;
+   border-top: 2px dashed currentcolor;
+   background: none !important;
+}
+
+/* "See the numbers": the same figures as a table, for a screen reader or a closer look. */
+.ck-table summary {
+   display: inline-flex;
+   min-height: 32px;
+   cursor: pointer;
+   align-items: center;
+   color: var(--chart-s1);
+   font-weight: 700;
+}
+.ck-table table {
+   width: 100%;
+   margin-top: 6px;
+   border-collapse: collapse;
+   font-variant-numeric: tabular-nums;
+}
+.ck-table :is(th, td) {
+   border-top: 1px solid var(--chart-grid);
+   padding: 6px 12px 6px 0;
+   text-align: right;
+   white-space: nowrap;
+}
+.ck-table :is(th, td):first-child {
+   text-align: left;
+}
+.ck-table thead th {
+   border-top: 0;
+   color: var(--chart-ink2);
+   font-weight: 700;
+}
+.ck-table tbody th {
+   font-weight: 600;
+}
+
+/* Rows of bars (who owes what by how late): the whole row is the button. */
+.ck-row {
+   display: grid;
+   width: 100%;
+   grid-template-columns: minmax(0, 1fr) auto;
+   align-items: center;
+   column-gap: 12px;
+   row-gap: 4px;
+   border-radius: 12px;
+   padding: 8px;
+   text-align: left;
+}
+.ck-row[data-compact='true'] {
+   padding: 5px 8px;
+   row-gap: 3px;
+}
+@media (min-width: 640px) {
+   .ck-row {
+      grid-template-columns: 9.5rem minmax(0, 1fr) 5.5rem;
+   }
+   .ck-row[data-compact='true'] {
+      grid-template-columns: 8rem minmax(0, 1fr) 4.5rem;
+   }
+}
+button.ck-row:hover,
+.ck-row[aria-pressed='true'] {
+   background: var(--chart-wash);
+}
+.ck-row[aria-pressed='true'] {
+   box-shadow: inset 0 0 0 2px var(--chart-s1);
+}
+.ck-row[data-dim='true'] .ck-track {
+   opacity: 0.45;
+}
+.ck-track {
+   display: block;
+   height: 14px;
+   grid-column: 1 / -1;
+   border-left: 1px solid var(--chart-axis);
+}
+.ck-row[data-compact='true'] .ck-track {
+   height: 10px;
+}
+@media (min-width: 640px) {
+   .ck-track {
+      grid-column: auto;
+      order: 2;
+   }
+   .ck-row-value {
+      order: 3;
+   }
+}
+/* Square at the baseline, round at the end that carries the amount. */
+.ck-fill {
+   display: block;
+   height: 100%;
+   min-width: 0;
+   border-radius: 0 4px 4px 0;
+   transition: width 0.35s ease-out;
+}
+.ck-fill[data-some='true'] {
+   min-width: 3px;
+}
+
+/* Who owes what by how late (LateAgingChart): the same rows, with how many people at the end of the bar. It goes by the
+   width of its card, not of the screen: in a narrow card the bar sits under its words. */
+.ck-aging {
+   container-type: inline-size;
+}
+.ck-aging .ck-row {
+   grid-template-columns: minmax(0, 1fr) auto;
+}
+.ck-aging .ck-row .ck-track {
+   display: flex;
+   align-items: center;
+   gap: 6px;
+   grid-column: 1 / -1;
+   order: 4;
+}
+.ck-aging .ck-row[data-dim='true'] .ck-track {
+   opacity: 1;
+}
+.ck-aging .ck-row[data-dim='true'] .ck-fill {
+   opacity: 0.45;
+}
+.ck-aging .ck-fill {
+   flex: none;
+}
+@container (min-width: 460px) {
+   .ck-aging .ck-row {
+      grid-template-columns: 9.5rem minmax(0, 1fr) 5.5rem;
+   }
+   .ck-aging .ck-row .ck-track {
+      grid-column: auto;
+      order: 2;
+   }
+}
+.ck-row-end {
+   color: var(--chart-ink2);
+   font-size: 12px;
+   line-height: 1;
+   white-space: nowrap;
+}
+
+/* The next days as columns (what comes due each day). The box is measured, not the screen: in a narrow one only the
+   biggest day and the picked one carry their amount, so the amounts never run into each other. */
+.ck-days-box {
+   container-type: inline-size;
+}
+@container (max-width: 519px) {
+   .ck-day-cap[data-minor='true'] {
+      display: none;
+   }
+   .ck-days .ck-day-label {
+      font-size: 11px;
+   }
+}
+.ck-days {
+   display: grid;
+   grid-template-columns: repeat(var(--ck-days, 14), minmax(0, 1fr));
+   column-gap: 2px;
+}
+.ck-day {
+   display: flex;
+   min-width: 0;
+   flex-direction: column;
+   align-items: center;
+   border-radius: 8px;
+   padding: 0 0 4px;
+}
+button.ck-day:hover,
+.ck-day[aria-pressed='true'] {
+   background: var(--chart-wash);
+}
+.ck-day[data-today='true'] {
+   background: var(--chart-today);
+}
+.ck-day[aria-pressed='true'] {
+   box-shadow: inset 0 0 0 2px var(--chart-s1);
+}
+.ck-day-plot {
+   position: relative;
+   display: flex;
+   width: 100%;
+   align-items: flex-end;
+   justify-content: center;
+   border-bottom: 1px solid var(--chart-axis);
+}
+.ck-day-bar {
+   display: block;
+   width: 62%;
+   max-width: 24px;
+   border-radius: 4px 4px 0 0;
+   background: var(--chart-s1);
+   transition: height 0.35s ease-out;
+}
+.ck-day-bar[data-some='true'] {
+   min-height: 3px;
+}
+.ck-day-cap {
+   position: absolute;
+   left: 50%;
+   transform: translate(-50%, -100%);
+   padding-bottom: 2px;
+   color: var(--chart-ink);
+   font-size: 12px;
+   font-weight: 800;
+   font-variant-numeric: tabular-nums;
+   line-height: 1;
+   white-space: nowrap;
+   pointer-events: none;
+}
+.ck-day-label {
+   display: flex;
+   margin-top: 4px;
+   flex-direction: column;
+   align-items: center;
+   color: var(--chart-ink2);
+   font-size: 12px;
+   font-variant-numeric: tabular-nums;
+   line-height: 1.15;
+}
+.ck-day[data-today='true'] .ck-day-label {
+   color: var(--chart-ink);
+   font-weight: 800;
+}
+.ck-day-label b {
+   color: var(--chart-ink);
+   font-weight: 700;
+}
+.ck-day[data-empty='true'] .ck-day-label b {
+   color: var(--chart-ink2);
+   font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+   .ck-updated {
+      animation: none;
+   }
+   .ck-fill,
+   .ck-day-bar,
+   .ck-body[data-busy='true'] {
+      transition: none;
+   }
+}

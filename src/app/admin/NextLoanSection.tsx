@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { Link } from 'react-router-dom';
+
 import {
    type NextClaim,
    type NextDraft,
@@ -13,6 +15,7 @@ import {
    type NextStage,
    type NextUser
 } from '@/app/admin/outstandingModel';
+import PersonLink from '@/app/admin/trail/PersonLink';
 import { useAdminLiveReload } from '@/app/admin/useAdminLive';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -59,16 +62,18 @@ async function fetchNext(): Promise<NextRow[]> {
       if (e) throw new Error(e.message);
       return ((data ?? []) as Row[])
          .filter((l) => l.is_test !== true)
-         .map((l): NextLoan => ({
-            id: l.id as string,
-            userId: l.borrower_user_id as string,
-            amount: Number(l.loan_amount ?? 0),
-            loanStatus: String(l.loan_status),
-            repaymentStatus: str(l.repayment_status),
-            repaidAt: str(l.repaid_at),
-            createdAt: l.created_at as string,
-            refundedAt: str(l.refunded_at)
-         }));
+         .map(
+            (l): NextLoan => ({
+               id: l.id as string,
+               userId: l.borrower_user_id as string,
+               amount: Number(l.loan_amount ?? 0),
+               loanStatus: String(l.loan_status),
+               repaymentStatus: str(l.repayment_status),
+               repaidAt: str(l.repaid_at),
+               createdAt: l.created_at as string,
+               refundedAt: str(l.refunded_at)
+            })
+         );
    });
    const repaidIds = [...new Set(loans.filter((l) => l.repaymentStatus === 'Paid').map((l) => l.userId))];
    const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
@@ -80,12 +85,14 @@ async function fetchNext(): Promise<NextRow[]> {
             .in('user_id', slice)
             .is('applied_at', null);
          if (e) return []; // older database without the admin read policy: show the rest.
-         return ((data ?? []) as Row[]).map((s): NextSpin => ({
-            userId: s.user_id as string,
-            unlocksAt: str(s.unlocks_at),
-            heldReason: str(s.held_reason),
-            appliedAt: str(s.applied_at)
-         }));
+         return ((data ?? []) as Row[]).map(
+            (s): NextSpin => ({
+               userId: s.user_id as string,
+               unlocksAt: str(s.unlocks_at),
+               heldReason: str(s.held_reason),
+               appliedAt: str(s.applied_at)
+            })
+         );
       }),
       chunked(repaidIds, async (slice) => {
          const { data, error: e } = await supabase
@@ -93,12 +100,14 @@ async function fetchNext(): Promise<NextRow[]> {
             .select('user_id,verdict,reasons,created_at')
             .in('user_id', slice);
          if (e) return [];
-         return ((data ?? []) as Row[]).map((r): NextRead => ({
-            userId: r.user_id as string,
-            verdict: String(r.verdict),
-            createdAt: r.created_at as string,
-            reasons: reasonsText(r.reasons)
-         }));
+         return ((data ?? []) as Row[]).map(
+            (r): NextRead => ({
+               userId: r.user_id as string,
+               verdict: String(r.verdict),
+               createdAt: r.created_at as string,
+               reasons: reasonsText(r.reasons)
+            })
+         );
       }),
       // Started a new loan request in the app and never sent it (last 14 days).
       chunked(repaidIds, async (slice) => {
@@ -110,11 +119,13 @@ async function fetchNext(): Promise<NextRow[]> {
             .is('loan_id', null)
             .gte('updated_at', since);
          if (e) return [];
-         return ((data ?? []) as Row[]).map((d): NextDraft => ({
-            userId: d.user_id as string,
-            amount: num(d.amount),
-            updatedAt: d.updated_at as string
-         }));
+         return ((data ?? []) as Row[]).map(
+            (d): NextDraft => ({
+               userId: d.user_id as string,
+               amount: num(d.amount),
+               updatedAt: d.updated_at as string
+            })
+         );
       }),
       // Limit raises they earned and haven't claimed.
       chunked(repaidIds, async (slice) => {
@@ -124,11 +135,13 @@ async function fetchNext(): Promise<NextRow[]> {
             .in('user_id', slice)
             .is('claimed_at', null);
          if (e) return [];
-         return ((data ?? []) as Row[]).map((c): NextClaim => ({
-            userId: c.user_id as string,
-            amount: num(c.amount),
-            earnedAt: c.earned_at as string
-         }));
+         return ((data ?? []) as Row[]).map(
+            (c): NextClaim => ({
+               userId: c.user_id as string,
+               amount: num(c.amount),
+               earnedAt: c.earned_at as string
+            })
+         );
       })
    ]);
    return nextLoanRows(users, loans, spins, reads, Date.now(), drafts, claims);
@@ -183,6 +196,8 @@ export default function NextLoanSection({ onCountChange }: { onCountChange?: (co
    }, [rows, onCountChange]);
    const shown = useMemo(() => (rows ?? []).filter((r) => filter === 'all' || r.stage === filter), [rows, filter]);
 
+   const trail = { label: 'Repaid → next loan', ids: shown.map((r) => r.userId) };
+
    const chip = (id: NextStage | 'all', label: string) => (
       <button
          key={id}
@@ -223,7 +238,9 @@ export default function NextLoanSection({ onCountChange }: { onCountChange?: (co
                            <div className="flex flex-wrap items-start justify-between gap-3">
                               <div className="min-w-0">
                                  <p className="break-words text-lg font-black text-white">
-                                    {row.name}
+                                    <PersonLink userId={row.userId} trail={trail} className="hover:underline">
+                                       {row.name}
+                                    </PersonLink>
                                     {row.market === 'ID' ? <span className="ml-2 text-sm font-bold text-[#a89bb8]">🇮🇩</span> : null}
                                  </p>
                                  {row.username ? <p className="break-words text-sm text-[#c9bde0]">@{row.username}</p> : null}
@@ -277,19 +294,20 @@ export default function NextLoanSection({ onCountChange }: { onCountChange?: (co
                                  ) : null}
                               </div>
                               <div className="flex flex-wrap gap-2">
-                                 <a
-                                    href={`/admin/user/${row.userId}`}
+                                 <PersonLink
+                                    userId={row.userId}
+                                    trail={trail}
                                     className="rounded-xl border border-[#8336f0] px-4 py-2 text-sm font-black text-white hover:bg-[#2a1453]"
                                  >
                                     Account
-                                 </a>
+                                 </PersonLink>
                                  {row.stage === 'asked' ? (
-                                    <a
-                                       href="/admin/requests"
+                                    <Link
+                                       to={`/admin/requests?user=${row.userId}`}
                                        className="rounded-xl border border-[#3d1f6e] px-4 py-2 text-sm font-black text-[#c9bde0] hover:bg-[#2a1453]"
                                     >
                                        Fund in Requests
-                                    </a>
+                                    </Link>
                                  ) : null}
                               </div>
                            </div>

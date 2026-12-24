@@ -1,54 +1,59 @@
 import type { AdminTab } from '@/app/admin/adminNav';
 
-// What each admin tab is for, in plain words. The search bar matches these locally ("late" → Coming due)
-// and sends them to DeepSeek so it can pick a tab for a natural-language question. Keep each one short:
-// what you can do there plus the words someone would type looking for it.
+// What each admin page is for, in plain words. The part before the first ";" is the one line shown on the
+// All tools page; the search bar matches the whole text locally ("late" → Collect) and sends it to DeepSeek so
+// it can pick a page for a natural-language question. Keep each one short: what you can do there, then the
+// words someone would type looking for it (the names of pages that were merged into it belong here too).
 export const TAB_HINTS: Record<AdminTab, string> = {
-   home: 'Home dashboard: what needs you today, money out and late, how much we can expect back, forecast, the daily data check; overview, start, to do',
-   users: 'Every user account: find a person, see their loans, KYC, wallet, points, ban or restrict, approve',
-   'waiting-to-book': 'Good fit on pre-screening but no call booked yet; who still needs to book, booking reminders',
-   calls: 'Approve or reject borrowers after their onboarding video call; showed up / no-show',
-   fillout: 'Screening Questions forms the hosts filled in on onboarding calls; call sheets',
-   'borrower-contacts': 'How to reach each borrower: Messenger, WhatsApp, Telegram, email; message a late payer, export contacts',
-   email: 'Send an email to users; bulk email',
-   campaigns: 'Send one message to an audience over Messenger, email and push; broadcast, blast',
-   loans: 'Every loan: search, filter, status, funded, repaid',
-   'next-loans': 'Repaid borrowers and their next loan: asked again, limit spin waiting, can borrow but has not asked; AI ready read',
-   requests: 'Loan requests waiting to be funded; fund, reject, remove a request',
-   'coming-due': 'Loans due soon and late or overdue payers this week; repayment reminders, who to contact first, who to chase',
-   extensions: 'Extend a loan due date; give more days to repay',
-   agencies:
-      'Companies that confirm their staff and take repayments from pay: private links, pay day lists, transfers, late pay, moved pay days',
-   'new-applicants': 'Who is new today or on any day, ranked best first, with what is good and what to watch for each person; sort everyone who is waiting: drag them to approve or reject',
+   home: 'What needs you today, who it is and how long it has waited, money due and late, are people paying us back; overview, start, to do, dashboard, daily data check',
+   calls: 'Approve or reject new borrowers after their video call, see who still has to book, set your hours; showed up, no-show, call sheet, waiting to book, calendar, bookings, days off',
+   requests:
+      'Loan requests in motion: whose move it is, their papers, approve, ask for papers, remove; pipeline, waiting to be funded, on the board',
    stuck: 'Stuck people: everyone who started and is not finished, the step they stopped at, what stops them, whose move it is and since when; who needs us, who is waiting, where people drop off',
-   'old-loan-plans': 'People who paid Mahjid, the scammer: old loan closed by us, new loan now, $1 of each new loan pays the old one back',
-   refunds: 'Refund a borrower or lender; overpayment, money back',
-   defaults: 'Overdue loans and default recovery cases; collections',
-   'credit-line': 'BitRepo credit line: balances, interest owed, monthly lender report, fund-flow ledger',
-   'real-cost': 'What loans really cost borrowers in pesos or rupiah: fee, exchange rate, exchange fees',
-   'credit-line-cost': 'What the credit line really costs us: interest on deployed funds',
-   risk: 'Risk scores for borrowers; risk assessment, watchlist, blocked',
-   'self-lending': 'Spot people lending to themselves; borrower and lender wallets linked',
-   'mule-risk': 'Money-mule risk: borrowers sharing payout destinations; fraud',
+   'new-applicants':
+      'Who is new today or on any day, ranked best first, with what is good and what to watch for each person; sort everyone who is waiting: drag them to approve or reject',
+   'pre-screening': 'Pre-screening videos and answers that still need a yes or no; screening, video, good fit',
+   'income-docs':
+      'Income papers people sent that still need a decision; payslip, bank statement, GCash history, income documents, proof of income',
+   'proof-requests': 'Proof we asked a borrower for and what they sent back, to review; proof link, extra papers, ask for proof',
+   rejected: 'Everyone who was turned down, when and why; declined, closed accounts, reopen',
    'ai-rules':
       'Every rule the AI and our checks follow, drawn as a map: automatic no, points off, a person decides; why was someone turned down',
-   'income-checks': 'Income check: what applicants said and showed in the income questions, said vs shown, holds, flags, group, left over',
-   marketing: 'Monthly lending goal, weekly targets, marketing spend, CAC, who to contact today',
-   signups: 'Where sign-ups come from: browser, device, login method, source of each new account',
-   'post-links': 'Make a tracked link for a Facebook post; UTM link, campaign link',
-   analytics: 'Growth analytics: sign-ups, verified users, loans over time, funnel',
-   'ux-health': 'UX health: PostHog funnels, rage clicks, errors, Clarity session recordings',
-   'on-chain': 'On-chain activity of the LoanManager contract and admin wallet on Base (Dune)',
-   referrals: 'Referral codes and who referred whom; invite rewards',
-   points: 'IOU points for lenders: balances and point events',
-   'trust-points': 'Pandesal points for borrowers: balances and point events',
-   chat: 'Live support chat with users; reply to tickets and messages',
-   calendar: 'Calendar of onboarding calls and bookings; who has a call today',
-   progress: 'What is built and what is left: Indonesia onboarding and Telegram, Philippines cash-in and cash-out',
-   'test-lab': 'Send a real test SMS through Semaphore and check delivery; text message tester, OTP',
-   relay: 'Liquidity Relay links for funders',
+   collect:
+      'Everyone who owes money soon or is late, by how late, with the last contact, promises, message, call, extend, refund; overdue, coming due, due today, call today, chase, collections, late payers, extensions, more days, refunds, settle, default, recovery',
+   loans: 'Every loan: search, filter, status, funded, repaid, late; loan list, loan explorer',
+   'old-loan-plans': 'People who paid Mahjid, the scammer: old loan closed by us, new loan now, $1 of each new loan pays the old one back',
+   'credit-line': 'BitRepo credit line: balances, interest owed, monthly lender report, fund-flow ledger; vault, advance, what we owe',
+   bills: 'What we have to pay this week: vault pass-ons, affiliate payouts, lender covers; pay bills, due to BitRepo',
+   users: 'Every account: find a person, see their loans, stage, papers, wallet, ban or restrict, approve; directory, people, borrowers, lenders',
+   whatsapp: 'WhatsApp messages from borrowers, and replies; inbox, chat, unread, support, Discord',
+   tools: 'Every tool that is not in the menu, in one list; other tools, more, settings, rarely used',
+   agencies:
+      'Companies that confirm their staff and take repayments from pay: private links, pay day lists, transfers, late pay, moved pay days',
+   affiliates: 'Pay affiliates and creators what they earned, review creator applications; affiliate payouts, commission',
+   referrals: 'Referral codes, who referred whom, and interest refunds to approve; invite rewards, referral claims, interest back',
+   'real-cost':
+      'What a loan really costs a borrower in pesos or rupiah, and what the credit line really costs us; fee, exchange rate, exchange fees, interest on deployed funds, credit line cost',
+   relay: 'Liquidity Relay links for funders, and releasing repayments held in the contract; settle, smart contract funding',
    'payout-wallet': 'Wallet that pays Indonesian loans (USDC on BNB Chain): create it, balance, top up, auto-pay',
-   'demo-platform': 'B2B demo for partners',
-   'demo-b2c-dashboard': 'B2C dashboard demo',
-   'demo-b2c-assets': 'B2C asset pack for demos'
+   email: 'Send an email to people you pick; bulk email, email users',
+   campaigns:
+      'Send one message to an audience over Messenger, email and push, and the come-back journey switch; broadcast, blast, automations',
+   'borrower-contacts':
+      'How to reach each borrower and send one a Messenger message; Messenger, WhatsApp, Telegram, email, export contacts',
+   'post-links': 'Make a tracked link for a Facebook post and see its clicks; UTM link, campaign link',
+   marketing: 'Monthly lending goal, weekly targets, marketing spend, cost per new borrower; CAC, who to contact today',
+   'self-lending':
+      'Fraud alerts to review or mute, people lending to themselves, and shared payout destinations; fraud, self-lending, mule risk, money mule, linked wallets',
+   risk: 'Risk scores for borrowers and a risk profile you set by hand; risk assessment, watchlist, blocked, high risk',
+   'income-checks': 'What applicants said and showed in the income questions; said vs shown, holds, flags, group, left over, income check',
+   'ai-brain': 'Lessons the AI proposed from past decisions, to approve, retire or add; AI brain, AI lessons, wording lessons',
+   'test-lab': 'Send a real test SMS through Semaphore and check delivery; text message tester, OTP',
+   audience:
+      'Who signs up, where they come from, and which groups pay back; audience, sign-up sources, browser, device, login method, borrower profile, repayment by group',
+   'next-loans': 'Repaid borrowers and their next loan: asked again, limit spin waiting, can borrow but has not asked; AI ready read',
+   fillout: 'Every Screening Questions form the hosts filled in on onboarding calls, with a search through the notes; call sheets, fillout'
 };
+
+/** The one line that says what a page is for (the hint without its search words). */
+export const tabAbout = (tab: AdminTab): string => TAB_HINTS[tab].split(';')[0].trim();

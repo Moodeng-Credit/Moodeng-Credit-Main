@@ -3,29 +3,36 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { ChevronDown, Ellipsis, House, Landmark, type LucideIcon, Menu, ShieldAlert, TrendingUp, UserCheck, Users, X } from 'lucide-react';
+import { ChevronDown, Ellipsis, House, Landmark, type LucideIcon, Menu, UserCheck, Users, Wrench, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 import '@/app/admin/bento/shell.css';
 
 // The admin panel's frame, modelled on Stripe / Linear: a sidebar of work areas, each dropping down to
 // its tools (hover on a computer, tap on a phone), so you can see what's inside every area without
 // opening it. The open area stays dropped down. Tools can show a count of items waiting
-// ("Requests 3"), and each area remembers the tool you last used.
+// ("Requests 3"), and each area remembers the tool you last used. Every tool and every chip is a real
+// link, so Cmd-click opens it in a new browser tab. A `hidden` tool is a page that is not listed here
+// (it is on All tools); when it is the open page, its area is still the one lit up.
 
-export type AdminNavGroup = { id: string; label: string; items: Array<{ id: string; label: string; section?: string }> };
+export type AdminNavGroup = { id: string; label: string; items: Array<{ id: string; label: string; section?: string; hidden?: true }> };
 
 /** One kind of decision waiting, for the Key decisions bar across the top of every admin page. */
-export type AdminDecision = { id: string; count: number; label: string; tab: string; tone: 'bad' | 'warn' | 'info' };
+export type AdminDecision = { id: string; count: number; label: string; tab: string; tone: 'bad' | 'warn' | 'info'; href?: string };
 
 const AREA_ICONS: Record<string, LucideIcon> = {
    home: House,
    approvals: UserCheck,
    money: Landmark,
    people: Users,
-   risk: ShieldAlert,
-   growth: TrendingUp,
-   other: Ellipsis
+   other: Wrench
 };
+
+/** A page's own address. Home is bare /admin. */
+const hrefOf = (tab: string) => (tab === 'home' ? '/admin' : `/admin/${tab}`);
+/** A plain click is ours (no page load); with Cmd, Ctrl, Shift or the middle button the browser opens a new tab. */
+const plainClick = (event: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }) =>
+   event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
 const LAST_TAB_KEY = 'moodeng.admin.lastTab.';
 const NO_COUNTS: Record<string, number> = {};
@@ -82,9 +89,14 @@ export default function AdminShell({
    const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
    const navRef = useRef<HTMLElement>(null);
 
-   const areas = groups.filter((group) => group.items.length > 0);
-   const activeArea = areas.find((area) => area.items.some((item) => item.id === activeTab)) ?? areas[0];
-   const activeItem = activeArea?.items.find((item) => item.id === activeTab);
+   // What the sidebar lists: every area without its hidden tools.
+   const areas = groups
+      .map((group) => ({ ...group, items: group.items.filter((item) => !item.hidden) }))
+      .filter((group) => group.items.length > 0);
+   // The open page may be a hidden tool: its area is still the one lit up, and the bar on top still names it.
+   const activeGroup = groups.find((group) => group.items.some((item) => item.id === activeTab));
+   const activeArea = areas.find((area) => area.id === activeGroup?.id) ?? areas[0];
+   const activeItem = activeGroup?.items.find((item) => item.id === activeTab);
    const areaCount = (area: AdminNavGroup) => area.items.reduce((sum, item) => sum + (counts[item.id] ?? 0), 0);
 
    const activeAreaId = activeArea?.id;
@@ -192,7 +204,7 @@ export default function AdminShell({
                            type="button"
                            onClick={() => clickArea(area)}
                            aria-expanded={multi ? open : undefined}
-                           aria-current={active && !multi ? 'page' : undefined}
+                           aria-current={active && !multi && !activeItem?.hidden ? 'page' : undefined}
                            data-active={active ? '' : undefined}
                            className="bento-side-area"
                         >
@@ -210,15 +222,19 @@ export default function AdminShell({
                                  return (
                                     <li key={item.id}>
                                        {heading ? <p className="bento-side-heading">{heading}</p> : null}
-                                       <button
-                                          type="button"
-                                          onClick={() => openTool(item.id)}
+                                       <Link
+                                          to={hrefOf(item.id)}
+                                          onClick={(event) => {
+                                             if (!plainClick(event)) return;
+                                             event.preventDefault();
+                                             openTool(item.id);
+                                          }}
                                           aria-current={item.id === activeTab ? 'page' : undefined}
                                           className="bento-side-tool"
                                        >
                                           <span className="flex-1">{item.label}</span>
                                           {itemCount > 0 ? <CountBadge value={itemCount} /> : null}
-                                       </button>
+                                       </Link>
                                     </li>
                                  );
                               })}
@@ -252,23 +268,22 @@ export default function AdminShell({
                   <div className="bento-top-search">{search}</div>
                   <p className="bento-top-where">
                      {activeArea?.label}
-                     {activeItem && activeArea && activeArea.items.length > 1 ? <span> › {activeItem.label}</span> : null}
+                     {activeItem && activeArea && (activeArea.items.length > 1 || activeItem.hidden) ? <span> › {activeItem.label}</span> : null}
                   </p>
                </div>
                {decisions ? (
                   <div className="bento-decisions" role="group" aria-label="Key decisions">
                      {decisions.length ? (
                         decisions.map((decision) => (
-                           <button
-                              type="button"
+                           <Link
                               key={decision.id}
-                              onClick={() => onSelectTab(decision.tab)}
+                              to={decision.href ?? hrefOf(decision.tab)}
                               aria-current={decision.tab === activeTab ? 'page' : undefined}
                               data-tone={decision.tone}
                               className="bento-decision"
                            >
                               <b>{decision.count}</b> {decision.label}
-                           </button>
+                           </Link>
                         ))
                      ) : (
                         <span className="bento-decision" data-tone="good">

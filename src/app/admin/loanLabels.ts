@@ -60,10 +60,11 @@ export function readLoanLabels(rows: unknown): LoanLabels {
    return out;
 }
 
-/** Every open loan's labels. A failed read gives none: the page then counts every loan, as before. */
+/** Every open loan's labels. Throws when they can't be read: without the marks the late number would be too high. */
 export async function loadLoanLabels(): Promise<LoanLabels> {
    const { data, error } = await getSupabaseBrowserClient().rpc('admin_loan_labels' as never);
-   return error ? NO_LABELS : readLoanLabels(data);
+   if (error) throw new Error((error as { message: string }).message);
+   return readLoanLabels(data);
 }
 
 /** Mark one loan as not counted, or (null) count it again. */

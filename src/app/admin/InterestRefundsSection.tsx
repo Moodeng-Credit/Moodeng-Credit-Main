@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { type AdminInterestRefund, listInterestRefunds, logAdminAction, setInterestRefundSent } from '@/app/admin/adminSupabase';
+import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 
 const personLabel = (p: { username: string | null; display_name: string | null } | null | undefined) =>
    p ? p.display_name?.trim() || (p.username ? `@${p.username}` : 'Unknown') : 'Deleted account';
@@ -57,6 +58,7 @@ export default function InterestRefundsSection() {
             metadata: { amount_usd: refund.amount_usd, tx_hash: hash || null }
          });
          setRefunds((prev) => prev.map((row) => (row.id === refund.id ? updated : row)));
+         homeWorkDone('interest-refunds');
       } catch (err) {
          setError(errorMessage(err));
       } finally {

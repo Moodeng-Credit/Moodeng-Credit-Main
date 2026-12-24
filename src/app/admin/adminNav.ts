@@ -1,71 +1,61 @@
-// The admin panel's navigation: every tab (each is an /admin/:tab URL) and the sidebar areas that
-// group them. Kept out of page.tsx so tests can check every tab stays reachable.
+// The admin panel's navigation: every page (each is an /admin/:tab URL), the few sidebar areas that group the
+// ones used every day, and the rarely used tools that live on the "All tools" page instead of the menu.
+// Kept out of page.tsx so tests can check every page stays reachable and every old link still lands somewhere.
+//
+// 2026-12-25: 55 menu entries became 17. Sixty days of page views showed four pages take 82% of the use and
+// fourteen were never opened. Pages nobody opened and that do nothing were removed; look-alikes were merged
+// (five late-loan pages into Collect, three "who signs up" reports into one, two cost pages into one); tools
+// that are rare but do something only they can do are one click away on All tools, and in the search.
 
 export type AdminTab =
    | 'home'
-   | 'users'
-   | 'credit-line'
-   | 'real-cost'
-   | 'credit-line-cost'
-   | 'marketing'
-   | 'signups'
-   | 'audience'
-   | 'borrower-profile'
-   | 'post-links'
+   // Approvals
    | 'calls'
-   | 'call-today'
-   | 'waiting-to-book'
-   | 'rejected'
-   | 'fillout'
-   | 'calendar'
-   | 'analytics'
-   | 'ux-health'
-   | 'on-chain'
-   | 'loans'
-   | 'coming-due'
-   | 'extensions'
-   | 'agencies'
-   | 'old-loan-plans'
-   | 'points'
-   | 'trust-points'
-   | 'defaults'
    | 'requests'
-   | 'next-loans'
-   | 'refunds'
-   | 'risk'
-   | 'self-lending'
-   | 'mule-risk'
-   | 'income-docs'
-   | 'pre-screening'
    | 'new-applicants'
    | 'stuck'
-   | 'ai-brain'
-   | 'ai-rules'
-   | 'income-checks'
+   | 'pre-screening'
+   | 'income-docs'
    | 'proof-requests'
-   | 'referrals'
-   | 'affiliates'
+   | 'rejected'
+   | 'ai-rules'
+   // Money
+   | 'collect'
+   | 'loans'
+   | 'old-loan-plans'
+   | 'credit-line'
    | 'bills'
-   | 'borrower-contacts'
-   | 'email'
-   | 'campaigns'
-   | 'chat'
+   // People
+   | 'users'
    | 'whatsapp'
+   // All tools
+   | 'tools'
+   | 'agencies'
+   | 'affiliates'
+   | 'referrals'
+   | 'real-cost'
    | 'relay'
    | 'payout-wallet'
+   | 'email'
+   | 'campaigns'
+   | 'borrower-contacts'
+   | 'post-links'
+   | 'marketing'
+   | 'self-lending'
+   | 'risk'
+   | 'income-checks'
+   | 'ai-brain'
    | 'test-lab'
-   | 'progress'
-   | 'demo-platform'
-   | 'demo-b2c-dashboard'
-   | 'demo-b2c-assets';
+   | 'audience'
+   | 'next-loans'
+   | 'fillout';
 
-export type NavItem = { id: AdminTab; label: string; section?: string };
+/** `hidden`: a real page with its own URL, found by search and listed on All tools, but not in the sidebar. */
+export type NavItem = { id: AdminTab; label: string; section?: string; hidden?: true };
 export type NavGroup = { id: string; label: string; items: NavItem[] };
 
-// Seven areas in the sidebar, named by the job, each dropping down to its tools. Inside an area the tools
-// sit under short headings (what you do with them), daily ones first; rarely opened ones and the old
-// demos sit in "Other tools". Tab ids — and so /admin/:tab URLs — are unchanged, so old links still land
-// on the right tool.
+// Five areas, named by the job. Inside an area the pages sit under short headings, daily ones first.
+// The last area is one page, All tools; its hidden items are what that page lists, grouped by `section`.
 export const navGroups: NavGroup[] = [
    {
       id: 'home',
@@ -76,154 +66,119 @@ export const navGroups: NavGroup[] = [
       id: 'approvals',
       label: 'Approvals',
       items: [
-         { id: 'calls', label: 'Call approvals', section: 'Decide' },
+         { id: 'calls', label: 'Calls', section: 'Decide' },
+         { id: 'requests', label: 'Loan requests', section: 'Decide' },
          { id: 'new-applicants', label: 'New applicants', section: 'Decide' },
          { id: 'stuck', label: 'Stuck people', section: 'Decide' },
-         { id: 'pre-screening', label: 'Pre-screening', section: 'Decide' },
-         { id: 'income-docs', label: 'Income docs', section: 'Decide' },
-         { id: 'ai-rules', label: 'AI rules', section: 'Decide' },
-         { id: 'fillout', label: 'Call sheets', section: 'Calls' },
-         { id: 'waiting-to-book', label: 'Waiting to book', section: 'Calls' },
-         { id: 'calendar', label: 'Calendar', section: 'Calls' },
-         { id: 'proof-requests', label: 'Proof requests', section: 'Checks' },
-         { id: 'income-checks', label: 'Income check', section: 'Checks' },
-         { id: 'rejected', label: 'Rejected', section: 'Checks' }
+         { id: 'pre-screening', label: 'Pre-screenings', section: 'Papers' },
+         { id: 'income-docs', label: 'Income papers', section: 'Papers' },
+         { id: 'proof-requests', label: 'Proof requests', section: 'Papers' },
+         { id: 'rejected', label: 'Rejected', section: 'Look back' },
+         { id: 'ai-rules', label: 'AI rules', section: 'Look back' }
       ]
    },
    {
       id: 'money',
       label: 'Money',
       items: [
-         { id: 'loans', label: 'All loans', section: 'Loans' },
-         { id: 'requests', label: 'Requests', section: 'Loans' },
-         { id: 'coming-due', label: 'Coming due', section: 'Loans' },
-         { id: 'defaults', label: 'Overdue', section: 'Loans' },
-         { id: 'call-today', label: 'Call today', section: 'Loans' },
-         { id: 'extensions', label: 'Extensions', section: 'Loans' },
-         { id: 'agencies', label: 'Agencies', section: 'Loans' },
-         { id: 'old-loan-plans', label: 'Mahjid program', section: 'Loans' },
-         { id: 'refunds', label: 'Refunds', section: 'Loans' },
+         { id: 'collect', label: 'Collect', section: 'Owed to us' },
+         { id: 'loans', label: 'All loans', section: 'Owed to us' },
+         { id: 'old-loan-plans', label: 'Mahjid program', section: 'Owed to us' },
          { id: 'credit-line', label: 'Credit line', section: 'We owe' },
-         { id: 'bills', label: 'Bills', section: 'We owe' },
-         { id: 'next-loans', label: 'Repaid → next loan', section: 'Reports' },
-         { id: 'real-cost', label: 'Borrower real cost', section: 'Reports' },
-         { id: 'credit-line-cost', label: 'Credit line real cost', section: 'Reports' }
+         { id: 'bills', label: 'Bills', section: 'We owe' }
       ]
    },
    {
       id: 'people',
       label: 'People',
       items: [
-         { id: 'users', label: 'Directory', section: 'Find' },
-         { id: 'whatsapp', label: 'WhatsApp', section: 'Talk' },
-         { id: 'chat', label: 'Live chat', section: 'Talk' },
-         { id: 'borrower-contacts', label: 'Borrower contacts', section: 'Talk' },
-         { id: 'email', label: 'Email users', section: 'Talk' },
-         { id: 'campaigns', label: 'Campaigns', section: 'Talk' }
-      ]
-   },
-   {
-      id: 'risk',
-      label: 'Risk',
-      items: [
-         { id: 'risk', label: 'Assessment' },
-         { id: 'mule-risk', label: 'Mule risk' },
-         { id: 'self-lending', label: 'Self-lending' },
-         { id: 'ai-brain', label: 'AI brain' }
-      ]
-   },
-   {
-      id: 'growth',
-      label: 'Growth',
-      items: [
-         { id: 'referrals', label: 'Referrals', section: 'Partners' },
-         { id: 'affiliates', label: 'Affiliate payouts', section: 'Partners' },
-         { id: 'audience', label: 'Audience', section: 'Who signs up' },
-         { id: 'borrower-profile', label: 'Borrower profile', section: 'Who signs up' },
-         { id: 'signups', label: 'Sign-up sources', section: 'Who signs up' },
-         { id: 'marketing', label: 'Marketing', section: 'Marketing' },
-         { id: 'post-links', label: 'Post links', section: 'Marketing' },
-         { id: 'analytics', label: 'Analytics', section: 'Marketing' },
-         { id: 'ux-health', label: 'UX health', section: 'Marketing' }
+         { id: 'users', label: 'Users' },
+         { id: 'whatsapp', label: 'WhatsApp' }
       ]
    },
    {
       id: 'other',
-      label: 'Other tools',
+      label: 'All tools',
       items: [
-         { id: 'test-lab', label: 'Test lab', section: 'Tools' },
-         { id: 'progress', label: 'Progress', section: 'Tools' },
-         { id: 'relay', label: 'Liquidity Relay', section: 'Tools' },
-         { id: 'payout-wallet', label: 'Indonesia payout wallet', section: 'Tools' },
-         { id: 'on-chain', label: 'On-chain', section: 'Tools' },
-         { id: 'points', label: 'IOU points', section: 'Points' },
-         { id: 'trust-points', label: 'Pandesal points', section: 'Points' },
-         { id: 'demo-platform', label: 'B2B demo', section: 'Demos' },
-         { id: 'demo-b2c-dashboard', label: 'B2C dashboard demo', section: 'Demos' },
-         { id: 'demo-b2c-assets', label: 'B2C asset pack', section: 'Demos' }
+         { id: 'tools', label: 'All tools' },
+         { id: 'agencies', label: 'Agencies', section: 'Money', hidden: true },
+         { id: 'affiliates', label: 'Affiliate payouts', section: 'Money', hidden: true },
+         { id: 'referrals', label: 'Referrals and interest refunds', section: 'Money', hidden: true },
+         { id: 'real-cost', label: 'What loans really cost', section: 'Money', hidden: true },
+         { id: 'relay', label: 'Liquidity Relay', section: 'Money', hidden: true },
+         { id: 'payout-wallet', label: 'Indonesia payout wallet', section: 'Money', hidden: true },
+         { id: 'email', label: 'Email people', section: 'Messages', hidden: true },
+         { id: 'campaigns', label: 'Campaigns', section: 'Messages', hidden: true },
+         { id: 'borrower-contacts', label: 'Borrower contacts', section: 'Messages', hidden: true },
+         { id: 'post-links', label: 'Post links', section: 'Messages', hidden: true },
+         { id: 'marketing', label: 'Marketing goal and spend', section: 'Messages', hidden: true },
+         { id: 'self-lending', label: 'Fraud alerts', section: 'Checks', hidden: true },
+         { id: 'risk', label: 'Risk profiles', section: 'Checks', hidden: true },
+         { id: 'income-checks', label: 'Income check', section: 'Checks', hidden: true },
+         { id: 'ai-brain', label: 'AI lessons', section: 'Checks', hidden: true },
+         { id: 'test-lab', label: 'Test lab', section: 'Checks', hidden: true },
+         { id: 'audience', label: 'Who signs up', section: 'Reports', hidden: true },
+         { id: 'next-loans', label: 'Repaid, then the next loan', section: 'Reports', hidden: true },
+         { id: 'fillout', label: 'Call sheets, every form', section: 'Reports', hidden: true }
       ]
    }
 ];
 
-export const ALL_ADMIN_TABS: readonly AdminTab[] = [
-   'home',
-   'users',
-   'credit-line',
-   'real-cost',
-   'credit-line-cost',
-   'marketing',
-   'calls',
-   'call-today',
-   'waiting-to-book',
-   'rejected',
-   'fillout',
-   'calendar',
-   'signups',
-   'audience',
-   'borrower-profile',
-   'post-links',
-   'analytics',
-   'ux-health',
-   'on-chain',
-   'loans',
-   'coming-due',
-   'extensions',
-   'agencies',
-   'old-loan-plans',
-   'points',
-   'trust-points',
-   'defaults',
-   'requests',
-   'next-loans',
-   'refunds',
-   'risk',
-   'self-lending',
-   'mule-risk',
-   'income-docs',
-   'pre-screening',
-   'new-applicants',
-   'stuck',
-   'ai-brain',
-   'ai-rules',
-   'income-checks',
-   'proof-requests',
-   'referrals',
-   'affiliates',
-   'bills',
-   'borrower-contacts',
-   'email',
-   'campaigns',
-   'chat',
-   'whatsapp',
-   'relay',
-   'payout-wallet',
-   'test-lab',
-   'progress',
-   'demo-platform',
-   'demo-b2c-dashboard',
-   'demo-b2c-assets'
-];
+export const ALL_ADMIN_TABS: readonly AdminTab[] = navGroups.flatMap((group) => group.items.map((item) => item.id));
 
 export function isAdminTab(value: string): value is AdminTab {
    return (ALL_ADMIN_TABS as readonly string[]).includes(value);
+}
+
+/** The path of a page. Home is bare /admin. */
+export const adminTabPath = (tab: AdminTab): string => (tab === 'home' ? '/admin' : `/admin/${tab}`);
+
+// Pages that are gone, and where their work lives now. An old link (a bookmark, a Telegram post, a browser's
+// memory) lands on the new place instead of silently showing Home. The last lines were never pages; people type them.
+export const RETIRED_TABS: Readonly<Record<string, string>> = {
+   'coming-due': '/admin/collect',
+   defaults: '/admin/collect',
+   'call-today': '/admin/collect?view=calls',
+   extensions: '/admin/collect?view=extend',
+   refunds: '/admin/collect?view=refund',
+   'waiting-to-book': '/admin/calls?view=waiting',
+   calendar: '/admin/calls?view=hours',
+   'credit-line-cost': '/admin/real-cost?scope=credit-line',
+   'mule-risk': '/admin/self-lending',
+   signups: '/admin/audience?view=sources',
+   'borrower-profile': '/admin/audience?view=repay',
+   points: '/admin/users',
+   'trust-points': '/admin/users',
+   chat: '/admin/tools',
+   analytics: '/admin/tools',
+   'ux-health': '/admin/tools',
+   'on-chain': '/admin/tools',
+   progress: '/admin/tools',
+   'demo-platform': '/admin/tools',
+   'demo-b2c-dashboard': '/admin/tools',
+   'demo-b2c-assets': '/admin/tools',
+   'grab-vouchers': '/admin/tools',
+   'spin-wheel': '/admin/tools',
+   'income-documents': '/admin/income-docs',
+   call: '/admin/calls',
+   people: '/admin/users',
+   overdue: '/admin/collect',
+   late: '/admin/collect'
+};
+
+/**
+ * Where an old /admin/<tab> link goes now, keeping what came after the "?" (so /admin/refunds?q=ana still finds Ana).
+ * Null for a page that still exists and for a name we never had.
+ */
+export function retiredTabTarget(tab: string | null | undefined, search: string = ''): string | null {
+   if (!tab || isAdminTab(tab)) return null;
+   const target = RETIRED_TABS[tab];
+   if (!target) return null;
+   const [path, own = ''] = target.split('?');
+   const params = new URLSearchParams(own);
+   for (const [key, value] of new URLSearchParams(search)) {
+      if (!params.has(key)) params.append(key, value);
+   }
+   const query = params.toString();
+   return query ? `${path}?${query}` : path;
 }

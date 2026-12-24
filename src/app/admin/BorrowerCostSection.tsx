@@ -36,6 +36,7 @@ import {
    suggestedFee,
    summarize
 } from '@/app/admin/borrowerCostModel';
+import PersonLink from '@/app/admin/trail/PersonLink';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // Admin → Finance → Borrower real cost (team-only; never shown to borrowers or lenders). Live USDC→PHP
@@ -131,6 +132,7 @@ async function loadData(scope: CostScope): Promise<Loaded> {
          id: r.id,
          trackingId: r.tracking_id ?? r.id,
          borrower: nameById.get(r.borrower_user_id) ?? '—',
+         borrowerId: r.borrower_user_id ?? null,
          currency: borrowerCurrency(stateById.get(r.borrower_user_id), r.due_timezone),
          principal: Number(r.loan_amount ?? 0),
          repayment: Number(r.total_repayment_amount ?? 0),
@@ -616,7 +618,13 @@ function LoanTable({ rows, forecast }: { rows: LoanRealCost[]; forecast: Record<
                   return (
                      <tr className="border-t border-[#2a1453] align-top text-[#e9e2f3]" key={r.loan.id}>
                         <td className="p-2">
-                           <span className="font-bold">{r.loan.borrower}</span>
+                           <PersonLink
+                              className="font-bold underline underline-offset-4 hover:decoration-2"
+                              trail={{ label: 'Real cost', ids: rows.map((row) => row.loan.borrowerId) }}
+                              userId={r.loan.borrowerId}
+                           >
+                              {r.loan.borrower}
+                           </PersonLink>
                            <span className="block text-xs text-[#a89bb8]">{c}</span>
                         </td>
                         <td className="p-2">

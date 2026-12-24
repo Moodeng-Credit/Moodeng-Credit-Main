@@ -1,40 +1,51 @@
 'use client';
 
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 
-import { useAdminLiveReload } from '@/app/admin/useAdminLive';
+import { useSearchParams } from 'react-router-dom';
 
-import {
-   type AdminCallApprovalRow,
-   type AdminCallDecision,
-   approveAdminUser,
-   decideAdminCall,
-   getAdminCallApprovals,
-   rejectAdminUser
-} from '@/app/admin/adminSupabase';
+import IndonesiaBadge from '@/components/IndonesiaBadge';
+
+import { type AdminCallApprovalRow, getAdminCallApprovals } from '@/app/admin/adminSupabase';
+import CalendarSection from '@/app/admin/CalendarSection';
+import type { CallSheetDecision } from '@/app/admin/call/CallDecisionBar';
 import {
    buildCallLine,
    buildDaySchedule,
+   callIsDue,
    type CallResult,
    callResult,
+   cameNotDecided,
    completedAtMs,
    groupCallApprovals,
-   isApprovalRequest,
    isLiveNow,
+   nextToDecide,
    relativeStart,
-   type ScheduleState
+   type ScheduleState,
+   waitingLabel
 } from '@/app/admin/callApprovalsModel';
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import CallSheet from '@/app/admin/CallSheet';
-import { useSentBack } from '@/app/admin/useSentBack';
+import { Tabs } from '@/app/admin/creditLineUi';
 import { type AdminIndoProfile, fetchIndonesiaProfiles, telegramUrl, whatsappChatUrl } from '@/app/admin/indonesiaAdmin';
-import IndonesiaBadge from '@/components/IndonesiaBadge';
+import { takeTrailScroll } from '@/app/admin/trail/adminTrail';
+import PersonLink from '@/app/admin/trail/PersonLink';
+import { useAdminLiveReload } from '@/app/admin/useAdminLive';
+import { type CallAction, useCallDecisions } from '@/app/admin/useCallDecisions';
+import { useSentBack } from '@/app/admin/useSentBack';
+import WaitingToBookSection from '@/app/admin/WaitingToBookSection';
 
 // Call approvals — approve a borrower the moment their video call ends, without waiting for the
 // Telegram "Did they show up?" card. Same decisions as the card's buttons (admin-call-approvals
 // runs the same code), so the borrower gets the usual message and Telegram stays in sync.
+// The URL picks what is shown: the calls, ?view=waiting (people who still have to book) or ?view=hours
+// (calendar and hours). ?sheet=<userId> opens a call sheet on top of any of them.
+
+type CallsView = 'calls' | 'waiting' | 'hours';
+const readView = (value: string | null): CallsView => (value === 'waiting' || value === 'hours' ? value : 'calls');
+// Where "Back to Calls" goes: never a link that would open somebody's call sheet again.
+const CALLS_PATH = '/admin/calls';
 
 const REFRESH_MS = 30000;
 // The clock on the page (countdowns, who is on now / up next) moves this often without asking the server.
@@ -139,12 +150,13 @@ function useSlideOnReorder(root: RefObject<HTMLElement | null>) {
    });
 }
 
-
 const formatCallTime = (iso: string | null) =>
    iso ? new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
 // Completed calls go back further, so they also show the date.
 const formatCallDate = (iso: string | null) =>
-   iso ? new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+   iso
+      ? new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+      : '';
 
 type ResultFilter = 'all' | CallResult;
 // Upcoming, or one of the finished-call tabs ('all' = every finished call, not-marked ones included).
@@ -156,16 +168,19 @@ const RESULT_LABEL: Record<CallResult, string> = {
    rejected: '🚫 Rejected',
    unmarked: '❔ Not marked'
 };
-// Marked "showed up" but loan access not approved yet (held, KYC pending, or marked without approving).
-const notLoanApproved = (row: AdminCallApprovalRow) =>
-   row.outcome === 'attended' && row.loanAccessStatus !== 'approved' && row.loanAccessStatus !== 'rejected';
 const resultLabel = (row: AdminCallApprovalRow) =>
-   notLoanApproved(row) ? '✅ Showed up · not approved for loans yet' : RESULT_LABEL[callResult(row)];
+   cameNotDecided(row) ? '✅ Showed up · not approved for loans yet' : RESULT_LABEL[callResult(row)];
 const RESULT_COLOR: Record<CallResult, string> = {
    approved: 'text-[color:var(--ct-good,#6ee7b7)]',
    no_show: 'text-[color:var(--ct-warn,#fcd34d)]',
    rejected: 'text-[color:var(--ct-bad,#fca5a5)]',
    unmarked: 'text-[color:var(--ct-dim,#a89bb8)]'
+};
+const ACTION_CLASS: Record<CallAction['tone'], string> = {
+   main: 'bg-emerald-600 text-white hover:bg-emerald-500',
+   outline: 'border border-emerald-700 text-[color:var(--ct-good,#6ee7b7)] hover:bg-emerald-950',
+   plain: 'border border-[color:var(--ct-line2,#3d1f6e)] text-[color:var(--ct-ink,#fff)] hover:bg-[var(--ct-soft,#2a1453)]',
+   bad: 'border border-red-800 text-[color:var(--ct-bad,#fca5a5)] hover:bg-red-950'
 };
 const RESULT_TABS: { id: ResultFilter; label: string }[] = [
    { id: 'approved', label: '✅ Approved' },
@@ -175,18 +190,28 @@ const RESULT_TABS: { id: ResultFilter; label: string }[] = [
 ];
 
 interface CallApprovalsSectionProps {
-   // How many people are waiting on a decision, for the tab badge.
+   // How many calls need a decision, for the tab badge: everyone's, whatever the host filter shows.
    onCountChange?: (count: number) => void;
 }
 
 export default function CallApprovalsSection({ onCountChange }: CallApprovalsSectionProps) {
    const [rows, setRows] = useState<AdminCallApprovalRow[] | null>(null);
    const [error, setError] = useState<string | null>(null);
-   const [busyId, setBusyId] = useState<string | null>(null);
-   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
    const [now, setNow] = useState(() => Date.now());
    // The call sheet open on top (profile + screening questions + notes for this borrower's call).
    const [sheetRow, setSheetRow] = useState<AdminCallApprovalRow | null>(null);
+   // "Decide later" on the sheet: "Next call" passes these over until the sheet is closed.
+   const [laterIds, setLaterIds] = useState<ReadonlySet<string>>(() => new Set());
+   const [params, setParams] = useSearchParams();
+   const view = readView(params.get('view'));
+   const pickView = (next: CallsView) =>
+      setParams((current) => {
+         const p = new URLSearchParams(current);
+         p.delete('sheet');
+         if (next === 'calls') p.delete('view');
+         else p.set('view', next);
+         return p;
+      });
    // Indonesia-track people in this list (🇮🇩 + how to reach them), read from users.market.
    const [indo, setIndo] = useState<Map<string, AdminIndoProfile>>(() => new Map());
    // Search by name / username across every group.
@@ -248,6 +273,25 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
       setNow(Date.now());
    }, []);
 
+   const reload = useCallback(() => load(), [load]);
+   const { busyId, notice, setNotice, actionsFor } = useCallDecisions(reload);
+   // Once the linked sheet is left, its id leaves the address, so the same link works again and a reload doesn't reopen it.
+   const dropSheetParam = () => {
+      if (!params.has('sheet')) return;
+      setParams(
+         (current) => {
+            const p = new URLSearchParams(current);
+            p.delete('sheet');
+            return p;
+         },
+         { replace: true }
+      );
+   };
+   const openSheet = (row: AdminCallApprovalRow) => {
+      setNotice(null);
+      setSheetRow(row);
+   };
+
    // Timer refresh (call times tick past, Zoom arrivals). Nothing while the tab is hidden; coming back
    // refreshes at once. A list another section loaded within the last ~25 s is reused, so the Calls
    // tab and the badge count don't each call the server.
@@ -274,9 +318,15 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
    const hosts = useMemo(() => [...new Set((rows ?? []).map((r) => r.host).filter((h): h is string => Boolean(h)))].sort(), [rows]);
    // A saved host nobody has calls with is ignored.
    const activeHost = hosts.includes(hostFilter) ? hostFilter : '';
-   const hostRows = useMemo(() => (activeHost ? (rows ?? []).filter((r) => !r.host || r.host === activeHost) : (rows ?? [])), [rows, activeHost]);
+   const hostRows = useMemo(
+      () => (activeHost ? (rows ?? []).filter((r) => !r.host || r.host === activeHost) : (rows ?? [])),
+      [rows, activeHost]
+   );
 
    const groups = useMemo(() => groupCallApprovals(hostRows, now), [hostRows, now]);
+   // The one honest count: every host's. The filter only changes what is listed.
+   const toDecide = useMemo(() => groupCallApprovals(rows ?? [], now).needsDecision.length, [rows, now]);
+   const hiddenToDecide = toDecide - groups.needsDecision.length;
    // Who sent proof back since their call (📥 on their line).
    const sentBack = useSentBack(hostRows, now);
 
@@ -289,7 +339,10 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
    const faces = useCallFaces(faceIds);
    // The schedule ignores the search box: it is the whole day, finished calls included.
    const dayStart = localDayStart(now, dayOffset);
-   const schedule = useMemo(() => buildDaySchedule(hostRows, now, dayStart, localDayStart(now, dayOffset + 1)), [hostRows, now, dayStart, dayOffset]);
+   const schedule = useMemo(
+      () => buildDaySchedule(hostRows, now, dayStart, localDayStart(now, dayOffset + 1)),
+      [hostRows, now, dayStart, dayOffset]
+   );
    // Nothing booked today: open the schedule on the next day that has calls (once, when the list first loads).
    const pickedDay = useRef(false);
    useEffect(() => {
@@ -317,12 +370,15 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
 
    // Opened from the pre-call Telegram / Discord alert: /admin/calls?sheet=<userId> opens that borrower's
    // call sheet. A call outside this tab's window still opens, with what we know from the link.
-   const sheetParamHandled = useRef(false);
+   // Search and Home link here while Calls is already open, so each new id in the address opens its sheet, once.
+   const sheetId = params.get('sheet');
+   const sheetParamHandled = useRef<string | null>(null);
    useEffect(() => {
-      if (sheetParamHandled.current || !rows) return;
-      const userId = new URLSearchParams(window.location.search).get('sheet');
-      if (!userId) return;
-      sheetParamHandled.current = true;
+      if (!sheetId) sheetParamHandled.current = null;
+      if (!sheetId || sheetParamHandled.current === sheetId || !rows) return;
+      const userId = sheetId;
+      sheetParamHandled.current = userId;
+      setNotice(null);
       setSheetRow(
          rows.find((r) => r.userId === userId) ?? {
             userId,
@@ -338,149 +394,35 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
             request: null
          }
       );
-   }, [rows]);
+   }, [rows, sheetId, setNotice]);
 
    useEffect(() => {
-      if (rows) onCountChange?.(groups.needsDecision.length);
-   }, [rows, groups.needsDecision.length, onCountChange]);
+      if (rows) onCountChange?.(toDecide);
+   }, [rows, toDecide, onCountChange]);
 
-   const decide = async (row: AdminCallApprovalRow, input: AdminCallDecision, confirmText?: string) => {
-      if (confirmText && !window.confirm(confirmText)) return;
-      setBusyId(row.userId);
-      setNotice(null);
-      try {
-         const result = await decideAdminCall(input);
-         setNotice({ ok: result.ok, text: result.summary });
-         await load();
-      } catch (err) {
-         setNotice({ ok: false, text: err instanceof Error ? err.message : 'Could not save the decision.' });
-      } finally {
-         setBusyId(null);
-      }
-   };
-
-   // Reject someone who has no open call request (same message and call cancel as Telegram's Reject).
-   const rejectDirect = async (row: AdminCallApprovalRow) => {
-      if (!window.confirm(`Reject ${row.name}? Their call is cancelled and they're told they can't borrow.`)) return;
-      setBusyId(row.userId);
-      setNotice(null);
-      try {
-         const result = await rejectAdminUser(row.userId);
-         setNotice({ ok: result.ok, text: result.summary });
-         await load();
-      } catch (err) {
-         setNotice({ ok: false, text: err instanceof Error ? err.message : 'Could not save the decision.' });
-      } finally {
-         setBusyId(null);
-      }
-   };
-
-   // Showed up but not approved for loans yet: one tap after the call lets them request a loan
-   // (same approve_user as the Directory — they get the approved message).
-   const approveForLoans = async (row: AdminCallApprovalRow) => {
-      if (!window.confirm(`Approve ${row.name} to request a loan? They'll be told they're approved.`)) return;
-      setBusyId(row.userId);
-      setNotice(null);
-      try {
-         const result = await approveAdminUser(row.userId);
-         setNotice({ ok: result.ok, text: result.summary });
-         await load();
-      } catch (err) {
-         setNotice({ ok: false, text: err instanceof Error ? err.message : 'Could not approve them.' });
-      } finally {
-         setBusyId(null);
-      }
-   };
+   // Back from a person's page: down to where they were on the list.
+   const scrolledBack = useRef(false);
+   useEffect(() => {
+      if (scrolledBack.current || !rows || view !== 'calls') return;
+      scrolledBack.current = true;
+      const y = takeTrailScroll(CALLS_PATH);
+      if (y) window.scrollTo(0, y);
+   }, [rows, view]);
 
    const renderActions = (row: AdminCallApprovalRow) => {
-      const busy = busyId === row.userId;
-      const base = 'rounded-xl px-4 py-2 text-sm font-black disabled:opacity-50';
-      if (isApprovalRequest(row) && row.request) {
-         const requestId = row.request.id;
-         return (
-            <>
-               <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => decide(row, { requestId, decision: 'approved' })}
-                  className={`${base} bg-emerald-600 text-white hover:bg-emerald-500`}
-               >
-                  ✅ Approve
-               </button>
-               <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => decide(row, { requestId, decision: 'rejected' }, `Reject ${row.name}? They'll be told they can't borrow.`)}
-                  className={`${base} border border-[color:var(--ct-line2,#3d1f6e)] text-[color:var(--ct-ink,#fff)] hover:bg-[var(--ct-soft,#2a1453)]`}
-               >
-                  Reject
-               </button>
-            </>
-         );
-      }
-      if (row.loanAccessStatus === 'rejected') return null;
-      if (row.outcome === 'attended') {
-         if (row.loanAccessStatus === 'approved') return null;
-         return (
-            <button
-               type="button"
-               disabled={busy}
-               onClick={() => approveForLoans(row)}
-               className={`${base} bg-emerald-600 text-white hover:bg-emerald-500`}
-            >
-               🔓 Approve for loans
-            </button>
-         );
-      }
-      if (row.outcome === 'no_show') {
-         return (
-            <button
-               type="button"
-               disabled={busy}
-               onClick={() => decide(row, { userId: row.userId, decision: 'attended' })}
-               className={`${base} border border-emerald-700 text-[color:var(--ct-good,#6ee7b7)] hover:bg-emerald-950`}
-            >
-               Actually showed up — approve
-            </button>
-         );
-      }
-      return (
-         <>
-            <button
-               type="button"
-               disabled={busy}
-               onClick={() => decide(row, { userId: row.userId, decision: 'attended' })}
-               className={`${base} bg-emerald-600 text-white hover:bg-emerald-500`}
-            >
-               ✅ Showed up — approve
-            </button>
-            <button
-               type="button"
-               disabled={busy}
-               onClick={() => decide(row, { userId: row.userId, decision: 'no_show' }, `Mark ${row.name} a no-show? They'll be asked to book again.`)}
-               className={`${base} border border-[color:var(--ct-line2,#3d1f6e)] text-[color:var(--ct-ink,#fff)] hover:bg-[var(--ct-soft,#2a1453)]`}
-            >
-               ❌ No-show
-            </button>
-            {/* With a call request it is decided like the Telegram card; without one they are rejected directly. */}
-            <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                     row.request
-                        ? decide(
-                             row,
-                             { requestId: row.request.id, decision: 'rejected' },
-                             `Reject ${row.name}? Their call is cancelled and they're told they can't borrow.`
-                          )
-                        : rejectDirect(row)
-                  }
-                  className={`${base} border border-red-800 text-[color:var(--ct-bad,#fca5a5)] hover:bg-red-950`}
-               >
-                  🚫 Reject
-               </button>
-         </>
-      );
+      const actions = actionsFor(row);
+      if (!actions.length) return null;
+      return actions.map((a) => (
+         <button
+            key={a.key}
+            type="button"
+            disabled={busyId === row.userId}
+            onClick={() => void a.run()}
+            className={`rounded-xl px-4 py-2 text-sm font-black disabled:opacity-50 ${ACTION_CLASS[a.tone]}`}
+         >
+            {a.label}
+         </button>
+      ));
    };
 
    const callTimeLine = (row: AdminCallApprovalRow, withDate: boolean) =>
@@ -490,7 +432,9 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
             {row.host ? ` · with ${row.host}` : ''}
          </p>
       ) : (
-         <p className="mt-0.5 text-sm font-bold text-[color:var(--ct-soft-ink,#c9a7ff)]">Asked for access (no call)</p>
+         <p className="mt-0.5 text-sm font-bold text-[color:var(--ct-soft-ink,#c9a7ff)]">
+            {row.request?.kind === 'call' ? 'Asked for a call, no time booked' : 'Asked for access (no call)'}
+         </p>
       );
 
    // 📥 They sent proof back since the call: "2 new" until this browser opens their call sheet, then a quiet "sent back".
@@ -500,7 +444,7 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
       return (
          <button
             type="button"
-            onClick={() => setSheetRow(row)}
+            onClick={() => openSheet(row)}
             title={`Last sent ${formatCallDate(s.latestAt)}`}
             className={`rounded-full px-2.5 py-0.5 text-xs font-black ${s.unseen ? 'bg-[#6b55f7] text-white' : 'bg-[var(--ct-soft,#2a1453)] text-[color:var(--ct-soft-ink,#c9bde0)]'}`}
          >
@@ -554,7 +498,9 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
                </p>
             ) : null}
             {row.attendance ? <p className="mt-1 text-sm text-[color:var(--ct-dim,#a89bb8)]">{row.attendance}</p> : null}
-            {row.request?.reason ? <p className="mt-1 break-words text-sm text-[color:var(--ct-dim,#a89bb8)]">“{row.request.reason}”</p> : null}
+            {row.request?.reason ? (
+               <p className="mt-1 break-words text-sm text-[color:var(--ct-dim,#a89bb8)]">“{row.request.reason}”</p>
+            ) : null}
             {row.outcome || row.loanAccessStatus === 'rejected' ? (
                <p className={`mt-1 text-sm font-black ${RESULT_COLOR[callResult(row)]}`}>
                   {resultLabel(row)}
@@ -565,17 +511,26 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
       );
    };
 
+   // The people on the screen, top to bottom: their page then offers Previous and Next.
+   const trail = {
+      label: 'Calls',
+      path: CALLS_PATH,
+      ids: (tab === 'upcoming'
+         ? [...line.onNow, ...(line.upNext ? [line.upNext] : []), ...line.waiting, ...line.later]
+         : completedShown
+      ).map((r) => r.userId)
+   };
    const nameLink = (row: AdminCallApprovalRow, className: string) => (
-      <Link to={`/admin/user/${row.userId}`} title="Open everything about this person" className={`${className} hover:text-[color:var(--ct-soft-ink,#c9a7ff)]`}>
+      <PersonLink userId={row.userId} trail={trail} className={`${className} hover:text-[color:var(--ct-soft-ink,#c9a7ff)]`}>
          {personName(row)}
-      </Link>
+      </PersonLink>
    );
 
    const prepButtons = (row: AdminCallApprovalRow, big: boolean) => (
       <>
          <button
             type="button"
-            onClick={() => setSheetRow(row)}
+            onClick={() => openSheet(row)}
             className={`rounded-xl font-black ${big ? 'bg-[var(--ct-pill,#8336f0)] px-5 py-3 text-base text-[color:var(--ct-pill-ink,#fff)] hover:bg-[var(--ct-pill-hover,#9450f5)]' : 'border border-[color:var(--ct-pill,#8336f0)] px-3.5 py-2 text-sm text-[color:var(--ct-ink,#fff)] hover:bg-[var(--ct-soft,#2a1453)]'}`}
          >
             📋 {big ? 'Get ready — call sheet' : 'Call sheet'}
@@ -633,12 +588,13 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-2">
                {prepButtons(row, true)}
-               <Link
-                  to={`/admin/user/${row.userId}`}
+               <PersonLink
+                  userId={row.userId}
+                  trail={trail}
                   className="rounded-xl border border-[color:var(--ct-line2,#3d1f6e)] px-5 py-3 text-base font-black text-[color:var(--ct-ink,#fff)] no-underline hover:bg-[var(--ct-soft,#2a1453)]"
                >
                   👤 Full profile
-               </Link>
+               </PersonLink>
             </div>
             {/* The decision is always one tap away, on now or up next: no need to open anything first. */}
             <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[color:var(--ct-line,#2a1453)] pt-3">
@@ -651,7 +607,7 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
 
    // One person on the list. 'open' shows everything with the decision buttons (people waiting on a
    // decision); 'line' is a single line that opens on a tap.
-   const renderRow = (row: AdminCallApprovalRow, mode: 'open' | 'line' = 'open') => {
+   const renderRow = (row: AdminCallApprovalRow, mode: 'open' | 'line' = 'open', waits = false) => {
       const open = mode === 'open' || openId === row.userId;
       const finished = tab !== 'upcoming';
       const live = isLiveNow(row, now);
@@ -673,7 +629,10 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
                   ) : null}
                   <span className="flex min-w-0 flex-wrap items-center gap-2 break-words text-lg font-black text-[color:var(--ct-ink,#fff)]">
                      {tab === 'upcoming' ? <FaceThumb face={faces[row.userId]} name={personName(row)} /> : null}
-                     {nameLink(row, 'text-[color:var(--ct-ink,#fff)] underline decoration-[color:var(--ct-pill,#8336f0)] decoration-2 underline-offset-4')}
+                     {nameLink(
+                        row,
+                        'text-[color:var(--ct-ink,#fff)] underline decoration-[color:var(--ct-pill,#8336f0)] decoration-2 underline-offset-4'
+                     )}
                      {indo.has(row.userId) ? <IndonesiaBadge /> : null}
                   </span>
                   {mode === 'line' ? (
@@ -684,6 +643,11 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
                            relativeStart(row.callStartsAt, now)
                         )}
                         {row.host ? ` · ${row.host}` : ''}
+                     </span>
+                  ) : null}
+                  {waits ? (
+                     <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs font-black text-[color:var(--ct-warn,#fde68a)]">
+                        {waitingLabel(row, now)}
                      </span>
                   ) : null}
                   {sentBackPill(row)}
@@ -706,7 +670,7 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
             </div>
             {open ? (
                <div className="mt-2">
-                  {callTimeLine(row, finished)}
+                  {callTimeLine(row, finished || (waits && now - Date.parse(row.callStartsAt ?? '') > DAY_MS))}
                   {renderDetails(row)}
                   {(() => {
                      const actions = renderActions(row);
@@ -740,7 +704,7 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
    const jumpTo = (row: AdminCallApprovalRow) => {
       const card = tab === 'upcoming' ? document.getElementById(`call-${row.userId}`) : null;
       if (!card) {
-         setSheetRow(row);
+         openSheet(row);
          return;
       }
       setOpenId(row.userId);
@@ -764,7 +728,11 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
                <p className="text-xs text-[color:var(--ct-dim,#a89bb8)]">
                   {new Date(dayStart).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
                   {dayOffset !== 0 ? (
-                     <button type="button" onClick={() => setDayOffset(0)} className="ml-2 font-black text-[color:var(--ct-soft-ink,#c9a7ff)] hover:text-[color:var(--ct-ink,#fff)]">
+                     <button
+                        type="button"
+                        onClick={() => setDayOffset(0)}
+                        className="ml-2 font-black text-[color:var(--ct-soft-ink,#c9a7ff)] hover:text-[color:var(--ct-ink,#fff)]"
+                     >
                         Back to today
                      </button>
                   ) : null}
@@ -790,7 +758,8 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
                   {schedule.map((entry, i) => {
                      const mark = SCHEDULE_MARK[entry.state];
                      const nowLine = dayOffset === 0 && entry.startMs > now && (i === 0 || schedule[i - 1].startMs <= now);
-                     const done = entry.state === 'approved' || entry.state === 'no_show' || entry.state === 'rejected' || entry.state === 'unmarked';
+                     const done =
+                        entry.state === 'approved' || entry.state === 'no_show' || entry.state === 'rejected' || entry.state === 'unmarked';
                      return (
                         <li key={entry.row.userId}>
                            {nowLine ? (
@@ -805,11 +774,17 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
                               onClick={() => jumpTo(entry.row)}
                               className={`flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--ct-soft,#2a1453)] ${entry.state === 'now' ? 'bg-emerald-950/50' : entry.state === 'next' ? 'bg-[var(--ct-soft,#2a1453)]' : ''}`}
                            >
-                              <span className={`w-[4.75rem] shrink-0 whitespace-nowrap text-sm font-black tabular-nums ${done ? 'text-[color:var(--ct-faint,#6f6385)]' : 'text-[color:var(--ct-ink,#fff)]'}`}>
+                              <span
+                                 className={`w-[4.75rem] shrink-0 whitespace-nowrap text-sm font-black tabular-nums ${done ? 'text-[color:var(--ct-faint,#6f6385)]' : 'text-[color:var(--ct-ink,#fff)]'}`}
+                              >
                                  {formatClock(entry.startMs)}
                               </span>
                               <span className="min-w-0 flex-1">
-                                 <span className={`block truncate text-sm font-bold ${done ? 'text-[color:var(--ct-dim,#a89bb8)]' : 'text-[color:var(--ct-ink,#fff)]'}`}>{personName(entry.row)}</span>
+                                 <span
+                                    className={`block truncate text-sm font-bold ${done ? 'text-[color:var(--ct-dim,#a89bb8)]' : 'text-[color:var(--ct-ink,#fff)]'}`}
+                                 >
+                                    {personName(entry.row)}
+                                 </span>
                                  <span className={`block text-xs font-bold ${mark.color}`}>
                                     {[mark.icon && `${mark.icon} ${mark.label}`, entry.row.host].filter(Boolean).join(' · ')}
                                  </span>
@@ -835,28 +810,98 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
                {notice.text}
             </p>
          ) : null}
-         {error ? <p className="rounded-2xl border border-red-900 bg-red-950/60 p-4 text-base font-bold text-[color:var(--ct-bad,#fca5a5)]">{error}</p> : null}
+         {error ? (
+            <p className="rounded-2xl border border-red-900 bg-red-950/60 p-4 text-base font-bold text-[color:var(--ct-bad,#fca5a5)]">
+               {error}
+            </p>
+         ) : null}
          {!rows && !error ? <p className="text-lg text-[color:var(--ct-dim,#a89bb8)]">Loading calls…</p> : null}
       </>
    );
 
+   // The decision on the open sheet, from this person's row as it is now. The sheet itself keeps the row it was opened
+   // with: a new call time must not swap the notes being typed for another sheet. Someone outside the list (a link to an
+   // old call) gets no buttons, because we don't know here what was already decided.
+   const sheetDecision = ((): CallSheetDecision | undefined => {
+      if (!sheetRow) return undefined;
+      const said = notice?.userId === sheetRow.userId ? notice : null;
+      // A decided request without a call leaves the list at once; what happened must still show.
+      const listed = rows?.find((r) => r.userId === sheetRow.userId) ?? (said ? sheetRow : undefined);
+      if (!listed) return undefined;
+      const turnedDown = Boolean(said?.ok && (said.key === 'reject' || said.key === 'no_show'));
+      const next = nextToDecide(hostRows, listed, now, laterIds);
+      return {
+         actions: actionsFor(listed),
+         busy: busyId === listed.userId,
+         due: callIsDue(listed, now),
+         open: !turnedDown && listed.outcome !== 'no_show' && listed.loanAccessStatus !== 'rejected',
+         notice: said,
+         nextName: next ? personName(next) : null,
+         onNext: () => {
+            if (!next) return;
+            dropSheetParam();
+            openSheet(next);
+         },
+         onLater: () => {
+            setLaterIds((ids) => new Set(ids).add(listed.userId));
+            setNotice({
+               userId: listed.userId,
+               ok: true,
+               later: true,
+               text: 'Left for later. The call stays on the list until you decide.'
+            });
+         },
+         onRejectedOnSheet: (text) => {
+            setNotice({ userId: listed.userId, ok: true, text, key: 'reject' });
+            void load();
+         }
+      };
+   })();
    const sheet = sheetRow ? (
       <CallSheet
+         // A fresh sheet per person: nothing typed for one can land on the next.
+         key={sheetRow.userId}
+         decision={sheetDecision}
          onClose={() => {
             setSheetRow(null);
+            dropSheetParam();
+            setLaterIds(new Set());
+            if (notice?.later) setNotice(null);
             sentBack.refreshSeen();
          }}
          row={sheetRow}
       />
    ) : null;
+   const viewTabs = (
+      <Tabs
+         active={view}
+         onChange={pickView}
+         tabs={[
+            { id: 'calls', label: 'Calls', count: rows ? toDecide : undefined, alert: toDecide > 0 },
+            { id: 'waiting', label: 'Waiting to book' },
+            { id: 'hours', label: 'Calendar and hours' }
+         ]}
+      />
+   );
+   if (view !== 'calls')
+      return (
+         <div className="space-y-5">
+            {sheet}
+            {viewTabs}
+            {view === 'waiting' ? <WaitingToBookSection /> : <CalendarSection />}
+         </div>
+      );
 
    const noCalls = !line.onNow.length && !line.upNext;
    return (
       <section className={`space-y-5 ${look}`}>
          {sheet}
+         {viewTabs}
          <div>
             <h2 className="break-words text-2xl font-black sm:text-3xl">Calls</h2>
-            <p className="mt-1 text-base text-[color:var(--ct-dim,#a89bb8)]">Who you meet next, and one tap to get ready. The list moves by itself.</p>
+            <p className="mt-1 text-base text-[color:var(--ct-dim,#a89bb8)]">
+               Who you meet next, and one tap to get ready. The list moves by itself.
+            </p>
          </div>
          {banners}
          <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
@@ -864,26 +909,32 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
             <div ref={lineRef} className="min-w-0 space-y-5 xl:col-start-1 xl:row-start-1">
                <div className="flex flex-wrap items-center gap-2">
                   <div className="flex flex-wrap gap-1.5" role="tablist">
-                     {([{ id: 'upcoming', label: 'Upcoming' }, ...RESULT_TABS] as { id: CallsTab; label: string }[]).map(({ id, label }) => (
-                        <button
-                           key={id}
-                           type="button"
-                           role="tab"
-                           aria-selected={tab === id}
-                           onClick={() => setTab(id)}
-                           className={`rounded-full px-3.5 py-1.5 text-sm font-black ${tab === id ? 'bg-[var(--ct-pill,#8336f0)] text-[color:var(--ct-pill-ink,#fff)]' : 'border border-[color:var(--ct-line2,#3d1f6e)] text-[color:var(--ct-soft-ink,#c9bde0)] hover:bg-[var(--ct-soft,#2a1453)]'}`}
-                        >
-                           {label}{' '}
-                           {rows ? (
-                              <span className="opacity-70">
-                                 {id === 'upcoming' ? groups.needsDecision.length + groups.upcoming.length : resultCounts[id]}
-                              </span>
-                           ) : null}
-                        </button>
-                     ))}
+                     {([{ id: 'upcoming', label: 'Upcoming' }, ...RESULT_TABS] as { id: CallsTab; label: string }[]).map(
+                        ({ id, label }) => (
+                           <button
+                              key={id}
+                              type="button"
+                              role="tab"
+                              aria-selected={tab === id}
+                              onClick={() => setTab(id)}
+                              className={`rounded-full px-3.5 py-1.5 text-sm font-black ${tab === id ? 'bg-[var(--ct-pill,#8336f0)] text-[color:var(--ct-pill-ink,#fff)]' : 'border border-[color:var(--ct-line2,#3d1f6e)] text-[color:var(--ct-soft-ink,#c9bde0)] hover:bg-[var(--ct-soft,#2a1453)]'}`}
+                           >
+                              {label}{' '}
+                              {rows ? (
+                                 <span className="opacity-70">
+                                    {id === 'upcoming' ? groups.needsDecision.length + groups.upcoming.length : resultCounts[id]}
+                                 </span>
+                              ) : null}
+                           </button>
+                        )
+                     )}
                   </div>
                   {hosts.length > 1 ? (
-                     <div className="ml-auto flex overflow-hidden rounded-full border border-[color:var(--ct-line2,#3d1f6e)]" role="group" aria-label="Whose calls">
+                     <div
+                        className="ml-auto flex overflow-hidden rounded-full border border-[color:var(--ct-line2,#3d1f6e)]"
+                        role="group"
+                        aria-label="Whose calls"
+                     >
                         {['', ...hosts].map((host) => (
                            <button
                               key={host || 'all'}
@@ -898,6 +949,14 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
                      </div>
                   ) : null}
                </div>
+               {hiddenToDecide > 0 ? (
+                  <p className="text-sm font-bold text-[color:var(--ct-warn,#fcd34d)]">
+                     {hiddenToDecide} more to decide for other hosts{' '}
+                     <button type="button" onClick={() => pickHost('')} className="font-black underline underline-offset-4">
+                        Show all
+                     </button>
+                  </p>
+               ) : null}
                {rows && tab === 'upcoming' ? (
                   <>
                      {line.onNow.map((r) => renderHero(r, 'now'))}
@@ -909,8 +968,8 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
                      ) : null}
                      {line.waiting.length ? (
                         <div>
-                           {heading('⏳ Needs your decision', line.waiting.length)}
-                           <ul className="mt-2 space-y-2">{line.waiting.map((r) => renderRow(r))}</ul>
+                           {heading('⏳ Still to decide', line.waiting.length)}
+                           <ul className="mt-2 space-y-2">{line.waiting.map((r) => renderRow(r, 'open', true))}</ul>
                         </div>
                      ) : null}
                      {laterByDay.map((day) => (

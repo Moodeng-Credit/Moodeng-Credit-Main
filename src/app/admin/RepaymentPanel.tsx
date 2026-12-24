@@ -1,10 +1,11 @@
 'use client';
 
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 import BorrowerNameLink from '@/app/admin/BorrowerNameLink';
+import { useLiveSeries } from '@/app/admin/charts/useLiveSeries';
 import { Panel, usd } from '@/app/admin/creditLineUi';
 import { loadRepayment } from '@/app/admin/repaymentData';
 import {
@@ -568,22 +569,12 @@ export function RepaymentCharts({ picture, startView = null }: { picture: Repaym
 }
 
 export default function RepaymentPanel() {
-   const [picture, setPicture] = useState<RepaymentPicture | null>(null);
-   const [failed, setFailed] = useState(false);
-   useEffect(() => {
-      let alive = true;
-      // The numbers are worked out here too, so one odd row shows the message below instead of a blank admin page.
-      loadRepayment()
-         .then(({ rows, keys }) => repaymentPicture(rows, keys, Date.now()))
-         .then((next) => alive && setPicture(next))
-         .catch((error) => {
-            console.error('Repayment numbers failed to load', error);
-            if (alive) setFailed(true);
-         });
-      return () => {
-         alive = false;
-      };
-   }, []);
+   // The numbers are worked out here too, so one odd row shows the message below instead of a blank admin page.
+   const { data: picture, state } = useLiveSeries(['loans'], async () => {
+      const { rows, keys } = await loadRepayment();
+      return repaymentPicture(rows, keys, Date.now());
+   });
+   const failed = state === 'failed';
    return (
       <Panel
          aside={<span className="text-xs text-[#a89bb8]">Loans given since Nov 1, team accounts left out</span>}

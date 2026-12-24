@@ -1,20 +1,28 @@
 import { act, createElement } from 'react';
 
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AdminCallApprovalRow } from '@/app/admin/adminSupabase';
+import CallDecisionBar, { type CallSheetDecision } from '@/app/admin/call/CallDecisionBar';
 
 type ReactActGlobal = typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 (globalThis as ReactActGlobal).IS_REACT_ACT_ENVIRONMENT = true;
 
-const api = vi.hoisted(() => ({ rows: [] as unknown[], decide: vi.fn(), sentBack: [] as Array<{ userId: string; at: string }> }));
+const api = vi.hoisted(() => ({
+   rows: [] as unknown[],
+   decide: vi.fn(),
+   reject: vi.fn(),
+   approve: vi.fn(),
+   sentBack: [] as Array<{ userId: string; at: string }>
+}));
 
 vi.mock('@/app/admin/adminSupabase', () => ({
    getAdminCallApprovals: async () => api.rows,
    decideAdminCall: api.decide,
-   rejectAdminUser: vi.fn(),
+   rejectAdminUser: api.reject,
+   approveAdminUser: api.approve,
    listSentBackSince: async () => api.sentBack,
    getAdminCallFaces: async (ids: string[]) =>
       Object.fromEntries(ids.map((id) => [id, { avatar: id === 'next' ? 'https://example.com/next.jpg' : null, clip: null, photos: [] }]))
@@ -27,8 +35,15 @@ vi.mock('@/app/admin/indonesiaAdmin', () => ({
 vi.mock('@/app/admin/useAdminLive', () => ({ useAdminLiveReload: () => undefined }));
 vi.mock('@/app/admin/CallBrief', () => ({ default: ({ userId }: { userId: string }) => createElement('div', { 'data-brief': userId }) }));
 vi.mock('@/app/admin/CallSheet', () => ({
-   default: ({ row }: { row: AdminCallApprovalRow }) => createElement('div', { 'data-sheet': row.userId })
+   default: ({ row, decision, onClose }: { row: AdminCallApprovalRow; decision?: CallSheetDecision; onClose: () => void }) =>
+      createElement(
+         'div',
+         { 'data-sheet': row.userId },
+         decision ? createElement(CallDecisionBar, { decision, onClose, onNext: decision.onNext }) : null
+      )
 }));
+vi.mock('@/app/admin/WaitingToBookSection', () => ({ default: () => createElement('div', { 'data-view': 'waiting' }) }));
+vi.mock('@/app/admin/CalendarSection', () => ({ default: () => createElement('div', { 'data-view': 'hours' }) }));
 
 const { default: CallApprovalsSection } = await import('@/app/admin/CallApprovalsSection');
 
@@ -52,9 +67,25 @@ const row = (over: Partial<AdminCallApprovalRow>): AdminCallApprovalRow => ({
 
 let host: HTMLDivElement;
 let root: Root;
-const mount = async () => {
+const counted = vi.fn();
+// Stands in for the admin search: links to a call sheet while Calls is open.
+const Links = () =>
+   createElement(
+      'nav',
+      { 'data-at': useLocation().search },
+      ['ana', 'ben'].map((id) => createElement(Link, { key: id, to: `/admin/calls?sheet=${id}` }, id))
+   );
+const mount = async (url = '/admin/calls') => {
+   window.history.replaceState(null, '', url);
    await act(async () => {
-      root.render(createElement(MemoryRouter, null, createElement(CallApprovalsSection)));
+      root.render(
+         createElement(
+            MemoryRouter,
+            { initialEntries: [url] },
+            createElement(Links),
+            createElement(CallApprovalsSection, { onCountChange: counted })
+         )
+      );
    });
    await act(async () => {
       await Promise.resolve();
@@ -70,12 +101,20 @@ beforeEach(() => {
    document.body.appendChild(host);
    root = createRoot(host);
    api.sentBack = [];
+   for (const fn of [api.decide, api.reject, api.approve, counted]) fn.mockReset();
    window.localStorage.clear();
    api.rows = [
       row({ userId: 'later', name: 'Later Lina · @later · later@example.com', callStartsAt: at(120) }),
       row({ userId: 'live', name: 'Live Leo · @live · live@example.com', callStartsAt: at(-5) }),
       row({ userId: 'next', name: 'Next Nina · @next · next@example.com', callStartsAt: at(30) }),
-      row({ userId: 'done', name: 'Done Dan · @done · done@example.com', callStartsAt: at(-90), outcome: 'attended', outcomeAt: at(-70) })
+      row({
+         userId: 'done',
+         name: 'Done Dan · @done · done@example.com',
+         callStartsAt: at(-90),
+         outcome: 'attended',
+         outcomeAt: at(-70),
+         loanAccessStatus: 'approved'
+      })
    ];
 });
 
@@ -83,6 +122,138 @@ afterEach(() => {
    act(() => root.unmount());
    host.remove();
    vi.useRealTimers();
+   vi.restoreAllMocks();
+   window.history.replaceState(null, '', '/');
+});
+
+const button = (within: ParentNode, text: string) =>
+   Array.from(within.querySelectorAll('button')).find((b) => b.textContent?.includes(text)) as HTMLButtonElement;
+const press = async (el: HTMLElement) => {
+   await act(async () => {
+      el.click();
+   });
+};
+const sheet = (id: string) => host.querySelector(`[data-sheet="${id}"]`) as HTMLElement;
+
+describe('Calls: deciding, counting and the views', () => {
+   const old = (days: number) => at(-days * 24 * 60);
+   beforeEach(() => {
+      api.rows = [
+         row({ userId: 'ana', name: 'Ana Reyes', callStartsAt: old(9) }),
+         row({ userId: 'ben', name: 'Ben Cruz', callStartsAt: old(5), host: 'george' }),
+         row({ userId: 'cely', name: 'Cely Lim', callStartsAt: old(3), outcome: 'attended', outcomeAt: old(3) })
+      ];
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+   });
+
+   it('counts every host, and says how many the filter hides', async () => {
+      window.localStorage.setItem('moodeng_admin_calls_host', 'emma');
+      await mount();
+      expect(order()).toEqual(['ana', 'cely']);
+      expect(counted).toHaveBeenLastCalledWith(3);
+      expect(host.textContent).toContain('1 more to decide for other hosts');
+      expect(card('ana').textContent).toContain('waiting 9 days');
+      await press(button(host, 'Show all'));
+      expect(order()).toEqual(['ana', 'ben', 'cely']);
+      expect(host.textContent).not.toContain('for other hosts');
+   });
+
+   it('decides on the sheet with the same call as the row, then goes to the next one', async () => {
+      api.decide.mockImplementation(async (input: { userId: string }) => {
+         api.rows = (api.rows as AdminCallApprovalRow[]).map((r) =>
+            r.userId === input.userId ? { ...r, outcome: 'attended', outcomeAt: at(0), loanAccessStatus: 'approved' } : r
+         );
+         return { ok: true, summary: 'Approved: Ana Reyes' };
+      });
+      await mount('/admin/calls?sheet=ana');
+      await press(button(card('ana'), 'Showed up'));
+      await press(button(sheet('ana'), 'Next call'));
+      expect(sheet('ana')).toBeNull();
+      await press(button(sheet('ben'), 'Showed up'));
+      expect(api.decide.mock.calls).toEqual([[{ userId: 'ana', decision: 'attended' }], [{ userId: 'ben', decision: 'attended' }]]);
+      expect(sheet('ben').textContent).toContain('Approved');
+      expect(button(sheet('ben'), 'Showed up')).toBeUndefined();
+      await press(button(sheet('ben'), 'Next call'));
+      // Came, never approved: one tap approves them for loans, or they are rejected.
+      api.approve.mockResolvedValue({ ok: false, summary: 'Still checking their ID' });
+      await press(button(sheet('cely'), 'Approve for loans'));
+      expect(api.approve).toHaveBeenCalledWith('cely');
+      expect(sheet('cely').textContent).toContain('Still checking their ID');
+      api.reject.mockResolvedValue({ ok: true, summary: 'Rejected: Cely Lim' });
+      await press(button(sheet('cely'), 'Reject'));
+      expect(api.reject).toHaveBeenCalledWith('cely');
+   });
+
+   it('leaves a call for later without saving anything', async () => {
+      await mount('/admin/calls?sheet=ana');
+      await press(button(sheet('ana'), 'Decide later'));
+      await press(button(sheet('ana'), 'Next call'));
+      expect(sheet('ben')).not.toBeNull();
+      expect(api.decide).not.toHaveBeenCalled();
+      expect(counted).toHaveBeenLastCalledWith(3);
+   });
+
+   it('still says what happened when a decided request leaves the list', async () => {
+      api.rows = [row({ userId: 'ask', name: 'Dina Uy', request: { id: 'r1', kind: 'approval', reason: null, createdAt: old(1) } })];
+      api.decide.mockImplementation(async () => {
+         api.rows = [];
+         return { ok: true, summary: 'Approved: Dina Uy' };
+      });
+      await mount('/admin/calls?sheet=ask');
+      await press(button(sheet('ask'), 'Approve'));
+      expect(api.decide).toHaveBeenCalledWith({ requestId: 'r1', decision: 'approved' });
+      expect(sheet('ask').textContent).toContain('Approved: Dina Uy');
+      expect(sheet('ask').textContent).toContain('No other calls to decide.');
+   });
+
+   it('offers no decision on a linked person who is not on the list', async () => {
+      await mount('/admin/calls?sheet=stranger');
+      expect(sheet('stranger').querySelector('button')).toBeNull();
+   });
+
+   it('shows the view in the link, with the call sheet still on top', async () => {
+      await mount('/admin/calls?view=waiting&sheet=ben');
+      expect(host.querySelector('[data-view="waiting"]')).not.toBeNull();
+      expect(sheet('ben')).not.toBeNull();
+      expect(counted).toHaveBeenLastCalledWith(3);
+      await press(button(host, 'Calendar and hours'));
+      expect(host.querySelector('[data-view="hours"]')).not.toBeNull();
+      const calls = Array.from(host.querySelectorAll('[role="tab"]')).find((b) => b.textContent?.startsWith('Calls')) as HTMLElement;
+      expect(calls.textContent).toBe('Calls3');
+      await press(calls);
+      expect(order()).toEqual(['ana', 'ben', 'cely']);
+   });
+
+   it('opens each new linked sheet while Calls is open, and closing takes it out of the address', async () => {
+      const nav = () => host.querySelector('nav') as HTMLElement;
+      const link = (id: string) => nav().querySelector(`a[href$="${id}"]`) as HTMLElement;
+      await mount();
+      await press(link('ana'));
+      expect(sheet('ana')).not.toBeNull();
+      await press(link('ben'));
+      expect(sheet('ana')).toBeNull();
+      expect(sheet('ben')).not.toBeNull();
+      await press(button(sheet('ben'), 'Decide later'));
+      await press(button(sheet('ben'), 'Next call'));
+      expect(nav().dataset.at).toBe('');
+      await press(button(sheet('cely'), 'Decide later'));
+      await press(button(sheet('cely'), 'Next call'));
+      await press(button(sheet('ana'), 'Decide later'));
+      await press(button(sheet('ana'), 'Back to the list'));
+      expect(host.querySelector('[data-sheet]')).toBeNull();
+      await press(link('ben'));
+      expect(sheet('ben')).not.toBeNull();
+   });
+
+   it('remembers the list, in order, when a name is opened', async () => {
+      await mount();
+      await press(card('ben').querySelector('a[href="/admin/user/ben"]') as HTMLElement);
+      expect(JSON.parse(window.localStorage.getItem('moodeng.admin.trail') ?? '{}')).toMatchObject({
+         label: 'Calls',
+         path: '/admin/calls',
+         ids: ['ana', 'ben', 'cely']
+      });
+   });
 });
 
 describe('CallApprovalsSection (Calls screen)', () => {

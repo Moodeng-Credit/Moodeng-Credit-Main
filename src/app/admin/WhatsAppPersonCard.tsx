@@ -4,6 +4,7 @@
 // how active they are and where their loans stand. Data: private.admin_person_card (SQL).
 import type { PersonCard } from '@/app/admin/adminSupabase';
 import { daysPastDue, dueNow, type LateLoan, lateOwed } from '@/app/admin/lateRule';
+import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 
 const DAY = 86_400_000;
 
@@ -124,7 +125,8 @@ export default function WhatsAppPersonCard({
    person,
    matchedBy,
    lastWhatsAppAt,
-   onMessage
+   onMessage,
+   trail
 }: {
    whatsappName: string | null;
    phone: string | null;
@@ -132,10 +134,11 @@ export default function WhatsAppPersonCard({
    matchedBy?: 'whatsapp' | 'phone' | null;
    lastWhatsAppAt?: string | null;
    onMessage?: () => void;
+   /** The chat list this card sits beside, so the person page can go back to it. */
+   trail?: PersonLinkTrail;
 }) {
    const loan = person?.activeLoan ?? null;
    const late = daysLate(loan);
-   const adminLink = person ? `/admin?q=${encodeURIComponent(person.username ? `@${person.username}` : person.userId)}` : null;
 
    return (
       <div className="space-y-4 p-4">
@@ -200,16 +203,21 @@ export default function WhatsAppPersonCard({
                   <div className="flex items-start justify-between gap-2">
                      <div className="min-w-0">
                         <p className="text-[11px] font-black uppercase tracking-wide text-[#c9a4ff]">In Moodeng</p>
-                        <p className="mt-1 font-black [overflow-wrap:anywhere]">{personName(person)}</p>
+                        <p className="mt-1 font-black [overflow-wrap:anywhere]">
+                           <PersonLink userId={person.userId} trail={trail} className="hover:underline">
+                              {personName(person)}
+                           </PersonLink>
+                        </p>
                         {person.username ? <p className="text-xs font-bold text-[#c9a4ff]">@{person.username}</p> : null}
                      </div>
-                     {adminLink ? (
-                        <a
-                           href={adminLink}
+                     {person.userId ? (
+                        <PersonLink
+                           userId={person.userId}
+                           trail={trail}
                            className="shrink-0 rounded-lg border border-[#2a1453] px-2 py-1 text-[11px] font-black text-purple-200 hover:border-[#8336f0]"
                         >
-                           Open ↗
-                        </a>
+                           Open
+                        </PersonLink>
                      ) : null}
                   </div>
                   <div className="mt-2 divide-y divide-[#2a1453]">

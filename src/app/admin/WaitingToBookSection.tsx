@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { Link } from 'react-router-dom';
+
 import { type BookingRow, bookingRows, type BookingScreen, type BookingUser } from '@/app/admin/outstandingModel';
+import PersonLink from '@/app/admin/trail/PersonLink';
 import { useAdminLiveReload } from '@/app/admin/useAdminLive';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -64,7 +67,7 @@ async function fetchWaiting(): Promise<BookingRow[]> {
 
 const when = (iso: string | null) =>
    iso
-      ? new Date(iso).toLocaleString('en-GB', {
+      ? new Date(iso).toLocaleString('en-US', {
            timeZone: 'Asia/Bangkok',
            day: 'numeric',
            month: 'short',
@@ -100,6 +103,7 @@ export default function WaitingToBookSection({ onCountChange }: { onCountChange?
    }, [rows, waiting.length, passed.length, onCountChange]);
 
    const shown = filter === 'waiting' ? waiting : filter === 'passed' ? passed : booked;
+   const trail = { label: 'Waiting to book', ids: shown.map((r) => r.userId) };
    const chip = (id: typeof filter, label: string) => (
       <button
          type="button"
@@ -136,7 +140,9 @@ export default function WaitingToBookSection({ onCountChange }: { onCountChange?
                         <div className="flex flex-wrap items-start justify-between gap-3">
                            <div className="min-w-0">
                               <p className="break-words text-lg font-black text-white">
-                                 {row.name}
+                                 <PersonLink userId={row.userId} trail={trail} className="hover:underline">
+                                    {row.name}
+                                 </PersonLink>
                                  {row.score != null ? <span className="ml-2 text-sm font-bold text-[#a89bb8]">{row.score}/100</span> : null}
                               </p>
                               {row.username ? <p className="break-words text-sm text-[#c9bde0]">@{row.username}</p> : null}
@@ -168,19 +174,20 @@ export default function WaitingToBookSection({ onCountChange }: { onCountChange?
                            </div>
                            <div className="flex flex-wrap gap-2">
                               {row.userId ? (
-                                 <a
-                                    href={`/admin/user/${row.userId}`}
+                                 <PersonLink
+                                    userId={row.userId}
+                                    trail={trail}
                                     className="rounded-xl border border-[#8336f0] px-4 py-2 text-sm font-black text-white hover:bg-[#2a1453]"
                                  >
                                     Account
-                                 </a>
+                                 </PersonLink>
                               ) : null}
-                              <a
-                                 href={`/admin/pre-screening?screen=${row.id}`}
+                              <Link
+                                 to={`/admin/pre-screening?screen=${row.id}`}
                                  className="rounded-xl border border-[#3d1f6e] px-4 py-2 text-sm font-black text-[#c9bde0] hover:bg-[#2a1453]"
                               >
                                  Pre-screening
-                              </a>
+                              </Link>
                            </div>
                         </div>
                      </li>

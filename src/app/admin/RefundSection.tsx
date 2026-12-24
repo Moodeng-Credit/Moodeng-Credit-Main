@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { AdminLiveRow, useAdminLiveReload } from '@/app/admin/useAdminLive';
-
 import useWallet, { toSettlementMethod, useActivePaymentMethod } from '@/hooks/useWallet';
+
+import { directoryNames, partyName } from '@/app/admin/directoryLoanFilter';
+import { AdminLiveRow, useAdminLiveReload } from '@/app/admin/useAdminLive';
 
 import {
    type ComingDueLoan,
@@ -134,7 +135,7 @@ export default function RefundSection() {
          .filter((l) => !done[l.id]) // settled this session → gone from the page
          .filter((l) => {
             if (!q) return true;
-            const fields = [l.tracking_id, l.borrower?.username, l.lender?.username, l.reason];
+            const fields = [l.tracking_id, ...directoryNames(l.borrower), ...directoryNames(l.lender), l.reason];
             return fields.some((f) => (f ?? '').toLowerCase().includes(q));
          });
    }, [loans, search, done]);
@@ -181,7 +182,7 @@ export default function RefundSection() {
             });
             setTarget(null);
             const amount = settleAmount(loan, recMode);
-            const lenderName = loan.lender?.username ?? 'the lender';
+            const lenderName = partyName(loan.lender, 'the lender');
             const plan = result.rolloverLoan;
             setNotice(
                (recMode === 'rollover'
@@ -235,7 +236,9 @@ export default function RefundSection() {
       }
       const trimmedReason = reason.trim();
       if (!trimmedReason) {
-         setError(mode === 'platform_settlement' ? 'Please enter an internal reason (for our records).' : 'Please enter a reason for the refund.');
+         setError(
+            mode === 'platform_settlement' ? 'Please enter an internal reason (for our records).' : 'Please enter a reason for the refund.'
+         );
          return;
       }
       if (mode === 'rollover') {
@@ -295,7 +298,9 @@ export default function RefundSection() {
          });
       } catch (err) {
          if (submittedHash.current.has(loan.id)) {
-            setError(`${err instanceof Error ? err.message : 'The wallet transfer failed.'} A payment may already be on its way — use “Finish recording”.`);
+            setError(
+               `${err instanceof Error ? err.message : 'The wallet transfer failed.'} A payment may already be on its way — use “Finish recording”.`
+            );
             setStep('idle');
             return;
          }
@@ -359,20 +364,20 @@ export default function RefundSection() {
                loans drop off the list. These actions are hard to undo.
             </p>
             <p>
-               <span className="text-[#cfc6dd]">Refund lender</span> — sends the <span className="text-[#cfc6dd]">principal</span> and tells the
-               lender, transparently, that the loan was refunded (your reason is shown to them).
+               <span className="text-[#cfc6dd]">Refund lender</span> — sends the <span className="text-[#cfc6dd]">principal</span> and tells
+               the lender, transparently, that the loan was refunded (your reason is shown to them).
             </p>
             <p>
                <span className="text-[#cfc6dd]">Settle in full (platform)</span> — sends the{' '}
                <span className="text-[#cfc6dd]">full repayment (principal + interest)</span> and presents it to the lender as an ordinary{' '}
-               <span className="text-[#cfc6dd]">repayment in full</span>: no “refund” wording and no reason. Use this when the loss is ours (e.g. a
-               KYC / due-diligence gap). Your reason is kept <span className="text-[#cfc6dd]">internally only</span> — on the loan record and the
-               audit log — never shown to the lender.
+               <span className="text-[#cfc6dd]">repayment in full</span>: no “refund” wording and no reason. Use this when the loss is ours
+               (e.g. a KYC / due-diligence gap). Your reason is kept <span className="text-[#cfc6dd]">internally only</span> — on the loan
+               record and the audit log — never shown to the lender.
             </p>
             <p>
                <span className="text-emerald-300">Take over (payment plan)</span> — sends the full repayment like Settle in full, but{' '}
-               <span className="text-emerald-300">does not ban the borrower</span>. It opens a new loan from you to the borrower for what they
-               still owe (repaid to the wallet you pay from), first payment due on the date you pick, and pauses their credit leveling.
+               <span className="text-emerald-300">does not ban the borrower</span>. It opens a new loan from you to the borrower for what
+               they still owe (repaid to the wallet you pay from), first payment due on the date you pick, and pauses their credit leveling.
             </p>
          </div>
 
@@ -390,7 +395,9 @@ export default function RefundSection() {
          {notice ? (
             <div className="rounded-2xl border border-emerald-900 bg-emerald-950/40 p-4 text-base font-bold text-emerald-300">{notice}</div>
          ) : null}
-         {error ? <div className="rounded-2xl border border-red-900 bg-red-950/40 p-4 text-base font-bold text-red-300">{error}</div> : null}
+         {error ? (
+            <div className="rounded-2xl border border-red-900 bg-red-950/40 p-4 text-base font-bold text-red-300">{error}</div>
+         ) : null}
 
          {shown.length ? (
             <div className="overflow-x-auto rounded-2xl border border-[#2a1453]">
@@ -416,7 +423,7 @@ export default function RefundSection() {
                               <td className="px-4 py-3 font-mono text-sm font-bold text-[#cfc6dd]">
                                  <AdminLiveRow ids={[l.id]}>{l.tracking_id}</AdminLiveRow>
                               </td>
-                              <td className="px-4 py-3 text-sm font-bold text-white">{l.lender?.username ?? '—'}</td>
+                              <td className="px-4 py-3 text-sm font-bold text-white">{partyName(l.lender)}</td>
                               <td className="px-4 py-3 font-mono text-xs font-medium text-[#a89bb8]" title={payToWallet(l) ?? ''}>
                                  {shortWallet(payToWallet(l))}
                               </td>
@@ -427,8 +434,12 @@ export default function RefundSection() {
                                  {money(fullRepayment(l))} {l.coin ?? 'USDC'}
                               </td>
                               <td className="px-4 py-3 text-sm font-bold text-white">
-                                 {l.borrower?.username ?? '—'}
-                                 <div className="text-xs font-medium text-[#a89bb8]">{l.borrower?.email ?? ''}</div>
+                                 {partyName(l.borrower)}
+                                 <div className="text-xs font-medium text-[#a89bb8]">
+                                    {[l.borrower?.username ? `@${l.borrower.username}` : null, l.borrower?.email]
+                                       .filter(Boolean)
+                                       .join(' · ')}
+                                 </div>
                               </td>
                               <td className="px-4 py-3">
                                  {isPending ? (
@@ -460,7 +471,11 @@ export default function RefundSection() {
                                           onClick={() => openConfirm(l, 'refund')}
                                           disabled={noWallet}
                                           className="rounded-full bg-[#1c053d] px-4 py-1.5 text-xs font-black uppercase text-white disabled:opacity-50"
-                                          title={noWallet ? 'Lender has no wallet on file' : 'Refund the principal and tell the lender it was refunded'}
+                                          title={
+                                             noWallet
+                                                ? 'Lender has no wallet on file'
+                                                : 'Refund the principal and tell the lender it was refunded'
+                                          }
                                        >
                                           Refund lender
                                        </button>
@@ -507,7 +522,10 @@ export default function RefundSection() {
 
          {target ? (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={closeConfirm}>
-               <div className="w-full max-w-lg space-y-4 rounded-2xl border border-[#3d1f6e] bg-[#150730] p-6" onClick={(e) => e.stopPropagation()}>
+               <div
+                  className="w-full max-w-lg space-y-4 rounded-2xl border border-[#3d1f6e] bg-[#150730] p-6"
+                  onClick={(e) => e.stopPropagation()}
+               >
                   <h4 className="text-2xl font-black text-white">
                      {pending[target.id]
                         ? isPlatform
@@ -541,13 +559,15 @@ export default function RefundSection() {
                         <span className="text-[#a89bb8]">{pending[target.id] ? 'Amount (already sent)' : 'Send'}</span>
                         <span className="text-white">
                            {money(modalAmount)} {target.coin ?? 'USDC'}
-                           <span className="ml-2 text-xs font-bold text-[#a89bb8]">{isPlatform ? '(full repayment' : '(principal'}
-                              {Number(target.repaid_amount ?? 0) > 0 ? `, less ${money(target.repaid_amount)} already repaid)` : ')'}</span>
+                           <span className="ml-2 text-xs font-bold text-[#a89bb8]">
+                              {isPlatform ? '(full repayment' : '(principal'}
+                              {Number(target.repaid_amount ?? 0) > 0 ? `, less ${money(target.repaid_amount)} already repaid)` : ')'}
+                           </span>
                         </span>
                      </div>
                      <div className="flex justify-between gap-4">
                         <span className="text-[#a89bb8]">To lender</span>
-                        <span className="text-white">{target.lender?.username ?? shortWallet(payToWallet(target))}</span>
+                        <span className="text-white">{partyName(target.lender, shortWallet(payToWallet(target)))}</span>
                      </div>
                      <div className="flex justify-between gap-4">
                         <span className="text-[#a89bb8]">Wallet</span>
@@ -560,8 +580,11 @@ export default function RefundSection() {
                      {isRollover ? (
                         <div className="mt-2 space-y-1 border-t border-[#2a1453] pt-2 text-emerald-300">
                            <div>
-                              Borrower <span className="text-white">{target.borrower?.username ?? '—'}</span> is{' '}
-                              <span className="font-black">not banned</span>. A new loan opens from you to them for{' '}
+                              Borrower{' '}
+                              <span className="text-white">
+                                 {partyName(target.borrower)} (@{target.borrower?.username ?? '—'})
+                              </span>{' '}
+                              is <span className="font-black">not banned</span>. A new loan opens from you to them for{' '}
                               <span className="text-white">
                                  {money(Math.max(0, fullRepayment(target) - Number(target.repaid_amount ?? 0)))}
                               </span>
@@ -570,8 +593,11 @@ export default function RefundSection() {
                         </div>
                      ) : (
                         <div className="mt-2 border-t border-[#2a1453] pt-2 text-red-300">
-                           Borrower <span className="text-white">{target.borrower?.username ?? '—'}</span> will be{' '}
-                           <span className="font-black">banned and KYC-blacklisted</span>, and this loan closed as no longer due.
+                           Borrower{' '}
+                           <span className="text-white">
+                              {partyName(target.borrower)} (@{target.borrower?.username ?? '—'})
+                           </span>{' '}
+                           will be <span className="font-black">banned and KYC-blacklisted</span>, and this loan closed as no longer due.
                         </div>
                      )}
                   </div>

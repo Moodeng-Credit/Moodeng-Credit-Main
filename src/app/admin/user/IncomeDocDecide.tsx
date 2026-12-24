@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { decideIncomeDocument } from '@/app/admin/adminSupabase';
+import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 
 /**
  * Approve / Decline under a proof-of-income send nobody has decided yet, on the borrower's own page.
@@ -18,6 +19,7 @@ export default function IncomeDocDecide({ docId, onChanged }: { docId: string; o
       setError(null);
       try {
          await decideIncomeDocument(docId, decision, decision === 'declined' ? reason.trim() || null : null);
+         homeWorkDone('income-docs');
          onChanged();
       } catch (err) {
          setError(err instanceof Error ? err.message : 'That didn’t save. Try again.');

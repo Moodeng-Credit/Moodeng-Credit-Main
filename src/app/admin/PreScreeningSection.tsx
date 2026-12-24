@@ -3,11 +3,24 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { NOT_FIT_REASONS } from '@/app/admin/applicantSorting';
+import {
+   loadPreScreeningsToDecide,
+   PAPER_PERSON_COLUMNS,
+   type PaperPerson,
+   type PaperToDecide,
+   preScreeningNeedsDecision,
+   rowsInQueue,
+   waitingText,
+   withOlderRows
+} from '@/app/admin/approvals/papersToDecide';
+import { usePaperQueueLive, useShowParam } from '@/app/admin/approvals/usePaperList';
 import { type GoalCheck, goalCheckView } from '@/app/admin/goalCheck';
+import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { newPeople } from '@/app/admin/rulesMap/mapPeople';
 import RulesMap from '@/app/admin/rulesMap/RulesMap';
 import { type HearChecks, hearCheckView, type SecondListen, secondListenView } from '@/app/admin/secondListen';
+import PersonLink from '@/app/admin/trail/PersonLink';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /**
@@ -121,11 +134,10 @@ type PreScreening = {
    /** Questions the team or the AI sent after the pre-screening, and what came back on Messenger. */
    followup_questions: FollowupQuestion[] | null;
    followup_answers: FollowupAnswer[] | null;
-   user: { username: string | null; email: string | null } | null;
+   user: (PaperPerson & { username: string | null; email: string | null }) | null;
 };
 
-const SELECT =
-   'id, name, ref_code, status, video_watched, videos_watched, income_files, questions, answers, grade, second_listen, hear_checks, score, verdict, grade_error, user_id, browser, files_removed_at, created_at, team_decision, team_decided_by, team_reason, followup_questions, followup_answers, user:users(username, email)';
+const SELECT = `id, name, ref_code, status, video_watched, videos_watched, income_files, questions, answers, grade, second_listen, hear_checks, score, verdict, grade_error, user_id, browser, files_removed_at, created_at, team_decision, team_decided_by, team_reason, followup_questions, followup_answers, user:users(username, email, ${PAPER_PERSON_COLUMNS})`;
 
 const VERDICT: Record<string, { label: string; className: string }> = {
    good: { label: '🟢 Good', className: 'bg-emerald-600 text-white' },
@@ -139,6 +151,7 @@ const bkk = (iso: string) =>
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
 
 const pill = 'rounded-full bg-[#241044] px-4 py-1.5 text-sm font-black text-[#a89bb8]';
+const pillOn = 'rounded-full bg-amber-500 px-4 py-1.5 text-sm font-black text-[#1a0f2e]';
 
 /** What each question came to; what was checked and fits is folded away. */
 function GoalCheckBox({ check }: { check: GoalCheck | null | undefined }) {
@@ -188,8 +201,11 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
    const [loading, setLoading] = useState(true);
    const [error, setError] = useState<string | null>(null);
    const [onlySignedUp, setOnlySignedUp] = useState(false);
-   // To check = nobody pressed ✅ / ❌ yet (team or AI auto ✅). Decided cards stay in the list, faded.
-   const [onlyToCheck, setOnlyToCheck] = useState(false);
+   // What still needs a decision (papersToDecide.ts), the longest wait first; null until it has loaded.
+   const [queue, setQueue] = useState<PaperToDecide[] | null>(null);
+   // The list opens on those; ?show=all shows everyone, decided cards faded.
+   const [show, setShow] = useShowParam();
+   const everything = show === 'all';
    const [clips, setClips] = useState<Record<string, string>>({});
    const [busy, setBusy] = useState<string | null>(null);
    // ?screen=<id> (the Telegram / Discord card's link): that one first.
@@ -200,18 +216,38 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
       const base = getSupabaseBrowserClient().from('pre_screenings').select(SELECT);
       // One person's page also shows one they started and never finished: hiding it read as "never started".
       const query = userId ? base.eq('user_id', userId) : base.neq('status', 'open');
-      const { data, error: loadError } = await query.order('created_at', { ascending: false }).limit(100);
-      if (loadError) setError(loadError.message);
-      else {
-         setRows((data ?? []) as unknown as PreScreening[]);
+      try {
+         const [{ data, error: loadError }, waiting] = await Promise.all([
+            query.order('created_at', { ascending: false }).limit(100),
+            userId ? null : loadPreScreeningsToDecide()
+         ]);
+         if (loadError) throw loadError;
+         const newest = (data ?? []) as unknown as PreScreening[];
+         setRows(
+            waiting
+               ? await withOlderRows(newest, [focusId, ...waiting.map((p) => p.id)], async (ids) => {
+                    const { data: older, error: olderError } = await getSupabaseBrowserClient()
+                       .from('pre_screenings')
+                       .select(SELECT)
+                       .in('id', ids);
+                    if (olderError) throw olderError;
+                    return (older ?? []) as unknown as PreScreening[];
+                 })
+               : newest
+         );
+         setQueue(waiting);
          setError(null);
+      } catch (err) {
+         setError(errorMessage(err));
+      } finally {
+         setLoading(false);
       }
-      setLoading(false);
-   }, [userId]);
+   }, [userId, focusId]);
 
    useEffect(() => {
       void load();
    }, [load]);
+   usePaperQueueLive(!userId, queue, loadPreScreeningsToDecide, load);
 
    const play = useCallback(async (path: string) => {
       try {
@@ -256,7 +292,10 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
             p_reason: reason ?? null
          });
          if (rpcError) setError(rpcError.message);
-         else await load();
+         else {
+            homeWorkDone('pre-screening');
+            await load();
+         }
          setBusy(null);
       },
       [load]
@@ -265,11 +304,10 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
    const focused = rows.find((r) => r.id === focusId);
    const shown = [
       ...(focused ? [focused] : []),
-      ...rows.filter((r) => r !== focused && (!onlySignedUp || r.user_id) && (!onlyToCheck || !r.team_decision))
+      ...(userId || everything ? rows : rowsInQueue(rows, queue ?? [])).filter((r) => r !== focused && (!onlySignedUp || r.user_id))
    ];
+   const trail = userId ? undefined : { label: 'Pre-screenings', ids: shown.map((r) => r.user_id) };
    const mapPeople = useMemo(() => newPeople(rows), [rows]);
-   const signedUp = rows.filter((r) => r.user_id).length;
-   const toCheck = rows.filter((r) => !r.team_decision && (!onlySignedUp || r.user_id)).length;
 
    return (
       <section className="space-y-4">
@@ -279,23 +317,20 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
             <div className="flex flex-wrap items-end justify-between gap-3">
                <div>
                   <h2 className="break-words text-2xl font-black sm:text-3xl">
-                     Pre-screening{' '}
-                     <span className="text-base font-bold text-[#a89bb8]">
-                        ({rows.length} done · {signedUp} signed up · {toCheck} to check)
-                     </span>
+                     Pre-screenings{' '}
+                     {queue ? <span className="text-base font-bold text-[#a89bb8]">({queue.length} need a decision)</span> : null}
                   </h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                      People who did moodeng.app/screen before signing up. The AI hears each answer and scores what was said — it does not
-                     watch the video, so open the clips yourself. Optional: nothing blocks or passes anyone on this score.
+                     watch the video, so open the clips yourself. People already approved, rejected or banned are only under Everything.
                   </p>
                </div>
                <div className="flex flex-wrap gap-2">
-                  <button
-                     className={onlyToCheck ? 'rounded-full bg-amber-500 px-4 py-1.5 text-sm font-black text-[#1a0f2e]' : pill}
-                     onClick={() => setOnlyToCheck((v) => !v)}
-                     type="button"
-                  >
-                     {onlyToCheck ? 'Show checked too' : `To check (${toCheck})`}
+                  <button aria-pressed={!everything} className={everything ? pill : pillOn} onClick={() => setShow(null)} type="button">
+                     Needs a decision{queue ? ` (${queue.length})` : ''}
+                  </button>
+                  <button aria-pressed={everything} className={everything ? pillOn : pill} onClick={() => setShow('all')} type="button">
+                     Everything
                   </button>
                   <button className={pill} onClick={() => setOnlySignedUp((v) => !v)} type="button">
                      {onlySignedUp ? 'Show everyone' : 'Only signed up'}
@@ -308,9 +343,15 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
          )}
          {userId ? null : <RulesMap side="new" people={mapPeople} />}
          {error ? <p className="text-sm font-bold text-red-300">{error}</p> : null}
-         {!shown.length && !loading ? (
+         {!shown.length && !loading && !error ? (
             <p className="text-base font-bold text-[#6f6385]">
-               {userId ? 'No pre-screening linked to this account.' : onlyToCheck ? 'Nobody left to check. 🎉' : 'Nobody yet.'}
+               {userId
+                  ? 'No pre-screening linked to this account.'
+                  : onlySignedUp
+                    ? 'Nobody who signed up here.'
+                    : everything
+                      ? 'Nobody yet.'
+                      : 'Nobody is waiting for a decision.'}
             </p>
          ) : null}
 
@@ -323,7 +364,13 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                      key={row.id}
                   >
                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-lg font-black">{row.name}</span>
+                        {trail && row.user_id ? (
+                           <PersonLink className="text-lg font-black underline underline-offset-4" trail={trail} userId={row.user_id}>
+                              {row.name}
+                           </PersonLink>
+                        ) : (
+                           <span className="text-lg font-black">{row.name}</span>
+                        )}
                         {row.team_decision ? (
                            <span
                               className={`rounded-full px-3 py-0.5 text-sm font-black ${row.team_decision === 'good' ? 'bg-emerald-900/60 text-emerald-200' : 'bg-red-900/60 text-red-200'}`}
@@ -331,8 +378,19 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                               {row.team_decision === 'good' ? '✅ Checked' : '❌ Checked'}
                               {row.team_decided_by ? ` · ${row.team_decided_by}` : ''}
                            </span>
-                        ) : row.status === 'open' ? null : (
-                           <span className="rounded-full bg-amber-500 px-3 py-0.5 text-sm font-black text-[#1a0f2e]">👀 To check</span>
+                        ) : row.status === 'open' ? null : preScreeningNeedsDecision(row) ? (
+                           <span className="rounded-full bg-amber-500 px-3 py-0.5 text-sm font-black text-[#1a0f2e]">
+                              👀 To check · {waitingText(row.created_at)}
+                           </span>
+                        ) : (
+                           <span className="rounded-full bg-[#241044] px-3 py-0.5 text-sm font-bold text-[#a89bb8]">
+                              No decision needed: already{' '}
+                              {row.user?.loan_access_status === 'approved'
+                                 ? 'approved'
+                                 : row.user?.loan_access_status === 'rejected'
+                                   ? 'rejected'
+                                   : 'closed'}
+                           </span>
                         )}
                         {verdict ? (
                            <span className={`rounded-full px-3 py-0.5 text-sm font-black ${verdict.className}`}>

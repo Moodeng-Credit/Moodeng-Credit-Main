@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import { AffiliatePayCard } from '@/app/admin/AffiliatePayCard';
 import { listOwedAffiliates, type OwedAffiliate } from '@/app/admin/affiliatePayouts';
+import PersonLink from '@/app/admin/trail/PersonLink';
 import { type AdminInvoice, fetchAdminInvoices, invoiceMonthName } from '@/lib/affiliateInvoice';
 
 /** Admin → Affiliate payouts: everyone we owe referral money, a Pay button each, and a way into anyone's dashboard. */
@@ -82,17 +83,27 @@ export default function AffiliatePayoutsSection() {
          {invoices.length ? (
             <div className="max-w-3xl space-y-2">
                <h3 className="text-lg font-bold text-white">🧾 Monthly invoices</h3>
-               <p className="text-sm text-[#a89bb8]">Affiliates send these from the 25th to the 5th. Pay below; an invoice turns Paid once every line is paid.</p>
+               <p className="text-sm text-[#a89bb8]">
+                  Affiliates send these from the 25th to the 5th. Pay below; an invoice turns Paid once every line is paid.
+               </p>
                <ul className="divide-y divide-white/10 rounded-xl bg-[#241044]">
                   {invoices.map((i) => (
                      <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm text-white">
                         <span>
-                           <Link to={`/affiliate?user=${i.owner_user_id}`} className="font-bold underline">
+                           <PersonLink
+                              userId={i.owner_user_id}
+                              trail={{ label: 'Affiliate invoices', ids: invoices.map((inv) => inv.owner_user_id) }}
+                              className="font-bold underline"
+                           >
                               {i.display_name?.trim() || (i.username ? `@${i.username}` : 'Someone')}
-                           </Link>{' '}
+                           </PersonLink>{' '}
                            · {invoiceMonthName(i.month)} · <b>${i.amount.toFixed(2)}</b> · {i.items.length}{' '}
                            {i.items.length === 1 ? 'line' : 'lines'}
                            {i.note ? <span className="text-[#a89bb8]"> · “{i.note}”</span> : null}
+                           {' · '}
+                           <Link to={`/affiliate?user=${i.owner_user_id}`} className="text-[#b99cff] underline">
+                              Affiliate dashboard
+                           </Link>
                         </span>
                         <span
                            className={
@@ -112,7 +123,7 @@ export default function AffiliatePayoutsSection() {
          <div className="grid gap-4 lg:grid-cols-2">
             {rows.map((r) => (
                <div key={r.user_id} className="space-y-1">
-                  <AffiliatePayCard affiliate={r} onPaid={load} />
+                  <AffiliatePayCard affiliate={r} onPaid={load} trail={{ label: 'Affiliate payouts', ids: rows.map((x) => x.user_id) }} />
                   <Link to={`/affiliate?user=${r.user_id}`} className="inline-block px-1 text-sm text-[#b99cff] underline">
                      Open their affiliate dashboard →
                   </Link>

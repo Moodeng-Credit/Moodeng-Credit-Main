@@ -2,14 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { useSearchParams } from 'react-router-dom';
+
+import { buildRejectionEvent, buildUserEvents } from '@/app/admin/adminLiveData';
 import { type AdminCallApprovalRow, approveAdminUser } from '@/app/admin/adminSupabase';
 import CallSheet from '@/app/admin/CallSheet';
+import PersonLink from '@/app/admin/trail/PersonLink';
+import { useKeepInAddress } from '@/app/admin/trail/useKeepInAddress';
 import { useAdminLiveReload } from '@/app/admin/useAdminLive';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // People → Rejected: everyone whose loan access is 'rejected', newest first. Shows when and by whom,
 // and whether it's for good or "for now" (users.loan_access_retry_at — an hourly job reopens them on
-// that day). Approve after all = the same approve_user action as the Directory and the Telegram card.
+// that day). Also why, when a reason was saved, and apart from it what they wrote when they asked. Approve after all = the same approve_user action as the Directory and the Telegram card.
 
 interface RejectedRow {
    userId: string;
@@ -19,7 +24,10 @@ interface RejectedRow {
    retryAt: string | null;
    rejectedAt: string | null;
    decidedBy: string | null;
-   reason: string | null;
+   /** Why the team or the AI said no, when that was saved. */
+   why: string | null;
+   /** The borrower's own words when they asked for access, not our reason. */
+   theirWords: string | null;
    callStartsAt: string | null;
 }
 
@@ -30,33 +38,48 @@ async function fetchRejected(): Promise<RejectedRow[]> {
    const supabase = getSupabaseBrowserClient();
    const { data: users, error } = await supabase
       .from('users')
-      .select('id,username,display_name,facebook_name,loan_access_retry_at,updated_at,video_call_starts_at')
+      .select(
+         'id,username,display_name,facebook_name,loan_access_retry_at,updated_at,video_call_starts_at,loan_access_status,loan_access_approved_at,loan_access_reject_reason,blocked_for_good_at,ghosted_at,ghosted_by'
+      )
       .eq('loan_access_status', 'rejected')
       .limit(1000);
    if (error) throw new Error(error.message);
    const ids = (users ?? []).map((u) => (u as Row).id as string);
    const latest = new Map<string, Row>();
+   const prescreens = new Map<string, Row[]>();
    for (let i = 0; i < ids.length; i += 200) {
-      const { data: requests, error: reqError } = await supabase
-         .from('loan_access_requests')
-         .select('user_id,status,reason,display_name,decided_at,decided_by,created_at')
-         .in('user_id', ids.slice(i, i + 200))
-         .eq('status', 'rejected')
-         .order('decided_at', { ascending: false, nullsFirst: false });
-      if (reqError) throw new Error(reqError.message);
+      const some = ids.slice(i, i + 200);
+      const [{ data: requests, error: reqError }, { data: screens, error: screenError }] = await Promise.all([
+         supabase
+            .from('loan_access_requests')
+            .select('user_id,status,reason,display_name,decided_at,decided_by,created_at')
+            .in('user_id', some)
+            .eq('status', 'rejected')
+            .order('decided_at', { ascending: false, nullsFirst: false }),
+         supabase
+            .from('pre_screenings')
+            .select('user_id,team_decision,team_decided_at,team_decided_by,team_reason')
+            .in('user_id', some)
+            .eq('team_decision', 'not_fit')
+      ]);
+      if (reqError ?? screenError) throw new Error((reqError ?? screenError)?.message);
+      for (const p of (screens ?? []) as Row[]) prescreens.set(p.user_id as string, [...(prescreens.get(p.user_id as string) ?? []), p]);
       for (const r of (requests ?? []) as Row[]) if (!latest.has(r.user_id as string)) latest.set(r.user_id as string, r);
    }
    const rows = ((users ?? []) as Row[]).map((u): RejectedRow => {
       const req = latest.get(u.id as string);
+      // The same words the person's own history shows for the rejection.
+      const event = buildRejectionEvent(u, buildUserEvents(u), prescreens.get(u.id as string) ?? [], null)[0];
       return {
          userId: u.id as string,
          name: str(u.display_name) ?? str(req?.display_name) ?? str(u.facebook_name) ?? str(u.username) ?? 'Borrower',
          username: str(u.username),
          facebookName: str(u.facebook_name),
          retryAt: str(u.loan_access_retry_at),
-         rejectedAt: str(req?.decided_at) ?? str(u.updated_at),
-         decidedBy: str(req?.decided_by),
-         reason: str(req?.reason),
+         rejectedAt: str(req?.decided_at) ?? str(event?.at) ?? str(u.updated_at),
+         decidedBy: str(req?.decided_by) ?? (req ? null : str(event?.actorName)),
+         why: str(event?.detail),
+         theirWords: str(req?.reason),
          callStartsAt: str(u.video_call_starts_at)
       };
    });
@@ -65,7 +88,7 @@ async function fetchRejected(): Promise<RejectedRow[]> {
 
 const formatDate = (iso: string | null) =>
    iso
-      ? new Date(iso).toLocaleString('en-GB', {
+      ? new Date(iso).toLocaleString('en-US', {
            timeZone: 'Asia/Bangkok',
            day: 'numeric',
            month: 'short',
@@ -89,14 +112,19 @@ const asSheetRow = (row: RejectedRow): AdminCallApprovalRow => ({
    request: null
 });
 
+const SHOWN = ['all', 'for_good', 'for_now'] as const;
+type Shown = (typeof SHOWN)[number];
+
 export default function RejectedSection({ onCountChange }: { onCountChange?: (count: number) => void }) {
    const [rows, setRows] = useState<RejectedRow[] | null>(null);
    const [error, setError] = useState<string | null>(null);
    const [busyId, setBusyId] = useState<string | null>(null);
    const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
    const [sheetRow, setSheetRow] = useState<AdminCallApprovalRow | null>(null);
-   const [query, setQuery] = useState('');
-   const [filter, setFilter] = useState<'all' | 'for_good' | 'for_now'>('all');
+   const [params] = useSearchParams();
+   const [query, setQuery] = useState(() => params.get('find') ?? '');
+   const [filter, setFilter] = useState<Shown>(() => SHOWN.find((s) => s === params.get('show')) ?? 'all');
+   useKeepInAddress({ show: filter === 'all' ? '' : filter, find: query.trim() });
 
    const load = useCallback(async () => {
       try {
@@ -125,6 +153,7 @@ export default function RejectedSection({ onCountChange }: { onCountChange?: (co
       });
    }, [rows, query, filter]);
 
+   const trail = { label: 'Rejected', ids: shown.map((r) => r.userId) };
    const forNowCount = (rows ?? []).filter((r) => r.retryAt).length;
 
    const approve = async (row: RejectedRow) => {
@@ -192,7 +221,13 @@ export default function RejectedSection({ onCountChange }: { onCountChange?: (co
                      <li key={row.userId} className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-4">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                            <div className="min-w-0">
-                              <p className="break-words text-lg font-black text-white">{row.name}</p>
+                              <PersonLink
+                                 className="break-words text-lg font-black text-white underline underline-offset-4"
+                                 trail={trail}
+                                 userId={row.userId}
+                              >
+                                 {row.name}
+                              </PersonLink>
                               {row.username || row.facebookName ? (
                                  <p className="break-words text-sm text-[#c9bde0]">
                                     {[row.username ? `@${row.username}` : null, row.facebookName ? `FB: ${row.facebookName}` : null]
@@ -207,7 +242,12 @@ export default function RejectedSection({ onCountChange }: { onCountChange?: (co
                               <p className={`mt-0.5 text-sm font-black ${row.retryAt ? 'text-amber-300' : 'text-[#a89bb8]'}`}>
                                  {row.retryAt ? `⏳ For now — can ask again ${formatDate(row.retryAt)}` : '🚫 For good'}
                               </p>
-                              {row.reason ? <p className="mt-1 break-words text-sm text-[#a89bb8]">“{row.reason}”</p> : null}
+                              <p className="mt-1 break-words text-sm text-[#c9bde0]">
+                                 {row.why ? `Why we said no: ${row.why}` : 'No reason was saved.'}
+                              </p>
+                              {row.theirWords ? (
+                                 <p className="mt-0.5 break-words text-sm text-[#a89bb8]">What they wrote: “{row.theirWords}”</p>
+                              ) : null}
                            </div>
                            <div className="flex flex-wrap gap-2">
                               <button

@@ -320,3 +320,14 @@
       transition: none;
    }
 }
+
+/* Sidebar tools and the chips on top are links (Cmd-click opens a new tab): they keep the button look. */
+a.bento-side-tool,
+a.bento-decision {
+   color: inherit;
+   text-decoration: none;
+   cursor: pointer;
+}
+a.bento-side-tool[aria-current='page'] {
+   color: #fff;
+}

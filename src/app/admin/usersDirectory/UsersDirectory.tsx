@@ -3,13 +3,14 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ChevronDown } from 'lucide-react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { RecentChangesFeed } from '@/app/admin/AdminHistory';
 import type { MoneyLoan } from '@/app/admin/adminHomeModel';
 import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
 import '@/app/admin/bento/bento.css';
 import '@/app/admin/bento/users.css';
-import { activeDirectoryFilterCount, type NeedsYouChip } from '@/app/admin/directoryLayout';
+import { activeDirectoryFilterCount } from '@/app/admin/directoryLayout';
 import { countsLate, type LoanLabels, MONEY_VIEW, NO_LABELS, NOT_COUNTED_VIEW, type NotCountedKind } from '@/app/admin/loanLabels';
 import { closedByUs } from '@/app/admin/oldLoanPlans';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
@@ -21,17 +22,21 @@ import {
    DirectorySortControl,
    SORT_LABEL
 } from '@/app/admin/scorecard/DirectoryScores';
+import { takeTrailScroll } from '@/app/admin/trail/adminTrail';
+import type { PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 import { countryLabel, formatMoney, isUserVerified } from '@/app/admin/usersDirectory/directoryFormat';
+import { inStage, peopleText, stageCounts, stageOrder, stageOrderText, STAGES } from '@/app/admin/usersDirectory/directoryStages';
 import {
-   DEFAULT_STAGE,
-   inStage,
-   peopleText,
-   stageCounts,
-   type StageKey,
-   stageOrder,
-   stageOrderText,
-   STAGES
-} from '@/app/admin/usersDirectory/directoryStages';
+   directoryTrailLabel,
+   type DirectoryView,
+   type JoinedFilter,
+   NO_FILTERS,
+   type PersonRole,
+   readDirectoryView,
+   type StatusFilter,
+   type VerificationFilter,
+   writeDirectoryView
+} from '@/app/admin/usersDirectory/directoryUrlModel';
 import type { ListAge } from '@/app/admin/usersDirectory/listAges';
 import ManagePanel, { type ManagePanelHandlers } from '@/app/admin/usersDirectory/ManagePanel';
 import PersonRow from '@/app/admin/usersDirectory/PersonRow';
@@ -63,11 +68,6 @@ import type { PlansByUser } from '@/app/admin/usersDirectory/useOldLoanPlans';
 // Admin → Users (/admin/users): stage chips with live counts (Owe now first), who is late right now, and one line per
 // person. Their checks and everything we can do are inside Manage. page.tsx passes the data and the handlers;
 // everything about how the list looks lives here and in bento/users.css. Team only.
-
-type PersonRole = 'all' | 'borrower' | 'lender' | 'unset';
-type JoinedFilter = 'any' | '24h' | '7d' | '30d';
-type VerificationFilter = 'all' | 'verified' | 'unverified' | 'didit' | 'world_id';
-type StatusFilter = 'all' | 'active' | 'blocked' | 'banned';
 
 const JOINED_WINDOW_MS: Record<Exclude<JoinedFilter, 'any'>, number> = {
    '24h': 24 * 60 * 60 * 1000,
@@ -163,8 +163,6 @@ export interface UsersDirectoryProps {
    /** A linked search (?q= from a Telegram card): the list shows everyone matching it. */
    search: string;
    onClearSearch: () => void;
-   needsYou: NeedsYouChip[];
-   onOpenTab: (tab: NonNullable<NeedsYouChip['tab']>) => void;
    scores: DirectoryScores;
    aiReads: ReadonlyMap<string, AiRead>;
    ages: ReadonlyMap<string, ListAge>;
@@ -189,8 +187,6 @@ export default function UsersDirectory({
    loaded,
    search,
    onClearSearch,
-   needsYou,
-   onOpenTab,
    scores,
    aiReads,
    ages,
@@ -210,26 +206,55 @@ export default function UsersDirectory({
    const tags = useMemo(() => tagsByPerson(loans, loanLabels), [loans, loanLabels]);
    const users = useMemo(() => everyone.map((u) => withLateCount(u, dues.get(u.id))), [everyone, dues]);
    const onTab = (user: AdminDirectoryUser): AdminDirectoryUser => forTabs(user, dues.get(user.id), countedDues.get(user.id));
-   const [stage, setStage] = useState<StageKey>(DEFAULT_STAGE);
-   const [roleFilter, setRoleFilter] = useState<PersonRole>('all');
-   const [joinedFilter, setJoinedFilter] = useState<JoinedFilter>('any');
-   const [verificationFilter, setVerificationFilter] = useState<VerificationFilter>('all');
-   const [countryFilter, setCountryFilter] = useState('all');
-   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+   // The tab, the filters and the order live in the address (directoryUrlModel.ts): a reload, Back and a shared link
+   // show the same list. A linked search shows everyone matching it, unless a tab was picked too.
+   const location = useLocation();
+   const navigate = useNavigate();
+   const [params, setParams] = useSearchParams();
+   const searching = Boolean(search || params.get('q'));
+   const view = readDirectoryView(params, searching);
+   const {
+      stage,
+      role: roleFilter,
+      joined: joinedFilter,
+      verification: verificationFilter,
+      country: countryFilter,
+      status: statusFilter
+   } = view;
+   const show = (change: Partial<DirectoryView>) =>
+      setParams(writeDirectoryView(params, { ...view, ...change }, searching), { replace: true });
    // Folds: the dropdown filters and the "Recent changes" feed start closed.
    const [filtersOpen, setFiltersOpen] = useState(false);
    const [recentChangesOpen, setRecentChangesOpen] = useState(false);
 
-   // A linked search must never be hidden by a tab: show everyone matching it.
+   // A search kept while they looked at another tab goes back in the address, so Back finds it again.
    useEffect(() => {
-      if (search) setStage('everyone');
-   }, [search]);
+      if (!search || params.get('q')) return;
+      const next = new URLSearchParams(params);
+      next.set('q', search);
+      setParams(next, { replace: true });
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [search, params]);
+   // "Show everyone": the search leaves the address too. /admin without it is Home, so this goes to /admin/users.
+   const showEveryone = () => {
+      onClearSearch();
+      const next = writeDirectoryView(params, view, false);
+      for (const key of ['q', 'user', 'tab']) next.delete(key);
+      navigate({ pathname: '/admin/users', search: next.toString() }, { replace: true });
+   };
+
+   // The order is kept with the scores (page.tsx holds them): the address says which, the scores do the sorting.
+   const { setSortKey, setDirection } = scores;
+   useEffect(() => {
+      if (scores.sortKey !== view.sort) setSortKey(view.sort);
+      if (scores.direction !== view.direction) setDirection(view.direction);
+   }, [scores.sortKey, scores.direction, setSortKey, setDirection, view.sort, view.direction]);
 
    // A linked person (?user= from a Telegram card) opens on their row: if this tab does not show them, show everyone.
    useEffect(() => {
       if (!selectedUserId) return;
       const person = users.find((u) => u.id === selectedUserId);
-      if (person && !inStage(onTab(person), stage)) setStage('everyone');
+      if (person && !inStage(onTab(person), stage)) show({ stage: 'everyone' });
       // Only when the selection changes: a later reload that moves them out of the tab leaves the tab alone.
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [selectedUserId]);
@@ -250,13 +275,7 @@ export default function UsersDirectory({
       status: statusFilter,
       role: roleFilter
    });
-   const clearFilters = () => {
-      setRoleFilter('all');
-      setJoinedFilter('any');
-      setVerificationFilter('all');
-      setCountryFilter('all');
-      setStatusFilter('all');
-   };
+   const clearFilters = () => show(NO_FILTERS);
 
    // The Filters fold first (the tab counts follow it), then the tab.
    const filtered = users.filter((user) => {
@@ -315,6 +334,16 @@ export default function UsersDirectory({
 
    const list = useRef<HTMLDivElement | null>(null);
    const showRows = loaded && !compare && ordered.length > 0;
+   const trail: PersonLinkTrail = { label: directoryTrailLabel(stage, search), ids: ordered.map((user) => user.id) };
+
+   // Back from a person: once the rows are drawn, the page goes to where they were on it.
+   const scrollAsked = useRef(false);
+   useEffect(() => {
+      if (!showRows || scrollAsked.current) return;
+      scrollAsked.current = true;
+      const y = takeTrailScroll(`${location.pathname}${location.search}`);
+      if (y) window.scrollTo(0, y);
+   }, [showRows, location.pathname, location.search]);
    const { faces, loader } = useNearFaces(list, showRows ? ordered.map((user) => user.id) : []);
 
    // A tab picked by a link can be off the side of a phone: bring its chip into view, without moving the page.
@@ -333,7 +362,9 @@ export default function UsersDirectory({
       <section className="bento bento-users">
          <div className="bento-users-head">
             <h1>People</h1>
-            <DirectorySortControl scores={scores} />
+            <DirectorySortControl
+               scores={{ ...scores, setSortKey: (sort) => show({ sort }), setDirection: (direction) => show({ direction }) }}
+            />
          </div>
 
          <div aria-label="Which people" className="bento-users-chips" ref={chips} role="group">
@@ -344,7 +375,7 @@ export default function UsersDirectory({
                   data-stage={s.key}
                   data-tone={s.tone === 'danger' && counts[s.key] > 0 ? 'bad' : undefined}
                   key={s.key}
-                  onClick={() => setStage(s.key)}
+                  onClick={() => show({ stage: s.key })}
                   type="button"
                >
                   {s.label} <b data-count={s.key}>{loaded ? counts[s.key] : '…'}</b>
@@ -378,38 +409,17 @@ export default function UsersDirectory({
                <ChevronDown aria-hidden size={18} strokeWidth={2.6} />
             </button>
             <DirectoryFillButton scores={scores} users={ordered} />
-            {needsYou.length ? (
-               <span aria-label="Needs you" className="bento-users-needs" role="group">
-                  {needsYou.map((chip) => {
-                     const tab = chip.tab;
-                     const words = (
-                        <>
-                           {chip.label} <b>{chip.count}</b>
-                        </>
-                     );
-                     return tab ? (
-                        <button className="bento-link" data-tone={chip.tone} key={chip.id} onClick={() => onOpenTab(tab)} type="button">
-                           {words}
-                        </button>
-                     ) : (
-                        <span className="bento-link" data-plain="" data-tone={chip.tone} key={chip.id}>
-                           {words}
-                        </span>
-                     );
-                  })}
-               </span>
-            ) : null}
          </div>
 
          {filtersOpen ? (
             <div className="bento-users-filters">
-               <DirectoryFilter label="Role" value={roleFilter} onChange={(value) => setRoleFilter(value as PersonRole)}>
+               <DirectoryFilter label="Role" value={roleFilter} onChange={(value) => show({ role: value as PersonRole })}>
                   <option value="all">All</option>
                   <option value="borrower">Borrowers</option>
                   <option value="lender">Lenders</option>
                   <option value="unset">No role</option>
                </DirectoryFilter>
-               <DirectoryFilter label="Joined" value={joinedFilter} onChange={(value) => setJoinedFilter(value as JoinedFilter)}>
+               <DirectoryFilter label="Joined" value={joinedFilter} onChange={(value) => show({ joined: value as JoinedFilter })}>
                   <option value="any">Any time</option>
                   <option value="24h">Last 24 hours</option>
                   <option value="7d">Last 7 days</option>
@@ -418,7 +428,7 @@ export default function UsersDirectory({
                <DirectoryFilter
                   label="Verification"
                   value={verificationFilter}
-                  onChange={(value) => setVerificationFilter(value as VerificationFilter)}
+                  onChange={(value) => show({ verification: value as VerificationFilter })}
                >
                   <option value="all">All</option>
                   <option value="verified">Verified (any)</option>
@@ -426,7 +436,7 @@ export default function UsersDirectory({
                   <option value="didit">Didit KYC</option>
                   <option value="world_id">World ID</option>
                </DirectoryFilter>
-               <DirectoryFilter label="Country (login IP)" value={countryFilter} onChange={setCountryFilter}>
+               <DirectoryFilter label="Country (login IP)" value={countryFilter} onChange={(country) => show({ country })}>
                   <option value="all">All countries</option>
                   {countryOptions.map(([iso, count]) => (
                      <option key={iso} value={iso}>
@@ -434,7 +444,7 @@ export default function UsersDirectory({
                      </option>
                   ))}
                </DirectoryFilter>
-               <DirectoryFilter label="Status" value={statusFilter} onChange={(value) => setStatusFilter(value as StatusFilter)}>
+               <DirectoryFilter label="Status" value={statusFilter} onChange={(value) => show({ status: value as StatusFilter })}>
                   <option value="all">All</option>
                   <option value="active">Active</option>
                   <option value="blocked">Blocked</option>
@@ -448,7 +458,7 @@ export default function UsersDirectory({
             {search ? (
                <span>
                   Matching “{search}”{' '}
-                  <button className="bento-link" onClick={onClearSearch} type="button">
+                  <button className="bento-link" onClick={showEveryone} type="button">
                      Show everyone
                   </button>
                </span>
@@ -516,6 +526,7 @@ export default function UsersDirectory({
                               open={open}
                               plan={plans.get(user.id)}
                               tags={tags.get(user.id)}
+                              trail={trail}
                               user={user}
                               who={aiRead?.who ?? whoFallback(user, now)}
                            />

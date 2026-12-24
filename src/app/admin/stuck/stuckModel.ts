@@ -358,8 +358,8 @@ export function rowLinks(r: Pick<StuckRow, 'userId' | 'stage' | 'hasRequest' | '
    if (r.stage === 'decision') out.push({ label: 'Open in New applicants', to: '/admin/new-applicants?view=sort' });
    if (r.stage === 'grading' || r.stage === 'decision' || r.stage === 'asked')
       out.push({ label: 'Open Pre-screening', to: '/admin/pre-screening' });
-   if (r.stage === 'book_call' && !r.oldPath) out.push({ label: 'Open Waiting to book', to: '/admin/waiting-to-book' });
-   if (r.stage === 'call') out.push({ label: 'Open Call approvals', to: '/admin/calls' });
+   if (r.stage === 'book_call' && !r.oldPath) out.push({ label: 'Open Waiting to book', to: '/admin/calls?view=waiting' });
+   if (r.stage === 'call') out.push({ label: 'Open Calls', to: '/admin/calls' });
    return out;
 }
 
