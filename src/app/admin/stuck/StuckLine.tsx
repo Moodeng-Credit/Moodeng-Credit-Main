@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Link } from 'react-router-dom';
 
@@ -13,25 +13,32 @@ import { type StuckFacts, whereNow } from '@/app/admin/stuck/stuckModel';
 
 type Props = {
    userId: string;
+   /** Their access now: when it changes on this page (a yes or a no), the line is read again, not from the kept list. */
+   status?: string | null;
    /** For tests and the look check: skip the database. */
    preview?: { facts: StuckFacts[]; now: number };
 };
 
 const WHOSE = { us: 'Needs you', them: 'Waiting on them', system: 'Our system', other: '' } as const;
 
-export default function StuckLine({ userId, preview }: Props) {
+export default function StuckLine({ userId, status, preview }: Props) {
    const [got, setGot] = useState<{ facts: StuckFacts[]; now: number } | null>(preview ?? null);
+
+   const readFor = useRef(status);
 
    useEffect(() => {
       if (preview) return undefined;
       let cancelled = false;
-      loadStuckPeople()
+      const changed = readFor.current !== status;
+      readFor.current = status;
+      if (changed) setGot(null);
+      loadStuckPeople(changed)
          .then((load) => !cancelled && load.on && setGot({ facts: load.facts, now: load.at }))
          .catch(() => undefined);
       return () => {
          cancelled = true;
       };
-   }, [preview, userId]);
+   }, [preview, userId, status]);
 
    const where = got ? whereNow(got.facts, userId, got.now) : null;
    if (!where) return null;

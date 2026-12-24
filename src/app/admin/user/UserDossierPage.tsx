@@ -403,7 +403,7 @@ function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
                   {u.is_test ? <Pill>Test account</Pill> : null}
                   {d.restriction ? <Pill tone="bad">{`Admin ${d.restriction.status}`}</Pill> : null}
                </div>
-               <StuckLine userId={u.id} />
+               <StuckLine userId={u.id} status={u.loan_access_status} />
             </div>
             <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:max-w-[22rem] sm:justify-end">
                <AccessButtons

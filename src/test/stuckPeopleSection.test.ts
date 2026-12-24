@@ -305,6 +305,16 @@ describe('The person page line', () => {
       expect(line.querySelector('a')?.getAttribute('href')).toBe('/admin/stuck?person=u-faye');
    });
 
+   it('a yes or a no on the page reads the list again, so the old step does not stay', async () => {
+      await render(createElement(StuckLine, { userId: 'u-ana', status: 'none' }), '/admin/user/u-ana');
+      expect(host.textContent).toContain('Waiting for your yes or no');
+      expect(loadStuckPeople).toHaveBeenLastCalledWith(false);
+      loadStuckPeople.mockResolvedValue({ on: true, facts: [], at: STUCK_NOW });
+      await render(createElement(StuckLine, { userId: 'u-ana', status: 'rejected' }), '/admin/user/u-ana');
+      expect(loadStuckPeople).toHaveBeenLastCalledWith(true);
+      expect(host.textContent).toBe('');
+   });
+
    it('shows nothing for someone who is not stuck, while the list is off, or when it could not be read', async () => {
       await render(createElement(StuckLine, { userId: 'u-not-stuck' }), '/admin/user/u-not-stuck');
       expect(host.textContent).toBe('');
