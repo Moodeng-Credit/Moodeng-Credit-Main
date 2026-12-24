@@ -3,6 +3,20 @@
   "functions": { "api/image-strips.ts": { "maxDuration": 30 } },
   "buildCommand": "NODE_OPTIONS=--max-old-space-size=8192 pnpm exec vite build && node scripts/build-sitemap.mjs && node scripts/prerender-seo.mjs",
   "routes": [
+    {
+      "src": "^/.*$",
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "SAMEORIGIN",
+        "Content-Security-Policy": "frame-ancestors 'self'"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/(?!r/).*$",
+      "headers": { "Referrer-Policy": "strict-origin-when-cross-origin" },
+      "continue": true
+    },
     { "src": "^/(?:invite|screen)/(?:[^/]*[Mm][Aa][Hh][Jj][^/]*|[Mm][Mm][Yy][Mm][Tt][Nn]27537|[Ff][Hh][Ss][Uu][Ww][Uu]03816)/?$", "dest": "/scam-warning.html" },
     { "src": "^/scam-warning/?$", "dest": "/scam-warning.html" },
     { "src": "^/$", "dest": "/landing/index.html" },
@@ -29,8 +43,8 @@
     { "src": "^/investor-relations/?$", "dest": "/landing/investor-relations.html" },
     { "src": "^/investors/?$", "dest": "/landing/investor-relations.html" },
 
-    { "src": "^/v/([0-9a-fA-F-]{36})/?$", "dest": "https://qplmmxynzxzkfxtayoqr.supabase.co/functions/v1/voucher-claim-telegram-notification?go=$1" },
-    { "src": "^/t/([A-Za-z0-9_-]{16,40})/?$", "dest": "https://qplmmxynzxzkfxtayoqr.supabase.co/functions/v1/sendpulse-messenger-verify?go=$1" },
+    { "src": "^/v/([0-9a-fA-F-]{36})/?$", "methods": ["GET", "HEAD"], "dest": "https://qplmmxynzxzkfxtayoqr.supabase.co/functions/v1/voucher-claim-telegram-notification?go=$1" },
+    { "src": "^/t/([A-Za-z0-9_-]{16,40})/?$", "methods": ["GET", "HEAD"], "dest": "https://qplmmxynzxzkfxtayoqr.supabase.co/functions/v1/sendpulse-messenger-verify?go=$1" },
 
     { "src": "^/b2b-demo/?$", "dest": "/demo-b2b/platform.html" },
 
