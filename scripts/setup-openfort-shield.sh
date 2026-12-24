@@ -14,6 +14,14 @@ SUPABASE_REF="qplmmxynzxzkfxtayoqr"
 
 fingerprint() { printf '%s' "$1" | shasum -a 256 | cut -c1-12; }
 
+echo "This makes a NEW Shield project and REPLACES the live OPENFORT_SHIELD_* secrets. Existing in-app wallets may stop opening."
+printf 'This writes to the LIVE project %s. Type the project ref to continue: ' "$SUPABASE_REF"
+read -r TYPED || TYPED=""
+if [ -z "$TYPED" ] || [ "$TYPED" != "$SUPABASE_REF" ]; then
+  echo "Stopped. Nothing was changed."
+  exit 1
+fi
+
 echo "==> Registering fresh Shield project…"
 RESP=$(curl -sf --max-time 20 -X POST https://shield.openfort.io/register \
   -H "Content-Type: application/json" \
