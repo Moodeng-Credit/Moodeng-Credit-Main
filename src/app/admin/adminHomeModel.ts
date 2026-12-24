@@ -91,6 +91,8 @@ export interface HomeMoney {
 }
 
 export interface MoneyLoan {
+   /** Needed for the loan's labels (loanLabels.ts); a loan read without it has none. */
+   id?: string;
    borrower_user_id: string;
    total_repayment_amount: number | string | null;
    repaid_amount: number | string | null;
@@ -104,8 +106,9 @@ export interface MoneyLoan {
 /**
  * Money totals from the loans themselves (real loans only: the caller leaves out test and refunded ones).
  * Owed = funded, unpaid loans less what was already paid on them; late = what should be in by now (lateRule.ts).
+ * `countsLate` = false for a loan the team marked "not counted" (loanLabels.ts): still owed, never in the late money.
  */
-export function homeMoney(loans: MoneyLoan[], now: number = Date.now()): HomeMoney {
+export function homeMoney(loans: MoneyLoan[], now: number = Date.now(), countsLate: (loan: MoneyLoan) => boolean = () => true): HomeMoney {
    const money: HomeMoney = { outstanding: 0, late: 0, repaid: 0, activeLoans: 0, borrowersOwing: 0, borrowersLate: 0 };
    const owing = new Set<string>();
    const late = new Set<string>();
@@ -118,7 +121,7 @@ export function homeMoney(loans: MoneyLoan[], now: number = Date.now()): HomeMon
       money.outstanding += left;
       money.activeLoans += 1;
       owing.add(loan.borrower_user_id);
-      if (isLoanLate(loan, now)) {
+      if (isLoanLate(loan, now) && countsLate(loan)) {
          money.late += lateOwed(loan, now);
          late.add(loan.borrower_user_id);
       }

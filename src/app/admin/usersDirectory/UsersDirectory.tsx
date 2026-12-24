@@ -10,6 +10,7 @@ import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
 import '@/app/admin/bento/bento.css';
 import '@/app/admin/bento/users.css';
 import { activeDirectoryFilterCount, type NeedsYouChip } from '@/app/admin/directoryLayout';
+import { countsLate, type LoanLabels, MONEY_VIEW, NO_LABELS, NOT_COUNTED_VIEW, type NotCountedKind } from '@/app/admin/loanLabels';
 import { closedByUs } from '@/app/admin/oldLoanPlans';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import { DirectoryCompare } from '@/app/admin/scorecard/DirectoryCompare';
@@ -37,13 +38,20 @@ import PersonRow from '@/app/admin/usersDirectory/PersonRow';
 import {
    dueByPerson,
    dueState,
+   lateByMoney,
    lateNames,
    type LateNow,
    lateNow,
    lateText,
+   type NotCountedLate,
+   notCountedLate,
+   notCountedNames,
+   openLoansOf,
+   quietLateCells,
    ROW_COLUMNS,
    type RowCell,
    rowCells,
+   tagsByPerson,
    whoFallback,
    withLateCount
 } from '@/app/admin/usersDirectory/personRowModel';
@@ -86,16 +94,55 @@ function DirectoryFilter({
    );
 }
 
-/** The one number that matters here: how much is late, and whose it is. */
-function LateBox({ late, program }: { late: LateNow; program: { people: number; amount: number } | null }) {
+const NOT_COUNTED_WORDS = Object.fromEntries(Object.entries(NOT_COUNTED_VIEW).map(([kind, view]) => [kind, view.words])) as Record<
+   NotCountedKind,
+   string
+>;
+
+/** The one number that matters here: how much is late, and whose it is. Loans the team left out are named under it. */
+function LateBox({
+   late,
+   program,
+   byMoney,
+   notCounted
+}: {
+   late: LateNow | null;
+   program: { people: number; amount: number } | null;
+   byMoney: Array<{ money: keyof typeof MONEY_VIEW; amount: number }>;
+   notCounted: NotCountedLate | null;
+}) {
    return (
       <section aria-label="Late right now" className="bento-box bento-late" data-testid="late-now" data-tone="nori">
          <div>
             <h2>Late right now</h2>
-            {late.total != null ? <p className="bento-num">{formatMoney(late.total)}</p> : null}
-            <p className="bento-late-who">
-               <b>{peopleText(late.people.length)}:</b> {lateNames(late.people)}
-            </p>
+            {late ? (
+               <>
+                  {late.total != null ? <p className="bento-num">{formatMoney(late.total)}</p> : null}
+                  <p className="bento-late-who">
+                     <b>{peopleText(late.people.length)}:</b> {lateNames(late.people)}
+                  </p>
+               </>
+            ) : (
+               <p className="bento-num">{formatMoney(0)}</p>
+            )}
+            {late?.total != null && byMoney.length ? (
+               <p className="bento-late-who bento-late-more" data-testid="late-by-money">
+                  {byMoney.map(({ money, amount }, i) => (
+                     <span key={money} title={MONEY_VIEW[money].title}>
+                        {i ? ' · ' : ''}
+                        <b>{MONEY_VIEW[money].label}</b> {formatMoney(amount)}
+                     </span>
+                  ))}
+               </p>
+            ) : null}
+            {notCounted ? (
+               <p className="bento-late-who bento-late-more ph-no-capture" data-clarity-mask="true" data-testid="late-not-counted">
+                  <b>
+                     {notCounted.people.length} not counted, {formatMoney(notCounted.total)}:
+                  </b>{' '}
+                  {notCountedNames(notCounted.people, NOT_COUNTED_WORDS)}
+               </p>
+            ) : null}
             {program ? (
                <p className="bento-late-who ph-no-capture" data-clarity-mask="true" data-testid="late-program">
                   {formatMoney(program.amount)} of it: {peopleText(program.people)} offered the Mahjid program
@@ -121,6 +168,10 @@ export interface UsersDirectoryProps {
    ages: ReadonlyMap<string, ListAge>;
    /** Everyone's real loans, for due dates and days late. Without them a late row just says "Late". */
    loans?: readonly MoneyLoan[] | null;
+   /** Each open loan's labels: whose money it is, and the team's "not counted" mark (loanLabels.ts). */
+   loanLabels?: LoanLabels;
+   /** Mark one loan as not counted, or (null) count it again. Without it Manage only shows the loans. */
+   onMarkLoan?: (loanId: string, kind: NotCountedKind | null) => Promise<unknown>;
    /** Who is in the Mahjid program (their loan money went to a scammer). */
    plans?: PlansByUser;
    /** The person whose Manage panel is open ('' = none). */
@@ -142,12 +193,18 @@ export default function UsersDirectory({
    aiReads,
    ages,
    loans,
+   loanLabels = NO_LABELS,
+   onMarkLoan,
    plans = NO_PLANS,
    selectedUserId,
    onSelectUser,
    handlers
 }: UsersDirectoryProps) {
+   // The rows go by every loan. The late number goes only by the loans that count (not marked by the team).
    const dues = useMemo(() => dueByPerson(loans, Date.now()), [loans]);
+   const countedLoans = useMemo(() => (loans ?? []).filter((loan) => countsLate(loan, loanLabels)), [loans, loanLabels]);
+   const countedDues = useMemo(() => dueByPerson(countedLoans, Date.now()), [countedLoans]);
+   const tags = useMemo(() => tagsByPerson(loans, loanLabels), [loans, loanLabels]);
    const users = useMemo(() => everyone.map((u) => withLateCount(u, dues.get(u.id))), [everyone, dues]);
    const [stage, setStage] = useState<StageKey>(DEFAULT_STAGE);
    const [roleFilter, setRoleFilter] = useState<PersonRole>('all');
@@ -214,20 +271,29 @@ export default function UsersDirectory({
    });
    const counts = stageCounts(filtered);
    const shown = filtered.filter((user) => inStage(user, stage));
-   // Smart order for the tab, then (when a number is chosen in "Sort by") by that number; ties keep the smart order.
-   const ordered = scores.sort(stageOrder(shown, stage));
    const smart = !scores.ready || scores.failed || scores.sortKey === 'newest';
+   // Late, but only on loans the team left out of the late number: the row says so quietly, without the pink.
+   const quietLate = (user: AdminDirectoryUser): boolean =>
+      dueState(user, dues.get(user.id)) === 'late' && dues.has(user.id) && !((countedDues.get(user.id)?.days ?? 0) < 0);
+   // Smart order for the tab, then (when a number is chosen in "Sort by") by that number; ties keep the smart order.
+   const sorted = scores.sort(stageOrder(shown, stage));
+   // Overdue in its smart order: the loans that count first, the ones left out after them.
+   const quietLast = stage === 'overdue' && smart && sorted.some(quietLate);
+   const ordered = quietLast ? [...sorted.filter((user) => !quietLate(user)), ...sorted.filter(quietLate)] : sorted;
    const stageLabel = STAGES.find((s) => s.key === stage)?.label ?? '';
 
    const [compare, setCompare] = useState(false);
 
    const now = Date.now();
    // From everyone loaded, not from this tab. A linked search only loads the people it found, so no total then.
-   const late = loaded && !search && !compare ? lateNow(users, dues) : null;
+   const showLate = loaded && !search && !compare;
+   const late = showLate ? lateNow(users, countedDues, dues.size > 0) : null;
+   const lateLeftOut = showLate ? notCountedLate(users, loans, loanLabels, now) : null;
+   const lateSplit = late ? lateByMoney(loans, loanLabels, new Set(late.people.map((p) => p.id)), now) : [];
    // Late people we offered the program are still late; the box says how much of it is theirs.
-   const offeredLate = late?.people.filter((p) => plans.get(p.id)?.status === 'offered' && dues.has(p.id)) ?? [];
+   const offeredLate = late?.people.filter((p) => plans.get(p.id)?.status === 'offered' && countedDues.has(p.id)) ?? [];
    const lateProgram = offeredLate.length
-      ? { people: offeredLate.length, amount: offeredLate.reduce((sum, p) => sum + (dues.get(p.id)?.lateAmount ?? 0), 0) }
+      ? { people: offeredLate.length, amount: offeredLate.reduce((sum, p) => sum + (countedDues.get(p.id)?.lateAmount ?? 0), 0) }
       : null;
 
    // Sorted by a check: the last column says that check in words, so the order can be understood.
@@ -241,7 +307,7 @@ export default function UsersDirectory({
          cells[2] =
             user.user_role === 'borrower' ? { label, main: words, kind: 'state', tone } : { label, main: 'Not a borrower', kind: 'quiet' };
       }
-      return cells;
+      return quietLate(user) ? quietLateCells(cells) : cells;
    };
 
    const list = useRef<HTMLDivElement | null>(null);
@@ -258,7 +324,7 @@ export default function UsersDirectory({
       if (left < row.scrollLeft || right > row.scrollLeft + row.clientWidth) row.scrollLeft = left - 12;
    }, [stage]);
 
-   const orderLine = `${peopleText(shown.length)} · ${smart ? stageOrderText(stage) : scores.sortText}`;
+   const orderLine = `${peopleText(shown.length)} · ${smart ? stageOrderText(stage) : scores.sortText}${quietLast ? ', not counted last' : ''}`;
 
    return (
       <section className="bento bento-users">
@@ -401,7 +467,7 @@ export default function UsersDirectory({
          ) : null}
 
          <div className="bento-tray">
-            {late ? <LateBox late={late} program={lateProgram} /> : null}
+            {late || lateLeftOut ? <LateBox byMoney={lateSplit} late={late} notCounted={lateLeftOut} program={lateProgram} /> : null}
             {!loaded ? (
                <div aria-hidden="true" className="bento-users-wait">
                   <span />
@@ -428,12 +494,14 @@ export default function UsersDirectory({
                               cells={cellsOf(user)}
                               face={faces[user.id]}
                               key={user.id}
-                              late={dueState(user, dues.get(user.id)) === 'late' ? lateText(dues.get(user.id)) : null}
+                              late={dueState(user, dues.get(user.id)) === 'late' && !quietLate(user) ? lateText(dues.get(user.id)) : null}
                               manage={
                                  open ? (
                                     <ManagePanel
                                        age={ages.get(user.id)}
                                        aiRead={aiRead}
+                                       loans={openLoansOf(loans, user.id, loanLabels, now)}
+                                       onMarkLoan={onMarkLoan}
                                        plan={plans.get(user.id)}
                                        scores={scores}
                                        user={user}
@@ -444,6 +512,7 @@ export default function UsersDirectory({
                               onToggleManage={() => onSelectUser(open ? '' : user.id)}
                               open={open}
                               plan={plans.get(user.id)}
+                              tags={tags.get(user.id)}
                               user={user}
                               who={aiRead?.who ?? whoFallback(user, now)}
                            />

@@ -7,6 +7,7 @@ import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
 import { BentoState, type BentoTone } from '@/app/admin/bento/Bento';
 import DirectoryApprovalControl from '@/app/admin/DirectoryApprovalControl';
 import DirectoryCreditLevelControl from '@/app/admin/DirectoryCreditLevelControl';
+import { MONEY_VIEW, NOT_COUNTED_KINDS, NOT_COUNTED_VIEW, type NotCountedKind } from '@/app/admin/loanLabels';
 import { type OldLoanPlanRow, planState } from '@/app/admin/oldLoanPlans';
 import ProofHistory from '@/app/admin/ProofHistory';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
@@ -22,7 +23,15 @@ import {
    walletLabel
 } from '@/app/admin/usersDirectory/directoryFormat';
 import { ageText, type ListAge } from '@/app/admin/usersDirectory/listAges';
-import { ambitionIsAi, riskVerdict, showsNumbers, statusView, VERDICT_VIEW } from '@/app/admin/usersDirectory/personRowModel';
+import {
+   ambitionIsAi,
+   type OpenLoan,
+   riskVerdict,
+   shortDate,
+   showsNumbers,
+   statusView,
+   VERDICT_VIEW
+} from '@/app/admin/usersDirectory/personRowModel';
 import { formatPointsMajor } from '@/shared/points';
 
 // Admin → Users → a person's "Manage" panel: their checks first (the risk verdict, the three musts, the other
@@ -45,6 +54,67 @@ function Fact({ label, value, tone }: { label: string; value: ReactNode; tone?: 
    );
 }
 
+/**
+ * Their open loans: what is left, when it is due, whose money it is, and whether it counts in "Late right now".
+ * Changing the last one only changes the team's late numbers: the loan and its reminders stay as they are.
+ */
+function OpenLoans({
+   loans,
+   onMark
+}: {
+   loans: readonly OpenLoan[];
+   onMark?: (loanId: string, kind: NotCountedKind | null) => Promise<unknown>;
+}) {
+   const [saving, setSaving] = useState('');
+   const now = Date.now();
+   return (
+      <section className="bento-mg-part" data-testid="manage-loans">
+         <h4>Open loans</h4>
+         <ul className="bento-mg-loans">
+            {loans.map((loan) => {
+               const due =
+                  loan.days < 0
+                     ? `${-loan.days} ${loan.days === -1 ? 'day' : 'days'} late`
+                     : `due ${shortDate(loan.date, now, true) ?? 'soon'}`;
+               return (
+                  <li key={loan.id}>
+                     <span>
+                        <b className="bento-num">{formatMoney(loan.left)}</b> left, {due}
+                        {loan.money ? <span title={MONEY_VIEW[loan.money].title}> · {MONEY_VIEW[loan.money].label}</span> : null}
+                     </span>
+                     {onMark ? (
+                        <label>
+                           In the late number
+                           <select
+                              className="bento-field"
+                              disabled={saving === loan.id}
+                              onChange={(event) => {
+                                 setSaving(loan.id);
+                                 void onMark(loan.id, (event.target.value || null) as NotCountedKind | null).finally(() => setSaving(''));
+                              }}
+                              value={loan.notCounted ?? ''}
+                           >
+                              <option value="">Counted</option>
+                              {NOT_COUNTED_KINDS.map((kind) => (
+                                 <option key={kind} value={kind}>
+                                    Not counted: {NOT_COUNTED_VIEW[kind].words}
+                                 </option>
+                              ))}
+                           </select>
+                        </label>
+                     ) : loan.notCounted ? (
+                        <span title={NOT_COUNTED_VIEW[loan.notCounted].title}>Not counted: {NOT_COUNTED_VIEW[loan.notCounted].words}</span>
+                     ) : null}
+                  </li>
+               );
+            })}
+         </ul>
+      </section>
+   );
+}
+
+const NO_LOANS: readonly OpenLoan[] = [];
+
 /** A part that is only loaded once it is opened. */
 function Fold({ title, children }: { title: string; children: ReactNode }) {
    const [opened, setOpened] = useState(false);
@@ -62,6 +132,8 @@ export default function ManagePanel({
    aiRead,
    age,
    plan,
+   loans = NO_LOANS,
+   onMarkLoan,
    handleWatchlistUser,
    handleClearRestriction,
    handleBanUser,
@@ -72,6 +144,10 @@ export default function ManagePanel({
    aiRead: AiRead | undefined;
    age: ListAge | undefined;
    plan?: OldLoanPlanRow;
+   /** Their open loans, for the "Open loans" part. */
+   loans?: readonly OpenLoan[];
+   /** Mark one loan as not counted in the late number, or (null) count it again. */
+   onMarkLoan?: (loanId: string, kind: NotCountedKind | null) => Promise<unknown>;
 }) {
    const row = scores.ready && !scores.failed ? scores.stored.get(user.id) : undefined;
    const verdict = riskVerdict(row);
@@ -131,6 +207,8 @@ export default function ManagePanel({
                <DirectoryScoreStrip aiAmbition={ambitionIsAi(row, aiRead)} scores={scores} user={user} />
             </section>
          ) : null}
+
+         {loans.length ? <OpenLoans loans={loans} onMark={onMarkLoan} /> : null}
 
          <section className="bento-mg-part">
             <h4>Decide</h4>

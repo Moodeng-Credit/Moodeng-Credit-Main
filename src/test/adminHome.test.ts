@@ -39,6 +39,22 @@ describe('admin home', () => {
       expect(money).toEqual({ outstanding: 55, late: 33, repaid: 62, activeLoans: 2, borrowersOwing: 2, borrowersLate: 1 });
    });
 
+   it('a loan the team left out of the late number is still owed, but not late money', () => {
+      const now = Date.parse('2026-12-07T12:00:00Z');
+      const loan = (id: string, borrower: string, total: number, due: string) => ({
+         id,
+         borrower_user_id: borrower,
+         total_repayment_amount: total,
+         repaid_amount: 0,
+         repayment_status: 'Unpaid',
+         funded_at: '2026-11-20T00:00:00Z',
+         due_date: due
+      });
+      const loans = [loan('x', 'a', 22, '2026-12-01T00:00:00Z'), loan('y', 'b', 40, '2026-12-01T00:00:00Z')];
+      expect(homeMoney(loans, now)).toMatchObject({ outstanding: 62, late: 62, borrowersLate: 2 });
+      expect(homeMoney(loans, now, (l) => l.id !== 'y')).toMatchObject({ outstanding: 62, late: 22, borrowersOwing: 2, borrowersLate: 1 });
+   });
+
    it('spells out what the daily data check found, and nothing when it passed', () => {
       const summary = { issue_counts: { flagged_request_still_open: 1, overdue_loan_missing_recovery_case: 4, some_new_rule: 2 } };
       expect(dailyCheckLines({ status: 'success', summary })).toEqual([]);

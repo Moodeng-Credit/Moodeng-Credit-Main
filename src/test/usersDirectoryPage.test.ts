@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MoneyLoan } from '@/app/admin/adminHomeModel';
 import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
+import { readLoanLabels } from '@/app/admin/loanLabels';
 import type { OldLoanPlanRow } from '@/app/admin/oldLoanPlans';
 import UsersDirectory from '@/app/admin/usersDirectory/UsersDirectory';
 
@@ -43,7 +44,8 @@ const person = (id: string, name: string, over: Partial<AdminDirectoryUser> = {}
       created_at: '2026-12-01T00:00:00Z',
       ...over
    }) as unknown as AdminDirectoryUser;
-const loan = (who: string, days: number, owed: number): MoneyLoan => ({
+const loan = (who: string, days: number, owed: number, id?: string): MoneyLoan => ({
+   id,
    borrower_user_id: who,
    total_repayment_amount: owed,
    repaid_amount: 0,
@@ -172,7 +174,10 @@ describe('Admin → Users, as drawn', () => {
 
    it('marks who is in the Mahjid program, and keeps the late ones late', () => {
       const plan = (user_id: string, over: Partial<OldLoanPlanRow>) =>
-         [user_id, { user_id, status: 'offered', owed: 66.5, paid: 0, left: 66.5, per_loan: 1, offered_at: '2026-12-24T03:00:00Z', ...over }] as const;
+         [
+            user_id,
+            { user_id, status: 'offered', owed: 66.5, paid: 0, left: 66.5, per_loan: 1, offered_at: '2026-12-24T03:00:00Z', ...over }
+         ] as const;
       const closed = person('u4', 'Tala Mangga', { activeLoanCount: 0, outstandingDue: 0, totalBorrowedAmount: 15 });
       const plans = new Map([plan('u1', {}), plan('u4', { status: 'active', left: 15.5, owed: 16.5 })]) as unknown as ReadonlyMap<
          string,
@@ -193,6 +198,54 @@ describe('Admin → Users, as drawn', () => {
       const manage = row('u4')?.querySelector('[data-testid="manage-plan"]');
       expect(manage?.textContent).toContain('$15.50 of $16.50 left, $1 a loan');
       expect(manage?.querySelector('a')?.getAttribute('href')).toBe('/admin/old-loan-plans');
+   });
+
+   it('a loan the team left out is not in the late number: named under it, its row quiet and labelled', async () => {
+      const tala = person('u4', 'Tala Mangga', { overdueLoanCount: 1, outstandingDue: 100 });
+      const loans = [loan('u1', -4, 66.5, 'l1'), loan('u2', 9, 80, 'l2'), loan('u4', -22, 100, 'l4')];
+      const loanLabels = readLoanLabels([
+         { loan_id: 'l1', money: 'bitrepo' },
+         { loan_id: 'l2', money: 'lender' },
+         { loan_id: 'l4', money: 'own', not_counted: 'written_down' }
+      ]);
+      const onMarkLoan = vi.fn(() => Promise.resolve());
+      draw({ loanLabels, loans, onMarkLoan, users: [jomar, lovely, tala] });
+      // Without the labels both would be late: $166.50.
+      expect(late()?.querySelector('.bento-num')?.textContent).toBe('$66.50');
+      expect(late()?.textContent).toMatch(/1 person: ?Jomar/);
+      expect(late()?.querySelector('[data-testid="late-by-money"]')?.textContent).toBe('BitRepo $66.50');
+      expect(late()?.querySelector('[data-testid="late-not-counted"]')?.textContent).toBe('1 not counted, $100: Tala, written down');
+      // Still under Overdue, after the loans that count, without the pink and with its labels.
+      act(() => box.querySelector<HTMLButtonElement>('[data-stage="overdue"]')?.click());
+      expect([...box.querySelectorAll('[data-person]')].map((r) => r.getAttribute('data-person'))).toEqual(['u1', 'u4']);
+      expect(row('u1')?.hasAttribute('data-late')).toBe(true);
+      expect(row('u4')?.hasAttribute('data-late')).toBe(false);
+      expect(row('u4')?.textContent).toMatch(/2[123] days late/);
+      expect(row('u4')?.textContent).toContain('not counted');
+      expect([...row('u4')!.querySelectorAll('[data-testid="row-tags"] span')].map((t) => t.textContent)).toEqual([
+         'Written down, not counted',
+         'Own money'
+      ]);
+      expect(box.querySelector('[data-testid="directory-count-line"]')?.textContent).toContain('not counted last');
+      // Manage: the loan, and the switch that counts it again.
+      draw({ loanLabels, loans, onMarkLoan, selectedUserId: 'u4', users: [jomar, lovely, tala] });
+      const part = row('u4')?.querySelector('[data-testid="manage-loans"]');
+      expect(part?.textContent).toContain('$100 left');
+      const pick = part?.querySelector('select') as HTMLSelectElement;
+      expect(pick.value).toBe('written_down');
+      await act(async () => {
+         pick.value = '';
+         pick.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      expect(onMarkLoan).toHaveBeenCalledWith('l4', null);
+   });
+
+   it('when the only late loans are left out, the box says $0 and names them', () => {
+      const tala = person('u4', 'Tala Mangga', { overdueLoanCount: 1, outstandingDue: 100 });
+      const loans = [loan('u2', 9, 80, 'l2'), loan('u4', -22, 100, 'l4')];
+      draw({ loanLabels: readLoanLabels([{ loan_id: 'l4', money: 'own', not_counted: 'scam' }]), loans, users: [lovely, tala] });
+      expect(late()?.querySelector('.bento-num')?.textContent).toBe('$0');
+      expect(late()?.querySelector('[data-testid="late-not-counted"]')?.textContent).toBe('1 not counted, $100: Tala, scam');
    });
 
    it('stage chips say which is chosen and how many are in each', () => {
