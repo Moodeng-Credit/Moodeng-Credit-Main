@@ -4,6 +4,7 @@ import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
 import type { BentoTone } from '@/app/admin/bento/Bento';
 import { directoryName } from '@/app/admin/directoryLoanFilter';
 import { daysPastDue, dueNow, lateOwed } from '@/app/admin/lateRule';
+import { labelOf, type LoanLabels, MONEY_KINDS, type MoneyKind, NOT_COUNTED_KINDS, type NotCountedKind } from '@/app/admin/loanLabels';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import { agoText, type CellKey, type Verdict } from '@/app/admin/scorecard/scorecardModel';
 import type { StoredScorecard } from '@/app/admin/scorecard/scorecardStore';
@@ -15,6 +16,7 @@ import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
 // loads (the directory row, the loans' due dates, the stored scorecard, the AI read). Pure: no I/O, no React.
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const firstName = (u: AdminDirectoryUser): string => directoryName(u).trim().split(/\s+/)[0];
 
 /* When their open loans are due. */
 
@@ -28,14 +30,20 @@ export interface PersonDue {
    lateAmount: number;
 }
 
+/** What is still to pay on a funded loan with a due date; 0 for every other loan. Pure. */
+function openLeft(loan: MoneyLoan): number {
+   if (loan.repayment_status === 'Paid' || !loan.funded_at || !loan.due_date || Number.isNaN(Date.parse(loan.due_date))) return 0;
+   return Math.max(0, Number(loan.total_repayment_amount ?? 0) - Number(loan.repaid_amount ?? 0));
+}
+
 /** Each borrower's open loans (real ones: the page leaves out test and refunded loans). Pure. */
 export function dueByPerson(loans: readonly MoneyLoan[] | null | undefined, now: number): Map<string, PersonDue> {
    const out = new Map<string, PersonDue>();
    for (const loan of loans ?? []) {
-      if (loan.repayment_status === 'Paid' || !loan.funded_at || !loan.due_date || Number.isNaN(Date.parse(loan.due_date))) continue;
-      const left = Math.max(0, Number(loan.total_repayment_amount ?? 0) - Number(loan.repaid_amount ?? 0));
+      const left = openLeft(loan);
       if (left <= 0) continue;
-      const date = dueNow(loan) ?? loan.due_date;
+      // openLeft() is only above 0 for a loan with a due date.
+      const date = dueNow(loan) ?? (loan.due_date as string);
       const days = 0 - (daysPastDue(date, loan.due_timezone, now) ?? 0);
       const before = out.get(loan.borrower_user_id);
       const first = !before || days < before.days;
@@ -78,15 +86,22 @@ export interface LateNow {
    people: Array<{ id: string; name: string; days: number | null }>;
 }
 
-/** Everyone late, most days late first; null when nobody is. A test loan has no due date here and is left out. Pure. */
-export function lateNow(users: readonly AdminDirectoryUser[], dues: ReadonlyMap<string, PersonDue>): LateNow | null {
-   const known = dues.size > 0;
+/**
+ * Everyone late, most days late first; null when nobody is. A test loan has no due date here and is left out.
+ * `dues` holds only the loans that count (loanLabels.ts). `known` = the loans' dates were loaded at all: pass it when
+ * some loans were left out of `dues`, or a list where only those are late would fall back to the list's own counts. Pure.
+ */
+export function lateNow(
+   users: readonly AdminDirectoryUser[],
+   dues: ReadonlyMap<string, PersonDue>,
+   known: boolean = dues.size > 0
+): LateNow | null {
    const late = users.filter((u) => dueState(u, dues.get(u.id)) === 'late' && (!known || dues.has(u.id)));
    if (!late.length) return null;
    const people = late
       .map((u) => ({ u, days: known ? -(dues.get(u.id)?.days ?? 0) : null }))
       .sort((a, b) => (b.days ?? 0) - (a.days ?? 0) || b.u.outstandingDue - a.u.outstandingDue)
-      .map(({ u, days }) => ({ id: u.id, name: directoryName(u).trim().split(/\s+/)[0], days }));
+      .map(({ u, days }) => ({ id: u.id, name: firstName(u), days }));
    const exact = known || late.every((u) => u.overdueLoanCount === u.activeLoanCount);
    const total = late.reduce((sum, u) => sum + (known ? (dues.get(u.id)?.lateAmount ?? 0) : Number(u.outstandingDue) || 0), 0);
    return { total: exact ? total : null, people };
@@ -97,6 +112,120 @@ export function lateNames(people: LateNow['people'], show = 3): string {
    const names = people.slice(0, show).map((p) => (p.days == null ? p.name : `${p.name}, ${plural(p.days, 'day')}`));
    const more = people.length - show;
    return `${names.join(' · ')}${more > 0 ? ` and ${more} more` : ''}`;
+}
+
+/* Loans the team left out of the late number, and whose money each loan is (loanLabels.ts). */
+
+export interface NotCountedLate {
+   /** What is late on them, added up. */
+   total: number;
+   /** One line a person and reason, the most money first. */
+   people: Array<{ id: string; name: string; kind: NotCountedKind; amount: number }>;
+}
+
+/** The late loans the team marked "not counted": whose, why, and how much is late on them. Null when none. Pure. */
+export function notCountedLate(
+   users: readonly AdminDirectoryUser[],
+   loans: readonly MoneyLoan[] | null | undefined,
+   labels: LoanLabels,
+   now: number
+): NotCountedLate | null {
+   const names = new Map(users.map((u) => [u.id, firstName(u)]));
+   const rows = new Map<string, NotCountedLate['people'][number]>();
+   for (const loan of loans ?? []) {
+      const kind = labelOf(loan, labels)?.notCounted;
+      const name = names.get(loan.borrower_user_id);
+      if (!kind || name == null || openLeft(loan) <= 0) continue;
+      const amount = lateOwed(loan, now);
+      if (amount <= 0) continue;
+      const key = `${loan.borrower_user_id}:${kind}`;
+      rows.set(key, { id: loan.borrower_user_id, name, kind, amount: (rows.get(key)?.amount ?? 0) + amount });
+   }
+   if (!rows.size) return null;
+   const people = [...rows.values()].sort((a, b) => b.amount - a.amount);
+   return { total: people.reduce((sum, p) => sum + p.amount, 0), people };
+}
+
+/** "Belle, separate · Ana, written down". Pure. */
+export const notCountedNames = (people: NotCountedLate['people'], words: Record<NotCountedKind, string>): string =>
+   people.map((p) => `${p.name}, ${words[p.kind]}`).join(' · ');
+
+/**
+ * The late money that counts, by whose money it is, the most first. Only these people's loans (`ids` = who the box
+ * names). Empty when the loans carry no labels. Pure.
+ */
+export function lateByMoney(
+   loans: readonly MoneyLoan[] | null | undefined,
+   labels: LoanLabels,
+   ids: ReadonlySet<string>,
+   now: number
+): Array<{ money: MoneyKind; amount: number }> {
+   const sums = new Map<MoneyKind, number>();
+   for (const loan of loans ?? []) {
+      const label = labelOf(loan, labels);
+      if (!label?.money || label.notCounted || !ids.has(loan.borrower_user_id) || openLeft(loan) <= 0) continue;
+      const amount = lateOwed(loan, now);
+      if (amount > 0) sums.set(label.money, (sums.get(label.money) ?? 0) + amount);
+   }
+   return MONEY_KINDS.filter((money) => sums.has(money))
+      .map((money) => ({ money, amount: sums.get(money) ?? 0 }))
+      .sort((a, b) => b.amount - a.amount);
+}
+
+/** One open loan, for a person's Manage panel. */
+export interface OpenLoan {
+   id: string;
+   left: number;
+   /** The due date of what they must pay next, and whole days until then (below 0 = late). */
+   date: string;
+   days: number;
+   money: MoneyKind | null;
+   notCounted: NotCountedKind | null;
+}
+
+/** A person's open loans, the one due first on top. A loan read without its id is left out: it can't be marked. Pure. */
+export function openLoansOf(loans: readonly MoneyLoan[] | null | undefined, userId: string, labels: LoanLabels, now: number): OpenLoan[] {
+   const out: OpenLoan[] = [];
+   for (const loan of loans ?? []) {
+      const left = openLeft(loan);
+      if (loan.borrower_user_id !== userId || !loan.id || left <= 0) continue;
+      const date = dueNow(loan) ?? (loan.due_date as string);
+      const label = labelOf(loan, labels);
+      out.push({
+         id: loan.id,
+         left,
+         date,
+         days: 0 - (daysPastDue(date, loan.due_timezone, now) ?? 0),
+         money: label?.money ?? null,
+         notCounted: label?.notCounted ?? null
+      });
+   }
+   return out.sort((a, b) => a.days - b.days);
+}
+
+/** The labels a person's row shows: whose money their open loans are, and any "not counted" marks. */
+export interface PersonTags {
+   money: MoneyKind[];
+   notCounted: NotCountedKind[];
+}
+
+/** Each borrower's labels, from their open loans. People whose loans carry no label are not in the map. Pure. */
+export function tagsByPerson(loans: readonly MoneyLoan[] | null | undefined, labels: LoanLabels): Map<string, PersonTags> {
+   const out = new Map<string, PersonTags>();
+   if (!labels.size) return out;
+   for (const loan of loans ?? []) {
+      const label = labelOf(loan, labels);
+      if (!label || (!label.money && !label.notCounted) || openLeft(loan) <= 0) continue;
+      const tags = out.get(loan.borrower_user_id) ?? { money: [], notCounted: [] };
+      if (label.money && !tags.money.includes(label.money)) tags.money.push(label.money);
+      if (label.notCounted && !tags.notCounted.includes(label.notCounted)) tags.notCounted.push(label.notCounted);
+      out.set(loan.borrower_user_id, tags);
+   }
+   for (const tags of out.values()) {
+      tags.money.sort((a, b) => MONEY_KINDS.indexOf(a) - MONEY_KINDS.indexOf(b));
+      tags.notCounted.sort((a, b) => NOT_COUNTED_KINDS.indexOf(a) - NOT_COUNTED_KINDS.indexOf(b));
+   }
+   return out;
 }
 
 /* One row. */
@@ -268,6 +397,17 @@ export function rowCells(
          return [loansCell(u, closed), nowCell(u, due, now), joined];
    }
 }
+
+/**
+ * A row whose lateness is not counted says so quietly: its "4 days late" loses the red pill and says "not counted".
+ * Returns the same cells when nothing in them is late. Pure.
+ */
+export const quietLateCells = (cells: [RowCell, RowCell, RowCell]): [RowCell, RowCell, RowCell] =>
+   cells.map((cell) => (cell.kind === 'late' ? { ...cell, kind: 'state', tone: 'plain', sub: 'not counted' } : cell)) as [
+      RowCell,
+      RowCell,
+      RowCell
+   ];
 
 /** The line under the name when there is no AI "who" line: what the row does not already say. Pure. */
 export function whoFallback(u: Pick<AdminDirectoryUser, 'user_role' | 'openRequestCount' | 'created_at'>, now: number): string {

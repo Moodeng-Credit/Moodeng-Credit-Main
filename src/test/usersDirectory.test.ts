@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 import type { MoneyLoan } from '@/app/admin/adminHomeModel';
 import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
-import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import { isFreshRequest } from '@/app/admin/freshRequest';
+import { countsLate, type LoanLabels, NO_LABELS, readLoanLabels } from '@/app/admin/loanLabels';
+import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import { checkView } from '@/app/admin/scorecard/DirectoryScores';
 import type { StoredScorecard } from '@/app/admin/scorecard/scorecardStore';
 import { inStage, peopleText, stageCounts, stageOrder, stageOrderText, STAGES, stagesOf } from '@/app/admin/usersDirectory/directoryStages';
@@ -13,12 +14,18 @@ import {
    ambitionIsAi,
    dueByPerson,
    dueState,
+   lateByMoney,
    lateNames,
    lateNow,
+   notCountedLate,
+   notCountedNames,
+   openLoansOf,
+   quietLateCells,
    riskVerdict,
    ROW_COLUMNS,
    rowCells,
    shortDate,
+   tagsByPerson,
    whoFallback,
    withLateCount
 } from '@/app/admin/usersDirectory/personRowModel';
@@ -104,7 +111,11 @@ describe('stage tabs', () => {
 
 describe('Smart order', () => {
    it('Owe now / Overdue: the most owed first', () => {
-      const users = [person('small', { outstandingDue: 10 }), person('big', { outstandingDue: 120 }), person('mid', { outstandingDue: 60 })];
+      const users = [
+         person('small', { outstandingDue: 10 }),
+         person('big', { outstandingDue: 120 }),
+         person('mid', { outstandingDue: 60 })
+      ];
       expect(stageOrder(users, 'owe').map((u) => u.id)).toEqual(['big', 'mid', 'small']);
       expect(stageOrder(users, 'overdue').map((u) => u.id)).toEqual(['big', 'mid', 'small']);
       expect(stageOrderText('owe')).toBe('most owed first');
@@ -253,7 +264,9 @@ describe('which tab a loan due today goes under', () => {
       const at = (due: string) => withLateCount(u, dueByPerson([loan('a', due, 20)], NOW).get('a'));
       expect(stagesOf(at('2026-12-22'))).toEqual(['owe', 'everyone']);
       expect(stagesOf(at('2026-12-20'))).toEqual(['overdue', 'everyone']);
-      expect(withLateCount({ ...u, overdueLoanCount: 0 }, dueByPerson([loan('a', '2026-12-20', 20)], NOW).get('a')).overdueLoanCount).toBe(1);
+      expect(withLateCount({ ...u, overdueLoanCount: 0 }, dueByPerson([loan('a', '2026-12-20', 20)], NOW).get('a')).overdueLoanCount).toBe(
+         1
+      );
       expect(withLateCount(u, undefined)).toBe(u);
    });
 });
@@ -303,6 +316,121 @@ describe('Late right now', () => {
    it('a late test loan (not among the real loans) is left out', () => {
       const due = dueByPerson([loan('a', '2026-12-20', 20)], NOW);
       expect(lateNow([owes('a', 'Ana', 20), owes('t', 'Testy', 500)], due)).toMatchObject({ total: 20, people: [{ id: 'a' }] });
+   });
+});
+
+describe('loans the team left out of the late number', () => {
+   const owes = (id: string, name: string, owed: number, over: Partial<AdminDirectoryUser> = {}) =>
+      person(id, { display_name: name, activeLoanCount: 1, overdueLoanCount: 1, outstandingDue: owed, ...over });
+   const users = [
+      owes('a', 'Ana Mangga', 20),
+      owes('b', 'Belle Kalamansi', 100),
+      owes('c', 'Carlo Bayabas', 16.5),
+      owes('d', 'Dee Atis', 16.5)
+   ];
+   // Belle pays in parts and missed one of 20; the rest of her 100 is not due yet.
+   const parts = [
+      { due: '2026-11-22', amount: 20 },
+      { due: '2026-12-11', amount: 20 },
+      { due: '2027-01-11', amount: 80 }
+   ];
+   const loans = [
+      loan('a', '2026-12-18', 20, { id: 'la' }),
+      loan('b', '2027-01-11', 120, { id: 'lb', repaid_amount: 20, repayment_status: 'Partial', repayment_schedule: parts }),
+      loan('c', '2026-12-02', 16.5, { id: 'lc' }),
+      loan('d', '2026-12-03', 16.5, { id: 'ld' })
+   ];
+   const labels: LoanLabels = readLoanLabels([
+      { loan_id: 'la', money: 'lender', not_counted: null },
+      { loan_id: 'lb', money: 'own', not_counted: 'separate' },
+      { loan_id: 'lc', money: 'bitrepo', not_counted: 'written_down' },
+      { loan_id: 'ld', money: 'bitrepo', not_counted: 'scam' }
+   ]);
+   const counted = (list: MoneyLoan[], marks: LoanLabels = labels) =>
+      dueByPerson(
+         list.filter((l) => countsLate(l, marks)),
+         NOW
+      );
+
+   it('every loan counts until the team marks it, and an unknown label is dropped', () => {
+      expect(countsLate({ id: 'la' }, NO_LABELS)).toBe(true);
+      expect(countsLate({}, labels)).toBe(true);
+      expect(countsLate({ id: 'lb' }, labels)).toBe(false);
+      expect(readLoanLabels([{ loan_id: 'x', money: 'mystery', not_counted: 'forgiven' }, { money: 'own' }, null]).get('x')).toEqual({
+         money: null,
+         notCounted: null
+      });
+      expect(readLoanLabels(undefined).size).toBe(0);
+   });
+
+   it('the late number and its names hold only the loans that count', () => {
+      const late = lateNow(users, counted(loans), true);
+      expect(late).toEqual({ total: 20, people: [{ id: 'a', name: 'Ana', days: 4 }] });
+   });
+
+   it('only marked loans late = nobody late, never the list’s own count of what they owe', () => {
+      const marked = loans.slice(1);
+      const people = users.slice(1);
+      expect(counted(marked).size).toBe(0);
+      expect(lateNow(people, counted(marked), dueByPerson(marked, NOW).size > 0)).toBeNull();
+      // Without saying the dates were loaded, it would fall back to their rows and count all $133.
+      expect(lateNow(people, counted(marked))?.total).toBe(133);
+   });
+
+   it('names who was left out and why, with only the part that is late', () => {
+      const out = notCountedLate(users, loans, labels, NOW);
+      expect(out?.total).toBe(53);
+      expect(out?.people).toEqual([
+         { id: 'b', name: 'Belle', kind: 'separate', amount: 20 },
+         { id: 'c', name: 'Carlo', kind: 'written_down', amount: 16.5 },
+         { id: 'd', name: 'Dee', kind: 'scam', amount: 16.5 }
+      ]);
+      expect(notCountedNames(out!.people, { separate: 'separate', written_down: 'written down', scam: 'scam' })).toBe(
+         'Belle, separate · Carlo, written down · Dee, scam'
+      );
+      // Marked but not late yet, nothing marked, or no labels read: no line.
+      expect(notCountedLate(users, [loan('b', '2026-12-28', 100, { id: 'lb' })], labels, NOW)).toBeNull();
+      expect(notCountedLate(users, loans, NO_LABELS, NOW)).toBeNull();
+   });
+
+   it('splits the late money that counts by whose money it is', () => {
+      const more = [...loans, loan('e', '2026-12-20', 22, { id: 'le' }), loan('f', '2026-12-19', 16.5, { id: 'lf' })];
+      const marks = readLoanLabels([
+         { loan_id: 'la', money: 'lender' },
+         { loan_id: 'lc', money: 'bitrepo', not_counted: 'written_down' },
+         { loan_id: 'le', money: 'bitrepo' },
+         { loan_id: 'lf', money: 'bitrepo' }
+      ]);
+      expect(lateByMoney(more, marks, new Set(['a', 'c', 'e', 'f']), NOW)).toEqual([
+         { money: 'bitrepo', amount: 38.5 },
+         { money: 'lender', amount: 20 }
+      ]);
+      // Only the people the box names, and nothing without labels.
+      expect(lateByMoney(more, marks, new Set(['a']), NOW)).toEqual([{ money: 'lender', amount: 20 }]);
+      expect(lateByMoney(more, NO_LABELS, new Set(['a', 'e']), NOW)).toEqual([]);
+   });
+
+   it('a row carries its loans’ labels, and a late row that is not counted says so quietly', () => {
+      const tags = tagsByPerson(loans, labels);
+      expect(tags.get('a')).toEqual({ money: ['lender'], notCounted: [] });
+      expect(tags.get('b')).toEqual({ money: ['own'], notCounted: ['separate'] });
+      expect(tagsByPerson(loans, NO_LABELS).size).toBe(0);
+      const cells = quietLateCells(rowCells(users[2], 'overdue', dueByPerson(loans, NOW).get('c'), NOW));
+      expect(cells[1]).toMatchObject({ main: '20 days late', kind: 'state', tone: 'plain', sub: 'not counted' });
+      expect(cells[0]).toMatchObject({ main: '$16.50', kind: 'money' });
+   });
+
+   it('Manage lists their open loans, the one due first on top', () => {
+      const two = [
+         ...loans,
+         loan('c', '2027-01-05', 30, { id: 'lc2' }),
+         loan('c', '2026-11-01', 40, { id: 'paid', repayment_status: 'Paid' })
+      ];
+      expect(openLoansOf(two, 'c', labels, NOW)).toEqual([
+         { id: 'lc', left: 16.5, date: '2026-12-02T00:00:00+00:00', days: -20, money: 'bitrepo', notCounted: 'written_down' },
+         { id: 'lc2', left: 30, date: '2027-01-05T00:00:00+00:00', days: 14, money: null, notCounted: null }
+      ]);
+      expect(openLoansOf([loan('z', '2026-12-02', 16.5)], 'z', labels, NOW)).toEqual([]);
    });
 });
 

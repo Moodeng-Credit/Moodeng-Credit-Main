@@ -660,7 +660,7 @@ export async function getAdminHomeLoans(): Promise<MoneyLoan[]> {
       getSupabaseBrowserClient()
          .from('loans')
          .select(
-            'borrower_user_id, total_repayment_amount, repaid_amount, repayment_status, funded_at, due_date, due_timezone, repayment_schedule'
+            'id, borrower_user_id, total_repayment_amount, repaid_amount, repayment_status, funded_at, due_date, due_timezone, repayment_schedule'
          )
          .eq('is_test', false)
          .is('refunded_at', null)

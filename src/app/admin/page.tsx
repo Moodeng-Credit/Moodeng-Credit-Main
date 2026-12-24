@@ -39,6 +39,15 @@ import { useOldLoanPlans } from '@/app/admin/usersDirectory/useOldLoanPlans';
 import { TAB_HINTS } from '@/app/admin/adminSearchHints';
 import { deriveBorrowerStatus } from '@/app/admin/adminStatus';
 import LoanRequestDetail from '@/app/admin/LoanRequestDetail';
+import {
+   countsLate,
+   loadLoanLabels,
+   type LoanLabels,
+   NO_LABELS,
+   NOT_COUNTED_VIEW,
+   type NotCountedKind,
+   setLoanNotCounted
+} from '@/app/admin/loanLabels';
 import { holdWords } from '@/app/admin/loanRequestHold';
 import { BUTTON, Pill } from '@/app/admin/user/pageParts';
 import AdminStatusBadge from '@/app/admin/AdminStatusBadge';
@@ -198,6 +207,8 @@ function AdminPanel() {
    // Pre-screenings and income documents waiting on the team — two count-only reads for Home and the sidebar.
    const [queueCounts, setQueueCounts] = useState({ preScreenings: 0, incomeDocs: 0 });
    const [homeLoans, setHomeLoans] = useState<MoneyLoan[] | null>(null);
+   // Each open loan's labels: whose money it is, and the team's "not counted" mark (loanLabels.ts).
+   const [loanLabels, setLoanLabels] = useState<LoanLabels>(NO_LABELS);
    const [admin, setAdmin] = useState<AdminUser | null>(null);
    const [overview, setOverview] = useState<AdminOverview | null>(null);
    const [integrityRun, setIntegrityRun] = useState<AdminIntegrityRun | null>(null);
@@ -254,7 +265,8 @@ function AdminPanel() {
    });
    const dailyCheckFailed = Boolean(integrityRun?.status && integrityRun.status !== 'success');
    // Money with borrowers comes straight from the loans (real ones only), not from the directory list.
-   const money = homeLoans ? homeMoney(homeLoans) : null;
+   // A loan the team marked "not counted" is still owed, but never part of the late money.
+   const money = homeLoans ? homeMoney(homeLoans, Date.now(), (loan) => countsLate(loan, loanLabels)) : null;
    // Global search bar: pages, users and loan requests, jumping straight to the match.
    const searchPages = useMemo(
       () => visibleNavGroups.flatMap((group) => group.items.map((item) => ({ id: item.id, label: item.label, group: group.label, hint: TAB_HINTS[item.id] }))),
@@ -376,6 +388,9 @@ function AdminPanel() {
             .catch(() => undefined);
          void getAdminHomeLoans()
             .then(setHomeLoans)
+            .catch(() => undefined);
+         void loadLoanLabels()
+            .then(setLoanLabels)
             .catch(() => undefined);
       } catch (caught) {
          setError(caught instanceof Error ? caught.message : 'Could not load live admin data.');
@@ -513,6 +528,23 @@ function AdminPanel() {
          await refresh(search);
       } catch (caught) {
          setError(caught instanceof Error ? caught.message : 'Could not ban this user.');
+      }
+   }
+
+   /** Users → Manage → "In the late number": mark one loan as not counted, or count it again. */
+   async function handleMarkLoan(loanId: string, kind: NotCountedKind | null) {
+      setError(null);
+      setStatusMessage(null);
+      try {
+         await setLoanNotCounted(loanId, kind);
+         setLoanLabels(await loadLoanLabels());
+         setStatusMessage(
+            kind
+               ? `That loan is no longer counted in "Late right now" (${NOT_COUNTED_VIEW[kind].words}).`
+               : 'That loan is counted in "Late right now" again.'
+         );
+      } catch (caught) {
+         setError(caught instanceof Error ? caught.message : 'Could not change that loan.');
       }
    }
 
@@ -668,6 +700,8 @@ function AdminPanel() {
             <UsersDirectory
                users={listUsers}
                loans={homeLoans}
+               loanLabels={loanLabels}
+               onMarkLoan={handleMarkLoan}
                plans={directoryPlans}
                loaded={adminDataLoaded}
                search={search}

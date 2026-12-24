@@ -7,9 +7,10 @@ import { Link } from 'react-router-dom';
 import type { AdminCallFace, AdminDirectoryUser } from '@/app/admin/adminSupabase';
 import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
 import { directoryName } from '@/app/admin/directoryLoanFilter';
+import { MONEY_VIEW, NOT_COUNTED_VIEW } from '@/app/admin/loanLabels';
 import { type OldLoanPlanRow, planMark, planState } from '@/app/admin/oldLoanPlans';
 import { AdminLiveRow } from '@/app/admin/useAdminLive';
-import type { RowCell } from '@/app/admin/usersDirectory/personRowModel';
+import type { PersonTags, RowCell } from '@/app/admin/usersDirectory/personRowModel';
 
 // Admin → Users: one person = one line. Photo, name and who they are, three columns that line up down the page
 // (personRowModel.ts says what is in them), Open and Manage. Everything else about them is inside Manage. Team only.
@@ -52,6 +53,8 @@ export interface PersonRowProps {
    late: string | null;
    /** Their place in the Mahjid program, when they are in it. */
    plan?: OldLoanPlanRow;
+   /** Whose money their open loans are, and any "not counted" mark (loanLabels.ts). */
+   tags?: PersonTags;
    face: AdminCallFace | undefined;
    open: boolean;
    onToggleManage: () => void;
@@ -59,7 +62,7 @@ export interface PersonRowProps {
    manage: ReactNode;
 }
 
-export default function PersonRow({ user, who, cells, late, plan, face, open, onToggleManage, manage }: PersonRowProps) {
+export default function PersonRow({ user, who, cells, late, plan, tags, face, open, onToggleManage, manage }: PersonRowProps) {
    const name = directoryName(user);
    // Tabs without a Due column still say it in words, never by the pink alone.
    const lateWords = cells.some((cell) => cell.kind === 'late') ? null : late;
@@ -87,8 +90,27 @@ export default function PersonRow({ user, who, cells, late, plan, face, open, on
                      </p>
                   ) : null}
                   {plan ? (
-                     <p className="bento-ur-plan ph-no-capture" data-clarity-mask="true" data-testid="row-plan" title={planState(plan).text}>
+                     <p
+                        className="bento-ur-plan ph-no-capture"
+                        data-clarity-mask="true"
+                        data-testid="row-plan"
+                        title={planState(plan).text}
+                     >
                         <BentoState tone={planState(plan).tone}>{planMark(plan)}</BentoState>
+                     </p>
+                  ) : null}
+                  {tags ? (
+                     <p className="bento-ur-tags ph-no-capture" data-clarity-mask="true" data-testid="row-tags">
+                        {tags.notCounted.map((kind) => (
+                           <span data-tag="not-counted" key={kind} title={NOT_COUNTED_VIEW[kind].title}>
+                              {NOT_COUNTED_VIEW[kind].label}, not counted
+                           </span>
+                        ))}
+                        {tags.money.map((kind) => (
+                           <span data-tag="money" key={kind} title={MONEY_VIEW[kind].title}>
+                              {MONEY_VIEW[kind].label}
+                           </span>
+                        ))}
                      </p>
                   ) : null}
                </div>
