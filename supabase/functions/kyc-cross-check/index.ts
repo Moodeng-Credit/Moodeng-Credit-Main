@@ -1,3 +1,5 @@
+import { draftApplicantAsk, sendApplicantAsk } from '../_shared/applicantAsk.ts';
+import { readAsk } from '../_shared/applicantAskWords.ts';
 import { emailPapersDeps, emailPapersDry, processEmailPapers } from '../_shared/emailPapers.ts';
 import { checkBetAnswer } from '../_shared/betExplain.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
@@ -399,6 +401,10 @@ serve(async (req) => {
       income_card?: { chat?: string; message?: number };
       proof_request?: string;
       proof_request_send?: string;
+      applicant_ask?: string;
+      id?: string;
+      ask?: unknown;
+      by?: string;
       proof_answers?: string;
       /** An email_paper_pickups id: papers a borrower emailed (emailPapers.ts). */
       email_papers?: string;
@@ -620,6 +626,18 @@ serve(async (req) => {
       if (!UUID_RE.test(body.prescreen_held)) return jsonResponse({ error: 'bad id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await runHeldAgain(svc, body.prescreen_held, { dry: body.dry === true }));
+   }
+   // "Ask them" on New applicants → Approve or reject (_shared/applicantAsk.ts). loan-weekly-digest checked who is asking.
+   // {"applicant_ask": "draft", "id"} = the question we would ask; saves and sends nothing.
+   // {"applicant_ask": "send", "id", "ask": {en, local, kind} | null, "by"} = saves it and sends their link.
+   if (typeof body.applicant_ask === 'string') {
+      if (!UUID_RE.test(body.id ?? '')) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      if (body.applicant_ask === 'draft') return jsonResponse(await draftApplicantAsk(svc, body.id!));
+      if (body.applicant_ask !== 'send') return jsonResponse({ error: 'draft or send' }, 400);
+      const ask = body.ask == null ? null : readAsk(body.ask);
+      if (body.ask != null && !ask) return jsonResponse({ ok: false, why: 'Write the question first.' });
+      return jsonResponse(await sendApplicantAsk(svc, body.id!, ask, body.by?.trim().slice(0, 60) || 'the team'));
    }
    // One person's photos the gambling check could not read, read again (_shared/gamblingRetry.ts; the sweep starts it).
    // Nobody is turned down or approved, the score stays. {"dry": true} = read and say it; nothing is saved or posted.

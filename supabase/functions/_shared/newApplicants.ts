@@ -7,6 +7,7 @@
 // - The order is how much is PROVEN and how little is open: job, pay seen, a history without betting, money left. It is
 //   not a guess about who pays back (none of our scores could tell that so far), so no number is shown, only the place.
 // - Nothing here approves, turns down or messages anyone. Pure.
+import { type AskLink, askedWhen, isApplicantAsk, linkAnswer, linkAskedAt, linkIsOpen, linkLabels } from './applicantAskWords.ts';
 import type { GoalCheck, GoalCheckFailed } from './goalCheck.ts';
 import { isCheckFlag } from './goalCheck.ts';
 import { BANDS, type BandId, type IntakeAnswers, type IntakeRead } from './intakeCards.ts';
@@ -247,7 +248,39 @@ const standingOf = (r: ApplicantRow, group: Group, now: number): Applicant['stan
    const asked = s?.asked_at ? Date.parse(s.asked_at) : NaN;
    const answered = Boolean(s?.loop?.stopped) || s?.loop?.thanked_for === s?.asked_at || Date.parse(s?.loop?.evaluated_through ?? '') >= asked || Date.parse(s?.last_ask?.at ?? '') >= asked;
    if (Number.isFinite(asked) && !answered && now - asked < 3 * 86_400_000) return { tone: 'plain', text: 'We asked them, waiting for an answer' };
-   return { tone: 'warn', text: 'Waiting for your yes or no' };
+   return { tone: 'warn', text: WAITS };
+};
+
+const WAITS = 'Waiting for your yes or no';
+/**
+ * What we asked them through a link (the board's "Ask them", or the team's own proof link) and what came back, on the
+ * people nobody decided yet. Asking never takes someone off the board. Pure.
+ */
+export const withAsks = (list: Applicant[], links: AskLink[], now: number): Applicant[] => {
+   const newest = new Map<string, AskLink>();
+   for (const l of links) {
+      const other = newest.get(l.user_id);
+      if (!other || Date.parse(linkAskedAt(l)) > Date.parse(linkAskedAt(other))) newest.set(l.user_id, l);
+   }
+   return list.map((a) => {
+      const link = newest.get(a.userId);
+      if (!link || (a.group !== 'good' && a.group !== 'ask') || (a.standing.text !== WAITS && !/^We asked them/.test(a.standing.text))) return a;
+      const what = linkLabels(link.items).join('; ');
+      if (linkIsOpen(link, now))
+         return {
+            ...a,
+            standing: { tone: 'plain', text: `Asked ${askedWhen(linkAskedAt(link), now)}, no answer yet` },
+            page: { asked: short(what, 300), answer: null }
+         };
+      if (link.status === 'submitted' && link.submitted_at)
+         return {
+            ...a,
+            // A link of another kind (the papers for a loan request) does not change what we wait for.
+            standing: isApplicantAsk(link.items) ? { tone: 'warn', text: 'They answered: your yes or no' } : a.standing,
+            page: { asked: short(what, 300), answer: short(linkAnswer(link), 500) || 'Open the person to see it' }
+         };
+      return a;
+   });
 };
 
 const earnsOf = (i: IntakeAnswers | null | undefined) => (i?.band && BANDS[i.band as BandId] ? `says ${BANDS[i.band as BandId].short} a month` : null);

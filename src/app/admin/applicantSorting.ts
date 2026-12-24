@@ -1,14 +1,26 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
+import type { AskDraft, AskQuestion, AskSent } from '../../../supabase/functions/_shared/applicantAskWords';
 import type { Applicant, ApplicantsPage } from '../../../supabase/functions/_shared/newApplicantsList';
 
-// New applicants → Sort: everyone who finished their pre-screening and waits for a yes or no, put into Approve or Reject.
+// New applicants → Sort: everyone who finished their pre-screening and waits for a yes or no, put into Approve, Ask them
+// or Reject.
 // Nothing happens while names are moved. Confirm runs the same decision as the pre-screening card's buttons
 // (decide_pre_screening): yes = told to book their call (not a loan yet), no = the account is turned down with a message.
+// Ask them = one question on their own page (_shared/applicantAsk.ts); they stay on the board, undecided.
 
-export type SortSide = 'yes' | 'no';
-export type SortMove = { userId: string; screenId: string; name: string; side: SortSide; reason: string | null };
-export type SortResult = { userId: string; ok: boolean; text: string };
+export type SortSide = 'yes' | 'no' | 'ask';
+export type SortMove = {
+   userId: string;
+   screenId: string;
+   name: string;
+   side: SortSide;
+   reason: string | null;
+   /** Ask them only: the question; null = the one they never answered, once more. */
+   ask?: AskQuestion | null;
+};
+/** warn = it went through, but the team should know something (nobody could be reached). */
+export type SortResult = { userId: string; ok: boolean; text: string; warn?: boolean };
 
 /** The same list as the Telegram card (preScreening.ts NOT_FIT_REASONS): the reason teaches the AI. */
 export const NOT_FIT_REASONS = [
@@ -27,6 +39,30 @@ export const loadWaiting = async (): Promise<Applicant[]> => {
    const got = (data ?? {}) as Partial<ApplicantsPage> & { waiting?: boolean };
    if (error || got.waiting !== true || !Array.isArray(got.people)) throw new Error('The list did not load.');
    return got.people;
+};
+
+const askDoor = async (body: object): Promise<unknown> => {
+   const { data, error } = await getSupabaseBrowserClient().functions.invoke('loan-weekly-digest', {
+      body: { event: 'new_applicants', view: true, ...body }
+   });
+   if (error || typeof (data as { ok?: unknown } | null)?.ok !== 'boolean') throw new Error('That did not work.');
+   return data;
+};
+
+/** The question we would ask this person. Nothing is saved or sent. */
+export const draftAsk = async (screenId: string): Promise<AskDraft> => (await askDoor({ ask: 'draft', id: screenId })) as AskDraft;
+
+const sendAsk = async (move: SortMove): Promise<SortResult> => {
+   const { userId } = move;
+   try {
+      const got = (await askDoor({ ask: 'send', id: move.screenId, question: move.ask ?? null })) as AskSent;
+      return got.ok
+         ? { userId, ok: true, text: got.text, ...(got.ways.length ? {} : { warn: true }) }
+         : { userId, ok: false, text: got.why };
+   } catch {
+      // The answer got lost, not always the question: never say that nothing went out.
+      return { userId, ok: false, text: 'No answer came back. Reload the page and look before you ask again.' };
+   }
 };
 
 type Now = {
@@ -64,6 +100,7 @@ export const runMoves = async (moves: SortMove[], onResult?: (result: SortResult
       const taken = alreadyDecided(now.get(move.screenId));
       let result: SortResult;
       if (taken) result = { userId: move.userId, ok: false, text: taken };
+      else if (move.side === 'ask') result = await sendAsk(move);
       else {
          const { error } = await getSupabaseBrowserClient().rpc('decide_pre_screening', {
             p_id: move.screenId,

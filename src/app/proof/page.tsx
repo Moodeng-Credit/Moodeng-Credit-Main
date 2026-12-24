@@ -35,6 +35,8 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
+import { isApplicantAsk } from '../../../supabase/functions/_shared/applicantAskWords';
+
 // moodeng.app/proof/<token> — the link the team sends a new applicant after their call, to back up
 // what they said (proof they work at their company, their work visa, a couple of written answers).
 // No sign-in: the token is the key. One card per thing asked; a proof takes photos/PDFs, or "I don't
@@ -566,6 +568,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    const card = 'flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card';
    const papers = request?.papers_rule === true;
    const waiting = papers || waits || request?.request_waits === true;
+   // One question to someone who applied and had no call yet (New applicants → Ask them).
+   const applicantAsk = isApplicantAsk(request?.items);
    const promise = request?.items.some((i) => i.kind === 'promise') ? request.promise : undefined;
    const signed = stage === 'done' && request?.items.some((i) => i.kind === 'promise');
    const onFile = papers ? (request?.on_file ?? []) : [];
@@ -606,7 +610,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      ? promise.terms === 'limit'
                         ? 'Your agreement'
                         : 'Your promise'
-                     : waiting
+                     : waiting || applicantAsk
                        ? 'One more thing'
                        : 'Finish your application'}
                </h1>
@@ -630,11 +634,15 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             {stage === 'open' && request ? (
                <>
                   <div className={card}>
-                     {waiting ? (
+                     {waiting || applicantAsk ? (
                         <ConnectHero
                            image={CONNECT_HIPPOS.hello}
                            title={`Hi${request.first_name ? ` ${request.first_name}` : ''}!`}
-                           subtitle="Your request is waiting, not rejected."
+                           subtitle={
+                              applicantAsk && !waiting
+                                 ? 'Your application is waiting, not rejected. One question from the team:'
+                                 : 'Your request is waiting, not rejected.'
+                           }
                         />
                      ) : (
                         <ConnectHero
@@ -1006,13 +1014,24 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             {stage === 'submitted' || stage === 'done' ? (
                <div className={card}>
                   <ConnectHero
-                     image={stage === 'done' ? CONNECT_HIPPOS.approved : CONNECT_HIPPOS.connected}
-                     title={signed ? 'Signed ✅' : stage === 'done' ? 'All set ✅' : 'Thanks, we got it!'}
+                     image={stage === 'done' && !applicantAsk ? CONNECT_HIPPOS.approved : CONNECT_HIPPOS.connected}
+                     title={
+                        signed
+                           ? 'Signed ✅'
+                           : stage !== 'done'
+                             ? 'Thanks, we got it!'
+                             : // Closed by a yes, a no or a newer question: nothing here says which.
+                               applicantAsk
+                               ? 'This question is closed'
+                               : 'All set ✅'
+                     }
                      subtitle={
                         signed
                            ? 'Thank you. We saved it.'
                            : stage === 'done'
-                             ? 'The team has checked what you sent.'
+                             ? applicantAsk
+                                ? 'You don’t need to do anything here.'
+                                : 'The team has checked what you sent.'
                              : lockedAsk || linkAsk
                                ? 'We still need your locked PDF, above.'
                                : checking

@@ -1,39 +1,67 @@
 import type { SortMove, SortResult } from '@/app/admin/applicantSorting';
 
+import { ASK_MIN, type AskDraft, type AskQuestion } from '../../../../supabase/functions/_shared/applicantAskWords';
 import type { Applicant } from '../../../../supabase/functions/_shared/newApplicantsList';
 
 // The sort board's words and sums, with no React and no network: which side a person is on, the moves Confirm sends,
 // and the day they applied in Bangkok time.
 
-/** wait = not moved (stays waiting), yes = Approve (good fit, book a call), no = Reject (not a fit). */
-export type Side = 'wait' | 'yes' | 'no';
-export type Sides = Record<string, 'yes' | 'no'>;
+/** wait = not moved (stays waiting), yes = Approve (good fit, book a call), no = Reject (not a fit), ask = one question. */
+export type Side = 'wait' | 'yes' | 'no' | 'ask';
+export type Sides = Record<string, Exclude<Side, 'wait'>>;
 export type Reasons = Record<string, string>;
 
-export const SIDE_NAME: Record<Side, string> = { wait: 'Waiting', yes: 'Approve', no: 'Reject' };
+export const SIDE_NAME: Record<Side, string> = { wait: 'Waiting', yes: 'Approve', no: 'Reject', ask: 'Ask them' };
 /** Left to right, the same on a phone and on a computer. */
-export const SIDE_ORDER: readonly Side[] = ['no', 'wait', 'yes'];
+export const SIDE_ORDER: readonly Side[] = ['no', 'wait', 'ask', 'yes'];
 
 export const YES_MEANS = 'They get a message to book their 15-minute call. This does not let them borrow yet.';
 export const NO_MEANS = 'Their account is turned down and they get a kind message now. This is final: you cannot undo it from this board.';
+
+export const ASK_MEANS = 'They get this question now, with a link to answer. They stay waiting until you say yes or no.';
+
+/** The question for one person in Ask them. `ask` null = the one they never answered goes out again. */
+export type AskBox =
+   | { state: 'writing' }
+   | { state: 'ready'; options: AskQuestion[]; ask: AskQuestion; failed?: boolean }
+   | { state: 'again'; asked: string; items: string[] }
+   | { state: 'blocked'; why: string };
+export type AskBoxes = Record<string, AskBox>;
+
+const NO_WORDS: AskQuestion = { en: '', local: null, kind: 'question' };
+/** What the AI wrote, or an empty box to type in when it could not. */
+export const boxOf = (draft: AskDraft | null): AskBox => {
+   if (!draft) return { state: 'ready', options: [], ask: NO_WORDS, failed: true };
+   if (!draft.ok) return { state: 'blocked', why: draft.why };
+   if (draft.again) return { state: 'again', ...draft.again };
+   return draft.options.length
+      ? { state: 'ready', options: draft.options, ask: draft.options[0] }
+      : { state: 'ready', options: [], ask: NO_WORDS, failed: true };
+};
+export const canAsk = (box: AskBox | undefined): boolean =>
+   box?.state === 'again' || (box?.state === 'ready' && box.ask.en.trim().length >= ASK_MIN);
 
 export const sideOf = (sides: Sides, userId: string): Side => sides[userId] ?? 'wait';
 
 /** A person with no pre-screening to decide on can be seen but not moved. */
 export const canSort = (a: Applicant): boolean => Boolean(a.screenId);
 
-/** What Confirm sends: the approved first, then the others, each in the order of the list. */
-export const movesOf = (people: Applicant[], sides: Sides, reasons: Reasons): SortMove[] => {
+/** What Confirm sends: the approved first, then the questions, then the others, each in the order of the list. */
+export const movesOf = (people: Applicant[], sides: Sides, reasons: Reasons, boxes: AskBoxes = {}): SortMove[] => {
    const moves: SortMove[] = [];
-   for (const side of ['yes', 'no'] as const) {
+   for (const side of ['yes', 'ask', 'no'] as const) {
       for (const a of people) {
          if (sides[a.userId] !== side || !a.screenId) continue;
+         const box = boxes[a.userId];
+         // No question yet, or not now: they stay where they are.
+         if (side === 'ask' && !canAsk(box)) continue;
          moves.push({
             userId: a.userId,
             screenId: a.screenId,
             name: a.name,
             side,
-            reason: side === 'no' ? (reasons[a.userId] ?? null) : null
+            reason: side === 'no' ? (reasons[a.userId] ?? null) : null,
+            ...(side === 'ask' ? { ask: box?.state === 'ready' ? box.ask : null } : {})
          });
       }
    }

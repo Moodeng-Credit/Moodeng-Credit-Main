@@ -5,7 +5,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Link, useSearchParams } from 'react-router-dom';
 
 import type { AdminCallFace } from '@/app/admin/adminSupabase';
-import { loadWaiting, notClosedYet, runMoves, type SortMove, type SortResult } from '@/app/admin/applicantSorting';
+import { draftAsk, loadWaiting, notClosedYet, runMoves, type SortMove, type SortResult } from '@/app/admin/applicantSorting';
 import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
 import { useCallFaces } from '@/app/admin/CallFaces';
 import { bangkokToday, clock, dayBefore, dayLabel, isDay, loadApplicants } from '@/app/admin/newApplicants';
@@ -68,9 +68,21 @@ function Person({ a, face }: { a: Applicant; face?: AdminCallFace }) {
                <Notes notes={a.bad} title="Watch out" tone="warn" />
             </div>
          ) : null}
+         {a.page ? (
+            <div className="min-w-0 break-words">
+               <p>
+                  <b>We asked:</b> {a.page.asked}
+               </p>
+               {a.page.answer ? (
+                  <p>
+                     <b>They answered:</b> {a.page.answer}
+                  </p>
+               ) : null}
+            </div>
+         ) : null}
          {a.asked ? (
             <p className="mt-3 break-words">
-               <b>We asked them:</b> {a.asked}
+               <b>Asked on Messenger:</b> {a.asked}
             </p>
          ) : null}
          <div className="mt-2 flex flex-wrap items-center gap-x-5">
@@ -128,8 +140,9 @@ function SortView({
    const shown = useMemo(() => (lowestFirst ? [...(people ?? [])].reverse() : (people ?? [])), [people, lowestFirst]);
    const confirm = useCallback(async (moves: SortMove[], onResult: (r: SortResult) => void) => {
       const results = await runMoves(moves, onResult);
-      decided.current = results.filter((r) => r.ok).map((r) => r.userId);
-      const done = new Set(decided.current);
+      const done = new Set(results.filter((r) => r.ok).map((r) => r.userId));
+      // Someone who was asked stays on the board: they still wait for a yes or no.
+      decided.current = moves.filter((m) => m.side !== 'ask' && done.has(m.userId)).map((m) => m.userId);
       // The account is closed by the server a few seconds after a no is saved: look once that it was.
       window.setTimeout(() => {
          notClosedYet(moves.filter((m) => done.has(m.userId)))
@@ -148,7 +161,7 @@ function SortView({
          <button className="bento-link" onClick={onBack} type="button">
             Back to the days
          </button>
-         <h1>Approve or reject</h1>
+         <h1>Approve, ask or reject</h1>
          {stillOpen.length ? (
             <p className="mt-3 font-bold text-[#b60413]" role="alert">
                You said no, but the account is not closed yet: {stillOpen.join(', ')}. Open the person to check.
@@ -175,7 +188,13 @@ function SortView({
                   </div>
                ) : null}
                <Suspense fallback={loading}>
-                  <SortBoard faces={faces} onConfirm={confirm} onDone={() => onDecided(decided.current)} people={shown} />
+                  <SortBoard
+                     faces={faces}
+                     onConfirm={confirm}
+                     onDone={() => onDecided(decided.current)}
+                     onDraft={draftAsk}
+                     people={shown}
+                  />
                </Suspense>
             </>
          ) : failed ? null : (
@@ -275,7 +294,7 @@ export default function NewApplicantsSection() {
                      onClick={() => setParams({ view: 'sort' })}
                      type="button"
                   >
-                     Approve or reject
+                     Approve, ask or reject
                   </button>
                </div>
             </div>

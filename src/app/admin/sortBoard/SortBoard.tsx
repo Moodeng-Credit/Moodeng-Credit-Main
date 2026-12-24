@@ -12,15 +12,21 @@ import {
    useState
 } from 'react';
 
-import { Check, ChevronDown, ExternalLink, GripVertical, Hourglass, Undo2, X } from 'lucide-react';
+import { Check, ChevronDown, ExternalLink, GripVertical, Hourglass, MessageCircleQuestion, Undo2, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
 import type { AdminCallFace } from '@/app/admin/adminSupabase';
 import { NOT_FIT_REASONS, type SortMove, type SortResult } from '@/app/admin/applicantSorting';
 import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
+import { AskQuestionBox } from '@/app/admin/sortBoard/AskQuestionBox';
 import '@/app/admin/sortBoard/sortBoard.css';
 import {
    appliedLine,
+   ASK_MEANS,
+   type AskBox,
+   type AskBoxes,
+   boxOf,
+   canAsk,
    canSort,
    movesOf,
    neighbour,
@@ -37,24 +43,27 @@ import {
 } from '@/app/admin/sortBoard/sortBoardModel';
 import { useSortDrag } from '@/app/admin/sortBoard/useSortDrag';
 
+import type { AskDraft } from '../../../../supabase/functions/_shared/applicantAskWords';
 import type { Applicant } from '../../../../supabase/functions/_shared/newApplicantsList';
 
-// New applicants → Sort: drag a name (or tap a button) into Approve or Reject. Nothing is saved or sent until
+// New applicants → Sort: drag a name (or tap a button) into Approve, Ask them or Reject. Nothing is saved or sent until
 // Confirm, after a summary that names everyone. This file only shows things: the parent loads the list and sends.
 
 /** Three lists side by side from this width of the board itself (the admin's menu takes room from the window). */
 const WIDE_PX = 800;
 /** On a phone Confirm opens right under the finger that opened the summary: a double tap must not send. */
 const READ_FIRST_MS = 800;
-const ICON: Record<Side, typeof Check> = { no: X, wait: Hourglass, yes: Check };
-const TEST_ID: Record<Side, string> = { no: 'sort-no', wait: 'sort-wait', yes: 'sort-yes' };
+const ICON: Record<Side, typeof Check> = { no: X, wait: Hourglass, ask: MessageCircleQuestion, yes: Check };
+const TEST_ID: Record<Side, string> = { no: 'sort-no', wait: 'sort-wait', ask: 'sort-ask', yes: 'sort-yes' };
 const SIDE_ABOUT: Record<Side, string> = {
    wait: 'Not moved. They stay waiting.',
+   ask: 'Neither yes nor no yet. They get one question.',
    yes: 'They get a message to book their call.',
    no: 'Turned down, with a kind message. Final.'
 };
 const EMPTY: Record<Side, string> = {
-   wait: 'Everyone has a side. Check the two lists, then confirm.',
+   wait: 'Everyone has a side. Check the lists, then confirm.',
+   ask: 'Nobody here yet. Drag a name here, or tap its Ask them button.',
    yes: 'Nobody here yet. Drag a name here, or tap its Approve button.',
    no: 'Nobody here yet. Drag a name here, or tap its Reject button.'
 };
@@ -64,6 +73,8 @@ type Props = {
    people: Applicant[];
    faces: Record<string, AdminCallFace>;
    onConfirm: (moves: SortMove[], onResult: (r: SortResult) => void) => Promise<SortResult[]>;
+   /** The question we would ask them. Sends nothing. */
+   onDraft: (screenId: string) => Promise<AskDraft>;
    onDone: () => void;
 };
 
@@ -138,10 +149,12 @@ function Person({
    open,
    lifted,
    reason,
+   box,
    onPress,
    onToggle,
    onMove,
-   onReason
+   onReason,
+   onBox
 }: {
    a: Applicant;
    face?: AdminCallFace;
@@ -149,10 +162,12 @@ function Person({
    open: boolean;
    lifted: boolean;
    reason: string | null;
+   box: AskBox | undefined;
    onPress: (e: ReactPointerEvent<HTMLElement>) => void;
    onToggle: () => void;
    onMove: (to: Side) => void;
    onReason: (reason: string | null) => void;
+   onBox: (box: AskBox) => void;
 }) {
    const waiting = side === 'wait';
    const applied = appliedLine(a);
@@ -170,6 +185,18 @@ function Person({
          <BentoState className="sb-applied" tone={applied.long ? 'warn' : 'plain'}>
             {applied.text}
          </BentoState>
+         {a.page ? (
+            <div className="sb-page">
+               <p>
+                  <b>We asked:</b> {a.page.asked}
+               </p>
+               {a.page.answer ? (
+                  <p>
+                     <b>They answered:</b> {a.page.answer}
+                  </p>
+               ) : null}
+            </div>
+         ) : null}
       </div>
    );
    const more = (
@@ -203,7 +230,7 @@ function Person({
          ) : null}
          {a.asked ? (
             <p className="break-words">
-               <b>We asked them:</b> {a.asked}
+               <b>Asked on Messenger:</b> {a.asked}
             </p>
          ) : null}
          <div className="flex flex-wrap gap-x-5">
@@ -269,6 +296,16 @@ function Person({
                         <X aria-hidden="true" /> Reject
                      </button>
                      <button
+                        aria-label={`Ask them: ${a.name}`}
+                        className="bento-btn sb-act"
+                        data-act="ask"
+                        data-testid="sort-ask-them"
+                        onClick={() => onMove('ask')}
+                        type="button"
+                     >
+                        <MessageCircleQuestion aria-hidden="true" /> Ask them
+                     </button>
+                     <button
                         aria-label={`Approve ${a.name}`}
                         className="bento-btn sb-act"
                         data-act="yes"
@@ -291,6 +328,7 @@ function Person({
                      <ReasonPicker label={`Reason for ${a.name}`} onPick={onReason} value={reason} />
                   </div>
                ) : null}
+               {side === 'ask' ? <AskQuestionBox box={box} name={a.name} onChange={onBox} /> : null}
                <div className="sb-foot">
                   <button
                      aria-label={`Put back to waiting: ${a.name}`}
@@ -317,15 +355,20 @@ function SummaryList({
    moves,
    faces,
    results,
-   sending
+   sending,
+   boxes,
+   onBox
 }: {
    title: string;
-   tone: 'good' | 'bad';
+   tone: 'good' | 'bad' | 'warn';
    about: string;
-   moves: SortMove[];
+   moves: Array<Pick<SortMove, 'userId' | 'name' | 'side' | 'reason' | 'ask'>>;
    faces: Record<string, AdminCallFace>;
    results: Record<string, SortResult>;
    sending: boolean;
+   /** Before Confirm: their questions, still to be changed. */
+   boxes?: AskBoxes;
+   onBox?: (userId: string, box: AskBox) => void;
 }) {
    if (!moves.length) return null;
    return (
@@ -347,8 +390,11 @@ function SummaryList({
                         {m.side === 'no' ? (
                            <p className="bento-dim break-words">{m.reason ? `Reason: ${m.reason}` : 'No reason given'}</p>
                         ) : null}
+                        {m.side === 'ask' && !boxes ? (
+                           <p className="bento-dim break-words">{m.ask?.en ?? 'The same question again'}</p>
+                        ) : null}
                         {result ? (
-                           <BentoState className="sb-outcome" tone={result.ok ? 'good' : 'bad'}>
+                           <BentoState className="sb-outcome" tone={!result.ok ? 'bad' : result.warn ? 'warn' : 'good'}>
                               {result.ok ? result.text : `Not done. ${result.text}`}
                            </BentoState>
                         ) : sending ? (
@@ -357,6 +403,9 @@ function SummaryList({
                            </BentoState>
                         ) : null}
                      </div>
+                     {m.side === 'ask' && boxes && onBox ? (
+                        <AskQuestionBox box={boxes[m.userId]} name={m.name} onChange={(box) => onBox(m.userId, box)} short />
+                     ) : null}
                   </li>
                );
             })}
@@ -365,9 +414,10 @@ function SummaryList({
    );
 }
 
-export default function SortBoard({ people, faces, onConfirm, onDone }: Props) {
+export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }: Props) {
    const [sides, setSides] = useState<Sides>({});
    const [reasons, setReasons] = useState<Reasons>({});
+   const [boxes, setBoxes] = useState<AskBoxes>({});
    const [opened, setOpened] = useState<Record<string, boolean>>({});
    const [tab, setTab] = useState<Side>('wait');
    const [wide, setWide] = useState(false);
@@ -385,11 +435,14 @@ export default function SortBoard({ people, faces, onConfirm, onDone }: Props) {
 
    // Sides and reasons are kept by person, so a reload of the list (or new pictures) loses nothing but people who left.
    const lists = useMemo(() => {
-      const by: Record<Side, Applicant[]> = { no: [], wait: [], yes: [] };
+      const by: Record<Side, Applicant[]> = { no: [], wait: [], ask: [], yes: [] };
       for (const a of people) by[canSort(a) ? sideOf(sides, a.userId) : 'wait'].push(a);
       return by;
    }, [people, sides]);
-   const moves = useMemo(() => movesOf(people, sides, reasons), [people, sides, reasons]);
+   const moves = useMemo(() => movesOf(people, sides, reasons, boxes), [people, sides, reasons, boxes]);
+   const writing = lists.ask.filter((a) => (boxes[a.userId]?.state ?? 'writing') === 'writing').length;
+   const cannot = lists.ask.length - writing - lists.ask.filter((a) => canAsk(boxes[a.userId])).length;
+   const setBox = useCallback((id: string, box: AskBox) => setBoxes((old) => ({ ...old, [id]: box })), []);
    const nameOf = useCallback((id: string) => people.find((a) => a.userId === id)?.name ?? 'This person', [people]);
 
    useLayoutEffect(() => {
@@ -417,13 +470,25 @@ export default function SortBoard({ people, faces, onConfirm, onDone }: Props) {
             else next[id] = to;
             return next;
          });
+         // The question is written while they sort. One that was written or typed before is kept.
+         const screenId = people.find((a) => a.userId === id)?.screenId;
+         if (to === 'ask' && screenId && !canAsk(boxes[id]) && boxes[id]?.state !== 'writing') {
+            setBox(id, { state: 'writing' });
+            void onDraft(screenId)
+               .catch(() => null)
+               .then((draft) => {
+                  // They may have typed their own meanwhile: that one stays, unless this person cannot be asked now.
+                  const box = boxOf(draft);
+                  setBoxes((old) => (old[id]?.state === 'writing' || box.state === 'blocked' ? { ...old, [id]: box } : old));
+               });
+         }
          const n = lists[to].length + 1;
          setLanded((old) => ({ side: to, n: (old?.n ?? 0) + 1 }));
          setSaid(
             to === 'wait' ? `${nameOf(id)} is back in Waiting.` : `${nameOf(id)} moved to ${SIDE_NAME[to]}. ${n} in ${SIDE_NAME[to]}.`
          );
       },
-      [lists, nameOf]
+      [lists, nameOf, people, boxes, setBox, onDraft]
    );
 
    // A name moved by a button leaves its list: the keyboard goes on with the next name there.
@@ -484,8 +549,12 @@ export default function SortBoard({ people, faces, onConfirm, onDone }: Props) {
          </div>
       ) : null;
 
+   // A question that arrives while the summary is open gets the same moment to be read.
+   useEffect(() => {
+      if (!writing) openedAt.current = Date.now();
+   }, [writing]);
    const openReview = () => {
-      if (!moves.length) return;
+      if (!moves.length && !lists.ask.length) return;
       setTrouble(null);
       openedAt.current = Date.now();
       setPhase('review');
@@ -497,6 +566,7 @@ export default function SortBoard({ people, faces, onConfirm, onDone }: Props) {
    const finish = () => {
       // People whose move went through leave the board; the others keep their side for another try.
       setSides((old) => Object.fromEntries(Object.entries(old).filter(([id]) => !results[id]?.ok)));
+      setBoxes((old) => Object.fromEntries(Object.entries(old).filter(([id]) => !results[id]?.ok)));
       setResults({});
       setSent([]);
       setTrouble(null);
@@ -507,7 +577,7 @@ export default function SortBoard({ people, faces, onConfirm, onDone }: Props) {
 
    const confirm = async () => {
       // The lock is a ref: a second tap arrives before the screen has drawn the button as off.
-      if (sending.current || !moves.length || Date.now() - openedAt.current < READ_FIRST_MS) return;
+      if (sending.current || writing || !moves.length || Date.now() - openedAt.current < READ_FIRST_MS) return;
       sending.current = true;
       const batch = moves;
       const got: Record<string, SortResult> = {};
@@ -546,6 +616,11 @@ export default function SortBoard({ people, faces, onConfirm, onDone }: Props) {
    }, [phase]);
 
    const shown = phase === 'review' ? moves : sent;
+   const asked =
+      phase === 'review'
+         ? lists.ask.map((a) => ({ userId: a.userId, name: a.name, side: 'ask' as const, reason: null }))
+         : sent.filter((m) => m.side === 'ask');
+   const askN = moves.filter((m) => m.side === 'ask').length;
    const done = Object.values(results);
    const failed = done.filter((r) => !r.ok).length;
    const went = done.length - failed;
@@ -617,6 +692,8 @@ export default function SortBoard({ people, faces, onConfirm, onDone }: Props) {
                            face={faces[a.userId]}
                            key={a.userId}
                            lifted={drag?.id === a.userId}
+                           box={boxes[a.userId]}
+                           onBox={(box) => setBox(a.userId, box)}
                            onMove={(to) => move(a.userId, side, to, true)}
                            onPress={(e) => start(e, a.userId, side)}
                            onReason={(reason) => setReason([a.userId], reason)}
@@ -638,32 +715,40 @@ export default function SortBoard({ people, faces, onConfirm, onDone }: Props) {
    return (
       <div className="bento sb" data-dragging={drag ? '' : undefined} data-testid="sort-board" data-wide={wide ? '' : undefined} ref={root}>
          <p className="sb-how">
-            Press and hold a name, then drag it to <b>Reject</b> or <b>Approve</b>. The buttons do the same. Nothing is sent until you
-            confirm.
+            Press and hold a name, then drag it to <b>Reject</b>, <b>Ask them</b> or <b>Approve</b>. The buttons do the same. Nothing is
+            sent until you confirm.
          </p>
          <p aria-live="polite" className="sr-only" data-testid="sort-said" role="status">
             {said}
          </p>
 
-         <div className="sb-areas">{SIDE_ORDER.map(area)}</div>
+         <div className="sb-areas">
+            {area('no')}
+            {area('wait')}
+            {/* Wide: these two share the right column. On a phone every list stands alone. */}
+            <div className="sb-side">
+               {area('ask')}
+               {area('yes')}
+            </div>
+         </div>
 
          <div className="sb-dock">
             {bins}
             <div className="sb-dock-go">
                <p className="sb-dock-line">
-                  {moves.length
-                     ? `${lists.yes.length} to approve, ${lists.no.length} to reject, ${lists.wait.length} still waiting.`
+                  {moves.length || lists.ask.length
+                     ? `${lists.yes.length} to approve, ${lists.ask.length} to ask, ${lists.no.length} to reject, ${lists.wait.length} still waiting.`
                      : 'Nobody is moved yet.'}
                </p>
                <button
                   className="bento-btn sb-review"
                   data-kind="go"
                   data-testid="sort-review"
-                  disabled={!moves.length}
+                  disabled={!moves.length && !lists.ask.length}
                   onClick={openReview}
                   type="button"
                >
-                  Check and confirm{moves.length ? ` (${moves.length})` : ''}
+                  Check and confirm{moves.length + writing ? ` (${moves.length + writing})` : ''}
                </button>
             </div>
          </div>
@@ -720,6 +805,17 @@ export default function SortBoard({ people, faces, onConfirm, onDone }: Props) {
                         tone="good"
                      />
                      <SummaryList
+                        about={ASK_MEANS}
+                        faces={faces}
+                        moves={asked}
+                        boxes={phase === 'review' ? boxes : undefined}
+                        onBox={setBox}
+                        results={results}
+                        sending={phase === 'sending'}
+                        title="Ask them"
+                        tone="warn"
+                     />
+                     <SummaryList
                         about={NO_MEANS}
                         faces={faces}
                         moves={shown.filter((m) => m.side === 'no')}
@@ -746,6 +842,12 @@ export default function SortBoard({ people, faces, onConfirm, onDone }: Props) {
                               />
                            </div>
                         ) : null}
+                        {cannot ? (
+                           <BentoState tone="warn">
+                              {peopleWord(cannot)} in Ask them will not be asked now. {cannot === 1 ? 'They stay' : 'They all stay'}{' '}
+                              waiting.
+                           </BentoState>
+                        ) : null}
                         <p className="bento-dim">
                            {lists.wait.length
                               ? `${peopleWord(lists.wait.length)} not moved: ${lists.wait.length === 1 ? 'stays' : 'stay'} waiting.`
@@ -763,16 +865,21 @@ export default function SortBoard({ people, faces, onConfirm, onDone }: Props) {
                               className="bento-btn sb-confirm"
                               data-kind="go"
                               data-testid="sort-confirm"
+                              disabled={writing > 0 || !moves.length}
                               onClick={() => void confirm()}
                               type="button"
                            >
-                              Confirm:{' '}
-                              {[
-                                 lists.yes.length ? `approve ${lists.yes.length}` : null,
-                                 lists.no.length ? `reject ${lists.no.length}` : null
-                              ]
-                                 .filter(Boolean)
-                                 .join(', ')}
+                              {writing
+                                 ? `Writing ${writing === 1 ? 'the question' : `${writing} questions`}…`
+                                 : !moves.length
+                                   ? 'Nothing to send'
+                                   : `Confirm: ${[
+                                        lists.yes.length ? `approve ${lists.yes.length}` : null,
+                                        askN ? `ask ${askN}` : null,
+                                        lists.no.length ? `reject ${lists.no.length}` : null
+                                     ]
+                                        .filter(Boolean)
+                                        .join(', ')}`}
                            </button>
                         </>
                      ) : phase === 'sending' ? (

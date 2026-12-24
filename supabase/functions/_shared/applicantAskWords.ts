@@ -1,0 +1,124 @@
+// "Ask them" on New applicants → Approve or reject (George, 2026-12-24): someone who is neither a yes nor a no gets ONE
+// question about what is missing, on their own page moodeng.app/proof/<token>. The words and the rules that need no
+// database, shared by the server (applicantAsk.ts, proofRequests.ts), the list (newApplicants.ts) and the browser. Pure.
+
+/** The one item on the link. */
+export const ASK_ITEM = 'applicant_ask';
+/** question = they type the answer; proof = they send a photo or file (or say why they can't). */
+export type AskKind = 'question' | 'proof';
+export type AskQuestion = { en: string; local: string | null; kind: AskKind };
+export const ASK_MIN = 8;
+export const ASK_MAX = 400;
+
+/** What the board gets for one person: a question to look over, the one they still have not answered, or why not now. */
+export type AskDraft =
+   | { ok: true; options: AskQuestion[]; again: null }
+   | { ok: true; options: []; again: { asked: string; items: string[] } }
+   | { ok: false; why: string };
+export type AskSent = { ok: true; ways: string[]; text: string } | { ok: false; why: string };
+
+const list = (items: unknown) => (Array.isArray(items) ? (items as Array<{ id?: unknown; kind?: unknown; label?: unknown } | null>) : []);
+/** A link that only holds our question to an applicant. */
+export const isApplicantAsk = (items: unknown): boolean => list(items).length > 0 && list(items).every((i) => i?.id === ASK_ITEM);
+
+/** One line, no long dashes, and never "send it here on Messenger": they answer on their page. */
+export const cleanAsk = (text: string): string =>
+   text
+      .replace(/\s*\b(?:(?:right )?here |by replying )?(?:on|in|via|through) (?:Messenger|this chat|the chat|chat)\b(?: here)?/gi, '')
+      .replace(/\s*\b(?:dito )?sa (?:Messenger|chat)\b(?: na ito)?/gi, '')
+      .replace(/\s*(?:di sini )?(?:lewat|melalui|di) (?:Messenger|chat)\b(?: ini)?/gi, '')
+      .replace(/\s*—\s*/g, ', ')
+      .replace(/\s+/g, ' ')
+      .replace(/ ([,.?!])/g, '$1')
+      .trim()
+      .slice(0, ASK_MAX);
+
+/** Asks for something to look at, not for words. */
+export const kindOf = (en: string): AskKind =>
+   /\b(?:send|upload|show us|share|add)\b/i.test(en) &&
+   /\b(?:screenshots?|photos?|pictures?|payslips?|statements?|history|receipts?|certificate|contract|permit|ID card|PDF|file|video|bill|proof)\b/i.test(en)
+      ? 'proof'
+      : 'question';
+
+export const askItem = (q: AskQuestion) => ({ id: ASK_ITEM, kind: q.kind, label: q.en, ...(q.local ? { hint: q.local } : {}) });
+
+/** What the browser sent, or null when it is not a question we can send. */
+export const readAsk = (raw: unknown): AskQuestion | null => {
+   const q = (raw ?? {}) as { en?: unknown; local?: unknown; kind?: unknown };
+   const en = typeof q.en === 'string' ? cleanAsk(q.en) : '';
+   if (en.length < ASK_MIN) return null;
+   const local = typeof q.local === 'string' ? cleanAsk(q.local) : '';
+   return { en, local: local || null, kind: q.kind === 'proof' ? 'proof' : 'question' };
+};
+
+const WAITING = 'Your application is waiting, not rejected.';
+/** What they are told, on every channel. */
+export const askMessage = (item: { kind?: string; label: string }) => ({
+   title: item.kind === 'proof' ? 'One thing we need from you 📎' : 'One question about your application 💬',
+   body: `${WAITING} ${/[.?!]$/.test(item.label) ? item.label : `${item.label}.`} It takes 1 minute, no sign-in needed.`
+});
+export const askButton = (kind: string | undefined) => (kind === 'proof' ? 'Send it' : 'Answer');
+
+/** Asked before and never answered: the same link once more. */
+export const againMessage = (items: Array<{ kind?: string; label: string }>) => {
+   const labels = items.slice(0, 3).map((i) => i.label.replace(/[.]$/, ''));
+   const more = items.length - labels.length;
+   return {
+      title: 'We are still waiting for your answer 💬',
+      body: `${WAITING} We still need: ${labels.join('; ')}${more > 0 ? `; and ${more} more` : ''}. It takes about ${items.length > 1 ? '2 minutes' : '1 minute'}, no sign-in needed.`
+   };
+};
+
+const ZONE = 'Asia/Bangkok';
+const day = (at: Date) => at.toLocaleDateString('en-CA', { timeZone: ZONE });
+/** "today at 18:35", "yesterday at 09:10", "on Thu 17 Dec" (Bangkok). */
+export const askedWhen = (iso: string, now: number): string => {
+   const at = new Date(iso);
+   const clock = at.toLocaleTimeString('en-GB', { timeZone: ZONE, hour: '2-digit', minute: '2-digit' });
+   if (day(at) === day(new Date(now))) return `today at ${clock}`;
+   if (day(at) === day(new Date(now - 86_400_000))) return `yesterday at ${clock}`;
+   return `on ${at.toLocaleDateString('en-GB', { timeZone: ZONE, weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')}`;
+};
+
+const WAY: Record<string, string> = {
+   push: 'app notification',
+   Messenger: 'Messenger',
+   Telegram: 'Telegram',
+   email: 'email',
+   text: 'text message',
+   'text?': 'text message (not confirmed)'
+};
+/** What the team reads after Confirm: only the ways that really went out. */
+export const askedLine = (ways: string[], again = false): string =>
+   ways.length
+      ? `${again ? 'Asked again' : 'Asked'} by ${ways.map((w) => WAY[w] ?? w).join(', ')}`
+      : 'Saved, but we have no way to reach them now. They see it when they open the app';
+
+/** The newest link of one person, as the board and the list read it. */
+export type AskLink = {
+   user_id: string;
+   items: unknown;
+   answers: unknown;
+   files: unknown;
+   status: string;
+   created_at: string;
+   sent_at: string | null;
+   submitted_at: string | null;
+   expires_at: string;
+};
+export const ASK_LINK_FIELDS = 'user_id, items, answers, files, status, created_at, sent_at, submitted_at, expires_at';
+export const linkIsOpen = (l: Pick<AskLink, 'status' | 'expires_at'>, now: number) => l.status === 'open' && Date.parse(l.expires_at) > now;
+export const linkAskedAt = (l: Pick<AskLink, 'sent_at' | 'created_at'>) => l.sent_at ?? l.created_at;
+export const linkLabels = (items: unknown): string[] => list(items).flatMap((i) => (typeof i?.label === 'string' && i.label.trim() ? [i.label.trim()] : []));
+
+/** What they answered on the link, in one line. */
+export const linkAnswer = (l: Pick<AskLink, 'items' | 'answers' | 'files'>): string => {
+   const answers = (l.answers ?? {}) as Record<string, { text?: string; missing?: boolean } | undefined>;
+   const files = Array.isArray(l.files) ? l.files.length : 0;
+   const said = list(l.items).flatMap((i) => {
+      const a = answers[String(i?.id)];
+      const text = a?.text?.trim();
+      return text ? [a?.missing ? `can’t send it: “${text}”` : `“${text}”`] : [];
+   });
+   return [files ? `${files} ${files === 1 ? 'file' : 'files'} sent` : '', ...said].filter(Boolean).join(', ');
+};

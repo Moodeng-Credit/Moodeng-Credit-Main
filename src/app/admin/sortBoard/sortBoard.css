@@ -1,9 +1,11 @@
-/* New applicants → Sort: names dragged into Approve or Reject. The shared look (tray, boxes, chips, buttons,
-   states) is bento.css; this is only what this board adds. Mint is the one new colour: the good-fit side, as blush is
-   the other. */
+/* New applicants → Sort: names dragged into Approve, Ask them or Reject. The shared look (tray, boxes, chips, buttons,
+   states) is bento.css; this is only what this board adds. Two new colours: mint is the good-fit side, as blush is the
+   other, and honey is the side that gets a question. */
 .sb {
    --sb-mint: #d6f3e2;
    --sb-mint-edge: #a5dcc0;
+   --sb-honey: #fff0c2;
+   --sb-honey-edge: #edcb74;
    position: relative;
 }
 .sb-how {
@@ -23,7 +25,7 @@
    font-variant-numeric: tabular-nums;
 }
 
-/* ── The three lists. On a phone one shows at a time (the dock picks); wide, all three side by side. ── */
+/* ── The four lists. On a phone one shows at a time (the dock picks); wide, three columns, Ask them above Approve. ── */
 .sb-area {
    display: none;
    min-width: 0;
@@ -59,6 +61,14 @@
    background: var(--bento-bad);
    color: #fff;
 }
+.sb-area[data-side='ask'] .sb-area-icon {
+   background: var(--bento-butter);
+   color: var(--bento-warn);
+   stroke-width: 2.6;
+}
+.sb-side {
+   display: contents;
+}
 .sb-forall {
    margin: 10px 6px 0;
 }
@@ -87,12 +97,20 @@
    padding: 10px;
    border-radius: 30px;
 }
-/* The two sides stay on screen while the middle list scrolls, so a name can be dropped from anywhere. */
-.sb[data-wide] .sb-area:not([data-side='wait']) {
+/* The sides stay on screen while the middle list scrolls, so a name can be dropped from anywhere. */
+.sb[data-wide] :is(.sb-area[data-side='no'], .sb-side) {
    position: sticky;
    top: calc(var(--bento-top-h, 92px) + 10px);
    max-height: calc(100dvh - var(--bento-top-h, 92px) - 150px);
-   min-height: 220px;
+}
+.sb[data-wide] .sb-side {
+   display: flex;
+   min-width: 0;
+   flex-direction: column;
+   gap: 14px;
+}
+.sb[data-wide] .sb-area:not([data-side='wait']) {
+   min-height: 190px;
    overflow-y: auto;
    scrollbar-width: thin;
 }
@@ -108,6 +126,10 @@
 .sb[data-wide] .sb-area[data-side='yes'][data-over]:not([data-from]) {
    outline-color: var(--bento-ok);
    background: var(--sb-mint);
+}
+.sb[data-wide] .sb-area[data-side='ask'][data-over]:not([data-from]) {
+   outline-color: var(--bento-butter-edge);
+   background: var(--sb-honey);
 }
 .sb[data-wide] .sb-area[data-side='no'][data-over]:not([data-from]) {
    outline-color: var(--bento-bad);
@@ -134,6 +156,10 @@
 .sb-card[data-side='no'] {
    background: var(--bento-blush);
    box-shadow: inset 0 4px 0 var(--bento-blush-edge);
+}
+.sb-card[data-side='ask'] {
+   background: var(--sb-honey);
+   box-shadow: inset 0 4px 0 var(--sb-honey-edge);
 }
 .sb-card[data-lifted] {
    opacity: 0.45;
@@ -205,6 +231,64 @@
 }
 .sb-why {
    margin-top: 10px;
+}
+.sb-page {
+   display: grid;
+   gap: 4px;
+   margin-top: 6px;
+   padding: 8px 12px;
+   border-radius: 14px;
+   background: var(--bento-rice);
+}
+
+/* ── The question of someone in Ask them ── */
+.sb-ask {
+   display: grid;
+   justify-items: start;
+   gap: 6px;
+   margin-top: 10px;
+   overflow-wrap: anywhere;
+   /* The card cannot be selected (it is dragged); Safari would not let anyone type in the box either. */
+   -webkit-user-select: text;
+   user-select: text;
+}
+.sb-ask .sb-label {
+   margin-bottom: 0;
+}
+.sb-ask-words {
+   width: 100%;
+   padding: 10px 12px;
+   border-radius: 14px;
+   background: #fff;
+   font-weight: 700;
+}
+.sb-ask-local {
+   padding: 0 12px;
+   font-size: 15px;
+}
+.sb-ask-field {
+   width: 100%;
+   padding: 10px 12px;
+   border: 2px solid var(--bento-ink);
+   border-radius: 14px;
+   background: #fff;
+   color: var(--bento-ink);
+   /* 16px or more: a smaller box makes the iPhone zoom in. */
+   font: 700 16px/1.4 var(--bento-body, inherit);
+   resize: vertical;
+}
+.sb-ask-tools {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 0 18px;
+}
+.sb-ask-kinds {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px;
+}
+.sb-ask-kinds [aria-pressed='true'] svg {
+   color: var(--bento-butter);
 }
 .sb-reasons {
    display: flex;
@@ -327,6 +411,16 @@
 .sb-act[data-act='no'] {
    color: var(--bento-bad);
 }
+.sb-act[data-act='ask'] {
+   color: var(--bento-warn);
+}
+/* Three in a row on the narrowest phone: the icon stands above the word. */
+.sb-actions .sb-act {
+   min-height: 60px;
+   flex-direction: column;
+   gap: 2px;
+   padding: 0 4px;
+}
 .sb[data-wide] .sb-area:not([data-side='wait']) .sb-grip {
    display: none;
 }
@@ -338,7 +432,7 @@
    font-size: 18px;
 }
 
-/* ── The dock: always at the bottom of the screen. On a phone its three boxes pick the list and take the drop. ── */
+/* ── The dock: always at the bottom of the screen. On a phone its four boxes pick the list and take the drop. ── */
 .sb-dock {
    position: sticky;
    bottom: calc(8px + env(safe-area-inset-bottom));
@@ -353,7 +447,7 @@
 }
 .sb-bins {
    display: grid;
-   grid-template-columns: repeat(3, minmax(0, 1fr));
+   grid-template-columns: repeat(4, minmax(0, 1fr));
    gap: 6px;
 }
 .sb-bin {
@@ -385,6 +479,9 @@
 .sb-bin[data-side='no'] .sb-bin-icon {
    color: var(--bento-bad);
 }
+.sb-bin[data-side='ask'] .sb-bin-icon {
+   color: var(--bento-warn);
+}
 .sb-bin .sb-count {
    justify-self: start;
    font-size: 22px;
@@ -413,7 +510,7 @@
       transform: scale(1.7);
    }
 }
-/* A name is in the air: the two boxes it can go to open up. */
+/* A name is in the air: the boxes it can go to open up. */
 .sb[data-dragging] .sb-bin {
    min-height: 96px;
 }
@@ -440,6 +537,13 @@
 }
 .sb[data-dragging] .sb-bin[data-side='no']:not([data-from]) .sb-bin-icon {
    color: var(--bento-bad);
+}
+.sb[data-dragging] .sb-bin[data-side='ask']:not([data-from]) {
+   background: var(--sb-honey);
+   outline-color: var(--bento-warn);
+}
+.sb[data-dragging] .sb-bin[data-side='ask']:not([data-from]) .sb-bin-icon {
+   color: var(--bento-warn);
 }
 .sb[data-dragging] .sb-bin[data-from] {
    opacity: 0.5;
@@ -545,6 +649,15 @@
    border-radius: 16px;
    overflow-wrap: anywhere;
 }
+/* Their question goes under the picture and the name, over the whole width. */
+.sb-sum-row:has(.sb-ask) {
+   flex-wrap: wrap;
+   align-items: center;
+}
+.sb-sum-row .sb-ask {
+   flex: 0 0 100%;
+   margin-top: 0;
+}
 .sb-sum-row[data-failed] {
    background: var(--bento-blush);
 }
@@ -614,6 +727,12 @@
    background: #d6f3e2;
    box-shadow:
       0 5px 0 #a5dcc0,
+      0 20px 30px -8px rgb(54 16 128 / 0.5);
+}
+.sb-ghost[data-over='ask'] {
+   background: #fff0c2;
+   box-shadow:
+      0 5px 0 #edcb74,
       0 20px 30px -8px rgb(54 16 128 / 0.5);
 }
 .sb-ghost[data-over='no'] {

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { againMessage, askButton, askMessage, isApplicantAsk } from './applicantAskWords.ts';
 import { checkBetAnswer, EXPLAIN_ITEM } from './betExplain.ts';
 import { checkedLess, type FollowupFile, type FollowupRead, readCallFollowupAnswers, WORRY_ICON } from './callFollowups.ts';
 import { postDiscord } from './discord.ts';
@@ -86,6 +87,8 @@ export const sendMessage = (items: Item[], askAgainNote: string | null, createdB
    ]
       .filter(Boolean)
       .join(' and ');
+   // "Ask them" on the sorting board: they had no call and have no loan request yet.
+   if (!askAgainNote && isApplicantAsk(items)) return askMessage(items[0]);
    if (items.length === 1 && items[0].id === PROMISE_ITEM && items[0].terms === 'limit') {
       return {
          title: 'Please read and sign ✍️',
@@ -151,8 +154,8 @@ const loadWhyAgain = async (supabase: SupabaseClient, items: Item[], papers: unk
    return whyAgain(items, papers, Array.isArray(unseen) ? unseen.find((u) => u?.tail === true)?.from : null);
 };
 
-/** Send the link to the applicant on every channel they have. */
-export const sendProofRequest = async (supabase: SupabaseClient, id: string) => {
+/** Send the link to the applicant on every channel they have. `again` = they never answered it: the same link once more. */
+export const sendProofRequest = async (supabase: SupabaseClient, id: string, again = false) => {
    const { data: row } = await supabase
       .from('proof_requests')
       .select('id, token, user_id, items, status, review, review_note, created_by, sent_at, papers')
@@ -166,16 +169,26 @@ export const sendProofRequest = async (supabase: SupabaseClient, id: string) => 
       .maybeSingle();
    const added = addedSince(row.items as Item[], row.sent_at);
    const why = await loadWhyAgain(supabase, (added.length ? added : row.items) as Item[], row.papers);
-   const msg = added.length
+   const msg = again
+      ? againMessage(row.items as Item[])
+      : added.length
       ? sendMessage(added, null, PAPERS_RULE, why)
       : sendMessage(row.items as Item[], row.review === 'ask_again' ? row.review_note : null, row.created_by ?? null, why);
    const url = proofLink(row.token);
    const only = (id: string) => (row.items as Item[]).every((i) => i.id === id);
-   const button = only(PROMISE_ITEM) ? 'Read and sign' : only(EXPLAIN_ITEM) ? 'Answer' : 'Send my proof';
+   const button = only(PROMISE_ITEM)
+      ? 'Read and sign'
+      : only(EXPLAIN_ITEM)
+        ? 'Answer'
+        : isApplicantAsk(row.items)
+          ? askButton((row.items as Item[])[0].kind)
+          : 'Send my proof';
    const sent: string[] = [];
+   /** Phones that really got the notification: `sent` counts it as tried. */
+   let pushed = 0;
 
    try {
-      await sendPushToUser(
+      const push = await sendPushToUser(
          supabase,
          row.user_id,
          () => ({ type: 'proof_request', title: msg.title, body: msg.body, url, tag: `proof-${row.id}` }),
@@ -183,6 +196,7 @@ export const sendProofRequest = async (supabase: SupabaseClient, id: string) => 
             urgency: 'high'
          }
       );
+      pushed = push?.sent ?? 0;
       sent.push('push');
    } catch (err) {
       console.error('proof request push failed', err);
@@ -201,7 +215,7 @@ export const sendProofRequest = async (supabase: SupabaseClient, id: string) => 
       }
    }
    await supabase.from('proof_requests').update({ sent_at: new Date().toISOString(), sent_via: sent }).eq('id', id);
-   return { ok: true, sent, messenger: messenger.ok ? 'sent' : messenger.reason };
+   return { ok: true, sent, pushed, messenger: messenger.ok ? 'sent' : messenger.reason, url, msg, button };
 };
 
 /** Tell the team a send came in. */
@@ -250,12 +264,20 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
    const lines = summaryLines(row.items as Item[], (row.answers ?? {}) as Record<string, Answer>, (row.files ?? []) as FileRow[]);
    // Nobody asked for these: they came by email and were put on the account by themselves (emailPapers.ts).
    const emailed = row.created_by === 'Email' && row.submit_count <= 1;
+   // The sorting board's question to someone who is not decided yet: the yes or no is made there.
+   const asked = isApplicantAsk(row.items);
    const head = emailed
       ? `📧 ${who} emailed papers to support@. They are on their account now`
-      : `📎 Proof sent by ${who}${row.submit_count > 1 ? ` (again, #${row.submit_count})` : ''}${row.created_by && row.created_by !== 'Email' ? ` · asked by ${row.created_by}` : ''}`;
+      : asked
+        ? `💬 ${who} answered your question${row.created_by ? ` (asked by ${row.created_by})` : ''}. Your yes or no now`
+        : `📎 Proof sent by ${who}${row.submit_count > 1 ? ` (again, #${row.submit_count})` : ''}${row.created_by && row.created_by !== 'Email' ? ` · asked by ${row.created_by}` : ''}`;
    const text = [head, ...lines].join('\n');
+   const buttons = [
+      ...(asked ? [{ text: '✅ Approve or reject', url: 'https://moodeng.app/admin/new-applicants?view=sort' }] : []),
+      { text: '👀 Review', url: ADMIN_URL }
+   ];
    if (chat?.value) {
-      await sendTelegramMessage(chat.value, text.slice(0, 3900), { inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]] }).catch(
+      await sendTelegramMessage(chat.value, text.slice(0, 3900), { inlineKeyboard: [buttons] }).catch(
          (err) => console.error('proof request ping failed', err)
       );
    }
@@ -263,7 +285,7 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
       {
          embeds: [
             {
-               title: emailed ? `📧 Papers by email — ${who}` : `📎 Proof sent — ${who}`,
+               title: emailed ? `📧 Papers by email — ${who}` : asked ? `💬 Answered: ${who}` : `📎 Proof sent — ${who}`,
                description: `${lines.join('\n').slice(0, 3800)}\n${ADMIN_URL}`,
                color: 0x6b55f7
             }
