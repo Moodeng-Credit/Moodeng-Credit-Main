@@ -61,6 +61,28 @@ describe('unsentVerdict', () => {
    });
 });
 
+describe('photos nobody checked for betting, on the card with the Approve button', () => {
+   const not_checked = [
+      { paper: 'statement' as const, app: 'maya', sent_at: '2026-01-09T03:00:00Z', gambling_photos: 7, gambling_unchecked: 7, auto: true }
+   ];
+   const why: UnsentWhy = { ...base, papers: [{ id: 'papers_electric', label: 'Your electric bill', state: 'missing' }] };
+   it('are listed, and Approve stays possible', () => {
+      const v = unsentVerdict({ ...why, not_checked }, 15);
+      expect(v?.checks.map((c) => [c.label, c.tone, c.open])).toEqual([
+         ['Maya history, Jan 9', 'wait', '7 of 7 photos not checked for betting yet']
+      ]);
+      expect({ ...v, checks: [] }).toEqual({ ...unsentVerdict(why, 15), checks: [] });
+      expect(v?.approve).not.toBeNull();
+   });
+   it('all read: no line', () => {
+      expect(unsentVerdict(why, 15)?.checks).toEqual([]);
+   });
+   it('a bill our AI could not read already has its own row, never "OK"', () => {
+      const bill = paperLine({ id: 'papers_electric', label: 'Your electric bill', state: 'waiting_team' });
+      expect(bill).toEqual({ label: 'Your electric bill', words: 'Sent, our read failed: a person must look', tone: 'wait' });
+   });
+});
+
 describe('loanRequestStopStep', () => {
    const flags = {
       showIncomeGate: false,

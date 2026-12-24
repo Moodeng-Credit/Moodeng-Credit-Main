@@ -2,7 +2,7 @@
 // steps for everyone in order, and the step each one is stuck on, whose move it is and for how long.
 // Facts: public.admin_request_pipeline (migration 20261218060000). This file is pure: it only reads those facts.
 import { holdWords } from '@/app/admin/loanRequestHold';
-import { type CheckLine, checkLines, failedOn, type PaperCheck } from '@/app/admin/paperCheckLines';
+import { type CheckLine, checkLines, failedOn, type NotChecked, type PaperCheck } from '@/app/admin/paperCheckLines';
 import { paperLine, type PaperLine, type WhyPaper } from '@/app/admin/unsentWhy';
 import { loanRequestStopStepLabel } from '@/lib/loanRequestDraftSync';
 
@@ -19,6 +19,10 @@ export type PipelineFacts = {
    papers: WhyPaper[] | null;
    /** What the paper checks found (public.admin_paper_checks). */
    checks?: PaperCheck[];
+   /** Papers nobody fully checked: photos not read for betting, a paper our AI could not read (the same read). */
+   not_checked?: NotChecked[];
+   /** That read failed: the row says so instead of looking clean. */
+   checks_failed?: boolean;
    draft: {
       amount: number | null;
       repay: number | null;
@@ -116,7 +120,7 @@ export type PipelineRow = {
    headline: string;
    steps: Step[];
    papers: RowPaper[];
-   /** What our checks found on the papers they sent: failed checks, and loans on a payslip. */
+   /** What our checks found on the papers they sent: what nobody checked first, then failed checks and loans on a payslip. */
    checks: CheckLine[];
    /** Their sent request still waiting: opens the request's own panel (Remove is there). */
    requestId: string | null;
@@ -188,7 +192,10 @@ export function howLong(since: string | null | undefined, now: number): string {
 export const isStale = (since: string | null | undefined, now: number) =>
    Boolean(since) && now - new Date(since as string).getTime() > 3 * 24 * 3600 * 1000;
 
-const isAnswered = (l: PipelineFacts['link']) => Boolean(l && l.status === 'submitted' && !l.reviewed_at);
+/** Looked at since they last sent it. After "ask again" the second answer leaves the first look's time in place. */
+const isLookedAt = (l: PipelineFacts['link']) =>
+   Boolean(l?.reviewed_at && !(l.submitted_at && Date.parse(l.submitted_at) > Date.parse(l.reviewed_at)));
+const isAnswered = (l: PipelineFacts['link']) => Boolean(l && l.status === 'submitted' && !isLookedAt(l));
 const isAsked = (l: PipelineFacts['link']) => Boolean(l && l.status === 'open');
 
 /** The proof link's story, one line per thing that happened. Pure. */
@@ -197,10 +204,14 @@ export function linkLines(l: PipelineFacts['link']): string[] {
    const out = [`Asked for ${l.items} thing${l.items === 1 ? '' : 's'} ${bkk(l.sent_at ?? l.created_at)}`];
    if (l.opened_at) out.push(`Opened ${bkk(l.opened_at)}`);
    if (l.reminded_at) out.push(`Reminded ${bkk(l.reminded_at)}`);
-   if (l.submitted_at) out.push(`Sent back ${bkk(l.submitted_at)}`);
+   const sentBack = l.submitted_at ? [`Sent back ${bkk(l.submitted_at)}`] : [];
+   // In the order it happened: a second answer comes after the look that asked for it.
+   const again = Boolean(l.reviewed_at) && !isLookedAt(l);
+   if (!again) out.push(...sentBack);
    if (l.declined_at) out.push(`Said they can't ${bkk(l.declined_at)}`);
    if (l.reviewed_at)
       out.push(`${l.review === 'ok' ? 'Looked at, good' : 'Asked again'}: ${l.reviewed_by ?? 'team'} ${bkk(l.reviewed_at)}`);
+   if (again) out.push(...sentBack);
    if (l.removed_at) out.push(`Request removed ${bkk(l.removed_at)}`);
    return out;
 }
@@ -242,7 +253,7 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
       reason: req?.reason ?? draft?.reason ?? null,
       due: req?.due_date ?? draft?.due_date ?? null,
       papers,
-      checks: checkLines(f.checks),
+      checks: checkLines(f),
       requestId: req?.id ?? null,
       ask: askMissing(f),
       linkLines: linkLines(f.link)
@@ -570,7 +581,11 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
             form,
             papers: [papersRaw.length ? (papersDone ? 'done' : 'todo') : 'skip', papersWords, null],
             sent,
-            check: ['done', f.link?.reviewed_at ? `Looked at ${bkkDay(f.link.reviewed_at)}` : 'Not needed', f.link?.reviewed_at ?? null],
+            check: isLookedAt(f.link)
+               ? ['done', `Looked at ${bkkDay(f.link?.reviewed_at)}`, f.link?.reviewed_at ?? null]
+               : f.link?.reviewed_at
+                 ? ['done', `Sent again ${bkkDay(f.link.submitted_at)}: nobody has looked`, f.link.submitted_at]
+                 : ['done', 'Not needed', null],
             board: ['now', 'Waiting for money', req.created_at],
             funded: ['todo', '', null]
          }),

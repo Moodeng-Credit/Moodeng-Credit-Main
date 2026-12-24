@@ -6,10 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PapersPassBlock } from '@/app/admin/scorecard/PapersPassBlock';
 
 // The team's "Let them send without papers" (papers_rule).
-const spy = vi.hoisted(() => ({ calls: [] as Array<[string, Record<string, unknown>]>, reply: null as unknown, fail: false }));
+const spy = vi.hoisted(() => ({ calls: [] as Array<[string, Record<string, unknown>]>, reply: null as unknown, checks: {} as unknown, fail: false }));
 vi.mock('@/lib/supabase/client', () => ({
    getSupabaseBrowserClient: () => ({
       rpc: async (name: string, args: Record<string, unknown>) => {
+         // What nobody checked is read when the box opens.
+         if (name === 'admin_paper_checks') return { data: spy.checks, error: null };
          spy.calls.push([name, args]);
          return spy.fail ? { data: null, error: { message: 'down' } } : { data: spy.reply, error: null };
       }
@@ -30,6 +32,7 @@ const type = (value: string) =>
 
 beforeEach(() => {
    spy.calls = [];
+   spy.checks = {};
    spy.fail = false;
    host = document.body.appendChild(document.createElement('div'));
    root = createRoot(host);
@@ -59,6 +62,21 @@ describe('papers pass', () => {
       spy.reply = { rule_on: true, pass: null };
       await click('Take it back');
       expect(spy.calls.at(-1)).toEqual(['papers_pass_set', { p_user: 'u1', p_reason: null }]);
+   });
+
+   it('says which photos nobody checked before "Allow one loan", and does not stop it', async () => {
+      spy.reply = { rule_on: true, pass: null };
+      spy.checks = {
+         not_checked: {
+            u1: [{ paper: 'statement', app: 'maya', sent_at: '2026-01-09T03:00:00Z', gambling_photos: 7, gambling_unchecked: 7, auto: false }]
+         }
+      };
+      await show();
+      expect(host.textContent).not.toContain('not checked for betting');
+      await click('Let them send without papers');
+      expect(host.textContent).toContain('Maya history, Jan 9: 7 of 7 photos not checked for bettingAllow it anyway?');
+      await type('paid in cash');
+      expect(button('Allow one loan').disabled).toBe(false);
    });
 
    it('a save that fails says so and keeps the reason', async () => {

@@ -1,6 +1,6 @@
 // Why a borrower has not sent a loan request yet, in the team's words (Admin → Requests → "Started, not sent", and
 // the person page). The facts come from public.admin_unsent_why (migration 20261218040000); this file is pure.
-import { type CheckLine, checkLines, failedOn, type PaperCheck } from '@/app/admin/paperCheckLines';
+import { type CheckLine, checkLines, failedOn, type NotChecked, type PaperCheck } from '@/app/admin/paperCheckLines';
 
 export type WhyPaper = {
    id: string;
@@ -26,6 +26,10 @@ export type UnsentWhy = {
    out: { id: string; amount: number; repay: number | null; due_date: string | null } | null;
    /** What the paper checks found (public.admin_paper_checks). */
    checks?: PaperCheck[];
+   /** Papers nobody fully checked: photos not read for betting, a paper our AI could not read (the same read). */
+   not_checked?: NotChecked[];
+   /** That read failed: the card says so instead of looking clean. */
+   checks_failed?: boolean;
 };
 
 export type Tone = 'bad' | 'warn' | 'wait' | 'good';
@@ -38,7 +42,7 @@ export type Verdict = {
    tone: Tone;
    /** Each paper the form wants, with where it stands. Empty = the papers rule doesn't apply to them. */
    papers: PaperLine[];
-   /** What our checks found on the papers they sent: failed checks, and loans on a payslip. */
+   /** What our checks found on the papers they sent: what nobody checked first, then failed checks and loans on a payslip. */
    checks: CheckLine[];
    /** Approve = the team's papers pass (one loan, 7 days). null = no button (nothing it would change). */
    approve: { label: string; after: string } | null;
@@ -100,7 +104,7 @@ export function paperLine(p: WhyPaper, checks?: readonly PaperCheck[]): PaperLin
 export function unsentVerdict(why: UnsentWhy | null | undefined, draftAmount: number | null): Verdict | null {
    if (!why) return null;
    const papers = (why.papers ?? []).map((p) => paperLine(p, why.checks));
-   const checks = checkLines(why.checks);
+   const checks = checkLines(why);
    const blocking = papers.filter((p) => p.tone !== 'good');
    const missing = papers.filter((p) => p.tone === 'bad' || p.tone === 'warn');
    const base = { papers, checks, approve: null, sentId: null, turnDown: false } as const;

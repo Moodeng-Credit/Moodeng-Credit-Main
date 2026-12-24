@@ -11,6 +11,8 @@ import {
    listUnsentLoanRequestDrafts,
    turnDownRequest
 } from '@/app/admin/adminSupabase';
+import { approveWarnings } from '@/app/admin/paperCheckLines';
+import { PaperWarnings } from '@/app/admin/PaperWarnings';
 import { type Tone, unsentVerdict, type UnsentWhy } from '@/app/admin/unsentWhy';
 import { BUTTON } from '@/app/admin/user/pageParts';
 import { loanRequestStopStepLabel } from '@/lib/loanRequestDraftSync';
@@ -170,6 +172,8 @@ function RequestCard({
    const [busy, setBusy] = useState(false);
    const [done, setDone] = useState<string | null>(null);
    const [failed, setFailed] = useState<string | null>(null);
+   // Papers nobody checked (photos not read for betting, a paper our AI could not read): said again at the yes.
+   const warnings = approveWarnings(verdict?.checks ?? []);
 
    const turnDown = async () => {
       if (!verdict?.turnDown) return;
@@ -303,6 +307,7 @@ function RequestCard({
                            className="rounded-lg border border-[#3d1f6e] bg-[#241044] p-2.5 text-sm font-medium text-white placeholder:text-[#a89bb8]"
                         />
                      </label>
+                     <PaperWarnings lines={warnings} />
                      <div className="flex flex-wrap gap-2">
                         <button
                            type="button"

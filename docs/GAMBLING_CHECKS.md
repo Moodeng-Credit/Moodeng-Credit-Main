@@ -175,6 +175,10 @@ Since 2026-12-25 the 30-minute sweep finds those histories (the last 60 days) an
 - Our AI not answering at all uses up no try, nor does a run that read something new. One photo Google keeps refusing
   does use one. Photos that failed before start at another place on every try. Otherwise 4 tries, after 0, 2, 8 and 24
   hours (`borrower_statements.photo_check_tries` / `photo_check_at`). After that the line stays and a person looks.
+- The card with the Approve button says which photos are still open and which names were found late, first in "What our
+  checks found" and again before the yes ("Approve anyway?"). It never stops an approval. The same lines stand above "Allow one loan" and
+  "Looks good" (`src/app/admin/PaperWarnings.tsx`). They cover money histories, proofs of income and proof links. It reads
+  `public.admin_paper_checks` (`not_checked`); the words are in `src/app/admin/paperCheckLines.ts`.
 - By hand: `kyc-cross-check {"statement_photo_recheck": "<statement id>", "dry": true}` reads them, says it and changes
   nothing. `"run"` instead of an id does what the sweep does. `"start": true` starts one history now, or says
   why not.
