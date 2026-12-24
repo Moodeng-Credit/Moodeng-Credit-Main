@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LOCALE_STORAGE_KEY } from '@/i18n/translations';
+import { PHP_RATE_KEY } from '@/lib/useUsdcRate';
 import { suggestedBuyAmount } from '@/views/repay/gcryptoBuyAmount';
 import { gcryptoGuideHref } from '@/views/repay/RepayStory';
 
@@ -62,6 +63,25 @@ describe('the public GCrypto guide (moodeng.app/gcrypto)', () => {
       expect(text('pesos-php')).toBe('₱1,090');
       await open('/gcrypto/16.50', null);
       expect(shown('pesos')).toBe(false);
+   });
+
+   it('uses the rate the app kept, but not an old or broken one', async () => {
+      const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+      const keep = (value: string) => window.localStorage.setItem(PHP_RATE_KEY, value);
+      keep(JSON.stringify({ rate: 64.13, rateOn: daysAgo(1) }));
+      await open('/gcrypto/16.50', null);
+      expect(text('pesos-php')).toBe('₱1,080');
+      for (const bad of [
+         JSON.stringify({ rate: 64.13, rateOn: daysAgo(9) }),
+         JSON.stringify({ rate: 5, rateOn: daysAgo(1) }),
+         '{',
+         'null'
+      ]) {
+         keep(bad);
+         await open('/gcrypto/16.50', null);
+         expect(shown('pesos'), bad).toBe(false);
+      }
+      window.localStorage.removeItem(PHP_RATE_KEY);
    });
 
    it('without an amount: no made-up numbers', async () => {
