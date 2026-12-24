@@ -25,7 +25,7 @@ import { countedRiskFacts } from './linkedRead.ts';
 import { withOthersPapers, withSender } from './notAddingUpLoad.ts';
 import { payLandedOf, saysNotLanded } from './payLanded.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
-import { bettingNotes, bettingView } from './photoGambling.ts';
+import { bettingNotes, bettingView, unusedPhotoNotes } from './photoGambling.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
 import { loadUnreadPapers } from './unreadPapers.ts';
 
@@ -149,7 +149,8 @@ export const statementProofLine = (s: Facts): string => {
    const head = `${statementApp(s.source_app)} statement${shortDate(s.at) ? ` (${shortDate(s.at)})` : ''}`;
    if (s.status === 'no_statement' || s.status === 'alternative') {
       const failed = strs(s.problems).includes('read_failed');
-      return `${head}: ${failed ? 'could not check the files (a person looks)' : s.status === 'alternative' ? 'no statement, other proof given' : 'no statement'}`;
+      const said = failed ? 'could not check the files (a person looks)' : s.status === 'alternative' ? 'no statement, other proof given' : 'no statement';
+      return `${head}: ${[said, ...unusedPhotoNotes(s)].join(' · ')}`;
    }
    if (s.status === 'open') return `${head}: not finished`;
    const days = Math.min(30, Math.max(0, Number(s.days_covered) || 0));

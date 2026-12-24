@@ -10,7 +10,7 @@
 //   "betting ₱0" is only said when every photo was read line by line for betting; else "2 of 3 photos couldn’t be
 //   checked for gambling" stands in its place (photoGambling.ts).
 // Pure functions first (vitest imports this file); the loaders take any Supabase client.
-import { type BettingFacts, bettingNotes, bettingView, type MarkedFile } from './photoGambling.ts';
+import { type BettingFacts, bettingNotes, bettingView, type MarkedFile, unusedPhotoNotes } from './photoGambling.ts';
 import { addDays, manilaToday, RECENT_DAYS } from './statementCoverage.ts';
 
 export type StatementRow = BettingFacts & {
@@ -54,9 +54,11 @@ export const monthOnlyEnd = (s: { status: string; date_to?: string | null; submi
 export const statementTeamLine = (row: StatementRow | null, fresh: boolean): string => {
    if (!row || !fresh) return '🧾 no fresh statement (old app)';
    // They gave files but our read kept failing (outage): not "no statement", the files are waiting for a person.
-   if (row.status === 'no_statement' && Array.isArray(row.problems) && row.problems.includes('read_failed')) return STATEMENT_COULD_NOT_CHECK;
+   const photos = unusedPhotoNotes(row);
+   if (row.status === 'no_statement' && Array.isArray(row.problems) && row.problems.includes('read_failed'))
+      return [STATEMENT_COULD_NOT_CHECK, ...photos].join(' · ');
    if (row.status === 'no_statement' || row.status === 'alternative') {
-      return `🧾 no statement — ${ALT_WORDS[row.alternative ?? 'none'] ?? 'none'}`;
+      return [`🧾 no statement — ${ALT_WORDS[row.alternative ?? 'none'] ?? 'none'}`, ...photos].join(' · ');
    }
    const head = row.status === 'complete' ? '🧾 30 days' : row.status === 'partial' ? '🧾 partial' : '🧾 not finished';
    const notes = bettingNotes(bettingView(row));

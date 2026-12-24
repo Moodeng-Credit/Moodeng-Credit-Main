@@ -58,10 +58,10 @@ import { tellAboutQuestions } from '../_shared/questionsNudge.ts';
 import { secondListenOne, secondListenRun } from '../_shared/secondListener.ts';
 import { postStatementCard } from '../_shared/statementCard.ts';
 import { gamblingBench } from '../_shared/statementGambling.ts';
-import { recheckDeps, recheckStatementPhotos, startStatementRecheck } from '../_shared/statementPhotoRecheck.ts';
+import { recheckDeps, recheckStatementPhotos, startOneRecheck, startStatementRecheck } from '../_shared/statementPhotoRecheck.ts';
 import { statementBench } from '../_shared/statementRead.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
-import { callSelf, regradeWithMain, videoRetry } from '../_shared/videoRetry.ts';
+import { regradeWithMain, videoRetry } from '../_shared/videoRetry.ts';
 import { streetKey } from './address.ts';
 
 // KYC cross-check. Pulls every Didit KYC session (declined attempts too), stores the identity Didit
@@ -666,10 +666,7 @@ serve(async (req) => {
       const dry = body.dry === true;
       if (body.statement_photo_recheck === 'run') return jsonResponse({ started: await startStatementRecheck(svc, { dry }) });
       if (!UUID_RE.test(body.statement_photo_recheck)) return jsonResponse({ error: 'bad id' }, 400);
-      if (body.start === true && !dry) {
-         callSelf({ statement_photo_recheck: body.statement_photo_recheck, again: true });
-         return jsonResponse({ started: true });
-      }
+      if (body.start === true && !dry) return jsonResponse(await startOneRecheck(recheckDeps(svc), body.statement_photo_recheck));
       return jsonResponse(await recheckStatementPhotos(recheckDeps(svc), body.statement_photo_recheck, { dry, again: body.again === true }));
    }
    // The salary on a COE the grader scored 9+, for the credit ladder (_shared/coeSalary.ts):

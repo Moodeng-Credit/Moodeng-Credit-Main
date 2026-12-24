@@ -42,6 +42,16 @@ export type StatementFacts = BettingFacts & {
    problems?: string[] | null;
 };
 
+/** What is worth a look about betting: found, only the AI says so, or photos nobody checked. Pure. */
+const bettingWorries = (s: StatementFacts): string[] => {
+   const bet = bettingView(s);
+   return [
+      ...(bettingFound(bet) ? ['betting'] : []),
+      ...(bet.maybe.length ? ['maybe betting'] : []),
+      ...(bet.unchecked ? ['photos not checked for gambling'] : [])
+   ];
+};
+
 /**
  * What the team should look at in one statement; [] = a complete statement with money in, no other name, no
  * betting (and every photo checked for it), no other lenders, opened. The step's own UX notes (problems like
@@ -50,16 +60,16 @@ export type StatementFacts = BettingFacts & {
 export const statementWorries = (s: StatementFacts): string[] => {
    if (s.status === 'open') return ['not finished'];
    if (s.status === 'no_statement' || s.status === 'alternative') {
-      return [Array.isArray(s.problems) && s.problems.includes('read_failed') ? 'could not check the files' : 'no statement'];
+      return [
+         Array.isArray(s.problems) && s.problems.includes('read_failed') ? 'could not check the files' : 'no statement',
+         ...bettingWorries(s)
+      ];
    }
    const out: string[] = [];
    if (s.status === 'partial') out.push('partial');
    if (s.unlock === 'failed') out.push('could not open');
    if (!(Number(s.income_in_php) > 0)) out.push('no money in');
-   const bet = bettingView(s);
-   if (bettingFound(bet)) out.push('betting');
-   if (bet.maybe.length) out.push('maybe betting');
-   if (bet.unchecked) out.push('photos not checked for gambling');
+   out.push(...bettingWorries(s));
    if (Number(s.lender_out_php) > 0) out.push('other lenders');
    if (s.holder_match === false) out.push('other name on it');
    return out;

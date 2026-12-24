@@ -4,7 +4,7 @@ import { incomeDocumentUrl } from '@/app/admin/adminSupabase';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-import { bettingNotes, bettingView, type MarkedFile } from '../../../../supabase/functions/_shared/photoGambling';
+import { bettingNotes, bettingView, type MarkedFile, unusedPhotoNotes } from '../../../../supabase/functions/_shared/photoGambling';
 
 // "Statements" on /admin/user/:id (statement step, spec 3.11 update): every 30-day history the borrower gave,
 // newest first: date range, days covered, money in, betting, other lenders, how a locked file was opened, and
@@ -47,7 +47,7 @@ const bkk = (iso: string) =>
 export function statementText(s: AdminStatement): string {
    const when = s.submitted_at ? bkk(s.submitted_at) : 'not sent';
    if (s.status === 'no_statement' || s.status === 'alternative')
-      return `${when} · no statement (${s.alternative ?? 'nothing sent instead'})${s.loan_id ? ' · at a request' : ''}`;
+      return [`${when} · no statement (${s.alternative ?? 'nothing sent instead'})`, ...unusedPhotoNotes(s), ...(s.loan_id ? ['at a request'] : [])].join(' · ');
    const parts = [
       when,
       s.status === 'open' ? 'open' : s.status,
