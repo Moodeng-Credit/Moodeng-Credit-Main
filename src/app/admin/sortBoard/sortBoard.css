@@ -1,0 +1,647 @@
+/* New applicants → Sort: names dragged into Approve or Reject. The shared look (tray, boxes, chips, buttons,
+   states) is bento.css; this is only what this board adds. Mint is the one new colour: the good-fit side, as blush is
+   the other. */
+.sb {
+   --sb-mint: #d6f3e2;
+   --sb-mint-edge: #a5dcc0;
+   position: relative;
+}
+.sb-how {
+   max-width: 62ch;
+   margin-bottom: 14px;
+}
+.sb-label {
+   margin-bottom: 6px;
+   color: var(--bento-ink2);
+   font-size: 15px;
+   font-weight: 700;
+}
+.sb-count {
+   display: inline-block;
+   color: var(--bento-purple);
+   font: 800 1em/1 var(--bento-title);
+   font-variant-numeric: tabular-nums;
+}
+
+/* ── The three lists. On a phone one shows at a time (the dock picks); wide, all three side by side. ── */
+.sb-area {
+   display: none;
+   min-width: 0;
+}
+.sb-area[data-shown] {
+   display: block;
+}
+.sb-area-head {
+   padding: 6px 6px 0;
+}
+.sb-area-head h2 {
+   display: flex;
+   align-items: center;
+   gap: 8px;
+   font-size: 24px;
+   outline: none;
+}
+.sb-area-icon {
+   width: 26px;
+   height: 26px;
+   flex: none;
+   padding: 4px;
+   border-radius: 50%;
+   background: var(--bento-taro);
+   color: var(--bento-purple);
+   stroke-width: 3.2;
+}
+.sb-area[data-side='yes'] .sb-area-icon {
+   background: var(--bento-ok);
+   color: #fff;
+}
+.sb-area[data-side='no'] .sb-area-icon {
+   background: var(--bento-bad);
+   color: #fff;
+}
+.sb-forall {
+   margin: 10px 6px 0;
+}
+.sb-list {
+   display: grid;
+   gap: 10px;
+   margin-top: 10px;
+}
+.sb-empty {
+   margin-top: 10px;
+   padding: 22px 16px;
+   border-radius: 20px;
+   outline: 3px dashed var(--bento-taro-edge);
+   outline-offset: -3px;
+   color: var(--bento-ink2);
+   text-align: center;
+}
+
+.sb[data-wide] .sb-areas {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
+   align-items: start;
+   gap: 14px;
+}
+.sb[data-wide] .sb-area {
+   padding: 10px;
+   border-radius: 30px;
+}
+/* The two sides stay on screen while the middle list scrolls, so a name can be dropped from anywhere. */
+.sb[data-wide] .sb-area:not([data-side='wait']) {
+   position: sticky;
+   top: calc(var(--bento-top-h, 92px) + 10px);
+   max-height: calc(100dvh - var(--bento-top-h, 92px) - 150px);
+   min-height: 220px;
+   overflow-y: auto;
+   scrollbar-width: thin;
+}
+.sb[data-wide][data-dragging] .sb-area:not([data-from]) {
+   outline: 3px dashed var(--bento-taro-edge);
+   outline-offset: -3px;
+}
+.sb[data-wide] .sb-area[data-over]:not([data-from]) {
+   outline: 4px solid var(--bento-purple);
+   outline-offset: -4px;
+   background: #f4edff;
+}
+.sb[data-wide] .sb-area[data-side='yes'][data-over]:not([data-from]) {
+   outline-color: var(--bento-ok);
+   background: var(--sb-mint);
+}
+.sb[data-wide] .sb-area[data-side='no'][data-over]:not([data-from]) {
+   outline-color: var(--bento-bad);
+   background: var(--bento-blush);
+}
+
+/* ── One person ── */
+.sb-card {
+   padding: 12px;
+   /* A press must lift the name, not select text or open the iOS callout; up and down still scrolls. */
+   touch-action: pan-y;
+   -webkit-touch-callout: none;
+   -webkit-user-select: none;
+   user-select: none;
+}
+.sb-card :is(img, video) {
+   pointer-events: none;
+   -webkit-user-drag: none;
+}
+.sb-card[data-side='yes'] {
+   background: var(--sb-mint);
+   box-shadow: inset 0 4px 0 var(--sb-mint-edge);
+}
+.sb-card[data-side='no'] {
+   background: var(--bento-blush);
+   box-shadow: inset 0 4px 0 var(--bento-blush-edge);
+}
+.sb-card[data-lifted] {
+   opacity: 0.45;
+   outline: 3px dashed var(--bento-purple);
+   outline-offset: -3px;
+}
+.sb-head {
+   display: flex;
+   align-items: flex-start;
+   gap: 12px;
+   cursor: grab;
+}
+.sb-grip {
+   display: grid;
+   width: 36px;
+   flex: none;
+   align-self: stretch;
+   place-items: center;
+   margin: -6px -6px -6px -8px;
+   border-radius: 12px;
+   color: var(--bento-taro-edge);
+   /* The grip lifts at once, so the page must not scroll from it. */
+   touch-action: none;
+}
+.sb-grip svg {
+   width: 22px;
+   height: 22px;
+   stroke-width: 2.6;
+}
+.sb-face-wrap {
+   position: relative;
+   flex: none;
+}
+.sb-face {
+   width: 56px;
+   height: 56px;
+}
+.sb-place {
+   position: absolute;
+   top: -8px;
+   left: -8px;
+   display: grid;
+   min-width: 26px;
+   height: 26px;
+   place-items: center;
+   padding: 0 6px;
+   border: 2px solid #fff;
+   border-radius: 13px;
+   background: var(--bento-purple);
+   color: #fff;
+   font: 800 15px/1 var(--bento-title);
+   font-variant-numeric: tabular-nums;
+}
+.sb-name {
+   font-size: 20px;
+   overflow-wrap: anywhere;
+}
+.sb-standing {
+   margin-top: 5px;
+}
+.sb-facts {
+   display: grid;
+   gap: 1px;
+   margin-top: 8px;
+   overflow-wrap: anywhere;
+}
+.sb-applied {
+   margin-top: 2px;
+}
+.sb-why {
+   margin-top: 10px;
+}
+.sb-reasons {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px;
+}
+.sb-reason {
+   max-width: 100%;
+   min-height: 44px;
+   padding-block: 6px;
+   line-height: 1.2;
+   text-align: left;
+   white-space: normal;
+}
+.sb-reason > svg {
+   flex: none;
+}
+.sb-reason[data-picked] {
+   background: var(--bento-ink);
+   box-shadow: 0 3px 0 #000;
+   color: #fff;
+}
+.sb-reason-change {
+   color: var(--bento-butter);
+   font-size: 15px;
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+.sb-more {
+   display: flex;
+   width: 100%;
+   min-height: 44px;
+   align-items: center;
+   justify-content: space-between;
+   gap: 10px;
+   margin-top: 4px;
+   border-radius: 12px;
+   color: var(--bento-ink2);
+   font-weight: 700;
+   text-align: left;
+}
+.sb-more-counts {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 2px 14px;
+}
+.sb-more .bento-state {
+   white-space: nowrap;
+}
+/* Beside Put back there is room for the numbers only; the words are in the button's hidden label. */
+.sb[data-wide] .sb-foot .sb-more-word {
+   display: none;
+}
+.sb-chevron {
+   width: 22px;
+   height: 22px;
+   flex: none;
+   transition: transform 0.15s;
+}
+.sb-more[aria-expanded='true'] .sb-chevron {
+   transform: rotate(180deg);
+}
+.sb-details {
+   display: grid;
+   gap: 10px;
+   padding: 2px 0 4px;
+   margin-top: 2px;
+   overflow-wrap: anywhere;
+   cursor: auto;
+   -webkit-user-select: text;
+   user-select: text;
+}
+.sb-details .sb-facts {
+   margin-top: 0;
+}
+.sb-notes {
+   display: grid;
+   gap: 4px;
+   margin-top: 4px;
+   padding-left: 22px;
+   list-style: disc;
+}
+.sb-actions {
+   display: grid;
+   grid-auto-columns: minmax(0, 1fr);
+   grid-auto-flow: column;
+   gap: 8px;
+   margin-top: 8px;
+}
+.sb-foot {
+   display: flex;
+   align-items: center;
+   gap: 10px;
+   margin-top: 10px;
+}
+.sb-foot .sb-act {
+   flex: none;
+}
+.sb-foot .sb-more {
+   min-width: 0;
+   flex: 1;
+   margin-top: 0;
+}
+.sb-details > .sb-facts .sb-standing {
+   margin: 0 0 4px;
+}
+.sb-act {
+   min-height: 48px;
+   padding: 0 10px;
+}
+.sb-act svg {
+   width: 20px;
+   height: 20px;
+   flex: none;
+   stroke-width: 3;
+}
+.sb-act[data-act='yes'] {
+   color: var(--bento-ok);
+}
+.sb-act[data-act='no'] {
+   color: var(--bento-bad);
+}
+.sb[data-wide] .sb-area:not([data-side='wait']) .sb-grip {
+   display: none;
+}
+.sb[data-wide] .sb-area:not([data-side='wait']) .sb-face {
+   width: 44px;
+   height: 44px;
+}
+.sb[data-wide] .sb-area:not([data-side='wait']) .sb-name {
+   font-size: 18px;
+}
+
+/* ── The dock: always at the bottom of the screen. On a phone its three boxes pick the list and take the drop. ── */
+.sb-dock {
+   position: sticky;
+   bottom: calc(8px + env(safe-area-inset-bottom));
+   z-index: 20;
+   margin-top: 16px;
+   padding: 8px;
+   border-radius: 26px;
+   background: #fff;
+   box-shadow:
+      0 6px 0 var(--bento-rim),
+      0 -10px 30px -8px rgb(54 16 128 / 0.35);
+}
+.sb-bins {
+   display: grid;
+   grid-template-columns: repeat(3, minmax(0, 1fr));
+   gap: 6px;
+}
+.sb-bin {
+   display: grid;
+   min-height: 58px;
+   grid-template-columns: auto auto;
+   align-content: center;
+   align-items: center;
+   justify-content: center;
+   gap: 2px 6px;
+   padding: 6px 4px;
+   border-radius: 18px;
+   background: var(--bento-rice);
+   box-shadow: inset 0 4px 0 var(--bento-rice-edge);
+   color: var(--bento-ink);
+   transition:
+      min-height 0.16s,
+      transform 0.16s;
+}
+.sb-bin-icon {
+   width: 20px;
+   height: 20px;
+   justify-self: end;
+   stroke-width: 3.2;
+}
+.sb-bin[data-side='yes'] .sb-bin-icon {
+   color: var(--bento-ok);
+}
+.sb-bin[data-side='no'] .sb-bin-icon {
+   color: var(--bento-bad);
+}
+.sb-bin .sb-count {
+   justify-self: start;
+   font-size: 22px;
+}
+.sb-bin-name {
+   grid-column: 1 / -1;
+   grid-row: 2;
+   font-size: 15px;
+   font-weight: 800;
+   line-height: 1.1;
+   text-align: center;
+}
+.sb-bin[aria-pressed='true'] {
+   background: var(--bento-ink);
+   box-shadow: inset 0 -4px 0 #000;
+   color: #fff;
+}
+.sb-bin[aria-pressed='true'] :is(.sb-count, .sb-bin-icon) {
+   color: var(--bento-butter);
+}
+.sb-count[data-pop] {
+   animation: sb-pop 0.35s ease-out;
+}
+@keyframes sb-pop {
+   40% {
+      transform: scale(1.7);
+   }
+}
+/* A name is in the air: the two boxes it can go to open up. */
+.sb[data-dragging] .sb-bin {
+   min-height: 96px;
+}
+.sb[data-dragging] .sb-bin:not([data-from]) {
+   background: #fffcf5;
+   box-shadow: none;
+   outline: 3px dashed var(--bento-taro-edge);
+   outline-offset: -3px;
+   color: var(--bento-ink);
+}
+.sb[data-dragging] .sb-bin:not([data-from]) .sb-count {
+   color: var(--bento-purple);
+}
+.sb[data-dragging] .sb-bin[data-side='yes']:not([data-from]) {
+   background: var(--sb-mint);
+   outline-color: var(--bento-ok);
+}
+.sb[data-dragging] .sb-bin[data-side='yes']:not([data-from]) .sb-bin-icon {
+   color: var(--bento-ok);
+}
+.sb[data-dragging] .sb-bin[data-side='no']:not([data-from]) {
+   background: var(--bento-blush);
+   outline-color: var(--bento-bad);
+}
+.sb[data-dragging] .sb-bin[data-side='no']:not([data-from]) .sb-bin-icon {
+   color: var(--bento-bad);
+}
+.sb[data-dragging] .sb-bin[data-from] {
+   opacity: 0.5;
+}
+.sb[data-dragging] .sb-bin[data-over]:not([data-from]) {
+   outline-style: solid;
+   outline-width: 4px;
+   transform: translateY(-6px) scale(1.04);
+}
+.sb-dock-go {
+   display: flex;
+   align-items: center;
+   gap: 14px;
+   margin-top: 8px;
+}
+.sb-dock-line {
+   display: none;
+   min-width: 0;
+   flex: 1;
+   padding-left: 10px;
+   font-weight: 700;
+}
+.sb-review {
+   flex: 1;
+}
+/* On a phone the button comes once a name is moved: until then the room is the list's. */
+.sb:not([data-wide]) .sb-dock-go:has(.sb-review:disabled) {
+   display: none;
+}
+.sb-dock .sb-review {
+   min-height: 50px;
+}
+.sb[data-wide] .sb-bins {
+   display: none;
+}
+.sb[data-wide] .sb-dock-go {
+   margin-top: 0;
+}
+.sb[data-wide] .sb-dock-line {
+   display: block;
+}
+.sb[data-wide] .sb-review {
+   flex: none;
+   padding: 0 28px;
+}
+
+/* ── The summary, the sending and the results: one sheet over the board. ── */
+.sb-dialog {
+   width: calc(100vw - 16px);
+   max-width: 560px;
+   max-height: calc(100dvh - 16px);
+   margin: auto auto 8px;
+   padding: 0;
+   overflow: visible;
+   border: 0;
+   background: none;
+}
+.sb-dialog::backdrop {
+   background: rgb(4 0 51 / 0.5);
+}
+@media (min-width: 640px) {
+   .sb-dialog {
+      margin: auto;
+   }
+}
+.sb-dialog-in {
+   display: grid;
+   max-height: calc(100dvh - 16px);
+   gap: 12px;
+   padding: 18px 14px 0;
+   overflow-y: auto;
+   border-radius: 30px;
+   background: #fff;
+   box-shadow: 0 7px 0 var(--bento-rim);
+}
+.sb-dialog-in h2 {
+   font-size: 26px;
+}
+.sb-sums {
+   display: grid;
+   gap: 12px;
+}
+.sb-sum-title {
+   font-size: 20px;
+}
+.sb-sum-title .bento-state {
+   font: inherit;
+}
+.sb-sum-title svg {
+   width: 22px;
+   height: 22px;
+}
+.sb-sum-list {
+   display: grid;
+   gap: 4px;
+   margin-top: 10px;
+}
+.sb-sum-row {
+   display: flex;
+   align-items: flex-start;
+   gap: 10px;
+   padding: 8px;
+   border-radius: 16px;
+   overflow-wrap: anywhere;
+}
+.sb-sum-row[data-failed] {
+   background: var(--bento-blush);
+}
+.sb-sum-face {
+   width: 40px;
+   height: 40px;
+   border-radius: 12px;
+   font-size: 17px;
+}
+.sb-sum-name {
+   font-weight: 800;
+}
+.sb-outcome {
+   margin-top: 2px;
+   align-items: flex-start;
+}
+.sb-outcome svg {
+   margin-top: 1px;
+}
+.sb-sum .sb-reason {
+   margin-top: 10px;
+}
+.sb-trouble {
+   padding: 12px 14px;
+   border-radius: 18px;
+   background: var(--bento-blush);
+}
+.sb-dialog-foot {
+   position: sticky;
+   bottom: 0;
+   display: flex;
+   align-items: center;
+   gap: 10px;
+   margin: 0 -14px;
+   padding: 10px 14px calc(16px + env(safe-area-inset-bottom));
+   background: #fff;
+}
+.sb-confirm {
+   min-width: 0;
+   flex: 1;
+}
+
+/* ── The copy of the name that follows the finger. It is drawn on the body, above everything. ── */
+.sb-ghost-layer {
+   position: fixed;
+   inset: 0;
+   z-index: 1000;
+   pointer-events: none;
+}
+.sb-ghost {
+   position: absolute;
+   top: 0;
+   left: 0;
+   display: flex;
+   max-width: min(300px, 80vw);
+   align-items: center;
+   gap: 10px;
+   padding: 8px 16px 8px 8px;
+   border-radius: 20px;
+   background: #fff;
+   box-shadow:
+      0 5px 0 var(--bento-rim),
+      0 20px 30px -8px rgb(54 16 128 / 0.5);
+   will-change: transform;
+}
+.sb-ghost[data-over='yes'] {
+   background: #d6f3e2;
+   box-shadow:
+      0 5px 0 #a5dcc0,
+      0 20px 30px -8px rgb(54 16 128 / 0.5);
+}
+.sb-ghost[data-over='no'] {
+   background: var(--bento-blush);
+   box-shadow:
+      0 5px 0 var(--bento-blush-edge),
+      0 20px 30px -8px rgb(54 16 128 / 0.5);
+}
+.sb-ghost-face {
+   width: 44px;
+   height: 44px;
+}
+.sb-ghost-name {
+   display: block;
+   overflow: hidden;
+   font: 800 18px/1.15 var(--bento-title);
+   text-overflow: ellipsis;
+   white-space: nowrap;
+}
+.sb-ghost-to {
+   display: block;
+   color: var(--bento-ink2);
+   font-size: 15px;
+   font-weight: 700;
+}
+html[data-sb-dragging],
+html[data-sb-dragging] * {
+   cursor: grabbing !important;
+   -webkit-user-select: none !important;
+   user-select: none !important;
+}

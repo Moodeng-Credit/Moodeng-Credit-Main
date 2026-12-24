@@ -41,7 +41,7 @@ import { liveLessons, loadBaseRate, reviewBorrower } from '../_shared/borrowerAi
 import { runBrainLearn } from '../_shared/aiBrainLearn.ts';
 import { runUploadLearn } from '../_shared/uploadLessons.ts';
 import { geminiOnly } from '../_shared/mainAi.ts';
-import { APPLICANTS_URL, applicantButtons, applicantsText, type ApplicantsDay, postParts, rankApplicants } from '../_shared/newApplicants.ts';
+import { APPLICANTS_URL, applicantButtons, applicantsText, type ApplicantsDay, isWaiting, postParts, rankApplicants, SORT_URL } from '../_shared/newApplicants.ts';
 
 // One batch of AI borrower reads: at most `limit` (default 8, max 40) and at most ~110 seconds, 3 at a
 // time. Skips (returns at once) when the switch is off, unless force.
@@ -269,12 +269,42 @@ const sendNewApplicants = async (supabase: SupabaseClient, opts: { day?: unknown
       const chatId = setting('new_applicants_chat_id') || setting('prescreen_chat_id');
       if (!chatId) return { ok: false, error: 'new_applicants_chat_id / prescreen_chat_id not set' };
       const parts = postParts(text);
-      const keyboard = [[{ text: 'Open the full list', url: `${APPLICANTS_URL}?day=${day}` }], ...applicantButtons(list)];
+      const keyboard = [
+         [
+            { text: 'Open the full list', url: `${APPLICANTS_URL}?day=${day}` },
+            { text: 'Approve or reject', url: SORT_URL }
+         ],
+         ...applicantButtons(list)
+      ];
       for (const [i, part] of parts.entries()) await sendTelegramMessage(chatId, part, i === parts.length - 1 ? { inlineKeyboard: keyboard } : {});
    }
    // An older day sent again by hand never moves it back.
    if (day > (setting('new_applicants_last_day') ?? '')) await supabase.from('telegram_bot_settings').upsert({ key: 'new_applicants_last_day', value: day }, { onConflict: 'key' });
    return { ok: true, day, people: list.length, sent: Boolean(text) };
+};
+
+// { event: 'new_applicants', view: true, waiting: true }: only the days that still have someone undecided are read.
+const waitingApplicants = async (caller: SupabaseClient, today: ApplicantsDay) => {
+   const { data, error } = await caller
+      .from('pre_screenings')
+      .select('sent_at')
+      .neq('status', 'open')
+      .is('team_decision', null)
+      .not('user_id', 'is', null)
+      .not('sent_at', 'is', null)
+      .order('sent_at', { ascending: false })
+      .limit(500);
+   if (error) throw new Error(`pre_screenings: ${error.message}`);
+   const days = new Set((data ?? []).map((row: { sent_at: string }) => bangkokDay(new Date(row.sent_at)).key));
+   days.delete(today.day);
+   const others = await Promise.all(
+      [...days].map(async (day) => {
+         const got = await caller.rpc('admin_new_applicants', { p_day: day, p_days: 1 });
+         if (got.error) throw new Error(`admin_new_applicants: ${got.error.message}`);
+         return (got.data as ApplicantsDay).people;
+      })
+   );
+   return [today.people, ...others].flat().filter(isWaiting);
 };
 
 // { event: 'signal_report', dry? }: which signals at funding (AI pre-screen, income doc, call, referral…)
@@ -459,6 +489,8 @@ serve(async (req) => {
          const { data, error } = await caller.rpc('admin_new_applicants', { p_day: isDay(body.day) ? body.day : bangkokDay(new Date()).key });
          if (error) return json({ error: error.code === '42501' ? 'Admins only' : 'failed' }, error.code === '42501' ? 403 : 500);
          const got = data as ApplicantsDay;
+         // The sorting board: everyone who still waits for a yes or no, whatever day they finished.
+         if (body.waiting === true) return json({ day: got.day, days: got.days, waiting: true, people: rankApplicants(await waitingApplicants(caller, got), Date.now()) });
          return json({ day: got.day, days: got.days, people: rankApplicants(got.people, Date.now()) });
       } catch (err) {
          console.error('new_applicants page failed', err instanceof Error ? err.message : err);

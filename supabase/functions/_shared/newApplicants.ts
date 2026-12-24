@@ -119,6 +119,10 @@ const laterPapers = (r: ApplicantRow) => {
 };
 const isNo = (r: ApplicantRow) => r.access === 'rejected' || r.screen?.decision === 'not_fit' || Boolean(r.blocked);
 
+/** Finished, checked, and nobody said yes or no yet: the people on the sorting board. Pure. */
+export const isWaiting = (r: ApplicantRow): boolean =>
+   Boolean(r.screen?.sent_at) && r.screen?.status !== 'sent' && !r.screen?.decision && !isNo(r) && r.access !== 'approved' && !r.borrowed;
+
 type Notes = { good: string[]; bad: string[]; job: string | null; loanFor: string | null; jobShown: boolean; payShown: boolean; clean: boolean; red: number };
 
 const finishedNotes = (r: ApplicantRow, s: ApplicantScreen): Notes => {
@@ -308,6 +312,7 @@ const safely = <T extends object>(build: () => T, id: string): T | { bad: string
 };
 
 export const APPLICANTS_URL = 'https://moodeng.app/admin/new-applicants';
+export const SORT_URL = `${APPLICANTS_URL}?view=sort`;
 const POST_NOTES = 3;
 const dayWords = (day: string) => new Date(`${day}T12:00:00+07:00`).toLocaleDateString('en-GB', { timeZone: 'Asia/Bangkok', weekday: 'long', day: 'numeric', month: 'long' });
 

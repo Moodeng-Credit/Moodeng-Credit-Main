@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { NOT_FIT_REASONS } from '@/app/admin/applicantSorting';
 import { type GoalCheck, goalCheckView } from '@/app/admin/goalCheck';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { newPeople } from '@/app/admin/rulesMap/mapPeople';
@@ -136,16 +137,6 @@ const bkk = (iso: string) =>
    new Date(iso).toLocaleString('en-US', { timeZone: 'Asia/Bangkok', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
-
-// Same reasons as the Telegram card (_shared/preScreening.ts NOT_FIT_REASONS).
-const NOT_FIT_REASONS = [
-   'Vague answers',
-   'Loan for sick family',
-   'Paying other loans',
-   'Income doesn’t match',
-   'Fake-looking document',
-   'Other'
-];
 
 const pill = 'rounded-full bg-[#241044] px-4 py-1.5 text-sm font-black text-[#a89bb8]';
 

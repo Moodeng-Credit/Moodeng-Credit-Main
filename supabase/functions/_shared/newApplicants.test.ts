@@ -1,7 +1,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { BAND_IDS } from './intakeCards.ts';
-import { applicantButtons, type ApplicantRow, type ApplicantScreen, applicantsText, postParts, rankApplicants } from './newApplicants.ts';
+import { applicantButtons, type ApplicantRow, type ApplicantScreen, applicantsText, isWaiting, postParts, rankApplicants } from './newApplicants.ts';
 import { countLine } from './newApplicantsList.ts';
 
 const NOW = Date.parse('2026-12-24T08:00:00Z');
@@ -142,4 +142,20 @@ Deno.test('has a button per ranked person and stays under Telegram’s limit', (
    const parts = postParts(long);
    assert(Math.max(...parts.map((p) => p.length)) <= 3900);
    assertEquals(parts.join('\n\n'), long);
+});
+
+Deno.test('the sorting board holds only people who finished, were checked, and have no yes or no', () => {
+   const waits = (more: Partial<ApplicantRow>) => isWaiting(person('w', { screen: screen(), ...more }));
+   assertEquals(waits({}), true);
+   assertEquals(waits({ access: 'pending' }), true);
+   assertEquals(waits({ screen: screen({ status: 'failed' }) }), true);
+   assertEquals(waits({ screen: null }), false);
+   assertEquals(waits({ screen: screen({ sent_at: null, status: 'open' }) }), false);
+   assertEquals(waits({ screen: screen({ status: 'sent' }) }), false);
+   assertEquals(waits({ screen: screen({ decision: 'good' }) }), false);
+   assertEquals(waits({ screen: screen({ decision: 'not_fit' }) }), false);
+   assertEquals(waits({ access: 'rejected' }), false);
+   assertEquals(waits({ access: 'approved' }), false);
+   assertEquals(waits({ blocked: true }), false);
+   assertEquals(waits({ borrowed: true }), false);
 });
