@@ -156,7 +156,9 @@ export const learnMessage = (
    return lines.join('\n');
 };
 
-const askGemini = async (svc: SupabaseClient, data: unknown, system = LEARN_SYSTEM, title = "THIS WEEK'S NUMBERS"): Promise<unknown> => {
+/** Its thinking counts too: with 2,500 the answer was sometimes cut off in the middle (2026-12-24), and no post went out. */
+const MAX_TOKENS = 8000;
+const askOnce = async (svc: SupabaseClient, data: unknown, system = LEARN_SYSTEM, title = "THIS WEEK'S NUMBERS"): Promise<unknown> => {
    const { data: key } = await svc.rpc('gemini_api_key');
    if (typeof key !== 'string' || !key) throw new Error('no Gemini key');
    const res = await geminiFetch(key, {
@@ -166,7 +168,7 @@ const askGemini = async (svc: SupabaseClient, data: unknown, system = LEARN_SYST
       body: JSON.stringify({
          systemInstruction: { parts: [{ text: withToday(system) }] },
          contents: [{ role: 'user', parts: [{ text: `${title} (JSON):\n${JSON.stringify(data)}` }] }],
-         generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 2500, thinkingConfig: { thinkingLevel: 'medium' } }
+         generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: MAX_TOKENS, thinkingConfig: { thinkingLevel: 'medium' } }
       })
    });
    if (!res.ok) throw new Error(`Gemini ${res.status}`);
@@ -175,6 +177,13 @@ const askGemini = async (svc: SupabaseClient, data: unknown, system = LEARN_SYST
    const out = (json.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
    return JSON.parse(out || '{}');
 };
+
+/** Once more when the answer did not come or could not be read. */
+const askGemini = (...args: Parameters<typeof askOnce>): Promise<unknown> =>
+   askOnce(...args).catch((err) => {
+      console.error('ai_brain_learn: asked again', err instanceof Error ? err.message : err);
+      return askOnce(...args);
+   });
 
 /** What the checks missed since the last run, and what the paper AI should look at because of it. Never throws: the rest of the post goes out. */
 const learnFromMisses = async (svc: SupabaseClient): Promise<{ rows: MissRow[]; lessons: Array<{ lesson: string; why: string }>; lines: string[] }> => {
@@ -207,6 +216,8 @@ const learnFromMisses = async (svc: SupabaseClient): Promise<{ rows: MissRow[]; 
    }
 };
 
+export const NO_ANSWER = '⚠️ The AI did not answer this week, so no new loan lessons were looked for.';
+
 /** The weekly run. dry: nothing saved or posted; returns what it would do. */
 export const runBrainLearn = async (svc: SupabaseClient, opts: { dry?: boolean } = {}) => {
    const [{ data: rows, error: rowsError }, { data: reviews }, { data: lessons }] = await Promise.all([
@@ -217,9 +228,16 @@ export const runBrainLearn = async (svc: SupabaseClient, opts: { dry?: boolean }
    if (rowsError) throw new Error(rowsError.message);
    const existing = (lessons ?? []) as Lesson[];
    const input = learnInput((rows ?? []) as SignalRow[], (reviews ?? []) as ReviewOutcome[], existing);
-   const [answer, missed] = await Promise.all([askGemini(svc, input), learnFromMisses(svc)]);
+   const [answer, missed] = await Promise.all([
+      // No answer twice: the numbers and what the checks missed still go out, and the post says so.
+      askGemini(svc, input).catch((err) => {
+         console.error('ai_brain_learn: no AI answer', err instanceof Error ? err.message : err);
+         return null;
+      }),
+      learnFromMisses(svc)
+   ]);
    const { lessons: proposals, retire, note } = toProposals(answer, existing);
-   const message = learnMessage(input, proposals, retire, existing, note, missed.lines);
+   const message = learnMessage(input, proposals, retire, existing, answer === null ? NO_ANSWER : note, missed.lines);
    if (opts.dry) return { ok: true, dry: true, proposals, retire, missed: missed.lessons, message };
 
    if (proposals.length) {
