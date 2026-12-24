@@ -41,6 +41,7 @@ The full list the checks use is longer. It is made of two parts, added together:
 | Proof of income       | every row of the document, and an AI read of every photo of a money history         | `_shared/incomeDocs.ts`, `_shared/incomeDocPhotos.ts` |
 | 30-day money history  | every row, and an AI read of every photo                                            | `_shared/statementRead.ts`                            |
 | History photos, later | photos of a 30-day money history nobody checked: sent before 2026-12-16, or failed  | `_shared/statementPhotoRecheck.ts`                    |
+| Other photos, later   | photos of a history sent as proof of income or on a proof link that nobody checked  | `_shared/latePaperPhotos.ts`                          |
 | Proof link            | every line of what they send back on a link after the call (since 2026-12-22)       | `_shared/proofBets.ts`                                |
 | Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                                 |
 | Income interview      | the history lines the borrower sends                                                | `_shared/intakeInterviewSignals.ts` (`bettingRead`)   |
@@ -102,7 +103,7 @@ not enough: on 2026-12-13 it saved "betting ₱0" for screenshots that showed a 
 - A payslip photo is not held up by a failed check. If betting lines are seen on one, the team is asked to look.
 - Photos sent before 2026-12-16 were not read this way, so old photo statements say "couldn't be checked".
 - What it costs: about 1 to 2 US cents a photo. In `ai_usage` it is `statement_gambling` and `income_gambling`
-  (pre-screening is `prescreen_gambling`, photos left out are `leftout_gambling`, papers sent later are
+  (pre-screening is `prescreen_gambling`, late reads of proof of income and proof links are `late_paper_gambling`, photos left out are `leftout_gambling`, papers sent later are
   `late_gambling`, history photos read again are `retry_gambling`).
 
 ## Photos they sent and then left out
@@ -149,7 +150,7 @@ has decided on yet, up to 7 days after their grade. It covers the history, photo
 - It waits while questions are out on Messenger, and leaves people alone whom the main AI is about to grade again.
 - Our AI being down or too busy uses up no try. Otherwise there are 6 tries, after 0, 1, 2, 4, 8 and 16 hours. Then the team
   is asked once to open the photos. What stopped a read is in the function's log and in the dry answer (`why`). The count is in `pre_screenings.gambling_tries` / `gambling_tried_at`; a new grade starts at 0.
-- Not covered here: proofs of income (those say "couldn't be checked" and wait for the team), and what can never be
+- Not covered here: proofs of income (they have their own late check, below), and what can never be
   read: a PDF with a password, a file that is too big, a scan with too many pages. The 30-day money history has its own
   late check, below.
 - By hand: `kyc-cross-check {"prescreen_gambling_retry": "<id>", "dry": true}` reads them, says it and changes nothing.
@@ -180,6 +181,34 @@ Since 2026-12-25 the 30-minute sweep finds those histories (the last 60 days) an
   why not.
 - The Fund window makes a fresh risk check when photos were read after the saved one, and the Users page works its
   numbers out again.
+
+## Photos on proof of income and proof links nobody checked
+
+The same gap was open on the two other ways in. On 2026-12-25 63 proofs of income and 12 proof links of the last 90 days had
+history photos nobody had read for betting. Since then the same 30-minute sweep reads them
+(`_shared/latePaperPhotos.ts`), three papers a sweep, both kinds together, twelve photos a call.
+
+- **It decides nothing.** Nobody is turned down, approved, held, closed, graded again or messaged. What it read is kept in a
+  table of its own, `app_private.late_photo_checks`, and never on the paper. The paper's own fields feed rules that act by
+  themselves: `income_documents.flags`, `checks` and `decision` (the automatic approval, `app_private.betting_finds`, the
+  ₱1,000 rule, the holds) and `proof_requests.bet_find` (the same rules, and the loan agreement). **No rule that decides may
+  ever read `late_photo_checks`.**
+- A find is one post to the team per paper, with the person's profile button. Names the paper already said are no news. If
+  some photos could not be read yet, the post says so. What a later try sees on those is on the Approve card, not in a
+  second post.
+- "Could not be read" is never "no betting". A photo counts as read only when Gemini copied lines from it. What Gemini can't
+  read goes to the backup reader: a name it saw is for the team, and the photo still says "not checked".
+- Which papers: `app_private.late_photo_papers`. Proof of income: a money history, or a paper with money rows on it, whose
+  gambling check does not say the photos were checked. Proof link: a money history we asked for, never read or read in part.
+- Left alone: closed accounts, papers that were turned down or sent back, links not sent yet, a paper sent again in a newer
+  one, a paper our reader still has, and betting that was found already. Approved papers are read. A PDF is left to a person.
+- People with a loan request or a loan form open go first, then the fewest tries, then the newest.
+- Tries as above: 4, after 0, 2, 8 and 24 hours, the last 60 days. One try is one go at all its open photos. It is given back
+  only when our AI did not answer at all. Every photo is saved as soon as it is read.
+- By hand: `kyc-cross-check {"late_paper_photos": "<income document or proof request id>", "dry": true}` reads them, says it
+  and changes nothing. `"run"` and `"start": true` work as above.
+- The "Gambling" row lower down on the person page still says what the paper itself says. The late result is on the Approve
+  card.
 
 ## The backup reader
 
