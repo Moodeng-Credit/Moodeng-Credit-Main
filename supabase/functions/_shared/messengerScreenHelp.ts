@@ -7,6 +7,8 @@
 //   screenshot                    an app, an error, a Moodeng page, a chat: a question for the team, whoever sends it
 //   wallet_screen, payment_proof  GCash, GCrypto, a transfer: help with paying back or cashing out when they have a
 //                                 loan. Without one they are applying, and are told what to send instead, as before
+//   meme_or_sticker               a sticker or a greeting card ("Thank you so much!"): never a paper, whoever sends it
+//                                 (2026-12-24: one got "Got it, we're checking it" and "please send this instead")
 //   anything else                 a paper: the usual reply
 // A question gets no "add your papers here". It goes to the team's support ticket at once, and the income AI still reads
 // it quietly ('unasked'): a readable paper with the wrong label is kept. One it can't read, or a receipt or two, is only
@@ -23,7 +25,8 @@ export type PhotoLabel = string | null;
 
 const NO_WORD = new Set(['unchecked', 'unsorted']);
 const MONEY_SCREENS = new Set(['wallet_screen', 'payment_proof']);
-const isPaper = (label: PhotoLabel) => label !== null && label !== 'screenshot' && !MONEY_SCREENS.has(label);
+const STICKER = 'meme_or_sticker';
+const isPaper = (label: PhotoLabel) => label !== null && label !== 'screenshot' && label !== STICKER && !MONEY_SCREENS.has(label);
 
 /** How long the reply waits for the AI's word. One photo usually takes 5 to 15 seconds. */
 export const LABEL_WAIT_MS = 30_000;
@@ -60,12 +63,13 @@ export const photoLabels = (urls: string[]) => {
 };
 
 /**
- * Is this message a question for the team, not a paper? One paper among the photos, or one the AI has no
- * word for, makes it a paper. Pure.
+ * Is this message for the team (a question, a thank-you sticker), not a paper? One paper among the photos, or
+ * one the AI has no word for, makes it a paper. Pure.
  */
 export const asksForHelp = (labels: PhotoLabel[], reason: IntakeReason, hasLoan: boolean): boolean =>
    labels.length > 0 &&
    labels.every((label) => {
+      if (label === STICKER) return true;
       // We asked for a screenshot of the chat their payslip came in: that is what this is.
       if (label === 'screenshot') return reason !== 'payslip_screenshot';
       return label !== null && MONEY_SCREENS.has(label) && hasLoan;
