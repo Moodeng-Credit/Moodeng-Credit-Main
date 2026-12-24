@@ -4,6 +4,8 @@
 //   switch     telegram_bot_settings.statement_photo_reader = 'gemini'. Anything else = off = exactly as before.
 //   on         every picture page (a screenshot, a photo, a scanned PDF's page) is read by Gemini, one picture per call,
 //              the way the test did it. A PDF with text stays with DeepSeek.
+//   slow       a photo with no answer after 25 s (and again after 50 s) is asked once more beside the first call; the photos
+//              that did answer are kept (statementCalls.ts callAskingAgain).
 //   Gemini     never replaced by DeepSeek's numbers, and never part of a send: when one picture can't be read the whole
 //   down       read fails as OURS (readIncomeDoc `failed`), so nobody is judged, or asked again, on half a history.
 //
@@ -12,7 +14,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
-import { type CallOptions, callsError, callWithRetries } from './statementCalls.ts';
+import { callAskingAgain, type CallOptions, callsError } from './statementCalls.ts';
 import { ARM_MAX_OUTPUT_TOKENS, type GeminiPart, geminiTry, STATEMENT_NOTE, statementRequest } from './statementGemini.ts';
 
 export const PHOTO_READER_KEY = 'statement_photo_reader';
@@ -59,7 +61,7 @@ export type PhotoReaderDeps = {
    key: () => Promise<string | null>;
    fetchImpl?: typeof fetch;
    budgetMs?: number;
-   calls?: Omit<CallOptions, 'deadline'>;
+   calls?: Omit<CallOptions, 'deadline' | 'stop'> & { askAgainAtMs?: readonly number[] };
    /** Tokens and tries of each request (Test lab). */
    onUsage?: (u: { input: number; output: number; tries: number }) => void;
    alert?: (source: string, status: number) => Promise<void>;
@@ -75,7 +77,7 @@ export const makePhotoReader = (deps: PhotoReaderDeps): PhotoReader => {
          const now = Date.now();
          const outcomes = await Promise.all(
             photoRequests(photos, together).map((parts) =>
-               callWithRetries(
+               callAskingAgain(
                   (signal) =>
                      geminiTry(key, statementRequest(parts, 'high', now, ARM_MAX_OUTPUT_TOKENS, system), signal, deps.fetchImpl ?? fetch, GEMINI_MODEL, feature),
                   { ...deps.calls, deadline }
@@ -84,6 +86,8 @@ export const makePhotoReader = (deps: PhotoReaderDeps): PhotoReader => {
          );
          for (const o of outcomes) deps.onUsage?.({ input: o.input, output: o.output, tries: o.tries });
          const error = callsError(outcomes);
+         const slow = outcomes.filter((o) => o.asks > 1).length;
+         if (slow) console.warn(JSON.stringify({ evt: 'photo_reader_slow', photos: outcomes.length, asked_again: slow, ms: Date.now() - now, error }));
          if (error) {
             const status = geminiFailureStatus(error);
             if (status) await (deps.alert ?? alertGeminiFailure)('paper photos', status);
