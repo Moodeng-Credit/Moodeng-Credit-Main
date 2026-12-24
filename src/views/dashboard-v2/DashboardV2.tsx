@@ -36,8 +36,8 @@ import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { useLadderLive } from '@/lib/ladderGate';
 import { previewMonthGrowth } from '@/lib/limitGrowthPreview';
 import { previewLimitWhy } from '@/lib/limitWhy';
-import { isPreviewHost } from '@/lib/previewHost';
 import { oldLoanSample } from '@/lib/oldLoanPlan';
+import { isPreviewHost } from '@/lib/previewHost';
 import { needsHomeScreenForPush } from '@/lib/push/webPushClient';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import { getVerificationUiState } from '@/lib/verificationUiState';
@@ -391,6 +391,7 @@ export default function DashboardV2() {
          plan={oldLoan}
          locale={homeLocale(language, locale)}
          preview={!isReal}
+         canBorrow={canRequest}
          onStarted={() => {
             if (authUser?.id) void dispatch(getUserLoans({ userId: authUser.id }));
          }}

@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { newLoanLine, type OldLoanPlanRow, planState, planTotals } from '@/app/admin/oldLoanPlans';
+import { limitLine, newLoanLine, type OldLoanPlanRow, planState, planTotals, undoLimit } from '@/app/admin/oldLoanPlans';
 import type { LocaleCode } from '@/i18n/translations';
 import { fixedRepayment, maximumRepayment } from '@/lib/loanPricing';
 import { oldLoanSample, oldLoanSplitLine, oldLoanWords, parseOldLoanPlan, withOldLoanExtra } from '@/lib/oldLoanPlan';
@@ -19,7 +19,7 @@ const { default: OldLoanPlansSection } = await import('@/app/admin/OldLoanPlansS
 const { default: OldLoanCard } = await import('@/views/dashboard-v2/components/OldLoanCard');
 
 const LOCALES: LocaleCode[] = ['en', 'fil', 'id', 'th', 'vi'];
-const offered = { status: 'offered', owed: 16.5, paid: 0, left: 16.5, per_loan: 1, extra: 0 };
+const offered = { status: 'offered', owed: 16.5, paid: 0, left: 16.5, per_loan: 1, extra: 0, limit: 15, borrow: 15 };
 // Made-up people.
 const row = (more: Partial<OldLoanPlanRow> = {}): OldLoanPlanRow => ({
    id: 'p1',
@@ -66,9 +66,12 @@ describe('the server’s answer', () => {
          paid: 1,
          left: 15.5,
          perLoan: 1,
-         extra: 1
+         extra: 1,
+         limit: 15,
+         borrow: 15
       });
-      for (const bad of [null, undefined, 'x', {}, { ...offered, status: 'cancelled' }, { ...offered, left: null }]) expect(parseOldLoanPlan(bad)).toBeNull();
+      for (const bad of [null, undefined, 'x', {}, { ...offered, status: 'cancelled' }, { ...offered, left: null }])
+         expect(parseOldLoanPlan(bad)).toBeNull();
    });
 });
 
@@ -82,19 +85,58 @@ describe('the words', () => {
          expect(words.example, locale).toContain('$17.50');
          expect(oldLoanWords(locale, oldLoanSample('active')).left, locale).toContain('$12.50');
          expect(oldLoanSplitLine(locale, 17.5, 1), locale).toMatch(/\$16\.50.*\$1/);
+         expect(oldLoanWords(locale, oldLoanSample('high')).restart, locale).toContain('$15');
+         expect(oldLoanWords(locale, oldLoanSample('active')).why, locale).toContain('$1');
          expect(JSON.stringify(words)).not.toMatch(/mahjid|scam|forgiv/i);
       }
    });
 });
 
+describe('their own numbers', () => {
+   const plan = (more: Record<string, unknown>) => {
+      const read = parseOldLoanPlan({ ...offered, ...more });
+      if (!read) throw new Error('no plan');
+      return oldLoanWords('en', read);
+   };
+   it('$15 pays back $17.50, a $10 limit pays back $12', () => {
+      expect(plan({}).example).toBe('Borrow $15, pay back $17.50');
+      expect(plan({ limit: 10, borrow: 10, owed: 11, left: 11 }).example).toBe('Borrow $10, pay back $12');
+      expect(plan({ status: 'active', extra: 1, borrow: 20, limit: 20 }).example).toBe('Borrow $20, pay back $23');
+      expect(plan({ status: 'active', extra: 0.5, left: 0.5 }).example).toBe('Borrow $15, pay back $17');
+   });
+   it('says the limit starts again only to people whose limit goes down', () => {
+      expect(plan({ limit: 25 }).restart).toBe('Your limit starts again at $15.');
+      expect(plan({}).restart).toBeNull();
+      expect(plan({ limit: 10, borrow: 10 }).restart).toBeNull();
+   });
+   it('leaves the example out when there is nothing to show', () => {
+      for (const more of [{ borrow: undefined }, { borrow: 0 }, { status: 'active', extra: 0 }]) expect(plan(more).example).toBeNull();
+   });
+});
+
 describe('the admin list', () => {
+   it('shows the limit, and what starting or undoing does to it', () => {
+      const at = (more: Partial<OldLoanPlanRow>) => row({ start_limit: 15, ...more });
+      expect(limitLine(at({ limit: 25 }))).toBe('Limit $25, starts again at $15');
+      expect(limitLine(at({ limit: 10 }))).toBe('Limit $10');
+      expect(limitLine(at({ limit: 15, limit_before: 25, status: 'active' }))).toBe('Limit $15, was $25');
+      expect(limitLine(at({ limit: 15, limit_before: null, status: 'active' }))).toBe('Limit $15');
+      expect(limitLine(row())).toBeNull();
+      expect(undoLimit(at({ limit: 15, limit_before: 25, status: 'active' }))).toBe(25);
+      expect(undoLimit(at({ limit: 20, limit_before: 25, status: 'active' }))).toBeNull();
+   });
+
    it('adds up what was closed and what came back', () => {
-      const rows = [row(), row({ id: 'p2', status: 'active', paid: 1, left: 15.5 }), row({ id: 'p3', status: 'done', owed: 11, paid: 11, left: 0 })];
+      const rows = [
+         row(),
+         row({ id: 'p2', status: 'active', paid: 1, left: 15.5 }),
+         row({ id: 'p3', status: 'done', owed: 11, paid: 11, left: 0 })
+      ];
       expect(planTotals(rows)).toEqual({ people: 2, waiting: 1, closed: 27.5, paid: 12, left: 15.5 });
       expect(planState(rows[1]).text).toBe('$15.50 of $16.50 left, $1 a loan');
-      expect(newLoanLine({ loan_id: 'n', amount: 15, total: 17.5, extra: 1, due_date: '2027-01-24T00:00:00Z', funded: true, paid: false })).toBe(
-         'New loan $15 → $17.50 ($1 for the old one), due 24 Jan: open'
-      );
+      expect(
+         newLoanLine({ loan_id: 'n', amount: 15, total: 17.5, extra: 1, due_date: '2027-01-24T00:00:00Z', funded: true, paid: false })
+      ).toBe('New loan $15 → $17.50 ($1 for the old one), due 24 Jan: open');
    });
 });
 
@@ -132,6 +174,32 @@ describe('on screen', () => {
       rpc.mockResolvedValue({ data: [row({ status: 'active', loans })], error: null });
       await act(async () => root.render(createElement(MemoryRouter, null, createElement(OldLoanPlansSection))));
       expect([...box.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Offer it']);
+   });
+
+   it('admin: starting says when it lowers their limit', async () => {
+      rpc.mockResolvedValue({ data: [row({ limit: 25, start_limit: 15 })], error: null });
+      await act(async () => root.render(createElement(MemoryRouter, null, createElement(OldLoanPlansSection))));
+      await press('They said yes');
+      expect(box.textContent).toContain('Their limit starts again at $15.');
+   });
+
+   it('borrower: the big card only while they can borrow, else the thin line', async () => {
+      const show = (canBorrow: boolean) =>
+         act(async () =>
+            root.render(
+               createElement(
+                  QueryClientProvider,
+                  { client: new QueryClient() },
+                  createElement(OldLoanCard, { plan: oldLoanSample('active'), locale: 'en' as LocaleCode, canBorrow, onStarted: vi.fn() })
+               )
+            )
+         );
+      await show(true);
+      expect(box.textContent).toBe(
+         'Your old loan is closedBorrow $15, pay back $17.50The extra $1 pays your old loan.Old loan: $12.50 left'
+      );
+      await show(false);
+      expect(box.textContent).toBe('Old loan: $12.50 left$1 of it is paid with each new loan.');
    });
 
    const card = (onStarted: () => void) =>

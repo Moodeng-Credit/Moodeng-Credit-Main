@@ -7,14 +7,17 @@ import { Link } from 'react-router-dom';
 import { BentoState } from '@/app/admin/bento/Bento';
 import {
    addOldLoanPlan,
+   limitLine,
    loadOldLoanPlans,
    newLoanLine,
    oldLoanLine,
    type OldLoanPlanRow,
    planState,
    planTotals,
+   restarts,
    setOldLoanPlan,
    startedLine,
+   undoLimit,
    usd
 } from '@/app/admin/oldLoanPlans';
 
@@ -24,6 +27,7 @@ function Row({ row, busy, onSet }: { row: OldLoanPlanRow; busy: boolean; onSet: 
    const [ask, setAsk] = useState<'start' | 'cancel' | null>(null);
    const state = planState(row);
    const open = row.status === 'offered';
+   const backTo = undoLimit(row);
    // Undo opens the old loan again: only before a new loan carries the extra (the server says the same).
    const canUndo = open || row.status === 'closed' || (row.status === 'active' && !row.loans.length);
    return (
@@ -36,6 +40,7 @@ function Row({ row, busy, onSet }: { row: OldLoanPlanRow; busy: boolean; onSet: 
                   </Link>
                </h3>
                <p className="mt-1">{oldLoanLine(row)}</p>
+               {limitLine(row) ? <p className="bento-dim">{limitLine(row)}</p> : null}
                {startedLine(row) ? <p className="bento-dim">{startedLine(row)}</p> : null}
                {row.loans.map((l) => (
                   <p className="bento-dim" key={l.loan_id}>
@@ -56,9 +61,9 @@ function Row({ row, busy, onSet }: { row: OldLoanPlanRow; busy: boolean; onSet: 
             <div className="mt-3">
                <p className="font-bold">
                   {ask === 'start'
-                     ? `This closes the old loan now. You then pay the vault ${usd(row.owed)}.`
+                     ? `This closes the old loan now. You then pay the vault ${usd(row.owed)}.${restarts(row) ? ` Their limit starts again at ${usd(row.start_limit ?? 0)}.` : ''}`
                      : row.status === 'active'
-                       ? 'This opens the old loan again, with the same due date.'
+                       ? `This opens the old loan again, with the same due date.${backTo ? ` Their limit is ${usd(backTo)} again.` : ''}`
                        : 'This takes the offer away.'}
                </p>
                <div className="mt-2 flex flex-wrap gap-2">
@@ -121,6 +126,7 @@ export default function OldLoanPlansSection() {
          <h1>Mahjid program</h1>
          <p className="mt-2 max-w-[60ch]">
             For people whose loan money went to Mahjid. We close the old loan, they get a new one, and $1 from each new loan pays us back.
+            Everyone starts again at $15; a lower limit stays.
          </p>
          {failed ? (
             <p className="mt-3 font-bold text-[#b60413]" role="alert">
