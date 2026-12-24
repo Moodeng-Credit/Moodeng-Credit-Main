@@ -27,6 +27,7 @@ import {
 import IdBoardFund from '@/views/dashboard/components/IdBoardFund';
 import ProofAskGate, { useProofAsk } from '@/components/funding/ProofAskGate';
 import FundCheck from '@/components/funding/FundCheck';
+import OldLoanContractNote from '@/components/funding/OldLoanContractNote';
 import SickAnswersPanel from '@/components/funding/SickAnswersPanel';
 import { useBorrowerRead } from '@/components/funding/useBorrowerRead';
 import { type FundLoanTarget, type FundMethod, readFundResume, saveFundResume } from '@/components/funding/fundResume';
@@ -626,6 +627,7 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
             </div>
 
             <SickAnswersPanel loanId={target.loanId} />
+            <OldLoanContractNote userId={target.borrowerUserId ?? null} />
             <FundCheck
                risk={risk}
                links={linkList}

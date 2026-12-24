@@ -18,6 +18,7 @@ const rpc = vi.fn();
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc: (...a: unknown[]) => rpc(...a) }) }));
 vi.mock('posthog-js', () => ({ default: { capture: vi.fn() } }));
 const { default: OldLoanPlansSection } = await import('@/app/admin/OldLoanPlansSection');
+const { default: OldLoanContractNote } = await import('@/components/funding/OldLoanContractNote');
 const { default: OldLoanCard } = await import('@/views/dashboard-v2/components/OldLoanCard');
 
 const LOCALES: LocaleCode[] = ['en', 'fil', 'id', 'th', 'vi'];
@@ -195,6 +196,19 @@ describe('on screen', () => {
       expect(rpc).not.toHaveBeenCalledWith('admin_old_loan_plan_set', expect.anything());
       await press('Yes, close the old loan');
       expect(rpc).toHaveBeenCalledWith('admin_old_loan_plan_set', { p_plan: 'p1', p_action: 'start' });
+   });
+
+   it('Fund window: a red line while the contract is not signed, nothing for anybody else', async () => {
+      const contract = { name: 'Test Person', at: '2026-12-25T03:00:00Z', lang: 'en', body: 'My old loan' };
+      const show = async (answer: unknown, userId: string) => {
+         rpc.mockResolvedValue(answer);
+         await act(async () => root.render(createElement(OldLoanContractNote, { userId })));
+         return box.textContent;
+      };
+      expect(await show({ data: [row({ status: 'active' })], error: null }, 'u1')).toContain('contract not signed yet');
+      expect(await show({ data: [row({ status: 'active', contract })], error: null }, 'u2')).toBe('');
+      expect(await show({ data: [], error: null }, 'u3')).toBe('');
+      expect(await show({ data: null, error: { message: 'not authorized' } }, 'u4')).toBe('');
    });
 
    it('admin: no undo once a new loan carries the extra', async () => {
