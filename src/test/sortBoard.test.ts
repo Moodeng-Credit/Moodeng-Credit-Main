@@ -217,11 +217,18 @@ describe('the board', () => {
       await press(summary.querySelector<HTMLElement>('[aria-label="Change the question for Test 1"]') ?? undefined);
       await type(summary.querySelector<HTMLElement>('textarea') ?? undefined, 'Who else lives with you?');
       expect(get('sort-confirm')[0].textContent).toBe('Confirm: ask 2');
+      // Leaving the box must not close it: the tap on the way to a button would be lost.
+      await act(async () => summary.querySelector<HTMLElement>('textarea')?.blur());
+      await press(
+         [...summary.querySelectorAll<HTMLElement>('.sb-ask-kinds button')].find((el) => el.textContent?.includes('Photo or file'))
+      );
+      await press(summary.querySelector<HTMLElement>('[aria-label="Done with the question for Test 1"]') ?? undefined);
+      expect(summary.querySelector('textarea')).toBeNull();
       readIt();
       await press(get('sort-confirm')[0]);
       // The Filipino line belonged to the AI's words, so it does not go out under changed ones.
       expect(onConfirm.mock.calls[0][0].map((m) => [m.userId, m.side, m.ask])).toEqual([
-         ['u1', 'ask', { en: 'Who else lives with you?', local: null, kind: 'question' }],
+         ['u1', 'ask', { en: 'Who else lives with you?', local: null, kind: 'proof' }],
          ['u2', 'ask', { en: 'What is the loan for?', local: 'Sa Filipino', kind: 'question' }]
       ]);
       await press(get('sort-close')[0]);

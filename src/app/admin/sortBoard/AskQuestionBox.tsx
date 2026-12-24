@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
-import { MessageCircle, Paperclip, Pencil, RefreshCw } from 'lucide-react';
+import { Check, MessageCircle, Paperclip, Pencil, RefreshCw } from 'lucide-react';
 
 import { BentoState } from '@/app/admin/bento/Bento';
 import type { AskBox } from '@/app/admin/sortBoard/sortBoardModel';
@@ -80,7 +80,6 @@ export function AskQuestionBox({
                   data-testid="ask-field"
                   id={id}
                   maxLength={ASK_MAX}
-                  onBlur={() => setTyping(false)}
                   // The Filipino line was made for the AI's words, so it goes once those change.
                   onChange={(e) => set({ ...ask, en: e.target.value, local: null })}
                   onFocus={() => setTyping(true)}
@@ -89,6 +88,17 @@ export function AskQuestionBox({
                   rows={3}
                   value={ask.en}
                />
+               {/* Open until Done: closing when the box loses the cursor would swallow the tap that comes next. */}
+               {typing && ask.en.trim().length >= ASK_MIN ? (
+                  <button
+                     aria-label={`Done with the question for ${name}`}
+                     className="bento-link"
+                     onClick={() => setTyping(false)}
+                     type="button"
+                  >
+                     <Check aria-hidden="true" size={18} strokeWidth={3} /> Done
+                  </button>
+               ) : null}
             </>
          ) : (
             <>
