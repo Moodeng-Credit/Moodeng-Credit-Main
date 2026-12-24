@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildHeartbeat, HeartbeatInput, readDatabaseTelegram } from '../../supabase/functions/_shared/securityHeartbeat';
+import { buildHeartbeat, HeartbeatInput } from '../../supabase/functions/_shared/securityHeartbeat';
 
 const NOW = new Date('2026-07-22T09:00:00.000Z');
 
@@ -13,7 +13,6 @@ const healthy = (): HeartbeatInput => ({
    missingDegradedEnv: [],
    fraudChatIdConfigured: true,
    telegramTokenWorks: true,
-   databaseTelegramKey: 'works',
    databaseAlertsWaiting: 0,
    openFindingsOver7d: 0,
    now: NOW
@@ -32,39 +31,19 @@ describe('buildHeartbeat — healthy', () => {
    });
 });
 
-describe("buildHeartbeat — the database's own bot key", () => {
-   it('a refused key is a failure that says what to do, even while the app key works', () => {
-      const { ok, detail } = buildHeartbeat({ ...healthy(), databaseTelegramKey: 'refused', databaseAlertsWaiting: 2 });
+describe('buildHeartbeat — alerts the database sends itself', () => {
+   it('alerts stuck for over an hour are a failure', () => {
+      const { ok, detail } = buildHeartbeat({ ...healthy(), databaseAlertsWaiting: 2 });
       expect(ok).toBe(false);
-      expect(detail).toContain('🔴 Database alerts: Telegram refuses the bot key saved in the database');
-      expect(detail).toContain('2 alert(s) are waiting');
-      expect(detail).toContain('Vault → TELEGRAM_API_TOKEN');
-      expect(detail).toContain('✅ Telegram delivery:');
-   });
-
-   it('no key saved is a failure', () => {
-      const { ok, detail } = buildHeartbeat({ ...healthy(), databaseTelegramKey: 'missing' });
-      expect(ok).toBe(false);
-      expect(detail).toContain('the database has no bot key saved');
-   });
-
-   it('a working key with alerts stuck for over an hour is a failure', () => {
-      const { ok, detail } = buildHeartbeat({ ...healthy(), databaseAlertsWaiting: 1 });
-      expect(ok).toBe(false);
+      expect(detail).toContain('🔴 Database alerts: 2 team alert(s) have not reached Telegram for over an hour');
       expect(detail).toContain('private.telegram_outbox');
    });
 
-   it('no clear answer is a note, not an alarm', () => {
-      const { ok, detail } = buildHeartbeat({ ...healthy(), databaseTelegramKey: 'unknown' });
+   it('none waiting is fine; not being able to check is a note, not an alarm', () => {
+      expect(buildHeartbeat(healthy()).detail).toContain('✅ Database alerts: none waiting');
+      const { ok, detail } = buildHeartbeat({ ...healthy(), databaseAlertsWaiting: null });
       expect(ok).toBe(true);
-      expect(detail).toContain("🟡 Database alerts: could not check the database's bot key");
-   });
-
-   it('reads the check, and treats anything odd as unknown', () => {
-      expect(readDatabaseTelegram({ key: 'refused', waiting: 3 })).toEqual({ key: 'refused', waiting: 3 });
-      expect(readDatabaseTelegram({ key: 'works', waiting: 0 })).toEqual({ key: 'works', waiting: 0 });
-      expect(readDatabaseTelegram(null)).toEqual({ key: 'unknown', waiting: 0 });
-      expect(readDatabaseTelegram({ key: 'else', waiting: 'x' })).toEqual({ key: 'unknown', waiting: 0 });
+      expect(detail).toContain('🟡 Database alerts: could not check');
    });
 });
 
