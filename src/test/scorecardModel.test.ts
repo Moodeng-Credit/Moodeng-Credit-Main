@@ -1162,6 +1162,8 @@ describe('withMetrics', () => {
    it('leaves metrics empty when the dossier has no copy of that send', () => {
       expect(withMetrics([send], [{ created_at: '2026-12-02T00:00:00Z', metrics: { net_pay: 1 } }])[0].metrics).toBeNull();
       expect(withMetrics([send], null)[0].metrics).toBeNull();
+      // The loans the server found on a payslip reach the "What doesn't add up" box (dropped here until 2026-12-24).
+      expect(withMetrics([{ ...send, doc_checks: { loans: { taken: 1 } } }], null)[0].doc_checks).toEqual({ loans: { taken: 1 } });
    });
 });
 

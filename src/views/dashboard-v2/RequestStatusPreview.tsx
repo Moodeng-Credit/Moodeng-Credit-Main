@@ -49,6 +49,9 @@ const STATES: Record<string, { request: DraftRequest | SentRequest; card: Reques
    amount: { request: sent, card: { key: 'amount', now: 1, items: [] } },
    call: { request: sent, card: { key: 'call', now: 1, items: [] } },
    missed_call: { request: sent, card: { key: 'missed_call', now: 1, items: [] } },
+   // A question of ours is open: not complete, held or already with moo-lenders (seen).
+   question: { request: sent, card: { key: 'needs_you', now: 1, items: [{ kind: 'question' }] } },
+   question_on_board: { request: sent, card: { key: 'needs_you', now: 1, items: [{ kind: 'question' }], seen: true } },
    on_board: { request: sent, card: { key: 'on_board', now: 3, items: [] } }
 };
 

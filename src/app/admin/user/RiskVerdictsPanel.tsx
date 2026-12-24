@@ -55,7 +55,7 @@ function VerdictBody({ row, landing }: { row: RiskVerdictRow; landing: unknown }
          ) : null}
          {row.ai?.ask_on_call.length ? (
             <div>
-               <p className="text-[13px] font-semibold text-[#a89bb8]">Ask on the call</p>
+               <p className="text-[13px] font-semibold text-[#a89bb8]">{row.stage === 'pre_fund' ? 'Still open, for the team' : 'Ask on the call'}</p>
                <ul className="mt-0.5 list-disc pl-5 text-sm text-[#cfc6dd]">
                   {row.ai.ask_on_call.map((q) => (
                      <li key={q}>{q}</li>

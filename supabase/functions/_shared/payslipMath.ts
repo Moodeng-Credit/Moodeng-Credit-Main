@@ -1,5 +1,7 @@
-// A payslip's money and whether it adds up. Pure, with no imports: the website's checks read this too, and incomeDocs.ts
+// A payslip's money and whether it adds up. Pure, and light to import: the website's checks read this too, and incomeDocs.ts
 // (which re-exports it) brings a PDF reader along.
+import { settledByLines } from './payslipLines.ts';
+
 type Nullable<T> = T | null;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -70,10 +72,15 @@ export const payslipAddsUp = (p: Nullable<Payslip>): boolean | null =>
  * Some payslips (2026-12-15, a "Gross to net" pay advice) print the tax under its own heading, outside TOTAL
  * DEDUCTIONS: net = gross − deductions − tax. A tax refund is printed there with a minus and is added back. So when
  * what is missing is exactly a printed tax block, either way, the total takes it in. Anything else still doesn't
- * add up. Pure.
+ * add up.
+ *
+ * Last, its own lines (2026-12-24): a total printed after a "Claim from previous month" was taken out of it made a real
+ * payslip red, although every other line came to exactly gross minus take-home (payslipLines.ts settledByLines). Pure.
  */
 export const reconcilePayslip = (p: Payslip): Payslip => {
-   if (payslipAddsUp(p) !== false || !p.deduction_sections?.length) return p;
+   if (payslipAddsUp(p) !== false) return p;
+   const settled = settledByLines({ gross: p.gross_pay, net: p.net_pay, total: p.total_deductions }, p.deduction_lines ?? []);
+   if (!p.deduction_sections?.length) return settled == null ? p : { ...p, total_deductions: settled };
    const sum = round2(p.deduction_sections.reduce((s, x) => s + x.amount, 0));
    const totals = [sum];
    if (p.total_deductions != null) {
@@ -82,5 +89,6 @@ export const reconcilePayslip = (p: Payslip): Payslip => {
       }
    }
    const right = totals.find((t) => t >= 0 && payslipAddsUp({ ...p, total_deductions: t }));
-   return right === undefined ? p : { ...p, total_deductions: right };
+   const total = right ?? settled;
+   return total == null ? p : { ...p, total_deductions: total };
 };

@@ -70,7 +70,8 @@ describe('home screen card', () => {
    });
    it('asks one by one, saves each the /documents way, then says thanks', async () => {
       await show();
-      expect(el.textContent).toContain('Sent Dec 16');
+      expect(el.textContent).toContain('Your papers aren’t complete yet');
+      expect(el.textContent).toContain('About the paper you sent Dec 16.');
       expect(el.textContent).toContain('Add files');
       type('I only have one');
       await send();

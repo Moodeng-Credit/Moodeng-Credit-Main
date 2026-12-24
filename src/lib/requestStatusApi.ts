@@ -25,15 +25,19 @@ export async function fetchMyRequestStatus(): Promise<MyRequestStatus | null> {
    }
 }
 
+const openQuestion = (): Promise<boolean | null> => fetchPaperQuestions().then((q) => (q === undefined ? null : q !== null));
+
 /** The papers and the things we asked for, only where the state depends on them. */
 export async function readRequest(userId: string, request: RequestInMotion | null): Promise<RequestStatusRead> {
    const needsPapers = request?.stage === 'draft' || (request?.stage === 'sent' && request.hold === 'info');
-   if (!request || !needsPapers) return { request, papers: null, info: null, asks: false };
+   if (!request) return { request, papers: null, info: null, asks: false };
+   // Any sent request can have a question open, on the board too (George, 2026-12-24: say it isn't complete).
+   if (!needsPapers) return { request, papers: null, info: null, asks: await openQuestion() };
    const [papers, info, asks] = await Promise.all([
       fetchMyPapers(papersReason(request.reason, keptSickAnswers(userId, request.reason))),
       request.stage === 'sent' ? fetchInfoNeeded().then((r) => r?.info ?? null) : Promise.resolve(null),
       // An unsent request has its questions on the papers themselves (my_papers).
-      request.stage === 'sent' ? fetchPaperQuestions().then((q) => (q === undefined ? null : q !== null)) : Promise.resolve(false)
+      request.stage === 'sent' ? openQuestion() : Promise.resolve(false)
    ]);
    return { request, papers, info, asks };
 }

@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { buildEmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { EmmaChecklistBlock } from '@/app/admin/scorecard/EmmaChecklistBlock';
 import { EvidenceCardBody } from '@/app/admin/scorecard/EvidenceCard';
+import { MissedByChecks } from '@/app/admin/scorecard/MissedByChecks';
 import { readMoneyAnswers } from '@/app/admin/scorecard/moneyAsks';
 import { NotAddingUpBlock } from '@/app/admin/scorecard/NotAddingUpBlock';
 import { doubtInput, videoInput, withJobDoubt, withSender } from '@/app/admin/scorecard/notAddingUpInput';
@@ -249,6 +250,7 @@ export default function BorrowerScorecard({
    return (
       <section className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-white" data-testid="borrower-scorecard" ref={ref}>
          {doubts ? <NotAddingUpBlock doubts={doubts} narrow={narrow} /> : null}
+         {doubts ? <MissedByChecks key={`missed-${userId}`} userId={userId} /> : null}
          {!card ? (
             <>
                <p className="text-lg font-bold">What is covered</p>
