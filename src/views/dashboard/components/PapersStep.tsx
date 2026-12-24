@@ -751,14 +751,6 @@ function PaperRow({
                   ) : null}
                </>
             ) : null}
-            {strip && guide ? (
-               <GuideStrip
-                  label={two ? twoWords.sheetTitle : sheetFor(guide, language).title}
-                  onOpen={() => openSheet('strip')}
-                  shots={strip}
-                  tall
-               />
-            ) : null}
             {paper.code === 'locked_pdf' && paper.state === 'not_enough' && !busy ? (
                <div className="flex gap-2">
                   <input
@@ -815,6 +807,15 @@ function PaperRow({
                          ? copy.upload
                          : copy.uploadAgain}
                </button>
+            ) : null}
+            {/* Under the button (2026-12-25): in Filipino the button was cut off on a 360x640 phone. Its first tap shows the same pictures. */}
+            {strip && guide ? (
+               <GuideStrip
+                  label={two ? twoWords.sheetTitle : sheetFor(guide, language).title}
+                  onOpen={() => openSheet('strip')}
+                  shots={strip}
+                  tall
+               />
             ) : null}
             {two && over && canUpload && !filling && onAskLess ? (
                <button

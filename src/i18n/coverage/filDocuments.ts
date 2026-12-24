@@ -168,6 +168,8 @@ export const filipinoCoverageDocuments: Record<string, string> = {
    'Sorry, please send it again': 'Pasensya na, paki-send ulit',
    'We couldn’t read your document — the problem was on our side.': 'Hindi namin nabasa ang document mo. Sa amin ang problema.',
    'We need a clearer document before the team can review it.': 'Kailangan namin ng mas malinaw na document bago ito tingnan ng team.',
+   // FIL: native check
+   'We need a different paper before the team can review it.': 'Kailangan namin ng ibang papel bago ito tingnan ng team.',
    'What to send:': 'Ano ang ise-send:',
    'Why:': 'Bakit:',
    'Your latest payslip, or your GCash, Maya or bank history showing your name and the money you receive.':

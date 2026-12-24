@@ -219,6 +219,37 @@ describe('moodeng.app/send/<token>', () => {
       await mount(page());
       expect(text()).toContain('add screenshots of the pages');
    });
+   it('a clear photo of the wrong thing: the real reason, never "a clearer photo"', async () => {
+      api.fetchSendLink.mockResolvedValue(open({ stage: 'unclear', files: 1, sent_at: '', reason: 'not_financial' }));
+      await mount(page());
+      expect(text()).toContain('I need a different paper');
+      expect(text()).toContain('This isn’t a money paper. Send your payslip, or your GCash or bank history.');
+      expect(text()).not.toContain('clearer photo');
+      expect(button('Choose photos or files')).toBeTruthy();
+      // A reason the page has no words for, or a blurry photo: as before.
+      for (const reason of ['unreadable', 'something_new', 'DROP TABLE']) {
+         await act(async () => root.unmount());
+         root = createRoot(container);
+         api.fetchSendLink.mockResolvedValue(open({ stage: 'unclear', files: 1, sent_at: '', reason }));
+         await mount(page());
+         expect(text()).toContain('I can’t read this one');
+         expect(text()).toContain('Add a clearer photo, or a different paper.');
+      }
+   });
+   it('while it is read: "stay about 1 minute" (our questions come after); still reading after 2.5 minutes: they may leave', async () => {
+      api.fetchSendLink.mockResolvedValue(open({ stage: 'checking', files: 1, sent_at: new Date().toISOString() }));
+      await mount(page());
+      await settle(20);
+      expect(text()).toContain('Stay here about 1 minute. I may have a question for you.');
+      expect(text()).not.toContain('You can close this page');
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      api.fetchSendLink.mockResolvedValue(open({ stage: 'checking', files: 1, sent_at: new Date(Date.now() - 151_000).toISOString() }));
+      await mount(page());
+      await settle(20);
+      expect(text()).toContain('You can close this page and go back.');
+      expect(text()).not.toContain('Stay here');
+   });
    it('an unknown link, an old link, and no internet are three different things', async () => {
       for (const [answer, says] of [
          [null, 'This link doesn’t work'],

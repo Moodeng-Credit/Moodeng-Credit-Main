@@ -106,6 +106,13 @@ describe('/send link page (no sign-in)', () => {
       expect(link(2).last).toEqual({ stage: 'got', files: 1, sent_at: '', questions: 2 });
       expect(link(0).last).toEqual({ stage: 'got', files: 1, sent_at: '' });
    });
+   it('keeps why a paper was refused as a code only; an older server gives none', () => {
+      const refused = (reason?: unknown) =>
+         parseSendLink({ stage: 'open', folder: 'f', paper: null, last: { stage: 'unclear', files: 1, sent_at: '', reason } })!.last;
+      expect(refused('not_financial')).toEqual({ stage: 'unclear', files: 1, sent_at: '', reason: 'not_financial' });
+      for (const not of [undefined, null, 7, '', 'Juan Dela Cruz sent a loan app screen'])
+         expect(refused(not)).toEqual({ stage: 'unclear', files: 1, sent_at: '' });
+   });
    const page = (l: ReturnType<typeof link>) => act(() => root.render(h(MemoryRouter, null, h(SendPage, { preview: { link: l } }))));
    it('sends them to Moodeng to answer', () => {
       page(link(2));
