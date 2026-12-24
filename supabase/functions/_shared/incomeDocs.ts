@@ -3632,6 +3632,14 @@ const sha256 = async (bytes: Uint8Array<ArrayBuffer>) =>
 const personOf = (user: { username?: string | null; display_name?: string | null } | null, id: string) =>
    user?.display_name?.trim() || (user?.username ? `@${user.username}` : id.slice(0, 8));
 
+/** The team's result post. It answers the first post, which names the person; read again or first post lost = it says who itself. Pure. */
+export const resultPost = (body: string, about: { who: string; whoLine?: string; loanLine?: string }, first: 'posted' | 'lost' | 'read again') => {
+   if (first === 'posted') return body;
+   const head = `📄 Proof of income from ${about.who}`;
+   const lines = first === 'lost' ? [head, about.whoLine, about.loanLine] : [`${head}, read now (our first read did not work)`];
+   return `${lines.filter(Boolean).join('\n')}\n\n${body}`.slice(0, 3900);
+};
+
 /** The note messengerPhotoIntake.ts puts on income documents made from photos sent in the Messenger chat. */
 export const MESSENGER_PHOTO_NOTE = 'Sent on Messenger';
 /**
@@ -3917,6 +3925,7 @@ export const analyseIncomeDocument = async (
    const fromMessenger = isMessengerPhotoNote(row.note);
    const unasked = row.note === MESSENGER_PHOTO_NOTE_UNASKED;
    let pingId: number | undefined;
+   let pingLost = false;
    // Read again: the ping and the files went out the first time, so the result says whose paper it is instead.
    let announced = retry > 0;
    let filesSent = retry > 0;
@@ -3935,6 +3944,7 @@ export const analyseIncomeDocument = async (
             const sent = (await sendTelegramMessage(chat.value, ping, { inlineKeyboard: [...incomeDocLinkRows(id, row.user_id), resendRow] })) as { message_id?: number } | undefined;
             pingId = sent?.message_id;
          } catch (err) {
+            pingLost = true;
             console.error('income doc ping failed', err);
          }
       }
@@ -3963,7 +3973,7 @@ export const analyseIncomeDocument = async (
    const psCard = psRow?.team_card as { chat?: number | string; msg?: number } | null;
    const reply = async (body: string, post: TeamCard, waiting = false, decide = waiting) => {
       await announce();
-      const text = retry ? `📄 Proof of income from ${who}, read now (our first read did not work)\n\n${body}`.slice(0, 3900) : body;
+      const text = resultPost(body, { who, whoLine, loanLine }, retry ? 'read again' : pingLost ? 'lost' : 'posted');
       if (psCard?.chat && psCard.msg && String(psCard.chat) !== String(chat?.value)) {
          const head = fromMessenger ? `📄 Proof of income sent on Messenger (${files.length} file${files.length === 1 ? '' : 's'}) — result` : '📄 Proof of income result';
          await sendTelegramMessage(psCard.chat, `${head}\n\n${text}`.slice(0, 3900), { replyToMessageId: psCard.msg, inlineKeyboard: incomeDocKeyboard(id, decide, row.user_id) }).catch((err) =>

@@ -19,13 +19,25 @@ type TelegramApiResult<T> = {
 
 const getTelegramToken = () => Deno.env.get('TELEGRAM_API_TOKEN') ?? Deno.env.get('TELEGRAM_BOT_TOKEN');
 
+const AGAIN_AFTER_MS = 1000;
+const QUICK_FAIL_MS = 10_000;
+
 // Every request to Telegram goes through here. A fresh error, never the original: that one carries the bot key in its
 // message, stack or cause, and callers log and save what they catch.
-const telegramFetch = async (url: string, init: RequestInit): Promise<Response> => {
+// `again`: one more try when no answer came back at all (never after an answer, such as "chat not found"). For team
+// posts only: Telegram may have taken the first one before the line dropped, so it can show twice. That is fine for the
+// team (the first tap on an Approve / Reject card decides, the other copy says so), not for a borrower.
+// A slow failure is not tried again: it would use up the time the function needs to save its work.
+const telegramFetch = async (url: string, init: RequestInit, again = false): Promise<Response> => {
+   const started = Date.now();
    try {
       return await fetch(url, init);
    } catch (err) {
-      throw new Error(withoutBotKey(err));
+      const reason = withoutBotKey(err);
+      if (!again || Date.now() - started > QUICK_FAIL_MS) throw new Error(reason);
+      console.warn('telegram: no answer, one more try', reason);
+      await new Promise((resolve) => setTimeout(resolve, AGAIN_AFTER_MS));
+      return await telegramFetch(url, init);
    }
 };
 
@@ -64,11 +76,15 @@ export const callTelegramApi = async <T = unknown>(
       throw new Error('TELEGRAM_API_TOKEN is not configured.');
    }
 
-   const response = await telegramFetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-   });
+   const response = await telegramFetch(
+      url,
+      {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify(payload)
+      },
+      post?.team
+   );
 
    const result = (await response.json().catch(() => null)) as TelegramApiResult<T> | null;
    if (!response.ok || !result?.ok) {
@@ -111,7 +127,8 @@ const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 /**
  * Uploads files into a chat so they open inside Telegram: photos as an album (≤10 each), anything
  * else (PDF, HEIC…) as documents. A photo Telegram refuses (too big, odd shape) goes again as a
- * document. Returns how many were posted; never throws.
+ * document. Returns how many were posted; never throws. Team chats only: an upload that got no answer goes
+ * again, so it can show twice.
  */
 export const sendTelegramFiles = async (chatId: number | string, files: TelegramUpload[], options: { replyToMessageId?: number } = {}) => {
    const token = getTelegramToken();
@@ -128,7 +145,7 @@ export const sendTelegramFiles = async (chatId: number | string, files: Telegram
       } else {
          form.append(kind, new Blob([group[0].bytes], { type: group[0].mime }), group[0].name);
       }
-      const res = await telegramFetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', body: form });
+      const res = await telegramFetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', body: form }, true);
       const json = (await res.json().catch(() => null)) as TelegramApiResult<unknown> | null;
       if (!res.ok || !json?.ok) throw new Error(json?.description ?? `Telegram ${method} failed with ${res.status}`);
    };
