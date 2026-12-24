@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>The loan: one cost, one date | Moodeng Credit</title>
+<meta name="description" content="10% per loan. You pick one date, 7 to 40 days away. The amount you pay back never grows by itself." />
+<meta property="og:title" content="The loan: one cost, one date | Moodeng Credit" />
+<meta property="og:description" content="10% per loan. You pick one date, 7 to 40 days away. The amount you pay back never grows by itself." />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://moodeng.app/the-loan" />
+<meta property="og:image" content="https://moodeng.app/landing/assets/og/og-share.jpg" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="canonical" href="https://moodeng.app/the-loan" />
+<link rel="icon" type="image/png" href="/landing/assets/brand/moodeng-logo-small.png" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,400..900;1,500..800&family=Gabarito:wght@800&family=Playfair+Display:ital,wght@1,500&display=swap" />
+<link rel="stylesheet" href="/landing/credit-record.css?v=20261225-1" />
+<link rel="stylesheet" href="/landing/learn.css?v=20261225-1" />
+<link rel="stylesheet" href="/landing/learn-the-loan.css?v=20261225-1" />
+<script src="/meta-pixel.js"></script>
+</head>
+<body class="lm cr">
+<!-- /the-loan (2026-12-25). The number does not move: the reader drags the date and $16.50 stays where it is.
+     10% per loan, any day 7 to 40 days out (src/lib/loanPricing.ts). $15, $16.50 and the calendar are examples.
+     The two pictures in assets/learn/the-loan are cropped copies of real app screens. -->
+<svg class="cr-sprite" aria-hidden="true" focusable="false">
+  <symbol id="cr-seal" viewBox="-3 -3 54 54"><path d="M24.00 3.40Q29.83 -1.54 32.94 5.44Q40.34 3.52 40.11 11.16Q47.61 12.63 44.08 19.42Q50.20 24.00 44.08 28.58Q47.61 35.37 40.11 36.84Q40.34 44.48 32.94 42.56Q29.83 49.54 24.00 44.60Q18.17 49.54 15.06 42.56Q7.66 44.48 7.89 36.84Q0.39 35.37 3.92 28.58Q-2.20 24.00 3.92 19.42Q0.39 12.63 7.89 11.16Q7.66 3.52 15.06 5.44Q18.17 -1.54 24.00 3.40Z" /></symbol>
+  <symbol id="cr-tick" viewBox="0 0 24 24"><path d="M5 12.6l4.6 4.6L19 7.4" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+  <symbol id="cr-i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></symbol>
+  <symbol id="tl-i-phone" viewBox="0 0 24 24"><path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM10.4 18.2h3.2M9.6 9.6c1.5-1.2 3.3-1.2 4.8 0M12 12.6v.02" /></symbol>
+  <symbol id="tl-i-wallet" viewBox="0 0 24 24"><path d="M4 8.2V17a2.4 2.4 0 0 0 2.4 2.4h11.2A2.4 2.4 0 0 0 20 17v-6.4a2.4 2.4 0 0 0-2.4-2.4H4zm0 0A2.6 2.6 0 0 1 6.4 4.6h9.2v3.6M16 13.8h.02" /></symbol>
+  <symbol id="tl-i-bank" viewBox="0 0 24 24"><path d="M4 9.4L12 4.4l8 5H4zM6.4 12.6v4.6M12 12.6v4.6M17.6 12.6v4.6M4.4 20h15.2" /></symbol>
+  <symbol id="tl-i-pin" viewBox="0 0 40 56"><path class="tl-pin-needle" d="M20 30v23" /><path class="tl-pin-body" d="M12.6 3.4h14.8c1.5 0 2.4 1.1 2.4 2.4s-.9 2.4-2.4 2.4h-1.2l1.4 11.4c3.3 1.7 5.6 4.3 6.1 7.7.2 1.5-.8 2.7-2.3 2.7H8.6c-1.5 0-2.5-1.2-2.3-2.7.5-3.4 2.8-6 6.1-7.7l1.4-11.4h-1.2c-1.5 0-2.4-1.1-2.4-2.4s.9-2.4 2.4-2.4z" /><path class="tl-pin-shine" d="M17.6 11.2l-.9 8.6" /></symbol>
+</svg>
+<a class="lm-skip" href="#main">Skip to the page</a>
+
+<header class="lm-top">
+  <div class="lm-top-in">
+    <a class="lm-brand" href="/" aria-label="Moodeng Credit home"><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" width="34" height="34" /><span>Moodeng Credit</span></a>
+    <nav class="lm-nav" aria-label="More about Moodeng">
+      <a href="/how-it-works">How it works</a><a href="/the-loan">The loan</a><a href="/credit-record">Your record</a><a href="/safe">Privacy</a><a href="/stories">Stories</a>
+    </nav>
+    <div class="lm-top-act">
+      <a class="lm-signin" href="/sign-in">Sign in</a>
+      <a class="lm-top-go" data-start href="/request-board">Start your record</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- First screen: a paper ticket pinned to a dark wall, and a paper ruler from day 7 to day 40.
+       Drag the date: the ticket swings on its pin, the calendar leaf tears off, the days change.
+       $16.50 does not move at all (the script turns the number back by the same angle). -->
+  <section class="lm-hero the-loan-hero" data-lm-watch data-tl aria-labelledby="the-loan-h1">
+    <div class="tl-hero-in">
+      <div class="tl-head">
+        <h1 class="lm-h1" id="the-loan-h1"><span>One cost. One date.</span> <em>It never grows by itself.</em></h1>
+        <p class="lm-sub">Borrow a little until payday. Pay back one exact amount, on the date you pick.</p>
+      </div>
+
+      <div class="tl-demo">
+        <div class="tl-ticket" data-tl-ticket>
+          <svg class="tl-pin-art tl-ticket-pin" viewBox="0 0 40 56" aria-hidden="true"><use href="#tl-i-pin" /></svg>
+          <div class="tl-borrow">
+            <p>Example: you borrow</p>
+            <b>$15</b>
+          </div>
+          <div class="tl-back">
+            <p>You pay back</p>
+            <div class="tl-num-row">
+              <b class="tl-num" data-tl-num>$16.50</b>
+              <span class="tl-stamp" data-tl-stamp aria-hidden="true"><span class="cr-seal" style="--r:-9deg"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span>
+            </div>
+          </div>
+          <div class="tl-due">
+            <p>Your date</p>
+            <div class="tl-leaf" data-tl-leaf>
+              <div class="tl-leaf-page"><span data-tl-month>Day</span><b data-tl-day>30</b><i data-tl-week>from today</i></div>
+            </div>
+          </div>
+          <p class="tl-msg" data-tl-msg><b data-tl-say>Still $16.50.</b> <span data-tl-tally>The same on any date you pick.</span></p>
+        </div>
+
+        <div class="tl-rail" data-tl-rail data-lm-tool style="--f: 0.697">
+          <output class="tl-bubble" for="tl-date" aria-live="off" data-tl-bubble>In 30 days</output>
+          <div class="tl-ruler" aria-hidden="true">
+            <span style="--d:0">Day 7</span><span style="--d:7">14</span><span style="--d:14">21</span><span style="--d:21">28</span><span style="--d:28">35</span><span style="--d:33">Day 40</span>
+          </div>
+          <input class="tl-range" id="tl-date" type="range" min="7" max="40" step="1" value="30" aria-label="Your date, in days from today" aria-valuetext="In 30 days" />
+        </div>
+        <p class="lm-vh" aria-live="polite" data-tl-live></p>
+      </div>
+
+      <div class="lm-act tl-act">
+        <a class="cr-go" data-start href="/request-board">Start your record <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a>
+      </div>
+    </div>
+  </section>
+
+  <!-- The cost: a receipt, and the real form with the same number on it. The app can offer more time
+       for a fee, so do not write "that is the whole cost" or "never grows" on its own. -->
+  <section class="lm-sec tl-cost" aria-labelledby="tl-cost-title">
+    <div class="lm-in tl-cost-in">
+      <div class="tl-cost-copy">
+        <h2 class="lm-h2" id="tl-cost-title">10% per loan.</h2>
+        <p class="lm-lead">You see the exact payback before you ask.</p>
+        <p class="lm-fine tl-more">More time costs extra, and only if you choose it. You see the fee first.</p>
+      </div>
+      <div class="tl-cost-stage" data-lm-watch>
+        <div class="tl-receipt">
+          <dl>
+            <div><dt>Example: you borrow</dt><dd>$15.00</dd></div>
+            <div><dt>10% per loan</dt><dd>$1.50</dd></div>
+            <div><dt>Fees from Moodeng</dt><dd>$0</dd></div>
+            <div class="tl-receipt-sum"><dt>You pay back</dt><dd>$16.50</dd></div>
+          </dl>
+          <p>Day 7 or day 40, the same $16.50.</p>
+        </div>
+        <figure class="tl-phone tl-phone--up">
+          <div class="tl-phone-screen">
+            <img src="/landing/assets/learn/the-loan/loan-terms-top.png" alt="The real loan form in the Moodeng app. Borrow amount 15. You pay back $16.50." width="780" height="706" loading="lazy" />
+            <svg class="tl-circle" viewBox="0 0 160 84" aria-hidden="true"><path pathLength="1" d="M128 14C104 5 62 5 36 14 14 22 5 34 8 47c4 19 38 30 78 29 40-1 67-15 67-37C153 20 124 9 84 8" /></svg>
+          </div>
+          <figcaption class="lm-vh">A real screen from the app. $15 is an example.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pick a date with room. Stays on screen while you scroll. Four steps. The pin on the 16th never
+       moves; only the pay does. With the script off, the last step shows and nothing is pinned. -->
+  <section class="tl-room" aria-labelledby="tl-room-title">
+    <div class="lm-pin tl-room-pin" data-lm-pin data-lm-steps="4" style="--lm-pin-len: 3">
+      <div class="lm-pin-stick tl-room-stick">
+        <div class="tl-room-in">
+          <div class="lm-in tl-room-head">
+            <h2 class="lm-h2" id="tl-room-title">Pick a date with room.</h2>
+            <ol class="tl-says">
+              <li>Payday is the 15th. You pick the 16th.</li>
+              <li>Then your pay comes 3 days late.</li>
+              <li>Late pay does not move your date.</li>
+              <li>So pick a date a few days after payday.</li>
+            </ol>
+          </div>
+          <div class="tl-tape" role="img" aria-label="Example calendar. Payday is the 15th, but the pay comes on the 18th. A loan due on the 16th is still due on the 16th. A date on the 20th leaves room.">
+            <div class="tl-tape-in" aria-hidden="true">
+              <span class="tl-tag tl-tag--was" style="--c:4">Payday</span>
+              <span class="tl-tag tl-tag--pay" style="--c:4">Your pay</span>
+              <div class="tl-strip">
+                <i>11</i><i>12</i><i>13</i><i>14</i><i>15</i><i class="is-due">16</i><i class="is-wait">17</i><i class="is-paid">18</i><i>19</i><i class="is-room">20</i><i>21</i><i>22</i><i>23</i>
+              </div>
+              <span class="tl-stick tl-stick--due" style="--c:5"><svg class="tl-pin-art" viewBox="0 0 40 56"><use href="#tl-i-pin" /></svg><b><span>Your date</span><span>Still the 16th</span><span>No room</span></b></span>
+              <span class="tl-stick tl-stick--room" style="--c:9"><svg class="tl-pin-art" viewBox="0 0 40 56"><use href="#tl-i-pin" /></svg><b>Has room</b></span>
+            </div>
+          </div>
+          <p class="lm-in lm-fine tl-room-fine">These dates are an example.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="lm-sec lm-sec--butter tl-is" aria-labelledby="tl-is-title">
+    <div class="lm-in tl-is-in">
+      <div>
+        <h2 id="tl-is-title">It is a loan.</h2>
+        <p class="lm-lead">Not an advance on hours you already worked. You pay it back on your date.</p>
+      </div>
+      <div class="tl-papers" aria-hidden="true">
+        <div class="tl-hours">
+          <b>Hours worked</b>
+          <span>Mon <i>8</i></span><span>Tue <i>8</i></span><span>Wed <i>8</i></span>
+          <svg viewBox="0 0 200 160" preserveAspectRatio="none"><path d="M14 138C62 104 126 58 188 18" /></svg>
+        </div>
+        <div class="tl-stub"><b>Loan</b><span>Due on the date you pick</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Where the money goes. The phone hangs from the top edge; the three ways out hang from it. -->
+  <section class="lm-sec tl-money" aria-labelledby="tl-money-title">
+    <div class="lm-in tl-money-in">
+      <div class="tl-hang">
+        <figure class="tl-phone tl-phone--down">
+          <div class="tl-phone-screen"><img src="/landing/assets/learn/the-loan/cash-out-options.png" alt="The real cash-out screen in the Moodeng app. Two ways are listed: GCrypto, straight to your GCash, and PDAX, to a bank, GCash or Maya." width="956" height="718" loading="lazy" /></div>
+        </figure>
+        <ul class="tl-ways">
+          <li style="--l:34px;--r:-2deg"><svg class="cr-ic" aria-hidden="true"><use href="#tl-i-phone" /></svg>GCash</li>
+          <li style="--l:74px;--r:1.6deg"><svg class="cr-ic" aria-hidden="true"><use href="#tl-i-wallet" /></svg>Maya</li>
+          <li style="--l:46px;--r:-1deg"><svg class="cr-ic" aria-hidden="true"><use href="#tl-i-bank" /></svg>A bank</li>
+        </ul>
+      </div>
+      <div class="tl-money-copy">
+        <h2 class="lm-h2" id="tl-money-title">The money comes to your app.</h2>
+        <p class="lm-lead">It arrives as USDC, a digital dollar. You cash it out to pesos.</p>
+        <p class="tl-links"><a class="lm-textlink" href="/how-to-cash-out">See the cash-out guide</a><a class="lm-textlink" href="/how-to-repay">See the repay guide</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="lm-sec lm-sec--night tl-late" aria-labelledby="tl-late-title">
+    <div class="lm-in tl-late-in">
+      <div>
+        <h2 class="lm-h2" id="tl-late-title">Paying late is serious.</h2>
+        <ul class="tl-late-list">
+          <li>It stays on your record.</li>
+          <li>People you share your record with see it.</li>
+          <li>It can cost you your next loan.</li>
+        </ul>
+      </div>
+      <div class="tl-late-card">
+        <div class="cr-card cr-card--page">
+          <p class="cr-doc-head"><span>Credit record</span><span class="cr-sample">Sample</span></p>
+          <p class="cr-say">5 loans repaid. 1 late.</p>
+          <ul class="cr-seals">
+            <li><span class="cr-seal" style="--r:-5deg" aria-hidden="true"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>On time</li>
+            <li><span class="cr-seal" style="--r:4deg" aria-hidden="true"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>On time</li>
+            <li class="is-late"><span class="cr-seal cr-seal--late" style="--r:-7deg" aria-hidden="true"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><b>Late</b></span>Late</li>
+            <li><span class="cr-seal" style="--r:6deg" aria-hidden="true"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>On time</li>
+            <li><span class="cr-seal" style="--r:-3deg" aria-hidden="true"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>On time</li>
+          </ul>
+        </div>
+      </div>
+      <div class="tl-late-foot">
+        <p><b>Something changed?</b> Message us before the due date.</p>
+        <p>The amount does not grow. We do not contact your family or shame you.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="lm-sec" aria-labelledby="the-loan-faq-title">
+    <div class="lm-in lm-in--narrow">
+      <h2 class="lm-h2" id="the-loan-faq-title">Before you borrow.</h2>
+      <div class="lm-faq" style="margin-top: 26px">
+        <details><summary>Why does the app say USDC?</summary><p>USDC is the digital-dollar format the loan uses inside the app. The <a class="lm-textlink" href="/how-to-cash-out">cash-out guide</a> shows how to move it to pesos.</p></details>
+        <details><summary>Can I get more time?</summary><p>Sometimes. If the app offers it before your due date, you see the extension fee and the new total before you agree. If you do not take it, nothing changes: same number, same date.</p></details>
+        <details><summary>What if nobody funds my request?</summary><p>Funding is not guaranteed. If nobody funds it before it expires, you owe nothing. Many funded requests are funded within a few hours.</p></details>
+        <details><summary>How do I repay?</summary><p>You repay in the Moodeng app. The <a class="lm-textlink" href="/how-to-repay">repay guide</a> shows the real screens.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- Keep reading: learn.js fills the list. Keep this block as it is. -->
+  <section class="lm-next" aria-labelledby="the-loan-next-title">
+    <div class="lm-in lm-next-in">
+      <h2 class="lm-h2" id="the-loan-next-title">Keep reading.</h2>
+      <nav class="lm-next-list" data-lm-next="4" aria-label="More pages"><a href="/how-it-works"><b>How it works</b><span>From sign-up to cash, step by step.</span></a></nav>
+    </div>
+  </section>
+
+  <!-- The close. Keep the button; write a headline for this page (max 8 words). -->
+  <section class="lm-close" aria-labelledby="the-loan-close-title">
+    <div class="lm-close-card">
+      <h2 id="the-loan-close-title">Know the number before you ask.</h2>
+      <div class="lm-close-act">
+        <a class="lm-close-go" data-start href="/request-board">Start your record <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a>
+        <a class="lm-close-how" href="/how-it-works">How it works</a>
+      </div>
+      <p class="lm-close-fine">Not everyone is approved. Funding is not guaranteed.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="lm-foot">
+  <div class="lm-foot-in">
+    <div class="lm-foot-grid">
+      <div class="lm-foot-brand">
+        <a class="lm-brand" href="/"><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" width="34" height="34" /><span>Moodeng Credit</span></a>
+        <p>Build a credit record, payday by payday. You see the full cost before you ask.</p>
+      </div>
+      <div class="lm-foot-links">
+        <div><h2>Borrow</h2><a href="/how-it-works">How it works</a><a href="/the-loan">The loan</a><a href="/how-to-cash-out">Cash-out guide</a><a href="/how-to-repay">Repay guide</a></div>
+        <div><h2>About</h2><a href="/about">Our story</a><a href="/stories">Stories</a><a href="/safe">Privacy</a><a href="/companies">For companies</a></div>
+        <div><h2>Talk to us</h2><a href="mailto:support@moodeng.app">Email</a><a href="https://www.facebook.com/profile.php?id=61589106561061" target="_blank" rel="noreferrer">Facebook</a><a href="/support/faq">Help centre</a></div>
+      </div>
+    </div>
+    <p class="lm-foot-fine">© 2026 Moodeng Credit, operated by Building Credit Asia LLC, a Colorado limited liability company. Our ads are run by U-Bridge Education Company Limited. Request funding is not guaranteed. Terms vary by request. <a href="/privacy-policy">Privacy policy</a> and <a href="/terms">Terms of service</a>.</p>
+  </div>
+</footer>
+
+<script src="/landing/first-touch.js?v=20261018-1" defer></script>
+<script src="/landing/start-links.js?v=20261128-1" defer></script>
+<script src="/landing/credit-record.js?v=20261220-1" defer></script>
+<script src="/landing/learn.js?v=20261225-1" defer></script>
+<script src="/landing/learn-the-loan.js?v=20261225-1" defer></script>
+<script src="/landing/continue-banner.js?v=20261220-1" defer></script>
+<script src="/landing/open-in-browser.js?v=20261018-7" defer></script>
+<script src="https://web-iota-sage-38.vercel.app/widget.js" data-launcher="hidden" data-title="Moodeng Support" data-accent="#16a34a" defer></script>
+<script src="/landing/messenger-chat.js?v=20261023-2" defer></script>
+</body>
+</html>

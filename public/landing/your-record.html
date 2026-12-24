@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Your credit record | Moodeng Credit</title>
+<meta name="description" content="Every loan you repay on time adds a stamp to your Moodeng credit record. See what it shows, who sees it and how to share it." />
+<meta property="og:title" content="Your credit record | Moodeng Credit" />
+<meta property="og:description" content="Every loan you repay on time adds a stamp. See what it shows, who sees it and how to share it." />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://moodeng.app/credit-record" />
+<meta property="og:image" content="https://moodeng.app/landing/assets/og/og-share.jpg" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="canonical" href="https://moodeng.app/credit-record" />
+<link rel="icon" type="image/png" href="/landing/assets/brand/moodeng-logo-small.png" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,400..900;1,500..800&family=Gabarito:wght@800&family=Playfair+Display:ital,wght@1,500&display=swap" />
+<link rel="stylesheet" href="/landing/credit-record.css?v=20261225-1" />
+<link rel="stylesheet" href="/landing/learn.css?v=20261225-1" />
+<link rel="stylesheet" href="/landing/learn-your-record.css?v=20261225-1" />
+<!-- Marks the page as scripted before it paints, so the first card starts empty. Script off: it is finished. -->
+<script>document.documentElement.classList.add('yr-js')</script>
+<script src="/meta-pixel.js"></script>
+</head>
+<body class="lm cr">
+<!-- /credit-record (2026-12-25). The "learn more" page for the home page's "Take it with you." section,
+     and the home of what used to be "What goes on your record." Facts and exact words: docs/CREDIT_RECORD.md.
+     Kristine D., her numbers and the link are a sample. It is not a credit score. -->
+<svg class="cr-sprite" aria-hidden="true" focusable="false">
+  <symbol id="cr-seal" viewBox="-3 -3 54 54"><path d="M24.00 3.40Q29.83 -1.54 32.94 5.44Q40.34 3.52 40.11 11.16Q47.61 12.63 44.08 19.42Q50.20 24.00 44.08 28.58Q47.61 35.37 40.11 36.84Q40.34 44.48 32.94 42.56Q29.83 49.54 24.00 44.60Q18.17 49.54 15.06 42.56Q7.66 44.48 7.89 36.84Q0.39 35.37 3.92 28.58Q-2.20 24.00 3.92 19.42Q0.39 12.63 7.89 11.16Q7.66 3.52 15.06 5.44Q18.17 -1.54 24.00 3.40Z" /></symbol>
+  <symbol id="cr-tick" viewBox="0 0 24 24"><path d="M5 12.6l4.6 4.6L19 7.4" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+  <symbol id="cr-i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></symbol>
+  <symbol id="lm-i-key" viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="4" /><path d="M11 12.5l8.5-8.5M16.2 7.3l2.6 2.6M13.6 9.9l2 2" /></symbol>
+  <symbol id="lm-i-laptop" viewBox="0 0 24 24"><rect x="4.5" y="5" width="15" height="10.5" rx="1.8" /><path d="M2.5 19h19" /></symbol>
+  <symbol id="lm-i-badge" viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="14.5" rx="2.5" /><path d="M9.5 6V3.8h5V6" /><circle cx="12" cy="11.8" r="2" /><path d="M8.6 17.2c.7-1.6 1.9-2.3 3.4-2.3s2.7.7 3.4 2.3" /></symbol>
+  <symbol id="lm-i-bank" viewBox="0 0 24 24"><path d="M3.5 9.5L12 4.5l8.5 5M5 9.5h14M6.6 9.5v7.4M10.2 9.5v7.4M13.8 9.5v7.4M17.4 9.5v7.4M4 19.5h16" /></symbol>
+  <symbol id="lm-i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></symbol>
+  <symbol id="lm-i-id" viewBox="0 0 24 24"><path d="M12 3.5l7 2.6v5.2c0 4.3-2.9 7.5-7 8.9-4.1-1.4-7-4.6-7-8.9V6.1z" /><path d="M8.8 11.8l2.3 2.3 4.2-4.4" /></symbol>
+</svg>
+<a class="lm-skip" href="#main">Skip to the page</a>
+
+<header class="lm-top">
+  <div class="lm-top-in">
+    <a class="lm-brand" href="/" aria-label="Moodeng Credit home"><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" width="34" height="34" /><span>Moodeng Credit</span></a>
+    <nav class="lm-nav" aria-label="More about Moodeng">
+      <a href="/how-it-works">How it works</a><a href="/the-loan">The loan</a><a href="/credit-record">Your record</a><a href="/safe">Privacy</a><a href="/stories">Stories</a>
+    </nav>
+    <div class="lm-top-act">
+      <a class="lm-signin" href="/sign-in">Sign in</a>
+      <a class="lm-top-go" data-start href="/request-board">Start your record</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- The first screen is the scene: it stays while you scroll, and each step adds one stamp.
+       As written here (script off) the card is finished; learn-your-record.js empties it and fills it. -->
+  <section class="lm-hero lm-pin yr-hero" id="yr-scene" data-lm-pin data-lm-steps="7" aria-labelledby="yr-h1">
+    <div class="lm-pin-stick yr-stick">
+      <div class="yr-stage">
+        <h1 class="lm-h1" id="yr-h1"><span>Your record.</span> <em>Built payday by payday.</em></h1>
+        <p class="lm-sub yr-line" data-yr-line>Every loan you repay on time gets a stamp. The record is yours to keep.</p>
+        <div class="yr-desk">
+          <article class="cr-card yr-card" data-yr-card aria-label="A sample credit record">
+            <div class="cr-card-top">
+              <span class="cr-ava" aria-hidden="true">KD</span>
+              <span class="cr-who"><b>Kristine D.</b><span>Virtual assistant</span></span>
+              <span class="cr-sample">Sample</span>
+            </div>
+            <div class="yr-says">
+              <p class="cr-say yr-say-none" aria-hidden="true">Your record starts with your first repayment.</p>
+              <p class="cr-say yr-say-count"><span data-yr-repaid>6 loans repaid.</span> <mark data-yr-ontime>6 on time.</mark></p>
+            </div>
+            <div class="yr-slots-hold">
+              <ol class="yr-slots" aria-label="Six repayments, all on time">
+          <li class="yr-slot is-on" style="--r:-7deg;--i:0"><span class="yr-well"><svg class="yr-empty"><use href="#cr-seal" /></svg><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Sep 30</span></li>
+          <li class="yr-slot is-on" style="--r:5deg;--i:1"><span class="yr-well"><svg class="yr-empty"><use href="#cr-seal" /></svg><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Oct 15</span></li>
+          <li class="yr-slot is-on" style="--r:-3deg;--i:2"><span class="yr-well"><svg class="yr-empty"><use href="#cr-seal" /></svg><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Oct 30</span></li>
+          <li class="yr-slot is-on" style="--r:8deg;--i:3"><span class="yr-well"><svg class="yr-empty"><use href="#cr-seal" /></svg><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Nov 15</span></li>
+          <li class="yr-slot is-on" style="--r:-5deg;--i:4"><span class="yr-well"><svg class="yr-empty"><use href="#cr-seal" /></svg><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Nov 30</span></li>
+          <li class="yr-slot is-on" style="--r:4deg;--i:5"><span class="yr-well"><svg class="yr-empty"><use href="#cr-seal" /></svg><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Dec 15</span></li>
+              </ol>
+              <svg class="yr-stamper" data-yr-stamper viewBox="0 0 120 176" aria-hidden="true">
+                <path class="wood" d="M60 5c17 0 30 12 30 27 0 12-8 20-14 27-5 6-5 12-4 20l4 27H44l4-27c1-8 1-14-4-20-6-7-14-15-14-27C30 17 43 5 60 5z" />
+                <path class="shine" d="M45 22c3-5 8-8 14-8" />
+                <path class="wood" d="M22 124c0-10 7-18 17-18h42c10 0 17 8 17 18v18H22z" />
+                <path class="band" d="M14 142h92v14H14z" />
+                <path class="pad" d="M20 156h80v10c0 3-2 5-5 5H25c-3 0-5-2-5-5z" />
+              </svg>
+            </div>
+            <p class="cr-card-foot"><span class="yr-since">Building since September 2026</span><span><svg class="cr-ic" aria-hidden="true"><use href="#lm-i-id" /></svg>ID verified</span></p>
+          </article>
+        </div>
+        <div class="lm-act yr-act">
+          <a class="cr-go" data-start href="/request-board">Start your record <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- What if one was late. The spec: "Late stays on the record. It is never softened or hidden." -->
+  <section class="lm-sec lm-sec--canvas yr-late" aria-labelledby="yr-late-title">
+    <div class="lm-in yr-late-in">
+      <h2 class="lm-h2" id="yr-late-title">What if one was late?</h2>
+      <p class="yr-vow"><b>Late stays on the record.</b> It is never softened or hidden.</p>
+      <button class="yr-switch" type="button" role="switch" aria-checked="true" data-yr-late-switch><span>Fourth loan paid late</span><i aria-hidden="true"></i></button>
+      <article class="cr-card cr-card--page yr-page is-late" data-yr-page aria-label="The same sample record">
+        <p class="cr-doc-head"><span><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" />Credit record</span><span class="cr-sample">Sample</span></p>
+        <div class="cr-card-top">
+          <span class="cr-ava" aria-hidden="true">KD</span>
+          <span class="cr-who"><b>Kristine D.</b><span>Virtual assistant</span></span>
+          <span class="yr-idok"><svg class="cr-ic" aria-hidden="true"><use href="#lm-i-id" /></svg>ID verified</span>
+        </div>
+        <div aria-live="polite">
+          <p class="cr-say">6 loans repaid. <mark data-yr-page-ontime>5 on time.</mark></p>
+        </div>
+        <ol class="yr-slots yr-slots--row" aria-label="Six repayments">
+          <li class="yr-slot is-on" style="--r:-7deg;--i:0"><span class="yr-well"><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Sep 30</span></li>
+          <li class="yr-slot is-on" style="--r:5deg;--i:1"><span class="yr-well"><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Oct 15</span></li>
+          <li class="yr-slot is-on" style="--r:-3deg;--i:2"><span class="yr-well"><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Oct 30</span></li>
+          <li class="yr-slot is-on" style="--r:8deg;--i:3"><span class="yr-well"><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span><span class="cr-seal cr-seal--late"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><b>Late</b></span></span><span class="yr-date" data-yr-late-date>Nov 19</span></li>
+          <li class="yr-slot is-on" style="--r:-5deg;--i:4"><span class="yr-well"><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Nov 30</span></li>
+          <li class="yr-slot is-on" style="--r:4deg;--i:5"><span class="yr-well"><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Dec 15</span></li>
+        </ol>
+        <dl class="cr-facts">
+          <div><dt>On time</dt><dd data-yr-f-ontime>5</dd></div>
+          <div class="yr-f-late"><dt>Late</dt><dd><small>Paid 4 days after the date</small> <span data-yr-f-late>1</span></dd></div>
+          <div><dt>Not paid</dt><dd>0</dd></div>
+          <div><dt>Building since</dt><dd>September 2026</dd></div>
+        </dl>
+      </article>
+    </div>
+  </section>
+
+  <!-- The three meanings, in the exact words of docs/CREDIT_RECORD.md. -->
+  <section class="lm-sec yr-read" aria-labelledby="yr-read-title">
+    <div class="lm-in yr-read-in">
+      <h2 class="lm-h2" id="yr-read-title">How to read it.</h2>
+      <dl class="yr-key">
+        <div><dt><span class="cr-seal" style="--r:-6deg" aria-hidden="true"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>On time.</dt><dd>Paid in full by the end of the day it was due.</dd></div>
+        <div><dt><span class="cr-seal cr-seal--late" style="--r:7deg" aria-hidden="true"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><b>Late</b></span>Late.</dt><dd>Paid in full, but after the day it was due.</dd></div>
+        <div><dt><span class="yr-zero" aria-hidden="true">0</span>Not paid.</dt><dd>A loan that was never paid back.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- One link, four people. The link is a sample. A link that was turned off stays off: turning it on
+       again makes a new one (docs/CREDIT_RECORD.md), so the switch shows a new sample code. -->
+  <section class="lm-sec lm-sec--butter yr-take" aria-labelledby="yr-take-title">
+    <div class="lm-in">
+      <div class="yr-take-head">
+        <h2 class="lm-h2" id="yr-take-title"><span>One link.</span> <span>You choose who gets it.</span></h2>
+        <button class="yr-switch" type="button" role="switch" aria-checked="true" data-yr-link-switch><span>Link <span aria-hidden="true" data-yr-link-word>on</span></span><i aria-hidden="true"></i></button>
+      </div>
+      <div class="yr-fan" data-yr-fan>
+        <p class="yr-link"><svg class="cr-ic" aria-hidden="true"><use href="#lm-i-link" /></svg><span data-yr-link>moodeng.app/r/7KQ2-M4XD</span></p>
+        <svg class="yr-strings yr-strings--wide" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M500 40C470 130 170 60 125 142" /><path pathLength="1" d="M500 40C492 130 402 120 375 212" /><path pathLength="1" d="M500 40C508 130 598 110 625 182" /><path pathLength="1" d="M500 40C530 130 830 50 875 132" /></svg>
+        <svg class="yr-strings yr-strings--phone" viewBox="0 0 100 400" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M50 30C48 70 28 50 24 96" /><path pathLength="1" d="M50 30C52 80 72 80 76 126" /><path pathLength="1" d="M50 30V256C50 292 30 270 24 304" /><path pathLength="1" d="M50 30V288C50 322 70 300 76 334" /></svg>
+        <ul class="yr-tags">
+        <li class="yr-tag yr-tag--a"><div class="yr-tag-in"><svg class="cr-ic" aria-hidden="true"><use href="#lm-i-key" /></svg><b>A landlord</b><span>Renting a new place</span><span class="yr-minis" aria-hidden="true"><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg></span></div></li>
+        <li class="yr-tag yr-tag--b"><div class="yr-tag-in"><svg class="cr-ic" aria-hidden="true"><use href="#lm-i-laptop" /></svg><b>A new client</b><span>Starting a contract</span><span class="yr-minis" aria-hidden="true"><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg></span></div></li>
+        <li class="yr-tag yr-tag--c"><div class="yr-tag-in"><svg class="cr-ic" aria-hidden="true"><use href="#lm-i-badge" /></svg><b>An employer</b><span>Applying for a job</span><span class="yr-minis" aria-hidden="true"><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg></span></div></li>
+        <li class="yr-tag yr-tag--d"><div class="yr-tag-in"><svg class="cr-ic" aria-hidden="true"><use href="#lm-i-bank" /></svg><b>Another lender</b><span>Asking for a bigger loan</span><span class="yr-minis" aria-hidden="true"><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg><svg viewBox="0 0 48 48"><use href="#cr-seal" /></svg></span></div></li>
+        </ul>
+      </div>
+      <p class="yr-fan-say" aria-live="polite" data-yr-link-say>Anyone with the link can see the page. You can turn it off.</p>
+    </div>
+  </section>
+
+  <!-- On the page / not on the page: one form, the second half blanked out. -->
+  <section class="lm-sec lm-sec--canvas yr-shows" aria-labelledby="yr-shows-title">
+    <div class="lm-in">
+      <h2 class="lm-h2" id="yr-shows-title">What they see, and what they never see.</h2>
+      <div class="yr-form">
+        <div class="yr-form-half">
+          <h3 class="lm-h3">On the page</h3>
+          <dl>
+            <div><dt>Name</dt><dd>Kristine D.</dd></div>
+            <div><dt>ID</dt><dd>Verified</dd></div>
+            <div><dt>Loans repaid</dt><dd>6</dd></div>
+            <div><dt>On time</dt><dd>6</dd></div>
+            <div><dt>Late</dt><dd>0</dd></div>
+            <div><dt>Not paid</dt><dd>0</dd></div>
+            <div><dt>Open now</dt><dd>0</dd></div>
+            <div><dt>Building since</dt><dd>September 2026</dd></div>
+          </dl>
+          <p class="lm-fine">A sample. First name and last initial, unless you choose to show your full name.</p>
+        </div>
+        <div class="yr-form-half yr-form-half--off">
+          <h3 class="lm-h3">Not on the page</h3>
+          <dl>
+            <div><dt>How much you borrowed</dt><dd><i style="--w:92px"></i><span class="lm-vh">Not shown</span></dd></div>
+            <div><dt>Why you borrowed</dt><dd><i style="--w:136px"></i><span class="lm-vh">Not shown</span></dd></div>
+            <div><dt>Your pay</dt><dd><i style="--w:108px"></i><span class="lm-vh">Not shown</span></dd></div>
+            <div><dt>Your papers</dt><dd><i style="--w:150px"></i><span class="lm-vh">Not shown</span></dd></div>
+            <div><dt>Where you work</dt><dd><i style="--w:124px"></i><span class="lm-vh">Not shown</span></dd></div>
+          </dl>
+          <p class="lm-fine">Your job shows only if you add it.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- The one extra dark block: the job changes, the strip of stamps does not. -->
+  <section class="lm-sec lm-sec--night yr-keep" aria-labelledby="yr-keep-title">
+    <div class="lm-in">
+      <h2 class="lm-h2" id="yr-keep-title"><span>New agency.</span> <span>New client.</span> <span><mark>Same record.</mark></span></h2>
+      <p class="lm-lead">It belongs to you, not to where you work.</p>
+    </div>
+    <div class="yr-tape" role="img" aria-label="One record with six stamps, kept through a first agency, a new agency and a new client">
+      <div class="yr-jobs"><span>First agency</span><span>New agency</span><span>New client</span></div>
+      <ol class="yr-slots yr-slots--row">
+          <li class="yr-slot is-on" style="--r:-7deg;--i:0"><span class="yr-well"><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Sep 30</span></li>
+          <li class="yr-slot is-on" style="--r:5deg;--i:1"><span class="yr-well"><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Oct 15</span></li>
+          <li class="yr-slot is-on" style="--r:-3deg;--i:2"><span class="yr-well"><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Oct 30</span></li>
+          <li class="yr-slot is-on" style="--r:8deg;--i:3"><span class="yr-well"><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Nov 15</span></li>
+          <li class="yr-slot is-on" style="--r:-5deg;--i:4"><span class="yr-well"><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Nov 30</span></li>
+          <li class="yr-slot is-on" style="--r:4deg;--i:5"><span class="yr-well"><span class="cr-seal"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span></span><span class="yr-date">Dec 15</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- Real screens of the app's own preview (sample data), taken 2026-12-25:
+       /dashboard-v2-preview?record=shared. Not mock-ups. -->
+  <section class="lm-sec yr-app" aria-labelledby="yr-app-title">
+    <div class="lm-in yr-app-in">
+      <h2 class="lm-h2" id="yr-app-title">Where to find it.</h2>
+      <div class="yr-app-step yr-app-step--one">
+        <div><h3 class="lm-h3">Open My record</h3><p class="lm-p">It is on your home screen.</p></div>
+        <div class="yr-phone yr-phone--cut"><img src="/landing/assets/learn/your-record/app-my-record.jpg" width="780" height="570" loading="lazy" alt="The My record card in the Moodeng app: 6 loans repaid, 5 on time, six stamps with one marked Late, and the Share my record button. Sample data." /></div>
+      </div>
+      <div class="yr-app-step yr-app-step--two">
+        <div><h3 class="lm-h3">Tap Share my record</h3><p class="lm-p">Copy the link, save it as a PDF, or turn the link off.</p><p class="lm-p">Two switches are yours: show my full name, and show my job.</p><p class="lm-fine">Real screens from the app, with a sample record.</p></div>
+        <div class="yr-phone"><img src="/landing/assets/learn/your-record/app-share-my-record.jpg" width="780" height="1560" loading="lazy" alt="The Share my record screen: switches for full name and job, the link moodeng.app/r/7KQ2-M4XD, Copy link, Save as PDF and Turn this link off. Sample data." /></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="lm-sec lm-sec--butter yr-own" aria-labelledby="yr-own-title">
+    <div class="lm-in lm-in--narrow">
+      <h2 class="lm-h2" id="yr-own-title">It is Moodeng’s own record.</h2>
+      <p class="lm-lead">It is not a credit score, and we do not report to a credit bureau.</p>
+    </div>
+  </section>
+
+  <section class="lm-sec" aria-labelledby="yr-faq-title">
+    <div class="lm-in lm-in--narrow">
+      <h2 class="lm-h2" id="yr-faq-title">Questions people ask.</h2>
+      <div class="lm-faq" style="margin-top: 26px">
+        <details><summary>What is a credit record?</summary><p>It is a page that shows how you repay: how many loans you repaid, how many on time, how many late, and the month you started. If you have a loan open or overdue, the page shows that too.</p></details>
+        <details><summary>Who can see my record?</summary><p>Anyone who has your link. You choose who gets it: a landlord, a new client, an employer, another lender. You can turn the link off.</p></details>
+        <details><summary>Can I hide a late payment?</summary><p>No. Late stays on your record, and everyone you share it with sees it. It can also cost you your next loan. If something changes, message us before the due date.</p></details>
+        <details><summary>When does my record start?</summary><p>With your first repayment. Sharing is off until then.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- Keep reading: learn.js fills the list. Keep this block as it is. -->
+  <section class="lm-next" aria-labelledby="yr-next-title">
+    <div class="lm-in lm-next-in">
+      <h2 class="lm-h2" id="yr-next-title">Keep reading.</h2>
+      <nav class="lm-next-list" data-lm-next="4" aria-label="More pages"><a href="/how-it-works"><b>How it works</b><span>From sign-up to cash, step by step.</span></a></nav>
+    </div>
+  </section>
+
+  <!-- The close. Keep the button; write a headline for this page (max 8 words). -->
+  <section class="lm-close" aria-labelledby="yr-close-title">
+    <div class="lm-close-card">
+      <h2 id="yr-close-title">Six empty slots. Fill the first one.</h2>
+      <div class="lm-close-act">
+        <a class="lm-close-go" data-start href="/request-board">Start your record <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a>
+        <a class="lm-close-how" href="/how-it-works">How it works</a>
+      </div>
+      <p class="lm-close-fine">Not everyone is approved. Funding is not guaranteed.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="lm-foot">
+  <div class="lm-foot-in">
+    <div class="lm-foot-grid">
+      <div class="lm-foot-brand">
+        <a class="lm-brand" href="/"><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" width="34" height="34" /><span>Moodeng Credit</span></a>
+        <p>Build a credit record, payday by payday. You see the full cost before you ask.</p>
+      </div>
+      <div class="lm-foot-links">
+        <div><h2>Borrow</h2><a href="/how-it-works">How it works</a><a href="/the-loan">The loan</a><a href="/how-to-cash-out">Cash-out guide</a><a href="/how-to-repay">Repay guide</a></div>
+        <div><h2>About</h2><a href="/about">Our story</a><a href="/stories">Stories</a><a href="/safe">Privacy</a><a href="/companies">For companies</a></div>
+        <div><h2>Talk to us</h2><a href="mailto:support@moodeng.app">Email</a><a href="https://www.facebook.com/profile.php?id=61589106561061" target="_blank" rel="noreferrer">Facebook</a><a href="/support/faq">Help centre</a></div>
+      </div>
+    </div>
+    <p class="lm-foot-fine">© 2026 Moodeng Credit, operated by Building Credit Asia LLC, a Colorado limited liability company. Our ads are run by U-Bridge Education Company Limited. Request funding is not guaranteed. Terms vary by request. <a href="/privacy-policy">Privacy policy</a> and <a href="/terms">Terms of service</a>.</p>
+  </div>
+</footer>
+
+<script src="/landing/first-touch.js?v=20261018-1" defer></script>
+<script src="/landing/start-links.js?v=20261128-1" defer></script>
+<script src="/landing/credit-record.js?v=20261220-1" defer></script>
+<script src="/landing/learn.js?v=20261225-1" onerror="document.documentElement.classList.remove('yr-js')" defer></script>
+<script src="/landing/learn-your-record.js?v=20261225-1" onerror="document.documentElement.classList.remove('yr-js')" defer></script>
+<script src="/landing/continue-banner.js?v=20261220-1" defer></script>
+<script src="/landing/open-in-browser.js?v=20261018-7" defer></script>
+<script src="https://web-iota-sage-38.vercel.app/widget.js" data-launcher="hidden" data-title="Moodeng Support" data-accent="#16a34a" defer></script>
+<script src="/landing/messenger-chat.js?v=20261023-2" defer></script>
+</body>
+</html>
