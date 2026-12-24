@@ -51,6 +51,9 @@ export const stateEventStamp = (event: StateEvent): EventStamp | null => {
             case 'repaid':
                return { ...loan, header: meta.late === true ? '💸 REPAID (late)' : '💸 REPAID', final: true };
             case 'refunded':
+               // An old loan the Mahjid program closed (20261225160000): no money went back and they still repay it.
+               if (meta.old_loan_plan === true)
+                  return { ...loan, header: '🤝 CLOSED, STILL TO REPAY', detail: 'Old loan: they repay it bit by bit with each new loan.', final: true };
                return { ...loan, header: '↩️ REFUNDED', detail: str(meta.reason) ? `Reason: ${str(meta.reason)}` : null, final: true };
             case 'deleted':
                return { ...loan, header: '🗑 DELETED', final: true };

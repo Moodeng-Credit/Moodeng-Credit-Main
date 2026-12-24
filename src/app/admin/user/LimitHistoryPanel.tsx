@@ -24,8 +24,10 @@ const LOANS_SHOWN = 6;
 const EVENTS_SHOWN = 8;
 
 const TONE = { good: 'text-emerald-300', warn: 'text-amber-300', bad: 'text-red-300', default: 'text-[#a89bb8]' } as const;
+const CLOSED_MARK = { label: 'still to repay', tone: 'warn' } as const;
 
-export function LimitHistoryView({ data }: { data: LimitHistory }) {
+/** `closedIds`: old loans the Mahjid program closed (isClosedOldLoan). Not refunds: they still repay them. */
+export function LimitHistoryView({ data, closedIds }: { data: LimitHistory; closedIds?: string[] }) {
    const [allLoans, setAllLoans] = useState(false);
    const [allEvents, setAllEvents] = useState(false);
    const loans = allLoans ? data.loans : data.loans.slice(0, LOANS_SHOWN);
@@ -60,9 +62,10 @@ export function LimitHistoryView({ data }: { data: LimitHistory }) {
                   </thead>
                   <tbody>
                      {loans.map((loan) => {
-                        const mark = paidMark(loan);
+                        const closed = closedIds?.includes(loan.id) ?? false;
+                        const mark = closed ? CLOSED_MARK : paidMark(loan);
                         const earned = earnedLines(loan);
-                        const why = earned.length ? null : whyNothingText(loan, now?.deployed_at);
+                        const why = earned.length ? null : closed ? 'closed: no growth' : whyNothingText(loan, now?.deployed_at);
                         const holds = holdLines(loan);
                         return (
                            <tr key={loan.id} className="border-b border-[#2a1453] align-top last:border-b-0">
@@ -70,7 +73,7 @@ export function LimitHistoryView({ data }: { data: LimitHistory }) {
                                  {bkkShort(loan.funded_at)}
                                  <span className="block text-xs text-[#a89bb8]">
                                     {loan.refunded_at
-                                       ? `refunded ${bkkShort(loan.refunded_at)}`
+                                       ? `${closed ? 'closed' : 'refunded'} ${bkkShort(loan.refunded_at)}`
                                        : loan.repaid_at
                                          ? bkkShort(loan.repaid_at)
                                          : 'open'}
@@ -151,7 +154,7 @@ export function LimitHistoryView({ data }: { data: LimitHistory }) {
    );
 }
 
-export default function LimitHistoryPanel({ userId }: { userId: string }) {
+export default function LimitHistoryPanel({ userId, closedIds }: { userId: string; closedIds?: string[] }) {
    const [data, setData] = useState<LimitHistory | null>(null);
    const [error, setError] = useState<string | null>(null);
    const [hidden, setHidden] = useState(false);
@@ -183,5 +186,5 @@ export default function LimitHistoryPanel({ userId }: { userId: string }) {
       );
    }
    if (!data) return null;
-   return <LimitHistoryView data={data} />;
+   return <LimitHistoryView closedIds={closedIds} data={data} />;
 }

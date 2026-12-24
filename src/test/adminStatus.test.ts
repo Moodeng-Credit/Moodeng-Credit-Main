@@ -45,6 +45,11 @@ describe('deriveLoanStatus', () => {
       expect(deriveLoanStatus({ loan_status: 'Lent', repayment_status: 'Partial', due_date: '2026-10-01' }, now)).toBe('overdue');
       expect(deriveLoanStatus({ loan_status: 'Lent', repayment_status: 'Paid', due_date: '2026-10-01' }, now)).toBe('repaid');
       expect(deriveLoanStatus({ loan_status: 'Lent', repayment_status: 'Paid', refunded_at: '2026-10-02' }, now)).toBe('refunded');
+      const closed = { loan_status: 'Lent', repayment_status: 'Paid', refunded_at: '2026-10-02', offplatform_settled_at: '2026-10-02' };
+      expect(deriveLoanStatus(closed, now)).toBe('closed_owing');
+      expect(ADMIN_STATUS_META.closed_owing.label).toBe('Closed, still to repay');
+      // a real refund, settled outside the app later on
+      expect(deriveLoanStatus({ ...closed, offplatform_settled_at: '2026-10-06' }, now)).toBe('refunded');
       expect(deriveLoanStatus({ loan_status: null }, now)).toBe('expired');
    });
 

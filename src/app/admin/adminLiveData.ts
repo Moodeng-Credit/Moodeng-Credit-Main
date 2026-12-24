@@ -1,4 +1,4 @@
-import { type AdminStatus, deriveAccessRequestStatus, deriveLoanStatus } from '@/app/admin/adminStatus';
+import { type AdminStatus, deriveAccessRequestStatus, deriveLoanStatus, isClosedOldLoan } from '@/app/admin/adminStatus';
 import { paperWorries } from '@/app/admin/proof/paperWorries';
 import { DEFAULT_LOAN_TIMEZONE, getLoanTimezone, isPastDueDay } from '@/lib/loanDeadline';
 import { currentDueDate, parseRepaymentSchedule } from '@/lib/repaymentSchedule';
@@ -144,7 +144,8 @@ export function buildLoanEvents(loans: Row[]): AdminHistoryEvent[] {
          !!finalDue &&
          isPastDueDay(finalDue, getLoanTimezone({ dueTimezone: str(l.due_timezone) }, DEFAULT_LOAN_TIMEZONE), Date.parse(repaidAt));
       add(l.repaid_at, 'repaid', late ? 'Repaid late' : 'Repaid', 'repaid');
-      add(l.refunded_at, 'refunded', 'Refunded', 'refunded', l.refunded_by);
+      if (isClosedOldLoan(l)) add(l.refunded_at, 'closed', 'Old loan closed, still to repay', 'closed_owing', l.refunded_by);
+      else add(l.refunded_at, 'refunded', 'Refunded', 'refunded', l.refunded_by);
       if (!l.repaid_at && deriveLoanStatus({ ...l, due_date: due } as never) === 'overdue')
          add(due, 'overdue', schedule ? 'A part went overdue' : 'Went overdue', 'overdue');
       return events;
@@ -311,7 +312,7 @@ export async function getBorrowerHistory(userId: string, linkedRejectedAt: strin
       supabase
          .from('loans')
          .select(
-            'id,borrower_user_id,loan_amount,loan_status,repayment_status,due_date,due_timezone,created_at,funded_at,repaid_at,refunded_at,refunded_by,repaid_amount,repayment_schedule'
+            'id,borrower_user_id,loan_amount,loan_status,repayment_status,due_date,due_timezone,created_at,funded_at,repaid_at,refunded_at,refunded_by,offplatform_settled_at,repaid_amount,repayment_schedule'
          )
          .eq('borrower_user_id', userId),
       supabase
@@ -363,7 +364,7 @@ export async function getRecentStateChanges(limit = 20): Promise<AdminHistoryEve
       supabase
          .from('loans')
          .select(
-            'id,borrower_user_id,loan_amount,loan_status,repayment_status,due_date,due_timezone,created_at,funded_at,repaid_at,refunded_at,refunded_by'
+            'id,borrower_user_id,loan_amount,loan_status,repayment_status,due_date,due_timezone,created_at,funded_at,repaid_at,refunded_at,refunded_by,offplatform_settled_at'
          )
          .eq('is_test', false)
          .order('updated_at', { ascending: false })
