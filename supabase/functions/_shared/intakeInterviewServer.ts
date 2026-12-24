@@ -132,8 +132,8 @@ export type Store = {
    takeAi(id: string, kind: 'classify' | 'follow' | 'video' | 'explain'): Promise<boolean>;
    /** Engine 2: keeps our AI's read of an explanation, once: the first one saved is the one everybody follows (returned). */
    explainSave(id: string, channel: string, seq: number, explain: ExplainRead, extra: Record<string, unknown>): Promise<ExplainRead>;
-   /** Engine 2: the words our AI wrote for a question, so a reload, Messenger and the team see the same ones. */
-   askedSet(id: string, key: string, words: AskedWords): Promise<void>;
+   /** Engine 2: the words our AI wrote for a question, so a reload, Messenger and the team see the same ones. The first ones stay (returned). */
+   askedSet(id: string, key: string, words: AskedWords): Promise<AskedWords>;
    stepServer(id: string, channel: string, seq: number, server: unknown, pub: unknown): Promise<void>;
    stepAdd(
       id: string,
@@ -414,8 +414,10 @@ const lookAt = async (
    lang: 'en' | 'fil'
 ): Promise<{ explain: ExplainRead; extra: Record<string, unknown> }> => {
    const words = shownWords(q, l.iv?.asked);
+   // For the team: the question as they saw it, and their answer (a video's words are in its own read).
+   const row = { q: words.text, ...(raw.kind === 'video' ? {} : { a: answerWords(raw, words.options) }) };
    try {
-      if (!(await store.takeAi(l.ps.id, 'explain'))) return { explain: NO_EXPLAIN, extra: { q: words.text, fail: 'limit' } };
+      if (!(await store.takeAi(l.ps.id, 'explain'))) return { explain: NO_EXPLAIN, extra: { ...row, fail: 'limit' } };
       const subject = `follow:${q.contra ?? 'open'}`;
       const got = await deps.explain({
          gap: q.contra ? gapLine(r.state, r.ev, q.contra) : null,
@@ -429,15 +431,15 @@ const lookAt = async (
          lang,
          betting: q.contra === 'betting_seen'
       });
-      if (!got.out) return { explain: NO_EXPLAIN, extra: { q: words.text, fail: got.error ?? 'empty' } };
+      if (!got.out) return { explain: NO_EXPLAIN, extra: { ...row, fail: got.error ?? 'empty' } };
       const fix = payFix(l.ps.answers, l.ps.reads, r.ev, got.out.paydays);
       return {
          explain: toRead(got.out, fix),
-         extra: { q: words.text, note: got.out.note, ...(got.out.paydays.length ? { paydays: got.out.paydays } : {}), ...(got.out.why ? { why: got.out.why } : {}) }
+         extra: { ...row, note: got.out.note, ...(got.out.paydays.length ? { paydays: got.out.paydays } : {}), ...(got.out.why ? { why: got.out.why } : {}) }
       };
    } catch (err) {
       console.warn('interview: explanation not read', err instanceof Error ? err.message : err);
-      return { explain: NO_EXPLAIN, extra: { q: words.text, fail: 'error' } };
+      return { explain: NO_EXPLAIN, extra: { ...row, fail: 'error' } };
    }
 };
 /** The same for one saved step in the app (typed, tapped or recorded). Asked twice (a slow phone tries again), the first read stays. */
@@ -687,8 +689,9 @@ const wordFollow = async (store: Store, deps: Deps, l: Loaded, q: Ask, lang: 'en
    const f = q.template ? await deps.followUp(q.template).catch(() => null) : null;
    if (!f || engineOf(l) < 2) return f;
    const options = withNotRight(f.options, lang);
-   if (f.source === 'ai') await store.askedSet(l.ps.id, askedKey(q), { text: f.question, options });
-   return { ...f, options };
+   if (f.source !== 'ai') return { ...f, options };
+   const kept = await store.askedSet(l.ps.id, askedKey(q), { text: f.question, options });
+   return { ...f, question: kept.text, options: kept.options ?? options };
 };
 /** check-loan-input prescreen_interview_follow: the wording of the follow-up now on screen (AI from the template, else the rule-written one). */
 export const followWording = async (
@@ -717,8 +720,8 @@ export const followWording = async (
               .catch((): OpenOut => ({ ask: null, choices: [], note: '', why: 'error' }))
          : { ask: null, choices: [], note: '', why: 'limit' };
       const options = o.choices.map((label, i) => ({ id: `c${i + 1}`, label }));
-      await store.askedSet(l.ps.id, askedKey(q), o.ask ? { text: o.ask, options, note: o.note } : { text: '', skip: true, ...(o.why ? { note: o.why } : {}) });
-      return o.ask ? { ok: true, question: o.ask, options, source: 'ai' } : { ok: true, skip: true };
+      const kept = await store.askedSet(l.ps.id, askedKey(q), o.ask ? { text: o.ask, options, note: o.note } : { text: '', skip: true, ...(o.why ? { note: o.why } : {}) });
+      return kept.text ? { ok: true, question: kept.text, options: kept.options ?? [], source: 'ai' } : { ok: true, skip: true };
    }
    if (q.done || q.kind !== 'follow' || !q.template) return { ok: false, error: 'no_follow' };
    // The 3.8 card keeps its fixed wording; the others may be re-worded, while the budget lasts.

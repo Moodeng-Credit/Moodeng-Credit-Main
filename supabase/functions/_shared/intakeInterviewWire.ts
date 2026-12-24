@@ -11,6 +11,7 @@ import { type Engine, type Evidence, type ExplainRead, type InterviewState } fro
 import { hearGateOn, hearSound, realGateDeps } from './hearGate.ts';
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
 import { classifyAnswer, readExplanation, tryVideoAnswer, writeFollowUp, writeOpenQuestion } from './intakeInterviewAi.ts';
+import type { AskedWords } from './intakeInterviewExplain.ts';
 import { type Bar, type Decision, toBars } from './intakeInterviewDecide.ts';
 import {
    classifyStep,
@@ -197,8 +198,9 @@ export const supabaseStore = (svc: SupabaseClient): Store => ({
       return error || !data ? { ...explain, failed: true, pick: null, ask: null, choices: [], fix: null } : (data as ExplainRead);
    },
    askedSet: async (id, key, words) => {
-      const { error } = await svc.rpc('interview_asked_set', { p_id: id, p_key: key, p_words: words });
+      const { data, error } = await svc.rpc('interview_asked_set', { p_id: id, p_key: key, p_words: words });
       if (error) console.warn('interview: wording not saved', error.message);
+      return (data as AskedWords | null) ?? words;
    },
    stepServer: async (id, channel, seq, server, pub) => {
       const { error } = await svc.rpc('interview_step_server', { p_id: id, p_channel: channel, p_seq: seq, p_server: server, p_pub: pub });
