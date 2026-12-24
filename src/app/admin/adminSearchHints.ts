@@ -20,6 +20,7 @@ export const TAB_HINTS: Record<AdminTab, string> = {
    agencies:
       'Companies that confirm their staff and take repayments from pay: private links, pay day lists, transfers, late pay, moved pay days',
    'new-applicants': 'Who is new today or on any day, ranked best first, with what is good and what to watch for each person; sort everyone who is waiting: drag them to approve or reject',
+   stuck: 'Stuck people: everyone who started and is not finished, the step they stopped at, what stops them, whose move it is and since when; who needs us, who is waiting, where people drop off',
    'old-loan-plans': 'People who paid Mahjid, the scammer: old loan closed by us, new loan now, $1 of each new loan pays the old one back',
    refunds: 'Refund a borrower or lender; overpayment, money back',
    defaults: 'Overdue loans and default recovery cases; collections',

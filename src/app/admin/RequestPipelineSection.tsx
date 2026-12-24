@@ -3,6 +3,7 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { ArrowLeft, RotateCw, X } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 
 import { type AdminCallFace, listRequestPipeline } from '@/app/admin/adminSupabase';
 import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
@@ -155,6 +156,20 @@ export default function RequestPipelineSection({
       setWhole(false);
       setOpen({ id: hit.userId, auto: false });
    }, [findRequestId, loading, error, rows, onFindDone]);
+
+   // A link to one person (/admin/requests?person=<user id>, from Stuck people): their list, and them open.
+   const [params] = useSearchParams();
+   const askedPerson = useRef(params.get('person'));
+   useEffect(() => {
+      const id = askedPerson.current;
+      if (!id || loading || error) return;
+      askedPerson.current = null;
+      const hit = rows.find((r) => r.userId === id);
+      if (!hit) return;
+      setTab(inTab('closed', hit) ? 'closed' : 'open');
+      setWhole(false);
+      setOpen({ id, auto: false });
+   }, [loading, error, rows]);
 
    // Never an empty half of the screen: the first one, which is the one that waits for us the longest.
    const firstId = groups[0]?.rows[0]?.userId;

@@ -35,6 +35,7 @@ import ProofBoxes from '@/app/admin/proof/ProofBoxes';
 import { useProof } from '@/app/admin/proof/useProof';
 import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
+import StuckLine from '@/app/admin/stuck/StuckLine';
 import TeamNotes from '@/app/admin/TeamNotes';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import UnsentLoanRequestsSection from '@/app/admin/UnsentLoanRequestsSection';
@@ -402,6 +403,7 @@ function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
                   {u.is_test ? <Pill>Test account</Pill> : null}
                   {d.restriction ? <Pill tone="bad">{`Admin ${d.restriction.status}`}</Pill> : null}
                </div>
+               <StuckLine userId={u.id} />
             </div>
             <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:max-w-[22rem] sm:justify-end">
                <AccessButtons
