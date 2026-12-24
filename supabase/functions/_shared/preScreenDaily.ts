@@ -4,6 +4,7 @@
 // Everyone whose pre-screening went in during the last 24 hours, by where they stand, with links.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { settledUsers } from './heldAgain.ts';
 import { gaveUpRows, preScreenCatchUp } from './preScreenCatchUp.ts';
 import { bkk, loopOf } from './preScreenLoop.ts';
 import { preScreeningChat } from './preScreening.ts';
@@ -204,15 +205,8 @@ export async function preScreeningDaily(svc: SupabaseClient, opts: { dry?: boole
 
 /** Without the people whose account was turned down, blocked or let in another way: nothing is left to decide there. */
 async function stillOpen<T extends { user_id: string | null }>(svc: SupabaseClient, rows: T[]): Promise<T[]> {
-   const ids = [...new Set(rows.map((r) => r.user_id).filter((x): x is string => !!x))];
-   if (!ids.length) return rows;
-   const { data } = await svc.from('users').select('id, loan_access_status, blocked_for_good_at').in('id', ids);
-   const done = new Set(
-      ((data ?? []) as Array<{ id: string; loan_access_status: string | null; blocked_for_good_at: string | null }>)
-         .filter((u) => u.loan_access_status === 'rejected' || u.loan_access_status === 'approved' || u.blocked_for_good_at)
-         .map((u) => u.id)
-   );
-   return rows.filter((r) => !r.user_id || !done.has(r.user_id));
+   const settled = await settledUsers(svc, [...new Set(rows.flatMap((r) => r.user_id ?? []))]);
+   return rows.filter((r) => !r.user_id || !settled.has(r.user_id));
 }
 
 type Att = Array<{ type?: string }> | null;

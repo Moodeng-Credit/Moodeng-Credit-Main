@@ -122,11 +122,11 @@ Deno.test('run again: only what we failed at, a few times, and never over a deci
    assertEquals(due({ user_id: null }), false);
 });
 
-Deno.test('the sweep starts one call each, skips closed accounts, and waits while our AI is down', async () => {
+Deno.test('the sweep starts one call each, skips closed and already approved accounts, and waits while our AI is down', async () => {
    const db = () =>
       fakeSvc({
-         pre_screenings: [row({ id: 'a' }), row({ id: 'b', user_id: 'u2' })],
-         users: [{ id: 'u1', loan_access_status: 'none' }, { id: 'u2', loan_access_status: 'rejected' }]
+         pre_screenings: [row({ id: 'a' }), row({ id: 'b', user_id: 'u2' }), row({ id: 'c', user_id: 'u3' })],
+         users: [{ id: 'u1', loan_access_status: 'none' }, { id: 'u2', loan_access_status: 'rejected' }, { id: 'u3', loan_access_status: 'approved' }]
       });
    const started: string[] = [];
    const run = (o: Record<string, unknown>) => startHeldAgain(db() as never, { now: NOW, aiUp: () => Promise.resolve(true), start: (id) => started.push(id), ...o });
