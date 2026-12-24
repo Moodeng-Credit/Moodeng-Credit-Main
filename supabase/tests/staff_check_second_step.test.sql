@@ -19,6 +19,7 @@ create function auth.uid() returns uuid language sql stable as $$
 create function auth.jwt() returns jsonb language sql stable as $$
   select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
 grant usage on schema private, app_private to authenticated;
+create table public.fee_discount_uses (id uuid, state text); -- the row type fee_discount_admin_resolve declares
 
 create temp table results (n serial, name text, ok boolean, detail text);
 create function pg_temp.check(p_name text, p_ok boolean, p_detail text default null) returns void language sql as $$
@@ -59,6 +60,23 @@ select pg_temp.check('not active: no', v = 'false|false', v) from pg_temp.who(4,
 select pg_temp.check('other role: as before', v = 'true|false', v) from pg_temp.who(5, 'aal1') v;
 select pg_temp.check('not staff: no', v = 'false|false', v) from pg_temp.who(6, 'aal2') v;
 select pg_temp.check('signed out: no', v = 'false|false', v) from pg_temp.ask(null) v;
+
+-- The two owner-only functions, asked with input they turn down: getting that far means the owner check let them in.
+create function pg_temp.owner_only(n int, p_aal text) returns text language plpgsql as $$
+declare v text;
+begin
+  perform set_config('request.jwt.claims', jsonb_strip_nulls(jsonb_build_object('sub', pg_temp.u(n), 'aal', p_aal))::text, true);
+  begin v := public.fee_discount_admin_set_reserve('nope') ->> 'error';
+  exception when insufficient_privilege then v := 'no'; end;
+  begin v := v || '|' || (public.fee_discount_admin_resolve(pg_temp.u(9), 'x') ->> 'error');
+  exception when insufficient_privilege then v := v || '|no'; end;
+  return v;
+end $$;
+select pg_temp.check('owner without a second step: in', v = 'bad_address|note_required', v) from pg_temp.owner_only(1, 'aal1') v;
+select pg_temp.check('owner, second step not passed: no', v = 'no|no', v) from pg_temp.owner_only(3, 'aal1') v;
+select pg_temp.check('owner, second step passed: in', v = 'bad_address|note_required', v) from pg_temp.owner_only(3, 'aal2') v;
+select pg_temp.check('staff who is not the owner: no', v = 'no|no', v) from pg_temp.owner_only(2, 'aal1') v;
+select pg_temp.check('owner no longer active: no', v = 'no|no', v) from pg_temp.owner_only(4, 'aal2') v;
 
 \pset tuples_only on
 select 'FAILED: ' || name || coalesce(' -- ' || detail, '') from results where not ok order by n;
