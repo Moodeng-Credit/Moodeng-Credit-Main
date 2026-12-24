@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { bankInOf, gapsForPreScreening, longestGapOf, proofGaps } from './proofGaps.ts';
+import { bankInOf, gapsForPreScreening, longestGapOf, otherCutoff, proofGaps } from './proofGaps.ts';
 
 const TODAY = '2026-12-02';
 const codes = (x: Array<{ code: string }>) => x.map((i) => i.code);
@@ -211,3 +211,9 @@ Deno.test('real: an old one-cut-off payslip (Sep 26–Oct 10) → only "send the
    assertEquals(codes(undated), ['too_old']);
 });
 
+
+Deno.test('a first-half payslip: the second half once the month is over, else the half before', () => {
+   assertEquals(otherCutoff('2026-12-01', '2026-12-15', '2026-12-24'), { from: '2026-11-16', to: '2026-11-30' });
+   assertEquals(otherCutoff('2026-12-01', '2026-12-15', '2026-12-31'), { from: '2026-12-16', to: '2026-12-31' });
+   assertEquals(otherCutoff('2027-01-01', '2027-01-15', '2027-01-20'), { from: '2026-12-16', to: '2026-12-31' });
+});

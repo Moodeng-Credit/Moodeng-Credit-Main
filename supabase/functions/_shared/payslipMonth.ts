@@ -106,3 +106,64 @@ export const payMonth = (all: Slip[]): PayMonth => {
       count: used.length
    };
 };
+
+/** A cut-off, YYYY-MM-DD to YYYY-MM-DD. */
+export type Cutoff = { from: string; to: string };
+/** What to say when the payslips are not a whole month yet: the ones we have, and the one that would complete it. */
+export type HalfAsk = {
+   /** The payslips on file from the newest one's employer, oldest first (the last 3). */
+   got: Cutoff[];
+   /** The one cut-off that makes them a month; null = we can't say which (no dates, weekly pay, an old payslip). */
+   need: Cutoff | null;
+   /** Every payslip of this send was on file already. */
+   again: boolean;
+};
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+/** Half a month before / after this day: the 26th ↔ the 11th, the 16th ↔ the 1st. */
+const halfAway = (ms: number, dir: 1 | -1) => {
+   const d = new Date(ms);
+   const [y, m, n] = [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()];
+   const month = dir < 0 ? (n > 15 ? m : m - 1) : n > 15 ? m + 1 : m;
+   return Date.UTC(y, month, Math.min(n > 15 ? n - 15 : n + 15, new Date(Date.UTC(y, month + 1, 0)).getUTCDate()));
+};
+/** The cut-offs right before and right after one: twice a month (15, 16 or, in February, 13 days) or every 14 days. */
+const beside = (c: Cutoff): { before: Cutoff; after: Cutoff } | null => {
+   const [s, e] = [day(c.from), day(c.to)];
+   const len = (e - s) / DAY + 1;
+   const next = e + DAY;
+   if (len === 14) return { before: { from: iso(s - 14 * DAY), to: iso(s - DAY) }, after: { from: iso(next), to: iso(e + 14 * DAY) } };
+   if (len !== 13 && len !== 15 && len !== 16) return null;
+   return { before: { from: iso(halfAway(s, -1)), to: iso(s - DAY) }, after: { from: iso(next), to: iso(halfAway(next, 1) - DAY) } };
+};
+/** A payslip comes out some days after its cut-off ends. */
+const PAID_WITHIN = 10 * DAY;
+/** Older than this, the ask is for newer payslips, not for the other half of an old month. */
+const TOO_OLD = 45 * DAY;
+
+/**
+ * `own` = this send's payslips, `onFile` = the ones they sent before. The missing cut-off is named only when a payslip
+ * for it would really make a month with what we have (payMonth), is not on file, and must be out by now. Pure.
+ */
+export const halfAskOf = (own: Slip[], onFile: Slip[], today: string): HalfAsk => {
+   const dated = (list: Slip[]) =>
+      list.filter((s) => ((s.gross_pay ?? 0) > 0 || (s.net_pay ?? 0) > 0) && ISO.test(s.period_start ?? '') && ISO.test(s.period_end ?? '') && day(s.period_end) > day(s.period_start));
+   const at = (s: Slip) => `${s.period_start}|${s.period_end}`;
+   const before = new Set(dated(onFile).map(at));
+   const again = own.length > 0 && dated(own).length === own.length && own.every((s) => before.has(at(s)));
+
+   const all = dated([...own, ...onFile]).sort((a, b) => day(b.period_end) - day(a.period_end));
+   const newest = all[0];
+   if (!newest) return { got: [], need: null, again };
+   const got = [...new Map(all.filter((s) => sameEmployer(newest, s)).map((s) => [at(s), { from: s.period_start!, to: s.period_end! }])).values()].slice(0, 3).reverse();
+
+   const near = beside({ from: newest.period_start!, to: newest.period_end! });
+   if (!near || day(today) - day(newest.period_end) > TOO_OLD) return { got, need: null, again };
+   const works = (c: Cutoff) =>
+      day(c.to) + PAID_WITHIN <= day(today) &&
+      !all.some((s) => day(s.period_start) <= day(c.to) && day(s.period_end) >= day(c.from)) &&
+      payMonth([...own, ...onFile, { ...newest, period_start: c.from, period_end: c.to }]).status === 'full';
+   // One payslip: the newer half when it is out, else the one before. More than one: the hole right before the newest.
+   return { got, need: (got.length === 1 ? [near.after, near.before] : [near.before]).find(works) ?? null, again };
+};

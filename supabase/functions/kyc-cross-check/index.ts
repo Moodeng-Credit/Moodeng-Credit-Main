@@ -22,6 +22,7 @@ import {
    askWhosePaper,
    backfillBorrowerQuestions,
    notifyIncomeDecision,
+   payslipAskDry,
    payslipMonthDry,
    recheckIncomeNamesAfterId,
    reviewWithAnswers
@@ -384,6 +385,7 @@ serve(async (req) => {
       income_doc?: string;
       statement_card?: string;
       payslip_dry?: string;
+      ask_only?: boolean;
       /** An income_documents id, or { files: [{ mime, base64 }] }. */
       income_doc_read_dry?: unknown;
       prescreen_payslip?: string;
@@ -844,6 +846,8 @@ serve(async (req) => {
    if (typeof body.payslip_dry === 'string') {
       if (!UUID_RE.test(body.payslip_dry)) return jsonResponse({ error: 'bad payslip_dry id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      // "ask_only": what they would be asked about the missing payslip, from the saved read (no AI).
+      if (body.ask_only === true) return jsonResponse(await payslipAskDry(svc, body.payslip_dry));
       return jsonResponse(await payslipMonthDry(svc, body.payslip_dry, Deno.env.get('DEEPSEEK_API_KEY')));
    }
    // Read-only: what the live reader makes of one saved send, or of 1 to 6 pictures in the body, and whether it would be

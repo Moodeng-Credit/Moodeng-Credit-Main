@@ -18,7 +18,7 @@ import { photoReaderFor } from './photoReader.ts';
 import { refuseUnreadFor } from './unreadPhotos.ts';
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
 import { langOf } from './messengerIncomeDocReply.ts';
-import { payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
+import { halfAskOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { gapDocOf, manilaToday, proofGaps, sameName } from './proofGaps.ts';
 import { sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
@@ -190,7 +190,7 @@ export const otherHalfAsk = (
               docs: [gapDocOf({ readable: true, doc_type: 'payslip', period_start: s.period_start, period_end: s.period_end })!]
            }).find((g) => g.code === 'payslip_other_half')
          : null;
-   const q = otherHalfQuestion(lang === 'id' ? 'Indonesia' : 'Philippines');
+   const q = otherHalfQuestion(lang === 'id' ? 'Indonesia' : 'Philippines', halfAskOf(month.slips, [], today));
    const text = exact && lang !== 'id' ? (lang === 'en' ? exact.en : exact.fil) : lang === 'en' ? q.en : (q.local ?? q.en);
    const where = url
       ? {
