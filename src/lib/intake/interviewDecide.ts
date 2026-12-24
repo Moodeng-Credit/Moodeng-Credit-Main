@@ -280,9 +280,10 @@ export const decide = (s: InterviewState, evidence: Evidence, bars: readonly Bar
       why.push(`Said at least twice what the proof shows (${peso(claim!)} vs ${peso(proven!)})`);
    for (const u of unresolved) why.push(`Does not add up: ${u}`);
    // Engine 2: an explanation never clears anyone by itself, also when their papers bear it out.
+   const foundPhp = s.story.shownFix ?? s.story.lateFix;
    const fixed =
-      s.story.shownFix != null && evidence.provenPhp != null
-         ? `They are paid on day ${(s.story.payDays ?? []).join(' and ')}: on those days their papers show ${peso(s.story.shownFix)} a month (we first read ${peso(evidence.provenPhp)})`
+      foundPhp != null && evidence.provenPhp != null
+         ? `They are paid on day ${(s.story.payDays ?? []).join(' and ')}: on those days their papers show ${peso(foundPhp)} a month (we first read ${peso(evidence.provenPhp)})`
          : null;
    if (fixed) why.push(`${fixed}: check it`);
    if (nameMismatch) why.push('The proof is not in their name');

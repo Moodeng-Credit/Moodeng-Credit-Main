@@ -71,7 +71,7 @@ export const tryOn = async (loaded: Loaded, deps: Pick<Deps, 'explain' | 'openQu
    return {
       turns,
       next: next.done ? 'the end' : { id: next.id, asks: next.text, options: next.options.map((y) => y.label) },
-      pay: { first: r.ev.provenPhp, explained: r.state.story.shownFix ?? null, days: r.state.story.payDays ?? null },
+      pay: { first: r.ev.provenPhp, explained: r.state.story.shownFix ?? r.state.story.lateFix ?? null, days: r.state.story.payDays ?? null },
       person: d.personWhy
    };
 };

@@ -5,6 +5,7 @@ import { assert, assertEquals } from 'jsr:@std/assert@1';
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { type ExplainRead, nextQuestion, OPEN_QID } from './intakeInterview.ts';
 import { askChoices, askProblem, ASK_FALLBACK, EXPLAIN_PROMPT, type ExplainInput, type ExplainOut, OPEN_PROMPT, type OpenOut, readExplanation, toExplain, writeOpenQuestion } from './intakeInterviewAi.ts';
+import { decide } from './intakeInterviewDecide.ts';
 import { explainFacts } from './intakeInterviewExplain.ts';
 import { type Deps, explainStep, followWording, handleMessage, type Loaded, replay, startFollowup, type StepRow, type Store } from './intakeInterviewServer.ts';
 import { hasBannedWord } from './intakeInterviewSignals.ts';
@@ -332,4 +333,35 @@ Deno.test('placement: the pay on their paydays counts only when it is in their o
    const [found, none, notThere, odd] = [await shown([5, 20]), await shown(null), await shown([11]), await shown('5')];
    assert(found.includes('22000') && !none.includes('22000'), found);
    assertEquals([notThere === none, odd === none], [true, true]);
+});
+
+Deno.test('our AI answers late: the phone gave up and went on, so what it did next still counts', async () => {
+   const w = world();
+   add(w, 1, T2, { raw: 'another account' });
+   // The phone waited, heard nothing, and showed the next subject.
+   const alone = replay(w.l);
+   const next = nextQuestion(alone.state, alone.ev, 'en');
+   assert(!next.done && !next.id.startsWith('follow:said_vs_shown'));
+   add(w, 2, next.id, { kind: next.kind, fact: next.fact, option_id: next.options[0]?.id ?? null, raw: next.options.length ? null : 'ok' });
+   // Only now the look lands on the server, with a question nobody was shown.
+   w.out = OUT({ reason: 'other_account', ask: 'Which account is it?', choices: ['Maya', 'BPI'] });
+   assertEquals((await explainStep(store(w), deps(w), 'u1', TOKEN, 1, 'en')).ok, true);
+   const r = replay(w.l);
+   assertEquals([r.skipped, r.state.flags.includes('replay_gap')], [0, false]);
+   // … and the question nobody was shown is not asked again later on Messenger.
+   const after = nextQuestion(r.state, r.ev, 'en');
+   assert(after.done || !after.id.startsWith('follow:said_vs_shown'), after.done ? '' : after.id);
+   // The same when the late look finds their pay: it counts, nothing is lost.
+   const fix = world();
+   add(fix, 1, T2, { raw: 'sahod ko tuwing 5 at 20' });
+   const n2 = nextQuestion(replay(fix.l).state, replay(fix.l).ev, 'en');
+   assert(!n2.done);
+   add(fix, 2, n2.id, { kind: n2.kind, fact: n2.fact, option_id: n2.options[0]?.id ?? null });
+   fix.out = OUT({ reason: 'paydays', paydays: [5, 20] });
+   await explainStep(store(fix), deps(fix), 'u1', TOKEN, 1, 'en');
+   const late = replay(fix.l);
+   assertEquals([late.skipped, late.state.story.payDays], [0, [5, 20]]);
+   const d = decide(late.state, late.decideEv);
+   assertEquals(d.route, 'person');
+   assert(d.personWhy.join(' | ').includes('paid on day 5 and 20'), d.personWhy.join(' | '));
 });

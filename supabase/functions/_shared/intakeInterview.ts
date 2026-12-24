@@ -325,6 +325,8 @@ export type InterviewState = {
       /** Engine 2: the pay a month found in their own papers on the paydays they told us, and those days. */
       shownFix?: number | null;
       payDays?: number[] | null;
+      /** The same figure when our AI's look came too late to change what was asked: only for the person who decides. */
+      lateFix?: number | null;
    };
    asked: number;
    videos: number;
@@ -619,7 +621,11 @@ export const replayStep = (
       }
       return n;
    };
-   return matched(before) > matched(now) ? before : now;
+   if (matched(before) <= matched(now)) return now;
+   // The look came late, but the paydays it found are still theirs: kept for the figure and for the person who
+   // decides (intakePlacement.ts), without changing which questions they were asked.
+   const fix = step.explain?.fix;
+   return fix ? { ...before, story: { ...before.story, payDays: fix.days, lateFix: fix.php } } : before;
 };
 
 const PAYDAY_FROM_FAM: Record<string, PaydayId> = { start: 'end', d15: 'd1530', end: 'end', changes: 'changes' };
