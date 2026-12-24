@@ -58,7 +58,9 @@ describe('loans the team marked are skipped by the overdue page and count', () =
    it('a marked loan with an open recovery case stays on the page: somebody is working on it', async () => {
       set([{ loan_id: 'l2' }], {
          default_recovery_cases: [{ id: 'c1', status: 'active', borrower_user_id: 'u-l2' }],
-         default_recovery_case_loans: [{ id: 'r1', case_id: 'c1', loan_id: 'l2', status: 'in_recovery', amount_due: 16.5, due_date: day(-22) }]
+         default_recovery_case_loans: [
+            { id: 'r1', case_id: 'c1', loan_id: 'l2', status: 'in_recovery', amount_due: 16.5, due_date: day(-22) }
+         ]
       });
       expect(await listed()).toEqual(['l2', 'l1']);
    });

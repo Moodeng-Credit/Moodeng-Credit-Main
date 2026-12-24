@@ -627,7 +627,8 @@ async function getAdminOverviewByCount(): Promise<AdminOverview> {
       allUserCount: countFromResult((allUsers as any).count),
       openLoanRequestCount: countFromResult((openRequests as any).count),
       activeLoanCount: countFromResult((activeLoans as any).count),
-      defaultedLoanCount: ((defaultedLoans as any).data as AnyRow[]).filter((loan) => isLoanLate(loan, now) && !leftOut.has(loan.id)).length,
+      defaultedLoanCount: ((defaultedLoans as any).data as AnyRow[]).filter((loan) => isLoanLate(loan, now) && !leftOut.has(loan.id))
+         .length,
       recoveryReviewCount: recoveryReviews,
       bannedUserCount: bannedUsers,
       watchlistUserCount: watchlistUsers,

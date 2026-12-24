@@ -30,7 +30,11 @@ export const MONEY_KINDS = Object.keys(MONEY_VIEW) as MoneyKind[];
 /** `words` = how it reads after a name ("Ana, written down"). */
 export const NOT_COUNTED_VIEW: Record<NotCountedKind, { label: string; words: string; title: string }> = {
    separate: { label: 'Separate', words: 'separate', title: 'Kept apart from the other loans. Not in the overdue counts or call lists.' },
-   written_down: { label: 'Written down', words: 'written down', title: 'We no longer expect this back. Not in the overdue counts or call lists.' },
+   written_down: {
+      label: 'Written down',
+      words: 'written down',
+      title: 'We no longer expect this back. Not in the overdue counts or call lists.'
+   },
    scam: { label: 'Scam', words: 'scam', title: 'We count this loan as a scam on us. Not in the overdue counts or call lists.' }
 };
 export const NOT_COUNTED_KINDS = Object.keys(NOT_COUNTED_VIEW) as NotCountedKind[];
