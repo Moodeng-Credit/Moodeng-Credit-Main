@@ -19,6 +19,28 @@ Deno.test('an error or an app page is a question whoever sends it, but not when 
    assertEquals(asksForHelp(['wallet_screen'], 'payslip_screenshot', true), true);
 });
 
+Deno.test('a sticker or a greeting card is never a paper, whatever we wait for, loan or not (2026-12-24)', () => {
+   for (const reason of ['loan_requested', 'prescreen_open', 'prescreen_skipped', 'prescreen_recent', 'opted_in', 'docs', 'payslip_screenshot'] as const) {
+      for (const hasLoan of [true, false]) assertEquals(asksForHelp(['meme_or_sticker'], reason, hasLoan), true);
+   }
+   // Next to a real paper, a photo the AI has no word for, or the screenshot we asked for: the usual reply.
+   assertEquals(asksForHelp(['meme_or_sticker', 'payslip'], 'loan_requested', true), false);
+   assertEquals(asksForHelp(['meme_or_sticker', null], 'loan_requested', true), false);
+   assertEquals(asksForHelp(['meme_or_sticker', 'screenshot'], 'payslip_screenshot', true), false);
+});
+
+Deno.test('a thank-you picture while a loan request waits: no papers reply; a payslip sent with it still counts', async () => {
+   const o = { contactId: 'psid', userId: 'no-loan', reason: 'loan_requested' as const };
+   const alone = photoLabels([url(1)]);
+   setTimeout(() => alone.add(url(1), 'meme_or_sticker'), 5);
+   assertEquals(await isHelpScreen(svc({}), { ...o, labels: alone }), true);
+   // The sticker is named first: the wait goes on until the payslip is named too.
+   const both = photoLabels([url(1), url(2)]);
+   both.add(url(1), 'meme_or_sticker');
+   setTimeout(() => both.add(url(2), 'payslip'), 5);
+   assertEquals(await isHelpScreen(svc({}), { ...o, labels: both }), false);
+});
+
 Deno.test('one real paper among the photos keeps the usual reply', () => {
    for (const paper of ['money_history', 'payslip', 'job_paper', 'remittance', 'bill', 'document', 'id', 'work_or_business']) {
       assertEquals(asksForHelp([paper], 'opted_in', true), false);
