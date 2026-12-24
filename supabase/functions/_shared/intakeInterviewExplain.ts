@@ -38,7 +38,9 @@ export const answerWords = (raw: RawAnswer, options: ReadonlyArray<{ id: string;
    if (raw.kind === 'photo') return raw.ok ? 'sent a photo' : 'sent a photo we could not read';
    const r = raw.read;
    if (!r || r.heard === false) return '';
-   return [r.transcript, r.english ? `(in English: ${r.english.replace(/\n/g, ' ')})` : ''].filter(Boolean).join(' ');
+   // Line 1 is what they said. Line 2 is for the team (how the video looked): our AI does not get it.
+   const english = r.english?.split('\n')[0].trim();
+   return [r.transcript, english ? `(in English: ${english})` : ''].filter(Boolean).join(' ');
 };
 
 /** What does not fit on this subject, in one team line ("Said ₱20,000, proof shows ₱12,000"). */

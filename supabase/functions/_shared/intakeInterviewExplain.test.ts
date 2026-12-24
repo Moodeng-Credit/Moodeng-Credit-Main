@@ -6,7 +6,7 @@ import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { type ExplainRead, nextQuestion, OPEN_QID } from './intakeInterview.ts';
 import { askChoices, askProblem, ASK_FALLBACK, EXPLAIN_PROMPT, type ExplainInput, type ExplainOut, OPEN_PROMPT, type OpenOut, readExplanation, toExplain, writeOpenQuestion } from './intakeInterviewAi.ts';
 import { decide } from './intakeInterviewDecide.ts';
-import { explainFacts } from './intakeInterviewExplain.ts';
+import { answerWords, explainFacts } from './intakeInterviewExplain.ts';
 import { type Deps, explainStep, followWording, handleMessage, type Loaded, replay, startFollowup, type StepRow, type Store } from './intakeInterviewServer.ts';
 import { hasBannedWord } from './intakeInterviewSignals.ts';
 import { tryOn, withPay } from './intakeInterviewTry.ts';
@@ -379,4 +379,9 @@ Deno.test('the test door: deposits given with the call stand in for the ones an 
    const got = withPay(old, pay).ps.reads.gcash;
    assertEquals([got?.pay_rows, got?.pay_seen, got?.monthly_php], [pay.pay_rows, pay.pay_seen, 9_000]);
    for (const bad of [undefined, null, {}, { pay_rows: 'x' }]) assertEquals(withPay(old, bad), old);
+});
+
+Deno.test('a recorded answer: our AI gets what they said, never how the video looked', () => {
+   const read = { transcript: 'tuwing 5 at 20', english: 'Paid on the 5th and 20th.\nCamera is pointing at the ceiling.' } as unknown as Extract<Parameters<typeof answerWords>[0], { kind: 'video' }>['read'];
+   assertEquals(answerWords({ kind: 'video', read }, []), 'tuwing 5 at 20 (in English: Paid on the 5th and 20th.)');
 });
