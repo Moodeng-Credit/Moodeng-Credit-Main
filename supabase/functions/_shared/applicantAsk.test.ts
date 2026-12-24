@@ -6,6 +6,8 @@ import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { withAsks } from './newApplicants.ts';
 import type { Applicant } from './newApplicantsList.ts';
 
+const PROOF_ASK =
+   'You told us ₱20,000 but your proof shows ₱9,000. Please send screenshots of the other account or app where the rest arrives, for the whole last month.';
 const NOW = Date.parse('2026-12-24T08:00:00Z');
 const ago = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString();
 const ahead = (hours: number) => ago(-hours);
@@ -229,6 +231,8 @@ Deno.test('the words: one line, no chat, no long dash; a file only when one is a
       'Please share how much your bills are each month.',
       'Please tell us why you send money to this person in your history.',
       'What is your company ID number?',
+      'Your payslip says XML Operator. Please share your exact job title.',
+      'Your statement shows two loans. Please tell us how much is left on each.',
       'Your payslip shows deductions leaving about ₱1,800 take-home pay, so how much do you usually have left?',
       'You said ₱10,000 a month but your statement shows ₱8,349, so how much do you usually take home each month?',
       'Your GCash statement doesn’t show your name. Whose account is it?',
@@ -285,4 +289,12 @@ Deno.test('earlier links are told oldest first', () => {
       linkRounds([link({ items: [item('Second?')] }), link({ items: [item('First?')] })] as never).map((r) => r.questions[0]),
       ['First?', 'Second?']
    );
+});
+
+Deno.test('every paper question we write ourselves gets the photo button', async () => {
+   const source = await Deno.readTextFile(new URL('./proofGaps.ts', import.meta.url));
+   const written = [...source.matchAll(/[`']([^`\n]*\bplease\b[^`\n]*)[`'],/gi)].map((m) => m[1].replace(/\$\{[^}]*\}/g, 'Nov 2'));
+   assert(written.length >= 8, `found ${written.length}`);
+   for (const en of written) assertEquals(kindOf(cleanAsk(en)), 'proof', en);
+   assertEquals(kindOf(PROOF_ASK), 'proof');
 });

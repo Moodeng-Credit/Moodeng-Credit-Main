@@ -35,17 +35,23 @@ export const cleanAsk = (text: string): string =>
       .trim()
       .slice(0, ASK_MAX);
 
-const GIVE = 'send|resend|upload|attach|show us|share|add|provide|submit|give us|take(?![- ]home)|retake|record an?';
 const PAPERS =
-   'screenshots?|photos?|pictures?|images?|selfie|payslips?|pay slips?|statements?|history|receipts?|certificates?|contract|permit|IDs?(?! (?:number|no))|COE|PDF|files?|documents?|letter|videos?|recording|bills?|proof';
-const asksToGive = new RegExp(`\\b(?:${GIVE})\\b(?! (?:us |with us )?(?:how|who|why|what|when|where|which|if|whether)\\b)`, 'i');
-const theyGive = new RegExp(`\\b(?:you (?:\\w+ )?(?:${GIVE}|take)|your share)\\b`, 'gi');
+   'screenshots?|screens|photos?|pictures?|images?|selfie|payslips?|pay slips?|statements?|history|receipts?|certificates?|contract|permit|IDs?(?! (?:number|no))|COE|PDF|files?|documents?|letter|videos?|recording|bills?|proof';
+const SEND = 'send|resend|upload|attach|submit|show us|take(?![- ]home)|retake|record an?';
+/** Said about words as often as about papers ("please share your job title"): the paper stands in the same sentence. */
+const SHARE = 'share|provide|give us|add an?';
+const NOT_WORDS = '(?! (?:us |with us )?(?:more|a bit|a little|about|how|who|why|what|when|where|which|if|whether)\\b)';
+const asksToSend = new RegExp(`\\b(?:${SEND})\\b${NOT_WORDS}`, 'i');
+const asksToShare = new RegExp(`\\b(?:${SHARE})\\b${NOT_WORDS}`, 'i');
+const theyGive = new RegExp(`\\b(?:you (?:\\w+ )?(?:${SEND}|${SHARE}|take)|your share)\\b`, 'gi');
 const namesPaper = new RegExp(`\\b(?:${PAPERS})\\b`, 'i');
 /**
- * Asks for something to look at, not for words. Read a sentence at a time: "you send ₱500 to Ben in your history, who
- * is he?" is a question. Wrong here = no photo button on their page, or one they have no use for.
+ * Asks for something to look at, not for words: names a paper, and one sentence says to give it ("Your proof ends on
+ * Nov 2. Please send the latest month."). "You send ₱500 to Ben in your history, who is he?" is a question.
+ * Wrong here = no photo button on their page, or one they have no use for.
  */
 export const kindOf = (en: string): AskKind =>
+   namesPaper.test(en) &&
    (en.match(/[^.?!]+[.?!]*/g) ?? []).some((sentence) => {
       const said = sentence
          .trim()
@@ -53,7 +59,7 @@ export const kindOf = (en: string): AskKind =>
          .replace(theyGive, 'you');
       if (!/\bplease\b/i.test(said) && /^(?:who|what|why|how|when|where|which|did|do|does|is|are|was|were|has|have)\b/i.test(said))
          return false;
-      return asksToGive.test(said) && namesPaper.test(said);
+      return asksToSend.test(said) || (asksToShare.test(said) && namesPaper.test(said));
    })
       ? 'proof'
       : 'question';
