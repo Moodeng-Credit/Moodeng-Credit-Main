@@ -5,7 +5,7 @@ import { pipelineRow } from '@/app/admin/requestPipeline';
 import { FIXTURE_NOW, PIPELINE_FIXTURES } from '@/app/admin/requestPipelineFixtures';
 
 const SINCE = '2026-12-16T02:00:00Z';
-// u-dan: approved, a request with no hold, on the board.
+// u-dan: approved, a request with no hold, on the board (sent before the papers rule: his papers are missing).
 const row = (hold: string | null, hold_since: string | null = SINCE) => {
    const dan = PIPELINE_FIXTURES.find((x) => x.user_id === 'u-dan');
    if (!dan?.request) throw new Error('u-dan');
@@ -14,7 +14,7 @@ const row = (hold: string | null, hold_since: string | null = SINCE) => {
 
 describe('a held request', () => {
    it.each([
-      ['awaiting_proof', 'our_check', 'us'],
+      ['awaiting_proof', 'papers', 'borrower'],
       ['awaiting_call', 'call', 'borrower'],
       ['no_show', 'call', 'borrower'],
       ['not_sent', 'our_check', 'us'],
