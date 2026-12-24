@@ -2,6 +2,7 @@ import type { MoneyLoan } from '@/app/admin/adminHomeModel';
 import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/calendarModel';
 import type { FormCheck } from '@/app/admin/callFormCheck';
 import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
+import { daysPastDue, isLateAt } from '@/app/admin/lateRule';
 import { messengerReadByUser, type MessengerReadState } from '@/app/admin/messengerReadModel';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { type PaidExtensionKind, paidExtensionNotice, type PaidExtensionQuote } from '@/app/admin/paidExtension';
@@ -281,11 +282,8 @@ function shortUser(row: AdminDirectoryUser | undefined | null) {
    };
 }
 
-function daysLate(dueDate: string | null | undefined) {
-   if (!dueDate) return 0;
-   const due = new Date(dueDate).getTime();
-   if (!Number.isFinite(due)) return 0;
-   return Math.max(0, Math.floor((Date.now() - due) / 86_400_000));
+function daysLate(dueDate: string | null | undefined, dueTimezone?: string | null) {
+   return Math.max(0, daysPastDue(dueDate, dueTimezone) ?? 0);
 }
 
 function outstandingDue(loan: Pick<AdminLoanRecord, 'total_repayment_amount' | 'repaid_amount'>) {
@@ -454,10 +452,7 @@ async function buildDirectoryRows(
       const lentLoans = userLoans.filter((loan) => loan.lender_user_id === row.id);
       const openRequests = borrowedLoans.filter((loan) => loan.loan_status === 'Requested');
       const activeLoans = borrowedLoans.filter((loan) => loan.loan_status === 'Lent' && loan.repayment_status !== 'Paid');
-      const overdueLoans = activeLoans.filter((loan) => {
-         const due = new Date(loan.due_date).getTime();
-         return Number.isFinite(due) && due < now;
-      });
+      const overdueLoans = activeLoans.filter((loan) => isLateAt(loan.due_date, loan.due_timezone, now));
       const paidLoans = borrowedLoans.filter((loan) => loan.repayment_status === 'Paid' && !loan.refunded_at);
       const loanActivityDates = userLoans
          .map((loan) => loan.funded_at ?? loan.created_at ?? null)
@@ -567,7 +562,7 @@ export async function getAdminOverview(): Promise<AdminOverview> {
 
 async function getAdminOverviewByCount(): Promise<AdminOverview> {
    const supabase = getSupabaseBrowserClient();
-   const now = new Date().toISOString();
+   const now = Date.now();
 
    const [
       allUsers,
@@ -589,10 +584,10 @@ async function getAdminOverviewByCount(): Promise<AdminOverview> {
          .in('repayment_status', ['Unpaid', 'Partial']),
       supabase
          .from('loans')
-         .select('id', { count: 'exact', head: true })
+         .select('due_date,due_timezone')
          .eq('loan_status', 'Lent')
          .in('repayment_status', ['Unpaid', 'Partial'])
-         .lt('due_date', now),
+         .limit(5000),
       optionalCount(
          supabase.from('default_recovery_cases').select('id', { count: 'exact', head: true }).in('status', ['needs_review', 'active'])
       ),
@@ -614,7 +609,7 @@ async function getAdminOverviewByCount(): Promise<AdminOverview> {
       allUserCount: countFromResult((allUsers as any).count),
       openLoanRequestCount: countFromResult((openRequests as any).count),
       activeLoanCount: countFromResult((activeLoans as any).count),
-      defaultedLoanCount: countFromResult((defaultedLoans as any).count),
+      defaultedLoanCount: ((defaultedLoans as any).data as AnyRow[]).filter((loan) => isLateAt(loan.due_date, loan.due_timezone, now)).length,
       recoveryReviewCount: recoveryReviews,
       bannedUserCount: bannedUsers,
       watchlistUserCount: watchlistUsers,
@@ -654,7 +649,7 @@ export async function getAdminHomeLoans(): Promise<MoneyLoan[]> {
    return optionalOk<MoneyLoan[]>(
       getSupabaseBrowserClient()
          .from('loans')
-         .select('borrower_user_id, total_repayment_amount, repaid_amount, repayment_status, funded_at, due_date')
+         .select('borrower_user_id, total_repayment_amount, repaid_amount, repayment_status, funded_at, due_date, due_timezone')
          .eq('is_test', false)
          .is('refunded_at', null)
          .limit(5000),
@@ -733,7 +728,7 @@ async function listAdminDirectoryUsersByTable(search?: string): Promise<AdminDir
    const users = await requireOk<AnyRow[]>(query);
    const userIds = users.map((user) => user.id);
    const loanSelect =
-      'id,borrower_user_id,lender_user_id,loan_amount,total_repayment_amount,repaid_amount,due_date,loan_status,repayment_status,refunded_at,created_at,funded_at';
+      'id,borrower_user_id,lender_user_id,loan_amount,total_repayment_amount,repaid_amount,due_date,due_timezone,loan_status,repayment_status,refunded_at,created_at,funded_at';
    const pointEventSelect = 'id,user_id,event_type,delta,source_type,source_id,created_at,metadata';
 
    const [loans, restrictions, riskProfiles, points, pointEvents, trustPoints, trustPointEvents, ipLog] = await Promise.all([
@@ -1345,7 +1340,7 @@ export async function getGrowthAnalytics({ includeTest = false }: { includeTest?
    let loansQuery = supabase
       .from('loans')
       .select(
-         'id,tracking_id,borrower_user_id,lender_user_id,loan_amount,total_repayment_amount,repaid_amount,loan_status,repayment_status,due_date,created_at,funded_at,repaid_at,refunded_at'
+         'id,tracking_id,borrower_user_id,lender_user_id,loan_amount,total_repayment_amount,repaid_amount,loan_status,repayment_status,due_date,due_timezone,created_at,funded_at,repaid_at,refunded_at'
       )
       .limit(5000);
    if (!includeTest) {
@@ -1434,7 +1429,6 @@ export async function getGrowthAnalytics({ includeTest = false }: { includeTest?
       // What the borrower actually owes is the total repayment (principal + interest),
       // falling back to principal when a loan has no interest schedule recorded.
       const totalOwed = l.total_repayment_amount == null ? amount : toNumber(l.total_repayment_amount);
-      const dueMs = l.due_date ? new Date(l.due_date).getTime() : null;
       let bucket: AnalyticsLoanRow['bucket'] = 'other';
       let owed = 0;
       if (l.loan_status === 'Requested') {
@@ -1450,7 +1444,7 @@ export async function getGrowthAnalytics({ includeTest = false }: { includeTest?
             // Outstanding now reflects interest still owed, not just remaining principal.
             owed = Math.max(totalOwed - repaid, 0);
             volumeOutstanding += owed;
-            if (dueMs != null && dueMs < now) {
+            if (isLateAt(l.due_date, l.due_timezone, now)) {
                overdueLoans += 1;
                bucket = 'overdue';
             } else {
@@ -1618,18 +1612,18 @@ export async function getGrowthAnalytics({ includeTest = false }: { includeTest?
 
 export async function listAdminDefaultCases(): Promise<AdminDefaultCase[]> {
    const supabase = getSupabaseBrowserClient();
-   const now = new Date().toISOString();
+   const now = Date.now();
 
-   const [overdueLoans, recoveryCases, recoveryCaseLoans] = await Promise.all([
+   const [dueLoans, recoveryCases, recoveryCaseLoans] = await Promise.all([
       requireOk<AnyRow[]>(
          supabase
             .from('loans')
             .select(
-               'id,tracking_id,borrower_user_id,lender_user_id,borrower_wallet,lender_wallet,loan_amount,total_repayment_amount,repaid_amount,due_date,reason,coin,loan_status,repayment_status,created_at,funded_at'
+               'id,tracking_id,borrower_user_id,lender_user_id,borrower_wallet,lender_wallet,loan_amount,total_repayment_amount,repaid_amount,due_date,due_timezone,reason,coin,loan_status,repayment_status,created_at,funded_at'
             )
             .eq('loan_status', 'Lent')
             .in('repayment_status', ['Unpaid', 'Partial'])
-            .lt('due_date', now)
+            .lt('due_date', new Date(now + 86_400_000).toISOString())
             .order('due_date', { ascending: true })
             .limit(100)
       ),
@@ -1637,6 +1631,8 @@ export async function listAdminDefaultCases(): Promise<AdminDefaultCase[]> {
       optionalOk<AnyRow[]>(supabase.from('default_recovery_case_loans').select('*').in('status', ['unresolved', 'in_recovery']), [])
    ]);
 
+   // Due is not late yet: only loans whose due day is over where the borrower lives.
+   const overdueLoans = dueLoans.filter((loan) => isLateAt(loan.due_date, loan.due_timezone, now));
    const userIds = [
       ...overdueLoans.flatMap((loan) => [loan.borrower_user_id, loan.lender_user_id]),
       ...recoveryCases.flatMap((row) => [row.borrower_user_id, row.case_manager_user_id]),
@@ -1690,7 +1686,7 @@ export async function listAdminDefaultCases(): Promise<AdminDefaultCase[]> {
             lender: lender?.username ?? 'No lender on file',
             amount_due: outstandingDue(mapLoan(loan, usersById)),
             due_date: loan.due_date ?? null,
-            days_late: daysLate(loan.due_date),
+            days_late: daysLate(loan.due_date, loan.due_timezone),
             status: 'needs_review',
             recovery_path: null,
             borrower_explanation: loan.reason ?? null,
@@ -2806,11 +2802,9 @@ export function buildBorrowerContactRows(users: AnyRow[], loans: AnyRow[], kyc: 
       if (!loan.borrower_user_id || !loan.funded_at || loan.is_test) continue;
       const s = stats.get(loan.borrower_user_id) ?? { funded: 0, late: 0, overdue: 0 };
       s.funded += 1;
-      const due = loan.due_date ? Date.parse(loan.due_date) : NaN;
-      const repaid = loan.repaid_at ? Date.parse(loan.repaid_at) : NaN;
       const closed = Boolean(loan.repaid_at || loan.refunded_at || loan.offplatform_settled_at);
-      if (!Number.isNaN(due) && !Number.isNaN(repaid) && repaid > due) s.late += 1;
-      if (!closed && !Number.isNaN(due) && due < now) s.overdue += 1;
+      if (loan.repaid_at && isLateAt(loan.due_date, loan.due_timezone, Date.parse(loan.repaid_at))) s.late += 1;
+      if (!closed && isLateAt(loan.due_date, loan.due_timezone, now)) s.overdue += 1;
       stats.set(loan.borrower_user_id, s);
    }
    return users.map((u) => {
@@ -2857,7 +2851,7 @@ export async function listBorrowerContacts(): Promise<BorrowerContactRow[]> {
          requireOk<AnyRow[]>(
             supabase
                .from('loans')
-               .select('id,borrower_user_id,funded_at,due_date,repaid_at,refunded_at,offplatform_settled_at,is_test')
+               .select('id,borrower_user_id,funded_at,due_date,due_timezone,repaid_at,refunded_at,offplatform_settled_at,is_test')
                .in('borrower_user_id', chunk)
          )
       ),
@@ -2997,7 +2991,7 @@ export interface PersonCard {
    // Latest screening call answers.
    call?: { role: string | null; loanUse: string | null; referral: string | null; notes: string | null; at: string | null } | null;
    loans: { repaid: number; repaidLate: number; totalBorrowed: number; requested: number; lastLoanAt: string | null };
-   activeLoan: { amount: number; owed: number; dueDate: string | null; fundedAt: string | null; status: string } | null;
+   activeLoan: { amount: number; owed: number; dueDate: string | null; dueTimezone?: string | null; fundedAt: string | null; status: string } | null;
 }
 
 export interface WhatsAppMessageRow {

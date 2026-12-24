@@ -26,7 +26,7 @@ const FILTERS: Array<{ id: Filter; label: string; test: (c: WhatsAppChatRow) => 
    { id: 'all', label: 'All', test: () => true },
    { id: 'unread', label: 'Unread', test: (c) => c.unread > 0 },
    { id: 'loan', label: 'Loan out', test: (c) => Boolean(c.person?.activeLoan) },
-   { id: 'late', label: 'Late', test: (c) => (daysLate(c.person?.activeLoan?.dueDate) ?? 0) > 0 },
+   { id: 'late', label: 'Late', test: (c) => (daysLate(c.person?.activeLoan) ?? 0) > 0 },
    { id: 'linked', label: 'Moodeng users', test: (c) => Boolean(c.person) },
    { id: 'unlinked', label: 'Not linked', test: (c) => !c.person }
 ];

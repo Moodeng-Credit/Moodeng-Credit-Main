@@ -3,6 +3,7 @@
 // "Who is this?" for the WhatsApp tab: the person's WhatsApp name and number, who they are in Moodeng,
 // how active they are and where their loans stand. Data: private.admin_person_card (SQL).
 import type { PersonCard } from '@/app/admin/adminSupabase';
+import { daysPastDue } from '@/app/admin/lateRule';
 
 const DAY = 86_400_000;
 
@@ -27,12 +28,8 @@ const money = (n: number | null | undefined) => {
    return `$${v.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`;
 };
 
-/** Days past the due date (positive = late), or null when there's no due date. */
-export const daysLate = (dueDate: string | null | undefined) => {
-   if (!dueDate) return null;
-   const t = Date.parse(dueDate);
-   return Number.isNaN(t) ? null : Math.floor((Date.now() - t) / DAY);
-};
+/** Days past the due day (positive = late, 0 = due today), or null when there's no loan out or no due date. */
+export const daysLate = (loan: PersonCard['activeLoan'] | undefined) => daysPastDue(loan?.dueDate, loan?.dueTimezone);
 
 export const personName = (p: PersonCard) =>
    p.kycName || p.displayName || p.facebookName || (p.username ? `@${p.username}` : 'Moodeng user');
@@ -85,7 +82,7 @@ const paydayLabel = (a: NonNullable<PersonCard['application']>) => {
 export function LoanBadge({ person }: { person: PersonCard | null }) {
    const loan = person?.activeLoan;
    if (!loan) return null;
-   const late = daysLate(loan.dueDate);
+   const late = daysLate(loan);
    const isLate = late !== null && late > 0;
    return (
       <span
@@ -128,7 +125,7 @@ export default function WhatsAppPersonCard({
    onMessage?: () => void;
 }) {
    const loan = person?.activeLoan ?? null;
-   const late = daysLate(loan?.dueDate);
+   const late = daysLate(loan);
    const adminLink = person ? `/admin?q=${encodeURIComponent(person.username ? `@${person.username}` : person.userId)}` : null;
 
    return (
