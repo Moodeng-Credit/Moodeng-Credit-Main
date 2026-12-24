@@ -365,6 +365,9 @@ export const daysIn = (words: string): Set<number> => {
    for (const [re, days] of DAY_WORDS) if (re.test(t)) for (const d of days) out.add(d);
    return out;
 };
+/** A plain yes, with no "but" or "not" in it. Pure. */
+export const saidYes = (answer: string): boolean =>
+   /^\W*(yes|yep|yeah|yup|oo|opo|oho|tama|correct|that'?s right|exactly)\b/i.test(answer.replace(/[\u2018\u2019]/g, "'")) && !/\b(no|not|but|hindi|di|pero|wala|except|isn'?t|only|lang)\b/i.test(answer);
 /** The line in `facts` with the payday they tapped (explainFacts writes it). */
 export const PAYDAY_FACT = 'Payday they picked';
 const line = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -408,7 +411,8 @@ export const toExplain = (raw: unknown, i: ExplainInput): ExplainOut | null => {
    ].slice(0, 4);
    // Only days they gave themselves (or said yes to). Our AI also fills in the payday from the card, or the days of the
    // deposits; a figure worked out on those would be told to the team as "they are paid on day 15 and 30".
-   const told = daysIn([i.question, i.answer, ...i.earlier.map((e) => e.answered)].join(' \n '));
+   // The days in our own question count only after a yes: "Is it the 15th and 30th?" "No" gives no days.
+   const told = daysIn([{ asked: i.question, answered: i.answer }, ...i.earlier].map((e) => (saidYes(e.answered) ? `${e.asked} \n ${e.answered}` : e.answered)).join(' \n '));
    const paydays = named.every((d) => told.has(d)) ? named : [];
    // It worked with days they never gave, or says "other days" without knowing which: that is what is still missing.
    // (our AI sees in the deposits that we misread, calls it clear, and the detail only they can give was never asked)
