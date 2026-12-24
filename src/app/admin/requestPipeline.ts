@@ -1,6 +1,7 @@
 // Admin → Requests as a pipeline (George, 2026-12-18): every loan request in motion, one row per person, the same
 // steps for everyone in order, and the step each one is stuck on, whose move it is and for how long.
 // Facts: public.admin_request_pipeline (migration 20261218060000). This file is pure: it only reads those facts.
+import { holdWords } from '@/app/admin/loanRequestHold';
 import { type CheckLine, checkLines, failedOn, type PaperCheck } from '@/app/admin/paperCheckLines';
 import { paperLine, type PaperLine, type WhyPaper } from '@/app/admin/unsentWhy';
 import { loanRequestStopStepLabel } from '@/lib/loanRequestDraftSync';
@@ -528,6 +529,30 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
                board: ['todo', '', null],
                funded: ['todo', '', null]
             }),
+            approve: null,
+            canClose: false
+         };
+      }
+      // Every other hold. on_hold_since is what hides a request: 'rebooked' has none, so it really is on the board (below).
+      // A payout has none either, but Moodeng is paying it, so it is not waiting for a lender's money.
+      const paying = req.hold === 'id_payout_in_progress';
+      const words = req.hold_since || paying ? holdWords(req.hold ?? 'on_hold') : null;
+      if (words) {
+         return {
+            ...base,
+            stage: 'our_check',
+            whose: words.whose === 'them' ? 'borrower' : 'us',
+            since: req.hold_since ?? req.created_at,
+            headline: `Sent ${money(req.amount)}${req.hold_since ? ', off the board' : ''}: ${words.why}.`,
+            steps: steps({
+               form,
+               papers: [papersState(false), papersWords, null],
+               sent,
+               check: ['now', words.badge, req.hold_since],
+               board: ['todo', '', null],
+               funded: ['todo', '', null]
+            }),
+            // admin_request_approve does not lift any of these.
             approve: null,
             canClose: false
          };

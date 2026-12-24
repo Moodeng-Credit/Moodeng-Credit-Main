@@ -26,6 +26,7 @@ import { tier1RequestNote } from '../_shared/incomeLadder.ts';
 import { buildTelegramLoanRequestMessage } from '../_shared/telegramLoanNotifications.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { sendIdTelegram } from '../_shared/idTrack.ts';
+import { holdCardNote } from '../_shared/requestHoldWords.ts';
 
 const corsHeaders = {
    'Access-Control-Allow-Origin': '*',
@@ -327,7 +328,7 @@ serve(async (req) => {
             : loan.on_hold_since && loan.on_hold_reason === 'team_check'
             ? teamCheckNote(declineRow)
             : loan.on_hold_since
-              ? '⏸ On hold (missed their video call): not shown to lenders until they book a new call.\n\n'
+              ? holdCardNote(loan.on_hold_reason)
               : '';
       const message = holdNote + buildTelegramLoanRequestMessage(loan, history ?? [], borrower, loanUrl);
       // Admin copy (team Telegram + Discord) also says what proof of income they sent; the lender copy doesn't.
