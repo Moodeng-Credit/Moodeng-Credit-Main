@@ -106,6 +106,82 @@
          }
       </script>
 
+      <!-- /repay and /dashboard, signed in: ask our database the first questions now, while the app file is still
+           downloading. The app picks the answers up in src/lib/supabase/earlyAnswers.ts. Anything odd here: do nothing,
+           and the app asks for itself as before. Off for everyone: telegram_bot_settings ask_early_off = on.
+           The questions must stay word for word the app's own (src/test/askEarly.test.ts). -->
+      <script id="ask-early">
+         (function () {
+            try {
+               var page = location.pathname.replace(/\/$/, '');
+               if (page !== '/repay' && page !== '/dashboard') return;
+               if (localStorage.getItem('moodeng.askEarlyOff')) return;
+               var base = '%VITE_SUPABASE_URL%'.trim().replace(/\/$/, '');
+               var key = '%VITE_SUPABASE_PUBLISHABLE_KEY%'.trim();
+               if (!/^https?:/.test(base) || !key) return;
+
+               // The signed-in session, as @supabase/ssr keeps it: one cookie, or pieces .0 .1 .2
+               var name = 'sb-' + new URL(base).hostname.split('.')[0] + '-auth-token';
+               var jar = {};
+               document.cookie.split('; ').forEach(function (pair) {
+                  var at = pair.indexOf('=');
+                  if (!(pair.slice(0, at) in jar)) jar[pair.slice(0, at)] = pair.slice(at + 1);
+               });
+               var kept = jar[name] || '';
+               for (var n = 0; !jar[name] && jar[name + '.' + n]; n++) kept += jar[name + '.' + n];
+               kept = decodeURIComponent(kept);
+               if (kept.slice(0, 7) !== 'base64-') return;
+               var bytes = atob(kept.slice(7).replace(/-/g, '+').replace(/_/g, '/'));
+               var session = JSON.parse(decodeURIComponent(escape(bytes)));
+               var id = session.user && session.user.id;
+               // A session about to run out is renewed by the app first: leave it alone.
+               if (!id || !session.access_token || !(session.expires_at * 1000 - Date.now() > 120000)) return;
+
+               var early = (window.__moodengEarly = { token: session.access_token, at: Date.now(), asks: {} });
+               // uses = how many times the app asks this while it starts. Same header names as the app's, so the
+               // browser's permission check (CORS) is not asked again when the app asks the same thing later.
+               var ask = function (method, path, uses, headers) {
+                  headers.apikey = key;
+                  headers.Authorization = 'Bearer ' + session.access_token;
+                  headers['X-Client-Info'] = 'moodeng-early';
+                  var answer = fetch(base + path, { method: method, headers: headers, body: method === 'POST' ? '{}' : undefined }).catch(
+                     function () {
+                        return null;
+                     }
+                  );
+                  early.asks[method + ' ' + base + path] = { uses: uses, answer: answer };
+                  return answer;
+               };
+               var read = function (path, uses) {
+                  return ask('GET', '/rest/v1/' + path, uses, { 'Accept-Profile': 'public' });
+               };
+               var call = function (fn, uses) {
+                  return ask('POST', '/rest/v1/rpc/' + fn, uses, { 'Content-Profile': 'public', 'Content-Type': 'application/json' });
+               };
+
+               ask('GET', '/auth/v1/user', 1, { 'X-Supabase-Api-Version': '2024-01-01' });
+               var me = read('users?select=*&id=eq.' + id, 2);
+               read('loans?select=*&or=%28borrower_user_id.eq.' + id + '%2Clender_user_id.eq.' + id + '%29&order=created_at.desc', 1);
+               read('loans?select=*&borrower_user_id=eq.' + id + '&loan_status=eq.Lent&repayment_status=neq.Paid', 1);
+               call('my_loan_fee_discounts', 3);
+               call('my_id_onboarding', 1);
+               call('get_wallet_last', 1);
+               // Not approved yet: what decides their next step, so Home does not show first and then jump away.
+               me.then(function (answer) {
+                  return answer && answer.ok ? answer.clone().json() : [];
+               })
+                  .then(function (rows) {
+                     var row = rows[0];
+                     if (!row || row.user_role !== 'borrower' || row.loan_access_status === 'approved' || row.is_didit === 'ACTIVE') return;
+                     call('my_pre_kyc_gate', 1);
+                     call('my_journey_v2', 1);
+                     call('my_prescreen_path', 1);
+                  })
+                  .catch(function () {});
+            } catch (e) {}
+         })();
+      </script>
+
       <!-- Blog RSS feed for readers, aggregators and as a supplementary feed in Search Console. -->
       <link rel="alternate" type="application/rss+xml" title="Moodeng Blog" href="https://moodeng.app/rss.xml" />
 

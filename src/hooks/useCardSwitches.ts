@@ -11,12 +11,14 @@ import {
    writeCachedCardSwitches
 } from '@/lib/cardSwitches';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
+import { rememberAskEarlyOff } from '@/lib/supabase/earlyAnswers';
 
 /** public.card_switches() for the signed-in person. Any error = the cards off, the amounts hidden. */
 export async function fetchCardSwitches(): Promise<CardSwitches> {
    try {
       const { data, error } = await getSupabaseBrowserClient().rpc('card_switches' as never);
       if (error) return CARD_SWITCHES_OFF;
+      rememberAskEarlyOff(data);
       return parseCardSwitches(data);
    } catch {
       return CARD_SWITCHES_OFF;
