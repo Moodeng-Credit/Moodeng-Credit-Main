@@ -1,0 +1,129 @@
+-- The lender report password (/creditline). Ten wrong tries by anyone locked everyone out for 15 minutes, so a stranger
+-- could keep the lender out for good. Now wrong tries count per address:
+--   * 5 wrong tries in 15 minutes from one address lock that address (10 for callers with no readable address);
+--   * 30 in 15 minutes or 960 in 24 hours from everybody lock addresses that never opened the report. 960 a day is
+--     what the old limit allowed, so guessing does not get easier even if an address can be faked;
+--   * an address that opened the report in the last 60 days only has its own count.
+-- Same answers as before ('locked', 'wrong_password', the report): the page knows only those.
+-- The rest of the function is the live body, unchanged. create or replace keeps its grants. Safe to run again.
+set lock_timeout = '3s';
+
+do $g$
+begin
+  if not exists (
+    select 1 from pg_proc
+     where oid = 'public.credit_line_lender_report(text)'::regprocedure
+       and (md5(prosrc) = 'b15c4c5e232b92bd2613cdae544ca68b' or prosrc like '%v_known%')
+  ) then
+    raise exception 'credit_line_lender_report is not the version this migration was written for';
+  end if;
+end $g$;
+
+-- No default, may be empty: the table is not rewritten. Only the function reads it (no client grants on the table).
+alter table public.credit_facility_access_attempts add column if not exists ip text;
+
+create or replace function public.credit_line_lender_report(p_password text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $function$
+declare
+  v_facility_id uuid;
+  v_result jsonb;
+  v_headers jsonb;
+  v_addr inet;
+  v_ip text;
+  v_mine int;
+  v_all int;
+  v_day int;
+  v_known boolean;
+begin
+  -- The caller's address; an IPv6 network (/64) counts as one. Missing or unreadable = null: those callers share
+  -- one count with the old limit of 10.
+  begin
+    v_headers := nullif(current_setting('request.headers', true), '')::jsonb;
+    v_addr := nullif(btrim(split_part(coalesce(
+                v_headers ->> 'cf-connecting-ip', v_headers ->> 'x-forwarded-for', ''), ',', 1)), '')::inet;
+    v_ip := case when family(v_addr) = 6 then host(network(set_masklen(v_addr, 64))) else host(v_addr) end;
+  exception when others then
+    v_ip := null;
+  end;
+
+  select count(*) filter (where a.attempted_at > now() - interval '15 minutes' and a.ip is not distinct from v_ip),
+         count(*) filter (where a.attempted_at > now() - interval '15 minutes'),
+         count(*)
+    into v_mine, v_all, v_day
+    from public.credit_facility_access_attempts a
+   where not a.ok and a.attempted_at > now() - interval '24 hours';
+
+  -- An address that opened the report before is not shut out by other people's wrong tries.
+  v_known := v_ip is not null and exists (
+    select 1 from public.credit_facility_access_attempts a
+     where a.ok and a.ip = v_ip and a.attempted_at > now() - interval '60 days');
+
+  if v_mine >= (case when v_ip is null then 10 else 5 end)
+     or (not v_known and (v_all >= 30 or v_day >= 960)) then
+    return jsonb_build_object('error', 'locked');
+  end if;
+
+  select a.facility_id into v_facility_id
+  from public.credit_facility_access a
+  where p_password is not null and length(trim(p_password)) between 1 and 200
+    and a.password_hash = extensions.crypt(lower(trim(p_password)), a.password_hash)
+  limit 1;
+
+  insert into public.credit_facility_access_attempts (ok, ip) values (v_facility_id is not null, v_ip);
+  if v_facility_id is null then
+    return jsonb_build_object('error', 'wrong_password');
+  end if;
+
+  select jsonb_build_object(
+    'facility', (
+      select to_jsonb(f) - 'notes' - 'created_at'
+      from public.credit_facilities f where f.id = v_facility_id
+    ),
+    'loans', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', l.id,
+        'tracking_id', l.tracking_id,
+        'borrower_user_id', l.borrower_user_id,
+        'funded_at', l.funded_at,
+        'due_date', l.due_date,
+        'loan_amount', l.loan_amount,
+        'total_repayment_amount', l.total_repayment_amount,
+        'usd_total_at_request', l.usd_total_at_request,
+        'repaid_amount', l.repaid_amount,
+        'repaid_at', l.repaid_at,
+        'repayment_status', l.repayment_status,
+        'hash', to_jsonb(l.hash),
+        'reason', l.reason,
+        'rationale', c.rationale,
+        'borrower_wallet', l.borrower_wallet,
+        'vault_address', l.vault_address,
+        'lender_wallet', l.lender_wallet,
+        'borrower', jsonb_build_object(
+          'username', u.username,
+          'kyc_passed', (u.is_didit = 'ACTIVE' or u.is_world_id = 'ACTIVE'),
+          'kyc_provider', case when u.is_didit = 'ACTIVE' then 'Didit' when u.is_world_id = 'ACTIVE' then 'World ID' end,
+          'kyc_date', u.didit_submitted_at,
+          'liveness', (u.liveness_status = 'APPROVED'),
+          'facebook_verified', (u.messenger_verified_at is not null),
+          'video_call_attended', (u.video_call_outcome = 'attended')
+        )
+      ) order by l.funded_at)
+      from public.credit_facility_loans c
+      join public.loans l on l.id = c.loan_id
+      left join public.users u on u.id = l.borrower_user_id
+      where c.facility_id = v_facility_id
+    ), '[]'::jsonb),
+    'ledger', coalesce((
+      select jsonb_agg(to_jsonb(g) - 'facility_id' - 'created_at' order by g.occurred_at)
+      from public.credit_facility_ledger g where g.facility_id = v_facility_id
+    ), '[]'::jsonb)
+  ) into v_result;
+  return v_result;
+end;
+$function$;
+
+reset lock_timeout;
