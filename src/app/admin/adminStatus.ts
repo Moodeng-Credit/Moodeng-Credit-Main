@@ -1,4 +1,4 @@
-import { DEFAULT_LOAN_TIMEZONE, getLoanTimezone, isPastDueDay } from '@/lib/loanDeadline';
+import { isLoanLate } from '@/app/admin/lateRule';
 import { getVerificationUiState } from '@/lib/verificationUiState';
 import { WorldId, type WorldIdStatus } from '@/types/authTypes';
 
@@ -90,6 +90,8 @@ export interface LoanStatusInput {
    repayment_status?: string | null;
    due_date?: string | null;
    due_timezone?: string | null;
+   repaid_amount?: number | string | null;
+   repayment_schedule?: unknown;
    refunded_at?: string | null;
 }
 
@@ -99,10 +101,7 @@ export function deriveLoanStatus(loan: LoanStatusInput, now: Date | number = Dat
    if (loan.loan_status === 'Requested') return 'requested';
    if (loan.loan_status === 'Lent') {
       if (loan.repayment_status === 'Paid') return 'repaid';
-      const overdue =
-         Boolean(loan.due_date) &&
-         isPastDueDay(loan.due_date as string, getLoanTimezone({ dueTimezone: loan.due_timezone }, DEFAULT_LOAN_TIMEZONE), now);
-      return overdue ? 'overdue' : 'funded';
+      return isLoanLate(loan, new Date(now).getTime()) ? 'overdue' : 'funded';
    }
    return 'expired';
 }

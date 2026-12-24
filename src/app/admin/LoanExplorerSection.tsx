@@ -2,12 +2,14 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 
+import IndonesiaBadge from '@/components/IndonesiaBadge';
+
 import { deriveLoanStatus } from '@/app/admin/adminStatus';
 import AdminStatusBadge from '@/app/admin/AdminStatusBadge';
-import { dueWording, summarizeLoans } from '@/app/admin/loanExplorerModel';
+import { dueNow, partText } from '@/app/admin/lateRule';
 import LoanBehaviourExport from '@/app/admin/LoanBehaviourExport';
+import { dueWording, summarizeLoans } from '@/app/admin/loanExplorerModel';
 import { AdminLiveRow, useAdminLiveReload } from '@/app/admin/useAdminLive';
-import IndonesiaBadge from '@/components/IndonesiaBadge';
 
 import AdminDeadline from './AdminDeadline';
 import { type AdminLoanRecord, listAdminLoans, type LoanExplorerStatus, setEntityTest } from './adminSupabase';
@@ -163,9 +165,7 @@ export default function LoanExplorerSection() {
             className="w-full rounded-xl border border-[#3d1f6e] bg-[#241044] px-4 py-3 text-base font-bold text-white placeholder:text-[#6f6385]"
          />
 
-         {error ? (
-            <div className="rounded-2xl border border-red-900 bg-red-950/40 p-4 text-lg font-bold text-red-300">{error}</div>
-         ) : null}
+         {error ? <div className="rounded-2xl border border-red-900 bg-red-950/40 p-4 text-lg font-bold text-red-300">{error}</div> : null}
 
          {summaryParts.length ? (
             <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-black">
@@ -194,7 +194,8 @@ export default function LoanExplorerSection() {
                      {shown.map((l) => {
                         const status = deriveLoanStatus(l);
                         const overdue = status === 'overdue';
-                        const dueNote = dueWording(status, l.due_date, l.due_timezone);
+                        const dueNote = dueWording(status, dueNow(l), l.due_timezone);
+                        const part = status === 'requested' || status === 'repaid' ? null : partText(l);
                         const open = openId === l.id;
                         return (
                            <Fragment key={l.id}>
@@ -221,7 +222,8 @@ export default function LoanExplorerSection() {
                                     {dueNote ? (
                                        <span className={`block font-black ${overdue ? 'text-red-300' : 'text-white'}`}>{dueNote}</span>
                                     ) : null}
-                                    <AdminDeadline dueDate={l.due_date} dueTimezone={l.due_timezone} />
+                                    {part ? <span className="block font-bold">{part}</span> : null}
+                                    <AdminDeadline dueDate={part ? (dueNow(l) ?? l.due_date) : l.due_date} dueTimezone={l.due_timezone} />
                                  </td>
                                  <td className="px-4 py-3 text-right">
                                     <span className="inline-flex items-center justify-end gap-2">

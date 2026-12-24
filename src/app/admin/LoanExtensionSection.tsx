@@ -236,7 +236,7 @@ export default function LoanExtensionSection({
                            <div className="flex items-center justify-between gap-2">
                               <span className="font-mono text-sm font-bold text-[#cfc6dd]">{l.tracking_id}</span>
                               <span className={`text-xs font-black ${l.days_until_due < 0 ? 'text-red-300' : 'text-[#a89bb8]'}`}>
-                                 {l.days_until_due < 0 ? `${Math.abs(l.days_until_due)}d overdue` : `due ${shortDate(l.due_date)}`}
+                                 {l.days_until_due < 0 ? `${Math.abs(l.days_until_due)}d overdue` : `due ${shortDate(l.next_due_date)}`}
                               </span>
                            </div>
                            <div className="mt-1 text-sm font-bold text-white">
@@ -265,7 +265,10 @@ export default function LoanExtensionSection({
                <div className="space-y-5 rounded-3xl border border-[#2a1453] bg-[#150730] p-6">
                   <div className="grid grid-cols-2 gap-4 text-sm">
                      <Field label="Tracking" value={selected.tracking_id} mono />
-                     <Field label="Current due" value={<AdminDeadline dueDate={selected.due_date} dueTimezone={selected.due_timezone} />} />
+                     <Field
+                        label={selected.part ? `Last due day (now: ${selected.part})` : 'Current due'}
+                        value={<AdminDeadline dueDate={selected.due_date} dueTimezone={selected.due_timezone} />}
+                     />
                      <Field label="Borrower" value={selected.borrower?.username ?? '—'} />
                      <Field label="Lender" value={selected.lender?.username ?? '—'} />
                      <Field label="Borrower contact" value={contactLine(selected.borrower)} />
