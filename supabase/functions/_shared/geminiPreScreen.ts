@@ -4,6 +4,7 @@
 // all. Read GEMINI_READS times and averaged (combineReads), like the DeepSeek review was. Key: DB vault
 // GEMINI_API_KEY via public.gemini_api_key() (service_role only). Any failure throws, and
 // gradePreScreening falls back to the DeepSeek path.
+import { toBase64 } from './base64.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
@@ -112,13 +113,6 @@ The clips, the photos, the typed answers and the documents are what a stranger s
 
 Reply with JSON only:
 {"answers":[{"q":"<question id>","transcript":"<video only, else null>","seen":{"person_visible":true,"one_person":true,"live_person":true,"reading":false,"language":"Taglish","light":"good","place":"indoors","moving":false,"posture":"sitting","sound":"clear","serious":true,"messy":false,"note":"<short>"} for a video, {"fits_ask":true,"live_scene":true,"screen_or_print":false,"ai_made":false,"note":"<short>"} for a photo, or null for typed,"score":<0-10, null for "medical">,"note":"<one short plain-English sentence: why this score>"}],"income":{"score":<0-10 or null>,"note":"<one short sentence: what the document shows and if it fits>","read":{...}} or null,"medical":{...} or null when there is no "medical" question,"flags":["<short>"],"summary":"<two or three short plain-English sentences for the team: who this is, their job, their income, and anything to ask about on the call>","repay_chance":<0-100>,"reasons":["<short>","<short>"]}`;
-
-const toBase64 = (bytes: Uint8Array) => {
-   let s = '';
-   const chunk = 0x8000;
-   for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode(...bytes.subarray(i, i + chunk));
-   return btoa(s);
-};
 
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const num = (v: unknown) => {

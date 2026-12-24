@@ -3,6 +3,7 @@
 //   check-loan-input      → handleInterviewKind
 //   preScreeningAsk       → interviewGateFor (auto-decide), interviewFollowupFor (auto-ask)
 //   sendpulse-events      → handleInterviewMessage
+import { toBase64 } from './base64.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
@@ -217,11 +218,6 @@ export const supabaseStore = (svc: SupabaseClient): Store => ({
    messengerSet: async (id, m) => (await svc.rpc('interview_messenger_set', { p_id: id, p_messenger: m })).data === true
 });
 
-const base64Of = (bytes: Uint8Array) => {
-   let s = '';
-   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-   return btoa(s);
-};
 const MAX_VIDEO_BYTES = 14 * 1024 * 1024;
 
 export const realDeps = (svc: SupabaseClient): Deps => {
@@ -244,7 +240,7 @@ export const realDeps = (svc: SupabaseClient): Deps => {
          if (blob.size > MAX_VIDEO_BYTES) return { read: null, fail: 'file' };
          return tryVideoAnswer(
             key.trim(),
-            { ...input, file: { mime, data: base64Of(new Uint8Array(await blob.arrayBuffer())) } },
+            { ...input, file: { mime, data: toBase64(new Uint8Array(await blob.arrayBuffer())) } },
             geminiSmallJson,
             undefined,
             await definitions

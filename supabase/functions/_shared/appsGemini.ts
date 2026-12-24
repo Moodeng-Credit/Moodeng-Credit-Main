@@ -3,6 +3,7 @@
 // A recording small enough is sent inline; a bigger one goes through the Gemini Files API first (as creatorGrade.ts
 // does for creator clips). Throws on any failure: the caller saves a failed read and the phone moves on. The business
 // branch's "Something else" video uses the same call with its own prompt (readVideoWithGemini).
+import { toBase64 } from './base64.ts';
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { APPS_SYSTEM } from './appsRead.ts';
@@ -12,12 +13,6 @@ export { GEMINI_MODEL as APPS_MODEL };
 const API = 'https://generativelanguage.googleapis.com';
 // Gemini's inline request limit is 20 MB, and base64 grows a file by a third (as geminiPreScreen.ts).
 export const APPS_MAX_INLINE_BYTES = 14 * 1024 * 1024;
-
-const toBase64 = (bytes: Uint8Array) => {
-   let s = '';
-   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-   return btoa(s);
-};
 
 /** Gemini's names for phone formats (an iPhone .mov comes in as video/quicktime). Pure. */
 export const appsGeminiMime = (mime: string): string => {

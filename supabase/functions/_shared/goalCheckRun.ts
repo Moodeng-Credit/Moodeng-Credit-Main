@@ -11,6 +11,7 @@
 // Gives back what gradeWithGemini gives back, so everything after the grade is the same code. "Made by AI" can turn
 // someone down by itself, so the witness and every judge must say it. The health answer is the worse of two reads.
 // Any step failing, or running out of time, throws: the caller then grades the usual way (preScreening.ts).
+import { toBase64 } from './base64.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { chatTokens, geminiTokens, logAiUsage } from './aiUsage.ts';
@@ -86,12 +87,7 @@ type Json = Record<string, unknown>;
 type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
 type Input = Parameters<typeof import('./geminiPreScreen.ts').gradeWithGemini>[1];
 
-const base64 = (bytes: Uint8Array) => {
-   let s = '';
-   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-   return btoa(s);
-};
-const media = (f: { mime: string; bytes: Uint8Array }, fallback: string): Part => ({ inlineData: { mimeType: f.mime || fallback, data: base64(f.bytes) } });
+const media = (f: { mime: string; bytes: Uint8Array }, fallback: string): Part => ({ inlineData: { mimeType: f.mime || fallback, data: toBase64(f.bytes) } });
 const list = (v: unknown): Json[] => (Array.isArray(v) ? v.filter((x): x is Json => !!x && typeof x === 'object') : []);
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 

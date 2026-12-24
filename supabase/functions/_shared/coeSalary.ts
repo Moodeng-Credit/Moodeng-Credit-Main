@@ -9,6 +9,7 @@
 // kind of document with a salary in the same currency and period, within 5% of each other; the LOWEST of
 // those is kept. Everything else is saved too (agreed: false) so the team can see why it did not count.
 // Key: DB vault GEMINI_API_KEY via public.gemini_api_key() (service_role only).
+import { toBase64 } from './base64.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { withToday } from './aiToday.ts';
@@ -205,13 +206,6 @@ export const combineCoeReads = (
       basis: same.every((r) => r.basis === 'net') ? 'net' : (mostCommon(same.map((r) => r.basis).filter((b) => b !== 'net')) ?? 'unknown'),
       problem: null
    };
-};
-
-const toBase64 = (bytes: Uint8Array) => {
-   let s = '';
-   const chunk = 0x8000;
-   for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode(...bytes.subarray(i, i + chunk));
-   return btoa(s);
 };
 
 /** The COE reader's system prompt; income_definitions on adds the definitions. Off = SYSTEM. Pure. */

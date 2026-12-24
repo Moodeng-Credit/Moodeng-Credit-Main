@@ -12,6 +12,7 @@
 // the team's call.
 //
 // Callbacks: pq:<ask|ai|type|send|x>:<pre_screening id>.
+import { toBase64 } from './base64.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { linkRows } from './adminCards.ts';
@@ -1440,9 +1441,7 @@ async function photosInline(svc: SupabaseClient, paths: string[]) {
       const { data: blob } = await svc.storage.from('income-docs').download(path);
       if (!blob) continue;
       const bytes = new Uint8Array(await blob.arrayBuffer());
-      let bin = '';
-      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      out.push({ mime: blob.type || 'image/jpeg', data: btoa(bin) });
+      out.push({ mime: blob.type || 'image/jpeg', data: toBase64(bytes) });
    }
    return out;
 }
