@@ -26,7 +26,12 @@ function ClipRow({ clip, n }: { clip: InterviewClip; n: number }) {
          <p className="text-sm font-bold text-white">
             {n}. {clip.question}
          </p>
-         {clip.typed ? (
+         {clip.followUp && !clip.path ? (
+            <p className="text-sm text-white">
+               <span className="text-[#a89bb8]">They answered: </span>
+               {clip.followUp.answer ?? clip.typed ? `“${clip.followUp.answer ?? clip.typed}”` : 'nothing we could read'}
+            </p>
+         ) : clip.typed ? (
             <p className="text-sm text-white">
                <span className="text-[#a89bb8]">Typed instead: </span>“{clip.typed}”
             </p>
@@ -35,6 +40,7 @@ function ClipRow({ clip, n }: { clip: InterviewClip; n: number }) {
          ) : (
             <p className="text-sm text-[#a89bb8]">This video has been deleted.</p>
          )}
+         {clip.followUp?.note ? <p className="text-[13px] leading-snug text-[#a89bb8]">Our AI: {clip.followUp.note}</p> : null}
          {state ? <Pill tone="warn">{state === 'silent' ? 'No words heard' : 'Does not answer the question'}</Pill> : null}
          {read ? (
             <>
@@ -57,7 +63,7 @@ function ClipRow({ clip, n }: { clip: InterviewClip; n: number }) {
                   </button>
                ) : null}
             </>
-         ) : clip.typed ? null : (
+         ) : clip.typed || clip.followUp ? null : (
             <p className="text-sm text-[#a89bb8]">
                {clip.intro
                   ? 'The AI reads the intro once they finish the pre-screening.'
@@ -93,7 +99,7 @@ export default function InterviewVideosBlock({ userId }: { userId: string }) {
          id="interview-videos"
       >
          <div>
-            <h2 className="text-lg font-bold">Pre-screening videos</h2>
+            <h2 className="text-lg font-bold">Pre-screening videos and follow-ups</h2>
             <p className="text-sm text-[#a89bb8]">{interviewVideosLine(data)}</p>
             {data.unfinished ? (
                <p className="mt-1 text-sm text-[#a89bb8]">They have not finished the pre-screening, so there is no team card yet.</p>

@@ -7,6 +7,8 @@ export type InterviewClip = {
    path: string | null;
    /** What they typed at a video question instead of recording. */
    typed: string | null;
+   /** A follow-up our AI read: what they answered (typed or tapped) and the AI's one line on it. */
+   followUp: { answer: string | null; note: string | null } | null;
    /** The intro is not read while a pre-screening is unfinished. */
    intro: boolean;
    read: { said: string; note: string; transcript: string; answers: boolean; silent: boolean; reading: boolean; prompted: boolean } | null;
@@ -46,10 +48,12 @@ export const parseInterviewVideos = (raw: unknown): InterviewVideos => {
    const rows = (Array.isArray(raw) ? raw : []).map(rec).filter((r): r is Record<string, unknown> => Boolean(r && str(r.qid)));
    return {
       clips: rows.map((r) => ({
-         key: `${String(r.ps)}:${String(r.seq)}`,
-         question: questionOf(str(r.qid) as string, r.level),
+         key: `${String(r.ps)}:${r.ch === 'messenger' ? 'm' : ''}${String(r.seq)}`,
+         // A follow-up is shown as we asked it: our AI writes those.
+         question: str(r.ask) ?? questionOf(str(r.qid) as string, r.level),
          path: str(r.path),
          typed: str(r.typed),
+         followUp: str(r.ask) ? { answer: str(r.answer), note: str(r.note) } : null,
          intro: r.qid === 'intro',
          read: readOf(r.read)
       })),
@@ -66,12 +70,14 @@ export const clipState = (c: InterviewClip): 'silent' | 'no_answer' | null =>
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** The one line under the title. Pure. */
 export const interviewVideosLine = (v: InterviewVideos): string => {
-   const recorded = v.clips.filter((c) => !c.typed);
+   const recorded = v.clips.filter((c) => !c.typed && (c.path || !c.followUp));
+   const asked = v.clips.filter((c) => c.followUp).length;
    const silent = recorded.filter((c) => clipState(c) === 'silent').length;
    const missed = recorded.filter((c) => clipState(c) === 'no_answer').length;
    const bad = [
       silent ? `${silent} where we heard no words` : '',
       missed ? `${missed} that ${missed === 1 ? 'does' : 'do'} not answer the question` : ''
    ].filter(Boolean);
-   return `${count(recorded.length, 'video', 'videos')} from their pre-screening${bad.length ? `, ${bad.join(' and ')}` : ''}.`;
+   const more = asked ? ` ${count(asked, 'follow-up question', 'follow-up questions')} our AI asked about what did not fit.` : '';
+   return `${count(recorded.length, 'video', 'videos')} from their pre-screening${bad.length ? `, ${bad.join(' and ')}` : ''}.${more}`;
 };

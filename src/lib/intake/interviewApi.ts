@@ -2,7 +2,7 @@
 // (pre_screening_interview_save, migration 20261130100000); the AI is only reached through
 // check-loan-input (kinds prescreen_interview_*; supabase/functions/_shared/intakeInterviewWire.ts), and
 // every call has a time limit after which the cards simply go on (never a dead end).
-import type { AiRead, VideoRead } from '@/lib/intake/interview';
+import { type AiRead, ENGINE, type ExplainRead, type VideoRead } from '@/lib/intake/interview';
 import { interviewClipPath, type StartReply } from '@/lib/intake/interviewUi';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { wavFromMediaFile } from '@/lib/wavAudio';
@@ -20,7 +20,7 @@ const within = (p: unknown, ms: number): Promise<Res | null> =>
 
 /** Is the interview on for this pre-screening, and what did they already answer? Null when the call failed (→ today's flow). */
 export const startInterview = async (token: string): Promise<StartReply> => {
-   const res = await within(getSupabaseBrowserClient().rpc('pre_screening_interview_start', { p_token: token }), 8000);
+   const res = await within(getSupabaseBrowserClient().rpc('pre_screening_interview_start', { p_token: token, p_engine: ENGINE }), 8000);
    return res && !res.error ? ((res.data as StartReply) ?? null) : null;
 };
 
@@ -73,12 +73,20 @@ export const classifySaved = async (token: string, seq: number): Promise<AiRead>
 export const readSavedVideo = async (token: string, seq: number): Promise<VideoRead | null> =>
    (await invoke<{ ok?: boolean; read?: VideoRead | null }>({ kind: 'prescreen_interview_video', token, seq, hears: true }, 35_000))
       ?.read ?? null;
-/** The wording of the follow-up now on screen (the rule-written one stays when this is slow). */
-export const followWording = async (token: string, locale: string) =>
-   invoke<{ ok?: boolean; question?: string; options?: Array<{ id: string; label: string }> }>(
+/** The wording of the follow-up now on screen (the rule-written one stays when this is slow). `open` = our AI picks the question itself. */
+export const followWording = async (token: string, locale: string, open = false) =>
+   invoke<{ ok?: boolean; question?: string; options?: Array<{ id: string; label: string }>; skip?: boolean }>(
       { kind: 'prescreen_interview_follow', token, locale },
-      6000
+      open ? 14_000 : 6000
    );
+/**
+ * Engine 2: our AI's look at the follow-up answer just saved (what they mean, and the next question if it is not clear yet).
+ * Asked twice when the first try gets lost: the server reads it once and gives the same read back. Null = nothing usable.
+ */
+export const explainSaved = async (token: string, seq: number, locale: string): Promise<ExplainRead | null> => {
+   const send = (ms: number) => invoke<{ ok?: boolean; explain?: ExplainRead }>({ kind: 'prescreen_interview_explain', token, seq, locale }, ms);
+   return ((await send(15_000)) ?? (await send(8000)))?.explain ?? null;
+};
 /** Tells the server the interview is over, so it works out and saves its (team-only) summary. */
 export const finishInterview = async (token: string) => {
    await invoke<{ ok?: boolean }>({ kind: 'prescreen_interview_finish', token }, 8000);
