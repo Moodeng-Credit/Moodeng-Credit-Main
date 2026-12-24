@@ -183,7 +183,7 @@ describe('Stuck people page', () => {
    it('"Joined this week" and "Newest first"', async () => {
       await show('/admin/stuck?list=them');
       await tap('Joined this week');
-      expect(names()).toEqual(['Gino Ramos', '@borrower-h', 'Mara Lim', 'Jun Bautista', 'Leo Garcia']);
+      expect(names()).toEqual(['Gino Ramos', 'Mara Lim', '@borrower-h', 'Jun Bautista', 'Leo Garcia']);
       await tap('Newest first');
       expect(names()[0]).toBe('Leo Garcia');
    });

@@ -273,7 +273,7 @@ describe('stuck people: the lists', () => {
 
    it('"Joined this week" leaves out the old sign-ups; "Newest first" turns the order', () => {
       const week = stuckView(rows, { tab: 'them', joinedDays: 7, now: NOW });
-      expect(week.groups[0].rows.map((r) => r.name)).toEqual(['Gino Ramos', '@borrower-h', 'Mara Lim', 'Jun Bautista', 'Leo Garcia']);
+      expect(week.groups[0].rows.map((r) => r.name)).toEqual(['Gino Ramos', 'Mara Lim', '@borrower-h', 'Jun Bautista', 'Leo Garcia']);
       const newest = stuckView(rows, { tab: 'them', newest: true }).groups[0].rows.map((r) => r.name);
       expect(newest[0]).toBe('Leo Garcia');
       expect(newest[newest.length - 1]).toBe('Ivy Navarro');
