@@ -117,3 +117,7 @@ workflow
 config.bat
 .pnpm-store
 node-compile-cache/
+
+# Supabase CLI working files. project-ref stays tracked: it links a new checkout to the project, and it is public anyway.
+supabase/.temp/*
+!supabase/.temp/project-ref
