@@ -116,6 +116,25 @@ describe('RequestPipelineSection', () => {
       expect(host.querySelector('[role=status]')?.textContent).toBe('Bea Cruz: approved. On the board now, fund it from there.');
    });
 
+   it('photos nobody checked for betting: said above the Approve button and again before the yes, which stays possible', async () => {
+      const not_checked = [
+         { paper: 'statement' as const, app: 'maya', sent_at: '2026-01-09T03:00:00Z', gambling_photos: 7, gambling_unchecked: 7, auto: false }
+      ];
+      listRequestPipeline.mockResolvedValue(PIPELINE_FIXTURES.map((f) => (f.user_id === 'u-bea' ? { ...f, not_checked } : f)));
+      await show();
+      await tap('Bea Cruz');
+      const card = () => host.querySelector('.bento-ask')!.textContent ?? '';
+      expect(card()).toContain('7 of 7 photos not checked for betting. Our reader will not read them by itself. Open the photos and look.');
+      expect(card()).not.toContain('Approve anyway?');
+      await tap('Approve: put it on the board');
+      expect(card()).toContain('Maya history, Jan 9: 7 of 7 photos not checked for betting');
+      expect(card()).toContain('Approve anyway?');
+      await tap('Papers checked by hand');
+      adminRequestApprove.mockResolvedValue({ request: { hold: null } });
+      await tap('Approve: put it on the board');
+      expect(adminRequestApprove).toHaveBeenCalledTimes(1);
+   });
+
    it('reads the list again when a request was removed elsewhere on the page', async () => {
       await show({ version: 0 });
       expect(host.textContent).toContain('Ivy Mercado');
