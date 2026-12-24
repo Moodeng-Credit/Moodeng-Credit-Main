@@ -18,6 +18,7 @@ import {
    over30Text,
    phoneText,
    previewCallRows,
+   previewHelperCallRows,
    promiseDay,
    rowTag,
    triedText,
@@ -121,11 +122,12 @@ describe('call page: words', () => {
       expect([triedText(0), triedText(1), triedText(3)]).toEqual(['not tried yet', 'tried 1 time', 'tried 3 times']);
       expect(phoneText('+639170000055')).toBe('+63 917 000 0055');
    });
-   it('a due row (her Calls tab): read from the server, the tag says when, the line says the day', () => {
+   it('a due row: read from the server, the tag says when, the line says the day', () => {
       const due = (r: Record<string, unknown>) =>
          callQueueStateFrom({ allowed: true, on: true, rows: [{ kind: 'due', loan_id: 'l1', user_id: 'u1', due_on: '2026-12-22', ...r }] })
             .rows[0];
       expect([0, 1, 2].map((days_left) => rowTag(due({ days_left })))).toEqual(['due today', 'due tomorrow', 'due in 2 days']);
+      expect(rowTag(due({ days_left: 7 }))).toBe('due in 7 days');
       expect(due({}).days_left).toBe(0);
       expect(whenText(due({ days_left: 1 }), '2026-12-21')).toBe('pay by 22 Dec');
       expect(whenText(row({ days_late: 5 }), '2026-12-21')).toBe('5 days late');
@@ -234,6 +236,21 @@ describe('call page', () => {
       expect(section.querySelector('a[href^="tel:"]')).not.toBeNull();
       await tap(button('Reached', cards()[0]));
       expect(section.querySelector('#reached-note')).not.toBeNull();
+   });
+   it("due soon on the team's page: tag, day, number, the same three buttons; a tap saves the call and takes the row off", async () => {
+      db.list = { allowed: true, on: true, rows: previewHelperCallRows(NOW) };
+      await render();
+      expect(cards()).toHaveLength(6);
+      const leo = cards()[3];
+      expect(leo.textContent).toContain('due in 2 days');
+      expect(leo.textContent).toContain('pay by 23 Dec');
+      expect(leo.textContent).not.toContain('late');
+      expect(leo.querySelector('a[href^="tel:"]')?.getAttribute('href')).toBe('tel:+639170000077');
+      expect([...leo.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Reached', 'No answer', 'Wrong number']);
+      await tap(button('No answer', leo));
+      expect(db.calls.at(-1)).toEqual(['call_queue_mark', { p_loan: 'p-6', p_outcome: 'no_answer', p_promised_on: null, p_note: null }]);
+      expect(cards()).toHaveLength(5);
+      expect(box.textContent).toContain('Leo P.: back tomorrow.');
    });
    it('over 30 days: one quiet line at the end, not rows', async () => {
       db.list = { allowed: true, on: true, rows: previewCallRows(NOW), over_30: 2 };
