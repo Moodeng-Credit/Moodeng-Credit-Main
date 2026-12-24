@@ -200,12 +200,16 @@ export default function UsersDirectory({
    onSelectUser,
    handlers
 }: UsersDirectoryProps) {
-   // The rows go by every loan. The late number goes only by the loans that count (not marked by the team).
+   // The rows go by every loan. The late number and the Overdue tab go only by the loans that count (not marked by the
+   // team): someone late only on a marked loan sits under Owe now, their row saying "not counted".
    const dues = useMemo(() => dueByPerson(loans, Date.now()), [loans]);
    const countedLoans = useMemo(() => (loans ?? []).filter((loan) => countsLate(loan, loanLabels)), [loans, loanLabels]);
    const countedDues = useMemo(() => dueByPerson(countedLoans, Date.now()), [countedLoans]);
    const tags = useMemo(() => tagsByPerson(loans, loanLabels), [loans, loanLabels]);
-   const users = useMemo(() => everyone.map((u) => withLateCount(u, dues.get(u.id))), [everyone, dues]);
+   const users = useMemo(
+      () => everyone.map((u) => withLateCount(u, countedDues.get(u.id), dues.has(u.id) && !countedDues.has(u.id))),
+      [everyone, dues, countedDues]
+   );
    const [stage, setStage] = useState<StageKey>(DEFAULT_STAGE);
    const [roleFilter, setRoleFilter] = useState<PersonRole>('all');
    const [joinedFilter, setJoinedFilter] = useState<JoinedFilter>('any');
@@ -277,8 +281,8 @@ export default function UsersDirectory({
       dueState(user, dues.get(user.id)) === 'late' && dues.has(user.id) && !((countedDues.get(user.id)?.days ?? 0) < 0);
    // Smart order for the tab, then (when a number is chosen in "Sort by") by that number; ties keep the smart order.
    const sorted = scores.sort(stageOrder(shown, stage));
-   // Overdue in its smart order: the loans that count first, the ones left out after them.
-   const quietLast = stage === 'overdue' && smart && sorted.some(quietLate);
+   // Owe now in its smart order: the people who are not late first, the ones late on a left-out loan after them.
+   const quietLast = stage === 'owe' && smart && sorted.some(quietLate);
    const ordered = quietLast ? [...sorted.filter((user) => !quietLate(user)), ...sorted.filter(quietLate)] : sorted;
    const stageLabel = STAGES.find((s) => s.key === stage)?.label ?? '';
 

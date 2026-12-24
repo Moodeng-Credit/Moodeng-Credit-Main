@@ -215,10 +215,16 @@ describe('Admin → Users, as drawn', () => {
       expect(late()?.textContent).toMatch(/1 person: ?Jomar/);
       expect(late()?.querySelector('[data-testid="late-by-money"]')?.textContent).toBe('BitRepo $66.50');
       expect(late()?.querySelector('[data-testid="late-not-counted"]')?.textContent).toBe('1 not counted, $100: Tala, written down');
-      // Still under Overdue, after the loans that count, without the pink and with its labels.
+      // Overdue holds and counts only the loans that count.
+      const people = () => [...box.querySelectorAll('[data-person]')].map((r) => r.getAttribute('data-person'));
+      const count = (stage: string) => box.querySelector(`[data-stage="${stage}"]`)?.textContent?.replace(/\D/g, '');
+      expect([count('overdue'), count('owe')]).toEqual(['1', '2']);
       act(() => box.querySelector<HTMLButtonElement>('[data-stage="overdue"]')?.click());
-      expect([...box.querySelectorAll('[data-person]')].map((r) => r.getAttribute('data-person'))).toEqual(['u1', 'u4']);
+      expect(people()).toEqual(['u1']);
       expect(row('u1')?.hasAttribute('data-late')).toBe(true);
+      // The left-out loan's person is under Owe now, after the others (she owes the most), without the pink, labelled.
+      act(() => box.querySelector<HTMLButtonElement>('[data-stage="owe"]')?.click());
+      expect(people()).toEqual(['u2', 'u4']);
       expect(row('u4')?.hasAttribute('data-late')).toBe(false);
       expect(row('u4')?.textContent).toMatch(/2[123] days late/);
       expect(row('u4')?.textContent).toContain('not counted');

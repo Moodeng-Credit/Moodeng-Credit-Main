@@ -67,12 +67,13 @@ export function dueState(u: Pick<AdminDirectoryUser, 'activeLoanCount' | 'overdu
 }
 
 /**
- * The person with the late count the rows go by, so nobody sits under Overdue while their row says "Due today".
- * Without the loans' dates the list's own count stays. Pure.
+ * The person with the late count the rows and tabs go by, so nobody sits under Overdue while their row says "Due
+ * today". `due` is from the loans that count. `leftOut` = they have open loans, but the team left every one of them out
+ * of the late number (loanLabels.ts): not under Overdue. Without the loans' dates the list's own count stays. Pure.
  */
-export function withLateCount(u: AdminDirectoryUser, due: PersonDue | undefined): AdminDirectoryUser {
-   if (!due || u.activeLoanCount <= 0) return u;
-   const count = due.days < 0 ? Math.max(1, u.overdueLoanCount) : 0;
+export function withLateCount(u: AdminDirectoryUser, due: PersonDue | undefined, leftOut = false): AdminDirectoryUser {
+   if (u.activeLoanCount <= 0 || (!due && !leftOut)) return u;
+   const count = due && due.days < 0 ? Math.max(1, u.overdueLoanCount) : 0;
    return count === u.overdueLoanCount ? u : { ...u, overdueLoanCount: count };
 }
 
