@@ -601,7 +601,8 @@ export function DashboardV2InviteLanding() {
                />
             </div>
 
-            <div className="-mt-2 px-5 text-center">
+            {/* relative: above the sheet, which hid the top of the title. */}
+            <div className="relative -mt-2 px-5 text-center">
                <h1 className="text-[28px] font-bold leading-8 text-[#594d65]">Borrow small, build your credit</h1>
                <p className="mt-2 text-[17px] leading-6 text-[#45556c]">
                   Small person-to-person loans with one amount, one date, and no Moodeng fees.

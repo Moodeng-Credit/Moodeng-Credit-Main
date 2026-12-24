@@ -241,10 +241,15 @@ export default function EditLoanRequestModal({
 
                {total && dayOk ? (
                   <div className="rounded-md-lg bg-md-neutral-200 px-md-4 py-md-3 text-md-b2 font-medium leading-[1.45] text-md-neutral-1200">
-                     Borrow ${amountNum.toFixed(2)}, pay back <strong>${total.toFixed(2)}</strong>{' '}
-                     {parts
-                        ? `in 2 parts: ${parts.map((part) => `$${part.amount.toFixed(2)} ${formatMilestoneDay(part.due)}`).join(' · ')}`
-                        : `by ${dayLabel(dueDay)}`}
+                     {`Borrow $${amountNum.toFixed(2)}, pay back`} <strong>${total.toFixed(2)}</strong>{' '}
+                     {parts ? (
+                        <>
+                           <span>in 2 parts:</span>{' '}
+                           {parts.map((part) => `$${part.amount.toFixed(2)} ${formatMilestoneDay(part.due)}`).join(' · ')}
+                        </>
+                     ) : (
+                        <span>{`by ${dayLabel(dueDay)}`}</span>
+                     )}
                      .
                   </div>
                ) : null}

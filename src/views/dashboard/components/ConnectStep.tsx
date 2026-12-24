@@ -743,7 +743,7 @@ export function LoanAccessPendingCard({
                )}
 
                <a
-                  className="text-[15px] font-semibold text-[#4492f1]"
+                  className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] text-[15px] font-semibold text-[#4492f1]"
                   href="https://www.facebook.com/emmamoodengcredit"
                   rel="noreferrer"
                   target="_blank"

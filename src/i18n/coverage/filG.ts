@@ -736,7 +736,7 @@ export const filipinoCoverageG: Record<string, string> = {
    Refunded: 'Na-refund',
    'Waiting for moo-lender': 'Naghihintay ng moo-lender',
    'Repayment schedule': 'Iskedyul ng pagbabayad',
-   'Repayment due': 'Due na ang bayad',
+   'Repayment due': 'Petsa ng bayad',
    'Partial repayment': 'Partial na bayad',
    'Interest returned': 'Naibalik ang interest',
    'paid back in full': 'ay nagbayad nang buo',
@@ -1067,6 +1067,8 @@ export const filipinoCoverageG: Record<string, string> = {
    "Questions? Message Moodeng Credit on Facebook or email support@moodeng.app — we usually reply within a day.": "May tanong? I-message ang Moodeng Credit sa Facebook o mag-email sa support@moodeng.app — karaniwang sumasagot kami sa loob ng isang araw.",
 
    // src/hooks/useWallet.ts (Instant Wallet send failures)
+   "Could not send it right now": "Hindi maipadala ngayon",
+   "Nothing was sent. Your money is still in your wallet. Wait a few minutes, then try again.": "Walang naipadala. Nasa wallet mo pa rin ang pera mo. Maghintay ng ilang minuto, tapos subukan ulit.",
    "Problem on our side": "Problema sa amin",
    "Your money is safe in your wallet. Our payment system has a problem right now. Tap Get help to tell us and we will fix it.": "Ligtas ang pera mo sa wallet mo. May problema ngayon ang payment system namin. Pindutin ang Get help para sabihan kami at aayusin namin.",
    "Your Instant Wallet needs to reconnect": "Kailangang ikonekta ulit ang Instant Wallet mo",
@@ -1112,7 +1114,7 @@ export const filipinoCoverageG: Record<string, string> = {
    "Team decision": "Desisyon ng team",
    "Apply for your loan": "Mag-apply ng loan",
    "Send your loan request": "Ipadala ang loan request",
-   "Usually within a day": "Kadalasan within a day",
+   "Usually within a day": "Kadalasan sa loob ng isang araw",
    "Right after the call": "Pagkatapos ng call",
    "Opens when you’re approved": "Bubukas kapag approved ka na",
    "Thanks for joining! We’ll message you on Messenger.": "Salamat sa pag-join! Magme-message kami sa Messenger.",
@@ -1218,7 +1220,7 @@ export const filipinoCoverageG: Record<string, string> = {
    'Please come back later.': 'Bumalik ka na lang mamaya.',
    'Please come back later to finish your loan request.': 'Bumalik ka na lang mamaya para tapusin ang loan request mo.',
    'Send “DOCS” to us on Messenger so we can reach you there.': 'I-send ang “DOCS” sa amin sa Messenger para ma-contact ka namin doon.',
-   'Send “DOCS” on Messenger': 'I-send ang “DOCS” sa Messenger',
+   'Send “DOCS” on Messenger': 'I-message ang “DOCS”',
    'We have your paper': 'Nasa amin na ang papel mo',
    'We have your paper, but our reader isn’t working right now. No need to send it again. Please come back later to finish your request.':
       'Nasa amin na ang papel mo, pero hindi gumagana ang reader namin ngayon. Hindi na kailangang i-send ulit. Bumalik ka na lang mamaya para tapusin ang request mo.'

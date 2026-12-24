@@ -354,7 +354,7 @@ export default function LivePhoto({
          <input accept="image/*" className="hidden" onChange={(e) => void onFile(e.target.files?.[0], true)} ref={galleryRef} type="file" />
          {error ? <p className={errorClass}>{error}</p> : null}
          {picker.blocked && state !== 'review' ? (
-            <p className={errorClass}>Your camera won’t open in this app. Tap “{skipLabel}” below to go on.</p>
+            <p className={errorClass}>{`Your camera won’t open in this app. Tap “${skipLabel}” below to go on.`}</p>
          ) : null}
          {tip && state === 'review' ? (
             <div className="rounded-[14px] bg-[#fff6e0] px-4 py-3 text-[15px] leading-[21px] text-[#5a4300] dark:bg-[#2e2512] dark:text-[#f3dfa8]">
@@ -408,7 +408,11 @@ export default function LivePhoto({
             </button>
          ) : null}
          {alt && !useAlt && (state === 'ready' || state === 'live') ? (
-            <button className="text-center text-[14px] font-semibold text-[#7661f9] underline" onClick={onUseAlt} type="button">
+            <button
+               className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] text-center text-[14px] font-semibold text-[#7661f9] underline"
+               onClick={onUseAlt}
+               type="button"
+            >
                Not at work right now?
             </button>
          ) : null}

@@ -194,7 +194,7 @@ export default function DashboardV2Milestones() {
             <header className="relative flex h-16 items-end justify-center px-5 pb-1">
                <Link
                   to={`/dashboard${previewSearch}`}
-                  className="absolute bottom-1 left-5 text-[#594d65] dark:text-[#d9cfe6]"
+                  className="absolute bottom-1 left-5 text-[#594d65] before:absolute before:-inset-3 before:content-[''] dark:text-[#d9cfe6]"
                   aria-label="Back to dashboard"
                >
                   <ChevronLeft className="h-6 w-6" strokeWidth={2} />
@@ -239,8 +239,8 @@ export default function DashboardV2Milestones() {
                   />
                   <div className="relative flex w-[257px] max-w-[60%] flex-col gap-[3px]">
                      <div className="flex items-center justify-between">
-                        <p className="flex items-center gap-px text-[16px] font-medium leading-[14px] text-[#7b6b8c] dark:text-[#cfc4dd]">
-                           <DesignImage src={DASHBOARD_V2_ASSETS.pandesalSmall} className="h-5 w-5 object-contain" />
+                        <p className="flex min-w-0 items-center gap-1 text-[clamp(13px,3.7vw,16px)] font-medium leading-[1.1] text-[#7b6b8c] dark:text-[#cfc4dd]">
+                           <DesignImage src={DASHBOARD_V2_ASSETS.pandesalSmall} className="h-5 w-5 shrink-0 object-contain" />
                            Grow Trust with feeding
                         </p>
                         <p className="text-[16px] font-semibold leading-[1.2] text-[#877897]">

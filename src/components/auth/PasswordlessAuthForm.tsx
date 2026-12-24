@@ -508,7 +508,7 @@ export function PasswordlessAuthForm({
                   <button
                      type="button"
                      onClick={() => switchTo(isSms ? 'email' : 'sms')}
-                     className="font-semibold text-[#6010D2] underline underline-offset-4 dark:text-[#C084FC]"
+                     className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] font-semibold text-[#6010D2] underline underline-offset-4 dark:text-[#C084FC]"
                   >
                      {isSms ? 'email' : 'phone number'}
                   </button>
@@ -518,7 +518,7 @@ export function PasswordlessAuthForm({
                   <button
                      type="button"
                      onClick={onUsePassword}
-                     className="font-semibold text-[#6010D2] underline underline-offset-4 dark:text-[#C084FC]"
+                     className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] font-semibold text-[#6010D2] underline underline-offset-4 dark:text-[#C084FC]"
                   >
                      password
                   </button>

@@ -34,6 +34,13 @@
    line-height: 1;
 }
 
+/* On a phone the circle sat on top of the words. */
+@media (max-width: 640px) {
+   .why-lend-reading-progress {
+      display: none;
+   }
+}
+
 /* Responsive utilities for lender benefits */
 @media (max-width: 768px) {
    #why-lend {

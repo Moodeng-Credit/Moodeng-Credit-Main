@@ -606,17 +606,17 @@ function PickerRow({ id, onSelect, icon, name, line1, line2, recommended, warn, 
       >
          {paused && (
             <div className="absolute -top-[9px] left-[14px] z-10 bg-[var(--text-faint)] rounded-full px-[7px] py-[2px] shadow-sm flex items-center justify-center">
-               <span className="text-[8px] font-bold text-white uppercase tracking-[0.4px] leading-none">Temporarily paused</span>
+               <span className="text-[10.5px] font-bold text-white tracking-[0.2px] leading-none">Temporarily paused</span>
             </div>
          )}
          {recommended && !paused && (
             <div className="absolute -top-[9px] left-[14px] z-10 bg-[var(--primary)] rounded-full px-[7px] py-[2px] shadow-sm flex items-center justify-center">
-               <span className="text-[8px] font-bold text-white uppercase tracking-[0.4px] leading-none">Recommended</span>
+               <span className="text-[10.5px] font-bold text-white tracking-[0.2px] leading-none">Recommended</span>
             </div>
          )}
          {warn && !recommended && !paused && (
             <div className="absolute -top-[9px] left-[14px] z-10 bg-[var(--amber-icon)] rounded-full px-[7px] py-[2px] shadow-sm flex items-center justify-center">
-               <span className="text-[8px] font-bold text-white uppercase tracking-[0.4px] leading-none">Verify Base first</span>
+               <span className="text-[10.5px] font-bold text-white tracking-[0.2px] leading-none">Verify Base first</span>
             </div>
          )}
          <div
@@ -881,7 +881,7 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
          <div className="px-[22px] pt-[12px] pb-[max(14px,env(safe-area-inset-bottom))] bg-[var(--surface)] border-t border-[var(--divider)] space-y-[6px]">
             <button
                onClick={onLater}
-               className="w-full text-center text-[14px] font-semibold text-[var(--primary)] py-[6px] hover:underline"
+               className="w-full min-h-11 text-center text-[14px] font-semibold text-[var(--primary)] py-[6px] hover:underline"
             >
                I'll do this later
             </button>

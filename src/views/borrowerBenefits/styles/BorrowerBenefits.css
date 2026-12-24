@@ -34,6 +34,13 @@
    line-height: 1;
 }
 
+/* On a phone the circle sat on top of the words. */
+@media (max-width: 640px) {
+   .borrower-benefits-reading-progress {
+      display: none;
+   }
+}
+
 .borrower-loan-video {
    display: grid;
    grid-template-columns: minmax(0, 0.82fr) minmax(340px, 1fr);

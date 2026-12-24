@@ -1,6 +1,6 @@
 import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
 
-import { Check, ChevronDown, Clock3, Loader2, Upload } from 'lucide-react';
+import { Check, ChevronDown, Clock3, Loader2, Plus, Upload } from 'lucide-react';
 import posthog from 'posthog-js';
 
 import PayAccountChange from '@/components/aboutYou/PayAccountChange';
@@ -652,13 +652,27 @@ function PaperRow({
             />
          ) : null}
          <div className="flex items-start gap-3">
-            <span
-               className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full ${
-                  done ? 'bg-[#2f8a4a] text-white' : 'border-2 border-[#d6cfe0] dark:border-[#4a3d60]'
-               }`}
-            >
-               {done ? <Check aria-hidden="true" size={15} strokeWidth={3} /> : null}
-            </span>
+            {canUpload && !closed ? (
+               // People tap the circle like a tick box: it does what the row's own button does. Screen readers get that button.
+               <button
+                  aria-hidden="true"
+                  className="relative mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2 border-[#b9aef9] text-[#6b55f7] before:absolute before:-inset-3 before:content-[''] dark:border-[#4a3d80] dark:text-[#b4a6ff]"
+                  data-testid={`paper-circle-${paper.id}`}
+                  onClick={filling ? () => picker.open(input.current) : upload}
+                  tabIndex={-1}
+                  type="button"
+               >
+                  <Plus size={14} strokeWidth={3} />
+               </button>
+            ) : (
+               <span
+                  className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full ${
+                     done ? 'bg-[#2f8a4a] text-white' : 'border-2 border-[#d6cfe0] dark:border-[#4a3d60]'
+                  }`}
+               >
+                  {done ? <Check aria-hidden="true" size={15} strokeWidth={3} /> : null}
+               </span>
+            )}
             <div className="min-w-0 flex-1">
                <p className="text-[16px] font-semibold leading-[21px] text-[#3b2f4a] dark:text-[#f5f0ff]">
                   {paperText(paper.label, language)}

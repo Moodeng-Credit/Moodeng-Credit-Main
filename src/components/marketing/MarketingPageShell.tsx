@@ -51,7 +51,8 @@ export default function MarketingPageShell({ children }: MarketingPageShellProps
             <div className="mx-auto flex h-16 w-full max-w-[1120px] items-center justify-between px-md-4 md:h-20 md:px-md-5">
                <Link to="/" className="flex min-w-0 items-center gap-md-2" onClick={() => setIsMenuOpen(false)}>
                   <LogoMark className="size-12" />
-                  <span className="truncate text-md-h5 text-md-heading">Moodeng Credit</span>
+                  {/* Signed in on a phone there is only room for one letter of the name: the hippo alone. */}
+                  <span className={`truncate text-md-h5 text-md-heading ${isSignedIn ? 'max-sm:hidden' : ''}`}>Moodeng Credit</span>
                </Link>
 
                <nav

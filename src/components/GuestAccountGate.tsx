@@ -215,7 +215,8 @@ export function GuestAccountGate() {
                            Open your email app and find our email sent to <strong>{pendingEmail ?? 'you'}</strong>.
                         </li>
                         <li>
-                           Tap <strong>Confirm</strong>. Moodeng opens in {inApp.os === 'ios' ? 'Safari' : 'Chrome'}, already signed in.
+                           Tap <strong data-i18n-skip="">Confirm</strong>
+                           {`. Moodeng opens in ${inApp.os === 'ios' ? 'Safari' : 'Chrome'}, already signed in.`}
                         </li>
                         <li>Set a password there and continue to your ID check. It works better outside Facebook.</li>
                      </ol>
@@ -265,8 +266,8 @@ export function GuestAccountGate() {
                   ) : (
                      <form onSubmit={confirmCode} className="flex flex-col gap-3" noValidate>
                         <p className="text-sm text-[#4D4359] dark:text-[#C9BEDA]">
-                           {inApp.isInApp ? 'Or type the ' : 'Type the '}
-                           {EMAIL_CODE_LENGTH}-digit code from the email we sent to <strong>{pendingEmail ?? 'your email'}</strong>{' '}
+                           {`${inApp.isInApp ? 'Or type' : 'Type'} the ${EMAIL_CODE_LENGTH}-digit code from the email we sent to `}
+                           <strong>{pendingEmail ?? 'your email'}</strong>{' '}
                            (check spam too).
                         </p>
                         <input

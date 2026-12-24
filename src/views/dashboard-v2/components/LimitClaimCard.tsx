@@ -1,5 +1,6 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 
+import { lazyPage } from '@/lib/lazyPage';
 import { useCardsV2Enabled } from '@/components/cards2/flag';
 
 import { useClaimLimitIncrease, useLimitClaims } from '@/hooks/useLimitClaims';
@@ -169,7 +170,7 @@ export function LimitClaimWaiting({ title, line, className = '' }: { title: stri
 }
 
 // The bill photo sheet (the dashboard's own, with the server's bill reader): fetched only when its button is tapped.
-const HelpSendSheet = lazy(() => import('@/views/dashboard-v2/components/HelpSendSheet'));
+const HelpSendSheet = lazyPage(() => import('@/views/dashboard-v2/components/HelpSendSheet'));
 
 const GOLD_BUTTON =
    'flex h-[52px] w-full items-center justify-center rounded-2xl bg-[linear-gradient(180deg,#ffd84a,#f5b400)] px-4 text-[17px] font-extrabold text-[#3a2a00] shadow-[0_5px_0_#b98500,0_10px_20px_rgba(245,180,0,0.3)] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#b98500]';

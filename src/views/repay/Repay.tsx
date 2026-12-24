@@ -131,7 +131,7 @@ import { Card, DoneRow, GoldButton, SoftButton, StepHead, WaitRow } from '@/view
 import WaltRepaySteps from '@/views/indonesia/walt/WaltRepaySteps';
 import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
 // Base lessons hook (base-lessons branch): off = this flow is unchanged.
-import { BaseAddressReveal, BaseLessonGate, useBaseLessons } from '@/views/baseLessons/BaseLessonGate';
+import { BaseAddressReveal, BaseLessonGate, preloadBaseLessonSteps, useBaseLessons } from '@/views/baseLessons/BaseLessonGate';
 import { LOST_LINE } from '@/views/baseLessons/strings';
 import { repayVariant } from '@/views/baseLessons/placement';
 import AppGuideSteps, { guideCardTotal } from '@/views/repay/AppGuideSteps';
@@ -602,6 +602,11 @@ function FundedCelebration({ amount }: { amount: number }) {
 
 export default function Repay() {
    const navigate = useNavigate();
+   // Opened from a message there is no page before this one, and the arrow did nothing: go Home then.
+   const leaveRepay = () => {
+      if ((window.history.state as { idx?: number } | null)?.idx) navigate(-1);
+      else navigate('/dashboard', { replace: true });
+   };
    const location = useLocation();
    const dispatch = useDispatch<AppDispatch>();
    const { showToast, showToastByConfig } = useToast();
@@ -808,7 +813,7 @@ export default function Repay() {
    const [fundSource, setFundSource] = useState<FundSourceId>(heroSourceId);
    // Step 3 open: fetch the games chunk now, so it's ready by the address card (its 8 s give-up starts there).
    useEffect(() => {
-      if (wizardStep === 'send' && !inIndonesia) void import('@/views/baseLessons/BaseLessonSteps');
+      if (wizardStep === 'send' && !inIndonesia) preloadBaseLessonSteps();
    }, [wizardStep, inIndonesia]);
    const [showCoinsPaused, setShowCoinsPaused] = useState(false);
    const selectFundSource = (id: FundSourceId) => {
@@ -1059,9 +1064,21 @@ export default function Repay() {
            // apply, with the ID check at the end of the request) — same as everywhere else.
            {
               actionLabel: journey.cta,
-              body: `${journey.body} Repayments will show here after a moo-lender funds your first loan.`,
+              // Two pieces each, so every one is a whole line the app can show in their language.
+              body: (
+                 <>
+                    <span>{journey.body}</span> <span>Repayments will show here after a moo-lender funds your first loan.</span>
+                 </>
+              ),
               onAction: journey.go,
-              title: journey.onboarding && journey.step ? `Step ${journey.step} of 3: ${journey.title}` : journey.title
+              title:
+                 journey.onboarding && journey.step ? (
+                    <>
+                       <span>{`Step ${journey.step} of 3:`}</span> <span>{journey.title}</span>
+                    </>
+                 ) : (
+                    journey.title
+                 )
            }
          : !hasCompletedBaseWalletSetup
            ? {
@@ -3192,7 +3209,7 @@ export default function Repay() {
                            picked ? 'border-[#ffbe1a] shadow-[0_3px_0_#d99a00]' : 'border-[#f0e6c8] dark:border-[#2e2638]'
                         }`}
                      >
-                        <span className="line-clamp-1 text-[14px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
+                        <span className="line-clamp-2 text-[14px] font-bold leading-[18px] text-[#7a6a4f] dark:text-[#bfb29a]">
                            {loan.reason || 'Loan'}
                         </span>
                         <span className="text-[22px] font-extrabold leading-none">
@@ -3291,7 +3308,7 @@ export default function Repay() {
                <button
                   type="button"
                   onClick={() => setPayLess(true)}
-                  className="mx-auto text-[15px] font-bold text-[#8a7a5a] underline underline-offset-2 dark:text-[#c9b98f]"
+                  className="-my-2 mx-auto min-h-11 px-4 text-[15px] font-bold text-[#8a7a5a] underline underline-offset-2 dark:text-[#c9b98f]"
                >
                   Pay less
                </button>
@@ -3525,7 +3542,7 @@ export default function Repay() {
                            // of Repay from step 1. Never mid-payment.
                            if (isProcessing) return;
                            const at = WIZARD_STEPS.indexOf(wizardStep);
-                           if (quickPay || at <= 0) navigate(-1);
+                           if (quickPay || at <= 0) leaveRepay();
                            else goTo(WIZARD_STEPS[at - 1]);
                         }}
                         aria-label="Go back"
@@ -3730,7 +3747,7 @@ export default function Repay() {
                            {growthActive ? growthChoice : rewardChip ? <div className="flex justify-center">{rewardChip}</div> : null}
                            {overdueNote}
                            {usdcBalance !== null && !amountFunded ? (
-                              <SoftButton onClick={() => goTo('source')}>Add ${formatCurrency(amountShortfall ?? 0)} first</SoftButton>
+                              <SoftButton onClick={() => goTo('source')}>{`Add $${formatCurrency(amountShortfall ?? 0)} first`}</SoftButton>
                            ) : (
                               payControls
                            )}
@@ -3770,7 +3787,7 @@ export default function Repay() {
                <div className="flex items-start gap-3">
                   <button
                      type="button"
-                     onClick={() => navigate(-1)}
+                     onClick={leaveRepay}
                      className="mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-md-pill bg-md-neutral-100 text-md-primary-1200 shadow-md-card transition hover:bg-md-primary-100 focus:outline-none focus:ring-2 focus:ring-md-primary-500"
                      aria-label="Go back"
                   >

@@ -10,8 +10,10 @@
 
 import './baseLessons.css';
 
-import { Component, createContext, lazy, type ReactNode, Suspense, useContext, useEffect, useState } from 'react';
+import { Component, createContext, type ReactNode, Suspense, useContext, useEffect, useState } from 'react';
 
+import { forgetFailedPages, isPageLoadError, lazyPage } from '@/lib/lazyPage';
+import { reloadIfNewBuild } from '@/lib/staleChunkReload';
 import { useBaseLessons, useRefreshBaseLessons } from '@/views/baseLessons/api';
 import CashOutBaseTick from '@/views/baseLessons/CashOutBaseTick';
 import BaseOnlyReminder from '@/views/baseLessons/BaseOnlyReminder';
@@ -26,7 +28,9 @@ import {
    type QueryStatus
 } from '@/views/baseLessons/placement';
 
-const BaseLessonSteps = lazy(() => import('@/views/baseLessons/BaseLessonSteps'));
+const BaseLessonSteps = lazyPage(() => import('@/views/baseLessons/BaseLessonSteps'));
+/** Fetch the games early. It never throws and never reloads the page. */
+export const preloadBaseLessonSteps = () => void BaseLessonSteps.preload();
 
 // Fail-open, per flow. Money never waits on a lesson: no answer from the server, or games that don't load in time,
 // and the flow shows without them. What differs is whether that sticks:
@@ -96,13 +100,25 @@ function markStepDone(where: BaseWhere, step: BaseStep) {
    }
 }
 
-class StepsBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
-   state = { failed: false };
-   static getDerivedStateFromError() {
-      return { failed: true };
+type StepsState = { failed: false | 'checking' | 'yes' };
+
+/** The games' file would not load. If that is because the site was updated, reload: the new version has the check, and
+ *  the address was not shown yet. If not (no signal), show the flow without it, as always. */
+class StepsBoundary extends Component<{ checking: ReactNode; fallback: ReactNode; children: ReactNode }, StepsState> {
+   state: StepsState = { failed: false };
+   static getDerivedStateFromError(error: unknown): StepsState {
+      return { failed: isPageLoadError(error) ? 'checking' : 'yes' };
+   }
+   componentDidCatch() {
+      forgetFailedPages();
+      if (this.state.failed !== 'checking') return;
+      void reloadIfNewBuild().then((reloading) => {
+         if (!reloading) this.setState({ failed: 'yes' });
+      });
    }
    render() {
-      return this.state.failed ? this.props.fallback : this.props.children;
+      if (!this.state.failed) return this.props.children;
+      return this.state.failed === 'checking' ? this.props.checking : this.props.fallback;
    }
 }
 
@@ -159,7 +175,7 @@ export function BaseLessonGateView({
          onFinished?.();
       };
       return (
-         <StepsBoundary fallback={children}>
+         <StepsBoundary checking={<LoadingCheck where={where} />} fallback={children}>
             <Suspense fallback={<LoadingCheck where={where} />}>
                <BaseLessonSteps
                   steps={blocking}

@@ -10,6 +10,9 @@
 // round trips in 80 s, and told a friend "Repay Now isn't working"). Repay's own back arrow is the way out.
 // While the overdue check is still loading (slow phones: 5–10 s), /repay shows no tabs either, since we
 // can't tell yet whether they would bounce.
+//
+// Anyone with a loan to pay gets no tabs on /repay either: on a phone up to about 740 px tall (half of the people
+// who open it) the bar sat on top of the gold button. With nothing to pay the tabs are there as everywhere else.
 export type BottomNavMode = 'full' | 'pay-only' | 'none';
 
 export function decideBottomNav({
@@ -17,6 +20,7 @@ export function decideBottomNav({
    restricted,
    repayOnlyHere,
    overdueCheckPending,
+   owes,
    onRepay
 }: {
    /** Signed in, on a page that normally has the bar. */
@@ -27,10 +31,12 @@ export function decideBottomNav({
    repayOnlyHere: boolean;
    /** The overdue check hasn't answered yet for this person. */
    overdueCheckPending: boolean;
+   /** They have a funded loan that is not fully paid. */
+   owes: boolean;
    onRepay: boolean;
 }): BottomNavMode {
    if (!onNavRoute) return 'none';
    if (restricted) return repayOnlyHere ? 'pay-only' : 'none';
-   if (overdueCheckPending && onRepay) return 'pay-only';
+   if (onRepay && (overdueCheckPending || owes)) return 'pay-only';
    return 'full';
 }

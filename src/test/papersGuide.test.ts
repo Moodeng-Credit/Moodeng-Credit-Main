@@ -364,6 +364,24 @@ describe('on the loan form', () => {
       expect(clicks).toHaveBeenCalledTimes(2);
    });
 
+   it('the circle does what the button does; a closed or finished paper has no circle to tap', async () => {
+      window.localStorage.setItem('papers_guide_seen:papers_history', '1');
+      await mount(
+         papers([
+            { id: 'papers_history', state: 'missing' },
+            { id: 'papers_payslips', state: 'missing' },
+            { id: 'papers_pay_lands', state: 'done' }
+         ])
+      );
+      const input = host.querySelector('[data-testid=paper-input-papers_history]') as HTMLInputElement;
+      const clicks = vi.spyOn(input, 'click').mockImplementation(() => undefined);
+      const circle = (id: string) => host.querySelector(`[data-testid=paper-circle-${id}]`) as HTMLButtonElement | null;
+      await act(async () => circle('papers_history')?.click());
+      expect(clicks).toHaveBeenCalledTimes(1);
+      expect(circle('papers_payslips')).toBeNull();
+      expect(circle('papers_pay_lands')).toBeNull();
+   });
+
    it('a fix with a picture opens the sheet every time; an unreadable one goes straight to the picker', async () => {
       window.localStorage.setItem('papers_guide_seen:papers_payslips', '1');
       await mount(

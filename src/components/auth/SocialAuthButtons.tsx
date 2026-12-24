@@ -32,7 +32,7 @@ interface SocialAuthButtonsProps {
 }
 
 const btnBase =
-   'w-full min-w-0 flex flex-row justify-center items-center gap-2.5 px-4 py-4 h-[56px] min-h-[56px] rounded-xl transition-opacity hover:opacity-95 cursor-pointer overflow-hidden';
+   'w-full min-w-0 flex flex-row justify-center items-center gap-2.5 px-4 py-1.5 min-h-[56px] rounded-xl transition-opacity hover:opacity-95 cursor-pointer overflow-hidden';
 
 const FacebookLogo = ({ size = 30, color = '#1877F2' }: { size?: number; color?: string }) => (
    <svg width={size} height={size} viewBox="0 0 24 24" className="shrink-0" aria-hidden="true">
@@ -162,7 +162,7 @@ export function FacebookAuthButton({ isSignUp, variant, bold = false }: { isSign
                 the one obvious choice: Philippines +63 page and Facebook/Messenger (facebookLeadsCodeLayout). */}
             <FacebookLogo size={24} color={bold ? '#FFFFFF' : '#1877F2'} />
             <span
-               className={`min-w-0 truncate tracking-[-0.02em] ${bold ? 'text-[17px] font-bold text-white' : 'text-base font-semibold text-[#141218] dark:text-[#F8F4FF]'}`}
+               className={`min-w-0 text-center leading-tight tracking-[-0.02em] ${bold ? 'text-[17px] font-bold text-white' : 'text-base font-semibold text-[#141218] dark:text-[#F8F4FF]'}`}
                style={{ fontFamily: 'SF Pro Display, sans-serif' }}
             >
                {isLoading ? 'Opening Facebook...' : label}
@@ -283,7 +283,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
                >
                   <GoogleLogo />
                   <span
-                     className="min-w-0 truncate text-base font-medium tracking-[-0.02em] text-[#141218] dark:text-[#F8F4FF]"
+                     className="min-w-0 text-center leading-tight text-base font-medium tracking-[-0.02em] text-[#141218] dark:text-[#F8F4FF]"
                      style={{ fontFamily: 'SF Pro Display, sans-serif' }}
                   >
                      {googleLabel}
@@ -293,16 +293,16 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
                   {handOffSteps ? (
                      inApp.os === 'ios' ? (
                         <>
-                           Tap <b>•••</b> at the top, choose <b>Open in Browser</b>, then tap Google there. Or use email below.
+                           Tap <b>•••</b> at the top, choose <b data-i18n-skip="">Open in Browser</b>, then tap Google there. Or use email below.
                         </>
                      ) : (
                         <>
-                           Tap <b>⋮</b> at the top right, choose <b>Open in Chrome</b>, then tap Google there. Or use email below.
+                           Tap <b>⋮</b> at the top right, choose <b data-i18n-skip="">Open in Chrome</b>, then tap Google there. Or use email below.
                         </>
                      )
                   ) : (
                      <>
-                        Google sign-in doesn&apos;t work inside {inApp.appName ?? 'this app'}.{' '}
+                        {`Google sign-in doesn't work inside ${inApp.appName ?? 'this app'}.`}{' '}
                         {facebookPrimary
                            ? 'Facebook and email work here.'
                            : tiktokInApp
@@ -327,7 +327,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
                >
                   <GoogleLogo />
                   <span
-                     className="min-w-0 truncate text-base font-medium tracking-[-0.02em] text-[#141218] dark:text-[#F8F4FF]"
+                     className="min-w-0 text-center leading-tight text-base font-medium tracking-[-0.02em] text-[#141218] dark:text-[#F8F4FF]"
                      style={{ fontFamily: 'SF Pro Display, sans-serif' }}
                   >
                      {isGoogleLoading ? 'Redirecting...' : googleLabel}
@@ -373,7 +373,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
                   {/* Telegram: plain icon tile that redirects to Telegram OAuth (no embedded widget). Not on the
                       Philippines sign-up (Indonesia signs up with Telegram at /id). */}
                   {philippines && isSignUp ? null : (
-                     <div className="relative">
+                     <div className="relative empty:hidden">
                         <TelegramLoginTile />
                         {lastUsed === 'telegram' && <LastUsedBadge size="sm" className="-top-2 left-1/2 -translate-x-1/2" />}
                      </div>
@@ -382,7 +382,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
                   {/* LINE: sign-in only, for the 2 accounts made with it (none since Oct 2026); not in the Philippines.
                       Redirects to LINE Login OAuth, handled by the line-login edge fn. */}
                   {isSignUp || philippines ? null : (
-                     <div className="relative">
+                     <div className="relative empty:hidden">
                         <LineLoginButton isSignUp={isSignUp} iconOnly />
                         {lastUsed === 'line' && <LastUsedBadge size="sm" className="-top-2 left-1/2 -translate-x-1/2" />}
                      </div>
@@ -393,7 +393,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
             {/* TikTok: redirects to TikTok Login Kit, handled by the tiktok-login edge fn (hidden until the app is approved / ?tiktok=1).
                 Philippines page: only inside TikTok's own browser. */}
             {philippines && !tiktokInApp ? null : (
-               <div className="relative">
+               <div className="relative empty:hidden">
                   <TikTokLoginButton isSignUp={isSignUp} iconOnly />
                   {lastUsed === 'tiktok' && <LastUsedBadge size="sm" className="-top-2 left-1/2 -translate-x-1/2" />}
                </div>
@@ -409,16 +409,16 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
                {handOffSteps ? (
                   inApp.os === 'ios' ? (
                      <>
-                        For Google, tap <b>•••</b> at the top, choose <b>Open in Browser</b>, then tap Google there.
+                        For Google, tap <b>•••</b> at the top, choose <b data-i18n-skip="">Open in Browser</b>, then tap Google there.
                      </>
                   ) : (
                      <>
-                        For Google, tap <b>⋮</b> at the top right, choose <b>Open in Chrome</b>, then tap Google there.
+                        For Google, tap <b>⋮</b> at the top right, choose <b data-i18n-skip="">Open in Chrome</b>, then tap Google there.
                      </>
                   )
                ) : (
                   <>
-                     Google sign-in works in {handOffBrowser}, not inside {inApp.appName}.{' '}
+                     {`Google sign-in works in ${handOffBrowser}, not inside ${inApp.appName}.`}{' '}
                      {inApp.os === 'android' ? (
                         <a
                            href={buildAndroidIntentUrl(window.location.href)}

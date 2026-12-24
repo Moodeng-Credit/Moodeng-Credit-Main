@@ -194,14 +194,20 @@ export function SharkFighterRow({
                      : `${filled} of ${every} · $${rewardUsd} each`
                   : 'Repay first to start 🔒'}
             </span>
-            <span className="mt-1.5 flex flex-wrap gap-1" aria-hidden="true">
+            <span className="mt-1.5 flex gap-1" aria-hidden="true">
                {Array.from({ length: every }, (_, index) =>
                   index < filled ? (
-                     <img key={index} src={stampSrc(index)} alt="" className="h-5 w-5 rounded-full object-cover" draggable={false} />
+                     <img
+                        key={index}
+                        src={stampSrc(index)}
+                        alt=""
+                        className="aspect-square w-5 min-w-0 rounded-full object-cover"
+                        draggable={false}
+                     />
                   ) : index === every - 1 ? (
                      <span
                         key={index}
-                        className="flex h-5 w-5 items-center justify-center rounded-full text-[10px]"
+                        className="flex aspect-square w-5 min-w-0 items-center justify-center rounded-full text-[10px]"
                         style={{ backgroundImage: GOLD_GRADIENT }}
                         title={p ? inviteText(lang, 'bonusCell', { b: p.bonus }) : `+$${bonusUsd}`}
                      >
@@ -210,7 +216,7 @@ export function SharkFighterRow({
                   ) : (
                      <span
                         key={index}
-                        className="h-5 w-5 rounded-full border-[1.5px] border-dashed border-[#b9a8ff] dark:border-[#4a3f7a]"
+                        className="aspect-square w-5 min-w-0 rounded-full border-[1.5px] border-dashed border-[#b9a8ff] dark:border-[#4a3f7a]"
                      />
                   )
                )}

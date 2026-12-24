@@ -309,7 +309,7 @@ export default function ShareRecordSheet({ mine, preview = false, onClose, onSha
                               type="button"
                               onClick={() => void turnOff()}
                               disabled={waiting}
-                              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-[#b60413] text-[15px] font-semibold text-white disabled:opacity-60"
+                              className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#b60413] py-1 leading-tight text-[15px] font-semibold text-white disabled:opacity-60"
                               data-testid="share-record-off-yes"
                            >
                               {busy === 'off' ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : null}
@@ -319,7 +319,7 @@ export default function ShareRecordSheet({ mine, preview = false, onClose, onSha
                               type="button"
                               onClick={() => setAskOff(false)}
                               disabled={waiting}
-                              className="h-11 flex-1 rounded-2xl border-[1.5px] border-[#f3b4a8] text-[15px] font-semibold text-[#7a2a1a] dark:border-[#6b2a1e] dark:text-[#f3c9bf]"
+                              className="min-h-[44px] flex-1 rounded-2xl border-[1.5px] border-[#f3b4a8] py-1 leading-tight text-[15px] font-semibold text-[#7a2a1a] dark:border-[#6b2a1e] dark:text-[#f3c9bf]"
                            >
                               {RECORD_COPY.offNo}
                            </button>

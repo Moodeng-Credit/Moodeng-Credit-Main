@@ -1765,7 +1765,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                      title="Say hi to Moodeng!"
                      trail={trail('You')}
                   />
-                  <ul className="flex flex-col gap-1.5 text-[15px] text-[#594d65] dark:text-[#d9cfe8]">
+                  <ul className="flex flex-col gap-1.5 text-[15px] text-[#594d65] dark:text-[#d9cfe8] [&>li]:pl-6 [&>li]:-indent-6">
                      {videos.length ? <li>▶️ Watch {videos.length === 1 ? '1 short video' : `${videos.length} short videos`}</li> : null}
                      {questions.some((q) => q.kind === 'text') ? (
                         <li>✍️ Answer {questions.filter((q) => q.kind === 'text').length} quick questions</li>
@@ -1824,7 +1824,16 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            ? 'So we know who we’ll meet on the call.'
                            : question.kind === 'photo'
                              ? 'Take it now, or pick a photo from the last 2 months.'
-                             : `Question ${index + 1} of ${questions.length}${v2 && question.kind === 'medical' ? ' · Just tap to answer' : question.hint && question.kind !== 'video' && question.kind ? ` · ${question.hint}` : ''}`
+                             : v2 && question.kind === 'medical'
+                               ? `Question ${index + 1} of ${questions.length} · Just tap to answer`
+                               : question.hint && question.kind !== 'video' && question.kind
+                                 ? // Two pieces, so the count shows in their language whatever the hint is.
+                                   [
+                                      <span key="count">{`Question ${index + 1} of ${questions.length}`}</span>,
+                                      ' · ',
+                                      <span key="hint">{question.hint}</span>
+                                   ]
+                                 : `Question ${index + 1} of ${questions.length}`
                      }
                      title={
                         selfieStep
@@ -2128,12 +2137,12 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                      trail={trail('Income')}
                   />
                   {fixNote?.q === 'proof' ? <FixNote text={fixNote.text} /> : null}
-                  <ul className="flex flex-col gap-1.5 text-[15px] text-[#594d65] dark:text-[#d9cfe8]">
+                  <ul className="flex flex-col gap-1.5 text-[15px] text-[#594d65] dark:text-[#d9cfe8] [&>li]:pl-6 [&>li]:-indent-6">
                      <li>📱 GCash, Maya or bank history (last 30 days)</li>
                      <li>🧾 or your payslip</li>
                      <li>🛵 or your earnings screen (Grab, Shopee, Upwork…)</li>
                   </ul>
-                  <p className="text-[14px] text-[#8a7f99] dark:text-[#a89bb8]">Screenshots or PDF. Up to {MAX_DOCS} files.</p>
+                  <p className="text-[14px] text-[#8a7f99] dark:text-[#a89bb8]">{`Screenshots or PDF. Up to ${MAX_DOCS} files.`}</p>
                   <OriginalsOnly />
                   <input
                      accept={DOC_ACCEPT}
@@ -2216,7 +2225,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                   ) : uploadedDocs?.length ? (
                      <>
                         <p className="text-center text-[15px] font-semibold text-[#2f7a3a] dark:text-[#8fe0a0]">
-                           ✓ {uploadedDocs.length} file{uploadedDocs.length === 1 ? '' : 's'} sent
+                           {`✓ ${uploadedDocs.length} file${uploadedDocs.length === 1 ? '' : 's'} sent`}
                         </p>
                         <PrimaryButton onClick={() => void sendProof()}>Next</PrimaryButton>
                      </>
@@ -2245,7 +2254,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            />
                         ) : (
                            <button
-                              className="text-center text-[14px] font-semibold text-[#7661f9] underline"
+                              className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] text-center text-[14px] font-semibold text-[#7661f9] underline"
                               onClick={() => proofPicker.setBlocked(true)}
                               type="button"
                            >

@@ -178,7 +178,8 @@ export function SendInBrowser({
 }) {
    const send = useSendInBrowser(place, { paper, twoMonths, address });
    const app = hostAppName(send.info);
-   const link = 'text-center text-[15px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]';
+   const link =
+      "relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] text-center text-[15px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]";
    return (
       <div
          className="flex flex-col gap-3 rounded-[16px] border-2 border-[#f5c46b] bg-[#fff8e8] px-4 py-4 text-left dark:border-[#6b5420] dark:bg-[#2e2512]"
@@ -237,8 +238,11 @@ export function SendInBrowser({
             <details className="rounded-[12px] bg-white/70 px-3 py-2 text-[14px] leading-[20px] text-[#5a4300] dark:bg-black/20 dark:text-[#f3dfa8]">
                <summary className="cursor-pointer font-semibold">{`Or let ${app} use your photos`}</summary>
                <p className="mt-1">
-                  Phone <b>Settings</b> → <b>Apps</b> → <b>{app}</b> → <b>Permissions</b> → <b>Photos and videos</b> → <b>Allow all</b>.
-                  Then come back and tap again.
+                  {/* Their phone's own menu words: never translated. */}
+                  <span data-i18n-skip="">
+                     Phone <b>Settings</b> → <b>Apps</b> → <b>{app}</b> → <b>Permissions</b> → <b>Photos and videos</b> → <b>Allow all</b>.
+                  </span>{' '}
+                  <span>Then come back and tap again.</span>
                </p>
             </details>
          ) : null}

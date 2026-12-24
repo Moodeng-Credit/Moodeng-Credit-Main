@@ -30,16 +30,19 @@ const COPY = {
  * the database, so what is saved is exactly what they read, in the language they read it in.
  */
 export function SignPromise({
+   initialLanguage = 'en',
    text,
    onSign,
    onSigned
 }: {
+   /** The language the app is in; the two buttons still switch it. */
+   initialLanguage?: PromiseLanguage;
    text: Record<PromiseLanguage, string>;
    onSign: (name: string, language: PromiseLanguage) => Promise<SignResult>;
    onSigned: (more: boolean) => void;
 }) {
    const id = useId();
-   const [language, setLanguage] = useState<PromiseLanguage>('en');
+   const [language, setLanguage] = useState<PromiseLanguage>(initialLanguage);
    const [name, setName] = useState('');
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState<string | null>(null);

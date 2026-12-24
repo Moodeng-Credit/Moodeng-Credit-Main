@@ -197,7 +197,7 @@ export default function VerifyGuide() {
                   </span>
                   <div className="min-w-0">
                      <h1 className="text-md-h4 font-semibold leading-tight text-md-heading md:text-md-h3">Verify your identity</h1>
-                     <p className="mt-1 text-md-b2 font-medium text-md-neutral-800">One-time · about 3 minutes · free</p>
+                     <p className="mt-1 text-md-b2 font-medium text-md-neutral-1200">One-time · about 3 minutes · free</p>
                   </div>
                </div>
 

@@ -470,7 +470,7 @@ export default function SignInPage() {
                            Sign up
                         </Link>
                      </span>
-                     <a {...helpLink} className="flex items-center gap-1.5 font-medium hover:text-[#6010D2]">
+                     <a {...helpLink} className="-my-3 flex min-h-11 items-center gap-1.5 font-medium hover:text-[#6010D2]">
                         <span className="size-[18px]">
                            <MessengerGlyph />
                         </span>

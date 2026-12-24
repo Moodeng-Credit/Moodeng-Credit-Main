@@ -143,12 +143,16 @@ function ThisPageHelp({
             <div className="rounded-[12px] bg-white/70 px-3 py-2 text-[14px] leading-[20px] text-[#5a4300] dark:bg-black/20 dark:text-[#f3dfa8]">
                <b>{words ? words.settings(app) : `Or let ${app} use your photos:`}</b>
                <br />
-               Phone <b>Settings</b> → <b>Apps</b> → <b>{app}</b> → <b>Permissions</b> → <b>{words?.permission ?? 'Photos and videos'}</b> →{' '}
-               <b>{words?.allow ?? 'Allow all'}</b>. Then come back and tap again.
+               {/* Their phone's own menu words: never translated. */}
+               <span data-i18n-skip="">
+                  Phone <b>Settings</b> → <b>Apps</b> → <b>{app}</b> → <b>Permissions</b> → <b>{words?.permission ?? 'Photos and videos'}</b> →{' '}
+                  <b>{words?.allow ?? 'Allow all'}</b>.
+               </span>{' '}
+               <span>Then come back and tap again.</span>
             </div>
          ) : null}
          {browser.browser ? (
-            <button className="text-center text-[14px] font-semibold text-[#7661f9] underline" onClick={browser.open} type="button">
+            <button className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] text-center text-[14px] font-semibold text-[#7661f9] underline" onClick={browser.open} type="button">
                {words?.chrome.replace('Chrome', browser.browser) ??
                   `Or open this page in ${browser.browser} (you may need to sign in again)`}
             </button>

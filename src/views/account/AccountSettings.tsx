@@ -143,7 +143,7 @@ export function Toggle({
          aria-label={label}
          disabled={disabled}
          onClick={() => onChange(!checked)}
-         className={`relative h-6 w-[42px] shrink-0 rounded-md-pill border transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900 focus-visible:ring-offset-2 disabled:opacity-50 ${
+         className={`relative h-6 w-[42px] shrink-0 rounded-md-pill border before:absolute before:-inset-x-1 before:-inset-y-2.5 before:content-[''] transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900 focus-visible:ring-offset-2 disabled:opacity-50 ${
             checked ? 'border-md-primary-100 bg-md-primary-900' : 'border-md-primary-300 bg-white'
          }`}
       >
@@ -1965,7 +1965,7 @@ export default function AccountSettings() {
                <h1
                   ref={detailHeadingRef}
                   tabIndex={activeSection ? -1 : undefined}
-                  className={`truncate font-semibold text-md-heading outline-none ${activeSection ? 'text-md-h6' : 'text-md-h3'}`}
+                  className={`truncate font-semibold text-md-heading outline-none ${activeSection ? 'text-md-h6' : 'text-md-h3 max-[374px]:text-[23px]'}`}
                >
                   {activeSection
                      ? activeSection === 'security'

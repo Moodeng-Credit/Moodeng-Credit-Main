@@ -22,7 +22,7 @@ import {
    WalletKitLoadError
 } from '@/lib/web3/openfort';
 import { reportInstantWalletFailure } from '@/lib/web3/openfort/reportFailure';
-import { InstantWalletReconnectError } from '@/lib/web3/openfort/sendErrors';
+import { InstantWalletReconnectError, isNetworkNotFoundError } from '@/lib/web3/openfort/sendErrors';
 import type { RootState } from '@/store/store';
 import { ERROR_CODES, type ErrorCode } from '@/types/errorCodes';
 import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
@@ -351,6 +351,19 @@ const useWallet = () => {
                   TOAST_TYPES.ERROR,
                   'Your Instant Wallet needs to reconnect',
                   'Nothing was sent. Sign out and sign back in, or open Moodeng in another browser like Chrome, then try again.',
+                  'Get help',
+                  'open_support_chat',
+                  { supportTopic: INSTANT_WALLET_SUPPORT_TOPIC }
+               );
+               return null;
+            }
+            // Our node service (or their signal) is down, and nothing was sent. "Try again?" made one borrower tap Send
+            // 14 times in four minutes: say the money is still there and to wait.
+            if (isNetworkNotFoundError(err)) {
+               showToast(
+                  TOAST_TYPES.ERROR,
+                  'Could not send it right now',
+                  'Nothing was sent. Your money is still in your wallet. Wait a few minutes, then try again.',
                   'Get help',
                   'open_support_chat',
                   { supportTopic: INSTANT_WALLET_SUPPORT_TOPIC }

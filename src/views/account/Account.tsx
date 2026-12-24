@@ -337,7 +337,7 @@ export default function Account() {
          <div className="max-w-[440px] mx-auto pb-28 flex flex-col">
             {/* User header */}
             <div className="flex flex-wrap items-center justify-between gap-3 px-md-5 py-md-3">
-               <div className="flex min-w-0 flex-1 gap-4 items-center">
+               <div className="flex min-w-0 flex-1 gap-4 max-[374px]:gap-3 items-center">
                   <button
                      type="button"
                      onClick={() => navigate('/account/settings')}
@@ -399,7 +399,7 @@ export default function Account() {
                   <button
                      type="button"
                      onClick={() => navigate('/help')}
-                     className="flex items-center gap-2 border border-md-neutral-500 rounded-md-pill px-3.5 py-3 bg-white shrink-0"
+                     className="flex items-center gap-2 max-[374px]:gap-1.5 border border-md-neutral-500 rounded-md-pill px-3.5 max-[374px]:px-2.5 py-3 bg-white shrink-0"
                   >
                      <div
                         className="w-5 h-5 shrink-0 bg-md-neutral-1200"

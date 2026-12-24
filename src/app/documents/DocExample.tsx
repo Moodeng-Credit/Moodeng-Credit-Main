@@ -4,10 +4,12 @@ import { type DocExampleSpec, EXAMPLE_MUST_SHOW } from '@/app/documents/incomeDo
 
 // A drawn look-alike of a good document, big enough to read on a phone, with the common wrong one
 // under it — so nobody has to guess what to send. The numbers 1–3 mark what must show (name, dates,
-// money coming in). Sample data only.
+// money coming in). Sample data only. The paper itself stays in English, as a real one is (data-i18n-skip).
 
 const Mark = ({ n }: { n: number }) => (
-   <span className="grid size-[22px] shrink-0 place-items-center rounded-full bg-[#6b55f7] text-[13px] font-bold leading-none text-white">{n}</span>
+   <span className="grid size-[22px] shrink-0 place-items-center rounded-full bg-[#6b55f7] text-[13px] font-bold leading-none text-white">
+      {n}
+   </span>
 );
 
 export function DocExample({ spec, mustShow = EXAMPLE_MUST_SHOW }: { spec: DocExampleSpec; mustShow?: string[] }) {
@@ -18,17 +20,24 @@ export function DocExample({ spec, mustShow = EXAMPLE_MUST_SHOW }: { spec: DocEx
                <Check aria-hidden="true" className="size-3.5" strokeWidth={4} />
                Like this
             </figcaption>
-            <span className="mt-1 truncate text-[11px] font-bold uppercase tracking-[0.05em] text-[#a49cb5]">{spec.header}</span>
+            <span className="mt-1 truncate text-[11px] font-bold uppercase tracking-[0.05em] text-[#a49cb5]" data-i18n-skip="">
+               {spec.header}
+            </span>
             <span className="flex items-center gap-2 rounded-[10px] bg-[#f3ecff] px-2 py-1.5 dark:bg-[#2a2140]">
                <Mark n={1} />
                <span className="truncate text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">Juan Dela Cruz</span>
             </span>
-            <ul className="flex flex-col gap-1.5">
+            <ul className="flex flex-col gap-1.5" data-i18n-skip="">
                {spec.rows.map((row, i) => (
-                  <li key={`${row.label}-${row.amount}`} className="flex items-center gap-2 text-[14px] leading-[18px] text-[#594d65] dark:text-[#d9cfe8]">
+                  <li
+                     key={`${row.date}-${row.label}`}
+                     className="flex items-center gap-1.5 text-[13px] leading-[17px] text-[#594d65] dark:text-[#d9cfe8]"
+                  >
                      {i === 0 && row.date ? <Mark n={2} /> : <span className="w-[22px] shrink-0" />}
-                     {row.date ? <span className="w-[72px] shrink-0 truncate text-[#7b6b8c] dark:text-[#b9abcc]">{row.date}</span> : null}
-                     <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                     {row.date ? (
+                        <span className="w-[62px] shrink-0 whitespace-nowrap text-[#7b6b8c] dark:text-[#b9abcc]">{row.date}</span>
+                     ) : null}
+                     <span className="min-w-0 flex-1">{row.label}</span>
                      <span className="shrink-0 font-bold text-[#2f7a3a] dark:text-[#7ee2a0]">{row.amount}</span>
                      {i === 0 && row.amount ? <Mark n={3} /> : <span className="w-[22px] shrink-0" />}
                   </li>
@@ -38,7 +47,10 @@ export function DocExample({ spec, mustShow = EXAMPLE_MUST_SHOW }: { spec: DocEx
 
          <ul className="flex flex-wrap gap-x-3 gap-y-1.5">
             {mustShow.map((text, i) => (
-               <li key={text} className="flex items-center gap-1.5 text-[14px] font-semibold leading-[18px] text-[#3b2f4a] dark:text-[#f5f0ff]">
+               <li
+                  key={text}
+                  className="flex items-center gap-1.5 text-[14px] font-semibold leading-[18px] text-[#3b2f4a] dark:text-[#f5f0ff]"
+               >
                   <Mark n={i + 1} />
                   {text}
                </li>
@@ -49,8 +61,10 @@ export function DocExample({ spec, mustShow = EXAMPLE_MUST_SHOW }: { spec: DocEx
             <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#c0392b] text-white">
                <X aria-hidden="true" className="size-4" strokeWidth={3.5} />
             </span>
-            <span className="min-w-0 flex-1 text-[14px] font-bold leading-[18px] text-[#c0392b] dark:text-[#f2a39b]">{spec.wrong.caption}</span>
-            <span className="flex shrink-0 flex-col items-end leading-tight">
+            <span className="min-w-0 flex-1 text-[14px] font-bold leading-[18px] text-[#c0392b] dark:text-[#f2a39b]">
+               {spec.wrong.caption}
+            </span>
+            <span className="flex shrink-0 flex-col items-end leading-tight" data-i18n-skip="">
                <span className="text-[15px] font-extrabold text-[#8d7f9c] dark:text-[#b9abcc]">{spec.wrong.big}</span>
                <span className="text-[11px] text-[#a49cb5]">{spec.wrong.small}</span>
             </span>
