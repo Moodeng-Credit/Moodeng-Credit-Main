@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { buildIncomePicture, deductionType, moneyText, type PictureDoc } from '@/app/admin/scorecard/incomePicture';
 import type { ScanRow } from '@/lib/evidence/teamView';
 
+import { isLoanLine } from '../../supabase/functions/_shared/deductionType';
+
 const payslipDoc = (payslip: Record<string, unknown>, over: Partial<PictureDoc> = {}): PictureDoc => ({
    created_at: '2026-12-01T03:00:00.000Z',
    doc_type: 'payslip',
@@ -56,6 +58,19 @@ describe('deductionType', () => {
       expect(deductionType('Other Deductions')).toBe('unexplained');
       // A label we do not know may be a lender: never filed as harmless.
       expect(deductionType('QuickPeso Inc.')).toBe('unexplained');
+   });
+
+   // George, 2026-12-24: two real loans were filed as government money and as savings.
+   it('a loan is a loan however it is printed, and the name of a bank does not make it savings', () => {
+      expect(deductionType('SSS SLOAN')).toBe('loans');
+      expect(deductionType('HDMF SLOAN')).toBe('loans');
+      for (const label of ['SSS SLOAN', 'Pag-IBIG MP Ln', 'SUNNY SAVINGS BANK', 'SUNNYBANK', 'Demo Lending Corp', 'Tendo Deduction'])
+         expect([label, isLoanLine(label)]).toEqual([label, true]);
+      for (const label of ['SSS Contribution', 'HDMF MP2 - 1', 'Provident Fund', 'Cooperative Share', 'Meals', 'Other Deductions', 'Total Deductions'])
+         expect([label, isLoanLine(label)]).toEqual([label, false]);
+      // The label alone does not say what a bank line is for: the sort stays, and they are asked (notAddingUp.ts).
+      expect(deductionType('SUNNYBANK')).toBe('unexplained');
+      expect(deductionType('SUNNY SAVINGS BANK')).toBe('company');
    });
 
    it('a printed total, or pay read as a deduction, is not a line', () => {

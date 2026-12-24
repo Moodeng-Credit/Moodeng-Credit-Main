@@ -8,7 +8,7 @@
 //
 // `hold` = the checks that failed. It never turns anyone down: with telegram_bot_settings.paper_checks on, the paper waits
 // for a person, whose approval settles it (app_private.paper_held). Pure: the admin page reads this file too.
-import { deductionType } from './deductionType.ts';
+import { isLoanLine } from './deductionType.ts';
 import { isName, type NameLevel, nameLevel } from './nameLevel.ts';
 
 export const PAPER_CHECKS_SWITCH = 'paper_checks';
@@ -63,13 +63,6 @@ const yearGuessed = (type: string | null, x: Json, ends: string, sentAt: number,
    return !printed && next <= sentAt + DAY && sentAt - next <= good * DAY;
 };
 
-/** A bank or lender on a payslip is a loan being paid ("SUNNY SAVINGS BANK", "SUNNYBANK"), also without the word loan. A cooperative
- * takes shares too, so it counts only when the line says loan. */
-const LENDER = /bank\b|\b(?:lending|lenders?|financ(?:e|ing|ial)|credit)\b/i;
-export const isLoanLine = (label: string): boolean => {
-   const kind = deductionType(label);
-   return kind === 'loans' || ((kind === 'unexplained' || kind === 'company') && LENDER.test(label) && !/\binsurance\b|\bshare\b|\bdues\b/i.test(label));
-};
 /** Every loan on a payslip: taken from the pay, and listed as not taken. Pure. */
 export const loansOn = (extracted: unknown): PaperChecks['loans'] | null => {
    const p = obj(obj(extracted).payslip);

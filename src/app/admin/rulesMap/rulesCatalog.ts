@@ -637,10 +637,10 @@ export const RULES: Rule[] = [
    {
       id: 'f_request_ask',
       group: 'fit',
-      name: 'Open points when they ask for a loan',
-      when: 'What they said does not match their own papers (a loan on the payslip, the pay amount), or the risk check has a question about pay or debts.',
+      name: 'Open points on a payslip and when they ask for a loan',
+      when: 'As soon as a payslip is read: it takes a loan and they said no debts, or money goes to a bank, a lender or something nobody can name. With a loan request also: the pay amount does not match, or the risk check has a question about pay or debts.',
       effect: 'ask',
-      then: 'Up to 3 questions in the app, in neutral words. The card says the request is not complete yet, and Messenger tells them to go back to the app when they wrote to us in the last 24 hours. The team sees what was asked.',
+      then: 'Up to 3 questions in the app, in neutral words, naming every loan and bank on the payslip. The card says the request is not complete yet, and Messenger tells them to go back to the app when they wrote to us in the last 24 hours. The team sees what was asked.',
       on: notOff('request_questions')
    },
    {

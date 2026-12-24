@@ -3,7 +3,7 @@ import { accountsOf, currencyOf } from '@/lib/docAccounts';
 import { pesos } from '@/lib/evidence/docMeaning';
 import { isPayLine, parseScanFacts, type ScanRow, typeLabel } from '@/lib/evidence/teamView';
 
-import { deductionType, type DeductionType } from '../../../../supabase/functions/_shared/deductionType';
+import { deductionType, type DeductionType, isLoanLine } from '../../../../supabase/functions/_shared/deductionType';
 import { reconcilePayslip, slipPeriod } from '../../../../supabase/functions/_shared/payslipMath';
 import { unseenDays } from '../../../../supabase/functions/_shared/photoGaps';
 
@@ -218,7 +218,7 @@ function sums(s: SlipRead): { gross: number; net: number; taken: number } | null
 function pictureOf(s: SlipRead, ok: { gross: number; net: number; taken: number }): PayslipPicture {
    const byKind = new Map<DeductionType, Array<{ label: string; php: number }>>();
    for (const l of s.lines) {
-      const kind = deductionType(l.label);
+      const kind = isLoanLine(l.label) ? 'loans' : deductionType(l.label);
       if (!kind) continue;
       byKind.set(kind, [...(byKind.get(kind) ?? []), { label: l.label, php: round(l.amount) }]);
    }

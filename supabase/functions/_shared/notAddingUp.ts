@@ -12,7 +12,7 @@
 //   listed as not loaded, never as fine.
 // Pure: no I/O, no clock. Odd data gives no line, never an error.
 import type { BetSeen } from './betFind.ts';
-import { deductionType } from './deductionType.ts';
+import { deductionType, isLoanLine } from './deductionType.ts';
 import { matchLender } from './intakeInterviewSignals.ts';
 import { nameLevel } from './nameLevel.ts';
 import { nameWords, ownNameOnLine, saysEmployerSent } from './ownName.ts';
@@ -553,6 +553,14 @@ const GENERIC = new Set([
    'misc',
    'miscellaneous'
 ]);
+/** "₱905 for “SSS Loan”, ₱462 for “Coop Loan” and ₱436 for “Demo Loan”": the first four, and how many more. */
+const linesText = (lines: Slip['lines'], to: string, and: string, more: string): string => {
+   const parts = lines.slice(0, 4).map((l) => `${peso(l.php)} ${to} ${quoted(l.label, 40)}`);
+   if (lines.length > 4) parts.push(`${lines.length - 4} ${more}`);
+   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ${and} ${parts[parts.length - 1]}` : parts[0];
+};
+/** A bank or lender whose line does not say loan: they are asked what it is for (deductionType.ts isLoanLine). */
+const isLender = (l: Slip['lines'][number]) => l.kind !== 'loans' && isLoanLine(l.label);
 /** They named this line themselves ("the coop", "my uniform"). */
 const namedIt = (label: string, said: string) => {
    const heard = plain(said);
@@ -574,32 +582,43 @@ function payslip(input: DoubtInput): Found {
    if (best) {
       const floor = Math.max(UNEXPLAINED_PHP, (best.gross ?? 0) * UNEXPLAINED_SHARE);
       const coop = list(obj(input.payAnswers).loans).includes('coop');
-      const odd = best.lines
+      const [odd, ...others] = best.lines
          .filter(
             (l) =>
-               l.kind === 'unexplained' &&
-               l.php >= floor &&
+               ((l.kind === 'unexplained' && l.php >= floor) || (isLender(l) && l.php >= UNEXPLAINED_PHP)) &&
                !(heard && namedIt(l.label, heard.said)) &&
                !(coop && /\bco-?op/i.test(l.label))
          )
-         .sort((a, b) => b.php - a.php)[0];
+         .sort((a, b) => b.php - a.php);
       if (!odd) return done();
-      const part = `${peso(odd.php)}${best.taken ? ` of the ${peso(best.taken)} taken off` : ''} is ${quoted(odd.label, 60)}`;
+      // The biggest one, and every bank or lender next to it: each may be a loan (2026-12-24: four banks, one was asked about).
+      const all = [odd, ...others.filter(isLender)];
+      const part =
+         all.length > 1
+            ? `${best.taken ? `of the ${peso(best.taken)} taken off, ` : 'the payslip takes '}${linesText(all, best.taken ? 'is' : 'for', 'and', 'more')}`
+            : `${peso(odd.php)}${best.taken ? ` of the ${peso(best.taken)} taken off` : ''} is ${quoted(odd.label, 60)}`;
       return done({
          key: 'payslip_unexplained',
          topic: 'payslip',
          label: DOUBT_LABEL.payslip,
-         text: `${heard ? `On video they said ${quoted(heard.said, 110)}, but ${part}.` : `${part}.`}${told ? ` ${upper(told)}.` : ''}`,
-         ask: told ? 'Ask if that is it.' : 'Ask what it is.',
+         text: `${heard ? `On video they said ${quoted(heard.said, 110)}, but ${part}.` : `${upper(part)}.`}${told ? ` ${upper(told)}.` : ''}`,
+         ask: told ? 'Ask if that is it.' : all.length > 1 ? 'Ask what they are.' : 'Ask what it is.',
          // A note from the call may explain it already: that one is the team's to look at.
          ...(told
             ? {}
             : {
-                 borrower: {
-                    en: `Your payslip shows ${peso(odd.php)} taken for ${quoted(odd.label, 40)}. What is it for? If it is a loan, how much is left?`,
-                    // FIL: native check
-                    local: `May kaltas na ${peso(odd.php)} sa payslip mo para sa ${quoted(odd.label, 40)}. Para saan ito? Kung utang, magkano pa ang natitira?`
-                 }
+                 borrower:
+                    all.length > 1
+                       ? {
+                            en: `Your payslip shows money taken for ${all.length} things: ${linesText(all, 'for', 'and', 'more')}. What are they for? If they are loans, how much is left on each?`,
+                            // FIL: native check
+                            local: `May kaltas sa payslip mo: ${linesText(all, 'para sa', 'at', 'pa')}. Para saan ang mga ito? Kung utang, magkano pa ang natitira sa bawat isa?`
+                         }
+                       : {
+                            en: `Your payslip shows ${peso(odd.php)} taken for ${quoted(odd.label, 40)}. What is it for? If it is a loan, how much is left?`,
+                            // FIL: native check
+                            local: `May kaltas na ${peso(odd.php)} sa payslip mo para sa ${quoted(odd.label, 40)}. Para saan ito? Kung utang, magkano pa ang natitira?`
+                         }
               }),
          file: best.file
       });
@@ -744,8 +763,15 @@ const slipsWith = (slips: Slip[], loan: Slip['lines'][number]): number =>
             ).size
       )
    );
-/** The biggest loan on the payslip, asked plainly. */
-const slipLoanAsk = (top: Slip['lines'][number], times: number) => {
+/** The loans on the payslip, biggest first, asked plainly: how much is left. */
+const slipLoanAsk = (loans: Slip['lines'], times: number) => {
+   const [top] = loans;
+   if (loans.length > 1)
+      return {
+         en: `Your payslip shows money taken for ${loans.length} loans: ${linesText(loans, 'for', 'and', 'more')}. How much is left on each, and when is the last payment?`,
+         // FIL: native check
+         local: `May kaltas sa payslip mo para sa ${loans.length} utang: ${linesText(loans, 'para sa', 'at', 'pa')}. Magkano pa ang natitira sa bawat isa, at kailan ang huling bayad?`
+      };
    const name = quoted(top.label, 40);
    return {
       en: `${times > 1 ? `${times} of your payslips each show` : 'Your payslip shows'} ${peso(top.php)} taken for ${name}. How much is left to pay, and when is the last payment?`,
@@ -800,9 +826,9 @@ function debts(input: DoubtInput): Found {
    }
    const slips = slipsOf(input);
    const slip = slips.find((s) => s.lines.length);
-   const loans = (slip?.lines ?? []).filter((l) => l.kind === 'loans');
+   const loans = (slip?.lines ?? []).filter((l) => l.kind === 'loans').sort((a, b) => b.php - a.php);
    const told = list(obj(input.payAnswers).loans).length > 0 || /\bloans?\b/i.test(videoOn(input, 'slip_deductions')?.said ?? '');
-   const top = [...loans].sort((a, b) => b.php - a.php)[0];
+   const top = loans[0];
    const times = top ? slipsWith(slips, top) : 0;
    const said = top ? loanAnswer(input) : null;
    if (slip && top && !told && said && times > 1 && ONE_TIME.test(said))
@@ -826,12 +852,9 @@ function debts(input: DoubtInput): Found {
          key: 'debts_payslip',
          topic: 'debts',
          label: DOUBT_LABEL.debts,
-         text: `They say they owe nobody, but the payslip takes ${loans
-            .slice(0, 3)
-            .map((l) => `${peso(l.php)} for ${quoted(l.label, 40)}`)
-            .join(' and ')}.${said ? ` Asked in the app, they said ${quoted(said, 110)}.` : ''}`,
+         text: `They say they owe nobody, but the payslip takes ${linesText(loans, 'for', 'and', 'more')}.${said ? ` Asked in the app, they said ${quoted(said, 110)}.` : ''}`,
          ask: said ? 'See if that fits the payslips.' : 'Ask how many months are left.',
-         ...(said ? {} : { borrower: slipLoanAsk(top, times) }),
+         ...(said ? {} : { borrower: slipLoanAsk(loans, times) }),
          file: slip.file
       });
    if (!lines.length && now.has === 'no' && then.has === 'yes') {
@@ -851,6 +874,8 @@ function debts(input: DoubtInput): Found {
    }
    // A payslip whose deductions nobody could read is not "no loan": said as not checked, never as clear (2026-12-24).
    if (!lines.length && !slip && slips.some((s) => (s.taken ?? 0) > 0)) return unread;
+   // A bank or lender is still being asked about (payslip above): their "no debts" is not called clear next to it.
+   if (!lines.length && slip?.lines.some((l) => isLender(l) && l.php >= UNEXPLAINED_PHP)) return nothing;
    return lines.length || seen || slip ? done(...lines) : nothing;
 }
 

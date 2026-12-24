@@ -56,11 +56,12 @@ import { DecidedMeanwhile, GAVE_UP_LINE, KILLED_AFTER_MS, PAPER_RETRY_KEY, paper
 import { readNameAgain, withSecondName } from './secondName.ts';
 import { cutoffLabel, manilaToday, namesMatch } from './proofGaps.ts';
 import { otherNameOn } from './notAddingUp.ts';
+import { askOnPayslip, withoutSameAsk } from './payslipLoanAsk.ts';
 import { OTHER_PAYSLIP_FLAG, payslipSumQuestion, sameOff, slipsOff, type SumOff, sumOffLine } from './payslipSum.ts';
 import { whoseBusinessQuestion, whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
 import { loadBorrowerPapers, missingFor, restateSends } from './borrowerPapers.ts';
 import { loadPaperLessons, withPaperLessons } from './checkMisses.ts';
-import { againstPapers, ASK_ROUNDS_SWITCH, askRounds, nextRound, requestQuestions, roundOf } from './askMore.ts';
+import { againstPapers, ASK_ROUNDS_SWITCH, askRounds, nextRound, REQUEST_QUESTIONS_SWITCH, requestQuestions, requestQuestionsOn, roundOf } from './askMore.ts';
 import { loadDoubts } from './notAddingUpLoad.ts';
 import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper } from './moreAsks.ts';
 import { frequencyOf, type HalfAsk, halfAskOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
@@ -3025,9 +3026,13 @@ export const payslipAskDry = async (supabase: SupabaseClient, id: string) => {
    const { data: row } = await supabase.from('income_documents').select('id, user_id, created_at, extracted, questions').eq('id', id).maybeSingle();
    const doc = row?.extracted as Extracted | null | undefined;
    if (!row || !doc) return { ok: false, error: 'not found, or not read yet' };
-   const [earlier, prescreen] = await Promise.all([halfRowsOf(supabase, row.user_id, row.id, row.created_at), savedPrescreenSlips(supabase, row.user_id)]);
+   const [earlier, prescreen, loans] = await Promise.all([
+      halfRowsOf(supabase, row.user_id, row.id, row.created_at),
+      savedPrescreenSlips(supabase, row.user_id),
+      askOnPayslip(supabase, row.user_id, null)
+   ]);
    const saved = Array.isArray(row.questions) ? (row.questions as BorrowerQuestion[]) : [];
-   return { ok: true, ask: otherHalfAsks(doc, earlier, prescreen, countryOf(null, doc.currency), manilaToday()), asked_then: saved.find((q) => q.id === 'p0')?.en ?? null };
+   return { ok: true, ask: otherHalfAsks(doc, earlier, prescreen, countryOf(null, doc.currency), manilaToday()), loan_ask: loans, asked_then: saved.find((q) => q.id === 'p0')?.en ?? null };
 };
 
 /** The payslips they sent in pre-screening (prescreenPayslip.ts), as the other half of a new send. Never throws. */
@@ -3854,7 +3859,7 @@ export const analyseIncomeDocument = async (
          .maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', BETS_SETTING_KEY, PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', BETS_SETTING_KEY, PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY, REQUEST_QUESTIONS_SWITCH]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
@@ -4789,6 +4794,15 @@ export const analyseIncomeDocument = async (
    const whosePaper = otherName ? [whosePaperQuestion(otherName, country)] : business ? [whoseBusinessQuestion(business, country)] : [];
    // Its own numbers don't add up: asked why, red or not (payslipSum.ts).
    const sumAsk = doc.sums_off?.length && !rejectedNow ? [payslipSumQuestion(doc.sums_off, country, doc.currency)] : [];
+   // A loan it takes while they said "no debts", or a deduction nobody can name: asked now, not only with a loan request
+   // (payslipLoanAsk.ts). A few seconds at most: a slow or failed look asks nothing, and the request still does.
+   const loanAsk =
+      doc.doc_type === 'payslip' && canAsk && !rejectedNow && !otherName && risk !== 'red' && requestQuestionsOn(settingOf(chatRows, REQUEST_QUESTIONS_SWITCH))
+         ? ((await within(
+              askOnPayslip(supabase, row.user_id, { doc_type: doc.doc_type, created_at: String(row.created_at), files: row.files, extracted: full, doc_checks: docChecks }),
+              6_000
+           )) ?? [])
+         : [];
    // An AI stamp and nothing else from an AI tool: asked for the original (photo enhancers leave it too).
    const originalAsk = !rejectedNow && onlyAiStamp(flags) ? [originalPhotoQuestion(country)] : [];
    const proofQuestions = doc.doc_type === 'payslip' && !rejectedNow ? payslipProofQuestions(country, { askHistory: !otherName && !hasHistoryForPayday(doc, otherDocs) }) : [];
@@ -4815,7 +4829,7 @@ export const analyseIncomeDocument = async (
    // Their other wallet, the rest of their pay (moreAsks.ts). Not again once they typed an answer to it: the team has that.
    const missingAsks =
       canAsk && verdict !== 'resend' ? missingPapers.filter((m) => !(m.key === 'other_account' && m.unsure) && !saidBefore(m.key, askedBefore)).map((m) => missingPaperQuestion(m, country)) : [];
-   const aiAsks = missingPapers.some((m) => m.key === 'rest_of_pay') ? aiQuestions.filter((q) => !asksForMorePay(q)) : aiQuestions;
+   const aiAsks = withoutSameAsk(missingPapers.some((m) => m.key === 'rest_of_pay') ? aiQuestions.filter((q) => !asksForMorePay(q)) : aiQuestions, loanAsk);
    // Nothing at all for someone just rejected for gambling.
    const questions = rejectedNow || teamOnly
       ? []
@@ -4825,6 +4839,7 @@ export const analyseIncomeDocument = async (
            ...sumAsk,
            ...(halfHold && risk !== 'red' ? otherHalfAsks(doc, (mine ?? []) as HalfRow[], prescreenSlips, country, manilaToday()) : []),
            ...missingAsks,
+           ...loanAsk,
            ...proofQuestions,
            ...payPaper,
            ...(payPaper.length || paperInSend ? aiAsks.filter((q) => !asksForPayPaper(q)) : aiAsks)
