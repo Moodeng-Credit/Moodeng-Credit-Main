@@ -53,9 +53,13 @@ describe('stuck people: one row', () => {
       expect(stageWords('book_call')).toBe('Waiting to book');
    });
 
-   it('the call step is ours once the call is done', () => {
+   it('one step can be two things to do: what stops them says which', () => {
       expect(row('u-carlo').stageWords).toBe('Call done, your yes or no');
-      expect(stuckRow(person({ stage: 'call', whose: 'them' }), NOW).stageWords).toBe('Waiting for the call');
+      expect(stageWords('call', 'call_booked')).toBe('Waiting for the call');
+      expect(stageWords('call', 'call_missed')).toBe('Missed the call');
+      expect(stageWords('call', 'call_no_outcome')).toBe('Call time passed');
+      expect(stageWords('grading', 'ai_not_graded')).toBe('Being checked');
+      expect(stageWords('grading', 'ai_grade_failed')).toBe('Our check failed');
    });
 
    it('shows the team sentence exactly as the database wrote it', () => {
@@ -74,7 +78,7 @@ describe('stuck people: one row', () => {
       expect(r.reach.words).toBe('Not known');
       expect(r.list).toBe('them');
       expect(stageWords(null)).toBe('Not known');
-      expect(blockerWords('papers_missing')).toBe('Papers not sent');
+      expect(blockerWords('paper_missing')).toBe('A paper is missing');
       expect(blockerWords(null)).toBe('');
       const odd = stuckRow(person({ whose: 'aliens', stage: '', since: 'not a date', blocker: undefined, team_line: '' }), NOW);
       expect(odd.list).toBe('other');
@@ -100,6 +104,9 @@ describe('stuck people: one row', () => {
       expect(toldWords('2026-12-23T03:05:00Z', 'messenger')).toBe('Told Dec 23 by Messenger');
       expect(toldWords('2026-12-23T03:05:00Z', null)).toBe('Told Dec 23');
       expect(toldWords('2026-12-23T03:05:00Z', 'carrier_pigeon')).toBe('Told Dec 23 by carrier pigeon');
+      // The database joins two ways with a plus.
+      expect(toldWords('2026-12-23T03:05:00Z', 'push+messenger')).toBe('Told Dec 23 by Push and Messenger');
+      expect(toldWords('2026-12-23T03:05:00Z', 'Messenger')).toBe('Told Dec 23 by Messenger');
       expect(toldWords(null, 'messenger')).toBe('Never told');
       // Bangkok days: 18:30 UTC is already the next day there.
       expect(toldWords('2026-12-23T18:30:00Z', 'push')).toBe('Told Dec 24 by Push');
@@ -131,40 +138,52 @@ describe('stuck people: one row', () => {
    it('shows the request amount and why it is held, and the group with its evidence, never a number', () => {
       expect(row('u-bea').amount).toBe('$15');
       expect(row('u-bea').requestWords).toBe('$15, Waiting for papers');
-      expect(row('u-faye').requestWords).toBe('$20');
+      // A loan form never sent: its amount, and that it was not sent.
+      expect(row('u-faye').amount).toBe('$20');
+      expect(row('u-faye').requestWords).toBe('$20, not sent');
       expect(row('u-ana').amount).toBeNull();
       expect(row('u-ana').requestWords).toBeNull();
       expect(stuckRow(person({ request: { amount: null, hold: 'brand_new_hold' } }), NOW).requestWords).toBe('On hold');
-      expect(stuckRow(person({ request: {} }), NOW).requestWords).toBe('Started');
+      expect(stuckRow(person({ request: {} }), NOW).requestWords).toBe('Sent');
       expect(row('u-ana').risk).toEqual({
          label: 'New, pay proven',
          evidence: ['Payslip Dec 15, ₱9,200', 'Employer on the payslip matches what they said']
       });
       expect(row('u-carlo').risk).toBeNull();
-      expect(stuckRow(person({ risk: { group: 'thin_file', label: null, evidence: null } }), NOW).risk).toEqual({ label: 'thin file', evidence: [] });
+      expect(stuckRow(person({ risk: { group: 'thin_file', label: null, evidence: null } }), NOW).risk).toEqual({
+         label: 'thin file',
+         evidence: []
+      });
       expect(stuckRow(person({ risk: { group: null, label: '' } }), NOW).risk).toBeNull();
    });
 });
 
 describe('stuck people: the facts behind the sentence', () => {
    it('one row for each fact: a word and the evidence', () => {
-      expect(detailFacts({ missing_papers: ['electric bill', 'payslip'], last_step: 'Papers' })).toEqual([
-         { word: 'Missing papers', evidence: 'electric bill, payslip' },
-         { word: 'Last screen', evidence: 'Papers' }
+      expect(detailFacts({ missing: ['Electric bill', 'Payslip'], stopped_at: 'video_answers' })).toEqual([
+         { word: 'Missing papers', evidence: 'Electric bill, Payslip' },
+         { word: 'Loan form stopped at', evidence: 'video answers' }
       ]);
    });
 
-   it('"done" and "total" read as one row', () => {
-      expect(detailFacts({ videos_done: 2, videos_total: 5, last_step: 'Job questions' })).toEqual([
-         { word: 'Videos', evidence: '2 of 5' },
-         { word: 'Last screen', evidence: 'Job questions' }
+   it('"answered" and "total" read as one row; a yes or no stays a yes or no', () => {
+      expect(detailFacts({ answered: 2, total: 5, next_kind: 'video' })).toEqual([
+         { word: 'Answered', evidence: '2 of 5' },
+         { word: 'Next thing to do', evidence: 'video' }
       ]);
-      // One without the other stays as it is.
-      expect(detailFacts({ videos_done: 2 })).toEqual([{ word: 'Videos done', evidence: '2' }]);
+      expect(detailFacts({ answered: false })).toEqual([{ word: 'Answered', evidence: 'No' }]);
+   });
+
+   it('row ids and what the row already says are not facts', () => {
+      expect(
+         detailFacts({ request_id: 'r-1', amount: 15, hold: 'awaiting_proof', next: 'q3', part: 'send', too_long: true, tries: 2 })
+      ).toEqual([{ word: 'Times our AI tried', evidence: '2' }]);
    });
 
    it('times are Bangkok time, days stay days, yes and no are words, empty ones are left out', () => {
-      expect(detailFacts({ call_time: '2026-12-24T06:30:00Z', due: '2027-01-16', asked_twice: true, note: '', nothing: null, list: [] })).toEqual([
+      expect(
+         detailFacts({ call_at: '2026-12-24T06:30:00Z', due: '2027-01-16', asked_twice: true, note: '', nothing: null, list: [] })
+      ).toEqual([
          { word: 'Call time', evidence: 'Dec 24, 1:30 PM Bangkok' },
          { word: 'Due', evidence: 'Jan 16' },
          { word: 'Asked twice', evidence: 'Yes' }
@@ -272,7 +291,7 @@ describe('stuck people: Home, the person page, and where a row leads', () => {
 
    it('the person page: step, the same sentence, how long; nothing for someone who is not stuck', () => {
       expect(whereNow(STUCK_FIXTURES, 'u-gino', NOW)?.words).toBe(
-         'Started, not finished · Interview started 3 days ago, 2 of 5 videos recorded, not sent. · 3 days'
+         `Started, not finished · ${STUCK_FIXTURES.find((f) => f.user_id === 'u-gino')?.team_line} · 3 days`
       );
       // No sentence and no known reason: the step is said once.
       expect(whereNow([person({ team_line: null })], 'u-x', NOW)?.words).toBe('Papers missing · 24 h');
@@ -286,6 +305,10 @@ describe('stuck people: Home, the person page, and where a row leads', () => {
       expect(labels('u-carlo')).toEqual(['Open profile', 'Open Call approvals']);
       expect(labels('u-elmer')).toEqual(['Open profile', 'Open Waiting to book']);
       expect(labels('u-gino')).toEqual(['Open profile']);
+      // The Requests page has a loan form for 7 days after they last touched it.
+      expect(labels('u-faye')).toEqual(['Open profile', 'Open their request']);
+      const old = { ...STUCK_FIXTURES.find((f) => f.user_id === 'u-faye')!, since: '2026-12-10T13:00:00Z' };
+      expect(rowLinks(stuckRow(old, NOW)).map((l) => l.label)).toEqual(['Open profile']);
       expect(rowLinks(row('u-bea'))[1].to).toBe('/admin/requests?person=u-bea');
       for (const r of rows)
          for (const link of rowLinks(r)) {
@@ -295,9 +318,13 @@ describe('stuck people: Home, the person page, and where a row leads', () => {
    });
 
    it('knows when the database does not have the list yet', () => {
-      expect(isListMissing({ code: 'PGRST202', message: 'Could not find the function public.admin_stuck_people(p_days) in the schema cache' })).toBe(true);
+      expect(
+         isListMissing({ code: 'PGRST202', message: 'Could not find the function public.admin_stuck_people(p_days) in the schema cache' })
+      ).toBe(true);
       expect(isListMissing({ code: '42883', message: 'function public.admin_stuck_people(integer) does not exist' })).toBe(true);
       expect(isListMissing({ code: '42501', message: 'Admins only' })).toBe(false);
+      // Something else missing inside the function is a fault, not "not switched on".
+      expect(isListMissing({ code: '42883', message: 'function app_private.person_stage(uuid) does not exist' })).toBe(false);
       expect(isListMissing(null)).toBe(false);
    });
 });
@@ -305,7 +332,20 @@ describe('stuck people: Home, the person page, and where a row leads', () => {
 describe('stuck people: the made-up people', () => {
    it('cover every place a person can stop, with no real account in them', () => {
       const stages = new Set(STUCK_FIXTURES.map((f) => f.stage));
-      for (const stage of ['signup', 'contact', 'interview_start', 'interview_open', 'grading', 'decision', 'asked', 'book_call', 'call', 'form', 'papers', 'team_check'])
+      for (const stage of [
+         'signup',
+         'contact',
+         'interview_start',
+         'interview_open',
+         'grading',
+         'decision',
+         'asked',
+         'book_call',
+         'call',
+         'form',
+         'papers',
+         'team_check'
+      ])
          expect(stages.has(stage), stage).toBe(true);
       for (const f of STUCK_FIXTURES) expect(f.username).toMatch(/^borrower-[a-z]$/);
    });

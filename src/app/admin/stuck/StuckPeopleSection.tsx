@@ -12,16 +12,7 @@ import '@/app/admin/bento/stuck.css';
 import { useCallFaces } from '@/app/admin/CallFaces';
 import { bkk } from '@/app/admin/requestPipeline';
 import { loadStuckPeople, STUCK_DAYS } from '@/app/admin/stuck/stuckApi';
-import {
-   rowLinks,
-   type StuckFacts,
-   type StuckRow,
-   stuckRows,
-   stuckView,
-   type TabKey,
-   tabCounts,
-   TABS
-} from '@/app/admin/stuck/stuckModel';
+import { rowLinks, type StuckFacts, type StuckRow, stuckRows, stuckView, tabCounts, type TabKey, TABS } from '@/app/admin/stuck/stuckModel';
 
 // Approvals → Stuck people (/admin/stuck): everyone who started and is not finished, the step they stopped at, what
 // stops them, whose move it is and since when. A tap on a person drops their details down under their row. Reading
@@ -72,7 +63,7 @@ export default function StuckPeopleSection({ preview }: Props) {
             const got = await loadStuckPeople(fresh);
             if (got.on) {
                setFacts(got.facts);
-               setNow(Date.now());
+               setNow(got.at);
             }
             setOff(!got.on);
             setError(null);
@@ -123,6 +114,9 @@ export default function StuckPeopleSection({ preview }: Props) {
    const drawn = groups.flatMap((g) => g.shown);
    const faces = useCallFaces(preview ? [] : drawn.map((r) => r.userId));
    const filtered = Boolean(search.trim() || week || view.stage);
+   // A name searched on the wrong list: say where they are instead of "nobody".
+   const elsewhere =
+      search.trim() && !view.shown ? stuckView(rows, { tab: 'all', search }).shown - stuckView(rows, { tab, search }).shown : 0;
 
    if (off) {
       return (
@@ -142,25 +136,37 @@ export default function StuckPeopleSection({ preview }: Props) {
             {preview ? null : (
                <>
                   <button type="button" disabled={loading} onClick={() => void load(true)} className="bento-link">
-                     <RotateCw aria-hidden className={`size-[18px] ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} strokeWidth={2.4} />
+                     <RotateCw
+                        aria-hidden
+                        className={`size-[18px] ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`}
+                        strokeWidth={2.4}
+                     />
                      {loading ? 'Loading' : 'Refresh'}
                   </button>
                   {loaded && !error ? (
                      <span className="bento-dim">
-                        Updated {new Date(now).toLocaleTimeString('en-US', { timeZone: 'Asia/Bangkok', hour: 'numeric', minute: '2-digit' })} Bangkok
+                        Updated{' '}
+                        {new Date(now).toLocaleTimeString('en-US', { timeZone: 'Asia/Bangkok', hour: 'numeric', minute: '2-digit' })}{' '}
+                        Bangkok
                      </span>
                   ) : null}
                </>
             )}
          </div>
          <p className="bento-stuck-about">
-            Everyone who joined in the last {STUCK_DAYS} days and is not finished: where they stopped, what stops them, and whose move it is.
-            Tap a person to see more.
+            Where each person stopped, what stops them, and whose move it is. Everyone who joined in the last {STUCK_DAYS} days, and anyone
+            older with a request, a loan form or a call still open. Tap a person to see more.
          </p>
 
          <div role="group" aria-label="Whose move" className="bento-chips">
             {TABS.map((t) => (
-               <button key={t.key} type="button" aria-pressed={tab === t.key} onClick={() => pick({ list: t.key, step: null })} className="bento-chip">
+               <button
+                  key={t.key}
+                  type="button"
+                  aria-pressed={tab === t.key}
+                  onClick={() => pick({ list: t.key, step: null })}
+                  className="bento-chip"
+               >
                   {t.label}
                   <b>{loaded && !error ? counts[t.key] : '–'}</b>
                </button>
@@ -235,15 +241,28 @@ export default function StuckPeopleSection({ preview }: Props) {
             <div className="bento-tray bento-stuck-tray">
                <div className="bento-box py-8 text-center" data-tone="white">
                   <p>
-                     {filtered
-                        ? 'Nobody matches.'
-                        : tab === 'us'
-                          ? 'Nothing needs you right now.'
-                          : tab === 'all'
-                            ? 'Nobody is stuck right now.'
-                            : 'Nobody here right now.'}
+                     {elsewhere
+                        ? `Nobody here by that name. ${elsewhere} on the other lists.`
+                        : filtered
+                          ? 'Nobody matches.'
+                          : tab === 'us'
+                            ? 'Nothing needs you right now.'
+                            : tab === 'all'
+                              ? 'Nobody is stuck right now.'
+                              : 'Nobody here right now.'}
                   </p>
-                  {filtered ? (
+                  {elsewhere ? (
+                     <button
+                        type="button"
+                        className="bento-btn mt-3"
+                        onClick={() => {
+                           setWeek(false);
+                           pick({ list: 'all', step: null });
+                        }}
+                     >
+                        Show them
+                     </button>
+                  ) : filtered ? (
                      <button
                         type="button"
                         className="bento-btn mt-3"
@@ -316,7 +335,13 @@ type RowProps = { row: StuckRow; face: AdminCallFace | undefined; open: boolean;
 function Row({ row, face, open, onToggle }: RowProps) {
    const panelId = `stuck-panel-${row.userId}`;
    return (
-      <li className="bento-sr" id={`stuck-${row.userId}`} data-tone={row.list === 'us' ? 'butter' : undefined} data-open={open ? '' : undefined} data-testid="stuck-row">
+      <li
+         className="bento-sr"
+         id={`stuck-${row.userId}`}
+         data-tone={row.list === 'us' ? 'butter' : undefined}
+         data-open={open ? '' : undefined}
+         data-testid="stuck-row"
+      >
          <button type="button" className="bento-sr-line" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={onToggle}>
             <BentoPhoto className="bento-sr-photo" face={face} name={row.name.replace(/^@/, '')} />
             <span className="bento-sr-who">
@@ -329,7 +354,11 @@ function Row({ row, face, open, onToggle }: RowProps) {
             <span className="bento-sr-words" data-ours={row.lineGiven ? undefined : ''}>
                {row.line}
             </span>
-            <span className="bento-sr-wait" data-late={row.late ? '' : undefined} title={row.since ? `Since ${bkk(row.since)}, Bangkok` : undefined}>
+            <span
+               className="bento-sr-wait"
+               data-late={row.late ? '' : undefined}
+               title={row.since ? `Since ${bkk(row.since)}, Bangkok` : undefined}
+            >
                {row.waiting ? (
                   <>
                      <span className="bento-sr-label">Waiting </span>
@@ -362,7 +391,12 @@ function Opened({ row, id }: { row: StuckRow; id: string }) {
       ...(row.risk ? [{ word: 'Group', evidence: row.risk.label, list: row.risk.evidence }] : []),
       { word: 'Last told', evidence: row.toldAt },
       { word: 'Last seen', evidence: row.seenAt || 'Not seen' },
-      { word: 'We can reach them by', evidence: row.reach.words, note: row.reach.note, tone: row.reach.tone === 'warn' ? 'warn' : undefined },
+      {
+         word: 'We can reach them by',
+         evidence: row.reach.words,
+         note: row.reach.note,
+         tone: row.reach.tone === 'warn' ? 'warn' : undefined
+      },
       ...(row.joined ? [{ word: 'Joined', evidence: bkk(row.joined) }] : [])
    ];
    return (

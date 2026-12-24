@@ -69,10 +69,10 @@ describe('Stuck people page', () => {
       expect(names()).toEqual(['Bea Cruz', 'Ana Reyes', 'Carlo Mendoza']);
       const first = host.querySelector('[data-testid=stuck-row]')!;
       expect(first.textContent).toContain('Our check · $15');
-      expect(first.textContent).toContain('Request of $15 is held. They sent the electric bill we asked for 5 days ago and nobody has looked.');
+      expect(first.textContent).toContain('Request for $15 held: they sent back what we asked Dec 20, nobody has looked (5 days).');
       expect(first.textContent).toContain('5 days');
       expect(first.textContent).toContain('Messenger (open), Push, Email');
-      expect(first.textContent).toContain('Told Dec 20 by Push');
+      expect(first.textContent).toContain('Told Dec 19 by Push and Messenger');
       // Only the people on screen have their pictures asked for.
       expect(getAdminCallFaces).toHaveBeenCalledWith(['u-ana', 'u-bea', 'u-carlo']);
    });
@@ -82,12 +82,17 @@ describe('Stuck people page', () => {
       expect(host.querySelector('[data-testid=stuck-opened]')).toBeNull();
       await tap('Ana Reyes');
       const opened = host.querySelector('[data-testid=stuck-opened]')!;
-      expect(opened.querySelector('.bento-sr-full')?.textContent).toBe('Interview graded 2 days ago. Nobody has decided yet: approve, ask or reject.');
-      const facts = [...opened.querySelectorAll('dl > div')].map((d) => `${d.querySelector('dt')?.textContent}: ${d.querySelector('dd')?.textContent}`);
+      expect(opened.querySelector('.bento-sr-full')?.textContent).toBe(
+         'Graded 2 days ago, waiting for your yes or no. To look at: Pay on the payslip is ₱9,200, they said ₱11,000.'
+      );
+      const facts = [...opened.querySelectorAll('dl > div')].map(
+         (d) => `${d.querySelector('dt')?.textContent}: ${d.querySelector('dd')?.textContent}`
+      );
       expect(facts).toEqual([
          'Stopped here: Dec 23, 10:00 AM Bangkok (2 days)',
-         'Videos: 5 of 5',
-         'Papers sent: payslip, GCash history',
+         'To look at: Pay on the payslip is ₱9,200, they said ₱11,000',
+         'We asked them: Dec 22, 4:00 PM Bangkok',
+         'Answered: Yes',
          'Group: New, pay provenPayslip Dec 15, ₱9,200Employer on the payslip matches what they said',
          'Last told: Dec 23, 10:05 AM by Messenger',
          'Last seen: Dec 24, 6:20 PM',
@@ -125,7 +130,11 @@ describe('Stuck people page', () => {
       const hana = [...host.querySelectorAll('[data-testid=stuck-row]')].find((r) => r.textContent?.includes('@borrower-h'))!;
       expect(hana.querySelector('.bento-state[data-tone=warn]')?.textContent).toBe('No way to reach them');
       await tap('All');
-      expect([...host.querySelectorAll('.bento-stuck-group h2')].map((h) => h.textContent)).toEqual(['Needs you 3', 'Waiting on them 9', 'Our system 1']);
+      expect([...host.querySelectorAll('.bento-stuck-group h2')].map((h) => h.textContent)).toEqual([
+         'Needs you 3',
+         'Waiting on them 9',
+         'Our system 1'
+      ]);
       expect(names()).toHaveLength(13);
    });
 
@@ -163,6 +172,14 @@ describe('Stuck people page', () => {
       expect(names()).toHaveLength(13);
    });
 
+   it('a name that is on another list: says so and shows them', async () => {
+      await show();
+      await type('villanueva');
+      expect(host.textContent).toContain('Nobody here by that name. 1 on the other lists.');
+      await tap('Show them');
+      expect(names()).toEqual(['Faye Villanueva']);
+   });
+
    it('"Joined this week" and "Newest first"', async () => {
       await show('/admin/stuck?list=them');
       await tap('Joined this week');
@@ -184,9 +201,9 @@ describe('Stuck people page', () => {
       await show('/admin/stuck?person=u-faye');
       expect(button('Waiting on them').getAttribute('aria-pressed')).toBe('true');
       expect(host.querySelector('[data-testid=stuck-opened] .bento-sr-full')?.textContent).toBe(
-         'Loan form stopped at the papers step 3 days ago. Missing: electric bill, payslip.'
+         'Loan form for $20 not sent: Electric bill and Payslip missing, 3 days.'
       );
-      expect(host.querySelector('[data-testid=stuck-opened]')?.textContent).toContain('Missing papers');
+      expect(host.querySelector('[data-testid=stuck-opened]')?.textContent).toContain('Missing papersElectric bill, Payslip');
    });
 
    it('a link to someone who is no longer stuck says so', async () => {
@@ -260,7 +277,7 @@ describe('Stuck people on Home', () => {
       expect(onOpen).toHaveBeenCalledTimes(1);
    });
 
-   it('is not there at all while the list is not switched on, or could not be read', async () => {
+   it('is not there while the list is not switched on; says so when it could not be read', async () => {
       loadStuckPeople.mockResolvedValue({ on: false });
       await render(createElement(StuckHomePanel, { onOpen: vi.fn() }), '/admin');
       expect(host.textContent).toBe('');
@@ -268,7 +285,7 @@ describe('Stuck people on Home', () => {
       act(() => root.unmount());
       root = createRoot(host);
       await render(createElement(StuckHomePanel, { onOpen: vi.fn() }), '/admin');
-      expect(host.textContent).toBe('');
+      expect(host.textContent).toContain('Couldn’t load this list. Open it to try again.');
    });
 
    it('says so when nobody is stuck', async () => {
@@ -283,7 +300,7 @@ describe('The person page line', () => {
       await render(createElement(StuckLine, { userId: 'u-faye' }), '/admin/user/u-faye');
       const line = host.querySelector('[data-testid=where-now]')!;
       expect(line.textContent).toBe(
-         'Where they are now: Papers missing · Loan form stopped at the papers step 3 days ago. Missing: electric bill, payslip. · 3 days · Waiting on them'
+         'Where they are now: Papers missing · Loan form for $20 not sent: Electric bill and Payslip missing, 3 days. · 3 days · Waiting on them'
       );
       expect(line.querySelector('a')?.getAttribute('href')).toBe('/admin/stuck?person=u-faye');
    });

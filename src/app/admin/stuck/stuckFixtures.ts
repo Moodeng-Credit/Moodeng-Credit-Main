@@ -37,14 +37,18 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       stage: 'decision',
       since: '2026-12-23T03:00:00Z',
       whose: 'us',
-      blocker: 'no_decision',
-      detail: { videos_done: 5, videos_total: 5, papers_sent: ['payslip', 'GCash history'] },
+      blocker: 'team_decision',
+      detail: { flags: ['Pay on the payslip is ₱9,200, they said ₱11,000'], asked_at: '2026-12-22T09:00:00Z', answered: true },
       reach: reach({ messenger: true, push: true, email: true }),
       last_seen_at: '2026-12-24T11:20:00Z',
       last_told_at: '2026-12-23T03:05:00Z',
       last_told_via: 'messenger',
-      team_line: 'Interview graded 2 days ago. Nobody has decided yet: approve, ask or reject.',
-      risk: { group: 'new_pay_proven', label: 'New, pay proven', evidence: ['Payslip Dec 15, ₱9,200', 'Employer on the payslip matches what they said'] }
+      team_line: 'Graded 2 days ago, waiting for your yes or no. To look at: Pay on the payslip is ₱9,200, they said ₱11,000.',
+      risk: {
+         group: 'new_pay_proven',
+         label: 'New, pay proven',
+         evidence: ['Payslip Dec 15, ₱9,200', 'Employer on the payslip matches what they said']
+      }
    },
    // Sent a request; the electric bill is in, a person has to look at it.
    {
@@ -56,13 +60,24 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       stage: 'team_check',
       since: '2026-12-20T09:30:00Z',
       whose: 'us',
-      blocker: 'team_check',
-      detail: { hold: 'awaiting_proof', sent_back: '2026-12-20T09:30:00Z' },
+      blocker: 'team_check_papers',
+      detail: {
+         request_id: 'r-bea',
+         amount: 15,
+         hold: 'awaiting_proof',
+         sent_at: '2026-12-19T03:00:00Z',
+         missing: [],
+         waiting_on_us: ['Electric bill'],
+         answered_at: '2026-12-20T09:30:00Z',
+         asked_at: '2026-12-19T03:05:00Z',
+         opened: true,
+         reminded: false
+      },
       reach: reach({ messenger: true, messenger_open: true, push: true, email: true }),
       last_seen_at: '2026-12-25T01:00:00Z',
-      last_told_at: '2026-12-20T09:31:00Z',
-      last_told_via: 'push',
-      team_line: 'Request of $15 is held. They sent the electric bill we asked for 5 days ago and nobody has looked.',
+      last_told_at: '2026-12-19T03:05:00Z',
+      last_told_via: 'push+messenger',
+      team_line: 'Request for $15 held: they sent back what we asked Dec 20, nobody has looked (5 days).',
       request: { amount: 15, hold: 'awaiting_proof' },
       risk: { group: 'repaid_once', label: 'Repaid 1 loan on time', evidence: ['$10 loan paid Dec 12, 2 days early'] }
    },
@@ -76,13 +91,13 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       stage: 'call',
       since: '2026-12-24T07:00:00Z',
       whose: 'us',
-      blocker: 'call_done',
-      detail: { call_time: '2026-12-24T06:30:00Z', call_host: 'Emma' },
+      blocker: 'call_done_no_decision',
+      detail: { call_at: '2026-12-24T06:30:00Z', confirmed: true },
       reach: reach({ messenger: true, email: true }),
       last_seen_at: '2026-12-24T06:58:00Z',
       last_told_at: '2026-12-22T10:00:00Z',
       last_told_via: 'messenger',
-      team_line: 'Call done yesterday with Emma. No decision yet.'
+      team_line: 'Call done Dec 24, not approved or turned down yet.'
    },
    // Our own software is stuck: sent 3 hours ago, never graded.
    {
@@ -94,11 +109,11 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       stage: 'grading',
       since: '2026-12-25T02:00:00Z',
       whose: 'system',
-      blocker: 'not_graded',
-      detail: { sent_at: '2026-12-25T02:00:00Z' },
+      blocker: 'ai_not_graded',
+      detail: { too_long: true, tries: 1 },
       reach: reach({ push: true }),
       last_seen_at: '2026-12-25T02:01:00Z',
-      team_line: 'Interview sent 3 hours ago and the AI has not graded it. Our system is stuck.'
+      team_line: 'Sent the interview 3 hours ago, our AI has not graded it: too long, our system is stuck.'
    },
    // Told to book a call a week ago.
    {
@@ -110,13 +125,13 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       stage: 'book_call',
       since: '2026-12-18T05:00:00Z',
       whose: 'them',
-      blocker: 'no_booking',
-      detail: { reminders_sent: 2 },
+      blocker: 'call_not_booked',
+      detail: { reminders: 2 },
       reach: reach({ messenger: true, email: true }),
       last_seen_at: '2026-12-19T12:00:00Z',
       last_told_at: '2026-12-21T02:00:00Z',
-      last_told_via: 'messenger',
-      team_line: 'Told to book a call 7 days ago. None booked. Reminded 2 times.'
+      last_told_via: 'text',
+      team_line: 'Good fit since Dec 18, told to book a call, none booked. Reminded Dec 21 (text).'
    },
    // Draft stopped at the papers step.
    {
@@ -128,14 +143,19 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       stage: 'papers',
       since: '2026-12-22T13:00:00Z',
       whose: 'them',
-      blocker: 'papers_missing',
-      detail: { missing_papers: ['electric bill', 'payslip'], last_step: 'Papers' },
+      blocker: 'paper_missing',
+      detail: {
+         amount: 20,
+         stopped_at: 'papers',
+         form_opened_at: '2026-12-22T12:40:00Z',
+         missing: ['Electric bill', 'Payslip'],
+         waiting_on_us: []
+      },
       reach: reach({ push: true, email: true }),
       last_seen_at: '2026-12-22T13:05:00Z',
       last_told_at: '2026-12-23T01:00:00Z',
       last_told_via: 'push',
-      team_line: 'Loan form stopped at the papers step 3 days ago. Missing: electric bill, payslip.',
-      request: { amount: 20, hold: null }
+      team_line: 'Loan form for $20 not sent: Electric bill and Payslip missing, 3 days.'
    },
    // Started the interview, recorded two videos, never sent.
    {
@@ -147,11 +167,12 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       stage: 'interview_open',
       since: '2026-12-22T09:40:00Z',
       whose: 'them',
-      blocker: 'videos_missing',
-      detail: { videos_done: 2, videos_total: 5, last_step: 'Job questions' },
+      blocker: 'videos_left',
+      detail: { answered: 2, total: 5, next: 'job', next_kind: 'video', part: 'questions', last_answer_at: '2026-12-22T09:41:00Z' },
       reach: reach({ email: true }),
       last_seen_at: '2026-12-22T09:41:00Z',
-      team_line: 'Interview started 3 days ago, 2 of 5 videos recorded, not sent.'
+      team_line:
+         'Interview started 3 days ago, stopped at a video (2 of 5 answered, last one Dec 22). No reminder: we have no way to reach them.'
    },
    // First questions done, Messenger never opened, nothing else to reach them with.
    {
@@ -163,11 +184,11 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       stage: 'contact',
       since: '2026-12-23T15:06:00Z',
       whose: 'them',
-      blocker: 'messenger_not_opened',
-      detail: { reason: 'Messenger did not open', tried: 2 },
+      blocker: 'no_contact',
+      detail: { skipped: false, tried_messenger: true },
       reach: reach(),
       last_seen_at: '2026-12-23T15:07:00Z',
-      team_line: 'Stopped at the contact step 2 days ago: Messenger did not open. We have no way to reach them.'
+      team_line: 'First questions done 38 hours ago, Messenger not connected (they started, it did not finish). We cannot reach them.'
    },
    // Signed up, answered nothing.
    {
@@ -181,7 +202,8 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       whose: 'them',
       blocker: 'first_questions',
       reach: reach({ email: true }),
-      team_line: 'Signed up 40 days ago and answered nothing.'
+      detail: { about_you: false, household: false },
+      team_line: 'Signed up 40 days ago, first questions not finished. No reminder: we have no way to reach them.'
    },
    // We asked a question on Messenger and wait for the answer.
    {
@@ -193,13 +215,13 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       stage: 'asked',
       since: '2026-12-24T02:00:00Z',
       whose: 'them',
-      blocker: 'no_answer',
-      detail: { asked: 'Who pays the electric bill at home?' },
+      blocker: 'team_question_open',
+      detail: { asked_at: '2026-12-24T02:00:00Z', opened: true, reminded: false, asked_by: 'Emma', things: 1 },
       reach: reach({ messenger: true }),
       last_seen_at: '2026-12-24T01:00:00Z',
       last_told_at: '2026-12-24T02:00:00Z',
       last_told_via: 'messenger',
-      team_line: 'We asked “Who pays the electric bill at home?” yesterday. No answer yet.'
+      team_line: 'Emma asked them for 1 thing 27 hours ago: opened, no answer.'
    },
    // Approved, never opened the loan form.
    {
@@ -216,7 +238,8 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       last_seen_at: '2026-12-16T05:10:00Z',
       last_told_at: '2026-12-16T05:00:00Z',
       last_told_via: 'messenger',
-      team_line: 'Approved 9 days ago. Never opened the loan form.'
+      detail: { id_check: true },
+      team_line: 'Approved 9 days ago, never opened the loan form.'
    },
    // Ready for the interview, never started it.
    {
@@ -233,7 +256,8 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       last_seen_at: '2026-12-24T10:13:00Z',
       last_told_at: '2026-12-24T10:12:00Z',
       last_told_via: 'messenger',
-      team_line: 'Messenger connected yesterday. Interview never started.'
+      detail: { reminders: 1 },
+      team_line: 'Ready for the interview for 19 hours, never opened it. Reminded Dec 24 (messenger).'
    },
    // A step and a reason this page has never heard of, and no sentence: the keys are shown, nothing breaks.
    {

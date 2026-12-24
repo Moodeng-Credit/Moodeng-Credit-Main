@@ -9,7 +9,7 @@ import { loadStuckPeople } from '@/app/admin/stuck/stuckApi';
 import { homeSummary, type StuckFacts, stuckRows } from '@/app/admin/stuck/stuckModel';
 
 // Admin → Home: how many people are stuck and on whom, and the three who wait for us the longest. Nothing at all while
-// the database does not have the list, or when it could not be read: Home must never break over it.
+// the database does not have the list; one plain line when it could not be read. Home must never break over it.
 
 type Props = {
    onOpen: () => void;
@@ -20,6 +20,7 @@ type Props = {
 export default function StuckHomePanel({ onOpen, preview }: Props) {
    const [got, setGot] = useState<{ facts: StuckFacts[]; now: number } | null>(preview ?? null);
    const [hidden, setHidden] = useState(false);
+   const [failed, setFailed] = useState(false);
 
    useEffect(() => {
       if (preview) return undefined;
@@ -27,10 +28,10 @@ export default function StuckHomePanel({ onOpen, preview }: Props) {
       loadStuckPeople()
          .then((load) => {
             if (cancelled) return;
-            if (load.on) setGot({ facts: load.facts, now: Date.now() });
+            if (load.on) setGot({ facts: load.facts, now: load.at });
             else setHidden(true);
          })
-         .catch(() => !cancelled && setHidden(true));
+         .catch(() => !cancelled && setFailed(true));
       return () => {
          cancelled = true;
       };
@@ -47,7 +48,9 @@ export default function StuckHomePanel({ onOpen, preview }: Props) {
          }
          title="Stuck people"
       >
-         {!summary ? (
+         {failed ? (
+            <p className="text-sm text-[#a89bb8]">Couldn’t load this list. Open it to try again.</p>
+         ) : !summary ? (
             <p className="text-sm text-[#a89bb8]">Loading…</p>
          ) : !summary.counts.all ? (
             <p className="text-sm font-bold text-emerald-300">Nobody is stuck right now.</p>
@@ -69,7 +72,9 @@ export default function StuckHomePanel({ onOpen, preview }: Props) {
                                  </Link>
                                  <span className="block break-words text-xs text-[#a89bb8]">{row.stageWords}</span>
                               </span>
-                              <span className={`shrink-0 font-bold tabular-nums ${row.late ? 'text-amber-300' : 'text-white'}`}>{row.waiting}</span>
+                              <span className={`shrink-0 font-bold tabular-nums ${row.late ? 'text-amber-300' : 'text-white'}`}>
+                                 {row.waiting}
+                              </span>
                            </li>
                         ))}
                      </ul>

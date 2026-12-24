@@ -59,37 +59,48 @@ const STAGE_ORDER = new Map(STAGES.map((s, i) => [s.key, i]));
 /** A key nobody gave words yet: shown as it is, only easier to read. */
 const plainKey = (key: string) => key.replace(/_/g, ' ').trim();
 
-/**
- * "Started, not finished". A stage this page does not know shows its key. The call step is two things: before the
- * call it waits for the call, after it (our move) it waits for the team's yes or no. Pure.
- */
-export const stageWords = (stage: string | null | undefined, whose?: string | null): string =>
-   !stage ? 'Not known' : stage === 'call' && whose === 'us' ? 'Call done, your yes or no' : (STAGE_WORDS.get(stage) ?? plainKey(stage));
+// One step can be two different things to do: what stops them says which.
+const STAGE_BLOCKER_WORDS: Record<string, string> = {
+   'grading:ai_grade_failed': 'Our check failed',
+   'call:call_not_booked': 'Waiting to book',
+   'call:call_missed': 'Missed the call',
+   'call:call_no_outcome': 'Call time passed',
+   'call:call_done_no_decision': 'Call done, your yes or no'
+};
+
+/** "Started, not finished". A stage this page does not know shows its key. Pure. */
+export const stageWords = (stage: string | null | undefined, blocker?: string | null): string =>
+   !stage ? 'Not known' : (STAGE_BLOCKER_WORDS[`${stage}:${blocker ?? ''}`] ?? STAGE_WORDS.get(stage) ?? plainKey(stage));
 /** The step's name on a filter button. Pure. */
 export const stageShort = (stage: string): string => STAGE_SHORT.get(stage) ?? plainKey(stage);
 
 // What stops them, in a few words: only used when the database sent no sentence. Unknown ones show their key.
+// The list is the one at the top of migration 20261225210000_stuck_people.sql.
 const BLOCKER_WORDS: Record<string, string> = {
    first_questions: 'First questions not finished',
-   no_contact: 'No way to reach them yet',
-   messenger_not_opened: 'Messenger did not open',
-   push_blocked: 'Phone reminders are blocked',
-   not_started: 'Never started the interview',
-   videos_missing: 'Videos not recorded',
-   papers_missing: 'Papers not sent',
-   not_sent: 'Not sent',
-   not_graded: 'The AI has not graded it',
-   no_decision: 'Nobody decided yet',
-   no_answer: 'No answer yet',
-   no_booking: 'No call booked',
+   no_contact: 'Messenger not connected',
+   not_started: 'Never opened the interview',
+   nothing_answered: 'Opened the interview, answered nothing',
+   videos_left: 'Stopped at a video',
+   questions_left: 'Stopped at a question',
+   papers_left: 'Stopped at a photo or a paper',
+   not_sent: 'Everything answered, not sent',
+   ai_not_graded: 'Our AI has not graded it',
+   ai_grade_failed: 'Our AI could not grade it',
+   team_decision: 'Nobody decided yet',
+   ai_question_open: 'Our AI asked, no answer yet',
+   team_question_open: 'We asked, no answer yet',
+   call_not_booked: 'No call booked',
    call_booked: 'Call is booked',
    call_missed: 'Missed the call',
-   call_done: 'Call done, not decided',
+   call_no_outcome: 'Nobody marked how the call went',
+   call_done_no_decision: 'Call done, not decided',
    form_not_opened: 'Loan form never opened',
-   form_open: 'Loan form not sent',
-   awaiting_proof: 'Papers missing on a sent request',
-   team_check: 'A person must look',
-   over_cap: 'Asked for more than their cap',
+   form_no_amount: 'No amount typed in the loan form',
+   paper_missing: 'A paper is missing',
+   paper_question_open: 'Our question about a paper is not answered',
+   locked_pdf: 'Their PDF is locked',
+   paper_team_check: 'A paper waits for our check',
    not_funded: 'Waiting for money'
 };
 export const blockerWords = (blocker: string | null | undefined): string => (blocker ? (BLOCKER_WORDS[blocker] ?? plainKey(blocker)) : '');
@@ -100,7 +111,7 @@ export const LISTS: ReadonlyArray<{ key: ListKey; title: string; hint: string }>
    { key: 'us', title: 'Needs you', hint: 'Somebody on the team has to do something.' },
    { key: 'them', title: 'Waiting on them', hint: 'They have to do the next thing.' },
    { key: 'system', title: 'Our system', hint: 'Our own software has to finish. Longer than a few minutes means it is stuck.' },
-   { key: 'other', title: 'Nobody’s move', hint: 'Nothing to do right now.' }
+   { key: 'other', title: 'Nobody’s move', hint: 'Nothing to do right now, for example a call that is booked.' }
 ];
 const listOf = (whose: string | null | undefined): ListKey => (whose === 'us' || whose === 'them' || whose === 'system' ? whose : 'other');
 
@@ -113,6 +124,7 @@ const VIA_WORDS: Record<string, string> = {
    push: 'Push',
    email: 'Email',
    sms: 'SMS',
+   text: 'text message',
    whatsapp: 'WhatsApp',
    viber: 'Viber',
    telegram: 'Telegram',
@@ -120,16 +132,25 @@ const VIA_WORDS: Record<string, string> = {
    call: 'a call'
 };
 
+/** "push+messenger" → "Push and Messenger". */
+const viaWords = (via: string) =>
+   via
+      .split(/[+,]/)
+      .map((v) => v.trim())
+      .filter(Boolean)
+      .map((v) => VIA_WORDS[v.toLowerCase()] ?? plainKey(v))
+      .join(' and ');
+
 /** "Told Dec 23 by Messenger", "Never told". Pure. */
 export function toldWords(at: string | null | undefined, via: string | null | undefined): string {
    if (!isDate(at)) return 'Never told';
-   return `Told ${bkkDay(at)}${via ? ` by ${VIA_WORDS[via] ?? plainKey(via)}` : ''}`;
+   return `Told ${bkkDay(at)}${via ? ` by ${viaWords(via)}` : ''}`;
 }
 
 /** The opened row: "Dec 23, 10:05 AM by Messenger" (Bangkok), "Never told". Pure. */
 export function toldFull(at: string | null | undefined, via: string | null | undefined): string {
    if (!isDate(at)) return 'Never told';
-   return `${bkk(at)}${via ? ` by ${VIA_WORDS[via] ?? plainKey(via)}` : ''}`;
+   return `${bkk(at)}${via ? ` by ${viaWords(via)}` : ''}`;
 }
 
 /** "Seen 3 days ago", "Not seen". Pure. */
@@ -171,25 +192,38 @@ export function reachView(reach: StuckReach | null | undefined): ReachView {
 
 export type StuckFact = { word: string; evidence: string };
 
-// The names of the facts we know. Any other key is shown as it is ("call_time" → "Call time").
+// The names of the facts we know. Any other key is shown as it is ("brand_new_fact" → "Brand new fact").
 const FACT_WORDS: Record<string, string> = {
-   missing_papers: 'Missing papers',
-   papers_missing: 'Missing papers',
-   missing: 'Missing',
-   call_time: 'Call time',
+   missing: 'Missing papers',
+   waiting_on_us: 'Waiting for our check',
    call_at: 'Call time',
-   call_host: 'Call with',
-   asked: 'We asked',
-   question: 'We asked',
-   last_step: 'Last screen',
-   step: 'Last screen',
-   hold: 'Held because',
-   reason: 'Reason',
-   amount: 'Amount',
-   grade: 'AI grade',
-   decision: 'Team decision',
-   draft_stopped_at: 'Loan form stopped at'
+   confirmed: 'They confirmed the call',
+   sent_at: 'Request sent',
+   form_opened_at: 'Loan form opened',
+   stopped_at: 'Loan form stopped at',
+   asked_at: 'We asked them',
+   asked_by: 'Asked by',
+   things: 'Things we asked for',
+   questions: 'Questions we asked',
+   opened: 'Opened our link',
+   reminded: 'Reminded them',
+   reminders: 'Reminders sent',
+   tried_at: 'Tried to remind them, nothing reached them',
+   answered_at: 'They answered',
+   last_answer_at: 'Last answer',
+   next_kind: 'Next thing to do',
+   tries: 'Times our AI tried',
+   flags: 'To look at',
+   holds: 'Why our check stopped',
+   stopped: 'Our AI stopped asking because',
+   id_check: 'ID check done',
+   about_you: 'Told us about themselves',
+   household: 'Household promise',
+   tried_messenger: 'Tried to connect Messenger',
+   skipped: 'Skipped the Messenger step'
 };
+// Not facts for a reader: row ids, and what the row says already (the amount, the hold, the sentence).
+const NOT_FACTS = new Set(['request_id', 'amount', 'hold', 'mark', 'next', 'part', 'too_long', 'old_path']);
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -223,26 +257,21 @@ function factValue(value: unknown, depth = 0): string {
 
 /**
  * The facts behind the sentence, one row each: a word and the evidence ("Missing papers: electric bill, payslip").
- * "x_done" with "x_total" reads as one row ("Videos: 2 of 5"). Empty ones are left out. Pure.
+ * "answered" with "total" reads as one row ("Answered: 2 of 5"). Empty ones are left out. Pure.
  */
 export function detailFacts(detail: Record<string, unknown> | null | undefined): StuckFact[] {
    if (!detail || typeof detail !== 'object' || Array.isArray(detail)) return [];
    const out: StuckFact[] = [];
-   const used = new Set<string>();
+   const counted = typeof detail.answered === 'number' && typeof detail.total === 'number';
    for (const [key, value] of Object.entries(detail)) {
-      if (used.has(key)) continue;
-      const pair = /^(.+)_(done|total)$/.exec(key);
-      if (pair) {
-         const done = detail[`${pair[1]}_done`];
-         const total = detail[`${pair[1]}_total`];
-         if (typeof done === 'number' && typeof total === 'number') {
-            used.add(`${pair[1]}_done`).add(`${pair[1]}_total`);
-            out.push({ word: sentence(plainKey(pair[1])), evidence: `${done} of ${total}` });
-            continue;
-         }
+      if (NOT_FACTS.has(key) || (counted && key === 'total')) continue;
+      if (counted && key === 'answered') {
+         out.push({ word: 'Answered', evidence: `${detail.answered} of ${detail.total}` });
+         continue;
       }
       const evidence = factValue(value);
-      if (evidence) out.push({ word: FACT_WORDS[key] ?? sentence(plainKey(key)), evidence });
+      if (evidence)
+         out.push({ word: FACT_WORDS[key] ?? sentence(plainKey(key)), evidence: key === 'stopped_at' ? plainKey(evidence) : evidence });
    }
    return out;
 }
@@ -279,7 +308,7 @@ export type StuckRow = {
    amount: string | null;
    /** "$15, Waiting for papers": the request and why it is held, when it is. */
    requestWords: string | null;
-   /** They have a draft or a sent request: the Requests page has them. */
+   /** The Requests page has them: a request of any age, or a loan form touched in the last 7 days. */
    hasRequest: boolean;
    risk: { label: string; evidence: string[] } | null;
    facts: StuckFact[];
@@ -288,12 +317,17 @@ export type StuckRow = {
 const HOUR = 3600 * 1000;
 const LATE_AFTER: Record<ListKey, number> = { us: 72 * HOUR, system: HOUR, them: Infinity, other: Infinity };
 
+/** The Requests page keeps a loan form that was never sent for this many days (listRequestPipeline). */
+const FORM_DAYS = 7;
+
 /** One person's row. Pure. */
 export function stuckRow(f: StuckFacts, now: number): StuckRow {
    const given = (f.team_line ?? '').trim();
    const list = listOf(f.whose);
    const risk = f.risk && (f.risk.label || f.risk.group) ? f.risk : null;
-   const amount = f.request?.amount;
+   // A loan form that was never sent has its amount in the facts.
+   const draft = !f.request && isDate(f.detail?.form_opened_at as string | null | undefined);
+   const amount = f.request?.amount ?? (draft ? (f.detail?.amount as number | string | null | undefined) : null);
    const amountWords = amount === null || amount === undefined || amount === '' ? null : money(amount);
    const hold = f.request?.hold ? holdWords(f.request.hold)?.badge : null;
    return {
@@ -301,9 +335,9 @@ export function stuckRow(f: StuckFacts, now: number): StuckRow {
       name: f.name?.trim() || (f.username ? `@${f.username}` : 'No name'),
       username: f.username ?? null,
       stage: f.stage,
-      stageWords: stageWords(f.stage, f.whose),
+      stageWords: stageWords(f.stage, f.blocker),
       list,
-      line: given || blockerWords(f.blocker) || stageWords(f.stage, f.whose),
+      line: given || blockerWords(f.blocker) || stageWords(f.stage, f.blocker),
       lineGiven: Boolean(given),
       blocker: f.blocker ?? null,
       since: isDate(f.since) ? f.since : null,
@@ -317,8 +351,12 @@ export function stuckRow(f: StuckFacts, now: number): StuckRow {
       neverTold: !isDate(f.last_told_at),
       reach: reachView(f.reach),
       amount: amountWords,
-      requestWords: f.request ? [amountWords, hold].filter(Boolean).join(', ') || 'Started' : null,
-      hasRequest: Boolean(f.request),
+      requestWords: f.request
+         ? [amountWords, hold].filter(Boolean).join(', ') || 'Sent'
+         : draft
+           ? [amountWords, 'not sent'].filter(Boolean).join(', ')
+           : null,
+      hasRequest: Boolean(f.request) || (draft && isDate(f.since) && now - new Date(f.since).getTime() < FORM_DAYS * 24 * HOUR),
       risk: risk ? { label: (risk.label || plainKey(risk.group ?? '')).trim(), evidence: (risk.evidence ?? []).filter(Boolean) } : null,
       facts: detailFacts(f.detail)
    };
@@ -334,7 +372,8 @@ export function rowLinks(r: Pick<StuckRow, 'userId' | 'stage' | 'hasRequest'>): 
    const out: RowLink[] = [{ label: 'Open profile', to: `/admin/user/${r.userId}` }];
    if (r.hasRequest) out.push({ label: 'Open their request', to: `/admin/requests?person=${r.userId}` });
    if (r.stage === 'decision') out.push({ label: 'Open in New applicants', to: '/admin/new-applicants?view=sort' });
-   if (r.stage === 'grading' || r.stage === 'decision' || r.stage === 'asked') out.push({ label: 'Open Pre-screening', to: '/admin/pre-screening' });
+   if (r.stage === 'grading' || r.stage === 'decision' || r.stage === 'asked')
+      out.push({ label: 'Open Pre-screening', to: '/admin/pre-screening' });
    if (r.stage === 'book_call') out.push({ label: 'Open Waiting to book', to: '/admin/waiting-to-book' });
    if (r.stage === 'call') out.push({ label: 'Open Call approvals', to: '/admin/calls' });
    return out;
@@ -345,7 +384,8 @@ const sinceMs = (r: StuckRow) => (r.since ? new Date(r.since).getTime() : Infini
 const oldestFirst = (a: StuckRow, b: StuckRow) => sinceMs(a) - sinceMs(b) || a.name.localeCompare(b.name);
 /** The ones who stopped most lately first; the ones with no date last. */
 const newestFirst = (a: StuckRow, b: StuckRow) =>
-   (b.since ? new Date(b.since).getTime() : -Infinity) - (a.since ? new Date(a.since).getTime() : -Infinity) || a.name.localeCompare(b.name);
+   (b.since ? new Date(b.since).getTime() : -Infinity) - (a.since ? new Date(a.since).getTime() : -Infinity) ||
+   a.name.localeCompare(b.name);
 
 /** Every row, the longest waiting first. Pure. */
 export function stuckRows(facts: readonly StuckFacts[], now: number): StuckRow[] {
@@ -353,8 +393,7 @@ export function stuckRows(facts: readonly StuckFacts[], now: number): StuckRow[]
 }
 
 /** Joined in the last `days` days. Someone with no join date is kept: we cannot say they are old. Pure. */
-export const joinedWithin = (r: StuckRow, days: number, now: number) =>
-   !r.joined || now - new Date(r.joined).getTime() <= days * 24 * HOUR;
+export const joinedWithin = (r: StuckRow, days: number, now: number) => !r.joined || now - new Date(r.joined).getTime() <= days * 24 * HOUR;
 
 export type TabKey = 'us' | 'them' | 'system' | 'all';
 export const TABS: ReadonlyArray<{ key: TabKey; label: string }> = [
@@ -409,7 +448,10 @@ export type StuckPick = {
  * first), each list oldest first. `stages` counts those people before the step is picked, so a step's number is what a
  * tap on it shows. Pure.
  */
-export function stuckView(rows: readonly StuckRow[], pick: StuckPick): { groups: StuckGroup[]; stages: StageCount[]; stage: string | null; shown: number } {
+export function stuckView(
+   rows: readonly StuckRow[],
+   pick: StuckPick
+): { groups: StuckGroup[]; stages: StageCount[]; stage: string | null; shown: number } {
    const inScope = rows.filter(
       (r) =>
          inTab(pick.tab, r) &&
@@ -447,8 +489,15 @@ export function whereNow(facts: readonly StuckFacts[], userId: string, now: numb
    return { row, words: parts.join(' · ') };
 }
 
-/** The database does not have the list yet (the function is not there). */
+/**
+ * The database does not have the list yet: the function itself is not there. Something else missing inside it is a
+ * real fault and must not read as "not switched on". Pure.
+ */
 export const isListMissing = (error: unknown): boolean => {
    const e = (error ?? {}) as { code?: string; message?: string };
-   return e.code === '42883' || e.code === 'PGRST202' || /could not find the function|does not exist/i.test(e.message ?? '');
+   if (e.code === 'PGRST202') return true;
+   return (
+      /admin_stuck_people/.test(e.message ?? '') &&
+      (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''))
+   );
 };

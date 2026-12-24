@@ -5,7 +5,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 /** on = false: the database does not have the list yet. */
 export type StuckLoad = { on: true; facts: StuckFacts[]; at: number } | { on: false };
 
-/** People who joined in the last so many days. */
+/** People who joined in the last so many days, and anyone older with something open (a request, a loan form, a call). */
 export const STUCK_DAYS = 45;
 const KEEP_MS = 60_000;
 
@@ -17,7 +17,9 @@ async function read(): Promise<StuckLoad> {
       if (isListMissing(error)) return { on: false };
       throw error;
    }
-   return { on: true, facts: Array.isArray(data) ? (data as StuckFacts[]) : [], at: Date.now() };
+   // Anything but a list is a fault: it must not read as "nobody is stuck".
+   if (!Array.isArray(data)) throw new Error('The database sent no list.');
+   return { on: true, facts: data as StuckFacts[], at: Date.now() };
 }
 
 /**

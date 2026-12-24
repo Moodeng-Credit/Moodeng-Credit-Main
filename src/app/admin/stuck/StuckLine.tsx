@@ -26,7 +26,7 @@ export default function StuckLine({ userId, preview }: Props) {
       if (preview) return undefined;
       let cancelled = false;
       loadStuckPeople()
-         .then((load) => !cancelled && load.on && setGot({ facts: load.facts, now: Date.now() }))
+         .then((load) => !cancelled && load.on && setGot({ facts: load.facts, now: load.at }))
          .catch(() => undefined);
       return () => {
          cancelled = true;
