@@ -310,7 +310,8 @@ Deno.test('AI output is cleaned; the AI never sees usernames, names or ids', () 
       verdict: 'stop',
       summary: 'x',
       worries: ['a', 'b', 'c'],
-      ask_on_call: []
+      ask_on_call: [],
+      ask_borrower: []
    });
    assertEquals(toRiskAi(null).verdict, null);
    const f = {

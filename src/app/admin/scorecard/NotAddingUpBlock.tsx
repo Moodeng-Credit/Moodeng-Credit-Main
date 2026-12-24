@@ -85,9 +85,7 @@ export function NotAddingUpBlock({ doubts, narrow }: { doubts: Doubts; narrow: b
          ) : clear.length ? (
             <p className="mt-1 text-[13px] text-[#cfc6dd]">Nothing found. Compared: {listed(clear)}.</p>
          ) : null}
-         {unread.length ? (
-            <p className="mt-1.5 text-[13px] text-[#cfc6dd]">Could not load everything. Not compared: {listed(unread)}.</p>
-         ) : null}
+         {unread.length ? <p className="mt-1.5 text-[13px] text-[#cfc6dd]">Could not be read, so not compared: {listed(unread)}.</p> : null}
       </div>
    );
 }

@@ -1,7 +1,7 @@
 // The "What doesn't add up" lines for the team's post about a loan request: the same comparison as the box on the profile
 // (notAddingUp.ts), read here with the service role. Kept apart so the page never pulls in a server import.
 import { betsSeen } from './betFind.ts';
-import { type DoubtInput, doubtPostLines, landedFromSelf, notAddingUp, othersPaper } from './notAddingUp.ts';
+import { type DoubtInput, doubtPostLines, type Doubts, landedFromSelf, notAddingUp, othersPaper } from './notAddingUp.ts';
 import { payLandedOf } from './payLanded.ts';
 import { whosePaperAnswer } from './whosePaper.ts';
 
@@ -41,7 +41,7 @@ const paperRows = (svc: Svc, userId: string) =>
       'papers',
       svc
          .from('income_documents')
-         .select('doc_type, created_at, decision, decided_by, flags, files, extracted, questions, answers')
+         .select('doc_type, created_at, decision, decided_by, flags, files, extracted, questions, answers, doc_checks')
          .eq('user_id', userId)
          .order('created_at', { ascending: false })
          .limit(12)
@@ -223,12 +223,16 @@ export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now())
 }
 
 /** The lines for the post; none when nothing was found or on any failure: the request's post must always go out. */
-export const loadDoubtLines = async (svc: Svc, userId: string | null | undefined): Promise<string[]> => {
-   if (!userId) return [];
+export const loadDoubts = async (svc: Svc, userId: string | null | undefined): Promise<Doubts | null> => {
+   if (!userId) return null;
    try {
-      return doubtPostLines(notAddingUp(await loadDoubtInput(svc, userId)));
+      return notAddingUp(await loadDoubtInput(svc, userId));
    } catch (err) {
       console.error('not adding up: no lines', err instanceof Error ? err.message : err);
-      return [];
+      return null;
    }
+};
+export const loadDoubtLines = async (svc: Svc, userId: string | null | undefined): Promise<string[]> => {
+   const doubts = await loadDoubts(svc, userId);
+   return doubts ? doubtPostLines(doubts) : [];
 };

@@ -3,7 +3,8 @@
 // on file", a month of history, when the borrower had shown ten days. The days BETWEEN two photos that no photo shows
 // are kept on the read (`unseen`) and taken off every count of days.
 //   - A stretch with no rows INSIDE one photo is a quiet account, not a missing page: it counts.
-//   - A PDF's printed period counts whole: a statement covers its quiet days.
+//   - A PDF's printed period counts whole: a statement covers its quiet days. Except when its own money says pages are
+//     missing at the end (tailCut, 2026-12-24: page 1 of 7 counted as 29 days).
 //   - Two pages whose running balance joins up have nothing missing between them, however far apart their dates.
 //   - Under PHOTO_GAP_DAYS is never a hole. The statement step uses 3 days because it reads every photo on its own;
 //     here photos are read together and a row two photos share is listed once, so where a photo starts is less sure.
@@ -50,6 +51,26 @@ export const photoGaps = (rows: readonly GapRow[], whole: ReadonlyMap<number, Ra
       if (r.to > end) end = r.to;
    }
    return gaps;
+};
+
+/**
+ * The end of a statement that was not sent: its rows stop PHOTO_GAP_DAYS or more before the last day printed on it, no row of
+ * their last day has the closing balance, and opening + rows is not the closing balance either. All three, so a quiet end of
+ * the month still counts, and one misread row takes nothing off. No balances printed = not known, nothing off. Pure.
+ */
+export const tailCut = (d: {
+   period_end?: string | null;
+   opening_balance?: number | null;
+   closing_balance?: number | null;
+   transactions: readonly GapRow[];
+}): Range | null => {
+   const days = d.transactions.map((t) => t.date).filter(isIsoDay).sort();
+   const last = days[days.length - 1];
+   const { opening_balance: open, closing_balance: close } = d;
+   if (!last || !isIsoDay(d.period_end) || open == null || close == null || daysBetween(last, d.period_end) < PHOTO_GAP_DAYS) return null;
+   if (d.transactions.some((t) => t.date === last && t.balance != null && Math.abs(t.balance - close) <= 1)) return null;
+   if (Math.abs(open + d.transactions.reduce((sum, t) => sum + (t.amount ?? 0), 0) - close) <= 1) return null;
+   return { from: addDays(last, 1), to: d.period_end };
 };
 
 /** How many of those days fall inside [from, to]. Takes the saved value as it is (older reads have none). Pure. */

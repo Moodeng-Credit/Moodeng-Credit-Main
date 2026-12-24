@@ -13,15 +13,16 @@ import { fetchMySendLink } from '@/lib/sendLink';
 
 const COPY = {
    en: {
-      title: 'About the paper you sent',
-      sub: (day: string | null) => (day ? `Sent ${day}. Your answer goes to our team.` : 'Your answer goes to our team.'),
+      title: 'Your papers aren’t complete yet',
+      sub: (day: string | null) =>
+         day ? `About the paper you sent ${day}. Answer to finish.` : 'About the paper you sent. Answer to finish.',
       thanks: 'Got it, thank you!'
    },
    // FIL: native check
    fil: {
-      title: 'Tungkol sa papel na sinend mo',
+      title: 'Hindi pa kumpleto ang papers mo',
       sub: (day: string | null) =>
-         day ? `Na-send noong ${day}. Mapupunta sa team namin ang sagot mo.` : 'Mapupunta sa team namin ang sagot mo.',
+         day ? `Tungkol sa papel na sinend mo noong ${day}. Sagutin para matapos.` : 'Tungkol sa papel na sinend mo. Sagutin para matapos.',
       thanks: 'Nakuha na namin, salamat!'
    }
 };

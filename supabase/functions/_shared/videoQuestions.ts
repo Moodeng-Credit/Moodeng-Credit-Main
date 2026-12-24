@@ -12,6 +12,7 @@
 //   readable papers (paid in cash, for example) get some that need no paper, drawn by chance, so friends do not all
 //   get the same three.
 import { ownNameOnLine, saysEmployerSent } from './ownName.ts';
+import { trueLines } from './payslipLines.ts';
 
 export type Bi = { en: string; fil: string };
 export type VideoQuestionKind =
@@ -174,11 +175,13 @@ const linesFromScan = (s: SlipFact, scans: SlipScan[]): SlipFact['lines'] | null
    for (const scan of scans) {
       const p = rec(rec(scan?.facts)?.payslip);
       if (!p || !near(s.gross, num(p.gross_pay)) || !near(s.net, num(p.net_pay))) continue;
-      const lines = (Array.isArray(p.deductions) ? p.deductions : []).flatMap((x) => {
+      const printed = (Array.isArray(p.deductions) ? p.deductions : []).flatMap((x) => {
          const label = str(rec(x)?.label);
          const amount = num(rec(x)?.amount);
          return label && amount && amount > 0 && !ONLY_A_TOTAL.test(label) ? [{ label, amount }] : [];
       });
+      // Without a line that is no deduction ("Claim from previous month"): one of those hid every line (2026-12-24).
+      const lines = trueLines(printed, (s.gross ?? 0) - (s.net ?? 0)) ?? [];
       const sum = lines.reduce((n, l) => n + l.amount, 0);
       if (lines.length && near(sum, (s.gross ?? 0) - (s.net ?? 0))) return lines;
    }

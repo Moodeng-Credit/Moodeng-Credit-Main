@@ -34,6 +34,7 @@ export default function AiBrainSection() {
    const [error, setError] = useState<string | null>(null);
    const [busyId, setBusyId] = useState<string | null>(null);
    const [draft, setDraft] = useState('');
+   const [area, setArea] = useState<'lending' | 'papers'>('lending');
    const [adding, setAdding] = useState(false);
    const [showRetired, setShowRetired] = useState(false);
 
@@ -61,7 +62,7 @@ export default function AiBrainSection() {
       if (draft.trim().length < 5) return;
       setAdding(true);
       setError(null);
-      const { data, error: rpcError } = await getSupabaseBrowserClient().rpc('admin_ai_brain_add', { p_lesson: draft.trim(), p_area: 'lending' });
+      const { data, error: rpcError } = await getSupabaseBrowserClient().rpc('admin_ai_brain_add', { p_lesson: draft.trim(), p_area: area });
       if (rpcError) setError(errorText(rpcError, 'Could not add the lesson.'));
       else {
          setLessons((data ?? []) as BrainLesson[]);
@@ -83,7 +84,8 @@ export default function AiBrainSection() {
             <h2 className="break-words text-2xl font-black sm:text-3xl">AI brain</h2>
             <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                What our AI has learned from past loans. Every Monday at 09:30 it looks at finished loans and proposes lessons in the team
-               chat. Nothing is used until you approve it here. Live lessons go into the borrower AI read in the Fund popup.
+               chat, and what it missed on papers that week. Nothing is used until you approve it here. Live lessons go into the borrower
+               AI read in the Fund popup; the ones marked “papers” go to the AI that reads payslips and histories.
             </p>
             <p className="mt-2 text-sm text-[#a89bb8]">
                {counts.live} live · {counts.proposed} waiting · {counts.retired} retired
@@ -102,6 +104,19 @@ export default function AiBrainSection() {
                placeholder="e.g. A loan to pay another loan is a hold, whatever the income."
                className="w-full rounded-xl border border-[#2a1453] bg-[#140630] p-3 text-sm text-white"
             />
+            <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-white">
+               {(
+                  [
+                     ['lending', 'About who repays'],
+                     ['papers', 'About reading papers']
+                  ] as const
+               ).map(([value, label]) => (
+                  <label className="flex min-h-11 items-center gap-2" key={value}>
+                     <input checked={area === value} name="lesson-area" onChange={() => setArea(value)} type="radio" value={value} />
+                     {label}
+                  </label>
+               ))}
+            </div>
             <button
                type="button"
                onClick={add}

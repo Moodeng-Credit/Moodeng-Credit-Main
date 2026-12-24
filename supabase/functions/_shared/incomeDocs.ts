@@ -59,6 +59,8 @@ import { otherNameOn } from './notAddingUp.ts';
 import { OTHER_PAYSLIP_FLAG, payslipSumQuestion, sameOff, slipsOff, type SumOff, sumOffLine } from './payslipSum.ts';
 import { whoseBusinessQuestion, whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
 import { loadBorrowerPapers, missingFor, restateSends } from './borrowerPapers.ts';
+import { loadPaperLessons, withPaperLessons } from './checkMisses.ts';
+import { ASK_ROUNDS_SWITCH, askRounds, nextRound, roundOf } from './askMore.ts';
 import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper } from './moreAsks.ts';
 import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
@@ -77,7 +79,7 @@ import { walletLines, walletNotable, walletParty, type WalletRead, walletRead } 
 import { moneyReason, type MoneyReason, moneyReasonLine, oddMoney } from './moneyReason.ts';
 // docAccounts.ts imports this file too: its names are only used inside functions here, never at load time.
 import { type AccountRead, ACCOUNTS_NOTE, accountLabel, accountsLine, allRows, otherAccounts, type PageAccount, pageGroups, pagesInSend, type ReadPart, splitAccounts } from './docAccounts.ts';
-import { datesOf, photoGaps, unseenDays } from './photoGaps.ts';
+import { datesOf, photoGaps, tailCut, unseenDays } from './photoGaps.ts';
 import { type PagePhoto, PHOTO_NOTE, PHOTO_READER_KEY, type PhotoReader, photoReaderFor, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import type { Range } from './statementCoverage.ts';
 import { aiName, chatFetch, geminiOnly } from './mainAi.ts';
@@ -2206,10 +2208,16 @@ const extract = async (apiKey: string, files: LoadedFile[], extraSystem = '', op
    };
 };
 
-/** A history with the stretches its photos leave out, each account on its own (photoGaps.ts). None = the same read. Pure. */
-export const withUnseen = (doc: Extracted, dates?: ReadonlyMap<number, Range>): Extracted => {
+/**
+ * A history with the days nobody can see on it, each account on its own (photoGaps.ts): the stretches its photos leave out
+ * (`photos`: not when a PDF was read with them, its dates are not known apart), and a statement's missing end. None = the
+ * same read. Pure.
+ */
+export const withUnseen = (doc: Extracted, dates?: ReadonlyMap<number, Range>, photos = true): Extracted => {
    const mark = <T extends Pick<Extracted, 'doc_type' | 'transactions'>>(d: T): T => {
-      const unseen = HISTORY_TYPES.has(d.doc_type) ? photoGaps(d.transactions, dates) : [];
+      if (!HISTORY_TYPES.has(d.doc_type)) return d;
+      const tail = tailCut(d);
+      const unseen = [...(photos ? photoGaps(d.transactions, dates) : []), ...(tail ? [tail] : [])];
       return unseen.length ? { ...d, unseen } : d;
    };
    const main = mark(doc);
@@ -2403,8 +2411,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
       const refused = unreadSend(docs);
       if (refused) return refused;
       const doc = whole ? docs[0] : mergeExtracted(docs);
-      // Read together with a PDF, the PDF's own dates are not known apart: nothing is taken off.
-      return signed(withLeftOut(pages.some((p) => p.pdf) ? doc : withUnseen(doc), docs));
+      return signed(withLeftOut(withUnseen(doc, undefined, !pages.some((p) => p.pdf)), docs));
    }
    // Two accounts in one send must never be read as one history (docAccounts.ts): every PDF on its own, the photos
    // together in runs of neighbouring pages (the reader says which account each photo shows).
@@ -2672,7 +2679,7 @@ You get: the loan they're asking for, what their proof-of-income document shows 
 
 Weigh them together: does the document match what they told us and said on the call? Can the money that comes in cover this repayment by the due date? Does their repayment history with us (on time, late, how late) support a bigger or smaller loan? Note any red flag (document contradicts their story, income too small, late before, signs the account isn't theirs). An AI stamp in a photo file is not proof of a fake: photo enhancers like Remini leave it too. Never call the paper fake because of it; say the original photo is needed. A "gambling" check (casino or betting lines in their history) is a hard stop for a new loan: say decline.
 
-Check that their story fits across every source you have: the job they typed in pre-screening and their answers there, what their job photo showed, what they told us (work, income), the call summary, the document (whose name, which employer or kind of income, how much), and the name on their ID. List in "mismatches" each concrete thing that does not fit, e.g. "Says teacher, but GCash shows only sari-sari sales" or "Payslip name differs from ID name", at most 3, each at most 15 words. Leave it empty when everything fits or there is too little to compare; a missing source is not a mismatch, and small differences in wording or spelling, or a married name, are fine. A franchise brand and the company that runs that branch are the same employer (says "Generika", payslip is from "Alioa Drugstore OPC" with the Generika logo = fits). Paid in cash with no GCash or bank history is common for small shops and fits on its own.
+Check that their story fits across every source you have: the job they typed in pre-screening and their answers there, what their job photo showed, what they told us (work, income), the call summary, the document (whose name, which employer or kind of income, how much), and the name on their ID. List in "mismatches" each concrete thing that does not fit, e.g. "Says teacher, but GCash shows only sari-sari sales" or "Payslip name differs from ID name", at most 3, each at most 15 words. Leave it empty when everything fits or there is too little to compare; a missing source is not a mismatch. Compare what they said about loans and debts ("pay_card", "money_now") with loan lines on the payslip and payments to lenders in the history: "no loan" next to one is a mismatch. A past loan "closed by us, no repayment seen" is not a loan they repaid: never count it as repaid. Small differences in wording or spelling, or a married name, are fine. A franchise brand and the company that runs that branch are the same employer (says "Generika", payslip is from "Alioa Drugstore OPC" with the Generika logo = fits). Paid in cash with no GCash or bank history is common for small shops and fits on its own.
 
 Money left to repay with: a payslip's net pay is what's left after deductions ("pay" has gross, deductions, their share, the leftover and how much of it the repayment takes). Judge affordability on the leftover plus any side income they told us about (a store, canteen, sideline), not on gross. Big deductions on a government or company payroll are usually salary loans and contributions taken out before payday: they show existing debt, so a small loan suits them, but they are not a reason to decline on their own. People often state their gross salary: a stated income near the gross pay fits, and side income on top of a payslip fits too; neither is a mismatch.
 
@@ -2688,12 +2695,12 @@ Cite document rows like [T3] when you mention a number from them. Do not invent 
 /** The opinion's system prompt; income_definitions on adds the definitions and TEAM_PROOF_LINE. Off = OPINION_SYSTEM. Pure. */
 export const opinionSystem = (definitions = false): string => withTeamScoringIncomeDefinitions(OPINION_SYSTEM, definitions === true);
 
-const writeOpinion = async (apiKey: string, input: Record<string, unknown>, definitions = false): Promise<AiOpinion | null> => {
+const writeOpinion = async (apiKey: string, input: Record<string, unknown>, definitions = false, lessons: readonly string[] = []): Promise<AiOpinion | null> => {
    type Out = { verdict?: string; note?: string; ask?: unknown; repay_chance?: unknown; reasons?: unknown; mismatches?: unknown };
    const body = JSON.stringify(input);
    // Thinking first (it weighs things better); if that's slow, a quick answer, so the whole check stays
    // inside the edge function's time limit.
-   const system = opinionSystem(definitions);
+   const system = withPaperLessons(opinionSystem(definitions), lessons);
    const out = await deepseekJson<Out>(apiKey, system, body, 6000, { model: OPINION_MODEL, thinking: true, timeoutMs: 45_000, feature: 'income_opinion' }).catch((err) => {
       console.warn('income doc opinion: thinking pass failed, trying without', err instanceof Error ? err.message : err);
       return deepseekJson<Out>(apiKey, system, body, 1500, { model: OPINION_MODEL, timeoutMs: 25_000, feature: 'income_opinion' });
@@ -2715,19 +2722,33 @@ export const parseRepayChance = (out: { repay_chance?: unknown; reasons?: unknow
 const dayDiff = (from: string | null | undefined, to: string | null | undefined) =>
    from && to ? Math.round((Date.parse(to) - Date.parse(from)) / 86400000) : null;
 
+/** "Your pay" in words: an empty list of loans is an answer ("No loan"), not a gap. Pure. */
+export const payCardForAi = (raw: unknown): Record<string, unknown> | null => {
+   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+   const { loans, gross, net, loan_month, months_left, ...rest } = raw as Record<string, unknown>;
+   return {
+      pay_before_deductions_a_month: gross ?? null,
+      pay_received_a_month: net ?? null,
+      loans_taken_from_pay: Array.isArray(loans) ? (loans.length ? loans : 'they said: no loan') : null,
+      loan_payment_a_month: loan_month ?? null,
+      months_left: months_left ?? null,
+      ...rest
+   };
+};
+
 /** What we know about the borrower, for the opinion: their own answers, loans with us, and the call summary. No names. */
 export const borrowerContext = async (supabase: SupabaseClient, userId: string) => {
-   const [{ data: u }, { data: loans }, { data: call }, { data: ps }, { data: kyc }] = await Promise.all([
+   const [{ data: u }, { data: loans }, { data: call }, { data: ps }, { data: kyc }, { data: form }] = await Promise.all([
       supabase
          .from('users')
          .select(
-            'created_at, profession, income_type, income_description, monthly_income, monthly_expenses, other_income, payday_type, payday_start, payday_end, market, mal, didit_id_status, video_call_outcome, current_risk_band'
+            'created_at, profession, income_type, income_description, monthly_income, monthly_expenses, other_income, payday_type, payday_start, payday_end, market, mal, didit_id_status, video_call_outcome, current_risk_band, pay_answers, pay_route'
          )
          .eq('id', userId)
          .maybeSingle(),
       supabase
          .from('loans')
-         .select('loan_amount, total_repayment_amount, reason, loan_status, repayment_status, created_at, funded_at, due_date, repaid_at, repaid_amount')
+         .select('loan_amount, total_repayment_amount, reason, loan_status, repayment_status, created_at, funded_at, due_date, repaid_at, repaid_amount, offplatform_settled_at')
          .eq('borrower_user_id', userId)
          .order('created_at', { ascending: true })
          .limit(30),
@@ -2754,17 +2775,20 @@ export const borrowerContext = async (supabase: SupabaseClient, userId: string) 
          .not('full_name', 'is', null)
          .order('session_created_at', { ascending: false })
          .limit(1)
-         .maybeSingle()
+         .maybeSingle(),
+      supabase.from('loan_checkins').select('answers, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle()
    ]);
    const now = new Date().toISOString();
    const history = ((loans ?? []) as Array<Record<string, string | number | null>>).map((l) => {
-      const repaid = l.repayment_status === 'Paid';
-      const late = repaid ? dayDiff(l.due_date as string, l.repaid_at as string) : l.funded_at ? dayDiff(l.due_date as string, now) : null;
+      // Closed by us, with no repayment seen (the old loan program): not a repaid loan, and not a late one (2026-12-24).
+      const closed = l.repayment_status === 'Paid' && !l.repaid_at && l.offplatform_settled_at != null;
+      const repaid = l.repayment_status === 'Paid' && !closed;
+      const late = closed ? null : repaid ? dayDiff(l.due_date as string, l.repaid_at as string) : l.funded_at ? dayDiff(l.due_date as string, now) : null;
       return {
          amount: Number(l.loan_amount),
          repay: Number(l.total_repayment_amount),
          reason: l.reason,
-         status: l.loan_status === 'Requested' ? 'asking now' : repaid ? 'repaid' : l.funded_at ? 'open' : String(l.loan_status ?? '').toLowerCase(),
+         status: l.loan_status === 'Requested' ? 'asking now' : closed ? 'closed by us, no repayment seen' : repaid ? 'repaid' : l.funded_at ? 'open' : String(l.loan_status ?? '').toLowerCase(),
          lent: (l.funded_at as string | null)?.slice(0, 10) ?? null,
          due: (l.due_date as string | null)?.slice(0, 10) ?? null,
          repaid_on: (l.repaid_at as string | null)?.slice(0, 10) ?? null,
@@ -2782,7 +2806,12 @@ export const borrowerContext = async (supabase: SupabaseClient, userId: string) 
               monthly_expenses: u.monthly_expenses,
               other_income: u.other_income,
               payday: [u.payday_type, u.payday_start, u.payday_end].filter(Boolean).join(' '),
-              country: u.market
+              country: u.market,
+              // "Your pay", "How do you get paid?" and "Your money now" on the loan form: until 2026-12-24 the AI never saw
+              // them, so "no loan" next to a payslip with one went unnoticed.
+              pay_card: payCardForAi(u.pay_answers),
+              how_paid: u.pay_route ?? null,
+              money_now: form?.answers ? { on: String(form.created_at).slice(0, 10), said: form.answers } : null
            }
          : null,
       credit_limit_usd: u?.mal ?? null,
@@ -2850,6 +2879,7 @@ const QUESTIONS_SYSTEM = `A small lender's team has questions about a borrower's
 - if the team wants more documents (a longer statement, payslips, more months), ask if they can add them and set kind "file"; otherwise kind "text"
 - when the document covers only part of a month (one payslip of two, a few days of history), ask for the rest of the month: screenshots of their app history for the whole last month, scrolled to show every screen, not just 1 or 2 (kind "file")
 - "local": the same message in light everyday Taglish for the Philippines, or simple Bahasa Indonesia for Indonesia
+- "already_asked", when given, is what we asked before and what they answered: never ask any of it again, in any words. If an answer left something open, ask only for the missing part, or for the paper that would show it
 - leave out a question about things we already know from our own records (their loans with us, due dates, what they owe, repayment history) or that only the team can check; it is fine to return no questions
 Reply with only a json object: {"questions": [{"team": "<the team question>", "en": "...", "local": "...", "kind": "text" | "file"}]}`;
 
@@ -3505,10 +3535,10 @@ export const answersText = (who: string, pairs: ReturnType<typeof pairAnswers>, 
    ].join('\n\n');
 
 /** OPINION_READS opinions at once (same time as one), combined. Earlier opinions on this borrower go in too. */
-const writeDirection = async (apiKey: string, input: Record<string, unknown>, definitions = false): Promise<AiDirection | null> => {
+const writeDirection = async (apiKey: string, input: Record<string, unknown>, definitions = false, lessons: readonly string[] = []): Promise<AiDirection | null> => {
    const reads = await Promise.all(
       Array.from({ length: OPINION_READS }, () =>
-         writeOpinion(apiKey, input, definitions).catch((err) => {
+         writeOpinion(apiKey, input, definitions, lessons).catch((err) => {
             console.warn('income doc opinion failed', err instanceof Error ? err.message : err);
             return null;
          })
@@ -4585,7 +4615,7 @@ export const analyseIncomeDocument = async (
             ...(others.length ? { other_accounts_in_this_send: others.map(accountForOpinion) } : {}),
             checks: flagsForOpinion(flags),
             score
-         }, definitions);
+         }, definitions, await loadPaperLessons(supabase));
       } catch (err) {
          console.error('income doc note failed', err);
       }
@@ -4854,7 +4884,7 @@ export const askWhosePaper = async (supabase: SupabaseClient, id: string, dry = 
 /**
  * Every question answered (save_income_doc_answer → kyc-cross-check {"income_answers": id}): the AI
  * opinion again, now with their answers, saved on the row and posted to the team (Telegram reply under
- * the KYC chat + Discord). Runs once per send. Approves by itself only when the re-read says LEAN LEND
+ * the KYC chat + Discord). Runs once per round of questions (askMore.ts: what is still open is asked again). Approves by itself only when the re-read says LEAN LEND
  * or LEND (leanLendAutoApproves: never on fraud signs or a resend ask) and nobody has decided yet.
  */
 export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, apiKey: string | null | undefined) => {
@@ -4874,9 +4904,9 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    if (!pairs.length) return { ok: true, skipped: 'no questions' };
 
    const [{ data: user, error: userError }, { data: chatRows }, { data: loan }, { data: leanSwitchRow }, { data: kyc }] = await Promise.all([
-      supabase.from('users').select('username, display_name, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at').eq('id', claimed.user_id).maybeSingle(),
+      supabase.from('users').select('username, display_name, market, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at').eq('id', claimed.user_id).maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts) and the gambling list, in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, 'gambling_merchants', BETS_SETTING_KEY, PAPER_CHECKS_SWITCH]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, 'gambling_merchants', BETS_SETTING_KEY, PAPER_CHECKS_SWITCH, ASK_ROUNDS_SWITCH]),
       supabase
          .from('loans')
          .select('loan_amount, total_repayment_amount, due_date')
@@ -4970,7 +5000,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          score: claimed.score,
          their_answers_to_our_questions: pairs.map(({ question, answer }) => ({ question, answer })),
          ...(source ? { payslip_chat_screenshot: { read: source.read, date_check: source.flag?.detail ?? null } } : {})
-      }, definitions).catch((err) => {
+      }, definitions, await loadPaperLessons(supabase)).catch((err) => {
          console.error('income doc re-read failed', err);
          return null;
       });
@@ -5035,8 +5065,35 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       }
    }
 
+   // Still open after their answers: asked again (askMore.ts), not only told to the team. Never on fraud signs or betting
+   // (the team's to raise), never once it is decided, and never the same question twice.
+   let askedNow: BorrowerQuestion[] = [];
+   if (apiKey && ai?.ask.length && !approvedNow && claimed.decision == null && canAsk && !gambling && !photosOpen && claimed.verdict !== 'resend' && riskOf((claimed.flags ?? []) as Flag[]) !== 'red') {
+      const max = askRounds(settingOf(chatRows, ASK_ROUNDS_SWITCH));
+      if (roundOf(questions) < max) {
+         const still = await borrowerQuestions(apiKey, ai.ask, {
+            country: countryOf((user as { market?: string | null } | null)?.market, doc?.currency),
+            document: { type: doc?.doc_type, institution: doc?.institution, currency: doc?.currency, period: [doc?.period_start, doc?.period_end] },
+            already_asked: pairs.map(({ asked_them, answer }) => ({ question: asked_them, answer }))
+         });
+         const next = nextRound(questions, still, max);
+         if (next) {
+            const { data: reopened, error } = await supabase
+               .from('income_documents')
+               .update({ questions: next.questions, answers_reviewed_at: next.answers_reviewed_at })
+               .eq('id', id)
+               .is('decision', null)
+               .select('id')
+               .maybeSingle();
+            if (error) console.error('income doc: next round not saved', error.message);
+            if (reopened) askedNow = next.added;
+         }
+      }
+   }
+
    const text = [
       canAsk ? null : BLOCKED_LINE,
+      askedNow.length ? `💬 Still open, so the app asked them: ${askedNow.map((q) => q.en).join(' ')}` : null,
       approvedNow ? `✅ Approved automatically: AI said ${ai!.direction} with their answers` : null,
       photosLine ? `⚪ ${photosLine}` : null,
       newGambling ? `${newGambling.severity === 'red' ? '🔴' : '🟠'} ${newGambling.detail}` : null,
@@ -5066,7 +5123,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       ),
       { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
    ).catch(() => undefined);
-   return { ok: true, direction: ai?.direction ?? null, approved: approvedNow };
+   return { ok: true, direction: ai?.direction ?? null, approved: approvedNow, asked_again: askedNow.length };
 };
 
 const DOCUMENTS_URL = 'https://moodeng.app/documents';

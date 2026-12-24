@@ -103,12 +103,18 @@ export function requestWords(card: RequestCard, language: RequestLanguage): Word
          if (cardOnlyAsks(card))
             return {
                turn: c.you,
-               title: fil ? 'May tanong kami sa iyo' : 'We have a question for you',
+               title: fil ? 'Hindi pa kumpleto ang request mo' : 'Your request isn’t complete yet',
+               line: fil ? 'Sagutin ang tanong namin para matapos ito.' : 'Answer our question to finish it.',
                action: { kind: 'missing', label: fil ? 'Sagutin' : 'Answer it' }
             };
          return {
             turn: c.you,
-            title: fil ? `May ${n} bagay kaming kailangan sa iyo` : n === 1 ? 'We need 1 thing from you' : `We need ${n} things from you`,
+            title: fil ? 'Hindi pa kumpleto ang request mo' : 'Your request isn’t complete yet',
+            line: fil
+               ? `May ${n} bagay pa kaming kailangan sa iyo.`
+               : n === 1
+                 ? 'We still need 1 thing from you.'
+                 : `We still need ${n} things from you.`,
             action: { kind: 'missing', label: fil ? 'Tingnan ang kulang' : 'See what’s missing' }
          };
       case 'checking':

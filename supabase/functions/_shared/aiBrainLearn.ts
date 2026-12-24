@@ -2,6 +2,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
+import { countMisses, LEARN_PAPERS_SYSTEM, missLines, type MissRow, missWords, PAPERS_AREA, toPaperLessons } from './checkMisses.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { aiCalibration, type SignalRow, signalStats } from './signalReport.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -14,7 +15,9 @@ import { sendTelegramMessage } from './telegram.ts';
 //      (loan_signal_rows' ai_chance_pct, and public.ai_review_outcomes for the borrower reads),
 //   3. the AI proposes at most MAX_NEW lessons, each backed by at least MIN_LOANS finished loans,
 //   4. they are saved as 'proposed' and posted to the team chat. Nothing reaches a prompt until someone
-//      approves it in Admin → AI brain (status 'live').
+//      approves it in Admin → AI brain (status 'live'),
+//   5. since 2026-12-24 also what our checks missed on papers (checkMisses.ts): counted in the post, with at most 2 new
+//      checks for the paper AI, approved in the same place.
 
 export const MIN_LOANS = 8;
 export const MAX_NEW = 5;
@@ -121,7 +124,8 @@ export const learnMessage = (
    proposals: Proposal[],
    retire: Array<{ id: string; why: string }>,
    existing: Lesson[],
-   note: string
+   note: string,
+   missed: readonly string[] = []
 ): string => {
    const lines = [`🧠 AI brain: this week's learning`, `Finished loans: ${input.finished_loans} (${input.overall_on_time_pct}% on time).`];
    const cal = input.prescreen_and_doc_prediction;
@@ -147,11 +151,12 @@ export const learnMessage = (
       }
    }
    if (note) lines.push('', note);
+   lines.push(...missed);
    lines.push('', `Approve or retire: ${ADMIN_BRAIN_URL}`);
    return lines.join('\n');
 };
 
-const askGemini = async (svc: SupabaseClient, data: unknown): Promise<unknown> => {
+const askGemini = async (svc: SupabaseClient, data: unknown, system = LEARN_SYSTEM, title = "THIS WEEK'S NUMBERS"): Promise<unknown> => {
    const { data: key } = await svc.rpc('gemini_api_key');
    if (typeof key !== 'string' || !key) throw new Error('no Gemini key');
    const res = await geminiFetch(key, {
@@ -159,8 +164,8 @@ const askGemini = async (svc: SupabaseClient, data: unknown): Promise<unknown> =
       headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(60_000),
       body: JSON.stringify({
-         systemInstruction: { parts: [{ text: withToday(LEARN_SYSTEM) }] },
-         contents: [{ role: 'user', parts: [{ text: `THIS WEEK'S NUMBERS (JSON):\n${JSON.stringify(data)}` }] }],
+         systemInstruction: { parts: [{ text: withToday(system) }] },
+         contents: [{ role: 'user', parts: [{ text: `${title} (JSON):\n${JSON.stringify(data)}` }] }],
          generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 2500, thinkingConfig: { thinkingLevel: 'medium' } }
       })
    });
@@ -169,6 +174,37 @@ const askGemini = async (svc: SupabaseClient, data: unknown): Promise<unknown> =
    logAiUsage('ai_brain_learn', GEMINI_MODEL, geminiTokens(json));
    const out = (json.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
    return JSON.parse(out || '{}');
+};
+
+/** What the checks missed since the last run, and what the paper AI should look at because of it. Never throws: the rest of the post goes out. */
+const learnFromMisses = async (svc: SupabaseClient): Promise<{ rows: MissRow[]; lessons: Array<{ lesson: string; why: string }>; lines: string[] }> => {
+   try {
+      const [{ data, error }, { data: now }] = await Promise.all([
+         svc.from('check_misses').select('id, kind, found_by, note, created_at').is('learned_at', null).order('created_at', { ascending: true }).limit(200),
+         svc.from('ai_brain_lessons').select('lesson').eq('area', PAPERS_AREA)
+      ]);
+      if (error) throw new Error(error.message);
+      const rows = (data ?? []) as MissRow[];
+      const known = ((now ?? []) as Array<{ lesson: string }>).map((l) => l.lesson);
+      const seen = {
+         found_by_our_code: countMisses(rows.filter((r) => r.found_by === 'code')).map((c) => ({ what: missWords(c.kind), times: c.n })),
+         notes_by_the_team: rows.filter((r) => r.found_by === 'person' && r.note).map((r) => (r.note as string).slice(0, 300)),
+         lessons_now: known
+      };
+      const lessons = rows.length
+         ? toPaperLessons(
+              await askGemini(svc, seen, LEARN_PAPERS_SYSTEM, 'MISSED THIS WEEK').catch((err) => {
+                 console.error('paper lessons: no AI answer', err instanceof Error ? err.message : err);
+                 return null;
+              }),
+              known
+           )
+         : [];
+      return { rows, lessons, lines: missLines(rows, lessons) };
+   } catch (err) {
+      console.error('check misses not read', err instanceof Error ? err.message : err);
+      return { rows: [], lessons: [], lines: ['', '🔎 What the AI missed on papers could not be read this week.'] };
+   }
 };
 
 /** The weekly run. dry: nothing saved or posted; returns what it would do. */
@@ -181,9 +217,10 @@ export const runBrainLearn = async (svc: SupabaseClient, opts: { dry?: boolean }
    if (rowsError) throw new Error(rowsError.message);
    const existing = (lessons ?? []) as Lesson[];
    const input = learnInput((rows ?? []) as SignalRow[], (reviews ?? []) as ReviewOutcome[], existing);
-   const { lessons: proposals, retire, note } = toProposals(await askGemini(svc, input), existing);
-   const message = learnMessage(input, proposals, retire, existing, note);
-   if (opts.dry) return { ok: true, dry: true, proposals, retire, message };
+   const [answer, missed] = await Promise.all([askGemini(svc, input), learnFromMisses(svc)]);
+   const { lessons: proposals, retire, note } = toProposals(answer, existing);
+   const message = learnMessage(input, proposals, retire, existing, note, missed.lines);
+   if (opts.dry) return { ok: true, dry: true, proposals, retire, missed: missed.lessons, message };
 
    if (proposals.length) {
       const { error } = await svc.from('ai_brain_lessons').insert(
@@ -191,7 +228,18 @@ export const runBrainLearn = async (svc: SupabaseClient, opts: { dry?: boolean }
       );
       if (error) throw new Error(error.message);
    }
+   if (missed.lessons.length) {
+      const { error } = await svc.from('ai_brain_lessons').insert(
+         missed.lessons.map((l) => ({ area: PAPERS_AREA, lesson: l.lesson, evidence: { why: l.why, week_of: new Date().toISOString().slice(0, 10) }, status: 'proposed', source: 'weekly' }))
+      );
+      if (error) throw new Error(error.message);
+   }
    const { data: chat } = await svc.from('telegram_bot_settings').select('value').eq('key', 'loans_due_chat_id').maybeSingle();
    if (chat?.value) await sendTelegramMessage(chat.value as string, message);
-   return { ok: true, proposals: proposals.length, retire: retire.length, posted: Boolean(chat?.value) };
+   // Only what the team has really been told about: a post that failed brings them again next Monday.
+   if (chat?.value && missed.rows.length) {
+      const { error } = await svc.from('check_misses').update({ learned_at: new Date().toISOString() }).in('id', missed.rows.map((r) => r.id));
+      if (error) console.error('check misses: not marked', error.message);
+   }
+   return { ok: true, proposals: proposals.length + missed.lessons.length, retire: retire.length, posted: Boolean(chat?.value) };
 };

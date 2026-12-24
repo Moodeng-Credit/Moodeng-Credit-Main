@@ -165,7 +165,7 @@ const item = { doc: 'd1', user_id: 'u1', psid: '1', locale: 'fil', market: 'PH',
 const svc = (log: string[], claimed = true) => ({
    rpc: () => Promise.resolve({ data: { on: true, items: [item] }, error: null }),
    from: () => {
-      const q = { update: () => (log.push('marked'), q), eq: () => q, is: () => q, select: () => q, maybeSingle: () => Promise.resolve({ data: claimed ? { id: 'd1' } : null }) };
+      const q = { update: () => (log.push('marked'), q), eq: () => q, is: () => q, or: () => q, select: () => q, maybeSingle: () => Promise.resolve({ data: claimed ? { id: 'd1' } : null }) };
       return q;
    }
 });
@@ -191,6 +191,9 @@ Deno.test('nothing while the team is in the chat, on a dry run, or when already 
 Deno.test('the link: their own send link for files only, else Moodeng', () => {
    assertEquals(answerUrl(null), 'https://moodeng.app/dashboard');
    assertEquals(answerUrl('x'), 'https://moodeng.app/dashboard');
-   assert(nudgeText('Q?', 1, 'en', 'u').includes('Please send it here') && nudgeText('Q?', 1, 'en', 'u', false).includes('Please answer here'));
-   for (const l of ['en', 'fil', 'id'] as const) assert(!/limit|loan|reject/i.test(nudgeText('Q?', 1, l, 'https://moodeng.app/dashboard')));
+   assert(nudgeText('Q?', 1, 'en', 'u').includes('go back to the Moodeng app and send it there') && nudgeText('Q?', 1, 'en', 'u', false).includes('go back to the Moodeng app and answer there'));
+   // Not complete: said first, about the request when one waits on it.
+   assert(nudgeText('Q?', 1, 'en', 'u').startsWith('Your papers aren’t complete yet.') && nudgeText('Q?', 2, 'en', 'u', false, true).startsWith('Your request isn’t complete yet. We still need 2 things'));
+   assert(nudgeText('Q?', 1, 'fil', 'u', false, true).startsWith('Hindi pa kumpleto ang request mo.'));
+   for (const l of ['en', 'fil', 'id'] as const) for (const r of [true, false]) assert(!/limit|loan|reject/i.test(nudgeText('Q?', 1, l, 'https://moodeng.app/dashboard', true, r)));
 });
