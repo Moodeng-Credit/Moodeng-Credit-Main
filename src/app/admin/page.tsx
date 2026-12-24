@@ -531,17 +531,24 @@ function AdminPanel() {
       }
    }
 
-   /** Users → Manage → "In the late number": mark one loan as not counted, or count it again. */
+   /** Users → Manage → "Overdue counts and call lists": mark one loan as not counted, or count it again. */
    async function handleMarkLoan(loanId: string, kind: NotCountedKind | null) {
       setError(null);
       setStatusMessage(null);
       try {
          await setLoanNotCounted(loanId, kind);
          setLoanLabels(await loadLoanLabels());
+         // The overdue counts and the Overdue page skip a marked loan too.
+         void Promise.all([getAdminOverview(), listAdminDefaultCases()])
+            .then(([nextOverview, nextDefaults]) => {
+               setOverview(nextOverview);
+               setDefaultCases(nextDefaults);
+            })
+            .catch(() => undefined);
          setStatusMessage(
             kind
-               ? `That loan is no longer counted in "Late right now" (${NOT_COUNTED_VIEW[kind].words}).`
-               : 'That loan is counted in "Late right now" again.'
+               ? `That loan is left out of the overdue counts and call lists now (${NOT_COUNTED_VIEW[kind].words}).`
+               : 'That loan is back in the overdue counts and call lists.'
          );
       } catch (caught) {
          setError(caught instanceof Error ? caught.message : 'Could not change that loan.');
