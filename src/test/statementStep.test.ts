@@ -455,6 +455,11 @@ describe('the team line and the auto-approve input', () => {
       expect(statementTeamLine(row({ ok: true }, { bet_names: ['ArionPlay'] }), true)).toContain('betting found: ArionPlay (amount not read)');
       expect(statementReasons(statementEligOf(row({ ok: true }, { bet_names: ['ArionPlay'] }), true))).toEqual(['betting in their history']);
       expect(statementReasons(statementEligOf(row({ ok: true, ai: ['New Site'] }), true))).toEqual(['maybe betting in their history']);
+      // They gave other proof in the end, but the photos they sent still say what is on them. Read and clean = nothing extra.
+      const other = { status: 'alternative', alternative: null };
+      expect(statementTeamLine(row({ ok: true, ai: ['New Site'] }, other), true)).toContain('may be betting, please look: New Site');
+      expect(statementTeamLine(row({ ok: false }, other), true)).toContain('the photo couldn’t be checked for gambling');
+      expect(statementTeamLine(row({ ok: true }, other), true)).toBe('🧾 no statement — none');
    });
    it('repeatAutoEligible: without the statement input the verdict is exactly as before; with one it adds its reason', () => {
       const now = Date.parse('2026-11-30T03:00:00Z');

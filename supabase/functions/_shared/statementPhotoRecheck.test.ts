@@ -13,7 +13,10 @@ for (const [k, v] of Object.entries({
    SENDPULSE_API_KEY: 'sp'
 }))
    Deno.env.set(k, v);
-const { bucketOf, findText, markAfter, newFinds, openPhotos, PER_CALL, RECHECK_MAX_TRIES, recheckDue, recheckStatementPhotos } =
+const {
+   bucketOf, findText, markAfter, newFinds, openPhotos, PER_CALL, photosForRun, RECHECK_MAX_TRIES,
+   recheckDue, recheckOrder, recheckStatementPhotos, startOneRecheck
+} =
    await import('./statementPhotoRecheck.ts');
 type RecheckDeps = import('./statementPhotoRecheck.ts').RecheckDeps;
 type RecheckRow = import('./statementPhotoRecheck.ts').RecheckRow;
@@ -167,7 +170,7 @@ const fake = (
       aiUp: () => Promise.resolve(o.aiUp !== false),
       post: (text) => {
          log.posts.push(text);
-         return Promise.resolve();
+         return Promise.resolve(true);
       },
       again: () => {
          log.again += 1;
@@ -218,7 +221,63 @@ Deno.test('photos that will not read use up a try; our AI being down does not', 
    assertEquals([down.log.claims, down.log.given], [[1], [0]]);
    const refused = fake(row(), () => failed('gemini 429: busy'));
    await recheckStatementPhotos(refused.deps, S);
-   assertEquals(refused.log.given, [0]);
+   assertEquals(refused.log.given, [], 'one photo Google refuses while our AI answers is a used try, or it is read for 60 days');
+});
+
+Deno.test('photos that never read stop after four tries and do not hold the queue', async () => {
+   // Three newer histories whose photo is always refused, one older one that reads fine; sweeps every half hour.
+   const rows = [1, 2, 3, 4].map((n) =>
+      row({ id: `h${n}`, files: [photo(n)], submitted_at: null, created_at: new Date(NOW - n * DAY).toISOString() })
+   );
+   const runs: Record<string, number> = {};
+   for (let sweep = 0; sweep < 100; sweep++) {
+      const now = NOW + sweep * (HOUR / 2);
+      for (const r of rows.filter((x) => recheckDue(x, now)).sort(recheckOrder).slice(0, 3)) {
+         runs[r.id] = (runs[r.id] ?? 0) + 1;
+         const { deps } = fake(r, () => (r.id === 'h4' ? clean : failed('gemini 500: INTERNAL')));
+         deps.now = () => now;
+         deps.claim = (_r, tries, stamp) => {
+            r.photo_check_tries = tries;
+            r.photo_check_at = stamp;
+            return Promise.resolve(true);
+         };
+         deps.giveBack = (_id, tries) => {
+            r.photo_check_tries = tries;
+            return Promise.resolve();
+         };
+         deps.save = (_id, marks) => {
+            r.files = (r.files ?? []).map((f) => ({ ...f, gambling: marks[f.path ?? ''] ?? f.gambling }));
+            return Promise.resolve(1);
+         };
+         await recheckStatementPhotos(deps, r.id);
+      }
+   }
+   assertEquals(runs, { h1: RECHECK_MAX_TRIES, h2: RECHECK_MAX_TRIES, h3: RECHECK_MAX_TRIES, h4: 1 });
+});
+
+Deno.test('an outage does not keep a history at the front of the queue', () => {
+   const waited = row({ id: 'waited' });
+   const back = row({ id: 'back', photo_check_at: new Date(NOW - HOUR).toISOString() });
+   assertEquals([back, waited].sort(recheckOrder).map((r) => r.id), ['waited', 'back']);
+});
+
+Deno.test('failed photos start at another place on every try, so each one gets a turn', () => {
+   for (const n of [4, 8, 12, 30]) {
+      const files = Array.from({ length: n }, (_, i) => photo(i, { gambling: { ok: false } }));
+      const reach = n > PER_CALL ? PER_CALL : 3;
+      const seen = new Set([0, 1, 2, 3].flatMap((used) => photosForRun(files, used).slice(0, reach).map((f) => f.path)));
+      assertEquals(seen.size, n, `${n} photos`);
+   }
+   const mixed = [photo(0, { gambling: { ok: false } }), photo(1)];
+   assertEquals(photosForRun(mixed, 2)[0].path, photo(1).path, 'never tried first');
+});
+
+Deno.test('started by hand: the real answer', async () => {
+   assertEquals(await startOneRecheck(fake(null, () => clean).deps, S), { started: false, error: 'not found' });
+   assertEquals(await startOneRecheck(fake(row(), () => clean, { closed: true }).deps, S), { started: false, error: 'account closed' });
+   assertEquals(await startOneRecheck(fake(row({ status: 'open' }), () => clean).deps, S), { started: false, error: 'not due' });
+   const ok = fake(row(), () => clean);
+   assertEquals([await startOneRecheck(ok.deps, S), ok.log.again], [{ started: true }, 1]);
 });
 
 Deno.test('more photos than one run takes: the next run is started, the untried ones go first', async () => {

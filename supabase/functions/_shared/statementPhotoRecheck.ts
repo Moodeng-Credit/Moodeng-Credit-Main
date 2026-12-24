@@ -155,7 +155,8 @@ export type RecheckDeps = {
    read: (file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }, ownNames: string[]) => Promise<PhotoCheck | null>;
    save: (id: string, marks: Record<string, PhotoMark>) => Promise<number>;
    aiUp: () => Promise<boolean>;
-   post: (text: string, userId: string) => Promise<void>;
+   /** False = the team was not told. Never throws. */
+   post: (text: string, userId: string) => Promise<boolean>;
    again: (id: string) => void;
 };
 
@@ -169,8 +170,21 @@ export const bucketOf = (path: string, userId: string): 'income-docs' | 'pre-scr
           ? 'pre-screenings'
           : null;
 
-/** Google itself said no (busy, out of credit, broken), so it is not the photo (gamblingRetry.googleSaidNo). */
-const googleSaidNo = (why: string) => /\bgemini (402|429|5\d\d)\b/.test(why);
+/**
+ * The photos of one run: never tried first. The ones that failed before start at a different place on every try, so
+ * the same few that will not read cannot use up all the tries of the others. Pure.
+ */
+export const photosForRun = <T extends RecheckFile>(open: T[], used: number): T[] => {
+   const fresh = open.filter((f) => !f.gambling);
+   const tried = open.filter((f) => f.gambling);
+   const at = tried.length ? (used * Math.max(SIDE_BY_SIDE, Math.ceil(tried.length / RECHECK_MAX_TRIES))) % tried.length : 0;
+   return [...fresh, ...tried.slice(at), ...tried.slice(0, at)].slice(0, PER_CALL);
+};
+
+/** Which history goes first: fewest tries, then the one that has waited longest since its last run (never run = first). Pure. */
+export const recheckOrder = (a: RecheckRow, b: RecheckRow): number =>
+   (a.photo_check_tries ?? 0) - (b.photo_check_tries ?? 0) ||
+   (a.photo_check_at ? Date.parse(a.photo_check_at) : 0) - (b.photo_check_at ? Date.parse(b.photo_check_at) : 0);
 
 export const recheckDeps = (svc: SupabaseClient): RecheckDeps => {
    // The step's own reader and its own account lookup, so a late read matches a first one. No backup reader: it has
@@ -210,7 +224,18 @@ export const recheckDeps = (svc: SupabaseClient): RecheckDeps => {
       post: async (text, userId) => {
          const { data } = await svc.from('telegram_bot_settings').select('key, value').eq('key', 'kyc_alert_chat_id').maybeSingle();
          const chat = (data as { value?: string | null } | null)?.value;
-         if (chat) await sendTelegramMessage(chat, text, { inlineKeyboard: withProfileButton([], userId), aboutUserIds: [userId] });
+         if (!chat) return false;
+         // The find is posted once and never again, so a refusal (too many posts at :05 and :35) is tried again here.
+         for (const wait of [0, 4_000, 12_000]) {
+            if (wait) await new Promise((r) => setTimeout(r, wait));
+            try {
+               await sendTelegramMessage(chat, text, { inlineKeyboard: withProfileButton([], userId), aboutUserIds: [userId] });
+               return true;
+            } catch (err) {
+               console.error('statement photo recheck: post failed', err instanceof Error ? err.message : err);
+            }
+         }
+         return false;
       },
       again: (id) => callSelf({ statement_photo_recheck: id, again: true })
    };
@@ -254,8 +279,7 @@ export async function recheckStatementPhotos(
       if (!(await deps.claim(row, used + 1, stamp))) return { ok: false, error: 'taken' };
    }
    const own = await deps.names(row.user_id).catch(() => [] as string[]);
-   // Never tried first, so photos that will not read cannot keep the others waiting.
-   const todo = [...open].sort((a, b) => Number(Boolean(a.gambling)) - Number(Boolean(b.gambling))).slice(0, PER_CALL);
+   const todo = photosForRun(open, used);
    const marks: Record<string, PhotoMark> = {};
    const whys: string[] = [];
    let next = 0;
@@ -283,13 +307,12 @@ export async function recheckStatementPhotos(
    if (opts.dry) return { ok: left === 0, read, checked, left, why, text, marks };
 
    // Nothing new was read: is that the photos, or our AI? Ours = the try is given back (it waits for the next sweep).
-   const down = checked === 0 && (whys.some(googleSaidNo) || !(await deps.aiUp()));
+   // Only when the AI does not answer at all: one photo Google always refuses would otherwise be read for 60 days.
+   const down = checked === 0 && !(await deps.aiUp());
    const saved = read ? await deps.save(id, marks) : 0;
    if (down || checked > 0) await deps.giveBack(id, used, stamp);
-   if (saved && text)
-      await deps
-         .post(text, row.user_id)
-         .catch((err) => console.error('statement photo recheck: post failed', id, err instanceof Error ? err.message : err));
+   const posted = saved && text ? await deps.post(text, row.user_id) : false;
+   if (saved && text && !posted) console.error('statement photo recheck: the team was not told', id);
    // It read something and there are more: the next ones now, in a call of their own. A run that read nothing never asks again.
    const more = checked > 0 && left > 0;
    if (more) deps.again(id);
@@ -303,15 +326,32 @@ export async function recheckStatementPhotos(
          left,
          why,
          down,
-         posted: Boolean(saved && text),
+         posted,
          more
       })
    );
    return { ok: left === 0, read, checked, left, why, saved, text, more };
 }
 
+/** {"start": true}: the same checks as a run, so the answer is the real one, then the run in a call of its own. */
+export async function startOneRecheck(deps: RecheckDeps, id: string): Promise<{ started: boolean; error?: string }> {
+   const row = await deps.load(id);
+   const no = !row
+      ? 'not found'
+      : !openPhotos(row.files).length
+        ? 'nothing to do'
+        : !recheckDue(row, deps.now(), { again: true })
+          ? 'not due'
+          : (await deps.closed(row.user_id))
+            ? 'account closed'
+            : null;
+   if (no) return { started: false, error: no };
+   deps.again(id);
+   return { started: true };
+}
+
 /**
- * Which histories have unchecked photos → one call each, fewest tries first, then the newest. What it started, for the
+ * Which histories have unchecked photos → one call each, in recheckOrder, then the newest. What it started, for the
  * sweep's answer. Never throws.
  */
 export async function startStatementRecheck(svc: SupabaseClient, opts: { dry?: boolean; now?: number } = {}): Promise<string[]> {
@@ -336,7 +376,7 @@ export async function startStatementRecheck(svc: SupabaseClient, opts: { dry?: b
       const due = ((data ?? []) as RecheckRow[]).filter((r) => !busy.has(r.id) && recheckDue(r, now));
       if (!due.length) return [];
       const shut = await closedUsers(svc, uniq(due.map((r) => r.user_id)));
-      const open = due.filter((r) => !shut.has(r.user_id)).sort((a, b) => (a.photo_check_tries ?? 0) - (b.photo_check_tries ?? 0));
+      const open = due.filter((r) => !shut.has(r.user_id)).sort(recheckOrder);
       if (!open.length) return [];
       if (!(await mainAiUp(svc))) return [`waiting for our AI: ${open.length}`];
       const go = open.slice(0, PER_RUN);

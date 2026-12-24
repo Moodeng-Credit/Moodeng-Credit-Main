@@ -172,10 +172,14 @@ Since 2026-12-25 the 30-minute sweep finds those histories (the last 60 days) an
   left alone, however old: the borrower's next upload copies the names on its photos into `bet_names`, so a late find
   there would hold or turn down by itself. It gets its late check once it has been sent.
 - Only pictures. A scanned PDF that failed is left to a person.
-- Our AI being down uses up no try, nor does a run that read something new. Otherwise 4 tries, after 0, 2, 8 and 24
+- Our AI not answering at all uses up no try, nor does a run that read something new. One photo Google keeps refusing
+  does use one. Photos that failed before start at another place on every try. Otherwise 4 tries, after 0, 2, 8 and 24
   hours (`borrower_statements.photo_check_tries` / `photo_check_at`). After that the line stays and a person looks.
 - By hand: `kyc-cross-check {"statement_photo_recheck": "<statement id>", "dry": true}` reads them, says it and changes
-  nothing. `"run"` instead of an id does what the sweep does. `"start": true` starts one history now.
+  nothing. `"run"` instead of an id does what the sweep does. `"start": true` starts one history now, or says
+  why not.
+- The Fund window makes a fresh risk check when photos were read after the saved one, and the Users page works its
+  numbers out again.
 
 ## The backup reader
 

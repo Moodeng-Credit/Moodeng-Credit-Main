@@ -186,7 +186,7 @@ const statementRaws = (line: string): Array<[SignalTopic, string]> => {
       const lender = /^other lenders (₱[\d,]+)/.exec(part);
       if (bet) {
          if (bet[1] !== '₱0') out.push(['betting', `${bet[1]}${bet[2]}, ${paper}`]);
-      } else if (/gambling/.test(part)) out.push(['betting', `${paper}: ${part}`]);
+      } else if (/gambling|may be betting|^betting found/.test(part)) out.push(['betting', `${paper}: ${part.replace(/^🎰\s*/u, '')}`]);
       else if (lender) {
          if (lender[1] !== '₱0') out.push(['lenders', `Paid ${lender[1]} to other lenders, ${paper}`]);
       } else if (part.startsWith('other name on it')) out.push(['name', `${paper}: ${part}`]);

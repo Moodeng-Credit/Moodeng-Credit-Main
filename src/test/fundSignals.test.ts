@@ -158,6 +158,25 @@ describe('fundSignals', () => {
          ['betting', 'Betting not fully checked'],
          ['lenders', 'Other lenders']
       ]);
+      // A name found on a photo is shown, never dropped or called "not fully checked", also when other proof was given.
+      for (const [line, words] of [
+         [
+            'GCash statement (Dec 6): ₱900 in over 30 days · betting ₱0 · 🎰 may be betting, please look: Made Up Site · other lenders ₱0',
+            'may be betting, please look: Made Up Site'
+         ],
+         [
+            'GCash statement (Dec 6): no statement, other proof given · 🎰 may be betting, please look: Made Up Site',
+            'may be betting, please look: Made Up Site'
+         ],
+         [
+            'GCash statement (Dec 6): ₱900 in over 30 days · betting found: Made Up Site (amount not read) · other lenders ₱0',
+            'betting found: Made Up Site (amount not read)'
+         ]
+      ]) {
+         const bet = fundSignals(risk([check('income', 'watch', line)]), null).signals.find((s) => s.topic === 'betting');
+         expect(bet?.title).toBe('Betting');
+         expect([...(bet?.lines ?? []), ...(bet?.more ?? [])].join(' ')).toContain(words);
+      }
       expect(topics('GCash statement (Dec 6): ₱900 in over 12 days · betting ₱0 · other lenders ₱0 · partial')).toEqual([
          ['history', 'History not complete']
       ]);
