@@ -58,7 +58,7 @@ export function MoneyForecastView({ forecast, onComingDue }: { forecast: MoneyFo
          <p className="rv-ink-2 mt-1 text-sm">
             {loansWord(forecast.loans)} open and not late. Rough range {usd(forecast.low, 0)} to {usd(forecast.high, 0)}.
             {late.loans
-               ? ` Not in here: ${loansWord(late.loans)} late or behind on a part (${usd(late.owed, 0)}). What they pay comes on top.`
+               ? ` Not in here: ${loansWord(late.loans)} late or behind on a part (${usd(late.owed, 0)} still owed on them). What they pay comes on top.`
                : ''}
          </p>
 

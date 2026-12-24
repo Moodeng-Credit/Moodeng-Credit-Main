@@ -3,7 +3,7 @@
 // "Who is this?" for the WhatsApp tab: the person's WhatsApp name and number, who they are in Moodeng,
 // how active they are and where their loans stand. Data: private.admin_person_card (SQL).
 import type { PersonCard } from '@/app/admin/adminSupabase';
-import { daysPastDue } from '@/app/admin/lateRule';
+import { daysPastDue, dueNow, type LateLoan, lateOwed } from '@/app/admin/lateRule';
 
 const DAY = 86_400_000;
 
@@ -28,8 +28,17 @@ const money = (n: number | null | undefined) => {
    return `$${v.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`;
 };
 
+const lateLoan = (loan: NonNullable<PersonCard['activeLoan']>): LateLoan => ({
+   due_date: loan.dueDate,
+   due_timezone: loan.dueTimezone,
+   total_repayment_amount: loan.owed + (loan.repaidAmount ?? 0),
+   repaid_amount: loan.repaidAmount,
+   repayment_schedule: loan.schedule
+});
+
 /** Days past the due day (positive = late, 0 = due today), or null when there's no loan out or no due date. */
-export const daysLate = (loan: PersonCard['activeLoan'] | undefined) => daysPastDue(loan?.dueDate, loan?.dueTimezone);
+export const daysLate = (loan: PersonCard['activeLoan'] | undefined) =>
+   loan ? daysPastDue(dueNow(lateLoan(loan)), loan.dueTimezone) : null;
 
 export const personName = (p: PersonCard) =>
    p.kycName || p.displayName || p.facebookName || (p.username ? `@${p.username}` : 'Moodeng user');
@@ -90,7 +99,7 @@ export function LoanBadge({ person }: { person: PersonCard | null }) {
             isLate ? 'bg-red-500/20 text-red-300' : 'bg-amber-400/15 text-amber-200'
          }`}
       >
-         {isLate ? `${late}d late · ${money(loan.owed)}` : `Loan out · ${money(loan.owed)}`}
+         {isLate ? `${late}d late · ${money(lateOwed(lateLoan(loan)))}` : `Loan out · ${money(loan.owed)}`}
       </span>
    );
 }
@@ -168,10 +177,10 @@ export default function WhatsAppPersonCard({
                            {late === null
                               ? 'No due date'
                               : late > 0
-                                ? `${late} day${late === 1 ? '' : 's'} late (due ${bangkokDate(loan.dueDate)})`
+                                ? `${late} day${late === 1 ? '' : 's'} late (due ${bangkokDate(dueNow(lateLoan(loan)))})`
                                 : late === 0
                                   ? `Due today`
-                                  : `Due ${bangkokDate(loan.dueDate)} (in ${-late} day${late === -1 ? '' : 's'})`}
+                                  : `Due ${bangkokDate(dueNow(lateLoan(loan)))} (in ${-late} day${late === -1 ? '' : 's'})`}
                         </p>
                      </div>
                   ) : (

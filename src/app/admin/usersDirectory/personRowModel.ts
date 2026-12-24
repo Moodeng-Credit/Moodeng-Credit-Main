@@ -3,13 +3,13 @@ import { ADMIN_STATUS_META, type AdminStatus, deriveBorrowerStatus } from '@/app
 import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
 import type { BentoTone } from '@/app/admin/bento/Bento';
 import { directoryName } from '@/app/admin/directoryLoanFilter';
+import { daysPastDue, dueNow, lateOwed } from '@/app/admin/lateRule';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import { agoText, type CellKey, type Verdict } from '@/app/admin/scorecard/scorecardModel';
 import type { StoredScorecard } from '@/app/admin/scorecard/scorecardStore';
 import { formatMoney } from '@/app/admin/usersDirectory/directoryFormat';
 import { inStage, type StageKey } from '@/app/admin/usersDirectory/directoryStages';
 import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
-import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone } from '@/lib/loanDeadline';
 
 // Admin → Users: what one person's row and the "Late right now" box show, worked out from what the page already
 // loads (the directory row, the loans' due dates, the stored scorecard, the AI read). Pure: no I/O, no React.
@@ -19,12 +19,12 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 /* When their open loans are due. */
 
 export interface PersonDue {
-   /** The due date of the open loan that is due first. */
+   /** The due date of what they must pay first: an open loan, or its next part. */
    date: string;
    /** Whole days until then: 0 = today, below 0 = late. A loan is late once its due day has ended. */
    days: number;
    openLoans: number;
-   /** Still owed on the loans that are late (not on the others). */
+   /** What should be in by now and is not: a late loan's rest, or only the missed parts. */
    lateAmount: number;
 }
 
@@ -35,14 +35,15 @@ export function dueByPerson(loans: readonly MoneyLoan[] | null | undefined, now:
       if (loan.repayment_status === 'Paid' || !loan.funded_at || !loan.due_date || Number.isNaN(Date.parse(loan.due_date))) continue;
       const left = Math.max(0, Number(loan.total_repayment_amount ?? 0) - Number(loan.repaid_amount ?? 0));
       if (left <= 0) continue;
-      const days = getDaysUntilDueDay(loan.due_date, getLoanTimezone({ dueTimezone: loan.due_timezone }, DEFAULT_LOAN_TIMEZONE), now);
+      const date = dueNow(loan) ?? loan.due_date;
+      const days = 0 - (daysPastDue(date, loan.due_timezone, now) ?? 0);
       const before = out.get(loan.borrower_user_id);
       const first = !before || days < before.days;
       out.set(loan.borrower_user_id, {
-         date: first ? loan.due_date : before.date,
+         date: first ? date : before.date,
          days: first ? days : before.days,
          openLoans: (before?.openLoans ?? 0) + 1,
-         lateAmount: (before?.lateAmount ?? 0) + (days < 0 ? left : 0)
+         lateAmount: (before?.lateAmount ?? 0) + lateOwed(loan, now)
       });
    }
    return out;

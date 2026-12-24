@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { AdminLiveRow, useAdminLiveReload } from '@/app/admin/useAdminLive';
 import IndonesiaBadge from '@/components/IndonesiaBadge';
+
+import { AdminLiveRow, useAdminLiveReload } from '@/app/admin/useAdminLive';
 
 import AdminDeadline from './AdminDeadline';
 import { type ComingDueLoan, connectBorrower, listComingDueLoans, nudgeBorrower } from './adminSupabase';
@@ -229,7 +230,8 @@ export default function ComingDueSection({
             </div>
          </div>
          <p className="text-xs font-bold text-[#6f6385]">
-            Across all {analytics.count} outstanding loan{analytics.count === 1 ? '' : 's'} — updates live as loans are funded, repaid, or added.
+            Across all {analytics.count} outstanding loan{analytics.count === 1 ? '' : 's'} — updates live as loans are funded, repaid, or
+            added.
          </p>
 
          <div className="flex flex-wrap items-center gap-2">
@@ -258,8 +260,8 @@ export default function ComingDueSection({
 
          {firstCount ? (
             <p className="text-sm font-medium text-[#a89bb8]">
-               <b className="text-white">Contact first ({firstCount}):</b> new borrowers with 7 days or less to go and the loan still open. Loans like
-               that were paid back much less often than those of older borrowers. The rest is by due date.
+               <b className="text-white">Contact first ({firstCount}):</b> new borrowers with 7 days or less to go and the loan still open.
+               Loans like that were paid back much less often than those of older borrowers. The rest is by due date.
             </p>
          ) : null}
 
@@ -291,11 +293,14 @@ export default function ComingDueSection({
                                  >
                                     {countdownLabel(l.days_until_due)}
                                  </span>
-                                 {contactFirst(l) ? <span className="mt-1 block text-xs font-bold text-amber-300">Contact first</span> : null}
+                                 {contactFirst(l) ? (
+                                    <span className="mt-1 block text-xs font-bold text-amber-300">Contact first</span>
+                                 ) : null}
                               </AdminLiveRow>
                            </td>
                            <td className="px-4 py-3 text-sm font-medium text-[#a89bb8]">
-                              <AdminDeadline dueDate={l.due_date} dueTimezone={l.due_timezone} />
+                              <AdminDeadline dueDate={l.next_due_date} dueTimezone={l.due_timezone} />
+                              {l.part ? <span className="mt-1 block text-xs font-bold">{l.part}</span> : null}
                            </td>
                            <td className="px-4 py-3 font-mono text-sm font-bold text-[#cfc6dd]">{l.tracking_id}</td>
                            <td className="px-4 py-3 text-sm font-bold text-white">
