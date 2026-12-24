@@ -18,6 +18,7 @@ import { coachAnswer, coachClip, coachDoc, planJob, planMoney, sendHelp, soundTe
 // HOOK: locked PDF password
 import { PROOF_PDF_PASSWORD_KINDS, proofPasswordDeps, tryProofPdfPassword } from '../_shared/proofPdfPassword.ts';
 import { readStatementFiles, STATEMENT_KINDS, statementDeps } from '../_shared/statementRead.ts';
+import { onceDeps, readStatementOnce } from '../_shared/statementReadOnce.ts';
 // HOOK: statement step
 import { handleVideoQuestions, VIDEO_QUESTION_KINDS, videoDeps } from '../_shared/videoAnswers.ts';
 import { LOAN_REASON_GUIDE } from './loanReasonGuide.ts';
@@ -445,7 +446,9 @@ const handleStatement = async (req: Request, body: Record<string, unknown>) => {
    const url = Deno.env.get('SUPABASE_URL');
    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
    if (!url || !key) return jsonResponse({ ok: false, error: 'not_configured' }, 500);
-   const result = await readStatementFiles(statementDeps(createClient(url, key), Deno.env.get('DEEPSEEK_API_KEY')), userId, body);
+   const svc = createClient(url, key);
+   // The same files are read once: a repeat gets the answer already on its way (_shared/statementReadOnce.ts).
+   const result = await readStatementOnce(onceDeps(svc), userId, body, () => readStatementFiles(statementDeps(svc, Deno.env.get('DEEPSEEK_API_KEY')), userId, body));
    return jsonResponse(result, result.ok ? 200 : 400);
 };
 

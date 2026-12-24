@@ -7,7 +7,8 @@ import { parseStatementState, type ProofStatus, type ReadReply, type StatementSt
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export const STATE_TIMEOUT_MS = 6000;
-export const READ_TIMEOUT_MS = 90_000;
+// Was 90 s until 2026-12-24: a read that was stopped by the server is started again by itself within this time.
+export const READ_TIMEOUT_MS = 120_000;
 const sb = () => getSupabaseBrowserClient();
 const rpc = (fn: string, args?: Record<string, unknown>) =>
    Promise.resolve(sb().rpc(fn as never, args as never)) as Promise<{ data: unknown; error: unknown }>;
@@ -87,30 +88,123 @@ export const uploadStatementFiles = async (
    }
 };
 
-/** The read of the files just added. The password (when they typed one) goes only in this request's body. */
+// The read of six screenshots takes over a minute. The app sends the files once and, next to that call, asks the database
+// "is it ready?" (statement_read_state, migration 20261224130000): a connection that drops, or an app they leave for a
+// moment, never loses the answer, and the same photos are never read twice at once.
+type Sent = { reply: ReadReply } | 'reading' | 'refused' | 'lost';
+type ReadState = { status: 'running' | 'lost' | 'none' } | { status: 'done'; reply: unknown };
+/** How often the database is asked, and how many times the files may be sent for one try (a stopped read starts again). */
+export const ASK_EVERY_MS = 4000;
+const MAX_SENDS = 3;
+const MAX_NO_ANSWER = 3;
+// Reads this page already asked for: the same files again are looked up first, not sent.
+const askedBefore = new Set<string>();
+
+const sendForRead = async (body: Record<string, unknown>): Promise<Sent> => {
+   try {
+      const { data, error } = (await sb().functions.invoke('check-loan-input', { body })) as { data: unknown; error: unknown };
+      if (error || !data) {
+         // The server's own "no" (4xx) is an answer; no connection or a stopped worker is not.
+         const status = (error as { context?: { status?: unknown } } | null)?.context?.status;
+         return typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429 ? 'refused' : 'lost';
+      }
+      if ((data as { ok?: unknown }).ok !== true) return 'refused';
+      return (data as { pending?: unknown }).pending === true ? 'reading' : { reply: data as ReadReply };
+   } catch {
+      return 'lost';
+   }
+};
+
+/**
+ * The read of the files just added. The password (when they typed one) goes only in this request's body. Null = it could
+ * not be checked: the server said so, no connection, or no answer after READ_TIMEOUT_MS.
+ */
 export const readStatement = async (
    id: string,
    paths: string[],
    opts: { password?: string | null; attach?: boolean } = {}
 ): Promise<ReadReply | null> => {
-   try {
-      const call = sb()
-         .functions.invoke('check-loan-input', {
-            body: {
-               kind: 'statement_read',
-               statement_id: id,
-               paths,
-               ...(opts.password ? { password: opts.password } : {}),
-               ...(opts.attach ? { mode: 'attach' } : {})
-            }
-         })
-         .then(({ data, error }: { data: unknown; error: unknown }) =>
-            error || !data || (data as { ok?: unknown }).ok !== true ? null : (data as ReadReply)
-         );
-      return await within(call, READ_TIMEOUT_MS, null);
-   } catch {
-      return null;
+   const tryId = crypto.randomUUID();
+   const typed = Boolean(opts.password);
+   const body = {
+      kind: 'statement_read',
+      statement_id: id,
+      paths,
+      try_id: tryId,
+      ...(opts.password ? { password: opts.password } : {}),
+      ...(opts.attach ? { mode: 'attach' } : {})
+   };
+   // Other proof is only kept, never read: one short call.
+   if (opts.attach) {
+      const sent = await within(sendForRead(body), READ_TIMEOUT_MS, 'lost' as Sent);
+      return typeof sent === 'object' ? sent.reply : null;
    }
+   const state = async (): Promise<ReadState | null> => {
+      try {
+         const { data, error } = await within(
+            rpc('statement_read_state', { p_id: id, p_paths: paths, p_try: tryId, p_typed: typed }),
+            STATE_TIMEOUT_MS,
+            { data: null, error: 'timeout' }
+         );
+         return error || typeof (data as ReadState | null)?.status !== 'string' ? null : (data as ReadState);
+      } catch {
+         return null;
+      }
+   };
+
+   const same = `${id}|${paths.join('|')}`;
+   const again = !typed && askedBefore.has(same);
+   askedBefore.add(same);
+
+   return new Promise<ReadReply | null>((resolve) => {
+      let over = false;
+      let waiting = false; // a call that does the read is open
+      let sends = 0;
+      let noAnswer = 0;
+      const finish = (r: ReadReply | null) => {
+         over = true;
+         resolve(r);
+      };
+      const send = () => {
+         sends += 1;
+         waiting = true;
+         void sendForRead(body).then((sent) => {
+            waiting = false;
+            if (over) return;
+            if (sent === 'refused') finish(null);
+            else if (typeof sent === 'object') finish(sent.reply);
+         });
+      };
+      const watch = async () => {
+         const until = Date.now() + READ_TIMEOUT_MS;
+         let pause = !again;
+         if (!again) send();
+         while (!over) {
+            if (pause) await new Promise((r) => setTimeout(r, ASK_EVERY_MS));
+            pause = true;
+            if (over) return;
+            // Asked once more after the time is up: a phone that slept through it finds the answer waiting.
+            const last = Date.now() >= until;
+            const now = await state();
+            if (over) return;
+            if (now?.status === 'done') {
+               const reply = now.reply as ReadReply | null;
+               return finish(reply?.ok === true ? reply : null);
+            }
+            if (last) return finish(null);
+            if (now) noAnswer = 0;
+            if (now?.status === 'running' || (waiting && now?.status !== 'lost')) continue;
+            if (!now && sends > 0) {
+               noAnswer += 1;
+               if (noAnswer >= MAX_NO_ANSWER) return finish(null);
+               continue;
+            }
+            if (sends >= MAX_SENDS) return finish(null);
+            send();
+         }
+      };
+      void watch();
+   });
 };
 
 /** Her own recording for this app, only when the file is really there (a video, not the app's page). */
