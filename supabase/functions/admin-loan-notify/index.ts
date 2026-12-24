@@ -2,12 +2,13 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { sendEmail } from '../_shared/email.ts';
-import { dueDayBounds, formatDeadlineForTeam, loanTimezone } from '../_shared/loanDeadline.ts';
+import { formatDeadlineForTeam, loanTimezone } from '../_shared/loanDeadline.ts';
 import { getTeamTimezone, loadBorrowerTimezones } from '../_shared/loanDueTeamFeed.ts';
 import { buildConnectEmail } from '../_shared/loanNotifications.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { borrowerOwes } from '../_shared/feeDiscountAmount.ts';
 import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
+import { nudgeText } from '../_shared/nudgeText.ts';
 
 // Usernames, names and admin-typed reasons go into the HTML email: escape them.
 const escapeHtml = (value: string) =>
@@ -15,7 +16,7 @@ const escapeHtml = (value: string) =>
 
 // Admin-triggered borrower notifications for the /admin "Coming due" + "Loan extensions" tabs.
 //   kind='extension' — a loan's due date was pushed out (admin_extend_loan already ran).
-//   kind='nudge'     — a reminder that a loan is coming due / overdue.
+//   kind='nudge'     — a reminder that a loan, or its next part, is coming due / overdue (nudgeText.ts).
 //   kind='connect'   — a no-pressure check-in, deliberately NOT about the amount owed: offers a
 //                      Telegram DM, a free 30-min call, and the referral/feedback-video earn
 //                      offer. Meant as a warmer follow-up when a nudge goes unanswered, or any
@@ -104,8 +105,9 @@ serve(async (req) => {
    // The due day ends at midnight in the borrower's zone (saved on the loan). The team sees that
    // moment on the borrower's clock and on its own; the borrower just sees the date.
    const borrowerZone = loanTimezone(loan, (await loadBorrowerTimezones(supabase, [borrowerId]).catch(() => new Map())).get(borrowerId) ?? 'Asia/Manila');
-   const teamDueLabel = loan.due_date ? formatDeadlineForTeam(loan.due_date, borrowerZone, await getTeamTimezone(supabase)) : '—';
-   const isPastDueDay = loan.due_date ? Date.now() >= dueDayBounds(loan.due_date, borrowerZone).end.getTime() : false;
+   const nudge = nudgeText(loan, borrowerZone, Date.now());
+   const teamDue = kind === 'nudge' ? nudge.dueDate : loan.due_date;
+   const teamDueLabel = teamDue ? formatDeadlineForTeam(teamDue, borrowerZone, await getTeamTimezone(supabase)) : '—';
    const repayUrl = `${siteUrl()}/repay`;
 
    // --- Compose borrower copy ---
@@ -140,11 +142,8 @@ serve(async (req) => {
             (reason ? `\n\nNote: ${reason}` : '') +
             `\n\nYou still owe ${money(outstanding)}.`;
       } else {
-         const overdue = isPastDueDay;
-         subject = overdue ? 'Your Moodeng loan is overdue' : 'Your Moodeng loan is coming due';
-         intro = overdue
-            ? `This is a reminder that your loan ${loan.tracking_id} was due on ${dueLabel} and still has ${money(outstanding)} outstanding. Please repay as soon as you can.`
-            : `This is a friendly reminder that your loan ${loan.tracking_id} is due on ${dueLabel}, with ${money(outstanding)} outstanding. Please make sure you're ready to repay on time.`;
+         subject = nudge.subject;
+         intro = nudge.intro;
       }
 
       const helpLine = `If you're having any trouble repaying, please reach out — we're here to help. Email ${SUPPORT_EMAIL} or message us on Telegram at ${SUPPORT_TELEGRAM}.`;
@@ -196,7 +195,7 @@ serve(async (req) => {
             ? `📅 Loan extended\n${loan.tracking_id} · ${who}\nNew due date: ${teamDueLabel}${body.daysExtended ? ` (+${dayWord(Number(body.daysExtended))})` : ''}\nOutstanding: ${money(outstanding)}${body.reason ? `\nReason: ${String(body.reason).trim()}` : ''}\nBorrower notified: ${notifiedLabel}`
             : kind === 'connect'
               ? `💚 Connect sent\n${loan.tracking_id} · ${who}\nOutstanding: ${money(outstanding)}\nBorrower notified: ${notifiedLabel}`
-              : `🔔 Nudge sent\n${loan.tracking_id} · ${who}\nDue: ${teamDueLabel} · Outstanding: ${money(outstanding)}\nBorrower notified: ${notifiedLabel}`;
+              : `🔔 Nudge sent\n${loan.tracking_id} · ${who}\nDue: ${teamDueLabel} · ${nudge.teamMoney}\nBorrower notified: ${notifiedLabel}`;
       try {
          const threadId = Deno.env.get('TEAM_TELEGRAM_THREAD_ID');
          await sendTelegramMessage(teamChatId, teamText, threadId ? { messageThreadId: Number(threadId) } : {});
