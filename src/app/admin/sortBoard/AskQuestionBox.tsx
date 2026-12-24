@@ -29,7 +29,11 @@ export function AskQuestionBox({
    const field = useRef<HTMLTextAreaElement | null>(null);
    const id = useId();
    useEffect(() => {
-      if (typing) field.current?.focus();
+      const box = field.current;
+      if (!typing || !box || box === document.activeElement) return;
+      box.focus();
+      // iPhone puts the cursor at the front: they want to add to the question.
+      box.setSelectionRange(box.value.length, box.value.length);
    }, [typing]);
    const byHand = () => {
       onChange({ state: 'ready', options: [], ask: { en: '', local: null, kind: 'question' } });
