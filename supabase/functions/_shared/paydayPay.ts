@@ -90,36 +90,42 @@ const prepare = (rows: readonly PayRow[], from: string | null, to: string | null
    return { dated, shown, start: shown.map((r) => r.from).sort()[0], end: shown.map((r) => r.to).sort().at(-1) as string };
 };
 
-/** For each payday: the biggest deposit of ₱1,000+ within 3 days (each deposit counts once), and the paydays that had none. */
-const onDays = (p: NonNullable<ReturnType<typeof prepare>>, days: readonly string[]) => {
+/**
+ * For each payday: the biggest deposit of ₱1,000+ within 3 days (each deposit counts once), and the paydays that had
+ * none. `payroll` = when lines near the payday say payroll, those on the day nearest to it are the pay, added up (a
+ * 13th month the day after is not, nor is a bigger transfer).
+ */
+const onDays = (p: NonNullable<ReturnType<typeof prepare>>, days: readonly string[], payroll = false) => {
    const used = new Set<number>();
-   let total = 0;
-   let found = 0;
+   const paid: number[] = [];
    let expected = 0;
    for (const day of days) {
-      let best = -1;
-      p.dated.forEach((r, i) => {
-         if (used.has(i) || r.amount < MIN_PAY_PHP) return;
-         if (Math.abs(apart(day, r.date)) > PAYDAY_WINDOW_DAYS) return;
-         if (best < 0 || r.amount > p.dated[best].amount) best = i;
-      });
-      if (best >= 0) {
-         used.add(best);
-         total += p.dated[best].amount;
-         found += 1;
+      const near = p.dated.flatMap((r, i) =>
+         !used.has(i) && r.amount >= MIN_PAY_PHP && Math.abs(apart(day, r.date)) <= PAYDAY_WINDOW_DAYS ? [{ ...r, i, off: Math.abs(apart(day, r.date)) }] : []
+      );
+      const says = payroll ? near.filter((r) => r.named).sort((a, b) => a.off - b.off) : [];
+      const take = says.length ? says.filter((r) => r.date === says[0].date) : near.reduce<typeof near>((best, r) => (!best.length || r.amount > best[0].amount ? [r] : best), []);
+      if (take.length) {
+         for (const r of take) used.add(r.i);
+         paid.push(take.reduce((s, r) => s + r.amount, 0));
          expected += 1;
       } else if (allSeen(p.shown, plus(day, -PAYDAY_WINDOW_DAYS), plus(day, PAYDAY_WINDOW_DAYS))) {
          expected += 1;
       }
    }
-   return { total, found, expected };
+   return { paid, total: paid.reduce((s, x) => s + x, 0), found: paid.length, expected };
+};
+/** The usual payday, and the ones that are not a 13th month or a bonus. */
+const withoutBonus = (paid: readonly number[]): number[] => {
+   const usual = [...paid].sort((a, b) => a - b)[Math.floor((paid.length - 1) / 2)];
+   return paid.filter((x) => x <= BONUS_TIMES * usual);
 };
 
 /**
  * Monthly pay from the deposits that SAY payroll or salary, on whatever days they land. Lines within 5 days of each
  * other are one payday. The month = the usual payday × how many there are in a month; a payday with a 13th month in
- * it is left out, and a payday that is missing from days we can see counts as no pay. Null when there are none, when
- * they are too small a part of the money in, or when they come about weekly (the caller's rule then). Pure.
+ * it is left out, and a payday that is missing from days we can see counts as no pay. Null when there are fewer than
+ * two, when they are too small a part of the money in, or when they come about weekly (the caller's rule then). Pure.
  */
 export const namedPayPhp = (
    rows: readonly PayRow[],
@@ -139,15 +145,15 @@ export const namedPayPhp = (
       if (last && apart(last.date, r.date) <= ONE_PAYDAY_DAYS) last.php += r.amount;
       else events.push({ date: r.date, php: r.amount });
    }
+   // One payday alone does not say what is usual (a 13th month in December, doubled): the rule for any deposit then.
+   if (events.length < 2) return null;
    const gaps = events.slice(1).map((e, i) => apart(events[i].date, e.date));
    const middle = [...gaps].sort((a, b) => a - b)[Math.floor((gaps.length - 1) / 2)];
    if (middle != null && middle < 10) return null;
    // Twice a month when the deposits come that often, whatever they answered; otherwise as they answered.
    const twice = middle != null && middle <= 20 ? true : option === 'd1530';
    const every = twice ? DAYS_IN_MONTH / 2 : DAYS_IN_MONTH;
-   const sizes = events.map((e) => e.php).sort((a, b) => a - b);
-   const usual = sizes[Math.floor((sizes.length - 1) / 2)];
-   const kept = events.filter((e) => e.php <= BONUS_TIMES * usual);
+   const kept = withoutBonus(events.map((e) => e.php));
    let missed = 0;
    events.slice(1).forEach((e, i) => {
       missed += Math.max(0, Math.round((daysSeen(p.shown, plus(events[i].date, 1), plus(e.date, -1)) + 1) / every) - 1);
@@ -155,7 +161,7 @@ export const namedPayPhp = (
    const edge = (n: number) => Math.max(0, Math.floor((n - PAYDAY_WINDOW_DAYS - 1) / every));
    missed += edge(daysSeen(p.shown, p.start, plus(events[0].date, -1)));
    missed += edge(daysSeen(p.shown, plus((events.at(-1) as { date: string }).date, 1), p.end));
-   const total = kept.reduce((s, e) => s + e.php, 0);
+   const total = kept.reduce((s, x) => s + x, 0);
    return Math.round((total / (kept.length + missed)) * (twice ? 2 : 1));
 };
 
@@ -215,8 +221,9 @@ export const keptPay = (rows: readonly PayRow[], seen: readonly SeenRange[]): { 
 
 /**
  * Monthly pay from the paydays THEY told us ("I'm paid on the 5th and 20th"), found in their own deposits: for each
- * of those days the biggest deposit within 3 days. Counts only with a deposit on at least TWO paydays (one on its
- * own could be any transfer): null = their papers do not show it. Pure.
+ * of those days the payroll lines nearest to it, else the biggest deposit within 3 days. A 13th month is left out.
+ * Counts only with a deposit on at least TWO paydays (one on its own could be any transfer): null = their papers do
+ * not show it. Pure.
  */
 export const payOnDays = (
    kept: { pay_rows?: readonly KeptPay[] | null; pay_seen?: readonly SeenRange[] | null },
@@ -224,9 +231,16 @@ export const payOnDays = (
 ): { php: number; paydays: number } | null => {
    const on = [...new Set(days.filter((d) => Number.isInteger(d) && d >= 1 && d <= 31))];
    if (!on.length || on.length > 4) return null;
-   const p = prepare((kept.pay_rows ?? []).map((r) => ({ date: r.d, amount: r.php })), null, null, kept.pay_seen);
+   const p = prepare(
+      (kept.pay_rows ?? []).map((r) => ({ date: r.d, amount: r.php, ...(r.n ? { named: true } : {}) })),
+      null,
+      null,
+      kept.pay_seen
+   );
    if (!p) return null;
-   const r = onDays(p, paydaysIn(p.start, p.end, on));
+   const r = onDays(p, paydaysIn(p.start, p.end, on), true);
    if (r.found < 2) return null;
-   return { php: Math.round((r.total / r.expected) * on.length), paydays: r.found };
+   const pay = withoutBonus(r.paid);
+   const paydays = r.expected - (r.found - pay.length);
+   return { php: Math.round((pay.reduce((s, x) => s + x, 0) / paydays) * on.length), paydays: r.found };
 };

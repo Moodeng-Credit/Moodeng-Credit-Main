@@ -134,3 +134,41 @@ Deno.test('payday pay: the paydays they tell us are found in the deposits we kep
    assertEquals(payOnDays(kept, []), null);
    assertEquals(payOnDays({}, [5, 20]), null);
 });
+
+Deno.test('paydays they told us: a 13th month is never their usual pay', () => {
+   const seen = [{ from: '2026-10-20', to: '2026-12-12' }];
+   // The 13th month on its own line the day after payday, and a bigger transfer next to a payday.
+   const dayAfter = [
+      { d: '2026-11-10', php: 16000, n: 1 as const },
+      { d: '2026-11-11', php: 25000 },
+      { d: '2026-11-25', php: 16500, n: 1 as const },
+      { d: '2026-12-10', php: 17000, n: 1 as const },
+      { d: '2026-12-11', php: 30000, n: 1 as const }
+   ];
+   assertEquals(payOnDays({ pay_rows: dayAfter, pay_seen: seen }, [10, 25])?.php, 24750);
+   // In one payday with the pay: that payday is left out.
+   const inOne = [
+      { d: '2026-11-04', php: 16000, n: 1 as const },
+      { d: '2026-11-19', php: 20000, n: 1 as const },
+      { d: '2026-12-04', php: 62000, n: 1 as const }
+   ];
+   assertEquals(payOnDays({ pay_rows: inOne, pay_seen: [{ from: '2026-11-01', to: '2026-12-08' }] }, [4, 19])?.php, 36000);
+   // Pay in two lines on one day counts whole.
+   const two = [
+      { d: '2026-11-15', php: 7000, n: 1 as const },
+      { d: '2026-11-15', php: 6500, n: 1 as const },
+      { d: '2026-11-30', php: 7000, n: 1 as const },
+      { d: '2026-11-30', php: 7100, n: 1 as const }
+   ];
+   assertEquals(payOnDays({ pay_rows: two, pay_seen: [{ from: '2026-11-10', to: '2026-12-04' }] }, [15, 30])?.php, 27600);
+});
+
+Deno.test('payday pay: one payroll payday on its own is never doubled into a month', () => {
+   const one = [
+      { date: '2026-11-25', amount: 11000 },
+      { date: '2026-12-11', amount: 28000, named: true }
+   ];
+   assertEquals(namedPayPhp(one, '2026-11-24', '2026-12-23', 'd1530'), null);
+   // The rule for any deposit: nothing near the 15th or the 30th here, so no figure rather than ₱56,000.
+   assertEquals(paydayPayPhp(one, '2026-11-24', '2026-12-23', 'd1530'), null);
+});
