@@ -315,7 +315,11 @@ describe('stuck people: Home, the person page, and where a row leads', () => {
 
    it('the person page: step, the same sentence, how long; nothing for someone who is not stuck', () => {
       expect(whereNow(STUCK_FIXTURES, 'u-gino', NOW)?.words).toBe(
-         `Started, not finished · ${STUCK_FIXTURES.find((f) => f.user_id === 'u-gino')?.team_line} · 3 days`
+         `Started, not finished · ${STUCK_FIXTURES.find((f) => f.user_id === 'u-gino')?.team_line}`
+      );
+      // A sentence with no days in it gets them.
+      expect(whereNow(STUCK_FIXTURES, 'u-carlo', NOW)?.words).toBe(
+         'Call done, your yes or no · Call done Dec 24, not approved or turned down yet. · 22 h'
       );
       // No sentence and no known reason: the step is said once.
       expect(whereNow([person({ team_line: null })], 'u-x', NOW)?.words).toBe('Papers missing · 24 h');

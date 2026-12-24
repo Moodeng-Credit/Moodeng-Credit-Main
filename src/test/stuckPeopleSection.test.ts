@@ -82,7 +82,6 @@ describe('Stuck people page', () => {
       expect(host.querySelector('[data-testid=stuck-opened]')).toBeNull();
       await tap('Ana Reyes');
       const opened = host.querySelector('[data-testid=stuck-opened]')!;
-      expect(opened.querySelector('.bento-sr-full')?.textContent).toBe('Graded 2 days ago, waiting for your yes or no.');
       const facts = [...opened.querySelectorAll('dl > div')].map(
          (d) => `${d.querySelector('dt')?.textContent}: ${d.querySelector('dd')?.textContent}`
       );
@@ -197,7 +196,7 @@ describe('Stuck people page', () => {
    it('a link to one person opens their list with their row open', async () => {
       await show('/admin/stuck?person=u-faye');
       expect(button('Waiting on them').getAttribute('aria-pressed')).toBe('true');
-      expect(host.querySelector('[data-testid=stuck-opened] .bento-sr-full')?.textContent).toBe(
+      expect(host.querySelector('[data-open] .bento-sr-words')?.textContent).toBe(
          'Loan form for $20 not sent: Electric bill and Payslip missing, 3 days.'
       );
       expect(host.querySelector('[data-testid=stuck-opened]')?.textContent).toContain('Missing papersElectric bill, Payslip');
@@ -299,7 +298,7 @@ describe('The person page line', () => {
       await render(createElement(StuckLine, { userId: 'u-faye' }), '/admin/user/u-faye');
       const line = host.querySelector('[data-testid=where-now]')!;
       expect(line.textContent).toBe(
-         'Where they are now: Papers missing · Loan form for $20 not sent: Electric bill and Payslip missing, 3 days. · 3 days · Waiting on them'
+         'Where they are now: Papers missing · Loan form for $20 not sent: Electric bill and Payslip missing, 3 days. · Waiting on them'
       );
       expect(line.querySelector('a')?.getAttribute('href')).toBe('/admin/stuck?person=u-faye');
    });

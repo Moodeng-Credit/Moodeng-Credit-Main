@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 
 import { useSearchParams } from 'react-router-dom';
 
+// The guard on the real admin pages loads this one.
+import '@/app/admin/adminFigmaLook.css';
 import { applyAdminLook } from '@/app/admin/adminLook';
 import { STUCK_FIXTURES, STUCK_NOW } from '@/app/admin/stuck/stuckFixtures';
 import StuckHomePanel from '@/app/admin/stuck/StuckHomePanel';

@@ -382,7 +382,7 @@ function Row({ row, face, open, onToggle }: RowProps) {
    );
 }
 
-/** Under the row: the whole sentence, the facts behind it one row each, what they were told, and where to go next. */
+/** Under the row (which has the whole sentence): the facts behind it one row each, what they were told, and where to go next. */
 function Opened({ row, id }: { row: StuckRow; id: string }) {
    const facts: Array<{ word: string; evidence: string; note?: string; list?: string[]; tone?: 'warn' }> = [
       ...(row.since ? [{ word: 'Stopped here', evidence: `${bkk(row.since)} Bangkok (${row.waiting})` }] : []),
@@ -401,7 +401,6 @@ function Opened({ row, id }: { row: StuckRow; id: string }) {
    ];
    return (
       <div className="bento-sr-panel" id={id} data-testid="stuck-opened">
-         <p className="bento-sr-full">{row.line}</p>
          <dl className="bento-sr-facts">
             {facts.map((f, i) => (
                // The rows never move, so their place is a good key (two facts may share a word).

@@ -443,7 +443,9 @@ export function whereNow(facts: readonly StuckFacts[], userId: string, now: numb
    const f = facts.find((x) => x.user_id === userId);
    if (!f) return null;
    const row = stuckRow(f, now);
-   const parts = [row.stageWords, row.line === row.stageWords ? '' : row.line, row.waiting].filter(Boolean);
+   // The sentence most often says how long by itself: the days are not said twice.
+   const saidHowLong = /\b\d+ (min|hours?|h|days?|months?)\b/.test(row.line);
+   const parts = [row.stageWords, row.line === row.stageWords ? '' : row.line, saidHowLong ? '' : row.waiting].filter(Boolean);
    return { row, words: parts.join(' · ') };
 }
 
