@@ -34,6 +34,11 @@ verify_jwt = false
 [functions.zoom-webhook]
 verify_jwt = false
 
+# WhatsApp Cloud API webhook. Meta can't send a Supabase token: it signs every message (X-Hub-Signature-256) and the
+# function checks that itself. Live already runs like this; without this line the next deploy would turn it on.
+[functions.whatsapp-webhook]
+verify_jwt = false
+
 # Unsubscribe link in Admin → Campaigns emails (and the one-click List-Unsubscribe POST from mail
 # apps) — opened with no Supabase session. Gated by an HMAC of the user id (_shared/unsubscribe.ts).
 [functions.email-unsubscribe]
