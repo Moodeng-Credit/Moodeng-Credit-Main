@@ -15,6 +15,7 @@ import {
    onSupportMessageReceived,
    resetSupportSession
 } from '@/lib/support/liveChat';
+import { isTeamScreen } from '@/lib/teamScreen';
 import type { RootState } from '@/store/store';
 
 // Always-mounted host for the live chat widget — the replacement for
@@ -46,6 +47,8 @@ const SHOW_LAUNCHER_PREFIXES = ['/support', '/help'];
 
 export default function LiveChatHost(): JSX.Element | null {
    const location = useLocation();
+   // The chat never loads on /admin and /follow-up (see liveChat.ts), so each effect below runs again after leaving them.
+   const onTeamScreen = isTeamScreen(location.pathname);
    const { showToast } = useToast();
    const user = useSelector((state: RootState) => state.auth.user);
    const isAuthChecked = useSelector((state: RootState) => state.auth.isAuthChecked);
@@ -53,22 +56,25 @@ export default function LiveChatHost(): JSX.Element | null {
    // Load once the browser is idle so the widget never competes with first paint
    // on the low-end Android handsets most of our borrowers are on.
    useEffect(() => {
-      if (!isSupportChatEnabled) return;
+      if (!isSupportChatEnabled || onTeamScreen) return;
       const idle = window.requestIdleCallback?.(() => loadSupportChat(), { timeout: 4000 });
       const timer = idle === undefined ? window.setTimeout(loadSupportChat, 2500) : undefined;
       return () => {
          if (idle !== undefined) window.cancelIdleCallback?.(idle);
          if (timer !== undefined) window.clearTimeout(timer);
       };
-   }, []);
+   }, [onTeamScreen]);
 
    // An agent replied. The widget already badges its own launcher, but a badge on
    // a collapsed bubble is easy to miss — this is the "there's a message waiting"
    // signal the borrower actually notices, and tapping it opens the thread.
    const showToastRef = useRef(showToast);
    showToastRef.current = showToast;
+   // Once per tab: registering again would show the same reply twice.
+   const listening = useRef(false);
    useEffect(() => {
-      if (!isSupportChatEnabled) return;
+      if (!isSupportChatEnabled || onTeamScreen || listening.current) return;
+      listening.current = true;
       onSupportMessageReceived(() => {
          // buttonAction is a string action key dispatched by handleToastAction —
          // NOT a callback. 'open_support_chat' maps there to openSupportChat().
@@ -80,7 +86,7 @@ export default function LiveChatHost(): JSX.Element | null {
             'open_support_chat'
          );
       });
-   }, []);
+   }, [onTeamScreen]);
 
    // The widget's own launcher never shows — the help hub gets the Messenger
    // button below instead. openSupportChat() still summons the widget on demand
@@ -116,6 +122,7 @@ export default function LiveChatHost(): JSX.Element | null {
          segments: [user.userRole ?? 'unset-role', user.walletAddress ? 'wallet-connected' : 'no-wallet']
       });
    }, [
+      onTeamScreen,
       isAuthChecked,
       user?.id,
       user?.email,
@@ -140,9 +147,13 @@ export default function LiveChatHost(): JSX.Element | null {
    useEffect(() => {
       if (!isAuthChecked) return;
       const currentUserId = user?.id ?? '';
-      if (previousUserId.current && !currentUserId) resetSupportSession();
+      if (previousUserId.current && !currentUserId) {
+         // Signed out on a team screen: keep the old id, so the reset runs on the next normal screen.
+         if (onTeamScreen) return;
+         resetSupportSession();
+      }
       previousUserId.current = currentUserId;
-   }, [isAuthChecked, user?.id]);
+   }, [isAuthChecked, user?.id, onTeamScreen]);
 
    return SHOW_LAUNCHER_PREFIXES.some((prefix) => location.pathname.startsWith(prefix)) ? <MessengerChatButton /> : null;
 }

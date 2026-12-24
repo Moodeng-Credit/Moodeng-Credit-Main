@@ -1,5 +1,7 @@
 import posthog from 'posthog-js';
 
+import { isTeamScreen } from '@/lib/teamScreen';
+
 // Live chat — the human support channel behind every "I have a problem" path in
 // the app, and the replacement for the Mecha AI assistant on those paths.
 //
@@ -18,6 +20,9 @@ import posthog from 'posthog-js';
 // Loaded lazily: the script is injected on first need (a Help tap, or an idle
 // callback once the app has painted), so it never sits on the critical path of a
 // first paint on the mid-range Android handsets most of our borrowers use.
+//
+// Never loaded on the team's screens (/admin, /follow-up): the script comes from another deployment, and those
+// screens show other people's details. LiveChatHost sets the chat up when a team member moves on to a normal screen.
 
 interface MoodengSupportApi {
    open: (topic?: string) => void;
@@ -74,6 +79,7 @@ function whenReady(action: () => void): void {
       action();
       return;
    }
+   if (isTeamScreen()) return;
 
    pending.push(action);
    loadSupportChat();
@@ -99,7 +105,7 @@ function whenReady(action: () => void): void {
  * anywhere — repeat calls are no-ops.
  */
 export function loadSupportChat(): void {
-   if (injected || typeof window === 'undefined') return;
+   if (injected || typeof window === 'undefined' || isTeamScreen()) return;
    injected = true;
    if (window.MoodengSupport) return; // already present (e.g. a static embed)
 
@@ -183,6 +189,11 @@ export function resetSupportSession(): void {
  * needs a human, the topic is already in the thread for the agent to see.
  */
 export function openSupportChat(topic?: string): void {
+   // No chat on a team screen: a shared "chat" button there opens the help page instead of doing nothing.
+   if (isTeamScreen() && !isApiReady()) {
+      window.open('/support', '_blank', 'noopener');
+      return;
+   }
    loadSupportChat();
    whenReady(() => window.MoodengSupport?.open(topic?.trim() || undefined));
 }
