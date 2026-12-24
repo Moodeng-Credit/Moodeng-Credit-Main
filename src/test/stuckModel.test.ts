@@ -143,7 +143,7 @@ describe('stuck people: one row', () => {
       expect(row('u-faye').requestWords).toBe('$20, not sent');
       expect(row('u-ana').amount).toBeNull();
       expect(row('u-ana').requestWords).toBeNull();
-      expect(stuckRow(person({ request: { amount: null, hold: 'brand_new_hold' } }), NOW).requestWords).toBe('On hold');
+      expect(stuckRow(person({ request: { amount: null, hold: 'brand_new_hold' } }), NOW).requestWords).toBe('Held: brand_new_hold');
       expect(stuckRow(person({ request: {} }), NOW).requestWords).toBe('Sent');
       expect(row('u-ana').risk).toEqual({
          label: 'New, pay proven',
