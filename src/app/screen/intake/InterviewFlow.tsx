@@ -67,13 +67,16 @@ import {
    type InterviewState,
    limitsOf,
    needsAi,
+   needsExplain,
    nextQuestion,
+   OPEN_QID,
    type Question,
    type RawAnswer,
    UI_COPY
 } from '@/lib/intake/interview';
 import {
    classifySaved,
+   explainSaved,
    finishInterview,
    followWording,
    type HelpTurn,
@@ -83,7 +86,7 @@ import {
    startInterview,
    uploadInterviewClip
 } from '@/lib/intake/interviewApi';
-import { afterCards, phoneSteps, PHOTO_CARD, resumeState } from '@/lib/intake/interviewUi';
+import { afterCards, type AskedWords, engineIn, phoneSteps, PHOTO_CARD, resumeState } from '@/lib/intake/interviewUi';
 import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
 import { lazyPage } from '@/lib/lazyPage';
 import { swapMicFilter } from '@/lib/micFilterTest';
@@ -171,6 +174,8 @@ export default function InterviewFlow({
    // What was added during the interview (a history, a bill): a second start (back from Messenger) keeps it.
    const live = useRef<{ answers: IntakeAnswers; reads: IntakeReads } | null>(null);
    const attempts = useRef<Record<string, number>>({});
+   // The words our AI already wrote for a question (a reload, a second sitting): shown again as they were.
+   const askedBefore = useRef<Record<string, AskedWords>>({});
    // The noise filter setting of the recording being sent (measured with "no words heard").
    const filter = useRef<string | null>(null);
    // The sound check is on (asked once): each recorded answer then also keeps its voice as a small sound file.
@@ -182,7 +187,7 @@ export default function InterviewFlow({
    // Is it on for this pre-screening? Off (or the call failed) → today's flow, at once; nothing is drawn.
    const boot = useCallback(
       (first: boolean) =>
-         startInterview(token).then((r) => {
+         startInterview(token).then(async (r) => {
             if (afterCards(r, r === null) === 'skip') {
                if (first) onDone();
                return null;
@@ -192,7 +197,16 @@ export default function InterviewFlow({
             live.current = { answers: a, reads: rd };
             setLiveAnswers(a);
             setLiveReads(rd);
-            const resumed = resumeState(a, rd, r?.steps ?? []);
+            askedBefore.current = r?.asked ?? {};
+            const steps = r?.steps ?? [];
+            let resumed = resumeState(a, rd, steps, engineIn(r));
+            if (resumed.unread != null) {
+               // They reloaded while she was still looking at their explanation: the look is finished first.
+               const { unread } = resumed;
+               const explain = await explainSaved(token, unread, lang);
+               if (explain)
+                  resumed = resumeState(a, rd, steps.map((s) => (s.seq === unread ? { ...s, pub: { ...s.pub, explain } } : s)), engineIn(r));
+            }
             setEv(resumed.ev);
             setState(resumed.state);
             if (first) {
@@ -264,6 +278,9 @@ export default function InterviewFlow({
 
    // A new card: reset, start the clock, ask for the follow-up's wording (the rule-written one shows meanwhile).
    const qid = q && !q.done ? `${q.id}:${q.level}:${state?.asked}` : null;
+   const qidNow = useRef(qid);
+   qidNow.current = qid;
+   const answerNow = useRef<((ask: Ask, raw: RawAnswer) => Promise<void>) | null>(null);
    useEffect(() => {
       if (!q || q.done) return;
       shownAt.current = performance.now();
@@ -273,8 +290,17 @@ export default function InterviewFlow({
       setPhoto({ phase: 'ask' });
       setByVideo(false);
       trackPrescreenStep(`interview:${q.id}`, { level: q.level, n: q.progress.n });
-      if (q.kind === 'follow' && q.contra !== 'said_vs_shown' && !q.last) {
-         const id = qid;
+      const id = qid;
+      const before = askedBefore.current[`${q.id}:${q.level}`];
+      if (before?.text) setWording({ id: q.id, question: before.text, options: before.options ?? q.options });
+      else if (q.id === OPEN_QID) {
+         // The one question our AI picks from everything so far; none, or too slow = we are done.
+         void (before?.skip ? Promise.resolve(null) : followWording(token, lang, true)).then((w) => {
+            if (id !== qidNow.current) return;
+            if (w?.question) setWording({ id: q.id, question: w.question, options: w.options ?? [] });
+            else void answerNow.current?.(q, { kind: 'option', id: 'skip' });
+         });
+      } else if (q.kind === 'follow' && !q.turn && q.contra !== 'said_vs_shown' && !q.last) {
          void followWording(token, lang).then((w) => {
             const ids = new Set(q.options.map((o) => o.id));
             if (id === qid && w?.question && w.options?.length && w.options.every((o) => ids.has(o.id)))
@@ -305,8 +331,21 @@ export default function InterviewFlow({
       // added (a photo, "could not give one") is `evidence` and counts from the next question on.
       const evidence = extra.evidence ?? ev;
       // A recording: she listens while this shows, so never "Got it" for an answer she may not have heard.
-      const says = ask.kind === 'video' && extra.videoPath ? L('vListen') : replyOf(ask, extra.picked ?? null, lang);
-      const talk = ask.kind === 'photo' ? Promise.resolve() : sayReply(says);
+      const says =
+         ask.kind === 'video' && extra.videoPath
+            ? L('vListen')
+            : raw.kind !== 'video' && needsExplain(state, ev, raw)
+              ? L('fLook')
+              : replyOf(ask, extra.picked ?? null, lang);
+      const skipped = ask.id === OPEN_QID && raw.kind === 'option' && raw.id === 'skip';
+      const talk = ask.kind === 'photo' || skipped ? Promise.resolve() : sayReply(says);
+      // Engine 2: a follow-up answer our AI looks at before the next question (needsExplain).
+      let looked = false;
+      const look = async (cur: InterviewState, r: RawAnswer, seq: number) => {
+         if (!needsExplain(cur, ev, r)) return undefined;
+         looked = true;
+         return (await explainSaved(token, seq, lang)) ?? undefined;
+      };
       const work = (async () => {
          let cur = state;
          // Words after a refused camera: the refusal is saved first as the failed recording (phoneSteps).
@@ -330,11 +369,12 @@ export default function InterviewFlow({
             if (r.kind === 'video' && extra.videoPath && saved) {
                const read = await readSavedVideo(token, seq);
                setLastClip(!read ? 'unread' : read.heard === false && read.why === 'hard' ? 'unclear' : null);
-               cur = applyAnswer(cur, evidence, { ...r, read, retakes: r.retakes ?? 0 }, undefined, ev);
+               const heard: RawAnswer = { ...r, read, retakes: r.retakes ?? 0 };
+               cur = applyAnswer(cur, evidence, heard, undefined, ev, await look(cur, heard, seq));
             }
             else if (r.kind === 'text' && saved && needsAi(cur, ev, r))
                cur = applyAnswer(cur, evidence, r, await classifySaved(token, seq), ev);
-            else cur = applyAnswer(cur, evidence, r, undefined, ev);
+            else cur = applyAnswer(cur, evidence, r, undefined, ev, saved ? await look(cur, r, seq) : undefined);
          }
          return cur;
       })();
@@ -352,7 +392,7 @@ export default function InterviewFlow({
       }
       if (extra.evidence) setEv(extra.evidence);
       setUndo(
-         raw.kind === 'option' || (raw.kind === 'text' && !next.last?.typedFallback && next.last?.how !== 'ai' && next.ai === state.ai)
+         !looked && !skipped && (raw.kind === 'option' || (raw.kind === 'text' && !next.last?.typedFallback && next.last?.how !== 'ai' && next.ai === state.ai))
             ? state
             : null
       );
@@ -360,6 +400,8 @@ export default function InterviewFlow({
       setState(next);
       setBusy(false);
    };
+
+   answerNow.current = answer;
 
    // The receive → reading → "she speaks" sequence, in one scene: the page lands on the desk, she reads (the
    // last line holds until the read returns), "All read", then the scene slides to the dialogue.
@@ -727,6 +769,10 @@ export default function InterviewFlow({
                workedBefore={Object.values(state?.vids ?? {}).some((v) => v?.ok)}
             />
          );
+      } else if (q.id === OPEN_QID && !text) {
+         // She thinks of the one thing left to ask (or of nothing: then it is over).
+         scene = { ...look, view: 'talk', kick: L('kMore'), lines: [{ text: L('checking'), think: true }] };
+         content = <Body />;
       } else {
          const lump = q.kind === 'follow' && q.contra === 'lump_vs_rate' ? q.template : null;
          scene = { ...look, view: 'talk', kick: q.kind === 'follow' ? '' : kickOf(q, lang), lines: linesOf(q, text, lang), onBack };

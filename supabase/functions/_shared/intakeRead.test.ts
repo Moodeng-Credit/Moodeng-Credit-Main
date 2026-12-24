@@ -13,7 +13,7 @@ import {
    serverReads,
    tier1Line
 } from './intakePlacement.ts';
-import { bettingOf, intakeMonthlyPhp, payslipCard, sendersOf, toIntakeRead } from './intakeRead.ts';
+import { bettingOf, intakeMonthlyPhp, payInput, payslipCard, sendersOf, toIntakeRead } from './intakeRead.ts';
 
 // Made-up rows only.
 const tx = (date: string, description: string, amount: number) => ({
@@ -328,4 +328,33 @@ Deno.test('payslip card: an old half (over 45 days) asks nothing here; a history
 Deno.test('payslip card: an older read with no list uses the one payslip', () => {
    const doc = { doc_type: 'payslip', period_start: '2026-11-01', period_end: '2026-11-15', payslip: { gross_pay: 10000, net_pay: 9000, employer: 'ABC' } } as never;
    assertEquals(payslipCard(payslipRead(), doc, TODAY_CARD).pay_halves, { got: ['Nov 1–15'], full: false, need: 'Nov 16–30' });
+});
+
+// ── 2026-12-24: pay read too low (a clerk on ₱25k placed at ₱12k) ─────────────────────────────────────
+Deno.test('pay: deposits before the last 35 days still count, a payday nobody photographed is not "no pay"', () => {
+   const rows = [
+      tx('2026-10-15', 'PAYROLL ACME FOODS', 12000),
+      tx('2026-10-30', 'PAYROLL ACME FOODS', 12000),
+      tx('2026-11-13', 'PAYROLL ACME FOODS', 12000)
+   ];
+   // The statement step hands the reader the last 35 days (one payday), with the first date of every file.
+   const d = doc(rows.slice(2), { period_start: '2026-10-01', period_end: '2026-11-15' });
+   const r = read({ doc_type: 'gcash_history', net_pay: null, period_start: '2026-10-01', period_end: '2026-11-15' });
+   const got = toIntakeRead('gcash', 'p', r, d, {
+      today: '2026-11-16',
+      pay: { rows, seen: [{ from: '2026-10-10', to: '2026-10-31' }, { from: '2026-11-08', to: '2026-11-15' }] }
+   });
+   assertEquals(got.payday_php, { d1530: 24000, end: 24000 });
+   assertEquals(got.pay_rows, [
+      { d: '2026-10-15', php: 12000, n: 1 },
+      { d: '2026-10-30', php: 12000, n: 1 },
+      { d: '2026-11-13', php: 12000, n: 1 }
+   ]);
+   assertEquals(got.pay_seen, [{ from: '2026-10-10', to: '2026-10-31' }, { from: '2026-11-08', to: '2026-11-15' }]);
+});
+Deno.test('pay: one paper on its own leaves out the days no photo shows, and an old one keeps its dates', () => {
+   const d = doc([tx('2026-11-02', 'Received', 100), tx('2026-11-14', 'Received', 9000)], { unseen: [{ from: '2026-11-05', to: '2026-11-10' }] } as Partial<Extracted>);
+   assertEquals(payInput(d, '2026-11-01', '2026-11-15', '2026-11-16').seen, [{ from: '2026-11-01', to: '2026-11-04' }, { from: '2026-11-11', to: '2026-11-15' }]);
+   const old = payInput(doc([tx('2026-02-15', 'Salary', 9000)]), '2026-02-01', '2026-02-28', '2026-11-16');
+   assertEquals([old.rows.length, old.seen], [1, [{ from: '2026-02-01', to: '2026-02-28' }]]);
 });

@@ -39,6 +39,7 @@ export type AdminTab =
    | 'pre-screening'
    | 'new-applicants'
    | 'ai-brain'
+   | 'ai-rules'
    | 'income-checks'
    | 'proof-requests'
    | 'referrals'
@@ -78,6 +79,7 @@ export const navGroups: NavGroup[] = [
          { id: 'new-applicants', label: 'New applicants', section: 'Decide' },
          { id: 'pre-screening', label: 'Pre-screening', section: 'Decide' },
          { id: 'income-docs', label: 'Income docs', section: 'Decide' },
+         { id: 'ai-rules', label: 'AI rules', section: 'Decide' },
          { id: 'fillout', label: 'Call sheets', section: 'Calls' },
          { id: 'waiting-to-book', label: 'Waiting to book', section: 'Calls' },
          { id: 'calendar', label: 'Calendar', section: 'Calls' },
@@ -199,6 +201,7 @@ export const ALL_ADMIN_TABS: readonly AdminTab[] = [
    'pre-screening',
    'new-applicants',
    'ai-brain',
+   'ai-rules',
    'income-checks',
    'proof-requests',
    'referrals',

@@ -4,7 +4,7 @@ import type { AdminTab } from '@/app/admin/adminNav';
 // and sends them to DeepSeek so it can pick a tab for a natural-language question. Keep each one short:
 // what you can do there plus the words someone would type looking for it.
 export const TAB_HINTS: Record<AdminTab, string> = {
-   home: 'Home dashboard: what needs you today, money out and late, the daily data check; overview, start, to do',
+   home: 'Home dashboard: what needs you today, money out and late, how much we can expect back, forecast, the daily data check; overview, start, to do',
    users: 'Every user account: find a person, see their loans, KYC, wallet, points, ban or restrict, approve',
    'waiting-to-book': 'Good fit on pre-screening but no call booked yet; who still needs to book, booking reminders',
    calls: 'Approve or reject borrowers after their onboarding video call; showed up / no-show',
@@ -15,7 +15,7 @@ export const TAB_HINTS: Record<AdminTab, string> = {
    loans: 'Every loan: search, filter, status, funded, repaid',
    'next-loans': 'Repaid borrowers and their next loan: asked again, limit spin waiting, can borrow but has not asked; AI ready read',
    requests: 'Loan requests waiting to be funded; fund, reject, remove a request',
-   'coming-due': 'Loans due soon and late or overdue payers this week; repayment reminders, who to chase',
+   'coming-due': 'Loans due soon and late or overdue payers this week; repayment reminders, who to contact first, who to chase',
    extensions: 'Extend a loan due date; give more days to repay',
    agencies:
       'Companies that confirm their staff and take repayments from pay: private links, pay day lists, transfers, late pay, moved pay days',
@@ -29,6 +29,8 @@ export const TAB_HINTS: Record<AdminTab, string> = {
    risk: 'Risk scores for borrowers; risk assessment, watchlist, blocked',
    'self-lending': 'Spot people lending to themselves; borrower and lender wallets linked',
    'mule-risk': 'Money-mule risk: borrowers sharing payout destinations; fraud',
+   'ai-rules':
+      'Every rule the AI and our checks follow, drawn as a map: automatic no, points off, a person decides; why was someone turned down',
    'income-checks': 'Income check: what applicants said and showed in the income questions, said vs shown, holds, flags, group, left over',
    marketing: 'Monthly lending goal, weekly targets, marketing spend, CAC, who to contact today',
    signups: 'Where sign-ups come from: browser, device, login method, source of each new account',

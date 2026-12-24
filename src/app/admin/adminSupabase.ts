@@ -894,6 +894,8 @@ export interface ComingDueParty {
    whatsapp_number?: string | null;
    facebook_name?: string | null;
    facebook_profile_url?: string | null;
+   /** When they signed up. */
+   created_at?: string | null;
 }
 
 export interface ComingDueLoan {
@@ -964,7 +966,7 @@ export async function listComingDueLoans({ includeTest = false, limit = 500 }: {
       const contacts = await requireOk<AnyRow[]>(
          supabase
             .from('users')
-            .select('id,username,email,telegram_username,wallet_address,whatsapp_number,facebook_name,facebook_profile_url')
+            .select('id,username,email,telegram_username,wallet_address,whatsapp_number,facebook_name,facebook_profile_url,created_at')
             .in('id', userIds)
       );
       for (const contact of contacts) {
@@ -976,7 +978,8 @@ export async function listComingDueLoans({ includeTest = false, limit = 500 }: {
             wallet_address: contact.wallet_address ?? null,
             whatsapp_number: contact.whatsapp_number ?? null,
             facebook_name: contact.facebook_name ?? null,
-            facebook_profile_url: contact.facebook_profile_url ?? null
+            facebook_profile_url: contact.facebook_profile_url ?? null,
+            created_at: contact.created_at ?? null
          });
       }
    }

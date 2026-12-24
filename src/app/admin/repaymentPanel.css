@@ -14,6 +14,8 @@
    --rv-warn: #fbb315;
    --rv-bad: #dc3c3d;
    --rv-neutral: #7f6fa3;
+   --rv-expected: #9d63f5;
+   --rv-owed: #3a2466;
 }
 html.admin-figma .repay-viz {
    --rv-surface: #ffffff;
@@ -26,6 +28,8 @@ html.admin-figma .repay-viz {
    --rv-new_later: #f47230;
    --rv-older: #00b894;
    --rv-neutral: #8d82a6;
+   --rv-expected: #8336f0;
+   --rv-owed: #ddd0f5;
 }
 .repay-viz .rv-ink {
    color: var(--rv-ink);

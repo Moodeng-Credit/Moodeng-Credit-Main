@@ -1,3 +1,4 @@
+import type { SignupLine } from '@/app/admin/rulesMap/mapPeople';
 import type { Switches } from '@/app/admin/rulesMap/rulesCatalog';
 import type { DeclineRow, DocRow, SignupRow } from '@/app/admin/rulesMap/rulesMatch';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -8,6 +9,18 @@ export async function loadRules(userIds: string[]): Promise<{ switches: Switches
    if (error) throw error;
    const got = data as { switches?: Switches; declines?: DeclineRow[] } | null;
    return { switches: got?.switches ?? {}, declines: got?.declines ?? [] };
+}
+
+/** The newest sign-ups that were sent in, for the list of names. The same ones as in Pre-screening. */
+export async function loadSignups(): Promise<SignupLine[]> {
+   const { data, error } = await getSupabaseBrowserClient()
+      .from('pre_screenings')
+      .select('id, name, score, team_decision')
+      .neq('status', 'open')
+      .order('created_at', { ascending: false })
+      .limit(100);
+   if (error) throw error;
+   return (data ?? []) as unknown as SignupLine[];
 }
 
 /** One sign-up with every mark the rules left on it. */

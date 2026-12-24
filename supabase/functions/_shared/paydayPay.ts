@@ -4,30 +4,57 @@
 // biggest deposit within a few days of each payday in the statement is their pay. Worked out on the server
 // from the rows (intakeRead.toIntakeRead) and saved on the read as payday_php; the income questions pick the
 // figure for the payday they answered (intakeCards.statementShownPhp). Pure.
+//
+// 2026-12-24 (a clerk on ₱25k was read as ₱12k, two more the same week):
+//   - A payday with no deposit is "no pay" only when their papers SHOW those days. Days no paper shows say nothing.
+//   - Deposits that say payroll / salary are pay on whatever day they land (the 5th and 20th, the 10th and 25th),
+//     and two payroll lines for one payday are added up. A 13th-month payday is left out of the month.
+//   - They can tell us their real paydays ("5th and 20th"): payOnDays works the figure out from the same deposits.
 
 export type PaydayOption = 'd1530' | 'end';
 export const PAYDAY_OPTIONS: PaydayOption[] = ['d1530', 'end'];
+export type PayRow = {
+   date: string;
+   amount: number;
+   /** The line itself says payroll or salary (and is not a loan or an advance). */
+   named?: boolean;
+};
+export type SeenRange = { from: string; to: string };
 
 /** A payday moves for weekends and holidays (the 15th paid on the 14th). */
 export const PAYDAY_WINDOW_DAYS = 3;
 /** Smaller than this is not a pay deposit. */
 export const MIN_PAY_PHP = 1000;
+/** Pay older than this says little about pay now. */
+export const PAY_LOOKBACK_DAYS = 120;
+/** Payroll lines this close together are one payday (pay on Friday, the allowance on Tuesday). */
+const ONE_PAYDAY_DAYS = 5;
+/** A payroll payday this many times the usual one has a 13th month or a bonus in it: not a normal month's pay. */
+const BONUS_TIMES = 2.5;
+/** Payroll lines under this share of the money in are not their income (the same rule as incomeDocs' pay line). */
+const NAMED_MIN_SHARE = 0.1;
+const DAYS_IN_MONTH = 30.4;
 
 const DAY_MS = 86_400_000;
 const ISO = /^\d{4}-\d{2}-\d{2}/;
 const iso = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
 const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+const plus = (day: string, n: number) => new Date(Date.parse(day) + n * DAY_MS).toISOString().slice(0, 10);
+const apart = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY_MS);
 
-/** The paydays from `from` to `to` (YYYY-MM-DD, inclusive): the 15th and 30th (or the month's last day), or the last day. */
-export const paydaysIn = (from: string, to: string, option: PaydayOption): string[] => {
+/** The days of the month each payday answer means (31 = the month's last day). */
+const OPTION_DAYS: Record<PaydayOption, number[]> = { d1530: [15, 30], end: [31] };
+
+/** The paydays from `from` to `to` (YYYY-MM-DD, inclusive): the 15th and 30th (or the month's last day), the last day, or the days given. */
+export const paydaysIn = (from: string, to: string, option: PaydayOption | readonly number[]): string[] => {
    if (!ISO.test(from) || !ISO.test(to) || from > to) return [];
+   const on = typeof option === 'string' ? OPTION_DAYS[option] : option;
    const out: string[] = [];
    let y = Number(from.slice(0, 4));
    let m = Number(from.slice(5, 7)) - 1;
    for (let guard = 0; guard < 24; guard++) {
       const end = lastDay(y, m);
-      const days = option === 'd1530' ? [15, Math.min(30, end)] : [end];
-      for (const d of days) {
+      for (const d of [...new Set(on.map((x) => Math.min(x, end)))].sort((a, b) => a - b)) {
          const day = iso(y, m, d);
          if (day >= from.slice(0, 10) && day <= to.slice(0, 10)) out.push(day);
       }
@@ -41,60 +68,179 @@ export const paydaysIn = (from: string, to: string, option: PaydayOption): strin
    return out;
 };
 
+/** The days of [from, to] that some paper shows, as day strings. */
+const daysSeen = (seen: readonly SeenRange[], from: string, to: string): number => {
+   let n = 0;
+   for (let d = from; d <= to; d = plus(d, 1)) if (seen.some((r) => d >= r.from && d <= r.to)) n += 1;
+   return n;
+};
+const allSeen = (seen: readonly SeenRange[], from: string, to: string) => daysSeen(seen, from, to) === apart(from, to) + 1;
+
+/** Their dated deposits, and the days their papers show (given, else the statement's dates, else the rows' own). */
+const prepare = (rows: readonly PayRow[], from: string | null, to: string | null, seen?: readonly SeenRange[] | null) => {
+   const dated = rows
+      .filter((r) => r.amount > 0 && ISO.test(String(r.date ?? '')))
+      .map((r) => ({ ...r, date: r.date.slice(0, 10) }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+   const given = (seen ?? []).filter((r) => ISO.test(r.from) && ISO.test(r.to) && r.from <= r.to).map((r) => ({ from: r.from.slice(0, 10), to: r.to.slice(0, 10) }));
+   const start = from && ISO.test(from) ? from.slice(0, 10) : dated[0]?.date;
+   const end = to && ISO.test(to) ? to.slice(0, 10) : dated.at(-1)?.date;
+   const shown = given.length ? given : start && end && start <= end ? [{ from: start, to: end }] : [];
+   if (!shown.length) return null;
+   return { dated, shown, start: shown.map((r) => r.from).sort()[0], end: shown.map((r) => r.to).sort().at(-1) as string };
+};
+
 /**
- * Monthly pay from the deposits on their paydays: for each payday, the biggest deposit of ₱1,000+ within 3 days
- * (each deposit counts once). A payday with nothing counts as no pay that day, except one whose window runs past
- * the statement's ends (the pay may simply not be on it yet). Null when no payday shows a deposit.
+ * For each payday: the biggest deposit of ₱1,000+ within 3 days (each deposit counts once), and the paydays that had
+ * none. `payroll` = when lines near the payday say payroll, those on the day nearest to it are the pay, added up (a
+ * 13th month the day after is not, nor is a bigger transfer).
  */
-export const paydayPayPhp = (
-   rows: Array<{ date: string; amount: number }>,
-   from: string | null,
-   to: string | null,
-   option: PaydayOption
-): number | null => {
-   const dated = rows.filter((r) => r.amount > 0 && ISO.test(String(r.date ?? '')));
-   const start = from && ISO.test(from) ? from.slice(0, 10) : dated.map((r) => r.date.slice(0, 10)).sort()[0];
-   const end = to && ISO.test(to) ? to.slice(0, 10) : dated.map((r) => r.date.slice(0, 10)).sort().at(-1);
-   if (!start || !end) return null;
-   const startMs = Date.parse(start);
-   const endMs = Date.parse(end);
+const onDays = (p: NonNullable<ReturnType<typeof prepare>>, days: readonly string[], payroll = false) => {
    const used = new Set<number>();
-   let total = 0;
-   let found = 0;
+   const paid: number[] = [];
    let expected = 0;
-   for (const day of paydaysIn(start, end, option)) {
-      const t = Date.parse(day);
-      let best = -1;
-      dated.forEach((r, i) => {
-         if (used.has(i) || r.amount < MIN_PAY_PHP) return;
-         const rt = Date.parse(r.date.slice(0, 10));
-         if (Math.abs(rt - t) > PAYDAY_WINDOW_DAYS * DAY_MS) return;
-         if (best < 0 || r.amount > dated[best].amount) best = i;
-      });
-      if (best >= 0) {
-         used.add(best);
-         total += dated[best].amount;
-         found += 1;
+   for (const day of days) {
+      const near = p.dated.flatMap((r, i) =>
+         !used.has(i) && r.amount >= MIN_PAY_PHP && Math.abs(apart(day, r.date)) <= PAYDAY_WINDOW_DAYS ? [{ ...r, i, off: Math.abs(apart(day, r.date)) }] : []
+      );
+      const says = payroll ? near.filter((r) => r.named).sort((a, b) => a.off - b.off) : [];
+      const take = says.length ? says.filter((r) => r.date === says[0].date) : near.reduce<typeof near>((best, r) => (!best.length || r.amount > best[0].amount ? [r] : best), []);
+      if (take.length) {
+         for (const r of take) used.add(r.i);
+         paid.push(take.reduce((s, r) => s + r.amount, 0));
          expected += 1;
-      } else if (t - PAYDAY_WINDOW_DAYS * DAY_MS >= startMs && t + PAYDAY_WINDOW_DAYS * DAY_MS <= endMs) {
+      } else if (allSeen(p.shown, plus(day, -PAYDAY_WINDOW_DAYS), plus(day, PAYDAY_WINDOW_DAYS))) {
          expected += 1;
       }
    }
-   if (!found || total <= 0) return null;
-   const perMonth = option === 'd1530' ? 2 : 1;
-   return Math.round((total / expected) * perMonth);
+   return { paid, total: paid.reduce((s, x) => s + x, 0), found: paid.length, expected };
+};
+/** The usual payday, and the ones that are not a 13th month or a bonus. */
+const withoutBonus = (paid: readonly number[]): number[] => {
+   const usual = [...paid].sort((a, b) => a - b)[Math.floor((paid.length - 1) / 2)];
+   return paid.filter((x) => x <= BONUS_TIMES * usual);
+};
+
+/**
+ * Monthly pay from the deposits that SAY payroll or salary, on whatever days they land. Lines within 5 days of each
+ * other are one payday. The month = the usual payday × how many there are in a month; a payday with a 13th month in
+ * it is left out, and a payday that is missing from days we can see counts as no pay. Null when there are fewer than
+ * two, when they are too small a part of the money in, or when they come about weekly (the caller's rule then). Pure.
+ */
+export const namedPayPhp = (
+   rows: readonly PayRow[],
+   from: string | null,
+   to: string | null,
+   option: PaydayOption,
+   seen?: readonly SeenRange[] | null
+): number | null => {
+   const p = prepare(rows, from, to, seen);
+   if (!p) return null;
+   const lines = p.dated.filter((r) => r.named && r.amount >= MIN_PAY_PHP);
+   const moneyIn = p.dated.reduce((s, r) => s + r.amount, 0);
+   if (!lines.length || lines.reduce((s, r) => s + r.amount, 0) < NAMED_MIN_SHARE * moneyIn) return null;
+   const events: Array<{ date: string; php: number }> = [];
+   for (const r of lines) {
+      const last = events.at(-1);
+      if (last && apart(last.date, r.date) <= ONE_PAYDAY_DAYS) last.php += r.amount;
+      else events.push({ date: r.date, php: r.amount });
+   }
+   // One payday alone does not say what is usual (a 13th month in December, doubled): the rule for any deposit then.
+   if (events.length < 2) return null;
+   const gaps = events.slice(1).map((e, i) => apart(events[i].date, e.date));
+   const middle = [...gaps].sort((a, b) => a - b)[Math.floor((gaps.length - 1) / 2)];
+   if (middle != null && middle < 10) return null;
+   // Twice a month when the deposits come that often, whatever they answered; otherwise as they answered.
+   const twice = middle != null && middle <= 20 ? true : option === 'd1530';
+   const every = twice ? DAYS_IN_MONTH / 2 : DAYS_IN_MONTH;
+   const kept = withoutBonus(events.map((e) => e.php));
+   let missed = 0;
+   events.slice(1).forEach((e, i) => {
+      missed += Math.max(0, Math.round((daysSeen(p.shown, plus(events[i].date, 1), plus(e.date, -1)) + 1) / every) - 1);
+   });
+   const edge = (n: number) => Math.max(0, Math.floor((n - PAYDAY_WINDOW_DAYS - 1) / every));
+   missed += edge(daysSeen(p.shown, p.start, plus(events[0].date, -1)));
+   missed += edge(daysSeen(p.shown, plus((events.at(-1) as { date: string }).date, 1), p.end));
+   const total = kept.reduce((s, x) => s + x, 0);
+   return Math.round((total / (kept.length + missed)) * (twice ? 2 : 1));
+};
+
+/**
+ * Monthly pay from the deposits on their paydays: the ones that say payroll or salary when there are any
+ * (namedPayPhp), else for each payday the biggest deposit of ₱1,000+ within 3 days (each deposit counts once). A
+ * payday with nothing counts as no pay that day, except one whose days are not all on their papers (the pay may
+ * simply not be on them). `seen` = the stretches their papers show, when they are not one whole period. Null when no
+ * payday shows a deposit. Pure.
+ */
+export const paydayPayPhp = (
+   rows: readonly PayRow[],
+   from: string | null,
+   to: string | null,
+   option: PaydayOption,
+   seen?: readonly SeenRange[] | null
+): number | null => {
+   const named = namedPayPhp(rows, from, to, option, seen);
+   if (named != null) return named;
+   const p = prepare(rows, from, to, seen);
+   if (!p) return null;
+   const r = onDays(p, paydaysIn(p.start, p.end, option));
+   if (!r.found || r.total <= 0) return null;
+   return Math.round((r.total / r.expected) * (option === 'd1530' ? 2 : 1));
 };
 
 /** The figure for each payday answer, for the read (only the ones with a figure). */
 export const paydayPayAll = (
-   rows: Array<{ date: string; amount: number }>,
+   rows: readonly PayRow[],
    from: string | null,
-   to: string | null
+   to: string | null,
+   seen?: readonly SeenRange[] | null
 ): Partial<Record<PaydayOption, number>> => {
    const out: Partial<Record<PaydayOption, number>> = {};
    for (const option of PAYDAY_OPTIONS) {
-      const php = paydayPayPhp(rows, from, to, option);
+      const php = paydayPayPhp(rows, from, to, option, seen);
       if (php != null) out[option] = php;
    }
    return out;
+};
+
+// ── the deposits kept on the read ───────────────────────────────────────────────────────────────────
+/** One deposit of ₱1,000+ kept on the read, so the paydays they tell us later can be worked out: day, pesos, says payroll. */
+export type KeptPay = { d: string; php: number; n?: 1 };
+export const KEPT_PAY_ROWS = 24;
+
+/** The biggest deposits of the last 120 days, oldest first (no names, no text), and the stretches the papers show. Pure. */
+export const keptPay = (rows: readonly PayRow[], seen: readonly SeenRange[]): { pay_rows: KeptPay[]; pay_seen: SeenRange[] } => ({
+   pay_rows: rows
+      .filter((r) => r.amount >= MIN_PAY_PHP && ISO.test(String(r.date ?? '')))
+      .sort((a, b) => Number(Boolean(b.named)) - Number(Boolean(a.named)) || b.amount - a.amount)
+      .slice(0, KEPT_PAY_ROWS)
+      .map((r) => ({ d: r.date.slice(0, 10), php: Math.round(r.amount), ...(r.named ? { n: 1 as const } : {}) }))
+      .sort((a, b) => a.d.localeCompare(b.d)),
+   pay_seen: seen.map((r) => ({ from: r.from, to: r.to })).slice(0, 20)
+});
+
+/**
+ * Monthly pay from the paydays THEY told us ("I'm paid on the 5th and 20th"), found in their own deposits: for each
+ * of those days the payroll lines nearest to it, else the biggest deposit within 3 days. A 13th month is left out.
+ * Counts only with a deposit on at least TWO paydays (one on its own could be any transfer): null = their papers do
+ * not show it. Pure.
+ */
+export const payOnDays = (
+   kept: { pay_rows?: readonly KeptPay[] | null; pay_seen?: readonly SeenRange[] | null },
+   days: readonly number[]
+): { php: number; paydays: number } | null => {
+   const on = [...new Set(days.filter((d) => Number.isInteger(d) && d >= 1 && d <= 31))];
+   if (!on.length || on.length > 4) return null;
+   const p = prepare(
+      (kept.pay_rows ?? []).map((r) => ({ date: r.d, amount: r.php, ...(r.n ? { named: true } : {}) })),
+      null,
+      null,
+      kept.pay_seen
+   );
+   if (!p) return null;
+   const r = onDays(p, paydaysIn(p.start, p.end, on), true);
+   if (r.found < 2) return null;
+   const pay = withoutBonus(r.paid);
+   const paydays = r.expected - (r.found - pay.length);
+   return { php: Math.round((pay.reduce((s, x) => s + x, 0) / paydays) * on.length), paydays: r.found };
 };

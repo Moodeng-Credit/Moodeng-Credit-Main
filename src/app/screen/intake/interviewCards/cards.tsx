@@ -154,7 +154,10 @@ export function AskCard({
 }) {
    const L = useL(lang);
    const [pick, setPick] = useState<string | null>(null);
-   const [typing, setTyping] = useState(false);
+   // Nothing to tap (they explain it in their own words): the box is open from the start.
+   const own = options.length === 0;
+   const [typed, setTyped] = useState(false);
+   const typing = own || typed;
    const [text, setText] = useState('');
    if (!said) return <Body />;
    let i = 0;
@@ -205,6 +208,18 @@ export function AskCard({
                      </button>
                   ))}
                </div>
+            ) : own ? (
+               <textarea
+                  aria-label={L('typeHere')}
+                  autoComplete="off"
+                  className="field rise"
+                  maxLength={500}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder={L('typeHere')}
+                  rows={3}
+                  style={rise(i++)}
+                  value={text}
+               />
             ) : (
                <input
                   aria-label={L('typeHere')}
@@ -218,11 +233,11 @@ export function AskCard({
                />
             )}
             {allowType && !typing ? (
-               <button className="link rise" onClick={() => (setTyping(true), setPick(null))} style={rise(i++)} type="button">
+               <button className="link rise" onClick={() => (setTyped(true), setPick(null))} style={rise(i++)} type="button">
                   {L('typeInstead')}
                </button>
             ) : null}
-            {onVideo && !typing ? (
+            {onVideo && (own || !typing) ? (
                <button className="link rise" onClick={onVideo} style={rise(i++)} type="button">
                   {L('byVideo')}
                </button>

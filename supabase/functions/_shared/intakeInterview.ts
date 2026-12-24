@@ -25,6 +25,7 @@ import {
    lowerBand,
    halfMonthPay,
    netPayPhp,
+   payHistoryRead,
    proofIsHistory,
    proofRead,
    readFor,
@@ -121,6 +122,65 @@ export const MAX_VIDEO_TRIES = 2;
 export const VIDEO_SECONDS = 45;
 export const SHOW_SECONDS = 30;
 
+// ── engine 2: they explain, and we ask on (George, 2026-12-24) ──────────────────────────────────────
+// "If there are misreadings, have the user explain it away" and "the AI has to follow up past just one question".
+// The rules an interview is played by are fixed when it starts (intake_interviews.engine), so one that is under way
+// and every saved one replay exactly as they were played:
+//   1 = the rules before 2026-12-24 (one answer settles a follow-up, or it is asked once more);
+//   2 = every follow-up has "That's not right, let me explain"; an answer in their own words is read by our AI on the
+//       server, which may ask on (follow:<what>:t2, :t3 …) until it makes sense; paydays they tell us are looked up in
+//       their own papers;
+//   3 = 2, and at the end one open question our AI picks from all they told and showed us (app only).
+export type Engine = 1 | 2 | 3;
+/** The newest rules this copy can play. */
+export const ENGINE: Engine = 3;
+/** Questions on one subject, the first one included. */
+export const MAX_TURNS = 4;
+/** The open question at the end is a last word, not an interrogation: one turn fewer. */
+export const maxTurns = (on: ContraId | 'open') => (on === 'open' ? MAX_TURNS - 1 : MAX_TURNS);
+/** Follow-on questions in one interview, over all subjects (on top of the usual number of questions). */
+export const MAX_EXTRA = 6;
+export const OPEN_QID = 'follow:open';
+/** Why the two did not fit, as our AI understood their words. Fixed words: the code and the team line use them, never free text. */
+export const EXPLAIN_REASONS = {
+   paydays: 'paid on other days than we counted',
+   missing_page: 'part of the history is not in what they sent',
+   amount_misread: 'we read an amount wrong',
+   other_account: 'the rest is in another account',
+   cash: 'the rest comes in cash',
+   sales: 'the bigger figure was sales',
+   old_paper: 'the paper is from another time',
+   someone_else: 'someone else’s money or someone else used it',
+   one_time: 'a one-time payment',
+   changed_job: 'changed jobs or pay',
+   irregular: 'the pay changes from month to month',
+   other: 'another reason',
+   unclear: 'not clear from their words'
+} as const;
+export type ExplainReason = keyof typeof EXPLAIN_REASONS;
+/**
+ * What our AI made of ONE answer in a follow-up (worked out once, on the server, and kept on the step, so the phone and
+ * the server's replay go on the same way). It only says what they mean and what to ask next. Every figure is worked out
+ * in code: `fix` = the pay found in their own papers on the paydays they gave (paydayPay.payOnDays).
+ */
+export type ExplainRead = {
+   /** Our AI gave nothing usable: the rules go on as in engine 1. */
+   failed?: boolean;
+   reason: ExplainReason;
+   /** The tap answer their words come to, if one. */
+   pick: string | null;
+   /** The next question, in their language. Null = it makes sense now (or there is nothing more to ask). */
+   ask: string | null;
+   /** Tap answers for that question (none = they type or record). */
+   choices: string[];
+   fix: { php: number; days: number[] } | null;
+};
+/**
+ * The follow-on question that is open now. ask null = the rule-written "What did we get wrong?"; easy = they had no words
+ * for that one ("ewan ko po"), so the same thing with answers to tap.
+ */
+export type Thread = { on: ContraId | 'open'; turn: number; ask: string | null; choices: string[]; easy?: true };
+
 /** What Gemini read from one recorded answer (the server validates the shape; intakeInterviewAi.ts). */
 export type VideoRead = {
    answers: boolean;
@@ -148,6 +208,10 @@ export type VideoRead = {
    pick: string | null;
    auth: { reading: boolean; prompted: boolean; lying_down: boolean; person_visible: boolean | null };
    show: { visible: string; matches: boolean | null } | null;
+   /** Days of the month they say they are paid ("the 5th and the 20th"). Absent on older reads. */
+   paydays?: number[];
+   /** Engine 2: the pay found in their own papers on those days, worked out by the server. */
+   fix?: { php: number; days: number[] } | null;
 };
 
 /** What the proofs show, worked out by the server from its own reads (never the phone's). */
@@ -184,6 +248,8 @@ export type Evidence = {
     * out over its days, and the most they said on the income cards. Null = an ordinary wallet, or nothing said.
     */
    wallet: { inPhp: number; outPhp: number; days: number; saidTop: number } | null;
+   /** The biggest deposits in the history the pay figure comes from, by date (shown to them so they can say what we missed). Absent on older reads. */
+   deposits?: Array<{ d: string; php: number }>;
    desperation: Partial<DesperationInput>;
 };
 export const NO_EVIDENCE: Evidence = {
@@ -259,6 +325,11 @@ export type InterviewState = {
       keptRounds: number;
       /** A small amount with no day / week / month: the unit is asked back. */
       unitPhp: number | null;
+      /** Engine 2: the pay a month found in their own papers on the paydays they told us, and those days. */
+      shownFix?: number | null;
+      payDays?: number[] | null;
+      /** The same figure when our AI's look came too late to change what was asked: only for the person who decides. */
+      lateFix?: number | null;
    };
    asked: number;
    videos: number;
@@ -275,7 +346,15 @@ export type InterviewState = {
    needToday: boolean;
    closed: null | 'complete' | 'cap' | 'silence';
    last: StepLog | null;
+   // Engine 2 and up only (absent on a state played by the rules before).
+   engine?: Engine;
+   thread?: Thread | null;
+   /** Follow-on questions asked so far (they do not use up the usual questions). */
+   extra?: number;
+   /** Engine 3: the open question was asked, or there was nothing to ask. */
+   openDone?: boolean;
 };
+const engineOf = (s: Pick<InterviewState, 'engine'>): Engine => s.engine ?? 1;
 
 const openFact = (): FactState => ({ status: null, value: null, tries: 0, via: null, partial: null, explicit: false });
 export const emptyState = (): InterviewState => ({
@@ -348,6 +427,13 @@ export const nameMatches = (holder: string | null | undefined, account: string |
    if (!a.length || !b.size) return null;
    return a.some((w) => b.has(w));
 };
+/** The four biggest of the deposits kept with the pay figure, by date. Pure. */
+export const biggestDeposits = (rows: ReadonlyArray<{ d: string; php: number }>): Array<{ d: string; php: number }> =>
+   [...rows]
+      .sort((x, y) => y.php - x.php || (x.d < y.d ? 1 : -1))
+      .slice(0, 4)
+      .sort((x, y) => (x.d < y.d ? -1 : 1))
+      .map((r) => ({ d: r.d, php: r.php }));
 /**
  * The evidence the interview works from, out of the income cards' answers and the server's reads (with the
  * history facts the reader worked out in code: largest transfers in, dates covered, betting, lender
@@ -393,6 +479,7 @@ export const evidenceOf = (
    const flagged = [gcash, proof].map((r) => r?.wallet).find((w) => w && w.interview && (w.business || w.passing)) ?? null;
    const keepTop = band ? (band.hi ?? (band.lo > 0 ? band.lo * 2 : null)) : null;
    const saidTop = Math.max(a.work === 'sell' && a.sales ? a.sales : 0, keepTop ?? 0);
+   const paidIn = payHistoryRead(a, reads);
    const rest: Partial<Evidence> & { accountName?: string | null } = { ...extra };
    const extraPressure = extra.desperation;
    delete rest.accountName;
@@ -437,6 +524,7 @@ export const evidenceOf = (
       leftOverPhp: costsPay != null && rent != null && bills != null ? costsPay - rent - bills - debts : null,
       lateBill: a.late ? (a.late.v === 'no' ? 'none' : a.late.v === 'little' ? 'under2' : 'over2') : null,
       wallet: flagged && saidTop > 0 ? { inPhp: flagged.in_php, outPhp: flagged.out_php, days: flagged.days, saidTop } : null,
+      ...(paidIn ? { deposits: biggestDeposits(paidIn.read.pay_rows ?? []) } : {}),
       ...rest,
       desperation: {
          lateBills: a.late ? a.late.v !== 'no' : null,
@@ -507,7 +595,7 @@ export const evidenceTimeline = (
  * photo already on file); when the saved steps after it fit that better, it is replayed that way, so those
  * rows still match. `rest` = every saved step (the ones after i are looked at). Pure.
  */
-export type SavedAnswer = { qid: string; raw: RawAnswer; ai?: AiRead };
+export type SavedAnswer = { qid: string; raw: RawAnswer; ai?: AiRead; explain?: ExplainRead };
 export const replayStep = (
    state: InterviewState,
    at: readonly Evidence[],
@@ -517,9 +605,12 @@ export const replayStep = (
 ): InterviewState | null => {
    const q = nextQuestion(state, at[i], 'en');
    if (q.done || q.id !== step.qid) return null;
-   const now = applyAnswer(state, at[i + 1], step.raw, step.ai, at[i]);
-   if (!PHOTO_QUESTION_CARD[step.qid] || i + 1 >= rest.length) return now;
-   const before = applyAnswer(state, at[i + 1], step.raw, step.ai);
+   const now = applyAnswer(state, at[i + 1], step.raw, step.ai, at[i], step.explain);
+   // Our AI's read of their explanation reached the server but not the phone (a dropped line): the phone went on
+   // without it. The later steps say which of the two happened.
+   const lost = Boolean(step.explain && !step.explain.failed);
+   if (!(PHOTO_QUESTION_CARD[step.qid] || lost) || i + 1 >= rest.length) return now;
+   const before = lost ? applyAnswer(state, at[i + 1], step.raw, step.ai, at[i]) : applyAnswer(state, at[i + 1], step.raw, step.ai);
    // How many of the later steps match their question from here.
    const matched = (from: InterviewState) => {
       let s = from;
@@ -528,18 +619,23 @@ export const replayStep = (
          const nq = nextQuestion(s, at[j], 'en');
          if (nq.done) break;
          if (nq.id !== rest[j].qid) continue;
-         s = applyAnswer(s, at[j + 1], rest[j].raw, rest[j].ai, at[j]);
+         s = applyAnswer(s, at[j + 1], rest[j].raw, rest[j].ai, at[j], rest[j].explain);
          n += 1;
       }
       return n;
    };
-   return matched(before) > matched(now) ? before : now;
+   if (matched(before) <= matched(now)) return now;
+   // The look came late, but the paydays it found are still theirs: kept for the figure and for the person who
+   // decides (intakePlacement.ts), without changing which questions they were asked.
+   const fix = step.explain?.fix;
+   return fix ? { ...before, story: { ...before.story, payDays: fix.days, lateFix: fix.php } } : before;
 };
 
 const PAYDAY_FROM_FAM: Record<string, PaydayId> = { start: 'end', d15: 'd1530', end: 'end', changes: 'changes' };
 /** The state the interview starts from: every fact the income cards already answered is filled in, so only what is missing or contradicted is asked. */
-export const seedState = (a: IntakeAnswers = {}, ev: Evidence = NO_EVIDENCE): InterviewState => {
+export const seedState = (a: IntakeAnswers = {}, ev: Evidence = NO_EVIDENCE, engine: Engine = 1): InterviewState => {
    const s = emptyState();
+   if (engine > 1) s.engine = engine;
    const kept = keptPhp(a);
    const band = a.band ? BANDS[a.band] : null;
    // A band is a range: its lower end is what they claimed, unless the proof's figure sits inside the band
@@ -561,7 +657,14 @@ export const seedState = (a: IntakeAnswers = {}, ev: Evidence = NO_EVIDENCE): In
    if (a.people) said(s, 'household', a.people, 'card');
    if (a.debts) said(s, 'debts', a.debts.has === 'yes' ? (a.debts.monthly ?? 'yes') : 0, 'card');
    const m = a.mismatch2?.v ?? a.mismatch?.v;
-   if (m) {
+   if (m === 'not_right') {
+      // "That's not right, let me explain" on the income card: they explain first (rules before engine 2: the usual question comes).
+      if (engine > 1) {
+         const line = findContradictions(storyOf(s, ev)).find((c) => c.id === 'said_vs_shown')?.line ?? 'Said more than the proof shows';
+         s.contras.said_vs_shown = { tries: 1, status: 'unresolved', line, answer: SAYS_NOT_RIGHT };
+         s.thread = { on: 'said_vs_shown', turn: 2, ask: null, choices: [] };
+      }
+   } else if (m) {
       said(s, 'gap', m, 'card');
       s.contras.said_vs_shown = { tries: 1, status: 'resolved', line: '', answer: m };
       if (m === 'cash') flag(s, 'rest_in_cash');
@@ -577,8 +680,11 @@ export const seedState = (a: IntakeAnswers = {}, ev: Evidence = NO_EVIDENCE): In
 
 // ── what the engine derives ─────────────────────────────────────────────────────────────────────────
 /** The proof's monthly figure, unless they told us the big transfer is not (all) their pay. */
-export const provenOf = (s: InterviewState, ev: Evidence): number | null =>
-   ev.provenPhp && ev.provenPhp > 0 && !s.story.lumpExcluded ? ev.provenPhp : null;
+export const provenOf = (s: InterviewState, ev: Evidence): number | null => {
+   if (!ev.provenPhp || ev.provenPhp <= 0 || s.story.lumpExcluded) return null;
+   // Engine 2: the pay found in the same papers on the paydays they told us, when that is more.
+   return Math.max(ev.provenPhp, s.story.shownFix ?? 0);
+};
 /** The figure the tier follows: the LOWER of said and shown; said alone is capped at tier 2. Null = nothing to go on. */
 export const usedPhp = (s: InterviewState, ev: Evidence): number | null => {
    const p = provenOf(s, ev);
@@ -625,10 +731,12 @@ export const openContradictions = (s: InterviewState, ev: Evidence): Contradicti
 export const limitsOf = (s: InterviewState, ev: Evidence) => {
    const route = routeOf(s, ev);
    const contra = Object.keys(s.contras).length > 0 || openContradictions(s, ev).length > 0;
+   // Follow-on questions never use up the usual ones.
+   const extra = s.extra ?? 0;
    if (route === 'low')
       return {
          route,
-         total: 12,
+         total: 12 + extra,
          videoCeiling: 7,
          base: ['v_work', 'v_pay', 'v_costs'] as VideoId[],
          show: true,
@@ -637,11 +745,11 @@ export const limitsOf = (s: InterviewState, ev: Evidence) => {
          bill: !ev.billWaived
       };
    if (route === 'middle')
-      return { route, total: 10, videoCeiling: 3, base: ['v_workpay'] as VideoId[], show: false, history: true, bill: false };
+      return { route, total: 10 + extra, videoCeiling: 3, base: ['v_workpay'] as VideoId[], show: false, history: true, bill: false };
    // The two top bands: the 30-day history only when something does not add up, or (statement rule) always.
    return {
       route,
-      total: s.videos > 0 || contra ? 10 : 8,
+      total: (s.videos > 0 || contra ? 10 : 8) + extra,
       videoCeiling: 2,
       base: [] as VideoId[],
       show: false,
@@ -847,6 +955,16 @@ export const UI_COPY = {
    addPhoto: { en: 'Add a photo', fil: 'Maglagay ng photo' },
    noPhoto: { en: 'I don’t have one right now', fil: 'Wala ako nito ngayon' },
    typeInstead: { en: 'Type it instead', fil: 'I-type na lang' },
+   // Engine 2 (2026-12-24). FIL: native check
+   notRight: { en: 'That’s not right, let me explain', fil: 'Mali iyan, ipapaliwanag ko' },
+   whatWrong: {
+      en: 'Okay, sorry about that! What did we get wrong? Tell me in your own words.',
+      fil: 'Okay, pasensya na! Ano ang mali namin? Ikuwento mo sa sarili mong salita.'
+   },
+   whichOne: { en: 'That’s okay. Which one is closest?', fil: 'Okay lang. Alin dito ang pinakamalapit?' },
+   missedPay: { en: 'You missed some of my pay', fil: 'May sahod akong hindi ninyo nabilang' },
+   ownWords: { en: 'Any language is okay.', fil: 'Okay kahit anong wika.' },
+   weSaw: { en: 'Money in we saw: {x}', fil: 'Mga pumasok na nakita namin: {x}' },
    progress: { en: '{n} of about {of}', fil: '{n} sa mga {of}' },
    thanks: { en: 'Thank you. That’s all we need for now.', fil: 'Salamat. Iyan lang ang kailangan namin sa ngayon.' },
    welcomeBack: { en: 'Welcome back. Let’s pick up where we stopped.', fil: 'Welcome back. Ituloy natin kung saan tayo huminto.' }
@@ -892,6 +1010,10 @@ export type Question =
         last: boolean;
         progress: { n: number; of: number };
         template: FollowTemplate | null;
+        /** Engine 2: which question on this subject it is (2 = the first follow-on). Absent on every other question. */
+        turn?: number;
+        /** They had no words for "What did we get wrong?": the usual answers to tap, settled like on the first question. */
+        easy?: true;
      }
    | { done: true; why: 'complete' | 'cap' | 'closed' };
 type Ask = Extract<Question, { done: false }>;
@@ -979,6 +1101,9 @@ const followAsk = (s: InterviewState, ev: Evidence, c: Contradiction, lang: ILan
    const text = c.ask[Math.min(1, tries)][lang];
    const options = c.options.map((x) => ({ id: x.id, label: x.label[lang] }));
    const lim = limitsOf(s, ev);
+   const explains = engineOf(s) > 1;
+   // What we counted, so they can see what we missed.
+   const saw = explains && c.id === 'said_vs_shown' && ev.deposits?.length ? depositLine(ev.deposits, lang) : null;
    return {
       done: false,
       id: `follow:${c.id}`,
@@ -990,8 +1115,8 @@ const followAsk = (s: InterviewState, ev: Evidence, c: Contradiction, lang: ILan
       level: (tries + 1) as 1 | 2,
       mode: 'tap',
       text: `${last ? UI_COPY.last[lang] : ''}${text}`,
-      sub: s.videos < lim.videoCeiling ? UI_COPY.followSub[lang] : UI_COPY.tapOrType[lang],
-      options,
+      sub: saw ?? (s.videos < lim.videoCeiling ? UI_COPY.followSub[lang] : UI_COPY.tapOrType[lang]),
+      options: explains ? withNotRight(options, lang) : options,
       allowType: true,
       allowVideo: s.videos < lim.videoCeiling,
       allowPhoto: false,
@@ -1009,6 +1134,70 @@ const followAsk = (s: InterviewState, ev: Evidence, c: Contradiction, lang: ILan
       }
    };
 };
+/** "That's not right, let me explain", before "I'm not sure". Pure. */
+export const withNotRight = (options: Array<{ id: string; label: string }>, lang: ILang) => {
+   if (options.some((x) => x.id === 'not_right')) return options;
+   // Second, so it is on a small phone without scrolling: a wrong read is the first thing to hear about.
+   return [...options.slice(0, 1), { id: 'not_right', label: UI_COPY.notRight[lang] }, ...options.slice(1)];
+};
+const MONTHS: Record<ILang, string[]> = {
+   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+   fil: ['Ene', 'Peb', 'Mar', 'Abr', 'May', 'Hun', 'Hul', 'Ago', 'Set', 'Okt', 'Nob', 'Dis']
+};
+const depositLine = (rows: ReadonlyArray<{ d: string; php: number }>, lang: ILang) =>
+   fill(UI_COPY.weSaw[lang], {
+      x: rows.map((r) => `${MONTHS[lang][Number(r.d.slice(5, 7)) - 1] ?? ''} ${Number(r.d.slice(8, 10))} ${peso(r.php)}`).join(' · ')
+   });
+/** The answers to tap when they had no words of their own: "you missed some of my pay", then the usual ones. */
+const MISSED = 'missed';
+const easyOptions = (s: InterviewState, ev: Evidence, on: Thread['on'], lang: ILang) => {
+   const usual = findContradictions(storyOf(s, ev)).find((x) => x.id === on)?.options ?? [];
+   return usual.length
+      ? [
+           ...(on === 'said_vs_shown' ? [{ id: MISSED, label: UI_COPY.missedPay[lang] }] : []),
+           ...usual.filter((x) => x.id !== 'unsure' && x.id !== 'not_right').map((x) => ({ id: x.id, label: x.label[lang] }))
+        ]
+      : [];
+};
+/** Engine 2: the follow-on question that is open now. */
+const threadAsk = (s: InterviewState, ev: Evidence, t: Thread, lang: ILang): Omit<Ask, 'progress'> => {
+   const video = s.videos < limitsOf(s, ev).videoCeiling;
+   const options = t.easy ? easyOptions(s, ev, t.on, lang) : t.choices.map((label, i) => ({ id: `c${i + 1}`, label }));
+   return {
+      done: false,
+      id: `follow:${t.on}:t${t.turn}`,
+      kind: 'follow',
+      fact: null,
+      video: null,
+      contra: t.on === 'open' ? null : t.on,
+      photo: null,
+      level: Math.min(3, t.turn) as 1 | 2 | 3,
+      mode: 'tap',
+      text: t.ask ?? (t.easy ? UI_COPY.whichOne : UI_COPY.whatWrong)[lang],
+      sub: options.length
+         ? video
+            ? UI_COPY.followSub[lang]
+            : UI_COPY.tapOrType[lang]
+         : // "What did we get wrong?": the pay we read is in front of them, so they can point at what is missing.
+           !t.ask && t.on === 'said_vs_shown' && ev.deposits?.length
+           ? `${depositLine(ev.deposits, lang)}. ${UI_COPY.ownWords[lang]}`
+           : UI_COPY.ownWords[lang],
+      options,
+      allowType: true,
+      allowVideo: video,
+      allowPhoto: false,
+      maxSeconds: VIDEO_SECONDS,
+      last: false,
+      template: null,
+      turn: t.turn,
+      ...(t.easy ? { easy: true as const } : {})
+   };
+};
+/** Engine 3: the open question. Its words are our AI's, kept by the server (followWording); without them it is skipped. */
+const openAsk = (s: InterviewState, ev: Evidence): Omit<Ask, 'progress'> => ({
+   ...threadAsk(s, ev, { on: 'open', turn: 1, ask: '', choices: [] }, 'en'),
+   id: OPEN_QID
+});
 const videoAsk = (s: InterviewState, v: VideoId, lang: ILang): Omit<Ask, 'progress'> => {
    const st = s.vids[v];
    const tries = st?.tries ?? 0;
@@ -1136,15 +1325,21 @@ const pick = (s: InterviewState, ev: Evidence, lang: ILang): Omit<Ask, 'progress
 export const nextQuestion = (s: InterviewState, ev: Evidence, lang: ILang = 'en'): Question => {
    if (s.closed) return { done: true, why: 'closed' };
    const lim = limitsOf(s, ev);
+   const extra = s.extra ?? 0;
+   // A subject that is open is finished first.
+   if (s.thread) return { ...threadAsk(s, ev, s.thread, lang), progress: { n: Math.max(1, s.asked - extra), of: lim.total - extra } };
    if (s.asked >= lim.total) return { done: true, why: 'cap' };
    const q = pick(s, ev, lang);
+   if (!q && engineOf(s) > 2 && !s.openDone && s.asked < lim.total - 1)
+      return { ...openAsk(s, ev), progress: { n: Math.max(1, s.asked - extra), of: lim.total - extra } };
    if (!q) return { done: true, why: s.asked >= lim.total - 1 ? 'cap' : 'complete' };
    const left =
       FACTS.filter((f) => f !== 'gap' && factNeeded(s, ev, f)).length +
       (['v_work', 'v_pay', 'v_costs', 'v_workpay', 'v_show'] as VideoId[]).filter((v) => videoDue(s, ev, v)).length +
       Math.min(MAX_FOLLOWS - s.follows, openContradictions(s, ev).length) +
       (photoDue(s, ev) ? 1 : 0);
-   return { ...q, progress: { n: s.asked + 1, of: Math.min(lim.total, Math.max(s.asked + 1, s.asked + Math.max(1, left))) } };
+   const n = s.asked + 1 - extra;
+   return { ...q, progress: { n, of: Math.min(lim.total - extra, Math.max(n, n - 1 + Math.max(1, left))) } };
 };
 
 // ── answers ─────────────────────────────────────────────────────────────────────────────────────────
@@ -1300,8 +1495,55 @@ export const needsAi = (s: InterviewState, ev: Evidence, raw: RawAnswer): boolea
       const u = understand(q.fact, raw.text);
       return !(u.value !== undefined || u.partial !== undefined || u.unit !== undefined || u.dontKnow || u.refuse || u.same);
    }
-   if (q.kind === 'follow') return !isDontKnow(raw.text) && !followPick(q, raw.text);
+   // Engine 2: a follow-up is read by the longer look instead (needsExplain).
+   if (q.kind === 'follow') return engineOf(s) < 2 && !isDontKnow(raw.text) && !followPick(q, raw.text);
    return false;
+};
+
+/** Taps that settle a follow-up by themselves, or after which the engine itself asks the next thing (what is left after costs, the other account). */
+const SETTLED: Partial<Record<ContraId, readonly string[]>> = {
+   said_vs_shown: ['proof_right', 'sales', 'other_account'],
+   video_vs_said: ['use_low', 'use_high'],
+   betting_seen: ['bet_yes'],
+   sales_vs_keep: ['sales', 'keep'],
+   pay_pattern: ['daily'],
+   dates: ['proof_old'],
+   show_mismatch: ['show_again']
+};
+/** No words to read: a shrug, a refusal, "I don't know". */
+const saysNothing = (text: string) => isEmojiOnly(text) || text.trim().length < 2 || isDontKnow(text) || isRefuse(text);
+/** The tap answer a typed or numbered answer is, word for word, on this question. */
+const typedTap = (q: Ask, raw: Extract<RawAnswer, { kind: 'text' }>): string | null => {
+   const at = q.options.length
+      ? parseOptionPick(
+           raw.text,
+           q.options.map((x) => x.label)
+        )
+      : null;
+   return at != null && (raw.numbered || !/^\s*\d+\s*$/.test(raw.text)) ? q.options[at].id : null;
+};
+/** Months or a monthly amount the parser reads by itself (no AI needed for a number). */
+const typedNumber = (q: Ask, text: string) => {
+   const p = q.turn ? null : followPick(q, text);
+   return p && p.months != null && (p.id === 'months' || p.id === 'amount') ? p : null;
+};
+/** Engine 2: is this answer read by our AI on the server (what they mean, and whether to ask on)? The phone and the server ask this same rule. */
+export const needsExplain = (s: InterviewState, ev: Evidence, raw: RawAnswer): boolean => {
+   if (engineOf(s) < 2) return false;
+   const q = nextQuestion(s, ev, 'en');
+   if (q.done || q.kind !== 'follow') return false;
+   if (raw.kind === 'video') return Boolean(raw.read && raw.read.heard !== false);
+   if (raw.kind === 'photo') return false;
+   const id = raw.kind === 'option' ? raw.id : typedTap(q, raw);
+   if (id)
+      return !(
+         id === 'unsure' ||
+         id === 'not_right' ||
+         id === 'skip' ||
+         /^months_\d+$/.test(id) ||
+         ((!q.turn || q.easy) && q.contra != null && SETTLED[q.contra]?.includes(id))
+      );
+   return raw.kind === 'text' && !saysNothing(raw.text) && !typedNumber(q, raw.text);
 };
 
 /** "ay mali, 15k pala sweldo ko" while another fact is being asked: a correction to the kept amount. */
@@ -1358,7 +1600,7 @@ export const settleVideoPick = (q: Question, read: VideoRead): VideoRead => {
 };
 
 /** What one recorded answer adds to the story and the facts. */
-const absorb = (s: InterviewState, ev: Evidence, r: VideoRead) => {
+const absorb = (s: InterviewState, ev: Evidence, r: VideoRead, about: VideoId | null = null) => {
    s.video.seconds += Math.max(0, Math.round(r.seconds || 0));
    if (r.lang && !s.video.langs.includes(r.lang)) s.video.langs.push(r.lang);
    if (r.auth?.reading) s.video.reading = true;
@@ -1384,7 +1626,10 @@ const absorb = (s: InterviewState, ev: Evidence, r: VideoRead) => {
       if (!Number.isFinite(a.php) || a.php <= 0) continue;
       const monthly =
          a.per && a.per !== 'project' && a.per !== 'total' ? toMonthly(a.php, a.per) : a.per == null && a.php >= 3000 ? a.php : null;
-      if ((a.what === 'pay' || a.what === 'keep') && monthly != null) {
+      // Engine 2: "what is left after my bills" (the costs question) is not what they earn (2026-12-24: ₱5,000 left was
+      // set against ₱20,000 a month and asked about as if they had changed their story).
+      const left = engineOf(s) > 1 && about === 'v_costs';
+      if ((a.what === 'pay' || a.what === 'keep') && monthly != null && !left) {
          s.story.videoMonthly = s.story.videoMonthly == null ? monthly : Math.min(s.story.videoMonthly, monthly);
          if (s.story.saidMonthly == null) setKept(s, monthly, 'video');
       }
@@ -1395,6 +1640,13 @@ const absorb = (s: InterviewState, ev: Evidence, r: VideoRead) => {
       s.story.showVisible = r.show.visible;
       s.story.showMatches = r.show.matches;
    }
+   if (engineOf(s) > 1 && r.fix) payFound(s, ev, r.fix);
+};
+/** Engine 2: the pay in their own papers on the paydays they told us. Only ever a higher figure than the one we read. */
+const payFound = (s: InterviewState, ev: Evidence, fix: { php: number; days: number[] }) => {
+   if (!(fix.php > (ev.provenPhp ?? 0)) || !fix.days.length) return;
+   s.story.shownFix = fix.php;
+   s.story.payDays = fix.days;
 };
 
 const resolveContra = (s: InterviewState, ev: Evidence, c: Contradiction, id: string, months: number | undefined, via: Via): boolean => {
@@ -1549,7 +1801,15 @@ const resolveContra = (s: InterviewState, ev: Evidence, c: Contradiction, id: st
  * has it). The answer belongs to the question that was asked (hotfix 2026-12-01: worked out from the new
  * evidence, a photo at the history question was logged against the next question).
  */
-export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer, ai?: AiRead, asked: Evidence = ev): InterviewState => {
+export const applyAnswer = (
+   state: InterviewState,
+   ev: Evidence,
+   raw: RawAnswer,
+   ai?: AiRead,
+   asked: Evidence = ev,
+   /** Engine 2: what our AI made of this answer (needsExplain). Missing = it gave nothing. */
+   explain?: ExplainRead
+): InterviewState => {
    const q = nextQuestion(state, asked, 'en');
    if (q.done) return state;
    const s = clone(state);
@@ -1657,7 +1917,7 @@ export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer,
          log.seconds = Math.round(answer.read.seconds || 0);
          log.lang = answer.read.lang;
          log.how = 'video';
-         absorb(s, ev, answer.read);
+         absorb(s, ev, answer.read, v);
          if (answer.read.heard === false) {
             log.parsed = 'not heard';
             bumpVideo(s, v, false, true, true);
@@ -1712,6 +1972,7 @@ export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer,
       return s;
    }
 
+   if (q.kind === 'follow' && engineOf(state) > 1) return applyTurn(state, s, ev, q, answer, explain, log);
    if (q.kind === 'follow' && q.contra) {
       const c = findContradictions(storyOf(state, ev)).find((x) => x.id === q.contra) as Contradiction;
       s.follows += 1;
@@ -1873,6 +2134,144 @@ export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer,
    return s;
 };
 
+const SAYS_NOT_RIGHT = 'it is not right';
+/**
+ * Engine 2: one answer in a follow-up, the first question on a subject or a later one. A tap that settles it settles it.
+ * Everything else was read by our AI (explain): it may come to one of the tap answers, name paydays we then find in
+ * their papers, and ask on. What is still open at the end stays open for the team, with why: an explanation by itself
+ * never clears anything and never counts against them.
+ */
+function applyTurn(
+   state: InterviewState,
+   s: InterviewState,
+   ev: Evidence,
+   q: Ask,
+   answer: RawAnswer,
+   explain: ExplainRead | undefined,
+   log: StepLog
+): InterviewState {
+   const on: ContraId | 'open' = q.contra ?? 'open';
+   const turn = q.turn ?? 1;
+   s.thread = null;
+   if (turn === 1 && on !== 'open') s.follows += 1;
+   else s.extra = (s.extra ?? 0) + 1;
+   if (on === 'open') s.openDone = true;
+   const found = on === 'open' ? null : (findContradictions(storyOf(state, ev)).find((x) => x.id === on) ?? null);
+   const c: Contradiction | null =
+      on === 'open' ? null : (found ?? { id: on, a: { what: '', php: null }, b: { what: '', php: null }, line: s.contras[on]?.line ?? '', ask: [UI_COPY.whatWrong, UI_COPY.whatWrong], options: [] });
+   /** Left open for the team, with what they said it is. */
+   const leave = (answered: string | null) => {
+      if (!c) return;
+      const st = s.contras[c.id];
+      s.contras[c.id] = { tries: Math.max(1, st?.tries ?? 0), status: 'unresolved', line: c.line, answer: answered };
+   };
+   const settle = (id: string, months: number | undefined, via: Via): boolean => {
+      if (!c) return false;
+      // Saying it differently while explaining is not "changing the story".
+      const changed = s.changed;
+      const ok = resolveContra(s, ev, c, id, months, via);
+      s.changed = changed;
+      return ok;
+   };
+   const askOn = (ask: string | null, choices: string[]) => {
+      s.thread = { on, turn: turn + 1, ask, choices };
+   };
+   const room = turn < maxTurns(on) && (s.extra ?? 0) < MAX_EXTRA;
+
+   let id: string | null = null;
+   let months: number | undefined;
+   let via: Via = 'tap';
+   let nothing = false;
+   if (answer.kind === 'option') {
+      id = answer.id;
+      log.how = 'buttons';
+   } else if (answer.kind === 'video') {
+      via = 'video';
+      s.videos += 1;
+      s.video.retakes += answer.retakes ?? 0;
+      log.retakes = answer.retakes ?? 0;
+      const r = answer.read;
+      if (r && r.heard !== false) {
+         log.how = 'video';
+         log.seconds = Math.round(r.seconds || 0);
+         log.lang = r.lang;
+         absorb(s, ev, r);
+         id = r.pick && c?.options.some((x) => x.id === r.pick) ? r.pick : r.role === 'foreman' && c?.options.some((x) => x.id === 'team') ? 'team' : null;
+         months = r.months ?? undefined;
+         if (!id && months != null && (on === 'lump_vs_rate' || on === 'dates')) id = 'months';
+      } else nothing = true;
+   } else if (answer.kind === 'text') {
+      via = 'typed';
+      const p = typedNumber(q, answer.text);
+      if (saysNothing(answer.text)) nothing = true;
+      else if (p) {
+         id = p.id;
+         months = p.months;
+         log.how = 'parser';
+      }
+   }
+   log.parsed = id;
+
+   if (id === 'skip') {
+      log.how = 'not_given';
+      return s;
+   }
+   if (id === 'not_right') {
+      leave(SAYS_NOT_RIGHT);
+      if ((s.extra ?? 0) < MAX_EXTRA) askOn(null, []);
+      return s;
+   }
+   if (id === 'unsure' || nothing) {
+      if (!log.how || nothing) log.how = 'not_given';
+      // "Ewan ko po" to "What did we get wrong?": asked once more, with answers to tap (not when they would rather not say).
+      const open = state.thread;
+      const wontSay = answer.kind === 'text' && isRefuse(answer.text);
+      if (open && open.ask === null && !open.easy && !wontSay && found?.options.length && room) {
+         s.thread = { on, turn: turn + 1, ask: null, choices: [], easy: true };
+         return s;
+      }
+      if (turn === 1 && c) bumpContra(s, ev, c.id);
+      // (a tap answer that already settled it on an earlier turn stays)
+      else if (c && s.contras[c.id]?.status !== 'resolved') leave(s.contras[c.id]?.answer ?? null);
+      return s;
+   }
+   // One of the tap answers our AI wrote for this question: what it means is in the read.
+   const own = (answer.kind === 'option' && q.turn && !q.easy) || id === MISSED ? null : id;
+   const x = explain && !explain.failed ? explain : null;
+   if (!x) {
+      // Settled by the tap or the number alone, or our AI gave nothing: the rules as they were, their words are kept for the team.
+      if (turn > 1 && !(q.easy && own)) {
+         if (c && s.contras[c.id]?.status !== 'resolved') leave(s.contras[c.id]?.answer ?? null);
+         return s;
+      }
+      const p = own ? { id: own, months } : answer.kind === 'text' ? followPick(q, answer.text) : null;
+      const ok = p ? settle(p.id, p.months, via) : false;
+      if (p && !own) log.how = 'parser';
+      log.parsed = p?.id ?? null;
+      log.resolved = ok;
+      if (!ok) {
+         if (!p) log.how = 'not_given';
+         if (c) bumpContra(s, ev, c.id);
+      }
+      return s;
+   }
+   if (log.how === 'not_given') log.how = 'ai';
+   const pick = own ?? (x.pick && c?.options.some((y) => y.id === x.pick) ? x.pick : null);
+   log.parsed = pick ?? x.reason;
+   if (x.fix) payFound(s, ev, x.fix);
+   const gone = Boolean(found && s.story.shownFix != null && !findContradictions(storyOf(s, ev)).some((y) => y.id === on));
+   if (gone && c) {
+      s.contras[c.id] = { tries: Math.max(1, s.contras[c.id]?.tries ?? 0), status: 'resolved', line: c.line, answer: EXPLAIN_REASONS.paydays };
+      log.resolved = true;
+      return s;
+   }
+   log.resolved = pick ? settle(pick, months, via) : false;
+   if (c && !log.resolved && s.contras[c.id]?.status !== 'resolved') leave(EXPLAIN_REASONS[x.reason]);
+   // After these the engine asks the next thing itself: what is left after costs, a photo of the other account.
+   const engineAsks = pick === 'other_account' || (pick === 'sales' && on !== 'wallet_turnover') || pick === 'show_again';
+   if (x.ask && room && !engineAsks) askOn(x.ask, x.choices.slice(0, 3));
+   return s;
+}
 function bumpVideo(s: InterviewState, v: VideoId, ok: boolean, failed: boolean, unheard = false) {
    const st = s.vids[v] ?? { tries: 0, done: false, ok: false, failed: false };
    // Asked to type it: whatever came, this question is over (nobody is kept on it).
