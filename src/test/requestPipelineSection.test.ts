@@ -56,8 +56,8 @@ const { default: RequestPipelineSection } = await import('@/app/admin/RequestPip
 
 let root: Root;
 let host: HTMLDivElement;
-const show = (props: Record<string, unknown> = {}) =>
-   act(async () => root.render(createElement(MemoryRouter, null, createElement(RequestPipelineSection, props))));
+const show = (props: Record<string, unknown> = {}, url = '/admin/requests') =>
+   act(async () => root.render(createElement(MemoryRouter, { initialEntries: [url] }, createElement(RequestPipelineSection, props))));
 const button = (text: string) => {
    const hit = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(text));
    if (!hit) throw new Error(`no button: ${text}`);
@@ -236,6 +236,16 @@ describe('RequestPipelineSection', () => {
       expect(document.activeElement?.id).toBe('request-u-bea');
    });
 
+   it('on a narrow screen a link to one person opens them, and says so when they are not here', async () => {
+      await show({}, '/admin/requests?person=u-dan');
+      expect(host.querySelector('[role=region]')?.getAttribute('aria-label')).toBe('Request from Dan Lim');
+      act(() => root.unmount());
+      root = createRoot(host);
+      await show({}, '/admin/requests?person=u-nobody');
+      expect(host.querySelector('[role=status]')?.textContent).toBe('That person has no request on this page right now.');
+      expect(host.querySelector('[role=region]')).toBeNull();
+   });
+
    it('Escape closes the open form first, and only then the person', async () => {
       await show({ facts: PIPELINE_FIXTURES });
       await tap('Bea Cruz');
@@ -272,6 +282,83 @@ describe('RequestPipelineSection', () => {
       it('the request picked in the search wins over the one that opens by itself', async () => {
          await show({ facts: PIPELINE_FIXTURES, findRequestId: 'L-dan', onFindDone: vi.fn() });
          expect(opened()).toBe('Request from Dan Lim');
+      });
+
+      // The live page: the rows come from the database after the page is there, and by then it knows it is wide.
+      describe('the list loads after the page', () => {
+         const card = (n = 0) => host.querySelectorAll('[id^=request-u-]')[n]?.id;
+         const gone = () => host.querySelector('[role=status]')?.textContent ?? '';
+
+         it('a link to one person opens that person, not the first one', async () => {
+            const onOpenRequest = vi.fn();
+            await show({ onOpenRequest }, '/admin/requests?person=u-dan');
+            expect(card()).not.toBe('request-u-dan');
+            expect(opened()).toBe('Request from Dan Lim');
+            expect(host.querySelectorAll('[aria-expanded=true]')).toHaveLength(1);
+            // The page's own buttons were never pointed at somebody else.
+            expect(onOpenRequest.mock.calls).toEqual([['L-dan']]);
+            expect(gone()).toBe('');
+         });
+
+         it('also when they are on the Closed list, and not first there', async () => {
+            await show();
+            await tap('Closed');
+            const last = [...host.querySelectorAll('[id^=request-u-]')].pop()!;
+            expect(card()).not.toBe(last.id);
+            const name = last.querySelector('.bento-card-name')?.textContent;
+            act(() => root.unmount());
+            root = createRoot(host);
+            await show({}, `/admin/requests?person=${last.id.replace('request-', '')}`);
+            expect(button('Closed').getAttribute('aria-pressed')).toBe('true');
+            expect(opened()).toBe(`Request from ${name}`);
+         });
+
+         it('the request picked in the search opens, not the first one', async () => {
+            const onOpenRequest = vi.fn();
+            await show({ findRequestId: 'L-dan', onFindDone: vi.fn(), onOpenRequest });
+            expect(opened()).toBe('Request from Dan Lim');
+            expect(onOpenRequest.mock.calls).toEqual([['L-dan']]);
+         });
+
+         it('a searched request that is not here: nobody opens over the one the page shows itself', async () => {
+            const onFindDone = vi.fn();
+            const onOpenRequest = vi.fn();
+            await show({ findRequestId: 'L-test', onFindDone, onOpenRequest });
+            expect(onFindDone).toHaveBeenLastCalledWith('L-test', false);
+            await show({ findRequestId: null, onFindDone, onOpenRequest });
+            expect(opened()).toBeUndefined();
+            expect(onOpenRequest).not.toHaveBeenCalled();
+            expect(gone()).toBe('');
+         });
+
+         it('a link to someone who is not on this page says so and opens nobody by itself', async () => {
+            const onOpenRequest = vi.fn();
+            await show({ onOpenRequest }, '/admin/requests?person=u-nobody');
+            expect(gone()).toBe('That person has no request on this page right now.');
+            expect(opened()).toBeUndefined();
+            expect(onOpenRequest).not.toHaveBeenCalled();
+            // The reader goes on as always: a tap opens a person, a tab opens its first one.
+            await tap('Bea Cruz');
+            expect(opened()).toBe('Request from Bea Cruz');
+            expect(gone()).toBe('');
+            await tap('Closed');
+            expect(host.querySelector('[aria-expanded=true]')?.id).toBe(card());
+         });
+
+         it('they open when a refresh brings them after all', async () => {
+            listRequestPipeline.mockResolvedValue(PIPELINE_FIXTURES.filter((f) => f.user_id !== 'u-dan'));
+            await show({}, '/admin/requests?person=u-dan');
+            expect(gone()).toBe('That person has no request on this page right now.');
+            listRequestPipeline.mockResolvedValue(PIPELINE_FIXTURES);
+            await tap('Refresh');
+            expect(opened()).toBe('Request from Dan Lim');
+            expect(gone()).toBe('');
+         });
+
+         it('with no link the first person still opens by itself', async () => {
+            await show();
+            expect(host.querySelector('[aria-expanded=true]')?.id).toBe(card());
+         });
       });
 
       it('another tab opens its own first person, never one who is not on it', async () => {

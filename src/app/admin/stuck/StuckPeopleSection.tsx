@@ -371,7 +371,7 @@ function Row({ row, face, open, onToggle }: RowProps) {
                   {row.reach.tone === 'warn' ? <BentoState tone="warn">{row.reach.words}</BentoState> : row.reach.words}
                </span>
                <span className="bento-sr-told">
-                  <span data-never={row.neverTold ? '' : undefined}>{row.told}</span>
+                  <span>{row.told}</span>
                   <span className="bento-sr-seen">{row.seen}</span>
                </span>
             </span>

@@ -59,6 +59,13 @@ const STAGE_ORDER = new Map(STAGES.map((s, i) => [s.key, i]));
 /** A key nobody gave words yet: shown as it is, only easier to read. */
 const plainKey = (key: string) => key.replace(/_/g, ' ').trim();
 
+// These say what is going on by themselves, whatever the step.
+const STEP_WORDS_BY_BLOCKER: Record<string, string> = {
+   answer_not_read: 'Answered, nobody has looked',
+   paper_reading: 'Our AI is reading their papers',
+   paper_cannot_get: 'They can’t get a paper',
+   call_slot_released: 'Waiting to book'
+};
 // One step can be two different things to do: what stops them says which.
 const STAGE_BLOCKER_WORDS: Record<string, string> = {
    'grading:ai_grade_failed': 'Our check failed',
@@ -71,12 +78,13 @@ const STAGE_BLOCKER_WORDS: Record<string, string> = {
 
 /** "Started, not finished". A stage this page does not know shows its key. Pure. */
 export const stageWords = (stage: string | null | undefined, blocker?: string | null): string =>
-   !stage ? 'Not known' : (STAGE_BLOCKER_WORDS[`${stage}:${blocker ?? ''}`] ?? STAGE_WORDS.get(stage) ?? plainKey(stage));
+   STEP_WORDS_BY_BLOCKER[blocker ?? ''] ??
+   (!stage ? 'Not known' : (STAGE_BLOCKER_WORDS[`${stage}:${blocker ?? ''}`] ?? STAGE_WORDS.get(stage) ?? plainKey(stage)));
 /** The step's name on a filter button. Pure. */
 export const stageShort = (stage: string): string => STAGE_SHORT.get(stage) ?? plainKey(stage);
 
 // What stops them, in a few words: only used when the database sent no sentence. Unknown ones show their key.
-// The list is the one at the top of migration 20261225210000_stuck_people.sql.
+// The list is the one at the top of migration 20261225219000_stuck_people.sql.
 const BLOCKER_WORDS: Record<string, string> = {
    first_questions: 'First questions not finished',
    no_contact: 'Messenger not connected',
@@ -89,6 +97,7 @@ const BLOCKER_WORDS: Record<string, string> = {
    ai_not_graded: 'Our AI has not graded it',
    ai_grade_failed: 'Our AI could not grade it',
    team_decision: 'Nobody decided yet',
+   answer_not_read: 'They answered, nobody has looked',
    ai_question_open: 'Our AI asked, no answer yet',
    team_question_open: 'We asked, no answer yet',
    call_not_booked: 'No call booked',
@@ -104,6 +113,8 @@ const BLOCKER_WORDS: Record<string, string> = {
    paper_question_open: 'Our question about a paper is not answered',
    locked_pdf: 'Their PDF is locked',
    paper_team_check: 'A paper waits for our check',
+   paper_reading: 'Our AI is reading what they sent',
+   paper_cannot_get: 'They told us they cannot get the paper',
    not_funded: 'Waiting for money'
 };
 export const blockerWords = (blocker: string | null | undefined): string => (blocker ? (BLOCKER_WORDS[blocker] ?? plainKey(blocker)) : '');
@@ -144,15 +155,19 @@ const viaWords = (via: string) =>
       .map((v) => VIA_WORDS[v.toLowerCase()] ?? plainKey(v))
       .join(' and ');
 
-/** "Told Dec 23 by Messenger", "Never told". Pure. */
+// No day = this list has no reminder on record. It does not see every message (the "You're approved" one, for example),
+// so the page never says that they were not told.
+const NOT_ON_RECORD = 'No reminder on record';
+
+/** "Told Dec 23 by Messenger", "No reminder on record". Pure. */
 export function toldWords(at: string | null | undefined, via: string | null | undefined): string {
-   if (!isDate(at)) return 'Never told';
+   if (!isDate(at)) return NOT_ON_RECORD;
    return `Told ${bkkDay(at)}${via ? ` by ${viaWords(via)}` : ''}`;
 }
 
-/** The opened row: "Dec 23, 10:05 AM by Messenger" (Bangkok), "Never told". Pure. */
+/** The opened row: "Dec 23, 10:05 AM by Messenger" (Bangkok), "No reminder on record". Pure. */
 export function toldFull(at: string | null | undefined, via: string | null | undefined): string {
-   if (!isDate(at)) return 'Never told';
+   if (!isDate(at)) return NOT_ON_RECORD;
    return `${bkk(at)}${via ? ` by ${viaWords(via)}` : ''}`;
 }
 
@@ -197,7 +212,11 @@ export type StuckFact = { word: string; evidence: string };
 
 // The only facts this page prints, by name. `detail` also carries free text our AI wrote about a person, sometimes about
 // their health (flags, holds), and row ids: anything not named here is never shown. The sentence says the rest.
-const PAPER_FACTS: Record<string, string> = { missing: 'Missing papers', waiting_on_us: 'Waiting for our check' };
+const PAPER_FACTS: Record<string, string> = {
+   missing: 'Missing papers',
+   cannot_get: 'They say they cannot get',
+   waiting_on_us: 'Waiting for our check'
+};
 const DAY_FACTS: Record<string, string> = {
    call_at: 'Call time',
    sent_at: 'Request sent',
@@ -242,6 +261,9 @@ export type StuckRow = {
    /** false = `line` is our fallback, not the database's sentence. */
    lineGiven: boolean;
    blocker: string | null;
+   /** They signed up outside the interview path: the pages about interviews do not have them. */
+   oldPath: boolean;
+   /** null = not known, or the day we have is not the day this wait began. */
    since: string | null;
    /** "3 days"; '' when we do not know since when. */
    waiting: string;
@@ -255,7 +277,6 @@ export type StuckRow = {
    told: string;
    /** For the opened row: the day and the time. */
    toldAt: string;
-   neverTold: boolean;
    reach: ReachView;
    /** "$15" when they have a loan request. */
    amount: string | null;
@@ -282,6 +303,8 @@ export function stuckRow(f: StuckFacts, now: number): StuckRow {
    const draft = !f.request && isDate(f.detail?.form_opened_at as string | null | undefined);
    const amount = f.request?.amount ?? (draft ? (f.detail?.amount as number | string | null | undefined) : null);
    const amountWords = amount === null || amount === undefined || amount === '' ? null : money(amount);
+   // For a paper our AI is reading the list sends the day of the request, not the minute the reading began.
+   const since = isDate(f.since) && f.blocker !== 'paper_reading' ? f.since : null;
    const hold = f.request?.hold ? holdWords(f.request.hold)?.badge : null;
    return {
       userId: f.user_id,
@@ -293,15 +316,15 @@ export function stuckRow(f: StuckFacts, now: number): StuckRow {
       line: given || blockerWords(f.blocker) || stageWords(f.stage, f.blocker),
       lineGiven: Boolean(given),
       blocker: f.blocker ?? null,
-      since: isDate(f.since) ? f.since : null,
-      waiting: isDate(f.since) ? howLong(f.since, now) : '',
-      late: isDate(f.since) && now - new Date(f.since).getTime() > LATE_AFTER[list],
+      oldPath: f.detail?.old_path === true,
+      since,
+      waiting: since ? howLong(since, now) : '',
+      late: Boolean(since) && now - new Date(since ?? 0).getTime() > LATE_AFTER[list],
       joined: isDate(f.joined_at) ? f.joined_at : null,
       seen: seenWords(f.last_seen_at, now),
       seenAt: isDate(f.last_seen_at) ? bkk(f.last_seen_at) : '',
       told: toldWords(f.last_told_at, f.last_told_via),
       toldAt: toldFull(f.last_told_at, f.last_told_via),
-      neverTold: !isDate(f.last_told_at),
       reach: reachView(f.reach),
       amount: amountWords,
       requestWords: f.request
@@ -326,13 +349,16 @@ export type RowLink = { label: string; to: string };
  * Where the team already works on this step: this page only shows who is stuck, the yes, the no and the asking stay
  * on the pages that have them. The person page is always first. Pure.
  */
-export function rowLinks(r: Pick<StuckRow, 'userId' | 'stage' | 'hasRequest'>): RowLink[] {
+export function rowLinks(r: Pick<StuckRow, 'userId' | 'stage' | 'hasRequest' | 'blocker' | 'oldPath'>): RowLink[] {
    const out: RowLink[] = [{ label: 'Open profile', to: `/admin/user/${r.userId}` }];
+   // Already decided on, so not a new applicant any more: the answer waits under "To review".
+   if (r.blocker === 'answer_not_read') return [...out, { label: 'Open Proof requests', to: '/admin/proof-requests' }];
    if (r.hasRequest) out.push({ label: 'Open their request', to: `/admin/requests?person=${r.userId}` });
+   if (r.blocker === 'paper_cannot_get') return out;
    if (r.stage === 'decision') out.push({ label: 'Open in New applicants', to: '/admin/new-applicants?view=sort' });
    if (r.stage === 'grading' || r.stage === 'decision' || r.stage === 'asked')
       out.push({ label: 'Open Pre-screening', to: '/admin/pre-screening' });
-   if (r.stage === 'book_call') out.push({ label: 'Open Waiting to book', to: '/admin/waiting-to-book' });
+   if (r.stage === 'book_call' && !r.oldPath) out.push({ label: 'Open Waiting to book', to: '/admin/waiting-to-book' });
    if (r.stage === 'call') out.push({ label: 'Open Call approvals', to: '/admin/calls' });
    return out;
 }

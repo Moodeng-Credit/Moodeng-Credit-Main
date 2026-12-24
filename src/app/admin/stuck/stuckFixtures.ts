@@ -1,5 +1,6 @@
 // Made-up people for the Stuck people page's tests and its look check. No real borrower data: every name, amount and
 // date here is invented. One person for each place someone can stop, and the odd cases the page must not break on.
+// last_told_at is only there where the database fills it: never for a decision, a call or a form that was not opened.
 import type { StuckFacts, StuckReach } from '@/app/admin/stuck/stuckModel';
 
 export const STUCK_NOW = Date.parse('2026-12-25T05:00:00Z');
@@ -41,9 +42,7 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       detail: { flags: ['Free text from our AI that must never show'], asked_at: '2026-12-22T09:00:00Z', answered: true },
       reach: reach({ messenger: true, push: true, email: true }),
       last_seen_at: '2026-12-24T11:20:00Z',
-      last_told_at: '2026-12-23T03:05:00Z',
-      last_told_via: 'messenger',
-      team_line: 'Graded 2 days ago, waiting for your yes or no.',
+      team_line: 'Waiting 2 days for your yes or no. To look at: their pay is not clear from the papers.',
       risk: {
          group: 'new_pay_proven',
          label: 'New, pay proven',
@@ -95,8 +94,6 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       detail: { call_at: '2026-12-24T06:30:00Z', confirmed: true },
       reach: reach({ messenger: true, email: true }),
       last_seen_at: '2026-12-24T06:58:00Z',
-      last_told_at: '2026-12-22T10:00:00Z',
-      last_told_via: 'messenger',
       team_line: 'Call done Dec 24, not approved or turned down yet.'
    },
    // Our own software is stuck: sent 3 hours ago, never graded.
@@ -236,8 +233,6 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       blocker: 'form_not_opened',
       reach: reach({ messenger: true, push: true, email: true }),
       last_seen_at: '2026-12-16T05:10:00Z',
-      last_told_at: '2026-12-16T05:00:00Z',
-      last_told_via: 'messenger',
       detail: { id_check: true },
       team_line: 'Approved 9 days ago, never opened the loan form.'
    },

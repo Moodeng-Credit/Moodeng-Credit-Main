@@ -107,11 +107,13 @@ describe('stuck people: one row', () => {
       // The database joins two ways with a plus.
       expect(toldWords('2026-12-23T03:05:00Z', 'push+messenger')).toBe('Told Dec 23 by Push and Messenger');
       expect(toldWords('2026-12-23T03:05:00Z', 'Messenger')).toBe('Told Dec 23 by Messenger');
-      expect(toldWords(null, 'messenger')).toBe('Never told');
+      expect(toldWords(null, 'messenger')).toBe('No reminder on record');
       // Bangkok days: 18:30 UTC is already the next day there.
       expect(toldWords('2026-12-23T18:30:00Z', 'push')).toBe('Told Dec 24 by Push');
-      expect(row('u-gino').neverTold).toBe(true);
-      expect(row('u-ana').toldAt).toBe('Dec 23, 10:05 AM by Messenger');
+      // No day only means this list has none on record: "You're approved" goes out and is not in it.
+      for (const id of ['u-gino', 'u-ana', 'u-carlo', 'u-kaye'])
+         expect([row(id).told, row(id).toldAt], id).toEqual(['No reminder on record', 'No reminder on record']);
+      expect(row('u-jun').toldAt).toBe('Dec 24, 9:00 AM by Messenger');
       expect(seenWords('2026-12-24T11:20:00Z', NOW)).toBe('Seen 18 h ago');
       expect(seenWords(null, NOW)).toBe('Not seen');
       expect(row('u-ivy').seenAt).toBe('');
@@ -205,6 +207,59 @@ describe('stuck people: values the list may start to send', () => {
       expect([expired.stageWords, expired.line, expired.list]).toEqual(['Request expired', 'Their request expired', 'them']);
       const released = stuckRow(person({ stage: 'book_call', blocker: 'call_slot_released' }), NOW);
       expect([released.stageWords, released.line]).toEqual(['Waiting to book', 'Their call time was given up, no new one booked']);
+   });
+
+   it('a held request whose call time was given up waits to be booked, not for a call', () => {
+      expect(stageWords('call', 'call_slot_released')).toBe('Waiting to book');
+   });
+
+   it('an answer after our yes or no: its own words, and only the page where it is read', () => {
+      const r = stuckRow(person({ stage: 'decision', whose: 'us', blocker: 'answer_not_read' }), NOW);
+      expect([r.stageWords, r.line, r.list]).toEqual(['Answered, nobody has looked', 'They answered, nobody has looked', 'us']);
+      expect(rowLinks(r)).toEqual([
+         { label: 'Open profile', to: '/admin/user/u-x' },
+         { label: 'Open Proof requests', to: '/admin/proof-requests' }
+      ]);
+      expect(isAdminTab('proof-requests')).toBe(true);
+   });
+
+   it('a paper our AI is reading is never late, and says no waiting time: the day we get is the day of the request', () => {
+      const f = person({ whose: 'system', blocker: 'paper_reading', since: '2026-12-22T13:00:00Z', request: { amount: 15 } });
+      const r = stuckRow(f, NOW);
+      expect([r.stageWords, r.late, r.waiting, r.since]).toEqual(['Our AI is reading their papers', false, '', null]);
+      expect(whereNow([{ ...f, team_line: 'Our AI is reading their Payslip.' }], 'u-x', NOW)?.words).toBe(
+         'Our AI is reading their papers · Our AI is reading their Payslip.'
+      );
+      // Anything else our own system holds that long is late.
+      expect(stuckRow({ ...f, blocker: 'ai_not_graded' }, NOW).late).toBe(true);
+   });
+
+   it('a paper they told us they cannot get: ours, with the paper’s name and never their own words', () => {
+      const f = person({
+         whose: 'us',
+         blocker: 'paper_cannot_get',
+         detail: { missing: ['Payslip'], cannot_get: ['Payslip'], cannot_get_why: ['Payslip: private words'] }
+      });
+      const r = stuckRow(f, NOW);
+      expect([r.stageWords, r.list]).toEqual(['They can’t get a paper', 'us']);
+      expect(r.facts).toEqual([
+         { word: 'Missing papers', evidence: 'Payslip' },
+         { word: 'They say they cannot get', evidence: 'Payslip' }
+      ]);
+      expect(JSON.stringify(r)).not.toContain('private words');
+      expect(rowLinks(r).map((l) => l.label)).toEqual(['Open profile']);
+      expect(rowLinks(stuckRow({ ...f, request: { amount: 15 } }, NOW)).map((l) => l.to)).toEqual([
+         '/admin/user/u-x',
+         '/admin/requests?person=u-x'
+      ]);
+   });
+
+   it('someone outside the interview path is never sent to Waiting to book: that page does not have them', () => {
+      const labels = (detail: Record<string, unknown>) =>
+         rowLinks(stuckRow(person({ stage: 'book_call', blocker: 'call_not_booked', detail }), NOW)).map((l) => l.label);
+      expect(labels({ old_path: true })).toEqual(['Open profile']);
+      expect(labels({ old_path: false })).toEqual(['Open profile', 'Open Waiting to book']);
+      expect(labels({})).toEqual(['Open profile', 'Open Waiting to book']);
    });
 
    it('an answer nobody looked at is ours, whatever the step', () => {

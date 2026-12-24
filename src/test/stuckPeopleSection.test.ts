@@ -89,7 +89,7 @@ describe('Stuck people page', () => {
          'Stopped here: Dec 23, 10:00 AM Bangkok (2 days)',
          'We asked them: Dec 22, 4:00 PM Bangkok',
          'Group: New, pay provenPayslip Dec 15, ₱9,200Employer on the payslip matches what they said',
-         'Last told: Dec 23, 10:05 AM by Messenger',
+         'Last told: No reminder on record',
          'Last seen: Dec 24, 6:20 PM',
          'We can reach them by: Messenger (closed), Push, EmailMessenger is closed: they have not written to us in the last 24 hours, so we cannot message them freely there.',
          'Joined: Dec 21, 9:10 AM'
@@ -105,6 +105,17 @@ describe('Stuck people page', () => {
       expect(opened.querySelectorAll('button, input, textarea, select')).toHaveLength(0);
       await tap('Ana Reyes');
       expect(host.querySelector('[data-testid=stuck-opened]')).toBeNull();
+   });
+
+   it('a paper our AI is reading: no waiting time in the row, and no day in the opened one', async () => {
+      const reading = { ...STUCK_FIXTURES[3], stage: 'papers', blocker: 'paper_reading', since: '2026-12-22T13:00:00Z' };
+      loadStuckPeople.mockResolvedValue({ on: true, facts: [reading], at: STUCK_NOW });
+      await show('/admin/stuck?list=system');
+      expect(host.querySelector('.bento-sr-who')?.textContent).toContain('Our AI is reading their papers');
+      expect(host.querySelector('.bento-sr-wait')?.textContent).toBe('');
+      expect(host.querySelector('[data-late]')).toBeNull();
+      await tap('Dina Santos');
+      expect(host.querySelector('[data-testid=stuck-opened]')?.textContent).not.toContain('Stopped here');
    });
 
    it('someone with a request leads to the Requests page, opened on them', async () => {
