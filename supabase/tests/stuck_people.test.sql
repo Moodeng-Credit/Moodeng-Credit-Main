@@ -40,6 +40,10 @@ create or replace function pg_temp.guard(p_on boolean) returns void language sql
 
 -- ── 1. A request runs out after 7 days ──
 select pg_temp.person(1, 'approved'), pg_temp.req(1, '6 days');
+select pg_temp.is('0 the name of a paper never tells the team about health',
+  app_private.stage_list('["Your electric bill", "The prescription or hospital bill"]'), 'electric bill and the bill this loan is for');
+select pg_temp.is('0 ...also not one with other words', app_private.stage_list('["Your medical certificate"]'), 'a paper (see their page)');
+select pg_temp.is('0 ...and the other names stay', app_private.stage_list('["Your latest payslip", "GCash history"]'), 'latest payslip and GCash history');
 select pg_temp.is('1 a request of 6 days is on the board', pg_temp.st(1), 'board/us/not_funded');
 select pg_temp.person(2, 'approved'), pg_temp.req(2, '9 days');
 select pg_temp.is('1 after 7 days it ran out: their move', pg_temp.st(2), 'form/them/request_expired');

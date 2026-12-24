@@ -144,7 +144,10 @@ as $$
   from (select array_agg(case when y ~ '^[A-Z][a-z]' then lower(left(y, 1)) || substr(y, 2) else y end order by o) as a, count(*)::int as n
           from jsonb_array_elements_text(case when jsonb_typeof(p_items) = 'array' then p_items else '[]'::jsonb end)
                with ordinality t(x, o),
-               lateral (select replace(regexp_replace(x, '^Your ', ''), 'your ', 'their ') as y) w) s;
+               -- Health is never spelled out next to a name, also not through the name of a paper.
+               lateral (select case when x = 'The prescription or hospital bill' then 'the bill this loan is for'
+                                    when x ~* '(prescription|hospital|medic|clinic|doctor|surgery|health)' then 'a paper (see their page)'
+                                    else replace(regexp_replace(x, '^Your ', ''), 'your ', 'their ') end as y) w) s;
 $$;
 revoke all on function app_private.stage_list(jsonb) from public, anon, authenticated;
 
