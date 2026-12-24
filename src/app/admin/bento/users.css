@@ -508,6 +508,10 @@
       display: inline;
       margin-left: 4px;
    }
+   /* Beside a state the second line stays whole: "not counted" goes under the days, never half of it. */
+   .bento-ur-cell[data-kind='state'] .bento-ur-sub {
+      display: inline-block;
+   }
 }
 
 /* Manage, under the row. */
