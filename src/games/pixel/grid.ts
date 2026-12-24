@@ -55,9 +55,9 @@ export class Grid {
    }
 
    set(x: number, y: number, c: string | null): this {
-      x = Math.round(x);
-      y = Math.round(y);
-      if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.px[y * this.w + x] = c ? pack(c) : CLEAR;
+      const i = Math.round(x);
+      const j = Math.round(y);
+      if (i >= 0 && j >= 0 && i < this.w && j < this.h) this.px[j * this.w + i] = c ? pack(c) : CLEAR;
       return this;
    }
 
@@ -136,15 +136,15 @@ export class Grid {
 
    /** Copy another grid onto this one (clear pixels are skipped); flip mirrors it left to right. */
    blit(src: Grid, dx: number, dy: number, flip = false): this {
-      dx = Math.round(dx);
-      dy = Math.round(dy);
+      const ox = Math.round(dx);
+      const oy = Math.round(dy);
       for (let j = 0; j < src.h; j++) {
-         const y = dy + j;
+         const y = oy + j;
          if (y < 0 || y >= this.h) continue;
          for (let i = 0; i < src.w; i++) {
             const v = src.px[j * src.w + (flip ? src.w - 1 - i : i)];
             if (v === CLEAR) continue;
-            const x = dx + i;
+            const x = ox + i;
             if (x >= 0 && x < this.w) this.px[y * this.w + x] = v;
          }
       }
