@@ -47,7 +47,11 @@ const bkk = (iso: string) =>
 export function statementText(s: AdminStatement): string {
    const when = s.submitted_at ? bkk(s.submitted_at) : 'not sent';
    if (s.status === 'no_statement' || s.status === 'alternative')
-      return [`${when} · no statement (${s.alternative ?? 'nothing sent instead'})`, ...unusedPhotoNotes(s), ...(s.loan_id ? ['at a request'] : [])].join(' · ');
+      return [
+         `${when} · no statement (${s.alternative ?? 'nothing sent instead'})`,
+         ...unusedPhotoNotes(s),
+         ...(s.loan_id ? ['at a request'] : [])
+      ].join(' · ');
    const parts = [
       when,
       s.status === 'open' ? 'open' : s.status,
@@ -81,7 +85,11 @@ const openFile = async (path: string) => {
    const url =
       bucket === 'income-docs'
          ? await incomeDocumentUrl(path)
-         : ((await getSupabaseBrowserClient().storage.from(bucket).createSignedUrl(await openPdfCopy('pre-screenings', path), 600)).data?.signedUrl ?? null);
+         : ((
+              await getSupabaseBrowserClient()
+                 .storage.from(bucket)
+                 .createSignedUrl(await openPdfCopy('pre-screenings', path), 600)
+           ).data?.signedUrl ?? null);
    if (url) window.open(url, '_blank', 'noopener,noreferrer');
 };
 

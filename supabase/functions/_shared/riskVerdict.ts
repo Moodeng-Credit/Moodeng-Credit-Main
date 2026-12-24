@@ -11,9 +11,9 @@
 //   stage 'manual'   → "Run the check again" in the Fund window (admin-fund-loan)
 // ADVISORY: never rejects, holds or blocks anyone. A 🔴 in the Fund window asks for a tick, like funding_links.
 // Switch: telegram_bot_settings.risk_verdict = on (default) | rules_only (no AI) | off.
-import { type AskQuestion, toAskBorrower } from './askMore.ts';
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
+import { type AskQuestion, toAskBorrower } from './askMore.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import {
    INCOME_DEFINITIONS_KEY,
@@ -149,7 +149,11 @@ export const statementProofLine = (s: Facts): string => {
    const head = `${statementApp(s.source_app)} statement${shortDate(s.at) ? ` (${shortDate(s.at)})` : ''}`;
    if (s.status === 'no_statement' || s.status === 'alternative') {
       const failed = strs(s.problems).includes('read_failed');
-      const said = failed ? 'could not check the files (a person looks)' : s.status === 'alternative' ? 'no statement, other proof given' : 'no statement';
+      const said = failed
+         ? 'could not check the files (a person looks)'
+         : s.status === 'alternative'
+           ? 'no statement, other proof given'
+           : 'no statement';
       return `${head}: ${[said, ...unusedPhotoNotes(s)].join(' · ')}`;
    }
    if (s.status === 'open') return `${head}: not finished`;
@@ -358,7 +362,13 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          const chances = docs.map((d) => Number(d.repay_chance)).filter((n) => Number.isFinite(n) && n > 0);
          // A payslip's figure is pay; a history's is all the money that came in, unless the reader found the pay in it.
          const top = (paper: boolean) =>
-            Math.max(0, ...docs.filter((d) => (d.type === 'payslip') === paper).map((d) => Number(d.monthly_php)).filter(Number.isFinite));
+            Math.max(
+               0,
+               ...docs
+                  .filter((d) => (d.type === 'payslip') === paper)
+                  .map((d) => Number(d.monthly_php))
+                  .filter(Number.isFinite)
+            );
          const perMonth = (n: number) => `~₱${Math.round(n).toLocaleString('en-US')}/month`;
          const shown = [
             top(true) > 0 ? `payslip shows ${perMonth(top(true))}` : null,
@@ -390,9 +400,7 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          const missed = landed != null && story.includes('salary_not_landed');
          if (story.length) {
             if (status === 'ok') status = 'watch';
-            const said = story.filter(
-               (x) => !(missed && x === 'salary_not_landed') && !(others.length && x.startsWith('name_mismatch'))
-            );
+            const said = story.filter((x) => !(missed && x === 'salary_not_landed') && !(others.length && x.startsWith('name_mismatch')));
             // The newest paper that says so, with its day: a worry from an old paper may be answered by a newer one.
             const dated = said.map((x) => {
                const on = shortDate(docs.find((d) => strs(d.flags).includes(x))?.at);
@@ -697,7 +705,11 @@ export const countedFacts = async (svc: Svc, userId: string, facts: Facts): Prom
  * Not loaded: the check goes on without it.
  */
 export const withPayLanding = async (svc: Svc, userId: string, facts: Facts): Promise<Facts> => {
-   const { data, error } = await svc.from('pay_landings').select('status, payslip_net, currency, landed_on, landed_in').eq('user_id', userId).maybeSingle();
+   const { data, error } = await svc
+      .from('pay_landings')
+      .select('status, payslip_net, currency, landed_on, landed_in')
+      .eq('user_id', userId)
+      .maybeSingle();
    if (!error && data) facts.pay_landing = await withSender(svc, userId, data);
    return facts;
 };
@@ -781,7 +793,10 @@ export const riskVerdictText = (v: RiskVerdict, who?: string | null): string => 
    if (v.ai?.summary) ai.push(`🤖 ${v.ai.summary}`);
    if (v.ai?.worries.length) ai.push(`Worries: ${v.ai.worries.join(' · ')}`);
    // At a loan request there is no call: until 2026-12-24 these were written and shown to nobody.
-   if (v.ai?.ask_on_call.length && v.stage !== 'manual') ai.push(`${v.stage === 'pre_call' ? 'Ask on the call' : 'Still open, for the team'}:\n${v.ai.ask_on_call.map((q) => `• ${q}`).join('\n')}`);
+   if (v.ai?.ask_on_call.length && v.stage !== 'manual')
+      ai.push(
+         `${v.stage === 'pre_call' ? 'Ask on the call' : 'Still open, for the team'}:\n${v.ai.ask_on_call.map((q) => `• ${q}`).join('\n')}`
+      );
    if (!v.ai && v.ai_error) ai.push(aiFailedLine(v.ai_error));
    const tail =
       v.verdict === 'stop'
