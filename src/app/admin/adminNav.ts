@@ -25,6 +25,7 @@ export type AdminTab =
    | 'coming-due'
    | 'extensions'
    | 'agencies'
+   | 'old-loan-plans'
    | 'points'
    | 'trust-points'
    | 'defaults'
@@ -94,6 +95,7 @@ export const navGroups: NavGroup[] = [
          { id: 'call-today', label: 'Call today', section: 'Loans' },
          { id: 'extensions', label: 'Extensions', section: 'Loans' },
          { id: 'agencies', label: 'Agencies', section: 'Loans' },
+         { id: 'old-loan-plans', label: 'Mahjid program', section: 'Loans' },
          { id: 'refunds', label: 'Refunds', section: 'Loans' },
          { id: 'credit-line', label: 'Credit line', section: 'We owe' },
          { id: 'bills', label: 'Bills', section: 'We owe' },
@@ -181,6 +183,7 @@ export const ALL_ADMIN_TABS: readonly AdminTab[] = [
    'coming-due',
    'extensions',
    'agencies',
+   'old-loan-plans',
    'points',
    'trust-points',
    'defaults',

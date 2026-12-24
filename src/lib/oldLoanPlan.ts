@@ -1,0 +1,152 @@
+import type { LocaleCode } from '@/i18n/translations';
+import { fixedRepayment } from '@/lib/loanPricing';
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+
+// The old loan plan (20261224100000_old_loan_plan.sql): some borrowers never kept their loan money. Moodeng closes the
+// old loan and each new loan pays back $1 more until the old one is paid. Only people the team added have a plan.
+
+export type OldLoanPlan = {
+   /** offered = waiting for their yes. done = the old loan is paid off. */
+   status: 'offered' | 'active' | 'done';
+   owed: number;
+   paid: number;
+   left: number;
+   perLoan: number;
+   /** What the next request (or the one being edited) pays back on top. 0 = nothing. */
+   extra: number;
+};
+
+const amount = (value: unknown): number | null => {
+   const n = typeof value === 'number' || typeof value === 'string' ? Number(value) : Number.NaN;
+   return Number.isFinite(n) && n >= 0 ? n : null;
+};
+
+/** public.my_old_loan_plan()'s answer. Anything unexpected = null: no card, and the server still checks the total. */
+export const parseOldLoanPlan = (raw: unknown): OldLoanPlan | null => {
+   if (!raw || typeof raw !== 'object') return null;
+   const r = raw as Record<string, unknown>;
+   if (r.status !== 'offered' && r.status !== 'active' && r.status !== 'done') return null;
+   const [owed, paid, left, perLoan, extra] = [r.owed, r.paid, r.left, r.per_loan, r.extra].map(amount);
+   if (owed === null || paid === null || left === null || perLoan === null || extra === null) return null;
+   return { status: r.status, owed, paid, left, perLoan, extra };
+};
+
+export const OLD_LOAN_PLAN_KEY = ['my-old-loan-plan'];
+
+/** `loanId`: the request being edited, so its own extra is not counted as used. */
+export async function fetchOldLoanPlan(loanId?: string | null): Promise<OldLoanPlan | null> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('my_old_loan_plan' as never, { p_loan: loanId ?? null } as never);
+   return error ? null : parseOldLoanPlan(data);
+}
+
+/** Their yes. Closes the old loan; throws the server's words when it could not. */
+export async function acceptOldLoanPlan(): Promise<OldLoanPlan | null> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('accept_old_loan_plan' as never);
+   if (error) throw new Error((error as { message: string }).message);
+   return parseOldLoanPlan(data);
+}
+
+/** The fixed total plus the extra for the old loan. Never on a 2-part loan (same rule as enforce_new_loan_terms). */
+export const withOldLoanExtra = (total: number | null, extra: number, split: boolean): number | null =>
+   total === null || split || !(extra > 0) ? total : Math.round((total + extra) * 100) / 100;
+
+const usd = (n: number) => `$${n.toFixed(2).replace(/\.00$/, '')}`;
+/** "Borrow $15, pay back $17.50": the example on the card. */
+const EXAMPLE = 15;
+
+type Copy = {
+   title: string;
+   body: (owed: string, step: string) => string;
+   example: (borrow: string, back: string) => string;
+   yes: string;
+   busy: string;
+   failed: string;
+   left: (left: string) => string;
+   each: (step: string) => string;
+   split: (loan: string, extra: string) => string;
+};
+
+// FIL, ID, TH, VI: NEEDS A NATIVE SPEAKER CHECK.
+const COPY: Record<LocaleCode, Copy> = {
+   en: {
+      title: "Let's close your old loan",
+      body: (owed, step) => `You don't pay the ${owed} now. Each new loan pays back ${step} more, until the ${owed} is paid.`,
+      example: (borrow, back) => `Borrow ${borrow}, pay back ${back}`,
+      yes: 'OK, close it',
+      busy: 'Closing...',
+      failed: 'That did not work. Try again.',
+      left: (left) => `Old loan: ${left} left`,
+      each: (step) => `${step} of it is paid with each new loan.`,
+      split: (loan, extra) => `${loan} for this loan + ${extra} for your old loan`
+   },
+   fil: {
+      title: 'Isara na natin ang old loan mo',
+      body: (owed, step) => `Hindi mo babayaran ngayon ang ${owed}. May dagdag na ${step} sa bayad ng bawat bagong loan, hanggang mabayaran ang ${owed}.`,
+      example: (borrow, back) => `Umutang ng ${borrow}, magbayad ng ${back}`,
+      yes: 'OK, isara na',
+      busy: 'Isinasara...',
+      failed: 'Hindi gumana. Subukan ulit.',
+      left: (left) => `Old loan: ${left} na lang`,
+      each: (step) => `${step} ang nababayaran sa bawat bagong loan.`,
+      split: (loan, extra) => `${loan} para sa loan na ito + ${extra} para sa old loan mo`
+   },
+   id: {
+      title: 'Ayo tutup pinjaman lamamu',
+      body: (owed, step) => `Kamu tidak perlu membayar ${owed} sekarang. Setiap pinjaman baru membayar ${step} lebih, sampai ${owed} lunas.`,
+      example: (borrow, back) => `Pinjam ${borrow}, bayar ${back}`,
+      yes: 'OK, tutup',
+      busy: 'Menutup...',
+      failed: 'Tidak berhasil. Coba lagi.',
+      left: (left) => `Pinjaman lama: sisa ${left}`,
+      each: (step) => `${step} dibayar lewat setiap pinjaman baru.`,
+      split: (loan, extra) => `${loan} untuk pinjaman ini + ${extra} untuk pinjaman lamamu`
+   },
+   th: {
+      title: 'ปิดเงินกู้เก่าของคุณกันเถอะ',
+      body: (owed, step) => `คุณยังไม่ต้องจ่าย ${owed} ตอนนี้ เงินกู้ใหม่แต่ละครั้งจ่ายคืนเพิ่ม ${step} จนครบ ${owed}`,
+      example: (borrow, back) => `กู้ ${borrow} จ่ายคืน ${back}`,
+      yes: 'ตกลง ปิดเลย',
+      busy: 'กำลังปิด...',
+      failed: 'ไม่สำเร็จ ลองอีกครั้ง',
+      left: (left) => `เงินกู้เก่า: เหลือ ${left}`,
+      each: (step) => `จ่าย ${step} พร้อมเงินกู้ใหม่แต่ละครั้ง`,
+      split: (loan, extra) => `${loan} สำหรับเงินกู้นี้ + ${extra} สำหรับเงินกู้เก่า`
+   },
+   vi: {
+      title: 'Hãy đóng khoản vay cũ của bạn',
+      body: (owed, step) => `Bạn chưa phải trả ${owed} bây giờ. Mỗi khoản vay mới trả thêm ${step}, cho đến khi đủ ${owed}.`,
+      example: (borrow, back) => `Vay ${borrow}, trả ${back}`,
+      yes: 'OK, đóng lại',
+      busy: 'Đang đóng...',
+      failed: 'Chưa được. Hãy thử lại.',
+      left: (left) => `Khoản vay cũ: còn ${left}`,
+      each: (step) => `Mỗi khoản vay mới trả ${step}.`,
+      split: (loan, extra) => `${loan} cho khoản vay này + ${extra} cho khoản vay cũ`
+   }
+};
+
+/** Every line of the cards, with the numbers in. */
+export const oldLoanWords = (locale: LocaleCode, plan: OldLoanPlan) => {
+   const copy = COPY[locale] ?? COPY.en;
+   const step = usd(plan.perLoan);
+   return {
+      title: copy.title,
+      body: copy.body(usd(plan.owed), step),
+      example: copy.example(usd(EXAMPLE), usd((fixedRepayment(EXAMPLE) ?? 0) + plan.perLoan)),
+      yes: copy.yes,
+      busy: copy.busy,
+      failed: copy.failed,
+      left: copy.left(usd(plan.left)),
+      each: copy.each(step)
+   };
+};
+
+/** "$16.50 for this loan + $1 for your old loan", under the total in the loan form. */
+export const oldLoanSplitLine = (locale: LocaleCode, total: number, extra: number): string =>
+   (COPY[locale] ?? COPY.en).split(usd(total - extra), usd(extra));
+
+/** Sample cards on /dashboard-v2-preview?oldloan=offered|active. */
+export const oldLoanSample = (kind: string | null): OldLoanPlan =>
+   kind === 'active'
+      ? { status: 'active', owed: 16.5, paid: 4, left: 12.5, perLoan: 1, extra: 1 }
+      : { status: 'offered', owed: 16.5, paid: 0, left: 16.5, perLoan: 1, extra: 0 };

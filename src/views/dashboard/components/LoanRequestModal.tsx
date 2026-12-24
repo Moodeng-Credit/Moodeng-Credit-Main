@@ -20,6 +20,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { FeeDiscountLine, useFeeDiscountForRequest } from '@/components/feeDiscount/FeeDiscountLine';
 import { FlipFace, useTapFlip } from '@/components/motion/TapDelight';
+import OldLoanLine from '@/components/OldLoanLine';
 import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
 import AskSupportButton from '@/components/support/AskSupportButton';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
@@ -79,6 +80,7 @@ import {
 } from '@/lib/loanReasonCheck';
 import type { LoanRequestFlowState } from '@/lib/loanRequestDraft';
 import { loanRequestStopStep, type LoanRequestStopStep } from '@/lib/loanRequestDraftSync';
+import { withOldLoanExtra } from '@/lib/oldLoanPlan';
 import { usePrivacyConsent } from '@/lib/privacyConsent';
 import { getPushPermission, hasActivePushSubscription, isPushConfigured, isPushSupported } from '@/lib/push/webPushClient';
 import { type QuickQuestion } from '@/lib/quickQuestions';
@@ -149,6 +151,8 @@ interface LoanRequestModalProps {
    onReferralRedeemed?: () => Promise<void>;
    isSubmitting: boolean;
    availableCreditLimit: number;
+   /** Their old loan plan adds this to what they pay back (src/lib/oldLoanPlan.ts); 0 for everyone else. */
+   oldLoanExtra?: number;
    /** Another loan or request uses part of the limit: the form then says what is left, not "limit". */
    creditInUse?: boolean;
    /** Shown at the top of the amount step (the pace engine's quest card, spec 6f). */
@@ -888,6 +892,7 @@ export default function LoanRequestModal({
    onReferralRedeemed,
    isSubmitting,
    availableCreditLimit,
+   oldLoanExtra = 0,
    creditInUse = false,
    topNotice = null,
    whichLoan = null,
@@ -1745,7 +1750,7 @@ export default function LoanRequestModal({
    // at their full limit; borrowing less is the only choice. Indonesia keeps its own fields.
    // Payday + 1 (above): the latest payday + 1 that is 7..40 days out, else 30 days.
    const fixedTermDate = paydayDue ?? formatDateInputValue(addDays(todayDate, FIXED_TERM_DAYS));
-   const fixedTermTotal = isIdLoan ? null : fixedRepayment(Number(loanAmount), { split: splitOn });
+   const fixedTermTotal = isIdLoan ? null : withOldLoanExtra(fixedRepayment(Number(loanAmount), { split: splitOn }), oldLoanExtra, splitOn);
    // Fee discount (spec 6k): dollars off what THEY pay back on this request (0 = none). The request itself is unchanged.
    const feeDiscount = useFeeDiscountForRequest(Number(loanAmount), fixedTermTotal ?? 0, splitOn, isOpen && !isIdLoan);
    useEffect(() => {
@@ -3326,7 +3331,7 @@ export default function LoanRequestModal({
                               />
                            </div>
                         ) : null}
-                        {!isPending && verifyModal}
+                        {!isPending ? verifyModal : null}
                         {topNotice}
 
                         {/* Locked until verified: visible (so they see what they're working toward) but
@@ -3473,6 +3478,7 @@ export default function LoanRequestModal({
                                        {fixedTermTotal && Number(loanAmount) > 0 ? (
                                           <>
                                              <PayBackLine amount={Number(loanAmount)} total={fixedTermTotal - feeDiscount} />
+                                             <OldLoanLine total={fixedTermTotal - feeDiscount} extra={splitOn ? 0 : oldLoanExtra} />
                                              <FeeDiscountLine amount={Number(loanAmount)} total={fixedTermTotal} discount={feeDiscount} />
                                           </>
                                        ) : null}

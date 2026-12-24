@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import type { OpenLoanFirst } from '@/lib/openLoanFirst';
@@ -69,10 +71,36 @@ const usd = (n: number) => `$${n.toFixed(2).replace(/\.00$/, '')}`;
  * this the form opened on "Current Limit: $0" and a borrower who had just made the first of two payments was lost
  * (2026-12-18). It never says what they can borrow afterwards.
  */
-export default function OpenLoanFirstCard({ open, onRepay, onClose }: { open: OpenLoanFirst; onRepay: () => void; onClose: () => void }) {
+export default function OpenLoanFirstCard({
+   open,
+   offer,
+   onRepay,
+   onClose
+}: {
+   open: OpenLoanFirst;
+   /** We offered to close this loan (src/lib/oldLoanPlan.ts): that card stands here instead of "finish paying". */
+   offer?: ReactNode;
+   onRepay: () => void;
+   onClose: () => void;
+}) {
    const locale = useOptionalLocalization()?.locale ?? 'en';
    const copy = COPY[locale] ?? COPY.en;
    const [only] = open.payments;
+   const notNow = (
+      <button className="min-h-[44px] text-center text-[15px] font-bold text-[#7b6b8c] dark:text-[#b9abcc]" onClick={onClose} type="button">
+         {copy.close}
+      </button>
+   );
+   if (offer) {
+      return (
+         <div aria-modal="true" className="fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page" data-testid="old-loan-first" role="dialog">
+            <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
+               {offer}
+               {notNow}
+            </div>
+         </div>
+      );
+   }
    return (
       <div
          aria-label={copy.title(open.loanCount)}
@@ -110,13 +138,7 @@ export default function OpenLoanFirstCard({ open, onRepay, onClose }: { open: Op
                   </ul>
                ) : null}
                <GoldButton onClick={onRepay}>{copy.repay}</GoldButton>
-               <button
-                  className="min-h-[44px] text-center text-[15px] font-bold text-[#7b6b8c] dark:text-[#b9abcc]"
-                  onClick={onClose}
-                  type="button"
-               >
-                  {copy.close}
-               </button>
+               {notNow}
             </div>
          </div>
       </div>

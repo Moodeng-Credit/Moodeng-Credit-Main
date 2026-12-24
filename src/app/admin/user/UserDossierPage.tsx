@@ -58,6 +58,7 @@ import LimitHistoryPanel from '@/app/admin/user/LimitHistoryPanel';
 import { dueMoveLine, useLoanDueMoves } from '@/app/admin/user/loanDueMoves';
 import { MoneyHistoryRow } from '@/app/admin/user/MoneyHistoryRow';
 import MoveMessengerButton from '@/app/admin/user/MoveMessengerButton';
+import OldLoanPlanCard from '@/app/admin/user/OldLoanPlanCard';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
 import PaceRow from '@/app/admin/user/PaceRow';
 import { BUTTON, CARD, Card, Empty, LINK, Pill, Row, Section } from '@/app/admin/user/pageParts';
@@ -488,6 +489,7 @@ function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
          {/* A new loan request they started or sent and is still waiting: why, and Approve / Reject. */}
          <UnsentLoanRequestsSection userId={u.id} />
          <CanBorrowCard userId={u.id} />
+         <OldLoanPlanCard userId={u.id} />
          <Journey d={d} />
       </section>
    );
