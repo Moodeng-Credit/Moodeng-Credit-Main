@@ -41,7 +41,9 @@ import { liveLessons, loadBaseRate, reviewBorrower } from '../_shared/borrowerAi
 import { runBrainLearn } from '../_shared/aiBrainLearn.ts';
 import { runUploadLearn } from '../_shared/uploadLessons.ts';
 import { geminiOnly } from '../_shared/mainAi.ts';
-import { APPLICANTS_URL, applicantButtons, applicantsText, type ApplicantsDay, isWaiting, postParts, rankApplicants, SORT_URL } from '../_shared/newApplicants.ts';
+import { type AskLink, ASK_LINK_FIELDS } from '../_shared/applicantAskWords.ts';
+import { APPLICANTS_URL, applicantButtons, applicantsText, type ApplicantsDay, isWaiting, postParts, rankApplicants, SORT_URL, withAsks } from '../_shared/newApplicants.ts';
+import type { Applicant } from '../_shared/newApplicantsList.ts';
 
 // One batch of AI borrower reads: at most `limit` (default 8, max 40) and at most ~110 seconds, 3 at a
 // time. Skips (returns at once) when the switch is off, unless force.
@@ -307,6 +309,48 @@ const waitingApplicants = async (caller: SupabaseClient, today: ApplicantsDay) =
    return [today.people, ...others].flat().filter(isWaiting);
 };
 
+/** What was asked through a link and what came back (withAsks). The list still shows when this cannot be read. */
+const addAsks = async (caller: SupabaseClient, list: Applicant[]): Promise<Applicant[]> => {
+   const ids = list.filter((a) => a.group === 'good' || a.group === 'ask').map((a) => a.userId);
+   if (!ids.length) return list;
+   const { data, error } = await caller.from('proof_requests').select(ASK_LINK_FIELDS).in('user_id', ids).limit(1000);
+   if (error) console.error('new_applicants: links not read', error.message);
+   return withAsks(list, (data ?? []) as unknown as AskLink[], Date.now());
+};
+
+// { event: 'new_applicants', view: true, ask: 'draft' | 'send', id, question? }: "Ask them" on the sorting board. This only
+// checks that an admin is asking; kyc-cross-check writes the question and sends the link (_shared/applicantAsk.ts).
+const askApplicant = async (req: Request, body: Record<string, unknown>): Promise<{ status: number; value: unknown }> => {
+   const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+   const { data: who } = token ? await svc.auth.getUser(token) : { data: null };
+   const adminId = who?.user?.id;
+   if (!adminId) return { status: 401, value: { error: 'Sign in first' } };
+   // The same people as app_private.is_moodeng_admin.
+   const { data: admin } = await svc
+      .from('admin_users')
+      .select('display_name')
+      .eq('user_id', adminId)
+      .eq('active', true)
+      .in('role', ['owner', 'admin', 'support'])
+      .maybeSingle();
+   if (!admin) return { status: 403, value: { error: 'Admins only' } };
+   if ((body.ask !== 'draft' && body.ask !== 'send') || typeof body.id !== 'string') return { status: 400, value: { error: 'bad ask' } };
+   const { data: user } = await svc.from('users').select('display_name, username').eq('id', adminId).maybeSingle();
+   const res = await fetch(`${Deno.env.get('SUPABASE_URL') ?? ''}/functions/v1/kyc-cross-check`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Token': Deno.env.get('ADMIN_API_TOKEN') ?? '' },
+      body: JSON.stringify({
+         applicant_ask: body.ask,
+         id: body.id,
+         ...(body.ask === 'send' ? { ask: body.question ?? null, by: admin.display_name || user?.display_name || user?.username || 'the team' } : {})
+      }),
+      signal: AbortSignal.timeout(90_000)
+   });
+   const value = await res.json().catch(() => null);
+   return res.ok && value ? { status: 200, value } : { status: 502, value: { error: 'failed' } };
+};
+
 // { event: 'signal_report', dry? }: which signals at funding (AI pre-screen, income doc, call, referral…)
 // went with on-time repayment (public.loan_signal_rows, _shared/signalReport.ts). Sent every Monday after
 // the due list; dry = return the text without sending.
@@ -483,6 +527,10 @@ serve(async (req) => {
    if (body.event === 'new_applicants' && body.view === true) {
       const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       try {
+         if (body.ask !== undefined) {
+            const { status, value } = await askApplicant(req, body);
+            return json(value, status);
+         }
          const caller = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_ANON_KEY') ?? '', {
             global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } }
          });
@@ -490,8 +538,8 @@ serve(async (req) => {
          if (error) return json({ error: error.code === '42501' ? 'Admins only' : 'failed' }, error.code === '42501' ? 403 : 500);
          const got = data as ApplicantsDay;
          // The sorting board: everyone who still waits for a yes or no, whatever day they finished.
-         if (body.waiting === true) return json({ day: got.day, days: got.days, waiting: true, people: rankApplicants(await waitingApplicants(caller, got), Date.now()) });
-         return json({ day: got.day, days: got.days, people: rankApplicants(got.people, Date.now()) });
+         if (body.waiting === true) return json({ day: got.day, days: got.days, waiting: true, people: await addAsks(caller, rankApplicants(await waitingApplicants(caller, got), Date.now())) });
+         return json({ day: got.day, days: got.days, people: await addAsks(caller, rankApplicants(got.people, Date.now())) });
       } catch (err) {
          console.error('new_applicants page failed', err instanceof Error ? err.message : err);
          return json({ error: 'failed' }, 500);

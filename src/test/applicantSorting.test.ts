@@ -2,13 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const rows = vi.fn();
 const rpc = vi.fn();
+const invoke = vi.fn();
 vi.mock('@/lib/supabase/client', () => ({
    getSupabaseBrowserClient: () => ({
       from: () => ({ select: () => ({ in: (_: string, ids: string[]) => Promise.resolve(rows(ids)) }) }),
-      rpc: (...a: unknown[]) => Promise.resolve(rpc(...a))
+      rpc: (...a: unknown[]) => Promise.resolve(rpc(...a)),
+      functions: { invoke: (...a: unknown[]) => Promise.resolve(invoke(...a)) }
    })
 }));
-const { alreadyDecided, notClosedYet, runMoves } = await import('@/app/admin/applicantSorting');
+const { alreadyDecided, draftAsk, notClosedYet, runMoves } = await import('@/app/admin/applicantSorting');
 
 // Made-up people.
 const row = (id: string, more: object = {}) => ({
@@ -19,7 +21,7 @@ const row = (id: string, more: object = {}) => ({
    user: { loan_access_status: 'none' },
    ...more
 });
-const move = (n: string, side: 'yes' | 'no', reason: string | null = null) => ({
+const move = (n: string, side: 'yes' | 'no' | 'ask', reason: string | null = null) => ({
    userId: `u${n}`,
    screenId: `s${n}`,
    name: `Test ${n}`,
@@ -30,6 +32,7 @@ const move = (n: string, side: 'yes' | 'no', reason: string | null = null) => ({
 beforeEach(() => {
    rows.mockReset().mockImplementation((ids: string[]) => ({ data: ids.map((id) => row(id)), error: null }));
    rpc.mockReset().mockReturnValue({ error: null });
+   invoke.mockReset();
 });
 
 describe('confirming the board', () => {
@@ -83,5 +86,31 @@ describe('confirming the board', () => {
    it('an approved borrower is never decided from here', () => {
       expect(alreadyDecided(row('s1', { user: { loan_access_status: 'approved' } }) as never)).toContain('Already approved');
       expect(alreadyDecided(row('s1') as never)).toBeNull();
+   });
+
+   it('a question goes through its own door, never the yes or no, and a decided person gets none', async () => {
+      const ask = { en: 'Who pays you each month?', local: null, kind: 'question' as const };
+      rows.mockReturnValue({ data: [row('s1'), row('s2', { team_decision: 'good' }), row('s3'), row('s4')], error: null });
+      invoke
+         .mockReturnValueOnce({ data: { ok: true, ways: ['email'], text: 'Asked by email' }, error: null })
+         .mockReturnValueOnce({ data: { ok: true, ways: [], text: 'Saved' }, error: null })
+         .mockReturnValueOnce({ data: null, error: { message: 'offline' } });
+      const out = await runMoves(['1', '2', '3', '4'].map((n) => ({ ...move(n, 'ask'), ask })));
+      expect(rpc).not.toHaveBeenCalled();
+      expect(invoke.mock.calls.map((c) => c[1].body)).toEqual(
+         ['s1', 's3', 's4'].map((id) => ({ event: 'new_applicants', view: true, ask: 'send', id, question: ask }))
+      );
+      expect(out.map((r) => [r.ok, r.warn ?? false])).toEqual([
+         [true, false],
+         [false, false],
+         [true, true],
+         [false, false]
+      ]);
+      expect(out[3].text).toContain('look before you ask again');
+   });
+
+   it('a draft that is not an answer counts as none', async () => {
+      invoke.mockReturnValue({ data: { error: 'Admins only' }, error: null });
+      await expect(draftAsk('s1')).rejects.toThrow();
    });
 });

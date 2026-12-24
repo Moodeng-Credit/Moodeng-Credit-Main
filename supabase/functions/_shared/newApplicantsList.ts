@@ -21,6 +21,8 @@ export type Applicant = {
    bad: string[];
    /** What came back when we asked them on Messenger. */
    asked: string | null;
+   /** What we asked them through their own page, and what they sent back. Null answer = nothing yet. */
+   page?: { asked: string; answer: string | null };
    code: string | null;
    messenger: boolean;
    signedUpAt: string;

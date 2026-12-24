@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SortMove, SortResult } from '@/app/admin/applicantSorting';
 import SortBoard from '@/app/admin/sortBoard/SortBoard';
-import { appliedLine, movesOf, settle } from '@/app/admin/sortBoard/sortBoardModel';
+import { appliedLine, type AskBoxes, boxOf, movesOf, settle } from '@/app/admin/sortBoard/sortBoardModel';
 
+import type { AskDraft } from '../../supabase/functions/_shared/applicantAskWords';
 import type { Applicant } from '../../supabase/functions/_shared/newApplicantsList';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -47,6 +48,22 @@ describe('the words and sums', () => {
          ['u1', 'no', 'Other']
       ]);
    });
+   it('sends a question only when there is one, and never to someone who cannot be asked now', () => {
+      const ask = { en: 'Who pays you each month?', local: null, kind: 'question' as const };
+      const boxes: AskBoxes = {
+         u1: boxOf({ ok: true, options: [ask], again: null }),
+         u2: { state: 'writing' },
+         u3: boxOf({ ok: false, why: 'Give them a day.' }),
+         u4: boxOf({ ok: true, options: [], again: { asked: 'on Thu 17 Dec', items: ['Your payslip'] } }),
+         u5: boxOf(null)
+      };
+      const list = [1, 2, 3, 4, 5].map((n) => person(n));
+      const moves = movesOf(list, { u1: 'ask', u2: 'ask', u3: 'ask', u4: 'ask', u5: 'ask' }, {}, boxes);
+      expect(moves.map((m) => [m.userId, m.side, m.ask])).toEqual([
+         ['u1', 'ask', ask],
+         ['u4', 'ask', null]
+      ]);
+   });
    it('counts the wait in Bangkok days and warns when it is long', () => {
       const now = new Date('2026-12-24T18:30:00Z'); // already 25 December in Bangkok
       expect(appliedLine({ appliedAt: '2026-12-24T16:00:00Z', signedUpAt: '' }, now).text).toBe('Applied yesterday');
@@ -66,6 +83,18 @@ describe('the board', () => {
    let root: Root;
    const onConfirm = vi.fn<(moves: SortMove[], onResult: (r: SortResult) => void) => Promise<SortResult[]>>();
    const onDone = vi.fn();
+   const onDraft = vi.fn<(screenId: string) => Promise<AskDraft>>();
+   const tap = (label: string) => press(document.querySelector<HTMLElement>(`[aria-label="${label}"]`) ?? undefined);
+   const type = (el: HTMLElement | undefined, text: string) =>
+      act(async () => {
+         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(el, text);
+         el?.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+   const drafts = (...en: string[]): AskDraft => ({
+      ok: true,
+      again: null,
+      options: en.map((text) => ({ en: text, local: 'Sa Filipino', kind: 'question' }))
+   });
    const get = (id: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)];
    const press = (el: HTMLElement | undefined) => act(async () => el?.click());
    /** Long enough after the summary opened: a tap that comes sooner is a double tap. */
@@ -92,6 +121,7 @@ describe('the board', () => {
          this.open = false;
       };
       onDone.mockReset();
+      onDraft.mockReset().mockResolvedValue(drafts('Who pays you each month?', 'What is the loan for?'));
       onConfirm.mockReset().mockImplementation((moves, onResult) => {
          const all = moves.map((m) => ({
             userId: m.userId,
@@ -104,7 +134,7 @@ describe('the board', () => {
       box = document.body.appendChild(document.createElement('div'));
       root = createRoot(box);
       await act(async () =>
-         root.render(createElement(SortBoard, { people: [1, 2, 3].map((n) => person(n)), faces: {}, onConfirm, onDone }))
+         root.render(createElement(SortBoard, { people: [1, 2, 3].map((n) => person(n)), faces: {}, onConfirm, onDone, onDraft }))
       );
    });
    afterEach(async () => {
@@ -170,5 +200,61 @@ describe('the board', () => {
       await press(get('sort-cancel')[0]);
       expect(sideOf('Test 2')).toBe('yes');
       expect(onDone).not.toHaveBeenCalled();
+   });
+
+   it('shows the question before Confirm, lets it be changed, and keeps the person on the board', async () => {
+      await tap('Ask them: Test 1');
+      await tap('Ask them: Test 2');
+      expect(onDraft.mock.calls).toEqual([['s1'], ['s2']]);
+      expect(sideOf('Test 1')).toBe('ask');
+      await tap('Another question for Test 2');
+      expect(onConfirm).not.toHaveBeenCalled();
+      await press(get('sort-review')[0]);
+      const summary = get('sort-summary')[0];
+      expect(summary.textContent).toContain('Who pays you each month?');
+      expect(summary.textContent).toContain('What is the loan for?');
+      expect(summary.textContent).toContain('stay waiting until you say yes or no');
+      await press(summary.querySelector<HTMLElement>('[aria-label="Change the question for Test 1"]') ?? undefined);
+      await type(summary.querySelector<HTMLElement>('textarea') ?? undefined, 'Who else lives with you?');
+      expect(get('sort-confirm')[0].textContent).toBe('Confirm: ask 2');
+      readIt();
+      await press(get('sort-confirm')[0]);
+      // The Filipino line belonged to the AI's words, so it does not go out under changed ones.
+      expect(onConfirm.mock.calls[0][0].map((m) => [m.userId, m.side, m.ask])).toEqual([
+         ['u1', 'ask', { en: 'Who else lives with you?', local: null, kind: 'question' }],
+         ['u2', 'ask', { en: 'What is the loan for?', local: 'Sa Filipino', kind: 'question' }]
+      ]);
+      await press(get('sort-close')[0]);
+      expect([sideOf('Test 1'), sideOf('Test 2')]).toEqual(['wait', 'wait']);
+   });
+
+   it('cannot confirm while a question is still being written', async () => {
+      let answer: (draft: AskDraft) => void = () => undefined;
+      onDraft.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await tap('Approve Test 2');
+      await tap('Ask them: Test 1');
+      await press(get('sort-review')[0]);
+      const confirm = () => get('sort-confirm')[0] as HTMLButtonElement;
+      expect([confirm().disabled, confirm().textContent]).toEqual([true, 'Writing the question…']);
+      await act(async () => answer(drafts('Who pays you each month?')));
+      expect([confirm().disabled, confirm().textContent]).toEqual([false, 'Confirm: approve 1, ask 1']);
+      // It only just appeared: a tap meant for something else must not send it.
+      await press(confirm());
+      expect(onConfirm).not.toHaveBeenCalled();
+   });
+
+   it('someone who cannot be asked now is left out and says why; no AI question means typing one', async () => {
+      onDraft.mockResolvedValueOnce({ ok: false, why: 'They were asked today at 14:00. Give them a day to answer.' });
+      onDraft.mockRejectedValueOnce(new Error('offline'));
+      await tap('Ask them: Test 1');
+      await tap('Ask them: Test 2');
+      expect(get('sort-ask')[0].textContent).toContain('Give them a day to answer');
+      await press(get('sort-review')[0]);
+      expect(get('sort-summary')[0].textContent).toContain('2 people in Ask them will not be asked now');
+      expect((get('sort-confirm')[0] as HTMLButtonElement).disabled).toBe(true);
+      await type(get('sort-summary')[0].querySelector<HTMLElement>('textarea') ?? undefined, 'Where do you work now?');
+      readIt();
+      await press(get('sort-confirm')[0]);
+      expect(onConfirm.mock.calls[0][0].map((m) => m.userId)).toEqual(['u2']);
    });
 });

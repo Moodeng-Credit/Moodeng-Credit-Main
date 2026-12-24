@@ -23,6 +23,7 @@ import MedicalBodyMap from '@/app/screen/MedicalBodyMap';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import RecordReadyCard from '@/app/screen/RecordReadyCard';
 import { SoundTest } from '@/app/screen/SoundTest';
+import WaitingCard from '@/app/screen/WaitingCard';
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
@@ -1720,18 +1721,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                </div>
             ) : null}
 
-            {stage === 'waiting' ? (
-               <div className={card}>
-                  <ConnectHero
-                     image={CONNECT_HIPPOS.waiting}
-                     subtitle="We’ll message you on Messenger, usually within a day. You don’t need to do anything until then."
-                     title="Thanks! The team is looking at your answers"
-                  />
-                  <a className="block" href="/dashboard">
-                     <GhostButton>Look around meanwhile</GhostButton>
-                  </a>
-               </div>
-            ) : null}
+            {stage === 'waiting' ? <WaitingCard className={card} language={locale === 'fil' ? 'fil' : 'en'} /> : null}
 
             {stage === 'good' ? (
                <div className={card}>

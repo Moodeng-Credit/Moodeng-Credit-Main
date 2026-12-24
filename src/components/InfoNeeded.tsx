@@ -230,12 +230,14 @@ export function InfoNeededRows({
             <div className={rowClass}>
                {info.items.map((item) => (
                   <div className="min-w-0" key={item.label}>
-                     <p className={labelClass}>📎 {paperText(item.label, language)}</p>
+                     <p className={labelClass}>
+                        {item.kind === 'question' ? '💬' : '📎'} {paperText(item.label, language)}
+                     </p>
                      {item.hint ? <p className={hintClass}>{paperText(item.hint, language)}</p> : null}
                   </div>
                ))}
                <a className={buttonClass} href={`/proof/${info.token}`}>
-                  {copy.send}
+                  {info.items.every((item) => item.kind === 'question') ? copy.answer : copy.send}
                </a>
             </div>
          ) : null}

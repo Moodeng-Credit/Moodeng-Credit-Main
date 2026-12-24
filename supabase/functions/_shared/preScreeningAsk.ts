@@ -447,7 +447,18 @@ async function proofGapQuestions(svc: SupabaseClient, row: Row, market: string |
    return gaps.filter((g) => !asked.has(g.en)).map((g) => ({ code: g.code, team: `📋 ${g.team}`, en: g.en, local: g.fil }));
 }
 
-async function draftQuestions(svc: SupabaseClient, row: Row, typed: string[] | null, missing: string[] = []): Promise<FollowupQuestion[]> {
+// "Ask them" on the sorting board (applicantAsk.ts): the same questions, answered on their own page and not in the chat.
+const PAGE_NOTE = `
+
+THIS TIME they answer on our own web page, not on Messenger: one box to type in, or one button to add photos and files. Each question is about ONE thing and stands alone, the most important one first. Never write "on Messenger", "here" or "in this chat", and never use a long dash.`;
+
+async function draftQuestions(
+   svc: SupabaseClient,
+   row: Row,
+   typed: string[] | null,
+   missing: string[] = [],
+   onPage = false
+): Promise<FollowupQuestion[]> {
    // The income_definitions setting (incomeDefinitions.ts), read next to the lookups below.
    const definitions = loadIncomeDefinitions(svc);
    const market = row.user_id
@@ -477,7 +488,7 @@ async function draftQuestions(svc: SupabaseClient, row: Row, typed: string[] | n
    try {
       const raw = await geminiJson(
          svc,
-         draftSystem(await definitions),
+         draftSystem(await definitions) + (onPage ? PAGE_NOTE : ''),
          {
             ...context(row, market),
             ...(typed ? { team_wrote: typed } : {}),
@@ -615,7 +626,7 @@ export const autoGoodBar = (setting: string | null | undefined, askBar: number) 
 };
 /** At most this many rounds of Messenger questions before it's the team's call. */
 export const MAX_ROUNDS = 2;
-type Round = { questions: string[]; answers: string[]; read: string | null; score: number | null; at: string };
+export type Round = { questions: string[]; answers: string[]; read: string | null; score: number | null; at: string };
 /** Earlier rounds of Messenger questions, kept in pre_screenings.asks._followups. Pure. */
 export const earlierRounds = (asks: Record<string, unknown> | null | undefined): Round[] =>
    Array.isArray(asks?._followups) ? (asks!._followups as Round[]) : [];
@@ -1095,6 +1106,35 @@ export async function heldPreview(svc: SupabaseClient, id: string) {
       texts.length ? redFlags(svc, row, texts) : Promise.resolve(null)
    ]);
    return { ok: true, dry: true, name: row.name, score: row.score, held_for: row.auto_check?.flags ?? null, flags_now: flags, plan, would_ask, after_answers };
+}
+
+/**
+ * What we would ask one person on their own page (applicantAsk.ts). `asked` = what was asked and answered through links
+ * before; the questions on Messenger are added here, so nothing they already told us is asked twice. Saves and sends nothing.
+ */
+export async function draftPageQuestions(svc: SupabaseClient, id: string, asked: Round[]): Promise<FollowupQuestion[]> {
+   const row = await loadRow(svc, id);
+   if (!row) return [];
+   const known = earlierRounds(row.asks);
+   const now = (row.followup_questions ?? []).map((q) => q.en);
+   const last: Round[] =
+      now.length && !known.some((r) => r.questions[0] === now[0])
+         ? [{ questions: now, answers: answerTexts(row.followup_answers), read: null, score: null, at: row.followup_sent_at ?? '' }]
+         : [];
+   // They answered on their page: what held them was put to them already, so it no longer goes first.
+   const answered = asked.some((r) => r.answers.length);
+   return draftQuestions(
+      svc,
+      {
+         ...row,
+         followup_questions: null,
+         asks: { ...(row.asks ?? {}), _followups: [...known, ...last, ...asked] },
+         ...(answered ? { auto_check: null } : {})
+      },
+      null,
+      [],
+      true
+   );
 }
 
 /**

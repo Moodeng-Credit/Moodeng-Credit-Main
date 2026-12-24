@@ -7,7 +7,8 @@ export type InfoNeeded = {
    /** Their request that waits off the board for this. */
    amount: number | null;
    token: string | null;
-   items: Array<{ label: string; hint: string | null }>;
+   /** kind 'question' = they type an answer; else a paper or photo to send. */
+   items: Array<{ label: string; hint: string | null; kind?: 'question' }>;
    /** triesLeft 0 = no password tries left: ask for screenshots instead. */
    locked: { doc: string; files: string[]; triesLeft: number } | null;
    /** A locked PDF they sent through a proof link; files = what it was asked as ("Your latest payslip"). */
@@ -67,9 +68,9 @@ export function parseInfoNeeded(raw: unknown): InfoNeeded | null {
    const locked = r.locked && typeof r.locked === 'object' ? (r.locked as { doc?: unknown; files?: unknown; tries_left?: unknown }) : null;
    const lockedLink = r.locked_link && typeof r.locked_link === 'object' ? (r.locked_link as { token?: unknown }) : null;
    const items = (Array.isArray(r.items) ? r.items : []).flatMap((item: unknown) => {
-      const i = (item ?? {}) as { label?: unknown; hint?: unknown };
+      const i = (item ?? {}) as { label?: unknown; hint?: unknown; kind?: unknown };
       return typeof i.label === 'string' && i.label.trim()
-         ? [{ label: i.label.trim(), hint: typeof i.hint === 'string' && i.hint.trim() ? i.hint.trim() : null }]
+         ? [{ label: i.label.trim(), hint: typeof i.hint === 'string' && i.hint.trim() ? i.hint.trim() : null, ...(i.kind === 'question' ? { kind: 'question' as const } : {}) }]
          : [];
    });
    return {
@@ -139,6 +140,7 @@ export const INFO_NEEDED_COPY = {
       title: (n: number) => (n === 1 ? 'We need 1 thing from you' : `We need ${n} things from you`),
       waiting: (amount: number | null) => (amount ? `Your $${amount} request waits until you send this.` : ''),
       send: 'Send',
+      answer: 'Answer',
       // The file is in the title: two locked PDFs are two cards (George, 2026-12-24).
       locked: (file: string | null) => (file ? `Password for ${lowerFirst(file)}` : 'Your PDF password'),
       lockedHint: 'This PDF is locked.',
@@ -164,6 +166,7 @@ export const INFO_NEEDED_COPY = {
       title: (n: number) => (n === 1 ? 'May 1 bagay kaming kailangan sa iyo' : `May ${n} bagay kaming kailangan sa iyo`),
       waiting: (amount: number | null) => (amount ? `Naghihintay ang $${amount} request mo hanggang ma-send mo ito.` : ''),
       send: 'I-send',
+      answer: 'Sagutin',
       locked: (file: string | null) => (file ? `Password: ${file}` : 'Password ng PDF mo'),
       lockedHint: 'Naka-lock ang PDF na ito.',
       placeholder: 'Password ng PDF',

@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({}) }));
 
 import InfoNeededCard from '@/components/InfoNeeded';
+
+import WaitingCard from '@/app/screen/WaitingCard';
 import { afterRead, INFO_NEEDED_COPY, infoNeededCount, type InfoNeeded, parseInfoNeeded, parseLockedLink } from '@/lib/infoNeeded';
 
 const BOTH: InfoNeeded = {
@@ -31,6 +33,24 @@ describe('what we still need from a borrower', () => {
       const out = html(BOTH);
       for (const part of ['We need 2 things from you', '$40 request', 'Your latest payslip', 'href="/proof/tok"', 'Password for bank.pdf', 'aria-label="PDF password"'])
          expect(out).toContain(part);
+   });
+
+   it('a question is answered, a paper is sent', () => {
+      const ask = parseInfoNeeded({ token: 'tok', items: [{ label: 'Who pays you each month?', hint: null, kind: 'question' }] });
+      expect(ask?.items).toEqual([{ label: 'Who pays you each month?', hint: null, kind: 'question' }]);
+      const out = html(ask as InfoNeeded);
+      expect(out).toContain('💬 Who pays you each month?');
+      expect(out).toContain('>Answer<');
+      expect(html({ ...BOTH, locked: null })).toContain('>Send<');
+   });
+
+   it('after the pre-screening: nothing to do, or our question', () => {
+      const card = (preview: InfoNeeded | undefined) => renderToStaticMarkup(createElement(WaitingCard, { className: '', language: 'en', preview }));
+      expect(card(undefined)).toContain('The team is looking at your answers');
+      const asked = card({ ...BOTH, amount: null, locked: null, items: [{ label: 'Who pays you each month?', hint: null, kind: 'question' }] });
+      expect(asked).toContain('waiting, not rejected');
+      expect(asked).toContain('href="/proof/tok"');
+      expect(asked).not.toContain('You don’t need to do anything');
    });
 
    it('only what is missing is asked; nothing missing shows nothing', () => {
