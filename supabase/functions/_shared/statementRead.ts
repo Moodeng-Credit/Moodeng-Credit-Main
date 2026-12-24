@@ -59,7 +59,7 @@ export const STATEMENT_FILES_PER_CALL = 6;
 // betting total on the card came from its first four days. Timed on the live function (statementBench, a made-up
 // 92-page statement): the whole file read in about 3 s, all 92 pages, so the limit is now a safety net only.
 export const STATEMENT_MAX_PAGES = 100;
-// The longest one model call of a statement read may take (the borrower's app waits 90 s, src/lib/statement/api.ts).
+// The longest one model call of a statement read may take (the borrower's app waits 120 s, src/lib/statement/api.ts).
 // Pages that fail or run out of time are left out and the statement is marked like one over the page limit.
 /** Page photos of a scanned PDF the reader looks at (incomeDocs.pdfJpegs' default). */
 export const STATEMENT_SCAN_PAGES = 6;
@@ -668,7 +668,7 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
 /**
  * How long the statement reader takes on one stored file, with a page limit of your choosing. Writes nothing and
  * messages nobody: kyc-cross-check {"statement_bench": {"bucket": "income-docs", "path": "...", "max_pages": 100}}.
- * For deciding STATEMENT_MAX_PAGES (the borrower's app waits READ_TIMEOUT_MS = 90 s for a read).
+ * For deciding STATEMENT_MAX_PAGES (the borrower's app waits READ_TIMEOUT_MS = 120 s for a read).
  */
 export async function statementBench(svc: SupabaseClient, apiKey: string | undefined, o: { bucket?: unknown; path?: unknown; max_pages?: unknown; timeout_ms?: unknown }) {
    const bucket = o.bucket === 'pre-screenings' ? 'pre-screenings' : 'income-docs';
