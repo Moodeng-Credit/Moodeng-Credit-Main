@@ -1014,13 +1014,24 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             {stage === 'submitted' || stage === 'done' ? (
                <div className={card}>
                   <ConnectHero
-                     image={stage === 'done' ? CONNECT_HIPPOS.approved : CONNECT_HIPPOS.connected}
-                     title={signed ? 'Signed ✅' : stage === 'done' ? 'All set ✅' : 'Thanks, we got it!'}
+                     image={stage === 'done' && !applicantAsk ? CONNECT_HIPPOS.approved : CONNECT_HIPPOS.connected}
+                     title={
+                        signed
+                           ? 'Signed ✅'
+                           : stage !== 'done'
+                             ? 'Thanks, we got it!'
+                             : // Closed by a yes, a no or a newer question: nothing here says which.
+                               applicantAsk
+                               ? 'This question is closed'
+                               : 'All set ✅'
+                     }
                      subtitle={
                         signed
                            ? 'Thank you. We saved it.'
                            : stage === 'done'
-                             ? 'The team has checked what you sent.'
+                             ? applicantAsk
+                                ? 'You don’t need to do anything here.'
+                                : 'The team has checked what you sent.'
                              : lockedAsk || linkAsk
                                ? 'We still need your locked PDF, above.'
                                : checking

@@ -649,6 +649,15 @@
    border-radius: 16px;
    overflow-wrap: anywhere;
 }
+/* Their question goes under the picture and the name, over the whole width. */
+.sb-sum-row:has(.sb-ask) {
+   flex-wrap: wrap;
+   align-items: center;
+}
+.sb-sum-row .sb-ask {
+   flex: 0 0 100%;
+   margin-top: 0;
+}
 .sb-sum-row[data-failed] {
    background: var(--bento-blush);
 }

@@ -8,12 +8,23 @@ import type { AskBox } from '@/app/admin/sortBoard/sortBoardModel';
 import { ASK_MAX, ASK_MIN, type AskKind } from '../../../../supabase/functions/_shared/applicantAskWords';
 
 const KINDS: ReadonlyArray<{ id: AskKind; words: string; icon: typeof Pencil }> = [
-   { id: 'question', words: 'They type it', icon: MessageCircle },
-   { id: 'proof', words: 'They send a photo or file', icon: Paperclip }
+   { id: 'question', words: 'Typed answer', icon: MessageCircle },
+   { id: 'proof', words: 'Photo or file', icon: Paperclip }
 ];
 
 /** The one question a person gets: read it, change it, or take another. On their card and again before Confirm. */
-export function AskQuestionBox({ name, box, onChange }: { name: string; box: AskBox | undefined; onChange: (box: AskBox) => void }) {
+export function AskQuestionBox({
+   name,
+   box,
+   short = false,
+   onChange
+}: {
+   name: string;
+   box: AskBox | undefined;
+   /** In the summary: the question and Change, the rest was on their card. */
+   short?: boolean;
+   onChange: (box: AskBox) => void;
+}) {
    const [typing, setTyping] = useState(false);
    const field = useRef<HTMLTextAreaElement | null>(null);
    const id = useId();
@@ -81,9 +92,9 @@ export function AskQuestionBox({ name, box, onChange }: { name: string; box: Ask
             </>
          ) : (
             <>
-               <p className="sb-label">They get this question:</p>
+               {short ? null : <p className="sb-label">They get this question:</p>}
                <p className="sb-ask-words">{ask.en}</p>
-               {ask.local ? <p className="bento-dim sb-ask-local">{ask.local}</p> : null}
+               {ask.local && !short ? <p className="bento-dim sb-ask-local">{ask.local}</p> : null}
                <div className="sb-ask-tools">
                   <button
                      aria-label={`Change the question for ${name}`}
@@ -93,7 +104,7 @@ export function AskQuestionBox({ name, box, onChange }: { name: string; box: Ask
                   >
                      <Pencil aria-hidden="true" size={17} /> Change
                   </button>
-                  {options.length > 1 || (options.length === 1 && at < 0) ? (
+                  {!short && (options.length > 1 || (options.length === 1 && at < 0)) ? (
                      <button
                         aria-label={`Another question for ${name}`}
                         className="bento-link"
@@ -106,19 +117,21 @@ export function AskQuestionBox({ name, box, onChange }: { name: string; box: Ask
                </div>
             </>
          )}
-         <div aria-label={`How ${name} answers`} className="sb-ask-kinds" role="group">
-            {KINDS.map(({ id: kind, words, icon: Icon }) => (
-               <button
-                  aria-pressed={ask.kind === kind}
-                  className="bento-chip sb-reason"
-                  key={kind}
-                  onClick={() => set({ ...ask, kind })}
-                  type="button"
-               >
-                  <Icon aria-hidden="true" size={18} /> {words}
-               </button>
-            ))}
-         </div>
+         {short && !open ? null : (
+            <div aria-label={`How ${name} answers`} className="sb-ask-kinds" role="group">
+               {KINDS.map(({ id: kind, words, icon: Icon }) => (
+                  <button
+                     aria-pressed={ask.kind === kind}
+                     className="bento-chip sb-reason"
+                     key={kind}
+                     onClick={() => set({ ...ask, kind })}
+                     type="button"
+                  >
+                     <Icon aria-hidden="true" size={18} /> {words}
+                  </button>
+               ))}
+            </div>
+         )}
       </div>
    );
 }

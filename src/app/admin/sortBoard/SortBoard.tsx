@@ -390,11 +390,9 @@ function SummaryList({
                         {m.side === 'no' ? (
                            <p className="bento-dim break-words">{m.reason ? `Reason: ${m.reason}` : 'No reason given'}</p>
                         ) : null}
-                        {m.side !== 'ask' ? null : boxes && onBox ? (
-                           <AskQuestionBox box={boxes[m.userId]} name={m.name} onChange={(box) => onBox(m.userId, box)} />
-                        ) : (
+                        {m.side === 'ask' && !boxes ? (
                            <p className="bento-dim break-words">{m.ask?.en ?? 'The same question again'}</p>
-                        )}
+                        ) : null}
                         {result ? (
                            <BentoState className="sb-outcome" tone={!result.ok ? 'bad' : result.warn ? 'warn' : 'good'}>
                               {result.ok ? result.text : `Not done. ${result.text}`}
@@ -405,6 +403,9 @@ function SummaryList({
                            </BentoState>
                         ) : null}
                      </div>
+                     {m.side === 'ask' && boxes && onBox ? (
+                        <AskQuestionBox box={boxes[m.userId]} name={m.name} onChange={(box) => onBox(m.userId, box)} short />
+                     ) : null}
                   </li>
                );
             })}
