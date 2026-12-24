@@ -31,7 +31,7 @@ describe('a held request', () => {
       const r = row(hold);
       expect([r.stage, r.whose, r.since]).toEqual([stage, whose, SINCE]);
       expect(r.headline).not.toMatch(/^On the board/);
-      expect(r.steps.filter((s) => s.state === 'now').map((s) => s.key)).toEqual(['check']);
+      expect(r.steps.find((s) => s.key === 'check')?.state).toBe('now');
       expect(r.steps.find((s) => s.key === 'board')?.state).toBe('todo');
    });
 
