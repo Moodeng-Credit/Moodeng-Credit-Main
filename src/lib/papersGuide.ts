@@ -231,9 +231,10 @@ export function pairCardFor(papers: ReadonlyArray<Pick<Paper, 'id' | 'label' | '
 }
 
 /**
- * /send/<token>: what the page shows above "Choose photos or files", from the paper the link was made for.
+ * /send/<token>: what the page shows under "Choose photos or files", from the paper the link was made for.
  * guide = that paper's guide inline · pair = papers_payslips (the link has no label, so a job and a seller look the
- * same: the pair card fits both) · chooser = we don't know (a Messenger bot link) · null = nothing new (bills, GScore). Pure.
+ * same: the pair card fits both) · chooser = we don't know (a Messenger bot link): the same pair card and the plain
+ * bubble line, no longer a question (2026-12-25) · null = nothing new (bills, GScore). Pure.
  */
 export type SendGuide = { kind: 'guide'; guide: 'history' | 'lands' } | { kind: 'pair' } | { kind: 'chooser' } | null;
 export function sendPageGuide(paper: string | null): SendGuide {
@@ -305,7 +306,7 @@ export type GuideWords = {
       isPayslip: string;
    };
    sheet: Record<GuideKey, SheetWords>;
-   send: { title: string; wholeMonth: string; other: string; change: string };
+   send: { wholeMonth: string };
    close: string;
    /** Screen-reader words for the badges. */
    yes: string;
@@ -360,7 +361,7 @@ const EN: GuideWords = {
          no: ['A different account', 'Pay not showing']
       }
    },
-   send: { title: 'What are you sending?', wholeMonth: 'Send the whole month', other: 'Something else', change: 'Change' },
+   send: { wholeMonth: 'Send the whole month' },
    close: 'Close',
    yes: 'Like this',
    not: 'Not like this'
@@ -428,12 +429,7 @@ const FIL: GuideWords = {
          ]
       }
    },
-   send: {
-      title: 'Ano ang ise-send mo?', // FIL: native check
-      wholeMonth: 'I-send ang buong buwan', // FIL: native check
-      other: 'Iba pa', // FIL: native check
-      change: 'Palitan' // FIL: native check
-   },
+   send: { wholeMonth: 'I-send ang buong buwan' }, // FIL: native check
    close: 'Isara', // FIL: native check
    yes: 'Ganito', // FIL: native check
    not: 'Hindi ganito' // FIL: native check

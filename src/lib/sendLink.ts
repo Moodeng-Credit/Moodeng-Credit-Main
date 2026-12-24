@@ -15,8 +15,11 @@ export type SendLink = {
    stage: 'open' | 'expired';
    folder: string | null;
    paper: string | null;
-   /** questions = how many our AI has about it; a number only, they are asked inside Moodeng. */
-   last: { stage: SendStage; files: number; sent_at: string; questions?: number } | null;
+   /**
+    * questions = how many our AI has about it; a number only, they are asked inside Moodeng.
+    * reason = why it was refused, the check's own code (paperRefusal.ts has the words); none on an older server.
+    */
+   last: { stage: SendStage; files: number; sent_at: string; questions?: number; reason?: string } | null;
 };
 
 const TOKEN = /^[0-9a-f]{24}$/;
@@ -50,7 +53,8 @@ export const parseSendLink = (raw: unknown): SendLink | null => {
                  stage,
                  files: typeof l.files === 'number' ? l.files : 1,
                  sent_at: typeof l.sent_at === 'string' ? l.sent_at : '',
-                 ...(typeof l.questions === 'number' && l.questions > 0 ? { questions: l.questions } : {})
+                 ...(typeof l.questions === 'number' && l.questions > 0 ? { questions: l.questions } : {}),
+                 ...(typeof l.reason === 'string' && /^[a-z_]{1,40}$/.test(l.reason) ? { reason: l.reason } : {})
               }
             : null
    };

@@ -1,5 +1,5 @@
 // "What to send" guide: which paper gets which picture, the fix code → picture map, when the example sheet opens,
-// /send's chooser, and the loan form's rows (first tap = the sheet, its one button = the picker). Made-up data only.
+// /send's guide under its button, and the loan form's rows (first tap = the sheet, its one button = the picker). Made-up data only.
 import { act, createElement as h } from 'react';
 
 import { createRoot, type Root } from 'react-dom/client';
@@ -492,24 +492,27 @@ describe('the send page guide', () => {
       host.remove();
    });
 
-   it('no paper known: the chooser, the button already works; a pick shows that guide with "Change"; "Something else" = the plain page', async () => {
+   // Under the button, never above it: on a 360x640 phone the button has to be on the first screen.
+   const under = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+   it('no paper known: the button first, the pair picture under it, and no question to tap', async () => {
       await mount(null);
-      expect(host.textContent).toContain('What are you sending?');
-      expect(button('Choose photos or files')?.disabled).toBe(false);
-      await act(async () => (host.querySelector('[data-testid=pair-pick-says]') as HTMLButtonElement).click());
-      expect(host.textContent).toContain('Paid once a month? One payslip is enough.');
-      expect(host.querySelector('[data-testid=guide-pic-payslip-halves]')).not.toBeNull();
-      await act(async () => button('Change')?.click());
-      expect(host.textContent).toContain('What are you sending?');
-      await act(async () => button('Something else')?.click());
-      expect(host.querySelector('[data-testid=send-guide]')).toBeNull();
+      expect(host.textContent).not.toContain('What are you sending?');
       expect(host.textContent).toContain('Like your payslip or GCash history.');
+      const add = button('Choose photos or files')!;
+      expect(add.disabled).toBe(false);
+      const guide = host.querySelector('[data-testid=send-guide]')!;
+      expect(guide.querySelector('[data-testid=says-vs-lands]')?.textContent).toContain('Send the whole month');
+      expect(guide.querySelector('button')).toBeNull();
+      expect(under(add, guide)).toBe(true);
+      expect(under(host.querySelector('[data-testid=originals-only]')!, add)).toBe(true);
    });
 
    it('a history link: the guide inline, the helper in the bubble; ?l=fil in Taglish', async () => {
       await mount('papers_history');
       expect(host.textContent).toContain('Screenshot. Scroll down. Screenshot again.');
       expect(host.textContent).toContain('30 days, dates showing');
+      expect(under(button('Choose photos or files')!, host.querySelector('[data-testid=send-guide]')!)).toBe(true);
       await act(async () => root.unmount());
       root = createRoot(host);
       await mount('papers_history', '?l=fil');

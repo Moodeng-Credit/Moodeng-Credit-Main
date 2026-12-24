@@ -1,4 +1,4 @@
--- Tests for 20261216190000_send_links.sql. Run with supabase/tests/send_links.sh (a throwaway local Postgres).
+-- Tests for 20261216190000_send_links.sql (and what later migrations add to get_send_link). Run with supabase/tests/send_links.sh (a throwaway local Postgres).
 -- Made-up people only.
 \set ON_ERROR_STOP 1
 \if :{?run_tests}
@@ -69,6 +69,7 @@ select pg_temp.check('the check was started', (select count(*) from net.calls wh
 
 update public.income_documents set status = 'done', verdict = 'looks_good', doc_type = 'payslip';
 select pg_temp.check('read: got', public.get_send_link(:'ta')->'last'->>'stage' = 'got');
+select pg_temp.check('read: no reason', public.get_send_link(:'ta')->'last'->>'reason' is null);
 update public.income_documents set questions = '[{"id":"q1","en":"a"},{"id":"q2","en":"b"}]', answers = '[{"id":"q1"}]';
 select pg_temp.check('one question still open: the number, not the words', public.get_send_link(:'ta')->'last'->>'questions' = '1' and public.get_send_link(:'ta')::text not like '%"en"%');
 update public.income_documents set decision = 'approved', decided_by = '@team';
@@ -76,8 +77,15 @@ select pg_temp.check('a person decided: no question', public.get_send_link(:'ta'
 update public.income_documents set decision = null, decided_by = null, questions = null, answers = '[]';
 update public.income_documents set status = 'failed', verdict = 'resend', resend_reason = 'not_financial';
 select pg_temp.check('not a paper: unclear', public.get_send_link(:'ta')->'last'->>'stage' = 'unclear');
+-- 20261225193000: why, as the check's own code, so the page can say "a different paper" and not "a clearer photo"
+select pg_temp.check('not a paper: the reason too', public.get_send_link(:'ta')->'last'->>'reason' = 'not_financial');
+update public.income_documents set resend_reason = 'Juan sent a loan app screen';
+select pg_temp.check('a reason the list does not know is never passed on', public.get_send_link(:'ta')->'last'->>'stage' = 'unclear' and public.get_send_link(:'ta')->'last'->>'reason' is null);
+update public.income_documents set status = 'processing', resend_reason = 'not_financial';
+select pg_temp.check('being read again: checking, no old reason', public.get_send_link(:'ta')->'last'->>'stage' = 'checking' and public.get_send_link(:'ta')->'last'->>'reason' is null);
+update public.income_documents set status = 'failed';
 update public.income_documents set resend_reason = 'password_protected';
-select pg_temp.check('locked', public.get_send_link(:'ta')->'last'->>'stage' = 'locked');
+select pg_temp.check('locked', public.get_send_link(:'ta')->'last'->>'stage' = 'locked' and public.get_send_link(:'ta')->'last'->>'reason' is null);
 update public.income_documents set resend_reason = null, verdict = 'needs_review';
 select pg_temp.check('our reader failed: got (a person looks)', public.get_send_link(:'ta')->'last'->>'stage' = 'got');
 

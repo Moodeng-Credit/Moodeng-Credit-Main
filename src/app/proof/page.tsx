@@ -651,13 +651,6 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                            subtitle="Please send proof of what you told us on the call. It takes about 2 minutes."
                         />
                      )}
-                     {/* In Filipino the line above already says it. */}
-                     {papers && ownLang === 'en' ? (
-                        // FIL: native check
-                        <p className="-mt-2 text-center text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
-                           Naghihintay ang request mo, hindi ito rejected.
-                        </p>
-                     ) : null}
                      {onFile.length ? (
                         <ul className="flex flex-col gap-2">
                            {onFile.map((label) => (
@@ -963,11 +956,19 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                   {lockedAsk}
 
                   {items.length ? (
-                     <div className={card}>
-                        <p className="flex items-start gap-2 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#b9abcc]">
-                           <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
-                           Sent privately. Only the Moodeng team sees it, never lenders.
-                        </p>
+                     <p className="flex items-start gap-2 px-2 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#b9abcc]">
+                        <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
+                        Sent privately. Only the Moodeng team sees it, never lenders.
+                     </p>
+                  ) : null}
+                  {/* Send stays on the screen (2026-12-25): the page is 2 to 2.5 phone screens long, the button was at the
+                      very end, and 5 of 21 people who opened a link in two weeks sent nothing. What it says when
+                      something is missing shows with it. */}
+                  {items.length ? (
+                     <div
+                        className="sticky bottom-3 z-10 flex flex-col gap-3 rounded-[20px] bg-white p-3 shadow-[0_2px_18px_rgba(59,47,74,0.18)] dark:bg-dv2-card dark:shadow-[0_2px_18px_rgba(0,0,0,0.5)]"
+                        data-testid="proof-send-bar"
+                     >
                         {error ? <p className="text-[14px] font-semibold text-[#c0392b]">{error}</p> : null}
                         {showMissing && needsNew && !missing.length ? (
                            <p className="text-[14px] font-semibold text-[#c0392b]" role="alert">

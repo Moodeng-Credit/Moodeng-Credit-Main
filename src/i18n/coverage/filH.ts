@@ -204,6 +204,10 @@ export const filipinoCoverageH: Record<string, string> = {
    'Got it! I’m reading it now 👀': 'Nakuha ko! Binabasa ko na 👀',
    'Got it, thank you! 💜': 'Nakuha ko, salamat! 💜',
    'You can close this page and go back.': 'Pwede mo nang isara ito at bumalik.',
+   // FIL: native check
+   'Stay here about 1 minute. I may have a question for you.': 'Dito ka muna, mga 1 minuto. Baka may tanong ako sa iyo.',
+   // FIL: native check
+   'I need a different paper 🥺': 'Kailangan ko ng ibang papel 🥺',
    'I can’t read this one 🥺': 'Hindi ko ito mabasa 🥺',
    'Add a clearer photo, or a different paper.': 'Maglagay ng mas malinaw na litrato, o ibang papel.',
    'This PDF has a password 🔒': 'May password ang PDF na ito 🔒',
