@@ -1,3 +1,6 @@
+import { createElement } from 'react';
+
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -14,6 +17,7 @@ import {
    sortedChecks,
    whyNothingText
 } from '@/app/admin/user/limitHistoryModel';
+import { LimitHistoryView } from '@/app/admin/user/LimitHistoryPanel';
 
 // Made-up ids and amounts only.
 const loan = (over: Partial<HistoryLoan> = {}): HistoryLoan => ({
@@ -67,6 +71,19 @@ describe('admin limit history: paid mark', () => {
       expect(paidMark(loan({ on_time: false, in_grace: false })).label).toBe('late');
       expect(paidMark(loan({ repaid_at: null })).label).toBe('open');
       expect(paidMark(loan({ refunded_at: '2026-11-16T00:00:00Z' })).label).toBe('refunded');
+   });
+
+   it('an old loan the Mahjid program closed is still to repay, never refunded', () => {
+      const data = {
+         now: null,
+         events: [],
+         loans: [loan({ repaid_at: null, refunded_at: '2026-12-24T05:00:00Z', why_nothing: 'refunded' })]
+      };
+      const show = (closedIds?: string[]) => renderToStaticMarkup(createElement(LimitHistoryView, { data, closedIds }));
+      expect(show(['loan-1'])).toContain('still to repay');
+      expect(show(['loan-1'])).toContain('closed: no growth');
+      expect(show(['loan-1'])).not.toMatch(/refunded/i);
+      expect(show()).toContain('refunded: no growth');
    });
 });
 

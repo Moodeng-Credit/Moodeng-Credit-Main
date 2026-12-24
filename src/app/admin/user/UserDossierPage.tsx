@@ -24,6 +24,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 import { BorrowerTimeline } from '@/app/admin/AdminHistory';
+import { isClosedOldLoan } from '@/app/admin/adminStatus';
 import { type AdminCallFace, approveAdminUser, incomeDocumentUrl, rejectAdminUser } from '@/app/admin/adminSupabase';
 import { ANSWER_LABELS, answerText } from '@/app/admin/callAnswers';
 import CallBriefCard from '@/app/admin/CallBrief';
@@ -127,6 +128,9 @@ const OUTCOME: Record<LoanOutcome, { label: string; color: string; text: string 
    refunded: { label: 'Refunded', color: '#6f6385', text: 'text-[#a89bb8]' },
    requested: { label: 'Requested', color: '#6f6385', text: 'text-[#a89bb8]' }
 };
+
+/** How a loan went, in words. One the Mahjid program closed isn't a refund: they still repay it. */
+const outcomeLabel = (loan: DossierLoan): string => (isClosedOldLoan(loan) ? 'Closed, still to repay' : OUTCOME[loanOutcome(loan)].label);
 
 const age = (dob: string | null) => {
    if (!dob) return null;
@@ -569,7 +573,8 @@ function Loans({ d }: { d: Dossier }) {
             .map((l) => ({
                name: bkkDate(l.funded_at ?? l.created_at).replace(/, \d{4}$/, ''),
                amount: Number(l.amount ?? 0),
-               outcome: loanOutcome(l)
+               outcome: loanOutcome(l),
+               label: outcomeLabel(l)
             })),
       [loans]
    );
@@ -598,7 +603,7 @@ function Loans({ d }: { d: Dossier }) {
                      <Tooltip
                         cursor={{ fill: '#ffffff10' }}
                         contentStyle={{ background: '#241044', border: '1px solid #3d1f6e', borderRadius: 12, color: '#fff' }}
-                        formatter={(v, _n, p) => [`$${v} · ${OUTCOME[(p.payload as { outcome: LoanOutcome }).outcome].label}`, 'Loan']}
+                        formatter={(v, _n, p) => [`$${v} · ${(p.payload as { label: string }).label}`, 'Loan']}
                      />
                      <Bar dataKey="amount" radius={[6, 6, 0, 0]}>
                         {chart.map((c, i) => (
@@ -641,7 +646,7 @@ function Loans({ d }: { d: Dossier }) {
                               ) : null}
                            </td>
                            <td className={`pr-3 font-bold ${OUTCOME[o].text}`}>
-                              {OUTCOME[o].label}
+                              {outcomeLabel(l)}
                               {early != null && early !== 0 ? (
                                  <span className="block text-xs font-bold text-[#a89bb8]">
                                     {early > 0 ? `${early}d early` : `${-early}d late`}
@@ -671,7 +676,7 @@ function Loans({ d }: { d: Dossier }) {
                            </td>
                            <td className="pr-3 text-[#cfc6dd]">
                               {l.refunded_at
-                                 ? `Refunded ${bkkDate(l.refunded_at)}`
+                                 ? `${isClosedOldLoan(l) ? 'Closed' : 'Refunded'} ${bkkDate(l.refunded_at)}`
                                  : l.repaid_at
                                    ? bkkDateTime(l.repaid_at)
                                    : l.repayment_status === 'Paid'
@@ -1382,7 +1387,7 @@ function DossierBody({ userId }: { userId: string }) {
                <div className="grid scroll-mt-16 items-start gap-5 lg:grid-cols-2" id="limits">
                   <div className="min-w-0 space-y-5">
                      <Approval d={d} />
-                     <LimitHistoryPanel userId={userId} />
+                     <LimitHistoryPanel closedIds={d.loans.filter(isClosedOldLoan).map((l) => l.id)} userId={userId} />
                   </div>
                   <div className="min-w-0 space-y-5">
                      <Risk d={d} />

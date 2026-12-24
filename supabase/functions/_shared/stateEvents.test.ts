@@ -27,6 +27,9 @@ Deno.test('loan events map to headers; only terminal states are final', () => {
    assertEquals(stateEventStamp(ev('loan', 'repaid', { meta: { late: true } }))!.header, '💸 REPAID (late)');
    assertEquals(stateEventStamp(ev('loan', 'repaid'))!.final, true);
    assertEquals(stateEventStamp(ev('loan', 'refunded', { meta: { reason: 'dup' } }))!.detail, 'Reason: dup');
+   const closed = stateEventStamp(ev('loan', 'refunded', { meta: { reason: null, old_loan_plan: true } }))!;
+   assertEquals([closed.header, closed.final], ['🤝 CLOSED, STILL TO REPAY', true]);
+   assertEquals(/refund/i.test(closed.header + closed.detail), false);
    assertEquals(stateEventStamp(ev('loan', 'deleted'))!.header, '🗑 DELETED');
    assertEquals(stateEventStamp(ev('loan', 'expired'))!.header, '⌛ EXPIRED');
    assertEquals(stateEventStamp(ev('loan', 'requested')), null);

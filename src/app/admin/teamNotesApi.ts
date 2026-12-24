@@ -1,11 +1,12 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // Notes the team keeps on an account (public.team_notes). One is written by itself when somebody is approved with
-// something still open; an admin can type one too. The borrower never sees them.
+// something still open, and one while an old loan the Mahjid program closed still has to be repaid ('old_loan'); an
+// admin can type one too. The borrower never sees them.
 
 export type TeamNote = {
    id: string;
-   source: 'approved' | 'person';
+   source: 'approved' | 'person' | 'old_loan';
    lines: Array<{ key: string; text: string }>;
    /** Why it was OK anyway, in the words of who approved. */
    reason: string | null;

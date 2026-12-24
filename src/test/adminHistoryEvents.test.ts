@@ -48,6 +48,15 @@ describe('borrower history', () => {
       expect(events.filter((e) => e.label === 'Approved').map((e) => e.actorName)).toEqual(['@host']);
    });
 
+   it('an old loan the Mahjid program closed is not a refund', () => {
+      const at = '2026-12-24T05:00:00Z';
+      const loan = { id: 'l', borrower_user_id: 'u1', loan_amount: 15, loan_status: 'Lent', repayment_status: 'Paid', refunded_at: at };
+      expect(buildLoanEvents([{ ...loan, offplatform_settled_at: at }]).map((e) => [e.label, e.status])).toEqual([
+         ['Old loan closed, still to repay', 'closed_owing']
+      ]);
+      expect(buildLoanEvents([loan]).map((e) => e.label)).toEqual(['Refunded']);
+   });
+
    it('a late repayment and a missed part say so', () => {
       const loan = { id: 'l', borrower_user_id: 'u1', loan_amount: 50, loan_status: 'Lent', funded_at: '2026-10-01T00:00:00Z' };
       const late = buildLoanEvents([

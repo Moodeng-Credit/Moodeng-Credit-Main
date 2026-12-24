@@ -20,6 +20,7 @@ export type AdminStatus =
    | 'overdue'
    | 'repaid'
    | 'refunded'
+   | 'closed_owing'
    | 'expired'
    | 'new';
 
@@ -44,6 +45,7 @@ export const ADMIN_STATUS_META: Record<AdminStatus, AdminStatusMeta> = {
    overdue: { label: 'Overdue', emoji: '⚠️', className: 'bg-red-900/50 text-red-300' },
    repaid: { label: 'Repaid', emoji: '🎉', className: 'bg-emerald-900/50 text-emerald-300' },
    refunded: { label: 'Refunded', emoji: '↩️', className: 'bg-slate-800 text-slate-300' },
+   closed_owing: { label: 'Closed, still to repay', emoji: '🤝', className: 'bg-amber-900/50 text-amber-300' },
    expired: { label: 'Expired', emoji: '🗑️', className: 'bg-[#241044] text-[#a89bb8]' },
    new: { label: 'New', emoji: '🆕', className: 'bg-[#241044] text-[#a89bb8]' }
 };
@@ -93,10 +95,19 @@ export interface LoanStatusInput {
    repaid_amount?: number | string | null;
    repayment_schedule?: unknown;
    refunded_at?: string | null;
+   offplatform_settled_at?: string | null;
 }
 
-/** Loan lifecycle: Requested → Funded → Overdue / Repaid, or Refunded. Same overdue rule as isAdminLoanOverdue. */
+/**
+ * An old loan the Mahjid program closed (app_private.start_old_loan_plan): no money went back, and they still repay it
+ * with their new loans, so it never says "refunded". That step stamps both times at once; a real refund never does.
+ */
+export const isClosedOldLoan = (loan: { refunded_at?: unknown; offplatform_settled_at?: unknown }): boolean =>
+   !!loan.refunded_at && loan.refunded_at === loan.offplatform_settled_at;
+
+/** Loan lifecycle: Requested → Funded → Overdue / Repaid, or Refunded / Closed, still to repay. Same overdue rule as isAdminLoanOverdue. */
 export function deriveLoanStatus(loan: LoanStatusInput, now: Date | number = Date.now()): AdminStatus {
+   if (isClosedOldLoan(loan)) return 'closed_owing';
    if (loan.refunded_at) return 'refunded';
    if (loan.loan_status === 'Requested') return 'requested';
    if (loan.loan_status === 'Lent') {

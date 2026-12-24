@@ -1,4 +1,4 @@
--- Local test for 20261224100000_old_loan_plan.sql, 20261224180000_old_loan_start_at_15.sql and 20261225130000_old_loan_contract.sql. Made-up people only. Run with supabase/tests/old_loan_plan.sh.
+-- Local test for 20261224100000_old_loan_plan.sql, 20261224180000_old_loan_start_at_15.sql, 20261225130000_old_loan_contract.sql and 20261225160000_old_loan_closed_note.sql. Made-up people only. Run with supabase/tests/old_loan_plan.sh.
 \if :{?run_tests}
 \else
 create schema if not exists auth;
@@ -71,12 +71,22 @@ grant usage on schema private to authenticated;
 create table public.kyc_identities (user_id uuid, full_name text, session_status text, session_created_at timestamptz default now());
 create or replace function app_private.name_words(p text) returns text[] language sql immutable set search_path to '' as $$
   select coalesce(array_agg(distinct w), '{}') from regexp_split_to_table(regexp_replace(lower(coalesce(p, '')), '[^a-z]+', ' ', 'g'), ' ') w where length(w) >= 2 $$;
+-- the team's notes (20261223220000) and the changes log (20261011170000)
+create table public.team_notes (id uuid primary key default gen_random_uuid(), user_id uuid not null references public.users (id), source text not null,
+   lines jsonb not null, reason text, made_by uuid, created_at timestamptz not null default now(), done_at timestamptz, done_by uuid,
+   constraint team_notes_source_check check (source in ('approved', 'person')));
+create table public.logged (seq serial, ref_id text, from_state text, to_state text, meta jsonb);
+create or replace function private.state_event_admin_actor() returns text language sql as $$ select null::text $$;
+create or replace function private.log_state_event(kind text, ref_id text, user_id uuid, from_state text, to_state text, actor text, meta jsonb) returns void language sql
+as $$ insert into public.logged (ref_id, from_state, to_state, meta) values (ref_id, from_state, to_state, meta) $$;
 \endif
 
 \if :{?run_tests}
 \set ON_ERROR_STOP 1
 \o /dev/null
 create trigger trg_enforce_new_loan_terms before insert on public.loans for each row execute function app_private.enforce_new_loan_terms();
+alter table public.admin_users add column if not exists display_name text;
+create trigger log_loan_state_events after update on public.loans for each row execute function private.log_loan_state_events();
 create temp table results (n serial, name text, ok boolean, detail text);
 grant all on results to authenticated;
 grant all on sequence results_n_seq to authenticated;
@@ -334,6 +344,70 @@ set role authenticated;
 select pg_temp.ok('the team reads both', (select count(*) = 2 from public.old_loan_contracts) and (select count(*) >= 3 from public.borrower_categories));
 reset role;
 select pg_temp.ok('the list: who signed', public.admin_old_loan_plans(pg_temp.u(21)) -> 0 -> 'contract' ->> 'name' = 'ana cruz' and public.admin_old_loan_plans(pg_temp.u(22)) -> 0 -> 'contract' = 'null'::jsonb);
+
+-- Closed, not refunded (20261225160000). 31 follows the note through, 32 is undone, 33's note is marked done by hand, 34 real refund
+create or replace function pg_temp.note(n int) returns text language sql as $$ select string_agg(lines -> 0 ->> 'text', ' | ') from public.team_notes where user_id = pg_temp.u(n) and source = 'old_loan' and done_at is null $$;
+create or replace function pg_temp.log(n int) returns text language sql as $$ select string_agg(to_state || coalesce(':' || (meta ->> 'old_loan_plan'), ''), ',' order by seq) from public.logged where ref_id = pg_temp.u(n)::text $$;
+update public.telegram_bot_settings set value = 'off' where key = 'old_loan_contract';
+insert into public.users (id, display_name, username, market, loan_access_status) select pg_temp.u(n), 'Sample ' || n, 'sample' || n, 'PH', 'approved' from generate_series(31, 34) n;
+insert into public.loans (id, tracking_id, borrower_user_id, loan_amount, total_repayment_amount, repaid_amount, loan_status, repayment_status, funded_at, due_date)
+select pg_temp.u(700 + n), 'OLD' || n, pg_temp.u(n), 15, 16.5, case when n = 31 then 15 else 0 end, 'Lent', 'Unpaid', now() - interval '40 days', now() - interval '9 days' from generate_series(31, 34) n;
+select pg_temp.me(9);
+select public.admin_old_loan_plan_add('sample' || n) from generate_series(31, 33) n;
+select pg_temp.ok('offered: no note yet', pg_temp.note(31) is null);
+select public.admin_old_loan_plan_set(pg_temp.plan(n), 'start') from generate_series(31, 33) n;
+select pg_temp.ok('started: one note, what is still to repay', pg_temp.note(32) = 'Old loan closed on ' || to_char(now() at time zone 'Asia/Bangkok', 'Mon FMDD')
+  || ', not refunded. They still need to repay it: $16.50, $1 with each new loan (Mahjid program).', pg_temp.note(32));
+select pg_temp.ok('one line in the changes log, marked, no "repaid"', pg_temp.log(732) = 'refunded:true', pg_temp.log(732));
+
+select pg_temp.me(31); -- $1.50 left: two loans
+set role authenticated;
+do $$ begin execute pg_temp.ask(731001, 15, 17.5); end $$;
+reset role;
+select pg_temp.ok('a request changes nothing in the note', pg_temp.note(31) like '%repay it: $1.50, $1 with%', pg_temp.note(31));
+update public.loans set loan_status = 'Lent', funded_at = now(), repaid_amount = 17.5, repayment_status = 'Paid', repaid_at = now() where id = pg_temp.u(731001);
+select pg_temp.ok('a repaid loan: the note says what is left', pg_temp.note(31) like '%repay it: $0.50 left of $1.50, $1 with%', pg_temp.note(31));
+select pg_temp.ok('an ordinary repayment is logged as before', pg_temp.log(731001) = 'funded,repaid', pg_temp.log(731001));
+set role authenticated;
+do $$ begin execute pg_temp.ask(731002, 15, 17); end $$;
+reset role;
+update public.loans set loan_status = 'Lent', funded_at = now(), repaid_amount = 17, repayment_status = 'Paid', repaid_at = now() where id = pg_temp.u(731002);
+select pg_temp.ok('all paid: the note is done, by itself', pg_temp.note(31) is null and (select count(*) = 1 and bool_and(done_at is not null and done_by is null) from public.team_notes where user_id = pg_temp.u(31)));
+
+select pg_temp.me(9);
+select public.admin_old_loan_plan_set(pg_temp.plan(32), 'cancel');
+select pg_temp.ok('undone: the note is done', pg_temp.note(32) is null);
+select public.admin_old_loan_plan_add('sample32');
+select public.admin_old_loan_plan_set(pg_temp.plan(32), 'start');
+select pg_temp.ok('started again: a new note', pg_temp.note(32) like '%$16.50, $1 with%');
+
+update public.team_notes set done_at = now(), done_by = pg_temp.u(9) where user_id = pg_temp.u(33);
+select pg_temp.me(33);
+set role authenticated;
+do $$ begin execute pg_temp.ask(733001, 15, 17.5); end $$;
+reset role;
+update public.loans set loan_status = 'Lent', funded_at = now(), repaid_amount = 17.5, repayment_status = 'Paid', repaid_at = now() where id = pg_temp.u(733001);
+select pg_temp.ok('marked done by hand stays done', pg_temp.note(33) is null and (select count(*) = 1 from public.team_notes where user_id = pg_temp.u(33)));
+
+update public.loans set repayment_status = 'Paid', refunded_at = now() where id = pg_temp.u(734);
+update public.loans set offplatform_settled_at = now() + interval '4 days' where id = pg_temp.u(734);
+select pg_temp.ok('a real refund is logged as before, no note', pg_temp.log(734) = 'repaid,refunded' and pg_temp.note(34) is null, pg_temp.log(734));
+
+-- A note typed by hand before this becomes the one that follows, once; other notes are left alone
+update public.team_notes set source = 'person', lines = jsonb_set(lines, '{0,key}', '"typed"') where user_id = pg_temp.u(32) and done_at is null;
+insert into public.team_notes (user_id, source, lines) values (pg_temp.u(32), 'person', '[{"key":"typed","text":"Call her after 6."}]');
+\i supabase/migrations/20261225160000_old_loan_closed_note.sql
+select pg_temp.ok('the hand note is taken over, not doubled', pg_temp.note(32) like '%$16.50, $1 with%' and pg_temp.note(32) not like '%|%'
+  and (select count(*) = 1 from public.team_notes where user_id = pg_temp.u(32) and source = 'person' and done_at is null), pg_temp.note(32));
+
+-- A broken note never stops a repayment
+alter table public.team_notes add constraint broken check (source <> 'old_loan' or lines::text not like '%left of%') not valid;
+select pg_temp.me(32);
+set role authenticated;
+do $$ begin execute pg_temp.ask(732001, 15, 17.5); end $$;
+reset role;
+update public.loans set loan_status = 'Lent', funded_at = now(), repaid_amount = 17.5, repayment_status = 'Paid', repaid_at = now() where id = pg_temp.u(732001);
+select pg_temp.ok('a broken note never stops a repayment', (select repayment_status = 'Paid' from public.loans where id = pg_temp.u(732001)));
 \o
 select name, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;

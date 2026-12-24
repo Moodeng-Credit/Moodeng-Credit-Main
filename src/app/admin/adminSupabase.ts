@@ -152,6 +152,9 @@ export interface AdminLoanRecord {
    is_test: boolean;
    created_at: string | null;
    funded_at: string | null;
+   /** Refunded, or closed by the Mahjid program (adminStatus.ts isClosedOldLoan). Only listAdminLoans reads them. */
+   refunded_at?: string | null;
+   offplatform_settled_at?: string | null;
    // 'ID' = an Indonesia-track request (loans.market); shown with the 🇮🇩 badge.
    market: 'ID' | null;
    borrower: Pick<
@@ -360,6 +363,8 @@ function mapLoan(row: AnyRow, usersById: Map<string, AdminDirectoryUser>): Admin
       is_test: Boolean(row.is_test),
       created_at: row.created_at ?? null,
       funded_at: row.funded_at ?? null,
+      refunded_at: row.refunded_at ?? null,
+      offplatform_settled_at: row.offplatform_settled_at ?? null,
       market: row.market === 'ID' ? 'ID' : null,
       borrower: shortUser(row.borrower_user_id ? usersById.get(row.borrower_user_id) : null),
       lender: shortUser(row.lender_user_id ? usersById.get(row.lender_user_id) : null)
@@ -845,7 +850,7 @@ export async function listAdminLoans(
       let query = supabase
          .from('loans')
          .select(
-            `id,tracking_id,borrower_user_id,lender_user_id,borrower_wallet,lender_wallet,loan_amount,total_repayment_amount,repaid_amount,due_date,due_timezone,repayment_schedule,reason,coin,loan_status,repayment_status,is_test,created_at,funded_at${extra}`
+            `id,tracking_id,borrower_user_id,lender_user_id,borrower_wallet,lender_wallet,loan_amount,total_repayment_amount,repaid_amount,due_date,due_timezone,repayment_schedule,reason,coin,loan_status,repayment_status,is_test,created_at,funded_at,refunded_at,offplatform_settled_at${extra}`
          );
 
       if (!includeTest) query = query.eq('is_test', false);
