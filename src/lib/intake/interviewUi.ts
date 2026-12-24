@@ -4,9 +4,13 @@ import type { IntakeAnswers, IntakeReads } from '@/lib/intake/cards';
 import {
    type AiRead,
    applyAnswer,
+   type Engine,
+   ENGINE,
    type Evidence,
    evidenceTimeline,
+   type ExplainRead,
    type InterviewState,
+   needsExplain,
    nextQuestion,
    type Question,
    type RawAnswer,
@@ -26,8 +30,10 @@ export type SavedStep = {
    ms: number | null;
    video: boolean;
    retakes: number | null;
-   pub: { ai?: AiRead; read?: VideoRead | null } | null;
+   pub: { ai?: AiRead; read?: VideoRead | null; explain?: ExplainRead } | null;
 };
+/** The words our AI wrote for a question (by question id and level), as the server kept them. */
+export type AskedWords = { text?: string; options?: Array<{ id: string; label: string }>; skip?: boolean };
 export type StartReply = {
    on?: boolean;
    status?: string;
@@ -35,7 +41,11 @@ export type StartReply = {
    late?: boolean;
    answers?: IntakeAnswers;
    reads?: IntakeReads;
+   /** The rules this interview is played by (fixed when it started). Missing = 1. */
+   engine?: number;
+   asked?: Record<string, AskedWords>;
 } | null;
+export const engineIn = (r: StartReply): Engine => (r?.engine === 2 || r?.engine === 3 ? (Math.min(r.engine, ENGINE) as Engine) : 1);
 
 /**
  * What happens after the income cards: 'skip' = today's flow, exactly as before (the switch is off, the
@@ -52,14 +62,16 @@ export const rawFromStep = (s: SavedStep): RawAnswer => {
 
 /**
  * A second sitting, a reload, another phone: the state rebuilt from their saved steps (only the main
- * questions, seq 1–12; a step that no longer matches the question the engine asks is left out).
+ * questions, not the help rounds from 101 on; a step that no longer matches the question the engine asks is left out).
+ * `unread`: the last answer is a follow-up our AI has not looked at yet (they reloaded while it was looking).
  */
 export const resumeState = (
    answers: IntakeAnswers,
    reads: IntakeReads,
-   steps: SavedStep[] = []
-): { state: InterviewState; ev: Evidence; used: number } => {
-   const list = [...steps].filter((x) => x.seq <= 12).sort((a, b) => a.seq - b.seq);
+   steps: SavedStep[] = [],
+   engine: Engine = 1
+): { state: InterviewState; ev: Evidence; used: number; unread: number | null } => {
+   const list = [...steps].filter((x) => x.seq <= 100).sort((a, b) => a.seq - b.seq);
    // Each step with the evidence it was asked under, as the server's replay does (a photo is on file from its own step on).
    const tl = evidenceTimeline(
       answers,
@@ -67,17 +79,19 @@ export const resumeState = (
       {},
       list.map((s) => s.qid)
    );
-   let state = seedState(tl.answers, tl.at[0]);
+   let state = seedState(tl.answers, tl.at[0], engine);
    let used = 0;
-   const saved = list.map((s) => ({ qid: s.qid, raw: rawFromStep(s), ai: s.pub?.ai }));
+   let unread: number | null = null;
+   const saved = list.map((s) => ({ qid: s.qid, raw: rawFromStep(s), ai: s.pub?.ai, explain: s.pub?.explain }));
    for (const [i, s] of saved.entries()) {
       if (nextQuestion(state, tl.at[i], 'en').done) break;
       const next = replayStep(state, tl.at, i, s, saved);
       if (!next) continue;
+      unread = i === saved.length - 1 && !s.explain && needsExplain(state, tl.at[i], s.raw) ? list[i].seq : null;
       state = next;
       used += 1;
    }
-   return { state, ev: tl.at[list.length], used };
+   return { state, ev: tl.at[list.length], used, unread };
 };
 
 /** What the server rebuilds from a saved step with no recording, no option and no words (rawOf): a recording that did not work. */

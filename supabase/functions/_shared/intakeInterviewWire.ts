@@ -7,14 +7,16 @@ import { toBase64 } from './base64.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
-import { type Evidence, type InterviewState } from './intakeInterview.ts';
+import { type Engine, type Evidence, type ExplainRead, type InterviewState } from './intakeInterview.ts';
 import { hearGateOn, hearSound, realGateDeps } from './hearGate.ts';
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
-import { classifyAnswer, tryVideoAnswer, writeFollowUp } from './intakeInterviewAi.ts';
+import { classifyAnswer, readExplanation, tryVideoAnswer, writeFollowUp, writeOpenQuestion } from './intakeInterviewAi.ts';
+import type { AskedWords } from './intakeInterviewExplain.ts';
 import { type Bar, type Decision, toBars } from './intakeInterviewDecide.ts';
 import {
    classifyStep,
    type Deps,
+   explainStep,
    finishInterview,
    followWording,
    handleMessage,
@@ -37,7 +39,7 @@ import { clipMimeOf, geminiSmallJson } from './prescreenV2.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
-const PS_FIELDS = 'id, user_id, token, status, name, team_decision, intake_flow, intake, draft_intake, intake_reads, grade';
+const PS_FIELDS = 'id, user_id, token, status, name, team_decision, intake_flow, intake, draft_intake, intake_reads, grade, answers, draft_answers';
 type PsRow = {
    id: string;
    user_id: string | null;
@@ -49,6 +51,8 @@ type PsRow = {
    intake: IntakeAnswers | null;
    draft_intake: IntakeAnswers | null;
    intake_reads: IntakeReads | null;
+   answers: Array<{ q?: string; text?: string }> | null;
+   draft_answers: Record<string, { text?: string } | null> | null;
    grade: {
       income?: { read?: Record<string, unknown> | null } | null;
       urgency?: { urgent: string | null; caps: boolean } | null;
@@ -90,7 +94,7 @@ const extraOf = async (svc: SupabaseClient, ps: PsRow): Promise<Partial<Evidence
 const load = async (svc: SupabaseClient, ps: PsRow | null): Promise<Loaded | null> => {
    if (!ps) return null;
    const [{ data: iv }, { data: steps }, { data: user }, extra] = await Promise.all([
-      svc.from('intake_interviews').select('state, result, messenger, finished_at, help').eq('pre_screening_id', ps.id).maybeSingle(),
+      svc.from('intake_interviews').select('state, result, messenger, finished_at, help, engine, asked').eq('pre_screening_id', ps.id).maybeSingle(),
       svc
          .from('intake_interview_steps')
          .select('channel, seq, qid, kind, fact, raw, option_id, ms, video_path, retakes, server, created_at')
@@ -113,7 +117,8 @@ const load = async (svc: SupabaseClient, ps: PsRow | null): Promise<Loaded | nul
          team_decision: ps.team_decision,
          intake_flow: ps.intake_flow === true,
          answers: (ps.status === 'open' ? ps.draft_intake : (ps.intake ?? ps.draft_intake)) ?? {},
-         reads: ps.intake_reads ?? {}
+         reads: ps.intake_reads ?? {},
+         job: (Array.isArray(ps.answers) ? ps.answers.find((x) => x?.q === 'job')?.text : null) ?? ps.draft_answers?.job?.text ?? null
       },
       iv:
          (iv as {
@@ -121,6 +126,8 @@ const load = async (svc: SupabaseClient, ps: PsRow | null): Promise<Loaded | nul
             result: Decision | null;
             messenger: MessengerState | null;
             finished_at: string | null;
+            engine: Engine | null;
+            asked: NonNullable<Loaded['iv']>['asked'];
          } | null) ?? null,
       steps: (steps as StepRow[] | null) ?? [],
       contact:
@@ -184,6 +191,17 @@ export const supabaseStore = (svc: SupabaseClient): Store => ({
          : null;
    },
    takeAi: async (id, kind) => (await svc.rpc('interview_ai_take', { p_id: id, p_kind: kind })).data === true,
+   explainSave: async (id, channel, seq, explain, extra) => {
+      const { data, error } = await svc.rpc('interview_explain_save', { p_id: id, p_channel: channel, p_seq: seq, p_explain: explain, p_extra: extra });
+      if (error) console.warn('interview: explanation not saved', error.message);
+      // Not saved = the phone goes on without it, as the replay will.
+      return error || !data ? { ...explain, failed: true, pick: null, ask: null, choices: [], fix: null } : (data as ExplainRead);
+   },
+   askedSet: async (id, key, words) => {
+      const { data, error } = await svc.rpc('interview_asked_set', { p_id: id, p_key: key, p_words: words });
+      if (error) console.warn('interview: wording not saved', error.message);
+      return (data as AskedWords | null) ?? words;
+   },
    stepServer: async (id, channel, seq, server, pub) => {
       const { error } = await svc.rpc('interview_step_server', { p_id: id, p_channel: channel, p_seq: seq, p_server: server, p_pub: pub });
       if (error) console.warn('interview: step read not saved', error.message);
@@ -229,6 +247,8 @@ export const realDeps = (svc: SupabaseClient): Deps => {
       now: () => Date.now(),
       classify: async (input) => (await classifyAnswer(input, { apiKey, incomeDefinitions: await definitions })).read,
       followUp: async (t) => writeFollowUp(t, { apiKey, incomeDefinitions: await definitions }),
+      explain: async (i) => readExplanation(i, { apiKey, incomeDefinitions: await definitions }),
+      openQuestion: async (i) => writeOpenQuestion(i, { apiKey, incomeDefinitions: await definitions }),
       readVideo: async (path, input) => {
          const mime = clipMimeOf(path);
          const { data: key } = await svc.rpc('gemini_api_key');
@@ -317,6 +337,7 @@ export const INTERVIEW_KINDS = new Set([
    'prescreen_interview_read',
    'prescreen_interview_video',
    'prescreen_interview_follow',
+   'prescreen_interview_explain',
    'prescreen_interview_finish',
    'prescreen_interview_help',
    'prescreen_interview_wait_video'
@@ -336,6 +357,8 @@ export const handleInterviewKind = async (svc: SupabaseClient, userId: string, b
       return videoStep(store, deps, userId, token, seq, hears, gate ? (path) => hearSound(gate, path, null) : null);
    }
    if (body.kind === 'prescreen_interview_follow') return followWording(store, deps, userId, token, body.locale === 'fil' ? 'fil' : 'en');
+   if (body.kind === 'prescreen_interview_explain')
+      return explainStep(store, deps, userId, token, seq, body.locale === 'fil' ? 'fil' : 'en');
    if (body.kind === 'prescreen_interview_wait_video') return waitVideo(store, deps, userId, token);
    if (body.kind === 'prescreen_interview_help') {
       const input =

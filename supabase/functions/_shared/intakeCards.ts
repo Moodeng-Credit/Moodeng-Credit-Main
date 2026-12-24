@@ -31,7 +31,8 @@ export type IntakeAnswers = {
    /** Sells / freelances: sales coming in each month (spec 3.8). Recorded only; the band card is what they keep. */
    sales?: number;
    /** Spec 3.8 "help us understand": what they said is well above what the proof shows (or it shows nothing). */
-   mismatch?: { v: 'proof_right' | 'sales' | 'cash' | 'other_account'; kept?: number | null; files?: UploadFile[] };
+   /** not_right (rules.explain, 2026-12-24): we read it wrong; the income interview asks them to explain. */
+   mismatch?: { v: 'proof_right' | 'sales' | 'cash' | 'other_account' | 'not_right'; kept?: number | null; files?: UploadFile[] };
    /** The same card once more, after the other account was read (no further upload). */
    mismatch2?: { v: 'proof_right' | 'sales' | 'cash'; kept?: number | null };
    side?: { has: 'yes' | 'no'; from: string[]; amount: number | null };
@@ -148,6 +149,17 @@ export type IntakeRead = {
    /** A history: monthly_php is a pay line found in the rows, or only the money coming in. Absent on older reads. */
    pay_source?: 'pay_line' | 'money_in';
    /**
+    * A history (2026-12-24): their biggest deposits (day, pesos, n = the line says payroll) and the stretches of days
+    * the papers show, so that paydays they tell us in the interview can be found in them (paydayPay.payOnDays).
+    */
+   pay_rows?: Array<{ d: string; php: number; n?: 1 }>;
+   pay_seen?: Array<{ from: string; to: string }>;
+   /**
+    * The month's pay from the paydays THEY explained in the interview, found in those same deposits by our own sum.
+    * Set by the server when it places them (intakePlacement.ts), never saved on the read and never seen by the questions.
+    */
+   pay_explained?: { php: number; days: number[] };
+   /**
     * TURNOVER IS NOT INCOME (2026-12-13), for the TEAM only: what is left of the money in (monthly_php, when it is the
     * money in) after taking out what plainly is not income: their own accounts, loans, reversals, money going back and
     * forth with the same wallet numbers. Absent = nothing was taken out. It is shown and asked about; it never sets a
@@ -260,6 +272,11 @@ export type IntakeRules = {
     * only for a loan for bills or school; "left over" from the take-home pay, the costs hold in every band.
     */
    full_list?: boolean;
+   /**
+    * THEY EXPLAIN (2026-12-24, prescreen_config.interview_engine 2+): stamped at the start too. On: "That's not right, let
+    * me explain" on the card that asks why the proof shows less; the interview then starts with their explanation.
+    */
+   explain?: boolean;
    /**
     * EVIDENCE: the evidence_signup switch is on for this person. Set ONLY on the phone (never stamped on the server),
     * so the server's cards and its end are the same with the switch on or off.
@@ -419,6 +436,7 @@ export const OPTIONS = {
    rentmode: [o('none', 'I don’t pay rent', 'Walang renta'), o('share', 'I share it', 'Hati kami')], // FIL: native check
    mismatch: [
       o('proof_right', 'The proof is right', 'Tama ang proof'),
+      o('not_right', 'That’s not right, let me explain', 'Mali iyan, ipapaliwanag ko'), // rules.explain only. FIL: native check
       o('sales', 'That was sales, not what I keep', 'Benta iyon, hindi ang natitira sa akin'),
       o('cash', 'I get the rest in cash', 'Cash ko nakukuha ang iba'),
       o('other_account', 'It’s in another account', 'Nasa ibang account')
@@ -545,8 +563,10 @@ export const statementThin = (a: IntakeAnswers, reads: IntakeReads): { why: 'sho
 export const statementShownPhp = (a: IntakeAnswers, r: IntakeRead): number | null => {
    const own = typeof r.monthly_php === 'number' && r.monthly_php > 0 ? r.monthly_php : null;
    const payday = a.work === 'job' && (a.payday === 'd1530' || a.payday === 'end') ? (r.payday_php?.[a.payday] ?? null) : null;
-   if (payday == null || payday <= 0) return own;
-   return r.pay_source === 'pay_line' && own != null ? Math.max(own, payday) : payday;
+   const explained = r.pay_explained && r.pay_explained.php > 0 ? r.pay_explained.php : null;
+   if (payday == null || payday <= 0) return explained != null ? Math.max(explained, own ?? 0) : own;
+   const shown = r.pay_source === 'pay_line' && own != null ? Math.max(own, payday) : payday;
+   return explained != null ? Math.max(explained, shown) : shown;
 };
 /** Money coming in per month on a history (its days, at least 28, as a month). Null without a history. */
 export const monthlyInOf = (r: IntakeRead | undefined): number | null => {
@@ -574,6 +594,26 @@ export const statementOff = (a: IntakeAnswers, reads: IntakeReads): { shownPhp: 
 };
 /** STATEMENT STEP: they could not give a statement ("I can't do any of these"): a person decides; never asked again. */
 export const statementToPerson = (reads: IntakeReads) => reads.gcash?.statement === 'none';
+/**
+ * The history their pay figure comes from, when it kept its deposits: the statement standing in for the proof, else a
+ * bank / e-wallet history sent as the proof. A payslip (or an older read) has none: nothing to look paydays up in. Pure.
+ */
+export const payHistoryRead = (a: IntakeAnswers, reads: IntakeReads): { card: 'gcash' | 'proof'; read: IntakeRead } | null => {
+   if (statementIncomeRead(a, reads)) {
+      const r = readFor(a, reads, 'gcash');
+      return r?.pay_rows?.length ? { card: 'gcash', read: r } : null;
+   }
+   const p = withAmount(readFor(a, reads, 'proof'));
+   return p && p.doc_type !== 'payslip' && p.pay_rows?.length ? { card: 'proof', read: p } : null;
+};
+/** The reads with the pay found on the paydays they told us (never saved: worked out again each time). Only ever more. Pure. */
+export const withPayExplained = (a: IntakeAnswers, reads: IntakeReads, fix: { php: number; days: number[] } | null): IntakeReads => {
+   const h = fix && fix.php > 0 ? payHistoryRead(a, reads) : null;
+   if (!h || !fix) return reads;
+   const read: IntakeRead = { ...h.read, pay_explained: fix };
+   if (h.card === 'proof') read.monthly_php = Math.max(h.read.monthly_php ?? 0, fix.php);
+   return { ...reads, [h.card]: read };
+};
 /** The other account sent on the "help us understand" card, read and tied to the file still on the answer. */
 export const extraRead = (a: IntakeAnswers, reads: IntakeReads): IntakeRead | undefined => {
    const r = reads.extra;
@@ -839,7 +879,7 @@ export const CARDS: readonly CardDef[] = [
          if (x?.v === 'other_account') return uploadOk('proof')({ files: x.files }) && (x.files?.length ?? 0) <= 2;
          return true;
       },
-      options: () => OPTIONS.mismatch
+      options: (_, r) => (r?.rules?.explain === true ? OPTIONS.mismatch : OPTIONS.mismatch.filter((x) => x.id !== 'not_right'))
    },
    {
       id: 'mismatch2',
@@ -851,10 +891,10 @@ export const CARDS: readonly CardDef[] = [
          doesNotAddUp(saidLowPhp(a), (proofRead(a, r)?.monthly_php as number) ?? null),
       valid: (v) => {
          const x = v as IntakeAnswers['mismatch2'];
-         if (!has(OPTIONS.mismatch.slice(0, 3), x?.v)) return false;
+         if (!has(OPTIONS.mismatch.filter((x) => x.id !== 'not_right' && x.id !== 'other_account'), x?.v)) return false;
          return x?.v === 'sales' ? peso(x.kept) : true;
       },
-      options: () => OPTIONS.mismatch.slice(0, 3)
+      options: () => OPTIONS.mismatch.filter((x) => x.id !== 'not_right' && x.id !== 'other_account')
    },
    {
       id: 'rent',

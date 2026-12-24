@@ -147,6 +147,8 @@ export const CARD_STRINGS = {
    fT2b: { en: 'one time', fil: 'isang beses' },
    f1Team: { en: 'Money for my whole team', fil: 'Pera ng buong team' },
    f1Fb: { en: 'Ah, I see. Thank you!', fil: 'Ah, gets ko. Salamat!' },
+   // They explained something: she looks at their papers again while this shows. FIL: native check
+   fLook: { en: 'Thank you! Let me look at that again…', fil: 'Salamat! Titingnan ko ulit…' },
    // 7 · history, bill, other ways
    kMore: { en: 'A little more', fil: 'Kaunti pa' },
    hPre: { en: 'Next: your GCash history, last **30** days.', fil: 'Sunod: GCash history mo, huling **30** araw.' },

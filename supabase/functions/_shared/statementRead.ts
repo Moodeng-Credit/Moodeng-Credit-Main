@@ -444,7 +444,9 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       const doc = firstRead.doc ? { ...firstRead.doc, transactions: recent } : null;
       const firstPath = files.find((f) => f.path.includes('/intake-gcash-'))?.path ?? files[0].path;
       // statement: true — when it shows money coming in it also stands in for the income proof (cards.statementIncomeRead).
-      const base = toIntakeRead('gcash', firstPath, synth, doc, { lists, today });
+      // Pay is worked out from every deposit read and the days every file shows, not from the last 35 days against the
+      // first date of all (2026-12-24: each payday before those 35 days then counted as "no pay").
+      const base = toIntakeRead('gcash', firstPath, synth, doc, { lists, today, pay: { rows: merged, seen: ranges } });
       // TOO THIN (2026-12-13): a few days, or a history that ended weeks ago, is not a month of income: it stays the
       // history (betting, lenders) but never stands in for the income proof (cards.statementCandidate).
       const thin = base.history ? thinStatement(base.history.span_days, base.history.to, today) : null;

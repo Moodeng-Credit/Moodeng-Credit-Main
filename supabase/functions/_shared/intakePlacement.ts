@@ -10,10 +10,11 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { walletAsk, walletCheck, type WalletCheck, walletLines, walletNotable, type WalletRead } from './businessWallet.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
-import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, OPTIONS, readFor } from './intakeCards.ts';
+import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, OPTIONS, payHistoryRead, readFor, withPayExplained } from './intakeCards.ts';
 import type { GroupId } from './intakeCards.ts';
 import { evaluateIntake, HOLD_LABEL, type HoldCode, type IntakeMismatch, type IntakeResult, TIER1_AI_BAR } from './intakeEvaluate.ts';
 import { intakeMonthlyPhp } from './intakeRead.ts';
+import { payOnDays } from './paydayPay.ts';
 
 /**
  * The team's names for the tiers, for the team card only. Never sent to the borrower, and not in the file
@@ -141,6 +142,26 @@ export async function intakeEndView(
    }
 }
 
+/**
+ * THEY EXPLAINED THEIR PAYDAYS (2026-12-24): the pay a month on the paydays they told us in the income interview, found
+ * again in their own papers now (never the figure kept with the interview). Null = they told us none, or it is not there.
+ */
+const payTheyExplained = async (
+   svc: SupabaseClient,
+   id: string,
+   answers: IntakeAnswers,
+   reads: IntakeReads
+): Promise<{ php: number; days: number[] } | null> => {
+   const h = payHistoryRead(answers, reads);
+   if (!h) return null;
+   const { data } = await svc.from('intake_interviews').select('days:state->story->payDays').eq('pre_screening_id', id).maybeSingle();
+   const days = (data as { days?: unknown } | null)?.days;
+   if (!Array.isArray(days)) return null;
+   const on = days.filter((d): d is number => Number.isInteger(d));
+   const found = payOnDays(h.read, on);
+   return found ? { php: found.php, days: on } : null;
+};
+
 /** Works out, saves and writes through the income questions' end. Null for rows without them. Never throws. */
 export async function placeIntake(
    svc: SupabaseClient,
@@ -153,7 +174,8 @@ export async function placeIntake(
    try {
       // Sent with nothing saved (should not happen): evaluates as unfinished, so a person decides.
       const answers = row.intake ?? {};
-      const result = evaluateIntake(answers, serverReads(answers, row.intake_reads, gradeRead));
+      const reads = serverReads(answers, row.intake_reads, gradeRead);
+      const result = evaluateIntake(answers, withPayExplained(answers, reads, await payTheyExplained(svc, row.id, answers, reads)));
       const all = intakeProfile(answers, result);
       const profile = only ? Object.fromEntries(Object.entries(all).filter(([k]) => only.includes(k))) : all;
       const { data, error } = await svc.rpc('intake_place', { p_id: row.id, p_result: result, p_profile: profile });
@@ -179,7 +201,8 @@ const ANSWER_LABEL: Record<string, string> = {
    proof_right: '"The proof is right"',
    sales: '"That was sales, not what I keep"',
    cash: '"I get the rest in cash"',
-   other_account: '"It is in another account"'
+   other_account: '"It is in another account"',
+   not_right: '"That is not right, let me explain"'
 };
 /** Spec 3.8, one line: what they said, what is proven, their answer on the card(s). Pure. */
 export const mismatchLine = (m: IntakeMismatch) =>
@@ -191,11 +214,12 @@ export const mismatchLine = (m: IntakeMismatch) =>
 export const PROOF_ASK_START = 'You told us ₱';
 /**
  * Spec 3.8: the ONE Messenger request when what they said is well above what the proof shows — a specific
- * document, never an open question, never an accusation. Null when there is no such gap. Pure.
+ * document, never an open question, never an accusation. Null when there is no such gap, and when they say we read it
+ * wrong (the interview hears their explanation; "send your other account" would be the wrong thing to ask). Pure.
  */
 export const proofAskQuestion = (r: IntakeResult | null): { team: string; en: string; local: string } | null => {
    const m = r?.mismatch;
-   if (!m || m.shownPhp == null || m.answer === 'proof_right') return null;
+   if (!m || m.shownPhp == null || m.answer === 'proof_right' || m.answer === 'not_right') return null;
    const claim = m.keptPhp ?? m.saidPhp;
    if (claim <= 1.5 * m.shownPhp) return null;
    const said = peso(claim);

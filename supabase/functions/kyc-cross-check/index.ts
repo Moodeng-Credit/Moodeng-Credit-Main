@@ -12,6 +12,7 @@ import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
 import { gamblingBenchText } from '../_shared/gamblingBenchText.ts';
 import { backupGamblingPhotos, retryGamblingPhotos } from '../_shared/gamblingRetry.ts';
 import { runHeldAgain } from '../_shared/heldAgain.ts';
+import { tryInterview } from '../_shared/intakeInterviewTry.ts';
 import { hearGateTry } from '../_shared/hearGate.ts';
 import { incomeDocReadDry } from '../_shared/incomeDocDry.ts';
 import { payPapersFor } from '../_shared/incomeDocPapers.ts';
@@ -429,6 +430,11 @@ serve(async (req) => {
       second_listen?: string;
       goal_check?: string;
       hear_gate?: string;
+      /** A pre_screenings id: "That's not right, let me explain" tried on their papers. Writes nothing. */
+      interview_try?: string;
+      say?: unknown;
+      open?: unknown;
+      locale?: unknown;
       prescreen_main_retry?: string;
       prescreen_late?: string;
       prescreen_gambling_retry?: string;
@@ -589,6 +595,13 @@ serve(async (req) => {
       if (!UUID_RE.test(body.goal_check)) return jsonResponse({ error: 'bad id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await gradePreScreening(svc, body.goal_check, Deno.env.get('DEEPSEEK_API_KEY'), { tryGoals: true }));
+   }
+   // "That's not right, let me explain" (_shared/intakeInterviewTry.ts) on one past person's papers with the real AI:
+   // {"say": ["…", "…"]}, or {"open": true} for the open question. Always dry: nothing is saved, posted or sent.
+   if (typeof body.interview_try === 'string') {
+      if (!UUID_RE.test(body.interview_try)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await tryInterview(svc, body.interview_try, body));
    }
    // Papers one person sent after applying: the gambling check and the score (_shared/latePapersRead.ts; the sweep
    // starts it). Nobody is turned down or approved. {"dry": true} = work it out and say it; nothing is saved or posted.

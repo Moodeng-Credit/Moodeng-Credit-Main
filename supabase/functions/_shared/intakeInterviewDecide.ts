@@ -197,6 +197,8 @@ export const decide = (s: InterviewState, evidence: Evidence, bars: readonly Bar
 
    const gapNow = proven != null && claim != null && claim > 1.5 * proven;
    const gapAnswer = typeof s.facts.gap.value === 'string' ? s.facts.gap.value : null;
+   // Engine 2: they explained it in their own words (what it was is in `unresolved`): not "did not answer".
+   const gapTold = (s.engine ?? 1) > 1 && Boolean(s.contras.said_vs_shown?.answer);
    const unresolved = [
       ...Object.values(s.contras)
          .filter((c) => c && c.status === 'unresolved')
@@ -226,7 +228,7 @@ export const decide = (s: InterviewState, evidence: Evidence, bars: readonly Bar
             ? 'twice'
             : gapAnswer === 'cash'
               ? 'cash'
-              : gapAnswer
+              : gapAnswer || gapTold
                 ? null
                 : 'unanswered'
          : null,
@@ -277,6 +279,13 @@ export const decide = (s: InterviewState, evidence: Evidence, bars: readonly Bar
    if (gapNow && claim! >= 2 * proven! && gapAnswer !== 'proof_right')
       why.push(`Said at least twice what the proof shows (${peso(claim!)} vs ${peso(proven!)})`);
    for (const u of unresolved) why.push(`Does not add up: ${u}`);
+   // Engine 2: an explanation never clears anyone by itself, also when their papers bear it out.
+   const foundPhp = s.story.shownFix ?? s.story.lateFix;
+   const fixed =
+      foundPhp != null && evidence.provenPhp != null
+         ? `They are paid on day ${(s.story.payDays ?? []).join(' and ')}: on those days their papers show ${peso(foundPhp)} a month (we first read ${peso(evidence.provenPhp)})`
+         : null;
+   if (fixed) why.push(`${fixed}: check it`);
    if (nameMismatch) why.push('The proof is not in their name');
    if (facts.proof_own.value === 'mine_old' || ev.recent === false) why.push('The proof is older than 2 months');
    if (facts.source.value === 'family') why.push('Money from family: a person approves these for now');
@@ -398,6 +407,8 @@ export const decide = (s: InterviewState, evidence: Evidence, bars: readonly Bar
       ? `Does not add up: ${unresolved[0]}.`
       : gapAnswer && (gapNow || gapAnswer === 'sales' || gapAnswer === 'proof_right')
         ? `Said ${firstSaid != null ? peso(firstSaid) : 'more'} — ${GAP_WORDS[gapAnswer]}.`
+        : fixed
+          ? `${fixed}.`
         : s.contras.wallet_turnover?.status === 'resolved'
           ? `Wallet money explained: ${s.contras.wallet_turnover.answer}.`
           : s.contras.lump_vs_rate?.status === 'resolved'

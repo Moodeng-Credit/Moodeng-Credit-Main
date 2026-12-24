@@ -685,7 +685,7 @@ export default function IntakeCard({
       case 'mismatch':
       case 'mismatch2': {
          const v = (draft ?? {}) as { v?: string; kept?: number | null };
-         const options = def.options?.(answers) ?? [];
+         const options = def.options?.(answers, reads) ?? [];
          const open = (v.v === 'sales' || v.v === 'other_account') && folded;
          const busy = uploadState === 'uploading' || uploadState === 'checking';
          return (
