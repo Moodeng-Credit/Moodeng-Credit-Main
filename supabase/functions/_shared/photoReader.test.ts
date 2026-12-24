@@ -263,3 +263,20 @@ Deno.test('the same payslip photographed twice is one on the list, and half a mo
       w.done();
    }
 });
+
+Deno.test('a photo with no answer is asked again alone; the ones that answered are kept', async () => {
+   const asked: number[] = [];
+   const w = world(([b]) => {
+      asked.push(b);
+      if (b === 2 && asked.filter((x) => x === 2).length === 1) return new Promise<Response>(() => {}); // never answers
+      return answer(history([row(`2026-12-0${b}`, b * 100, `Pay ${b}`)]));
+   });
+   try {
+      const read = reader({ budgetMs: 2_000, calls: { backoffMs: [0, 0], minTryMs: 1, askAgainAtMs: [0, 40] } });
+      const { doc } = await readIncomeDoc('ds', [photo('a.jpg', 1), photo('b.jpg', 2), photo('c.jpg', 3)], { photoReader: read });
+      assertEquals(asked, [1, 2, 3, 2]);
+      assertEquals(doc?.transactions.map((t) => t.amount), [100, 200, 300]);
+   } finally {
+      w.done();
+   }
+});

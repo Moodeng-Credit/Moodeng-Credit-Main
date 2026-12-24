@@ -8,6 +8,8 @@
 //   budget     ARM_BUDGET_MS from the start of the arm (picture cutting included). With under MIN_TRY_MS left no new
 //              try starts; a try stopped by the budget (not by its own timeout) is "out of time".
 //   cut off    an answer stopped by the length limit is never parsed into rows: it is reported as cut off.
+//   slow       callAskingAgain: no answer after ASK_AGAIN_AT_MS, the same call is made again beside the first one.
+import { firstAnswer } from './firstAnswer.ts';
 
 /** The arm's whole budget: the edge function is killed at 150 s wall clock; this leaves time to answer. */
 export const ARM_BUDGET_MS = 135_000;
@@ -53,6 +55,8 @@ export type CallOptions = {
    backoffMs?: readonly number[];
    now?: () => number;
    sleep?: (ms: number) => Promise<void>;
+   /** Aborted = another call already answered: stop this one and start no new try. */
+   stop?: AbortSignal;
 };
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -68,10 +72,13 @@ export const callWithRetries = async (attempt: (signal: AbortSignal) => Promise<
    const out: CallOutcome = { raw: null, input: 0, output: 0, finish: null, cut_off: false, out_of_time: false, tries: 0, error: null };
    const outOfTime = (why: string) => Object.assign(out, { out_of_time: true, error: why });
    for (let i = 0; i <= backoff.length; i++) {
+      if (opts.stop?.aborted) return Object.assign(out, { error: 'not needed any more' });
       const left = opts.deadline - now();
       if (left < minTry) return outOfTime(out.error ? `${out.error}; no time left to try again` : 'no time left to start this call');
       const limit = Math.min(cap, left);
       const controller = new AbortController();
+      const stopped = () => controller.abort();
+      opts.stop?.addEventListener('abort', stopped, { once: true });
       let timedOut = false;
       const timer = setTimeout(() => {
          timedOut = true;
@@ -90,6 +97,7 @@ export const callWithRetries = async (attempt: (signal: AbortSignal) => Promise<
          return Object.assign(out, { error: (err instanceof Error ? err.message : String(err)).slice(0, 400) });
       } finally {
          clearTimeout(timer);
+         opts.stop?.removeEventListener('abort', stopped);
       }
       out.input += r.input;
       out.output += r.output;
@@ -105,6 +113,47 @@ export const callWithRetries = async (attempt: (signal: AbortSignal) => Promise<
       await sleep(backoff[i]);
    }
    return out;
+};
+
+/**
+ * When a call with no answer yet is made again. 2026-12-24: 8 of 10 photos came back within 10 s and 2 never did, so the
+ * whole read was lost at 85 s. The first call is NOT stopped: a full statement photo can take 70 s and still be good.
+ */
+export const ASK_AGAIN_AT_MS: readonly number[] = [0, 25_000, 50_000];
+
+/**
+ * callWithRetries, made again beside itself while there is no answer; the first good one counts and stops the others.
+ * A call that fails while nothing else is running is the result, exactly as before. Never throws.
+ */
+export const callAskingAgain = async (
+   attempt: (signal: AbortSignal) => Promise<TryResult>,
+   opts: Omit<CallOptions, 'stop'> & { askAgainAtMs?: readonly number[] }
+): Promise<CallOutcome & { asks: number }> => {
+   const { askAgainAtMs = ASK_AGAIN_AT_MS, ...call } = opts;
+   const ended: CallOutcome[] = [];
+   let open = 0;
+   const { value, calls } = await firstAnswer(
+      async (stop) => {
+         open++;
+         const o = await callWithRetries(attempt, { ...call, stop });
+         open--;
+         ended.push(o);
+         return o;
+      },
+      (o) => (o.raw && !o.error ? 'good' : open ? 'again' : 'final'),
+      // Each call ends itself at the deadline; this is only for one that does not listen.
+      { startsAt: askAgainAtMs, giveUpMs: Math.max(0, call.deadline - (call.now ?? Date.now)()) + 1_000 }
+   );
+   // What really went wrong says more than "no time left".
+   const out = value?.raw && !value.error ? value : (ended.find((o) => !o.out_of_time) ?? value);
+   const sum = (k: 'input' | 'output' | 'tries') => ended.reduce((n, o) => n + o[k], 0);
+   return {
+      ...(out ?? { raw: null, finish: null, cut_off: false, out_of_time: true, error: "the run's time was up" }),
+      input: sum('input'),
+      output: sum('output'),
+      tries: sum('tries'),
+      asks: calls
+   };
 };
 
 /**
