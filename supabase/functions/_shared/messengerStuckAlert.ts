@@ -28,6 +28,8 @@ export const LOOKBACK_MS = 2 * 60 * 60 * 1000;
 export const REALERT_AFTER_MS = 24 * 60 * 60 * 1000;
 // The emailed link and code stay valid this long — people read email hours later.
 export const EMAILED_CODE_TTL_MS = 24 * 60 * 60 * 1000;
+// They got the "finish signing up" email (signupEmailNudge.ts) this recently: no second email from us so soon.
+export const OTHER_EMAIL_QUIET_MS = 3 * 60 * 60 * 1000;
 
 export type StuckBorrower = {
    id: string;
@@ -48,7 +50,7 @@ export type StuckCode = { code: string; user_id: string; created_at: string; sug
 
 // How we reached the borrower: email when they have a real address; otherwise (Telegram sign-ups get a
 // placeholder like telegram_<id>@moodeng.app) a message from our Telegram bot.
-export type EmailOutcome = 'sent' | 'failed' | 'no_email' | 'telegram_sent' | 'telegram_failed' | 'twin_skipped';
+export type EmailOutcome = 'sent' | 'failed' | 'no_email' | 'telegram_sent' | 'telegram_failed' | 'twin_skipped' | 'emailed_lately';
 
 // Another account with the same email (one of the two a guest sign-up whose typed email it is):
 // same_email_accounts. Usually the person signed in again by email and got a second account.
@@ -74,7 +76,8 @@ const EMAIL_LINE: Record<EmailOutcome, string> = {
    no_email: "📧 No real email and no Telegram chat — they haven't heard from us.",
    telegram_sent: '💬 No real email, so our Telegram bot sent them the code and a link (code works for 24 h).',
    telegram_failed: "💬 No real email, and our Telegram message to them failed — they haven't heard from us.",
-   twin_skipped: "📧 We didn't email them: their other account already has Facebook connected."
+   twin_skipped: "📧 We didn't email them: their other account already has Facebook connected.",
+   emailed_lately: '📧 No email about this: we emailed them to finish signing up less than 3 hours ago. The code on their screen works for 24 h.'
 };
 
 // A same-email account that has Facebook connected: this one is a leftover duplicate, not stuck.
@@ -230,6 +233,19 @@ export const messengerVerifiedStamp = (name: string, by: string, facebookName?: 
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
+
+/** Did the "finish signing up" email reach them in the last hours? Could not check = no, so they get the help as before. */
+export const emailedLately = async (supabase: SupabaseClient, userId: string, now = Date.now()): Promise<boolean> => {
+   const { data, error } = await supabase
+      .from('signup_email_nudges')
+      .select('user_id')
+      .eq('user_id', userId)
+      .eq('result', 'email')
+      .gt('last_at', new Date(now - OTHER_EMAIL_QUIET_MS).toISOString())
+      .maybeSingle();
+   if (error) console.error('messenger-stuck-alerts: sign-up email lookup failed', error.message);
+   return Boolean(!error && data);
+};
 
 /**
  * The button's action: stamp the borrower's Messenger line as verified, like /confirm does. If

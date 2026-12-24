@@ -11,6 +11,7 @@ import {
    buildStuckEmail,
    buildStuckTelegram,
    connectedTwin,
+   emailedLately,
    type EmailOutcome,
    EMAILED_CODE_TTL_MS,
    isEmailable,
@@ -142,6 +143,8 @@ serve(async (req) => {
       let email: EmailOutcome = 'no_email';
       if (twin?.messenger_verified_at) {
          email = 'twin_skipped';
+      } else if (isEmailable(borrower.email) && !extendError && (await emailedLately(svc, borrower.id, now))) {
+         email = 'emailed_lately';
       } else if (isEmailable(borrower.email)) {
          email = 'failed';
          if (!extendError) {

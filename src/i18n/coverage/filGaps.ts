@@ -368,5 +368,18 @@ export const filipinoCoverageGaps: Record<string, string> = {
    // Add-money sheet
    only: 'lang',
    'Visa / Mastercard · Apple Pay · no account needed': 'Visa / Mastercard · Apple Pay · hindi kailangan ng account',
-   'SOL and USDC to Base · opens Superbridge': 'SOL at USDC papuntang Base · magbubukas ang Superbridge'
+   'SOL and USDC to Base · opens Superbridge': 'SOL at USDC papuntang Base · magbubukas ang Superbridge',
+
+   // Interview start and the Messenger step (job F, 2026-12-25). FIL: native check
+   'Then connect Facebook and answer a few questions. About 30 minutes.': 'Tapos i-connect ang Facebook at sagutin ang ilang tanong. Mga 30 minuto.',
+   'About 30 minutes. It helps the team get to know you before you apply.': 'Mga 30 minuto. Para makilala ka ng team bago ka mag-apply.',
+   'About 15 minutes. It helps the team get to know you before you apply.': 'Mga 15 minuto. Para makilala ka ng team bago ka mag-apply.',
+   'Have ready: 1 month of proof of income, like payslips or your GCash history.':
+      'Ihanda: 1 buwan ng proof ng kita, tulad ng payslip o GCash history mo.',
+   'Need a break? Come back within 20 hours. Your answers are saved.':
+      'Kailangan ng pahinga? Bumalik sa loob ng 20 oras. Naka-save ang mga sagot mo.',
+   'Open our Facebook page, tap Message, and send this code:': 'Buksan ang Facebook page namin, i-tap ang Message, at i-send ang code na ito:',
+   'This page turns green by itself when we get your code.': 'Kusang magiging green ang page na ito kapag natanggap namin ang code mo.',
+   'Your earlier answers ran out after 20 hours. Please start again.': 'Nag-expire na ang mga dating sagot mo pagkalipas ng 20 oras. Magsimula ulit.',
+   'About 30 minutes, then the team takes a look.': 'Mga 30 minuto, tapos titingnan ng team.'
 };

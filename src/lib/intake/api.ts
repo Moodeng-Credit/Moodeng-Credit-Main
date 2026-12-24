@@ -174,7 +174,8 @@ export const readIntakeCard = async (
  * ends before the medical question; anything else goes on. The end itself (first limit or "a person will look")
  * is worked out on the server: fetchIntakeEnd.
  */
-export type IntakeFinish = { notYet: boolean; notYetReason: string | null };
+/** unfinished: something after the cards could not be loaded, so the income part must not be remembered as done. */
+export type IntakeFinish = { notYet: boolean; notYetReason: string | null; unfinished?: boolean };
 
 /** What the end screen shows, from the server (check-loan-input kind prescreen_intake_end, _shared/intakePlacement.ts). */
 export type IntakeEndView = { outcome: 'result' | 'held' | 'not_yet'; start: number | null; notYetReason: string | null };

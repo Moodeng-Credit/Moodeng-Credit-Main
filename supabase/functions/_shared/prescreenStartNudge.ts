@@ -61,8 +61,8 @@ export const startNudgeDue = (u: StartNudgeUser, submitted: boolean, now: number
 
 const LEAD: Record<1 | 2, { en: string; fil: string }> = {
    1: {
-      en: "👋 You're almost in! Next: a few questions about your work and income (about 10 minutes). Then you book your call.",
-      fil: '👋 Malapit ka na! Susunod: ilang tanong tungkol sa trabaho at kita mo (mga 10 minuto). Tapos mag-book ka ng call.'
+      en: "👋 You're almost in! Next: a few questions about your work and income (about 30 minutes). Then you book your call.",
+      fil: '👋 Malapit ka na! Susunod: ilang tanong tungkol sa trabaho at kita mo (mga 30 minuto). Tapos mag-book ka ng call.'
    },
    2: {
       en: '👋 Your spot is still open! Finish the short questions about your work and income, then you can book your call.',
@@ -82,7 +82,7 @@ export const startNudgeText = (nudge: 1 | 2, locale: 'en' | 'fil', firstName: st
 /** {{2}} of the WhatsApp follow-up template: one line, no new lines (Meta refuses them). Pure. */
 export const startNudgeWhatsAppText = (nudge: 1 | 2) =>
    (nudge === 1
-      ? "You're almost in! Next is a few questions about your work and income (about 10 minutes), then you book your call. "
+      ? "You're almost in! Next is a few questions about your work and income (about 30 minutes), then you book your call. "
       : 'Your spot is still open! Finish the short questions about your work and income, then you can book your call. ') +
    `Open ${continueUrl('whatsapp')} and sign in with the number or email you signed up with.`;
 

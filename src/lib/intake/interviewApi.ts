@@ -18,10 +18,42 @@ const within = (p: unknown, ms: number): Promise<Res | null> =>
       new Promise<null>((resolve) => window.setTimeout(() => resolve(null), ms))
    ]);
 
-/** Is the interview on for this pre-screening, and what did they already answer? Null when the call failed (→ today's flow). */
+/** How long each try waits before the next one starts (a slow first call may still answer meanwhile, and counts). */
+export const START_TRIES_MS = [8000, 12_000];
+/** After a try that failed at once: a short breath before the next. */
+export const START_PAUSE_MS = 1500;
+/** The first real reply of these calls, or null once every one of them has failed. */
+const firstReply = (calls: Array<Promise<StartReply>>) =>
+   new Promise<StartReply>((resolve) => {
+      let open = calls.length;
+      for (const call of calls)
+         void call.then((r) => {
+            open -= 1;
+            if (r || open === 0) resolve(r);
+         });
+   });
+/**
+ * Is the interview on for this pre-screening, and what did they already answer? Asked twice by itself. Null = no
+ * answer from the server (weak connection): NOT the same as off, which the server says with { on: false }.
+ */
 export const startInterview = async (token: string): Promise<StartReply> => {
-   const res = await within(getSupabaseBrowserClient().rpc('pre_screening_interview_start', { p_token: token, p_engine: ENGINE }), 8000);
-   return res && !res.error ? ((res.data as StartReply) ?? null) : null;
+   const call = async (): Promise<StartReply> => {
+      try {
+         const res = (await getSupabaseBrowserClient().rpc('pre_screening_interview_start', { p_token: token, p_engine: ENGINE })) as Res;
+         return res && !res.error ? ((res.data as StartReply) ?? null) : null;
+      } catch {
+         return null;
+      }
+   };
+   const wait = (ms: number) => new Promise<null>((resolve) => window.setTimeout(() => resolve(null), ms));
+   const calls: Array<Promise<StartReply>> = [];
+   for (const ms of START_TRIES_MS) {
+      if (calls.length) await wait(START_PAUSE_MS);
+      calls.push(call());
+      const reply = await Promise.race([firstReply(calls), wait(ms)]);
+      if (reply) return reply;
+   }
+   return null;
 };
 
 export type StepSave = {
@@ -84,7 +116,8 @@ export const followWording = async (token: string, locale: string, open = false)
  * Asked twice when the first try gets lost: the server reads it once and gives the same read back. Null = nothing usable.
  */
 export const explainSaved = async (token: string, seq: number, locale: string): Promise<ExplainRead | null> => {
-   const send = (ms: number) => invoke<{ ok?: boolean; explain?: ExplainRead }>({ kind: 'prescreen_interview_explain', token, seq, locale }, ms);
+   const send = (ms: number) =>
+      invoke<{ ok?: boolean; explain?: ExplainRead }>({ kind: 'prescreen_interview_explain', token, seq, locale }, ms);
    return ((await send(15_000)) ?? (await send(8000)))?.explain ?? null;
 };
 /** Tells the server the interview is over, so it works out and saves its (team-only) summary. */

@@ -9,6 +9,7 @@ import { collectGateDigest, formatGateDigest } from '../_shared/gateDigest.ts';
 import { runBookCallNudges } from '../_shared/bookCallNudge.ts';
 import { runIntakeRemindLater } from '../_shared/intakeRemindLater.ts';
 import { runPrescreenStartNudges } from '../_shared/prescreenStartNudge.ts';
+import { runSignupEmailNudges } from '../_shared/signupEmailNudge.ts';
 import { runSignupNoPapers } from '../_shared/signupNoPapers.ts';
 import { runPaceLevel2Alerts } from '../_shared/paceTeamAlert.ts';
 import { runFeedReminders } from '../_shared/feedReminder.ts';
@@ -481,7 +482,16 @@ serve(async (req) => {
             console.error('start_nudge: signup no papers failed', err);
             noPapers = { ok: false, error: err instanceof Error ? err.message : String(err) };
          }
-         return json({ ...started, intake_remind: intakeRemind, no_papers: noPapers });
+         // Same hourly run: an email to people who made an account and never connected Messenger
+         // (_shared/signupEmailNudge.ts, switch signup_email_nudge, OFF unless 'on'). On its own as well.
+         let emailNudge: unknown;
+         try {
+            emailNudge = await runSignupEmailNudges(svc, Date.now(), { dry: body.dry === true });
+         } catch (err) {
+            console.error('start_nudge: signup email nudge failed', err);
+            emailNudge = { ok: false, error: err instanceof Error ? err.message : String(err) };
+         }
+         return json({ ...started, intake_remind: intakeRemind, no_papers: noPapers, email_nudge: emailNudge });
       }
       if (body.signup_no_papers === true) {
          if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);

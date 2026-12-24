@@ -57,6 +57,7 @@ import {
 } from '@/app/screen/intake/interviewCards/look';
 import Scene, { type SceneProps } from '@/app/screen/intake/interviewCards/Scene';
 import { CARD_STRINGS, type CardKey, fill, MAX_ATTEMPTS } from '@/app/screen/intake/interviewCards/strings';
+import InterviewStartCard from '@/app/screen/intake/InterviewStartCard';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { readIntakeCard, saveIntakeCard, uploadIntakeFiles } from '@/lib/intake/api';
 import { type IntakeAnswers, type IntakeReads, MAX_FILES } from '@/lib/intake/cards';
@@ -123,6 +124,8 @@ export type RecorderProps = {
 type Ask = Extract<Question, { done: false }>;
 const DOC_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
 const READ_LINE_MS = 2300;
+/** Loading the interview takes longer than this: "One moment…" instead of an empty page. */
+const SLOW_START_MS = 1200;
 type HelpView = 'ask' | 'alt' | 'type' | 'video';
 type Photo = { phase: 'ask' } | { phase: 'landed' | 'reading' | 'read'; step: number };
 
@@ -132,6 +135,7 @@ export default function InterviewFlow({
    reads,
    locale,
    onDone,
+   onGoOnWithout,
    proofIn = false
 }: {
    token: string;
@@ -142,8 +146,10 @@ export default function InterviewFlow({
    Recorder?: ComponentType<RecorderProps>;
    /** HOOK proof required: readable proof already came on Messenger (the meter). */
    proofIn?: boolean;
-   /** The interview is over, or is off for this pre-screening: go on exactly as before. */
+   /** The interview is over, or the server said it is off for this pre-screening: go on exactly as before. */
    onDone: () => void;
+   /** It would not load, several times, and they chose to go on: NOT done. Missing = only "Try again" is offered. */
+   onGoOnWithout?: () => void;
 }) {
    const lang = langOf(locale);
    const L = useCallback((k: CardKey, vars?: Record<string, string | number>) => fill(CARD_STRINGS[k][lang], vars), [lang]);
@@ -184,11 +190,31 @@ export default function InterviewFlow({
    const shownAt = useRef(performance.now());
    const finished = useRef(false);
 
-   // Is it on for this pre-screening? Off (or the call failed) → today's flow, at once; nothing is drawn.
+   // Loading it: not yet back (a small "One moment…" once it takes long), or failed so many times.
+   const [loading, setLoading] = useState<'quiet' | 'slow' | null>('quiet');
+   const [fails, setFails] = useState(0);
+   useEffect(() => {
+      if (loading !== 'quiet') return undefined;
+      const timer = window.setTimeout(() => setLoading('slow'), SLOW_START_MS);
+      return () => window.clearTimeout(timer);
+   }, [loading]);
+
+   // Is it on for this pre-screening? Off → today's flow, at once; nothing is drawn. No answer from the server
+   // is not "off": "Try again" (InterviewStartCard), so nobody is sent on with the interview left out.
    const boot = useCallback(
       (first: boolean) =>
          startInterview(token).then(async (r) => {
-            if (afterCards(r, r === null) === 'skip') {
+            if (r === null) {
+               // Back from Messenger (not the first start): what they had is still on screen.
+               if (!first || !here.current) return null;
+               setLoading(null);
+               setFails((n) => n + 1);
+               trackPrescreenStep('interview:start_failed', {});
+               return null;
+            }
+            if (afterCards(r) === 'skip') {
+               setLoading(null);
+               setFails(0);
                if (first) onDone();
                return null;
             }
@@ -209,6 +235,7 @@ export default function InterviewFlow({
             }
             setEv(resumed.ev);
             setState(resumed.state);
+            setLoading(null);
             if (first) {
                setLate(Boolean(r?.late));
                setResume(resumed.used > 0 || Boolean(r?.late));
@@ -219,8 +246,13 @@ export default function InterviewFlow({
       // eslint-disable-next-line react-hooks/exhaustive-deps -- the link and the cards' answers do not change
       [token]
    );
+   const here = useRef(true);
    useEffect(() => {
+      here.current = true;
       void boot(true);
+      return () => {
+         here.current = false;
+      };
    }, [boot]);
 
    const q = useMemo(() => (state ? nextQuestion(state, ev, lang) : null), [state, ev, lang]);
@@ -827,6 +859,26 @@ export default function InterviewFlow({
       setSaidKey(linesKey);
    };
 
+   if (!state && (fails > 0 || loading === 'slow'))
+      return (
+         <InterviewStartCard
+            busy={loading !== null}
+            fails={fails}
+            lang={lang}
+            onGoOn={
+               onGoOnWithout
+                  ? () => {
+                       trackPrescreenStep('interview:start_skipped', { fails });
+                       onGoOnWithout();
+                    }
+                  : undefined
+            }
+            onRetry={() => {
+               setLoading('slow');
+               void boot(true);
+            }}
+         />
+      );
    if (!scene || !content) return null;
    return (
       <Scene

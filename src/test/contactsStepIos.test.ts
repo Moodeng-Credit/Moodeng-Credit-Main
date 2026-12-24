@@ -94,4 +94,42 @@ describe('ContactsStep on iPhone', () => {
       const again = Array.from(container.querySelectorAll('a')).find((a) => a.textContent === 'Open Messenger again');
       expect(again?.getAttribute('href')).toContain('MDNG-IOS123');
    });
+
+   it.each([
+      ['Instagram', 'Instagram 330.0.0.0'],
+      ['TikTok', 'musical_ly_35.0.0 BytedanceWebview/d8a21c6']
+   ])('inside %s: when Messenger does not open, the card with the code and our Facebook page shows', async (_app, ua) => {
+      Object.defineProperty(window.navigator, 'userAgent', {
+         value: `Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 ${ua}`,
+         configurable: true
+      });
+      const { default: ContactsStep } = await import('@/views/dashboard/components/ContactsStep');
+      await act(async () => {
+         root.render(createElement(ContactsStep, { userId: 'user-1', source: 'connect', onBack: vi.fn(), onContinue: vi.fn() }));
+      });
+      const settle = () =>
+         act(async () => {
+            await new Promise((r) => setTimeout(r, 20));
+         });
+      const tap = async (words: string) => {
+         const el = Array.from(container.querySelectorAll('a, button')).find((x) => x.textContent?.includes(words));
+         expect(el, words).toBeTruthy();
+         el?.addEventListener('click', (e) => e.preventDefault(), { once: true });
+         await act(async () => {
+            el?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+         });
+         await settle();
+      };
+      await settle();
+      await tap('Connect Messenger');
+      await tap('Copy code & open Messenger');
+      const card = () => container.querySelector('[data-testid="messenger-didnt-open"]');
+      expect(card()).toBeNull();
+      await tap('Open Messenger');
+      await act(async () => {
+         await new Promise((r) => setTimeout(r, 3_100));
+      });
+      expect(card()?.textContent).toContain('MDNG-IOS123');
+      expect(card()?.querySelector('a')?.getAttribute('href')).toContain('facebook.com/');
+   });
 });

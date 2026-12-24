@@ -94,7 +94,7 @@ export function getJourney(
       const sent = prescreen?.status && prescreen.status !== 'none' && prescreen.status !== 'open';
       return sent
          ? onboardingStage('prescreen_wait', 2, 'See your status', 'The team is looking at your answers', 'We’ll message you on Messenger, usually within a day.', 'prescreen')
-         : onboardingStage('prescreen', 2, 'Answer a few questions', 'A few quick questions', 'About 5 minutes, then the team takes a look.', 'prescreen');
+         : onboardingStage('prescreen', 2, 'Answer a few questions', 'A few quick questions', 'About 30 minutes, then the team takes a look.', 'prescreen');
    }
    // Journey v2: proof of income + 3 short videos come first; the wallet waits until the team's ✅.
    const v2Gated = Boolean(user && isGated && v2?.applies);

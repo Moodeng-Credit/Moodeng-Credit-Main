@@ -78,7 +78,7 @@ describe('the switch: off = today’s flow', () => {
       expect(src).toContain('if (nav.done && (interviewed || noInterview)) onFinish({ notYet: notYet !== null, notYetReason: notYet }, { answers, reads });');
       expect(src).toContain('if (nav.done && token && !noInterview && !interviewed)');
       const flow = readFileSync('src/app/screen/intake/InterviewFlow.tsx', 'utf8');
-      expect(flow).toContain("if (afterCards(r, r === null) === 'skip') {");
+      expect(flow).toContain("if (afterCards(r) === 'skip') {");
       // Nothing team-only is ever rendered.
       expect(flow).not.toMatch(/decide\(|teamCardLines|rank_score|\.tier\b|interviewScore/);
    });

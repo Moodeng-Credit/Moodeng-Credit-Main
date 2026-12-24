@@ -241,7 +241,8 @@ export default function IntakeFlow({
    onExitBack,
    recorder,
    interview = false,
-   needProof = false
+   needProof = false,
+   atEnd = false
 }: {
    token: string | null;
    boot: IntakeBoot;
@@ -256,10 +257,17 @@ export default function IntakeFlow({
    interview?: boolean;
    /** HOOK proof required: the send was refused without readable proof: only the proof ask, then finish again. */
    needProof?: boolean;
+   /** Picked up after a reload with every card answered: straight on to what comes after the last card (statement step, interview). */
+   atEnd?: boolean;
 }) {
    const lang = langOf(locale);
    // EVIDENCE: the page never gets the evidence answers, the rule or the GScore read (off: the same contents as before).
-   const onFinish = (finish: IntakeFinish, b: IntakeBoot) => finishTo(finish, withoutEvidence(b.answers, b.reads));
+   const onFinish = (finish: IntakeFinish, b: IntakeBoot) =>
+      finishTo(!finish.notYet && somethingMissed() ? { ...finish, unfinished: true } : finish, withoutEvidence(b.answers, b.reads));
+   // Weak connection: they went on without the interview, or the statement check never answered. The page then does not
+   // remember the income part as done, so a reload asks for what is still missing.
+   const wentOnWithout = useRef(false);
+   const somethingMissed = () => wentOnWithout.current || (Boolean(token) && !statementGiven && !statement.loading && statement.state === null);
    // HOOK evidence sign-up cards (switch evidence_signup, default off): Q-START, where pay lands, GCredit + GScore, the
    // proof card's exact action and "Here is what I see". Off → none of it: the same cards, words and saves as before.
    const switches = useEvidenceSwitches();
@@ -288,8 +296,9 @@ export default function IntakeFlow({
    );
    const [reads, setReads] = useState<IntakeReads>(boot.reads ?? {});
    // Opened with every card answered (Back from the next question): show the last card, don't finish again.
-   const [nav, dispatch] = useReducer(navReducer, undefined, () => ({
-      ...navReducer(
+   // After a reload (`atEnd`): on from the last card, so the statement step or the interview comes back by itself.
+   const [nav, dispatch] = useReducer(navReducer, undefined, () => {
+      const opened = navReducer(
          { trail: [], done: false },
          {
             type: 'resume',
@@ -298,9 +307,9 @@ export default function IntakeFlow({
                : (boot.answers ?? {}),
             reads: withEvidenceRule(boot.reads ?? {}, evidenceAtStart, businessAtStart, appsAtStart)
          }
-      ),
-      done: false
-   }));
+      );
+      return { ...opened, done: atEnd && opened.done };
+   });
    const [started, setStarted] = useState(Object.keys(boot.answers ?? {}).length > 0);
    // EVIDENCE read-then-ask (switch evidence_signup): the follow-up questions about the document just read, shown one at
    // a time when its card is answered (then the card's answer goes on); the answers given on this phone, by ask id.
@@ -327,7 +336,8 @@ export default function IntakeFlow({
 
    // The end: tell the page (the server works it out again from what was saved).
    // HOOK income interview (prescreen_config.interview, default off): after the last card the interview runs,
-   // then the cards finish as before. Off, no link, or its start call fails → it calls back at once: today's flow.
+   // then the cards finish as before. Off or no link → it calls back at once: today's flow. Its start call fails →
+   // it says so and offers "Try again" (never skipped by itself).
    const [interviewed, setInterviewed] = useState(false);
    // "Not yet" (student, nothing coming in, an allowance) is closed kindly as before: no interview.
    const notYet = notYetReason(visibleAnswers(answers, reads));
@@ -468,7 +478,7 @@ export default function IntakeFlow({
       if (evRef.current) setGscoreHeld({ card: current, step: 'ask' });
       lock.current.lock(performance.now());
       setUpload({ state: 'idle', error: null });
-      if (current && started) trackPrescreenStep(`intake:${current}`, { intake: true, index: nav.trail.length });
+      if (current && started && !nav.done) trackPrescreenStep(`intake:${current}`, { intake: true, index: nav.trail.length });
       window.scrollTo(0, 0);
    }, [current, started, nav.trail.length]);
 
@@ -1086,6 +1096,10 @@ export default function IntakeFlow({
                answers={plain.answers}
                locale={locale}
                onDone={() => setInterviewed(true)}
+               onGoOnWithout={() => {
+                  wentOnWithout.current = true;
+                  setInterviewed(true);
+               }}
                reads={plain.reads}
                token={token}
             />

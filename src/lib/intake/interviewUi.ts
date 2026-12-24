@@ -48,8 +48,9 @@ export type StartReply = {
 export const engineIn = (r: StartReply): Engine => (r?.engine === 2 || r?.engine === 3 ? (Math.min(r.engine, ENGINE) as Engine) : 1);
 
 /**
- * What happens after the income cards: 'skip' = today's flow, exactly as before (the switch is off, the
- * call failed, or the pre-screening is no longer open); 'run' = the interview.
+ * What happens after the income cards: 'skip' = today's flow, exactly as before (the switch is off, or the
+ * pre-screening is no longer open); 'run' = the interview. (A call that failed never comes here from the
+ * interview itself: it shows "Try again", InterviewStartCard.tsx.)
  */
 export const afterCards = (reply: StartReply, failed = false): 'skip' | 'run' => (!failed && reply?.on === true ? 'run' : 'skip');
 
