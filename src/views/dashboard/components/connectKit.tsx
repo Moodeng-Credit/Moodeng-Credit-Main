@@ -28,12 +28,15 @@ export function ConnectHero({
    image,
    title,
    subtitle,
-   trail
+   trail,
+   small = false
 }: {
    image: string;
    title: ReactNode;
    subtitle?: ReactNode;
    trail?: ReactNode;
+   /** A long screen: a smaller hippo, so the first thing to tap is on the screen at once. */
+   small?: boolean;
 }) {
    // Duolingo-style: the step trail on top as the progress bar, then the hippo "saying" the step in
    // a speech bubble — one compact header, so the step's content and its button get the screen.
@@ -44,11 +47,13 @@ export function ConnectHero({
             <img
                alt=""
                aria-hidden="true"
-               className="h-[112px] w-[96px] shrink-0 select-none object-contain drop-shadow-[0_8px_12px_rgba(89,77,101,0.18)]"
+               className={`${small ? 'h-[84px] w-[72px]' : 'h-[112px] w-[96px]'} shrink-0 select-none object-contain drop-shadow-[0_8px_12px_rgba(89,77,101,0.18)]`}
                draggable={false}
                src={image}
             />
-            <div className="connect-bubble-in relative mb-5 min-w-0 flex-1 rounded-[18px] border-2 border-[#e5ddf0] bg-white px-4 py-3 text-left shadow-[0_3px_0_#e5ddf0] dark:border-[#3a2d4f] dark:shadow-[0_3px_0_#3a2d4f]">
+            <div
+               className={`connect-bubble-in relative ${small ? 'mb-1.5' : 'mb-5'} min-w-0 flex-1 rounded-[18px] border-2 border-[#e5ddf0] bg-white px-4 ${small ? 'py-2' : 'py-3'} text-left shadow-[0_3px_0_#e5ddf0] dark:border-[#3a2d4f] dark:shadow-[0_3px_0_#3a2d4f]`}
+            >
                <span
                   aria-hidden="true"
                   className="absolute -left-[9px] bottom-4 size-4 rotate-45 border-b-2 border-l-2 border-[#e5ddf0] bg-white dark:border-[#3a2d4f]"

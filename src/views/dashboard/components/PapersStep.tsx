@@ -1,15 +1,15 @@
 import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
 
-import { Check, Clock3, Loader2, Upload } from 'lucide-react';
+import { Check, ChevronDown, Clock3, Loader2, Upload } from 'lucide-react';
 import posthog from 'posthog-js';
 
 import PayAccountChange from '@/components/aboutYou/PayAccountChange';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
+import BothPapers from '@/components/papersGuide/BothPapers';
 import { FileTray } from '@/components/papersGuide/FileTray';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
-import SaysVsLands from '@/components/papersGuide/SaysVsLands';
 import { TwoMonthsBar, TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
 
@@ -73,7 +73,9 @@ import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/co
 // Next to a paper they sent they can write a note for the team ("My pay was late this month"). It is optional, never
 // holds the request back and never makes a paper done; one still open when they leave is saved on the way
 // (usePaperNotes.ts).
-// "What to send" (2026-12-20): under the hero, the "Says vs lands" pair card (payslip says the pay, history shows it
+// One paper is open at a time (George, 2026-12-24: the screen was 1.7 phones long): the first that needs something, then the
+// next by itself once that one is sent. The others are one line, with what to fix; a tap opens them.
+// "What to send" (2026-12-20): under the hero, "Says vs lands" in words (payslip says the pay, history shows it
 // land); under the history / payslips hints a ✓ / ✗ picture strip; the first upload tap per paper (and every
 // "Send a new one" after a fix) opens one example sheet whose only button opens the picker. @/lib/papersGuide.
 
@@ -350,6 +352,12 @@ export default function PapersStep({
       return true;
    };
 
+   // The open paper stays open until it is sent, also when an earlier one comes back with something to fix.
+   const [open, setOpen] = useState<PaperId | null>(null);
+   const asks = papers.papers.filter((p) => busy[p.id] !== true && paperTakesUpload(p, papers.park)).map((p) => p.id);
+   const active = open && asks.includes(open) ? open : (asks[0] ?? null);
+   useEffect(() => setOpen(active), [active]);
+
    const canSend = papersCanSend(papers) && !hold && !tray.length && !Object.values(busy).some(Boolean);
    const pair = pairCardFor(papers.papers);
    const hasPair = pair !== null;
@@ -359,17 +367,22 @@ export default function PapersStep({
 
    return (
       <div
-         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-5 text-md-b2 text-md-heading"
+         className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-4 text-md-b2 text-md-heading"
          data-testid="papers-step"
       >
-         <ConnectHero image={CONNECT_HIPPOS.cashout} title={copy.title} subtitle={copy.subtitle} />
-         <OriginalsOnly lang={language === 'fil' ? 'fil' : 'en'} />
-         {pair ? <SaysVsLands language={language} pair={pair} /> : null}
+         <ConnectHero image={CONNECT_HIPPOS.cashout} small title={copy.title} subtitle={copy.subtitle} />
+         <OriginalsOnly lang={language === 'fil' ? 'fil' : 'en'} slim />
+         {pair ? <BothPapers language={language} pair={pair} /> : null}
          <ul className="flex flex-col gap-2">
             {papers.papers.map((paper) => (
                <PaperRow
                   key={paper.id}
                   paper={paper}
+                  closed={paper.id !== active}
+                  onOpen={() => {
+                     track('papers_step_open', { paper: paper.id });
+                     setOpen(paper.id);
+                  }}
                   language={language}
                   busy={busy[paper.id] === true}
                   sent={sent[paper.id]}
@@ -436,31 +449,40 @@ export default function PapersStep({
                   {REQUEST_COPY[language].keepChecking}
                </button>
             ) : null}
-            <a
-               href={messengerHref()}
-               target="_blank"
-               rel="noopener noreferrer"
-               onClick={() => track('papers_step_cant_get')}
-               className="flex min-h-[44px] items-center justify-center text-[15px] font-semibold text-[#8a7c9c] underline-offset-2 hover:underline dark:text-[#a99cbb]"
-            >
-               {copy.cantGet}
-            </a>
-            {onBack ? (
-               <button
-                  type="button"
-                  onClick={onBack}
-                  className="min-h-[36px] text-[13px] font-semibold text-[#a99fb6] underline-offset-2 hover:underline dark:text-[#8a7c9c]"
+            <div className="flex flex-wrap items-center justify-center gap-x-6 text-[14px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]">
+               <a
+                  href={messengerHref()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => track('papers_step_cant_get')}
+                  className="flex min-h-[44px] items-center underline-offset-2 hover:underline"
                >
-                  {copy.back}
-               </button>
-            ) : null}
+                  {copy.cantGet}
+               </a>
+               {onBack ? (
+                  <button type="button" onClick={onBack} className="min-h-[44px] underline-offset-2 hover:underline">
+                     {copy.back}
+                  </button>
+               ) : null}
+            </div>
          </div>
       </div>
    );
 }
 
+/** With the proof guard off a send we could not read holds the request back, so they can send it again. */
+const paperHeldBack = (paper: Paper, park: boolean) => paper.state === 'waiting_team' && !park && !paperOnlySaid(paper);
+/** The row has an upload button now (while nothing of it is being sent). */
+const paperTakesUpload = (paper: Paper, park: boolean) =>
+   paper.state !== 'done' &&
+   paper.state !== 'reading' &&
+   paper.checking !== true &&
+   (paper.state !== 'waiting_team' || paperHeldBack(paper, park));
+
 function PaperRow({
    paper,
+   closed: notActive,
+   onOpen,
    language,
    busy,
    sent,
@@ -490,6 +512,9 @@ function PaperRow({
    onGuideSheet
 }: {
    paper: Paper;
+   /** Another paper is the open one. */
+   closed: boolean;
+   onOpen: () => void;
    language: PapersLanguage;
    busy: boolean;
    sent: { n: number; total: number } | undefined;
@@ -534,9 +559,8 @@ function PaperRow({
    // A fresh bill / GScore reply says the exact fix before the server's list catches up.
    const fixCode: PaperCode | null = paper.state === 'not_enough' ? (note?.kind === 'fix' ? note.code : paper.code) : null;
    const reading = busy || paper.state === 'reading' || paper.checking === true;
-   // With the proof guard off a send we could not read holds the request back, so they can send it again.
-   const heldBack = paper.state === 'waiting_team' && !park && !paperOnlySaid(paper);
-   const canUpload = !done && !reading && (paper.state !== 'waiting_team' || heldBack);
+   const heldBack = paperHeldBack(paper, park);
+   const canUpload = !busy && paperTakesUpload(paper, park);
    // "Can you add …?" about a paper that is already ticked or with the team: the row has no upload button then.
    const asksFiles = !canUpload && !reading && paper.ask?.open[0]?.kind === 'file';
    const account = payAccountAsked(paper);
@@ -553,6 +577,24 @@ function PaperRow({
    const guide = guideFor(paper);
    const guideRow: GuideRow = { id: paper.id, label: paper.label, state: paper.state, code: fixCode };
    const filling = canUpload && Boolean(tray?.files.length);
+   // One line until it is its turn or they tap it. Never while it has something of theirs, or a question, in it.
+   const closed =
+      notActive &&
+      canUpload &&
+      !filling &&
+      !paper.ask &&
+      !paper.whose &&
+      note?.kind !== 'error' &&
+      !password &&
+      !words.saved &&
+      words.draft === null;
+   const row = useRef<HTMLLIElement>(null);
+   const tappedOpen = useRef(false);
+   useEffect(() => {
+      // The row above closed and this one moved up: keep it in view.
+      if (!closed && tappedOpen.current) row.current?.scrollIntoView?.({ block: 'nearest' });
+      tappedOpen.current = false;
+   }, [closed]);
    const guided = Boolean(guide) && canUpload && !paper.ask && !filling;
    // Over $20: two months. With some of it in hand the bar and the missing days say it, not the example pictures.
    const two = isTwoMonths(paper);
@@ -572,8 +614,8 @@ function PaperRow({
    // The preview never writes the flag, so it shows the sheet once per load, as a phone does once ever.
    const seenHere = useRef(false);
    useEffect(() => {
-      if (strip && guide) onGuideShown(guide);
-   }, [strip, guide, onGuideShown]);
+      if (strip && guide && !closed) onGuideShown(guide);
+   }, [strip, guide, closed, onGuideShown]);
    const openSheet = (from: 'upload' | 'fix' | 'strip') => {
       seenHere.current = true;
       if (!preview) markGuideSeen(seenId);
@@ -588,12 +630,27 @@ function PaperRow({
 
    return (
       <li
-         className={`flex flex-col gap-2 rounded-[16px] border-2 px-4 py-3 ${
+         className={`relative flex flex-col gap-2 rounded-[16px] border-2 px-4 py-3 ${
             done ? 'border-[#cdeed8] bg-[#f4fcf6] dark:border-[#1f4a2c] dark:bg-[#10241a]' : 'border-[#e5ddf0] dark:border-[#3a2d4f]'
          }`}
          data-testid={`paper-${paper.id}`}
          data-state={paper.state}
+         data-closed={closed || undefined}
+         ref={row}
       >
+         {closed ? (
+            <button
+               aria-expanded={false}
+               aria-label={paperText(paper.label, language)}
+               className="absolute inset-0 z-[1] rounded-[14px]"
+               data-testid={`paper-open-${paper.id}`}
+               onClick={() => {
+                  tappedOpen.current = true;
+                  onOpen();
+               }}
+               type="button"
+            />
+         ) : null}
          <div className="flex items-start gap-3">
             <span
                className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full ${
@@ -640,7 +697,7 @@ function PaperRow({
                      {/* A blurry photo in one batch: what to fix, and the days we still need. */}
                      {rest && fixCode !== 'short_history' ? <span className="block">{rest}</span> : null}
                   </p>
-               ) : (
+               ) : closed ? null : (
                   // The pay line can name their bank: never in a recording.
                   <p
                      data-testid="paper-hint"
@@ -650,7 +707,7 @@ function PaperRow({
                      {rest ?? paperText(paper.hint, language)}
                   </p>
                )}
-               {!reading && paperTakesPlatformPay(paper) ? (
+               {!reading && !closed && paperTakesPlatformPay(paper) ? (
                   <p className="mt-1 text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">{copy.platformPay}</p>
                ) : null}
                {note?.kind === 'error' ? (
@@ -659,159 +716,182 @@ function PaperRow({
                   </p>
                ) : null}
             </div>
+            {closed ? (
+               <ChevronDown aria-hidden="true" className="mt-0.5 shrink-0 text-[#6b55f7] dark:text-[#b4a6ff]" size={20} strokeWidth={2.5} />
+            ) : null}
          </div>
-         {rest && paper.window ? (
-            <>
-               <TwoMonthsBar language={language} today={daysToSend(paper).today} window={paper.window} />
-               {guided ? (
-                  <button
-                     className="-my-1 min-h-[36px] self-start text-[14px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b4a6ff]"
-                     data-testid="two-months-how"
-                     onClick={() => openSheet('strip')}
-                     type="button"
-                  >
-                     {twoWords.how}
-                  </button>
-               ) : null}
-            </>
-         ) : null}
-         {strip && guide ? (
-            <GuideStrip
-               label={two ? twoWords.sheetTitle : sheetFor(guide, language).title}
-               onOpen={() => openSheet('strip')}
-               shots={strip}
-            />
-         ) : null}
-         {paper.code === 'locked_pdf' && paper.state === 'not_enough' && !busy ? (
-            <div className="flex gap-2">
-               <input
-                  type="password"
-                  autoComplete="off"
-                  value={password}
-                  onChange={(e) => onPassword(e.target.value)}
-                  placeholder={copy.password}
-                  aria-label={copy.password}
-                  className="min-h-[44px] min-w-0 flex-1 rounded-[12px] border-2 border-[#e5ddf0] bg-white px-3 text-[16px] dark:border-[#3a2d4f] dark:bg-[#171024]"
+         {/* Hidden, not taken out: what they typed or picked in a row is still there when they come back to it. */}
+         <div className={closed ? 'hidden' : 'contents'} data-testid={`paper-body-${paper.id}`}>
+            {rest && paper.window ? (
+               <>
+                  <TwoMonthsBar language={language} today={daysToSend(paper).today} window={paper.window} />
+                  {guided ? (
+                     <button
+                        className="-my-2 min-h-[44px] self-start text-[14px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b4a6ff]"
+                        data-testid="two-months-how"
+                        onClick={() => openSheet('strip')}
+                        type="button"
+                     >
+                        {twoWords.how}
+                     </button>
+                  ) : null}
+               </>
+            ) : null}
+            {strip && guide ? (
+               <GuideStrip
+                  label={two ? twoWords.sheetTitle : sheetFor(guide, language).title}
+                  onOpen={() => openSheet('strip')}
+                  shots={strip}
+                  tall
                />
+            ) : null}
+            {paper.code === 'locked_pdf' && paper.state === 'not_enough' && !busy ? (
+               <div className="flex gap-2">
+                  <input
+                     type="password"
+                     autoComplete="off"
+                     value={password}
+                     onChange={(e) => onPassword(e.target.value)}
+                     placeholder={copy.password}
+                     aria-label={copy.password}
+                     className="min-h-[44px] min-w-0 flex-1 rounded-[12px] border-2 border-[#e5ddf0] bg-white px-3 text-[16px] dark:border-[#3a2d4f] dark:bg-[#171024]"
+                  />
+                  <button
+                     type="button"
+                     onClick={onOpenPdf}
+                     disabled={!password.trim()}
+                     className="min-h-[44px] rounded-[12px] border-2 border-[#6b55f7] px-4 text-[15px] font-bold text-[#6b55f7] disabled:opacity-40"
+                  >
+                     {copy.openPdf}
+                  </button>
+               </div>
+            ) : null}
+            {canUpload && noBillStep === 'last' ? (
+               <p className="text-[15px] font-semibold leading-[20px] text-[#3b2f4a] dark:text-[#f5f0ff]" data-testid="paper-last-bill">
+                  {copy.lastBillAsk}
+               </p>
+            ) : null}
+            {filling && tray ? (
+               <FileTray
+                  files={tray.files}
+                  language={language}
+                  max={HISTORY_MAX_FILES}
+                  onDone={tray.onDone}
+                  onMore={() => picker.open(input.current)}
+                  onRemove={tray.onRemove}
+                  opening={picker.checking}
+               />
+            ) : null}
+            {canUpload && !filling ? (
+               <button
+                  className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9aef9] text-[15px] font-bold text-[#6b55f7] dark:border-[#4a3d80]"
+                  onClick={upload}
+                  type="button"
+               >
+                  {picker.checking ? (
+                     <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={16} />
+                  ) : (
+                     <Upload aria-hidden="true" size={16} />
+                  )}
+                  {noBillStep === 'last'
+                     ? copy.lastBillAdd
+                     : rest
+                       ? twoWords.addRest
+                       : paper.state === 'missing'
+                         ? copy.upload
+                         : copy.uploadAgain}
+               </button>
+            ) : null}
+            {two && over && canUpload && !filling && onAskLess ? (
+               <button
+                  className="-my-1.5 min-h-[44px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
+                  data-testid="two-months-less"
+                  onClick={onAskLess}
+                  type="button"
+               >
+                  {twoWords.less(over)}
+               </button>
+            ) : null}
+            {canUpload || asksFiles ? (
+               <>
+                  <input
+                     accept={accept}
+                     data-testid={`paper-input-${paper.id}`}
+                     hidden
+                     multiple
+                     onChange={onFiles}
+                     ref={input}
+                     type="file"
+                  />
+                  <input accept="image/*" capture="environment" hidden onChange={onFiles} ref={camera} type="file" />
+                  {!picker.blocked ? null : route.kind === 'document' ? (
+                     <SendInBrowser
+                        onCamera={() => camera.current?.click()}
+                        onOpened={onAway}
+                        paper={paper.id}
+                        place="loan_papers"
+                        twoMonths={two}
+                        waiting
+                     />
+                  ) : (
+                     <PickerHelp onCamera={() => camera.current?.click()} place="loan_papers_card" />
+                  )}
+               </>
+            ) : null}
+            {canUpload && account ? (
+               <PayAccountChange
+                  account={account}
+                  key={account}
+                  lang={language}
+                  onBusy={onHold}
+                  onChanged={onAccountChanged}
+                  place="loan_papers"
+                  preview={preview}
+               />
+            ) : null}
+            {canUpload && paperOffersCash(paper) ? (
                <button
                   type="button"
-                  onClick={onOpenPdf}
-                  disabled={!password.trim()}
-                  className="min-h-[44px] rounded-[12px] border-2 border-[#6b55f7] px-4 text-[15px] font-bold text-[#6b55f7] disabled:opacity-40"
+                  onClick={onPaidCash}
+                  className="-my-1.5 min-h-[44px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
+                  data-testid="paper-paid-cash"
                >
-                  {copy.openPdf}
+                  {copy.paidCash}
                </button>
-            </div>
-         ) : null}
-         {canUpload && noBillStep === 'last' ? (
-            <p className="text-[15px] font-semibold leading-[20px] text-[#3b2f4a] dark:text-[#f5f0ff]" data-testid="paper-last-bill">
-               {copy.lastBillAsk}
-            </p>
-         ) : null}
-         {filling && tray ? (
-            <FileTray
-               files={tray.files}
-               language={language}
-               max={HISTORY_MAX_FILES}
-               onDone={tray.onDone}
-               onMore={() => picker.open(input.current)}
-               onRemove={tray.onRemove}
-               opening={picker.checking}
-            />
-         ) : null}
-         {canUpload && !filling ? (
-            <button
-               className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9aef9] text-[15px] font-bold text-[#6b55f7] dark:border-[#4a3d80]"
-               onClick={upload}
-               type="button"
-            >
-               {picker.checking ? (
-                  <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={16} />
-               ) : (
-                  <Upload aria-hidden="true" size={16} />
-               )}
-               {noBillStep === 'last'
-                  ? copy.lastBillAdd
-                  : rest
-                    ? twoWords.addRest
-                    : paper.state === 'missing'
-                      ? copy.upload
-                      : copy.uploadAgain}
-            </button>
-         ) : null}
-         {two && over && canUpload && !filling && onAskLess ? (
-            <button
-               className="min-h-[36px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
-               data-testid="two-months-less"
-               onClick={onAskLess}
-               type="button"
-            >
-               {twoWords.less(over)}
-            </button>
-         ) : null}
-         {canUpload || asksFiles ? (
-            <>
-               <input accept={accept} data-testid={`paper-input-${paper.id}`} hidden multiple onChange={onFiles} ref={input} type="file" />
-               <input accept="image/*" capture="environment" hidden onChange={onFiles} ref={camera} type="file" />
-               {!picker.blocked ? null : route.kind === 'document' ? (
-                  <SendInBrowser
-                     onCamera={() => camera.current?.click()}
-                     onOpened={onAway}
-                     paper={paper.id}
-                     place="loan_papers"
-                     twoMonths={two}
-                     waiting
-                  />
-               ) : (
-                  <PickerHelp onCamera={() => camera.current?.click()} place="loan_papers_card" />
-               )}
-            </>
-         ) : null}
-         {canUpload && account ? (
-            <PayAccountChange
-               account={account}
-               key={account}
-               lang={language}
-               onBusy={onHold}
-               onChanged={onAccountChanged}
-               place="loan_papers"
-               preview={preview}
-            />
-         ) : null}
-         {canUpload && paperOffersCash(paper) ? (
-            <button
-               type="button"
-               onClick={onPaidCash}
-               className="min-h-[36px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
-               data-testid="paper-paid-cash"
-            >
-               {copy.paidCash}
-            </button>
-         ) : null}
-         {canUpload && paperOffersNone(paper) ? (
-            <NoElectricBill language={language} onSend={onNoBill} onStep={setNoBillStep} step={noBillStep} />
-         ) : null}
-         {paper.ask && !reading ? (
-            <PaperQuestionBox
-               addFiles={asksFiles ? { onClick: () => picker.open(input.current), label: copy.addFiles } : undefined}
-               ask={paper.ask}
-               copy={copy}
-               onAnswer={onAnswer}
-               place="loan_papers_question"
-            />
-         ) : null}
-         {paper.whose && !reading ? (
-            <BillNameBox
-               key={`${paper.whose.key}:${paper.whose.name ?? ''}`}
-               language={language}
-               electric={paper.id === 'papers_electric'}
-               onSay={onBillName}
-               whose={paper.whose}
-            />
-         ) : null}
-         {(canNote && paperTakesNote(paper)) || words.saved || words.draft !== null ? (
-            <PaperNote language={language} onLeave={onKeepWords} onSave={onSaveWords} onType={onWords} paper={paper.id} words={words} />
-         ) : null}
+            ) : null}
+            {canUpload && paperOffersNone(paper) ? (
+               <NoElectricBill language={language} onSend={onNoBill} onStep={setNoBillStep} step={noBillStep} />
+            ) : null}
+            {paper.ask && !reading ? (
+               <PaperQuestionBox
+                  addFiles={asksFiles ? { onClick: () => picker.open(input.current), label: copy.addFiles } : undefined}
+                  ask={paper.ask}
+                  copy={copy}
+                  onAnswer={onAnswer}
+                  place="loan_papers_question"
+               />
+            ) : null}
+            {paper.whose && !reading ? (
+               <BillNameBox
+                  key={`${paper.whose.key}:${paper.whose.name ?? ''}`}
+                  language={language}
+                  electric={paper.id === 'papers_electric'}
+                  onSay={onBillName}
+                  whose={paper.whose}
+               />
+            ) : null}
+            {(canNote && paperTakesNote(paper)) || words.saved || words.draft !== null ? (
+               <PaperNote
+                  beside={done && !paper.checking && !paper.ask && !paper.whose}
+                  language={language}
+                  onLeave={onKeepWords}
+                  onSave={onSaveWords}
+                  onType={onWords}
+                  paper={paper.id}
+                  words={words}
+               />
+            ) : null}
+         </div>
          {sheet && guide && canUpload ? (
             <GuideSheet
                button={rest ? twoWords.addRest : paper.state === 'missing' ? copy.upload : copy.uploadAgain}
@@ -863,7 +943,7 @@ function NoElectricBill({
    if (!open)
       return (
          <button
-            className="min-h-[36px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
+            className="-my-1.5 min-h-[44px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
             data-testid={step === 'last' ? 'paper-no-last-bill' : 'paper-no-bill'}
             onClick={() => {
                track(step === 'last' ? 'papers_step_no_last_bill' : 'papers_step_last_bill_asked');
@@ -917,6 +997,7 @@ function PaperNote({
    paper,
    language,
    words,
+   beside,
    onType,
    onLeave,
    onSave
@@ -924,6 +1005,8 @@ function PaperNote({
    paper: PaperId;
    language: PapersLanguage;
    words: NoteState;
+   /** The link sits at the end of the tick's line. */
+   beside: boolean;
    onType: (draft: string) => void;
    onLeave: () => void;
    onSave: () => void;
@@ -951,7 +1034,15 @@ function PaperNote({
             </button>
          </div>
       ) : (
-         <button className={`min-h-[36px] self-start pl-9 ${link}`} data-testid={`paper-add-note-${paper}`} onClick={start} type="button">
+         <button
+            className={`min-h-[44px] ${link} ${
+               // Next to "We have this" on a ticked paper; under the button on one that is still asked for.
+               beside ? '-mb-3 -mt-10 self-end' : '-my-1.5 self-center'
+            }`}
+            data-testid={`paper-add-note-${paper}`}
+            onClick={start}
+            type="button"
+         >
             {copy.addNote}
          </button>
       );

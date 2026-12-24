@@ -10,7 +10,7 @@ import { GUIDE_PHOTOS, guidePhotoSrc, type GuideSlot } from '@/lib/papersGuide';
 // The ✓ / ✗ badge is drawn here, never in the photo; the caption is text next to it (two languages).
 // Drawings: made-up sample only (Juan Dela Cruz, ₱9,300, account ••1234). No app logo. Decorative: the caption says it.
 
-export type GuidePicSize = 'strip' | 'small' | 'big' | 'pair';
+export type GuidePicSize = 'strip' | 'tall' | 'small' | 'big' | 'pair';
 
 const NAME = 'Juan Dela Cruz';
 const PAY = '₱9,300';
@@ -100,7 +100,7 @@ const DRAWINGS: Record<GuideSlot, () => ReactNode> = {
    ),
    'payslip-old': () => <Payslip bad period="Dec 2025" ringPeriod />,
    'payslip-other-name': () => <Payslip name="Maria Santos" period="Dec 1–15" ringName />,
-   'history-scroll': () => (
+   'history-list': () => (
       <div className="pgx-stack">
          <Screen
             dates="Dec 20–12"

@@ -16,7 +16,18 @@ export function ShotCaption({ shot, className = '' }: { shot: GuideShot; classNa
    );
 }
 
-export default function GuideStrip({ shots, label, onOpen }: { shots: GuideShot[]; label: string; onOpen: () => void }) {
+export default function GuideStrip({
+   shots,
+   label,
+   onOpen,
+   tall = false
+}: {
+   shots: GuideShot[];
+   label: string;
+   onOpen: () => void;
+   /** The whole picture, not a slice of it (screens with the room: the loan form). */
+   tall?: boolean;
+}) {
    return (
       <button
          aria-label={label}
@@ -27,7 +38,7 @@ export default function GuideStrip({ shots, label, onOpen }: { shots: GuideShot[
       >
          {shots.map((shot) => (
             <span className="flex min-w-0 flex-col gap-1" key={shot.slot}>
-               <GuidePic ok={shot.ok} size="strip" slot={shot.slot} />
+               <GuidePic ok={shot.ok} size={tall ? 'tall' : 'strip'} slot={shot.slot} />
                <ShotCaption shot={shot} />
             </span>
          ))}

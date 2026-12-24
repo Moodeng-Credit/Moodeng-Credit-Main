@@ -25,38 +25,39 @@ export function ShowIncomeCardView({ language, onGo, onLater }: { language: Inco
    const copy = INCOME_ASK_COPY[language] ?? INCOME_ASK_COPY.en;
    return (
       <section
-         className="mx-5 flex items-center gap-3 rounded-[20px] bg-white px-4 py-4 shadow-[var(--dv2-shadow)] dark:bg-dv2-card"
+         className="mx-5 flex flex-col gap-2 rounded-[20px] bg-white px-4 py-4 shadow-[var(--dv2-shadow)] dark:bg-dv2-card"
          aria-label={copy.cardTitle}
          data-testid="show-income-card"
       >
-         <img
-            alt=""
-            aria-hidden="true"
-            className="h-[72px] w-[62px] shrink-0 select-none object-contain"
-            draggable={false}
-            src={CONNECT_HIPPOS.hello}
-         />
-         <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <div>
+         <div className="flex items-center gap-3">
+            <img
+               alt=""
+               aria-hidden="true"
+               className="h-[72px] w-[62px] shrink-0 select-none object-contain"
+               draggable={false}
+               src={CONNECT_HIPPOS.hello}
+            />
+            <div className="min-w-0 flex-1">
                <p className="text-[17px] font-semibold leading-[22px] text-[#040033] dark:text-[#F0EAFF]">{copy.cardTitle}</p>
                <p className="mt-0.5 text-[14px] text-[#70617F] dark:text-[#A89BB8]">{copy.cardBody}</p>
             </div>
-            <div className="flex items-center gap-2">
-               <Link
-                  to="/documents?again=1"
-                  onClick={onGo}
-                  className="flex h-11 flex-1 items-center justify-center rounded-2xl bg-[#6b55f7] px-4 text-[15px] font-semibold text-white transition-transform duration-150 active:scale-[0.96]"
-               >
-                  {copy.cardButton}
-               </Link>
-               <button
-                  type="button"
-                  onClick={onLater}
-                  className="h-11 shrink-0 px-2 text-[15px] font-semibold text-[#8a7c9c] dark:text-[#a99cbb]"
-               >
-                  {copy.cardLater}
-               </button>
-            </div>
+         </div>
+         {/* Under the picture too, the whole card wide: beside it the button's words were cut off on small phones. */}
+         <div className="flex items-center gap-2">
+            <Link
+               to="/documents?again=1"
+               onClick={onGo}
+               className="flex h-11 flex-1 items-center justify-center rounded-2xl bg-[#6b55f7] px-3 text-center text-[15px] font-semibold text-white transition-transform duration-150 active:scale-[0.96]"
+            >
+               {copy.cardButton}
+            </Link>
+            <button
+               type="button"
+               onClick={onLater}
+               className="h-11 shrink-0 px-2 text-[15px] font-semibold text-[#8a7c9c] dark:text-[#a99cbb]"
+            >
+               {copy.cardLater}
+            </button>
          </div>
       </section>
    );

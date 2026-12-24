@@ -42,7 +42,7 @@ export type GuideSlot =
    | 'payslip-one-half'
    | 'payslip-old'
    | 'payslip-other-name'
-   | 'history-scroll'
+   | 'history-list'
    | 'history-one-receipt'
    | 'history-balance-only'
    | 'history-one-screen'
@@ -58,13 +58,16 @@ export type GuideSlot =
  * company covered (statement columns pixelated), payslips cut to the header and retyped to the sample names
  * (Juan Dela Cruz, Maria Santos) with no pay lines, no metadata.
  * The other slots stay drawings: the pair card and the account pictures need the same ₱9,300 on both sides.
+ * history-list is made up, not a borrower's: the real statement was grey lines on a phone, this one has dates and
+ * amounts big enough to read (George, 2026-12-24). It names no length: one-month, two-month and 2 to 3 month asks all
+ * show it. The old history-scroll.webp stays in public/ for pages opened before.
  */
 export const GUIDE_PHOTOS: ReadonlySet<string> = new Set<GuideSlot>([
    'payslip-halves',
    'payslip-one-half',
    'payslip-old',
    'payslip-other-name',
-   'history-scroll',
+   'history-list',
    'history-one-screen',
    'history-one-receipt',
    'history-balance-only',
@@ -101,11 +104,11 @@ export function stripFor(row: GuideRow, lang: PapersLanguage): GuideShot[] | nul
       if (row.label === TWO_MONTHS_LABEL && code !== 'no_money') return firstShots('history', lang);
       if (code === 'short_history')
          return [
-            { slot: 'history-scroll', ok: true, caption: w.sheet.history.ok },
+            { slot: 'history-list', ok: true, caption: w.sheet.history.ok },
             { slot: 'history-one-screen', ok: false, caption: w.sheet.history.no[2] }
          ];
       // Too old: the right one is the last 30 days ("one screen" would not be the mistake).
-      if (code === 'old_history') return [{ slot: 'history-scroll', ok: true, caption: w.sheet.history.ok }];
+      if (code === 'old_history') return [{ slot: 'history-list', ok: true, caption: w.sheet.history.ok }];
       // The account they sent has no money coming in: the pair card's right half.
       if (code === 'no_money') return [{ slot: 'lands', ok: true, caption: w.pair.landsJob }];
       return firstShots('history', lang);
@@ -128,7 +131,7 @@ export function firstShots(guide: Exclude<GuideKey, 'lands'>, lang: PapersLangua
    const w = guideWords(lang);
    if (guide === 'history')
       return [
-         { slot: 'history-scroll', ok: true, caption: w.strip.historyOk },
+         { slot: 'history-list', ok: true, caption: w.strip.historyOk },
          { slot: 'history-one-receipt', ok: false, caption: w.strip.historyNo }
       ];
    if (guide === 'payslips')
@@ -179,7 +182,7 @@ export function guideForAsk(item: { id: string; label: string }): AskGuide | nul
 export type GuideSheetSpec = { guide: GuideKey; title: string; helper: string; ok: GuideShot; no: GuideShot[] };
 
 const SHEET_SLOTS: Record<GuideKey, { ok: GuideSlot; no: GuideSlot[] }> = {
-   history: { ok: 'history-scroll', no: ['history-one-receipt', 'history-balance-only', 'history-one-screen'] },
+   history: { ok: 'history-list', no: ['history-one-receipt', 'history-balance-only', 'history-one-screen'] },
    payslips: { ok: 'payslip-halves', no: ['payslip-one-half', 'payslip-old', 'payslip-other-name'] },
    earnings: { ok: 'earnings-month', no: ['earnings-one-day', 'earnings-orders'] },
    lands: { ok: 'same-account', no: ['other-account', 'history-no-pay'] }

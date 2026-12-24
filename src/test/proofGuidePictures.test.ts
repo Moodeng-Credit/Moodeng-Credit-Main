@@ -79,7 +79,7 @@ describe('proof link: what-to-send pictures', () => {
       const withPictures = ITEMS.filter((i) => strip(i.id)).map((i) => i.id);
       expect(withPictures).toEqual(['wallet', 'cf_bank', 'cf_payslips', 'papers_history']);
       expect(box.querySelector('#item-cf_payslips [data-testid=guide-pic-payslip-halves]')).not.toBeNull();
-      expect(box.querySelector('#item-wallet [data-testid=guide-pic-history-scroll]')).not.toBeNull();
+      expect(box.querySelector('#item-wallet [data-testid=guide-pic-history-list]')).not.toBeNull();
       expect(box.querySelector('#item-wallet [data-testid=guide-pic-history-one-receipt]')).not.toBeNull();
    });
 

@@ -87,7 +87,10 @@ export function PaperQuestionBox({
          <p className="text-[13px] font-bold text-[#6b55f7] dark:text-[#b4a6ff]">
             {copy.questionOf(Math.max(1, ask.total - ask.open.length + 1), ask.total)}
          </p>
-         <p className="break-words text-[16px] font-bold leading-[21px] text-[#3b2f4a] dark:text-[#f5f0ff]">{question.q}</p>
+         {/* Our AI wrote it for this person: never half-translated in place ("send the payslip para sa first half…"). */}
+         <p className="break-words text-[16px] font-bold leading-[21px] text-[#3b2f4a] dark:text-[#f5f0ff]" data-i18n-skip>
+            {question.q}
+         </p>
          {question.kind === 'photo' ? (
             <>
                <button

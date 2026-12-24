@@ -131,14 +131,17 @@ export function afterRead(before: InfoNeededState, read: InfoNeededRead | undefi
    };
 }
 
+/** "Your latest payslip" inside a sentence; a file name ("BPI_Dec.pdf") keeps its letters. Pure. */
+const lowerFirst = (file: string): string => (/\.[a-z0-9]{2,5}$/i.test(file) ? file : file.charAt(0).toLowerCase() + file.slice(1));
+
 export const INFO_NEEDED_COPY = {
    en: {
       title: (n: number) => (n === 1 ? 'We need 1 thing from you' : `We need ${n} things from you`),
       waiting: (amount: number | null) => (amount ? `Your $${amount} request waits until you send this.` : ''),
       send: 'Send',
-      locked: 'Your PDF password',
-      lockedHint: (file: string | null) =>
-         file ? `${file} is locked. Type its password and we’ll open it.` : 'Your PDF is locked. Type its password and we’ll open it.',
+      // The file is in the title: two locked PDFs are two cards (George, 2026-12-24).
+      locked: (file: string | null) => (file ? `Password for ${lowerFirst(file)}` : 'Your PDF password'),
+      lockedHint: 'This PDF is locked.',
       placeholder: 'PDF password',
       open: 'Open my PDF',
       opening: 'Opening…',
@@ -151,8 +154,7 @@ export const INFO_NEEDED_COPY = {
       shots: 'Screenshots of your bank or wallet history',
       shotsHint: 'Your PDF didn’t open. Show your name, the dates and the amounts.',
       sendShots: 'Send screenshots',
-      linkShots: (file: string | null) =>
-         file ? `Screenshots of ${file.charAt(0).toLowerCase()}${file.slice(1)}` : 'Screenshots of your PDF',
+      linkShots: (file: string | null) => (file ? `Screenshots of ${lowerFirst(file)}` : 'Screenshots of your PDF'),
       linkShotsHint: 'Your PDF didn’t open. Open it on your phone and take a screenshot of every page.',
       sendingShots: 'Sending…',
       shotsFailed: 'That didn’t send. Use up to 10 photos, then try again.'
@@ -162,11 +164,8 @@ export const INFO_NEEDED_COPY = {
       title: (n: number) => (n === 1 ? 'May 1 bagay kaming kailangan sa iyo' : `May ${n} bagay kaming kailangan sa iyo`),
       waiting: (amount: number | null) => (amount ? `Naghihintay ang $${amount} request mo hanggang ma-send mo ito.` : ''),
       send: 'I-send',
-      locked: 'Password ng PDF mo',
-      lockedHint: (file: string | null) =>
-         file
-            ? `Naka-lock ang ${file}. I-type ang password para mabuksan namin.`
-            : 'Naka-lock ang PDF mo. I-type ang password para mabuksan namin.',
+      locked: (file: string | null) => (file ? `Password: ${file}` : 'Password ng PDF mo'),
+      lockedHint: 'Naka-lock ang PDF na ito.',
       placeholder: 'Password ng PDF',
       open: 'Buksan ang PDF ko',
       opening: 'Binubuksan…',
