@@ -29,6 +29,7 @@ import {
    zonedParts
 } from '@/app/admin/calendarModel';
 import { CALCOM_EMBED_ORIGIN, VIDEO_CALL_HOSTS } from '@/config/contactVerification';
+import { knownLink, MEETING_HOSTS } from '@/lib/teamLinks';
 
 // Admin Calendar — see and change the team's Cal.com hours without leaving the admin panel.
 // The week grid shows open hours (shaded) and booked calls; the editors below change the weekly
@@ -39,6 +40,15 @@ import { CALCOM_EMBED_ORIGIN, VIDEO_CALL_HOSTS } from '@/config/contactVerificat
 // Facebook's browser): Cal.com's own reschedule page, no sign-in needed. The new time comes back as a
 // reschedule of their current booking, which calcom-webhook accepts (same URL as videoCall.ts uses).
 const rescheduleLink = (uid: string) => `https://cal.com/reschedule/${encodeURIComponent(uid)}`;
+
+// Where "Join call" may go: the meeting services we know, and our own Cal.com address.
+const joinHosts = (): string[] => {
+   try {
+      return [...MEETING_HOSTS, new URL(CALCOM_EMBED_ORIGIN).hostname];
+   } catch {
+      return MEETING_HOSTS;
+   }
+};
 
 const HOUR_PX = 44;
 const BROWSER_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -130,6 +140,7 @@ export default function CalendarSection() {
    const [draft, setDraft] = useState<Draft | null>(null);
    const [draftKey, setDraftKey] = useState('');
    const [selectedBooking, setSelectedBooking] = useState<AdminCalendarBooking | null>(null);
+   const joinLink = knownLink(selectedBooking?.location, joinHosts());
    const [copiedUid, setCopiedUid] = useState<string | null>(null);
 
    const copyRescheduleLink = async (uid: string) => {
@@ -511,15 +522,17 @@ export default function CalendarSection() {
                               {copiedUid === selectedBooking.uid ? '✓ Link copied' : '🔄 Copy reschedule link'}
                            </button>
                         ) : null}
-                        {selectedBooking.location ? (
+                        {joinLink ? (
                            <a
-                              href={selectedBooking.location}
+                              href={joinLink}
                               target="_blank"
                               rel="noreferrer"
                               className="rounded-xl bg-[#8336f0] px-4 py-2 text-sm font-black text-white no-underline hover:bg-[#9550ff]"
                            >
                               Join call
                            </a>
+                        ) : selectedBooking.location ? (
+                           <span className="select-all break-all text-sm text-[#a89bb8]">Meeting link: {selectedBooking.location}</span>
                         ) : null}
                         <a
                            href={`${CALCOM_EMBED_ORIGIN}/booking/${selectedBooking.uid}`}
