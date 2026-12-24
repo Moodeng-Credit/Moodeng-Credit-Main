@@ -83,7 +83,8 @@ verify_jwt = false
 
 # Weekly digest. The cron (jobid 9) sends the internal secret in x-notification-secret and no
 # Authorization header, so the gateway's JWT check rejected every run with 401 (no digest since
-# 2026-09-14). The function itself rejects anything but the scheduler (isInternalRequest), like its siblings.
+# 2026-09-14). The function itself rejects anything but the scheduler (isInternalRequest), like its siblings. The one
+# other caller is Admin → New applicants, whose list is read with the admin's own sign-in.
 [functions.loan-weekly-digest]
 verify_jwt = false
 
