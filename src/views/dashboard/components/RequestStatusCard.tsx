@@ -96,7 +96,7 @@ export default function RequestStatusCard({
                <div className="min-w-0 flex-1">
                   <p className="rs-eyebrow">
                      {copy.name}
-                     {card.key === 'on_board' ? null : (
+                     {card.key === 'on_board' || card.seen ? null : (
                         <span className="rs-only">
                            <Lock aria-hidden="true" />
                            {copy.onlyYou}
@@ -114,7 +114,7 @@ export default function RequestStatusCard({
                   </button>
                ) : null}
             </div>
-         ) : card.key === 'on_board' ? null : (
+         ) : card.key === 'on_board' || card.seen ? null : (
             <p className="rs-eyebrow">
                <Lock aria-hidden="true" />
                {copy.onlyYou}

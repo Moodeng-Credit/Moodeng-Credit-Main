@@ -766,3 +766,44 @@ describe('a bill in another name, and who that is', () => {
       expect(of({}, loan('Lorna Sample Cruz'))).toHaveLength(1);
    });
 });
+
+// George, 2026-12-24: a payslip took a loan every payday, they had said "no loan", and the box called their debts clear.
+describe('a loan on the payslip next to "no loan"', () => {
+   const no = { payAnswers: { loans: [] }, loanForm: form({ debts: { has: 'no', who: [] } }) };
+   const claim: Array<[string, number]> = [
+      ['SSS Contribution', 600],
+      ['Demo Salary Loan', 1000],
+      ['Claim from previous month', 700]
+   ];
+   it('one line that is no deduction does not hide the loan', () => {
+      const found = notAddingUp({ ...base, ...no, scans: [slip(claim)] });
+      const line = found.lines.find((l) => l.key === 'debts_payslip');
+      expect(line?.text).toContain('₱1,000 for “Demo Salary Loan”');
+      expect(line?.borrower?.en).toBe(
+         'Your payslip shows ₱1,000 taken for “Demo Salary Loan”. How much is left to pay, and when is the last payment?'
+      );
+      expect(found.clear).not.toContain('debts');
+   });
+   it('only subtotals were read: the paper’s own check knows the loan', () => {
+      const doc = {
+         doc_type: 'payslip',
+         created_at: '2026-12-10T02:00:00Z',
+         files: [{ path: 'u/slip.jpg' }],
+         extracted: {
+            period_end: '2026-11-30',
+            payslip: {
+               gross_pay: 10000,
+               net_pay: 8400,
+               total_deductions: 1600,
+               deduction_sections: [{ label: 'AFTER TAX DEDUCTIONS', amount: 1600 }]
+            }
+         }
+      };
+      const loans = { taken: 1000, not_taken: 0, lines: [{ label: 'Demo Salary Loan', amount: 1000, taken: true }] };
+      expect(notAddingUp({ ...base, ...no, docs: [{ ...doc, doc_checks: { loans } }] }).lines.map((l) => l.key)).toContain('debts_payslip');
+      // Nobody could read the lines: said as not compared, never as clear.
+      const blind = notAddingUp({ ...base, ...no, docs: [doc] });
+      expect(blind.clear).not.toContain('debts');
+      expect(blind.unread).toContain('debts');
+   });
+});

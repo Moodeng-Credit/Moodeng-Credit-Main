@@ -55,6 +55,8 @@ export type RequestCard = {
    items: RequestItem[];
    /** team: they may be told not to send it again (with the proof guard off, the form lets them send it again). */
    noResend?: boolean;
+   /** Moo-lenders can see it already: never "Only you see this". */
+   seen?: boolean;
 };
 
 /** This paper waits for the borrower: nothing sent, one thing to fix, a question from us, or whose bill it is. Pure. */
@@ -104,9 +106,12 @@ export function requestCard(
       const teamChecks = papers.on && papers.papers.some((p) => p.state === 'waiting_team');
       return { key: 'ready', now: teamChecks ? 1 : 2, items: [] };
    }
+   // Whatever else waits, an open question from us means it isn't complete (George, 2026-12-24): their turn, on the Check
+   // step. Not over a call: that card has its own thing to tap, and the question keeps its own card.
+   const asked: RequestCard = { key: 'needs_you', now: 1, items: [{ kind: 'question' }], ...(request.hold === null ? { seen: true } : {}) };
    switch (request.hold) {
       case null:
-         return { key: 'on_board', now: 3, items: [] };
+         return asks ? asked : { key: 'on_board', now: 3, items: [] };
       case 'info': {
          // Unread: the board falls back to the plain "paused" line rather than guess whose move it is.
          if (!info) return null;
@@ -118,18 +123,19 @@ export function requestCard(
             return { key: 'needs_you', now: 0, items };
          }
          // Everything is sent and we asked something about it: their turn, on the Check step.
-         if (asks) return { key: 'needs_you', now: 1, items: [{ kind: 'question' }] };
+         if (asks) return asked;
          // Couldn't look: "Our turn" could be wrong.
          if (asks === null || papers === undefined) return null;
          if (papersStillReading(papers)) return { key: 'checking', now: 1, items: [] };
          return teamCard(papers);
       }
-      case 'amount':
       case 'call':
       case 'missed_call':
          return { key: request.hold, now: 1, items: [] };
+      case 'amount':
+         return asks ? asked : { key: 'amount', now: 1, items: [] };
       default:
-         return { key: 'team', now: 1, items: [] };
+         return asks ? asked : { key: 'team', now: 1, items: [] };
    }
 }
 
@@ -207,7 +213,8 @@ export function sentRequestCard(
 export function sentPopupCard(read: Parameters<typeof sentRequestCard>[0], loanId: string): RequestCard | null {
    const request = read?.request;
    if (request?.stage !== 'sent' || request.loanId !== loanId) return null;
-   return sentRequestCard(read, loanId) ?? { key: 'team', now: 1, items: [] };
+   // On the board = "Moo-lenders can see it now", also with a question open: the card behind the popup asks it.
+   return sentRequestCard(read && request.hold === null ? { ...read, asks: false } : read, loanId) ?? { key: 'team', now: 1, items: [] };
 }
 
 // Closed with the ✕ (they changed their mind): that one stays away, a later change to it or a new one shows again.

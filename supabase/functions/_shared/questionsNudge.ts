@@ -1,5 +1,5 @@
 // One Messenger message when our questions about a paper they sent are waiting on the website (George, 2026-12-18).
-// Who, when and how often: public.paper_questions_to_tell (migration 20261218010000). Papers and answers stay on the
+// Who, when and how often: public.paper_questions_to_tell (migrations 20261218010000, 20261224220000). Papers and answers stay on the
 // website: the message only says what we need and opens it. Never while a team member is in that chat.
 // Switch telegram_bot_settings.paper_questions_messenger: on | off (no row = off).
 import { langOf, type Lang, teamStepIn } from './messengerIncomeDocReply.ts';
@@ -7,24 +7,30 @@ import { getMessengerContact, isInsideMessagingWindow, sendMessengerMessage } fr
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
-type Item = { doc: string; user_id: string; psid: string; locale: string | null; market: string | null; question: string; count: number; token: string | null; files_only?: boolean };
+type Item = { doc: string; user_id: string; psid: string; locale: string | null; market: string | null; question: string; count: number; token: string | null; files_only?: boolean; request?: boolean };
 
 const SITE = 'https://moodeng.app';
 /** A team member wrote in the chat this recently: they are talking, we stay quiet. The next run looks again. */
 const TEAM_QUIET_MS = 2 * 60 * 60 * 1000;
+/** The same wait as in paper_questions_to_tell, a little shorter so the clock of either side never blocks it. */
+const TRY_AGAIN_MS = 2.5 * 60 * 60 * 1000;
 
 /** Where they answer: their own send link when we only need files, else Moodeng's home screen (PaperQuestionsCard). Pure. */
 export const answerUrl = (token: string | null | undefined): string => (token && /^[0-9a-f]{24}$/.test(token) ? `${SITE}/send/${token}` : `${SITE}/dashboard`);
 
-/** The message. `files`: we only need files; else there is a question to answer in words. Pure. */
-export const nudgeText = (question: string, count: number, lang: Lang, url: string, files = true): string => {
+/**
+ * The message: it isn't complete, what is missing, and back to the app (George, 2026-12-24). `request`: they have a loan
+ * request waiting (called "your request", as on the card); else it is about their papers only. `files`: we only need files; else there is a question to answer in
+ * words. Pure.
+ */
+export const nudgeText = (question: string, count: number, lang: Lang, url: string, files = true, request = false): string => {
    const more = count > 1;
    return {
-      en: `Thank you for your papers 🙏 ${more ? `We have ${count} more things to ask. First:` : 'One more thing:'}\n\n${question}\n\nPlease ${files ? 'send it' : 'answer'} here, not in this chat 👉 ${url}`,
+      en: `Your ${request ? 'request isn’t' : 'papers aren’t'} complete yet. We still need ${more ? `${count} things from you. First:` : 'one thing from you:'}\n\n${question}\n\nPlease go back to the Moodeng app and ${files ? 'send it' : 'answer'} there, not in this chat 👉 ${url}`,
       // FIL: native check
-      fil: `Salamat sa papers mo 🙏 ${more ? `May ${count} pa kaming kailangan. Una:` : 'May isa pa kaming kailangan:'}\n\n${question}\n\nDito mo ${files ? 'i-send' : 'sagutin'}, hindi sa chat 👉 ${url}`,
+      fil: `Hindi pa kumpleto ang ${request ? 'request' : 'papers'} mo. May ${more ? `${count} pa kaming kailangan. Una:` : 'isa pa kaming kailangan:'}\n\n${question}\n\nBumalik sa Moodeng app at doon ${files ? 'i-send' : 'sumagot'}, hindi dito sa chat 👉 ${url}`,
       // ID: native check
-      id: `Terima kasih atas dokumenmu 🙏 ${more ? `Kami perlu ${count} hal lagi. Pertama:` : 'Kami perlu satu hal lagi:'}\n\n${question}\n\n${files ? 'Kirim' : 'Jawab'} di sini, bukan di chat 👉 ${url}`
+      id: `${request ? 'Permintaanmu' : 'Dokumenmu'} belum lengkap. Kami masih perlu ${more ? `${count} hal. Pertama:` : 'satu hal:'}\n\n${question}\n\nKembali ke aplikasi Moodeng dan ${files ? 'kirim' : 'jawab'} di sana, bukan di chat ini 👉 ${url}`
    }[lang];
 };
 
@@ -43,17 +49,20 @@ export const tellAboutQuestions = async (svc: Svc, opts: { dry?: boolean } = {},
          const would = [];
          for (const i of items) {
             const url = i.files_only ? `${SITE}/send/…` : answerUrl(null);
-            would.push({ user: i.user_id, doc: i.doc, messenger_takes_it: await out.takes(i.psid), text: nudgeText(i.question, i.count, langOf(i.locale, i.market), url, i.files_only === true) });
+            would.push({ user: i.user_id, doc: i.doc, messenger_takes_it: await out.takes(i.psid), text: nudgeText(i.question, i.count, langOf(i.locale, i.market), url, i.files_only === true, i.request === true) });
          }
          return { on: on === true, would };
       }
       let sent = 0;
       for (const i of items) {
          if (await out.teamStepIn(svc, i.psid, new Date(Date.now() - TEAM_QUIET_MS).toISOString())) continue;
-         // The try is saved first, so two runs never send it together. "Told" only when Messenger took it.
-         const { data: mine } = await svc.from('income_documents').update({ questions_tried_at: new Date().toISOString() }).eq('id', i.doc).is('questions_told_at', null).select('id').maybeSingle();
+         // The try is saved first, so two runs never send it together. "Told" only when Messenger took it. Told before = told
+         // about an earlier round: paper_questions_to_tell only gives it again when something new was asked since.
+         const now = new Date();
+         const free = `questions_tried_at.is.null,questions_tried_at.lt.${new Date(now.getTime() - TRY_AGAIN_MS).toISOString()}`;
+         const { data: mine } = await svc.from('income_documents').update({ questions_tried_at: now.toISOString() }).eq('id', i.doc).or(free).select('id').maybeSingle();
          if (!mine) continue;
-         const res = await out.send(i.psid, { text: nudgeText(i.question, i.count, langOf(i.locale, i.market), answerUrl(i.token), i.files_only === true) });
+         const res = await out.send(i.psid, { text: nudgeText(i.question, i.count, langOf(i.locale, i.market), answerUrl(i.token), i.files_only === true, i.request === true) });
          if (res.ok) {
             sent++;
             const { error: toldError } = await svc.from('income_documents').update({ questions_told_at: new Date().toISOString() }).eq('id', i.doc);

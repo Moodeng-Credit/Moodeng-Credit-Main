@@ -1,7 +1,7 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 
 import { type Extracted, historyOnFile, readIncomeDoc, withUnseen } from './incomeDocs.ts';
-import { datesOf, type GapRow, photoGaps, unseenDays } from './photoGaps.ts';
+import { datesOf, type GapRow, photoGaps, tailCut, unseenDays } from './photoGaps.ts';
 import { toIntakeRead } from './intakeRead.ts';
 import { historyDays } from './intakeCards.ts';
 
@@ -155,4 +155,27 @@ Deno.test({
          globalThis.fetch = real;
       }
    }
+});
+
+// 2026-12-24: page 1 of 7 of a bank statement counted as 29 days.
+const paged = (over: Record<string, unknown> = {}) => ({
+   period_end: '2026-11-30',
+   opening_balance: 1000,
+   closing_balance: 250,
+   transactions: [row('2026-11-02', 1, 5000, 6000), row('2026-11-12', 1, -1000, 5000), row('2026-11-12', 1, -500, 4500)],
+   ...over
+});
+Deno.test('a statement whose own balances say the end is missing: those days are not seen', () => {
+   assertEquals(tailCut(paged()), { from: '2026-11-13', to: '2026-11-30' });
+});
+Deno.test('a quiet end of the month still counts', () => {
+   // The last row already has the closing balance.
+   assertEquals(tailCut(paged({ closing_balance: 4500 })), null);
+   // Listed newest first: any row of the last day may be the last one.
+   assertEquals(tailCut(paged({ closing_balance: 5000 })), null);
+   // No balance on the rows, but the sum is right.
+   assertEquals(tailCut(paged({ closing_balance: 4500, transactions: paged().transactions.map((t) => ({ ...t, balance: null })) })), null);
+   // Under 7 days, or no balances printed: not known, nothing off.
+   assertEquals(tailCut(paged({ period_end: '2026-11-18' })), null);
+   assertEquals(tailCut(paged({ opening_balance: null })), null);
 });

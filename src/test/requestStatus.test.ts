@@ -184,7 +184,11 @@ describe('the one state of a sent request', () => {
       const card = requestCard(sent('info'), p, none, true);
       expect(card).toEqual({ key: 'needs_you', now: 1, items: [{ kind: 'question' }] });
       expect(cardOnlyAsks(card)).toBe(true);
-      expect(requestWords(card!, 'en')).toMatchObject({ turn: 'Your turn', title: 'We have a question for you' });
+      expect(requestWords(card!, 'en')).toMatchObject({
+         turn: 'Your turn',
+         title: 'Your request isn’t complete yet',
+         line: 'Answer our question to finish it.'
+      });
       // Together with something to send: one list, and the row stays on Papers.
       const both = requestCard(sent('info'), p, { ...none, token: 't', items: [{ label: 'Your electric bill', hint: null }] }, true);
       expect(both).toMatchObject({
@@ -193,12 +197,28 @@ describe('the one state of a sent request', () => {
          items: [{ kind: 'info', label: 'Your electric bill' }, { kind: 'question' }]
       });
       expect([cardAsks(both), cardOnlyAsks(both)]).toEqual([true, false]);
-      expect(requestWords(both!, 'en').title).toBe('We need 2 things from you');
+      expect(requestWords(both!, 'en')).toMatchObject({
+         title: 'Your request isn’t complete yet',
+         line: 'We still need 2 things from you.'
+      });
       // Answered: our turn again. Couldn't look: no guess.
       expect(requestCard(sent('info'), p, none, false)?.key).toBe('team');
       expect(requestCard(sent('info'), p, none, null)).toBeNull();
-      // Already with moo-lenders: the question stays on home, the card says where the request is.
-      expect(requestCard(sent(null), null, null, true)?.key).toBe('on_board');
+   });
+   it('a question open on any sent request: it is not complete (George, 2026-12-24)', () => {
+      // On the board already: still their turn, and never "Only you see this".
+      const card = requestCard(sent(null), null, null, true);
+      expect(card).toEqual({ key: 'needs_you', now: 1, items: [{ kind: 'question' }], seen: true });
+      expect(requestWords(card!, 'fil').title).toBe('Hindi pa kumpleto ang request mo');
+      for (const hold of ['checking', 'amount'] as const) {
+         expect(requestCard(sent(hold), null, null, true)).toEqual({ key: 'needs_you', now: 1, items: [{ kind: 'question' }] });
+      }
+      // A call has its own thing to tap; the question keeps its own card.
+      expect(requestCard(sent('call'), null, null, true)?.key).toBe('call');
+      // Couldn't look: the card says where the request is.
+      expect(requestCard(sent(null), null, null, null)?.key).toBe('on_board');
+      // The popup right after Send never says "Moo-lenders can't see it yet" about one they can see.
+      expect(sentPopupCard({ request: sent(null), papers: null, info: null, asks: true }, 'loan-1')?.key).toBe('on_board');
    });
    it('what we need could not be read: no guess', () => {
       expect(requestCard(sent('info'), papers([]), null)).toBeNull();

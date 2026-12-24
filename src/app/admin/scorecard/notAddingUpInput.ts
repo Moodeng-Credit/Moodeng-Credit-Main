@@ -86,7 +86,9 @@ export function doubtInput(loaded: ScorecardLoads, video: DoubtInput['video'], n
             files: x.files,
             extracted: x.extracted,
             questions: x.questions,
-            answers: x.answers
+            answers: x.answers,
+            // The loans the paper's own check found on a payslip (_shared/notAddingUp.ts slipsOf).
+            doc_checks: x.doc_checks
          })) ?? null,
       scans: evidence?.scans ?? null,
       ...moneyNow(d?.user),

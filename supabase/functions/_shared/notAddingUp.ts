@@ -4,8 +4,10 @@
 //
 // Rules:
 // - Code compares; nothing here is an AI's opinion. The one line that is (a video answer the AI found different) says so.
-// - A line is a question to ask, never a verdict: it changes no limit, score, hold or decision, and the borrower never
-//   sees it. A bill in another person's name is normal and only a note.
+// - A line is a question to ask, never a verdict: it changes no limit, score, hold or decision. The borrower never sees the
+//   line. Some carry `borrower`: a plain question in neutral words, asked in the app when they ask for a loan (George
+//   2026-12-24, askMore.ts), because lines only the team saw were asked to nobody. A bill in another person's name is
+//   normal and only a note.
 // - Nothing is guessed: a line needs both sides (what they said, what a paper shows). What could not be loaded is
 //   listed as not loaded, never as fine.
 // Pure: no I/O, no clock. Odd data gives no line, never an error.
@@ -16,6 +18,7 @@ import { nameLevel } from './nameLevel.ts';
 import { nameWords, ownNameOnLine, saysEmployerSent } from './ownName.ts';
 import { moneyText, typedMoney } from './foreignPay.ts';
 import { monthOfPayslips, payLandedOf } from './payLanded.ts';
+import { takenOff, trueLines } from './payslipLines.ts';
 import { saidPay } from './saidPay.ts';
 import { whosePaperAnswer } from './whosePaper.ts';
 
@@ -67,6 +70,8 @@ export type DoubtInput = {
       decision?: string | null;
       files?: unknown;
       extracted?: unknown;
+      /** The checks every paper gets (paperChecks.ts): the loans found on a payslip are kept here. */
+      doc_checks?: unknown;
       /** What the app asked them about it, and what they said (whosePaper.ts). */
       questions?: unknown;
       answers?: unknown;
@@ -147,6 +152,8 @@ export type Doubt = {
    text: string;
    /** What to ask, or what to look at. */
    ask: string;
+   /** The same thing asked of them, in the app: no accusing, nothing about what they said before. */
+   borrower?: { en: string; local: string };
    file: DoubtFile | null;
    /** The comparison itself is an AI's read (video answers only). */
    ai?: boolean;
@@ -439,24 +446,27 @@ type Slip = {
    gross: number | null;
    taken: number | null;
    lines: Array<{ label: string; php: number; kind: string }>;
+   /** Only its loans are known (paperChecks.ts), not every line: nothing can be said about the other deductions. */
+   loansOnly?: boolean;
    file: DoubtFile | null;
 };
 const slipOf = (p: Json, rawLines: unknown, at: number, file: DoubtFile | null): Slip => {
    const gross = num(p.gross_pay);
    const net = num(p.net_pay);
    const taken = num(p.total_deductions) ?? (gross != null && net != null && gross >= net ? gross - net : null);
-   let lines = list(rawLines)
+   // Subtotals are no lines. Lines that come to more than was taken: without the one that is too many, and none at all when
+   // no single line explains it (two payslips, or one block read twice).
+   const printed = list(rawLines)
       .map(obj)
       .flatMap((l) => {
          const label = str(l.label);
-         const php = num(l.amount);
-         const kind = label ? deductionType(label) : null;
-         return label && php != null && php > 0 && kind ? [{ label, php, kind }] : [];
+         const amount = num(l.amount);
+         return label && amount != null && amount > 0 ? [{ label, amount }] : [];
       });
-   // Lines that come to more than was taken are two payslips, or one block read twice: none of them can be trusted.
-   // Some payslips print a total that leaves the tax out, so the bigger of that total and pay minus take-home counts.
-   const most = taken != null && gross != null && net != null ? Math.max(taken, gross - net) : (taken ?? gross);
-   if (most != null && lines.reduce((n, l) => n + l.php, 0) > most + Math.max(2, most * 0.02)) lines = [];
+   const lines = (trueLines(printed, takenOff({ gross, net, total: num(p.total_deductions) })) ?? []).flatMap(({ label, amount }) => {
+      const kind = deductionType(label);
+      return kind ? [{ label, php: amount, kind }] : [];
+   });
    return { at, gross, taken, lines, file };
 };
 
@@ -485,18 +495,27 @@ function slipsOf(input: DoubtInput): Slip[] {
       if (!Object.keys(p).length || x.readable === false || d.decision === 'declined' || !inPesos(x) || othersPaper(d, input.idName))
          continue;
       const lines = list(p.deduction_lines).length ? p.deduction_lines : p.deduction_sections;
-      out.push(
-         slipOf(
-            p,
-            lines,
-            printedDay(x.period_end) ?? time(d.created_at) ?? 0,
-            theFile(
-               list(d.files).map((f) => obj(f).path),
-               null,
-               'Open the payslip'
-            )
+      const slip = slipOf(
+         p,
+         lines,
+         printedDay(x.period_end) ?? time(d.created_at) ?? 0,
+         theFile(
+            list(d.files).map((f) => obj(f).path),
+            null,
+            'Open the payslip'
          )
       );
+      // The paper's own check already found the loans, line by line, even where this read kept only subtotals.
+      const loans = slip.lines.length
+         ? []
+         : list(obj(obj(d.doc_checks).loans).lines)
+              .map(obj)
+              .flatMap((l) => {
+                 const label = str(l.label);
+                 const php = num(l.amount);
+                 return label && php != null && php > 0 && l.taken !== false ? [{ label, php, kind: 'loans' }] : [];
+              });
+      out.push(loans.length ? { ...slip, lines: loans, loansOnly: true } : slip);
    }
    return out.filter((s) => input.now - s.at <= SLIP_DAYS * DAY).sort((a, b) => b.at - a.at);
 }
@@ -540,7 +559,7 @@ function payslip(input: DoubtInput): Found {
    const told = takenNote(input);
    const slips = slipsOf(input);
    const heard = videoOn(input, 'slip_deductions');
-   const best = slips.find((s) => s.lines.length);
+   const best = slips.find((s) => s.lines.length && !s.loansOnly);
    if (best) {
       const floor = Math.max(UNEXPLAINED_PHP, (best.gross ?? 0) * UNEXPLAINED_SHARE);
       const coop = list(obj(input.payAnswers).loans).includes('coop');
@@ -688,6 +707,17 @@ const OWES: Record<string, string> = {
    store: 'a store or employer'
 };
 
+/** The biggest loan on the payslip, asked plainly. */
+const slipLoanAsk = (loans: Slip['lines']) => {
+   const top = [...loans].sort((a, b) => b.php - a.php)[0];
+   const name = quoted(top.label, 40);
+   return {
+      en: `Your payslip shows ${peso(top.php)} taken for ${name}. How much is left to pay, and when is the last payment?`,
+      // FIL: native check
+      local: `May kaltas na ${peso(top.php)} sa payslip mo para sa ${name}. Magkano pa ang natitira, at kailan ang huling bayad?`
+   };
+};
+
 function debts(input: DoubtInput): Found {
    if (input.loanForm === null || input.signUp === null) return unread;
    const now = obj(obj(input.loanForm?.answers).debts);
@@ -707,6 +737,15 @@ function debts(input: DoubtInput): Found {
          label: DOUBT_LABEL.debts,
          text: `They say they owe nobody, but ${paidText(first, input.now)}${second ? `, and ${paidText(second, input.now)}` : ''}.`,
          ask: first[0].known ? 'Ask if it is paid off.' : 'Ask if it is a loan, and how much is left.',
+         ...(first[0].known
+            ? {
+                 borrower: {
+                    en: `Your history shows a payment to ${first[0].name} on ${dayText(first[first.length - 1].at, input.now)}. How much is left to pay, or is it paid off?`,
+                    // FIL: native check
+                    local: `May bayad ka sa ${first[0].name} noong ${dayText(first[first.length - 1].at, input.now)}. Magkano pa ang natitira, o bayad na ba lahat?`
+                 }
+              }
+            : {}),
          file: first[first.length - 1].file
       });
    }
@@ -724,6 +763,7 @@ function debts(input: DoubtInput): Found {
             .map((l) => `${peso(l.php)} for ${quoted(l.label, 40)}`)
             .join(' and ')}.`,
          ask: 'Ask how many months are left.',
+         borrower: slipLoanAsk(loans),
          file: slip.file
       });
    if (!lines.length && now.has === 'no' && then.has === 'yes') {
@@ -741,6 +781,8 @@ function debts(input: DoubtInput): Found {
          file: null
       });
    }
+   // A payslip whose deductions nobody could read is not "no loan": said as not checked, never as clear (2026-12-24).
+   if (!lines.length && !slip && slips.some((s) => (s.taken ?? 0) > 0)) return unread;
    return lines.length || seen || slip ? done(...lines) : nothing;
 }
 
@@ -1006,6 +1048,15 @@ function payAmounts(input: DoubtInput): { compared: boolean; line: Doubt | null 
          label: DOUBT_LABEL.pay,
          text: parts.join(' '),
          ask: `${eachOff || monthOff ? 'Ask how much arrives each payday.' : 'Ask how much they really take home in a month.'}${whole ? ` ${typedMoney({ amount: typed, typed: route.typed, currency: route.currency })} looks like their whole month before deductions.` : ''}`,
+         ...(eachOff || monthOff
+            ? {
+                 borrower: {
+                    en: 'How much of your pay arrives each payday, after everything is taken off? If it changes, tell us the lowest and the highest.',
+                    // FIL: native check
+                    local: 'Magkano ang dumarating na sahod mo kada payday, pagkatapos ng lahat ng kaltas? Kung nagbabago, sabihin ang pinakamababa at pinakamataas.'
+                 }
+              }
+            : {}),
          file: slipsOf(input)[0]?.file ?? ALL_FILES
       }
    };

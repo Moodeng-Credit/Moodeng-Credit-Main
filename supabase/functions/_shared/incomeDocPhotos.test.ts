@@ -473,6 +473,37 @@ e2e('their answer goes to the team with a new read, and never approves the paper
    assert(w.doc().answers_reviewed_at);
 });
 
+// George, 2026-12-24: after the first answers, what was still open only went to the team (10 of 15).
+e2e('still open after their answers: asked again in the app, up to three rounds, never the same one', async () => {
+   const asked = [{ id: 'q1', team: 'Loan left?', en: 'How much is left on your payslip loan?', local: null, kind: 'text' }];
+   const doc = (over: Any = {}) => ({ ...send(1), status: 'done', verdict: 'needs_review', doc_type: 'payslip', extracted: SLIP, metrics: {}, checks: [], score: 80, flags: [], questions: asked, answers: [{ id: 'q1', a: 'Two months', at: '', via: 'page' }], ...over });
+   const old = { ask: OPINION.ask, questions: OPINION.questions, direction: OPINION.direction, note: OPINION.note, verdict: OPINION.verdict };
+   const again = async (docs: Any[], text = 'Which bank does your employer pay into?', setting?: string) => {
+      Object.assign(OPINION, { ask: [text], questions: [{ n: 1, team: text, en: text, local: null, fil: null, kind: 'text' }], direction: 'MAYBE', note: 'MAYBE. One thing is open.', verdict: 'maybe' });
+      const w = withId('Ben Demo Santos', { docs });
+      if (setting) w.tables.telegram_bot_settings.push({ key: 'ask_rounds', value: setting });
+      try {
+         return { w, sent: await run(null, () => reviewWithAnswers(w.svc, D(1), 'key')) };
+      } finally {
+         Object.assign(OPINION, old);
+      }
+   };
+   const first = await again([doc()]);
+   assertEquals([ids(first.w.doc()), first.w.doc().answers_reviewed_at], [['q1', 'r2_q1'], null]);
+   assert(toTeam(first.sent).includes('Still open, so the app asked them'));
+   // The same question in other words, a paper already decided, the last round, or the switch at 1: the team only.
+   const third = [...asked, { ...asked[0], id: 'r3_q1', en: 'When is your payday?', team: 'x' }];
+   for (const r of [
+      await again([doc()], 'How much is still left on the loan on your payslip?'),
+      await again([doc({ decision: 'approved', decided_by: 'Emma' })]),
+      await again([doc({ questions: third, answers: third.map((q) => ({ id: q.id, a: 'x', at: '', via: 'page' })) })]),
+      await again([doc()], undefined, '1')
+   ]) {
+      assert(!ids(r.w.doc()).includes('r2_q1') && !ids(r.w.doc()).includes('r4_q1') && r.w.doc().answers_reviewed_at);
+      assert(!toTeam(r.sent).includes('Still open, so the app asked them'));
+   }
+});
+
 e2e('asked about a paper from before: dry says it, then it is saved, and only once', async () => {
    const done = { ...send(1), status: 'done', verdict: 'needs_review', doc_type: 'payslip', extracted: SLIP, questions: [{ id: 'p1' }], answers: [{ id: 'p1', a: 'No' }], answers_reviewed_at: 'x' };
    const w = withId('Ben Demo Santos', { docs: [done] });

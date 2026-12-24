@@ -559,7 +559,7 @@ export const RULES: Rule[] = [
       id: 'f_short',
       group: 'fit',
       name: 'Too few days, or too old',
-      when: 'The history shows under 28 days, half a month of pay, or is old.',
+      when: 'The history shows under 28 days, half a month of pay, or is old. A statement whose own balances say its last pages are missing counts only up to its last row.',
       effect: 'ask',
       then: 'We ask for the rest.'
    },
@@ -622,6 +622,26 @@ export const RULES: Rule[] = [
       when: 'Our AI asked something they have not answered, or could not read it.',
       effect: 'hold',
       then: 'It waits for their answer or for a person.'
+   },
+   {
+      id: 'f_rounds',
+      group: 'fit',
+      name: 'Still open after they answer',
+      when: (s) => {
+         const rounds = s.ask_rounds === 'off' ? 1 : Math.min(4, n(s, 'ask_rounds', 3));
+         return `The AI reads their answers and something is still open. Up to ${rounds} rounds for one paper.`;
+      },
+      effect: 'ask',
+      then: 'The app asks the next question, never the same one twice. After the last round a person decides. Not on signs of editing or betting: those go to the team.'
+   },
+   {
+      id: 'f_request_ask',
+      group: 'fit',
+      name: 'Open points when they ask for a loan',
+      when: 'What they said does not match their own papers (a loan on the payslip, the pay amount), or the risk check has a question about pay or debts.',
+      effect: 'ask',
+      then: 'Up to 3 questions in the app, in neutral words. The card says the request is not complete yet, and Messenger tells them to go back to the app when they wrote to us in the last 24 hours. The team sees what was asked.',
+      on: notOff('request_questions')
    },
    {
       id: 'i_bet',

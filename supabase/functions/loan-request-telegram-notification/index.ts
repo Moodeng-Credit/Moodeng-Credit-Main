@@ -16,7 +16,10 @@ import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
 import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: statement step
 import { readSwitches, rememberRequestCard, repeatRequestLines, whyNowFollowUp } from '../_shared/repeatAutoEligibleLoad.ts';
 import { postDiscord } from '../_shared/discord.ts';
-import { loadDoubtLines } from '../_shared/notAddingUpLoad.ts';
+import { askOnRequest, requestAskLines, sameAsk } from '../_shared/askMore.ts';
+import { missedByAi, paperAiWords, recordMisses } from '../_shared/checkMisses.ts';
+import { doubtPostLines } from '../_shared/notAddingUp.ts';
+import { loadDoubts } from '../_shared/notAddingUpLoad.ts';
 import { loadPaydayGap } from '../_shared/paydayGap.ts';
 import { loadPayRouteLines } from '../_shared/payRouteLine.ts';
 import { tier1RequestNote } from '../_shared/incomeLadder.ts';
@@ -370,11 +373,14 @@ serve(async (req) => {
          composeAdminMessage(linksNote + tier1RequestNote(tierInfo) + softCapNote, income?.line, [...observeLines, ...homeLines, ...payLines, ...autoLines, ...(statement.line ? [statement.line] : []), ...extra], message);
       // 🔎 What they said against their own papers: the same lines as the box on their profile (notAddingUp.ts). Left out
       // when the post would get too long for Telegram (4,096): the request itself must always go out.
-      const doubts = await loadDoubtLines(supabase, loan.borrower_user_id);
+      const found = await loadDoubts(supabase, loan.borrower_user_id);
+      const doubts = found ? doubtPostLines(found) : [];
       const adminMessage = teamCopy(teamCopy(doubts).length <= 3900 ? doubts : []);
 
       if (dryRun) {
-         return new Response(JSON.stringify({ message, adminMessage, loanUrl }), {
+         // What the app would ask them about it, from our own checks (the risk check's questions need its AI read).
+         const asks = loan.borrower_user_id ? await askOnRequest(supabase, { userId: loan.borrower_user_id, doubts: found, ai: [], dry: true }) : null;
+         return new Response(JSON.stringify({ message, adminMessage, loanUrl, asks }), {
             status: 200,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' }
          });
@@ -399,9 +405,17 @@ serve(async (req) => {
          if (loan.borrower_user_id) {
             try {
                const v = await runRiskVerdict(supabase, loan.borrower_user_id, { stage: 'pre_fund', loanId: loan.id });
-               if (v) {
+               // What is still open is asked in the app now, and the team reads what was asked (askMore.ts, 2026-12-24).
+               const asks = await askOnRequest(supabase, { userId: loan.borrower_user_id, doubts: found, ai: v?.ai?.ask_borrower ?? [] });
+               const askLines = requestAskLines(asks).join('\n');
+               // What our own code found and the AI had read past: kept, so the Monday post can say what to teach it.
+               const misses = missedByAi(found, await paperAiWords(supabase, loan.borrower_user_id));
+               await recordMisses(supabase, loan.borrower_user_id, loan.id, misses);
+               if (v?.ai) v.ai = { ...v.ai, ask_on_call: v.ai.ask_on_call.filter((q) => !asks.asked.some((a) => sameAsk(q, a.en))) };
+               if (v || askLines) {
                   const who = borrower?.username ? `@${borrower.username}` : null;
-                  await sendTelegramMessage(adminChatId, riskVerdictText(v, who), {
+                  const text = [v ? riskVerdictText(v, who).slice(0, 3980 - askLines.length) : null, askLines || null].filter(Boolean).join('\n\n');
+                  await sendTelegramMessage(adminChatId, text, {
                      replyToMessageId: (sent as { message_id?: number } | null)?.message_id,
                      aboutUserIds: [loan.borrower_user_id]
                   });
