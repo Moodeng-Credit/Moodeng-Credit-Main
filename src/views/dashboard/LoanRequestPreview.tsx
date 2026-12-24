@@ -5,7 +5,10 @@ import { toLocalDateString } from '@/utils/dateFormatters';
 import LoanRequestModal from '@/views/dashboard/components/LoanRequestModal';
 import OpenLoanFirstCard from '@/views/dashboard/components/OpenLoanFirstCard';
 import SuccessModal from '@/views/dashboard/components/SuccessModal';
+import OldLoanCard from '@/views/dashboard-v2/components/OldLoanCard';
 import type { LoanFlow } from '@/hooks/useLoanFlow';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import { oldLoanSample } from '@/lib/oldLoanPlan';
 import { openLoanFirst } from '@/lib/openLoanFirst';
 import type { LoanAccessStatus, User } from '@/types/authTypes';
 import { LoanStatus, RepaymentStatus } from '@/types/loanTypes';
@@ -63,6 +66,7 @@ export default function LoanRequestPreview() {
    // ?sent opens straight on the "Request sent" popup.
    const [submitted, setSubmitted] = useState(() => new URLSearchParams(window.location.search).has('sent'));
    const today = toLocalDateString();
+   const locale = useOptionalLocalization()?.locale ?? 'en';
    const params = new URLSearchParams(window.location.search);
    // ?unverified renders the not-yet-verified state (verify blocker + inert submit button).
    const showVerify = params.has('unverified');
@@ -81,7 +85,12 @@ export default function LoanRequestPreview() {
    };
 
    const owed = openLoanFirst(PREVIEW_OWED[params.get('owe') ?? ''] ?? []);
-   if (owed) return <OpenLoanFirstCard onClose={() => {}} onRepay={() => {}} open={owed} />;
+   // ?oldloan: $1 for their old loan on top; with ?owe, the offer to close that loan.
+   const oldLoan = params.has('oldloan');
+   if (owed) {
+      const offer = oldLoan ? <OldLoanCard locale={locale} onStarted={() => {}} plan={oldLoanSample('offered')} preview /> : null;
+      return <OpenLoanFirstCard offer={offer} onClose={() => {}} onRepay={() => {}} open={owed} />;
+   }
 
    return (
       <div className="min-h-screen bg-md-neutral-300">
@@ -108,6 +117,7 @@ export default function LoanRequestPreview() {
                handleSubmit={() => setSubmitted(true)}
                isSubmitting={false}
                availableCreditLimit={Number(params.get('left') ?? 15)}
+               oldLoanExtra={oldLoan ? 1 : 0}
                creditInUse={params.has('left')}
                canUseReferralBoost={withReferral}
                requireBorrowerContextStep

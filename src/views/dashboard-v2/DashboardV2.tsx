@@ -19,6 +19,7 @@ import { useBorrowAgain } from '@/hooks/useBorrowAgain';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
 import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { useLimitGrowth } from '@/hooks/useLimitGrowth';
+import { useOldLoanPlan } from '@/hooks/useOldLoanPlan';
 import { usePace } from '@/hooks/usePace';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
@@ -36,6 +37,7 @@ import { useLadderLive } from '@/lib/ladderGate';
 import { previewMonthGrowth } from '@/lib/limitGrowthPreview';
 import { previewLimitWhy } from '@/lib/limitWhy';
 import { isPreviewHost } from '@/lib/previewHost';
+import { oldLoanSample } from '@/lib/oldLoanPlan';
 import { needsHomeScreenForPush } from '@/lib/push/webPushClient';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import { getVerificationUiState } from '@/lib/verificationUiState';
@@ -66,6 +68,7 @@ import LimitWhyCard from '@/views/dashboard-v2/components/LimitWhyCard';
 import MoneyNowHomeCard from '@/views/dashboard-v2/components/MoneyNowHomeCard';
 import MoreCard from '@/views/dashboard-v2/components/MoreCard';
 import MyRecordCard from '@/views/dashboard-v2/components/MyRecordCard';
+import OldLoanCard from '@/views/dashboard-v2/components/OldLoanCard';
 import PayBlock from '@/views/dashboard-v2/components/PayBlock';
 import PayFromPayCard from '@/views/dashboard-v2/components/PayFromPayCard';
 import RatesAnnouncement from '@/views/dashboard-v2/components/RatesAnnouncement';
@@ -248,6 +251,9 @@ export default function DashboardV2() {
       Number.isInteger(tourStepsParam) && tourStepsParam > 0 ? tourStepsParam : REQUEST_BOARD_TOUR_STEP_COUNT;
    const copy = homeCopy(homeLocale(language, locale));
    const phpRate = useUsdcRate('php');
+   // Their old loan is being closed for them, $1 with each new loan. Null for everyone else. Preview: ?oldloan=offered|active.
+   const liveOldLoan = useOldLoanPlan(isReal && Boolean(userId));
+   const oldLoan = previewParams && !isReal && searchParams.has('oldloan') ? oldLoanSample(searchParams.get('oldloan')) : liveOldLoan;
    const inPhilippines = useMemo(() => isLikelyPhilippines(), []);
    const pesos = inPhilippines ? (usd: number) => `₱${Math.round(usd * phpRate.value).toLocaleString()}` : null;
    const payOnTimeLimit = model.creditLimit > 0 ? model.creditLimit : 0;
@@ -380,6 +386,17 @@ export default function DashboardV2() {
          className={anyLate ? 'mb-3.5 mt-1.5' : 'mx-5'}
       />
    ) : null;
+   const oldLoanCard = oldLoan ? (
+      <OldLoanCard
+         plan={oldLoan}
+         locale={homeLocale(language, locale)}
+         preview={!isReal}
+         onStarted={() => {
+            if (authUser?.id) void dispatch(getUserLoans({ userId: authUser.id }));
+         }}
+         className={oldLoan.status === 'offered' ? 'mb-3.5 mt-1.5' : 'mx-5'}
+      />
+   ) : null;
    // Cards that ask the server before they show keep the room they took last time on this phone (heights only).
    const slotUserId = isReal ? userId : null;
    // Money waiting for them. Above the pay block unless paying is near.
@@ -430,13 +447,27 @@ export default function DashboardV2() {
                   />
                   {/* Late: what to pay stands above the limit. */}
                   <Sheet>
-                     {anyLate ? payBlock : null}
+                     {oldLoan?.status === 'offered' ? (
+                        <>
+                           {oldLoanCard}
+                           {anyLate ? payBlock : null}
+                        </>
+                     ) : anyLate ? (
+                        payBlock
+                     ) : null}
                      {dial}
                   </Sheet>
                   <div className="dv2-stack flex flex-col gap-4 pt-4">
                      {moneyFirst ? money : null}
                      {anyLate ? null : payBlock}
-                     {moneyFirst ? null : money}
+                     {oldLoan?.status === 'active' ? (
+                        <>
+                           {moneyFirst ? null : money}
+                           {oldLoanCard}
+                        </>
+                     ) : moneyFirst ? null : (
+                        money
+                     )}
                      {/* Their income proof stops counting soon: a fresh one keeps their limit. */}
                      <ReservedSlot slot="home-4" userId={slotUserId}>
                         {proofEnds ? (

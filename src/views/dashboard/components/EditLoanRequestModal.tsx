@@ -2,8 +2,11 @@ import { type RefObject, useEffect, useMemo, useState } from 'react';
 
 import { X } from 'lucide-react';
 
+import OldLoanLine from '@/components/OldLoanLine';
+
 import { fixedRepayment, PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
 import { checkLoanReason, type ReasonCheckLocale } from '@/lib/loanReasonCheck';
+import { fetchOldLoanPlan, withOldLoanExtra } from '@/lib/oldLoanPlan';
 import { checkReasonQuality } from '@/lib/reasonQuality';
 import { usePaydayDue } from '@/hooks/usePaydayDue';
 import { buildPaydaySplit, splitFitsPaydays } from '@/lib/paydayDates';
@@ -47,6 +50,8 @@ export default function EditLoanRequestModal({
    const maxDay = localDay(addDays(today, PICK_MAX_DAYS));
    // Payday + 1 (20261213190000_payday_plus_one): the first of 2 parts lands on a payday + 1 near halfway.
    const paydays = usePaydayDue(Boolean(loan))?.paydays ?? [];
+   // An old loan plan adds $1 to what they pay back; 0 for everyone else.
+   const [oldLoanExtra, setOldLoanExtra] = useState(0);
 
    const [amount, setAmount] = useState('');
    const [dueDay, setDueDay] = useState('');
@@ -69,6 +74,21 @@ export default function EditLoanRequestModal({
       setSaving(false);
    }, [loan, minDay, maxDay]);
 
+   const loanId = loan?.id;
+   useEffect(() => {
+      let live = true;
+      setOldLoanExtra(0);
+      if (loanId) {
+         fetchOldLoanPlan(loanId).then(
+            (plan) => live && setOldLoanExtra(plan?.extra ?? 0),
+            () => undefined
+         );
+      }
+      return () => {
+         live = false;
+      };
+   }, [loanId]);
+
    if (!loan) return null;
 
    const originalAmount = Number(loan.loanAmount);
@@ -78,7 +98,7 @@ export default function EditLoanRequestModal({
    const dayOk = Boolean(dueDay) && dueDay >= minDay && dueDay <= maxDay;
    const splitAvailable = amountOk && dayOk && canSplitRepayment(amountNum, todayDay, dueDay) && splitFitsPaydays(paydays, todayDay, dueDay);
    const splitOn = split && splitAvailable;
-   const total = amountOk ? fixedRepayment(amountNum, { split: splitOn }) : null;
+   const total = amountOk ? withOldLoanExtra(fixedRepayment(amountNum, { split: splitOn }), oldLoanExtra, splitOn) : null;
    const parts = splitOn && total ? buildPaydaySplit(total, todayDay, dueDay, paydays) : null;
    const days = dayOk ? Math.round((Date.parse(`${dueDay}T00:00:00Z`) - Date.parse(`${todayDay}T00:00:00Z`)) / DAY_MS) : null;
    const trimmedReason = reason.trim();
@@ -251,6 +271,7 @@ export default function EditLoanRequestModal({
                         <span>{`by ${dayLabel(dueDay)}`}</span>
                      )}
                      .
+                     <OldLoanLine total={total} extra={splitOn ? 0 : oldLoanExtra} />
                   </div>
                ) : null}
 

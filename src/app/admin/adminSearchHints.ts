@@ -19,6 +19,7 @@ export const TAB_HINTS: Record<AdminTab, string> = {
    extensions: 'Extend a loan due date; give more days to repay',
    agencies:
       'Companies that confirm their staff and take repayments from pay: private links, pay day lists, transfers, late pay, moved pay days',
+   'old-loan-plans': 'People who paid Mahjid, the scammer: old loan closed by us, new loan now, $1 of each new loan pays the old one back',
    refunds: 'Refund a borrower or lender; overpayment, money back',
    defaults: 'Overdue loans and default recovery cases; collections',
    'credit-line': 'BitRepo credit line: balances, interest owed, monthly lender report, fund-flow ledger',

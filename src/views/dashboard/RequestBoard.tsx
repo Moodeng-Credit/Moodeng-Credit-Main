@@ -43,6 +43,7 @@ import { useIsFundingAdmin } from '@/hooks/useIsFundingAdmin';
 import { useLoanFlow } from '@/hooks/useLoanFlow';
 import { useWalletLast } from '@/hooks/useWalletLast';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
+import { useOldLoanPlan } from '@/hooks/useOldLoanPlan';
 import { usePagination } from '@/hooks/usePagination';
 import { usePace } from '@/hooks/usePace';
 import { useRequestStatus } from '@/hooks/useRequestStatus';
@@ -119,6 +120,7 @@ import DeleteLoanRequestModal from '@/views/dashboard/components/DeleteLoanReque
 import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestModal';
 import LocationPrimingModal from '@/views/dashboard/components/LocationPrimingModal';
 import OpenLoanFirstCard from '@/views/dashboard/components/OpenLoanFirstCard';
+import OldLoanCard from '@/views/dashboard-v2/components/OldLoanCard';
 import { RequestBoardFilterContextProvider } from '@/views/dashboard/components/RequestBoardFilterContext';
 import WalletLastStep from '@/views/dashboard/components/WalletLastStep';
 import { PaceQuestCard } from '@/views/pace/PaceCards';
@@ -770,6 +772,9 @@ function RequestBoard$() {
       ]
    );
    const formOpen = showModal && payFirst === null;
+   // Their old loan plan (src/lib/oldLoanPlan.ts), only once the form is wanted; null for everyone else.
+   const oldLoan = useOldLoanPlan(isAuthenticated && isBorrower && !isIndo && showModal);
+   const oldLoanExtra = oldLoan?.extra ?? 0;
    // Their list comes first, then the form's file; asked for sooner if the form opens (or the tour is about to open it).
    // Once wanted it stays, so a refresh of the list never takes the form away with what they typed.
    const [loanFormWanted, setLoanFormWanted] = useState(false);
@@ -1958,7 +1963,7 @@ function RequestBoard$() {
          }
          // At most 20% on top per 31 days (George, 2026-11-18). Mirrors app_private.enforce_new_loan_terms.
          const maxRepay = isIndo ? null : maximumRepayment(parsedLoanAmount, days);
-         if (maxRepay !== null && parsedRepaymentAmount > maxRepay) {
+         if (maxRepay !== null && parsedRepaymentAmount > maxRepay + oldLoanExtra) {
             showToast(
                TOAST_TYPES.ERROR,
                'Repayment too high',
@@ -3091,6 +3096,11 @@ function RequestBoard$() {
          {showModal && payFirst ? (
             <OpenLoanFirstCard
                open={payFirst}
+               offer={
+                  oldLoan?.status === 'offered' ? (
+                     <OldLoanCard locale={locale} onStarted={() => void dispatch(fetchLoans())} plan={oldLoan} />
+                  ) : null
+               }
                onClose={handleCloseModal}
                onRepay={() => {
                   handleCloseModal();
@@ -3153,6 +3163,7 @@ function RequestBoard$() {
                         onReferralRedeemed={handleReferralRedeemed}
                         isSubmitting={isSubmitting || isCheckingReason}
                         availableCreditLimit={availableCreditLimit}
+                        oldLoanExtra={oldLoanExtra}
                         creditInUse={usedCreditAmount > 0}
                         whichLoan={isGuestBorrowerTour || idLoanRules ? null : whichLoanCard}
                         topNotice={

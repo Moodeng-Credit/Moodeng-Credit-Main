@@ -741,6 +741,14 @@ export const RULES: Rule[] = [
       on: isOn('raise_needs_proof')
    },
    {
+      id: 'l_oldloan',
+      group: 'limit',
+      name: 'Old loan paid $1 at a time',
+      when: 'They are in the Mahjid program: we closed the loan whose money went to the scammer.',
+      effect: 'note',
+      then: 'Each new loan pays back $1 more ($15 → $17.50), until the old loan is paid. Not on a loan paid in 2 parts.'
+   },
+   {
       id: 'w_guard',
       group: 'wait',
       name: 'Nothing sent in 24 hours',

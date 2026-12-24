@@ -20,6 +20,7 @@ import NextLoanSection from '@/app/admin/NextLoanSection';
 import RejectedSection from '@/app/admin/RejectedSection';
 import WaitingToBookSection from '@/app/admin/WaitingToBookSection';
 import AgenciesSection from '@/app/admin/AgenciesSection';
+import OldLoanPlansSection from '@/app/admin/OldLoanPlansSection';
 import CallTodaySection from '@/app/admin/CallTodaySection';
 import IdPayoutWalletPanel from '@/app/admin/IdPayoutWalletPanel';
 import IndonesiaContactCard from '@/app/admin/IndonesiaContactCard';
@@ -1440,6 +1441,8 @@ function AdminPanel() {
          {activeTab === 'call-today' ? <CallTodaySection /> : null}
 
          {activeTab === 'agencies' ? <AgenciesSection /> : null}
+
+         {activeTab === 'old-loan-plans' ? <OldLoanPlansSection /> : null}
 
          {activeTab === 'rejected' ? <RejectedSection /> : null}
 

@@ -1,0 +1,203 @@
+-- Local test for 20261224100000_old_loan_plan.sql. Made-up people only. Run with supabase/tests/old_loan_plan.sh.
+\if :{?run_tests}
+\else
+create schema if not exists auth;
+create schema if not exists app_private;
+create schema if not exists net;
+do $$ begin create role authenticated; exception when duplicate_object then null; end $$;
+do $$ begin create role anon; exception when duplicate_object then null; end $$;
+do $$ begin create role service_role; exception when duplicate_object then null; end $$;
+grant usage on schema auth, public to authenticated, anon;
+create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
+create table net.sent (body jsonb);
+create or replace function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds int default 5000) returns bigint language sql
+as $$ insert into net.sent values (body); select 1::bigint $$;
+create table public.telegram_bot_settings (key text primary key, value text);
+insert into public.telegram_bot_settings values ('loans_due_chat_id', '-1');
+create or replace function public.get_telegram_api_token() returns text language sql as $$ select 'TOKEN' $$;
+create type public.loan_status as enum ('Requested', 'Lent');
+create type public.repayment_status as enum ('Unpaid', 'Partial', 'Paid');
+create table public.users (id uuid primary key, display_name text, facebook_name text, username text, market text, loan_access_status text,
+   is_didit text, walt_address text, walt_ready_at timestamptz, telegram_username text, loan_requests_blocked boolean);
+create table public.admin_users (user_id uuid, active boolean, role text);
+create table public.loans (id uuid primary key default gen_random_uuid(), tracking_id text, borrower_user_id uuid references public.users (id),
+   lender_user_id uuid, loan_amount numeric not null, repaid_amount numeric default 0, total_repayment_amount numeric not null, reason text,
+   loan_status public.loan_status default 'Requested', repayment_status public.repayment_status default 'Unpaid', created_at timestamptz default now(),
+   due_date timestamptz, funded_at timestamptz, repaid_at timestamptz, refunded_at timestamptz, refund_reason text, refunded_by uuid, refund_hash text,
+   offplatform_settled_at timestamptz, offplatform_settlement_note text, offplatform_settled_by uuid, on_hold_reason text, market text,
+   repay_idr numeric, fx_rate_at_request numeric, repaid_idr numeric default 0, fx_alerted_at timestamptz, usd_total_at_request numeric,
+   credit_limit_at_repayment numeric, vault_address text, repayment_schedule jsonb);
+alter table public.loans enable row level security;
+create policy own_insert on public.loans for insert to authenticated with check (borrower_user_id = auth.uid());
+create policy own_select on public.loans for select to authenticated using (borrower_user_id = auth.uid());
+create policy own_delete on public.loans for delete to authenticated using (borrower_user_id = auth.uid());
+grant select, insert, delete on public.loans to authenticated;
+create policy own_user on public.users for select to authenticated using (id = auth.uid());
+alter table public.users enable row level security;
+grant select on public.users to authenticated;
+create table app_private.loan_private_notes (loan_id uuid primary key, refund_reason text, offplatform_settlement_note text, updated_at timestamptz);
+create table public.loan_fee_discounts (loan_id uuid, amount numeric, state text);
+create or replace function app_private.fixed_loan_repayment(p_amount numeric, p_split boolean) returns numeric language sql immutable set search_path to ''
+as $$ select greatest(ceil(round(p_amount * (1 + 0.1 * case when p_split then 0.75 else 1 end) * 1000000) / 10000) / 100, round(p_amount + 1, 2)) $$;
+create or replace function app_private.is_moodeng_admin() returns boolean language sql stable security definer set search_path to 'public', 'pg_temp'
+as $$ select exists (select 1 from public.admin_users au where au.user_id = auth.uid() and au.active and au.role in ('owner', 'admin', 'support')) $$;
+create or replace function app_private.payday_split_first(u uuid, a date, b date) returns date language sql as $$ select a + (b - a) / 2 $$;
+create or replace function public.current_usd_idr() returns numeric language sql as $$ select 16000::numeric $$;
+create or replace function public.get_id_loan_rules() returns jsonb language sql as $$ select '{"maxTermDays":30,"amounts":[5,10]}'::jsonb $$;
+create or replace function app_private.divert_loan_private_notes() returns trigger language plpgsql set search_path to '' as $$
+begin
+  if new.refund_reason is not null or new.offplatform_settlement_note is not null then
+    insert into app_private.loan_private_notes values (new.id, new.refund_reason, new.offplatform_settlement_note, now()) on conflict (loan_id) do nothing;
+    new.refund_reason := null; new.offplatform_settlement_note := null;
+  end if;
+  return new;
+end $$;
+create trigger zz_divert before insert or update on public.loans for each row execute function app_private.divert_loan_private_notes();
+\endif
+
+\if :{?run_tests}
+\set ON_ERROR_STOP 1
+\o /dev/null
+create trigger trg_enforce_new_loan_terms before insert on public.loans for each row execute function app_private.enforce_new_loan_terms();
+create temp table results (n serial, name text, ok boolean, detail text);
+grant all on results to authenticated;
+grant all on sequence results_n_seq to authenticated;
+create or replace function pg_temp.u(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
+create or replace function pg_temp.ok(p text, b boolean, d text default null) returns void language sql as $$ insert into results (name, ok, detail) values (p, coalesce(b, false), d) $$;
+create or replace function pg_temp.raises(p text, q text, e text) returns void language plpgsql as $$
+begin
+  begin execute q; exception when others then insert into results (name, ok, detail) values (p, position(e in sqlerrm) > 0, sqlerrm); return; end;
+  insert into results (name, ok, detail) values (p, false, 'no error');
+end $$;
+create or replace function pg_temp.me(n int) returns void language sql as $$ select set_config('test.uid', case when n = 0 then '' else pg_temp.u(n)::text end, false) $$;
+-- The borrower's own request, as the app sends it.
+create or replace function pg_temp.ask(n int, amount numeric, total numeric, sched text default 'null') returns text language sql as $$
+  select format('insert into public.loans (id, borrower_user_id, loan_amount, total_repayment_amount, reason, due_date, repayment_schedule) values (%L, auth.uid(), %s, %s, %L, now() + interval ''30 days'', %s)',
+    pg_temp.u(n), amount, total, repeat('Groceries and rent. ', 3), case when sched = 'null' then 'null' else quote_literal(sched) end) $$;
+
+-- 1 plan person ($16.50 left), 2 nobody's plan, 3 plan for a part-paid loan ($0.60 left), 4 repays the old loan before starting, 9 admin
+insert into public.users (id, display_name, username, market, loan_access_status) select pg_temp.u(n), 'Sample ' || n, 'sample' || n, 'PH', 'approved' from generate_series(1, 9) n;
+insert into public.admin_users values (pg_temp.u(9), true, 'owner');
+insert into public.loans (id, tracking_id, borrower_user_id, loan_amount, total_repayment_amount, repaid_amount, loan_status, repayment_status, funded_at, due_date, vault_address)
+values (pg_temp.u(101), 'OLD1', pg_temp.u(1), 15, 16.5, 0, 'Lent', 'Unpaid', now() - interval '40 days', now() - interval '9 days', '0xv'),
+       (pg_temp.u(103), 'OLD3', pg_temp.u(3), 10, 11, 10.4, 'Lent', 'Partial', now() - interval '40 days', now() - interval '9 days', '0xv'),
+       (pg_temp.u(104), 'OLD4', pg_temp.u(4), 10, 11, 0, 'Lent', 'Unpaid', now() - interval '40 days', now() + interval '9 days', '0xv');
+
+-- Offering
+select pg_temp.me(1);
+select pg_temp.raises('a borrower can''t add a plan', $q$ select public.admin_old_loan_plan_add('sample1') $q$, 'not authorized');
+select pg_temp.raises('a borrower can''t list plans', $q$ select public.admin_old_loan_plans() $q$, 'not authorized');
+select pg_temp.raises('a borrower can''t start a plan', $q$ select public.admin_old_loan_plan_set(gen_random_uuid(), 'start') $q$, 'not authorized');
+select pg_temp.me(9);
+select public.admin_old_loan_plan_add(' @Sample1 ');
+select public.admin_old_loan_plan_add('old3');
+select public.admin_old_loan_plan_add(pg_temp.u(104)::text);
+select pg_temp.raises('no open loan', $q$ select public.admin_old_loan_plan_add('sample2') $q$, 'No open loan');
+select pg_temp.raises('not twice', $q$ select public.admin_old_loan_plan_add('sample1') $q$, 'already have a plan');
+select pg_temp.ok('three people listed', jsonb_array_length(public.admin_old_loan_plans()) = 3);
+select pg_temp.ok('one person''s list', jsonb_array_length(public.admin_old_loan_plans(pg_temp.u(1))) = 1);
+select pg_temp.ok('offering changes nothing on the loan', (select repayment_status = 'Unpaid' and refunded_at is null from public.loans where id = pg_temp.u(101)));
+
+select pg_temp.me(1);
+select pg_temp.ok('offered: they see what is left', public.my_old_loan_plan() @> '{"status":"offered","owed":16.5,"left":16.5,"extra":0}', public.my_old_loan_plan()::text);
+select pg_temp.me(2);
+select pg_temp.ok('no plan: nothing', public.my_old_loan_plan() is null);
+select pg_temp.raises('no plan: nothing to accept', $q$ select public.accept_old_loan_plan() $q$, 'no longer there');
+
+-- Saying yes in the app, twice
+select pg_temp.me(1);
+set role authenticated;
+select pg_temp.ok('yes: active, $1 on the next loan', public.accept_old_loan_plan() @> '{"status":"active","owed":16.5,"paid":0,"left":16.5,"extra":1}');
+select public.accept_old_loan_plan();
+reset role;
+select pg_temp.ok('old loan closed, due date untouched', (select repayment_status = 'Paid' and repaid_amount = 16.5 and repaid_at is null and refunded_at is not null
+  and offplatform_settled_at is not null and due_date::date = (now() - interval '9 days')::date from public.loans where id = pg_temp.u(101)));
+select pg_temp.ok('one team line with the amount', (select count(*) = 1 and bool_and(body ->> 'text' like '%Sample 1 @sample1%$16.50%') from net.sent), (select string_agg(body::text, ' ') from net.sent));
+select pg_temp.ok('reason kept in the private notes', exists (select 1 from app_private.loan_private_notes where loan_id = pg_temp.u(101) and refund_reason like '%$1.00%'));
+
+-- The new loan
+set role authenticated;
+select pg_temp.raises('old app without the extra: told the right total', pg_temp.ask(201, 15, 16.5), '$1.00 for your old loan ($17.50 back)');
+select pg_temp.raises('not more than the extra', pg_temp.ask(201, 15, 18.5), '$17.50 back');
+select pg_temp.raises('the tables are closed to the app', 'select * from public.old_loan_plans', 'permission denied');
+do $$ begin execute pg_temp.ask(201, 15, 17.5); end $$;
+reset role;
+select pg_temp.ok('$17.50 goes in and carries $1', (select amount = 1 from public.old_loan_plan_loans where loan_id = pg_temp.u(201)));
+select pg_temp.ok('not paid yet', public.my_old_loan_plan() @> '{"paid":0,"left":16.5}');
+
+-- Editing it: lower amount, 2 parts not possible here, extra stays
+set role authenticated;
+select pg_temp.ok('edit to $10: $12 back', public.edit_loan_request(pg_temp.u(201), 10, (now() + interval '20 days')::date, repeat('Groceries and rent. ', 3), false) @> '{"total_repayment_amount":12}');
+reset role;
+select pg_temp.ok('still carries $1', (select amount = 1 from public.old_loan_plan_loans where loan_id = pg_temp.u(201)));
+
+-- A request deleted: the dollar is free again
+set role authenticated;
+delete from public.loans where id = pg_temp.u(201);
+do $$ begin execute pg_temp.ask(202, 15, 17.5); end $$;
+reset role;
+select pg_temp.ok('deleted request leaves no dollar', (select count(*) = 1 from public.old_loan_plan_loans));
+
+-- Repaid in full: the dollar counts
+update public.loans set loan_status = 'Lent', funded_at = now(), repaid_amount = 17, repayment_status = 'Partial' where id = pg_temp.u(202);
+select pg_temp.ok('part paid: not yet', public.my_old_loan_plan() @> '{"paid":0}');
+update public.loans set repaid_amount = 17.5, repayment_status = 'Paid', repaid_at = now() where id = pg_temp.u(202);
+select pg_temp.ok('repaid: $1 off the old loan', public.my_old_loan_plan() @> '{"paid":1,"left":15.5,"status":"active"}', public.my_old_loan_plan()::text);
+
+-- 2 parts: no extra
+set role authenticated;
+do $$ begin execute pg_temp.ask(203, 100, 107.5, '[{"due":"2027-01-01","amount":53.75},{"due":"2027-01-20","amount":53.75}]'); end $$;
+reset role;
+select pg_temp.ok('2 parts: no extra', not exists (select 1 from public.old_loan_plan_loans where loan_id = pg_temp.u(203)));
+delete from public.loans where id = pg_temp.u(203);
+
+-- A request that ran out no longer holds a dollar; a funded one does
+set role authenticated;
+do $$ begin execute pg_temp.ask(204, 15, 17.5); end $$;
+reset role;
+select pg_temp.ok('a live request holds its dollar', (select attached = 2 from app_private.old_loan_plan_sums((select id from public.old_loan_plans where user_id = pg_temp.u(1)))));
+update public.loans set created_at = now() - interval '8 days' where id = pg_temp.u(204);
+select pg_temp.ok('a run-out request does not', (select attached = 1 from app_private.old_loan_plan_sums((select id from public.old_loan_plans where user_id = pg_temp.u(1)))));
+
+-- Undo is refused once a new loan carries the extra
+select pg_temp.me(9);
+select pg_temp.raises('no undo after a new loan', format('select public.admin_old_loan_plan_set(%L, ''cancel'')', (select id from public.old_loan_plans where user_id = pg_temp.u(1))), 'can''t be undone');
+
+-- Person 3: $0.60 left, started by the team
+select public.admin_old_loan_plan_set((select id from public.old_loan_plans where user_id = pg_temp.u(3)), 'start');
+select pg_temp.ok('the team''s start sends no line', (select count(*) = 1 from net.sent));
+select pg_temp.me(3);
+select pg_temp.ok('the last piece is only what is left', public.my_old_loan_plan() @> '{"extra":0.6,"owed":0.6}', public.my_old_loan_plan()::text);
+set role authenticated;
+do $$ begin execute pg_temp.ask(301, 10, 11.6); end $$;
+select pg_temp.ok('nothing more on a second request', public.my_old_loan_extra() = 0);
+select pg_temp.ok('the request being edited keeps its own', public.my_old_loan_plan(pg_temp.u(301)) @> '{"extra":0.6}');
+reset role;
+update public.loans set loan_status = 'Lent', repaid_amount = 11.6, repayment_status = 'Paid' where id = pg_temp.u(301);
+select pg_temp.ok('paid off: done, no extra', public.my_old_loan_plan() @> '{"status":"done","left":0,"extra":0}');
+
+-- Undo before any new loan: the old loan is back exactly
+select pg_temp.me(9);
+select public.admin_old_loan_plan_set((select id from public.old_loan_plans where user_id = pg_temp.u(4)), 'start');
+create temp table before4 as select to_jsonb(l) - 'updated_at' j from public.loans l where id = pg_temp.u(104);
+select public.admin_old_loan_plan_set((select id from public.old_loan_plans where user_id = pg_temp.u(4)), 'cancel');
+select pg_temp.ok('undo opens the old loan again', (select repayment_status = 'Unpaid' and repaid_amount = 0 and refunded_at is null and offplatform_settled_at is null from public.loans where id = pg_temp.u(104)));
+select public.admin_old_loan_plan_add('sample4');
+update public.loans set repayment_status = 'Paid', repaid_amount = 11, repaid_at = now() where id = pg_temp.u(104);
+select pg_temp.raises('repaid by themselves first: can''t start', format('select public.admin_old_loan_plan_set(%L, ''start'')', (select id from public.old_loan_plans where user_id = pg_temp.u(4) and status = 'offered')), 'not open any more');
+select pg_temp.ok('and the list says closed', public.admin_old_loan_plans(pg_temp.u(4)) -> 0 ->> 'status' = 'closed');
+select pg_temp.me(4);
+select pg_temp.ok('and they see nothing', public.my_old_loan_plan() is null);
+
+-- Everyone else: the plain 10%
+select pg_temp.me(2);
+set role authenticated;
+select pg_temp.raises('no plan: old message, old total', pg_temp.ask(401, 15, 17.5), 'with 10% on top ($16.50 back)');
+do $$ begin execute pg_temp.ask(401, 15, 16.5); end $$;
+select pg_temp.ok('no plan: edit as before', public.edit_loan_request(pg_temp.u(401), 10, (now() + interval '20 days')::date, repeat('Groceries and rent. ', 3), false) @> '{"total_repayment_amount":11}');
+reset role;
+select pg_temp.ok('no plan: nothing attached', not exists (select 1 from public.old_loan_plan_loans where loan_id = pg_temp.u(401)));
+\o
+select name, detail from results where not ok;
+select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
+\endif
