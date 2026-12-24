@@ -604,15 +604,19 @@
    border-radius: 14px;
    background: var(--bento-rice);
 }
+/* The words stay on one line; on a phone the choice goes under them. */
 .bento-mg-loans label {
    display: flex;
+   flex-wrap: wrap;
    align-items: center;
-   gap: 8px;
+   gap: 6px 8px;
    color: var(--bento-ink2);
    font-weight: 600;
+   white-space: nowrap;
 }
 .bento-mg-loans select {
    width: auto;
+   max-width: 100%;
 }
 @media (max-width: 639px) {
    .bento-mg-part button {
