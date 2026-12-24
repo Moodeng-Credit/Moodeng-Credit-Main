@@ -1,7 +1,7 @@
 // What the paper checks found (supabase/functions/_shared/paperChecks.ts), in the team's words, for Admin → Requests.
 // Facts: public.admin_paper_checks (migration 20261218120000). Pure.
 //
-// And what NOBODY checked (migration 20261225216000, George 2026-12-25): history
+// And what NOBODY checked (migrations 20261225216000 and 20261225221000, George 2026-12-25): history
 // photos not read for betting, a name a late read left on a photo, a paper our AI could not read. The card with the
 // Approve button did not say so before. These lines come first, and the
 // Approve step says them again (approveWarnings). The words are here and nowhere else: the Requests list and the request
@@ -15,8 +15,9 @@ export type PaperCheck = { type: string | null; sent_at: string; doc: string | n
 
 /** One paper from the last 90 days that nobody fully checked (app_private.paper_not_checked). */
 export type NotChecked = {
-   /** statement = a money history from the statement step; income = a proof of income; link = a history on a proof link. */
-   paper: 'statement' | 'income' | 'link';
+   /** statement = a money history from the statement step; income = a proof of income; link = a history on a proof link;
+    * interview = history photos from the sign-up interview that are in no statement. */
+   paper: 'statement' | 'income' | 'link' | 'interview';
    sent_at: string;
    /** A statement's app ("maya"). */
    app?: string | null;
@@ -30,8 +31,15 @@ export type NotChecked = {
    gambling_ai?: string[] | null;
    /** A proof of income: the read's own flags (incomeDocPhotos.ts), in its words. */
    notes?: Array<{ code: string; detail: string }> | null;
-   /** Our AI could not read the paper at all (unreadPapers.ts). */
+   /** A PDF: not every page was read (mostly a long one), and its text was not searched for betting names. */
+   pages_unread?: boolean | null;
+   /** Our AI could not read the paper at all (unreadPapers.ts), or has not yet: `state`. */
    unread?: boolean | null;
+   /** reading = just sent; stopped = the read never finished. None = it failed. */
+   state?: 'reading' | 'stopped' | null;
+   /** The interview: how many photos, and whether the first read compared the rows with our betting list. */
+   photos?: number | null;
+   rows_checked?: boolean | null;
    /** It is tried again by itself: photos by the late read (statementPhotoRecheck.ts), a paper by paperRetry.ts. */
    auto?: boolean | null;
    /** A history they have not sent yet: the late read starts once they do. */
@@ -53,7 +61,13 @@ export type PaperFacts = {
 };
 
 /** What one read of public.admin_paper_checks gave, for everyone asked about. */
-export type PaperChecksLoad = { people: Record<string, PaperCheck[]>; not_checked: Record<string, NotChecked[]>; failed?: boolean };
+export type PaperChecksLoad = {
+   people: Record<string, PaperCheck[]>;
+   not_checked: Record<string, NotChecked[]>;
+   failed?: boolean;
+   /** The database's time of this read: sent back with an approval. */
+   at?: string | null;
+};
 
 /** One person's part of that read, put on their facts. Pure. */
 export const withPaperChecks = <T extends object>(facts: T, userId: string, load: PaperChecksLoad): T & PaperFacts => ({
@@ -128,7 +142,16 @@ const openLines = (o: NotChecked): CheckLine[] => {
          const fact = maybeWords(v.maybe);
          out.push(line(label, fact, capital(fact)));
       }
+      if (o.pages_unread) {
+         const fact = 'some pages of the PDF were not checked for betting';
+         out.push(line(label, fact, `${capital(fact)}: our reader did not get to them. Open it and look.`));
+      }
       return out;
+   }
+   if (o.paper === 'interview') {
+      const fact = `${o.photos === 1 ? '1 photo' : `${o.photos ?? 0} photos`} not checked ${o.rows_checked ? 'line by line ' : ''}for betting`;
+      const more = o.rows_checked ? ' Our first read only looked for the names on our list.' : '';
+      return [line(`Money history from the sign-up interview, ${day(o.sent_at)}`, fact, `${fact}.${more} Open the photos and look.`)];
    }
    if (o.paper === 'link') {
       const label = `${o.asked?.trim() || 'Money history'} (proof link), ${day(o.sent_at)}`;
@@ -137,7 +160,8 @@ const openLines = (o: NotChecked): CheckLine[] => {
          const fact = `${o.history_files} ${o.history_files === 1 ? 'file' : 'files'} not checked for betting`;
          out.push(line(label, fact, `${fact}. ${LINK_LOOK}`));
       }
-      if (o.part) out.push(line(label, 'not everything was checked for betting', `Not everything was checked for betting: ${o.part}. ${LINK_LOOK}`));
+      if (o.part)
+         out.push(line(label, 'not everything was checked for betting', `Not everything was checked for betting: ${o.part}. ${LINK_LOOK}`));
       if (o.gambling_ai?.length) {
          const fact = maybeWords(o.gambling_ai);
          out.push(line(label, fact, capital(fact)));
@@ -146,6 +170,12 @@ const openLines = (o: NotChecked): CheckLine[] => {
    }
    const label = `${o.type ? typeWord(o.type) : 'Proof of income'}, ${day(o.sent_at)}`;
    if (o.unread) {
+      if (o.state === 'reading')
+         return [line(label, 'not read yet', 'Our AI is reading it now. Load the page again in a few minutes, or open it and look.')];
+      if (o.state === 'stopped' && !o.auto)
+         return [
+            line(label, 'nobody has read it yet', 'Nobody has read it yet, and our AI will not try again by itself. Open it and look.')
+         ];
       return [
          o.auto
             ? line(label, 'not read yet', 'Not read yet: our AI will try again by itself. Open it and look, or wait.')

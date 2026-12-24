@@ -106,6 +106,27 @@ describe('CallSentBack', () => {
       expect(admin.adminPaperChecks).toHaveBeenCalledTimes(1);
    });
 
+   it('"Looks good" waits for that answer, and every action reads it again', async () => {
+      admin.listProofRequests.mockResolvedValue([request('one', '2026-01-09T07:07:00.000Z')]);
+      admin.listIncomeDocumentsForUser.mockResolvedValue([]);
+      const answers: Array<(v: Record<string, unknown>) => void> = [];
+      admin.adminPaperChecks.mockImplementation(() => new Promise((done) => answers.push(done)));
+      await render('2026-01-09T05:00:00.000Z');
+      const good = () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Looks good'))!;
+      expect(host.textContent).toContain('Checking what nobody looked at…');
+      expect(good().disabled).toBe(true);
+      await act(async () => answers[0]({ people: {}, not_checked: {} }));
+      expect(good().disabled).toBe(false);
+      await act(async () => good().click());
+      expect(admin.reviewProofRequest).toHaveBeenCalledTimes(1);
+      expect(answers).toHaveLength(2);
+      expect(good().disabled).toBe(true);
+      await act(async () => answers[1]({ people: {}, not_checked: {}, failed: true }));
+      expect(host.textContent).toContain('Our checks: could not be loadedIs it still OK?');
+      expect(good().disabled).toBe(false);
+      admin.adminPaperChecks.mockReset().mockResolvedValue({ people: {}, not_checked: {} });
+   });
+
    it('an old ask that came back after the call still shows', async () => {
       admin.listProofRequests.mockResolvedValue([
          request('old-ask', '2026-11-30T07:16:00.000Z', { submitted_at: '2026-12-02T08:00:00.000Z' })

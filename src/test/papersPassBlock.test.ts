@@ -6,12 +6,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PapersPassBlock } from '@/app/admin/scorecard/PapersPassBlock';
 
 // The team's "Let them send without papers" (papers_rule).
-const spy = vi.hoisted(() => ({ calls: [] as Array<[string, Record<string, unknown>]>, reply: null as unknown, checks: {} as unknown, fail: false }));
+const spy = vi.hoisted(() => ({
+   calls: [] as Array<[string, Record<string, unknown>]>,
+   reply: null as unknown,
+   checks: {} as unknown,
+   hang: false,
+   reads: 0,
+   fail: false
+}));
 vi.mock('@/lib/supabase/client', () => ({
    getSupabaseBrowserClient: () => ({
       rpc: async (name: string, args: Record<string, unknown>) => {
          // What nobody checked is read when the box opens.
-         if (name === 'admin_paper_checks') return { data: spy.checks, error: null };
+         if (name === 'admin_paper_checks') {
+            spy.reads += 1;
+            return spy.hang ? new Promise(() => undefined) : { data: spy.checks, error: null };
+         }
          spy.calls.push([name, args]);
          return spy.fail ? { data: null, error: { message: 'down' } } : { data: spy.reply, error: null };
       }
@@ -33,6 +43,8 @@ const type = (value: string) =>
 beforeEach(() => {
    spy.calls = [];
    spy.checks = {};
+   spy.hang = false;
+   spy.reads = 0;
    spy.fail = false;
    host = document.body.appendChild(document.createElement('div'));
    root = createRoot(host);
@@ -68,7 +80,9 @@ describe('papers pass', () => {
       spy.reply = { rule_on: true, pass: null };
       spy.checks = {
          not_checked: {
-            u1: [{ paper: 'statement', app: 'maya', sent_at: '2026-01-09T03:00:00Z', gambling_photos: 7, gambling_unchecked: 7, auto: false }]
+            u1: [
+               { paper: 'statement', app: 'maya', sent_at: '2026-01-09T03:00:00Z', gambling_photos: 7, gambling_unchecked: 7, auto: false }
+            ]
          }
       };
       await show();
@@ -77,6 +91,28 @@ describe('papers pass', () => {
       expect(host.textContent).toContain('Maya history, Jan 9: 7 of 7 photos not checked for bettingAllow it anyway?');
       await type('paid in cash');
       expect(button('Allow one loan').disabled).toBe(false);
+   });
+
+   it('waits for the answer, but not for good; and reads again when it is opened again', async () => {
+      vi.useFakeTimers();
+      try {
+         spy.reply = { rule_on: true, pass: null };
+         spy.hang = true;
+         await show();
+         await click('Let them send without papers');
+         await type('paid in cash');
+         expect(host.textContent).toContain('Checking what nobody looked at…');
+         expect(button('Allow one loan').disabled).toBe(true);
+         await act(async () => vi.advanceTimersByTime(15_000));
+         expect(host.textContent).toContain('Our checks: could not be loadedAllow it anyway?');
+         expect(button('Allow one loan').disabled).toBe(false);
+         await click('Cancel');
+         await click('Let them send without papers');
+         expect(spy.reads).toBe(2);
+         expect(host.textContent).toContain('Checking what nobody looked at…');
+      } finally {
+         vi.useRealTimers();
+      }
    });
 
    it('a save that fails says so and keeps the reason', async () => {

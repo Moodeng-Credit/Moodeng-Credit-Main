@@ -3754,7 +3754,7 @@ export async function adminPaperChecks(userIds: string[]): Promise<PaperChecksLo
       const data = (await requireOk(
          getSupabaseBrowserClient().rpc('admin_paper_checks' as never, { p_users: userIds } as never)
       )) as Partial<PaperChecksLoad> | null;
-      return { people: data?.people ?? {}, not_checked: data?.not_checked ?? {} };
+      return { people: data?.people ?? {}, not_checked: data?.not_checked ?? {}, at: data?.at ?? null };
    } catch (err) {
       console.warn('paper checks not loaded', err);
       return { people: {}, not_checked: {}, failed: true };
@@ -3763,8 +3763,8 @@ export async function adminPaperChecks(userIds: string[]): Promise<PaperChecksLo
 
 /** Approve from "Started, not sent": the team's papers pass (public.papers_pass_set, one loan, 7 days). A request parked
  * for papers goes on the board at once; an unsent one may be sent without more papers. The borrower is not told. */
-export async function giveRequestPass(userId: string, reason: string): Promise<void> {
-   await adminRequestApprove(userId, reason);
+export async function giveRequestPass(userId: string, reason: string, seenAt?: string | null): Promise<void> {
+   await adminRequestApprove(userId, reason, seenAt);
 }
 
 /** Every request in motion, one row per person (public.admin_request_pipeline). */
@@ -3783,10 +3783,14 @@ export type RequestApproveResult = {
    request: { id: string; hold: string | null } | null;
 };
 /** Approve (public.admin_request_approve): the papers pass when a paper is still not done, "Looks good" on every team
- * link still waiting, then the hold is checked again. A parked request goes on the board unless something else holds it. */
-export async function adminRequestApprove(userId: string, reason: string): Promise<RequestApproveResult> {
+ * link still waiting, then the hold is checked again. A parked request goes on the board unless something else holds it.
+ * `seenAt` = when the warnings on the screen were read (PaperWarnings.tsx): the approval settles only what came before. */
+export async function adminRequestApprove(userId: string, reason: string, seenAt?: string | null): Promise<RequestApproveResult> {
    const data = await requireOk(
-      getSupabaseBrowserClient().rpc('admin_request_approve' as never, { p_user: userId, p_reason: reason } as never)
+      getSupabaseBrowserClient().rpc(
+         'admin_request_approve' as never,
+         { p_user: userId, p_reason: reason, ...(seenAt ? { p_seen_at: seenAt } : {}) } as never
+      )
    );
    return data as RequestApproveResult;
 }

@@ -89,12 +89,14 @@ export type FileOut = {
    gambling?: PhotoMark;
    /** How much was bet, from the photo read or a long PDF's text (betSize.ts). For the team too, never in the reply. */
    bet?: BetSize;
+   /** A long PDF: not every page was read, and its text could not be searched for betting names. For the team too. */
+   names_unchecked?: boolean;
 };
 export type StatementReadReply =
    | { ok: false; error: string }
    | {
         ok: true;
-        files: Array<Omit<FileOut, 'gambling' | 'bet'> & { doc_word?: string | null; doc_kind?: DocKind | null }>;
+        files: Array<Omit<FileOut, 'gambling' | 'bet' | 'names_unchecked'> & { doc_word?: string | null; doc_kind?: DocKind | null }>;
         problem: Problem | null;
         doc_word: string | null;
         /** What a wrong document was (home screen, receipt, QR, ID…); null when not a wrong document. */
@@ -344,6 +346,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
             const found = await (deps.gamblingNames?.(got.bytes, password, account.names) ?? Promise.resolve(null)).catch(() => null);
             const names = Array.isArray(found) ? found : (found?.names ?? []);
             longPdfNames.push(...names);
+            // Not searched, and no page photos read either: nobody has seen those pages (app_private.paper_not_checked says so).
+            if (!found && !base.gambling) base.names_unchecked = true;
             if (names.length && found && !Array.isArray(found) && found.bet) base.bet = found.bet;
          }
          password = null;
@@ -475,7 +479,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    return {
       ok: true,
       // Without the betting marks: the borrower is never told what was looked for.
-      files: results.map(({ out: { gambling: _marks, bet: _bet, ...out }, docWord, docKind }) => ({ ...out, doc_word: docWord, doc_kind: docKind })),
+      files: results.map(({ out: { gambling: _marks, bet: _bet, names_unchecked: _unchecked, ...out }, docWord, docKind }) => ({ ...out, doc_word: docWord, doc_kind: docKind })),
       problem: worst,
       doc_word: worstFile?.docWord ?? null,
       doc_kind: worst === 'wrong_doc' ? (worstFile?.docKind ?? 'other') : null,

@@ -177,8 +177,13 @@ Since 2026-12-25 the 30-minute sweep finds those histories (the last 60 days) an
   hours (`borrower_statements.photo_check_tries` / `photo_check_at`). After that the line stays and a person looks.
 - The card with the Approve button says which photos are still open and which names were found late, first in "What our
   checks found" and again before the yes ("Approve anyway?"). It never stops an approval. The same lines stand above "Allow one loan" and
-  "Looks good" (`src/app/admin/PaperWarnings.tsx`). They cover money histories, proofs of income and proof links. It reads
-  `public.admin_paper_checks` (`not_checked`); the words are in `src/app/admin/paperCheckLines.ts`.
+  "Looks good" (`src/app/admin/PaperWarnings.tsx`). They cover money histories (also PDF pages nobody read), proofs of income (also one still being read, or
+  stuck), proof links and history photos from the sign-up interview. It reads `public.admin_paper_checks`
+  (`not_checked`); the words are in `src/app/admin/paperCheckLines.ts`.
+- The warnings are read again each time an Approve form opens, and on the proof links after Refresh and every action. The
+  button waits for them, or for "could not be loaded". Approve sends the time of that read (`seen_at` on the audit row
+  `request_approved`): it settles only what came in before it. From when on an approval settles a line at all is
+  `live_since` in `app_private.paper_not_checked`.
 - By hand: `kyc-cross-check {"statement_photo_recheck": "<statement id>", "dry": true}` reads them, says it and changes
   nothing. `"run"` instead of an id does what the sweep does. `"start": true` starts one history now, or says
   why not.
