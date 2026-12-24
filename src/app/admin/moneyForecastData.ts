@@ -23,6 +23,6 @@ export async function loadForecast(): Promise<ForecastInput> {
       covered: new Map(plans.flatMap((p) => (p.started_at ? [[p.old_loan.id, p.started_at] as const] : []))),
       mahjidCodeId: code.data.id,
       // Unreadable marks leave no loan out.
-      leftOut: new Set((marks.data ?? []).map((mark) => mark.loan_id as string))
+      leftOut: new Set((marks.data ?? []).map((mark: { loan_id: string }) => mark.loan_id))
    };
 }
