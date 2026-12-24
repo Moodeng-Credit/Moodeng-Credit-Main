@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { type GoalCheck, goalCheckView } from '@/app/admin/goalCheck';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
+import { newPeople } from '@/app/admin/rulesMap/mapPeople';
 import RulesMap from '@/app/admin/rulesMap/RulesMap';
 import { type HearChecks, hearCheckView, type SecondListen, secondListenView } from '@/app/admin/secondListen';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -275,15 +276,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
       ...(focused ? [focused] : []),
       ...rows.filter((r) => r !== focused && (!onlySignedUp || r.user_id) && (!onlyToCheck || !r.team_decision))
    ];
-   const mapPeople = useMemo(
-      () =>
-         rows.map((r) => ({
-            id: r.id,
-            name: r.name,
-            note: `${r.team_decision === 'good' ? 'yes' : r.team_decision === 'not_fit' ? 'no' : 'waiting'}${r.score === null ? '' : `, ${r.score} of 100`}`
-         })),
-      [rows]
-   );
+   const mapPeople = useMemo(() => newPeople(rows), [rows]);
    const signedUp = rows.filter((r) => r.user_id).length;
    const toCheck = rows.filter((r) => !r.team_decision && (!onlySignedUp || r.user_id)).length;
 

@@ -7,6 +7,7 @@ import IndonesiaBadge from '@/components/IndonesiaBadge';
 
 import AdminDeadline from './AdminDeadline';
 import { type ComingDueLoan, connectBorrower, listComingDueLoans, nudgeBorrower } from './adminSupabase';
+import { contactFirst, contactOrder } from './comingDueModel';
 
 type BucketId = 'overdue' | 'due3' | 'due7' | 'due10' | 'due14' | 'due30' | 'upcoming';
 
@@ -151,7 +152,7 @@ export default function ComingDueSection({
 
    const shown = useMemo(() => {
       const q = search.trim().toLowerCase();
-      return loans
+      const found = loans
          .filter((l) => activeBucket.test(l.days_until_due))
          .filter((l) => {
             if (!q) return true;
@@ -166,7 +167,9 @@ export default function ComingDueSection({
             ];
             return fields.some((f) => (f ?? '').toLowerCase().includes(q));
          });
+      return contactOrder(found);
    }, [loans, activeBucket, search]);
+   const firstCount = shown.filter(contactFirst).length;
 
    const totalOutstanding = useMemo(() => shown.reduce((sum, l) => sum + l.outstanding, 0), [shown]);
 
@@ -253,6 +256,13 @@ export default function ComingDueSection({
             {shown.length} loan{shown.length === 1 ? '' : 's'} in view · {money(totalOutstanding)} outstanding
          </div>
 
+         {firstCount ? (
+            <p className="text-sm font-medium text-[#a89bb8]">
+               <b className="text-white">Contact first ({firstCount}):</b> new borrowers with 7 days or less to go and the loan still open. Loans like
+               that were paid back much less often than those of older borrowers. The rest is by due date.
+            </p>
+         ) : null}
+
          {error ? <div className="rounded-2xl border border-red-900 bg-red-950/40 p-4 text-lg font-bold text-red-300">{error}</div> : null}
 
          {shown.length ? (
@@ -281,6 +291,7 @@ export default function ComingDueSection({
                                  >
                                     {countdownLabel(l.days_until_due)}
                                  </span>
+                                 {contactFirst(l) ? <span className="mt-1 block text-xs font-bold text-amber-300">Contact first</span> : null}
                               </AdminLiveRow>
                            </td>
                            <td className="px-4 py-3 text-sm font-medium text-[#a89bb8]">

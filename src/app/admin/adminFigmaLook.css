@@ -424,6 +424,9 @@ html.admin-figma .text-\[\#c9a6ff\] {
 html.admin-figma .text-\[\#c9a7ff\] {
    color: #6010d2;
 }
+html.admin-figma .text-\[\#c9a8ff\] {
+   color: #6010d2;
+}
 html.admin-figma .text-\[\#c9b8ff\] {
    color: #6010d2;
 }
@@ -665,6 +668,9 @@ html.admin-figma .bg-purple-950\/60 {
    background-color: #efe6ff;
 }
 html.admin-figma .bg-red-500\/10 {
+   background-color: #ffd5db;
+}
+html.admin-figma .bg-red-500\/15 {
    background-color: #ffd5db;
 }
 html.admin-figma .bg-red-500\/20 {
