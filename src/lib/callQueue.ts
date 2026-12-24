@@ -7,7 +7,10 @@ import { borrowerDueNow } from '@/lib/feeDiscount';
 import { parseRepaymentSchedule } from '@/lib/repaymentSchedule';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-/** due: has to pay today or in the next 2 days; only on the follow-up helper's Calls tab (20261221140000). */
+/**
+ * due: has to pay soon. For the team: new borrowers, today to 7 days ahead (20261225180000). On the follow-up helper's
+ * Calls tab: her own people, today to 2 days ahead (20261221140000).
+ */
 export type CallKind = 'asked' | 'promised' | 'due' | 'silent';
 export type CallLine = 'messenger' | 'whatsapp' | 'call';
 export type CallOutcome = 'reached' | 'no_answer' | 'wrong_number';
@@ -38,7 +41,7 @@ export type CallRow = {
    tried: number;
    /** "promised" rows: the day they promised on the earlier call. */
    promised_on: string | null;
-   /** "due" rows: 0 = today, 1 = tomorrow, 2 (the loan's own timezone, as on the Soon card). */
+   /** "due" rows: 0 = today, 1 = tomorrow, up to 7 (the loan's own timezone, as on the Soon card). */
    days_left?: number;
    /** Signed up with Mahjid's code or not; only on the follow-up helper's Calls tab (20261223090000). */
    by_mahjid?: boolean;
@@ -325,7 +328,7 @@ export const previewCallRows = (now: Date): CallRow[] => [
    }
 ];
 
-/** Her Calls tab: the same people plus two who have to pay soon, in the server's order (before "late, no reply"). */
+/** The same people plus two who have to pay soon, in the server's order (before "late, no reply"): her Calls tab and ours. */
 export const previewHelperCallRows = (now: Date): CallRow[] => {
    const rows = previewCallRows(now);
    const due = (n: number, patch: Partial<CallRow>): CallRow => ({
