@@ -96,7 +96,7 @@ export const onlyProofHolds = (holds: readonly string[] | null | undefined) => (
 export type IntakeMismatch = {
    saidPhp: number;
    shownPhp: number | null;
-   answer: 'proof_right' | 'sales' | 'cash' | 'other_account' | null;
+   answer: 'proof_right' | 'sales' | 'cash' | 'other_account' | 'not_right' | null;
    again: 'proof_right' | 'sales' | 'cash' | null;
    keptPhp: number | null;
 };
@@ -313,6 +313,9 @@ const callLinesOf = (a: IntakeAnswers, reads: IntakeReads): string[] => {
    const mismatch = Boolean(a.band && shown && shownBand(a, reads) !== a.band);
    if (mismatch && a.band)
       out.push(`Your ${noun} shows about ${peso(shown!.monthly_php as number)} a month, not ${BANDS[a.band].short} — right?`);
+   // THEY EXPLAINED THEIR PAYDAYS (2026-12-24): the figure was worked out again on those days, from the same papers.
+   const own = readFor(a, reads, 'gcash')?.pay_explained ?? readFor(a, reads, 'proof')?.pay_explained;
+   if (own) out.push(`You’re paid on day ${joinWords(own.days.map(String))} of the month; on those days your papers show about ${peso(own.php)} a month — right?`);
    // UNNAMED NIGHT PAYMENTS (2026-12-13): a question only (never a flag or a hold): the lines carry no name.
    const night = readFor(a, reads, 'gcash')?.history?.night_pays ?? readFor(a, reads, 'proof')?.history?.night_pays;
    if (night) out.push(`Your history shows ${night.count} payments between midnight and 6 AM (${peso(night.total)}) — what are they for?`);
