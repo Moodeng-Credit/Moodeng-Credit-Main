@@ -1,0 +1,223 @@
+import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
+
+import { postStuckPeople, sinceWords, stuckPost, type StuckRow } from './stuckPeople.ts';
+
+const NOW = Date.parse('2026-12-25T02:10:00Z');
+const ago = (days: number) => new Date(NOW - days * 86_400_000).toISOString();
+// Made-up people.
+const row = (id: string, more: Partial<StuckRow> = {}): StuckRow => ({
+   user_id: `id-${id}`,
+   username: `borrower-${id}`,
+   name: `Ana ${id}`,
+   stage: 'decision',
+   since: ago(3),
+   whose: 'us',
+   team_line: 'Graded 3 days ago, waiting for your yes or no.',
+   ...more
+});
+const urls = (keyboard: unknown) => JSON.stringify(keyboard).match(/https:[^"]+/g) ?? [];
+
+Deno.test('nobody stuck = no post', () => assertEquals(stuckPost([], NOW), null));
+
+Deno.test('our move comes first, longest wait on top, with the day and how long', () => {
+   const post = stuckPost(
+      [row('Reyes', { since: ago(2) }), row('Cruz', { since: '2026-10-02T03:33:00Z' }), row('Lim', { whose: 'them', stage: 'signup' })],
+      NOW
+   )!;
+   assert(post.text.startsWith('🧭 Who is stuck, Dec 25\n3 people · your move 2 · their move 1'));
+   assert(post.text.includes('1. Ana Cruz, since Oct 2 (84 days)\n   Graded 3 days ago, waiting for your yes or no.'));
+   assert(post.text.indexOf('Ana Cruz') < post.text.indexOf('Ana Reyes'));
+   assert(post.text.indexOf('Your move') < post.text.indexOf('Waiting for them'));
+});
+
+Deno.test('a sentence that carries its own day does not get a second one', () => {
+   const post = stuckPost(
+      [
+         row('Cruz', {
+            since: '2026-10-02T03:33:00Z',
+            team_line: 'Request for $12345 held since Oct 2 (84 days): something new, a person must look.'
+         })
+      ],
+      NOW
+   )!;
+   assertEquals(post.text.match(/84 days/g)?.length, 1);
+});
+
+Deno.test('waiting for them is a count per step with the three longest, and a new step still shows', () => {
+   const rows = [1, 2, 3, 4].map((n) => row(`S${n}`, { whose: 'them', stage: 'signup', since: ago(n) }));
+   const post = stuckPost([...rows, row('New', { whose: 'them', stage: 'some_step' })], NOW)!;
+   assert(post.text.includes('• First questions not finished: 4\n   Longest: Ana S4 (4 days), Ana S3 (3 days), Ana S2 (2 days)'));
+   assert(!post.text.includes('Ana S1'));
+   assert(post.text.includes('• some step: 1'));
+   assert(post.text.includes('nobody waits for you'));
+});
+
+Deno.test('our system and booked calls are counted apart', () => {
+   const post = stuckPost(
+      [
+         row('A', { whose: 'system', stage: 'grading', team_line: 'Our AI has not graded it.' }),
+         row('B', { whose: 'nobody', stage: 'call' })
+      ],
+      NOW
+   )!;
+   assert(post.text.includes('our system 1 · call booked 1'));
+   assert(post.text.includes('⚙️ Our system has to finish (1)\n• Ana A, since'));
+});
+
+Deno.test('a long list stays one short post that says how many more', () => {
+   const rows = Array.from({ length: 60 }, (_, n) => row(`${n} ${'Long '.repeat(20)}`, { since: ago(n), team_line: 'word '.repeat(200) }));
+   const post = stuckPost([...rows, ...rows.map((r) => ({ ...r, whose: 'them', stage: 'form' }))], NOW)!;
+   assert(post.text.length <= 3600, String(post.text.length));
+   assert(/\+5\d more in the full list/.test(post.text));
+});
+
+Deno.test('the people who did not fit are named by what they wait for', () => {
+   const old = Array.from({ length: 9 }, (_, n) => row(`${n}`, { since: ago(30 + n) }));
+   const post = stuckPost(
+      [...old, row('Held', { stage: 'team_check', since: ago(0) }), row('Odd', { stage: 'some_step', since: ago(1) })],
+      NOW
+   )!;
+   assert(post.text.includes('+3 more in the full list: 1 yes or no, 1 some step, 1 held request'));
+});
+
+Deno.test('an answer nobody has looked at, a paper they cannot get and a payout get their own words', () => {
+   const old = Array.from({ length: 8 }, (_, n) => row(`${n}`, { since: ago(30 + n) }));
+   const post = stuckPost(
+      [
+         ...old,
+         row('Answer', { since: ago(1), blocker: 'answer_not_read' }),
+         row('Cannot', { since: ago(1), stage: 'papers', blocker: 'paper_cannot_get' }),
+         row('Payout', { since: ago(1), stage: 'team_check', blocker: 'team_check_id_payout_in_progress' })
+      ],
+      NOW
+   )!;
+   assert(post.text.includes('1 answer nobody has looked at'));
+   assert(post.text.includes('1 cannot get a paper'));
+   assert(!post.text.includes('papers to check'));
+   assert(post.text.includes('1 payout to check'));
+   assert(!post.text.includes('held request'));
+});
+
+Deno.test('someone who cannot get the paper is in the post with the sentence, even waiting on a link', () => {
+   const line = 'Loan form for $12345 not sent: they say they cannot get electric bill (told us Dec 9). You decide what they can send instead.';
+   const post = stuckPost([row('Cannot', { stage: 'asked', blocker: 'paper_cannot_get', team_line: line }), row('B', { whose: 'them', stage: 'papers' })], NOW)!;
+   assert(post.text.includes(`   ${line}`));
+   assert(post.text.includes('your move 1 · their move 1'));
+});
+
+Deno.test('a slot they did not confirm and a request that ran out are counted inside their step', () => {
+   const them = (id: string, stage: string, blocker: string) => row(id, { whose: 'them', stage, blocker });
+   const post = stuckPost(
+      [
+         them('A', 'book_call', 'call_slot_released'),
+         them('B', 'book_call', 'call_slot_released'),
+         them('C', 'book_call', 'call_not_booked'),
+         them('D', 'form', 'request_expired'),
+         them('E', 'papers', 'paper_missing')
+      ],
+      NOW
+   )!;
+   assert(post.text.includes('• Have to book a call: 3 (2 did not confirm the last one)'));
+   assert(post.text.includes('• Approved, no open request: 1 (1 their request ran out)'));
+   assert(post.text.includes('• Papers missing: 1\n'));
+   assert(!post.text.includes('none booked'));
+});
+
+Deno.test('no "@name" and no email reaches the post, and it opens the list and the people', () => {
+   const post = stuckPost(
+      [row('A', { name: null, username: '@borrower-a', team_line: 'linked to @borrower-b, a@example.com' }), row('B')],
+      NOW
+   )!;
+   assert(!post.text.includes('@'));
+   assertEquals(urls(post.keyboard), [
+      'https://moodeng.app/admin/stuck',
+      'https://moodeng.app/admin/user/id-A',
+      'https://moodeng.app/admin/user/id-B'
+   ]);
+   assert(!JSON.stringify(post.keyboard).includes('@'));
+   assertEquals(urls(stuckPost([row('A')], NOW)!.keyboard).length, 2);
+});
+
+Deno.test('odd rows never break it', () => {
+   assertEquals(sinceWords({ since: null }, NOW), null);
+   assertEquals(sinceWords({ since: 'not a day' }, NOW), null);
+   const post = stuckPost(
+      [row('A', { name: ' ', username: null, since: null, team_line: null }), row('B', { whose: 'them', stage: 'form', since: null })],
+      NOW
+   )!;
+   assert(post.text.includes('1. No name\n   Open the person to see why.'));
+   assert(post.text.includes('Longest: Ana B'));
+});
+
+// ── the door ──
+type Setting = { key: string; value: string };
+const fake = (settings: Setting[], rows: unknown, fail: { rpc?: string; settings?: string } = {}) => {
+   const saved: Setting[] = [];
+   const rpcs: Array<[string, unknown]> = [];
+   const svc = {
+      from: () => ({
+         select: () => ({
+            in: (_: string, keys: string[]) =>
+               Promise.resolve(
+                  fail.settings
+                     ? { data: null, error: { message: fail.settings } }
+                     : { data: settings.filter((s) => keys.includes(s.key)), error: null }
+               )
+         }),
+         upsert: (s: Setting) => {
+            saved.push(s);
+            return Promise.resolve({ error: null });
+         }
+      }),
+      rpc: (name: string, args: unknown) => {
+         rpcs.push([name, args]);
+         return Promise.resolve(fail.rpc ? { data: null, error: { message: fail.rpc } } : { data: rows, error: null });
+      }
+   };
+   const sent: Array<{ chat: unknown; text: string }> = [];
+   const send = (chat: unknown, text: string) => {
+      sent.push({ chat, text });
+      return Promise.resolve({});
+   };
+   // deno-lint-ignore no-explicit-any
+   return { svc: svc as any, send: send as any, sent, saved, rpcs };
+};
+const CHAT = { key: 'prescreen_chat_id', value: '-1' };
+
+Deno.test('dry returns the text and sends and saves nothing, also when switched off', async () => {
+   const f = fake([CHAT, { key: 'stuck_post', value: 'off' }], [row('A')]);
+   const out = (await postStuckPeople(f.svc, { dry: true, daily: true, now: NOW, send: f.send })) as { dry?: boolean; text?: string };
+   assertEquals(out.dry, true);
+   assert(out.text?.includes('Ana A'));
+   assertEquals([f.sent.length, f.saved.length], [0, 0]);
+   assertEquals(f.rpcs, [['admin_stuck_people', { p_days: 45 }]]);
+});
+
+Deno.test('the daily run posts once a Bangkok day, to its own chat when set', async () => {
+   const f = fake([CHAT, { key: 'stuck_post_chat_id', value: '-2' }], [row('A')]);
+   await postStuckPeople(f.svc, { daily: true, now: NOW, send: f.send });
+   assertEquals(
+      f.sent.map((s) => s.chat),
+      ['-2']
+   );
+   assertEquals(f.saved, [{ key: 'stuck_post_last_day', value: '2026-12-25' }]);
+   const again = fake([CHAT, ...f.saved], [row('A')]);
+   await postStuckPeople(again.svc, { daily: true, now: NOW, send: again.send });
+   assertEquals(again.sent.length, 0);
+   // by hand it goes out again, and does not use up the daily one
+   await postStuckPeople(again.svc, { now: NOW, send: again.send });
+   assertEquals([again.sent.length, again.saved.length], [1, 0]);
+});
+
+Deno.test('off, unread settings or an unread list = nothing sent', async () => {
+   for (const f of [
+      fake([CHAT, { key: 'stuck_post', value: 'off' }], [row('A')]),
+      fake([CHAT], [row('A')], { settings: 'down' }),
+      fake([CHAT], null, { rpc: 'down' }),
+      fake([], [row('A')]),
+      fake([CHAT], [])
+   ]) {
+      await postStuckPeople(f.svc, { daily: true, now: NOW, send: f.send });
+      assertEquals([f.sent.length, f.saved.length], [0, 0]);
+   }
+});
