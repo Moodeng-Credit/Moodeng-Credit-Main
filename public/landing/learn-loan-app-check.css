@@ -1,0 +1,226 @@
+/* /loan-app-check (2026-12-25). Needs credit-record.css and learn.css.
+   1. A clipboard: five printed questions, one paper slip under each. A slip lies face down and turns
+      over in its own place, then a yellow stamp lands on it.
+   2. A bin you can use.  3. The five questions as a card to keep.
+   ".lac-ready" on <html> means the script is running. Without it every slip is face up. */
+
+/* ---------- First screen: the clipboard ---------- */
+.lac-hero { overflow: visible; padding: 18px 0 44px; }
+.lac-hero-in { display: grid; gap: 26px; width: min(100% - 28px, 560px); margin: 0 auto; }
+.lac-copy { display: grid; gap: 13px; padding: 0 6px; }
+.lac-copy .lm-act { margin-top: 3px; }
+
+.lac-board { position: relative; border-radius: 22px; background: #8b6240; padding: 34px 9px 10px; box-shadow: inset 0 0 0 1.5px #a37a55, inset 0 -5px 0 #704d30, 0 24px 50px rgb(0 0 0 / 0.45); }
+.lac-clip { position: absolute; left: 50%; top: -20px; z-index: 6; width: 164px; height: auto; transform: translateX(-50%); overflow: visible; filter: drop-shadow(0 5px 5px rgb(20 18 22 / 0.35)); }
+.lac-clip .c1 { fill: none; stroke: #b9b2a4; stroke-width: 8; }
+.lac-clip .c2 { fill: #d9d3c6; stroke: #a59d8d; stroke-width: 1.5; }
+.lac-clip .c3 { stroke: #a59d8d; stroke-width: 2.5; stroke-linecap: round; }
+.lac-clip .c4 { fill: #8f8778; }
+
+.lac-sheet { overflow: clip; border-radius: 6px 6px 12px 12px; background: #f6f2e8; color: #141216; padding: 32px 0 20px; }
+.lac-form { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 18px; padding: 0 16px 14px; }
+.lac-form h2 { font-family: var(--lm-display); font-size: 1.36rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.012em; }
+.lac-form p { display: flex; flex: 1 1 170px; gap: 9px; border-bottom: 1.5px solid #141216; padding-bottom: 3px; font-size: 15px; }
+.lac-form p span { color: #5f594d; font-weight: 600; }
+.lac-form p b { font-weight: 800; }
+
+.lac-tally { position: sticky; top: var(--lac-top, 58px); z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #f6f2e8; border-block: 1.5px solid #d9d0bb; padding: 9px 16px; }
+.lac-tally ol { display: flex; gap: 5px; }
+.lac-tally li { position: relative; display: grid; place-items: center; width: 26px; height: 26px; }
+.lac-tally li svg { grid-area: 1 / 1; width: 100%; height: 100%; fill: transparent; stroke: #8d8574; stroke-width: 2.4; stroke-dasharray: 3.4 3.8; }
+.lac-tally li .lac-mini-tick { width: 52%; height: 52%; stroke-dasharray: none; opacity: 0; }
+.lac-tally li.is-on svg { fill: #ffd43b; stroke: none; }
+.lac-tally li.is-on .lac-mini-tick { fill: none; opacity: 1; }
+.lac-ready .lac-tally li.is-on { animation: lac-mini 0.42s var(--lm-pop) both; }
+.lac-tally p { font-size: 15px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lac-tally p b { font-weight: 800; }
+@keyframes lac-mini { 0% { transform: scale(0.4) rotate(-30deg); } 100% { transform: none; } }
+
+.lac-rows { counter-reset: lac; display: grid; gap: 28px; padding: 24px 14px 0; }
+.lac-q { counter-increment: lac; display: grid; grid-template-columns: 1.15em minmax(0, 1fr); padding: 0 44px 0 2px; font-family: var(--lm-display); font-size: 1.3rem; font-weight: 800; line-height: 1.12; letter-spacing: -0.012em; text-wrap: balance; }
+.lac-q::before { content: counter(lac); color: #6b6455; }
+
+/* One slip. Both faces share one grid cell, so the slip is as tall as its answer from the start
+   and nothing below it moves when it turns. */
+.lac-slip { position: relative; margin-top: 11px; perspective: 1100px; transform: rotate(var(--tilt, 0deg)); }
+.lac-row:nth-child(1) { --tilt: -0.7deg; }
+.lac-row:nth-child(2) { --tilt: 0.6deg; }
+.lac-row:nth-child(3) { --tilt: -0.4deg; }
+.lac-row:nth-child(4) { --tilt: 0.8deg; }
+.lac-row:nth-child(5) { --tilt: -0.5deg; }
+.lac-turn { display: grid; transform-style: preserve-3d; }
+.lac-answer, .lac-cover { grid-area: 1 / 1; border-radius: 5px; -webkit-backface-visibility: hidden; backface-visibility: hidden; box-shadow: 0 1px 2px rgb(20 18 22 / 0.16), 0 8px 18px rgb(20 18 22 / 0.12); }
+.lac-answer { align-content: center; min-height: 84px; background: #fffdf8; padding: 14px 16px 15px; font-size: 16px; font-weight: 500; line-height: 1.42; color: var(--lm-soft); text-wrap: pretty; }
+.lac-answer b { display: block; padding-right: 34px; font-family: var(--lm-display); font-size: 1.24rem; font-weight: 800; line-height: 1.16; letter-spacing: -0.012em; color: #141216; }
+/* Face down it is the inside of a bank envelope: a printed pattern and a window. */
+.lac-cover { display: none; place-items: center; background-color: #ddd5c3; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='16' fill='none' stroke='%23141216' stroke-opacity='.3' stroke-width='1.1'%3E%3Cpath d='M0 4q6-6 12 0t12 0M0 12q6-6 12 0t12 0M0 4q6 6 12 0t12 0M0 12q6 6 12 0t12 0'/%3E%3C/svg%3E"); transform: rotateX(180deg); }
+.lac-cover span { display: inline-flex; align-items: center; gap: 8px; border-radius: 5px; background: #fffdf8; padding: 8px 13px 8px 15px; font-size: 15px; font-weight: 800; box-shadow: inset 0 0 0 1.5px rgb(20 18 22 / 0.2); }
+.lac-cover svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.lac-stamp { --s: 54px; --r: 9deg; position: absolute; right: -7px; top: -25px; z-index: 2; pointer-events: none; filter: drop-shadow(0 2px 2px rgb(20 18 22 / 0.18)); }
+.lac-row:nth-child(even) .lac-stamp { --r: -11deg; }
+.lac-hit { position: absolute; inset: 0; z-index: 3; width: 100%; border: 0; border-radius: 5px; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.lm .lac-hit:focus-visible { outline-color: #141216; border-radius: 5px; }
+.lac-end { margin: 26px 16px 0; border-top: 1.5px dashed #b9ae97; padding-top: 15px; font-size: 15.5px; font-weight: 600; line-height: 1.5; }
+.lac-end a { display: inline-block; padding: 11px 0; white-space: nowrap; }
+.lm .lac-end a:focus-visible { outline-color: #141216; }
+
+.lac-ready .lac-cover { display: grid; }
+.lac-ready .lac-turn { transform: rotateX(180deg); transition: transform 0.78s cubic-bezier(0.5, 0, 0.18, 1); }
+.lac-ready .lac-row.is-open .lac-turn { transform: none; }
+.lac-ready .lac-answer { visibility: hidden; transition: visibility 0s 0.5s; }
+.lac-ready .lac-row.is-open .lac-answer { visibility: visible; transition-delay: 0s; }
+.lac-ready .lac-row.is-open .lac-slip { animation: lac-lift 0.78s ease-in-out; }
+.lac-ready .lac-stamp { opacity: 0; transition: opacity 0.12s; }
+.lac-ready .lac-row.is-open .lac-stamp { opacity: 1; animation: cr-thump 0.46s var(--lm-pop) 0.62s both; }
+.lac-ready .lac-hit:hover ~ .lac-turn .lac-cover span { box-shadow: inset 0 0 0 1.5px #141216; }
+/* Put back face down while nobody can see it. */
+.lac-ready .lac-board.is-quiet * { transition: none !important; animation: none !important; }
+@keyframes lac-lift { 0%, 100% { transform: rotate(var(--tilt, 0deg)); } 35% { transform: translateY(-7px) rotate(calc(var(--tilt, 0deg) * -1.6)) scale(1.025); } }
+
+@media (min-width: 700px) and (max-width: 1023px) {
+   .lac-hero { padding: 40px 0 64px; }
+   .lac-hero-in { gap: 44px; }
+}
+@media (min-width: 1024px) {
+   .lac-hero { padding: 0 0 92px; }
+   .lac-hero-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 72px; align-items: start; width: min(100% - 112px, 1320px); }
+   /* The words stay; the board scrolls past them. */
+   .lac-copy { position: sticky; top: var(--lac-top, 62px); align-content: center; gap: 24px; min-height: min(calc(100vh - var(--lac-top, 62px)), 820px); padding: 0 0 40px; }
+   .lac-copy .lm-h1 { font-size: clamp(4rem, 5.9vw, 5.3rem); }
+   .lac-board { margin-top: 58px; border-radius: 30px; padding: 50px 16px 18px; }
+   .lac-clip { top: -30px; width: 232px; }
+   .lac-sheet { padding: 48px 0 32px; }
+   .lac-form { padding: 0 34px 20px; }
+   .lac-form h2 { font-size: 1.9rem; }
+   .lac-form p { flex-basis: 220px; font-size: 1.06rem; }
+   .lac-tally { padding: 12px 34px; }
+   .lac-tally ol { gap: 8px; }
+   .lac-tally li { width: 34px; height: 34px; }
+   .lac-tally p { font-size: 1.06rem; }
+   .lac-rows { gap: 40px; padding: 36px 32px 0; }
+   .lac-q { font-size: 1.62rem; padding-right: 60px; }
+   .lac-slip { margin-top: 15px; }
+   .lac-answer { min-height: 116px; padding: 20px 26px 22px; font-size: 1.12rem; }
+   .lac-answer b { padding-right: 50px; font-size: 1.62rem; margin-bottom: 3px; }
+   .lac-cover span { font-size: 1.05rem; padding: 10px 17px 10px 19px; }
+   .lac-stamp { --s: 78px; right: -16px; top: -34px; }
+   .lac-end { margin: 38px 34px 0; padding-top: 20px; font-size: 1.05rem; }
+}
+
+/* ---------- The bin ---------- */
+.lac-throw { overflow: hidden; padding-bottom: 56px; }
+.lac-throw .lm-lead { min-height: 1.5em; }
+.lac-stage { position: relative; isolation: isolate; display: grid; justify-items: center; margin-top: 26px; }
+.lac-chips { display: grid; gap: 15px; width: 100%; max-width: 360px; }
+.lac-chips li { display: flex; }
+.lac-chips li:nth-child(2) { justify-content: flex-end; }
+.lac-chip { position: relative; z-index: 4; min-height: 56px; border: 0; background: none; padding: 0; color: #141216; font-family: var(--lm-display); font-size: 1.22rem; font-weight: 800; letter-spacing: -0.01em; line-height: 1.12; text-align: left; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; transform: rotate(var(--r, 0deg)); filter: drop-shadow(0 1px 1px rgb(20 18 22 / 0.2)) drop-shadow(0 7px 10px rgb(20 18 22 / 0.13)); }
+.lac-chip span { display: grid; align-items: center; min-height: 58px; padding: 12px 22px; background: #fff; }
+.lac-chip.is-held { cursor: grabbing; z-index: 6; }
+.lac-chip.is-falling { z-index: 2; }
+.lac-chip.is-gone { visibility: hidden; }
+.lm .lac-chip:focus-visible { outline-color: #141216; outline-offset: 5px; }
+/* a torn note, a till receipt, a chat message */
+.lac-chip--note { --r: -3deg; }
+.lac-chip--note span { background: #fff1b8; padding-bottom: 17px; clip-path: polygon(0 0, 100% 0, 100% 84%, 95% 91%, 90% 85%, 84% 94%, 77% 87%, 70% 95%, 62% 88%, 55% 96%, 47% 89%, 40% 97%, 32% 89%, 25% 98%, 17% 91%, 10% 99%, 4% 93%, 0 100%); }
+.lac-chip--receipt { --r: 2.4deg; }
+.lac-chip--receipt span { padding: 17px 26px; clip-path: polygon(0 7px, 5% 0, 10% 7px, 15% 0, 20% 7px, 25% 0, 30% 7px, 35% 0, 40% 7px, 45% 0, 50% 7px, 55% 0, 60% 7px, 65% 0, 70% 7px, 75% 0, 80% 7px, 85% 0, 90% 7px, 95% 0, 100% 7px, 100% calc(100% - 7px), 95% 100%, 90% calc(100% - 7px), 85% 100%, 80% calc(100% - 7px), 75% 100%, 70% calc(100% - 7px), 65% 100%, 60% calc(100% - 7px), 55% 100%, 50% calc(100% - 7px), 45% 100%, 40% calc(100% - 7px), 35% 100%, 30% calc(100% - 7px), 25% 100%, 20% calc(100% - 7px), 15% 100%, 10% calc(100% - 7px), 5% 100%, 0 calc(100% - 7px)); }
+.lac-chip--bubble { --r: -1.6deg; }
+.lac-chip--bubble span { border-radius: 20px 20px 20px 4px; background: #e6e1d4; }
+
+.lac-bin { position: relative; width: 210px; height: 248px; margin-top: 40px; }
+.lac-bin svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.lac-bin { z-index: auto; }
+.lac-bin-back { z-index: 1; fill: #000; stroke: #3a3440; stroke-width: 4; }
+.lac-bin-front { z-index: 3; pointer-events: none; }
+.lac-bin-front .b { fill: #26222b; }
+.lac-bin-front .r { fill: none; stroke: #4a4352; stroke-width: 5; stroke-linecap: round; }
+.lac-bin-front .l { fill: none; stroke: #4a4352; stroke-width: 5; stroke-linecap: round; }
+.lac-bin-front .k { fill: none; stroke: #26222b; stroke-width: 9; stroke-linecap: round; }
+.lac-lid { transform-origin: 204px 90px; transition: transform 0.34s cubic-bezier(0.5, 0, 0.7, 0.4); }
+.lac-throw.is-lid-up .lac-lid { transform: rotate(66deg); transition: transform 0.42s var(--lm-pop); }
+.lac-throw.is-in .lac-lid { animation: lac-peek 0.9s 0.7s var(--lm-out); }
+.lac-throw.is-lid-up .lac-lid, .lac-throw.is-used .lac-lid { animation: none; }
+/* All three are in: the lid will not quite shut, and two corners stick out. */
+.lac-scraps { opacity: 0; }
+.lac-scraps path { stroke: rgb(20 18 22 / 0.25); stroke-width: 1.5; stroke-linejoin: round; }
+.lac-scraps .s1 { fill: #fff1b8; }
+.lac-scraps .s2 { fill: #fff; }
+.lac-throw.is-full .lac-scraps { opacity: 1; }
+.lac-throw.is-full .lm-lead { visibility: hidden; }
+.lac-throw.is-full:not(.is-lid-up) .lac-lid { transform: rotate(11deg); }
+.lac-throw.is-shaking .lac-bin svg { animation: lac-shake 0.42s linear; transform-origin: 50% 96%; }
+@keyframes lac-peek { 0%, 100% { transform: none; } 40% { transform: rotate(17deg); } }
+@keyframes lac-shake { 0%, 100% { transform: none; } 18% { transform: translateY(3px) rotate(-3.2deg); } 40% { transform: rotate(2.6deg); } 62% { transform: rotate(-1.6deg); } 82% { transform: rotate(0.8deg); } }
+.lac-done { position: absolute; left: 0; right: 0; top: 66px; font-family: var(--lm-display); font-size: clamp(2.1rem, 9vw, 2.7rem); font-weight: 800; line-height: 1; letter-spacing: -0.02em; text-align: center; pointer-events: none; }
+.lac-done.is-on { animation: lac-done 0.55s var(--lm-out) both; }
+@keyframes lac-done { 0% { opacity: 0; transform: translateY(70px) scale(0.7); } 100% { opacity: 1; transform: none; } }
+@media (min-width: 900px) {
+   .lac-throw { padding-bottom: 96px; }
+   .lac-throw-in { display: grid; grid-template-columns: minmax(0, 0.5fr) minmax(0, 1.5fr); gap: 48px; align-items: center; }
+   .lac-stage { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 40px; margin-top: 0; }
+   .lac-chips { gap: 26px; max-width: none; align-self: center; }
+   .lac-chips li:nth-child(1) { padding-left: 6px; }
+   .lac-chips li:nth-child(2) { justify-content: flex-start; padding-left: 110px; }
+   .lac-chips li:nth-child(3) { padding-left: 0; }
+   .lac-chip { font-size: 1.52rem; white-space: nowrap; }
+   .lac-chip span { min-height: 74px; padding: 18px 32px; }
+   .lac-chip--note span { padding-bottom: 24px; }
+   .lac-chip--receipt span { padding: 22px 34px; }
+   .lac-chip:hover span { background-color: #fff; }
+   .lac-chip--note:hover span { background-color: #ffeca0; }
+   .lac-chip--bubble:hover span { background-color: #ddd7c7; }
+   .lac-bin { width: 288px; height: 340px; margin: 60px 90px 0 0; }
+   .lac-done { right: 378px; left: 0; top: 50%; margin-top: -0.5em; font-size: clamp(2.6rem, 4vw, 3.6rem); text-align: left; }
+}
+
+/* ---------- The one large line ---------- */
+.lac-line h2 { max-width: 15ch; font-family: var(--lm-display); font-size: clamp(2.6rem, 12vw, 6rem); font-weight: 800; line-height: 0.98; letter-spacing: -0.025em; text-wrap: balance; }
+.lac-line mark { white-space: nowrap; }
+@media (min-width: 900px) { .lac-line { padding: 132px 0 140px; } .lac-line h2 { max-width: 17ch; } }
+
+/* ---------- The card to keep ---------- */
+.lac-take { scroll-margin-top: 40px; }
+.lac-take-in { display: grid; gap: 24px; }
+.lac-card { border-radius: 14px; background: #fffdf8; padding: 24px 20px 18px; box-shadow: 0 2px 3px rgb(20 18 22 / 0.08), 0 20px 44px rgb(20 18 22 / 0.13); }
+.lac-card h3 { max-width: 15ch; text-wrap: balance; font-family: var(--lm-display); font-size: 1.9rem; font-weight: 800; line-height: 1.02; letter-spacing: -0.02em; }
+.lac-card ol { margin-top: 16px; border-top: 2px solid #141216; }
+.lac-card li { display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; gap: 13px; min-height: 58px; border-bottom: 1px solid var(--lm-line); padding: 9px 0; font-size: 1.03rem; font-weight: 700; line-height: 1.22; letter-spacing: -0.008em; text-wrap: balance; }
+.lac-card li i { width: 26px; height: 26px; border: 2px solid #141216; border-radius: 50%; }
+.lac-card p { margin-top: 15px; font-size: 14.5px; font-weight: 700; color: var(--lm-soft); }
+.lac-save { justify-content: center; }
+.lac-save svg { stroke-width: 2.4; }
+.lac-save:hover svg { transform: translateY(2px); }
+@media (min-width: 900px) {
+   .lac-take-in { grid-template-columns: minmax(0, 1fr) minmax(0, 500px); grid-template-rows: 1fr auto auto 1fr; gap: 30px 90px; }
+   .lac-take-copy { grid-area: 2 / 1; }
+   .lac-save { grid-area: 3 / 1; justify-self: start; }
+   .lac-card { grid-area: 1 / 2 / 5 / 3; padding: 40px 38px 28px; transform: rotate(1.6deg); }
+   .lac-card h3 { font-size: 2.6rem; }
+   .lac-card ol { margin-top: 24px; }
+   .lac-card li { grid-template-columns: 30px minmax(0, 1fr); gap: 18px; min-height: 72px; font-size: 1.28rem; }
+   .lac-card li i { width: 30px; height: 30px; }
+   .lac-card p { margin-top: 22px; font-size: 1rem; }
+}
+
+/* ---------- What we are ---------- */
+.lac-us-in { display: grid; gap: 34px; }
+.lac-us .lm-btn { margin-top: 24px; }
+.lac-book { justify-self: center; width: min(100%, 270px); height: auto; overflow: visible; filter: drop-shadow(0 14px 18px rgb(20 18 22 / 0.16)); }
+.lac-book .cv { fill: #26222b; }
+.lac-book .sp { stroke: #4a4352; stroke-width: 2.5; }
+.lac-book .pg { fill: #f6f2e8; }
+.lac-book .pl { stroke: #cfc5ae; stroke-width: 1.4; }
+.lac-book .tb path { fill: #fff1b8; stroke: #d8c98d; stroke-width: 1.4; }
+.lac-book text { font-family: 'Figtree', sans-serif; font-weight: 800; fill: #141216; text-anchor: middle; }
+.lac-book .tt { font-size: 14px; }
+.lac-book .lb { fill: #fffdf8; }
+.lac-book .lt { font-size: 20px; }
+.lac-book .st { fill: none; stroke: #e9dfc8; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.lac-faq { padding-top: 12px; }
+@media (min-width: 900px) {
+   .lac-us-in { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: 60px; align-items: center; }
+   .lac-us .lm-h2 { font-size: clamp(3rem, 5vw, 4.3rem); }
+   .lac-book { width: 380px; }
+   .lac-faq { padding-top: 20px; }
+}

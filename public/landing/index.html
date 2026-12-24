@@ -103,7 +103,7 @@
 <link rel="stylesheet" href="/landing/team-section.css?v=20261206-2" />
 <link rel="stylesheet" href="/landing/chrome.css?v=20261129-16" />
 <link rel="stylesheet" href="/landing/bands.css?v=20261206-1" />
-<link rel="stylesheet" href="/landing/credit-record.css?v=20261220-1" />
+<link rel="stylesheet" href="/landing/credit-record.css?v=20261225-1" />
 <noscript><style>.uses-card, .uses-bit, .safe-circle, .safe-bit { opacity: 1; transform: none; } .safe-circle h3, .safe-circle p { opacity: 1; translate: 0 0; } .safe-lock { transform: translate(-50%, -50%) scale(1); }</style></noscript>
       <style>
          /* First screen (2026-11-28) in the look George asked for (Tilt's home page + the Figma
@@ -326,7 +326,7 @@
             </a>
             <nav class="desktop-nav" aria-label="Primary navigation">
                <a href="/how-it-works">How it works</a>
-               <a href="#your-record">Your record</a>
+               <a href="/credit-record">Your record</a>
                <a href="#for-agencies">For companies</a>
                <a href="/for-lenders">For lenders</a>
             </nav>
@@ -351,6 +351,7 @@
          </div>
          <nav class="menu-links" aria-label="Mobile navigation">
             <a href="/how-it-works">How it works <span aria-hidden="true">→</span></a>
+            <a href="/credit-record">Your credit record <span aria-hidden="true">→</span></a>
             <a href="/how-to-cash-out">How to cash out <span aria-hidden="true">→</span></a>
             <a href="/how-to-repay">How to repay <span aria-hidden="true">→</span></a>
             <a href="/about">Our story <span aria-hidden="true">→</span></a>
@@ -482,7 +483,7 @@
       <!-- Real Messenger thank-you (George, 2026-11-30). The borrower's name and photo are blurred. -->
       <div class="chat-proof" data-rise>
         <figure class="chat-proof-shot">
-          <img src="/landing/assets/proof/messenger-thank-you.jpg?v=1" width="400" height="692" loading="lazy" alt="Messenger chat: a borrower says she just got the money, can't wait to repay so she can get a higher loan next time, and that Moodeng is super legit" />
+          <img src="/landing/assets/proof/messenger-thank-you.jpg?v=2" width="382" height="606" loading="lazy" alt="Messenger chat: a borrower says she just got the money, can't wait to repay so she can get a higher loan next time, and that Moodeng is super legit" />
         </figure>
         <div class="chat-proof-text">
           <p class="chat-proof-tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#0a7cff" d="M12 2C6.4 2 2 6.1 2 11.6c0 2.9 1.2 5.4 3.2 7.1V22l3-1.6c1.2.3 2.4.5 3.8.5 5.6 0 10-4.1 10-9.4S17.6 2 12 2z"/><path fill="#fff" d="M6.4 14.2l3-4.7 2.6 2 3.6-2-3 4.7-2.6-2z"/></svg>Sent to us on Messenger</p>
@@ -532,6 +533,7 @@
           <p class="chat-proof-note">A real borrower, when we asked for feedback. We blurred her photo.</p>
         </div>
       </div>
+      <p class="cr-more-row"><a class="cr-more" href="/stories">Hear more stories <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a></p>
                </div>
             </div>
          </section>
@@ -556,12 +558,13 @@
            live numbers failed to load. live-section.js fills this only with fresh figures. -->
       <div class="live-stats" data-live-stats></div>
       <p class="live-note">Real loans. We show initials only; full names and reasons stay private.</p>
+      <p class="cr-more-row cr-more-row--left"><a class="cr-more" href="/funded">See the live board <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a></p>
     </div>
   </section>
 
   <!-- Watch a loan happen (2026-11-29). From George's MAKE by KBank recordings: a "Watch this!" arrow
        and a phone that plays through the flow. The four screens are real app screenshots. -->
-  <section class="flow" aria-labelledby="flow-title">
+  <section class="flow flow--more" aria-labelledby="flow-title">
     <div class="flow-inner">
       <h2 id="flow-title">How it works.<span>From sign-up to cash.</span></h2>
       <div class="flow-viewport">
@@ -643,11 +646,11 @@
         <button type="button" data-flow-next aria-label="Next step">→</button>
       </div>
     </div>
+    <p class="cr-more-row"><a class="cr-more" href="/how-it-works">See every step <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a></p>
   </section>
 
 <!-- The loan (2026-12-20), right after "For the gap before payday". 10% per loan; any day 7 to
-     40 days out (PICK_MIN_DAYS / PICK_MAX_DAYS in src/lib/loanPricing.ts). No words about who receives
-     the 10%. The date is fixed today: an employer paying late does not move it, and the page says so.
+     40 days out (PICK_MIN_DAYS / PICK_MAX_DAYS in src/lib/loanPricing.ts). The date is fixed today: an employer paying late does not move it, and the page says so.
      The rail shows the date a little after payday, the way payday + 1 due dates already work. -->
 <section class="cr cr-loan" data-cr-watch aria-labelledby="cr-loan-title">
   <div class="cr-in cr-loan-in">
@@ -659,6 +662,7 @@
         <li><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-clock" /></svg><div>Not limited to pay you’ve already earned.<span>It is a loan, not an advance on hours worked.</span></div></li>
         <li><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-wallet" /></svg><div>Cash out to GCash, Maya or your bank.<span><a class="cr-link" href="/how-to-cash-out">Cash-out guide</a></span></div></li>
       </ul>
+      <p class="cr-more-row cr-more-row--left"><a class="cr-more" href="/the-loan">How the loan works <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a></p>
     </div>
     <div class="cr-ticket">
       <div class="cr-ticket-row">
@@ -689,6 +693,7 @@
       <div class="uses-copy">
         <h2 id="uses-title">For the gap before payday.</h2>
         <p class="uses-lead">You have a job. Payday is days away, or your pay is late. The bill is due now.</p>
+        <p class="cr-more-row cr-more-row--left"><a class="cr-more" href="/payday-gap">What people borrow for <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a></p>
       </div>
       <div class="uses-stage">
         <figure class="uses-phone">
@@ -754,6 +759,7 @@
         <p class="safe-chat-note">Sent to you, on Messenger. Nobody else sees it.</p>
       </div>
     </div>
+    <p class="cr-more-row"><a class="cr-more" href="/safe">How we protect you <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a></p>
   </section>
 
   <!-- Meet the team (George, 2026-11-29): title slides in from the right, faces pop in with rings,
@@ -773,6 +779,7 @@
       </div>
     </div>
     <p class="team-hint">Tap a face to say hi.</p>
+    <p class="cr-more-row"><a class="cr-more" href="/about">Read our story <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a></p>
   </section>
   <!-- Watch how it works (George, 2026-11-29): Emma's videos (the borrower videos already appear higher up), as a
        swipe carousel. Shorts open in the on-page pop-up. -->
@@ -794,6 +801,7 @@
         <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/lOoYqe8kB7Q" target="_blank" rel="noreferrer" aria-label="Watch: Working abroad, no emergency fund?"><img src="https://i.ytimg.com/vi/lOoYqe8kB7Q/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>Working abroad, no emergency fund?</b><span>With Emma</span></span></a></li>
         <li class="vids-item"><a class="vids-card vids-more" href="https://www.instagram.com/moodengcredit/" target="_blank" rel="noreferrer"><span class="vids-more-in"><b>More on Instagram</b><span>@moodengcredit</span><i>Follow →</i></span></a></li>
     </ul>
+    <p class="cr-more-row"><a class="cr-more" href="/learn">Read the guides <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a></p>
   </section>
 
          <!-- The "The number you see is the number you repay" walkthrough was removed 2026-11-29: it
@@ -816,6 +824,7 @@
             <path d="M38 52v38M58 52v38" />
           </svg>
         </div>
+        <p class="cr-more-row"><a class="cr-more" href="/loan-app-check">Check any loan app <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a></p>
       </div>
     </div>
   </section>
@@ -829,6 +838,7 @@
         <h2 id="grow-title">Have a job? <em>Add a sideline.</em></h2>
         <p class="grow-quote">“Batch 2 <mark>sold out.</mark>”</p>
         <p class="grow-note">A real borrower’s peanut business, sent to us on Messenger.</p>
+        <p class="cr-more-row cr-more-row--left"><a class="cr-more" href="/sideline">Do the math first <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a></p>
       </div>
       <div class="grow-story">
         <figure class="grow-tile">
@@ -853,52 +863,14 @@
   </section>
 
 
-<!-- What goes on the record (2026-12-20). The card is a sample.
-     Sharing the record is not built yet, so the page does not promise it: see docs/CREDIT_RECORD.md. -->
-<section class="cr cr-what" id="your-record" data-cr-watch aria-labelledby="cr-what-title">
-  <div class="cr-in cr-what-in">
-    <div>
-      <h2 class="cr-h2" id="cr-what-title">What goes on your record.</h2>
-      <ul class="cr-bits">
-        <li class="cr-bit" style="--i:0"><span class="cr-bit-n">6</span><div><b>Every loan you repay.</b><span>The count only goes up.</span></div></li>
-        <li class="cr-bit" style="--i:1"><span class="cr-seal" style="--r:-6deg"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span><div><b>On time gets a stamp.</b><span>Paid in full by your date.</span></div></li>
-        <li class="cr-bit" style="--i:2"><span class="cr-bit-n"><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-cal" /></svg></span><div><b>The month you started.</b><span>The longer, the better it reads.</span></div></li>
-      </ul>
-      <p class="cr-fine">This is Moodeng’s own record of how you repay. It is not a credit score, and we do not report to a credit bureau.</p>
-    </div>
-    <div class="cr-what-card">
-      <article class="cr-card cr-card--page" aria-label="A sample credit record page">
-        <p class="cr-doc-head"><span><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" />Credit record</span><span class="cr-sample">Sample</span></p>
-        <div class="cr-card-top">
-          <span class="cr-ava" aria-hidden="true">KD</span>
-          <span class="cr-who"><b>Kristine D.</b><span>Virtual assistant · ID verified</span></span>
-        </div>
-        <p class="cr-say">6 loans repaid. <mark>6 on time.</mark></p>
-        <ol class="cr-seals" aria-label="Six repayments, all on time">
-<li><span class="cr-seal" style="--r:-7deg;--i:0"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Sep 30</li>
-<li><span class="cr-seal" style="--r:5deg;--i:1"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Oct 15</li>
-<li><span class="cr-seal" style="--r:-3deg;--i:2"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Oct 30</li>
-<li><span class="cr-seal" style="--r:8deg;--i:3"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Nov 15</li>
-<li><span class="cr-seal" style="--r:-5deg;--i:4"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Nov 30</li>
-<li><span class="cr-seal" style="--r:4deg;--i:5"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Dec 15</li>
-        </ol>
-        <dl class="cr-facts">
-          <div><dt>Late</dt><dd>0</dd></div>
-          <div><dt>Not paid</dt><dd>0</dd></div>
-          <div><dt>Building since</dt><dd>September 2026</dd></div>
-        </dl>
-      </article>
-    </div>
-  </div>
-</section>
-
 <!-- Take it with you. Back on the page 2026-12-22: sharing is on for every borrower (switch credit_record).
      The link in the picture is a sample. -->
-<section class="cr cr-take" data-cr-watch aria-labelledby="cr-take-title">
+<section class="cr cr-take" id="your-record" data-cr-watch aria-labelledby="cr-take-title">
   <div class="cr-in cr-take-in">
     <div class="cr-take-head">
       <h2 class="cr-h2" id="cr-take-title">Take it with you.</h2>
       <p class="cr-lead">One link. You choose who gets it, and you can turn it off.</p>
+      <p class="cr-more-row cr-more-row--left"><a class="cr-more" href="/credit-record">How your record works <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a></p>
     </div>
     <div class="cr-pass">
       <p class="cr-url"><svg class="cr-ic" aria-hidden="true"><use href="#cr-i-link" /></svg>moodeng.app/r/7KQ2-M4XD</p>
@@ -1092,12 +1064,12 @@
                <div class="footer-links">
                   <div>
                      <h2>Borrow</h2>
-                     <a href="/how-it-works">How it works</a><a href="/how-to-cash-out">Cash-out guide</a
+                     <a href="/how-it-works">How it works</a><a href="/the-loan">The loan</a><a href="/credit-record">Your record</a><a href="/how-to-cash-out">Cash-out guide</a
                      ><a href="/how-to-repay">Repay guide</a><a href="/learn">Guides</a><a href="/academy">Academy</a>
                   </div>
                   <div>
                      <h2>About</h2>
-                     <a href="/about">Our story</a><a href="/for-lenders">For lenders</a><a href="/companies">For companies</a
+                     <a href="/about">Our story</a><a href="/stories">Borrower stories</a><a href="/safe">Your privacy</a><a href="/for-lenders">For lenders</a><a href="/companies">For companies</a
                      ><a href="/credit-levels">Credit levels</a><a href="/team">Our team</a><a href="/blogs">Blog</a>
                   </div>
                   <div>

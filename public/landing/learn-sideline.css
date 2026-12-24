@@ -1,0 +1,257 @@
+/* /sideline (2026-12-25). Needs credit-record.css and learn.css. All classes start with sl-.
+   The page is made of paper things: printed photos, a wire-bound notepad, a day sheet, an ID badge
+   with a price tag, a carton and a fare ticket. The pencil (graphite figures, red ring) is the only
+   "hand" on the page. The motion plays for everyone, on purpose. */
+.lm { --sl-graphite: #3b3942; --sl-red: #b3261e; --sl-rule: #ddd4bf; }
+
+/* ---------- First screen: the story in order ---------- */
+.sl-hero { padding: 24px 0 58px; }
+.sl-hero-in { width: min(100% - 40px, 1320px); margin: 0 auto; display: grid; }
+.sl-hero-say { margin-top: 14px; display: grid; gap: 18px; }
+.sl-hero .lm-sub { max-width: 34ch; text-wrap: balance; }
+.sl-hero .lm-act { gap: 4px 22px; }
+.sl-jump { display: inline-flex; align-items: center; min-height: 44px; color: #fff9ec; }
+.sl-story { position: relative; margin-top: 16px; }
+.sl-print { position: relative; border-radius: 5px; background: #fffdf8; color: #141216; padding: 8px 8px 0; box-shadow: 0 2px 3px rgb(0 0 0 / 0.3), 0 20px 40px rgb(0 0 0 / 0.46); transform: rotate(var(--r, 0deg)); }
+.sl-photo { position: relative; overflow: hidden; border-radius: 2px; background: #3a2f2a; }
+.sl-photo img, .sl-photo video { width: 100%; height: 100%; object-fit: cover; }
+.sl-print figcaption { padding: 9px 4px 12px; font-family: var(--lm-display); font-size: 1.16rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.01em; }
+.sl-real { position: absolute; top: 9px; left: 9px; border-radius: 999px; background: #141216; color: #fff9ec; padding: 5px 11px; font-size: 13px; font-weight: 700; }
+.sl-bubble { border-radius: 26px 26px 26px 7px; background: #fff9ec; color: #141216; box-shadow: 0 18px 38px rgb(0 0 0 / 0.42); }
+.sl-bubble p { font-family: var(--lm-display); font-weight: 800; letter-spacing: -0.022em; line-height: 1; text-indent: -0.4em; padding-left: 0.4em; }
+.sl-bubble mark { white-space: nowrap; }
+.sl-from { font-size: 14.5px; font-weight: 500; line-height: 1.42; color: rgb(255 249 236 / 0.78); }
+
+@media (max-width: 899px) {
+   .sl-print--1 { --r: -2.6deg; width: 59%; margin-left: -6px; }
+   .sl-print--1 .sl-photo { aspect-ratio: 3 / 4.1; }
+   .sl-print--2 { --r: 2.4deg; width: 53%; margin: -54% -8px 0 auto; }
+   .sl-print--2 .sl-photo { aspect-ratio: 4 / 5; }
+   .sl-print--2 figcaption { text-align: right; }
+   .sl-print--3 { --r: -1.4deg; width: 60%; margin-top: -11%; margin-left: -2px; }
+   .sl-print--3 .sl-photo { aspect-ratio: 4 / 4.7; }
+   .sl-said { position: relative; width: 62%; margin: -23% -4px 0 auto; }
+   .sl-bubble { padding: 17px 16px 19px; }
+   .sl-bubble p { font-size: clamp(1.9rem, 9.6vw, 2.5rem); }
+   .sl-from { margin-top: 14px; }
+}
+@media (min-width: 600px) and (max-width: 899px) { .sl-story { width: min(100%, 520px); margin-inline: auto; } }
+
+@media (min-width: 900px) {
+   .sl-hero { padding: 34px 0 74px; }
+   .sl-hero-in { width: min(100% - 80px, 1320px); grid-template-columns: minmax(0, 1fr) minmax(0, 0.78fr); column-gap: 56px; align-items: end; }
+   .sl-hero-say { margin: 0 0 8px; gap: 20px; }
+   .sl-story { grid-column: 1 / -1; margin-top: 40px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.12fr); gap: 26px; align-items: start; }
+   .sl-print { padding: 11px 11px 0; }
+   .sl-print .sl-photo { aspect-ratio: 1 / 1.34; }
+   .sl-print figcaption { padding: 13px 5px 17px; font-size: 1.55rem; }
+   .sl-print--1 { --r: -1.6deg; }
+   .sl-print--2 { --r: 1.3deg; margin-top: 26px; }
+   .sl-print--3 { --r: -0.9deg; margin-top: 6px; }
+   .sl-said { align-self: center; }
+   .sl-bubble { border-radius: 38px 38px 38px 9px; padding: 34px 24px 38px 28px; }
+   .sl-bubble p { font-size: clamp(2.3rem, 4.1vw, 3.75rem); }
+   .sl-from { margin: 20px 0 0 30px; max-width: 26ch; font-size: 1.02rem; }
+}
+
+/* ---------- The notepad ---------- */
+.sl-math { overflow: clip; padding-bottom: 96px; }
+.sl-math-head .lm-lead { text-wrap: balance; }
+.sl-pad { position: relative; margin-top: 46px; }
+.sl-pad::before, .sl-pad::after { content: ''; position: absolute; inset: 8px 2px -9px; border-radius: 10px; background: #fbf7ec; box-shadow: 0 16px 36px rgb(76 62 24 / 0.17); transform: rotate(1.1deg); }
+.sl-pad::after { inset: 6px 3px -5px; background: #fdfaf1; box-shadow: 0 1px 3px rgb(76 62 24 / 0.16); transform: rotate(-0.7deg); }
+.sl-sheet { position: relative; z-index: 1; border-radius: 10px; background: #fffef9; padding: 34px 18px 20px; box-shadow: 0 1px 2px rgb(76 62 24 / 0.22), 0 14px 30px rgb(76 62 24 / 0.1); }
+/* The wire: one loop and its two holes, repeated. */
+.sl-wire { position: absolute; z-index: 2; left: 12px; right: 12px; top: -15px; height: 38px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='38' viewBox='0 0 30 38'%3E%3Ccircle cx='10' cy='29' r='3.600' fill='%23d6ccb4'/%3E%3Ccircle cx='19' cy='29' r='3.600' fill='%23d6ccb4'/%3E%3Cpath d='M10 29V10a4.500 7 0 0 1 9 0v19' fill='none' stroke='%2326222b' stroke-width='2.400' stroke-linecap='round'/%3E%3Cpath d='M11.200 11a3.300 5.400 0 0 1 3-4.600' fill='none' stroke='%23bdb7c4' stroke-width='1.200' stroke-linecap='round'/%3E%3C/svg%3E") repeat-x center / 30px 38px; }
+
+.sl-sample { font-size: 15px; font-weight: 600; color: var(--lm-soft); }
+.sl-sample b { font-weight: 800; color: var(--lm-ink); }
+.sl-pad:not(.is-live) .sl-sample span, .sl-pad:not(.is-live) .sl-set { display: none; }
+
+/* A figure someone wrote in: display face, graphite, a little uneven. */
+.sl-fig { display: inline-block; font-family: var(--lm-display); font-weight: 800; font-size: 1.62rem; line-height: 1.1; letter-spacing: -0.005em; color: var(--sl-graphite); white-space: nowrap; font-variant-numeric: tabular-nums; transform: rotate(-0.8deg); }
+.sl-fig--s { font-size: 1.12rem; }
+.sl-fig i { display: inline-block; font-style: normal; white-space: pre; transform: translateY(calc(var(--y, 0) * 0.018em)) rotate(calc(var(--t, 0) * 0.95deg)); }
+.sl-fig i.is-new { animation: sl-write 0.24s var(--lm-out); }
+@keyframes sl-write { from { opacity: 0.1; clip-path: inset(-10% 100% -10% 0); } to { opacity: 1; clip-path: inset(-10% -10% -10% -10%); } }
+
+.sl-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 12px; padding: 12px 0 0; }
+.sl-field label { padding-bottom: 5px; font-size: 16px; font-weight: 700; line-height: 1.2; }
+.sl-field .sl-fig { min-width: 86px; text-align: center; border-bottom: 1.5px solid #8d8676; padding: 0 6px 2px; transform: none; }
+.sl-set { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin-top: 5px; }
+.sl-tip { grid-column: 1 / -1; margin-top: 5px; font-size: 14px; font-weight: 500; line-height: 1.35; color: var(--lm-muted); }
+.sl-step { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border: 1.8px solid #141216; border-radius: 50%; background: #fffef9; color: #141216; padding: 0; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; transition: background-color 0.15s, color 0.15s; }
+.sl-step svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; pointer-events: none; }
+.sl-step:active { background: #141216; color: #fff9ec; }
+.sl-step[aria-disabled='true'] { border-color: #b9b19f; color: #b9b19f; background: #fffef9; cursor: default; }
+@media (hover: hover) { .sl-step:not([aria-disabled='true']):hover { background: #141216; color: #fff9ec; } }
+.sl-set input { -webkit-appearance: none; appearance: none; flex: 1 1 auto; min-width: 0; width: 100%; height: 46px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
+.sl-set input::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--sl-graphite) var(--f, 30%), var(--sl-rule) var(--f, 30%)); }
+.sl-set input::-moz-range-track { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--sl-graphite) var(--f, 30%), var(--sl-rule) var(--f, 30%)); }
+.sl-set input::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -12.5px; border: 3px solid #fffef9; border-radius: 50%; background: #141216; box-shadow: 0 0 0 1.5px #141216, 0 4px 9px rgb(76 62 24 / 0.3); }
+.sl-set input::-moz-range-thumb { width: 25px; height: 25px; border: 3px solid #fffef9; border-radius: 50%; background: #141216; box-shadow: 0 0 0 1.5px #141216, 0 4px 9px rgb(76 62 24 / 0.3); }
+
+/* The sum */
+.sl-sum { margin-top: 22px; }
+.sl-sum .sl-fig { font-size: 1.46rem; }
+.sl-sum .sl-fig--s { font-size: 1.08rem; }
+.sl-sum table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.sl-sum thead td { width: 26%; }
+.sl-sum thead th { padding: 0 4px 9px; font-family: var(--lm-display); font-size: 1.02rem; font-weight: 800; line-height: 1.12; text-align: right; vertical-align: bottom; }
+.sl-sum thead th span { display: block; }
+.sl-sum tbody th { padding: 9px 0 8px; font-size: 14.5px; font-weight: 700; line-height: 1.2; text-align: left; vertical-align: middle; }
+.sl-sum tbody th span { display: block; margin-top: 2px; font-size: 13.5px; font-weight: 500; color: var(--lm-muted); }
+.sl-sum tbody td { padding: 9px 4px 8px; text-align: right; vertical-align: middle; }
+.sl-sum tbody tr { border-top: 1px solid var(--sl-rule); }
+.sl-sum tbody tr:first-child { border-top: 2px solid #141216; }
+.sl-sum .sl-end { border-top: 2px solid #141216; }
+.sl-sum .sl-end th, .sl-sum .sl-end td { padding-top: 12px; vertical-align: top; }
+.sl-end-say { display: block; font-size: 14.5px; font-weight: 700; line-height: 1.2; min-height: 2.4em; }
+.sl-end-fig { position: relative; display: inline-block; margin-top: 7px; padding: 5px 7px; }
+.sl-sum .sl-end-fig .sl-fig { font-size: 1.78rem; }
+.sl-sum .sl-end-fig .sl-fig.is-long { font-size: 1.4rem; }
+@media (max-width: 389px) { .sl-sum .sl-end-fig .sl-fig { font-size: 1.58rem; } .sl-sum .sl-end-fig .sl-fig.is-long { font-size: 1.26rem; } }
+.sl-ring { position: absolute; inset: -5px -9px -6px -11px; width: calc(100% + 20px); height: calc(100% + 11px); fill: none; stroke: var(--sl-red); stroke-width: 2.4; stroke-linecap: round; opacity: 0; }
+.lm .sl-ring, .lm .sl-pencil, .lm .sl-string, .lm .sl-lanyard { max-width: none; }
+.sl-ring path { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.is-short .sl-ring { opacity: 1; }
+.is-short .sl-end-say, .is-short .sl-fig { color: var(--sl-red); }
+
+.sl-count { margin-top: 16px; border-top: 1px solid var(--sl-rule); padding-top: 14px; }
+.sl-count p { font-size: 16.5px; font-weight: 600; line-height: 1.38; text-wrap: pretty; }
+.sl-count b { font-weight: 800; }
+.sl-tally { display: flex; flex-wrap: wrap; gap: 5px 7px; margin-top: 10px; min-height: 26px; }
+.sl-tally svg { width: 27px; height: 22.5px; fill: none; stroke: var(--sl-graphite); stroke-width: 2.1; stroke-linecap: round; }
+.sl-tally .hl { fill: #ffd43b; stroke: none; }
+.sl-note { margin-top: 18px; font-size: 14px; line-height: 1.45; color: var(--lm-muted); text-wrap: pretty; }
+
+/* When the sum comes on screen the pencil writes it, line by line (see learn-sideline.js). */
+.sl-sum.is-in .sl-fig { transition: clip-path 0.26s linear; transition-delay: calc(var(--i, 0) * 0.13s + 0.15s); clip-path: inset(-20% -10% -20% -10%); }
+.sl-sum.is-blank:not(.is-in) .sl-fig { clip-path: inset(-20% 100% -20% -10%); transition: none; }
+.sl-sum.is-in .sl-ring path { transition: stroke-dashoffset 0.6s var(--lm-out) 1.42s; }
+.sl-sum.is-blank:not(.is-in) .sl-ring path { stroke-dashoffset: 1; transition: none; }
+
+.sl-pencil { position: absolute; z-index: 3; left: calc(100% - 74px); top: calc(100% - 28px); width: 150px; height: 15px; max-width: none; overflow: visible; pointer-events: none; transform-origin: 0 50%; rotate: 52deg; filter: drop-shadow(-5px 9px 5px rgb(76 62 24 / 0.28)); transition: translate 0.42s var(--lm-out); }
+.sl-pencil.is-writing { animation: sl-scratch 0.17s ease-in-out infinite alternate; transition-duration: 0.22s; }
+@keyframes sl-scratch { from { transform: translate(-3px, 1px) rotate(-1.5deg); } to { transform: translate(5px, -2px) rotate(2deg); } }
+
+@media (max-width: 359px) { .sl-sheet { padding-inline: 14px; } .sl-sum .sl-fig { font-size: 1.26rem; } .sl-sum .sl-fig--s { font-size: 0.96rem; } .sl-sum .sl-end-fig .sl-fig { font-size: 1.4rem; } .sl-sum .sl-end-fig .sl-fig.is-long { font-size: 1.1rem; } }
+
+@media (min-width: 900px) {
+   .sl-math { padding-bottom: 140px; }
+   .sl-math-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); gap: 40px; align-items: end; }
+   .sl-math-head .lm-lead { margin: 0 0 6px; }
+   .sl-pad { margin-top: 66px; }
+   .sl-sheet { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 0 60px; border-radius: 14px; padding: 58px 54px 34px; }
+   .sl-form { border-right: 1px solid var(--sl-rule); padding-right: 56px; }
+   .sl-sample { font-size: 1.06rem; }
+   .sl-field { padding-top: 24px; }
+   .sl-field label { font-size: 1.12rem; }
+   .sl-field .sl-fig { font-size: 2.1rem; min-width: 118px; }
+   .sl-set { margin-top: 10px; gap: 14px; }
+   .sl-tip { font-size: 15px; margin-top: 2px; }
+   .sl-sum { margin-top: 0; }
+   .sl-sum thead td { width: 25%; }
+   .sl-sum thead th { font-size: 1.36rem; padding-bottom: 14px; }
+   .sl-sum thead th, .sl-sum tbody td { padding-inline: 10px; }
+   .sl-sum tbody th { font-size: 1.04rem; padding-block: 13px; }
+   .sl-sum tbody th span { font-size: 15px; }
+   .sl-sum tbody td { padding-block: 13px; }
+   .sl-sum .sl-fig { font-size: 2rem; }
+   .sl-sum .sl-fig--s { font-size: 1.4rem; }
+   .sl-sum .sl-end th, .sl-sum .sl-end td { padding-top: 20px; }
+   .sl-end-say { min-height: 0; font-size: 1.1rem; }
+   .sl-end-fig { margin-top: 10px; }
+   .sl-sum .sl-end-fig .sl-fig { font-size: 2.3rem; }
+   .sl-sum .sl-end-fig .sl-fig.is-long { font-size: 1.95rem; }
+   .sl-count { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: center; margin-top: 20px; padding-top: 20px; }
+   .sl-count p { font-size: 1.14rem; }
+   .sl-tally { margin: 0; justify-content: flex-end; }
+   .sl-tally svg { width: 36px; height: 30px; stroke-width: 2; }
+   .sl-note { grid-column: 1 / -1; margin-top: 26px; font-size: 15px; }
+   .sl-pencil { left: calc(100% - 96px); top: calc(100% - 44px); width: 250px; height: 25px; rotate: 40deg; }
+}
+
+@media (min-width: 1200px) { .sl-sum .sl-end-fig .sl-fig, .sl-sum .sl-end-fig .sl-fig.is-long { font-size: 3.1rem; } }
+
+/* ---------- It can sell slowly ---------- */
+.sl-slow-in { display: grid; gap: 40px; }
+.sl-slow-h { font-family: var(--lm-display); font-weight: 800; font-size: clamp(2.2rem, 9.6vw, 2.9rem); line-height: 1.02; letter-spacing: -0.022em; text-wrap: balance; }
+.sl-slow-h span { display: block; }
+.sl-slow-h span + span { margin-top: 0.34em; }
+.sl-slow .lm-lead { margin-top: 24px; }
+.sl-slow-link { margin-top: 10px; }
+.sl-slow-link a { display: inline-flex; align-items: center; min-height: 44px; }
+.sl-cal { position: relative; border-radius: 6px; background: #fffdf8; color: #141216; padding: 18px 14px 16px; box-shadow: 0 24px 50px rgb(0 0 0 / 0.4); transform: rotate(-1.2deg); }
+.sl-cal figcaption { border-bottom: 2px solid #141216; padding: 0 4px 11px; font-family: var(--lm-display); font-size: 1.3rem; font-weight: 800; letter-spacing: -0.01em; }
+.sl-cal ol { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 6px; }
+.sl-cal li { position: relative; display: grid; place-items: center; height: 42px; font-family: var(--lm-display); font-size: 1.14rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sl-cal .no { color: #767065; font-family: 'Figtree', sans-serif; font-weight: 500; text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.sl-cal .pay span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #141216; color: #fff9ec; font-size: 1rem; }
+.sl-cal .due { color: var(--sl-red); }
+.sl-cal .sl-ring { inset: 1px 2px; width: calc(100% - 4px); height: calc(100% - 2px); opacity: 1; stroke-width: 3.4; }
+.sl-cal.is-in .sl-ring path { transition: stroke-dashoffset 0.8s var(--lm-out) 0.35s; }
+.sl-cal.is-blank:not(.is-in) .sl-ring path { stroke-dashoffset: 1; transition: none; }
+.sl-cal-key { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 10px; border-top: 1px solid var(--lm-line); padding: 13px 4px 0; font-size: 15px; font-weight: 700; }
+.sl-cal-key span { display: inline-flex; align-items: center; gap: 8px; }
+.sl-cal-key i { width: 15px; height: 15px; border-radius: 50%; }
+.sl-key-pay { background: #141216; }
+.sl-key-due { border: 2.4px solid var(--sl-red); }
+@media (min-width: 900px) {
+   .sl-slow-in { grid-template-columns: minmax(0, 1.16fr) minmax(0, 0.84fr); gap: 80px; align-items: center; }
+   .sl-slow-h { font-size: clamp(3.2rem, 5.3vw, 4.7rem); line-height: 0.98; }
+   .sl-slow .lm-lead { margin-top: 32px; }
+   .sl-cal { padding: 26px 24px 22px; transform: rotate(1.8deg); }
+   .sl-cal figcaption { font-size: 1.6rem; }
+   .sl-cal li { height: 54px; font-size: 1.36rem; }
+   .sl-cal .pay span { width: 42px; height: 42px; font-size: 1.2rem; }
+   .sl-cal-key { font-size: 1.02rem; }
+}
+
+/* ---------- Your job comes first: a work ID, with the sideline as a small tag on it ----------
+   The lanyard, the ID, the string and the tag are all placed from the top left of .sl-hang, so the
+   strap goes into the slot and the string runs from the slot to the hole in the tag. */
+.sl-job { overflow: clip; padding-top: 0; }
+.sl-job-in { display: grid; }
+.sl-job .lm-h2 { order: 2; margin-top: 30px; }
+.sl-hang { position: relative; width: 340px; height: 448px; margin: 0 auto; justify-self: center; }
+.sl-lanyard { position: absolute; z-index: 2; left: 22px; top: 0; width: 220px; height: 150px; fill: none; }
+.sl-lanyard path { stroke: #26222b; stroke-width: 13; }
+.sl-lanyard .clip { fill: #bdb7a8; stroke: #8d8676; stroke-width: 1.5; }
+.sl-lanyard .hook { stroke: #8d8676; stroke-width: 5; stroke-linecap: round; }
+.sl-badge { position: absolute; left: 14px; top: 124px; width: 236px; border: 1px solid #e3dccb; border-radius: 20px; background: #fffef9; padding: 46px 22px 34px; box-shadow: 0 2px 4px rgb(76 62 24 / 0.12), 0 24px 48px rgb(76 62 24 / 0.18); transform: rotate(-2deg); transform-origin: 50% 19px; }
+.sl-slot { position: absolute; top: 14px; left: 50%; width: 46px; height: 10px; margin-left: -23px; border-radius: 6px; background: #d9d0bb; box-shadow: inset 0 1px 2px rgb(76 62 24 / 0.4); }
+.sl-badge .cr-ic { width: 58px; height: 58px; }
+.sl-badge b { display: block; margin-top: 12px; font-family: var(--lm-display); font-size: 1.85rem; font-weight: 800; line-height: 1.02; letter-spacing: -0.02em; }
+.sl-badge p { margin-top: 9px; font-size: 16.5px; font-weight: 500; line-height: 1.4; color: var(--lm-soft); }
+.sl-tag { position: absolute; z-index: 1; left: 178px; top: 348px; width: 160px; padding: 32px 16px 17px; filter: drop-shadow(0 1px 1px rgb(76 62 24 / 0.2)) drop-shadow(0 10px 14px rgb(76 62 24 / 0.24)); transform: rotate(6deg); transform-origin: 50% 16px; }
+.sl-tag::after { content: ''; position: absolute; z-index: -1; inset: 0; background: #ead6b0; clip-path: polygon(24px 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 0 100%, 0 24px); }
+.sl-tag::before { content: ''; position: absolute; top: 9px; left: 50%; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #fffdf8; box-shadow: 0 0 0 3px #c9ad79; }
+.sl-tag b { display: block; font-family: var(--lm-display); font-size: 1.24rem; font-weight: 800; line-height: 1.05; }
+.sl-tag p { margin-top: 5px; font-size: 15.5px; font-weight: 500; color: #4b3a16; }
+.sl-string { position: absolute; z-index: 3; left: 0; top: 0; width: 500px; height: 500px; overflow: visible; fill: none; stroke: #7d6233; stroke-width: 2.2; stroke-linecap: round; pointer-events: none; }
+.sl-string .wide { display: none; }
+@media (min-width: 900px) {
+   .sl-job { padding-bottom: 104px; }
+   .sl-job-in { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 60px; align-items: center; }
+   .sl-job .lm-h2 { order: 0; margin-top: 0; font-size: clamp(3rem, 5.3vw, 4.7rem); line-height: 0.98; padding-top: 60px; }
+   .sl-hang { width: 500px; height: 556px; }
+   .sl-lanyard { left: 63px; width: 280px; height: 191px; }
+   .sl-badge { left: 40px; top: 159px; width: 326px; border-radius: 26px; padding: 62px 32px 48px; }
+   .sl-slot { top: 19px; width: 60px; height: 12px; margin-left: -30px; }
+   .sl-badge .cr-ic { width: 78px; height: 78px; }
+   .sl-badge b { font-size: 2.45rem; }
+   .sl-badge p { font-size: 1.16rem; }
+   .sl-tag { left: 288px; top: 428px; width: 210px; padding: 42px 22px 24px; }
+   .sl-tag b { font-size: 1.6rem; }
+   .sl-tag p { font-size: 1.1rem; }
+   .sl-string .wide { display: block; }
+   .sl-string .phone { display: none; }
+}
+
+/* The questions follow the job section on the same paper. */
+.sl-job + .lm-sec { padding-top: 20px; }
+
+/* Links that stand on their own are at least 44px tall. */
+.sl-faq-link { display: block; }
+.sl-faq-link a, .lm .lm-close-how { display: inline-flex; align-items: center; min-height: 44px; }

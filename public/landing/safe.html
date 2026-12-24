@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Your phone stays yours | Moodeng Credit</title>
+<meta name="description" content="We check your ID, a short video call and proof of income. We never touch your contacts, your photos or your messages." />
+<meta property="og:title" content="Your phone stays yours | Moodeng Credit" />
+<meta property="og:description" content="We check your papers. We never touch your contacts, your photos or your messages." />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://moodeng.app/safe" />
+<meta property="og:image" content="https://moodeng.app/landing/assets/og/og-share.jpg" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="canonical" href="https://moodeng.app/safe" />
+<link rel="icon" type="image/png" href="/landing/assets/brand/moodeng-logo-small.png" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,400..900;1,500..800&family=Gabarito:wght@800&family=Playfair+Display:ital,wght@1,500&display=swap" />
+<link rel="stylesheet" href="/landing/credit-record.css?v=20261225-1" />
+<link rel="stylesheet" href="/landing/learn.css?v=20261225-1" />
+<link rel="stylesheet" href="/landing/learn-safe.css?v=20261225-1" />
+<script src="/meta-pixel.js"></script>
+</head>
+<body class="lm cr">
+<!-- /safe (2026-12-25). The "learn more" page for the home page's "We check your papers. Never your
+     phone." section. The words come from that section (index.html, .safe). The three switches on the
+     first screen are a drawn sheet, not an app screen: they never turn on. The ID card, the payslip
+     and the record in "If you pay late" are samples. Emma and George are the real team photos (public/team). -->
+<svg class="cr-sprite" aria-hidden="true" focusable="false">
+  <symbol id="cr-seal" viewBox="-3 -3 54 54"><path d="M24.00 3.40Q29.83 -1.54 32.94 5.44Q40.34 3.52 40.11 11.16Q47.61 12.63 44.08 19.42Q50.20 24.00 44.08 28.58Q47.61 35.37 40.11 36.84Q40.34 44.48 32.94 42.56Q29.83 49.54 24.00 44.60Q18.17 49.54 15.06 42.56Q7.66 44.48 7.89 36.84Q0.39 35.37 3.92 28.58Q-2.20 24.00 3.92 19.42Q0.39 12.63 7.89 11.16Q7.66 3.52 15.06 5.44Q18.17 -1.54 24.00 3.40Z" /></symbol>
+  <symbol id="cr-tick" viewBox="0 0 24 24"><path d="M5 12.6l4.6 4.6L19 7.4" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+  <symbol id="cr-i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></symbol>
+  <symbol id="lm-i-contacts" viewBox="0 0 24 24"><path d="M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM2.8 8h3.4M2.8 12h3.4M2.8 16h3.4" /><circle cx="12.6" cy="10" r="2.2" /><path d="M8.9 16.4c.5-1.9 1.9-2.9 3.7-2.9s3.2 1 3.7 2.9" /></symbol>
+  <symbol id="lm-i-photos" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5" /><circle cx="8.3" cy="9.5" r="1.7" /><path d="M3.3 17l4.9-4.6 3.5 3.2 3.9-4.3 5.2 5.1" /></symbol>
+  <symbol id="lm-i-messages" viewBox="0 0 24 24"><path d="M5.5 4.5h13a2.5 2.5 0 0 1 2.5 2.5v7.5a2.5 2.5 0 0 1-2.5 2.5h-7.2L7 20.5V17H5.5A2.5 2.5 0 0 1 3 14.5V7a2.5 2.5 0 0 1 2.5-2.5zM7.5 9h9M7.5 12.5h5.5" /></symbol>
+  <symbol id="lm-i-check" viewBox="0 0 24 24"><path d="M5 12.6l4.6 4.6L19 7.4" /></symbol>
+  <symbol id="lm-i-cross" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></symbol>
+  <symbol id="lm-i-camera" viewBox="0 0 24 24"><rect x="2.8" y="6.5" width="12.4" height="11" rx="2.5" /><path d="M15.2 10.6l5.8-3.2v9.2l-5.8-3.2" /></symbol>
+  <symbol id="lm-i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="10.5" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.8" /></symbol>
+  <symbol id="lm-i-person" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4" /><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6" /></symbol>
+  <!-- Rubber-stamp ink: rough edges and small gaps. -->
+  <filter id="safe-ink" x="-6%" y="-10%" width="112%" height="120%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="grain" />
+    <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -5 3.7" result="gaps" />
+    <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="3" result="wobble" />
+    <feDisplacementMap in="SourceGraphic" in2="wobble" scale="2.2" result="rough" />
+    <feComposite in="rough" in2="gaps" operator="in" />
+  </filter>
+</svg>
+<a class="lm-skip" href="#main">Skip to the page</a>
+
+<header class="lm-top">
+  <div class="lm-top-in">
+    <a class="lm-brand" href="/" aria-label="Moodeng Credit home"><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" width="34" height="34" /><span>Moodeng Credit</span></a>
+    <nav class="lm-nav" aria-label="More about Moodeng">
+      <a href="/how-it-works">How it works</a><a href="/the-loan">The loan</a><a href="/credit-record">Your record</a><a href="/safe">Privacy</a><a href="/stories">Stories</a>
+    </nav>
+    <div class="lm-top-act">
+      <a class="lm-signin" href="/sign-in">Sign in</a>
+      <a class="lm-top-go" data-start href="/request-board">Start your record</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- First screen: the reader tries the switches. learn-safe.js springs them back and stamps the row. -->
+  <section class="lm-hero safe-hero" data-lm-watch aria-labelledby="safe-h1">
+    <div class="safe-hero-in">
+      <h1 class="lm-h1" id="safe-h1"><span>We check your papers.</span> <em>Never your phone.</em></h1>
+      <p class="lm-sub"><span>Illegal OLAs go after your contacts.</span> <span>We never ask for them.</span></p>
+      <div class="safe-stage">
+        <div class="safe-paper" data-safe-sheet data-lm-tool>
+          <div class="safe-paper-top">
+            <h2>Moodeng never opens these</h2>
+            <img src="/landing/assets/brand/moodeng-logo-small.png" alt="" width="48" height="48" />
+          </div>
+          <ul class="safe-rows">
+          <li class="safe-row" data-safe-row="Contacts">
+            <svg class="cr-ic" aria-hidden="true"><use href="#lm-i-contacts" /></svg>
+            <span class="safe-name" id="safe-n0">Contacts</span>
+            <span class="safe-stamp" aria-hidden="true"><span>Never</span></span>
+            <button class="safe-switch" type="button" role="switch" aria-checked="false" aria-labelledby="safe-n0"><span class="safe-track"><i>Off</i><span class="safe-knob"></span></span></button>
+          </li>
+          <li class="safe-row" data-safe-row="Gallery">
+            <svg class="cr-ic" aria-hidden="true"><use href="#lm-i-photos" /></svg>
+            <span class="safe-name" id="safe-n1">Gallery</span>
+            <span class="safe-stamp" aria-hidden="true"><span>Never</span></span>
+            <button class="safe-switch" type="button" role="switch" aria-checked="false" aria-labelledby="safe-n1"><span class="safe-track"><i>Off</i><span class="safe-knob"></span></span></button>
+          </li>
+          <li class="safe-row" data-safe-row="Messages">
+            <svg class="cr-ic" aria-hidden="true"><use href="#lm-i-messages" /></svg>
+            <span class="safe-name" id="safe-n2">Messages</span>
+            <span class="safe-stamp" aria-hidden="true"><span>Never</span></span>
+            <button class="safe-switch" type="button" role="switch" aria-checked="false" aria-labelledby="safe-n2"><span class="safe-track"><i>Off</i><span class="safe-knob"></span></span></button>
+          </li>
+          </ul>
+          <div class="safe-foot">
+            <p class="safe-hint" data-safe-hint>Go on. Try to turn one on.</p>
+            <p class="safe-done"><span>They do not turn on.</span> <mark>We never ask.</mark></p>
+          </div>
+        </div>
+      </div>
+      <p class="lm-vh" aria-live="polite" data-safe-live></p>
+      <div class="safe-act">
+        <a class="cr-go" data-start href="/request-board">Start your record <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a>
+        <p class="safe-promise">Not an illegal OLA. Not 5-6.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1. Three papers, three different objects. -->
+  <section class="lm-sec safe-ask" data-lm-watch aria-labelledby="safe-ask-title">
+    <div class="lm-in">
+      <h2 class="lm-h2" id="safe-ask-title">What we ask for instead.</h2>
+      <ul class="safe-desk">
+        <li class="safe-thing safe-thing--id lm-rise" style="--i:0">
+          <div class="safe-id" aria-hidden="true">
+            <svg class="safe-id-lines" viewBox="0 0 320 200" preserveAspectRatio="none"><path d="M-10 40C50 0 90 84 160 44S270 0 330 44M-10 58C50 18 90 102 160 62S270 18 330 62M-10 76C50 36 90 120 160 80S270 36 330 80M-10 94C50 54 90 138 160 98S270 54 330 98M-10 112C50 72 90 156 160 116S270 72 330 116M-10 130C50 90 90 174 160 134S270 90 330 134M-10 148C50 108 90 192 160 152S270 108 330 152M-10 166C50 126 90 210 160 170S270 126 330 170M-10 184C50 144 90 228 160 188S270 144 330 188" /></svg>
+            <p class="safe-id-top"><b>ID card</b><span>Sample</span></p>
+            <span class="safe-id-face"><svg viewBox="0 0 24 24"><use href="#lm-i-person" /></svg></span>
+            <span class="safe-id-text"><i style="width:88%"></i><i style="width:62%"></i><i style="width:74%"></i><i style="width:46%"></i></span>
+          </div>
+          <div class="safe-say"><h3>Your ID</h3><p>To know it is you.</p></div>
+        </li>
+        <li class="safe-thing safe-thing--call lm-rise" style="--i:1">
+          <div class="safe-call">
+            <figure class="safe-call-main"><img src="/landing/assets/learn/safe/emma-call.jpg" alt="Emma, co-founder of Moodeng" width="640" height="480" /><figcaption>Emma</figcaption></figure>
+            <figure class="safe-call-small"><img src="/landing/assets/learn/safe/george-call.jpg" alt="George, co-founder of Moodeng" width="260" height="260" loading="lazy" /><figcaption>George</figcaption></figure>
+            <span class="safe-call-bar" aria-hidden="true"><i><svg class="cr-ic"><use href="#lm-i-mic" /></svg></i><i><svg class="cr-ic"><use href="#lm-i-camera" /></svg></i></span>
+          </div>
+          <div class="safe-say"><h3>A short video call</h3><p>You meet the team: Emma or George.</p></div>
+        </li>
+        <li class="safe-thing safe-thing--pay lm-rise" style="--i:2">
+          <div class="safe-slip" aria-hidden="true">
+            <div class="safe-slip-in">
+              <p class="safe-slip-top"><b>Payslip</b><span>Sample</span></p>
+              <p><span>Basic pay</span><i style="width:32%"></i></p>
+              <p><span>Overtime</span><i style="width:21%"></i></p>
+              <p><span>Deductions</span><i style="width:25%"></i></p>
+              <p class="safe-slip-net"><b>Net pay</b><i style="width:38%"></i></p>
+              <svg class="safe-slip-bars" viewBox="0 0 120 22" preserveAspectRatio="none"><path d="M2 0v22M6 0v22M12 0v22M15 0v22M21 0v22M28 0v22M31 0v22M37 0v22M44 0v22M47 0v22M53 0v22M60 0v22M66 0v22M69 0v22M76 0v22M82 0v22M85 0v22M92 0v22M98 0v22M101 0v22M108 0v22M114 0v22M118 0v22" /></svg>
+            </div>
+          </div>
+          <div class="safe-say"><h3>Proof of income</h3><p>Like a payslip, and the history of the GCash, Maya or bank account your pay lands in.</p></div>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 2. The one reminder. learn-safe.js types it each time it comes on screen. -->
+  <section class="lm-sec lm-sec--butter safe-remind" aria-labelledby="safe-remind-title">
+    <div class="lm-in safe-remind-in">
+      <h2 class="lm-h2" id="safe-remind-title">Reminders go only to you.</h2>
+      <div class="safe-chat" data-lm-watch data-safe-chat>
+        <img src="/landing/assets/brand/moodeng-logo-small.png" alt="Moodeng" width="64" height="64" />
+        <div class="safe-bubble-hold">
+          <span class="safe-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <p class="safe-bubble" data-safe-type>Hi! Your $16.50 is due in 3&nbsp;days. Please pay on time to keep your record clean.</p>
+        </div>
+        <p class="safe-sent">Sent to you, on Messenger, email or the app. <b>Nobody else gets it.</b></p>
+      </div>
+      <p class="safe-eg">Example: borrow $15, pay back $16.50.</p>
+    </div>
+  </section>
+
+  <!-- 3. One sheet, torn in two: what the board shows, and what stays off it. -->
+  <section class="lm-sec lm-sec--canvas safe-board" aria-labelledby="safe-board-title">
+    <div class="lm-in">
+      <h2 class="lm-h2" id="safe-board-title">What the request board shows.</h2>
+      <div class="safe-torn">
+        <div class="safe-half safe-half--on">
+          <h3>Shown</h3>
+          <ul>
+            <li><svg class="cr-ic" aria-hidden="true"><use href="#lm-i-check" /></svg>The amount, the dates and your reason</li>
+            <li><svg class="cr-ic" aria-hidden="true"><use href="#lm-i-check" /></svg>Your name or nickname, and that you are verified</li>
+            <li><svg class="cr-ic" aria-hidden="true"><use href="#lm-i-check" /></svg>Your job and your payday</li>
+            <li><svg class="cr-ic" aria-hidden="true"><use href="#lm-i-check" /></svg>Your monthly pay and spending, as a range</li>
+          </ul>
+        </div>
+        <div class="safe-half safe-half--off">
+          <h3>Never shown</h3>
+          <ul>
+            <li><svg class="cr-ic" aria-hidden="true"><use href="#lm-i-cross" /></svg>Your ID documents</li>
+            <li><svg class="cr-ic" aria-hidden="true"><use href="#lm-i-cross" /></svg>Your contacts</li>
+            <li><svg class="cr-ic" aria-hidden="true"><use href="#lm-i-cross" /></svg>Your photos</li>
+            <li><svg class="cr-ic" aria-hidden="true"><use href="#lm-i-cross" /></svg>Your messages</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Three lines, nothing else. -->
+  <section class="lm-sec safe-no" data-lm-watch aria-labelledby="safe-no-title">
+    <div class="lm-in">
+      <h2 id="safe-no-title"><span class="lm-rise" style="--i:0">No public posts.</span> <span class="lm-rise" style="--i:1.6">No shaming.</span> <span class="lm-rise" style="--i:3.2">No selling your information.</span></h2>
+    </div>
+  </section>
+
+  <!-- 5. Paying late: say it straight. The record is a sample. -->
+  <section class="lm-sec lm-sec--night safe-late" aria-labelledby="safe-late-title">
+    <div class="lm-in safe-late-in">
+      <div class="safe-late-say">
+        <h2 class="lm-h2" id="safe-late-title">If you pay late.</h2>
+        <p class="safe-late-big">It stays on your record. It can cost you your next loan.</p>
+        <ul class="safe-late-list">
+          <li>The amount does not grow.</li>
+          <li>We do not contact your family or shame you.</li>
+        </ul>
+        <p class="safe-late-ask">Something changed? Message us before the due date.</p>
+      </div>
+      <div class="cr-card safe-late-card" role="img" aria-label="A sample record: 6 loans repaid, 5 on time, 1 marked late.">
+        <div class="cr-card-top"><span class="cr-ava">KD</span><span class="cr-who"><b>Kristine D.</b><span>Virtual assistant</span></span><span class="cr-sample">Sample</span></div>
+        <p class="cr-say">6 loans repaid. 1 late.</p>
+        <ul class="cr-seals">
+          <li><span class="cr-seal" style="--r:-6deg"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Sep 30</li>
+          <li><span class="cr-seal" style="--r:5deg"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Oct 15</li>
+          <li><span class="cr-seal" style="--r:-3deg"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Oct 30</li>
+          <li><span class="cr-seal cr-seal--late" style="--r:-8deg"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><b>Late</b></span>Nov 15</li>
+          <li><span class="cr-seal" style="--r:4deg"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Nov 30</li>
+          <li><span class="cr-seal" style="--r:-5deg"><svg class="cr-seal-bg"><use href="#cr-seal" /></svg><svg class="cr-seal-tick"><use href="#cr-tick" /></svg></span>Dec 15</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="lm-sec" aria-labelledby="safe-faq-title">
+    <div class="lm-in lm-in--narrow">
+      <h2 class="lm-h2" id="safe-faq-title">Questions people ask.</h2>
+      <div class="lm-faq" style="margin-top: 26px">
+        <details><summary>Does the app read my contacts?</summary><p>No. We never touch your contacts, your photos or your messages. We ask for your ID, a short video call and proof of income.</p><p>The app does ask for your camera and microphone, for your ID check and video answers. It can ask for your location, and you can say no. You choose each photo of a paper you send.</p></details>
+        <details><summary>Who sees my ID?</summary><p>Our team, and the company that runs our ID check. We use it to know it is you.</p><p>Your ID never shows on the request board. People there see that you are verified, not the ID.</p></details>
+        <details><summary>What do you do with my papers?</summary><p>We use them to check your request. We do not sell your information. Read our <a class="lm-textlink" href="/privacy-policy">privacy policy</a>.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- Keep reading: learn.js fills the list. Keep this block as it is. -->
+  <section class="lm-next" aria-labelledby="safe-next-title">
+    <div class="lm-in lm-next-in">
+      <h2 class="lm-h2" id="safe-next-title">Keep reading.</h2>
+      <nav class="lm-next-list" data-lm-next="4" aria-label="More pages"><a href="/how-it-works"><b>How it works</b><span>From sign-up to cash, step by step.</span></a></nav>
+    </div>
+  </section>
+
+  <!-- The close. Keep the button; write a headline for this page (max 8 words). -->
+  <section class="lm-close" aria-labelledby="safe-close-title">
+    <div class="lm-close-card">
+      <h2 id="safe-close-title"><span>Bring your papers.</span> <span>Your phone stays yours.</span></h2>
+      <div class="lm-close-act">
+        <a class="lm-close-go" data-start href="/request-board">Start your record <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a>
+        <a class="lm-close-how" href="/how-it-works">How it works</a>
+      </div>
+      <p class="lm-close-fine">Not everyone is approved. Funding is not guaranteed.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="lm-foot">
+  <div class="lm-foot-in">
+    <div class="lm-foot-grid">
+      <div class="lm-foot-brand">
+        <a class="lm-brand" href="/"><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" width="34" height="34" /><span>Moodeng Credit</span></a>
+        <p>Build a credit record, payday by payday. You see the full cost before you ask.</p>
+      </div>
+      <div class="lm-foot-links">
+        <div><h2>Borrow</h2><a href="/how-it-works">How it works</a><a href="/the-loan">The loan</a><a href="/how-to-cash-out">Cash-out guide</a><a href="/how-to-repay">Repay guide</a></div>
+        <div><h2>About</h2><a href="/about">Our story</a><a href="/stories">Stories</a><a href="/safe">Privacy</a><a href="/companies">For companies</a></div>
+        <div><h2>Talk to us</h2><a href="mailto:support@moodeng.app">Email</a><a href="https://www.facebook.com/profile.php?id=61589106561061" target="_blank" rel="noreferrer">Facebook</a><a href="/support/faq">Help centre</a></div>
+      </div>
+    </div>
+    <p class="lm-foot-fine">© 2026 Moodeng Credit, operated by Building Credit Asia LLC, a Colorado limited liability company. Our ads are run by U-Bridge Education Company Limited. Request funding is not guaranteed. Terms vary by request. <a href="/privacy-policy">Privacy policy</a> and <a href="/terms">Terms of service</a>.</p>
+  </div>
+</footer>
+
+<script src="/landing/first-touch.js?v=20261018-1" defer></script>
+<script src="/landing/start-links.js?v=20261128-1" defer></script>
+<script src="/landing/credit-record.js?v=20261220-1" defer></script>
+<script src="/landing/learn.js?v=20261225-1" defer></script>
+<script src="/landing/learn-safe.js?v=20261225-1" defer></script>
+<script src="/landing/continue-banner.js?v=20261220-1" defer></script>
+<script src="/landing/open-in-browser.js?v=20261018-7" defer></script>
+<script src="https://web-iota-sage-38.vercel.app/widget.js" data-launcher="hidden" data-title="Moodeng Support" data-accent="#16a34a" defer></script>
+<script src="/landing/messenger-chat.js?v=20261023-2" defer></script>
+</body>
+</html>
