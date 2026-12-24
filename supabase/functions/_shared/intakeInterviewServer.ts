@@ -12,14 +12,18 @@ import {
    type AiRead,
    applyAnswer,
    closeInterview,
+   type Engine,
    type Evidence,
    evidenceOf,
    evidenceTimeline,
+   type ExplainRead,
    type InterviewState,
    limitsOf,
    MAX_VIDEO_TRIES,
    needsAi,
+   needsExplain,
    nextQuestion,
+   OPEN_QID,
    type Question,
    type RawAnswer,
    replayStep,
@@ -27,10 +31,24 @@ import {
    settleVideoPick,
    type StepLog,
    UI_COPY,
-   type VideoRead
+   type VideoRead,
+   withNotRight
 } from './intakeInterview.ts';
-import { type FollowUp, noWords, type VideoTry } from './intakeInterviewAi.ts';
+import { type ExplainInput, type ExplainOut, type FollowUp, noWords, type OpenInput, type OpenOut, type VideoTry } from './intakeInterviewAi.ts';
 import { type Bar, blocksAuto, COULDNT_RECORD, decide, type Decision, DEFAULT_BARS, teamCardLines, type VideoLine } from './intakeInterviewDecide.ts';
+import {
+   answerWords,
+   askedKey,
+   type AskedWords,
+   explainedLines,
+   explainFacts,
+   gapLine,
+   NO_EXPLAIN,
+   payFix,
+   shownWords,
+   toRead,
+   turnsLeft
+} from './intakeInterviewExplain.ts';
 import {
    clearedFlags,
    emptyHelp,
@@ -85,6 +103,8 @@ export type Loaded = {
       intake_flow: boolean;
       answers: IntakeAnswers;
       reads: IntakeReads;
+      /** Their job as they typed it in the pre-screening. */
+      job?: string | null;
    };
    iv: {
       state: InterviewState | null;
@@ -92,6 +112,10 @@ export type Loaded = {
       messenger: MessengerState | null;
       finished_at: string | null;
       help?: HelpState | null;
+      /** The rules this interview is played by (fixed when it started). Missing = 1. */
+      engine?: Engine | null;
+      /** The words our AI wrote for a question, by question (askedKey). */
+      asked?: Record<string, AskedWords> | null;
    } | null;
    steps: StepRow[];
    contact: { psid: string | null; lang: 'en' | 'fil' } | null;
@@ -105,7 +129,11 @@ export type Store = {
    activeForUser(userId: string): Promise<Loaded | null>;
    /** Their interview waiting for a Messenger video (messenger.wait_video set), if any. */
    waitingForUser(userId: string): Promise<Loaded | null>;
-   takeAi(id: string, kind: 'classify' | 'follow' | 'video'): Promise<boolean>;
+   takeAi(id: string, kind: 'classify' | 'follow' | 'video' | 'explain'): Promise<boolean>;
+   /** Engine 2: keeps our AI's read of an explanation, once: the first one saved is the one everybody follows (returned). */
+   explainSave(id: string, channel: string, seq: number, explain: ExplainRead, extra: Record<string, unknown>): Promise<ExplainRead>;
+   /** Engine 2: the words our AI wrote for a question, so a reload, Messenger and the team see the same ones. */
+   askedSet(id: string, key: string, words: AskedWords): Promise<void>;
    stepServer(id: string, channel: string, seq: number, server: unknown, pub: unknown): Promise<void>;
    stepAdd(
       id: string,
@@ -136,6 +164,8 @@ export type Deps = {
    now(): number;
    classify(input: { fact: string; question: string; answer: string; options?: Array<{ id: string; label: string }> }): Promise<AiRead>;
    followUp(t: NonNullable<Ask['template']>): Promise<FollowUp>;
+   explain(i: ExplainInput): Promise<{ out: ExplainOut | null; error?: string }>;
+   openQuestion(i: OpenInput): Promise<OpenOut>;
    readVideo(
       path: string,
       input: { kind: 'answer' | 'show'; question: string; work: string | null; options: Array<{ id: string; label: string }>; maxMs?: number }
@@ -173,6 +203,13 @@ const rawOf = (step: StepRow): RawAnswer => {
    return { kind: 'text', text: step.raw ?? '', ms, numbered: step.channel === 'messenger' };
 };
 const aiOf = (step: StepRow): AiRead | undefined => (step.server?.ai ? (step.server.ai as AiRead) : undefined);
+const explainOf = (step: StepRow): ExplainRead | undefined => (step.server?.explain ? (step.server.explain as ExplainRead) : undefined);
+const engineOf = (l: Pick<Loaded, 'iv'>): Engine => (l.iv?.engine === 2 || l.iv?.engine === 3 ? l.iv.engine : 1);
+/** The next question outside the app: the open question at the end is the app's only, so there it is the end. */
+const askNext = (s: InterviewState, ev: Evidence, lang: 'en' | 'fil' = 'en'): Question => {
+   const q = nextQuestion(s, ev, lang);
+   return !q.done && q.id === OPEN_QID ? { done: true, why: 'complete' } : q;
+};
 
 /**
  * ev: the evidence the QUESTIONS follow, the same as the phone's (no account name: the phone never has it).
@@ -184,6 +221,8 @@ export type Replay = {
    decideEv: Evidence;
    logs: Array<StepLog & { channel: string; step_seq: number }>;
    skipped: number;
+   /** Each question as they saw it, with their answer in words, in order. */
+   told: Array<{ qid: string; asked: string; answered: string }>;
 };
 /**
  * The saved raw answers, through the server's engine. A step whose question is not the one the engine
@@ -203,9 +242,10 @@ export const replay = (l: Loaded, upTo: { channel: string; seq: number } | null 
       { ...l.extra, accountName: null },
       steps.map((s) => s.qid)
    );
-   const saved = steps.map((s) => ({ qid: s.qid, raw: rawOf(s), ai: aiOf(s) }));
-   let state = seedState(tl.answers, tl.at[0]);
+   const saved = steps.map((s) => ({ qid: s.qid, raw: rawOf(s), ai: aiOf(s), explain: explainOf(s) }));
+   let state = seedState(tl.answers, tl.at[0], engineOf(l));
    const logs: Replay['logs'] = [];
+   const told: Replay['told'] = [];
    let skipped = 0;
    let ev = tl.at[steps.length];
    for (const [i, step] of steps.entries()) {
@@ -218,16 +258,19 @@ export const replay = (l: Loaded, upTo: { channel: string; seq: number } | null 
       const raw = rawOf(step);
       // The AI's read counts only if the server asked for it (it is on the step) and the engine would have.
       const ai = q.id === step.qid && needsAi(state, tl.at[i], raw) ? aiOf(step) : undefined;
-      const next = replayStep(state, tl.at, i, { qid: step.qid, raw, ai }, saved);
+      const explain = q.id === step.qid && needsExplain(state, tl.at[i], raw) ? explainOf(step) : undefined;
+      const next = replayStep(state, tl.at, i, { qid: step.qid, raw, ai, explain }, saved);
       if (!next) {
          skipped += 1;
          continue;
       }
+      const words = shownWords(q, l.iv?.asked);
+      told.push({ qid: q.id, asked: words.text, answered: answerWords(raw, words.options) });
       state = next;
       if (state.last) logs.push({ ...state.last, channel: step.channel, step_seq: step.seq });
    }
    if (skipped && !state.flags.includes('replay_gap')) state = { ...state, flags: [...state.flags, 'replay_gap'] };
-   return { state, ev, decideEv: evidenceOf(l.ps.answers, l.ps.reads, l.extra), logs, skipped };
+   return { state, ev, decideEv: evidenceOf(l.ps.answers, l.ps.reads, l.extra), logs, skipped, told };
 };
 
 const stepUpdates = (r: Replay) =>
@@ -302,7 +345,7 @@ export const placeInterview = async (
       const { bars } = await store.settings();
       const r = replay(l);
       const state =
-         finished && !r.state.closed ? closeInterview(r.state, nextQuestion(r.state, r.ev).done ? 'complete' : 'silence') : r.state;
+         finished && !r.state.closed ? closeInterview(r.state, askNext(r.state, r.ev).done ? 'complete' : 'silence') : r.state;
       const d = withHonestVideo(decide(state, r.decideEv, bars), l, r.logs);
       // A replay that dropped steps never clears anyone by itself.
       const decision: Decision = r.skipped
@@ -354,6 +397,73 @@ export const classifyStep = async (
       .catch((): AiRead => ({ failed: true }));
    await store.stepServer(l.ps.id, 'app', seq, { ai }, { ai });
    return { ok: true, ai };
+};
+
+/**
+ * Engine 2: our AI's look at ONE answer in a follow-up. What they mean, the pay on the paydays they named (looked up in
+ * their own papers, by us), and the next question when it does not make sense yet. Never throws; nothing usable = the
+ * rules go on without it.
+ */
+const lookAt = async (
+   store: Store,
+   deps: Deps,
+   l: Loaded,
+   r: Replay,
+   q: Ask,
+   raw: RawAnswer,
+   lang: 'en' | 'fil'
+): Promise<{ explain: ExplainRead; extra: Record<string, unknown> }> => {
+   const words = shownWords(q, l.iv?.asked);
+   try {
+      if (!(await store.takeAi(l.ps.id, 'explain'))) return { explain: NO_EXPLAIN, extra: { q: words.text, fail: 'limit' } };
+      const subject = `follow:${q.contra ?? 'open'}`;
+      const got = await deps.explain({
+         gap: q.contra ? gapLine(r.state, r.ev, q.contra) : null,
+         question: words.text,
+         options: words.options,
+         answer: answerWords(raw, words.options),
+         how: raw.kind === 'option' ? 'tapped' : raw.kind === 'video' ? 'said on video' : 'typed',
+         earlier: r.told.filter((t) => t.qid === subject || t.qid.startsWith(`${subject}:`)),
+         facts: explainFacts(l.ps.answers, l.ps.reads, r.state, r.ev, l.ps.job ?? null),
+         left: turnsLeft(r.state, q),
+         lang,
+         betting: q.contra === 'betting_seen'
+      });
+      if (!got.out) return { explain: NO_EXPLAIN, extra: { q: words.text, fail: got.error ?? 'empty' } };
+      const fix = payFix(l.ps.answers, l.ps.reads, r.ev, got.out.paydays);
+      return {
+         explain: toRead(got.out, fix),
+         extra: { q: words.text, note: got.out.note, ...(got.out.paydays.length ? { paydays: got.out.paydays } : {}), ...(got.out.why ? { why: got.out.why } : {}) }
+      };
+   } catch (err) {
+      console.warn('interview: explanation not read', err instanceof Error ? err.message : err);
+      return { explain: NO_EXPLAIN, extra: { q: words.text, fail: 'error' } };
+   }
+};
+/** The same for one saved step in the app (typed, tapped or recorded). Asked twice (a slow phone tries again), the first read stays. */
+const explainSaved = async (store: Store, deps: Deps, l: Loaded, seq: number, lang: 'en' | 'fil'): Promise<{ ok: boolean; error?: string; explain?: ExplainRead }> => {
+   const step = l.steps.find((s) => s.channel === 'app' && s.seq === seq && s.kind !== 'help');
+   if (!step) return { ok: false, error: 'no_step' };
+   const had = explainOf(step);
+   if (had) return { ok: true, explain: had };
+   const r = replay(l, { channel: 'app', seq });
+   const q = nextQuestion(r.state, r.ev, lang);
+   const raw = rawOf(step);
+   if (q.done || q.id !== step.qid || !needsExplain(r.state, r.ev, raw)) return { ok: true, explain: NO_EXPLAIN };
+   const x = await lookAt(store, deps, l, r, q, raw, lang);
+   return { ok: true, explain: await store.explainSave(l.ps.id, 'app', seq, x.explain, x.extra) };
+};
+/** check-loan-input prescreen_interview_explain: see lookAt. */
+export const explainStep = async (
+   store: Store,
+   deps: Deps,
+   userId: string,
+   token: string,
+   seq: number,
+   lang: 'en' | 'fil'
+): Promise<{ ok: boolean; error?: string; explain?: ExplainRead }> => {
+   const l = await store.ownOpen(userId, token);
+   return mine(l) ? explainSaved(store, deps, l, seq, lang) : { ok: false, error: 'not_found' };
 };
 
 /** Recordings made for this video question up to and including `step` (earlier saved recordings + this one's retakes + 1). Pure. */
@@ -443,13 +553,16 @@ const readVideoOf = async (
       ? await deps
            .readVideo(step.video_path, {
               kind: q.video === 'v_show' ? 'show' : 'answer',
-              question: q.text,
+              question: shownWords(q, l.iv?.asked).text,
               work: r.state.story.workKind,
               options: q.options
            })
            .catch((): VideoTry => ({ read: null, fail: 'down' }))
       : { read: null, fail: 'limit' };
-   const settled = got.read ? settleVideoPick(q, got.read) : null;
+   const heardRead = got.read ? settleVideoPick(q, got.read) : null;
+   // Engine 2: "I'm paid on the 5th and 20th", said on any video: looked up in their own papers.
+   const fix = heardRead?.paydays && engineOf(l) > 1 ? payFix(l.ps.answers, l.ps.reads, r.ev, heardRead.paydays) : null;
+   const settled = heardRead && fix ? { ...heardRead, fix } : heardRead;
    const heard = await listening;
    const ask = soundAsk(heard, (q.video && r.state.vids[q.video]?.unheard) || 0);
    const read: VideoRead | null = ask
@@ -559,6 +672,7 @@ export const messengerVideo = async (
       }
       const fresh = (await store.byId(l.ps.id)) ?? l;
       await readVideoOf(store, deps, fresh, w.seq, { via: 'messenger_video', mime: got.mime, bytes: got.bytes.length });
+      if (engineOf(l) > 1 && q.kind === 'follow') await explainSaved(store, deps, (await store.byId(l.ps.id)) ?? fresh, w.seq, lang);
       await clear();
       await say('got');
       return true;
@@ -568,6 +682,14 @@ export const messengerVideo = async (
    }
 };
 
+/** A follow-up in our AI's words; engine 2 keeps "That's not right, let me explain" on it and remembers the words. */
+const wordFollow = async (store: Store, deps: Deps, l: Loaded, q: Ask, lang: 'en' | 'fil'): Promise<FollowUp | null> => {
+   const f = q.template ? await deps.followUp(q.template).catch(() => null) : null;
+   if (!f || engineOf(l) < 2) return f;
+   const options = withNotRight(f.options, lang);
+   if (f.source === 'ai') await store.askedSet(l.ps.id, askedKey(q), { text: f.question, options });
+   return { ...f, options };
+};
 /** check-loan-input prescreen_interview_follow: the wording of the follow-up now on screen (AI from the template, else the rule-written one). */
 export const followWording = async (
    store: Store,
@@ -575,17 +697,35 @@ export const followWording = async (
    userId: string,
    token: string,
    lang: 'en' | 'fil'
-): Promise<{ ok: boolean; error?: string; question?: string; options?: Array<{ id: string; label: string }>; source?: string }> => {
+): Promise<{ ok: boolean; error?: string; question?: string; options?: Array<{ id: string; label: string }>; source?: string; skip?: boolean }> => {
    const l = await store.ownOpen(userId, token);
    if (!mine(l)) return { ok: false, error: 'not_found' };
    const r = replay(l);
    const q = nextQuestion(r.state, r.ev, lang);
+   const own = q.done ? null : l.iv?.asked?.[askedKey(q)];
+   if (own?.skip) return { ok: true, skip: true };
+   if (own?.text && !q.done) return { ok: true, question: own.text, options: own.options ?? q.options, source: 'ai' };
+   // Engine 3: the one question our AI picks from everything they told and showed us, or none.
+   if (!q.done && q.id === OPEN_QID) {
+      const o: OpenOut = (await store.takeAi(l.ps.id, 'explain'))
+         ? await deps
+              .openQuestion({
+                 facts: explainFacts(l.ps.answers, l.ps.reads, r.state, r.ev, l.ps.job ?? null),
+                 told: r.told.filter((t) => t.answered && !t.qid.startsWith('follow:betting_seen') && !t.qid.startsWith('photo:')),
+                 lang
+              })
+              .catch((): OpenOut => ({ ask: null, choices: [], note: '', why: 'error' }))
+         : { ask: null, choices: [], note: '', why: 'limit' };
+      const options = o.choices.map((label, i) => ({ id: `c${i + 1}`, label }));
+      await store.askedSet(l.ps.id, askedKey(q), o.ask ? { text: o.ask, options, note: o.note } : { text: '', skip: true, ...(o.why ? { note: o.why } : {}) });
+      return o.ask ? { ok: true, question: o.ask, options, source: 'ai' } : { ok: true, skip: true };
+   }
    if (q.done || q.kind !== 'follow' || !q.template) return { ok: false, error: 'no_follow' };
    // The 3.8 card keeps its fixed wording; the others may be re-worded, while the budget lasts.
    // (so does the wallet question: it says what came in AND went out, and is never set against what they said)
    if (q.contra === 'said_vs_shown' || q.contra === 'wallet_turnover' || q.last || !(await store.takeAi(l.ps.id, 'follow')))
       return { ok: true, question: q.text, options: q.options, source: 'fallback' };
-   const f = await deps.followUp(q.template).catch(() => null);
+   const f = await wordFollow(store, deps, l, q, lang);
    return f
       ? { ok: true, question: f.question, options: f.options, source: f.source }
       : { ok: true, question: q.text, options: q.options, source: 'fallback' };
@@ -698,8 +838,10 @@ const sendQuestion = async (
       ].join('\n');
       return { ok: (await deps.sendMessenger(psid, { text })).ok, opts: [] };
    }
-   let shown = q;
+   const own = l.iv?.asked?.[askedKey(q)];
+   let shown = own?.text ? { ...q, text: own.text, options: own.options ?? q.options } : q;
    if (
+      !own?.text &&
       q.kind === 'follow' &&
       q.template &&
       q.contra !== 'said_vs_shown' &&
@@ -707,7 +849,7 @@ const sendQuestion = async (
       !q.last &&
       (await store.takeAi(l.ps.id, 'follow'))
    ) {
-      const f = await deps.followUp(q.template).catch(() => null);
+      const f = await wordFollow(store, deps, l, q, lang);
       if (f?.source === 'ai') shown = { ...q, text: f.question, options: f.options };
    }
    const sent = await deps.sendMessenger(psid, messengerQuestion(shown, lead, lang));
@@ -740,7 +882,7 @@ export const startFollowup = async (
          return false;
       const fresh = (await store.byId(id)) ?? l;
       const r = replay(fresh);
-      const q = nextQuestion(r.state, r.ev, l.contact.lang);
+      const q = askNext(r.state, r.ev, l.contact.lang);
       if (q.done) return false;
       const sent = await sendQuestion(store, deps, fresh, l.contact.psid, q, l.contact.lang, null);
       if (!sent.ok) return false;
@@ -778,7 +920,7 @@ const wrapUp = async (store: Store, deps: Deps, l: Loaded, thank: string | null)
       await deps
          .sendTeam(
             m.card.chat,
-            teamCardLines(placed.decision, await videoLines(deps, placed.replay, placed.loaded))
+            [...teamCardLines(placed.decision, await videoLines(deps, placed.replay, placed.loaded)), ...explainedLines(placed.loaded.steps)]
                .join('\n')
                .slice(0, 3900),
             m.card.msg
@@ -802,7 +944,7 @@ export const handleMessage = async (store: Store, deps: Deps, userId: string, co
       // The team took over the chat: their conversation now.
       if (await deps.teamStepIn(contactId, m.asked_at)) return false;
       const r = replay(l);
-      const cur = nextQuestion(r.state, r.ev, m.lang);
+      const cur = askNext(r.state, r.ev, m.lang);
       if (cur.done) {
          await wrapUp(store, deps, l, contactId);
          return true;
@@ -840,8 +982,11 @@ export const handleMessage = async (store: Store, deps: Deps, userId: string, co
          ? { kind: 'option', id: picked, ms: Math.max(0, now - Date.parse(m.asked_at)) }
          : { kind: 'text', text, numbered: !m.opts?.length, ms: Math.max(0, now - Date.parse(m.asked_at)) };
       const wantsAi = needsAi(r.state, r.ev, raw);
+      const wantsLook = needsExplain(r.state, r.ev, raw);
       // Back after a long silence with something that is not an answer: the open question again, no try used.
-      if (now - Date.parse(m.asked_at) > RESUME_GAP_MS && wantsAi) return await ask(cur, UI_COPY.welcomeBack[m.lang]);
+      // (engine 2: a follow-up is answered in their own words, so only a "hi" or an "ok" is not an answer)
+      const greeting = wantsLook && raw.kind === 'text' && raw.text.trim().split(/\s+/).length < 3 && !/\d/.test(raw.text);
+      if (now - Date.parse(m.asked_at) > RESUME_GAP_MS && (wantsAi || greeting)) return await ask(cur, UI_COPY.welcomeBack[m.lang]);
       let ai: AiRead | undefined;
       if (wantsAi && (await store.takeAi(l.ps.id, 'classify'))) {
          ai = await deps
@@ -853,6 +998,7 @@ export const handleMessage = async (store: Store, deps: Deps, userId: string, co
             })
             .catch((): AiRead => ({ failed: true }));
       }
+      const look = wantsLook ? await lookAt(store, deps, l, r, cur, raw, m.lang) : null;
       await store.stepAdd(l.ps.id, {
          channel: 'messenger',
          seq: lastSeq(l) + 1,
@@ -863,10 +1009,10 @@ export const handleMessage = async (store: Store, deps: Deps, userId: string, co
          raw: picked ? null : text.slice(0, 500),
          option: picked || null,
          ms: raw.ms ?? null,
-         server: ai ? { ai } : null
+         server: ai ? { ai } : look ? { explain: look.explain, ...look.extra } : null
       });
-      const state = applyAnswer(r.state, r.ev, raw, ai);
-      const next = nextQuestion(state, r.ev, m.lang);
+      const state = applyAnswer(r.state, r.ev, raw, ai, r.ev, look?.explain);
+      const next = askNext(state, r.ev, m.lang);
       if (next.done) {
          await wrapUp(store, deps, (await store.byId(l.ps.id)) ?? l, contactId);
          return true;
@@ -903,8 +1049,8 @@ export const interviewGateInfo = async (
    const placed = await placeInterview(store, id, false);
    if (!placed) return null;
    const { decision, replay: r, loaded } = placed;
-   const asking = !nextQuestion(r.state, r.ev).done && (await startFollowup(store, deps, id, card));
-   const lines = quiet ? [] : teamCardLines(decision, await videoLines(deps, r, loaded));
+   const asking = !askNext(r.state, r.ev).done && (await startFollowup(store, deps, id, card));
+   const lines = quiet ? [] : [...teamCardLines(decision, await videoLines(deps, r, loaded)), ...explainedLines(loaded.steps)];
    if (!quiet) await deps
       .sendTeam(
          card.chat,

@@ -136,6 +136,8 @@ export type Engine = 1 | 2 | 3;
 export const ENGINE: Engine = 3;
 /** Questions on one subject, the first one included. */
 export const MAX_TURNS = 4;
+/** The open question at the end is a last word, not an interrogation: one turn fewer. */
+export const maxTurns = (on: ContraId | 'open') => (on === 'open' ? MAX_TURNS - 1 : MAX_TURNS);
 /** Follow-on questions in one interview, over all subjects (on top of the usual number of questions). */
 export const MAX_EXTRA = 6;
 export const OPEN_QID = 'follow:open';
@@ -2142,7 +2144,7 @@ function applyTurn(
    const askOn = (ask: string | null, choices: string[]) => {
       s.thread = { on, turn: turn + 1, ask, choices };
    };
-   const room = turn < MAX_TURNS && (s.extra ?? 0) < MAX_EXTRA;
+   const room = turn < maxTurns(on) && (s.extra ?? 0) < MAX_EXTRA;
 
    let id: string | null = null;
    let months: number | undefined;
