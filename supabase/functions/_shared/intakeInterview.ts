@@ -175,8 +175,11 @@ export type ExplainRead = {
    choices: string[];
    fix: { php: number; days: number[] } | null;
 };
-/** The follow-on question that is open now. ask null = the rule-written "What did we get wrong?". */
-export type Thread = { on: ContraId | 'open'; turn: number; ask: string | null; choices: string[] };
+/**
+ * The follow-on question that is open now. ask null = the rule-written "What did we get wrong?"; easy = they had no words
+ * for that one ("ewan ko po"), so the same thing with answers to tap.
+ */
+export type Thread = { on: ContraId | 'open'; turn: number; ask: string | null; choices: string[]; easy?: true };
 
 /** What Gemini read from one recorded answer (the server validates the shape; intakeInterviewAi.ts). */
 export type VideoRead = {
@@ -958,6 +961,8 @@ export const UI_COPY = {
       en: 'Okay, sorry about that! What did we get wrong? Tell me in your own words.',
       fil: 'Okay, pasensya na! Ano ang mali namin? Ikuwento mo sa sarili mong salita.'
    },
+   whichOne: { en: 'That’s okay. Which one is closest?', fil: 'Okay lang. Alin dito ang pinakamalapit?' },
+   missedPay: { en: 'You missed some of my pay', fil: 'May sahod akong hindi ninyo nabilang' },
    ownWords: { en: 'Any language is okay.', fil: 'Okay kahit anong wika.' },
    weSaw: { en: 'Money in we saw: {x}', fil: 'Mga pumasok na nakita namin: {x}' },
    progress: { en: '{n} of about {of}', fil: '{n} sa mga {of}' },
@@ -1007,6 +1012,8 @@ export type Question =
         template: FollowTemplate | null;
         /** Engine 2: which question on this subject it is (2 = the first follow-on). Absent on every other question. */
         turn?: number;
+        /** They had no words for "What did we get wrong?": the usual answers to tap, settled like on the first question. */
+        easy?: true;
      }
    | { done: true; why: 'complete' | 'cap' | 'closed' };
 type Ask = Extract<Question, { done: false }>;
@@ -1141,9 +1148,21 @@ const depositLine = (rows: ReadonlyArray<{ d: string; php: number }>, lang: ILan
    fill(UI_COPY.weSaw[lang], {
       x: rows.map((r) => `${MONTHS[lang][Number(r.d.slice(5, 7)) - 1] ?? ''} ${Number(r.d.slice(8, 10))} ${peso(r.php)}`).join(' · ')
    });
+/** The answers to tap when they had no words of their own: "you missed some of my pay", then the usual ones. */
+const MISSED = 'missed';
+const easyOptions = (s: InterviewState, ev: Evidence, on: Thread['on'], lang: ILang) => {
+   const usual = findContradictions(storyOf(s, ev)).find((x) => x.id === on)?.options ?? [];
+   return usual.length
+      ? [
+           ...(on === 'said_vs_shown' ? [{ id: MISSED, label: UI_COPY.missedPay[lang] }] : []),
+           ...usual.filter((x) => x.id !== 'unsure' && x.id !== 'not_right').map((x) => ({ id: x.id, label: x.label[lang] }))
+        ]
+      : [];
+};
 /** Engine 2: the follow-on question that is open now. */
 const threadAsk = (s: InterviewState, ev: Evidence, t: Thread, lang: ILang): Omit<Ask, 'progress'> => {
    const video = s.videos < limitsOf(s, ev).videoCeiling;
+   const options = t.easy ? easyOptions(s, ev, t.on, lang) : t.choices.map((label, i) => ({ id: `c${i + 1}`, label }));
    return {
       done: false,
       id: `follow:${t.on}:t${t.turn}`,
@@ -1154,8 +1173,8 @@ const threadAsk = (s: InterviewState, ev: Evidence, t: Thread, lang: ILang): Omi
       photo: null,
       level: Math.min(3, t.turn) as 1 | 2 | 3,
       mode: 'tap',
-      text: t.ask ?? UI_COPY.whatWrong[lang],
-      sub: t.choices.length
+      text: t.ask ?? (t.easy ? UI_COPY.whichOne : UI_COPY.whatWrong)[lang],
+      sub: options.length
          ? video
             ? UI_COPY.followSub[lang]
             : UI_COPY.tapOrType[lang]
@@ -1163,14 +1182,15 @@ const threadAsk = (s: InterviewState, ev: Evidence, t: Thread, lang: ILang): Omi
            !t.ask && t.on === 'said_vs_shown' && ev.deposits?.length
            ? `${depositLine(ev.deposits, lang)}. ${UI_COPY.ownWords[lang]}`
            : UI_COPY.ownWords[lang],
-      options: t.choices.map((label, i) => ({ id: `c${i + 1}`, label })),
+      options,
       allowType: true,
       allowVideo: video,
       allowPhoto: false,
       maxSeconds: VIDEO_SECONDS,
       last: false,
       template: null,
-      turn: t.turn
+      turn: t.turn,
+      ...(t.easy ? { easy: true as const } : {})
    };
 };
 /** Engine 3: the open question. Its words are our AI's, kept by the server (followWording); without them it is skipped. */
@@ -1521,7 +1541,7 @@ export const needsExplain = (s: InterviewState, ev: Evidence, raw: RawAnswer): b
          id === 'not_right' ||
          id === 'skip' ||
          /^months_\d+$/.test(id) ||
-         (!q.turn && q.contra != null && SETTLED[q.contra]?.includes(id))
+         ((!q.turn || q.easy) && q.contra != null && SETTLED[q.contra]?.includes(id))
       );
    return raw.kind === 'text' && !saysNothing(raw.text) && !typedNumber(q, raw.text);
 };
@@ -2203,17 +2223,24 @@ function applyTurn(
    }
    if (id === 'unsure' || nothing) {
       if (!log.how || nothing) log.how = 'not_given';
+      // "Ewan ko po" to "What did we get wrong?": asked once more, with answers to tap (not when they would rather not say).
+      const open = state.thread;
+      const wontSay = answer.kind === 'text' && isRefuse(answer.text);
+      if (open && open.ask === null && !open.easy && !wontSay && found?.options.length && room) {
+         s.thread = { on, turn: turn + 1, ask: null, choices: [], easy: true };
+         return s;
+      }
       if (turn === 1 && c) bumpContra(s, ev, c.id);
       // (a tap answer that already settled it on an earlier turn stays)
       else if (c && s.contras[c.id]?.status !== 'resolved') leave(s.contras[c.id]?.answer ?? null);
       return s;
    }
    // One of the tap answers our AI wrote for this question: what it means is in the read.
-   const own = answer.kind === 'option' && q.turn ? null : id;
+   const own = (answer.kind === 'option' && q.turn && !q.easy) || id === MISSED ? null : id;
    const x = explain && !explain.failed ? explain : null;
    if (!x) {
       // Settled by the tap or the number alone, or our AI gave nothing: the rules as they were, their words are kept for the team.
-      if (turn > 1) {
+      if (turn > 1 && !(q.easy && own)) {
          if (c && s.contras[c.id]?.status !== 'resolved') leave(s.contras[c.id]?.answer ?? null);
          return s;
       }

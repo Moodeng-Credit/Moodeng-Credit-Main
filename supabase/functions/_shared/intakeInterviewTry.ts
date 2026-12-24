@@ -1,9 +1,11 @@
 // Try "That's not right, let me explain" on one past person's papers with the real AI (kyc-cross-check
 // {"interview_try": "<pre_screenings id>", "say": ["sahod ko tuwing 5 at 20", …], "locale": "fil"}): what we would ask,
 // what our AI made of each answer, and the pay we would then read. {"open": true} = the one open question it would pick
-// for them. Nothing is saved, posted or sent. Costs one small AI call an answer.
+// for them. {"pay": {"pay_rows": [{"d","php","n"}], "pay_seen": [{"from","to"}]}} = their deposits, for someone whose papers
+// were read before 2026-12-24 (that read did not keep them). Nothing is saved, posted or sent. One small AI call an answer.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import type { IntakeRead } from './intakeCards.ts';
 import { type ExplainRead, nextQuestion } from './intakeInterview.ts';
 import { decide } from './intakeInterviewDecide.ts';
 import { explainFacts, shownWords } from './intakeInterviewExplain.ts';
@@ -11,7 +13,14 @@ import { type Deps, explainStep, type Loaded, replay, type StepRow, type Store }
 import { realDeps, supabaseStore } from './intakeInterviewWire.ts';
 
 const MAX_SAY = 6;
-type Try = { say?: unknown; open?: unknown; locale?: unknown };
+type Try = { say?: unknown; open?: unknown; locale?: unknown; pay?: unknown };
+/** The deposits given with the call, put where a read from today keeps them. Pure. */
+export const withPay = (loaded: Loaded, pay: unknown): Loaded => {
+   const p = pay as Pick<IntakeRead, 'pay_rows' | 'pay_seen'> | null | undefined;
+   const { gcash } = loaded.ps.reads;
+   if (!gcash || !Array.isArray(p?.pay_rows) || !Array.isArray(p?.pay_seen)) return loaded;
+   return { ...loaded, ps: { ...loaded.ps, reads: { ...loaded.ps.reads, gcash: { ...gcash, pay_rows: p.pay_rows, pay_seen: p.pay_seen } } } };
+};
 export const tryOn = async (loaded: Loaded, deps: Pick<Deps, 'explain' | 'openQuestion'>, o: Try): Promise<Record<string, unknown>> => {
    const lang = o.locale === 'fil' ? 'fil' : 'en';
    if (o.open === true) {
@@ -63,7 +72,7 @@ export const tryOn = async (loaded: Loaded, deps: Pick<Deps, 'explain' | 'openQu
       } as StepRow;
       l.steps.push(step);
       const x = await explainStep(store, deps as Deps, 'try', l.ps.token, i + 1, lang);
-      turns.push({ asked: text, options: options.map((y) => y.label), answer, read: x.explain, note: step.server?.note, why: step.server?.why, fail: step.server?.fail });
+      turns.push({ asked: text, options: options.map((y) => y.label), answer, read: x.explain, note: step.server?.note, paydays: step.server?.paydays, why: step.server?.why, fail: step.server?.fail });
    }
    const r = replay(l);
    const next = nextQuestion(r.state, r.ev, lang);
@@ -77,5 +86,5 @@ export const tryOn = async (loaded: Loaded, deps: Pick<Deps, 'explain' | 'openQu
 };
 export const tryInterview = async (svc: SupabaseClient, id: string, o: Try): Promise<Record<string, unknown>> => {
    const l = await supabaseStore(svc).byId(id);
-   return l ? { dry: true, ...(await tryOn(l, realDeps(svc), o)) } : { error: 'not found' };
+   return l ? { dry: true, ...(await tryOn(withPay(l, o.pay), realDeps(svc), o)) } : { error: 'not found' };
 };

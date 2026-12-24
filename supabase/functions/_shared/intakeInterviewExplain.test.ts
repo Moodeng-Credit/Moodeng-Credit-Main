@@ -6,10 +6,10 @@ import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { type ExplainRead, nextQuestion, OPEN_QID } from './intakeInterview.ts';
 import { askChoices, askProblem, ASK_FALLBACK, EXPLAIN_PROMPT, type ExplainInput, type ExplainOut, OPEN_PROMPT, type OpenOut, readExplanation, toExplain, writeOpenQuestion } from './intakeInterviewAi.ts';
 import { decide } from './intakeInterviewDecide.ts';
-import { explainFacts } from './intakeInterviewExplain.ts';
+import { answerWords, explainFacts } from './intakeInterviewExplain.ts';
 import { type Deps, explainStep, followWording, handleMessage, type Loaded, replay, startFollowup, type StepRow, type Store } from './intakeInterviewServer.ts';
 import { hasBannedWord } from './intakeInterviewSignals.ts';
-import { tryOn } from './intakeInterviewTry.ts';
+import { tryOn, withPay } from './intakeInterviewTry.ts';
 import { placeIntake } from './intakePlacement.ts';
 
 const T0 = Date.UTC(2026, 11, 24, 3);
@@ -371,4 +371,17 @@ Deno.test('our AI answers late: the phone gave up and went on, so what it did ne
    const d = decide(late.state, late.decideEv);
    assertEquals(d.route, 'person');
    assert(d.personWhy.join(' | ').includes('paid on day 5 and 20'), d.personWhy.join(' | '));
+});
+
+Deno.test('the test door: deposits given with the call stand in for the ones an older read did not keep', () => {
+   const old = { ps: { reads: { gcash: { path: 'x', status: 'read', readable: true, monthly_php: 9_000 } } } } as unknown as Parameters<typeof withPay>[0];
+   const pay = { pay_rows: [{ d: '2026-11-05', php: 9_000, n: 1 }], pay_seen: [{ from: '2026-11-01', to: '2026-11-30' }] };
+   const got = withPay(old, pay).ps.reads.gcash;
+   assertEquals([got?.pay_rows, got?.pay_seen, got?.monthly_php], [pay.pay_rows, pay.pay_seen, 9_000]);
+   for (const bad of [undefined, null, {}, { pay_rows: 'x' }]) assertEquals(withPay(old, bad), old);
+});
+
+Deno.test('a recorded answer: our AI gets what they said, never how the video looked', () => {
+   const read = { transcript: 'tuwing 5 at 20', english: 'Paid on the 5th and 20th.\nCamera is pointing at the ceiling.' } as unknown as Extract<Parameters<typeof answerWords>[0], { kind: 'video' }>['read'];
+   assertEquals(answerWords({ kind: 'video', read }, []), 'tuwing 5 at 20 (in English: Paid on the 5th and 20th.)');
 });
