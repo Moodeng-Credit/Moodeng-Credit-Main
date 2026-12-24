@@ -92,3 +92,9 @@ export const bettingNotes = (v: BettingView): { instead: string | null; more: st
       ]
    };
 };
+
+/** What the photos of a history that was not used ("other proof given") say about betting: nothing when they are read and clean. Pure. */
+export const unusedPhotoNotes = (s: BettingFacts): string[] => {
+   const n = bettingNotes(bettingView(s));
+   return [...(n.instead ? [n.instead] : []), ...n.more];
+};

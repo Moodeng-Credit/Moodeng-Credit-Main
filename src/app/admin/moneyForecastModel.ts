@@ -46,6 +46,8 @@ export interface ForecastInput {
    /** Old loans we closed for people who paid the scammer (loan id → when). Marked "Paid" in the loans table, but nobody paid them. */
    covered: ReadonlyMap<string, string>;
    mahjidCodeId: string;
+   /** Loans the team left out of the overdue counts (loanLabels.ts): not in `late`. How they went still counts in the past. */
+   leftOut?: ReadonlySet<string>;
 }
 
 interface ForecastLoan {
@@ -54,13 +56,14 @@ interface ForecastLoan {
    balance: number;
    /** Whole days to the next payment. Negative = late, or behind on a part. */
    daysLeft: number;
+   leftOut: boolean;
    /** The final due day is over and we know how it went. */
    past: { unpaid: boolean; openInLastDays: boolean } | null;
 }
 
 const num = (v: number | string | null | undefined) => Number(v ?? 0) || 0;
 
-function readLoan(row: ForecastLoanRow, { covered, mahjidCodeId }: ForecastInput, now: number): ForecastLoan | null {
+function readLoan(row: ForecastLoanRow, { covered, mahjidCodeId, leftOut }: ForecastInput, now: number): ForecastLoan | null {
    if (!row.due_date || !row.borrower || row.borrower.is_test || notCounted(row.borrower_user_id)) return null;
    const coveredAt = row.refunded_at ? covered.get(row.id) : undefined;
    if (row.refunded_at && !coveredAt) return null;
@@ -87,6 +90,7 @@ function readLoan(row: ForecastLoanRow, { covered, mahjidCodeId }: ForecastInput
       group: row.borrower.redeemed_referral_code_id === mahjidCodeId ? 'mahjid' : isNewBorrower(row.borrower.created_at) ? 'new' : 'older',
       balance: repaidAt || coveredAt ? 0 : Math.max(0, owed - paid),
       daysLeft: daysTo(next, now),
+      leftOut: leftOut?.has(row.id) ?? false,
       past: known
          ? {
               unpaid: !repaidAt,
@@ -182,6 +186,6 @@ export function moneyForecast(input: ForecastInput, now: number): MoneyForecast 
       const bands = { last: part('last'), early: part('early') };
       return { group, ...add([bands.last, bands.early]), bands };
    });
-   const late = owing.filter((l) => l.daysLeft < 0);
+   const late = owing.filter((l) => l.daysLeft < 0 && !l.leftOut);
    return { ...add(groups), groups, late: { loans: late.length, owed: late.reduce((sum, l) => sum + l.balance, 0) } };
 }

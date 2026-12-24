@@ -90,6 +90,14 @@ describe('money we can expect back', () => {
       expect(parts(40)).toMatchObject({ loans: 1, owed: 40, late: { loans: 0, owed: 0 } });
    });
 
+   it('a late loan the team left out is not in the late note, but still counts in how often loans fail', () => {
+      const rows = [loan('a', 'm1', '2026-11-12', '2026-12-01', null), loan('b', 'm2', '2026-11-12', '2026-12-02', null)];
+      const f = moneyForecast({ rows, covered: new Map(), mahjidCodeId: CODE, leftOut: new Set(['b']) }, NOW);
+      expect(run(rows).late).toEqual({ loans: 2, owed: 44 });
+      expect(f.late).toEqual({ loans: 1, owed: 22 });
+      expect(group(f, 'mahjid').bands.last.past).toMatchObject({ of: 2, unpaid: 2 });
+   });
+
    it('the last week starts 7 days before the due day, and a loan due today is not late', () => {
       const f = run([
          loan('a', 'o1', '2026-12-01', '2026-12-24', null),

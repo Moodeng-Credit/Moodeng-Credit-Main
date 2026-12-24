@@ -261,6 +261,12 @@ async function optionalOk<T>(request: PromiseLike<{ data: T; error: unknown }>, 
    return data ?? fallback;
 }
 
+/** Loans the team left out of the late numbers (loan_not_counted, see loanLabels.ts). Unreadable = none left out. */
+async function leftOutLoanIds(): Promise<ReadonlySet<string>> {
+   const rows = await optionalOk<AnyRow[]>(getSupabaseBrowserClient().from('loan_not_counted').select('loan_id'), []);
+   return new Set(rows.map((row) => row.loan_id as string));
+}
+
 async function optionalCount(request: PromiseLike<{ count: number | null; error: unknown }>): Promise<number> {
    const { count, error } = await request;
    if (error) return 0;
@@ -583,7 +589,8 @@ async function getAdminOverviewByCount(): Promise<AdminOverview> {
       bannedUsers,
       watchlistUsers,
       loanRequestReviews,
-      highRiskProfiles
+      highRiskProfiles,
+      leftOut
    ] = await Promise.all([
       supabase.from('users').select('id', { count: 'exact', head: true }),
       supabase.from('loans').select('id', { count: 'exact', head: true }).eq('loan_status', 'Requested'),
@@ -594,7 +601,7 @@ async function getAdminOverviewByCount(): Promise<AdminOverview> {
          .in('repayment_status', ['Unpaid', 'Partial']),
       supabase
          .from('loans')
-         .select('due_date,due_timezone,repaid_amount,repayment_schedule')
+         .select('id,due_date,due_timezone,repaid_amount,repayment_schedule')
          .eq('loan_status', 'Lent')
          .in('repayment_status', ['Unpaid', 'Partial'])
          .limit(5000),
@@ -609,7 +616,8 @@ async function getAdminOverviewByCount(): Promise<AdminOverview> {
             .select('id', { count: 'exact', head: true })
             .in('status', ['needs_review', 'reported', 'duplicate'])
       ),
-      optionalCount(supabase.from('admin_risk_profiles').select('id', { count: 'exact', head: true }).eq('risk_level', 'high'))
+      optionalCount(supabase.from('admin_risk_profiles').select('id', { count: 'exact', head: true }).eq('risk_level', 'high')),
+      leftOutLoanIds()
    ]);
 
    const failed = [allUsers, openRequests, activeLoans, defaultedLoans].find((response: any) => response.error);
@@ -619,7 +627,8 @@ async function getAdminOverviewByCount(): Promise<AdminOverview> {
       allUserCount: countFromResult((allUsers as any).count),
       openLoanRequestCount: countFromResult((openRequests as any).count),
       activeLoanCount: countFromResult((activeLoans as any).count),
-      defaultedLoanCount: ((defaultedLoans as any).data as AnyRow[]).filter((loan) => isLoanLate(loan, now)).length,
+      defaultedLoanCount: ((defaultedLoans as any).data as AnyRow[]).filter((loan) => isLoanLate(loan, now) && !leftOut.has(loan.id))
+         .length,
       recoveryReviewCount: recoveryReviews,
       bannedUserCount: bannedUsers,
       watchlistUserCount: watchlistUsers,
@@ -1640,7 +1649,7 @@ export async function listAdminDefaultCases(): Promise<AdminDefaultCase[]> {
    const supabase = getSupabaseBrowserClient();
    const now = Date.now();
 
-   const [dueLoans, recoveryCases, recoveryCaseLoans] = await Promise.all([
+   const [dueLoans, recoveryCases, recoveryCaseLoans, leftOut] = await Promise.all([
       requireOk<AnyRow[]>(
          supabase
             .from('loans')
@@ -1654,11 +1663,13 @@ export async function listAdminDefaultCases(): Promise<AdminDefaultCase[]> {
             .limit(100)
       ),
       optionalOk<AnyRow[]>(supabase.from('default_recovery_cases').select('*').in('status', ['needs_review', 'active']), []),
-      optionalOk<AnyRow[]>(supabase.from('default_recovery_case_loans').select('*').in('status', ['unresolved', 'in_recovery']), [])
+      optionalOk<AnyRow[]>(supabase.from('default_recovery_case_loans').select('*').in('status', ['unresolved', 'in_recovery']), []),
+      leftOutLoanIds()
    ]);
 
-   // Due is not late yet: only loans whose due day (or next part's day) is over where the borrower lives.
-   const overdueLoans = dueLoans.filter((loan) => isLoanLate(loan, now));
+   // Due is not late yet: only loans whose due day (or next part's day) is over where the borrower lives. A loan the team
+   // left out of the late numbers is not listed, so this list matches its count; one with a recovery case still is.
+   const overdueLoans = dueLoans.filter((loan) => isLoanLate(loan, now) && !leftOut.has(loan.id));
    const userIds = [
       ...overdueLoans.flatMap((loan) => [loan.borrower_user_id, loan.lender_user_id]),
       ...recoveryCases.flatMap((row) => [row.borrower_user_id, row.case_manager_user_id]),

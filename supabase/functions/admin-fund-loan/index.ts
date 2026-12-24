@@ -184,7 +184,17 @@ serve(async (req) => {
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle()
-        if (saved && !(saved.ai as { error?: string } | null)?.error) return json({ verdict: { ...saved, at: saved.created_at } })
+        // History photos read after that check was saved (_shared/statementPhotoRecheck.ts; the marks land up to 3 minutes
+        // after photo_check_at): it does not know what they say, so a fresh one is made.
+        const { data: later } = saved
+          ? await supabase
+              .from('borrower_statements')
+              .select('id')
+              .eq('user_id', userId)
+              .gt('photo_check_at', new Date(Date.parse(saved.created_at) - 3 * 60_000).toISOString())
+              .limit(1)
+          : { data: null }
+        if (saved && !later?.length && !(saved.ai as { error?: string } | null)?.error) return json({ verdict: { ...saved, at: saved.created_at } })
       }
       try {
         const v = await runRiskVerdict(supabase, userId, { stage: body.fresh ? 'manual' : 'pre_fund', loanId, createdBy: callerId })

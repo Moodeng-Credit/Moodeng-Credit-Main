@@ -166,8 +166,8 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
    const due = dueWords(row.due);
    const words = rowWords(row);
    const onARow = !closed && (currentStep(row)?.key === 'papers' || ON_A_ROW.test(words));
-   // Only once lenders could fund it too: before that, our check comes first.
-   const pay = indonesian && groupOf(row) === 'board' && requestId && onWhole;
+   // Only once lenders could fund it too: before that, our check comes first. A started payout keeps it (it may have failed).
+   const pay = indonesian && (groupOf(row) === 'board' || row.paying) && requestId && onWhole;
    // Ours to decide, but not with a button here (not approved yet, over their cap): their own page has it.
    const elsewhere = row.whose === 'us' && !row.approve && !row.closesItself && !pay;
    const askForm = ask ? (

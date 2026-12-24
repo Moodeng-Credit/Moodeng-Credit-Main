@@ -13,6 +13,20 @@ type SupabaseClient = any;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Loans the team marked "not counted" on Admin → Users (separate, written down, scam): never on the list, so its
+ * "Still overdue" line says the same number as the admin. If the marks can't be read, nobody is left out: the list
+ * is then too long, never missing someone.
+ */
+export const loadNotCountedLoanIds = async (supabase: SupabaseClient): Promise<Set<string>> => {
+   const { data, error } = await supabase.from('loan_not_counted').select('loan_id');
+   if (error) {
+      console.error('loans-due list: could not read loan_not_counted', error.message);
+      return new Set();
+   }
+   return new Set((data ?? []).map((row: { loan_id: string }) => row.loan_id));
+};
+
 /** Unpaid loans due before the end of the 7-day window (overdue ones included), one row per loan. */
 export const loadTeamDueRows = async (supabase: SupabaseClient, now: Date): Promise<TeamDueLoan[]> => {
    const today = bangkokDay(now);
@@ -29,7 +43,11 @@ export const loadTeamDueRows = async (supabase: SupabaseClient, now: Date): Prom
       .is('offplatform_settled_at', null)
       .not('due_date', 'is', null);
    if (error) throw new Error(error.message);
-   const loans = await withFeeDiscounts(supabase, loanRows ?? []);
+   const notCounted = await loadNotCountedLoanIds(supabase);
+   const loans = await withFeeDiscounts(
+      supabase,
+      (loanRows ?? []).filter((loan: { id: string }) => !notCounted.has(loan.id))
+   );
    const horizon = today.start.getTime() + UPCOMING_DAYS * DAY_MS;
    const due = (loans ?? [])
       .map((raw: any) => {
