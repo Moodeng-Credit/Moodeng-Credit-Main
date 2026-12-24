@@ -91,6 +91,9 @@ begin
   perform pg_temp.check('a link that was read', pg_temp.one(pg_temp.link(jsonb_build_object('bet_find', jsonb_build_object('at', now(), 'names', '[]'::jsonb))), 'open'), null);
   perform pg_temp.check('a link read in part', pg_temp.one(pg_temp.link(jsonb_build_object('bet_find', jsonb_build_object('at', now(), 'unread', 'a file could not be read line by line'))), 'open'), '{"open": 1}');
   perform pg_temp.check('...sent again after it was read', pg_temp.one(pg_temp.link(jsonb_build_object('bet_find', jsonb_build_object('at', now() - interval '5 days'))), 'open'), '{"open": 1}');
+  perform pg_temp.check('...sent again after a find the team was told about', pg_temp.one(pg_temp.link(jsonb_build_object('bet_find', jsonb_build_object('at', now() - interval '6 days', 'told_at', now() - interval '5 days'))), 'open'), '{"open": 1}');
+  perform pg_temp.check('...the team was told after that send', pg_temp.one(pg_temp.link(jsonb_build_object('bet_find', jsonb_build_object('at', now() - interval '6 days', 'told_at', now()))), 'open'), null);
+  perform pg_temp.check('...or it was read after that send', pg_temp.one(pg_temp.link(jsonb_build_object('bet_find', jsonb_build_object('at', now() - interval '6 days', 'told_at', now() - interval '5 days', 'read_at', now()))), 'open'), null);
   perform pg_temp.check('not sent yet', pg_temp.one(pg_temp.link('{"submitted_at": null, "status": "open"}'), 'skip', 'auto'), '{"skip": "not sent yet", "auto": false}');
   perform pg_temp.check('a person sent it back', pg_temp.one(pg_temp.link(jsonb_build_object('review', 'ask_again', 'reviewed_by', 'Team', 'reviewed_at', now())), 'skip', 'auto'), '{"skip": "sent back", "auto": false}');
   perform pg_temp.check('...and they sent it again', pg_temp.one(pg_temp.link(jsonb_build_object('review', 'ask_again', 'reviewed_at', now() - interval '3 days')), 'skip', 'auto'), '{"skip": null, "auto": true}');

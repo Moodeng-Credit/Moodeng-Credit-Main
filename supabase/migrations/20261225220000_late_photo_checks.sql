@@ -84,10 +84,12 @@ as $$
   links as (
     select 'link'::text, r.id, r.user_id, h.asked, coalesce(r.submitted_at, r.created_at), r.token,
            h.files,
-           -- Never read, sent again since (a find the team was told about keeps its first time), or read in part.
+           -- Never read, sent again since, or read in part. "at" is when a find was first seen and stays on a later read, so
+           -- the read's own time counts ("read_at", where it is saved), else the last time the find was written.
            case when jsonb_typeof(r.bet_find) is distinct from 'object' then true
                 else btrim(coalesce(r.bet_find ->> 'unread', '')) <> ''
-                     or (not r.bet_find ? 'told_at' and (r.bet_find ->> 'at')::timestamptz < r.submitted_at) end,
+                     or coalesce(coalesce((r.bet_find ->> 'read_at')::timestamptz,
+                                          greatest((r.bet_find ->> 'at')::timestamptz, (r.bet_find ->> 'told_at')::timestamptz)) < r.submitted_at, true) end,
            true,
            array(select a.v from jsonb_array_elements_text(case when jsonb_typeof(r.bet_find -> 'maybe') = 'array' then r.bet_find -> 'maybe' else '[]'::jsonb end) a(v)
                  union
