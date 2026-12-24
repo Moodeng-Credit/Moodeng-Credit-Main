@@ -1,0 +1,122 @@
+// Held people get asked (George, 2026-12-24: "how to get them unstuck automatically and then finish them off").
+// Someone at or above the auto ✅ bar with a red flag was left with "Your call" under the card. Nobody asked them, so
+// two good sign-ups (86 and 100) sat there. Now a worry they can explain in a few words is asked on Messenger, and the
+// follow-up loop (preScreeningAsk.evaluateFollowup) reads the answer and finishes. What only a person can judge (a fake
+// or borrowed paper, gambling, a sick relative…) waits for the team as before. A flag that is our own failure (our AI
+// was down, a paper not read yet) is checked again by itself.
+//
+// Pure rules only; the I/O is in preScreeningAsk.ts and heldAgain.ts.
+
+/** The AI red-flag check's codes, as the team reads them. */
+export const FLAG_LABEL: Record<string, string> = {
+   name_mismatch: 'name on the document doesn’t match',
+   fake_document: 'document looks fake or edited',
+   sick_family: 'loan for a sick family member',
+   debt_cycle: 'borrowing to repay other loans',
+   allowance_only: 'money is only allowance / family support',
+   mule_or_gambling: 'possible mule / gambling account (money doesn’t fit them)',
+   // George 2026-12-04: an "entrepreneur" sent CEO payslips from his own company (₱146k/month) for a $15 loan,
+   // said he just wanted to "understand the process", and never paid.
+   self_issued_proof: 'payslip from their own business (self-issued, not proof)',
+   no_real_need: 'doesn’t need a small loan (big income / just testing us)'
+};
+export const AI_CHECK_FAILED = 'the AI red-flag check didn’t run';
+
+/** Added to the medical flag when their own answers disagree about it. */
+export const MEDICAL_MIXED = 'their answers disagree: no more costs, but the loan is for a coming cost';
+/**
+ * They said there is nothing more to pay AND that the loan is for a cost still to come. One of the two is a wrong tap,
+ * so high medical costs never turn them down by themselves (prescreenV2 "consistent"; the AI missed it on 2026-12-24).
+ * Pure.
+ */
+export const medicalMixed = (answers: unknown): boolean => {
+   const a = (Array.isArray(answers) ? answers : []).find((x) => (x as { q?: unknown } | null)?.q === 'medical') as
+      | { text?: unknown; choice?: unknown }
+      | undefined;
+   return typeof a?.text === 'string' && /more costs: no\b/i.test(a.text) && (a.choice === 'future' || a.choice === 'ongoing');
+};
+
+export type HeldKind =
+   /** They can explain it, and their answer can settle it. */
+   | 'ask'
+   /** They are asked, and then a person decides with the answer. */
+   | 'ask_person'
+   /** Our own failure: checked again by itself. */
+   | 'ours'
+   /** Only a person can judge it. */
+   | 'person';
+
+const BETTING = /gambl|casino|\bbets?\b|betting|okbet|sabong|\bslots?\b|lott?o|bingo|poker|arena ?plus|color game|jili|wager|🎰/i;
+const OURS = /check didn’t run$|^🎰 Gambling check couldn’t read|couldn’t be checked for gambling$|has not been read yet$/;
+const isLabel = (flag: string, code: string) => flag.startsWith(FLAG_LABEL[code]);
+
+/** Who can settle this red flag. Anything not known here waits for a person. Pure. */
+export const heldKind = (flag: string): HeldKind => {
+   if (OURS.test(flag)) return 'ours';
+   if (isLabel(flag, 'debt_cycle') || isLabel(flag, 'allowance_only') || isLabel(flag, 'no_real_need')) return 'ask';
+   if (isLabel(flag, 'mule_or_gambling')) {
+      const why = flag.slice(FLAG_LABEL.mule_or_gambling.length).trim();
+      return why && !BETTING.test(why) ? 'ask_person' : 'person';
+   }
+   if (flag.startsWith('medical:') && flag.endsWith(MEDICAL_MIXED)) return 'ask_person';
+   return 'person';
+};
+
+/** What happens to someone with these flags: one that needs a person holds them all. Pure. */
+export const heldPlan = (flags: string[]): 'none' | 'ask' | 'again' | 'person' => {
+   const kinds = flags.map(heldKind);
+   if (!kinds.length) return 'none';
+   if (kinds.includes('person')) return 'person';
+   return kinds.includes('ours') ? 'again' : 'ask';
+};
+
+export type AutoCheck = {
+   stage?: string;
+   result?: string;
+   score?: number;
+   bar?: number;
+   flags?: unknown;
+   at?: string;
+   /** How many times the check ran (heldAgain.ts stops after a few). */
+   runs?: number;
+} | null;
+export const flagsOf = (c: AutoCheck | undefined): string[] =>
+   Array.isArray(c?.flags) ? (c!.flags as unknown[]).filter((f): f is string => typeof f === 'string') : [];
+
+/** The worries that held them and that they can explain: asked first, and their answers must clear them. Pure. */
+export const heldWorries = (c: AutoCheck | undefined): string[] =>
+   c?.stage === 'grade' && c.result === 'held' ? flagsOf(c).filter((f) => ['ask', 'ask_person'].includes(heldKind(f))) : [];
+
+/** Worries that still go to a person after they answered, unless the check says them again itself. Pure. */
+export const personAfter = (worries: string[], flags: string[]): string[] =>
+   worries.filter((w) => heldKind(w) === 'ask_person' && !flags.some((f) => f.split(' (')[0] === w.split(' (')[0]));
+
+export const RUN_AGAIN_DAYS = 7;
+export const MAX_RUNS = 3;
+const GAP_MS = 25 * 60_000;
+export type HeldRow = {
+   status: string;
+   user_id: string | null;
+   team_decision: string | null;
+   team_card: unknown;
+   graded_at: string | null;
+   followup_sent_at: string | null;
+   auto_check: AutoCheck;
+};
+/**
+ * Run the check again for this one? Held only by our own failures, and those are over (`nowPlain` = the flags the row
+ * shows today, without the AI check), or the question about their worry never went out (then once more). Nobody decided,
+ * nothing asked, at most MAX_RUNS. Pure.
+ */
+export const heldDue = (r: HeldRow, nowPlain: string[], now: number): boolean => {
+   const c = r.auto_check;
+   if (r.status !== 'graded' || r.team_decision || !r.user_id || !r.team_card || r.followup_sent_at) return false;
+   if (c?.stage !== 'grade' || c.result !== 'held' || (c.runs ?? 1) >= MAX_RUNS) return false;
+   if (!r.graded_at || now - Date.parse(r.graded_at) > RUN_AGAIN_DAYS * 86_400_000) return false;
+   if (c.at && now - Date.parse(c.at) < GAP_MS) return false;
+   const plan = heldPlan(flagsOf(c));
+   if (plan === 'ask') return (c.runs ?? 1) < 2;
+   if (plan !== 'again') return false;
+   // A photo or paper of theirs is still not read: its own retry runs first.
+   return !nowPlain.some((f) => heldKind(f) === 'ours');
+};

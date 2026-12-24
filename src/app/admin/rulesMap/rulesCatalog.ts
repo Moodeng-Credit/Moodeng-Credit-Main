@@ -55,6 +55,8 @@ export const GROUPS: RuleGroup[] = [
 ];
 
 const HELD = 'No automatic yes. A person decides.';
+/** Under the automatic yes line only by this: they are asked (supabase/functions/_shared/heldAsk.ts). */
+const ASKED = 'With a good score and only this against them, the AI asks them on Messenger and reads the answer. A clear answer that fits their papers: yes. Still not clear, or it is true: a person decides. No reply at all, asked twice: a person decides.';
 
 export const RULES: Rule[] = [
    // --- New people ---
@@ -135,7 +137,7 @@ export const RULES: Rule[] = [
       name: 'Health cost too high',
       when: 'A health cost that goes on, about 30% of their income or more, or a serious long illness.',
       effect: 'no',
-      then: 'A person has 2 hours. After that the answer is no by itself, if the cost is high and the story fits together.',
+      then: 'A person has 2 hours. After that the answer is no by itself, if the cost is high and the story fits together. “No more costs” next to “for a cost coming up” does not fit: they are asked which is right, and a person decides.',
       mark: /medical:|medical (costs|emergency)|costs too high for income|ongoing medical|sick family|loan for a sick/
    },
    {
@@ -143,8 +145,8 @@ export const RULES: Rule[] = [
       group: 'answers',
       name: 'No job of their own',
       when: 'They say someone else supports them.',
-      effect: 'hold',
-      then: HELD,
+      effect: 'ask',
+      then: ASKED,
       mark: /no job of their own|only allowance/
    },
    {
@@ -170,8 +172,8 @@ export const RULES: Rule[] = [
       group: 'answers',
       name: 'Loan to pay other loans',
       when: 'The loan is to pay another lender, or they pay lending apps now.',
-      effect: 'hold',
-      then: HELD,
+      effect: 'ask',
+      then: ASKED,
       mark: /repay other loans|other lending apps|gloan|salary loan deductions/
    },
    {
@@ -179,9 +181,18 @@ export const RULES: Rule[] = [
       group: 'answers',
       name: 'Does not need a small loan',
       when: 'Big income, or it looks like they are only testing us.',
-      effect: 'hold',
-      then: HELD,
+      effect: 'ask',
+      then: ASKED,
       mark: /need a small loan/
+   },
+   {
+      id: 'ourfail',
+      group: 'answers',
+      name: 'Our own check did not run',
+      when: 'Our AI was down when it looked for warnings.',
+      effect: 'hold',
+      then: 'No automatic yes yet. The check runs again by itself within the hour, up to 3 times. After that a person decides.',
+      mark: /red-flag check didn/
    },
    {
       id: 'country',
@@ -337,7 +348,7 @@ export const RULES: Rule[] = [
       name: 'More money than fits them',
       when: '₱100,000 a month or more comes in, and it is not a payslip.',
       effect: 'hold',
-      then: `${HELD} It does not count as proof of income.`,
+      then: `${HELD} It does not count as proof of income. With a good score and only this against them, the AI first asks them what the money was.`,
       mark: /^(?!.*(gambl|gaming)).*(money doesn't fit them|money does not fit|mule|passing through|turnover)/
    },
    {
@@ -383,7 +394,7 @@ export const RULES: Rule[] = [
       name: 'Could not check for betting',
       when: 'A page or photo could not be read.',
       effect: 'hold',
-      then: HELD,
+      then: `${HELD} The photo is read again by itself for 7 days, and once it can be read the check runs again.`,
       mark: /gambling check could|checked for gambling|main ai could/
    },
    ...(

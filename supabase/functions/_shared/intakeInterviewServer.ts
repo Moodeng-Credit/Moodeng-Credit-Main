@@ -896,14 +896,16 @@ export const interviewGateInfo = async (
    store: Store,
    deps: Deps,
    id: string,
-   card: { chat: number | string; msg: number }
+   card: { chat: number | string; msg: number },
+   /** The check runs again (heldAgain.ts): its summary is already under the card. */
+   quiet = false
 ): Promise<{ stop: boolean; asking: boolean; major: string[] } | null> => {
    const placed = await placeInterview(store, id, false);
    if (!placed) return null;
    const { decision, replay: r, loaded } = placed;
    const asking = !nextQuestion(r.state, r.ev).done && (await startFollowup(store, deps, id, card));
-   const lines = teamCardLines(decision, await videoLines(deps, r, loaded));
-   await deps
+   const lines = quiet ? [] : teamCardLines(decision, await videoLines(deps, r, loaded));
+   if (!quiet) await deps
       .sendTeam(
          card.chat,
          [...lines, ...(asking ? ['', '💬 Still asking on Messenger; this updates when they finish.'] : [])].join('\n').slice(0, 3900),

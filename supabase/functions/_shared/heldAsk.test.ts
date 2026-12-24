@@ -1,0 +1,308 @@
+import { assertEquals, assertMatch } from 'jsr:@std/assert@1';
+
+import { fakeSvc } from './fakeSvc.test-helper.ts';
+import { startHeldAgain } from './heldAgain.ts';
+import { AI_CHECK_FAILED, FLAG_LABEL, heldDue, heldKind, heldPlan, heldWorries, MEDICAL_MIXED, medicalMixed, personAfter } from './heldAsk.ts';
+import { autoDecideOrAsk, autoDeclineDue, evaluateFollowup, heldPreview, redFlagNote, redFlagsForTests, rowFieldsForTests, rowRedFlags } from './preScreeningAsk.ts';
+import { loopNext } from './preScreenLoop.ts';
+
+// Made-up people.
+const DEBT = `${FLAG_LABEL.debt_cycle} (a ₱1,000 deduction to a lending app on the payslip)`;
+const RICH = `${FLAG_LABEL.no_real_need} (earns about ₱60k a month)`;
+const MULE = `${FLAG_LABEL.mule_or_gambling} (₱300,000 in and out for someone who says ₱15k)`;
+const UNREAD = '🎰 Gambling check couldn’t read every screenshot: look at the history yourself';
+const NOW = Date.parse('2026-12-24T05:00:00Z');
+const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
+
+Deno.test('what they can explain is asked; what only a person can judge is not', () => {
+   for (const f of [DEBT, RICH, FLAG_LABEL.allowance_only]) assertEquals(heldKind(f), 'ask', f);
+   assertEquals(heldKind(MULE), 'ask_person');
+   for (const f of [AI_CHECK_FAILED, UNREAD, 'a paper they sent after applying has not been read yet']) assertEquals(heldKind(f), 'ours', f);
+   for (const f of [
+      `${FLAG_LABEL.name_mismatch} (paper says Maria)`,
+      `${FLAG_LABEL.fake_document} (template)`,
+      `${FLAG_LABEL.sick_family} (mother)`,
+      `${FLAG_LABEL.self_issued_proof} (owner)`,
+      // Gambling is never a question to them, and neither is money that doesn't fit with no reason given.
+      `${FLAG_LABEL.mule_or_gambling} (₱5,000 to Casino Plus)`,
+      `${FLAG_LABEL.mule_or_gambling} (sends to OKBet)`,
+      FLAG_LABEL.mule_or_gambling,
+      '🎰 Gambling in their history: Lucky Reels (3)',
+      'medical: mother, heart problem, loan for a cost coming up',
+      'nobody on camera in an answer',
+      'linked to a bad account: @someone',
+      'income questions: Bills late',
+      'something new nobody sorted yet'
+   ])
+      assertEquals(heldKind(f), 'person', f);
+   assertEquals(heldKind(`${FLAG_LABEL.mule_or_gambling} (money moves between accounts)`), 'ask_person'); // "between" is not a bet
+});
+
+Deno.test('one flag that needs a person holds them all; our own failure goes first', () => {
+   assertEquals(heldPlan([]), 'none');
+   assertEquals(heldPlan([DEBT, RICH]), 'ask');
+   assertEquals(heldPlan([DEBT, 'nobody on camera in an answer']), 'person');
+   assertEquals(heldPlan([DEBT, AI_CHECK_FAILED]), 'again');
+   assertEquals(heldWorries({ stage: 'grade', result: 'held', flags: [DEBT, 'nobody on camera in an answer'] }), [DEBT]);
+   assertEquals(heldWorries({ stage: 'answers', result: 'held', flags: [DEBT] }), []);
+   assertEquals(heldWorries(null), []);
+});
+
+Deno.test('money that did not fit them: a person reads the answer even when the check is happy', () => {
+   assertEquals(personAfter([DEBT, MULE], []), [MULE]);
+   assertEquals(personAfter([MULE], [`${FLAG_LABEL.mule_or_gambling} (still not explained)`]), []);
+   assertEquals(personAfter([DEBT], []), []);
+});
+
+Deno.test('the note under the card says who does what next', () => {
+   assertMatch(redFlagNote(86, [DEBT], '', 'ask'), /The AI asks them about it on Messenger now/);
+   assertMatch(redFlagNote(86, [AI_CHECK_FAILED], '', 'again'), /checked again by itself/);
+   assertMatch(redFlagNote(86, [DEBT], ' after their answers'), /Your call/);
+});
+
+const mixed = [{ q: 'medical', text: 'My mother — Heart problem — medicine: yes, every month — more costs: no, done or already paid', choice: 'future' }];
+Deno.test('"no more costs" next to "for a cost coming up": never an automatic no', () => {
+   assertEquals(medicalMixed(mixed), true);
+   assertEquals(medicalMixed([{ ...mixed[0], choice: 'paid' }]), false);
+   assertEquals(medicalMixed([{ ...mixed[0], text: 'My mother — more costs: every month, about ₱5,000, paid by me' }]), false);
+   assertEquals(medicalMixed(null), false);
+   const high = { has_problem: true, who: 'mother', condition: 'Heart problem', loan_for: 'future' as const, chronic: true, size: 'medium' as const, severity: 'high' as const, consistent: true, note: '' };
+   const row = { status: 'graded', user_id: 'u1', graded_at: ago(180), medical: high };
+   assertEquals(autoDeclineDue(row, NOW), true); // the rule itself stays
+   assertEquals(autoDeclineDue({ ...row, answers: mixed }, NOW), false);
+   const flags = rowRedFlags({ grade: { medical: high }, questions: [], answers: mixed } as never);
+   assertEquals([flags.length, flags[0].endsWith(MEDICAL_MIXED), heldKind(flags[0])], [1, true, 'ask_person']);
+});
+
+Deno.test('held and never one word back: asked twice, then a person, never an automatic no', () => {
+   const at = { rejectAt: 50, silentToTeam: true };
+   assertEquals(loopNext({ score: 76, failed: 1 }, 1, at).next, 'ask');
+   assertEquals(loopNext({ score: 46, failed: 2 }, 2, at).next, 'team');
+   assertEquals(loopNext({ score: 46, failed: 2 }, 2, { rejectAt: 50 }).next, 'reject'); // everyone else as before
+});
+
+const row = (more: Record<string, unknown> = {}) => ({
+   id: '00000000-0000-4000-8000-000000000001',
+   name: 'Test Person',
+   status: 'graded',
+   user_id: 'u1',
+   questions: [],
+   answers: [],
+   asks: null,
+   grade: { summary: 'Works in a shop.', flags: [], answers: [] },
+   score: 86,
+   income_files: [],
+   team_decision: null,
+   team_card: { chat: 1, msg: 7 },
+   graded_at: ago(120),
+   followup_draft: null,
+   followup_questions: null,
+   followup_sent_at: null,
+   followup_card: null,
+   followup_answers: [],
+   auto_check: { stage: 'grade', result: 'held', flags: [AI_CHECK_FAILED], at: ago(60), runs: 1 },
+   ...more
+});
+
+Deno.test('run again: only what we failed at, a few times, and never over a decision or a question', () => {
+   const due = (more: Record<string, unknown> = {}, plain: string[] = []) => heldDue(row(more) as never, plain, NOW);
+   const check = (c: Record<string, unknown>) => ({ auto_check: { ...row().auto_check, ...c } });
+   assertEquals(due(), true);
+   assertEquals(due(check({ runs: 3 })), false);
+   assertEquals(due(check({ at: ago(10) })), false);
+   assertEquals(due(check({ flags: [AI_CHECK_FAILED, 'nobody on camera in an answer'] })), false);
+   assertEquals(due(check({ flags: [UNREAD, AI_CHECK_FAILED] }), [UNREAD]), false); // still not read
+   assertEquals(due(check({ flags: [UNREAD, AI_CHECK_FAILED] }), []), true); // read since
+   assertEquals(due(check({ flags: [DEBT] })), true); // the question never went out
+   assertEquals(due(check({ flags: [DEBT], runs: 2 })), false);
+   assertEquals(due({ auto_check: null }), false);
+   assertEquals(due({ team_decision: 'good' }), false);
+   assertEquals(due({ followup_sent_at: ago(30) }), false);
+   assertEquals(due({ graded_at: ago(8 * 24 * 60) }), false);
+   assertEquals(due({ user_id: null }), false);
+});
+
+Deno.test('the sweep starts one call each, skips closed and already approved accounts, and waits while our AI is down', async () => {
+   const db = () =>
+      fakeSvc({
+         pre_screenings: [row({ id: 'a' }), row({ id: 'b', user_id: 'u2' }), row({ id: 'c', user_id: 'u3' })],
+         users: [{ id: 'u1', loan_access_status: 'none' }, { id: 'u2', loan_access_status: 'rejected' }, { id: 'u3', loan_access_status: 'approved' }]
+      });
+   const started: string[] = [];
+   const run = (o: Record<string, unknown>) => startHeldAgain(db() as never, { now: NOW, aiUp: () => Promise.resolve(true), start: (id) => started.push(id), ...o });
+   assertEquals(await run({ dry: true }), ['Test Person']);
+   assertEquals(started, []);
+   assertEquals(await run({ aiUp: () => Promise.resolve(false) }), []);
+   assertEquals(started, []);
+   await run({});
+   assertEquals(started, ['a']);
+});
+
+// ── the whole step, with the AI and the outside world played by a stand-in ───────────────────────────
+type Call = { url: string; body: string };
+const play = async (reply: (system: string, input: Record<string, unknown>) => unknown, fn: () => Promise<unknown>) => {
+   const real = globalThis.fetch;
+   const calls: Call[] = [];
+   const asked: Array<{ system: string; input: Record<string, unknown> }> = [];
+   globalThis.fetch = ((u: unknown, init?: { body?: unknown }) => {
+      const url = String(u instanceof Request ? u.url : u);
+      const body = typeof init?.body === 'string' ? init.body : '';
+      calls.push({ url, body });
+      if (body.includes('systemInstruction')) {
+         const b = JSON.parse(body);
+         const system = b.systemInstruction.parts[0].text as string;
+         const input = JSON.parse(b.contents[0].parts[0].text);
+         asked.push({ system, input });
+         return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply(system, input)) }] } }] })));
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, result: { message_id: 1 } })));
+   }) as typeof fetch;
+   try {
+      await fn();
+   } finally {
+      globalThis.fetch = real;
+   }
+   return { calls, asked };
+};
+const isFlagCheck = (system: string) => system.includes('Report ONLY these red flags');
+const isDraft = (system: string) => system.includes('ask the person a few more questions');
+
+Deno.test('86 with one lending app on the payslip: the question about it is written, not left on "Your call"', async () => {
+   assertEquals(rowFieldsForTests.split(', ').includes('auto_check'), true);
+   const db = fakeSvc(
+      {
+         pre_screenings: [row({ auto_check: null })],
+         users: [{ id: 'u1', messenger_psid: 'psid', market: 'PH', loan_access_status: 'none' }],
+         telegram_bot_settings: [{ key: 'prescreen_auto_good_at', value: '80' }]
+      },
+      { gemini_api_key: 'test-key' }
+   );
+   const { asked } = await play(
+      (system) =>
+         isFlagCheck(system)
+            ? { red_flags: [{ code: 'debt_cycle', why: 'a deduction to a lending app' }] }
+            : { questions: [{ team: 'other loan', en: 'Your payslip shows ₱1,000 taken out for a loan. How much is left to pay?', local: null }] },
+      () => autoDecideOrAsk(db as never, row().id, { chat: 1, msg: 7 })
+   );
+   const saved = db.writes.map((w) => (w.values as { auto_check?: { result: string; runs: number; flags: string[] } }).auto_check).find(Boolean);
+   assertEquals([saved?.result, saved?.runs, saved?.flags.length], ['held', 1, 1]);
+   const draft = asked.find((a) => isDraft(a.system));
+   assertEquals((draft?.input.held_for as string[])?.[0], `${FLAG_LABEL.debt_cycle} (a deduction to a lending app)`);
+   assertEquals(db.writes.some((w) => (w.values as { team_decision?: string }).team_decision), false);
+});
+
+Deno.test('after their answers the check sees what held them, what we asked and what they said', async () => {
+   const held = row({
+      auto_check: { stage: 'grade', result: 'held', flags: [DEBT] },
+      followup_questions: [{ team: 't', en: 'How much is left on that loan?', local: null }]
+   });
+   const seen = async (replies: string[]) => {
+      let flags: string[] = [];
+      const { asked } = await play(
+         () => ({ red_flags: [] }),
+         async () => void (flags = await redFlagsForTests(fakeSvc({}, { gemini_api_key: 'test-key' }) as never, held as never, replies))
+      );
+      return { flags, input: asked[0].input };
+   };
+   const after = await seen(['It is finished this month, the last payslip shows it']);
+   assertEquals([after.input.held_before, after.input.we_asked], [[DEBT], ['How much is left on that loan?']]);
+   assertEquals(after.flags, []);
+   assertEquals('held_before' in (await seen([])).input, false); // the first check is not told what to find
+});
+
+Deno.test('the answers must clear the worry: "not cleared" is never an automatic yes', async () => {
+   const db = fakeSvc(
+      {
+         pre_screenings: [
+            row({
+               created_at: ago(300),
+               followup_sent_at: ago(60),
+               followup_card: { chat: 1, msg: 7 },
+               followup_questions: [{ team: 't', en: 'How much is left on that loan?', local: null }],
+               followup_answers: [{ text: 'dont worry', at: ago(5) }],
+               auto_check: { stage: 'grade', result: 'held', flags: [DEBT] }
+            })
+         ],
+         users: [{ id: 'u1', messenger_psid: null, market: 'PH' }],
+         telegram_bot_settings: [{ key: 'prescreen_auto_good_at', value: '80' }],
+         messenger_contact_events: []
+      },
+      { gemini_api_key: 'test-key' }
+   );
+   const { asked } = await play(
+      () => ({ read: 'Did not say.', answered_all: false, quality: 'weak', missing: ['how much is left'], score: 88, cleared: false, desperate: 'none', ai_made: false }),
+      () => evaluateFollowup(db as never, row().id, { now: NOW })
+   );
+   assertEquals(asked[0].input.flags_before, [DEBT]);
+   assertEquals(db.writes.some((w) => (w.values as { team_decision?: string }).team_decision), false);
+});
+
+Deno.test('the dry run says what it would ask and changes nothing', async () => {
+   const db = fakeSvc(
+      { pre_screenings: [row({ auto_check: null })], users: [{ id: 'u1', messenger_psid: 'psid', market: 'PH' }], telegram_bot_settings: [] },
+      { gemini_api_key: 'test-key' }
+   );
+   let out: Awaited<ReturnType<typeof heldPreview>> | null = null;
+   const { calls } = await play(
+      (system) => (isFlagCheck(system) ? { red_flags: [{ code: 'no_real_need', why: 'big income' }] } : { questions: [{ team: 't', en: 'What is this loan for?', local: null }] }),
+      async () => void (out = await heldPreview(db as never, row().id))
+   );
+   const o = out as unknown as { plan: string; would_ask: Array<{ en: string }>; after_answers: unknown };
+   assertEquals([o.plan, o.would_ask.map((q) => q.en), o.after_answers], ['ask', ['What is this loan for?'], null]);
+   assertEquals(db.writes, []);
+   assertEquals(calls.every((c) => c.body.includes('systemInstruction')), true); // nobody was messaged
+});
+
+Deno.test('a file the AI refuses never blocks what they wrote, and never ends in an automatic yes', async () => {
+   const path = 'u1/link-x/statement.pdf';
+   const locked = new TextEncoder().encode('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R /Encrypt 2 0 R >>\n%%EOF');
+   const open = new TextEncoder().encode('%PDF-1.4\nopened\n%%EOF');
+   const go = async (stored: Record<string, Uint8Array<ArrayBuffer>>, refuse = false) => {
+      const db = fakeSvc(
+         {
+            pre_screenings: [
+               row({
+                  created_at: ago(300),
+                  followup_sent_at: ago(60),
+                  followup_card: { chat: 1, msg: 7 },
+                  followup_questions: [{ team: 't', en: 'Please send your bank history.', local: null }],
+                  followup_answers: [{ text: 'It is my company loan', at: ago(9) }, { photo: path, at: ago(8) }],
+                  auto_check: { stage: 'grade', result: 'held', flags: [DEBT] }
+               })
+            ],
+            users: [{ id: 'u1', messenger_psid: null, market: 'PH' }],
+            telegram_bot_settings: [{ key: 'prescreen_auto_good_at', value: '80' }],
+            messenger_contact_events: []
+         },
+         { gemini_api_key: 'test-key' }
+      );
+      const svc = Object.assign(db, {
+         storage: { from: () => ({ download: (p: string) => Promise.resolve({ data: stored[p] ? new Blob([stored[p]], { type: 'application/pdf' }) : null }) }) }
+      });
+      const real = globalThis.fetch;
+      const sent: Array<{ files: string[]; input: Record<string, unknown> }> = [];
+      globalThis.fetch = ((_u: unknown, init?: { body?: unknown }) => {
+         const body = typeof init?.body === 'string' ? init.body : '';
+         if (!body.includes('systemInstruction')) return Promise.resolve(new Response('{"ok":true,"result":{"message_id":1}}'));
+         const b = JSON.parse(body);
+         if (isFlagCheck(b.systemInstruction.parts[0].text)) return Promise.resolve(new Response('{"candidates":[{"content":{"parts":[{"text":"{\\"red_flags\\":[]}"}]}}]}'));
+         const files = (b.contents[0].parts as Array<{ inlineData?: { data: string } }>).flatMap((x) => (x.inlineData ? [atob(x.inlineData.data)] : []));
+         sent.push({ files, input: JSON.parse(b.contents[0].parts[0].text) });
+         if (refuse && files.length) return Promise.resolve(new Response('{"error":{"code":400}}', { status: 400 }));
+         const read = { read: 'Explained.', answered_all: true, quality: 'good', missing: [], score: 90, cleared: true, desperate: 'none', ai_made: false };
+         return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(read) }] } }] })));
+      }) as typeof fetch;
+      try {
+         const res = await evaluateFollowup(svc as never, row().id, { now: NOW });
+         return { sent, done: res.done, good: db.writes.some((w) => (w.values as { team_decision?: string }).team_decision === 'good') };
+      } finally {
+         globalThis.fetch = real;
+      }
+   };
+   const opened = await go({ [path]: locked, 'u1/link-x/statement.open.pdf': open });
+   assertEquals([opened.sent[0].files.length, opened.sent[0].files[0].includes('opened'), 'files_not_opened' in opened.sent[0].input], [1, true, false]);
+   const shut = await go({ [path]: locked });
+   assertEquals([shut.sent.length, shut.sent[0].files.length, shut.sent[0].input.files_not_opened, shut.done, shut.good], [1, 0, 1, 'red_flag', false]);
+   const refused = await go({ [path]: open }, true);
+   assertEquals([refused.sent.length, refused.sent[1].files.length, refused.sent[1].input.files_not_opened, refused.done, refused.good], [2, 0, 1, 'red_flag', false]);
+});
