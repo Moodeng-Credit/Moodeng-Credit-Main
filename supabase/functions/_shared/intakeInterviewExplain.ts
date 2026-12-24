@@ -14,7 +14,7 @@ import {
    type RawAnswer,
    storyOf
 } from './intakeInterview.ts';
-import type { ExplainFacts, ExplainOut } from './intakeInterviewAi.ts';
+import { type ExplainFacts, type ExplainOut, PAYDAY_FACT } from './intakeInterviewAi.ts';
 import { type ContraId, findContradictions } from './intakeInterviewSignals.ts';
 import { payOnDays } from './paydayPay.ts';
 
@@ -65,7 +65,7 @@ export const explainFacts = (a: IntakeAnswers, reads: IntakeReads, s: InterviewS
    add('Work', label(OPTIONS.work, a.work));
    add('Job in their own words', job ? job.replace(/\s+/g, ' ').trim().slice(0, 160) : null);
    if (a.worktime?.type) add('Hours', a.worktime.type === 'full' ? 'full-time' : 'part-time');
-   add('Payday they picked', label(OPTIONS.payday, a.payday));
+   add(PAYDAY_FACT, label(OPTIONS.payday, a.payday));
    add('How long in this work', label(OPTIONS.jobstart, a.jobstart));
    add('What they say they get a month', a.band ? BANDS[a.band].label.en : null);
    if (s.story.saidMonthly) add('Lowest figure in what they said', peso(s.story.saidMonthly));
