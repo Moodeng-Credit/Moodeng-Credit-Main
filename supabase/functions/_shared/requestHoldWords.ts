@@ -55,15 +55,16 @@ const HOLD: Record<string, HoldWords> = {
    },
    not_sent: {
       badge: 'Turned down by a rule',
-      text: 'Lenders can’t see it. A rule turned it down: it closes by itself and they are told. Still here after an hour? A person must look.',
+      text: 'Lenders can’t see it. A rule turned it down: it closes by itself. Still here after an hour? A person must look.',
       why: 'a rule turned it down, it closes by itself',
       whose: 'system'
    },
-   // Indonesia: lenders can't fund it whatever the board shows (record_loan_payment refuses).
+   // Indonesia: lenders can't fund it whatever the board shows (record_loan_payment refuses). The mark only says a payout
+   // was started: a failed or released one keeps it, so the words ask to check.
    id_payout_in_progress: {
-      badge: 'Being paid out',
-      text: 'Lenders can’t fund it. Moodeng is paying it out (Indonesia). It stays like this until the payout is finished.',
-      why: 'Moodeng is paying it out (Indonesia)',
+      badge: 'Payout started',
+      text: 'Lenders can’t fund it. Moodeng started paying it out (Indonesia). Check that it went out: if it failed, a person must pay it by hand.',
+      why: 'a payout was started (Indonesia), check that it went out',
       whose: 'us'
    },
    paid_scammer: {
@@ -80,7 +81,7 @@ const HOLD: Record<string, HoldWords> = {
    },
    risk_stop: {
       badge: 'Risk check: stop',
-      text: 'Lenders can’t see it. Our risk check says stop, and they are not told. A person must decide.',
+      text: 'Lenders can’t see it. Our risk check says stop. A person must decide.',
       why: 'our risk check says stop, a person must decide',
       whose: 'us'
    }

@@ -124,6 +124,8 @@ export type PipelineRow = {
    approve: { label: string; after: string } | null;
    /** Never sent and approved: close the account with the kind message (loanAccess.stopNewLoans). */
    canClose: boolean;
+   /** Moodeng started paying it (Indonesia): the payout card must stay one tap away. */
+   paying?: boolean;
    /** A rule turned it down and it closes on its own: on our side, but nothing for us to do. */
    closesItself?: boolean;
    /** Papers still missing on a request that waits: "Ask for them" (public.admin_ask_papers). null = nothing to ask. */
@@ -554,7 +556,8 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
             }),
             // admin_request_approve does not lift any of these.
             approve: null,
-            canClose: false
+            canClose: false,
+            paying
          };
       }
       return {

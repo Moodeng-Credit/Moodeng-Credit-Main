@@ -54,6 +54,9 @@ describe('marks the database writes without hiding the request (on_hold_since em
    it('being paid out by us: not waiting for a lender, and not called off the board', () => {
       const r = row('id_payout_in_progress', null);
       expect([r.stage, r.whose]).toEqual(['our_check', 'us']);
-      expect(r.headline).toBe('Sent $20: Moodeng is paying it out (Indonesia).');
+      expect(r.headline).toBe('Sent $20: a payout was started (Indonesia), check that it went out.');
+      // The panel keeps "Pay this loan" for it, and for nothing else that is held.
+      expect(r.paying).toBe(true);
+      expect(row('team_hidden').paying).toBe(false);
    });
 });
