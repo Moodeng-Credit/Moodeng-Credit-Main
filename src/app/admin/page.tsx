@@ -80,6 +80,7 @@ import CreditLineSection from './CreditLineSection';
 import MarketingSection from './MarketingSection';
 import CampaignsSection from './CampaignsSection';
 import AiBrainSection from './AiBrainSection';
+import AiRulesSection from './AiRulesSection';
 import ComingDueSection from './ComingDueSection';
 import DemoB2BSection from './DemoB2BSection';
 import DemoB2CSection from './DemoB2CSection';
@@ -1336,6 +1337,7 @@ function AdminPanel() {
          {activeTab === 'pre-screening' ? <PreScreeningSection /> : null}
          {activeTab === 'new-applicants' ? <NewApplicantsSection /> : null}
          {activeTab === 'ai-brain' ? <AiBrainSection /> : null}
+         {activeTab === 'ai-rules' ? <AiRulesSection /> : null}
          {activeTab === 'income-checks' ? <IncomeCheckList /> : null}
 
          {activeTab === 'proof-requests' ? <ProofRequestsSection /> : null}
