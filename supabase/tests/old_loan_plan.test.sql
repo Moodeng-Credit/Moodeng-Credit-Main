@@ -1,4 +1,4 @@
--- Local test for 20261224100000_old_loan_plan.sql and 20261224180000_old_loan_start_at_15.sql. Made-up people only. Run with supabase/tests/old_loan_plan.sh.
+-- Local test for 20261224100000_old_loan_plan.sql, 20261224180000_old_loan_start_at_15.sql and 20261225130000_old_loan_contract.sql. Made-up people only. Run with supabase/tests/old_loan_plan.sh.
 \if :{?run_tests}
 \else
 create schema if not exists auth;
@@ -64,6 +64,13 @@ begin
   return new;
 end $$;
 create trigger zz_divert before insert or update on public.loans for each row execute function app_private.divert_loan_private_notes();
+create schema if not exists private;
+create or replace function private.current_user_is_admin() returns boolean language sql stable security definer set search_path to 'public'
+as $$ select exists (select 1 from public.admin_users au where au.user_id = auth.uid() and au.active) $$;
+grant usage on schema private to authenticated;
+create table public.kyc_identities (user_id uuid, full_name text, session_status text, session_created_at timestamptz default now());
+create or replace function app_private.name_words(p text) returns text[] language sql immutable set search_path to '' as $$
+  select coalesce(array_agg(distinct w), '{}') from regexp_split_to_table(regexp_replace(lower(coalesce(p, '')), '[^a-z]+', ' ', 'g'), ' ') w where length(w) >= 2 $$;
 \endif
 
 \if :{?run_tests}
@@ -257,6 +264,76 @@ do $$ begin execute pg_temp.ask(401, 15, 16.5); end $$;
 select pg_temp.ok('no plan: edit as before', public.edit_loan_request(pg_temp.u(401), 10, (now() + interval '20 days')::date, repeat('Groceries and rent. ', 3), false) @> '{"total_repayment_amount":11}');
 reset role;
 select pg_temp.ok('no plan: nothing attached', not exists (select 1 from public.old_loan_plan_loans where loan_id = pg_temp.u(401)));
+
+-- The contract and the category (20261225130000). 21 and 22 offered ($16.50 / $11 left), 23 started by the team, 24 nobody's plan
+insert into public.users (id, display_name, username, market, loan_access_status) select pg_temp.u(n), 'Sample ' || n, 'sample' || n, 'PH', 'approved' from generate_series(21, 24) n;
+insert into public.kyc_identities (user_id, full_name, session_status) values (pg_temp.u(21), 'ANA MARIE SAMPLE CRUZ', 'Approved');
+insert into public.loans (id, tracking_id, borrower_user_id, loan_amount, total_repayment_amount, repaid_amount, loan_status, repayment_status, funded_at, due_date, vault_address)
+select pg_temp.u(500 + n), 'OLD' || n, pg_temp.u(n), 15, 16.5, 0, 'Lent', 'Unpaid', now() - interval '40 days', now() - interval '9 days', '0xv' from generate_series(21, 23) n;
+create or replace function pg_temp.signed(n int) returns int language sql as $$ select count(*)::int from public.old_loan_contracts where user_id = pg_temp.u(n) $$;
+select pg_temp.me(9);
+select public.admin_old_loan_plan_add('sample' || n) from generate_series(21, 23) n;
+select pg_temp.ok('in the category when offered', (select count(*) = 3 from public.borrower_categories where category = 'mahjid_program' and user_id in (pg_temp.u(21), pg_temp.u(22), pg_temp.u(23))));
+select pg_temp.ok('nobody else is in it', not exists (select 1 from public.borrower_categories where user_id in (pg_temp.u(2), pg_temp.u(24))));
+select public.admin_old_loan_plan_set(pg_temp.plan(22), 'cancel');
+select pg_temp.ok('gone from it when removed', not exists (select 1 from public.borrower_categories where user_id = pg_temp.u(22)));
+select public.admin_old_loan_plan_add('sample22');
+select pg_temp.ok('and back in when added again', exists (select 1 from public.borrower_categories where user_id = pg_temp.u(22)));
+
+-- switch off: as before
+select public.admin_old_loan_plan_set(pg_temp.plan(23), 'start');
+select pg_temp.me(23);
+select pg_temp.ok('switch off: no contract', public.my_old_loan_plan() -> 'contract' is null);
+select pg_temp.ok('switch off: nothing is stopped', not public.my_old_loan_unsigned());
+update public.telegram_bot_settings set value = 'on' where key = 'old_loan_contract';
+
+-- started, not signed: no new request
+select pg_temp.ok('the contract, with their numbers', public.my_old_loan_plan() -> 'contract' ->> 'en' like '%do not pay the $16.50 all at once%$1 more, until the $16.50 is paid. Example: a $15 loan pays back $17.50%police report%');
+select pg_temp.ok('in Filipino too', public.my_old_loan_plan() -> 'contract' ->> 'fil' like '%$16.50%$17.50%police report%');
+select pg_temp.ok('no gaps left in the words', not (public.my_old_loan_plan() -> 'contract')::text like '%{%}%{%', (public.my_old_loan_plan() -> 'contract')::text);
+set role authenticated;
+select pg_temp.raises('no request without it', pg_temp.ask(601, 15, 17.5), 'sign the agreement about your old loan first');
+select pg_temp.ok('one name is not enough', public.sign_old_loan_contract('Sample') = '{"ok": false, "reason": "name"}');
+select pg_temp.ok('no ID name on file: two names do', public.sign_old_loan_contract('  Sample   Person ', 'fil') @> '{"ok":true,"plan":{"status":"active","extra":1}}');
+select public.sign_old_loan_contract('Other Name');
+do $$ begin execute pg_temp.ask(601, 15, 17.5); end $$;
+reset role;
+select pg_temp.ok('signed: the request goes in, with the $1', (select amount = 1 from public.old_loan_plan_loans where loan_id = pg_temp.u(601)));
+select pg_temp.ok('one signature, the first, the words they read', pg_temp.signed(23) = 1 and (select signed_name = 'Sample Person' and lang = 'fil'
+  and body = app_private.old_loan_contract_text('fil', 16.5, 1) and owed = 16.5 from public.old_loan_contracts where user_id = pg_temp.u(23)));
+select pg_temp.ok('nothing left to sign', public.my_old_loan_plan() -> 'contract' is null);
+
+-- offered: the signature is the yes
+select pg_temp.me(21);
+select pg_temp.ok('offered: the contract is there', public.my_old_loan_plan() ->> 'status' = 'offered' and public.my_old_loan_plan() -> 'contract' ->> 'en' <> '');
+set role authenticated;
+select pg_temp.ok('not the name on the ID', public.sign_old_loan_contract('Ben Tester') @> '{"ok":false,"reason":"name"}');
+reset role;
+select pg_temp.ok('and then nothing changed', pg_temp.signed(21) = 0 and (select repayment_status = 'Unpaid' from public.loans where id = pg_temp.u(521)));
+delete from net.sent;
+set role authenticated;
+select pg_temp.ok('part of the ID name is fine, and it starts', public.sign_old_loan_contract('ana cruz') @> '{"ok":true,"plan":{"status":"active","extra":1}}');
+select public.sign_old_loan_contract('ana cruz');
+reset role;
+select pg_temp.ok('old loan closed, the ID name kept, one team line', (select repayment_status = 'Paid' from public.loans where id = pg_temp.u(521))
+  and pg_temp.signed(21) = 1 and (select id_name = 'ANA MARIE SAMPLE CRUZ' from public.old_loan_contracts where user_id = pg_temp.u(21)) and (select count(*) = 1 from net.sent));
+
+-- who can read what
+set role authenticated;
+select pg_temp.ok('a borrower reads no contracts and no categories', (select count(*) = 0 from public.old_loan_contracts) and (select count(*) = 0 from public.borrower_categories));
+select pg_temp.raises('and writes none', $q$ insert into public.borrower_categories (user_id, category) values (auth.uid(), 'mahjid_program') $q$, 'permission denied');
+select pg_temp.raises('nor signs in the table', $q$ insert into public.old_loan_contracts (signed_name, lang, owed, per_loan, body) values ('Sample Person', 'en', 1, 1, 'x') $q$, 'permission denied');
+reset role;
+select pg_temp.me(24);
+set role authenticated;
+select pg_temp.raises('no plan: nothing to sign', $q$ select public.sign_old_loan_contract('Sample Person') $q$, 'no longer there');
+do $$ begin execute pg_temp.ask(602, 15, 16.5); end $$;
+reset role;
+select pg_temp.me(9);
+set role authenticated;
+select pg_temp.ok('the team reads both', (select count(*) = 2 from public.old_loan_contracts) and (select count(*) >= 3 from public.borrower_categories));
+reset role;
+select pg_temp.ok('the list: who signed', public.admin_old_loan_plans(pg_temp.u(21)) -> 0 -> 'contract' ->> 'name' = 'ana cruz' and public.admin_old_loan_plans(pg_temp.u(22)) -> 0 -> 'contract' = 'null'::jsonb);
 \o
 select name, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;

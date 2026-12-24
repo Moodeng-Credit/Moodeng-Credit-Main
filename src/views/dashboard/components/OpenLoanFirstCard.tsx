@@ -66,6 +66,25 @@ const dayText = (day: string, locale: LocaleCode) =>
    new Intl.DateTimeFormat(DATE_LOCALE[locale], { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
 const usd = (n: number) => `$${n.toFixed(2).replace(/\.00$/, '')}`;
 
+const NotNow = ({ label, onClose }: { label: string; onClose: () => void }) => (
+   <button className="min-h-[44px] text-center text-[15px] font-bold text-[#7b6b8c] dark:text-[#b9abcc]" onClick={onClose} type="button">
+      {label}
+   </button>
+);
+
+/** The old loan card (OldLoanCard) instead of the loan form: the offer to close it, or the agreement still to sign. */
+export function OldLoanFirst({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+   const locale = useOptionalLocalization()?.locale ?? 'en';
+   return (
+      <div aria-modal="true" className="fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page" data-testid="old-loan-first" role="dialog">
+         <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
+            {children}
+            <NotNow label={(COPY[locale] ?? COPY.en).close} onClose={onClose} />
+         </div>
+      </div>
+   );
+}
+
 /**
  * Shown instead of the loan request form when funded loans use the whole limit: what is still to pay and when. Before
  * this the form opened on "Current Limit: $0" and a borrower who had just made the first of two payments was lost
@@ -86,21 +105,8 @@ export default function OpenLoanFirstCard({
    const locale = useOptionalLocalization()?.locale ?? 'en';
    const copy = COPY[locale] ?? COPY.en;
    const [only] = open.payments;
-   const notNow = (
-      <button className="min-h-[44px] text-center text-[15px] font-bold text-[#7b6b8c] dark:text-[#b9abcc]" onClick={onClose} type="button">
-         {copy.close}
-      </button>
-   );
-   if (offer) {
-      return (
-         <div aria-modal="true" className="fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page" data-testid="old-loan-first" role="dialog">
-            <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
-               {offer}
-               {notNow}
-            </div>
-         </div>
-      );
-   }
+   const notNow = <NotNow label={copy.close} onClose={onClose} />;
+   if (offer) return <OldLoanFirst onClose={onClose}>{offer}</OldLoanFirst>;
    return (
       <div
          aria-label={copy.title(open.loanCount)}

@@ -18,6 +18,8 @@ export type OldLoanPlanRow = {
    offered_at: string;
    started_at: string | null;
    started_via: 'app' | 'team' | null;
+   /** The contract they signed with their full name (20261225130000_old_loan_contract.sql). null = not signed. */
+   contract?: { name: string; at: string; lang: string; body: string } | null;
    /** Their account can't send loan requests. */
    blocked: boolean;
    /** Their limit now, before the plan started (null = not started), and where everyone starts. */
@@ -45,10 +47,20 @@ export const usd = (n: number) => `$${Number(n).toFixed(2).replace(/\.00$/, '')}
 const day = (iso: string | null) =>
    iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' }) : 'no date';
 
+/** Started and not paid off, and no signature yet. Their next request waits for it. */
+export const mustSign = (r: OldLoanPlanRow): boolean => r.status === 'active' && !r.contract;
+
 export const planTotals = (rows: OldLoanPlanRow[]) => {
    const started = rows.filter((r) => r.status === 'active' || r.status === 'done');
    const sum = (key: 'owed' | 'paid' | 'left') => started.reduce((total, r) => total + Number(r[key]), 0);
-   return { people: started.length, waiting: rows.filter((r) => r.status === 'offered').length, closed: sum('owed'), paid: sum('paid'), left: sum('left') };
+   return {
+      people: started.length,
+      waiting: rows.filter((r) => r.status === 'offered').length,
+      closed: sum('owed'),
+      paid: sum('paid'),
+      left: sum('left'),
+      unsigned: rows.filter(mustSign).length
+   };
 };
 
 /** "Old loan $15 → $16.50, due 28 Dec" */
@@ -83,6 +95,10 @@ export const planMark = (r: OldLoanPlanRow): string => {
 };
 /** Old loans we closed for them: stored as refunded, so the loan counts leave them out. */
 export const closedByUs = (r: OldLoanPlanRow | undefined): number => (r && (r.status === 'active' || r.status === 'done') ? 1 : 0);
+
+/** "Contract signed 25 Dec as “Ana Cruz”" / "Contract not signed yet". null = nothing to say (paid off or never started). */
+export const contractLine = (r: OldLoanPlanRow): string | null =>
+   r.contract ? `Contract signed ${day(r.contract.at)} as “${r.contract.name}”` : mustSign(r) ? 'Contract not signed yet' : null;
 
 /** "Started 24 Dec, they said yes in the app" */
 export const startedLine = (r: OldLoanPlanRow) =>

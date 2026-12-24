@@ -1,10 +1,13 @@
 import type { LocaleCode } from '@/i18n/translations';
+import type { DealLang } from '@/lib/firstLoanDeal';
 import { fixedRepayment } from '@/lib/loanPricing';
+import { OLD_LOAN_CONTRACT_SAMPLE } from '@/lib/oldLoanContractSample';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // The old loan plan (20261224100000_old_loan_plan.sql): some borrowers never kept their loan money. Moodeng closes the
 // old loan and each new loan pays back $1 more until the old one is paid. Only people the team added have a plan.
 // They start at the beginning: $15, or their own limit when it is lower (20261224180000_old_loan_start_at_15.sql).
+// They sign a contract for it: with their yes, or before the next request (20261225130000_old_loan_contract.sql).
 
 export type OldLoanPlan = {
    /** offered = waiting for their yes. done = the old loan is paid off. */
@@ -18,11 +21,19 @@ export type OldLoanPlan = {
    /** Their limit now, and what they can borrow (before their yes: right after it). null = the server didn't say. */
    limit: number | null;
    borrow: number | null;
+   /** The contract they still have to read and sign, in the server's words. null = nothing to sign. */
+   contract: Record<DealLang, string> | null;
 };
 
 const amount = (value: unknown): number | null => {
    const n = typeof value === 'number' || typeof value === 'string' ? Number(value) : Number.NaN;
    return Number.isFinite(n) && n >= 0 ? n : null;
+};
+
+const contractOf = (raw: unknown): OldLoanPlan['contract'] => {
+   const { en, fil } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+   if (typeof en !== 'string' || !en.trim()) return null;
+   return { en, fil: typeof fil === 'string' && fil.trim() ? fil : en };
 };
 
 /** public.my_old_loan_plan()'s answer. Anything unexpected = null: no card, and the server still checks the total. */
@@ -32,7 +43,17 @@ export const parseOldLoanPlan = (raw: unknown): OldLoanPlan | null => {
    if (r.status !== 'offered' && r.status !== 'active' && r.status !== 'done') return null;
    const [owed, paid, left, perLoan, extra] = [r.owed, r.paid, r.left, r.per_loan, r.extra].map(amount);
    if (owed === null || paid === null || left === null || perLoan === null || extra === null) return null;
-   return { status: r.status, owed, paid, left, perLoan, extra, limit: amount(r.limit), borrow: amount(r.borrow) };
+   return {
+      status: r.status,
+      owed,
+      paid,
+      left,
+      perLoan,
+      extra,
+      limit: amount(r.limit),
+      borrow: amount(r.borrow),
+      contract: contractOf(r.contract)
+   };
 };
 
 export const OLD_LOAN_PLAN_KEY = ['my-old-loan-plan'];
@@ -48,6 +69,15 @@ export async function acceptOldLoanPlan(): Promise<OldLoanPlan | null> {
    const { data, error } = await getSupabaseBrowserClient().rpc('accept_old_loan_plan' as never);
    if (error) throw new Error((error as { message: string }).message);
    return parseOldLoanPlan(data);
+}
+
+export type SignResult = { ok: true; plan: OldLoanPlan | null } | { ok: false; problem: 'name' | 'other' };
+/** Their full name under the contract. For somebody who has not started yet this is their yes: it closes the old loan. */
+export async function signOldLoanContract(name: string, lang: DealLang): Promise<SignResult> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('sign_old_loan_contract' as never, { p_name: name, p_lang: lang } as never);
+   const answer = (data ?? {}) as { ok?: unknown; reason?: unknown; plan?: unknown };
+   if (!error && answer.ok === true) return { ok: true, plan: parseOldLoanPlan(answer.plan) };
+   return { ok: false, problem: !error && answer.reason === 'name' ? 'name' : 'other' };
 }
 
 /** The fixed total plus the extra for the old loan. Never on a 2-part loan (same rule as enforce_new_loan_terms). */
@@ -76,6 +106,9 @@ type Copy = {
    closed: string;
    why: (extra: string) => string;
    split: (loan: string, extra: string) => string;
+   signTitle: string;
+   signWhy: string;
+   sign: string;
 };
 
 // FIL, ID, TH, VI: NEEDS A NATIVE SPEAKER CHECK.
@@ -92,7 +125,10 @@ const COPY: Record<LocaleCode, Copy> = {
       each: (step) => `${step} of it is paid with each new loan.`,
       closed: 'Your old loan is closed',
       why: (extra) => `The extra ${extra} pays your old loan.`,
-      split: (loan, extra) => `${loan} for this loan + ${extra} for your old loan`
+      split: (loan, extra) => `${loan} for this loan + ${extra} for your old loan`,
+      signTitle: 'Sign your agreement',
+      signWhy: 'Your old loan is closed. Read and sign this before your next loan.',
+      sign: 'Read and sign'
    },
    fil: {
       title: 'Isara na natin ang old loan mo',
@@ -107,7 +143,10 @@ const COPY: Record<LocaleCode, Copy> = {
       each: (step) => `${step} ang nababayaran sa bawat bagong loan.`,
       closed: 'Sarado na ang old loan mo',
       why: (extra) => `Para sa old loan mo ang dagdag na ${extra}.`,
-      split: (loan, extra) => `${loan} para sa loan na ito + ${extra} para sa old loan mo`
+      split: (loan, extra) => `${loan} para sa loan na ito + ${extra} para sa old loan mo`,
+      signTitle: 'Pirmahan ang kasunduan mo',
+      signWhy: 'Sarado na ang old loan mo. Basahin at pirmahan ito bago ang susunod mong loan.',
+      sign: 'Basahin at pirmahan'
    },
    id: {
       title: 'Ayo tutup pinjaman lamamu',
@@ -122,7 +161,10 @@ const COPY: Record<LocaleCode, Copy> = {
       each: (step) => `${step} dibayar lewat setiap pinjaman baru.`,
       closed: 'Pinjaman lamamu sudah ditutup',
       why: (extra) => `Tambahan ${extra} untuk membayar pinjaman lamamu.`,
-      split: (loan, extra) => `${loan} untuk pinjaman ini + ${extra} untuk pinjaman lamamu`
+      split: (loan, extra) => `${loan} untuk pinjaman ini + ${extra} untuk pinjaman lamamu`,
+      signTitle: 'Tanda tangani perjanjianmu',
+      signWhy: 'Pinjaman lamamu sudah ditutup. Baca dan tanda tangani ini sebelum pinjaman berikutnya.',
+      sign: 'Baca dan tanda tangani'
    },
    th: {
       title: 'ปิดเงินกู้เก่าของคุณกันเถอะ',
@@ -136,7 +178,10 @@ const COPY: Record<LocaleCode, Copy> = {
       each: (step) => `จ่าย ${step} พร้อมเงินกู้ใหม่แต่ละครั้ง`,
       closed: 'ปิดเงินกู้เก่าของคุณแล้ว',
       why: (extra) => `ส่วนที่เพิ่ม ${extra} ใช้จ่ายเงินกู้เก่า`,
-      split: (loan, extra) => `${loan} สำหรับเงินกู้นี้ + ${extra} สำหรับเงินกู้เก่า`
+      split: (loan, extra) => `${loan} สำหรับเงินกู้นี้ + ${extra} สำหรับเงินกู้เก่า`,
+      signTitle: 'ลงชื่อในข้อตกลงของคุณ',
+      signWhy: 'ปิดเงินกู้เก่าของคุณแล้ว อ่านและลงชื่อก่อนกู้ครั้งต่อไป',
+      sign: 'อ่านและลงชื่อ'
    },
    vi: {
       title: 'Hãy đóng khoản vay cũ của bạn',
@@ -150,7 +195,10 @@ const COPY: Record<LocaleCode, Copy> = {
       each: (step) => `Mỗi khoản vay mới trả ${step}.`,
       closed: 'Khoản vay cũ của bạn đã đóng',
       why: (extra) => `${extra} trả thêm là cho khoản vay cũ.`,
-      split: (loan, extra) => `${loan} cho khoản vay này + ${extra} cho khoản vay cũ`
+      split: (loan, extra) => `${loan} cho khoản vay này + ${extra} cho khoản vay cũ`,
+      signTitle: 'Ký thỏa thuận của bạn',
+      signWhy: 'Khoản vay cũ của bạn đã đóng. Hãy đọc và ký trước khoản vay tiếp theo.',
+      sign: 'Đọc và ký'
    }
 };
 
@@ -170,7 +218,10 @@ export const oldLoanWords = (locale: LocaleCode, plan: OldLoanPlan) => {
       left: copy.left(usd(plan.left)),
       each: copy.each(step),
       closed: copy.closed,
-      why: copy.why(usd(plan.extra))
+      why: copy.why(usd(plan.extra)),
+      signTitle: copy.signTitle,
+      signWhy: copy.signWhy,
+      sign: copy.sign
    };
 };
 
@@ -178,8 +229,21 @@ export const oldLoanWords = (locale: LocaleCode, plan: OldLoanPlan) => {
 export const oldLoanSplitLine = (locale: LocaleCode, total: number, extra: number): string =>
    (COPY[locale] ?? COPY.en).split(usd(total - extra), usd(extra));
 
-/** Sample cards on /dashboard-v2-preview?oldloan=offered|high|active (high = their limit is above the start). */
-export const oldLoanSample = (kind: string | null): OldLoanPlan =>
-   kind === 'active'
-      ? { status: 'active', owed: 16.5, paid: 4, left: 12.5, perLoan: 1, extra: 1, limit: 15, borrow: 15 }
-      : { status: 'offered', owed: 16.5, paid: 0, left: 16.5, perLoan: 1, extra: 0, limit: kind === 'high' ? 25 : 15, borrow: 15 };
+/** Sample cards on /dashboard-v2-preview?oldloan=offered|high|active|sign (high = their limit is above the start, sign = started, not signed). */
+export const oldLoanSample = (kind: string | null): OldLoanPlan => {
+   const contract = OLD_LOAN_CONTRACT_SAMPLE;
+   if (kind === 'sign') return { status: 'active', owed: 16.5, paid: 0, left: 16.5, perLoan: 1, extra: 1, limit: 15, borrow: 15, contract };
+   return kind === 'active'
+      ? { status: 'active', owed: 16.5, paid: 4, left: 12.5, perLoan: 1, extra: 1, limit: 15, borrow: 15, contract: null }
+      : {
+           status: 'offered',
+           owed: 16.5,
+           paid: 0,
+           left: 16.5,
+           perLoan: 1,
+           extra: 0,
+           limit: kind === 'high' ? 25 : 15,
+           borrow: 15,
+           contract
+        };
+};

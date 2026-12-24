@@ -251,7 +251,7 @@ export default function DashboardV2() {
       Number.isInteger(tourStepsParam) && tourStepsParam > 0 ? tourStepsParam : REQUEST_BOARD_TOUR_STEP_COUNT;
    const copy = homeCopy(homeLocale(language, locale));
    const phpRate = useUsdcRate('php');
-   // Their old loan is being closed for them, $1 with each new loan. Null for everyone else. Preview: ?oldloan=offered|active.
+   // Their old loan is being closed for them, $1 with each new loan. Null for everyone else. Preview: ?oldloan=offered|active|sign.
    const liveOldLoan = useOldLoanPlan(isReal && Boolean(userId));
    const oldLoan = previewParams && !isReal && searchParams.has('oldloan') ? oldLoanSample(searchParams.get('oldloan')) : liveOldLoan;
    const inPhilippines = useMemo(() => isLikelyPhilippines(), []);
@@ -386,6 +386,8 @@ export default function DashboardV2() {
          className={anyLate ? 'mb-3.5 mt-1.5' : 'mx-5'}
       />
    ) : null;
+   // Something for them to do (say yes, sign): on top.
+   const oldLoanFirst = oldLoan?.status === 'offered' || (oldLoan?.status === 'active' && oldLoan.contract !== null);
    const oldLoanCard = oldLoan ? (
       <OldLoanCard
          plan={oldLoan}
@@ -395,7 +397,7 @@ export default function DashboardV2() {
          onStarted={() => {
             if (authUser?.id) void dispatch(getUserLoans({ userId: authUser.id }));
          }}
-         className={oldLoan.status === 'offered' ? 'mb-3.5 mt-1.5' : 'mx-5'}
+         className={oldLoanFirst ? 'mb-3.5 mt-1.5' : 'mx-5'}
       />
    ) : null;
    // Cards that ask the server before they show keep the room they took last time on this phone (heights only).
@@ -448,7 +450,7 @@ export default function DashboardV2() {
                   />
                   {/* Late: what to pay stands above the limit. */}
                   <Sheet>
-                     {oldLoan?.status === 'offered' ? (
+                     {oldLoanFirst ? (
                         <>
                            {oldLoanCard}
                            {anyLate ? payBlock : null}
@@ -461,7 +463,7 @@ export default function DashboardV2() {
                   <div className="dv2-stack flex flex-col gap-4 pt-4">
                      {moneyFirst ? money : null}
                      {anyLate ? null : payBlock}
-                     {oldLoan?.status === 'active' ? (
+                     {oldLoan?.status === 'active' && !oldLoanFirst ? (
                         <>
                            {moneyFirst ? null : money}
                            {oldLoanCard}

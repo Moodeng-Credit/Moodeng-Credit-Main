@@ -39,7 +39,8 @@ export default function AgreementCard({
    initialLang,
    onSign,
    onSigned,
-   onBack
+   onBack,
+   button
 }: {
    /** The agreement body in both languages, plain text. */
    text: Record<DealLang, string>;
@@ -47,6 +48,8 @@ export default function AgreementCard({
    onSign: (name: string, lang: DealLang) => Promise<DealSign>;
    onSigned: () => void;
    onBack: () => void;
+   /** Another word on the button than "Sign and start" (the old loan agreement, OldLoanContract.tsx). */
+   button?: Record<DealLang, string>;
 }) {
    const id = useId();
    const [lang, setLang] = useState<DealLang>(initialLang);
@@ -209,7 +212,7 @@ export default function AgreementCard({
             ) : null}
             <div className="flex flex-col">
                <PrimaryButton aria-busy={busy} className={FOCUS} data-testid="agreement-sign" disabled={!ready || busy} type="submit">
-                  {busy ? copy.busy : copy.button}
+                  {busy ? copy.busy : (button?.[lang] ?? copy.button)}
                </PrimaryButton>
                <GhostButton className={`mt-1 ${FOCUS}`} data-testid="agreement-back" disabled={busy} onClick={onBack}>
                   {copy.back}

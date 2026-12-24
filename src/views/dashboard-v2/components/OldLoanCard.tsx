@@ -5,12 +5,17 @@ import posthog from 'posthog-js';
 
 import type { LocaleCode } from '@/i18n/translations';
 import { acceptOldLoanPlan, OLD_LOAN_PLAN_KEY, type OldLoanPlan, oldLoanWords } from '@/lib/oldLoanPlan';
+import OldLoanContract from '@/views/dashboard-v2/components/OldLoanContract';
 
 // "Let's close your old loan" on the home screen: one card, one button. After their yes it says what they can borrow and
 // pay back; while a new loan is open only a thin line stays, with what is left. Not a payment, so the button is purple.
-// Previews: /dashboard-v2-preview?oldloan=offered|high|active.
+// They also sign a contract (OldLoanContract): their yes opens it, and signing it is the yes. Somebody the team started
+// gets "Sign your agreement" first, also before the loan form.
+// Previews: /dashboard-v2-preview?oldloan=offered|high|active|sign.
 
 const CARD = 'rounded-[20px] bg-white text-[#040033] shadow-[var(--dv2-shadow)] dark:bg-dv2-card dark:text-[#f5f0ff]';
+const BUTTON =
+   'mt-4 flex h-12 w-full items-center justify-center rounded-2xl bg-[#6b55f7] px-4 text-[16px] font-semibold text-white shadow-[0_4px_0_#4a35c9] transition-transform duration-150 active:scale-[0.97] disabled:opacity-60';
 const EXAMPLE = 'mt-3 rounded-[14px] bg-[#f4f1fb] px-3.5 py-3 text-center text-[16px] font-bold leading-[21px] dark:bg-[#221a31]';
 
 export default function OldLoanCard({
@@ -32,8 +37,41 @@ export default function OldLoanCard({
 }) {
    const queryClient = useQueryClient();
    const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
+   const [reading, setReading] = useState(false);
    const words = oldLoanWords(locale, plan);
    if (plan.status === 'done') return null;
+
+   const saved = (next: OldLoanPlan | null) => {
+      queryClient.setQueryData(OLD_LOAN_PLAN_KEY, next);
+      // The limit, the dues and "Request a loan" all change with the old loan closed.
+      void queryClient.invalidateQueries();
+      onStarted();
+   };
+   const contract =
+      reading && plan.contract ? (
+         <OldLoanContract
+            initialLang={locale === 'fil' ? 'fil' : 'en'}
+            onClose={() => setReading(false)}
+            onSigned={saved}
+            preview={preview}
+            text={plan.contract}
+         />
+      ) : null;
+
+   if (plan.status === 'active' && plan.contract) {
+      return (
+         <section aria-labelledby="old-loan-title" className={`${CARD} p-4 ${className}`} data-i18n-skip data-testid="old-loan-sign">
+            <h2 className="text-balance text-[23px] font-bold leading-[1.14] tracking-[-0.015em]" id="old-loan-title">
+               {words.signTitle}
+            </h2>
+            <p className="mt-2 text-[15px] leading-[21px] text-[#4d4359] dark:text-[#cfc6e0]">{words.signWhy}</p>
+            <button className={BUTTON} onClick={() => setReading(true)} type="button">
+               {words.sign}
+            </button>
+            {contract}
+         </section>
+      );
+   }
 
    if (plan.status === 'active') {
       const bar = (
@@ -67,15 +105,16 @@ export default function OldLoanCard({
    }
 
    const accept = async () => {
+      if (plan.contract) {
+         setReading(true);
+         return;
+      }
       if (state === 'busy' || preview) return;
       setState('busy');
       try {
          const next = await acceptOldLoanPlan();
          posthog.capture('old_loan_plan_accepted');
-         queryClient.setQueryData(OLD_LOAN_PLAN_KEY, next);
-         // The limit, the dues and "Request a loan" all change with the old loan closed.
-         void queryClient.invalidateQueries();
-         onStarted();
+         saved(next);
       } catch {
          setState('failed');
       }
@@ -89,12 +128,7 @@ export default function OldLoanCard({
          <p className="mt-2 text-[15px] leading-[21px] text-[#4d4359] dark:text-[#cfc6e0]">{words.body}</p>
          {words.example ? <p className={EXAMPLE}>{words.example}</p> : null}
          {words.restart ? <p className="mt-3 text-[15px] leading-[21px] text-[#4d4359] dark:text-[#cfc6e0]">{words.restart}</p> : null}
-         <button
-            type="button"
-            onClick={() => void accept()}
-            disabled={state === 'busy'}
-            className="mt-4 flex h-12 w-full items-center justify-center rounded-2xl bg-[#6b55f7] px-4 text-[16px] font-semibold text-white shadow-[0_4px_0_#4a35c9] transition-transform duration-150 active:scale-[0.97] disabled:opacity-60"
-         >
+         <button type="button" onClick={() => void accept()} disabled={state === 'busy'} className={BUTTON}>
             {state === 'busy' ? words.busy : words.yes}
          </button>
          {state === 'failed' ? (
@@ -102,6 +136,7 @@ export default function OldLoanCard({
                {words.failed}
             </p>
          ) : null}
+         {contract}
       </section>
    );
 }
