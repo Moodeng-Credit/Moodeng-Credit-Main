@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { postForDatabase, readDatabasePost, withoutBotKey } from '../../supabase/functions/_shared/databasePost';
+import { postForDatabase, readDatabasePost } from '../../supabase/functions/_shared/databasePost';
+import { withoutBotKey } from '../../supabase/functions/_shared/withoutBotKey';
 
 const good = { action: 'team_post', chat_id: '-5150000001', text: 'Hello team' };
 
