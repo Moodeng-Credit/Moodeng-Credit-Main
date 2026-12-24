@@ -15,6 +15,16 @@ export type HeartbeatCheck = {
    isFailure: boolean; // true => counts toward overall red; false => informational only
 };
 
+// The database's own copy of the bot key (vault TELEGRAM_API_TOKEN), as telegram_vault_key_check() reports it.
+// 'unknown' = no clear answer this time, which says nothing about the key.
+export type DatabaseTelegramKey = 'works' | 'refused' | 'missing' | 'unknown';
+
+export const readDatabaseTelegram = (data: unknown): { key: DatabaseTelegramKey; waiting: number } => {
+   const row = (data ?? {}) as { key?: unknown; waiting?: unknown };
+   const key = row.key === 'works' || row.key === 'refused' || row.key === 'missing' ? row.key : 'unknown';
+   return { key, waiting: typeof row.waiting === 'number' && row.waiting > 0 ? row.waiting : 0 };
+};
+
 export type HeartbeatInput = {
    // ISO timestamp of the most recent SUCCESSFUL fraud-signal-scan run, or null if none.
    scanLastOkAt: string | null;
@@ -34,6 +44,10 @@ export type HeartbeatInput = {
    fraudChatIdConfigured: boolean;
    // Whether a live Telegram getMe call succeeded (proves the token actually works).
    telegramTokenWorks: boolean;
+   // The same question for the database's own copy of the key: alerts posted straight from SQL use that one.
+   databaseTelegramKey: DatabaseTelegramKey;
+   // Alerts the database has tried to post for over an hour without Telegram confirming them.
+   databaseAlertsWaiting: number;
    // Open fraud findings older than 7 days (a nag metric, never a failure).
    openFindingsOver7d: number;
    // Injectable clock for tests.
@@ -139,7 +153,37 @@ export const buildHeartbeat = (input: HeartbeatInput): HeartbeatResult => {
       });
    }
 
-   // 4c. Degraded (non-fatal) config — informational only.
+   // 4c. Alerts the database posts by itself. It keeps its own copy of the bot key, which went dead for months unseen
+   // (found 2026-12-24) while the app's key above was fine.
+   const waiting = input.databaseAlertsWaiting > 0 ? ` ${input.databaseAlertsWaiting} alert(s) are waiting to be sent.` : '';
+   if (input.databaseTelegramKey === 'refused' || input.databaseTelegramKey === 'missing') {
+      const what =
+         input.databaseTelegramKey === 'refused' ? 'Telegram refuses the bot key saved in the database' : 'the database has no bot key saved';
+      checks.push({
+         name: 'Database alerts',
+         ok: false,
+         detail: `${what}, so the alerts it sends itself do not arrive (calls not made today, old loan plan, auto-pay key, repay watch, SMS).${waiting} Fix: Supabase → Vault → TELEGRAM_API_TOKEN → paste the bot's current key from @BotFather (copy it, do not revoke it).`,
+         isFailure: true
+      });
+   } else if (waiting) {
+      checks.push({
+         name: 'Database alerts',
+         ok: false,
+         detail: `Telegram has not confirmed them for over an hour.${waiting} See last_result in private.telegram_outbox.`,
+         isFailure: true
+      });
+   } else if (input.databaseTelegramKey === 'works') {
+      checks.push({ name: 'Database alerts', ok: true, detail: "the database's bot key works", isFailure: true });
+   } else {
+      checks.push({
+         name: 'Database alerts',
+         ok: false,
+         detail: "could not check the database's bot key this time.",
+         isFailure: false
+      });
+   }
+
+   // 4d. Degraded (non-fatal) config — informational only.
    if (input.missingDegradedEnv.length > 0) {
       checks.push({
          name: 'Geo enrichment',

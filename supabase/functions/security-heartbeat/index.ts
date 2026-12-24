@@ -3,7 +3,7 @@ import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { callTelegramApi } from '../_shared/telegram.ts';
-import { buildHeartbeat, HeartbeatInput } from '../_shared/securityHeartbeat.ts';
+import { buildHeartbeat, HeartbeatInput, readDatabaseTelegram } from '../_shared/securityHeartbeat.ts';
 import { recordJobRun } from '../_shared/securityJobRuns.ts';
 import { deliverSecurityAlert, resolveSecurityChatId } from '../_shared/securityAlerts.ts';
 import { adminUserUrl } from '../_shared/adminCards.ts';
@@ -115,6 +115,11 @@ serve(async (req) => {
       telegramTokenWorks = false;
    }
 
+   // The database's own copy of the key (alerts posted straight from SQL). The key itself never comes back here.
+   const { data: vaultKey, error: vaultKeyError } = await supabase.rpc('telegram_vault_key_check');
+   if (vaultKeyError) console.warn('telegram_vault_key_check failed', vaultKeyError.message);
+   const databaseTelegram = readDatabaseTelegram(vaultKey);
+
    const input: HeartbeatInput = {
       scanLastOkAt,
       ipLogins24h,
@@ -124,11 +129,18 @@ serve(async (req) => {
       missingDegradedEnv,
       fraudChatIdConfigured,
       telegramTokenWorks,
+      databaseTelegramKey: databaseTelegram.key,
+      databaseAlertsWaiting: databaseTelegram.waiting,
       openFindingsOver7d,
       now
    };
 
    const { ok, title, detail } = buildHeartbeat(input);
+
+   // dryRun: what it would say, without posting or recording it.
+   if (body?.dryRun === true) {
+      return new Response(JSON.stringify({ dryRun: true, heartbeat_ok: ok, title, detail }), { status: 200, headers: corsHeaders });
+   }
 
    // Deliver through the unified dispatcher (Phase 3). It always attempts Telegram and,
    // per its channel matrix, emails whenever the heartbeat is red (severity critical) OR
