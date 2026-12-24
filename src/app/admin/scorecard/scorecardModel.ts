@@ -147,6 +147,8 @@ export interface ScorecardIncomeDoc {
    files?: unknown;
    questions?: unknown;
    answers?: unknown;
+   /** What the server worked out on the paper itself: the loans a payslip takes (notAddingUp.ts). */
+   doc_checks?: unknown;
    /** In somebody else's name (ownPayOnly): the pay on it is left out. */
    other_name?: boolean;
 }
@@ -180,6 +182,7 @@ export function withMetrics(
       extracted: r.extracted,
       files: r.files,
       questions: r.questions,
+      doc_checks: r.doc_checks,
       answers: r.answers
    }));
 }
