@@ -1,0 +1,87 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const rows = vi.fn();
+const rpc = vi.fn();
+vi.mock('@/lib/supabase/client', () => ({
+   getSupabaseBrowserClient: () => ({
+      from: () => ({ select: () => ({ in: (_: string, ids: string[]) => Promise.resolve(rows(ids)) }) }),
+      rpc: (...a: unknown[]) => Promise.resolve(rpc(...a))
+   })
+}));
+const { alreadyDecided, notClosedYet, runMoves } = await import('@/app/admin/applicantSorting');
+
+// Made-up people.
+const row = (id: string, more: object = {}) => ({
+   id,
+   status: 'graded',
+   team_decision: null,
+   team_decided_by: null,
+   user: { loan_access_status: 'none' },
+   ...more
+});
+const move = (n: string, side: 'yes' | 'no', reason: string | null = null) => ({
+   userId: `u${n}`,
+   screenId: `s${n}`,
+   name: `Test ${n}`,
+   side,
+   reason
+});
+
+beforeEach(() => {
+   rows.mockReset().mockImplementation((ids: string[]) => ({ data: ids.map((id) => row(id)), error: null }));
+   rpc.mockReset().mockReturnValue({ error: null });
+});
+
+describe('confirming the board', () => {
+   it('sends each move as the same decision as the card, with the reason only on a no', async () => {
+      const seen: string[] = [];
+      const out = await runMoves([move('1', 'yes', 'Other'), move('2', 'no', 'Vague answers'), move('3', 'no')], (r) =>
+         seen.push(r.userId)
+      );
+      expect(rpc.mock.calls).toEqual([
+         ['decide_pre_screening', { p_id: 's1', p_decision: 'good', p_reason: null }],
+         ['decide_pre_screening', { p_id: 's2', p_decision: 'not_fit', p_reason: 'Vague answers' }],
+         ['decide_pre_screening', { p_id: 's3', p_decision: 'not_fit', p_reason: null }]
+      ]);
+      expect(out.every((r) => r.ok)).toBe(true);
+      expect(seen).toEqual(['u1', 'u2', 'u3']);
+   });
+
+   it('leaves a person alone when someone else already decided', async () => {
+      rows.mockReturnValue({
+         data: [
+            row('s1', { team_decision: 'not_fit', team_decided_by: 'Test host' }),
+            row('s2', { user: { loan_access_status: 'rejected' } }),
+            row('s4')
+         ],
+         error: null
+      });
+      const out = await runMoves([move('1', 'yes'), move('2', 'yes'), move('3', 'no'), move('4', 'no')]);
+      expect(rpc).toHaveBeenCalledTimes(1);
+      expect(rpc.mock.calls[0][1]).toMatchObject({ p_id: 's4' });
+      expect(out.map((r) => r.ok)).toEqual([false, false, false, true]);
+      expect(out[0].text).toBe('Already turned down by Test host. Nothing changed.');
+   });
+
+   it('sends nothing when it could not look first', async () => {
+      rows.mockReturnValue({ data: null, error: { message: 'offline' } });
+      await expect(runMoves([move('1', 'no')])).rejects.toThrow('nothing was sent');
+      expect(rpc).not.toHaveBeenCalled();
+   });
+
+   it('one that does not save does not stop the others', async () => {
+      rpc.mockReturnValueOnce({ error: { message: 'x' } });
+      const out = await runMoves([move('1', 'no'), move('2', 'yes')]);
+      expect(out.map((r) => r.ok)).toEqual([false, true]);
+   });
+
+   it('names a no whose account is still open', async () => {
+      rows.mockReturnValue({ data: [row('s1', { user: { loan_access_status: 'rejected' } }), row('s2')], error: null });
+      expect(await notClosedYet([move('1', 'no'), move('2', 'no'), move('3', 'yes')])).toEqual(['Test 2']);
+   });
+
+   it('an approved borrower is never decided from here', () => {
+      expect(alreadyDecided(row('s1', { user: { loan_access_status: 'approved' } }) as never)).toContain('Already approved');
+      expect(alreadyDecided(row('s1') as never)).toBeNull();
+   });
+});

@@ -1,17 +1,22 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { type Applicant, type ApplicantsPage, countLine, GROUPS } from '../../../supabase/functions/_shared/newApplicantsList';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import type { AdminCallFace } from '@/app/admin/adminSupabase';
+import { loadWaiting, notClosedYet, runMoves, type SortMove, type SortResult } from '@/app/admin/applicantSorting';
 import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
 import { useCallFaces } from '@/app/admin/CallFaces';
 import { bangkokToday, clock, dayBefore, dayLabel, isDay, loadApplicants } from '@/app/admin/newApplicants';
 
+import { type Applicant, type ApplicantsPage, countLine, GROUPS } from '../../../supabase/functions/_shared/newApplicantsList';
+
 // Approvals → New applicants (/admin/new-applicants?day=2026-12-24): everyone new on one Bangkok day, best first, with
-// what is good and what to watch. Never recorded: names, pay and papers.
+// what is good and what to watch. ?view=sort: everyone who waits for a yes or no, dragged into Approve or Reject.
+// Never recorded: names, pay and papers.
+
+const SortBoard = lazy(() => import('@/app/admin/sortBoard/SortBoard'));
 
 const personUrl = (a: Applicant) => `/admin/user/${a.userId}`;
 
@@ -101,8 +106,110 @@ function OnlySignedUp({ people }: { people: Applicant[] }) {
    );
 }
 
+/** Everyone who waits for a yes or no, whatever day they finished. */
+function SortView({
+   people,
+   failed,
+   onDecided,
+   onReload,
+   onBack
+}: {
+   people: Applicant[] | null;
+   failed: string | null;
+   /** They got their yes or no: off the board at once, then the list loads again. */
+   onDecided: (userIds: string[]) => void;
+   onReload: () => void;
+   onBack: () => void;
+}) {
+   const faces = useCallFaces((people ?? []).map((a) => a.userId));
+   const [stillOpen, setStillOpen] = useState<string[]>([]);
+   const [lowestFirst, setLowestFirst] = useState(false);
+   const decided = useRef<string[]>([]);
+   const shown = useMemo(() => (lowestFirst ? [...(people ?? [])].reverse() : (people ?? [])), [people, lowestFirst]);
+   const confirm = useCallback(async (moves: SortMove[], onResult: (r: SortResult) => void) => {
+      const results = await runMoves(moves, onResult);
+      decided.current = results.filter((r) => r.ok).map((r) => r.userId);
+      const done = new Set(decided.current);
+      // The account is closed by the server a few seconds after a no is saved: look once that it was.
+      window.setTimeout(() => {
+         notClosedYet(moves.filter((m) => done.has(m.userId)))
+            .then(setStillOpen)
+            .catch(() => undefined);
+      }, 25_000);
+      return results;
+   }, []);
+   const loading = (
+      <p className="bento-dim mt-5" role="status">
+         Loading…
+      </p>
+   );
+   return (
+      <>
+         <button className="bento-link" onClick={onBack} type="button">
+            Back to the days
+         </button>
+         <h1>Approve or reject</h1>
+         {stillOpen.length ? (
+            <p className="mt-3 font-bold text-[#b60413]" role="alert">
+               You said no, but the account is not closed yet: {stillOpen.join(', ')}. Open the person to check.
+            </p>
+         ) : null}
+         {failed ? (
+            <div className="mt-4" role="alert">
+               <p className="font-bold text-[#b60413]">{failed}</p>
+               <button className="bento-btn mt-2" onClick={onReload} type="button">
+                  Try again
+               </button>
+            </div>
+         ) : null}
+         {people ? (
+            <>
+               {people.length > 1 ? (
+                  <div aria-label="Order" className="mb-4 mt-3 flex flex-wrap gap-2" role="group">
+                     <button aria-pressed={!lowestFirst} className="bento-chip" onClick={() => setLowestFirst(false)} type="button">
+                        Best first
+                     </button>
+                     <button aria-pressed={lowestFirst} className="bento-chip" onClick={() => setLowestFirst(true)} type="button">
+                        Lowest first
+                     </button>
+                  </div>
+               ) : null}
+               <Suspense fallback={loading}>
+                  <SortBoard faces={faces} onConfirm={confirm} onDone={() => onDecided(decided.current)} people={shown} />
+               </Suspense>
+            </>
+         ) : failed ? null : (
+            loading
+         )}
+      </>
+   );
+}
+
 export default function NewApplicantsSection() {
    const [params, setParams] = useSearchParams();
+   const sorting = params.get('view') === 'sort';
+   const [waiting, setWaiting] = useState<Applicant[] | null>(null);
+   const [waitingFailed, setWaitingFailed] = useState<string | null>(null);
+   const [waitingRound, setWaitingRound] = useState(0);
+   useEffect(() => {
+      let cancelled = false;
+      setWaitingFailed(null);
+      loadWaiting()
+         .then((next) => !cancelled && setWaiting(next))
+         .catch((error: unknown) => !cancelled && setWaitingFailed(error instanceof Error ? error.message : 'That did not work.'));
+      return () => {
+         cancelled = true;
+      };
+   }, [waitingRound]);
+   // The old list stays while the new one loads, so names already moved keep their side.
+   const reloadWaiting = useCallback(() => setWaitingRound((n) => n + 1), []);
+   const dropDecided = useCallback(
+      (ids: string[]) => {
+         setWaiting((old) => old && old.filter((a) => !ids.includes(a.userId)));
+         reloadWaiting();
+      },
+      [reloadWaiting]
+   );
    const today = bangkokToday();
    const asked = params.get('day');
    const day = isDay(asked) ? asked : today;
@@ -128,13 +235,51 @@ export default function NewApplicantsSection() {
    const counts = new Map((got?.days ?? []).map((d) => [d.day, d.people]));
    const days = [...new Set([today, day, ...counts.keys()])].sort().reverse();
 
+   if (sorting)
+      return (
+         <section className="bento ph-no-capture mx-auto max-w-[1100px]" data-clarity-mask="true" data-testid="sort-applicants">
+            <SortView
+               failed={waitingFailed}
+               onBack={() => {
+                  // The day list shows what was just decided.
+                  setRound((n) => n + 1);
+                  setParams({}, { replace: true });
+               }}
+               onDecided={dropDecided}
+               onReload={reloadWaiting}
+               people={waiting}
+            />
+         </section>
+      );
+
    return (
       <section className="bento ph-no-capture mx-auto max-w-[900px]" data-clarity-mask="true" data-testid="new-applicants">
          <h1>New applicants</h1>
          <p className="mt-2 max-w-[62ch]">
-            Everyone new on this day, best first. The order is how much is proven so far, not a guess about who pays back. Lines that start with
-            &ldquo;AI&rdquo; are what the AI saw: check them.
+            Everyone new on this day, best first. The order is how much is proven so far, not a guess about who pays back. Lines that start
+            with &ldquo;AI&rdquo; are what the AI saw: check them.
          </p>
+         {waiting?.length ? (
+            <div className="bento-tray mt-4">
+               <div className="bento-box flex flex-wrap items-center justify-between gap-3" data-tone="butter">
+                  <p className="min-w-0">
+                     <b>
+                        {waiting.length} {waiting.length === 1 ? 'person waits' : 'people wait'} for your yes or no,
+                     </b>{' '}
+                     from all days.
+                  </p>
+                  <button
+                     className="bento-btn"
+                     data-kind="ink"
+                     data-testid="open-sort"
+                     onClick={() => setParams({ view: 'sort' })}
+                     type="button"
+                  >
+                     Approve or reject
+                  </button>
+               </div>
+            </div>
+         ) : null}
          <div className="-mx-1 mt-4 flex gap-2 overflow-x-auto px-1 pb-2" role="group" aria-label="Day">
             {days.map((d) => (
                <button
@@ -164,7 +309,11 @@ export default function NewApplicantsSection() {
                <div className="bento-box">
                   <p>{day === today ? 'Nobody new yet today.' : 'Nobody new on this day.'}</p>
                   {day === today ? (
-                     <button className="bento-btn mt-3" onClick={() => setParams({ day: dayBefore(today) }, { replace: true })} type="button">
+                     <button
+                        className="bento-btn mt-3"
+                        onClick={() => setParams({ day: dayBefore(today) }, { replace: true })}
+                        type="button"
+                     >
                         See yesterday
                      </button>
                   ) : null}
