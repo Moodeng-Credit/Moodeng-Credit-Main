@@ -8,6 +8,8 @@ import { askChoices, askProblem, ASK_FALLBACK, EXPLAIN_PROMPT, type ExplainInput
 import { explainFacts } from './intakeInterviewExplain.ts';
 import { type Deps, explainStep, followWording, handleMessage, type Loaded, replay, startFollowup, type StepRow, type Store } from './intakeInterviewServer.ts';
 import { hasBannedWord } from './intakeInterviewSignals.ts';
+import { tryOn } from './intakeInterviewTry.ts';
+import { placeIntake } from './intakePlacement.ts';
 
 const T0 = Date.UTC(2026, 11, 24, 3);
 const TOKEN = 'a'.repeat(32);
@@ -299,4 +301,35 @@ Deno.test('Messenger: they explain in their own words and the next question is a
    w.now += 7 * 3_600_000;
    assertEquals(await handleMessage(store(w), deps(w), 'u1', 'psid1', 'it is Maya, about 9000 every month'), true);
    assertEquals(w.asks.length, 2);
+});
+
+Deno.test('try it on a past person (dry): what we would ask, the pay it finds, nothing saved', async () => {
+   const w = world(1, { answers: { ...ANSWERS, mismatch: undefined } as IntakeAnswers });
+   add(w, 1, 'fact:kept', { raw: '20k' });
+   const outs = [OUT({ reason: 'paydays', ask: 'Which days of the month?', choices: ['5 and 20', '15 and 30'] }), OUT({ reason: 'paydays', paydays: [5, 20] })];
+   const before = JSON.stringify(w.l);
+   const got = (await tryOn(w.l, { ...deps(w), explain: () => Promise.resolve({ out: outs.shift()! }) }, { say: ['other days', '5 and 20', 'never asked'] })) as {
+      turns: Array<{ asked: string; answer: string }>;
+      pay: unknown;
+      person: string[];
+   };
+   assertEquals(got.turns.map((t) => t.asked), ['Okay, sorry about that! What did we get wrong? Tell me in your own words.', 'Which days of the month?']);
+   assertEquals(got.pay, { first: 11_000, explained: 22_000, days: [5, 20] });
+   assertEquals(JSON.stringify(w.l), before);
+   w.open = { ask: 'What was your lowest month?', choices: [], note: '', why: null };
+   assertEquals(((await tryOn(w.l, deps(w), { open: true })) as { question: OpenOut }).question.ask, 'What was your lowest month?');
+});
+
+Deno.test('placement: the pay on their paydays counts only when it is in their own papers, never taken from what was saved', async () => {
+   const placed: Array<{ p_result: { shownPhp?: number | null } }> = [];
+   const svc = (days: unknown) =>
+      ({
+         from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { days } }) }) }) }),
+         rpc: (_f: string, a: never) => (placed.push(a), Promise.resolve({ data: {} }))
+      }) as never;
+   const row = { id: 'ps1', intake_flow: true, intake: { ...ANSWERS }, intake_reads: READS } as never;
+   const shown = async (days: unknown) => JSON.stringify(await placeIntake(svc(days), row, null));
+   const [found, none, notThere, odd] = [await shown([5, 20]), await shown(null), await shown([11]), await shown('5')];
+   assert(found.includes('22000') && !none.includes('22000'), found);
+   assertEquals([notThere === none, odd === none], [true, true]);
 });
