@@ -1,7 +1,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { fakeSvc } from './fakeSvc.test-helper.ts';
-import { addedSince, BETTING_RULE, PAPERS_RULE, sendMessage, sendProofRequest } from './proofRequests.ts';
+import { addedSince, BETTING_RULE, PAPERS_RULE, sendMessage, sendProofRequest, whyAgain } from './proofRequests.ts';
 
 const items = [
    { id: 'papers_history', kind: 'proof' as const, label: 'One month of GCash or bank history' },
@@ -26,6 +26,24 @@ Deno.test('the papers rule: waiting, not rejected, and what to send', () => {
       title: 'One more thing for your loan 📎',
       body: 'Your request is waiting, not rejected. Please send: One month of GCash or bank history, Payslips for the whole month. It takes about 2 minutes, no sign-in needed.'
    });
+});
+
+Deno.test('a history they already sent is asked for again with the reason (2026-12-24)', () => {
+   const seen = [{ id: 'papers_history', state: 'not_enough', code: 'short_history', days: 18 }];
+   assertEquals(whyAgain(items, seen), 'The history you sent shows only 18 days, so please send the rest.');
+   assertEquals(whyAgain(items, seen, '2026-12-01'), 'The history you sent stops on Nov 30, so please send all its pages.');
+   assertEquals(
+      sendMessage([items[0]], null, PAPERS_RULE, whyAgain(items, seen, '2026-11-17')).body,
+      'Your request is waiting, not rejected. Please send: One month of GCash or bank history. The history you sent stops on Nov 16, so please send all its pages. It takes about 2 minutes, no sign-in needed.'
+   );
+   // Not sent yet, something else wrong with it, not asked for now, or nothing known: no reason is made up.
+   assertEquals(whyAgain(items, [{ id: 'papers_history', state: 'missing' }], '2026-11-17'), null);
+   assertEquals(whyAgain(items, [{ ...seen[0], code: 'wrong_paper' }], '2026-11-17'), null);
+   assertEquals(whyAgain([items[1]], seen, '2026-11-17'), null);
+   assertEquals(whyAgain(items, [{ ...seen[0], days: null }]), null);
+   assertEquals(whyAgain(items, null), null);
+   // The team's own note stays as they wrote it.
+   assertEquals(sendMessage(items, 'Send the other payslip.', PAPERS_RULE, 'x').body.includes(' x '), false);
 });
 
 Deno.test('a paper added to a link that is already out: only that paper is named, on a team link too', async () => {
@@ -71,8 +89,60 @@ Deno.test('a paper added to a link that is already out: only that paper is named
    }
 });
 
+Deno.test('the real send looks up where their statement stops; a failed look-up still sends', async () => {
+   const realFetch = globalThis.fetch;
+   const token = Deno.env.get('TELEGRAM_BOT_TOKEN');
+   Deno.env.set('TELEGRAM_BOT_TOKEN', 'test');
+   const textFor = async (doc: Record<string, unknown>[]) => {
+      const bodies: string[] = [];
+      globalThis.fetch = ((_url: string, init?: RequestInit) => {
+         bodies.push(String(init?.body ?? ''));
+         return Promise.resolve(new Response(JSON.stringify({ ok: true, result: {} })));
+      }) as typeof fetch;
+      const svc = fakeSvc({
+         proof_requests: [
+            {
+               id: 'p1',
+               token: 't',
+               user_id: 'u1',
+               items: [items[0]],
+               status: 'open',
+               created_by: PAPERS_RULE,
+               papers: [{ id: 'papers_history', state: 'not_enough', code: 'short_history', days: 18, doc: 'd1' }]
+            }
+         ],
+         users: [{ id: 'u1', chat_id: 5, notif_account_activity: true, messenger_psid: null }],
+         income_documents: doc
+      });
+      await sendProofRequest(svc as never, 'p1');
+      return bodies.join('\n');
+   };
+   try {
+      const cut = await textFor([{ id: 'd1', unseen: [{ from: '2026-11-17', to: '2026-11-27', tail: true }] }]);
+      assert(cut.includes('stops on Nov 16, so please send all its pages'), cut);
+      const gap = await textFor([{ id: 'd1', unseen: [{ from: '2026-11-05', to: '2026-11-08' }] }]);
+      assert(gap.includes('shows only 18 days'), gap);
+      assert((await textFor([])).includes('shows only 18 days'));
+   } finally {
+      globalThis.fetch = realFetch;
+      if (token === undefined) Deno.env.delete('TELEGRAM_BOT_TOKEN');
+      else Deno.env.set('TELEGRAM_BOT_TOKEN', token);
+   }
+});
+
 Deno.test('betting we accepted before: the ask says it waits and names what we saw; the promise is its own message', () => {
-   const ask = sendMessage([{ id: 'bet_business', kind: 'proof', label: 'Proof that people sent you the money', hint: 'We saw payments to Play Zone in your history.' }], null, BETTING_RULE);
+   const ask = sendMessage(
+      [
+         {
+            id: 'bet_business',
+            kind: 'proof',
+            label: 'Proof that people sent you the money',
+            hint: 'We saw payments to Play Zone in your history.'
+         }
+      ],
+      null,
+      BETTING_RULE
+   );
    assert(ask.body.startsWith('Your request is waiting, not rejected. We saw payments to Play Zone in your history. It takes'));
    const sign = sendMessage([{ id: 'bet_promise', kind: 'promise', label: 'Sign your promise' }], null, BETTING_RULE);
    assert(sign.title.includes('we accept your proof') && sign.body.includes('type your full name'));
