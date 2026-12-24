@@ -22,7 +22,16 @@ import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { BillNameAnswer } from '@/lib/billName';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
 import { addToTray, HISTORY_MAX_FILES } from '@/lib/paperBatches';
-import { answerPaperQuestion, fetchMyPapers, sayBillName, sayNoElectricBill, sayPaidInCash, sendPaper } from '@/lib/papersApi';
+import { notesSettled } from '@/lib/paperNotesQueue';
+import {
+   answerPaperQuestion,
+   fetchMyPapers,
+   sayBillName,
+   sayCantGetPaper,
+   sayNoElectricBill,
+   sayPaidInCash,
+   sendPaper
+} from '@/lib/papersApi';
 import {
    guideFor,
    type GuideKey,
@@ -36,6 +45,7 @@ import {
    stripFor
 } from '@/lib/papersGuide';
 import {
+   afterCantGet,
    cardReplyCode,
    missingDaysLine,
    type MyPapers,
@@ -62,6 +72,7 @@ import {
 import { REQUEST_COPY } from '@/lib/requestStatusCopy';
 import { daysToSend, isTwoMonths, TRAY_COPY, TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import BillNameBox from '@/views/dashboard/components/BillNameBox';
+import CantGetPaper from '@/views/dashboard/components/CantGetPaper';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // The loan form's "Before you send" papers step (papers_rule, 2026-12-15): shown after the form is filled and
@@ -302,10 +313,14 @@ export default function PapersStep({
    // "I don't have one" (the electric bill only): how they pay for it is saved and that row waits for the team.
    const noBill = async (paper: Paper, how: string): Promise<boolean> => {
       track('papers_step_no_bill');
-      const ok = preview || (await sayNoElectricBill(how));
+      // This answer takes the place of their note on the bill, so the note goes with it, saved or not.
+      await notesSettled();
+      const older = written.current(paper.id);
+      const text = older && older !== how ? `${how.slice(0, Math.max(PAPER_NOTE_MAX - 3 - older.length, 20))} · ${older}` : how;
+      const ok = preview || (await sayNoElectricBill(text));
       if (!aliveRef.current) return ok;
       if (!ok) return false;
-      written.said(paper.id, how);
+      written.said(paper.id, text);
       setNotes((n) => ({ ...n, [paper.id]: undefined }));
       setPapers((prev) => ({
          ...prev,
@@ -315,6 +330,19 @@ export default function PapersStep({
       }));
       void refresh();
       return true;
+   };
+
+   // "I can't get this": saved for the team, and shown under the paper as their note. The paper stays asked. The electric
+   // bill goes the way of its own "I don't have one", which lets the request go to the team.
+   const cantGet = async (paper: Paper, why: string): Promise<boolean> => {
+      if (paperOffersNone(paper)) return noBill(paper, why);
+      // A note they just wrote on this paper lands first, so it stays in what the team reads. One that could not be saved is
+      // tried once more; still not saved = nothing is said for them, and the box shows "That didn't send".
+      if (!(await written.settle(paper.id))) return false;
+      const note = preview ? `Can't get this: ${why}` : await sayCantGetPaper(paper.id, why);
+      track('papers_step_cant_get_said', { paper: paper.id, ok: note !== null });
+      if (note !== null && aliveRef.current) written.said(paper.id, note);
+      return note !== null;
    };
 
    // Who the name on a bill is to them: saved, shown as one line, and the request can go.
@@ -358,6 +386,7 @@ export default function PapersStep({
    const asks = papers.papers.filter((p) => busy[p.id] !== true && paperTakesUpload(p, papers.park)).map((p) => p.id);
    const active = open && asks.includes(open) ? open : (asks[0] ?? null);
    useEffect(() => setOpen(active), [active]);
+   const cantAsks = papers.papers.filter((p) => asks.includes(p.id));
 
    const canSend = papersCanSend(papers) && !hold && !tray.length && !Object.values(busy).some(Boolean);
    const pair = pairCardFor(papers.papers);
@@ -450,16 +479,17 @@ export default function PapersStep({
                   {REQUEST_COPY[language].keepChecking}
                </button>
             ) : null}
-            <div className="flex flex-wrap items-center justify-center gap-x-6 text-[14px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]">
-               <a
+            {cantAsks.length ? (
+               <CantGetPaper
                   href={messengerHref()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => track('papers_step_cant_get')}
-                  className="flex min-h-[44px] items-center underline-offset-2 hover:underline"
-               >
-                  {copy.cantGet}
-               </a>
+                  language={language}
+                  onFacebook={() => track('papers_step_cant_get_facebook')}
+                  onOpen={() => track('papers_step_cant_get')}
+                  onSend={cantGet}
+                  papers={cantAsks}
+               />
+            ) : null}
+            <div className="flex flex-wrap items-center justify-center gap-x-6 text-[14px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]">
                {onBack ? (
                   <button type="button" onClick={onBack} className="min-h-[44px] underline-offset-2 hover:underline">
                      {copy.back}
@@ -1032,6 +1062,8 @@ function PaperNote({
    const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
    const box = useRef<HTMLTextAreaElement>(null);
    const open = words.draft !== null;
+   // The first words of "I can't get this" are ours, so they are in the reader's language (a piece of its own: the page translates it).
+   const cant = afterCantGet(words.saved);
    const tapped = useRef(false);
    useEffect(() => {
       if (open && tapped.current) box.current?.focus();
@@ -1046,7 +1078,10 @@ function PaperNote({
    if (!open)
       return words.saved ? (
          <div className="ph-no-capture flex items-center gap-3 pl-9" data-clarity-mask="true" data-testid={`paper-note-${paper}`}>
-            <p className="min-w-0 flex-1 break-words text-[14px] leading-[19px] text-[#3b2f4a] dark:text-[#f5f0ff]">“{words.saved}”</p>
+            <p className="min-w-0 flex-1 break-words text-[14px] leading-[19px] text-[#3b2f4a] dark:text-[#f5f0ff]">
+               “{cant === null ? null : <span>{copy.cantGet}</span>}
+               {cant ?? words.saved}”
+            </p>
             <button className={`min-h-[44px] shrink-0 ${link}`} onClick={start} type="button">
                {copy.editNote}
             </button>

@@ -212,6 +212,10 @@ export const paperOffersNone = (p: Pick<Paper, 'id' | 'state' | 'none'>): boolea
    p.id === 'papers_electric' && p.none === 'offer' && (p.state === 'missing' || p.state === 'not_enough');
 /** Shorter than this says nothing (public.say_no_electric_bill keeps the same). */
 export const NO_BILL_MIN = 3;
+/** The longest reason with "I can't get this" (public.say_cant_get_paper keeps the same). */
+export const PAPER_WHY_MAX = 240;
+/** Their "I can't get this" is saved for the team in English ("Can't get this: why"). This is what follows it, null = another note. Pure. */
+export const afterCantGet = (note: string): string | null => /^Can't get this(?=: | · |$)([^]*)$/.exec(note)?.[1] ?? null;
 
 /** "I'm paid in cash" shows on the "Where your pay arrives" row only, while it still needs something, and the database takes it. Pure. */
 export const paperOffersCash = (p: Pick<Paper, 'id' | 'state' | 'cash'>): boolean =>
@@ -240,6 +244,13 @@ export const PAPERS_COPY = {
       uploading: 'Sending…',
       send: 'Send request',
       cantGet: 'I can’t get this',
+      cantGetWhich: 'Which one can’t you get?',
+      cantGetWhy: 'Why can’t you get it?',
+      cantGetExample: 'Example: My boss doesn’t give payslips',
+      cantGetSend: 'Tell the team',
+      cantGetSaved: 'Thank you. Our team can read this now.',
+      cantGetStill: 'If you get it later, you can still send it here.',
+      cantGetFacebook: 'Message us on Facebook',
       paidCash: 'I’m paid in cash',
       noBill: 'I don’t have one',
       lastBillAsk: 'Last month’s bill is fine too.',
@@ -286,6 +297,13 @@ export const PAPERS_COPY = {
       uploading: 'Sine-send…',
       send: 'I-send ang request',
       cantGet: 'Wala akong ganito',
+      cantGetWhich: 'Alin ang hindi mo makuha?',
+      cantGetWhy: 'Bakit hindi mo ito makuha?',
+      cantGetExample: 'Halimbawa: Hindi nagbibigay ng payslip ang boss ko',
+      cantGetSend: 'Sabihin sa team',
+      cantGetSaved: 'Salamat. Mababasa na ito ng team namin.',
+      cantGetStill: 'Kung makuha mo ito mamaya, pwede mo pa rin itong i-send dito.',
+      cantGetFacebook: 'I-message kami sa Facebook',
       paidCash: 'Cash ang sahod ko',
       noBill: 'Wala akong electric bill',
       lastBillAsk: 'Okay lang din ang bill noong nakaraang buwan.',

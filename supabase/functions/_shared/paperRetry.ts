@@ -121,7 +121,7 @@ export async function retryPapers(svc: SupabaseClient, opts: { dry?: boolean } =
    for (const p of todo.giveUp) {
       const { data: done } = await settle(p, settledError(p.error));
       if (!done?.length || !chat) continue;
-      await sendTelegramMessage(chat, '📄 A proof of income is still not read: our AI could not do it. Please open it by hand.', {
+      await sendTelegramMessage(chat, '📄 Our move: our AI could not read a proof of income. Their page says our team will check it. Please open it by hand.', {
          inlineKeyboard: [[{ text: '👀 Open and decide', url: incomeDocUrl(p.id) }]]
       }).catch((err) => console.error('paper retry: post failed', p.id, err instanceof Error ? err.message : err));
    }

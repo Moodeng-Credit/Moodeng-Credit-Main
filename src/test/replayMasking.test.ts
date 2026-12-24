@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isSensitiveReplayInput, maskReplayInput, redactBody, redactHeaders } from '@/lib/analytics/replayMasking';
+import { isSensitiveReplayInput, maskReplayAttribute, maskReplayInput, redactBody, redactHeaders } from '@/lib/analytics/replayMasking';
 
 const input = (attrs: Record<string, string> = {}): HTMLInputElement => {
    const el = document.createElement('input');
@@ -65,6 +65,61 @@ describe('what a recording may carry of a request', () => {
       ]);
    });
 
+   it('a private link’s key: not in a body, whatever the name it sits under', () => {
+      const KEY = 'abcdef0123456789'.repeat(2);
+      const files = JSON.stringify({ p_token: KEY, p_files: [{ path: `${KEY}/work/a.jpg`, name: 'a.jpg' }] });
+      for (const fn of [
+         'submit_proof_request',
+         'add_proof_files',
+         'answer_proof_question',
+         'my_send_link',
+         'get_send_link',
+         'submit_send_link',
+         'pre_screening_start',
+         'pre_screening_submit'
+      ])
+         expect(redactBody(files, `${rest}rpc/${fn}`)).toBe('[redacted body]');
+      const storage = 'https://example.test/storage/v1/object/';
+      for (const path of [
+         `proof-requests/${KEY}/work/a.jpg`,
+         `pre-screenings/${KEY}/q1.wav`,
+         `income-docs/ana/link-${KEY.slice(0, 24)}/a.jpg`
+      ])
+         expect(redactBody(JSON.stringify({ Key: path }), storage + path)).toBe('[redacted body]');
+      // any other call: the text around the key stays
+      const other = { note: 'hi', url: `https://moodeng.app/send/${KEY}`, folder: `ana/link-${KEY.slice(0, 24)}`, bare: KEY, [KEY]: 1 };
+      expect(JSON.parse(redactBody(JSON.stringify(other), `${rest}rpc/something_else`) as string)).toEqual({
+         note: 'hi',
+         url: 'https://moodeng.app/send/[link]',
+         folder: 'ana/link-[link]',
+         bare: '[link]',
+         '[link]': 1
+      });
+      expect(redactBody(JSON.stringify(KEY), `${rest}rpc/something_else`)).toBe('"[link]"');
+      // ids and wallets are not keys
+      const plain = JSON.stringify({
+         id: '12345678-1234-4123-8123-123456789012',
+         wallet: `0x${'ab'.repeat(20)}`,
+         tx: `0x${'cd'.repeat(32)}`
+      });
+      expect(redactBody(plain, `${rest}loans`)).toBe(plain);
+   });
+
+   it('links in the recorded page and typed text go without the key; pictures and styles pass as they are', () => {
+      expect(maskReplayAttribute('href', 'https://moodeng.app/proof/made-up-key')).toBe('https://moodeng.app/proof/[link]');
+      expect(maskReplayAttribute('href', 'https://m.me/123?ref=flow__mdng_code=MDNG-ABC123')).toBe(
+         'https://m.me/123?ref=flow__mdng_code=[link]'
+      );
+      expect(maskReplayAttribute('class', 'flex p-4')).toBe('flex p-4');
+      for (const [name, value] of [
+         ['src', 'data:image/png;base64,AA/fb/AbCd/t/x'],
+         ['_cssText', '.a{background:url(/send/x)}']
+      ])
+         expect(maskReplayAttribute(name, value)).toBe(value);
+      const box = document.createElement('input');
+      expect(maskReplayInput('https://moodeng.app/send/made-up-key', box)).toBe('https://moodeng.app/send/[link]');
+   });
+
    it('the calls that carry the answer, or name their bank, have no body at all', () => {
       for (const fn of [
          'save_pay_route',
@@ -72,6 +127,8 @@ describe('what a recording may carry of a request', () => {
          'my_papers',
          'my_papers_for',
          'save_paper_note',
+         'say_cant_get_paper',
+         'say_no_electric_bill',
          'my_paper_notes',
          'admin_paper_notes',
          'admin_user_dossier'

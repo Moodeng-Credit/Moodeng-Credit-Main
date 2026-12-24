@@ -12,7 +12,8 @@ import { Providers } from '@/components/providers';
 import { LocalizationProvider } from '@/i18n';
 import { stashCompanyLink } from '@/lib/agency/link';
 import { initClarity } from '@/lib/analytics/clarity';
-import { maskReplayInput, redactBody, redactHeaders } from '@/lib/analytics/replayMasking';
+import { maskReplayAttribute, maskReplayInput, redactBody, redactHeaders, REPLAY_INPUT_KINDS } from '@/lib/analytics/replayMasking';
+import { hideSecretAddresses, withoutKeys } from '@/lib/analytics/secretAddress';
 import { leaveBlockedInvite } from '@/lib/blockedInvite';
 import { setupStaleChunkReload } from '@/lib/staleChunkReload';
 import { stashTelegramCallback } from '@/lib/telegramCallbackStash';
@@ -115,7 +116,8 @@ const dropSyntheticExceptions = (event: PostHogEvent | null): PostHogEvent | nul
 
 const posthogOptions = {
    api_host: posthogHost,
-   before_send: dropSyntheticExceptions,
+   // The second one takes the key out of private links (moodeng.app/proof/TOKEN) in every event.
+   before_send: [dropSyntheticExceptions, hideSecretAddresses],
    capture_exceptions: {
       capture_unhandled_errors: true,
       capture_unhandled_rejections: true,
@@ -124,9 +126,11 @@ const posthogOptions = {
    session_recording: {
       // Set here (not only in PostHog's project settings) because init options take precedence.
       maskAllInputs: false,
-      maskInputOptions: { password: true },
+      maskInputOptions: REPLAY_INPUT_KINDS,
       // Typed text is recorded; credentials stay masked (see replayMasking.ts).
       maskInputFn: maskReplayInput,
+      // Links in the page can be a key too (/proof/TOKEN).
+      maskAttributeFn: maskReplayAttribute,
       recordHeaders: true,
       recordBody: true,
       maskCapturedNetworkRequestFn: (data: CapturedNetworkRequest) => {
@@ -135,6 +139,8 @@ const posthogOptions = {
          data.responseHeaders = redactHeaders(data.responseHeaders);
          data.requestBody = redactBody(data.requestBody, url) as CapturedNetworkRequest['requestBody'];
          data.responseBody = redactBody(data.responseBody, url) as CapturedNetworkRequest['responseBody'];
+         // PostHog also asks this for the page's own address (name only), so the key of a private link goes here too.
+         if (data.name) data.name = withoutKeys(data.name);
          return data;
       }
    },
@@ -147,7 +153,7 @@ const posthogOptions = {
    autocapture: true,
    rageclick: true,
    capture_dead_clicks: true
-} as const;
+};
 
 const appTree = (
    <LocalizationProvider>

@@ -27,6 +27,8 @@ export type StuckRow = {
    whose: string;
    blocker?: string | null;
    team_line: string | null;
+   /** An open link, and none of the ways our reminders use: a person has to write to them. */
+   write_by_hand?: boolean;
 };
 
 // The steps in the order a person moves, in the team's words. A step that is not here shows its own name.
@@ -70,6 +72,7 @@ const PART: Record<string, [string, string]> = {
 const YOURS_MAX = 8;
 const SYSTEM_MAX = 3;
 const OLDEST = 3;
+const BY_HAND = 4;
 const LINE_MAX = 180;
 const TEXT_MAX = 3600;
 
@@ -137,6 +140,15 @@ export const stuckPost = (rows: StuckRow[], now: number): StuckPost | null => {
       const part = here.filter((r) => blocker && r.blocker === blocker).length;
       return [`• ${words}: ${here.length}${part ? ` (${part} ${partWords})` : ''}\n   Longest: ${oldest.join(', ')}`];
    });
+
+   // They stay counted in their step above; here only the names, so that somebody writes to them.
+   const byHand = theirs.filter((r) => r.write_by_hand === true);
+   if (byHand.length) {
+      const left = byHand.length - BY_HAND;
+      waiting.push(
+         `✍️ Write by hand, our reminders cannot reach: ${byHand.slice(0, BY_HAND).map(nameOf).join(', ')}${left > 0 ? ` +${left}` : ''}`
+      );
+   }
 
    const build = (max: number) => {
       const shown = yours.slice(0, max);

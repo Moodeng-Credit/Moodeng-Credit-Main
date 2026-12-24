@@ -16,6 +16,7 @@ import { usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
+import { askedCode, trackProofLink } from '@/lib/analytics/proofLink';
 import { fetchLockedLink, type InfoNeeded, type LockedLink } from '@/lib/infoNeeded';
 import { answerLinkQuestion, fetchLinkQuestions, LINK_MAX_FILES } from '@/lib/paperQuestions';
 import { firstShots, guideForAsk, type GuideKey, guideWords, sheetFor } from '@/lib/papersGuide';
@@ -425,7 +426,16 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          .then(({ data, error: rpcError }) => {
             if (cancelled) return;
             const row = data as Request | null;
-            if (rpcError || !row) return setStage('not_found');
+            if (rpcError || !row) {
+               trackProofLink('proof_link_shown', { stage: rpcError ? 'failed' : 'not_found' });
+               return setStage('not_found');
+            }
+            trackProofLink('proof_link_shown', {
+               stage: row.stage,
+               items: (row.items ?? []).map((i) => askedCode(i.id)),
+               asked_again: Boolean(row.ask_again),
+               papers_rule: row.papers_rule === true
+            });
             setRequest(row);
             setAnswers({ ...(row.answers ?? {}), ...(readDraft(token) ?? {}) });
             setStage(row.stage);
@@ -478,6 +488,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             error: !ACCEPTED.has(file.type) ? 'Use a photo or PDF' : file.size > MAX_BYTES ? 'Max 10 MB' : null
          }));
       setPicked((prev) => [...prev, ...next]);
+      if (!preview)
+         trackProofLink('proof_link_pick', { item: askedCode(item), files: next.length, refused: next.filter((p) => p.error).length });
       setAnswer(item, { missing: false });
       const input = inputs.current[item];
       if (input) input.value = '';
@@ -526,6 +538,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          setError('Please sign your promise first, above.');
          return;
       }
+      if (!preview && (missing.length || needsNew))
+         trackProofLink('proof_link_not_ready', { missing: missing.map((i) => askedCode(i.id)), needs_new: needsNew });
       if (missing.length) {
          setShowMissing(true);
          document.getElementById(`item-${missing[0].id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -536,6 +550,12 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          document.getElementById('ask-again')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
          return;
       }
+      const sending = {
+         items: items.map((i) => askedCode(i.id)),
+         cant: items.filter((i) => i.kind === 'proof' && answers[i.id]?.missing).map((i) => askedCode(i.id)),
+         files: good.length
+      };
+      trackProofLink('proof_link_send', sending);
       setStage('sending');
       setSentCount(0);
       setError(null);
@@ -554,6 +574,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          setSentCount((n) => n + 1);
       }
       if (failed) {
+         trackProofLink('proof_link_failed', { why: 'upload', files: failed });
          setError('Some files didn’t upload. Check your connection and try again.');
          setStage('open');
          return;
@@ -565,6 +586,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       }
       const { error: submitError } = await supabase.rpc('submit_proof_request', { p_token: token, p_answers: clean, p_files: files });
       if (submitError) {
+         trackProofLink('proof_link_failed', { why: /closed/i.test(submitError.message) ? 'closed' : 'submit' });
          if (await refreshed().catch(() => false)) return;
          setError(
             /closed/i.test(submitError.message)
@@ -574,6 +596,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          setStage('open');
          return;
       }
+      trackProofLink('proof_link_sent', sending);
       writeDraft(token, null);
       setChecking(files.some((f) => f.mime === 'application/pdf'));
       void loadLockedLink();
@@ -960,9 +983,10 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                  {mine.length || (earlier && !askedAgain) ? null : (
                                     <button
                                        className="-my-1.5 min-h-11 self-start pr-4 text-[14px] font-semibold text-[#7b6b8c] underline dark:text-[#b9abcc]"
-                                       onClick={() =>
-                                          setAnswer(item.id, asksWhoseName(item) ? { missing: true, text: '' } : { missing: true })
-                                       }
+                                       onClick={() => {
+                                          if (!preview) trackProofLink('proof_link_cant', { item: askedCode(item.id) });
+                                          setAnswer(item.id, asksWhoseName(item) ? { missing: true, text: '' } : { missing: true });
+                                       }}
                                        type="button"
                                     >
                                        I don’t have this
