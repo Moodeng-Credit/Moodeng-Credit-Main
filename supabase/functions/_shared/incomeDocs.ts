@@ -60,7 +60,8 @@ import { OTHER_PAYSLIP_FLAG, payslipSumQuestion, sameOff, slipsOff, type SumOff,
 import { whoseBusinessQuestion, whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
 import { loadBorrowerPapers, missingFor, restateSends } from './borrowerPapers.ts';
 import { loadPaperLessons, withPaperLessons } from './checkMisses.ts';
-import { ASK_ROUNDS_SWITCH, askRounds, nextRound, roundOf } from './askMore.ts';
+import { againstPapers, ASK_ROUNDS_SWITCH, askRounds, nextRound, requestQuestions, roundOf } from './askMore.ts';
+import { loadDoubts } from './notAddingUpLoad.ts';
 import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper } from './moreAsks.ts';
 import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
@@ -4898,7 +4899,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       .is('answers_reviewed_at', null)
       // Undecided, or approved by itself (a team decision closes the questions).
       .or('decision.is.null,decided_by.like.auto*')
-      .select('id, user_id, files, questions, answers, extracted, metrics, flags, checks, score, ai_note, requested_amount, requested_repay, created_at, decision, verdict, doc_checks')
+      .select('id, user_id, files, questions, answers, extracted, metrics, flags, checks, score, ai_note, requested_amount, requested_repay, created_at, decision, decided_by, verdict, doc_checks')
       .maybeSingle();
    if (!claimed) return { ok: true, skipped: 'already reviewed or decided' };
    const questions = (claimed.questions ?? []) as BorrowerQuestion[];
@@ -4981,6 +4982,9 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       }
    }
 
+   // An answer their own papers speak against (askMore.ts againstPapers): the AI is told, and it is asked again below.
+   const against = againstPapers(await loadDoubts(supabase, claimed.user_id));
+
    let ai: AiDirection | null = null;
    // A pay paper sent alone (paperAlonePatch): their answer goes to the team below, with no AI opinion and so no
    // automatic approval. There is nothing in that row to lend on.
@@ -5001,6 +5005,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          checks: flagsForOpinion(claimed.flags as Flag[] | null),
          score: claimed.score,
          their_answers_to_our_questions: pairs.map(({ question, answer }) => ({ question, answer })),
+         ...(against.length ? { their_answers_do_not_match_their_papers: against.map((l) => l.text) } : {}),
          ...(source ? { payslip_chat_screenshot: { read: source.read, date_check: source.flag?.detail ?? null } } : {})
       }, definitions, await loadPaperLessons(supabase)).catch((err) => {
          console.error('income doc re-read failed', err);
@@ -5070,21 +5075,26 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    // Still open after their answers: asked again (askMore.ts), not only told to the team. Never on fraud signs or betting
    // (the team's to raise), never once it is decided, and never the same question twice.
    let askedNow: BorrowerQuestion[] = [];
-   if (apiKey && ai?.ask.length && !approvedNow && claimed.decision == null && canAsk && !gambling && !photosOpen && claimed.verdict !== 'resend' && riskOf((claimed.flags ?? []) as Flag[]) !== 'red') {
+   // One approved by itself (where the questions of a loan request land) is only asked again when an answer does not match
+   // their papers: the rest of what the AI wonders is not worth another round there.
+   const undecided = claimed.decision == null;
+   const byItself = claimed.decision === 'approved' && String(claimed.decided_by ?? '').startsWith('auto');
+   if (((apiKey && ai?.ask.length && undecided) || (against.length && (undecided || byItself))) && !approvedNow && canAsk && !gambling && !photosOpen && claimed.verdict !== 'resend' && riskOf((claimed.flags ?? []) as Flag[]) !== 'red') {
       const max = askRounds(settingOf(chatRows, ASK_ROUNDS_SWITCH));
       if (roundOf(questions) < max) {
-         const still = await borrowerQuestions(apiKey, ai.ask, {
+         const ours = requestQuestions({ lines: against } as Parameters<typeof requestQuestions>[0], [], []);
+         const still = !(apiKey && ai?.ask.length && undecided) ? [] : await borrowerQuestions(apiKey, ai.ask, {
             country: countryOf((user as { market?: string | null } | null)?.market, doc?.currency),
             document: { type: doc?.doc_type, institution: doc?.institution, currency: doc?.currency, period: [doc?.period_start, doc?.period_end] },
             already_asked: pairs.map(({ asked_them, answer }) => ({ question: asked_them, answer }))
          });
-         const next = nextRound(questions, still, max);
+         const next = nextRound(questions, [...ours, ...still], max);
          if (next) {
             const { data: reopened, error } = await supabase
                .from('income_documents')
                .update({ questions: next.questions, answers_reviewed_at: next.answers_reviewed_at })
                .eq('id', id)
-               .is('decision', null)
+               .or(undecided ? 'decision.is.null' : 'decided_by.like.auto*')
                .select('id')
                .maybeSingle();
             if (error) console.error('income doc: next round not saved', error.message);
@@ -5095,6 +5105,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
 
    const text = [
       canAsk ? null : BLOCKED_LINE,
+      against.length ? `🔎 ${against.map((l) => l.text).join(' ')}` : null,
       askedNow.length ? `💬 Still open, so the app asked them: ${askedNow.map((q) => q.en).join(' ')}` : null,
       approvedNow ? `✅ Approved automatically: AI said ${ai!.direction} with their answers` : null,
       photosLine ? `⚪ ${photosLine}` : null,

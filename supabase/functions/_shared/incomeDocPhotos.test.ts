@@ -504,6 +504,32 @@ e2e('still open after their answers: asked again in the app, up to three rounds,
    }
 });
 
+// The same day, on the live system: "a one time deduction", and two payslips took it. The re-read said nothing.
+e2e('an answer their payslips speak against: the team is told and proof is asked for, on a paper approved by itself too', async () => {
+   const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+   const q = { id: 'd_debts_payslip', team: 'They say they owe nobody.', en: 'Your payslip shows ₱1,000 taken for “Demo Salary Loan”. How much is left to pay, and when is the last payment?', local: null, kind: 'text' };
+   const doc = (a: string, over: Any = {}) => ({
+      ...send(1), status: 'done', verdict: 'looks_good', doc_type: 'payslip', extracted: { ...SLIP, holder_name: 'Ben Demo Santos' }, metrics: {}, checks: [], score: 80, flags: [],
+      decision: 'approved', decided_by: 'auto (AI lend)', questions: [q], answers: [{ id: q.id, a, at: '', via: 'page' }], ...over
+   });
+   const go = async (a: string, over: Any = {}) => {
+      const w = withId('Ben Demo Santos', { docs: [doc(a, over)] });
+      w.tables.loan_checkins = [{ user_id: U, created_at: new Date().toISOString(), answers: { debts: { has: 'no', who: [] } } }];
+      w.tables.document_scans = [day(20), day(35)].map((period_end) => ({
+         user_id: U, doc_type: 'payslip', created_at: new Date().toISOString(), origin: 'income_doc', paths: [],
+         facts: { payslip: { gross_pay: 18000, net_pay: 16400, total_deductions: 1600, period_end, deductions: [{ label: 'SSS Contribution', amount: 600 }, { label: 'Demo Salary Loan', amount: 1000 }] } }
+      }));
+      return { w, sent: await run(null, () => reviewWithAnswers(w.svc, D(1), 'key')) };
+   };
+   const caught = await go('It was a one time deduction');
+   assertEquals([ids(caught.w.doc()), caught.w.doc().answers_reviewed_at, caught.w.doc().decision], [[q.id, 'r2_q1'], null, 'approved']);
+   assert(caught.w.doc().questions[1].en.includes('screenshot from that lender') && caught.w.doc().questions[1].kind === 'photo');
+   assert(toTeam(caught.sent).includes('But 2 payslips each take ₱1,000 for it') && toTeam(caught.sent).includes('Still open, so the app asked them'));
+   assert(!/one time deduction|2 payslips each/.test(toBorrower(caught.sent)));
+   // An answer that fits asks nothing more, and a person's decision closes it.
+   for (const r of [await go('₱3,000 left, until January'), await go('It was a one time deduction', { decided_by: 'Emma' })]) assertEquals(ids(r.w.doc()), [q.id]);
+});
+
 e2e('asked about a paper from before: dry says it, then it is saved, and only once', async () => {
    const done = { ...send(1), status: 'done', verdict: 'needs_review', doc_type: 'payslip', extracted: SLIP, questions: [{ id: 'p1' }], answers: [{ id: 'p1', a: 'No' }], answers_reviewed_at: 'x' };
    const w = withId('Ben Demo Santos', { docs: [done] });

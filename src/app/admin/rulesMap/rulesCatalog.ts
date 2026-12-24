@@ -629,10 +629,10 @@ export const RULES: Rule[] = [
       name: 'Still open after they answer',
       when: (s) => {
          const rounds = s.ask_rounds === 'off' ? 1 : Math.min(4, n(s, 'ask_rounds', 3));
-         return `The AI reads their answers and something is still open. Up to ${rounds} rounds for one paper.`;
+         return `The AI reads their answers and something is still open, or an answer does not match their payslips (a “one time” loan that two payslips take). Up to ${rounds} rounds for one paper.`;
       },
       effect: 'ask',
-      then: 'The app asks the next question, never the same one twice. After the last round a person decides. Not on signs of editing or betting: those go to the team.'
+      then: 'The app asks the next question, never the same one twice. After the last round a person decides. Not on signs of editing or betting: those go to the team. For an answer that does not match, it asks for a screenshot from the lender, also on a paper approved by itself.'
    },
    {
       id: 'f_request_ask',

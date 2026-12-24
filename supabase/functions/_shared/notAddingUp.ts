@@ -153,7 +153,7 @@ export type Doubt = {
    /** What to ask, or what to look at. */
    ask: string;
    /** The same thing asked of them, in the app: no accusing, nothing about what they said before. */
-   borrower?: { en: string; local: string };
+   borrower?: { en: string; local: string; kind?: 'text' | 'photo' };
    file: DoubtFile | null;
    /** The comparison itself is an AI's read (video answers only). */
    ai?: boolean;
@@ -448,6 +448,10 @@ type Slip = {
    lines: Array<{ label: string; php: number; kind: string }>;
    /** Only its loans are known (paperChecks.ts), not every line: nothing can be said about the other deductions. */
    loansOnly?: boolean;
+   /** `at` is the day printed on it, not the day it was sent: two such days are two payslips. */
+   printed?: boolean;
+   /** Which read it comes from: the same payslip is usually here twice, once from each. */
+   from?: 'scan' | 'paper';
    file: DoubtFile | null;
 };
 const slipOf = (p: Json, rawLines: unknown, at: number, file: DoubtFile | null): Slip => {
@@ -480,14 +484,16 @@ function slipsOf(input: DoubtInput): Slip[] {
    for (const s of pesos ? (input.scans ?? []) : []) {
       const p = obj(obj(s.facts).payslip);
       if (!Object.keys(p).length || othersScan(s, input.docs, input.idName)) continue;
-      out.push(
-         slipOf(
+      out.push({
+         ...slipOf(
             p,
             p.deductions,
             printedDay(p.period_end) ?? time(s.created_at) ?? 0,
             theFile(s.paths ?? [], s.origin ?? null, 'Open the payslip')
-         )
-      );
+         ),
+         printed: printedDay(p.period_end) != null,
+         from: 'scan'
+      });
    }
    for (const d of input.docs ?? []) {
       const x = obj(d.extracted);
@@ -515,7 +521,12 @@ function slipsOf(input: DoubtInput): Slip[] {
                  const php = num(l.amount);
                  return label && php != null && php > 0 && l.taken !== false ? [{ label, php, kind: 'loans' }] : [];
               });
-      out.push(loans.length ? { ...slip, lines: loans, loansOnly: true } : slip);
+      out.push({
+         ...slip,
+         ...(loans.length ? { lines: loans, loansOnly: true } : {}),
+         printed: printedDay(x.period_end) != null,
+         from: 'paper'
+      });
    }
    return out.filter((s) => input.now - s.at <= SLIP_DAYS * DAY).sort((a, b) => b.at - a.at);
 }
@@ -580,6 +591,16 @@ function payslip(input: DoubtInput): Found {
          label: DOUBT_LABEL.payslip,
          text: `${heard ? `On video they said ${quoted(heard.said, 110)}, but ${part}.` : `${part}.`}${told ? ` ${upper(told)}.` : ''}`,
          ask: told ? 'Ask if that is it.' : 'Ask what it is.',
+         // A note from the call may explain it already: that one is the team's to look at.
+         ...(told
+            ? {}
+            : {
+                 borrower: {
+                    en: `Your payslip shows ${peso(odd.php)} taken for ${quoted(odd.label, 40)}. What is it for? If it is a loan, how much is left?`,
+                    // FIL: native check
+                    local: `May kaltas na ${peso(odd.php)} sa payslip mo para sa ${quoted(odd.label, 40)}. Para saan ito? Kung utang, magkano pa ang natitira?`
+                 }
+              }),
          file: best.file
       });
    }
@@ -707,16 +728,44 @@ const OWES: Record<string, string> = {
    store: 'a store or employer'
 };
 
+/** On how many of their payslips the same loan is taken, for the same amount. Each read counted apart, so one payslip read
+ *  twice is still one. */
+const slipsWith = (slips: Slip[], loan: Slip['lines'][number]): number =>
+   Math.max(
+      ...(['scan', 'paper'] as const).map(
+         (from) =>
+            new Set(
+               slips
+                  .filter(
+                     (s) =>
+                        s.printed && s.from === from && s.lines.some((l) => plain(l.label) === plain(loan.label) && Math.abs(l.php - loan.php) <= 1)
+                  )
+                  .map((s) => Math.floor(s.at / DAY))
+            ).size
+      )
+   );
 /** The biggest loan on the payslip, asked plainly. */
-const slipLoanAsk = (loans: Slip['lines']) => {
-   const top = [...loans].sort((a, b) => b.php - a.php)[0];
+const slipLoanAsk = (top: Slip['lines'][number], times: number) => {
    const name = quoted(top.label, 40);
    return {
-      en: `Your payslip shows ${peso(top.php)} taken for ${name}. How much is left to pay, and when is the last payment?`,
+      en: `${times > 1 ? `${times} of your payslips each show` : 'Your payslip shows'} ${peso(top.php)} taken for ${name}. How much is left to pay, and when is the last payment?`,
       // FIL: native check
-      local: `May kaltas na ${peso(top.php)} sa payslip mo para sa ${name}. Magkano pa ang natitira, at kailan ang huling bayad?`
+      local: `May kaltas na ${peso(top.php)} sa ${times > 1 ? `${times} payslip` : 'payslip'} mo para sa ${name}. Magkano pa ang natitira, at kailan ang huling bayad?`
    };
 };
+/** What they answered in the app when asked about that loan (askMore.ts), in their own words. */
+const loanAnswer = (input: DoubtInput): string | null => {
+   for (const d of input.docs ?? []) {
+      const said = str(
+         list(d.answers)
+            .map(obj)
+            .find((a) => a.id === 'd_debts_payslip')?.a
+      );
+      if (said && !/^(photo:|\[Not the borrower)/i.test(said)) return said;
+   }
+   return null;
+};
+const ONE_TIME = /\b(one|1|single)[- ]?time\b|\b(only|just) once\b|\bonce (only|lang)\b|\bisang (beses|bayad)\b|\bminsan lang\b/i;
 
 function debts(input: DoubtInput): Found {
    if (input.loanForm === null || input.signUp === null) return unread;
@@ -753,7 +802,26 @@ function debts(input: DoubtInput): Found {
    const slip = slips.find((s) => s.lines.length);
    const loans = (slip?.lines ?? []).filter((l) => l.kind === 'loans');
    const told = list(obj(input.payAnswers).loans).length > 0 || /\bloans?\b/i.test(videoOn(input, 'slip_deductions')?.said ?? '');
-   if (slip && loans.length && !told)
+   const top = [...loans].sort((a, b) => b.php - a.php)[0];
+   const times = top ? slipsWith(slips, top) : 0;
+   const said = top ? loanAnswer(input) : null;
+   if (slip && top && !told && said && times > 1 && ONE_TIME.test(said))
+      // Their answer against their own payslips (2026-12-24: "a one time deduction", and two payslips take it).
+      lines.push({
+         key: 'debts_answer',
+         topic: 'debts',
+         label: DOUBT_LABEL.debts,
+         text: `Asked about ${quoted(top.label, 40)}, they said ${quoted(said, 110)}. But ${times} payslips each take ${peso(top.php)} for it.`,
+         ask: 'Ask for a screenshot of what is left.',
+         borrower: {
+            en: `Thank you. More than one payslip you sent takes money for ${quoted(top.label, 40)}. Please send a screenshot from that lender: the balance now, or that it is fully paid.`,
+            // FIL: native check
+            local: `Salamat. Higit sa isang payslip mo ang may kaltas para sa ${quoted(top.label, 40)}. Paki-send ang screenshot mula sa lender: ang balance ngayon, o na bayad na lahat.`,
+            kind: 'photo'
+         },
+         file: slip.file
+      });
+   else if (slip && top && !told)
       lines.push({
          key: 'debts_payslip',
          topic: 'debts',
@@ -761,9 +829,9 @@ function debts(input: DoubtInput): Found {
          text: `They say they owe nobody, but the payslip takes ${loans
             .slice(0, 3)
             .map((l) => `${peso(l.php)} for ${quoted(l.label, 40)}`)
-            .join(' and ')}.`,
-         ask: 'Ask how many months are left.',
-         borrower: slipLoanAsk(loans),
+            .join(' and ')}.${said ? ` Asked in the app, they said ${quoted(said, 110)}.` : ''}`,
+         ask: said ? 'See if that fits the payslips.' : 'Ask how many months are left.',
+         ...(said ? {} : { borrower: slipLoanAsk(top, times) }),
          file: slip.file
       });
    if (!lines.length && now.has === 'no' && then.has === 'yes') {
