@@ -69,10 +69,12 @@ Deno.test('when a history is due', () => {
    assert(recheckDue(row(), NOW), 'never tried, sent weeks ago');
    assert(!recheckDue(row({ files: [photo(1, { gambling: { ok: true } })] }), NOW), 'all read');
    assert(!recheckDue(row({ created_at: new Date(NOW - 61 * DAY).toISOString() }), NOW), 'too old');
-   assert(
-      !recheckDue(row({ status: 'open', created_at: new Date(NOW - HOUR).toISOString(), submitted_at: null }), NOW),
-      'still being sent'
-   );
+   // Never one that is not sent, however old: the next upload would copy a late find into bet_names.
+   for (const age of [HOUR, 5 * HOUR, 24 * DAY]) {
+      const notSent = row({ status: 'open', created_at: new Date(NOW - age).toISOString(), submitted_at: null });
+      assert(!recheckDue(notSent, NOW), 'not sent yet');
+      assert(!recheckDue(notSent, NOW, { again: true }), 'not sent yet, asked by hand');
+   }
    assert(
       !recheckDue(row({ created_at: new Date(NOW - 5 * HOUR).toISOString(), submitted_at: new Date(NOW - 600_000).toISOString() }), NOW),
       'sent a moment ago'

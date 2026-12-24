@@ -14,6 +14,7 @@ import {
    ambitionIsAi,
    dueByPerson,
    dueState,
+   forTabs,
    lateByMoney,
    lateNames,
    lateNow,
@@ -268,6 +269,19 @@ describe('which tab a loan due today goes under', () => {
          1
       );
       expect(withLateCount(u, undefined)).toBe(u);
+   });
+
+   it('late only on loans the team left out: Owe now for the tabs, and their own late count stays', () => {
+      const u = person('a', { activeLoanCount: 1, overdueLoanCount: 1, borrowedLoanCount: 1, outstandingDue: 20 });
+      const due = (day: string) => dueByPerson([loan('a', day, 20)], NOW).get('a');
+      const late = due('2026-12-20');
+      // None of their loans counts, or the one that counts is on time: Owe now.
+      expect(stagesOf(forTabs(u, late, undefined))).toEqual(['owe', 'everyone']);
+      expect(stagesOf(forTabs(u, late, due('2026-12-28')))).toEqual(['owe', 'everyone']);
+      expect(withLateCount(u, late).overdueLoanCount).toBe(1);
+      // A loan that counts is late: Overdue, whatever else is left out. Without the dates: the list's own count.
+      expect(stagesOf(forTabs(u, late, late))).toEqual(['overdue', 'everyone']);
+      expect(forTabs(u, undefined, undefined)).toBe(u);
    });
 });
 

@@ -76,6 +76,20 @@ export function withLateCount(u: AdminDirectoryUser, due: PersonDue | undefined)
    return count === u.overdueLoanCount ? u : { ...u, overdueLoanCount: count };
 }
 
+/**
+ * Late, but only on loans the team left out of the overdue counts (loanLabels.ts). `due` is from all their open loans,
+ * `counted` only from the ones that count. Without the loans' dates nobody is. Pure.
+ */
+export const lateOnlyLeftOut = (u: AdminDirectoryUser, due: PersonDue | undefined, counted: PersonDue | undefined): boolean =>
+   !!due && dueState(u, due) === 'late' && !((counted?.days ?? 0) < 0);
+
+/**
+ * The person as the tabs see them: late only on left-out loans = Owe now, not Overdue. For the tabs only: Manage, their
+ * risk and a watchlist note keep their own late count. Pure.
+ */
+export const forTabs = (u: AdminDirectoryUser, due: PersonDue | undefined, counted: PersonDue | undefined): AdminDirectoryUser =>
+   lateOnlyLeftOut(u, due, counted) ? { ...u, overdueLoanCount: 0 } : u;
+
 export const lateText = (due: PersonDue | undefined): string => (due ? `${plural(-due.days, 'day')} late` : 'Late');
 
 /* The "Late right now" box. */

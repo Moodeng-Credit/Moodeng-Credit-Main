@@ -43,9 +43,7 @@ export const RECHECK_MAX_TRIES = WAITS.length;
 const GAP_MS = 20 * MIN;
 /** The sweep does not start on the minute: a wait of 2 hours must not become 2.5. */
 const SLACK_MS = 5 * MIN;
-/** An open history younger than this may still be getting files: the step's own check is running, or about to. */
-const SETTLE_MS = 3 * HOUR;
-/** Just sent: the same. */
+/** Just sent: the step's own check may still be running. */
 const QUIET_MS = 30 * MIN;
 /** Histories started by one sweep. Each reads up to three photos at a time. */
 const PER_RUN = 3;
@@ -92,7 +90,9 @@ export const recheckDue = (r: RecheckRow, now: number, o: { again?: boolean } = 
    if (tries >= RECHECK_MAX_TRIES) return false;
    const made = Date.parse(r.created_at);
    if (!(now - made < RECHECK_DAYS * DAY)) return false;
-   if (r.status === 'open' && now - made < SETTLE_MS) return false;
+   // Not sent yet: leave it. The next upload copies `names` into bet_names (statementRead), and the automatic betting
+   // rule runs on those: a late find would then decide something by itself. It is due once it has been sent.
+   if (r.status === 'open') return false;
    if (now - Date.parse(r.submitted_at ?? r.created_at) < QUIET_MS) return false;
    const last = r.photo_check_at ? Date.parse(r.photo_check_at) : Number.NaN;
    if (Number.isNaN(last) || o.again) return true;

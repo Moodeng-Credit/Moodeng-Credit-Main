@@ -8,10 +8,11 @@ export const FORECAST_SELECT =
 /** Every funded, real loan, and which old ones we closed ourselves. Admins only (row access rules). Throws. */
 export async function loadForecast(): Promise<ForecastInput> {
    const db = getSupabaseBrowserClient();
-   const [loans, code, plans] = await Promise.all([
+   const [loans, code, plans, marks] = await Promise.all([
       db.from('loans').select(FORECAST_SELECT, { count: 'exact' }).eq('is_test', false).not('funded_at', 'is', null).limit(5000),
       db.from('referral_codes').select('id').eq('code', 'MAHJID').single(),
-      loadOldLoanPlans()
+      loadOldLoanPlans(),
+      db.from('loan_not_counted').select('loan_id')
    ]);
    if (loans.error) throw loans.error;
    if (code.error) throw code.error;
@@ -20,6 +21,8 @@ export async function loadForecast(): Promise<ForecastInput> {
    return {
       rows: loans.data as unknown as ForecastLoanRow[],
       covered: new Map(plans.flatMap((p) => (p.started_at ? [[p.old_loan.id, p.started_at] as const] : []))),
-      mahjidCodeId: code.data.id
+      mahjidCodeId: code.data.id,
+      // Unreadable marks leave no loan out.
+      leftOut: new Set((marks.data ?? []).map((mark: { loan_id: string }) => mark.loan_id))
    };
 }
