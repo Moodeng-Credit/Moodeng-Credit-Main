@@ -11,6 +11,7 @@ import { postDiscord } from '../_shared/discord.ts';
 import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
 import { gamblingBenchText } from '../_shared/gamblingBenchText.ts';
 import { backupGamblingPhotos, retryGamblingPhotos } from '../_shared/gamblingRetry.ts';
+import { runHeldAgain } from '../_shared/heldAgain.ts';
 import { hearGateTry } from '../_shared/hearGate.ts';
 import { incomeDocReadDry } from '../_shared/incomeDocDry.ts';
 import { payPapersFor } from '../_shared/incomeDocPapers.ts';
@@ -431,6 +432,7 @@ serve(async (req) => {
       prescreen_main_retry?: string;
       prescreen_late?: string;
       prescreen_gambling_retry?: string;
+      prescreen_held?: string;
       /** With prescreen_gambling_retry: read by the backup reader instead of Gemini. */
       backup_reader?: boolean;
       proof_gaps?: string;
@@ -596,6 +598,13 @@ serve(async (req) => {
       const read = await readLatePapers(svc, body.prescreen_late, { dry: body.dry === true });
       if (read.saved) void refreshPayLandingAfterRead(svc, 'pre_screenings', body.prescreen_late);
       return jsonResponse(read);
+   }
+   // The automatic check run again for someone our own failure held (_shared/heldAgain.ts; the sweep starts it). Same
+   // rules as the first time. {"dry": true} = who it is and what stops them; nothing is asked, saved or decided.
+   if (typeof body.prescreen_held === 'string') {
+      if (!UUID_RE.test(body.prescreen_held)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await runHeldAgain(svc, body.prescreen_held, { dry: body.dry === true }));
    }
    // One person's photos the gambling check could not read, read again (_shared/gamblingRetry.ts; the sweep starts it).
    // Nobody is turned down or approved, the score stays. {"dry": true} = read and say it; nothing is saved or posted.

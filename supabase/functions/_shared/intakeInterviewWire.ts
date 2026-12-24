@@ -356,9 +356,10 @@ export const interviewGateFor = (svc: SupabaseClient, id: string, card: { chat: 
 export const interviewGateInfoFor = (
    svc: SupabaseClient,
    id: string,
-   card: { chat: number | string; msg: number }
+   card: { chat: number | string; msg: number },
+   quiet = false
 ): Promise<{ stop: boolean; asking: boolean; major: string[]; failed?: boolean } | null> =>
-   interviewGateInfo(supabaseStore(svc), realDeps(svc), id, card).catch(() => ({ stop: false, asking: false, major: [], failed: true }));
+   interviewGateInfo(supabaseStore(svc), realDeps(svc), id, card, quiet).catch(() => ({ stop: false, asking: false, major: [], failed: true }));
 /** preScreeningAsk.autoAskIfWeak: true = the interview went out on Messenger instead of open questions. */
 export const interviewFollowupFor = (svc: SupabaseClient, id: string, card: { chat: number | string; msg: number }) =>
    startFollowup(supabaseStore(svc), realDeps(svc), id, card).catch(() => false);

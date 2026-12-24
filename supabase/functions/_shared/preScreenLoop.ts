@@ -111,15 +111,20 @@ export const closeRound = (loop: LoopState, r: RoundRead | null): LoopState => {
 /**
  * After a round closed (and auto ✅ didn't happen): ❌ when two rounds failed and they're at or under
  * the reject line or clearly desperate; ❌ too when out of rounds at or under the line; another round
- * while rounds are left; else the team decides. Pure.
+ * while rounds are left; else the team decides. silentToTeam (held at 80+ by one worry and never wrote back,
+ * heldAsk.ts): asked twice, then the team decides, never an automatic ❌. Pure.
  */
 export const loopNext = (
    loop: LoopState,
    roundsDone: number,
-   opts: { rejectAt: number; maxRounds?: number }
+   opts: { rejectAt: number; maxRounds?: number; silentToTeam?: boolean }
 ): { next: 'reject' | 'ask' | 'team'; why: string } => {
    const max = opts.maxRounds ?? LOOP_MAX_ROUNDS;
    const low = loop.score <= opts.rejectAt;
+   if (opts.silentToTeam) {
+      if (loop.failed < 2 && roundsDone < max) return { next: 'ask', why: `${loop.score}/100` };
+      return { next: 'team', why: `asked ${roundsDone}×, no reply at all — a good application with one open question` };
+   }
    if (loop.failed >= 2 && loop.desperate === 'clear') return { next: 'reject', why: `asked ${roundsDone}×, still no good answers, and clearly desperate` };
    if (loop.failed >= 2 && low) return { next: 'reject', why: `asked ${roundsDone}×, still no good answers — down to ${loop.score}/100` };
    if (roundsDone >= max) return low ? { next: 'reject', why: `${max} rounds of questions, still ${loop.score}/100` } : { next: 'team', why: `${max} rounds of questions done, ${loop.score}/100` };

@@ -277,6 +277,16 @@ export const isInsideHumanAgentWindow = (contact: SendPulseContact | null, now =
    return !Number.isNaN(last) && now - last < HUMAN_AGENT_MS;
 };
 
+/**
+ * A team message goes out with the HUMAN_AGENT tag only when they last wrote more than 24 hours ago (and under 7 days).
+ * The 24h check above also says "closed" for a brand-new sign-up whose old unsubscribe date is still set; tagging that
+ * message made Meta refuse it ("Cannot tag messages with HUMAN_AGENT", 2026-12-24). Pure.
+ */
+export const needsHumanAgentTag = (contact: SendPulseContact | null, now = Date.now()) => {
+   const last = Date.parse(contact?.last_activity_at ?? '');
+   return !Number.isNaN(last) && now - last >= WINDOW_MS && isInsideHumanAgentWindow(contact, now);
+};
+
 // imageUrl: a public JPG/PNG (≤5 MB) shown on top of the card, square so a poster isn't cropped.
 // `moreButtons`: up to two more link buttons under the first (Messenger allows three per card).
 export type MessengerCard = {
@@ -530,7 +540,7 @@ export const sendMessengerMessage = async (contactId: string | null | undefined,
       // Callers get the same 'send_failed' as a rejection, so their WhatsApp/Telegram fallbacks still run.
       // A human reply (humanAgent) past 24h goes out with the HUMAN_AGENT tag while it's inside 7 days.
       const outside24h = isClearlyOutsideMessagingWindow(contact);
-      const useHumanAgent = Boolean(content.humanAgent) && !isInsideMessagingWindow(contact) && isInsideHumanAgentWindow(contact);
+      const useHumanAgent = Boolean(content.humanAgent) && needsHumanAgentTag(contact);
       if (outside24h && !useHumanAgent) {
          console.log(
             `[sendpulse] skipped: outside the ${content.humanAgent ? '7-day human agent' : '24h'} window (last_activity_at=${JSON.stringify(contact.last_activity_at)})`
