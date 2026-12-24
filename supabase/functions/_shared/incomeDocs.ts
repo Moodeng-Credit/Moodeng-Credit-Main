@@ -54,7 +54,7 @@ import {
 import { type LeftOut, leftOutLine, photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn, unreadReason } from './unreadPhotos.ts';
 import { DecidedMeanwhile, GAVE_UP_LINE, KILLED_AFTER_MS, PAPER_RETRY_KEY, paperRetryOn, TEAM_ONLY_LINE, WAIT_LINE, waitAfter, waitingError } from './paperWait.ts';
 import { readNameAgain, withSecondName } from './secondName.ts';
-import { namesMatch } from './proofGaps.ts';
+import { cutoffLabel, manilaToday, namesMatch } from './proofGaps.ts';
 import { otherNameOn } from './notAddingUp.ts';
 import { OTHER_PAYSLIP_FLAG, payslipSumQuestion, sameOff, slipsOff, type SumOff, sumOffLine } from './payslipSum.ts';
 import { whoseBusinessQuestion, whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
@@ -63,7 +63,7 @@ import { loadPaperLessons, withPaperLessons } from './checkMisses.ts';
 import { againstPapers, ASK_ROUNDS_SWITCH, askRounds, nextRound, requestQuestions, roundOf } from './askMore.ts';
 import { loadDoubts } from './notAddingUpLoad.ts';
 import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper } from './moreAsks.ts';
-import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
+import { frequencyOf, type HalfAsk, halfAskOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 // documentScans.ts imports this file too: its names are only used inside functions here, never at load time.
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
@@ -2988,6 +2988,8 @@ export const slipsOf = (doc: Pick<Extracted, 'doc_type' | 'period_start' | 'peri
    return [{ period_start: doc.period_start, period_end: doc.period_end, gross_pay: p.gross_pay, net_pay: p.net_pay, employer: p.employer, frequency: null }];
 };
 
+const pesoSlipsOf = (docs: Extracted[]): Slip[] => docs.filter((e) => e.doc_type === 'payslip' && (e.currency ?? 'PHP').toUpperCase() === 'PHP').flatMap(slipsOf);
+
 /**
  * A payslip send plus their earlier payslips → the pay of one month. Full: gross, net and months are the
  * added-up month. Not full: nothing is approved by itself and the other half is asked for. Peso payslips
@@ -2999,9 +3001,33 @@ export const monthOfPay = (doc: Extracted, earlier: Extracted[], earlierSlips: S
    if (!own.length) return null;
    const alone = payMonth(own);
    if (alone.status === 'full') return alone;
-   const before = earlier.filter((e) => e.doc_type === 'payslip' && (e.currency ?? 'PHP').toUpperCase() === 'PHP');
-   const together = payMonth([...own, ...before.flatMap(slipsOf), ...earlierSlips]);
+   const together = payMonth([...own, ...pesoSlipsOf(earlier), ...earlierSlips]);
    return together.status === 'full' ? together : alone;
+};
+
+/** Their other sends of the last 120 days, for the missing half (countedReads). `before` = only the ones sent earlier. */
+const halfRowsOf = async (supabase: SupabaseClient, userId: string, id: string, before: string): Promise<HalfRow[]> => {
+   const { data } = await supabase
+      .from('income_documents')
+      .select('extracted, decision, risk, verdict, questions, answers')
+      .eq('user_id', userId)
+      .neq('id', id)
+      .eq('status', 'done')
+      .lt('created_at', before)
+      .gte('created_at', new Date(Date.parse(before) - 120 * 86_400_000).toISOString())
+      .order('created_at', { ascending: false })
+      .limit(8);
+   return (data ?? []) as HalfRow[];
+};
+
+/** Read-only, no AI: what a saved send would be asked today. kyc-cross-check {"payslip_dry": id, "ask_only": true}. */
+export const payslipAskDry = async (supabase: SupabaseClient, id: string) => {
+   const { data: row } = await supabase.from('income_documents').select('id, user_id, created_at, extracted, questions').eq('id', id).maybeSingle();
+   const doc = row?.extracted as Extracted | null | undefined;
+   if (!row || !doc) return { ok: false, error: 'not found, or not read yet' };
+   const [earlier, prescreen] = await Promise.all([halfRowsOf(supabase, row.user_id, row.id, row.created_at), savedPrescreenSlips(supabase, row.user_id)]);
+   const saved = Array.isArray(row.questions) ? (row.questions as BorrowerQuestion[]) : [];
+   return { ok: true, ask: otherHalfAsks(doc, earlier, prescreen, countryOf(null, doc.currency), manilaToday()), asked_then: saved.find((q) => q.id === 'p0')?.en ?? null };
 };
 
 /** The payslips they sent in pre-screening (prescreenPayslip.ts), as the other half of a new send. Never throws. */
@@ -3039,17 +3065,62 @@ export const withPayMonth = (metrics: Metrics, month: PayMonth | null): Metrics 
            ...(month.status === 'full' && month.net != null ? { net_pay: month.net, gross_pay: month.gross ?? metrics.gross_pay, months_covered: month.months } : {})
         };
 
-/** "Send the other half": asked first, before the fixed payslip questions. Pure. */
-export const otherHalfQuestion = (country: 'Philippines' | 'Indonesia'): BorrowerQuestion => ({
-   id: 'p0',
-   team: 'One payslip, not a whole month: ask for the other payslip of the same month (or that it covers the whole month).',
-   en: 'Got your first payslip. If you are paid twice a month, please send the other payslip too, so we can count your full month.',
-   local:
-      country === 'Indonesia'
-         ? 'Slip gaji pertama sudah kami terima. Kalau gajimu dibayar dua kali sebulan, tolong kirim slip gaji yang satunya juga supaya kami bisa hitung sebulan penuh.'
-         : 'Nakuha na namin ang unang payslip mo. Kung dalawang beses ang sahod mo sa isang buwan, paki-send din ang isa pang payslip para mabilang namin ang buong buwan.',
-   kind: 'file'
-});
+const listed = (xs: string[], and: string) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}` : (xs[0] ?? ''));
+
+/**
+ * "Send the other half": asked first, before the fixed payslip questions. With `ask` it says which payslips we have and
+ * the exact dates still missing (George, 2026-12-24: the same words after every send, with no dates, made somebody send
+ * the same payslips four times). Pure.
+ */
+export const otherHalfQuestion = (country: 'Philippines' | 'Indonesia', ask: HalfAsk | null = null): BorrowerQuestion => {
+   const id = country === 'Indonesia';
+   const got = (ask?.got ?? []).map((c) => cutoffLabel(c.from, c.to));
+   const s = got.length > 1 ? 's' : '';
+   if (ask?.need && got.length) {
+      const need = cutoffLabel(ask.need.from, ask.need.to);
+      return {
+         id: 'p0',
+         team: `Payslip${s} on file: ${got.join(', ')}. Asked for the other payslip, ${need}: together they cover a month.`,
+         en: `We ${ask.again ? 'already ' : ''}have your payslip${s} for ${listed(got, 'and')}${ask.again ? `, so please don’t send ${s ? 'them' : 'it'} again` : ''}. We still need the one for ${need}. No payslip for those days? Just tell us why.`,
+         local: id
+            ? `Slip gajimu untuk ${listed(got, 'dan')} sudah kami terima${ask.again ? ', jadi tidak perlu dikirim lagi' : ''}. Kami masih perlu yang untuk ${need}. Tidak ada slip gaji untuk tanggal itu? Beri tahu kami alasannya.` // ID: native check
+            : `Nasa amin na ang payslip mo para sa ${listed(got, 'at')}${ask.again ? ', kaya huwag mo nang i-send ulit' : ''}. Kailangan pa namin ang para sa ${need}. Wala kang payslip sa mga araw na iyon? Sabihin lang sa amin kung bakit.`, // FIL: native check
+         kind: 'file'
+      };
+   }
+   const have = got.length > 0;
+   return {
+      id: 'p0',
+      team: 'Not a whole month of pay: ask for the other payslip of the same month (or that it covers the whole month).',
+      en: `${have ? `We have your payslip${s} for ${listed(got, 'and')}.` : 'Got your payslip.'} If you are paid twice a month, please send the other payslip too, so we can count your full month.`,
+      local: id
+         ? `${have ? `Slip gajimu untuk ${listed(got, 'dan')} sudah kami terima.` : 'Slip gajimu sudah kami terima.'} Kalau gajimu dibayar dua kali sebulan, tolong kirim slip gaji yang satunya juga supaya kami bisa hitung sebulan penuh.` // ID: native check
+         : `${have ? `Nasa amin na ang payslip mo para sa ${listed(got, 'at')}.` : 'Nakuha na namin ang payslip mo.'} Kung dalawang beses ang sahod mo sa isang buwan, paki-send din ang isa pang payslip para mabilang namin ang buong buwan.`, // FIL: native check
+      kind: 'file'
+   };
+};
+
+/** An earlier send, as far as this ask needs it. */
+type HalfRow = { extracted: Extracted | null; decision: string | null; risk: string | null; verdict: string | null; questions?: unknown; answers?: unknown };
+/** Payslips of these sends count towards the month: not declined, no fake signs, not a resend ask. Pure. */
+const countedReads = (rows: HalfRow[]): Extracted[] =>
+   rows.filter((r) => r.extracted && r.decision !== 'declined' && r.risk !== 'red' && r.verdict !== 'resend').map((r) => r.extracted as Extracted);
+
+/**
+ * The ask for the missing payslip of a send that is not a whole month (monthOfPay), or none: once they typed an answer to
+ * the ask for these same dates, the team has it and they are not asked again. Pure.
+ */
+export const otherHalfAsks = (doc: Extracted, earlier: HalfRow[], prescreen: Slip[], country: 'Philippines' | 'Indonesia', today: string): BorrowerQuestion[] => {
+   const month = monthOfPay(doc, countedReads(earlier), prescreen);
+   if (!month || month.status === 'full') return [];
+   const ask = halfAskOf(slipsOf(doc), [...pesoSlipsOf(countedReads(earlier)), ...prescreen], today);
+   const need = ask.need && cutoffLabel(ask.need.from, ask.need.to);
+   const list = <T>(v: unknown) => (Array.isArray(v) ? (v as T[]) : []);
+   const told = need && earlier.some((r) =>
+      list<BorrowerQuestion>(r.questions).some((q) => q?.id === 'p0' && q.en?.includes(`the one for ${need}.`)) &&
+      list<BorrowerAnswer>(r.answers).some((a) => a?.id === 'p0' && typeof a.a === 'string' && a.a.trim()));
+   return told ? [] : [otherHalfQuestion(country, ask)];
+};
 
 // ---- "Money coming in is not the pay paper" -----------------------------------------------------
 // George + Emma, 2026-12-13: a wallet or bank history shows money LANDING, it does not SAY the pay (docMeaning.ts).
@@ -4245,6 +4316,13 @@ export const analyseIncomeDocument = async (
       const copiedGambling = lateGambling ?? prevFlags.find((f) => f.code === GAMBLING_FLAG) ?? null;
       const copiedReject = copiedGambling && canAsk ? await rejectForGambling(supabase, row.user_id, user, 'proof of income', copiedGambling.bet) : null;
       if (closedForGambling(copiedReject)) Object.assign(copied, { decision: 'declined', decided_at: new Date().toISOString(), decided_by: GAMBLING_DECIDED_BY, questions: null });
+      // The same payslips again: the month is still not whole, so what is missing is asked again, not dropped with the copy
+      // (George, 2026-12-24). Not once a person decided about it.
+      const stillHalf =
+         prevDoc && payslipMonthOn && canAsk && !prev.decision && !closedForGambling(copiedReject) && (copied as { risk?: string | null }).risk !== 'red'
+            ? otherHalfAsks(prevDoc, await halfRowsOf(supabase, row.user_id, id, String(row.created_at)), await savedPrescreenSlips(supabase, row.user_id), countryOf(user?.market, prevDoc.currency), manilaToday())
+            : [];
+      if (stillHalf.length) Object.assign(copied, { questions: stillHalf });
       return finish(
          { ...copied, status: 'done', file_hashes: hashes, verdict: copiedVerdict, resend_reason: null },
          `${VERDICT_LINE[copiedVerdict]}: ${note}${copiedReject ? `\n${copiedReject.line}` : ''}\n\n${(copied as { memo?: string | null }).memo ?? ''}`.slice(0, 3900)
@@ -4436,7 +4514,7 @@ export const analyseIncomeDocument = async (
       // Their own other recent sends, for the payslip ↔ history salary check.
       supabase
          .from('income_documents')
-         .select('extracted, metrics, decision, risk, verdict, answers')
+         .select('extracted, metrics, decision, risk, verdict, questions, answers')
          .eq('user_id', row.user_id)
          .neq('id', id)
          .eq('status', 'done')
@@ -4456,11 +4534,10 @@ export const analyseIncomeDocument = async (
    const loanCtx: LoanContext | null =
       askedAmount != null ? { amount: askedAmount, total_repayment: askedRepay ?? askedAmount, due_date: row.requested_amount == null ? (loan?.due_date ?? null) : null } : null;
    // Their earlier payslips (not declined, no fake signs) can be the other half of this month.
-   const earlierSlips = ((mine ?? []) as Array<{ extracted: Extracted | null; decision: string | null; risk: string | null; verdict: string | null }>)
-      .filter((r) => r.extracted && r.decision !== 'declined' && r.risk !== 'red' && r.verdict !== 'resend')
-      .map((r) => r.extracted as Extracted);
+   const earlierSlips = countedReads((mine ?? []) as HalfRow[]);
    // So can the payslips they sent in pre-screening (a screenshot of the same payslip counts once).
-   const month = payslipMonthOn ? monthOfPay(doc, earlierSlips, await savedPrescreenSlips(supabase, row.user_id)) : null;
+   const prescreenSlips = payslipMonthOn ? await savedPrescreenSlips(supabase, row.user_id) : [];
+   const month = payslipMonthOn ? monthOfPay(doc, earlierSlips, prescreenSlips) : null;
    let metrics = withPayMonth(computeMetrics(doc), month);
    // One half (or a payslip that prints no period): never approved by itself, the other half is asked for.
    const halfHold = month != null && month.status !== 'full';
@@ -4746,7 +4823,7 @@ export const analyseIncomeDocument = async (
            ...whosePaper,
            ...originalAsk,
            ...sumAsk,
-           ...(halfHold && risk !== 'red' ? [otherHalfQuestion(country)] : []),
+           ...(halfHold && risk !== 'red' ? otherHalfAsks(doc, (mine ?? []) as HalfRow[], prescreenSlips, country, manilaToday()) : []),
            ...missingAsks,
            ...proofQuestions,
            ...payPaper,

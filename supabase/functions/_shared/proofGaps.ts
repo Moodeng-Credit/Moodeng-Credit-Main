@@ -137,7 +137,7 @@ export const cutoffLabel = (a: string, b: string) => (a.slice(0, 7) === b.slice(
 
 /**
  * The other cut-off of a one-cut-off payslip (YYYY-MM-DD dates). Paid on the 15th and 30th (1–15 / 16–end): the
- * other half of the same month. Any other cut-off (every two weeks, the 11th–24th…): the payslip right after it,
+ * other half of the same month (the half before while that one isn't over). Any other cut-off (every two weeks, the 11th–24th…): the payslip right after it,
  * or right before when the next isn't out yet. Pure.
  */
 export const otherCutoff = (s: string, e: string, today: string): { from: string; to: string } => {
@@ -145,8 +145,12 @@ export const otherCutoff = (s: string, e: string, today: string): { from: string
    const sd = Number(s.slice(8, 10));
    const ed = Number(e.slice(8, 10));
    const len = Math.round((t(e) - t(s)) / DAY) + 1;
+   const before = iso(t(s) - DAY);
    return sd === 1 && ed >= 14 && ed <= 16 && e.slice(0, 7) === ym
-      ? { from: `${ym}-16`, to: `${ym}-${lastDayOf(s)}` }
+      ? // The second half once it is over; until then nobody has that payslip, so the half before (2026-12-24).
+        t(`${ym}-${lastDayOf(s)}`) <= t(today)
+         ? { from: `${ym}-16`, to: `${ym}-${lastDayOf(s)}` }
+         : { from: `${before.slice(0, 7)}-16`, to: before }
       : sd >= 15 && sd <= 17 && ed >= 28 && e.slice(0, 7) === ym
         ? { from: `${ym}-01`, to: `${ym}-15` }
         : t(e) + len * DAY <= t(today)
