@@ -28,6 +28,7 @@ import {
    boxOf,
    canAsk,
    canSort,
+   mergeBox,
    movesOf,
    neighbour,
    NO_MEANS,
@@ -328,7 +329,7 @@ function Person({
                      <ReasonPicker label={`Reason for ${a.name}`} onPick={onReason} value={reason} />
                   </div>
                ) : null}
-               {side === 'ask' ? <AskQuestionBox box={box} name={a.name} onChange={onBox} /> : null}
+               {side === 'ask' ? <AskQuestionBox box={box} name={a.name} onChange={onBox} seen={Boolean(a.page?.answer)} /> : null}
                <div className="sb-foot">
                   <button
                      aria-label={`Put back to waiting: ${a.name}`}
@@ -443,6 +444,13 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
    const writing = lists.ask.filter((a) => (boxes[a.userId]?.state ?? 'writing') === 'writing').length;
    const cannot = lists.ask.length - writing - lists.ask.filter((a) => canAsk(boxes[a.userId])).length;
    const setBox = useCallback((id: string, box: AskBox) => setBoxes((old) => ({ ...old, [id]: box })), []);
+   const draftFor = useCallback(
+      (id: string, screenId: string) =>
+         void onDraft(screenId)
+            .catch(() => null)
+            .then((draft) => setBoxes((old) => ({ ...old, [id]: mergeBox(old[id], boxOf(draft)) }))),
+      [onDraft]
+   );
    const nameOf = useCallback((id: string) => people.find((a) => a.userId === id)?.name ?? 'This person', [people]);
 
    useLayoutEffect(() => {
@@ -474,13 +482,7 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
          const screenId = people.find((a) => a.userId === id)?.screenId;
          if (to === 'ask' && screenId && !canAsk(boxes[id]) && boxes[id]?.state !== 'writing') {
             setBox(id, { state: 'writing' });
-            void onDraft(screenId)
-               .catch(() => null)
-               .then((draft) => {
-                  // They may have typed their own meanwhile: that one stays, unless this person cannot be asked now.
-                  const box = boxOf(draft);
-                  setBoxes((old) => (old[id]?.state === 'writing' || box.state === 'blocked' ? { ...old, [id]: box } : old));
-               });
+            draftFor(id, screenId);
          }
          const n = lists[to].length + 1;
          setLanded((old) => ({ side: to, n: (old?.n ?? 0) + 1 }));
@@ -488,7 +490,7 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
             to === 'wait' ? `${nameOf(id)} is back in Waiting.` : `${nameOf(id)} moved to ${SIDE_NAME[to]}. ${n} in ${SIDE_NAME[to]}.`
          );
       },
-      [lists, nameOf, people, boxes, setBox, onDraft]
+      [lists, nameOf, people, boxes, setBox, draftFor]
    );
 
    // A name moved by a button leaves its list: the keyboard goes on with the next name there.
@@ -567,6 +569,8 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
       // People whose move went through leave the board; the others keep their side for another try.
       setSides((old) => Object.fromEntries(Object.entries(old).filter(([id]) => !results[id]?.ok)));
       setBoxes((old) => Object.fromEntries(Object.entries(old).filter(([id]) => !results[id]?.ok)));
+      // A question that did not go out: something changed for them, so look at them again. Typed words are kept.
+      for (const m of sent) if (m.side === 'ask' && !results[m.userId]?.ok) draftFor(m.userId, m.screenId);
       setResults({});
       setSent([]);
       setTrouble(null);

@@ -5,7 +5,7 @@ import { Check, MessageCircle, Paperclip, Pencil, RefreshCw } from 'lucide-react
 import { BentoState } from '@/app/admin/bento/Bento';
 import type { AskBox } from '@/app/admin/sortBoard/sortBoardModel';
 
-import { ASK_MAX, ASK_MIN, type AskKind } from '../../../../supabase/functions/_shared/applicantAskWords';
+import { ASK_MAX, ASK_MIN, type AskKind, kindOf } from '../../../../supabase/functions/_shared/applicantAskWords';
 
 const KINDS: ReadonlyArray<{ id: AskKind; words: string; icon: typeof Pencil }> = [
    { id: 'question', words: 'Typed answer', icon: MessageCircle },
@@ -17,12 +17,15 @@ export function AskQuestionBox({
    name,
    box,
    short = false,
+   seen = false,
    onChange
 }: {
    name: string;
    box: AskBox | undefined;
    /** In the summary: the question and Change, the rest was on their card. */
    short?: boolean;
+   /** Their card already shows what they answered before. */
+   seen?: boolean;
    onChange: (box: AskBox) => void;
 }) {
    const [typing, setTyping] = useState(false);
@@ -68,11 +71,12 @@ export function AskQuestionBox({
       );
 
    const { ask, options } = box;
-   const set = (next: typeof ask) => onChange({ ...box, ask: next });
+   const set = (next: typeof ask, picked = false) => onChange({ ...box, ask: next, picked });
    const at = options.findIndex((o) => o.en === ask.en);
    const open = typing || ask.en.trim().length < ASK_MIN;
    return (
       <div className="sb-ask" data-testid="ask-box">
+         {box.answered && !short && !seen ? <BentoState tone="warn">They answered your last question: {box.answered}</BentoState> : null}
          {box.failed && !ask.en ? <BentoState tone="warn">The AI has no question for them. Type yours.</BentoState> : null}
          {open ? (
             <>
@@ -84,8 +88,12 @@ export function AskQuestionBox({
                   data-testid="ask-field"
                   id={id}
                   maxLength={ASK_MAX}
-                  // The Filipino line was made for the AI's words, so it goes once those change.
-                  onChange={(e) => set({ ...ask, en: e.target.value, local: null })}
+                  // The Filipino line was made for the AI's words, so it goes once those change. Words that ask for a
+                  // photo get the photo button, until they pick one themselves.
+                  onChange={(e) => {
+                     const en = e.target.value;
+                     set({ en, local: null, kind: box.picked ? ask.kind : kindOf(en) }, box.picked);
+                  }}
                   onFocus={() => setTyping(true)}
                   placeholder="For example: What will you use the loan for?"
                   ref={field}
@@ -138,7 +146,7 @@ export function AskQuestionBox({
                      aria-pressed={ask.kind === kind}
                      className="bento-chip sb-reason"
                      key={kind}
-                     onClick={() => set({ ...ask, kind })}
+                     onClick={() => set({ ...ask, kind }, true)}
                      type="button"
                   >
                      <Icon aria-hidden="true" size={18} /> {words}

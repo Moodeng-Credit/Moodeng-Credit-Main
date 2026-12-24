@@ -23,7 +23,8 @@ export const ASK_MEANS = 'They get this question now, with a link to answer. The
 /** The question for one person in Ask them. `ask` null = the one they never answered goes out again. */
 export type AskBox =
    | { state: 'writing' }
-   | { state: 'ready'; options: AskQuestion[]; ask: AskQuestion; failed?: boolean }
+   /** picked = they chose typed answer or photo by hand, so their words no longer change it. */
+   | { state: 'ready'; options: AskQuestion[]; ask: AskQuestion; failed?: boolean; picked?: boolean; answered?: string }
    | { state: 'again'; asked: string; items: string[] }
    | { state: 'blocked'; why: string };
 export type AskBoxes = Record<string, AskBox>;
@@ -34,9 +35,18 @@ export const boxOf = (draft: AskDraft | null): AskBox => {
    if (!draft) return { state: 'ready', options: [], ask: NO_WORDS, failed: true };
    if (!draft.ok) return { state: 'blocked', why: draft.why };
    if (draft.again) return { state: 'again', ...draft.again };
+   const answered = draft.answered ? { answered: draft.answered } : {};
    return draft.options.length
-      ? { state: 'ready', options: draft.options, ask: draft.options[0] }
-      : { state: 'ready', options: [], ask: NO_WORDS, failed: true };
+      ? { state: 'ready', options: draft.options, ask: draft.options[0], ...answered }
+      : { state: 'ready', options: [], ask: NO_WORDS, failed: true, ...answered };
+};
+/**
+ * A draft came in for someone who may have a box already. Their own words stay, unless this person cannot be asked
+ * something new now (asked today, or a question of ours is still open).
+ */
+export const mergeBox = (old: AskBox | undefined, box: AskBox): AskBox => {
+   if (old?.state !== 'ready' || box.state !== 'ready') return box;
+   return { ...old, ...(old.options.length ? {} : { options: box.options }), ...(box.answered ? { answered: box.answered } : {}) };
 };
 export const canAsk = (box: AskBox | undefined): boolean =>
    box?.state === 'again' || (box?.state === 'ready' && box.ask.en.trim().length >= ASK_MIN);
