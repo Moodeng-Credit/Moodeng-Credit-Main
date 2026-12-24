@@ -272,12 +272,21 @@ export const withAsks = (list: Applicant[], links: AskLink[], now: number): Appl
             standing: { tone: 'plain', text: `Asked ${askedWhen(linkAskedAt(link), now)}, no answer yet` },
             page: { asked: short(what, 300), answer: null }
          };
-      if (link.status === 'submitted' && link.submitted_at)
+      const ours = isApplicantAsk(link.items);
+      // Ours stays in view after "OK" on the proof page (reviewed): the yes or no is still to come.
+      if (link.submitted_at && (link.status === 'submitted' || (ours && link.status === 'reviewed')))
          return {
             ...a,
             // A link of another kind (the papers for a loan request) does not change what we wait for.
-            standing: isApplicantAsk(link.items) ? { tone: 'warn', text: 'They answered: your yes or no' } : a.standing,
+            standing: ours ? { tone: 'warn', text: 'They answered: your yes or no' } : a.standing,
             page: { asked: short(what, 300), answer: short(linkAnswer(link), 500) || 'Open the person to see it' }
+         };
+      // The link ran out: that they never answered is worth knowing before a yes or no.
+      if (ours && link.status === 'open')
+         return {
+            ...a,
+            standing: { tone: 'warn', text: `Asked ${askedWhen(linkAskedAt(link), now)}, never answered: your yes or no` },
+            page: { asked: short(what, 300), answer: null }
          };
       return a;
    });

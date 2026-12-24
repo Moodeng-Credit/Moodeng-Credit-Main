@@ -284,10 +284,47 @@ Deno.test('the list shows what was asked and what came back, and nobody leaves i
    assertEquals([got[2].page, got[3].page], [undefined, undefined]);
 });
 
-Deno.test('earlier links are told oldest first', () => {
+Deno.test('earlier links are told oldest first, one never answered is not told', () => {
+   const answered = { status: 'reviewed', submitted_at: ago(5) };
    assertEquals(
-      linkRounds([link({ items: [item('Second?')] }), link({ items: [item('First?')] })] as never).map((r) => r.questions[0]),
+      linkRounds([
+         link({ items: [item('Never answered?')] }),
+         link({ items: [item('Second?')], ...answered }),
+         link({ items: [item('First?')], ...answered })
+      ] as never).map((r) => r.questions[0]),
       ['First?', 'Second?']
+   );
+});
+
+Deno.test('a question they never answered can be asked again once its link ran out', async () => {
+   const svc = svcWith([link({ expires_at: ago(1) })]);
+   let told: unknown = null;
+   const got = await draftApplicantAsk(svc as never, 's1', NOW, (_svc, _id, rounds) => {
+      told = rounds;
+      return Promise.resolve([q('What will you use the loan for?')]);
+   });
+   assertEquals(told, []);
+   assertEquals(got.ok && got.options.map((o) => o.en), ['What will you use the loan for?']);
+});
+
+Deno.test('the board keeps an answer the team pressed OK on, and says when nobody answered', () => {
+   const person = (userId: string) =>
+      ({ userId, group: 'ask', standing: { tone: 'warn', text: 'Waiting for your yes or no' }, asked: null }) as unknown as Applicant;
+   const got = withAsks(
+      [person('u1'), person('u2')],
+      [
+         link({ status: 'reviewed', submitted_at: ago(1), answers: { [ASK_ITEM]: { text: 'My cousin' } } }),
+         link({ user_id: 'u2', expires_at: ago(1), sent_at: ago(24 * 7) })
+      ] as never,
+      NOW
+   );
+   assertEquals(
+      got.map((a) => a.standing.text),
+      ['They answered: your yes or no', 'Asked on Thu 17 Dec, never answered: your yes or no']
+   );
+   assertEquals(
+      got.map((a) => a.page?.answer),
+      ['“My cousin”', null]
    );
 });
 

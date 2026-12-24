@@ -10,14 +10,14 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import {
    ASK_LINK_FIELDS,
+   ASK_MIN,
+   type AskDraft,
    askedLine,
    askedWhen,
-   type AskDraft,
    askItem,
    type AskLink,
    type AskQuestion,
    type AskSent,
-   ASK_MIN,
    cleanAsk,
    isApplicantAsk,
    kindOf,
@@ -106,10 +106,14 @@ const loadFacts = async (svc: SupabaseClient, id: string): Promise<AskFacts> => 
    };
 };
 
-/** What links asked them before and what they said, for the question writer. Pure. */
+const answeredLinks = (links: Link[]) => links.filter((l) => l.submitted_at);
+/**
+ * What links asked them before and what they said, for the question writer, which never asks the same twice. One they
+ * never answered is left out: what it asked is still the thing to ask. Pure.
+ */
 export const linkRounds = (links: Link[]): Round[] =>
-   [...links].reverse().map((l) => {
-      const answer = l.submitted_at ? linkAnswer(l) : '';
+   [...answeredLinks(links)].reverse().map((l) => {
+      const answer = linkAnswer(l);
       return {
          questions: linkLabels(l.items),
          answers: answer ? [answer] : [],
@@ -124,8 +128,9 @@ export async function draftApplicantAsk(svc: SupabaseClient, id: string, now = D
    const facts = await loadFacts(svc, id);
    const state = askState(facts, now);
    if (state && 'why' in state) return { ok: false, why: state.why };
-   if (state) return { ok: true, options: [], again: { asked: askedWhen(linkAskedAt(state.again), now), items: linkLabels(state.again.items) } };
-   const before = new Set(facts.links.flatMap((l) => linkLabels(l.items)));
+   if (state)
+      return { ok: true, options: [], again: { asked: askedWhen(linkAskedAt(state.again), now), items: linkLabels(state.again.items) } };
+   const before = new Set(answeredLinks(facts.links).flatMap((l) => linkLabels(l.items)));
    const written = await write(svc, id, linkRounds(facts.links));
    const options = written
       .map((q): AskQuestion => {
@@ -171,7 +176,11 @@ export async function sendApplicantAsk(
    const person = facts.person!;
    if (state) {
       // The board showed them a new question, but a link went out meanwhile (or the other way round): look again first.
-      if (ask) return { ok: false, why: `They were asked ${askedWhen(linkAskedAt(state.again), now)} and have not answered. Put them back and try again.` };
+      if (ask)
+         return {
+            ok: false,
+            why: `They were asked ${askedWhen(linkAskedAt(state.again), now)} and have not answered. Put them back and try again.`
+         };
       const until = new Date(Math.max(Date.parse(state.again.expires_at), now + OPEN_DAYS * DAY)).toISOString();
       await svc.from('proof_requests').update({ expires_at: until }).eq('id', state.again.id);
       const ways = await reachMore(svc, person, await sendProofRequest(svc, state.again.id, true));
