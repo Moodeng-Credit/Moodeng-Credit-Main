@@ -22,9 +22,12 @@ export const EARLY_FROM_FIRST_ASK_MS = 5_000;
 /** An early question still unanswered this long after the app needs it: ask again instead of waiting on. */
 export const EARLY_WAIT_MS = 4_000;
 
-/** Sent while the app starts, and no early answer depends on them. Any other call that is not a plain read drops the early answers. */
+/**
+ * Sent while the app starts, and none of them changes a loan or what the early answers say. Any other call that is not a
+ * plain read drops the early answers. my_agency is left out on purpose: it can move a loan's due date.
+ */
 const CHANGES_NOTHING_EARLY =
-   /\/rest\/v1\/rpc\/(get_\w+|my_\w+|record_milestone_completion|record_signup_\w+|set_my_timezone|sync_user_rewards|card_switches|evidence_switches|home_checkin_card|repay_source_card_state|money_goes_asks|rates_announcement|auto_repay_active_loans)$|\/functions\/v1\/(record-session-ip|check-geo|openfort-shield-session)$/;
+   /\/rest\/v1\/rpc\/(get_\w+|my_(?!agency$)\w+|account_merge_offer|reminder_answer_state|record_milestone_completion|record_signup_\w+|set_my_timezone|sync_user_rewards|card_switches|evidence_switches|home_checkin_card|repay_source_card_state|money_goes_asks|rates_announcement|auto_repay_active_loans)$|\/functions\/v1\/(record-session-ip|check-geo|openfort-shield-session)$/;
 
 const inTime = <T>(promise: Promise<T>): Promise<T | null> =>
    Promise.race([promise, new Promise<null>((resolve) => setTimeout(() => resolve(null), EARLY_WAIT_MS))]);
