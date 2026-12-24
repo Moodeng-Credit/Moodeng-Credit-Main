@@ -1,5 +1,5 @@
 // Made-up people for the pipeline's tests and its look check (no real borrower data: names and amounts are invented).
-// Each one is a case seen on live on 2026-12-18.
+// Each one is a kind of case, never a real request.
 import type { PipelineFacts } from '@/app/admin/requestPipeline';
 
 export const FIXTURE_NOW = Date.parse('2026-12-18T05:00:00Z');
@@ -33,13 +33,13 @@ export const PIPELINE_FIXTURES: PipelineFacts[] = [
       name: 'Ana Reyes',
       papers: [H, P, paper('papers_electric', 'Your electric bill', 'missing', { none: 'offer' }), G],
       draft: {
-         amount: 25,
-         repay: 27.5,
+         amount: 23.4,
+         repay: 25.74,
          reason: 'Extra money for the new year',
          due_date: '2027-01-16',
          stopped_at: 'papers',
-         started_at: '2026-12-17T16:55:00Z',
-         updated_at: '2026-12-17T18:40:00Z'
+         started_at: '2026-12-17T14:22:00Z',
+         updated_at: '2026-12-17T16:37:00Z'
       }
    },
    // Sent, parked: payslip read failed, they answered the link, nobody looked.
@@ -56,18 +56,18 @@ export const PIPELINE_FIXTURES: PipelineFacts[] = [
          repay: 16.39,
          reason: 'Stock for my small store',
          due_date: '2027-01-17',
-         created_at: '2026-12-17T11:43:00Z',
+         created_at: '2026-12-17T10:16:00Z',
          hold: 'awaiting_proof',
-         hold_since: '2026-12-17T11:43:00Z'
+         hold_since: '2026-12-17T10:16:00Z'
       },
       link: {
          id: 'pr-bea',
          status: 'submitted',
          review: null,
-         created_at: '2026-12-17T11:43:00Z',
-         sent_at: '2026-12-17T11:43:00Z',
-         opened_at: '2026-12-17T12:10:00Z',
-         submitted_at: '2026-12-17T15:44:00Z',
+         created_at: '2026-12-17T10:16:00Z',
+         sent_at: '2026-12-17T10:16:00Z',
+         opened_at: '2026-12-17T11:29:00Z',
+         submitted_at: '2026-12-17T13:52:00Z',
          reviewed_at: null,
          reviewed_by: null,
          reminded_at: null,
@@ -134,25 +134,25 @@ export const PIPELINE_FIXTURES: PipelineFacts[] = [
       ],
       request: {
          id: 'L-cris',
-         amount: 40,
-         repay: 44,
-         reason: 'My salary is late this month',
+         amount: 38.5,
+         repay: 42.35,
+         reason: 'Shoes for work',
          due_date: '2027-01-15',
-         created_at: '2026-12-17T09:57:00Z',
+         created_at: '2026-12-17T06:41:00Z',
          hold: 'awaiting_proof',
-         hold_since: '2026-12-17T15:04:00Z'
+         hold_since: '2026-12-17T12:33:00Z'
       },
       link: {
          id: 'pr-cris',
          status: 'open',
          review: null,
-         created_at: '2026-12-17T15:04:00Z',
-         sent_at: '2026-12-17T15:04:00Z',
+         created_at: '2026-12-17T12:33:00Z',
+         sent_at: '2026-12-17T12:33:00Z',
          opened_at: null,
          submitted_at: null,
          reviewed_at: null,
          reviewed_by: null,
-         reminded_at: '2026-12-17T19:05:00Z',
+         reminded_at: '2026-12-17T16:48:00Z',
          declined_at: null,
          removed_at: null,
          items: 1
@@ -171,11 +171,11 @@ export const PIPELINE_FIXTURES: PipelineFacts[] = [
       ],
       request: {
          id: 'L-dan',
-         amount: 15,
-         repay: 16.5,
-         reason: 'Bills and an emergency at home',
-         due_date: '2026-08-24',
-         created_at: '2026-07-24T11:40:00Z',
+         amount: 13.2,
+         repay: 14.52,
+         reason: 'A new phone screen',
+         due_date: '2026-08-11',
+         created_at: '2026-07-09T01:34:00Z',
          hold: null,
          hold_since: null
       }
@@ -187,16 +187,16 @@ export const PIPELINE_FIXTURES: PipelineFacts[] = [
       username: 'eli.santos',
       name: 'Eli Santos',
       access: 'none',
-      limit: 5,
+      limit: 10,
       request: {
          id: 'L-eli',
-         amount: 5,
-         repay: 5.5,
-         reason: 'Home repair',
+         amount: 9.4,
+         repay: 10.34,
+         reason: 'A new uniform for my training',
          due_date: null,
-         created_at: '2026-10-29T09:15:00Z',
+         created_at: '2026-10-06T02:26:00Z',
          hold: 'awaiting_call',
-         hold_since: '2026-10-29T09:15:00Z'
+         hold_since: '2026-10-08T07:51:00Z'
       }
    },
    // Funded this week.
@@ -205,7 +205,7 @@ export const PIPELINE_FIXTURES: PipelineFacts[] = [
       user_id: 'u-fe',
       username: 'fe.tan',
       name: 'Fe Tan',
-      funded: { id: 'L-fe', amount: 20, created_at: '2026-12-15T05:50:00Z', funded_at: '2026-12-15T06:10:00Z' }
+      funded: { id: 'L-fe', amount: 19.7, created_at: '2026-12-15T02:27:00Z', funded_at: '2026-12-15T03:18:00Z' }
    },
    // Started a new one while a loan is still out.
    {
@@ -216,13 +216,13 @@ export const PIPELINE_FIXTURES: PipelineFacts[] = [
       limit: 15,
       papers: [paper('papers_history', 'One month of GCash or bank history', 'missing')],
       draft: {
-         amount: 20,
-         repay: 22,
+         amount: 18.6,
+         repay: 20.46,
          reason: null,
          due_date: '2026-12-31',
          stopped_at: 'terms',
-         started_at: '2026-12-14T08:52:00Z',
-         updated_at: '2026-12-14T08:52:00Z'
+         started_at: '2026-12-14T07:19:00Z',
+         updated_at: '2026-12-14T07:19:00Z'
       },
       out: { id: 'L-gil0', amount: 15, repay: 16.5, due_date: '2026-12-27' }
    },
@@ -265,22 +265,22 @@ export const PIPELINE_FIXTURES: PipelineFacts[] = [
       ],
       request: {
          id: 'L-gia',
-         amount: 60,
-         repay: 66,
-         reason: 'Medicine for my mother',
+         amount: 56.8,
+         repay: 62.48,
+         reason: 'A check-up for my mother',
          due_date: '2027-01-15',
-         created_at: '2026-12-15T08:07:00Z',
+         created_at: '2026-12-15T04:44:00Z',
          hold: 'awaiting_proof',
-         hold_since: '2026-12-15T13:26:00Z'
+         hold_since: '2026-12-15T11:36:00Z'
       },
       link: {
          id: 'pr-gia',
          status: 'submitted',
          review: null,
-         created_at: '2026-12-15T13:26:00Z',
-         sent_at: '2026-12-15T13:26:00Z',
-         opened_at: '2026-12-15T17:59:00Z',
-         submitted_at: '2026-12-15T18:02:00Z',
+         created_at: '2026-12-15T11:36:00Z',
+         sent_at: '2026-12-15T11:36:00Z',
+         opened_at: '2026-12-15T14:21:00Z',
+         submitted_at: '2026-12-15T14:39:00Z',
          reviewed_at: null,
          reviewed_by: null,
          reminded_at: null,
