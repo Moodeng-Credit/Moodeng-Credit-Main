@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { isFreshCodeSignIn } from './freshSignIn.ts';
+import { isFreshCodeSignIn, phoneJustConfirmed } from './freshSignIn.ts';
 
 const NOW = 1_800_000_000;
 const MINUTE = 60;
@@ -38,4 +38,17 @@ Deno.test('missing or broken claims count as not fresh', () => {
 
 Deno.test('claims with characters outside plain base64 are still read', () => {
    assertEquals(isFreshCodeSignIn(tokenWith({ name: '???>>>~~~', amr: [{ method: 'otp', timestamp: NOW }] }), NOW), true);
+});
+
+Deno.test('a phone confirmed in the last hour means the code may have been an SMS', () => {
+   const confirmed = (secondsAgo: number) => phoneJustConfirmed(new Date((NOW - secondsAgo) * 1000).toISOString(), NOW);
+   assertEquals(confirmed(0), true);
+   assertEquals(confirmed(59 * MINUTE), true);
+   // Still true when the session's own time, stamped a moment later, is just inside the hour.
+   assertEquals(confirmed(60 * MINUTE + 1), true);
+   assertEquals(confirmed(-5), true, 'a clock slightly ahead');
+   assertEquals(confirmed(62 * MINUTE), false);
+   assertEquals(phoneJustConfirmed(null, NOW), false);
+   assertEquals(phoneJustConfirmed(undefined, NOW), false);
+   assertEquals(phoneJustConfirmed('not a date', NOW), true);
 });
