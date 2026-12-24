@@ -5,6 +5,7 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { BentoState } from '@/app/admin/bento/Bento';
+import OldLoanContractLine from '@/app/admin/OldLoanContractLine';
 import {
    addOldLoanPlan,
    limitLine,
@@ -42,6 +43,7 @@ function Row({ row, busy, onSet }: { row: OldLoanPlanRow; busy: boolean; onSet: 
                <p className="mt-1">{oldLoanLine(row)}</p>
                {limitLine(row) ? <p className="bento-dim">{limitLine(row)}</p> : null}
                {startedLine(row) ? <p className="bento-dim">{startedLine(row)}</p> : null}
+               <OldLoanContractLine className="bento-dim" row={row} />
                {row.loans.map((l) => (
                   <p className="bento-dim" key={l.loan_id}>
                      {newLoanLine(l)}
@@ -126,7 +128,7 @@ export default function OldLoanPlansSection() {
          <h1>Mahjid program</h1>
          <p className="mt-2 max-w-[60ch]">
             For people whose loan money went to Mahjid. We close the old loan, they get a new one, and $1 from each new loan pays us back.
-            Everyone starts again at $15; a lower limit stays.
+            Everyone starts again at $15; a lower limit stays. They sign a contract in the app before their next loan.
          </p>
          {failed ? (
             <p className="mt-3 font-bold text-[#b60413]" role="alert">
@@ -139,13 +141,23 @@ export default function OldLoanPlansSection() {
                   <p className="bento-num text-4xl">{usd(totals.left)}</p>
                   <p className="mt-1">
                      still to come back, of {usd(totals.closed)} closed for {totals.people} {totals.people === 1 ? 'person' : 'people'}.{' '}
-                     {totals.waiting ? `${totals.waiting} still to say yes.` : ''}
+                     {[
+                        totals.waiting && `${totals.waiting} still to say yes.`,
+                        totals.unsigned && `${totals.unsigned} still to sign the contract.`
+                     ]
+                        .filter(Boolean)
+                        .join(' ')}
                   </p>
                </div>
                {rows.length ? (
                   <ul className="space-y-3">
                      {rows.map((row) => (
-                        <Row busy={busy} key={`${row.id}-${row.status}`} onSet={(id, action) => void run(() => setOldLoanPlan(id, action))} row={row} />
+                        <Row
+                           busy={busy}
+                           key={`${row.id}-${row.status}`}
+                           onSet={(id, action) => void run(() => setOldLoanPlan(id, action))}
+                           row={row}
+                        />
                      ))}
                   </ul>
                ) : (

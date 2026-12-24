@@ -6,7 +6,7 @@ db=old_loan_plan_$$
 createdb "$db"
 trap 'dropdb "$db"' EXIT
 psql -qX -v ON_ERROR_STOP=1 -d "$db" -f supabase/tests/old_loan_plan.test.sql
-for file in 20261224100000_old_loan_plan 20261224180000_old_loan_start_at_15; do
+for file in 20261224100000_old_loan_plan 20261224180000_old_loan_start_at_15 20261225130000_old_loan_contract; do
   for _ in 1 2; do psql -qX -v ON_ERROR_STOP=1 -d "$db" -f "supabase/migrations/$file.sql" 2>&1 | grep -v NOTICE || true; done
 done
 psql -qXAt -d "$db" -v run_tests=1 -f supabase/tests/old_loan_plan.test.sql

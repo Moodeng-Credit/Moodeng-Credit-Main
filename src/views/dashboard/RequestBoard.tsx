@@ -119,7 +119,7 @@ import { ApprovedNextSteps, CONNECT_HIPPOS, markCelebrated, StepCelebration, was
 import DeleteLoanRequestModal from '@/views/dashboard/components/DeleteLoanRequestModal';
 import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestModal';
 import LocationPrimingModal from '@/views/dashboard/components/LocationPrimingModal';
-import OpenLoanFirstCard from '@/views/dashboard/components/OpenLoanFirstCard';
+import OpenLoanFirstCard, { OldLoanFirst } from '@/views/dashboard/components/OpenLoanFirstCard';
 import OldLoanCard from '@/views/dashboard-v2/components/OldLoanCard';
 import { RequestBoardFilterContextProvider } from '@/views/dashboard/components/RequestBoardFilterContext';
 import WalletLastStep from '@/views/dashboard/components/WalletLastStep';
@@ -771,9 +771,11 @@ function RequestBoard$() {
          shouldShowBorrowerTour
       ]
    );
-   const formOpen = showModal && payFirst === null;
    // Their old loan plan (src/lib/oldLoanPlan.ts), only once the form is wanted; null for everyone else.
    const oldLoan = useOldLoanPlan(isAuthenticated && isBorrower && !isIndo && showModal);
+   // Started, but the agreement is not signed: that first, then the form (the server refuses the request without it).
+   const signFirst = payFirst === null && !isSubmitting && oldLoan?.status === 'active' && oldLoan.contract !== null;
+   const formOpen = showModal && payFirst === null && !signFirst;
    const oldLoanExtra = oldLoan?.extra ?? 0;
    // Their list comes first, then the form's file; asked for sooner if the form opens (or the tour is about to open it).
    // Once wanted it stays, so a refresh of the list never takes the form away with what they typed.
@@ -3107,6 +3109,11 @@ function RequestBoard$() {
                   navigate('/repay');
                }}
             />
+         ) : null}
+         {showModal && signFirst && oldLoan ? (
+            <OldLoanFirst onClose={handleCloseModal}>
+               <OldLoanCard locale={locale} onStarted={() => {}} plan={oldLoan} />
+            </OldLoanFirst>
          ) : null}
          {formOpen && card === 'family' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             <FamilyStep kidsBefore={familyCard.kids} onDone={familyCard.done} />

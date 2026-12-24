@@ -1,14 +1,16 @@
 import { act, createElement } from 'react';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { readFileSync } from 'fs';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { limitLine, newLoanLine, type OldLoanPlanRow, planState, planTotals, undoLimit } from '@/app/admin/oldLoanPlans';
+import { contractLine, limitLine, newLoanLine, type OldLoanPlanRow, planState, planTotals, undoLimit } from '@/app/admin/oldLoanPlans';
 import type { LocaleCode } from '@/i18n/translations';
 import { fixedRepayment, maximumRepayment } from '@/lib/loanPricing';
-import { oldLoanSample, oldLoanSplitLine, oldLoanWords, parseOldLoanPlan, withOldLoanExtra } from '@/lib/oldLoanPlan';
+import { OLD_LOAN_CONTRACT_SAMPLE } from '@/lib/oldLoanContractSample';
+import { type OldLoanPlan, oldLoanSample, oldLoanSplitLine, oldLoanWords, parseOldLoanPlan, withOldLoanExtra } from '@/lib/oldLoanPlan';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -68,8 +70,14 @@ describe('the server’s answer', () => {
          perLoan: 1,
          extra: 1,
          limit: 15,
-         borrow: 15
+         borrow: 15,
+         contract: null
       });
+      const contract = { en: 'My old loan\nI pay it back', fil: 'Ang old loan ko' };
+      expect(parseOldLoanPlan({ ...offered, contract })?.contract).toEqual(contract);
+      expect(parseOldLoanPlan({ ...offered, contract: { en: contract.en } })?.contract?.fil).toBe(contract.en);
+      for (const odd of ['x', {}, { en: ' ' }, { fil: 'Ang old loan ko' }])
+         expect(parseOldLoanPlan({ ...offered, contract: odd })?.contract).toBeNull();
       for (const bad of [null, undefined, 'x', {}, { ...offered, status: 'cancelled' }, { ...offered, left: null }])
          expect(parseOldLoanPlan(bad)).toBeNull();
    });
@@ -132,11 +140,31 @@ describe('the admin list', () => {
          row({ id: 'p2', status: 'active', paid: 1, left: 15.5 }),
          row({ id: 'p3', status: 'done', owed: 11, paid: 11, left: 0 })
       ];
-      expect(planTotals(rows)).toEqual({ people: 2, waiting: 1, closed: 27.5, paid: 12, left: 15.5 });
+      expect(planTotals(rows)).toEqual({ people: 2, waiting: 1, closed: 27.5, paid: 12, left: 15.5, unsigned: 1 });
       expect(planState(rows[1]).text).toBe('$15.50 of $16.50 left, $1 a loan');
       expect(
          newLoanLine({ loan_id: 'n', amount: 15, total: 17.5, extra: 1, due_date: '2027-01-24T00:00:00Z', funded: true, paid: false })
       ).toBe('New loan $15 → $17.50 ($1 for the old one), due 24 Jan: open');
+   });
+});
+
+describe('the contract', () => {
+   it('the preview shows the words the database writes', () => {
+      const sql = readFileSync('supabase/migrations/20261225130000_old_loan_contract.sql', 'utf8');
+      const filled = sql.replaceAll('{owed}', '$16.50').replaceAll('{step}', '$1').replaceAll('{back}', '$17.50');
+      for (const words of Object.values(OLD_LOAN_CONTRACT_SAMPLE)) {
+         expect(filled).toContain(`'${words}'`);
+         for (const s of ['$16.50', '$17.50', '$1 ', 'police report']) expect(words).toContain(s);
+         expect(words).not.toMatch(/mahjid|scam/i);
+      }
+   });
+
+   it('the team sees who signed and who still has to', () => {
+      const contract = { name: 'Test Person', at: '2026-12-25T03:00:00Z', lang: 'en', body: 'My old loan' };
+      expect(contractLine(row({ status: 'active', contract }))).toBe('Contract signed 25 Dec as “Test Person”');
+      expect(contractLine(row({ status: 'active' }))).toBe('Contract not signed yet');
+      for (const status of ['offered', 'closed', 'done'] as const) expect(contractLine(row({ status }))).toBeNull();
+      expect(planTotals([row({ status: 'active', contract }), row({ status: 'active' }), row()]).unsigned).toBe(1);
    });
 });
 
@@ -202,12 +230,62 @@ describe('on screen', () => {
       expect(box.textContent).toBe('Old loan: $12.50 left$1 of it is paid with each new loan.');
    });
 
-   const card = (onStarted: () => void) =>
+   // `plan`: without a contract unless the test gives one (the switch is off, or it is signed).
+   const card = (onStarted: () => void, plan = { ...oldLoanSample('offered'), contract: null } as OldLoanPlan) =>
       createElement(
          QueryClientProvider,
          { client: new QueryClient() },
-         createElement(OldLoanCard, { plan: oldLoanSample('offered'), locale: 'en' as LocaleCode, onStarted })
+         createElement(OldLoanCard, { plan, locale: 'en' as LocaleCode, onStarted })
       );
+   const paper = () => document.querySelector('[data-testid=old-loan-contract]');
+   const type = (name: string) =>
+      act(async () => {
+         const input = paper()?.querySelector('input');
+         if (!input) throw new Error('no field for the name');
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, name);
+         input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+   const signIt = () => act(async () => paper()?.querySelector<HTMLButtonElement>('[data-testid=agreement-sign]')?.click());
+
+   it('borrower: their yes opens the contract, and signing it is the yes', async () => {
+      const onStarted = vi.fn();
+      rpc.mockResolvedValue({ data: { ok: true, plan: { ...offered, status: 'active', extra: 1 } }, error: null });
+      await act(async () => root.render(card(onStarted, oldLoanSample('offered'))));
+      await press('OK, close it');
+      expect(rpc).not.toHaveBeenCalled();
+      for (const line of OLD_LOAN_CONTRACT_SAMPLE.en.split('\n')) expect(paper()?.textContent).toContain(line);
+      await signIt();
+      expect(rpc).not.toHaveBeenCalled(); // no name yet
+      await type('Test Person');
+      await signIt();
+      expect(rpc).toHaveBeenCalledExactlyOnceWith('sign_old_loan_contract', { p_name: 'Test Person', p_lang: 'en' });
+      expect(onStarted).toHaveBeenCalledOnce();
+      expect(paper()).toBeNull();
+   });
+
+   it('borrower: another name than on the ID says so, and nothing starts', async () => {
+      const onStarted = vi.fn();
+      rpc.mockResolvedValue({ data: { ok: false, reason: 'name' }, error: null });
+      await act(async () => root.render(card(onStarted, oldLoanSample('offered'))));
+      await press('OK, close it');
+      await type('Other Name');
+      await signIt();
+      expect(paper()?.querySelector('[role=alert]')?.textContent).toBe('Type your first and last name, same as on your ID.');
+      rpc.mockResolvedValue({ data: null, error: { message: 'down' } });
+      await signIt();
+      expect(paper()?.querySelector('[role=alert]')?.textContent).toBe('Not saved. Check your internet and try again.');
+      expect(onStarted).not.toHaveBeenCalled();
+   });
+
+   it('borrower: started by the team, not signed yet: only that, and Back closes the contract', async () => {
+      await act(async () => root.render(card(vi.fn(), oldLoanSample('sign'))));
+      expect(box.textContent).toBe('Sign your agreementYour old loan is closed. Read and sign this before your next loan.Read and sign');
+      await press('Read and sign');
+      expect(paper()).toBeTruthy();
+      await act(async () => paper()?.querySelector<HTMLButtonElement>('[data-testid=agreement-back]')?.click());
+      expect(paper()).toBeNull();
+      expect(rpc).not.toHaveBeenCalled();
+   });
 
    it('borrower: one button, and their yes starts it', async () => {
       const onStarted = vi.fn();
