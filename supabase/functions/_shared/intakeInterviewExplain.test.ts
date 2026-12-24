@@ -161,6 +161,13 @@ Deno.test('our AI’s next question: anything we would not say ourselves is neve
       assertEquals([ask, why(ask)], [ask, want]);
    assertEquals(why('Was that money from a casino?', { betting: true }), null);
    assertEquals(why('Which day of the month does your pay come in, the 5th or the 20th?'), null);
+   // A figure said back the way people say it is not made up: rounded, or "9k" as ₱9,000 and the other way round.
+   assertEquals(why('Is the rest of the ₱20,000 your pay too?'), null);
+   const said = JSON.stringify({ ...INPUT, answer: 'mga 9k sa Maya, 12.5k sa bank' });
+   for (const q of ['Does the ₱9,000 come in every month?', 'Is the 9k from the same job?', 'Is the ₱12,500 every payday?', 'Is the 11k on November 5 your pay?'])
+      assertEquals([q, askProblem(q, { given: said, asked: [] })], [q, null]);
+   for (const q of ['Does the ₱19,000 come in every month?', 'Is the ₱9,500 from the same job?', 'Is the ₱900 a fee?'])
+      assert(askProblem(q, { given: said, asked: [] })?.startsWith('made_up_number'), q);
 });
 
 Deno.test('our AI’s next question refused: our own words for that reason, never the same one twice', () => {

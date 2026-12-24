@@ -301,15 +301,20 @@ const ASKS_A_SECRET = /\b(passwords?|pin|m?pin|otp|codes?|account numbers?|card 
 const NOT_OURS = /\b(approv\w*|reject\w*|declin\w*|scores?|rules?|limits?|eligible|qualif\w*|a\.?i\.?|robot|system|sick\w*|ill(?:ness)?|disease|pregnan\w*|buntis|sakit|relihiyon|religion)\b/i;
 const BETTING = /\b(bet|bets|betting|gambl\w*|casino|sabong|sugal|taya|pusta|lotto|slots?)\b/i;
 const sameWords = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-/** Every number of three digits or more in the question must be one we gave it. Days and small counts are free. */
-const madeUpNumber = (q: string, given: string): string | null => {
-   const known = new Set([...given.matchAll(/\d[\d,]*/g)].map((m) => m[0].replace(/,/g, '')));
-   for (const m of q.matchAll(/\d[\d,]*(?:\.\d+)?\s*k?\b/gi)) {
+/** The figures in a text: "₱9,000", "9k" and "9.5 K" alike. */
+const figures = (t: string): Array<{ text: string; n: number }> =>
+   [...t.matchAll(/\d[\d,]*(?:\.\d+)?(?:\s*k\b)?/gi)].map((m) => {
       const raw = m[0].toLowerCase().replace(/[,\s]/g, '');
-      const n = raw.endsWith('k') ? String(Math.round(Number(raw.slice(0, -1)) * 1000)) : raw.replace(/\.0+$/, '');
-      if (n.length >= 3 && !known.has(n)) return m[0].trim();
-   }
-   return null;
+      return { text: m[0].trim(), n: raw.endsWith('k') ? Number(raw.slice(0, -1)) * 1000 : Number(raw) };
+   });
+/**
+ * Every figure of three digits or more in the question must be one we gave it, or that one rounded the way people say it
+ * (₱20,001 → "₱20,000", ₱11,773 → "₱12,000"). Days and small counts are free.
+ */
+const madeUpNumber = (q: string, given: string): string | null => {
+   const known = figures(given).map((f) => f.n);
+   const fits = (n: number) => known.some((k) => k === n || (k >= 1000 && Math.abs(k - n) <= k * 0.02));
+   return figures(q).find((f) => f.n >= 100 && !fits(f.n))?.text ?? null;
 };
 /** Why our AI's own question may not be shown to them, or null. Pure. */
 export const askProblem = (ask: unknown, o: { given: string; asked: readonly string[]; betting?: boolean; words?: number }): string | null => {
