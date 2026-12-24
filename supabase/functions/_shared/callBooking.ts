@@ -46,6 +46,7 @@ import { loadIdStatus, sendIdTelegram } from './idTrack.ts';
 import { CAL_BASE, CALL_MINUTES, fetchAccountEmail, fetchSlots, resolveEventTypeId } from './calcomSlots.ts';
 import { fetchGeorgeBusy } from './googleBusy.ts';
 import { needsPreKycGate } from './preKycGate.ts';
+import { withoutBotKey } from './withoutBotKey.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -248,7 +249,7 @@ const pauseHostZoom = async (svc: Svc, hostId: string, joinUrl: string | null) =
             body: JSON.stringify({ chat_id: chat, text })
          });
       } catch (err) {
-         console.error('calcom-round-robin: Zoom alert failed', err);
+         console.error('calcom-round-robin: Zoom alert failed', withoutBotKey(err));
       }
    }
    await postDiscord({ content: text }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });

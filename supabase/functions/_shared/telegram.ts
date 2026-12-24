@@ -1,4 +1,5 @@
 import { logTeamPost, type TeamPost, teamPost } from './teamFacebook.ts';
+import { withoutBotKey } from './withoutBotKey.ts';
 
 // A button opens a link (url), calls back into telegram-webhook (callback_data, ≤64 bytes), or copies
 // text to the tapper's clipboard (copy_text, ≤256 characters).
@@ -17,6 +18,16 @@ type TelegramApiResult<T> = {
 };
 
 const getTelegramToken = () => Deno.env.get('TELEGRAM_API_TOKEN') ?? Deno.env.get('TELEGRAM_BOT_TOKEN');
+
+// Every request to Telegram goes through here. A fresh error, never the original: that one carries the bot key in its
+// message, stack or cause, and callers log and save what they catch.
+const telegramFetch = async (url: string, init: RequestInit): Promise<Response> => {
+   try {
+      return await fetch(url, init);
+   } catch (err) {
+      throw new Error(withoutBotKey(err));
+   }
+};
 
 // Finish work after the response when the edge runtime allows it, else wait (it's capped at ~2.5s).
 const afterResponse = async (work: Promise<void>) => {
@@ -53,7 +64,7 @@ export const callTelegramApi = async <T = unknown>(
       throw new Error('TELEGRAM_API_TOKEN is not configured.');
    }
 
-   const response = await fetch(url, {
+   const response = await telegramFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -117,7 +128,7 @@ export const sendTelegramFiles = async (chatId: number | string, files: Telegram
       } else {
          form.append(kind, new Blob([group[0].bytes], { type: group[0].mime }), group[0].name);
       }
-      const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', body: form });
+      const res = await telegramFetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', body: form });
       const json = (await res.json().catch(() => null)) as TelegramApiResult<unknown> | null;
       if (!res.ok || !json?.ok) throw new Error(json?.description ?? `Telegram ${method} failed with ${res.status}`);
    };

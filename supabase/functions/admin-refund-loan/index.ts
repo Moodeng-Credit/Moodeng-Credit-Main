@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { postDiscord } from '../_shared/discord.ts';
+import { withoutBotKey } from '../_shared/withoutBotKey.ts';
 
 // Admin refund flow.
 //
@@ -555,7 +556,7 @@ serve(async (req) => {
             await sendTelegramMessage(lender.chat_id, `${title}\n\n${bodyText}`);
             lenderTelegramSent = true;
          } catch (e) {
-            errors.push(`telegram: ${e instanceof Error ? e.message : String(e)}`);
+            errors.push(`telegram: ${withoutBotKey(e)}`);
          }
       }
    } else {

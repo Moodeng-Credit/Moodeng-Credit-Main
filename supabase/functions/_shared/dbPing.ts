@@ -22,6 +22,8 @@
 //                        database is fine; at most once per 30 min (claimed in db_alarm_noanswer_at),
 //                        since anyone can send that flag
 
+import { withoutBotKey } from './withoutBotKey.ts';
+
 export const SLOW_MS = 5000;
 export const ALERT_EVERY_MS = 30 * 60_000;
 export const RECOVER_AFTER = 2;
@@ -234,7 +236,7 @@ export const sendTeamTelegramNoDb = async (text: string, fetcher: typeof fetch =
          return res.ok && body?.ok === true;
       });
    } catch (err) {
-      console.error('db_ping: telegram send failed', err instanceof Error ? err.message : err);
+      console.error('db_ping: telegram send failed', withoutBotKey(err));
       return false;
    }
 };

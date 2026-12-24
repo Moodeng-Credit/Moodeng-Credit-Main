@@ -2,6 +2,8 @@
 // with the app's bot key so the database needs no copy of it. The outbox counts a post as arrived only on
 // 200 {"ok":true}; anything else is tried again.
 
+import { withoutBotKey } from './withoutBotKey.ts';
+
 export type DatabasePost = { chatId: string; text: string };
 
 /** The post in the request, or null. Groups only (negative ids): this door never writes to a person's own chat. Pure. */
@@ -11,9 +13,6 @@ export const readDatabasePost = (body: unknown): DatabasePost | null => {
    const text = typeof row.text === 'string' ? row.text.trim() : '';
    return /^-\d{5,20}$/.test(chatId) && text ? { chatId, text: text.slice(0, 4096) } : null;
 };
-
-/** A failed fetch can carry the address, and the address carries the bot key: never pass that on. Pure. */
-export const withoutBotKey = (message: string): string => message.replace(/bot\d+:[A-Za-z0-9_-]+/g, 'bot***').slice(0, 200);
 
 export type DatabasePostResult = { status: number; body: { ok: boolean; description?: string } };
 
@@ -33,6 +32,6 @@ export const postForDatabase = async (
       await send(post);
       return { status: 200, body: { ok: true } };
    } catch (err) {
-      return { status: 502, body: { ok: false, description: withoutBotKey(err instanceof Error ? err.message : String(err)) } };
+      return { status: 502, body: { ok: false, description: withoutBotKey(err).slice(0, 200) } };
    }
 };
