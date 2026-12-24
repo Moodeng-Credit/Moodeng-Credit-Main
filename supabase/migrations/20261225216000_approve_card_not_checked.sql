@@ -60,8 +60,9 @@ set search_path = ''
 as $$
   with v as (
     select now() - interval '90 days' as since,
-           -- >>> SET THIS WHEN APPLYING: the time this warning went live. An approval before it was made without the warning. <<<
-           timestamptz '2026-12-25 12:00+07' as live_since
+           -- An approval from before this time was made without the warning. Far ahead on purpose: for now no approval clears
+           -- a line, until every page with an Approve button shows the warning as it is at that moment. Then it is set.
+           timestamptz '2099-01-01 00:00+00' as live_since
   ),
   looked as (
     -- The last time a person let them through with this warning on the screen: a pass, or a held request approved.
