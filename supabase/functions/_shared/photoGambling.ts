@@ -20,7 +20,7 @@ export type PhotoMark = { ok: boolean; names?: string[]; ai?: string[] };
 export type MarkedFile = { path?: string; mime?: string | null; problem?: string | null; gambling?: PhotoMark | null };
 
 /** Files that are not part of the history (the same list as statement_save_read's files_count). */
-const NOT_COUNTED = new Set(['locked', 'upload_failed', 'wrong_doc', 'unreadable']);
+export const NOT_COUNTED = new Set(['locked', 'upload_failed', 'wrong_doc', 'unreadable']);
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0) : []);
 const uniq = (v: string[]) => [...new Set(v)];
 

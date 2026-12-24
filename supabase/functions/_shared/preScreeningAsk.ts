@@ -1938,6 +1938,7 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       locked_pdf: [] as string[],
       late_papers: [] as string[],
       gambling_retry: [] as string[],
+      statement_photos: [] as string[],
       held_again: [] as string[],
       skipped_night: false
    };
@@ -1965,6 +1966,8 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    out.late_papers = await (await import('./latePapersRead.ts')).startLatePapers(svc, { dry, now });
    // 0d) Photos the gambling check could not read: read again, each person in their own call (gamblingRetry.ts).
    out.gambling_retry = await (await import('./gamblingRetry.ts')).startGamblingRetry(svc, { dry, now });
+   // 0d2) History photos nobody checked for betting: checked now, each history in its own call (statementPhotoRecheck.ts).
+   out.statement_photos = await (await import('./statementPhotoRecheck.ts')).startStatementRecheck(svc, { dry, now });
    // 0e) Held only because our own AI failed, or their question never went out: the check runs again (heldAgain.ts).
    out.held_again = await (await import('./heldAgain.ts')).startHeldAgain(svc, { dry, now });
 

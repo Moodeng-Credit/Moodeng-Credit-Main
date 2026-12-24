@@ -40,6 +40,7 @@ The full list the checks use is longer. It is made of two parts, added together:
 | Backup reader         | every photo on this list that Gemini can't read                                     | `_shared/gamblingBackup.ts`, `gamblingBackupRead.ts`  |
 | Proof of income       | every row of the document, and an AI read of every photo of a money history         | `_shared/incomeDocs.ts`, `_shared/incomeDocPhotos.ts` |
 | 30-day money history  | every row, and an AI read of every photo                                            | `_shared/statementRead.ts`                            |
+| History photos, later | photos of a 30-day money history nobody checked: sent before 2026-12-16, or failed  | `_shared/statementPhotoRecheck.ts`                    |
 | Proof link            | every line of what they send back on a link after the call (since 2026-12-22)       | `_shared/proofBets.ts`                                |
 | Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                                 |
 | Income interview      | the history lines the borrower sends                                                | `_shared/intakeInterviewSignals.ts` (`bettingRead`)   |
@@ -148,9 +149,32 @@ has decided on yet, up to 7 days after their grade. It covers the history, photo
 - It waits while questions are out on Messenger, and leaves people alone whom the main AI is about to grade again.
 - Our AI being down or too busy uses up no try. Otherwise there are 6 tries, after 0, 1, 2, 4, 8 and 16 hours. Then the team
   is asked once to open the photos. What stopped a read is in the function's log and in the dry answer (`why`). The count is in `pre_screenings.gambling_tries` / `gambling_tried_at`; a new grade starts at 0.
-- Not covered: the 30-day money history and proofs of income. Those say "couldn't be checked" and wait for the team. Nor
-  what can never be read: a PDF with a password, a file that is too big, a scan with too many pages.
+- Not covered here: proofs of income (those say "couldn't be checked" and wait for the team), and what can never be
+  read: a PDF with a password, a file that is too big, a scan with too many pages. The 30-day money history has its own
+  late check, below.
 - By hand: `kyc-cross-check {"prescreen_gambling_retry": "<id>", "dry": true}` reads them, says it and changes nothing.
+
+## History photos nobody checked
+
+The line-by-line read of history photos began on 2026-12-16. Photos of a 30-day money history sent before that day have
+no mark, and a read that failed was never tried again: on 2026-12-25 45 histories said "couldn't be checked for
+gambling", and a request went on the board with five such photos (George: "make sure that doesn't happen again").
+
+Since 2026-12-25 the 30-minute sweep finds those histories (the last 60 days) and reads their photos
+(`_shared/statementPhotoRecheck.ts`), three histories a sweep, twelve photos a call, at any hour.
+
+- **It never turns anyone down, approves anyone, holds a request or messages the borrower.** It writes only the photo's
+  mark (`files[].gambling`, through `public.statement_photo_marks`). `bet_names`, `bet_total_php` and `bet_hold`, which
+  hold and turn down by themselves, are not touched.
+- A clean read takes the "couldn't be checked" line away. A listed name found late goes on the mark, which the person
+  page, the Fund window and the risk check show as "may be betting, please look", and the team gets one post.
+- A photo that was read is never changed. Closed accounts are skipped. A history still being sent is left to its own
+  check.
+- Only pictures. A scanned PDF that failed is left to a person.
+- Our AI being down uses up no try, nor does a run that read something new. Otherwise 4 tries, after 0, 2, 8 and 24
+  hours (`borrower_statements.photo_check_tries` / `photo_check_at`). After that the line stays and a person looks.
+- By hand: `kyc-cross-check {"statement_photo_recheck": "<statement id>", "dry": true}` reads them, says it and changes
+  nothing. `"run"` instead of an id does what the sweep does. `"start": true` starts one history now.
 
 ## The backup reader
 

@@ -58,9 +58,10 @@ import { tellAboutQuestions } from '../_shared/questionsNudge.ts';
 import { secondListenOne, secondListenRun } from '../_shared/secondListener.ts';
 import { postStatementCard } from '../_shared/statementCard.ts';
 import { gamblingBench } from '../_shared/statementGambling.ts';
+import { recheckDeps, recheckStatementPhotos, startStatementRecheck } from '../_shared/statementPhotoRecheck.ts';
 import { statementBench } from '../_shared/statementRead.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
-import { regradeWithMain, videoRetry } from '../_shared/videoRetry.ts';
+import { callSelf, regradeWithMain, videoRetry } from '../_shared/videoRetry.ts';
 import { streetKey } from './address.ts';
 
 // KYC cross-check. Pulls every Didit KYC session (declined attempts too), stores the identity Didit
@@ -446,6 +447,12 @@ serve(async (req) => {
       prescreen_main_retry?: string;
       prescreen_late?: string;
       prescreen_gambling_retry?: string;
+      /** 'run', or one borrower_statements id: its history photos nobody checked for betting (statementPhotoRecheck.ts). */
+      statement_photo_recheck?: string;
+      /** With statement_photo_recheck: the next photos of a history a run just read some of. */
+      again?: boolean;
+      /** With statement_photo_recheck and an id: start it and answer at once. */
+      start?: boolean;
       prescreen_held?: string;
       /** With prescreen_gambling_retry: read by the backup reader instead of Gemini. */
       backup_reader?: boolean;
@@ -650,6 +657,20 @@ serve(async (req) => {
             dry: body.dry === true
          })
       );
+   }
+   // History photos nobody checked for betting, checked now (_shared/statementPhotoRecheck.ts; the sweep starts it).
+   // Nobody is turned down, held or messaged; only the photo's mark is written. "run" = what the sweep does.
+   // {"dry": true} = read and say it; nothing is saved or posted. {"start": true} = start it and answer at once.
+   if (typeof body.statement_photo_recheck === 'string') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const dry = body.dry === true;
+      if (body.statement_photo_recheck === 'run') return jsonResponse({ started: await startStatementRecheck(svc, { dry }) });
+      if (!UUID_RE.test(body.statement_photo_recheck)) return jsonResponse({ error: 'bad id' }, 400);
+      if (body.start === true && !dry) {
+         callSelf({ statement_photo_recheck: body.statement_photo_recheck, again: true });
+         return jsonResponse({ started: true });
+      }
+      return jsonResponse(await recheckStatementPhotos(recheckDeps(svc), body.statement_photo_recheck, { dry, again: body.again === true }));
    }
    // The salary on a COE the grader scored 9+, for the credit ladder (_shared/coeSalary.ts):
    // {"coe_read": "<pre-screening id>"} or {"coe_read": "all", "limit": 20}. DRY unless "dry": false
