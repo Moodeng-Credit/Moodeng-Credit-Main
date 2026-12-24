@@ -41,6 +41,7 @@ import { liveLessons, loadBaseRate, reviewBorrower } from '../_shared/borrowerAi
 import { runBrainLearn } from '../_shared/aiBrainLearn.ts';
 import { runUploadLearn } from '../_shared/uploadLessons.ts';
 import { geminiOnly } from '../_shared/mainAi.ts';
+import { APPLICANTS_URL, applicantButtons, applicantsText, type ApplicantsDay, postParts, rankApplicants } from '../_shared/newApplicants.ts';
 
 // One batch of AI borrower reads: at most `limit` (default 8, max 40) and at most ~110 seconds, 3 at a
 // time. Skips (returns at once) when the switch is off, unless force.
@@ -249,6 +250,33 @@ const sendBillsDue = async (supabase: SupabaseClient, dry: boolean) => {
    return { ok: true, sent: true };
 };
 
+// { event: 'new_applicants', day?, dry?, force? }: 09:00 Bangkok, yesterday's new people ranked with what is good and what
+// to watch (_shared/newApplicants.ts), to new_applicants_chat_id (else the pre-screening group). Once per day: the last
+// day sent is remembered in new_applicants_last_day. Nobody new = no message. dry = return the text, send nothing.
+const isDay = (day: unknown): day is string => typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day);
+const sendNewApplicants = async (supabase: SupabaseClient, opts: { day?: unknown; dry: boolean; force: boolean }) => {
+   const now = new Date();
+   const day = isDay(opts.day) ? opts.day : bangkokDay(new Date(now.getTime() - 86_400_000)).key;
+   const { data: settings } = await supabase.from('telegram_bot_settings').select('key, value').in('key', ['new_applicants_chat_id', 'prescreen_chat_id', 'new_applicants_last_day']);
+   const setting = (key: string) => ((settings ?? []).find((row: { key: string }) => row.key === key)?.value as string | undefined)?.trim();
+   if (!opts.dry && !opts.force && (setting('new_applicants_last_day') ?? '') >= day) return { ok: true, skipped: 'already sent', day };
+   const { data, error } = await supabase.rpc('admin_new_applicants', { p_day: day, p_days: 1 });
+   if (error) throw new Error(`admin_new_applicants: ${error.message}`);
+   const list = rankApplicants((data as ApplicantsDay).people, now.getTime());
+   const text = applicantsText(list, day);
+   if (opts.dry) return { ok: true, dry: true, day, people: list.length, text };
+   if (text) {
+      const chatId = setting('new_applicants_chat_id') || setting('prescreen_chat_id');
+      if (!chatId) return { ok: false, error: 'new_applicants_chat_id / prescreen_chat_id not set' };
+      const parts = postParts(text);
+      const keyboard = [[{ text: 'Open the full list', url: `${APPLICANTS_URL}?day=${day}` }], ...applicantButtons(list)];
+      for (const [i, part] of parts.entries()) await sendTelegramMessage(chatId, part, i === parts.length - 1 ? { inlineKeyboard: keyboard } : {});
+   }
+   // An older day sent again by hand never moves it back.
+   if (day > (setting('new_applicants_last_day') ?? '')) await supabase.from('telegram_bot_settings').upsert({ key: 'new_applicants_last_day', value: day }, { onConflict: 'key' });
+   return { ok: true, day, people: list.length, sent: Boolean(text) };
+};
+
 // { event: 'signal_report', dry? }: which signals at funding (AI pre-screen, income doc, call, referral…)
 // went with on-time repayment (public.loan_signal_rows, _shared/signalReport.ts). Sent every Monday after
 // the due list; dry = return the text without sending.
@@ -420,13 +448,30 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers: corsHeaders });
    }
 
+   const body = await req.json().catch(() => ({}));
+   // Admin → New applicants: read with the admin's own sign-in, so public.admin_new_applicants decides who may see it.
+   if (body.event === 'new_applicants' && body.view === true) {
+      const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      try {
+         const caller = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_ANON_KEY') ?? '', {
+            global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } }
+         });
+         const { data, error } = await caller.rpc('admin_new_applicants', { p_day: isDay(body.day) ? body.day : bangkokDay(new Date()).key });
+         if (error) return json({ error: error.code === '42501' ? 'Admins only' : 'failed' }, error.code === '42501' ? 403 : 500);
+         const got = data as ApplicantsDay;
+         return json({ day: got.day, days: got.days, people: rankApplicants(got.people, Date.now()) });
+      } catch (err) {
+         console.error('new_applicants page failed', err instanceof Error ? err.message : err);
+         return json({ error: 'failed' }, 500);
+      }
+   }
+
    // Scheduler only: with the public anon key, anyone could re-send the digest to every borrower.
    const authClient = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
    if (!(await isInternalRequest(authClient, req))) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: corsHeaders });
    }
 
-   const body = await req.json().catch(() => ({}));
    if (body.event === 'unsent_requests') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       // This runs every 15 minutes, so it also watches the credit of Gemini (once an hour) and the backup AI. Never throws.
@@ -500,6 +545,15 @@ serve(async (req) => {
          return new Response(JSON.stringify(await sendBillsDue(svc, body.dry === true)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       } catch (err) {
          console.error('bills failed', err instanceof Error ? err.message : err);
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+      }
+   }
+   if (body.event === 'new_applicants') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      try {
+         return new Response(JSON.stringify(await sendNewApplicants(svc, { day: body.day, dry: body.dry === true, force: body.force === true })), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      } catch (err) {
+         console.error('new_applicants failed', err instanceof Error ? err.message : err);
          return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
       }
    }
