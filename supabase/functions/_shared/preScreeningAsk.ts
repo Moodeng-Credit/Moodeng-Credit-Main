@@ -52,6 +52,7 @@ import {
    aiMadeEvidence,
    answerPhotos,
    answerTexts,
+   askedOnPage,
    autoRejectMode,
    closeRound,
    type FollowupAnswer,
@@ -1011,6 +1012,8 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       const fake = aiMadeEvidence(latePapersOf(row.income_files).length && row.grade ? { ...row.grade, income: null } : row.grade);
       const rejectMode = autoRejectMode(await setting(svc, 'prescreen_auto_reject'));
       if (fake && rejectMode !== 'off' && (await autoRejectPreScreening(svc, row, card, fake, rejectMode))) return;
+      // The team asked them on their page: a person decides, and nothing more is asked here.
+      if (askedOnPage(row.asks)) return;
       const { data: askSetting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'prescreen_auto_ask_below').maybeSingle();
       const bar = autoAskThreshold((askSetting as { value?: string | null } | null)?.value);
       // At or above the auto ✅ bar (80), holds that are only about the proof no longer wait for a person (George
@@ -1878,10 +1881,18 @@ const AUTO_DECLINE_AFTER_MS = 2 * HOUR;
  * 2026-11-21). Pure.
  */
 export const autoDeclineDue = (
-   r: { status: string; user_id: string | null; graded_at: string | null; medical?: MedicalRead | null; answers?: unknown },
+   r: {
+      status: string;
+      user_id: string | null;
+      graded_at: string | null;
+      medical?: MedicalRead | null;
+      answers?: unknown;
+      asks?: Record<string, unknown> | null;
+   },
    now: number
 ) =>
    r.status === 'graded' &&
+   !askedOnPage(r.asks) &&
    !!r.user_id &&
    !!r.graded_at &&
    now - Date.parse(r.graded_at) >= AUTO_DECLINE_AFTER_MS &&

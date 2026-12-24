@@ -170,7 +170,7 @@ export const sendProofRequest = async (supabase: SupabaseClient, id: string, aga
    const added = addedSince(row.items as Item[], row.sent_at);
    const why = await loadWhyAgain(supabase, (added.length ? added : row.items) as Item[], row.papers);
    const msg = again
-      ? againMessage(row.items as Item[])
+      ? againMessage(row.review === 'ask_again' && row.review_note ? [{ label: row.review_note }] : (row.items as Item[]))
       : added.length
       ? sendMessage(added, null, PAPERS_RULE, why)
       : sendMessage(row.items as Item[], row.review === 'ask_again' ? row.review_note : null, row.created_by ?? null, why);

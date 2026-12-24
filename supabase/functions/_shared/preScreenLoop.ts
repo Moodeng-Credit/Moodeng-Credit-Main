@@ -75,6 +75,15 @@ export const toRoundRead = (raw: unknown): RoundRead | null => {
    };
 };
 
+/**
+ * "Ask them" on New applicants (applicantAsk.ts): a person of the team asked, on their own page. From then on only the
+ * team decides: no more questions on Messenger, no automatic yes, no automatic no. "Ask more" on the card starts the
+ * loop again.
+ */
+export const ASKED_ON_PAGE = 'you asked them on their page';
+export const askedOnPage = (asks: Record<string, unknown> | null | undefined): boolean =>
+   (asks?._loop as Partial<LoopState> | null | undefined)?.stopped === ASKED_ON_PAGE;
+
 /** The loop so far, from pre_screenings.asks._loop (or a fresh one at the grade's score). Pure. */
 export const loopOf = (asks: Record<string, unknown> | null | undefined, gradeScore: number | null): LoopState => {
    const l = (asks?._loop ?? null) as Partial<LoopState> | null;

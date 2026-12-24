@@ -12,7 +12,8 @@ export const ASK_MAX = 400;
 
 /** What the board gets for one person: a question to look over, the one they still have not answered, or why not now. */
 export type AskDraft =
-   | { ok: true; options: AskQuestion[]; again: null }
+   /** answered = what they said to our last question, when nobody had seen it as the list loaded. */
+   | { ok: true; options: AskQuestion[]; again: null; answered?: string }
    | { ok: true; options: []; again: { asked: string; items: string[] } }
    | { ok: false; why: string };
 export type AskSent = { ok: true; ways: string[]; text: string } | { ok: false; why: string };
@@ -21,12 +22,9 @@ const list = (items: unknown) => (Array.isArray(items) ? (items as Array<{ id?: 
 /** A link that only holds our question to an applicant. */
 export const isApplicantAsk = (items: unknown): boolean => list(items).length > 0 && list(items).every((i) => i?.id === ASK_ITEM);
 
-/** One line, no long dashes, and never "send it here on Messenger": they answer on their page. */
-export const cleanAsk = (text: string): string =>
+/** One line, no long dashes. The words stay the words: what the admin typed goes out as they typed it. */
+export const tidyAsk = (text: string): string =>
    text
-      .replace(/\s*\b(?:(?:right )?here |by replying )?(?:on|in|via|through) (?:Messenger|this chat|the chat|chat)\b(?: here)?/gi, '')
-      .replace(/\s*\b(?:dito )?sa (?:Messenger|chat)\b(?: na ito)?/gi, '')
-      .replace(/\s*(?:di sini )?(?:lewat|melalui|di) (?:Messenger|chat)\b(?: ini)?/gi, '')
       .replace(/\s*—\s*/g, ', ')
       .replace(/\s+/g, ' ')
       .replace(/ ([,.?!])/g, '$1')
@@ -34,6 +32,15 @@ export const cleanAsk = (text: string): string =>
       .replace(/([^.])\.\.(?!\.)/g, '$1.')
       .trim()
       .slice(0, ASK_MAX);
+
+/** The AI's words: also never "send it here on Messenger", because they answer on their page. */
+export const cleanAsk = (text: string): string =>
+   tidyAsk(
+      text
+         .replace(/\s*\b(?:(?:right )?here |by replying )?(?:on|in|via|through) (?:Messenger|this chat|the chat|chat)\b(?: here)?/gi, '')
+         .replace(/\s*\b(?:dito )?sa (?:Messenger|chat)\b(?: na ito)?/gi, '')
+         .replace(/\s*(?:di sini )?(?:lewat|melalui|di) (?:Messenger|chat)\b(?: ini)?/gi, '')
+   );
 
 const PAPERS =
    'screenshots?|screens|photos?|pictures?|images?|selfie|payslips?|pay slips?|statements?|history|receipts?|certificates?|contract|permit|IDs?(?! (?:number|no))|COE|PDF|files?|documents?|letter|videos?|recording|bills?|proof';
@@ -43,6 +50,11 @@ const SHARE = 'share|provide|give us|add an?';
 const NOT_WORDS = '(?! (?:us |with us )?(?:more|a bit|a little|about|how|who|why|what|when|where|which|if|whether)\\b)';
 const asksToSend = new RegExp(`\\b(?:${SEND})\\b${NOT_WORDS}`, 'i');
 const asksToShare = new RegExp(`\\b(?:${SHARE})\\b${NOT_WORDS}`, 'i');
+/** "We need your latest payslip", "Can we see your GCash history?": the paper comes right after. */
+const weNeed = new RegExp(
+   `\\b(?:we (?:\\w+ )?need(?: to see)?|(?:can|could|may) we (?:please )?see) (?:your|a|an|the|one|both) (?:[\\w-]+ ){0,2}(?:${PAPERS})\\b`,
+   'i'
+);
 const theyGive = new RegExp(`\\b(?:you (?:\\w+ )?(?:${SEND}|${SHARE}|take)|your share)\\b`, 'gi');
 const namesPaper = new RegExp(`\\b(?:${PAPERS})\\b`, 'i');
 /**
@@ -51,16 +63,17 @@ const namesPaper = new RegExp(`\\b(?:${PAPERS})\\b`, 'i');
  * Wrong here = no photo button on their page, or one they have no use for.
  */
 export const kindOf = (en: string): AskKind =>
-   namesPaper.test(en) &&
-   (en.match(/[^.?!]+[.?!]*/g) ?? []).some((sentence) => {
-      const said = sentence
-         .trim()
-         .replace(/\b(?:(?:can|could|would|will) you|you (?:can|could))\b/gi, 'please')
-         .replace(theyGive, 'you');
-      if (!/\bplease\b/i.test(said) && /^(?:who|what|why|how|when|where|which|did|do|does|is|are|was|were|has|have)\b/i.test(said))
-         return false;
-      return asksToSend.test(said) || (asksToShare.test(said) && namesPaper.test(said));
-   })
+   weNeed.test(en) ||
+   (namesPaper.test(en) &&
+      (en.match(/[^.?!]+[.?!]*/g) ?? []).some((sentence) => {
+         const said = sentence
+            .trim()
+            .replace(/\b(?:(?:can|could|would|will) you|you (?:can|could))\b/gi, 'please')
+            .replace(theyGive, 'you');
+         if (!/\bplease\b/i.test(said) && /^(?:who|what|why|how|when|where|which|did|do|does|is|are|was|were|has|have)\b/i.test(said))
+            return false;
+         return asksToSend.test(said) || (asksToShare.test(said) && namesPaper.test(said));
+      }))
       ? 'proof'
       : 'question';
 
@@ -69,9 +82,9 @@ export const askItem = (q: AskQuestion) => ({ id: ASK_ITEM, kind: q.kind, label:
 /** What the browser sent, or null when it is not a question we can send. */
 export const readAsk = (raw: unknown): AskQuestion | null => {
    const q = (raw ?? {}) as { en?: unknown; local?: unknown; kind?: unknown };
-   const en = typeof q.en === 'string' ? cleanAsk(q.en) : '';
+   const en = typeof q.en === 'string' ? tidyAsk(q.en) : '';
    if (en.length < ASK_MIN) return null;
-   const local = typeof q.local === 'string' ? cleanAsk(q.local) : '';
+   const local = typeof q.local === 'string' ? tidyAsk(q.local) : '';
    return { en, local: local || null, kind: q.kind === 'proof' ? 'proof' : 'question' };
 };
 
@@ -84,12 +97,13 @@ export const askMessage = (item: { kind?: string; label: string }) => ({
 export const askButton = (kind: string | undefined) => (kind === 'proof' ? 'Send it' : 'Answer');
 
 /** Asked before and never answered: the same link once more. */
-export const againMessage = (items: Array<{ kind?: string; label: string }>) => {
+export const againMessage = (items: Array<{ id?: string; kind?: string; label: string }>) => {
    const labels = items.slice(0, 3).map((i) => i.label.replace(/[.]$/, ''));
    const more = items.length - labels.length;
+   const what = `${labels.join('; ')}${more > 0 ? `; and ${more} more` : ''}`;
    return {
       title: 'We are still waiting for your answer 💬',
-      body: `${WAITING} We still need: ${labels.join('; ')}${more > 0 ? `; and ${more} more` : ''}. It takes about ${items.length > 1 ? '2 minutes' : '1 minute'}, no sign-in needed.`
+      body: `${WAITING} ${isApplicantAsk(items) ? 'We asked' : 'We still need'}: ${what}${/[?!]$/.test(what) ? '' : '.'} It takes about ${items.length > 1 ? '2 minutes' : '1 minute'}, no sign-in needed.`
    };
 };
 
@@ -129,8 +143,13 @@ export type AskLink = {
    sent_at: string | null;
    submitted_at: string | null;
    expires_at: string;
+   review?: string | null;
+   review_note?: string | null;
 };
-export const ASK_LINK_FIELDS = 'user_id, items, answers, files, status, created_at, sent_at, submitted_at, expires_at';
+export const ASK_LINK_FIELDS = 'user_id, items, answers, files, status, created_at, sent_at, submitted_at, expires_at, review, review_note';
+/** "Ask again" on the proof page: the same link, open once more, with what is still missing in the team's own words. */
+export const linkNote = (l: Pick<AskLink, 'status' | 'review' | 'review_note'>): string | null =>
+   l.status === 'open' && l.review === 'ask_again' ? l.review_note?.trim() || null : null;
 export const linkIsOpen = (l: Pick<AskLink, 'status' | 'expires_at'>, now: number) => l.status === 'open' && Date.parse(l.expires_at) > now;
 export const linkAskedAt = (l: Pick<AskLink, 'sent_at' | 'created_at'>) => l.sent_at ?? l.created_at;
 export const linkLabels = (items: unknown): string[] =>

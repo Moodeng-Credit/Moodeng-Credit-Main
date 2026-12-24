@@ -7,7 +7,7 @@
 // - The order is how much is PROVEN and how little is open: job, pay seen, a history without betting, money left. It is
 //   not a guess about who pays back (none of our scores could tell that so far), so no number is shown, only the place.
 // - Nothing here approves, turns down or messages anyone. Pure.
-import { type AskLink, askedWhen, isApplicantAsk, linkAnswer, linkAskedAt, linkIsOpen, linkLabels } from './applicantAskWords.ts';
+import { type AskLink, askedWhen, isApplicantAsk, linkAnswer, linkAskedAt, linkIsOpen, linkLabels, linkNote } from './applicantAskWords.ts';
 import type { GoalCheck, GoalCheckFailed } from './goalCheck.ts';
 import { isCheckFlag } from './goalCheck.ts';
 import { BANDS, type BandId, type IntakeAnswers, type IntakeRead } from './intakeCards.ts';
@@ -242,7 +242,7 @@ const standingOf = (r: ApplicantRow, group: Group, now: number): Applicant['stan
    if (s?.decision === 'good') return { tone: 'good', text: r.call_at ? 'Good fit, call booked' : 'Good fit' };
    if (group === 'started') return { tone: 'plain', text: 'Not finished' };
    if (group === 'signed_up') return { tone: 'plain', text: 'Signed up' };
-   if (s?.status === 'failed') return { tone: 'warn', text: 'Our check failed: look yourself' };
+   if (s?.status === 'failed') return { tone: 'warn', text: FAILED };
    if (s?.status === 'sent') return { tone: 'plain', text: 'Being checked' };
    // Answered = their reply to this question was read or thanked for, or the questions were stopped (preScreenLoop.ts).
    const asked = s?.asked_at ? Date.parse(s.asked_at) : NaN;
@@ -252,6 +252,7 @@ const standingOf = (r: ApplicantRow, group: Group, now: number): Applicant['stan
 };
 
 const WAITS = 'Waiting for your yes or no';
+const FAILED = 'Our check failed: look yourself';
 /**
  * What we asked them through a link (the board's "Ask them", or the team's own proof link) and what came back, on the
  * people nobody decided yet. Asking never takes someone off the board. Pure.
@@ -264,21 +265,25 @@ export const withAsks = (list: Applicant[], links: AskLink[], now: number): Appl
    }
    return list.map((a) => {
       const link = newest.get(a.userId);
-      if (!link || (a.group !== 'good' && a.group !== 'ask') || (a.standing.text !== WAITS && !/^We asked them/.test(a.standing.text))) return a;
-      const what = linkLabels(link.items).join('; ');
+      if (!link || (a.group !== 'good' && a.group !== 'ask') || (a.standing.text !== WAITS && a.standing.text !== FAILED && !/^We asked them/.test(a.standing.text))) return a;
+      const note = linkNote(link);
+      const what = [...linkLabels(link.items), ...(note ? [`then: ${note}`] : [])].join('; ');
+      const answer = link.submitted_at ? short(linkAnswer(link), 500) || 'Open the person to see it' : null;
+      const when = `Asked ${note ? 'again ' : ''}${askedWhen(linkAskedAt(link), now)}`;
       if (linkIsOpen(link, now))
-         return {
-            ...a,
-            standing: { tone: 'plain', text: `Asked ${askedWhen(linkAskedAt(link), now)}, no answer yet` },
-            page: { asked: short(what, 300), answer: null }
-         };
-      if (link.status === 'submitted' && link.submitted_at)
+         return { ...a, standing: { tone: 'plain', text: `${when}, no answer yet` }, page: { asked: short(what, 300), answer } };
+      const ours = isApplicantAsk(link.items);
+      // Ours stays in view after "OK" on the proof page (reviewed): the yes or no is still to come.
+      if (link.submitted_at && (link.status === 'submitted' || (ours && link.status === 'reviewed')))
          return {
             ...a,
             // A link of another kind (the papers for a loan request) does not change what we wait for.
-            standing: isApplicantAsk(link.items) ? { tone: 'warn', text: 'They answered: your yes or no' } : a.standing,
-            page: { asked: short(what, 300), answer: short(linkAnswer(link), 500) || 'Open the person to see it' }
+            standing: ours ? { tone: 'warn', text: 'They answered: your yes or no' } : a.standing,
+            page: { asked: short(what, 300), answer }
          };
+      // The link ran out: that they never answered is worth knowing before a yes or no.
+      if (link.status === 'open')
+         return { ...a, standing: { tone: 'warn', text: `${when}, never answered: your yes or no` }, page: { asked: short(what, 300), answer } };
       return a;
    });
 };

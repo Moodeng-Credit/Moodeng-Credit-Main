@@ -10,25 +10,27 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import {
    ASK_LINK_FIELDS,
+   ASK_MIN,
+   type AskDraft,
    askedLine,
    askedWhen,
-   type AskDraft,
    askItem,
    type AskLink,
    type AskQuestion,
    type AskSent,
-   ASK_MIN,
    cleanAsk,
    isApplicantAsk,
    kindOf,
    linkAnswer,
    linkAskedAt,
    linkIsOpen,
-   linkLabels
+   linkLabels,
+   linkNote
 } from './applicantAskWords.ts';
 import { sendEmail } from './email.ts';
 import { isEmailable } from './messengerStuckAlert.ts';
 import { draftPageQuestions, loopActive, type Round } from './preScreeningAsk.ts';
+import { ASKED_ON_PAGE } from './preScreenLoop.ts';
 import { sendProofRequest } from './proofRequests.ts';
 
 const DAY = 86_400_000;
@@ -106,10 +108,18 @@ const loadFacts = async (svc: SupabaseClient, id: string): Promise<AskFacts> => 
    };
 };
 
-/** What links asked them before and what they said, for the question writer. Pure. */
+const noteOrLabels = (l: Link): string[] => {
+   const note = linkNote(l);
+   return note ? [note] : linkLabels(l.items);
+};
+const answeredLinks = (links: Link[]) => links.filter((l) => l.submitted_at);
+/**
+ * What links asked them before and what they said, for the question writer, which never asks the same twice. One they
+ * never answered is left out: what it asked is still the thing to ask. Pure.
+ */
 export const linkRounds = (links: Link[]): Round[] =>
-   [...links].reverse().map((l) => {
-      const answer = l.submitted_at ? linkAnswer(l) : '';
+   [...answeredLinks(links)].reverse().map((l) => {
+      const answer = linkAnswer(l);
       return {
          questions: linkLabels(l.items),
          answers: answer ? [answer] : [],
@@ -124,8 +134,16 @@ export async function draftApplicantAsk(svc: SupabaseClient, id: string, now = D
    const facts = await loadFacts(svc, id);
    const state = askState(facts, now);
    if (state && 'why' in state) return { ok: false, why: state.why };
-   if (state) return { ok: true, options: [], again: { asked: askedWhen(linkAskedAt(state.again), now), items: linkLabels(state.again.items) } };
-   const before = new Set(facts.links.flatMap((l) => linkLabels(l.items)));
+   if (state)
+      return {
+         ok: true,
+         options: [],
+         again: {
+            asked: askedWhen(linkAskedAt(state.again), now),
+            items: noteOrLabels(state.again)
+         }
+      };
+   const before = new Set(answeredLinks(facts.links).flatMap((l) => linkLabels(l.items)));
    const written = await write(svc, id, linkRounds(facts.links));
    const options = written
       .map((q): AskQuestion => {
@@ -133,7 +151,28 @@ export async function draftApplicantAsk(svc: SupabaseClient, id: string, now = D
          return { en: cleanAsk(q.en), local: local && local !== cleanAsk(q.en) ? local : null, kind: kindOf(q.en) };
       })
       .filter((q) => q.en.length >= ASK_MIN && !before.has(q.en));
-   return { ok: true, options, again: null };
+   const last = facts.links[0];
+   const answered = last?.status === 'submitted' && isApplicantAsk(last.items) ? linkAnswer(last) : '';
+   return { ok: true, options, again: null, ...(answered ? { answered } : {}) };
+}
+
+/**
+ * A person of the team asks now, so the automatic questions, the automatic yes and the automatic no stop for them
+ * (preScreenLoop.ts askedOnPage). Null when that is saved, else why nothing may go out.
+ */
+async function handToTeam(svc: SupabaseClient, s: Screen): Promise<string | null> {
+   const { data, error } = await svc
+      .from('pre_screenings')
+      .update({ asks: { ...(s.asks ?? {}), _loop: { ...((s.asks?._loop as object | undefined) ?? {}), stopped: ASKED_ON_PAGE } } })
+      .eq('id', s.id)
+      .is('team_decision', null)
+      .select('id')
+      .maybeSingle();
+   if (error) {
+      console.error('applicant ask: not handed to the team', s.id, error.message);
+      return 'That did not save. Try again.';
+   }
+   return data ? null : 'Someone decided meanwhile. Reload the list.';
 }
 
 /** Email, and a text (no link in it: the phone network blocks those) when nothing else reached them. */
@@ -171,7 +210,13 @@ export async function sendApplicantAsk(
    const person = facts.person!;
    if (state) {
       // The board showed them a new question, but a link went out meanwhile (or the other way round): look again first.
-      if (ask) return { ok: false, why: `They were asked ${askedWhen(linkAskedAt(state.again), now)} and have not answered. Put them back and try again.` };
+      if (ask)
+         return {
+            ok: false,
+            why: `They were asked ${askedWhen(linkAskedAt(state.again), now)} and have not answered. Go back: their card now shows that question.`
+         };
+      const taken = await handToTeam(svc, facts.screen!);
+      if (taken) return { ok: false, why: taken };
       const until = new Date(Math.max(Date.parse(state.again.expires_at), now + OPEN_DAYS * DAY)).toISOString();
       await svc.from('proof_requests').update({ expires_at: until }).eq('id', state.again.id);
       const ways = await reachMore(svc, person, await sendProofRequest(svc, state.again.id, true));
@@ -179,6 +224,8 @@ export async function sendApplicantAsk(
       return { ok: true, ways, text: askedLine(ways, true) };
    }
    if (!ask) return { ok: false, why: 'They answered meanwhile. Reload the list.' };
+   const taken = await handToTeam(svc, facts.screen!);
+   if (taken) return { ok: false, why: taken };
    // An answer the team saw on the board is settled by asking on; a link of another kind nobody looked at stays (next_to).
    const old = facts.links.filter((l) => isApplicantAsk(l.items) && l.status !== 'reviewed').map((l) => l.id);
    if (old.length)

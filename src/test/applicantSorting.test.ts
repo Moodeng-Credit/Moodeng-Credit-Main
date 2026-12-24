@@ -66,6 +66,18 @@ describe('confirming the board', () => {
       expect(out[0].text).toBe('Already turned down by Test host. Nothing changed.');
    });
 
+   it('looks again right before each yes or no: someone may have decided while the ones before went out', async () => {
+      rows
+         .mockReturnValueOnce({ data: [row('s1'), row('s2'), row('s3')], error: null })
+         .mockReturnValueOnce({ data: [row('s2', { team_decision: 'good', team_decided_by: 'Test host' })], error: null })
+         .mockReturnValueOnce({ data: null, error: { message: 'offline' } });
+      const out = await runMoves([move('1', 'yes'), move('2', 'no'), move('3', 'no')]);
+      expect(rpc.mock.calls.map((c) => c[1].p_id)).toEqual(['s1']);
+      expect(out.map((r) => r.ok)).toEqual([true, false, false]);
+      expect(out[1].text).toBe('Already approved by Test host. Nothing changed.');
+      expect(out[2].text).toContain('nothing was sent');
+   });
+
    it('sends nothing when it could not look first', async () => {
       rows.mockReturnValue({ data: null, error: { message: 'offline' } });
       await expect(runMoves([move('1', 'no')])).rejects.toThrow('nothing was sent');

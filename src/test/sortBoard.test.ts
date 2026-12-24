@@ -264,4 +264,44 @@ describe('the board', () => {
       await press(get('sort-confirm')[0]);
       expect(onConfirm.mock.calls[0][0].map((m) => m.userId)).toEqual(['u2']);
    });
+
+   it('typed words that ask for a photo get the photo button, until one is picked by hand', async () => {
+      onDraft.mockResolvedValue(drafts());
+      await tap('Ask them: Test 1');
+      const card = () => get('sort-ask')[0];
+      const picked = () => card().querySelector('.sb-ask-kinds [aria-pressed="true"]')?.textContent?.trim();
+      const field = () => card().querySelector<HTMLElement>('textarea') ?? undefined;
+      await act(async () => field()?.focus());
+      await type(field(), 'What is your job?');
+      expect(picked()).toBe('Typed answer');
+      await type(field(), 'Please send a photo of your ID.');
+      expect(picked()).toBe('Photo or file');
+      await press([...card().querySelectorAll<HTMLElement>('.sb-ask-kinds button')].find((el) => el.textContent?.includes('Typed')));
+      await type(field(), 'Please send a photo of your work ID.');
+      expect(picked()).toBe('Typed answer');
+   });
+
+   it('typing before the draft arrives does not hide that a question of ours is still open', async () => {
+      let answer: (draft: AskDraft) => void = () => undefined;
+      onDraft.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await tap('Ask them: Test 1');
+      await tap('Write the question for Test 1 yourself');
+      await type(get('sort-ask')[0].querySelector<HTMLElement>('textarea') ?? undefined, 'Where do you work now?');
+      await act(async () => answer({ ok: true, options: [], again: { asked: 'on Thu 17 Dec', items: ['Your payslip'] } }));
+      expect(get('sort-ask')[0].textContent).toContain('no answer yet. Confirm sends it again');
+   });
+
+   it('a question that did not go out is looked at again, and typed words are kept', async () => {
+      onDraft.mockResolvedValueOnce(drafts('Who pays you each month?'));
+      await tap('Ask them: Test 3');
+      onDraft.mockResolvedValueOnce({ ...drafts('What is the loan for?'), answered: '“My cousin”' } as AskDraft);
+      await press(get('sort-review')[0]);
+      readIt();
+      await press(get('sort-confirm')[0]);
+      await press(get('sort-close')[0]);
+      expect(onDraft.mock.calls).toEqual([['s3'], ['s3']]);
+      expect(sideOf('Test 3')).toBe('ask');
+      expect(get('sort-ask')[0].textContent).toContain('Who pays you each month?');
+      expect(get('sort-ask')[0].textContent).toContain('They answered your last question: “My cousin”');
+   });
 });

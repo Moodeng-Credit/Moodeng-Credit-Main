@@ -97,7 +97,19 @@ export const runMoves = async (moves: SortMove[], onResult?: (result: SortResult
    const now = await readNow(moves.map((m) => m.screenId));
    const results: SortResult[] = [];
    for (const move of moves) {
-      const taken = alreadyDecided(now.get(move.screenId));
+      let row = now.get(move.screenId);
+      // The ones before took a while: someone may have decided this one meanwhile. (A question is checked by the server.)
+      if (results.length && move.side !== 'ask') {
+         try {
+            row = (await readNow([move.screenId])).get(move.screenId);
+         } catch {
+            const missed = { userId: move.userId, ok: false, text: 'Could not check them first, so nothing was sent. Try again.' };
+            results.push(missed);
+            onResult?.(missed);
+            continue;
+         }
+      }
+      const taken = alreadyDecided(row);
       let result: SortResult;
       if (taken) result = { userId: move.userId, ok: false, text: taken };
       else if (move.side === 'ask') result = await sendAsk(move);

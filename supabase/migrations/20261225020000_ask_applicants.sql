@@ -4,7 +4,7 @@
 --   1. the text for people no app, chat or notification reaches (no link in it: the phone network blocks those)
 --   2. a yes or no closes the question, so it never parks the loan request of someone who was approved
 --   3. the app's "We need 1 thing from you" card knows a question from a paper
--- Only adds. Undo: drop the trigger and the three new functions; an unknown 'kind' is ignored by the app.
+-- Only adds. Undo: drop the two triggers and the three new functions; an unknown 'kind' is ignored by the app.
 
 -- ── 1. the text ─────────────────────────────────────────────────────────────────────────────────────
 create or replace function private.prescreen_ask_sms(p_user uuid)
@@ -67,16 +67,22 @@ revoke all on function public.prescreen_ask_sms(uuid) from public, anon, authent
 grant execute on function public.prescreen_ask_sms(uuid) to service_role;
 
 -- ── 2. a yes or no closes the question ──────────────────────────────────────────────────────────────
+-- Also when the account itself is approved or turned down another way (missed calls, betting, a linked account): a
+-- turned-down person must not read "your application is waiting, not rejected" on their link.
 create or replace function app_private.close_applicant_asks()
  returns trigger
  language plpgsql
  security definer
  set search_path to ''
 as $$
+declare
+  v_row jsonb := to_jsonb(new);
+  v_user uuid;
 begin
+  v_user := (case when tg_table_name = 'users' then v_row->>'id' else v_row->>'user_id' end)::uuid;
   update public.proof_requests p
-     set status = 'reviewed', reviewed_at = now(), reviewed_by = coalesce(new.team_decided_by, 'team')
-   where p.user_id = new.user_id and p.status in ('open', 'submitted') and jsonb_typeof(p.items) = 'array'
+     set status = 'reviewed', reviewed_at = now(), reviewed_by = coalesce(v_row->>'team_decided_by', 'team')
+   where p.user_id = v_user and p.status in ('open', 'submitted') and jsonb_typeof(p.items) = 'array'
      and p.items @> '[{"id": "applicant_ask"}]'
      -- a paper the loan request needs was added to the same link: that one still counts
      and not exists (select 1 from jsonb_array_elements(p.items) i where i->>'id' is distinct from 'applicant_ask');
@@ -93,6 +99,13 @@ drop trigger if exists pre_screenings_close_asks on public.pre_screenings;
 create trigger pre_screenings_close_asks
   after update of team_decision on public.pre_screenings
   for each row when (new.team_decision is not null and old.team_decision is null and new.user_id is not null)
+  execute function app_private.close_applicant_asks();
+
+drop trigger if exists users_close_asks on public.users;
+create trigger users_close_asks
+  after update of loan_access_status on public.users
+  for each row when (new.loan_access_status is distinct from old.loan_access_status
+                     and new.loan_access_status::text in ('approved', 'rejected'))
   execute function app_private.close_applicant_asks();
 
 -- ── 3. my_info_needed: the same as before, plus each item's kind ────────────────────────────────────

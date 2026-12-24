@@ -1,10 +1,23 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { askState, draftApplicantAsk, linkRounds, sendApplicantAsk } from './applicantAsk.ts';
-import { ASK_ITEM, askedLine, askedWhen, askMessage, cleanAsk, isApplicantAsk, kindOf, readAsk } from './applicantAskWords.ts';
+import {
+   againMessage,
+   ASK_ITEM,
+   askedLine,
+   askedWhen,
+   askMessage,
+   cleanAsk,
+   isApplicantAsk,
+   kindOf,
+   readAsk
+} from './applicantAskWords.ts';
 import { fakeSvc } from './fakeSvc.test-helper.ts';
+import { AI_CHECK_FAILED, heldDue } from './heldAsk.ts';
 import { withAsks } from './newApplicants.ts';
 import type { Applicant } from './newApplicantsList.ts';
+import { autoDeclineDue } from './preScreeningAsk.ts';
+import { ASKED_ON_PAGE, askedOnPage, loopOf } from './preScreenLoop.ts';
 
 const PROOF_ASK =
    'You told us ₱20,000 but your proof shows ₱9,000. Please send screenshots of the other account or app where the rest arrives, for the whole last month.';
@@ -113,6 +126,7 @@ Deno.test('the draft saves and sends nothing, tells the AI what was answered, an
    assertEquals(got, {
       ok: true,
       again: null,
+      answered: '“For a phone”',
       options: [
          { en: 'Please send screenshots of your GCash history, the whole last month.', local: null, kind: 'proof' },
          { en: 'Who pays you each month?', local: null, kind: 'question' }
@@ -140,7 +154,91 @@ Deno.test('Confirm saves one question and sends its link; nothing is decided', a
    const saved = svc.rows.proof_requests[0] as { items: unknown; created_by: string; sent_via: string[] };
    assertEquals(saved.items, [{ id: ASK_ITEM, kind: 'question', label: 'Who pays you each month?' }]);
    assertEquals([saved.created_by, saved.sent_via], ['Test Host', ['Telegram']]);
-   assertEquals(new Set(svc.writes.map((w) => w.table)), new Set(['proof_requests']));
+   // Nothing is decided; the automatic questions, yes and no stop for them (preScreenLoop.ts askedOnPage).
+   const marked = svc.writes.filter((w) => w.table === 'pre_screenings').map((w) => w.values);
+   assertEquals(marked, [{ asks: { _loop: { stopped: ASKED_ON_PAGE } } }]);
+   assertEquals(new Set(svc.writes.map((w) => w.table)), new Set(['proof_requests', 'pre_screenings']));
+});
+
+Deno.test('once the team asked, only the team decides', () => {
+   const asks = { _loop: { score: 61, failed: 1, stopped: ASKED_ON_PAGE } };
+   const costs = { status: 'graded', user_id: 'u1', graded_at: ago(5), medical: { severity: 'high' } as never };
+   assertEquals([autoDeclineDue(costs, NOW), autoDeclineDue({ ...costs, asks }, NOW)], [true, false]);
+   const held = {
+      status: 'graded',
+      user_id: 'u1',
+      team_decision: null,
+      team_card: { chat: 1, msg: 1 },
+      graded_at: ago(5),
+      followup_sent_at: null,
+      auto_check: { stage: 'grade', result: 'held', score: 90, bar: 80, flags: [AI_CHECK_FAILED], at: ago(3) } as never
+   };
+   assertEquals([heldDue(held, [], NOW), heldDue({ ...held, asks }, [], NOW)], [true, false]);
+   assertEquals([askedOnPage(null), askedOnPage({ _loop: { stopped: 'red flag' } }), askedOnPage(asks)], [false, false, true]);
+   // What the loop knew is kept: "Ask more" on the card starts it again from there.
+   assertEquals(loopOf(asks, 40).score, 61);
+});
+
+Deno.test('someone decided in the same moment: no question goes out', async () => {
+   const svc = svcWith();
+   const from = svc.from;
+   // The yes lands between our look and our write.
+   svc.from = (table: string) => {
+      if (table === 'intake_interviews') svc.rows.pre_screenings[0].team_decision = 'good';
+      return from(table);
+   };
+   const before = { ...svc.rows.pre_screenings[0] };
+   svc.rows.pre_screenings[0] = before;
+   const out = await caught(async () => {
+      const got = await sendApplicantAsk(
+         svc as never,
+         's1',
+         { en: 'Who pays you each month?', local: null, kind: 'question' },
+         'Test Host',
+         NOW
+      );
+      assertEquals(got.ok, false);
+   });
+   assertEquals([out, svc.rows.proof_requests], [[], []]);
+});
+
+Deno.test('asked again from the proof page: the note goes out, and the first answer stays in view', async () => {
+   const more = {
+      submitted_at: ago(60),
+      answers: { [ASK_ITEM]: { text: 'For a phone' } },
+      review: 'ask_again',
+      review_note: 'Which phone shop is it?',
+      sent_at: ago(48)
+   };
+   const svc = svcWith([link(more)]);
+   const draft = await draftApplicantAsk(svc as never, 's1', NOW, () => Promise.resolve([]));
+   assertEquals(draft.ok && draft.again?.items, ['Which phone shop is it?']);
+   const out = await caught(async () => {
+      assert((await sendApplicantAsk(svc as never, 's1', null, 'Test Host', NOW)).ok);
+   });
+   assert(out[0].includes('We still need: Which phone shop is it? It takes'), out[0]);
+   const person = {
+      userId: 'u1',
+      group: 'ask',
+      standing: { tone: 'warn', text: 'Our check failed: look yourself' },
+      asked: null
+   } as unknown as Applicant;
+   const [open] = withAsks([person], [link(more)] as never, NOW);
+   assertEquals(open.standing.text, 'Asked again on Tue 22 Dec, no answer yet');
+   assertEquals(open.page, { asked: 'What will you use the loan for?; then: Which phone shop is it?', answer: '“For a phone”' });
+   const [late] = withAsks([person], [link({ ...more, expires_at: ago(1) })] as never, NOW);
+   assertEquals([late.standing.text.includes('never answered'), late.page?.answer], [true, '“For a phone”']);
+});
+
+Deno.test('typed words go out as typed; only the AI is told not to say Messenger', () => {
+   const typed = 'Do you sell your products on Messenger or Shopee?';
+   assertEquals(readAsk({ en: typed })?.en, typed);
+   assertEquals(readAsk({ en: 'Do you get your orders in chat or in person?' })?.en, 'Do you get your orders in chat or in person?');
+   assertEquals(
+      againMessage([item('What is your job?')]).body,
+      'Your application is waiting, not rejected. We asked: What is your job? It takes about 1 minute, no sign-in needed.'
+   );
+   assert(againMessage([{ id: 'papers_bill', label: 'Your electric bill.' }]).body.includes('We still need: Your electric bill. It takes'));
 });
 
 Deno.test('asking on settles the old answer; a link of another kind nobody looked at stays', async () => {
@@ -222,7 +320,10 @@ Deno.test('the words: one line, no chat, no long dash; a file only when one is a
       'Can you take a live selfie with your company ID?',
       'Your GCash statement doesn’t show your name, so could you please send a screenshot of your GCash profile?',
       'Could you send a quick photo of your work setup, and share what other side job helps you repay?',
-      'Nothing shows between Nov 21 and Dec 5, so please send screenshots of those dates too.'
+      'Nothing shows between Nov 21 and Dec 5, so please send screenshots of those dates too.',
+      'We need your latest payslip.',
+      'Can we see your GCash history for November?',
+      'How are you paid, and can we see your payslip?'
    ])
       assertEquals(kindOf(en), 'proof', en);
    for (const en of [
@@ -231,6 +332,8 @@ Deno.test('the words: one line, no chat, no long dash; a file only when one is a
       'Please share how much your bills are each month.',
       'Please tell us why you send money to this person in your history.',
       'What is your company ID number?',
+      'We need the name of your boss on the payslip.',
+      'We need to know why your payslip shows two dates.',
       'Your payslip says XML Operator. Please share your exact job title.',
       'Your statement shows two loans. Please tell us how much is left on each.',
       'Your payslip shows deductions leaving about ₱1,800 take-home pay, so how much do you usually have left?',
@@ -284,10 +387,47 @@ Deno.test('the list shows what was asked and what came back, and nobody leaves i
    assertEquals([got[2].page, got[3].page], [undefined, undefined]);
 });
 
-Deno.test('earlier links are told oldest first', () => {
+Deno.test('earlier links are told oldest first, one never answered is not told', () => {
+   const answered = { status: 'reviewed', submitted_at: ago(5) };
    assertEquals(
-      linkRounds([link({ items: [item('Second?')] }), link({ items: [item('First?')] })] as never).map((r) => r.questions[0]),
+      linkRounds([
+         link({ items: [item('Never answered?')] }),
+         link({ items: [item('Second?')], ...answered }),
+         link({ items: [item('First?')], ...answered })
+      ] as never).map((r) => r.questions[0]),
       ['First?', 'Second?']
+   );
+});
+
+Deno.test('a question they never answered can be asked again once its link ran out', async () => {
+   const svc = svcWith([link({ expires_at: ago(1) })]);
+   let told: unknown = null;
+   const got = await draftApplicantAsk(svc as never, 's1', NOW, (_svc, _id, rounds) => {
+      told = rounds;
+      return Promise.resolve([q('What will you use the loan for?')]);
+   });
+   assertEquals(told, []);
+   assertEquals(got.ok && got.options.map((o) => o.en), ['What will you use the loan for?']);
+});
+
+Deno.test('the board keeps an answer the team pressed OK on, and says when nobody answered', () => {
+   const person = (userId: string) =>
+      ({ userId, group: 'ask', standing: { tone: 'warn', text: 'Waiting for your yes or no' }, asked: null }) as unknown as Applicant;
+   const got = withAsks(
+      [person('u1'), person('u2')],
+      [
+         link({ status: 'reviewed', submitted_at: ago(1), answers: { [ASK_ITEM]: { text: 'My cousin' } } }),
+         link({ user_id: 'u2', expires_at: ago(1), sent_at: ago(24 * 7) })
+      ] as never,
+      NOW
+   );
+   assertEquals(
+      got.map((a) => a.standing.text),
+      ['They answered: your yes or no', 'Asked on Thu 17 Dec, never answered: your yes or no']
+   );
+   assertEquals(
+      got.map((a) => a.page?.answer),
+      ['“My cousin”', null]
    );
 });
 

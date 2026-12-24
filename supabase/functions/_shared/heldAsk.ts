@@ -6,6 +6,7 @@
 // was down, a paper not read yet) is checked again by itself.
 //
 // Pure rules only; the I/O is in preScreeningAsk.ts and heldAgain.ts.
+import { askedOnPage } from './preScreenLoop.ts';
 
 /** The AI red-flag check's codes, as the team reads them. */
 export const FLAG_LABEL: Record<string, string> = {
@@ -102,6 +103,7 @@ export type HeldRow = {
    graded_at: string | null;
    followup_sent_at: string | null;
    auto_check: AutoCheck;
+   asks?: Record<string, unknown> | null;
 };
 /**
  * Run the check again for this one? Held only by our own failures, and those are over (`nowPlain` = the flags the row
@@ -110,7 +112,7 @@ export type HeldRow = {
  */
 export const heldDue = (r: HeldRow, nowPlain: string[], now: number): boolean => {
    const c = r.auto_check;
-   if (r.status !== 'graded' || r.team_decision || !r.user_id || !r.team_card || r.followup_sent_at) return false;
+   if (r.status !== 'graded' || r.team_decision || !r.user_id || !r.team_card || r.followup_sent_at || askedOnPage(r.asks)) return false;
    if (c?.stage !== 'grade' || c.result !== 'held' || (c.runs ?? 1) >= MAX_RUNS) return false;
    if (!r.graded_at || now - Date.parse(r.graded_at) > RUN_AGAIN_DAYS * 86_400_000) return false;
    if (c.at && now - Date.parse(c.at) < GAP_MS) return false;
