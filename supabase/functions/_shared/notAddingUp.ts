@@ -580,6 +580,16 @@ function payslip(input: DoubtInput): Found {
          label: DOUBT_LABEL.payslip,
          text: `${heard ? `On video they said ${quoted(heard.said, 110)}, but ${part}.` : `${part}.`}${told ? ` ${upper(told)}.` : ''}`,
          ask: told ? 'Ask if that is it.' : 'Ask what it is.',
+         // A note from the call may explain it already: that one is the team's to look at.
+         ...(told
+            ? {}
+            : {
+                 borrower: {
+                    en: `Your payslip shows ${peso(odd.php)} taken for ${quoted(odd.label, 40)}. What is it for? If it is a loan, how much is left?`,
+                    // FIL: native check
+                    local: `May kaltas na ${peso(odd.php)} sa payslip mo para sa ${quoted(odd.label, 40)}. Para saan ito? Kung utang, magkano pa ang natitira?`
+                 }
+              }),
          file: best.file
       });
    }
