@@ -62,6 +62,7 @@ import OldLoanPlanCard from '@/app/admin/user/OldLoanPlanCard';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
 import PaceRow from '@/app/admin/user/PaceRow';
 import { BUTTON, CARD, Card, Empty, LINK, Pill, Row, Section } from '@/app/admin/user/pageParts';
+import PapersAgreementRow from '@/app/admin/user/PapersAgreementRow';
 import {
    approvedByBackfill,
    bestKyc,
@@ -943,6 +944,7 @@ function Approval({ d }: { d: Dossier }) {
          <IncomeCheckUserRow userId={u.id} />
          <BaseLessonsRow userId={u.id} />
          <PrivacyConsentRow userId={u.id} />
+         <PapersAgreementRow userId={u.id} />
          <StatementsRow userId={u.id} />
          <Row label="Loan cap">
             {d.loan_cap

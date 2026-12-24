@@ -15,6 +15,7 @@ import VideoExcuseHelp from '@/components/VideoExcuseHelp';
 
 import { fetchPrescreenPath, PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate';
 
+import FirstLoanDeal from '@/app/screen/deal/FirstLoanDeal';
 import HippoStory, { preloadHippoStory } from '@/app/screen/HippoStory';
 import IntakeEnd from '@/app/screen/intake/IntakeEnd';
 import IntakeFlow, { type IntakeBoot } from '@/app/screen/intake/IntakeFlow';
@@ -27,6 +28,7 @@ import { useLocalization } from '@/i18n/LocalizationProvider';
 import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
+import { useFirstLoanDeal } from '@/lib/firstLoanDeal';
 import { householdPledgeDoneHere, householdPledgeDoneOnAccount } from '@/lib/householdPledge';
 import type { IntakeFinish } from '@/lib/intake/api';
 import { firstOpenCard, notYetReason, visibleAnswers } from '@/lib/intake/cards';
@@ -874,6 +876,10 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const proofCamera = useRef<HTMLInputElement>(null);
    const coeCamera = useRef<HTMLInputElement>(null);
    const { locale } = useLocalization();
+   // Before the income questions and papers: what a first loan usually is, then the agreement they sign. Not on the way
+   // back in to fix a stopped send.
+   const { deal, done: dealDone } = useFirstLoanDeal(!preview && Boolean(token) && Boolean(intakeBoot));
+   const dealDue = stage === 'intake' && Boolean(intakeBoot) && !needProof && !error && deal !== null;
 
    useEffect(() => {
       if (preview || !token) return;
@@ -923,7 +929,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    }, [preview, token, watched.size]);
 
    // One analytics event per screen they reach, so we see which step people stop at.
-   const stepKey = stage === 'question' ? `q:${questions[index]?.id ?? index}` : stage;
+   const stepKey = stage === 'question' ? `q:${questions[index]?.id ?? index}` : dealDue ? 'before_papers' : stage;
    useEffect(() => {
       if (preview || stage === 'loading') return;
       const q = stage === 'question' ? questions[index] : undefined;
@@ -2268,7 +2274,16 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             ) : null}
 
             {stage === 'intake' && intakeBoot && error ? <p className={errorClass} role="alert">{error}</p> : null}
-            {stage === 'intake' && intakeBoot ? (
+            {dealDue ? (
+               deal ? (
+                  <FirstLoanDeal deal={deal} lang={locale === 'fil' ? 'fil' : 'en'} onBack={leaveIntake} onDone={dealDone} />
+               ) : (
+                  <div className="flex justify-center py-16">
+                     <Loader2 className="size-7 animate-spin text-[#7661f9]" />
+                  </div>
+               )
+            ) : null}
+            {stage === 'intake' && intakeBoot && !dealDue ? (
                <IntakeFlow
                   boot={intakeBoot}
                   interview={interviewOn}
