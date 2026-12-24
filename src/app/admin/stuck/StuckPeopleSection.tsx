@@ -123,7 +123,7 @@ export default function StuckPeopleSection({ preview }: Props) {
          <section className="bento bento-stuck" data-testid="stuck-people">
             <h1>Stuck people</h1>
             <p className="mt-3" data-testid="stuck-off">
-               This list is not switched on yet.
+               This list is not ready yet. It shows here as soon as it is switched on.
             </p>
          </section>
       );

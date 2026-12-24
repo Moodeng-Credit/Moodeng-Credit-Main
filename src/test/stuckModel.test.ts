@@ -159,44 +159,68 @@ describe('stuck people: one row', () => {
 });
 
 describe('stuck people: the facts behind the sentence', () => {
-   it('one row for each fact: a word and the evidence', () => {
-      expect(detailFacts({ missing: ['Electric bill', 'Payslip'], stopped_at: 'video_answers' })).toEqual([
-         { word: 'Missing papers', evidence: 'Electric bill, Payslip' },
-         { word: 'Loan form stopped at', evidence: 'video answers' }
-      ]);
-   });
-
-   it('"answered" and "total" read as one row; a yes or no stays a yes or no', () => {
-      expect(detailFacts({ answered: 2, total: 5, next_kind: 'video' })).toEqual([
-         { word: 'Answered', evidence: '2 of 5' },
-         { word: 'Next thing to do', evidence: 'video' }
-      ]);
-      expect(detailFacts({ answered: false })).toEqual([{ word: 'Answered', evidence: 'No' }]);
-   });
-
-   it('row ids and what the row already says are not facts', () => {
+   it('paper names and days, one row each: a word and the evidence', () => {
       expect(
-         detailFacts({ request_id: 'r-1', amount: 15, hold: 'awaiting_proof', next: 'q3', part: 'send', too_long: true, tries: 2 })
-      ).toEqual([{ word: 'Times our AI tried', evidence: '2' }]);
-   });
-
-   it('times are Bangkok time, days stay days, yes and no are words, empty ones are left out', () => {
-      expect(
-         detailFacts({ call_at: '2026-12-24T06:30:00Z', due: '2027-01-16', asked_twice: true, note: '', nothing: null, list: [] })
+         detailFacts({
+            call_at: '2026-12-24T06:30:00Z',
+            waiting_on_us: ['Payslip'],
+            missing: ['Electric bill', 'GCash history'],
+            sent_at: null
+         })
       ).toEqual([
-         { word: 'Call time', evidence: 'Dec 24, 1:30 PM Bangkok' },
-         { word: 'Due', evidence: 'Jan 16' },
-         { word: 'Asked twice', evidence: 'Yes' }
+         { word: 'Missing papers', evidence: 'Electric bill, GCash history' },
+         { word: 'Waiting for our check', evidence: 'Payslip' },
+         { word: 'Call time', evidence: 'Dec 24, 1:30 PM Bangkok' }
       ]);
    });
 
-   it('a key nobody named and a nested thing still show', () => {
-      expect(detailFacts({ brand_new_fact: 7, inner: { first_try: 'failed', tries: 3 } })).toEqual([
-         { word: 'Brand new fact', evidence: '7' },
-         { word: 'Inner', evidence: 'first try: failed, tries: 3' }
-      ]);
+   it('never prints anything else: what our AI wrote, ids, codes, keys nobody named', () => {
+      const secret = 'something about their health';
+      expect(
+         detailFacts({
+            flags: [secret],
+            holds: [{ why: secret }],
+            stopped: secret,
+            brand_new_fact: secret,
+            request_id: 'r-1',
+            hold: 'awaiting_proof',
+            answered: 2,
+            total: 5,
+            // A known name with the wrong kind of value.
+            missing: [{ note: secret }],
+            asked_at: secret,
+            waiting_on_us: secret
+         })
+      ).toEqual([]);
       expect(detailFacts(null)).toEqual([]);
       expect(detailFacts([] as unknown as Record<string, unknown>)).toEqual([]);
+      const whole = JSON.stringify(stuckRow(person({ detail: { flags: [secret], holds: [secret], note: secret } }), NOW));
+      expect(whole).not.toContain(secret);
+   });
+});
+
+describe('stuck people: values the list may start to send', () => {
+   it('an expired request and a call time given up have their own words', () => {
+      const expired = stuckRow(person({ stage: 'form', blocker: 'request_expired' }), NOW);
+      expect([expired.stageWords, expired.line, expired.list]).toEqual(['Request expired', 'Their request expired', 'them']);
+      const released = stuckRow(person({ stage: 'book_call', blocker: 'call_slot_released' }), NOW);
+      expect([released.stageWords, released.line]).toEqual(['Waiting to book', 'Their call time was given up, no new one booked']);
+   });
+
+   it('an answer nobody looked at is ours, whatever the step', () => {
+      for (const stage of ['book_call', 'papers', 'form', 'brand_new_step'])
+         expect(stuckView(stuckRows([person({ stage, whose: 'us' })], NOW), { tab: 'us' }).shown, stage).toBe(1);
+   });
+
+   it('nobody is dropped: no step, no reason, no facts still make a row and a step button', () => {
+      const bare = { user_id: 'u-bare', username: null, name: null, stage: null, since: null, whose: null } as unknown as StuckFacts;
+      const all = stuckView(stuckRows([bare, person({ stage: 'brand_new_step', blocker: 'brand_new_reason' })], NOW), { tab: 'all' });
+      expect(all.shown).toBe(2);
+      expect(all.stages.map((s) => s.words).sort()).toEqual(['brand new step', 'not known']);
+      expect(stuckRow(person({ risk: { group: 'a', label: 'A', evidence: 'one line' as unknown as string[] } }), NOW).risk).toEqual({
+         label: 'A',
+         evidence: []
+      });
    });
 });
 

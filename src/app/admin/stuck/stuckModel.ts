@@ -65,7 +65,8 @@ const STAGE_BLOCKER_WORDS: Record<string, string> = {
    'call:call_not_booked': 'Waiting to book',
    'call:call_missed': 'Missed the call',
    'call:call_no_outcome': 'Call time passed',
-   'call:call_done_no_decision': 'Call done, your yes or no'
+   'call:call_done_no_decision': 'Call done, your yes or no',
+   'form:request_expired': 'Request expired'
 };
 
 /** "Started, not finished". A stage this page does not know shows its key. Pure. */
@@ -92,10 +93,12 @@ const BLOCKER_WORDS: Record<string, string> = {
    team_question_open: 'We asked, no answer yet',
    call_not_booked: 'No call booked',
    call_booked: 'Call is booked',
+   call_slot_released: 'Their call time was given up, no new one booked',
    call_missed: 'Missed the call',
    call_no_outcome: 'Nobody marked how the call went',
    call_done_no_decision: 'Call done, not decided',
    form_not_opened: 'Loan form never opened',
+   request_expired: 'Their request expired',
    form_no_amount: 'No amount typed in the loan form',
    paper_missing: 'A paper is missing',
    paper_question_open: 'Our question about a paper is not answered',
@@ -192,86 +195,36 @@ export function reachView(reach: StuckReach | null | undefined): ReachView {
 
 export type StuckFact = { word: string; evidence: string };
 
-// The names of the facts we know. Any other key is shown as it is ("brand_new_fact" → "Brand new fact").
-const FACT_WORDS: Record<string, string> = {
-   missing: 'Missing papers',
-   waiting_on_us: 'Waiting for our check',
+// The only facts this page prints, by name. `detail` also carries free text our AI wrote about a person, sometimes about
+// their health (flags, holds), and row ids: anything not named here is never shown. The sentence says the rest.
+const PAPER_FACTS: Record<string, string> = { missing: 'Missing papers', waiting_on_us: 'Waiting for our check' };
+const DAY_FACTS: Record<string, string> = {
    call_at: 'Call time',
-   confirmed: 'They confirmed the call',
    sent_at: 'Request sent',
    form_opened_at: 'Loan form opened',
-   stopped_at: 'Loan form stopped at',
    asked_at: 'We asked them',
-   asked_by: 'Asked by',
-   things: 'Things we asked for',
-   questions: 'Questions we asked',
-   opened: 'Opened our link',
-   reminded: 'Reminded them',
-   reminders: 'Reminders sent',
-   tried_at: 'Tried to remind them, nothing reached them',
    answered_at: 'They answered',
    last_answer_at: 'Last answer',
-   next_kind: 'Next thing to do',
-   tries: 'Times our AI tried',
-   flags: 'To look at',
-   holds: 'Why our check stopped',
-   stopped: 'Our AI stopped asking because',
-   id_check: 'ID check done',
-   about_you: 'Told us about themselves',
-   household: 'Household promise',
-   tried_messenger: 'Tried to connect Messenger',
-   skipped: 'Skipped the Messenger step'
+   tried_at: 'Tried to remind them, nothing reached them'
 };
-// Not facts for a reader: row ids, and what the row says already (the amount, the hold, the sentence).
-const NOT_FACTS = new Set(['request_id', 'amount', 'hold', 'mark', 'next', 'part', 'too_long', 'old_path']);
-const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-function factValue(value: unknown, depth = 0): string {
-   if (value === null || value === undefined || value === '') return '';
-   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-   if (typeof value === 'number') return String(value);
-   if (typeof value === 'string') {
-      if (ISO_TIME.test(value) && isDate(value))
-         return `${new Date(value).toLocaleString('en-US', { timeZone: 'Asia/Bangkok', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} Bangkok`;
-      if (ISO_DAY.test(value) && isDate(value))
-         return new Date(value).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
-      return value;
-   }
-   if (Array.isArray(value))
-      return value
-         .map((v) => factValue(v, depth + 1))
-         .filter(Boolean)
-         .join(', ');
-   if (typeof value === 'object') {
-      if (depth > 1) return '';
-      return Object.entries(value as Record<string, unknown>)
-         .map(([k, v]) => [plainKey(k), factValue(v, depth + 1)] as const)
-         .filter(([, v]) => v)
-         .map(([k, v]) => `${k}: ${v}`)
-         .join(', ');
-   }
-   return '';
-}
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}([T ]|$)/;
 
 /**
- * The facts behind the sentence, one row each: a word and the evidence ("Missing papers: electric bill, payslip").
- * "answered" with "total" reads as one row ("Answered: 2 of 5"). Empty ones are left out. Pure.
+ * The facts behind the sentence, one row each: a word and the evidence ("Missing papers: Electric bill, Payslip").
+ * Paper names and days only; a value of another kind is left out. Pure.
  */
 export function detailFacts(detail: Record<string, unknown> | null | undefined): StuckFact[] {
-   if (!detail || typeof detail !== 'object' || Array.isArray(detail)) return [];
+   if (!detail || typeof detail !== 'object') return [];
    const out: StuckFact[] = [];
-   const counted = typeof detail.answered === 'number' && typeof detail.total === 'number';
-   for (const [key, value] of Object.entries(detail)) {
-      if (NOT_FACTS.has(key) || (counted && key === 'total')) continue;
-      if (counted && key === 'answered') {
-         out.push({ word: 'Answered', evidence: `${detail.answered} of ${detail.total}` });
-         continue;
-      }
-      const evidence = factValue(value);
-      if (evidence)
-         out.push({ word: FACT_WORDS[key] ?? sentence(plainKey(key)), evidence: key === 'stopped_at' ? plainKey(evidence) : evidence });
+   for (const [key, word] of Object.entries(PAPER_FACTS)) {
+      const names = Array.isArray(detail[key])
+         ? (detail[key] as unknown[]).filter((n): n is string => typeof n === 'string' && Boolean(n.trim()))
+         : [];
+      if (names.length) out.push({ word, evidence: names.join(', ') });
+   }
+   for (const [key, word] of Object.entries(DAY_FACTS)) {
+      const at = detail[key];
+      if (typeof at === 'string' && ISO_DATE.test(at) && isDate(at)) out.push({ word, evidence: `${bkk(at)} Bangkok` });
    }
    return out;
 }
@@ -322,7 +275,7 @@ const FORM_DAYS = 7;
 
 /** One person's row. Pure. */
 export function stuckRow(f: StuckFacts, now: number): StuckRow {
-   const given = (f.team_line ?? '').trim();
+   const given = typeof f.team_line === 'string' ? f.team_line.trim() : '';
    const list = listOf(f.whose);
    const risk = f.risk && (f.risk.label || f.risk.group) ? f.risk : null;
    // A loan form that was never sent has its amount in the facts.
@@ -334,7 +287,7 @@ export function stuckRow(f: StuckFacts, now: number): StuckRow {
       userId: f.user_id,
       name: f.name?.trim() || (f.username ? `@${f.username}` : 'No name'),
       username: f.username ?? null,
-      stage: f.stage,
+      stage: f.stage || 'not_known',
       stageWords: stageWords(f.stage, f.blocker),
       list,
       line: given || blockerWords(f.blocker) || stageWords(f.stage, f.blocker),
@@ -357,7 +310,12 @@ export function stuckRow(f: StuckFacts, now: number): StuckRow {
            ? [amountWords, 'not sent'].filter(Boolean).join(', ')
            : null,
       hasRequest: Boolean(f.request) || (draft && isDate(f.since) && now - new Date(f.since).getTime() < FORM_DAYS * 24 * HOUR),
-      risk: risk ? { label: (risk.label || plainKey(risk.group ?? '')).trim(), evidence: (risk.evidence ?? []).filter(Boolean) } : null,
+      risk: risk
+         ? {
+              label: (risk.label || plainKey(risk.group ?? '')).trim(),
+              evidence: (Array.isArray(risk.evidence) ? risk.evidence : []).filter((e) => typeof e === 'string' && e.trim())
+           }
+         : null,
       facts: detailFacts(f.detail)
    };
 }

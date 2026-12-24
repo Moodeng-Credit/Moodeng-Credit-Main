@@ -82,23 +82,20 @@ describe('Stuck people page', () => {
       expect(host.querySelector('[data-testid=stuck-opened]')).toBeNull();
       await tap('Ana Reyes');
       const opened = host.querySelector('[data-testid=stuck-opened]')!;
-      expect(opened.querySelector('.bento-sr-full')?.textContent).toBe(
-         'Graded 2 days ago, waiting for your yes or no. To look at: Pay on the payslip is ₱9,200, they said ₱11,000.'
-      );
+      expect(opened.querySelector('.bento-sr-full')?.textContent).toBe('Graded 2 days ago, waiting for your yes or no.');
       const facts = [...opened.querySelectorAll('dl > div')].map(
          (d) => `${d.querySelector('dt')?.textContent}: ${d.querySelector('dd')?.textContent}`
       );
       expect(facts).toEqual([
          'Stopped here: Dec 23, 10:00 AM Bangkok (2 days)',
-         'To look at: Pay on the payslip is ₱9,200, they said ₱11,000',
          'We asked them: Dec 22, 4:00 PM Bangkok',
-         'Answered: Yes',
          'Group: New, pay provenPayslip Dec 15, ₱9,200Employer on the payslip matches what they said',
          'Last told: Dec 23, 10:05 AM by Messenger',
          'Last seen: Dec 24, 6:20 PM',
          'We can reach them by: Messenger (closed), Push, EmailMessenger is closed: they have not written to us in the last 24 hours, so we cannot message them freely there.',
          'Joined: Dec 21, 9:10 AM'
       ]);
+      expect(host.textContent).not.toContain('Free text from our AI');
       const links = [...opened.querySelectorAll('a')].map((a) => `${a.textContent} → ${a.getAttribute('href')}`);
       expect(links).toEqual([
          'Open profile → /admin/user/u-ana',
@@ -212,10 +209,12 @@ describe('Stuck people page', () => {
       expect(names()).toHaveLength(3);
    });
 
-   it('says only "This list is not switched on yet" while the database does not have the list', async () => {
+   it('says only "This list is not ready yet" while the database does not have the list', async () => {
       loadStuckPeople.mockResolvedValue({ on: false });
       await show();
-      expect(host.querySelector('[data-testid=stuck-people]')?.textContent).toBe('Stuck peopleThis list is not switched on yet.');
+      expect(host.querySelector('[data-testid=stuck-people]')?.textContent).toBe(
+         'Stuck peopleThis list is not ready yet. It shows here as soon as it is switched on.'
+      );
       expect(host.querySelectorAll('button, input')).toHaveLength(0);
    });
 
