@@ -3,7 +3,12 @@
 -- The request form always means the saved wallet: on live, 135 of 135 requests in 120 days used exactly the wallet saved
 -- at that moment. But the database took any address, and the person paying sees only a shortened one.
 -- The address is corrected, not refused: a second tab with an old wallet still gets its request through, and the page
--- reads the row back. Nothing saved = left as sent, with a log line. Server-made requests are not touched.
+-- reads the row back. Server-made requests are not touched.
+-- Nothing saved = refused. Otherwise somebody could clear the saved wallet, send a request with any address and put the
+-- old wallet back. The page never gets there (it saves the wallet before it sends), and on live 0 of 136 requests in
+-- 120 days belong to an account with no saved wallet.
+-- The users row is locked while reading (the credit-limit and pace checks on the same insert lock it anyway), so a
+-- wallet change sent at the same moment either lands first and is used, or waits and is refused by the wallet lock.
 -- Safe to run again. No existing row changes.
 --
 -- ROLLBACK:
@@ -24,10 +29,9 @@ begin
     return new;
   end if;
   select nullif(btrim(u.wallet_address), '') into v_saved
-    from public.users u where u.id = new.borrower_user_id;
+    from public.users u where u.id = new.borrower_user_id for update;
   if v_saved is null then
-    raise log 'bind_loan_payout_wallet: no saved wallet for request %', new.tracking_id;
-    return new;
+    raise exception 'loans: save your wallet first' using errcode = 'P0001';
   end if;
   if lower(btrim(coalesce(new.borrower_wallet, ''))) <> lower(v_saved) then
     raise log 'bind_loan_payout_wallet: request % sent another address, saved wallet used', new.tracking_id;
