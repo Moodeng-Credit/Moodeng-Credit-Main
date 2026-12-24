@@ -6,12 +6,13 @@ import { type DailyCheckLine, type HomeMoney, type HomeTask } from '@/app/admin/
 import type { AdminTab } from '@/app/admin/adminNav';
 import { DoNowRow, Panel, Pill, secondaryButton, SplitBar, Stat, usd } from '@/app/admin/creditLineUi';
 import MoneyForecastPanel from '@/app/admin/MoneyForecastPanel';
+import StuckHomePanel from '@/app/admin/stuck/StuckHomePanel';
 
 // Its own chunk: the chart library loads only here.
 const RepaymentPanel = lazy(() => import('@/app/admin/RepaymentPanel'));
 
 // Admin → Home: the first screen. Repayment numbers with their charts, then "Key decisions" lists only what has something waiting, one button each;
-// then what the open loans should bring back, the money out with borrowers, the daily data check, and shortcuts to the tools opened most.
+// then who is stuck and on whom (stuck/StuckHomePanel.tsx), what the open loans should bring back, the money out with borrowers, the daily data check, and shortcuts to the tools opened most.
 
 interface AdminHomeProps {
    loaded: boolean;
@@ -63,6 +64,8 @@ export default function AdminHome({ loaded, tasks, money, activeLoans, dailyChec
                </p>
             )}
          </Panel>
+
+         <StuckHomePanel onOpen={() => onOpen('stuck')} />
 
          <MoneyForecastPanel onComingDue={() => onOpen('coming-due')} />
 

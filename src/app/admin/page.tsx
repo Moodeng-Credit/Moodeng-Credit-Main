@@ -109,6 +109,7 @@ import IncomeDocsSection from './IncomeDocsSection';
 import PreScreeningSection from './PreScreeningSection';
 import IncomeCheckList from '@/app/admin/incomeCheck/IncomeCheckList';
 import RequestPipelineSection from '@/app/admin/RequestPipelineSection';
+import StuckPeopleSection from '@/app/admin/stuck/StuckPeopleSection';
 import ProgressSection from './ProgressSection';
 import ProofRequestsSection from './ProofRequestsSection';
 import AffiliatePayoutsSection from './AffiliatePayoutsSection';
@@ -1383,6 +1384,7 @@ function AdminPanel() {
          {activeTab === 'income-docs' ? <IncomeDocsSection /> : null}
          {activeTab === 'pre-screening' ? <PreScreeningSection /> : null}
          {activeTab === 'new-applicants' ? <NewApplicantsSection /> : null}
+         {activeTab === 'stuck' ? <StuckPeopleSection /> : null}
          {activeTab === 'ai-brain' ? <AiBrainSection /> : null}
          {activeTab === 'ai-rules' ? <AiRulesSection /> : null}
          {activeTab === 'income-checks' ? <IncomeCheckList /> : null}

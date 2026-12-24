@@ -3,6 +3,7 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { ArrowLeft, RotateCw, X } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 
 import { type AdminCallFace, listRequestPipeline } from '@/app/admin/adminSupabase';
 import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
@@ -81,7 +82,8 @@ export default function RequestPipelineSection({
    const [error, setError] = useState<string | null>(null);
    const [tab, setTab] = useState<TabKey>('open');
    // `auto` = it opened by itself; on a narrow screen that one stays behind the list.
-   const [open, setOpen] = useState<{ id: string; auto: boolean } | null>(null);
+   // `gone` = the one a link or the search asked for is not on this page: then nobody opens by itself in their place.
+   const [open, setOpen] = useState<{ id: string; auto: boolean; gone?: 'person' | 'search' } | null>(null);
    const [whole, setWhole] = useState(false);
    const [now, setNow] = useState(givenNow ?? Date.now());
    // What the last button did. Up here, not with the person: that one closes when it is done.
@@ -146,21 +148,46 @@ export default function RequestPipelineSection({
    // Known counts only: a failed first read must not look like nobody is waiting.
    const loaded = rows.length > 0 || (!loading && !error);
 
+   // The person a link asked for, until they are open or the reader picks someone else.
+   const [params] = useSearchParams();
+   const askedPerson = useRef(params.get('person'));
+
    useEffect(() => {
       if (!findRequestId || loading || error) return;
       const hit = rows.find((r) => r.requestId === findRequestId);
       onFindDone?.(findRequestId, Boolean(hit));
-      if (!hit) return;
+      if (!hit) {
+         setOpen((cur) => cur ?? { id: '', auto: false, gone: 'search' });
+         return;
+      }
       setTab(inTab('closed', hit) ? 'closed' : 'open');
       setWhole(false);
+      askedPerson.current = null;
       setOpen({ id: hit.userId, auto: false });
    }, [findRequestId, loading, error, rows, onFindDone]);
 
-   // Never an empty half of the screen: the first one, which is the one that waits for us the longest.
+   // A link to one person (/admin/requests?person=<user id>, from Stuck people): their list, and them open. Not here:
+   // the page says so, and keeps looking until the reader picks someone else (Refresh can bring them).
+   useEffect(() => {
+      const id = askedPerson.current;
+      if (!id || loading || error) return;
+      const hit = rows.find((r) => r.userId === id);
+      if (!hit) {
+         setOpen((cur) => cur ?? { id, auto: false, gone: 'person' });
+         return;
+      }
+      askedPerson.current = null;
+      setTab(inTab('closed', hit) ? 'closed' : 'open');
+      setWhole(false);
+      setOpen({ id, auto: false });
+   }, [loading, error, rows]);
+
+   // Never an empty half of the screen: the first one, which is the one that waits for us the longest. It steps back for
+   // someone the two effects above opened in this same pass: `open` here is still the one from before them.
    const firstId = groups[0]?.rows[0]?.userId;
    useEffect(() => {
-      if (wide && !loading && !picked && firstId) setOpen({ id: firstId, auto: true });
-   }, [wide, loading, picked, firstId]);
+      if (wide && !loading && !picked && firstId && !open?.gone) setOpen((cur) => (cur === open ? { id: firstId, auto: true } : cur));
+   }, [wide, loading, picked, firstId, open]);
 
    // The page's own buttons act on the request that is on screen.
    const requestId = row?.requestId;
@@ -181,6 +208,7 @@ export default function RequestPipelineSection({
    }, [open]);
 
    const select = (r: PipelineRow) => {
+      askedPerson.current = null;
       setNotice(null);
       setOpen({ id: r.userId, auto: false });
    };
@@ -252,6 +280,7 @@ export default function RequestPipelineSection({
                      type="button"
                      aria-pressed={tab === t.key}
                      onClick={() => {
+                        askedPerson.current = null;
                         setTab(t.key);
                         setOpen(null);
                      }}
@@ -264,6 +293,11 @@ export default function RequestPipelineSection({
             </div>
          </div>
 
+         {open?.gone === 'person' ? (
+            <p role="status" className="bento-notice">
+               <BentoState tone="good">That person has no request on this page right now.</BentoState>
+            </p>
+         ) : null}
          {notice ? (
             <p ref={noticeRef} role="status" tabIndex={-1} className="bento-notice">
                <BentoState tone="good">{notice}</BentoState>

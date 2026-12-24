@@ -93,7 +93,7 @@ describe('screens that load when opened', () => {
       // App.tsx: the team pages only (bundleNoTiers.test.ts names them).
       expect(plain).toEqual(['src/App.tsx']);
       const names = [...readFileSync('src/App.tsx', 'utf8').matchAll(/= lazy\(\(\) => import\('([^']+)'\)/g)].map((m) => m[1]);
-      expect(names.filter((name) => !name.startsWith('@/app/admin/') && !/(CallToday|Agencies)Preview$/.test(name))).toEqual([]);
+      expect(names.filter((name) => !name.startsWith('@/app/admin/') && !/(CallToday|Agencies|Stuck)Preview$/.test(name))).toEqual([]);
    });
 
    it('nothing is fetched early with a bare import(): a failure there reloads the page under their thumb', () => {
