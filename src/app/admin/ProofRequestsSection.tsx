@@ -12,6 +12,7 @@ import {
    resendProofRequest,
    reviewProofRequest
 } from '@/app/admin/adminSupabase';
+import { PaperWarnings, usePaperWarnings } from '@/app/admin/PaperWarnings';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
 import UserPicker from '@/app/admin/UserPicker';
 import { askAgainNote, proofLink } from '@/lib/proofRequests';
@@ -86,7 +87,8 @@ function RequestCard({
    onChanged,
    newSince,
    inSheet,
-   parked
+   parked,
+   warnings
 }: {
    r: AdminProofRequest;
    /** Their loan request is off the board until this is OK ($). */
@@ -96,6 +98,8 @@ function RequestCard({
    newSince?: number;
    /** Call sheet's "Since the call" card (Messenger photos are listed under it). */
    inSheet?: boolean;
+   /** What nobody checked on their papers: said above "Looks good", which can put their request on the board. */
+   warnings?: string[];
 }) {
    const [busy, setBusy] = useState(false);
    const [asking, setAsking] = useState(false);
@@ -347,6 +351,7 @@ function RequestCard({
                   </>
                ) : (
                   <div className="flex flex-wrap gap-2">
+                     <PaperWarnings ask="Is it still OK?" lines={warnings} />
                      {/* Only they can sign a promise. */}
                      {r.items.some((i) => i.kind === 'promise') ? null : (
                         <button
@@ -433,6 +438,9 @@ export default function ProofRequestsSection({
          : rows.filter((r) => afterSince(r, sinceMs))
       : rows.filter((r) => r.status === filter);
 
+   // Only for cards that still have the button.
+   const warnings = usePaperWarnings(shown.flatMap((r) => (r.user && r.status !== 'reviewed' ? [r.user.id] : [])));
+
    useEffect(() => {
       if (!loading) onCount?.(shown.length);
    }, [loading, shown.length, onCount]);
@@ -512,6 +520,7 @@ export default function ProofRequestsSection({
                         : undefined
                   }
                   r={r}
+                  warnings={r.user ? warnings[r.user.id] : undefined}
                />
             ))}
          </ul>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { PaperWarnings, usePaperWarnings } from '@/app/admin/PaperWarnings';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // "Let them send without papers" under Emma's list (papers_rule, 2026-12-15): for someone who truly can't get a paper
@@ -25,6 +26,8 @@ export function PapersPassBlock({ userId }: { userId: string }) {
    const [reason, setReason] = useState('');
    const [busy, setBusy] = useState(false);
    const [failed, setFailed] = useState(false);
+   // Read when they open it: this can put a waiting request on the board, like Approve.
+   const warnings = usePaperWarnings(open ? [userId] : []);
 
    useEffect(() => {
       let live = true;
@@ -78,6 +81,7 @@ export function PapersPassBlock({ userId }: { userId: string }) {
                   placeholder="Why can't they get the paper? e.g. paid in cash"
                   value={reason}
                />
+               <PaperWarnings ask="Allow it anyway?" lines={warnings[userId]} />
                <button className={small} disabled={busy || reason.trim().length < 3} onClick={() => void save(reason.trim())} type="button">
                   Allow one loan
                </button>

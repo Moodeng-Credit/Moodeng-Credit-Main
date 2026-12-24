@@ -33,10 +33,28 @@ describe('pipelineRow', () => {
       expect(r.linkLines).toContain('Sent back Dec 17, 10:44 PM');
    });
 
+   it('asked again and sent again: waiting for us, not "looked at"', () => {
+      const bea = PIPELINE_FIXTURES.find((x) => x.user_id === 'u-bea');
+      if (!bea?.link || !bea.request) throw new Error('u-bea');
+      const looked = { ...bea.link, review: 'ask_again', reviewed_by: 'Team member', reviewed_at: '2026-01-14T02:00:00Z' };
+      const of = (submitted_at: string, request = bea.request) =>
+         pipelineRow({ ...bea, request, link: { ...looked, submitted_at } } as typeof bea, FIXTURE_NOW);
+      const again = of('2026-01-15T03:00:00Z');
+      expect([again.stage, again.whose, again.since]).toEqual(['our_check', 'us', '2026-01-15T03:00:00Z']);
+      expect(again.headline).toContain('They sent it back Jan 15, 10:00 AM: nobody has looked');
+      expect(again.linkLines.slice(-2)).toEqual(['Asked again: Team member Jan 14, 9:00 AM', 'Sent back Jan 15, 10:00 AM']);
+      // The look came after their last send: looked at.
+      expect(of('2026-01-13T03:00:00Z').headline).not.toContain('nobody has looked');
+      // On the board the step does not say "Looked at" either.
+      const board = of('2026-01-15T03:00:00Z', { ...bea.request, hold: null, hold_since: null });
+      expect([board.stage, board.steps.find((x) => x.key === 'check')?.words]).toEqual(['board', 'Sent again Jan 15: nobody has looked']);
+   });
+
    it('a little betting: off the board, our move, the row says how much, Approve puts it on the board', () => {
       const bea = PIPELINE_FIXTURES.find((x) => x.user_id === 'u-bea');
       if (!bea?.request) throw new Error('u-bea');
-      const of = (check: object | null) => pipelineRow({ ...bea, link: null, request: { ...bea.request!, hold: 'team_check', check } }, FIXTURE_NOW);
+      const of = (check: object | null) =>
+         pipelineRow({ ...bea, link: null, request: { ...bea.request!, hold: 'team_check', check } }, FIXTURE_NOW);
       const r = of({ bet_php: 100, bet_names: ['Test Bet'] });
       expect([r.stage, r.whose, r.canClose, r.requestId]).toEqual(['our_check', 'us', false, 'L-bea']);
       expect(r.headline).toContain('₱100 of betting (Test Bet): you decide');
@@ -152,5 +170,23 @@ describe('groupRows + currentStep', () => {
       const ana = PIPELINE_FIXTURES.find((f) => f.user_id === 'u-ana')!;
       const allIn = { ...ana, papers: ana.papers!.map((p) => ({ ...p, state: 'done' })) };
       expect(rowWords(pipelineRow(allIn, FIXTURE_NOW))).toBe('Everything is in, but they didn’t tap Send.');
+   });
+});
+
+describe('photos nobody checked for betting', () => {
+   const ivy = PIPELINE_FIXTURES.find((f) => f.user_id === 'u-ivy')!;
+   const open = [
+      { paper: 'statement' as const, app: 'maya', sent_at: '2026-01-09T03:00:00Z', gambling_photos: 7, gambling_unchecked: 7, auto: false }
+   ];
+   it('come first in "What our checks found", and change nothing else about the row', () => {
+      const [before, after] = [pipelineRow(ivy, FIXTURE_NOW), pipelineRow({ ...ivy, not_checked: open }, FIXTURE_NOW)];
+      expect(after.checks[0]).toMatchObject({ label: 'Maya history, Jan 9', open: '7 of 7 photos not checked for betting' });
+      expect(after.checks.slice(1)).toEqual(before.checks);
+      expect({ ...after, checks: [] }).toEqual({ ...before, checks: [] });
+   });
+   it('a read of the checks that failed is said on the row', () => {
+      expect(pipelineRow({ ...ivy, checks: undefined, checks_failed: true }, FIXTURE_NOW).checks.map((c) => c.open)).toEqual([
+         'could not be loaded'
+      ]);
    });
 });

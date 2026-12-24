@@ -9,6 +9,7 @@ import { type AdminCallFace, adminRequestApprove, turnDownRequest } from '@/app/
 import { afterAsk } from '@/app/admin/askPapers';
 import { BentoState, type BentoTone } from '@/app/admin/bento/Bento';
 import { papersSummary } from '@/app/admin/documentChecks';
+import { APPROVE_ANYWAY, approveWarnings } from '@/app/admin/paperCheckLines';
 import RequestAnswers from '@/app/admin/RequestAnswers';
 import RequestAskForm from '@/app/admin/RequestAskForm';
 import RequestCallInfo from '@/app/admin/RequestCallInfo';
@@ -165,6 +166,10 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
    const move = moveOf(row, now);
    const due = dueWords(row.due);
    const words = rowWords(row);
+   // Papers nobody checked (photos not read for betting, a paper our AI could not read): said next to the decision,
+   // and again at the yes. The full list is "What our checks found", further down.
+   const open = closed ? [] : row.checks.filter((c) => c.open);
+   const warnings = approveWarnings(open);
    const onARow = !closed && (currentStep(row)?.key === 'papers' || ON_A_ROW.test(words));
    // Only once lenders could fund it too: before that, our check comes first. A started payout keeps it (it may have failed).
    const pay = indonesian && (groupOf(row) === 'board' || row.paying) && requestId && onWhole;
@@ -269,6 +274,16 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
                         <p className="bento-dim mt-2">
                            Saved with your name. Anything still open is kept as a team note. Their proof link is marked as looked at.
                         </p>
+                        {warnings.length ? (
+                           <div className="mt-3 grid gap-1">
+                              {warnings.map((w) => (
+                                 <p key={w}>
+                                    <BentoState tone="warn">{w}</BentoState>
+                                 </p>
+                              ))}
+                              <p className="font-semibold">{APPROVE_ANYWAY}</p>
+                           </div>
+                        ) : null}
                         <div className="mt-3 grid gap-3">
                            <button type="submit" disabled={busy || note.trim().length < 3} className="bento-btn" data-kind="go">
                               {busy ? 'Approving…' : row.approve.label}
@@ -280,6 +295,16 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
                      </form>
                   ) : (
                      <>
+                        {open.length ? (
+                           <div className="bento-sheet grid gap-2">
+                              {open.map((c) => (
+                                 <p key={`${c.label}|${c.words}`} className="break-words">
+                                    <BentoState tone="warn">{c.label}</BentoState>
+                                    <span className="block">{c.words}</span>
+                                 </p>
+                              ))}
+                           </div>
+                        ) : null}
                         {pay ? (
                            <button type="button" onClick={onWhole} className="bento-btn" data-kind="go">
                               Pay this loan

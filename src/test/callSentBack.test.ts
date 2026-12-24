@@ -10,6 +10,7 @@ import CallSentBack from '@/app/admin/CallSentBack';
 const admin = vi.hoisted(() => ({
    listProofRequests: vi.fn(),
    listParkedForInfo: vi.fn(async () => ({})),
+   adminPaperChecks: vi.fn(async () => ({ people: {}, not_checked: {} }) as Record<string, unknown>),
    listIncomeDocumentsForUser: vi.fn(),
    listIncomeDocuments: vi.fn(async () => []),
    proofFileUrl: vi.fn(async () => 'https://example.test/f.jpg'),
@@ -87,6 +88,22 @@ describe('CallSentBack', () => {
       expect(card?.textContent).toContain('Bank statement after');
       expect(card?.textContent).not.toContain('Bank statement before');
       expect(card?.textContent).not.toContain('No proof of income sent yet');
+   });
+
+   it('says what nobody checked right above "Looks good", once for all their links', async () => {
+      admin.listProofRequests.mockResolvedValue([request('one', '2026-01-09T07:07:00.000Z'), request('two', '2026-01-09T09:09:00.000Z')]);
+      admin.listIncomeDocumentsForUser.mockResolvedValue([]);
+      admin.adminPaperChecks.mockResolvedValue({
+         people: {},
+         not_checked: { u1: [{ paper: 'link', asked: 'GCash or Maya history', sent_at: '2026-01-09T03:00:00Z', history_files: 2 }] }
+      });
+      await render('2026-01-09T05:00:00.000Z');
+      const boxes = [...host.querySelectorAll('[data-testid="paper-warnings"]')];
+      expect(boxes.map((b) => b.textContent)).toEqual(
+         Array(2).fill('GCash or Maya history (proof link), Jan 9: 2 files not checked for bettingIs it still OK?')
+      );
+      expect(boxes[0].parentElement?.textContent).toMatch(/Looks good|We have what we need/);
+      expect(admin.adminPaperChecks).toHaveBeenCalledTimes(1);
    });
 
    it('an old ask that came back after the call still shows', async () => {

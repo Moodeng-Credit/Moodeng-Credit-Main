@@ -7,7 +7,7 @@ import { daysPastDue, dueNow, isLateAt, isLoanLate, type LateLoan, lateOwed, par
 import { messengerReadByUser, type MessengerReadState } from '@/app/admin/messengerReadModel';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { type PaidExtensionKind, paidExtensionNotice, type PaidExtensionQuote } from '@/app/admin/paidExtension';
-import type { PaperCheck } from '@/app/admin/paperCheckLines';
+import { type PaperChecksLoad, withPaperChecks } from '@/app/admin/paperCheckLines';
 import type { PipelineFacts } from '@/app/admin/requestPipeline';
 import type { UnsentWhy } from '@/app/admin/unsentWhy';
 import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone } from '@/lib/loanDeadline';
@@ -3742,17 +3742,22 @@ export async function adminUnsentWhy(userIds: string[]): Promise<Record<string, 
       adminPaperChecks(userIds)
    ]);
    const rows = ((data as Record<string, UnsentWhy> | null) ?? {}) as Record<string, UnsentWhy>;
-   return Object.fromEntries(Object.entries(rows).map(([id, w]) => [id, checks[id] ? { ...w, checks: checks[id] } : w]));
+   return Object.fromEntries(Object.entries(rows).map(([id, w]) => [id, withPaperChecks(w, id, checks)]));
 }
 
-/** What the paper checks found on each person's papers (public.admin_paper_checks). An extra: the page works without it. */
-async function adminPaperChecks(userIds: string[]): Promise<Record<string, PaperCheck[]>> {
+/**
+ * What the paper checks found on each person's papers, and what nobody checked (public.admin_paper_checks). An extra: the
+ * page works without it, but a read that failed is said on every card (`failed`), never shown as "nothing found".
+ */
+export async function adminPaperChecks(userIds: string[]): Promise<PaperChecksLoad> {
    try {
-      const data = await requireOk(getSupabaseBrowserClient().rpc('admin_paper_checks' as never, { p_users: userIds } as never));
-      return (data as { people?: Record<string, PaperCheck[]> } | null)?.people ?? {};
+      const data = (await requireOk(
+         getSupabaseBrowserClient().rpc('admin_paper_checks' as never, { p_users: userIds } as never)
+      )) as Partial<PaperChecksLoad> | null;
+      return { people: data?.people ?? {}, not_checked: data?.not_checked ?? {} };
    } catch (err) {
       console.warn('paper checks not loaded', err);
-      return {};
+      return { people: {}, not_checked: {}, failed: true };
    }
 }
 
@@ -3766,8 +3771,9 @@ export async function giveRequestPass(userId: string, reason: string): Promise<v
 export async function listRequestPipeline(days = 7): Promise<PipelineFacts[]> {
    const data = await requireOk(getSupabaseBrowserClient().rpc('admin_request_pipeline' as never, { p_days: days } as never));
    const rows = ((data as PipelineFacts[] | null) ?? []) as PipelineFacts[];
-   const checks = rows.length ? await adminPaperChecks(rows.map((r) => r.user_id)) : {};
-   return rows.map((r) => (checks[r.user_id] ? { ...r, checks: checks[r.user_id] } : r));
+   if (!rows.length) return rows;
+   const checks = await adminPaperChecks(rows.map((r) => r.user_id));
+   return rows.map((r) => withPaperChecks(r, r.user_id, checks));
 }
 
 export type RequestApproveResult = {
