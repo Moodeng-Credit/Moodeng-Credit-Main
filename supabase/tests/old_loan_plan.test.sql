@@ -1,4 +1,4 @@
--- Local test for 20261224100000_old_loan_plan.sql. Made-up people only. Run with supabase/tests/old_loan_plan.sh.
+-- Local test for 20261224100000_old_loan_plan.sql and 20261224180000_old_loan_start_at_15.sql. Made-up people only. Run with supabase/tests/old_loan_plan.sh.
 \if :{?run_tests}
 \else
 create schema if not exists auth;
@@ -18,7 +18,18 @@ create or replace function public.get_telegram_api_token() returns text language
 create type public.loan_status as enum ('Requested', 'Lent');
 create type public.repayment_status as enum ('Unpaid', 'Partial', 'Paid');
 create table public.users (id uuid primary key, display_name text, facebook_name text, username text, market text, loan_access_status text,
-   is_didit text, walt_address text, walt_ready_at timestamptz, telegram_username text, loan_requests_blocked boolean);
+   is_didit text, walt_address text, walt_ready_at timestamptz, telegram_username text, loan_requests_blocked boolean, cs integer);
+create table public.borrower_loan_caps (user_id uuid primary key, cap_usd numeric, soft boolean);
+create table public.admin_audit_logs (actor_user_id uuid, action text, target_table text, target_user_id uuid, metadata jsonb);
+create or replace function app_private.effective_limit(p_cs numeric) returns numeric language sql immutable set search_path to ''
+as $$ select case when p_cs is null or p_cs <= 0 then 15::numeric else least(greatest(p_cs, 10), 135) end $$;
+create or replace function app_private.paced_limit_at(p_user uuid, p_now timestamptz, p_requesting boolean default false) returns numeric language sql stable
+as $$ select app_private.effective_limit(u.cs) from public.users u where u.id = p_user $$;
+-- "Your limit went up", as private.notify_limit_up sends it
+create table public.limit_up_sent (user_id uuid, to_cs integer);
+create or replace function public.note_limit_up() returns trigger language plpgsql as $$
+begin if coalesce(current_setting('moodeng.limit_claiming', true), '') <> '1' then insert into public.limit_up_sent values (new.id, new.cs); end if; return new; end $$;
+create trigger zz_limit_up after update of cs on public.users for each row when (new.cs > greatest(coalesce(old.cs, 15), 10)) execute function public.note_limit_up();
 create table public.admin_users (user_id uuid, active boolean, role text);
 create table public.loans (id uuid primary key default gen_random_uuid(), tracking_id text, borrower_user_id uuid references public.users (id),
    lender_user_id uuid, loan_amount numeric not null, repaid_amount numeric default 0, total_repayment_amount numeric not null, reason text,
@@ -188,6 +199,55 @@ select pg_temp.raises('repaid by themselves first: can''t start', format('select
 select pg_temp.ok('and the list says closed', public.admin_old_loan_plans(pg_temp.u(4)) -> 0 ->> 'status' = 'closed');
 select pg_temp.me(4);
 select pg_temp.ok('and they see nothing', public.my_old_loan_plan() is null);
+
+-- Everyone starts at the beginning: $15, or less when their limit is lower
+insert into public.users (id, display_name, username, market, loan_access_status, cs)
+select pg_temp.u(n), 'Sample ' || n, 'sample' || n, 'PH', 'approved', c from (values (11, 35), (12, 10), (13, null), (14, 25), (15, 25)) x (n, c);
+insert into public.borrower_loan_caps values (pg_temp.u(11), 25, true);
+insert into public.loans (id, tracking_id, borrower_user_id, loan_amount, total_repayment_amount, loan_status, repayment_status, funded_at, due_date)
+select pg_temp.u(100 + n), 'OLD' || n, pg_temp.u(n), a, a * 1.1, 'Lent', 'Unpaid', now(), now() + interval '9 days' from (values (11, 25), (12, 10), (13, 15), (14, 25), (15, 25)) x (n, a);
+select pg_temp.me(9);
+select public.admin_old_loan_plan_add('sample' || n) from generate_series(11, 15) n;
+create or replace function pg_temp.plan(n int) returns uuid language sql as $$ select id from public.old_loan_plans where user_id = pg_temp.u(n) and status <> 'cancelled' $$;
+create or replace function pg_temp.cs(n int) returns int language sql as $$ select cs from public.users where id = pg_temp.u(n) $$;
+select pg_temp.ok('offering leaves the limit alone', pg_temp.cs(11) = 35 and pg_temp.cs(14) = 25);
+select pg_temp.me(11);
+select pg_temp.ok('$35 limit: offered $15', public.my_old_loan_plan() @> '{"status":"offered","limit":35,"borrow":15}', public.my_old_loan_plan()::text);
+set role authenticated;
+select pg_temp.ok('$35 limit: $15 after the yes', public.accept_old_loan_plan() @> '{"status":"active","limit":15,"borrow":15,"extra":1}');
+select public.accept_old_loan_plan();
+do $$ begin execute pg_temp.ask(311, 15, 17.5); end $$;
+reset role;
+select pg_temp.ok('the drop is written down once', (select count(*) = 1 and bool_and(metadata @> '{"from":35,"to":15}') from public.admin_audit_logs where target_user_id = pg_temp.u(11)));
+select pg_temp.me(12);
+select pg_temp.ok('$10 limit: offered $10', public.my_old_loan_plan() @> '{"limit":10,"borrow":10}');
+set role authenticated;
+select pg_temp.ok('$10 limit stays $10', public.accept_old_loan_plan() @> '{"status":"active","limit":10,"borrow":10}');
+do $$ begin execute pg_temp.ask(312, 10, 12); end $$;
+reset role;
+select pg_temp.ok('$10 -> $12 carries the $1', (select amount = 1 from public.old_loan_plan_loans where loan_id = pg_temp.u(312)) and pg_temp.cs(12) = 10);
+select pg_temp.me(13);
+select pg_temp.ok('no limit saved = $15', public.my_old_loan_plan() @> '{"limit":15,"borrow":15}');
+set role authenticated;
+select public.accept_old_loan_plan();
+reset role;
+select pg_temp.ok('and nothing is written for it', pg_temp.cs(13) is null and not exists (select 1 from public.admin_audit_logs where target_user_id = pg_temp.u(13)));
+update public.users set cs = 25 where id = pg_temp.u(12);
+select pg_temp.me(12);
+select pg_temp.ok('it grows again, and the card follows', public.my_old_loan_plan() @> '{"limit":25,"borrow":25}');
+insert into public.borrower_loan_caps values (pg_temp.u(12), 20, false);
+select pg_temp.ok('never more than a hard cap', public.my_old_loan_plan() @> '{"borrow":20}');
+delete from public.limit_up_sent;
+select pg_temp.me(9);
+select public.admin_old_loan_plan_set(pg_temp.plan(14), 'start');
+select pg_temp.ok('the list: limit now, before, start', public.admin_old_loan_plans(pg_temp.u(14)) -> 0 @> '{"limit":15,"limit_before":25,"start_limit":15}');
+select pg_temp.ok('the list before a start: no old limit', public.admin_old_loan_plans(pg_temp.u(15)) -> 0 @> '{"limit":25,"limit_before":null}', (public.admin_old_loan_plans(pg_temp.u(15)) -> 0)::text);
+select public.admin_old_loan_plan_set(pg_temp.plan(14), 'cancel');
+select pg_temp.ok('undo: the old limit is back, no message', pg_temp.cs(14) = 25 and not exists (select 1 from public.limit_up_sent));
+select public.admin_old_loan_plan_set(pg_temp.plan(15), 'start');
+update public.users set cs = 20 where id = pg_temp.u(15);
+select public.admin_old_loan_plan_set(pg_temp.plan(15), 'cancel');
+select pg_temp.ok('undo leaves a limit the team changed since', pg_temp.cs(15) = 20);
 
 -- Everyone else: the plain 10%
 select pg_temp.me(2);

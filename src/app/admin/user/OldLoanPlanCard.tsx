@@ -2,7 +2,15 @@ import { useEffect, useState } from 'react';
 
 import { Link } from 'react-router-dom';
 
-import { loadOldLoanPlans, newLoanLine, oldLoanLine, type OldLoanPlanRow, planState, startedLine } from '@/app/admin/oldLoanPlans';
+import {
+   limitLine,
+   loadOldLoanPlans,
+   newLoanLine,
+   oldLoanLine,
+   type OldLoanPlanRow,
+   planState,
+   startedLine
+} from '@/app/admin/oldLoanPlans';
 import { LINK } from '@/app/admin/user/pageParts';
 
 /** On a person's page: their place in the Mahjid program. Nothing for everyone else. */
@@ -23,7 +31,7 @@ export default function OldLoanPlanCard({ userId }: { userId: string }) {
    return (
       <section className="mt-5 border-t border-[#2a1453] pt-4 text-sm text-[#cfc6dd]" data-testid="old-loan-plan-card">
          <p className="text-base font-bold text-white">Mahjid program: {planState(row).text}</p>
-         <p className="mt-1">{[oldLoanLine(row), startedLine(row)].filter(Boolean).join('. ')}</p>
+         <p className="mt-1">{[oldLoanLine(row), limitLine(row), startedLine(row)].filter(Boolean).join('. ')}</p>
          {row.loans.map((l) => (
             <p key={l.loan_id}>{newLoanLine(l)}</p>
          ))}

@@ -20,6 +20,10 @@ export type OldLoanPlanRow = {
    started_via: 'app' | 'team' | null;
    /** Their account can't send loan requests. */
    blocked: boolean;
+   /** Their limit now, before the plan started (null = not started), and where everyone starts. */
+   limit?: number;
+   limit_before?: number | null;
+   start_limit?: number;
    old_loan: { id: string; tracking_id: string | null; amount: number; total: number; due_date: string | null; vault: boolean };
    loans: Array<{ loan_id: string; amount: number; total: number; extra: number; due_date: string | null; funded: boolean; paid: boolean }>;
 };
@@ -48,7 +52,22 @@ export const planTotals = (rows: OldLoanPlanRow[]) => {
 };
 
 /** "Old loan $15 → $16.50, due 28 Dec" */
-export const oldLoanLine = (r: OldLoanPlanRow) => `Old loan ${usd(r.old_loan.amount)} → ${usd(r.old_loan.total)}, due ${day(r.old_loan.due_date)}`;
+export const oldLoanLine = (r: OldLoanPlanRow) =>
+   `Old loan ${usd(r.old_loan.amount)} → ${usd(r.old_loan.total)}, due ${day(r.old_loan.due_date)}`;
+
+/** "Limit $25, starts again at $15", "Limit $15, was $25". Starting puts a higher limit back; a lower one stays. */
+export const limitLine = (r: OldLoanPlanRow): string | null => {
+   if (r.limit === undefined || r.start_limit === undefined || r.status === 'closed') return null;
+   if (restarts(r)) return `Limit ${usd(r.limit)}, starts again at ${usd(r.start_limit)}`;
+   return `Limit ${usd(r.limit)}${(r.limit_before ?? 0) > r.start_limit ? `, was ${usd(r.limit_before ?? 0)}` : ''}`;
+};
+/** Their yes will lower their limit. */
+export const restarts = (r: OldLoanPlanRow): boolean => r.status === 'offered' && (r.limit ?? 0) > (r.start_limit ?? Infinity);
+/** What an undo gives back. null = the limit stays as it is (also when somebody changed it since). */
+export const undoLimit = (r: OldLoanPlanRow): number | null =>
+   r.status === 'active' && (r.limit_before ?? 0) > (r.start_limit ?? Infinity) && r.limit === r.start_limit
+      ? (r.limit_before ?? null)
+      : null;
 
 export const planState = (r: OldLoanPlanRow): { tone: 'good' | 'warn' | 'plain'; text: string } => {
    if (r.status === 'offered') return { tone: 'warn', text: `Waiting for their yes since ${day(r.offered_at)}` };

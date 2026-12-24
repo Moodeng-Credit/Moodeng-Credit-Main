@@ -6,21 +6,26 @@ import posthog from 'posthog-js';
 import type { LocaleCode } from '@/i18n/translations';
 import { acceptOldLoanPlan, OLD_LOAN_PLAN_KEY, type OldLoanPlan, oldLoanWords } from '@/lib/oldLoanPlan';
 
-// "Let's close your old loan" on the home screen: one card, one button. After their yes only a thin line stays, with
-// what is left. Not a payment, so the button is purple. Previews: /dashboard-v2-preview?oldloan=offered|active.
+// "Let's close your old loan" on the home screen: one card, one button. After their yes it says what they can borrow and
+// pay back; while a new loan is open only a thin line stays, with what is left. Not a payment, so the button is purple.
+// Previews: /dashboard-v2-preview?oldloan=offered|high|active.
 
 const CARD = 'rounded-[20px] bg-white text-[#040033] shadow-[var(--dv2-shadow)] dark:bg-dv2-card dark:text-[#f5f0ff]';
+const EXAMPLE = 'mt-3 rounded-[14px] bg-[#f4f1fb] px-3.5 py-3 text-center text-[16px] font-bold leading-[21px] dark:bg-[#221a31]';
 
 export default function OldLoanCard({
    plan,
    locale,
    preview = false,
+   canBorrow = false,
    onStarted,
    className = ''
 }: {
    plan: OldLoanPlan;
    locale: LocaleCode;
    preview?: boolean;
+   /** "Request a loan" is on the page now. */
+   canBorrow?: boolean;
    /** The old loan is closed: the page reads its loans again. */
    onStarted: () => void;
    className?: string;
@@ -31,15 +36,31 @@ export default function OldLoanCard({
    if (plan.status === 'done') return null;
 
    if (plan.status === 'active') {
+      const bar = (
+         <div aria-hidden="true" className="mt-2.5 h-2 overflow-hidden rounded-full bg-[#ece9f1] dark:bg-[#2a2140]">
+            <div
+               className="h-full rounded-full bg-[#6b55f7]"
+               style={{ width: `${plan.owed > 0 ? Math.min(100, (plan.paid / plan.owed) * 100) : 0}%` }}
+            />
+         </div>
+      );
+      if (canBorrow && words.example) {
+         return (
+            <section aria-labelledby="old-loan-title" className={`${CARD} p-4 ${className}`} data-i18n-skip data-testid="old-loan-borrow">
+               <h2 className="text-balance text-[19px] font-bold leading-6 tracking-[-0.01em]" id="old-loan-title">
+                  {words.closed}
+               </h2>
+               <p className={EXAMPLE}>{words.example}</p>
+               <p className="mt-3 text-[14px] leading-5 text-[#4d4359] dark:text-[#cfc6e0]">{words.why}</p>
+               {bar}
+               <p className="mt-1.5 text-[14px] font-semibold leading-5">{words.left}</p>
+            </section>
+         );
+      }
       return (
          <section className={`${CARD} px-4 py-3.5 ${className}`} data-i18n-skip data-testid="old-loan-active">
             <p className="text-[16px] font-bold leading-5">{words.left}</p>
-            <div aria-hidden="true" className="mt-2.5 h-2 overflow-hidden rounded-full bg-[#ece9f1] dark:bg-[#2a2140]">
-               <div
-                  className="h-full rounded-full bg-[#6b55f7]"
-                  style={{ width: `${plan.owed > 0 ? Math.min(100, (plan.paid / plan.owed) * 100) : 0}%` }}
-               />
-            </div>
+            {bar}
             <p className="mt-2 text-[14px] leading-5 text-[#4d4359] dark:text-[#cfc6e0]">{words.each}</p>
          </section>
       );
@@ -66,9 +87,8 @@ export default function OldLoanCard({
             {words.title}
          </h2>
          <p className="mt-2 text-[15px] leading-[21px] text-[#4d4359] dark:text-[#cfc6e0]">{words.body}</p>
-         <p className="mt-3 rounded-[14px] bg-[#f4f1fb] px-3.5 py-3 text-center text-[16px] font-bold leading-[21px] dark:bg-[#221a31]">
-            {words.example}
-         </p>
+         {words.example ? <p className={EXAMPLE}>{words.example}</p> : null}
+         {words.restart ? <p className="mt-3 text-[15px] leading-[21px] text-[#4d4359] dark:text-[#cfc6e0]">{words.restart}</p> : null}
          <button
             type="button"
             onClick={() => void accept()}
