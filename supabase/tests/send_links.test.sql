@@ -77,7 +77,7 @@ select pg_temp.check('a person decided: no question', public.get_send_link(:'ta'
 update public.income_documents set decision = null, decided_by = null, questions = null, answers = '[]';
 update public.income_documents set status = 'failed', verdict = 'resend', resend_reason = 'not_financial';
 select pg_temp.check('not a paper: unclear', public.get_send_link(:'ta')->'last'->>'stage' = 'unclear');
--- 20261225190000: why, as the check's own code, so the page can say "a different paper" and not "a clearer photo"
+-- 20261225193000: why, as the check's own code, so the page can say "a different paper" and not "a clearer photo"
 select pg_temp.check('not a paper: the reason too', public.get_send_link(:'ta')->'last'->>'reason' = 'not_financial');
 update public.income_documents set resend_reason = 'Juan sent a loan app screen';
 select pg_temp.check('a reason the list does not know is never passed on', public.get_send_link(:'ta')->'last'->>'stage' = 'unclear' and public.get_send_link(:'ta')->'last'->>'reason' is null);

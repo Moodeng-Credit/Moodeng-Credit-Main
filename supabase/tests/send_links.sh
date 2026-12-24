@@ -16,6 +16,6 @@ psql -qX -v ON_ERROR_STOP=1 -d "$db" -c "alter table public.income_documents add
   alter table public.users add column if not exists preferred_locale text, add column if not exists market text, add column if not exists loan_access_status text;"
 psql -qX -v ON_ERROR_STOP=1 -d "$db" -f ../migrations/20261217170000_paper_questions_everywhere.sql
 psql -qX -v ON_ERROR_STOP=1 -d "$db" -f ../migrations/20261217170000_paper_questions_everywhere.sql
-psql -qX -v ON_ERROR_STOP=1 -d "$db" -f ../migrations/20261225190000_send_link_reason.sql
-psql -qX -v ON_ERROR_STOP=1 -d "$db" -f ../migrations/20261225190000_send_link_reason.sql
+psql -qX -v ON_ERROR_STOP=1 -d "$db" -f ../migrations/20261225193000_send_link_reason.sql
+psql -qX -v ON_ERROR_STOP=1 -d "$db" -f ../migrations/20261225193000_send_link_reason.sql
 psql -qXAt -v run_tests=1 -d "$db" -f send_links.test.sql
