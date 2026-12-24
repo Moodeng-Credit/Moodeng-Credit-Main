@@ -5,6 +5,7 @@
 //   local   right here in the Supabase function (imageBands.ts, ImageScript + our bicubic 2×), capped by the 2 s CPU limit
 // stripsFor tries Vercel when asked and falls back to local with the reason (no secret, refused, timed out, …).
 // Both cut the same strips (bandBoxes.ts / api/_bandBoxes.ts are byte-identical).
+import { fromBase64, toBase64 } from './base64.ts';
 import { BAND_COUNT, BAND_OVERLAP } from './bandBoxes.ts';
 import { cutBands } from './imageBands.ts';
 
@@ -27,12 +28,6 @@ export const localCutter: StripCutter = {
    }
 };
 
-const toBase64 = (bytes: Uint8Array) => {
-   let s = '';
-   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-   return btoa(s);
-};
-const fromBase64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 /** The Vercel cutter with this key. `ms` is Vercel's own image time; the round trip is measured by the caller. */
 export const vercelCutter = (key: string, opts: { fetchImpl?: typeof fetch; timeoutMs?: number; url?: string } = {}): StripCutter => ({

@@ -4,6 +4,7 @@
 // Read once per file and kept in public.paper_marks, so opening the same paper again costs nothing. A failed read is not
 // kept: the page offers to try again. Rides in admin-messenger ({ action: 'paper_marks' }), which reads the other files
 // for the team too. Team only, display only: nothing here changes a paper, a score, a limit or a message.
+import { toBase64 } from './base64.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
@@ -66,12 +67,6 @@ const MARKS_SCHEMA = {
       }
    },
    required: ['marks']
-};
-
-const toBase64 = (bytes: Uint8Array) => {
-   let s = '';
-   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-   return btoa(s);
 };
 
 /** What the file really is, by its first bytes (a name or a stored type can be wrong). Pure. */

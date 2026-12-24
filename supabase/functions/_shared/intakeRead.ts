@@ -4,6 +4,7 @@
 // Uses the same reader as pre-screening and /documents (incomeDocs.readIncomeDoc: DeepSeek Flash, thinking
 // off, prompt wrapped with today's date). Betting, senders and "regular" are worked out in code from the
 // rows it read; a bill gets one extra note in the prompt (incomeDocs BILL_NOTE).
+import { toBase64 } from './base64.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { APPS_MODEL, readAppsWithGemini, readVideoWithGemini } from './appsGemini.ts';
@@ -497,10 +498,8 @@ async function readGscoreUpload(
       const mime = file.data?.type || (path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
       if (!file.error && file.data && GSCORE_IMAGE_TYPES.has(mime)) {
          const bytes = new Uint8Array(await file.data.arrayBuffer());
-         let binary = '';
-         for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
          const content: ChatPart[] = [
-            { type: 'image_url', image_url: { url: `data:${mime};base64,${btoa(binary)}`, detail: 'high' } },
+            { type: 'image_url', image_url: { url: `data:${mime};base64,${toBase64(bytes)}`, detail: 'high' } },
             { type: 'text', text: 'Is this the GCash GScore screen? Reply in json.' }
          ];
          const raw = await deepseekJson<unknown>(apiKey, GSCORE_SYSTEM, content, 400, { feature: 'gscore_read', timeoutMs: 18_000 }).catch((err) => {
@@ -646,10 +645,8 @@ async function readBusinessUpload(
             });
       }
       else if (BIZ_IMAGE_TYPES.has(mime) && apiKey) {
-         let binary = '';
-         for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
          const content: ChatPart[] = [
-            { type: 'image_url', image_url: { url: `data:${mime};base64,${btoa(binary)}`, detail: 'high' } },
+            { type: 'image_url', image_url: { url: `data:${mime};base64,${toBase64(bytes)}`, detail: 'high' } },
             { type: 'text', text: 'Does this picture show what it should? Reply in json.' }
          ];
          const [raw, same] = await Promise.all([

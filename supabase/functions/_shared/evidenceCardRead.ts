@@ -34,6 +34,7 @@
 // sends {card: 'rent'}. Its own card, not a kind of bill: its tries never count as the bill's (the papers step reads the
 // newest bill try), and it is kept as bills:rent_paper, never as bills:bill, so it never counts as a bill on file. Read
 // with RENT_PAPER_NOTE. For the team's eyes only (src/app/admin/scorecard/answerChecks.ts); nothing decides on it.
+import { toBase64 } from './base64.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { keepDocumentScan, realHolderName } from './documentScans.ts';
@@ -409,12 +410,6 @@ export async function readEvidenceCard(deps: EvidenceCardDeps, userId: string, b
       return reply(true, false, 'failed');
    }
 }
-
-const toBase64 = (bytes: Uint8Array) => {
-   let binary = '';
-   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-   return btoa(binary);
-};
 
 /** Storage says the object is not there (400 or 404 "Object not found"), not that storage or the bucket is down. Pure. */
 export const isNoFile = (error: { message?: string } | null | undefined): boolean =>

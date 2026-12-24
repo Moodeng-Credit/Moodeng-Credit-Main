@@ -1,3 +1,4 @@
+import { toBase64 } from './base64.ts';
 import { withToday } from './aiToday.ts';
 import { type AiPart, askBackup, BACKUP_MODEL, BACKUP_NAME, backupKey, backupUnusable, errorStatus } from './backupReader.ts';
 import { geminiFetch } from './geminiModel.ts';
@@ -458,13 +459,6 @@ Reply with JSON only: {"lines":["",""],"worry":"none","why":[]}`;
 
 /** The after-call reader's system prompt; income_definitions on adds the definitions. Off = READ_PROMPT. Pure. */
 export const followupReadSystem = (definitions = false): string => withScoringIncomeDefinitions(READ_PROMPT, definitions === true);
-
-const toBase64 = (bytes: Uint8Array) => {
-   let s = '';
-   const chunk = 0x8000;
-   for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode(...bytes.subarray(i, i + chunk));
-   return btoa(s);
-};
 
 const READABLE = /^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/;
 const MAX_FILES = 10;

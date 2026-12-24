@@ -1,3 +1,4 @@
+import { toBase64 } from './base64.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import { betDays, BETS_SETTING_KEY, type BetSize, betWords, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -1665,12 +1666,6 @@ const VERDICT_LINE: Record<Verdict, string> = {
    resend: '↩️ Asked them to resend',
    needs_review: '⚠️ Needs your review',
    looks_good: '✅ Looks good — approve?'
-};
-
-const toBase64 = (bytes: Uint8Array) => {
-   let binary = '';
-   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-   return btoa(binary);
 };
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);

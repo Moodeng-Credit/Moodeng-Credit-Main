@@ -10,6 +10,7 @@
 // Grading side (preScreening.ts / geminiPreScreen.ts): photos, the COE and the medical answer go to Gemini
 // with the clips; MedicalRead + photo checks land on the grade; medicalRedFlag / photoRedFlags feed the
 // auto-✅ red flags (preScreeningAsk.ts). Nothing here ever rejects anyone.
+import { toBase64 } from './base64.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { withToday } from './aiToday.ts';
@@ -1141,12 +1142,6 @@ Reply with JSON only: {"ok": true} or {"ok": false, "hint": "..."}`;
 const DOC_COACH_MAX_BYTES = 8 * 1024 * 1024;
 const DOC_COACH_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
 
-const base64Of = (bytes: Uint8Array) => {
-   let binary = '';
-   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-   return btoa(binary);
-};
-
 /**
  * check-loan-input {"kind":"prescreen_doc"}: the AI looks at a file they just uploaded — a document for a
  * 'doc' question (COE, work permit) or a job photo for a 'photo' one (`alt` = they took the "not at work
@@ -1173,7 +1168,7 @@ export async function coachDoc(svc: SupabaseClient, userId: string, token: strin
             ? { we_asked_for: asked, what_a_good_photo_shows: q.good ?? null }
             : { question: q.text, what_a_good_document_is: q.good ?? null },
          7_000,
-         { mime, data: base64Of(new Uint8Array(await blob.arrayBuffer())) },
+         { mime, data: toBase64(new Uint8Array(await blob.arrayBuffer())) },
          { feature: isPhoto ? 'prescreen_photo_tip' : 'prescreen_doc_tip' }
       );
       return toCoach(raw);
@@ -1336,7 +1331,7 @@ export async function coachClip(
          clipCoachSystem(locale, listen),
          { question: q.text, hint: q.hint ?? null, what_a_good_answer_has: q.good ?? null, has_video: mime.startsWith('video/') },
          CLIP_COACH_MS,
-         { mime, data: base64Of(new Uint8Array(await blob.arrayBuffer())) },
+         { mime, data: toBase64(new Uint8Array(await blob.arrayBuffer())) },
          { lowMedia: true, feature: 'prescreen_clip_tip' }
       );
       const unheard = await unheardBy();

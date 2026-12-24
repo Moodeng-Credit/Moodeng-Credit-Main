@@ -10,6 +10,7 @@
 //     scan counted as a checked PDF with nothing found).
 // Every line goes through the team's merchant list (telegram_bot_settings.gambling_merchants, matchGambling);
 // a line the AI marks as betting counts too (new sites aren't on the list yet).
+import { toBase64 } from './base64.ts';
 import { amountOnLine, type BetSize, betWords, isSmallBetting, sizeOfLines } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
@@ -278,12 +279,6 @@ export const aiLineHits = (lines: readonly AiLine[], merchants: readonly string[
          return null;
       })
       .filter((h): h is GamblingHit => !!h);
-
-const toBase64 = (bytes: Uint8Array) => {
-   let s = '';
-   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-   return btoa(s);
-};
 
 /**
  * One Gemini read of a few history screenshots: every line, betting ones marked. Throws when nothing usable came back

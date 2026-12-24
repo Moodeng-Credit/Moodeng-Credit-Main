@@ -16,7 +16,7 @@
 // paper is refused and they are asked to message us; nobody's account is turned down by this.
 //
 //   switch   telegram_bot_settings.garbled_words = 'on'. Anything else, or no row = nothing is read.
-import { encode as toBase64 } from 'https://deno.land/std@0.168.0/encoding/base64.ts';
+import { toBase64 } from './base64.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 
@@ -206,7 +206,7 @@ export const readWith =
                contents: [
                   {
                      role: 'user',
-                     parts: [{ inlineData: { mimeType: photo.mime, data: toBase64(photo.bytes.slice().buffer as ArrayBuffer) } }, { text: 'Proofread this paper. Reply in json.' }]
+                     parts: [{ inlineData: { mimeType: photo.mime, data: toBase64(photo.bytes) } }, { text: 'Proofread this paper. Reply in json.' }]
                   }
                ],
                generationConfig: {

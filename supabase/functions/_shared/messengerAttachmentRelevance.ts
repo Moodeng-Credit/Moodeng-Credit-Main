@@ -16,6 +16,7 @@
 // Off: telegram_bot_settings.messenger_second_look = off (Google alone). Compare DeepSeek with labels given by hand, nothing
 // saved: admin-messenger { action: 'sort_check', ids: [messenger_attachments id, …] }.
 // Keys: DB vault GEMINI_API_KEY via public.gemini_api_key() (service_role only); DEEPSEEK_API_KEY in the environment.
+import { toBase64 } from './base64.ts';
 import { withToday } from './aiToday.ts';
 import { chatTokens, geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
@@ -65,13 +66,6 @@ A balance is not income: a wallet, bank or crypto screen that shows only how muc
 When unsure between work_or_business and other_photo, pick work_or_business.
 
 Answer JSON only: {"category": "<one of the above>"}`;
-
-const toBase64 = (bytes: Uint8Array) => {
-   let s = '';
-   const chunk = 0x8000;
-   for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode(...bytes.subarray(i, i + chunk));
-   return btoa(s);
-};
 
 /** The category from Gemini's reply, or null when it isn't one of ours. Pure. */
 export const readCategory = (raw: unknown): Category | null => {

@@ -13,6 +13,7 @@
 //
 // Started by the 30-min prescreen-sweep as its own kyc-cross-check call ({"second_listen": "run"}).
 // {"second_listen": "<id>", "dry": true} = one person, show it, save nothing.
+import { toBase64 } from './base64.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { logAiUsage } from './aiUsage.ts';
@@ -83,13 +84,6 @@ export const onSince = (value: unknown): string | null => {
 
 /** Their side is the trouble (key, credit, free amount used up, busy, no answer), not this file. */
 export class ListenerDown extends Error {}
-
-export const toBase64 = (bytes: Uint8Array) => {
-   let s = '';
-   const chunk = 0x8000;
-   for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode(...bytes.subarray(i, i + chunk));
-   return btoa(s);
-};
 
 /** One sound file → the words, '' when it heard none. Throws ListenerDown, or an Error about this file. */
 export async function listen(

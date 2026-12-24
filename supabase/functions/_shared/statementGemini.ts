@@ -8,6 +8,7 @@
 //   sharpest         per picture part: { inlineData, mediaResolution: { level: "MEDIA_RESOLUTION_ULTRA_HIGH" } } and no
 //                    global setting (ultra high is per part only; Google calls per-part "experimental", Gemini 3+)
 // If Gemini refuses either, its error text is returned as the arm's error; there is no fallback.
+import { toBase64 } from './base64.ts';
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
@@ -32,12 +33,6 @@ export type Resolution = 'high' | 'ultra';
 export type GeminiPart =
    | { text: string }
    | { inlineData: { mimeType: string; data: string }; mediaResolution?: { level: 'MEDIA_RESOLUTION_ULTRA_HIGH' } };
-
-const toBase64 = (bytes: Uint8Array) => {
-   let s = '';
-   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-   return btoa(s);
-};
 
 /** One picture as a request part; "ultra" puts the per-part ultra-high setting on it. Pure. */
 export const imagePart = (mime: string, bytes: Uint8Array, resolution: Resolution): GeminiPart => ({

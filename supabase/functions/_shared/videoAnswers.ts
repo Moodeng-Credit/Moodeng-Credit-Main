@@ -8,6 +8,7 @@
 // The AI (Gemini) writes down what was said, puts it in English and compares it with the paper. Its notes are for
 // the team only. It never approves, rejects or blocks anyone, and the borrower is never shown a verdict.
 // Every failure lets the borrower carry on.
+import { fromBase64, toBase64 } from './base64.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { withToday } from './aiToday.ts';
@@ -272,7 +273,7 @@ const hear = async (deps: VideoDeps, userId: string, body: Record<string, unknow
    if (!(await deps.hearOn().catch(() => false))) return skip;
    let wav: Uint8Array;
    try {
-      wav = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      wav = fromBase64(b64);
    } catch {
       return skip;
    }
@@ -431,11 +432,6 @@ const MIME: Record<string, string> = {
 };
 const ANSWER_FIELDS =
    'set_id, n, kind, text_en, text_fil, paper, shown_at, shown_count, via, path, seconds, typed, saved_at, read, read_error';
-const b64 = (bytes: Uint8Array) => {
-   let s = '';
-   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-   return btoa(s);
-};
 const must = <T>(r: { data: T; error: { message: string } | null }): T => {
    if (r.error) throw new Error(r.error.message);
    return r.data;
@@ -556,7 +552,7 @@ export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
                  withToday(CLIP_SYSTEM),
                  ask,
                  READ_MS,
-                 { mime, data: b64(bytes) },
+                 { mime, data: toBase64(bytes) },
                  { lowMedia: true, feature: 'video_answer' }
               )
             : await readVideoWithGemini(

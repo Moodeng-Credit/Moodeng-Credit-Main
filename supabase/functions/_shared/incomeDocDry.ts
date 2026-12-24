@@ -4,6 +4,7 @@
 // Made to try the cut-off refusal (paperCutOff.ts) on real papers before it refuses anyone. The options are the ones
 // analyseIncomeDocument reads with today, the photo reader's setting included. Nothing is saved, posted or sent; the only
 // trace is the usual ai_usage line. No name, description or reference of a row is given back.
+import { fromBase64 } from './base64.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { DOCUMENT_SCANS_KEY, scansFromRows } from './documentScans.ts';
@@ -36,7 +37,7 @@ export const dryFiles = (input: unknown): DryFile[] | string => {
       if (base64.length > Math.ceil(DRY_MAX_BYTES / 3) * 4) return `file ${i + 1} is over 5 MB`;
       let bytes: Uint8Array<ArrayBuffer>;
       try {
-         bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+         bytes = fromBase64(base64);
       } catch {
          return `file ${i + 1} is not base64`;
       }
