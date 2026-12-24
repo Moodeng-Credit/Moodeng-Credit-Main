@@ -4,7 +4,7 @@ import { assert, assertEquals } from 'jsr:@std/assert@1';
 
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { type ExplainRead, nextQuestion, OPEN_QID } from './intakeInterview.ts';
-import { askChoices, askProblem, ASK_FALLBACK, EXPLAIN_PROMPT, type ExplainInput, type ExplainOut, OPEN_PROMPT, type OpenOut, readExplanation, toExplain, writeOpenQuestion } from './intakeInterviewAi.ts';
+import { askChoices, askProblem, ASK_FALLBACK, daysIn, EXPLAIN_PROMPT, type ExplainInput, type ExplainOut, OPEN_PROMPT, type OpenOut, readExplanation, toExplain, writeOpenQuestion } from './intakeInterviewAi.ts';
 import { decide } from './intakeInterviewDecide.ts';
 import { answerWords, explainFacts } from './intakeInterviewExplain.ts';
 import { type Deps, explainStep, followWording, handleMessage, type Loaded, replay, startFollowup, type StepRow, type Store } from './intakeInterviewServer.ts';
@@ -181,7 +181,7 @@ Deno.test('our AI’s next question refused: our own words for that reason, neve
 
 Deno.test('a reply that is not in our shape is not used; days and picks are checked', () => {
    for (const x of [null, [], 'text', {}, reply({ reason: 'fraud' }), reply({ clear: 'yes' })]) assertEquals(toExplain(x, INPUT), null);
-   assertEquals(toExplain(reply({ paydays: [0, 5, 5, 32, '7', 20, 1.5] }), INPUT)!.paydays, [5, 20]);
+   assertEquals(toExplain(reply({ paydays: [0, 5, 5, 32, '7', 20, 1.5] }), { ...INPUT, answer: 'every 5th and 20th' })!.paydays, [5, 20]);
    const opts = { ...INPUT, options: [{ id: 'cash', label: 'Cash' }, { id: 'not_right', label: 'x' }] };
    assertEquals([toExplain(reply({ pick: 'cash' }), opts)!.pick, toExplain(reply({ pick: 'not_right' }), opts)!.pick, toExplain(reply({ pick: 'made_up' }), opts)!.pick], ['cash', null, null]);
    assertEquals(askChoices(['Yes', 'It was ₱99,999'], { given: '' }), []);
@@ -384,4 +384,35 @@ Deno.test('the test door: deposits given with the call stand in for the ones an 
 Deno.test('a recorded answer: our AI gets what they said, never how the video looked', () => {
    const read = { transcript: 'tuwing 5 at 20', english: 'Paid on the 5th and 20th.\nCamera is pointing at the ceiling.' } as unknown as Extract<Parameters<typeof answerWords>[0], { kind: 'video' }>['read'];
    assertEquals(answerWords({ kind: 'video', read }, []), 'tuwing 5 at 20 (in English: Paid on the 5th and 20th.)');
+});
+
+Deno.test('days of the month in their own words; amounts are not days', () => {
+   const days = (t: string) => [...daysIn(t)].sort((a, b) => a - b);
+   assertEquals(days('Tuwing 5 at 20 po ang sahod ko'), [5, 20]);
+   assertEquals(days('15/30'), [15, 30]);
+   assertEquals(days('every 5th and 20th'), [5, 20]);
+   assertEquals(days('kinse at katapusan'), [15, 28, 29, 30, 31]);
+   assertEquals(days('10, 25'), [10, 25]);
+   for (const t of ['15k po', '₱20,000 a month', 'P12,143.50', '15,000', '20 thousand', '90k po talaga', 'twice a month', '2026']) assertEquals(days(t), []);
+});
+
+Deno.test('paydays they never gave are dropped, and we ask which days (2026-12-24, tried on real papers: "that is only part of my pay" came back as the 15th and 30th from the card)', () => {
+   const input = { ...INPUT, answer: 'That is only part of my pay', earlier: [], question: 'What did we get wrong?' };
+   const card = reply({ reason: 'amount_misread', paydays: [15, 30], clear: true, ask: null });
+   const got = toExplain(card, input)!;
+   assertEquals([got.paydays, got.ask, got.why], [[], ASK_FALLBACK.paydays.en, 'days_not_said']);
+   assertEquals(toExplain(card, { ...input, lang: 'fil' })!.ask, ASK_FALLBACK.paydays.fil);
+   // Its own good question goes first.
+   const own = 'Is the rest of your pay in another account?';
+   assertEquals(toExplain(reply({ paydays: [15, 30], clear: false, ask: own }), input)!.ask, own);
+   // Asked once: not again, and nothing is worked out. No questions left: the same.
+   const twice = toExplain(card, { ...input, question: ASK_FALLBACK.paydays.en, answer: 'basta' })!;
+   assertEquals([twice.paydays, twice.ask], [[], null]);
+   assertEquals(toExplain(card, { ...input, left: 0 })!.ask, null);
+   // They say the days, now or before, or say yes to ours: used.
+   assertEquals(toExplain(card, { ...input, answer: '15 and 30' })!.paydays, [15, 30]);
+   assertEquals(toExplain(card, { ...input, earlier: [{ asked: 'x', answered: 'kinse at katapusan' }] })!.paydays, [15, 30]);
+   assertEquals(toExplain(card, { ...input, question: 'Is your pay on the 15th and 30th?', answer: 'Yes' })!.paydays, [15, 30]);
+   // "Other days", without which ones: that is the question.
+   assertEquals(toExplain(reply({ reason: 'paydays', paydays: [], clear: true, ask: null }), { ...input, answer: 'other days' })!.ask, ASK_FALLBACK.paydays.en);
 });
