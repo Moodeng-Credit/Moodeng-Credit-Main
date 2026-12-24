@@ -1,5 +1,7 @@
 import { createBrowserClient } from '@supabase/ssr';
 
+import { fetchWithEarlyAnswers } from '@/lib/supabase/earlyAnswers';
+
 function readSupabaseBrowserEnv(): { url: string; key: string } {
    const url = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
    const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? '').trim();
@@ -45,7 +47,8 @@ export function createSupabaseBrowserClient() {
    // methods throw at call time. Passkeys here are an alternative *sign-in* method, not
    // a second factor; see useMfa.ts for the (separate, aal2) TOTP 2FA path.
    return createBrowserClient(url, key, {
-      auth: { experimental: { passkey: true } }
+      auth: { experimental: { passkey: true } },
+      global: { fetch: fetchWithEarlyAnswers }
    });
 }
 
