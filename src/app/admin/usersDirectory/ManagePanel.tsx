@@ -84,7 +84,7 @@ function OpenLoans({
                      </span>
                      {onMark ? (
                         <label>
-                           In the late number
+                           Overdue counts and call lists
                            <select
                               className="bento-field"
                               disabled={saving === loan.id}
@@ -146,7 +146,7 @@ export default function ManagePanel({
    plan?: OldLoanPlanRow;
    /** Their open loans, for the "Open loans" part. */
    loans?: readonly OpenLoan[];
-   /** Mark one loan as not counted in the late number, or (null) count it again. */
+   /** Mark one loan as not counted in the overdue counts and call lists, or (null) count it again. */
    onMarkLoan?: (loanId: string, kind: NotCountedKind | null) => Promise<unknown>;
 }) {
    const row = scores.ready && !scores.failed ? scores.stored.get(user.id) : undefined;
