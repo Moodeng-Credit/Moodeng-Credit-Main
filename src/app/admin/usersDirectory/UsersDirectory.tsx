@@ -38,10 +38,12 @@ import PersonRow from '@/app/admin/usersDirectory/PersonRow';
 import {
    dueByPerson,
    dueState,
+   forTabs,
    lateByMoney,
    lateNames,
    type LateNow,
    lateNow,
+   lateOnlyLeftOut,
    lateText,
    type NotCountedLate,
    notCountedLate,
@@ -206,10 +208,8 @@ export default function UsersDirectory({
    const countedLoans = useMemo(() => (loans ?? []).filter((loan) => countsLate(loan, loanLabels)), [loans, loanLabels]);
    const countedDues = useMemo(() => dueByPerson(countedLoans, Date.now()), [countedLoans]);
    const tags = useMemo(() => tagsByPerson(loans, loanLabels), [loans, loanLabels]);
-   const users = useMemo(
-      () => everyone.map((u) => withLateCount(u, countedDues.get(u.id), dues.has(u.id) && !countedDues.has(u.id))),
-      [everyone, dues, countedDues]
-   );
+   const users = useMemo(() => everyone.map((u) => withLateCount(u, dues.get(u.id))), [everyone, dues]);
+   const onTab = (user: AdminDirectoryUser): AdminDirectoryUser => forTabs(user, dues.get(user.id), countedDues.get(user.id));
    const [stage, setStage] = useState<StageKey>(DEFAULT_STAGE);
    const [roleFilter, setRoleFilter] = useState<PersonRole>('all');
    const [joinedFilter, setJoinedFilter] = useState<JoinedFilter>('any');
@@ -229,7 +229,7 @@ export default function UsersDirectory({
    useEffect(() => {
       if (!selectedUserId) return;
       const person = users.find((u) => u.id === selectedUserId);
-      if (person && !inStage(person, stage)) setStage('everyone');
+      if (person && !inStage(onTab(person), stage)) setStage('everyone');
       // Only when the selection changes: a later reload that moves them out of the tab leaves the tab alone.
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [selectedUserId]);
@@ -273,12 +273,11 @@ export default function UsersDirectory({
       if (statusFilter !== 'all' && user.account_status !== statusFilter) return false;
       return true;
    });
-   const counts = stageCounts(filtered);
-   const shown = filtered.filter((user) => inStage(user, stage));
+   const counts = stageCounts(filtered.map(onTab));
+   const shown = filtered.filter((user) => inStage(onTab(user), stage));
    const smart = !scores.ready || scores.failed || scores.sortKey === 'newest';
    // Late, but only on loans the team left out of the late number: the row says so quietly, without the pink.
-   const quietLate = (user: AdminDirectoryUser): boolean =>
-      dueState(user, dues.get(user.id)) === 'late' && dues.has(user.id) && !((countedDues.get(user.id)?.days ?? 0) < 0);
+   const quietLate = (user: AdminDirectoryUser): boolean => lateOnlyLeftOut(user, dues.get(user.id), countedDues.get(user.id));
    // Smart order for the tab, then (when a number is chosen in "Sort by") by that number; ties keep the smart order.
    const sorted = scores.sort(stageOrder(shown, stage));
    // Owe now in its smart order: the people who are not late first, the ones late on a left-out loan after them.

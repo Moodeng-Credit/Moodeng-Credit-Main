@@ -67,15 +67,28 @@ export function dueState(u: Pick<AdminDirectoryUser, 'activeLoanCount' | 'overdu
 }
 
 /**
- * The person with the late count the rows and tabs go by, so nobody sits under Overdue while their row says "Due
- * today". `due` is from the loans that count. `leftOut` = they have open loans, but the team left every one of them out
- * of the late number (loanLabels.ts): not under Overdue. Without the loans' dates the list's own count stays. Pure.
+ * The person with the late count the rows go by, so nobody sits under Overdue while their row says "Due today".
+ * Without the loans' dates the list's own count stays. Pure.
  */
-export function withLateCount(u: AdminDirectoryUser, due: PersonDue | undefined, leftOut = false): AdminDirectoryUser {
-   if (u.activeLoanCount <= 0 || (!due && !leftOut)) return u;
-   const count = due && due.days < 0 ? Math.max(1, u.overdueLoanCount) : 0;
+export function withLateCount(u: AdminDirectoryUser, due: PersonDue | undefined): AdminDirectoryUser {
+   if (!due || u.activeLoanCount <= 0) return u;
+   const count = due.days < 0 ? Math.max(1, u.overdueLoanCount) : 0;
    return count === u.overdueLoanCount ? u : { ...u, overdueLoanCount: count };
 }
+
+/**
+ * Late, but only on loans the team left out of the overdue counts (loanLabels.ts). `due` is from all their open loans,
+ * `counted` only from the ones that count. Without the loans' dates nobody is. Pure.
+ */
+export const lateOnlyLeftOut = (u: AdminDirectoryUser, due: PersonDue | undefined, counted: PersonDue | undefined): boolean =>
+   !!due && dueState(u, due) === 'late' && !((counted?.days ?? 0) < 0);
+
+/**
+ * The person as the tabs see them: late only on left-out loans = Owe now, not Overdue. For the tabs only: Manage, their
+ * risk and a watchlist note keep their own late count. Pure.
+ */
+export const forTabs = (u: AdminDirectoryUser, due: PersonDue | undefined, counted: PersonDue | undefined): AdminDirectoryUser =>
+   lateOnlyLeftOut(u, due, counted) ? { ...u, overdueLoanCount: 0 } : u;
 
 export const lateText = (due: PersonDue | undefined): string => (due ? `${plural(-due.days, 'day')} late` : 'Late');
 

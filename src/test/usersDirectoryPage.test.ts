@@ -234,7 +234,19 @@ describe('Admin → Users, as drawn', () => {
       ]);
       expect(box.querySelector('[data-testid="directory-count-line"]')?.textContent).toContain('not counted last');
       // Manage: the loan, and the switch that counts it again.
-      draw({ loanLabels, loans, onMarkLoan, selectedUserId: 'u4', users: [jomar, lovely, tala] });
+      const handleWatchlistUser = vi.fn();
+      draw({
+         handlers: { handleWatchlistUser } as never,
+         loanLabels,
+         loans,
+         onMarkLoan,
+         selectedUserId: 'u4',
+         users: [jomar, lovely, tala]
+      });
+      expect(people()).toEqual(['u2', 'u4']);
+      // What we write down about her stays true: she has a late loan, whatever the tabs count.
+      act(() => [...row('u4')!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Watchlist')?.click());
+      expect(handleWatchlistUser).toHaveBeenCalledWith(expect.objectContaining({ id: 'u4', overdueLoanCount: 1 }), 'watchlist');
       const part = row('u4')?.querySelector('[data-testid="manage-loans"]');
       expect(part?.textContent).toContain('$100 left');
       const pick = part?.querySelector('select') as HTMLSelectElement;
