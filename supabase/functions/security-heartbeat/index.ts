@@ -2,8 +2,9 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { callTelegramApi } from '../_shared/telegram.ts';
-import { buildHeartbeat, HeartbeatInput, readDatabaseTelegram } from '../_shared/securityHeartbeat.ts';
+import { callTelegramApi, sendTelegramMessage } from '../_shared/telegram.ts';
+import { postForDatabase } from '../_shared/databasePost.ts';
+import { buildHeartbeat, HeartbeatInput } from '../_shared/securityHeartbeat.ts';
 import { recordJobRun } from '../_shared/securityJobRuns.ts';
 import { deliverSecurityAlert, resolveSecurityChatId } from '../_shared/securityAlerts.ts';
 import { adminUserUrl } from '../_shared/adminCards.ts';
@@ -45,8 +46,14 @@ serve(async (req) => {
    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
    const now = new Date();
 
-   // Every 5 minutes (cron vault-watch-5min): BitRepo vault vs our recorded Vault Lend loans (_shared/vaultWatch.ts).
    const body = await req.json().catch(() => ({}));
+   // An alert the database sends itself (private.telegram_outbox), posted with this function's bot key.
+   if (body?.action === 'team_post') {
+      const posted = await postForDatabase(body, Deno.env.get('ADMIN_API_TOKEN'), ({ chatId, text }) => sendTelegramMessage(chatId, text));
+      if (!posted.body.ok) console.warn('team_post failed', posted.status, posted.body.description);
+      return new Response(JSON.stringify(posted.body), { status: posted.status, headers: corsHeaders });
+   }
+   // Every 5 minutes (cron vault-watch-5min): BitRepo vault vs our recorded Vault Lend loans (_shared/vaultWatch.ts).
    if (body?.action === 'vault_watch') return await runVaultWatch(supabase, startedAt);
    // Hourly (cron old-wallet-watch-hourly): money a borrower sent to a wallet their account no longer points at
    // (_shared/oldWalletWatch.ts). dryRun reports what it would flag without alerting or remembering it.
@@ -115,10 +122,9 @@ serve(async (req) => {
       telegramTokenWorks = false;
    }
 
-   // The database's own copy of the key (alerts posted straight from SQL). The key itself never comes back here.
-   const { data: vaultKey, error: vaultKeyError } = await supabase.rpc('telegram_vault_key_check');
-   if (vaultKeyError) console.warn('telegram_vault_key_check failed', vaultKeyError.message);
-   const databaseTelegram = readDatabaseTelegram(vaultKey);
+   // Alerts the database sends itself that have not arrived for over an hour (null = could not check).
+   const { data: waiting, error: waitingError } = await supabase.rpc('telegram_outbox_waiting');
+   if (waitingError) console.warn('telegram_outbox_waiting failed', waitingError.message);
 
    const input: HeartbeatInput = {
       scanLastOkAt,
@@ -129,8 +135,7 @@ serve(async (req) => {
       missingDegradedEnv,
       fraudChatIdConfigured,
       telegramTokenWorks,
-      databaseTelegramKey: databaseTelegram.key,
-      databaseAlertsWaiting: databaseTelegram.waiting,
+      databaseAlertsWaiting: typeof waiting === 'number' ? waiting : null,
       openFindingsOver7d,
       now
    };
