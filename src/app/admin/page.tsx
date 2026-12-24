@@ -362,14 +362,18 @@ function AdminPanel() {
       setError(null);
 
       try {
-         const [nextOverview, nextIntegrityRun, nextUsers, nextDefaults, nextLoanRequests, nextEmptyTwins] = await Promise.all([
-            getAdminOverview(),
-            getLatestAdminIntegrityRun(),
-            listAdminDirectoryUsers(searchValue),
-            listAdminDefaultCases(),
-            listAdminLoanRequests(),
-            loadEmptyTwins()
-         ]);
+         const [nextOverview, nextIntegrityRun, nextUsers, nextDefaults, nextLoanRequests, nextEmptyTwins, nextHomeLoans, nextLabels] =
+            await Promise.all([
+               getAdminOverview(),
+               getLatestAdminIntegrityRun(),
+               listAdminDirectoryUsers(searchValue),
+               listAdminDefaultCases(),
+               listAdminLoanRequests(),
+               loadEmptyTwins(),
+               // Read with the rest, never after it: the late numbers would first show the loans the team left out.
+               getAdminHomeLoans().catch(() => null),
+               loadLoanLabels().catch(() => null)
+            ]);
 
          setOverview(nextOverview);
          setIntegrityRun(nextIntegrityRun);
@@ -377,6 +381,8 @@ function AdminPanel() {
          setEmptyTwins(nextEmptyTwins);
          setDefaultCases(nextDefaults);
          setLoanRequests(nextLoanRequests);
+         if (nextHomeLoans) setHomeLoans(nextHomeLoans);
+         if (nextLabels) setLoanLabels(nextLabels);
          setAdminDataLoaded(true);
          setSelectedDefaultCaseId((current) => current || nextDefaults[0]?.id || '');
          setSelectedRequestId((current) => current || nextLoanRequests[0]?.id || '');
@@ -386,12 +392,6 @@ function AdminPanel() {
             .catch(() => undefined);
          void getAdminHomeQueueCounts()
             .then(setQueueCounts)
-            .catch(() => undefined);
-         void getAdminHomeLoans()
-            .then(setHomeLoans)
-            .catch(() => undefined);
-         void loadLoanLabels()
-            .then(setLoanLabels)
             .catch(() => undefined);
       } catch (caught) {
          setError(caught instanceof Error ? caught.message : 'Could not load live admin data.');
