@@ -2,6 +2,7 @@
 // Pure helpers, built only from numbers the admin page has already loaded (plus two small counts).
 import type { AdminTab } from '@/app/admin/adminNav';
 import type { AdminDirectoryUser, AdminIntegrityRun } from '@/app/admin/adminSupabase';
+import { isLateAt } from '@/app/admin/lateRule';
 
 export interface HomeCounts {
    overdueLoans: number;
@@ -96,11 +97,12 @@ export interface MoneyLoan {
    repayment_status: string | null;
    funded_at: string | null;
    due_date: string | null;
+   due_timezone?: string | null;
 }
 
 /**
  * Money totals from the loans themselves (real loans only: the caller leaves out test and refunded ones).
- * Owed = funded, unpaid loans less what was already paid on them; late = the owed part of loans past due.
+ * Owed = funded, unpaid loans less what was already paid on them; late = the owed part of loans whose due day is over.
  */
 export function homeMoney(loans: MoneyLoan[], now: number = Date.now()): HomeMoney {
    const money: HomeMoney = { outstanding: 0, late: 0, repaid: 0, activeLoans: 0, borrowersOwing: 0, borrowersLate: 0 };
@@ -115,7 +117,7 @@ export function homeMoney(loans: MoneyLoan[], now: number = Date.now()): HomeMon
       money.outstanding += left;
       money.activeLoans += 1;
       owing.add(loan.borrower_user_id);
-      if (loan.due_date && Date.parse(loan.due_date) < now) {
+      if (isLateAt(loan.due_date, loan.due_timezone, now)) {
          money.late += left;
          late.add(loan.borrower_user_id);
       }

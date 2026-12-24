@@ -9,7 +9,7 @@ import type { StoredScorecard } from '@/app/admin/scorecard/scorecardStore';
 import { formatMoney } from '@/app/admin/usersDirectory/directoryFormat';
 import { inStage, type StageKey } from '@/app/admin/usersDirectory/directoryStages';
 import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
-import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay } from '@/lib/loanDeadline';
+import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone } from '@/lib/loanDeadline';
 
 // Admin → Users: what one person's row and the "Late right now" box show, worked out from what the page already
 // loads (the directory row, the loans' due dates, the stored scorecard, the AI read). Pure: no I/O, no React.
@@ -35,7 +35,7 @@ export function dueByPerson(loans: readonly MoneyLoan[] | null | undefined, now:
       if (loan.repayment_status === 'Paid' || !loan.funded_at || !loan.due_date || Number.isNaN(Date.parse(loan.due_date))) continue;
       const left = Math.max(0, Number(loan.total_repayment_amount ?? 0) - Number(loan.repaid_amount ?? 0));
       if (left <= 0) continue;
-      const days = getDaysUntilDueDay(loan.due_date, DEFAULT_LOAN_TIMEZONE, now);
+      const days = getDaysUntilDueDay(loan.due_date, getLoanTimezone({ dueTimezone: loan.due_timezone }, DEFAULT_LOAN_TIMEZONE), now);
       const before = out.get(loan.borrower_user_id);
       const first = !before || days < before.days;
       out.set(loan.borrower_user_id, {
