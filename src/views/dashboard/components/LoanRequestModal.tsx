@@ -2,7 +2,6 @@ import {
    type ChangeEvent,
    type FocusEvent,
    type FormEvent,
-   lazy,
    type PointerEvent,
    type RefObject,
    Suspense,
@@ -45,6 +44,7 @@ import { type IdLoanRules, idTermOptions } from '@/lib/idTrack';
 import { INCOME_ASK_REQUIRED, isStaleIncomeReview } from '@/lib/incomeAsk';
 import { gateMessage, type IncomeDocGate, incomeDocGate } from '@/lib/incomeDocSteps';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
+import { lazyPage } from '@/lib/lazyPage';
 import { fetchMyPapers } from '@/lib/papersApi';
 import { type MyPapers, papersCanSend, papersStepNeeded } from '@/lib/papersStep';
 import {
@@ -125,7 +125,7 @@ import WhyNowStep from '@/views/dashboard/components/WhyNowStep';
 
 import { termsTooltipIconSrc } from './termsTooltipIcon';
 
-const StatementStep = lazy(() => import('@/components/statement/StatementStep'));
+const StatementStep = lazyPage(() => import('@/components/statement/StatementStep'));
 
 interface LoanRequestModalProps {
    clickOutsideRef: RefObject<HTMLDivElement>;

@@ -1,4 +1,4 @@
-import { Fragment, lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, Suspense, useEffect, useMemo, useState } from 'react';
 
 import posthog from 'posthog-js';
 import { Link } from 'react-router-dom';
@@ -15,9 +15,10 @@ import {
    type OpenHelpCard,
    openHelpCards
 } from '@/lib/evidence/helpCards';
+import { lazyPage } from '@/lib/lazyPage';
 
 // The bill / GScore send sheet: fetched only when one of those buttons is tapped (never with the switch off).
-const HelpSendSheet = lazy(() => import('@/views/dashboard-v2/components/HelpSendSheet'));
+const HelpSendSheet = lazyPage(() => import('@/views/dashboard-v2/components/HelpSendSheet'));
 
 // "Help Moodeng say yes" (evidence spec phase 4, switch evidence_dashboard; default off). Off = this renders nothing
 // and asks the server nothing: the dashboard is exactly as before. On = at most two cards, each naming one exact thing

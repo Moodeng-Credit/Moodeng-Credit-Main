@@ -34,6 +34,24 @@ export const isLostSignerError = (err: unknown): boolean => {
    return false;
 };
 
+// The wallet kit asks "which network is this?" before it signs, and never again once it has the answer. So this error
+// always means nothing was sent (checked in @openfort/openfort-js 1.5.3, 2026-12-24; on 2026-12-23 our node service had
+// used up its month and a borrower tapped Send 14 times on a plain "Transaction Error").
+const NETWORK_NOT_FOUND = /could not detect network/i;
+
+/** True when the wallet could not reach the network (our node service, or their signal), before anything was sent. */
+export const isNetworkNotFoundError = (err: unknown): boolean => {
+   let current: unknown = err;
+   for (let depth = 0; depth < MAX_CAUSE_DEPTH && current; depth += 1) {
+      if (typeof current === 'string') return NETWORK_NOT_FOUND.test(current);
+      if (typeof current !== 'object') return false;
+      const { message, cause } = current as { message?: unknown; cause?: unknown };
+      if (typeof message === 'string' && NETWORK_NOT_FOUND.test(message)) return true;
+      current = cause;
+   }
+   return false;
+};
+
 /**
  * Thrown when the signer is still missing after a full reset and rebuild. The fix is outside this
  * tab (sign in again, or use another browser), so callers show that instead of "try again".

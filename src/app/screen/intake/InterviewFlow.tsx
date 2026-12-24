@@ -9,7 +9,6 @@ import {
    cloneElement,
    type ComponentType,
    isValidElement,
-   lazy,
    type ReactNode,
    Suspense,
    useCallback,
@@ -86,6 +85,7 @@ import {
 } from '@/lib/intake/interviewApi';
 import { afterCards, phoneSteps, PHOTO_CARD, resumeState } from '@/lib/intake/interviewUi';
 import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
+import { lazyPage } from '@/lib/lazyPage';
 import { swapMicFilter } from '@/lib/micFilterTest';
 import { loadSoundTest } from '@/lib/soundTest';
 import type { StatementState } from '@/lib/statement/machine';
@@ -93,7 +93,7 @@ import { readsHaveProof } from '@/lib/statement/meter';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
 
 // HOOK proof required: the chances meter (a silent video answer moves it down).
-const ChancesMeter = lazy(() => import('@/components/statement/ChancesMeter'));
+const ChancesMeter = lazyPage(() => import('@/components/statement/ChancesMeter'));
 
 const STATEMENT_OFF: StatementState = {
    required: false,

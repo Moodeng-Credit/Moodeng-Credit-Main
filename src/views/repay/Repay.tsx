@@ -131,7 +131,7 @@ import { Card, DoneRow, GoldButton, SoftButton, StepHead, WaitRow } from '@/view
 import WaltRepaySteps from '@/views/indonesia/walt/WaltRepaySteps';
 import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
 // Base lessons hook (base-lessons branch): off = this flow is unchanged.
-import { BaseAddressReveal, BaseLessonGate, useBaseLessons } from '@/views/baseLessons/BaseLessonGate';
+import { BaseAddressReveal, BaseLessonGate, preloadBaseLessonSteps, useBaseLessons } from '@/views/baseLessons/BaseLessonGate';
 import { LOST_LINE } from '@/views/baseLessons/strings';
 import { repayVariant } from '@/views/baseLessons/placement';
 import AppGuideSteps, { guideCardTotal } from '@/views/repay/AppGuideSteps';
@@ -602,6 +602,11 @@ function FundedCelebration({ amount }: { amount: number }) {
 
 export default function Repay() {
    const navigate = useNavigate();
+   // Opened from a message there is no page before this one, and the arrow did nothing: go Home then.
+   const leaveRepay = () => {
+      if ((window.history.state as { idx?: number } | null)?.idx) navigate(-1);
+      else navigate('/dashboard', { replace: true });
+   };
    const location = useLocation();
    const dispatch = useDispatch<AppDispatch>();
    const { showToast, showToastByConfig } = useToast();
@@ -808,7 +813,7 @@ export default function Repay() {
    const [fundSource, setFundSource] = useState<FundSourceId>(heroSourceId);
    // Step 3 open: fetch the games chunk now, so it's ready by the address card (its 8 s give-up starts there).
    useEffect(() => {
-      if (wizardStep === 'send' && !inIndonesia) void import('@/views/baseLessons/BaseLessonSteps');
+      if (wizardStep === 'send' && !inIndonesia) preloadBaseLessonSteps();
    }, [wizardStep, inIndonesia]);
    const [showCoinsPaused, setShowCoinsPaused] = useState(false);
    const selectFundSource = (id: FundSourceId) => {
@@ -3537,7 +3542,7 @@ export default function Repay() {
                            // of Repay from step 1. Never mid-payment.
                            if (isProcessing) return;
                            const at = WIZARD_STEPS.indexOf(wizardStep);
-                           if (quickPay || at <= 0) navigate(-1);
+                           if (quickPay || at <= 0) leaveRepay();
                            else goTo(WIZARD_STEPS[at - 1]);
                         }}
                         aria-label="Go back"
@@ -3782,7 +3787,7 @@ export default function Repay() {
                <div className="flex items-start gap-3">
                   <button
                      type="button"
-                     onClick={() => navigate(-1)}
+                     onClick={leaveRepay}
                      className="mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-md-pill bg-md-neutral-100 text-md-primary-1200 shadow-md-card transition hover:bg-md-primary-100 focus:outline-none focus:ring-2 focus:ring-md-primary-500"
                      aria-label="Go back"
                   >

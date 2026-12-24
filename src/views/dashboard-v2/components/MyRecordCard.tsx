@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import posthog from 'posthog-js';
@@ -21,6 +21,7 @@ import {
    stampsLabel,
    stampSlots
 } from '@/lib/creditRecord';
+import { lazyPage } from '@/lib/lazyPage';
 
 // "My record" on the home screen (George + Emma, 2026-12-20; docs/CREDIT_RECORD.md, screens 1, 3 and 4).
 // The same sentence and stamps as the page she can share. Three faces of one card:
@@ -33,7 +34,7 @@ import {
 // this card renders nothing. Words are fixed and English only for now (data-i18n-skip): see the PR.
 // Previews: /dashboard-v2-preview?record=1|shared|new|late|overdue|rough|noid.
 
-const ShareRecordSheet = lazy(() => import('@/views/dashboard-v2/components/ShareRecordSheet'));
+const ShareRecordSheet = lazyPage(() => import('@/views/dashboard-v2/components/ShareRecordSheet'));
 
 const purple =
    'mt-4 flex h-12 w-full items-center justify-center rounded-2xl bg-[#6b55f7] px-4 text-[16px] font-semibold text-white shadow-[0_4px_0_#4a35c9] transition-transform duration-150 active:scale-[0.97]';

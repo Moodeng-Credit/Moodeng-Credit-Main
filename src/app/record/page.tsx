@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
@@ -16,13 +16,14 @@ import {
    type RecordShare,
    toSharedRecord
 } from '@/lib/creditRecord';
+import { lazyPage } from '@/lib/lazyPage';
 
 // "See all" from the home card: her own credit record exactly as the people she shares it with see it
 // (the same sheet as moodeng.app/r/<code>), with "Share my record" under it. Signed-in only. With the
 // 'credit_record' switch off, or with nothing to show yet, it goes back to the home screen.
 // Preview: /record-preview (sample data, nothing is read or sent).
 
-const ShareRecordSheet = lazy(() => import('@/views/dashboard-v2/components/ShareRecordSheet'));
+const ShareRecordSheet = lazyPage(() => import('@/views/dashboard-v2/components/ShareRecordSheet'));
 
 export default function MyRecordPage({ preview }: { preview?: MyRecord }) {
    const real = preview === undefined;

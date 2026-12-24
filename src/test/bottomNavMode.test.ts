@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest';
 
 import { decideBottomNav } from '@/lib/bottomNavMode';
 
-const base = { onNavRoute: true, restricted: false, repayOnlyHere: false, overdueCheckPending: false, onRepay: false };
+const base = { onNavRoute: true, restricted: false, repayOnlyHere: false, overdueCheckPending: false, owes: false, onRepay: false };
 
 describe('decideBottomNav', () => {
-   it('gives a normal borrower the tabs, on /repay too', () => {
+   it('gives a normal borrower the tabs, on /repay too when there is nothing to pay', () => {
       expect(decideBottomNav(base)).toBe('full');
       expect(decideBottomNav({ ...base, onRepay: true })).toBe('full');
+   });
+
+   it('gives no tabs on /repay while there is a loan to pay: they covered the gold button', () => {
+      expect(decideBottomNav({ ...base, owes: true, onRepay: true })).toBe('pay-only');
+      expect(decideBottomNav({ ...base, owes: true })).toBe('full');
    });
 
    it('gives an overdue borrower on /repay no tabs (each one bounced to /account-restricted)', () => {
