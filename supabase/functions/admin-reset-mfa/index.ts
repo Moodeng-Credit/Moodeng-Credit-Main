@@ -1,6 +1,8 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { needsAuthenticatorCode } from './secondStep.ts';
+
 // Admin account-recovery tools (one function: the project is at its edge-function cap).
 //
 // 1. Admin-assisted 2FA recovery (default action).
@@ -359,6 +361,7 @@ serve(async (req) => {
 
    // ---- Auth: server-side token, or an active admin's session -------------------------------
    let callerId: string | null = null;
+   let callerRole: string | null = null;
    const adminToken = (Deno.env.get('ADMIN_API_TOKEN') ?? '').trim();
    const presentedToken = (req.headers.get('X-Admin-Token') ?? '').trim();
    if (presentedToken) {
@@ -373,12 +376,17 @@ serve(async (req) => {
 
       const { data: adminRow } = await admin
          .from('admin_users')
-         .select('user_id')
+         .select('user_id, role')
          .eq('user_id', callerId)
          .eq('active', true)
          .in('role', ['owner', 'admin', 'support'])
          .maybeSingle();
       if (!adminRow) return json({ error: 'Forbidden: admin account required' }, 403);
+      callerRole = String(adminRow.role);
+      // Otherwise a session that never passed the code could remove its own second factor here.
+      if (needsAuthenticatorCode(token, userData.user?.factors)) {
+         return json({ error: 'Enter your authenticator code first: sign out, sign in again, then retry.', code: 'mfa_required' }, 403);
+      }
    }
 
    // ---- Input --------------------------------------------------------------------------------
@@ -408,6 +416,18 @@ serve(async (req) => {
       } catch (err) {
          return json({ error: err instanceof Error ? err.message : String(err) }, 502);
       }
+   }
+
+   // Only an owner may remove an owner's second factor. The server token (callerId null) is not limited.
+   if (callerId && callerRole !== 'owner') {
+      const { data: targetOwner, error: targetError } = await admin
+         .from('admin_users')
+         .select('role')
+         .eq('user_id', targetUserId)
+         .eq('role', 'owner')
+         .limit(1);
+      if (targetError) return json({ error: 'Could not check this account. Try again.' }, 500);
+      if (targetOwner?.length) return json({ error: 'Only an owner can reset the 2FA of an owner.' }, 403);
    }
 
    // ---- Remove every enrolled factor ----------------------------------------------------------

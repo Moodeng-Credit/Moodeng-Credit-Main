@@ -7,6 +7,7 @@ import { sendTelegramMessage } from '../_shared/telegram.ts';
 // of knowledge.md would find nothing on the deployed function). Regenerate both
 // with: node tools/build-support-knowledge.mjs
 import { KNOWLEDGE } from './knowledge.ts';
+import { clipContext } from './context.ts';
 import { firstAnswer } from '../_shared/firstAnswer.ts';
 import { chatFetch } from '../_shared/mainAi.ts';
 
@@ -82,6 +83,14 @@ const isRateLimited = (ip: string): boolean => {
    }
    bucket.count += 1;
    return bucket.count > RATE_MAX_PER_WINDOW;
+};
+
+// A flood brake on team posts, per worker, whoever sends them. Far above a normal hour.
+const HANDOFFS_PER_HOUR = 30;
+let handoffs = { start: Date.now(), count: 0 };
+const tooManyHandoffs = (): boolean => {
+   if (Date.now() - handoffs.start > 3_600_000) handoffs = { start: Date.now(), count: 0 };
+   return handoffs.count >= HANDOFFS_PER_HOUR;
 };
 
 const buildSystemPrompt = (context: ChatContext): string => {
@@ -177,6 +186,10 @@ const handleEscalate = async (messages: ChatMessage[], context: ChatContext, con
       console.error('support-chat: team chat id not configured — cannot escalate');
       return jsonResponse({ ok: false, error: 'not_configured' }, 200);
    }
+   if (tooManyHandoffs()) {
+      console.error(JSON.stringify({ evt: 'support_chat_handoff_ceiling' }));
+      return jsonResponse({ ok: false, error: 'rate_limited' }, 200);
+   }
 
    const transcript = messages
       .map((m) => `${m.role === 'user' ? '🙋 User' : '🤖 Mecha'}: ${m.content}`)
@@ -193,6 +206,7 @@ const handleEscalate = async (messages: ChatMessage[], context: ChatContext, con
       await sendTelegramMessage(chatId, text, {
          inlineKeyboard: [[{ text: 'Open Moodeng', url: siteUrl() }]]
       });
+      handoffs.count += 1;
    } catch (err) {
       console.error('support-chat: telegram escalation failed', err);
       return jsonResponse({ ok: false, error: 'send_failed' }, 200);
@@ -329,7 +343,12 @@ serve(async (req) => {
       };
 
       const messages = sanitizeMessages(body.messages);
-      const context: ChatContext = body.context && typeof body.context === 'object' ? body.context : {};
+      const rawContext = (body.context && typeof body.context === 'object' ? body.context : {}) as Record<string, unknown>;
+      const context: ChatContext = {
+         page: clipContext(rawContext.page),
+         step: clipContext(rawContext.step),
+         locale: clipContext(rawContext.locale)
+      };
 
       // Answer-quality telemetry from the 👍/👎 buttons. Votes only — message
       // content stays on the device (matches the lengths-only turn telemetry).

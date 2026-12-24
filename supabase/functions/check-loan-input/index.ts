@@ -73,6 +73,8 @@ const DEEPSEEK_MODEL = 'deepseek-v4-pro';
 // Cap how long we'll wait on the AI before failing open, so a slow/hung DeepSeek
 // call never stalls the borrower's form submission.
 const AI_TIMEOUT_MS = 8000;
+// The longest reason the app can hold is a saved draft (2,000). Longer than that is not a borrower typing.
+const MAX_INPUT_CHARS = 2000;
 
 // Reason verdicts. `good`/`tip` pass (a tip is advice, not a block); the app stops the request
 // for every other category until the borrower fixes it, showing the hint and suggestion.
@@ -548,7 +550,8 @@ serve(async (req) => {
          history?: Attempt[];
       };
       // Accept `text` (new) or `reason` (back-compat); default to the reason rubric.
-      const text = (body.text ?? body.reason ?? '').trim();
+      const raw: unknown = body.text ?? body.reason ?? '';
+      const text = (typeof raw === 'string' ? raw : '').trim().slice(0, MAX_INPUT_CHARS);
       const kind: Kind = body.kind && KINDS.has(body.kind) ? body.kind : 'reason';
       // Older app versions send no locale: they get English hints, as before.
       const locale = typeof body.locale === 'string' && body.locale in HINT_LANGUAGES ? body.locale : 'en';
@@ -565,7 +568,9 @@ serve(async (req) => {
          .map((a) => ({ text: a.text.slice(0, 200), hint: typeof a.hint === 'string' ? a.hint.slice(0, 200) : '' }));
       let verdict: RawVerdict | null = null;
       let escalated = false;
-      const wantsSecondOpinion = kind === 'reason' && body.escalate === true;
+      const userId = callerUserId(req);
+      // The slower second reviewer is for a signed-in borrower who is stuck.
+      const wantsSecondOpinion = kind === 'reason' && body.escalate === true && userId !== null;
       // Started together with the second opinion (not after it), so a slow or failed second opinion
       // costs no extra wait.
       const quickCall = askDeepSeek({ apiKey, systemPrompt, userContent, thinking: false, timeoutMs: AI_TIMEOUT_MS });
@@ -593,8 +598,6 @@ serve(async (req) => {
          if (quick.failure === 'parse' || !quick.verdict) return jsonResponse({ ok: true, skipped: 'parse_error' }); // fail open
          verdict = quick.verdict;
       }
-
-      const userId = callerUserId(req);
 
       if (kind === 'reason') {
          const category: ReasonCategory = (REASON_CATEGORIES as readonly string[]).includes(verdict.category ?? '')

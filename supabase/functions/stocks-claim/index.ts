@@ -61,6 +61,17 @@ export const parseClaim = (body: unknown, opts: { requireHandle?: boolean } = { 
    return { handle, spins, points, tickets, lang: b.lang === 'en' ? 'en' : 'fil' };
 };
 
+// Every claim is saved; only the Discord posts for typed, unverified handles slow down in a flood. Per worker, so a
+// brake and not an exact limit. No limit per address: many phones in the Philippines share one.
+const UNVERIFIED_POSTS_PER_HOUR = 60;
+let posts = { start: Date.now(), count: 0 };
+const postTurn = (): 'post' | 'notice' | 'quiet' => {
+   if (Date.now() - posts.start > 3_600_000) posts = { start: Date.now(), count: 0 };
+   posts.count += 1;
+   if (posts.count <= UNVERIFIED_POSTS_PER_HOUR) return 'post';
+   return posts.count === UNVERIFIED_POSTS_PER_HOUR + 1 ? 'notice' : 'quiet';
+};
+
 serve(async (req) => {
    if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
    if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -110,6 +121,21 @@ serve(async (req) => {
       if (error.code === '23505') return json({ ok: true, duplicate: true });
       console.error('[stocks-claim] insert failed:', error.code, error.message);
       return json({ error: 'store_failed' }, 500);
+   }
+
+   const turn = account ? 'post' : postTurn();
+   if (turn !== 'post') {
+      console.warn('[stocks-claim] post skipped, claim saved');
+      if (turn === 'notice') {
+         await postDiscord(
+            {
+               content:
+                  'Many prize wheel claims are coming in. They are all saved in stocks_prize_claims; posts for typed handles pause for up to an hour.'
+            },
+            { prefer: ['DISCORD_PRIZES_WEBHOOK_URL'] }
+         );
+      }
+      return json({ ok: true });
    }
 
    const grab = claim.tickets >= TICKETS_NEEDED;
