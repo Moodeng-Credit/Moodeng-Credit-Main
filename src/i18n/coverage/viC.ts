@@ -638,8 +638,8 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Most borrowers use both — trust loans to stay active, credit loans to climb.':
       'Hầu hết người vay dùng cả hai — Trust-Building Loan để duy trì hoạt động, Credit-Building Loan để nâng hạng.',
    'Trust is the currency before the credit.': 'Niềm tin là đồng tiền đi trước tín dụng.',
-   'Every loan you repay cleanly — even a small Trust-Building Loan — deposits reputation that moo-lenders can see. That trust is what gets your next request funded faster.':
-      'Mỗi khoản vay bạn trả đầy đủ, đúng hạn — kể cả một Trust-Building Loan nhỏ — đều tích lũy uy tín mà moo-lender có thể thấy được. Chính niềm tin đó giúp yêu cầu tiếp theo của bạn được cấp vốn nhanh hơn.',
+   'Every loan you repay cleanly — even a small Trust-Building Loan — deposits reputation that moo-lenders can see.':
+      'Mỗi khoản vay bạn trả đầy đủ, đúng hạn — kể cả một Trust-Building Loan nhỏ — đều tích lũy uy tín mà moo-lender có thể thấy được.',
    'Level up faster': 'Nâng hạng nhanh hơn',
    'Do this, not that': 'Nên và không nên',
    'A few habits keep your climb steady and protect the Pandesal points you are earning.':
@@ -708,8 +708,8 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.':
       'Hạn mức khởi điểm nhỏ giúp giảm rủi ro cho moo-lender khi cấp vốn cho ai đó chưa có lịch sử vay. Khi bạn chứng minh được khả năng trả nợ đáng tin cậy, hạn mức của bạn và niềm tin của moo-lender sẽ cùng tăng lên.',
    'How long does it take to reach a higher limit?': 'Mất bao lâu để đạt hạn mức cao hơn?',
-   'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay. Borrowers who repay cleanly can climb in just a few loan cycles.':
-      'Không có mốc thời gian cố định. Mỗi hạng cần một khoản vay bằng toàn bộ hạn mức được trả đúng hạn, nên tốc độ phụ thuộc vào việc bạn vay và trả nhanh thế nào. Người vay trả nợ đầy đủ, đúng hạn có thể lên hạng chỉ sau vài chu kỳ vay.',
+   'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay.':
+      'Không có mốc thời gian cố định. Mỗi hạng cần một khoản vay bằng toàn bộ hạn mức được trả đúng hạn, nên tốc độ phụ thuộc vào việc bạn vay và trả nhanh thế nào.',
    'What happens if I miss a repayment?': 'Điều gì xảy ra nếu tôi trễ hạn trả nợ?',
    'A late or missed repayment reduces your Pandesal points and can pause your progress. Moo-lenders weigh the missed repayment heavily, so keeping payments on time matters more than borrowing size.':
       'Trả trễ hoặc không trả sẽ làm giảm điểm Pandesal của bạn và có thể làm tạm dừng tiến trình nâng hạng. Moo-lender rất coi trọng việc trễ hạn, vì vậy trả đúng hạn quan trọng hơn số tiền vay.',

@@ -18,10 +18,10 @@ export const thLender: Record<string, string> = {
    'Couldn’t load the report. Please try again in a moment.': 'โหลดรายงานไม่สำเร็จ โปรดลองอีกครั้งในอีกสักครู่',
    'Reading payments on Base…': 'กำลังอ่านรายการชำระบน Base…',
    'Why Lend reading progress 11%': 'อ่านหน้าทำไมต้องปล่อยกู้ไปแล้ว 11%',
-   'Anonymous Lending comparison': 'เปรียบเทียบ: ปล่อยกู้แบบไม่เปิดเผยตัวตน',
-   'No Fees for Moo-lenders, Ever comparison': 'เปรียบเทียบ: Moo-lender ไม่มีค่าธรรมเนียม ตลอดไป',
-   'Advanced Security comparison': 'เปรียบเทียบ: ความปลอดภัยขั้นสูง',
-   'Borrower Transaction History 100% Transparent comparison': 'เปรียบเทียบ: ประวัติธุรกรรมของผู้ยืมโปร่งใส 100%',
-   'Recurring Verification to Prove Borrower is Real comparison': 'เปรียบเทียบ: ยืนยันตัวตนซ้ำเป็นระยะ เพื่อพิสูจน์ว่าผู้ยืมเป็นคนจริง',
-   'Data Protected comparison': 'เปรียบเทียบ: ปกป้องข้อมูล'
+   'You choose the name people see comparison': 'เปรียบเทียบ: คุณเลือกชื่อที่คนอื่นเห็น',
+   'You pick each request comparison': 'เปรียบเทียบ: คุณเลือกคำขอเองทุกครั้ง',
+   'Look before you lend comparison': 'เปรียบเทียบ: ดูก่อนปล่อยกู้',
+   'Earlier loans are shown comparison': 'เปรียบเทียบ: แสดงเงินกู้ที่ผ่านมา',
+   'Late payments are shown too comparison': 'เปรียบเทียบ: แสดงการชำระล่าช้าด้วย',
+   'Straight to the borrower comparison': 'เปรียบเทียบ: ส่งตรงถึงผู้ยืม'
 };

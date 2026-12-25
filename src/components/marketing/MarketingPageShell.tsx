@@ -131,7 +131,7 @@ export default function MarketingPageShell({ children }: MarketingPageShellProps
                      <span className="text-md-h5 text-md-heading">Moodeng Credit</span>
                   </Link>
                   <p className="mt-md-2 text-md-b2 font-medium text-md-neutral-700">
-                     Small USDC loans, quick identity verification, and portable repayment history for borrowers building credit abroad.
+                     Small loans until payday for working people in the Philippines, and a credit record you keep.
                   </p>
                   <p className="mt-md-3 text-md-b3 font-semibold uppercase tracking-[0.12em] text-md-neutral-700">© 2026 Moodeng Credit</p>
                   <p className="mt-md-1 text-md-b3 font-medium text-md-neutral-700">
@@ -168,14 +168,12 @@ export default function MarketingPageShell({ children }: MarketingPageShellProps
                      >
                         <AppCtaLabel isSignedIn={isSignedIn} />
                      </Link>
-                     <a
-                        href="https://moodeng-credit.gitbook.io/moodeng-credit"
-                        target="_blank"
-                        rel="noreferrer"
+                     <Link
+                        to="/learn"
                         className="inline-flex h-11 items-center justify-center rounded-md-pill border border-md-primary-1200 px-md-3 text-md-b2 font-semibold text-md-primary-1200"
                      >
-                        Read docs
-                     </a>
+                        All guides
+                     </Link>
                   </div>
                </div>
             </div>

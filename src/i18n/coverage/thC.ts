@@ -619,8 +619,8 @@ export const thaiCoverageC: Record<string, string> = {
    'Most borrowers use both — trust loans to stay active, credit loans to climb.':
       'ผู้ยืมส่วนใหญ่ใช้ทั้งสองแบบ — ใช้ Trust-Building Loan เพื่อคงความเคลื่อนไหว และใช้ Credit-Building Loan เพื่อไต่ระดับ',
    'Trust is the currency before the credit.': 'ความน่าเชื่อถือคือสิ่งที่ต้องมีก่อนเครดิต',
-   'Every loan you repay cleanly — even a small Trust-Building Loan — deposits reputation that moo-lenders can see. That trust is what gets your next request funded faster.':
-      'ทุกเงินกู้ที่คุณชำระคืนอย่างราบรื่น แม้จะเป็น Trust-Building Loan จำนวนน้อย ก็สร้างความน่าเชื่อถือที่ Moo-lender มองเห็นได้ ความน่าเชื่อถือนี้เองที่ทำให้คำขอครั้งถัดไปของคุณได้รับเงินกู้เร็วขึ้น',
+   'Every loan you repay cleanly — even a small Trust-Building Loan — deposits reputation that moo-lenders can see.':
+      'ทุกเงินกู้ที่คุณชำระคืนอย่างราบรื่น แม้จะเป็น Trust-Building Loan จำนวนน้อย ก็สร้างความน่าเชื่อถือที่ Moo-lender มองเห็นได้',
    'Level up faster': 'เพิ่มระดับได้เร็วขึ้น',
    'Do this, not that': 'สิ่งที่ควรทำและไม่ควรทำ',
    'A few habits keep your climb steady and protect the Pandesal points you are earning.':
@@ -687,8 +687,8 @@ export const thaiCoverageC: Record<string, string> = {
    'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.':
       'วงเงินเริ่มต้นที่น้อยช่วยลดความเสี่ยงให้ Moo-lender ที่ปล่อยกู้ให้กับผู้ที่ยังไม่มีประวัติ เมื่อคุณพิสูจน์ได้ว่าชำระคืนได้อย่างน่าเชื่อถือ วงเงินและความมั่นใจของ Moo-lender จะเพิ่มขึ้นไปพร้อมกัน',
    'How long does it take to reach a higher limit?': 'ต้องใช้เวลานานแค่ไหนถึงจะได้วงเงินที่สูงขึ้น?',
-   'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay. Borrowers who repay cleanly can climb in just a few loan cycles.':
-      'ไม่มีระยะเวลาที่แน่นอน แต่ละระดับต้องกู้เต็มวงเงินและชำระคืนตรงเวลาหนึ่งครั้ง ดังนั้นความเร็วจึงขึ้นอยู่กับว่าคุณยืมและชำระคืนเร็วแค่ไหน ผู้ยืมที่ชำระคืนได้อย่างราบรื่นสามารถไต่ระดับได้ภายในไม่กี่รอบการกู้',
+   'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay.':
+      'ไม่มีระยะเวลาที่แน่นอน แต่ละระดับต้องกู้เต็มวงเงินและชำระคืนตรงเวลาหนึ่งครั้ง ดังนั้นความเร็วจึงขึ้นอยู่กับว่าคุณยืมและชำระคืนเร็วแค่ไหน',
    'What happens if I miss a repayment?': 'จะเกิดอะไรขึ้นถ้าฉันพลาดการชำระคืน?',
    'A late or missed repayment reduces your Pandesal points and can pause your progress. Moo-lenders weigh the missed repayment heavily, so keeping payments on time matters more than borrowing size.':
       'การชำระคืนล่าช้าหรือพลาดจะลดแต้ม Pandesal ของคุณ และอาจหยุดความคืบหน้าของคุณ Moo-lender ให้ความสำคัญกับการชำระคืนที่พลาดค่อนข้างมาก ดังนั้นการชำระตรงเวลาจึงสำคัญกว่าจำนวนเงินที่ยืม',

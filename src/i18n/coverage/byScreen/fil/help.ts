@@ -16,8 +16,6 @@ export const filHelp: Record<string, string> = {
       'Hindi pa tama — magbayad anumang oras hanggang sa due date. Nasa Dashboard mo ang pinakamagandang araw para sa iyo.',
    'How Credit Levels Work on Moodeng Credit': 'Paano gumagana ang Credit Level sa Moodeng Credit',
    'Why Moodeng Uses USDC': 'Bakit USDC ang gamit ng Moodeng',
-   'USDC is a regulated digital dollar pegged 1:1 to the US dollar. Learn why Moodeng Credit uses it — gasless wallet-to-wallet transfers, stable loan values, bank-grade security, and how USDC works in the real world and in DeFi.':
-      'Ang USDC ay regulated na digital dollar na naka-peg nang 1:1 sa US dollar. Alamin kung bakit ito ang gamit ng Moodeng Credit — wallet-to-wallet na padala na walang gas fee, matatag na halaga ng loan, bank-grade na seguridad, at kung paano gumagana ang USDC sa totoong buhay at sa DeFi.',
    'How Moodeng credit levels work: your first limit is small and it can grow little by little when you repay a full-limit loan on time, plus trust-building vs credit-building loans.':
       'Paano gumagana ang mga credit level ng Moodeng: maliit ang unang limit mo at puwede itong tumaas nang paunti-unti kapag binayaran mo on time ang full-limit na loan, pati ang pagkakaiba ng trust-building at credit-building loan.',
    'Moodeng Academy — Guides': 'Moodeng Academy — Mga gabay',

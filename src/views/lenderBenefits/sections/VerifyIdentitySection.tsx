@@ -7,7 +7,7 @@ const listData = [
       title: 'Identity verification helps confirm one real person behind each borrower account.'
    },
    {
-      title: 'Moodeng can show verification status without storing passport-style documents.'
+      title: 'Moo-lenders can see if a borrower is verified. They do not see ID documents or contact details.'
    },
    {
       title: 'Moo-lenders still evaluate loan terms, history, and repayment behavior before funding.'

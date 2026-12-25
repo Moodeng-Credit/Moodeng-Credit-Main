@@ -104,7 +104,7 @@ export const blogPosts: BlogPost[] = [
       publishedAt: 'May 2026',
       readTime: '11 min read',
       audience: 'Borrowers',
-      image: '/hippos/journal-hippo-no-eyebrows.png',
+      image: '/hippos/journal-hippo-no-eyebrows.webp',
       imageAlt: 'Moodeng hippo writing in a journal',
       accent: 'violet',
       sections: [
@@ -183,7 +183,7 @@ export const blogPosts: BlogPost[] = [
                'The OLA problem in the Philippines is a specific, documentable instance of a structural failure in credit infrastructure. Informal workers need access to liquidity. Formal systems exclude them. Shadow systems rush in, and the shadow systems are designed around the logic of leverage, not the logic of underwriting.',
                'A fair alternative has to be different in structure, not just in tone. Friendlier copy and brighter colors are not a product. Predatory apps already know how to look friendly: the app names, the fast-approval UX, the polished LinkedIn profiles, the synthetic-looking executive photos, the engagement numbers that do not behave like real communities, and the trust-building flow that arrives before the permissions request.',
                'The structural differences that matter are simple: no contact-list collateral, terms before funding, identity that protects the network without exposing the person, and repayment history that belongs to the borrower.',
-               'The first credit record should be a ladder. Moodeng is designed around that premise: small USDC loans, World ID verification, and portable repayment history for borrowers building credit where the formal system has not reached them yet. The app that says yes first should not get to own your financial story forever.'
+               'The first credit record should be a ladder. Moodeng is designed around that premise: small USDC loans, an ID check, and a repayment record the borrower can share with a link, for people the formal system has not reached yet. The app that says yes first should not get to own your financial story forever.'
             ]
          }
       ]

@@ -4,29 +4,28 @@ const borrowerBenefits = [
    {
       eyebrow: '01 / No collateral',
       title: '0% collateral',
-      description:
-         'Start without a deposit, asset pledge, or bank-file gatekeeping. Verification and repayment behavior are what move you forward.',
+      description: 'We ask for your ID, proof of income and a short video call. Not everyone is approved.',
       color: 'bg-blue-400'
    },
    {
       eyebrow: '02 / Reputation',
-      title: '100% reputation',
+      title: 'Your repayment record counts',
       description:
-         'Your standing comes from loans you repay in Moodeng, not contact-list pressure, hidden phone data, or who you already know.',
+         "Every loan you pay back builds your credit record. We never ask for access to your phone's contacts, photos or messages.",
       color: 'bg-fuchsia-300'
    },
    {
       eyebrow: '03 / Control',
-      title: '100% borrower control',
+      title: 'You see the terms first',
       description:
          'Set your amount, repayment date, and reason upfront so moo-lenders see the same terms you agreed to before anyone funds the request.',
       color: 'bg-amber-300'
    },
    {
-      eyebrow: '04 / Portability',
-      title: '100% portable credit history',
+      eyebrow: '04 / Your record',
+      title: 'A credit record you can share',
       description:
-         'Build a wallet-based repayment record you can keep using, instead of rebuilding your credit story from zero with each new lender.',
+         "This is Moodeng's own record, not a credit score. After your first repayment you can share it with a link. It shows late payments too.",
       color: 'bg-emerald-400'
    }
 ];
@@ -69,7 +68,7 @@ export default function WhyUsSection(): JSX.Element {
                      <img
                         alt=""
                         loading="lazy"
-                        src="https://cdn.builder.io/api/v1/image/assets/e485b3dc4b924975b4554885e21242bb/c637e5e1f5ff31348c478a947d562e74584bd750d7002327ad1c8336f34202f1?apiKey=e485b3dc4b924975b4554885e21242bb"
+                        src="https://cdn.builder.io/api/v1/image/assets/e485b3dc4b924975b4554885e21242bb/c637e5e1f5ff31348c478a947d562e74584bd750d7002327ad1c8336f34202f1?width=1000&format=webp"
                         className="object-contain max-w-full aspect-[0.78] rounded-[30px] w-[610px]"
                         width={1170}
                         height={1500}

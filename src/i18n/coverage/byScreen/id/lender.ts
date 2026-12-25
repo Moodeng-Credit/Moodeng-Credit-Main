@@ -16,11 +16,5 @@ export const idLender: Record<string, string> = {
    'Too many tries — please wait 15 minutes and try again.': 'Terlalu banyak percobaan — tunggu 15 menit lalu coba lagi.',
    'Couldn’t load the report. Please try again in a moment.': 'Laporan tidak bisa dimuat. Coba lagi sebentar lagi.',
    'Reading payments on Base…': 'Membaca pembayaran di Base…',
-   'Why Lend reading progress 11%': 'Progres membaca Kenapa beri pinjaman 11%',
-   'Anonymous Lending comparison': 'Perbandingan: Memberi pinjaman secara anonim',
-   'No Fees for Moo-lenders, Ever comparison': 'Perbandingan: Tanpa biaya untuk moo-lender, selamanya',
-   'Advanced Security comparison': 'Perbandingan: Keamanan canggih',
-   'Borrower Transaction History 100% Transparent comparison': 'Perbandingan: Riwayat transaksi peminjam 100% transparan',
-   'Recurring Verification to Prove Borrower is Real comparison': 'Perbandingan: Verifikasi berkala untuk membuktikan peminjam itu nyata',
-   'Data Protected comparison': 'Perbandingan: Data terlindungi'
+   'Why Lend reading progress 11%': 'Progres membaca Kenapa beri pinjaman 11%'
 };

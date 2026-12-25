@@ -12,7 +12,7 @@ import '@/views/support/WhyUsdc.css';
 
 const PAGE_TITLE = 'Why Moodeng Uses USDC';
 const PAGE_DESCRIPTION =
-   'USDC is a regulated digital dollar pegged 1:1 to the US dollar. Learn why Moodeng Credit uses it — gasless wallet-to-wallet transfers, stable loan values, bank-grade security, and how USDC works in the real world and in DeFi.';
+   'USDC is a digital dollar made to equal one US dollar. See why Moodeng Credit uses it for loans, who pays the fees, and what to check before you send it.';
 // Public marketing route is the canonical home so search engines index one URL.
 const CANONICAL_PATH = '/learn/why-we-use-usdc';
 
@@ -21,29 +21,30 @@ const pillars = [
    {
       icon: 'transfer',
       eyebrow: 'Wallet to wallet',
-      title: 'Free transfers, no middleman',
+      title: 'No bank in the middle',
       lead: 'USDC moves directly between two wallets — no bank in between.',
-      detail: 'On Base, sending USDC is gasless, so a $20 loan arrives as $20. No wire fees, no cut taken along the way.'
+      detail:
+         'Moodeng pays the network fee when you send USDC from your Instant Wallet. Outside apps like GCrypto and PDAX can charge their own fee.'
    },
    {
       icon: 'chip',
       eyebrow: 'Technology',
       title: 'Programmable, always-on money',
       lead: 'USDC is a digital dollar that settles on a blockchain in seconds, 24/7.',
-      detail: 'It runs on open networks (Moodeng uses Base) and can move across chains — so value travels as easily as a message.'
+      detail: 'Moodeng uses a network called Base. Always send USDC on Base. USDC sent on another network may be lost.'
    },
    {
       icon: 'shield',
-      eyebrow: 'Security',
-      title: 'Regulated and fully backed',
-      lead: 'Every USDC is backed 1:1 by cash and short-term US Treasuries.',
-      detail: 'Circle, its issuer, publishes independent monthly reserve attestations. Balances are also verifiable on-chain by anyone.'
+      eyebrow: 'Public list',
+      title: 'Anyone can check a payment',
+      lead: 'Every USDC payment is on a public list that anyone can look up.',
+      detail: 'The list shows wallet addresses and amounts. Moodeng does not put your name or contact details there.'
    },
    {
       icon: 'compass',
       eyebrow: 'Usability',
-      title: 'A dollar that holds its value',
-      lead: 'One USDC is always worth one dollar, so loan amounts never drift.',
+      title: 'Made to equal one dollar',
+      lead: 'One USDC is made to equal one US dollar. It does not jump up and down like Bitcoin.',
       detail: 'You can hold, send, and receive it from almost anywhere without relying on a traditional bank account.'
    }
 ] as const;
@@ -84,7 +85,7 @@ const glossary = [
    },
    {
       term: 'Gas (and “gasless”)',
-      def: 'Gas is the small network fee to move crypto. On Base, USDC transfers are sponsored, so they feel gasless — you pay nothing.'
+      def: 'Gas is the small network fee to move crypto. Gasless means you do not pay it yourself. Moodeng pays it when you send USDC from your Instant Wallet.'
    },
    {
       term: 'Real-world use',
@@ -107,15 +108,15 @@ const glossary = [
 const faqs = [
    {
       q: 'What is USDC?',
-      a: 'USDC is a regulated stablecoin — a digital dollar issued by Circle and pegged 1:1 to the US dollar. Each USDC is backed by cash and short-term US Treasuries, with independent monthly reserve attestations.'
+      a: 'USDC is a digital dollar issued by a company called Circle. One USDC is made to equal one US dollar. It is not a bank deposit, and no government insures it.'
    },
    {
       q: 'Why does Moodeng use USDC instead of regular money?',
-      a: 'USDC keeps loan values stable, moves wallet-to-wallet in seconds, and is gasless on Base — so a $20 loan is still exactly $20 when you repay it, with no bank fees eating into it.'
+      a: 'USDC moves from one wallet to another without a bank in the middle, and it is made to equal one US dollar. You see what you pay back before you ask. Example: borrow $15, pay back $16.50.'
    },
    {
       q: 'Is USDC safe?',
-      a: 'USDC is issued by the most licensed stablecoin company in the world and is backed 1:1 by highly liquid reserves. Those reserves are attested monthly by independent accounting firms, and every balance is verifiable on-chain.'
+      a: 'USDC is made to stay at one US dollar, but that is not guaranteed. It is not a bank deposit, and no government insures it. A transfer cannot be reversed, so check the address and pick the Base network before you send.'
    },
    {
       q: 'What is the difference between staking and yield?',
@@ -127,7 +128,7 @@ const faqs = [
    },
    {
       q: 'Do I pay fees to send USDC on Moodeng?',
-      a: 'No. Moodeng uses your Instant Wallet (or a Base Account, if you prefer) on Base, where USDC transfers are gasless. You do not pay network fees to receive a loan or make a repayment.'
+      a: 'Moodeng charges nothing to cash out or to repay, and we pay the network fee when you send USDC from your Instant Wallet. Outside apps like GCrypto and PDAX can charge their own fee, so check the screen before you confirm.'
    },
    {
       q: 'Does Moodeng offer USDC staking or yield?',
@@ -144,12 +145,12 @@ const relatedGuides = [
    {
       slug: 'how-to-request-your-first-loan',
       title: 'How to request your first loan',
-      blurb: 'Your Instant Wallet is set up from your login (or connect a Base Account) — then send your first request.'
+      blurb: 'The steps from sign-up to your first loan request.'
    },
    {
       slug: 'how-credit-levels-work',
       title: 'How Credit Levels work',
-      blurb: 'How your borrowing limit grows as you repay.'
+      blurb: 'What your borrowing limit is and how it works.'
    }
 ];
 
@@ -276,12 +277,12 @@ export default function WhyUsdc(): JSX.Element {
             <div className="credit-leveling-hero__copy">
                <div className="hclw-eyebrow-row">
                   <span className="credit-leveling-kicker">Moodeng Academy</span>
-                  <span className="hclw-meta-pill">Updated Jul 2026 · 6 min read</span>
+                  <span className="hclw-meta-pill">Updated Dec 2026 · 6 min read</span>
                </div>
                <h1>Why Moodeng uses USDC</h1>
                <p>
-                  Every loan on Moodeng is sent and repaid in USDC — a regulated digital dollar pegged 1:1 to the US dollar. Here is what
-                  that means, and why it makes small loans faster, cheaper, and safer.
+                  Every loan on Moodeng is sent and repaid in USDC, a digital dollar made to equal one US dollar. Here is what that means
+                  for you.
                </p>
                <div className="credit-leveling-hero__actions">
                   <Link to="/request-board">Request a loan</Link>
@@ -289,7 +290,7 @@ export default function WhyUsdc(): JSX.Element {
                </div>
             </div>
 
-            <figure className="why-usdc-hero-visual" aria-label="One USDC always equals one US dollar">
+            <figure className="why-usdc-hero-visual" aria-label="One USDC is made to equal one US dollar">
                <div className="why-usdc-coin">
                   <span className="why-usdc-coin__mark">$</span>
                   <span className="why-usdc-coin__ticker">USDC</span>
@@ -299,7 +300,7 @@ export default function WhyUsdc(): JSX.Element {
                   <span className="why-usdc-peg__eq">=</span>
                   <b>$1.00</b>
                </div>
-               <p className="why-usdc-peg__note">Backed 1:1 by cash &amp; short-term US Treasuries</p>
+               <p className="why-usdc-peg__note">Made to equal one US dollar</p>
             </figure>
          </section>
 
@@ -309,10 +310,9 @@ export default function WhyUsdc(): JSX.Element {
                   <div className="credit-leveling-kicker">Start here</div>
                   <h2>What is USDC?</h2>
                   <p>
-                     USDC (USD Coin) is a <strong>stablecoin</strong>: a cryptocurrency built to stay worth exactly one US dollar. It is
-                     issued by Circle, backed fully by cash and short-term US Treasuries, and its reserves are attested by independent
-                     accounting firms every month. Because it lives on a blockchain, it can move between wallets in seconds — while staying
-                     as steady as the dollar it tracks.
+                     USDC is a digital dollar issued by a company called Circle. One USDC is made to equal one US dollar. People also call
+                     it a stablecoin, which means a coin made to hold a steady value. It moves from one wallet to another without a bank in
+                     the middle. It is not a bank deposit, and no government insures it.
                   </p>
                </div>
                <img src="/hippos/thinking.png" alt="" className="hclw-section-mascot" loading="lazy" />
@@ -324,7 +324,7 @@ export default function WhyUsdc(): JSX.Element {
                <div className="credit-leveling-section__header">
                   <div className="credit-leveling-kicker">The reasons</div>
                   <h2>Four reasons we chose USDC</h2>
-                  <p>Free transfers, solid technology, real security, and a value that never drifts.</p>
+                  <p>No bank in the middle. It works day and night. Anyone can check a payment. It is made to equal one dollar.</p>
                </div>
                <img src="/hippos/thumb-up.webp" alt="" className="hclw-section-mascot" loading="lazy" />
             </div>
@@ -353,7 +353,14 @@ export default function WhyUsdc(): JSX.Element {
                   <h2>Real-world use vs DeFi use</h2>
                   <p>USDC works in two worlds. Here is which is which — and where Moodeng fits.</p>
                </div>
-               <img src="/hippos/community.webp" width={326} height={185} alt="" className="hclw-section-mascot hclw-section-mascot--wide" loading="lazy" />
+               <img
+                  src="/hippos/community.webp"
+                  width={326}
+                  height={185}
+                  alt=""
+                  className="hclw-section-mascot hclw-section-mascot--wide"
+                  loading="lazy"
+               />
             </div>
             <div className="hclw-loan-grid">
                {useCases.map((item) => (
@@ -441,7 +448,9 @@ export default function WhyUsdc(): JSX.Element {
          <section className="credit-leveling-bottom hclw-bottom">
             <div className="hclw-bottom__copy">
                <h2>Ready to borrow in stable dollars?</h2>
-               <p>Your loan arrives as USDC and you repay in USDC — gasless on Base, and always worth what it says.</p>
+               <p>
+                  Your loan arrives as USDC, and you repay in USDC. You see what you pay back, and the date, before you send your request.
+               </p>
                <Link to="/request-board">Review live requests</Link>
             </div>
             <img src="/hippos/thumb-up.webp" alt="" className="hclw-bottom__mascot" loading="lazy" />

@@ -8,25 +8,81 @@ export const FAQS: FAQItem[] = [
    {
       id: 'what-is-moodeng-credit',
       question: 'What is Moodeng Credit?',
-      answer: `Moodeng Credit is a borrowing platform that lets you request short-term loans in USDC while earning Pandesal points in your Moodeng account. Pay on time, earn Pandesal, get luckier.
+      answer: `Moodeng Credit is a platform for small loans until payday. It is made first for working people in the Philippines, such as virtual assistants and call center staff. You borrow a little, pay it back on the date you pick, and build a credit record you keep.
 
-Instead of focusing on traditional credit scores, Moodeng helps you build trust through responsible borrowing and on-time repayments. Over time, this trust allows you to unlock higher Credit Levels and request larger loan amounts.
+It is a loan, not an advance on hours you worked. You see what you pay back, and the date, before you send your request. Not everyone is approved.
 
-Your Pandesal points aren't locked inside one app. They're designed to reflect your reliability and help you build a reputation you can carry forward.`
+You also earn Pandesal points when you pay a loan back in full and on time.`
+   },
+   {
+      id: 'who-runs-moodeng-credit',
+      question: 'Who runs Moodeng Credit?',
+      answer: `A real team runs it, and you can talk to us. Our co-founders are Emma and George. Emma is the one you usually meet on the video call. George builds the app and takes calls too.
+
+Moodeng Credit is operated by Building Credit Asia LLC, a Colorado limited liability company in the United States.
+
+You can reach us in the live chat at moodeng.app/help or at support@moodeng.app. Read our story at moodeng.app/about.`
+   },
+   {
+      id: 'is-this-message-from-moodeng',
+      question: 'How do I know a message is really from Moodeng?',
+      answer: `Our website is moodeng.app. You sign in, ask for a loan and repay only there. You repay to your own Moodeng wallet, never to a person.
+
+We do message you about your own request or loan, on the channels you gave us. Not sure a message is from us? Do not tap the link. Open moodeng.app/help yourself and ask us in the live chat, or email support@moodeng.app.
+
+Never share your sign-in code or your wallet key in a chat or a call, even with someone who says they are from Moodeng. If you already did, tell us right away and do not add USDC to your wallet until we answer.
+
+If you did not share anything and your loan is due, do not wait for our reply. Open moodeng.app/repay yourself and pay there.
+
+See every check at moodeng.app/learn/how-to-check-it-is-really-moodeng-credit`
    },
    {
       id: 'how-does-borrowing-work',
       question: 'How does borrowing on Moodeng work?',
-      answer: `You post a loan request from the Request Board with the amount you need (up to your current limit) and the reason. In the Philippines every loan is the same: 30 days and a flat 10% (example: borrow $15, pay back $16.50). You only choose the amount.
+      answer: `You sign up, watch 3 short videos and tell us about your work. Then you join a 15-minute video call with our team. We also ask for your ID and proof of income. Not everyone is approved.
 
-Moo-lenders browse open requests and choose which to fund. Once a moo-lender funds you, USDC is transferred directly to your wallet. You repay by the due date from any wallet that holds USDC. Borrow your full limit and pay it back on time, and your limit will probably go up. Your Dashboard shows the best days to pay.`
+Then you send a loan request. You choose the amount (up to your current limit), the date you pay back (any day, 7 to 40 days away) and the reason. The amount to pay back is filled in for you. Example: borrow $15, pay back $16.50.
+
+Moo-lenders browse open requests and choose which to fund. Funding is not guaranteed. If nobody funds your request before it expires, you owe nothing.
+
+Once a moo-lender funds you, USDC is transferred directly to your wallet. USDC is a digital dollar. In the Philippines, you change it to pesos with GCrypto (inside GCash) or PDAX.
+
+To repay, you change pesos back to USDC and send it to your own Moodeng wallet. Then you pay on the Repay screen in the app by your due date. You are finished only when your loan shows as paid.
+
+Borrow your full limit and pay it back on time, and your limit will probably go up.`
+   },
+   {
+      id: 'what-does-moodeng-ask-for',
+      question: 'What does Moodeng ask me for, and why?',
+      answer: `We ask for your ID, proof of income and a short video call. You must be 18 or older, with a job or a steady income. Not everyone is approved.
+
+Your ID and a selfie show it is really you. A payslip, or the earnings screen in your work app, shows what you earn. The last 30 days of your GCash, Maya or bank history show your pay coming in. On the video call, you meet our team and can ask your own questions.
+
+We also ask for a Facebook account, and for Messenger so we can message you about your loan. Some requests need more, like your newest electric bill. The app tells you what to send.
+
+Moo-lenders do not see your ID documents or contact details. We never ask for access to your phone's contacts, photos or messages.`
+   },
+   {
+      id: 'cannot-pay-on-my-date',
+      question: 'What if I cannot pay on my date?',
+      answer: `Message us before the date. Use the live chat in the app or email support@moodeng.app.
+
+You can pay a part now on the Repay screen. That brings down what is left. The rest is still due on your date.
+
+Paying late is serious. It stays on your record, future moo-lenders can see it, and it can cost you your next loan. We may also lower your limit or pause your access.
+
+The amount never grows by itself. More time costs extra, and only if you choose it. You see the fee first.
+
+Already late? Pay as soon as you can. That is better for your record than not paying. We do not contact your family, friends or coworkers, and we do not shame or threaten you.`
    },
    {
       id: 'what-is-a-trust-score',
       question: 'What are Pandesal points and how are they calculated?',
-      answer: `Your Pandesal points are a reputation signal that reflects how reliably you repay loans.
+      answer: `Pandesal are Moodeng's points. You earn them when you pay a loan back in full and on time.
 
-They go up with on-time, in-full repayments and drop with late payments or defaults. Moo-lenders use them to gauge risk when deciding whether to fund your requests.`
+Paying late earns no points, and the late payment stays on your Moodeng record.
+
+Pandesal are never bought and never cash. They do not guarantee that your request is funded. We may change, pause or end rewards.`
    },
    {
       id: 'what-is-a-credit-level',
@@ -38,60 +94,72 @@ You start at Level 1 with a small limit. Repay a full-limit Credit-Building loan
    {
       id: 'what-is-a-base-wallet',
       question: 'Which wallet does Moodeng use?',
-      answer: `Borrowers on Moodeng use the Instant Wallet by default. It's Moodeng's own wallet, created straight from your Moodeng login: no app to download and no seed phrase to write down. Your loan lands in it, and it's fully yours — you can export its key anytime.
+      answer: `Borrowers on Moodeng use the Instant Wallet by default. It is set up from your Moodeng login. There is no app to download and no secret words to write down. Your loan arrives there.
 
-The Instant Wallet runs on Base, a Layer 2 blockchain network built by Coinbase, designed for fast, cheap, secure crypto transactions. Moodeng uses Base for one big reason: gasless USDC transactions. Sending or receiving USDC with the Instant Wallet or a Base Account on Base costs nothing in network fees. When you receive a loan, the full amount lands in your wallet. When you repay, the moo-lender gets every cent back.
+The wallet works on a network called Base. When you move USDC in or out, always pick Base in the other app. USDC sent on another network may be lost.
 
-Prefer a Base Account? You can connect one instead. A Base Account is the Base app's smart wallet — also passwordless and seedless, so you sign in with email or passkey and there's no 12-word recovery phrase to lose. For moo-lenders, we recommend a Base Account. Moo-lenders can also use an Instant Wallet or connect another wallet (like MetaMask) — the Instant Wallet and a Base Account keep transactions gasless.`
+Moodeng pays the network fee when you send USDC from your Instant Wallet. Outside apps like GCrypto and PDAX can charge their own fee.
+
+You can export your wallet's key in Account Settings. Never show or send that key to anyone, even someone who says they are from Moodeng.
+
+Prefer a Base Account? You can connect one instead. For moo-lenders, we recommend a Base Account. Moo-lenders can also use an Instant Wallet or connect another wallet, like MetaMask.`
    },
    {
       id: 'what-is-usdc',
       question: 'What is USDC, and why does Moodeng use it?',
-      answer: `USDC is a stablecoin pegged 1:1 to the US dollar, issued by Circle, a regulated US financial company. One USDC always equals one dollar, which means loan amounts on Moodeng don't fluctuate with crypto market swings — a $20 loan today is still worth $20 at repayment.
+      answer: `USDC is a digital dollar issued by a company called Circle. One USDC is made to equal one US dollar, so it does not jump up and down like Bitcoin.
 
-Moodeng uses USDC because it solves problems that both traditional currencies and other cryptocurrencies have. USD bank transfers take days, require both sides to have the right banking infrastructure, and often have fees. Volatile cryptocurrencies like Bitcoin or ETH can swing 10–20% during a loan's lifetime, exposing both sides to currency risk on top of repayment risk. USDC has neither problem.
+Moodeng uses it because it moves from one wallet to another without a bank in the middle. Your loan arrives as USDC, and you repay in USDC.
 
-USDC also moves anywhere in the world in seconds, is widely accepted by every major exchange (you can convert it to your local currency on Coinbase, Binance, Kraken, or local on/off-ramps), and is gasless when used on Base. It works whether you're in Manila, Lagos, or Mumbai.`
+To get pesos in the Philippines, you sell your USDC in GCrypto (inside GCash) or PDAX. PDAX can send the pesos to a bank, GCash or Maya. These apps can charge their own fee.
+
+USDC is not a bank deposit, and no government insures it. A transfer cannot be reversed, so check the address and pick the Base network before you send.`
    },
    {
       id: 'does-moodeng-charge-fees',
       question: 'Does Moodeng charge fees?',
-      answer: `No. Moodeng Credit is free to use. There are no platform fees on borrowing, no fees on lending, no monthly subscriptions, no setup costs. 100% of what a moo-lender funds reaches the borrower, and 100% of a repayment reaches the moo-lender.
+      answer: `A loan is not free, and you see the cost before you ask. Example: borrow $15, pay back $16.50. That is 10%. In this example, the extra $1.50 is the return for the funder of your loan.
 
-Network fees (gas) are also zero when you use your Instant Wallet or a Base Account on Base. So the only cost of using Moodeng is the flat 10% on each loan (example: borrow $15, pay back $16.50) — and that goes to the moo-lender, not to us.
+The amount never grows by itself. More time costs extra, and only if you choose it. You see the fee first.
 
-How do we keep things free? We don't take a cut. Our future business model is the IOU token, which we'll launch via airdrop to active moo-lenders. Until then, Moodeng is fully fee-free.`
+Creating an account is free. Moodeng charges nothing to cash out or to repay, and we pay the network fee when you send USDC from your Instant Wallet. Outside apps like GCrypto and PDAX can charge their own fee.
+
+Our future business model is the IOU token, which we'll launch via airdrop to active moo-lenders.`
    },
    {
       id: 'fight-loan-sharks',
       question: 'How does Moodeng help fight illegal OLAs and 5-6?',
-      answer: `Illegal OLAs (online lending apps) and 5-6 lenders charge 20–100% interest a week, threaten borrowers, and trap people in debt cycles. Lenders like these are a global problem. Hundreds of millions of unbanked and underbanked people have nowhere else to turn for emergency cash, and end up paying multiples of what they borrowed, over and over.
+      answer: `Illegal OLAs (online lending apps) and 5-6 lenders can charge very high interest, threaten borrowers and trap people in debt. Moodeng Credit is built to be a fairer choice.
 
-Moodeng Credit is built as a fairer alternative. Every loan has the same simple price, a flat 10% for 30 days, shown before you ask — no hidden charges, no compounding tricks, and a late payment doesn't grow what you owe. Small starter loans match what borrowers actually need for short-term emergencies, paired with a credit-building system: as you prove reliability, your limit will probably go up.
+You see what you pay back, and the date, before you ask. Example: borrow $15, pay back $16.50. The amount never grows by itself. More time costs extra, and only if you choose it. You see the fee first.
 
-There's no collateral and no bank account required — just a quick identity check (an ID photo and a selfie, or World ID) and a wallet (Moodeng's Instant Wallet, set up from your login, or a Base Account if you prefer). Anyone with a phone can access loans. And your reputation travels with you (linked to your wallet and verified identity), so you build genuine credit history that moo-lenders trust — instead of staying stuck in a cycle.
+We never ask for access to your phone's contacts, photos or messages. We do not contact your family, friends or coworkers about a loan. No public posts, no shaming, no threats.
 
-We don't claim to replace banks for everyone. But for the people currently using illegal OLAs or 5-6 because they have no other option, Moodeng aims to be a safer, fairer, more dignified path.`
+We do ask for your ID, proof of income and a short video call. Not everyone is approved.
+
+Every loan you pay back builds your credit record. You can share it with a link, and you choose who gets it.`
    },
    {
       id: 'what-is-credit-building-loan',
       question: 'What is a credit-building loan?',
-      answer: `A credit-building loan is a loan you take out specifically to grow your credit limit on Moodeng. To qualify as one, the loan must be at your full current Credit Level limit — not below it.
+      answer: `A credit-building loan is a loan you take out specifically to grow your credit limit on Moodeng. To qualify as one, the loan must be at your full current Credit Level limit, not below it.
 
-Here's how it works. You start at Credit Level 1 with a small borrowing limit. Borrow your full limit and repay it on time, and your limit will probably go up, little by little. Your Dashboard always shows your limit and the best days to pay.
+Here's how it works. You start at Credit Level 1 with a small borrowing limit. Borrow your full limit and repay it on time, and your limit will probably go up, little by little. Your Dashboard always shows your limit.
 
-Smaller loans below your full limit are called Trust-Building Loans. Those still help — they grow your repayment record and reputation with moo-lenders — but they don't raise your Credit Level. So if your goal is to build credit and unlock larger loans, you specifically want to take out and repay full-limit Credit-Building Loans.
+Smaller loans below your full limit are called Trust-Building Loans. Those still help. They build your repayment record, but they don't raise your Credit Level. Do not borrow more than you can comfortably repay.
 
-Unlike a bank credit card or traditional credit-builder product, Moodeng's credit isn't reported to a credit bureau. It's tracked on-chain, tied to your wallet and verified identity, and portable across any platform that integrates with the system.`
+Moodeng does not report to a credit bureau. Your credit record is Moodeng's own record, and it is not a credit score. After your first repayment and your ID check, you can share it with a link.`
    },
    {
       id: 'small-loan',
       question: 'Can I get a small loan with Moodeng?',
-      answer: `Yes — small loans are exactly what Moodeng is built for. New borrowers start with a small limit, and the platform was designed for short-term, low-amount lending: emergency cash, bridging gaps before payday, one-off expenses.
+      answer: `Yes. Small loans are what Moodeng is built for. Your first limit is small, and you pay back on a date you pick, 7 to 40 days away. People borrow for things like bills, food, fare, or stock for a sideline.
 
-There are no minimum loan amounts, no monthly subscriptions, no setup costs, and no fees. You request what you need (up to your current Credit Level limit); in the Philippines every loan is 30 days with a flat 10%, and moo-lenders decide whether to fund you.
+You request what you need, up to your current limit. Example: borrow $15, pay back $16.50. You see what you pay back before you send your request. Then moo-lenders decide whether to fund you. Funding is not guaranteed.
 
-Repay a full-limit loan on time and your limit will probably go up, little by little. So you can start small to test the platform with low stakes, build your reputation, and grow into larger loans only as you're ready.`
+We also ask for your ID, proof of income and a short video call. Not everyone is approved.
+
+Repay a full-limit loan on time and your limit will probably go up, little by little. Do not borrow more than you can comfortably repay.`
    }
 ];
 
@@ -100,25 +168,81 @@ const FILIPINO_FAQS: FAQItem[] = [
    {
       id: 'what-is-moodeng-credit',
       question: 'Ano ang Moodeng Credit?',
-      answer: `Ang Moodeng Credit ay borrowing platform kung saan puwede kang mag-request ng short-term loan sa USDC habang nag-iipon ng Pandesal points sa Moodeng account mo. Magbayad on time, mag-ipon ng Pandesal, mas swertehin.
+      answer: `Ang Moodeng Credit ay platform para sa maliliit na loan hanggang sa araw ng sahod. Una itong ginawa para sa mga nagtatrabaho sa Pilipinas, tulad ng mga virtual assistant at call center staff. Hihiram ka ng maliit na halaga, babayaran mo ito sa petsang pinili mo, at makakabuo ka ng credit record na sa iyo na.
 
-Sa halip na umasa sa traditional credit score, tinutulungan ka ng Moodeng na bumuo ng tiwala sa pamamagitan ng responsableng paghiram at on-time na pagbabayad. Habang tumatagal, ang tiwalang ito ang nagbibigay-daan para ma-unlock mo ang mas mataas na Credit Level at makapag-request ng mas malalaking loan.
+Loan ito, hindi advance sa mga oras na naitrabaho mo na. Makikita mo kung magkano ang babayaran mo, at kung kailan, bago mo i-send ang request mo. Hindi lahat naa-approve.
 
-Hindi nakakulong sa iisang app ang Pandesal points mo. Ginawa ang mga ito para ipakita kung gaano ka maaasahan at para tulungan kang bumuo ng reputasyong madadala mo kahit saan.`
+Makakakuha ka rin ng Pandesal points kapag nabayaran mo ang loan nang buo at on time.`
+   },
+   {
+      id: 'who-runs-moodeng-credit',
+      question: 'Sino ang nagpapatakbo ng Moodeng Credit?',
+      answer: `Totoong team ang nagpapatakbo nito, at puwede mo kaming kausapin. Sina Emma at George ang mga co-founder namin. Si Emma ang madalas mong makakausap sa video call. Si George ang gumagawa ng app, at humahawak din siya ng mga call.
+
+Ang Moodeng Credit ay pinapatakbo ng Building Credit Asia LLC, isang Colorado limited liability company sa United States.
+
+Makokontak mo kami sa live chat sa moodeng.app/help o sa support@moodeng.app. Basahin ang kuwento namin sa moodeng.app/about.`
+   },
+   {
+      id: 'is-this-message-from-moodeng',
+      question: 'Paano ko malalaman kung galing talaga sa Moodeng ang message?',
+      answer: `Ang website namin ay moodeng.app. Doon ka lang magsa-sign in, hihiram at magbabayad. Sa sarili mong Moodeng wallet ka magbabayad, hindi kailanman sa isang tao.
+
+Nagme-message talaga kami tungkol sa sarili mong request o loan, sa mga channel na ibinigay mo sa amin. Hindi ka sigurado kung galing sa amin ang message? Huwag i-tap ang link. Ikaw mismo ang magbukas ng moodeng.app/help at magtanong sa amin sa live chat, o mag-email sa support@moodeng.app.
+
+Huwag na huwag ibigay ang sign-in code o wallet key mo sa chat o sa call, kahit sa taong nagsasabing taga-Moodeng siya. Kung naibigay mo na, sabihin agad sa amin at huwag magdagdag ng USDC sa wallet mo hangga't hindi kami sumasagot.
+
+Kung wala kang ibinigay na kahit ano at due na ang loan mo, huwag nang hintayin ang sagot namin. Ikaw mismo ang magbukas ng moodeng.app/repay at doon magbayad.
+
+Nandito ang lahat ng puwede mong i-check (nasa English): moodeng.app/learn/how-to-check-it-is-really-moodeng-credit`
    },
    {
       id: 'how-does-borrowing-work',
       question: 'Paano gumagana ang paghiram sa Moodeng?',
-      answer: `Magpo-post ka ng loan request mula sa Request Board kasama ang halagang kailangan mo (hanggang sa limit mo ngayon) at ang dahilan. Sa Pilipinas, pare-pareho ang bawat loan: 30 araw at flat na 10% (halimbawa: hiram $15, bayad $16.50). Ang halaga lang ang pipiliin mo.
+      answer: `Mag-sign up ka, manood ng 3 maikling video at ikuwento sa amin ang trabaho mo. Tapos sasali ka sa 15 minutong video call kasama ang team namin. Hihingin din namin ang ID at proof of income mo. Hindi lahat naa-approve.
 
-Titingnan ng mga moo-lender ang mga bukas na request at pipiliin kung alin ang popondohan nila. Kapag may moo-lender na nagpondo sa iyo, diretsong ipapadala ang USDC sa wallet mo. Magbabayad ka hanggang sa due date mula sa kahit anong wallet na may USDC. Hiramin ang buong limit mo at bayaran ito on time, at malamang tataas ang limit mo. Nasa Dashboard mo ang pinakamagandang araw para magbayad.`
+Tapos magse-send ka ng loan request. Ikaw ang pipili ng halaga (hanggang sa limit mo ngayon), ng petsa ng bayad (kahit anong araw, 7 hanggang 40 araw mula ngayon) at ng dahilan. Nakalagay na para sa iyo ang halagang babayaran. Halimbawa: hiram $15, bayad $16.50.
+
+Titingnan ng mga moo-lender ang mga bukas na request at pipiliin kung alin ang popondohan nila. Hindi garantisado na mapopondohan ka. Kung walang magpondo sa request mo bago ito mag-expire, wala kang babayaran.
+
+Kapag may moo-lender na nagpondo sa iyo, diretsong ipapadala ang USDC sa wallet mo. Ang USDC ay isang digital dollar. Sa Pilipinas, gagawin mo itong piso gamit ang GCrypto (nasa loob ng GCash) o PDAX.
+
+Para magbayad, gagawin mong USDC ulit ang piso at ise-send mo ito sa sarili mong Moodeng wallet. Tapos magbabayad ka sa Magbayad screen ng app sa due date mo o mas maaga. Hindi ka pa tapos hangga't hindi nakalagay na bayad na ang loan mo.
+
+Hiramin ang buong limit mo at bayaran ito on time, at malamang tataas ang limit mo.`
+   },
+   {
+      id: 'what-does-moodeng-ask-for',
+      question: 'Ano ang mga hinihingi ng Moodeng sa akin, at bakit?',
+      answer: `Hinihingi namin ang ID mo, proof of income at maikling video call. Dapat 18 taong gulang ka pataas, at may trabaho o regular na kita. Hindi lahat naa-approve.
+
+Ipinapakita ng ID at selfie mo na ikaw talaga ito. Ipinapakita ng payslip, o ng earnings screen sa work app mo, kung magkano ang kinikita mo. Ipinapakita ng huling 30 araw ng GCash, Maya o bank history mo na pumapasok ang sahod mo. Sa video call, makikilala mo ang team namin at puwede mong itanong ang mga tanong mo.
+
+Hinihingi rin namin ang Facebook account mo, at ang Messenger para ma-message ka namin tungkol sa loan mo. May mga request na may iba pang kailangan, tulad ng pinakabago mong electric bill. Sasabihin ng app kung ano ang ise-send mo.
+
+Hindi nakikita ng mga moo-lender ang mga ID document o contact details mo. Hindi kami kailanman humihingi ng access sa contacts, photos o messages ng phone mo.`
+   },
+   {
+      id: 'cannot-pay-on-my-date',
+      question: 'Paano kung hindi ako makakabayad sa petsa ko?',
+      answer: `I-message kami bago ang petsang iyon. Gamitin ang live chat sa app o mag-email sa support@moodeng.app.
+
+Puwede kang magbayad ng bahagi ngayon sa Magbayad screen. Mababawasan nito ang natitira. Due pa rin sa petsa mo ang natitira.
+
+Seryoso ang pagbabayad nang late. Mananatili ito sa record mo, makikita ito ng mga susunod na moo-lender, at puwedeng hindi mo makuha ang susunod mong loan. Puwede rin naming babaan ang limit mo o i-pause ang access mo.
+
+Hindi kusang lumalaki ang halaga. May dagdag na bayad ang dagdag na araw, pero kung pipiliin mo lang ito. Makikita mo muna ang fee.
+
+Late ka na? Magbayad ka agad kapag kaya mo na. Mas maganda iyon sa record mo kaysa hindi magbayad. Hindi namin kinokontak ang pamilya, mga kaibigan o mga katrabaho mo, at hindi ka namin ipinapahiya o tinatakot.`
    },
    {
       id: 'what-is-a-trust-score',
       question: 'Ano ang Pandesal points at paano ito kinakalkula?',
-      answer: `Ang Pandesal points mo ay senyales ng reputasyon na nagpapakita kung gaano ka maaasahan sa pagbabayad ng mga loan.
+      answer: `Ang Pandesal ay points ng Moodeng. Makukuha mo ito kapag nabayaran mo ang loan nang buo at on time.
 
-Tumataas ito kapag nagbabayad ka nang on time at buo, at bumababa kapag late ang bayad o nag-default ka. Ginagamit ito ng mga moo-lender para timbangin ang risk kapag nagpapasya sila kung popondohan ang mga request mo.`
+Walang points ang late na bayad, at mananatili ang late na bayad sa Moodeng record mo.
+
+Hindi nabibili ang Pandesal at hindi ito pera. Hindi nito ginagarantiya na mapopondohan ang request mo. Puwede naming baguhin, i-pause o tapusin ang mga reward.`
    },
    {
       id: 'what-is-a-credit-level',
@@ -130,60 +254,72 @@ Magsisimula ka sa Level 1 na may maliit na limit. Bayaran nang buo at on time an
    {
       id: 'what-is-a-base-wallet',
       question: 'Anong wallet ang ginagamit sa Moodeng?',
-      answer: `Instant Wallet ang default na gamit ng mga borrower sa Moodeng. Ito ang sariling wallet ng Moodeng, na ginagawa diretso mula sa Moodeng login mo: walang app na ida-download at walang seed phrase na isusulat. Dito papasok ang loan mo, at sa iyo talaga ito — puwede mong i-export ang key nito anumang oras.
+      answer: `Instant Wallet ang default na gamit ng mga borrower sa Moodeng. Ginagawa ito mula sa Moodeng login mo. Walang app na ida-download at walang secret words na isusulat. Dito papasok ang loan mo.
 
-Tumatakbo ang Instant Wallet sa Base, isang Layer 2 blockchain network na ginawa ng Coinbase para sa mabilis, mura, at secure na crypto transaction. Isang malaking dahilan kung bakit Base ang gamit ng Moodeng: gasless na USDC transaction. Walang network fee ang pagpapadala o pagtanggap ng USDC gamit ang Instant Wallet o Base Account sa Base. Kapag nakatanggap ka ng loan, buong halaga ang papasok sa wallet mo. Kapag nagbayad ka, bawat sentimo ay babalik sa moo-lender.
+Gumagana ang wallet sa network na tinatawag na Base. Kapag naglilipat ka ng USDC papasok o palabas, laging piliin ang Base sa kabilang app. Puwedeng mawala ang USDC na ipinadala sa ibang network.
 
-Mas gusto mo ng Base Account? Puwede mo itong ikonekta sa halip. Ang Base Account ay smart wallet ng Base app — passwordless at seedless din, kaya email o passkey ang gamit mo sa pag-sign in at walang 12-word recovery phrase na puwedeng mawala. Para sa mga moo-lender, Base Account ang inirerekomenda namin. Puwede ring gumamit ang mga moo-lender ng Instant Wallet o magkonekta ng ibang wallet (gaya ng MetaMask) — gasless ang mga transaksyon kapag Instant Wallet o Base Account ang gamit.`
+Moodeng ang nagbabayad ng network fee kapag nag-send ka ng USDC mula sa Instant Wallet mo. Puwedeng may sariling fee ang ibang app tulad ng GCrypto at PDAX.
+
+Puwede mong i-export ang wallet key mo sa Mga setting ng account. Huwag na huwag ipakita o i-send ang key na iyon kahit kanino, kahit sa taong nagsasabing taga-Moodeng siya.
+
+Mas gusto mo ng Base Account? Puwede mo itong ikonekta sa halip. Para sa mga moo-lender, Base Account ang inirerekomenda namin. Puwede ring gumamit ang mga moo-lender ng Instant Wallet o magkonekta ng ibang wallet, gaya ng MetaMask.`
    },
    {
       id: 'what-is-usdc',
       question: 'Ano ang USDC, at bakit ito ginagamit ng Moodeng?',
-      answer: `Ang USDC ay stablecoin na naka-peg 1:1 sa US dollar at ini-issue ng Circle, isang regulated na financial company sa US. Ang isang USDC ay laging katumbas ng isang dollar, kaya hindi gumagalaw ang halaga ng mga loan sa Moodeng kahit magbago ang crypto market — ang $20 loan ngayon ay $20 pa rin ang halaga pagdating ng bayaran.
+      answer: `Ang USDC ay isang digital dollar na ini-issue ng kompanyang Circle. Ginawa ang isang USDC para maging katumbas ng isang US dollar, kaya hindi ito biglang tumataas at bumababa tulad ng Bitcoin.
 
-Ginagamit ng Moodeng ang USDC dahil nilulutas nito ang mga problema ng tradisyonal na pera at ng ibang cryptocurrency. Inaabot ng ilang araw ang mga USD bank transfer, kailangan ng tamang banking infrastructure sa magkabilang panig, at madalas may fee pa. Ang mga volatile na cryptocurrency tulad ng Bitcoin o ETH ay puwedeng gumalaw nang 10–20% habang tumatakbo ang loan, kaya may currency risk pa ang dalawang panig bukod sa repayment risk. Wala sa dalawang problemang iyon ang USDC.
+Ginagamit ito ng Moodeng dahil nalilipat ito mula sa isang wallet papunta sa iba nang walang bangko sa gitna. Darating ang loan mo bilang USDC, at USDC rin ang ibabayad mo.
 
-Naipapadala rin ang USDC kahit saan sa mundo sa loob ng ilang segundo, tinatanggap ito ng lahat ng malalaking exchange (puwede mo itong i-convert sa local currency mo sa Coinbase, Binance, Kraken, o sa mga local on/off-ramp), at gasless ito kapag ginamit sa Base. Gumagana ito saan ka man naroroon — sa Manila, Lagos, o Mumbai.`
+Para makakuha ng piso sa Pilipinas, ibebenta mo ang USDC mo sa GCrypto (nasa loob ng GCash) o PDAX. Puwedeng ipadala ng PDAX ang piso sa bangko, GCash o Maya. Puwedeng may sariling fee ang mga app na ito.
+
+Hindi bank deposit ang USDC, at walang gobyernong nag-i-insure nito. Hindi na maibabalik ang transfer, kaya i-check ang address at piliin ang Base network bago ka mag-send.`
    },
    {
       id: 'does-moodeng-charge-fees',
       question: 'May fees ba ang Moodeng?',
-      answer: `Wala. Libre gamitin ang Moodeng Credit. Walang platform fee sa paghiram, walang fee sa pagpapahiram, walang monthly subscription, at walang setup cost. 100% ng pinondohan ng moo-lender ay napupunta sa borrower, at 100% ng bayad ay napupunta sa moo-lender.
+      answer: `Hindi libre ang loan, at makikita mo kung magkano ang gastos bago ka mag-request. Halimbawa: hiram $15, bayad $16.50. 10% iyon. Sa halimbawang ito, ang dagdag na $1.50 ang kita ng nagpondo ng loan mo.
 
-Zero rin ang network fee (gas) kapag Instant Wallet o Base Account sa Base ang gamit mo. Kaya ang tanging gastos sa paggamit ng Moodeng ay ang flat na 10% sa bawat loan (halimbawa: hiram $15, bayad $16.50) — at napupunta ito sa moo-lender, hindi sa amin.
+Hindi kusang lumalaki ang halaga. May dagdag na bayad ang dagdag na araw, pero kung pipiliin mo lang ito. Makikita mo muna ang fee.
 
-Paano namin napapanatiling libre ito? Hindi kami kumukuha ng parte. Ang future business model namin ay ang IOU token, na ilulunsad namin sa pamamagitan ng airdrop sa mga aktibong moo-lender. Hanggang sa panahong iyon, ganap na walang fee ang Moodeng.`
+Libre ang paggawa ng account. Walang singil ang Moodeng sa pag-cash out o pagbabayad, at kami ang nagbabayad ng network fee kapag nag-send ka ng USDC mula sa Instant Wallet mo. Puwedeng may sariling fee ang ibang app tulad ng GCrypto at PDAX.
+
+Ang future business model namin ay ang IOU token, na ilulunsad namin sa pamamagitan ng airdrop sa mga aktibong moo-lender.`
    },
    {
       id: 'fight-loan-sharks',
       question: 'Paano tumutulong ang Moodeng laban sa illegal OLA at 5-6?',
-      answer: `Ang mga illegal OLA (online lending app) at 5-6 ay naniningil ng 20–100% na interes kada linggo, nananakot ng mga borrower, at ikinukulong ang mga tao sa paulit-ulit na utang. Problema sa buong mundo ang ganitong mga nagpapautang. Daan-daang milyong unbanked at underbanked na tao ang walang ibang malapitan para sa emergency cash, kaya paulit-ulit silang nagbabayad nang ilang beses na mas malaki kaysa sa hiniram nila.
+      answer: `Ang mga illegal OLA (online lending app) at 5-6 ay puwedeng maningil ng napakataas na interest, manakot ng mga borrower at magbaon ng mga tao sa utang. Ginawa ang Moodeng Credit para maging mas patas na pagpipilian.
 
-Ginawa ang Moodeng Credit bilang mas patas na alternatibo. Iisa at simple ang presyo ng bawat loan, flat na 10% sa loob ng 30 araw, na makikita mo bago ka humiram — walang nakatagong singil, walang compounding na daya, at hindi lumalaki ang utang kapag na-late. Ang maliliit na starter loan ay tugma sa talagang kailangan ng mga borrower para sa short-term na emergency, kasama ang credit-building system: habang pinapatunayan mong maaasahan ka, malamang tataas ang limit mo.
+Makikita mo kung magkano ang babayaran mo, at kung kailan, bago ka mag-request. Halimbawa: hiram $15, bayad $16.50. Hindi kusang lumalaki ang halaga. May dagdag na bayad ang dagdag na araw, pero kung pipiliin mo lang ito. Makikita mo muna ang fee.
 
-Walang collateral at walang bank account na kailangan — mabilis na identity check lang (ID photo at selfie, o World ID) at wallet (ang Instant Wallet ng Moodeng na gagawin mula sa login mo, o Base Account kung mas gusto mo). Kahit sinong may phone ay puwedeng makahiram. At dala mo kahit saan ang reputasyon mo (naka-link sa wallet at verified identity mo), kaya nakakabuo ka ng tunay na credit history na pinagkakatiwalaan ng mga moo-lender — sa halip na manatiling nakakulong sa cycle.
+Hindi kami kailanman humihingi ng access sa contacts, photos o messages ng phone mo. Hindi namin kinokontak ang pamilya, mga kaibigan o mga katrabaho mo tungkol sa loan. Walang pag-post sa publiko, walang pamamahiya, walang pananakot.
 
-Hindi namin sinasabing papalitan namin ang mga bangko para sa lahat. Pero para sa mga taong napipilitang lumapit sa illegal OLA o 5-6 dahil wala silang ibang pagpipilian, layunin ng Moodeng na maging mas ligtas, mas patas, at mas marangal na daan.`
+Hinihingi namin ang ID mo, proof of income at maikling video call. Hindi lahat naa-approve.
+
+Nadaragdagan ang credit record mo sa bawat loan na binabayaran mo. Puwede mo itong i-share gamit ang link, at ikaw ang pipili kung kanino ito ibibigay.`
    },
    {
       id: 'what-is-credit-building-loan',
       question: 'Ano ang credit-building loan?',
-      answer: `Ang credit-building loan ay loan na kinukuha mo para mismo palakihin ang credit limit mo sa Moodeng. Para maituring na credit-building loan, dapat katumbas ito ng buong Credit Level limit mo ngayon — hindi mas mababa.
+      answer: `Ang credit-building loan ay loan na kinukuha mo para mismo palakihin ang credit limit mo sa Moodeng. Para maituring na credit-building loan, dapat katumbas ito ng buong Credit Level limit mo ngayon, hindi mas mababa.
 
-Ganito ito gumagana. Magsisimula ka sa Credit Level 1 na may maliit na borrowing limit. Hiramin ang buong limit mo at bayaran on time, at malamang tataas ang limit mo, paunti-unti. Laging nasa Dashboard mo ang limit mo at ang pinakamagandang araw para magbayad.
+Ganito ito gumagana. Magsisimula ka sa Credit Level 1 na may maliit na borrowing limit. Hiramin ang buong limit mo at bayaran on time, at malamang tataas ang limit mo, paunti-unti. Laging nasa Dashboard mo ang limit mo.
 
-Ang mas maliliit na loan na mas mababa sa buong limit mo ay tinatawag na Trust-Building Loan. Nakakatulong pa rin ang mga ito — pinapalago nila ang repayment record at reputasyon mo sa mga moo-lender — pero hindi nila tinataas ang Credit Level mo. Kaya kung goal mong bumuo ng credit at mag-unlock ng mas malalaking loan, full-limit na Credit-Building Loan ang dapat mong kunin at bayaran.
+Ang mas maliliit na loan na mas mababa sa buong limit mo ay tinatawag na Trust-Building Loan. Nakakatulong pa rin ang mga ito. Binubuo nila ang repayment record mo, pero hindi nila tinataas ang Credit Level mo. Huwag humiram nang higit sa kaya mong bayaran nang hindi nahihirapan.
 
-Hindi tulad ng bank credit card o traditional na credit-builder product, hindi nire-report sa credit bureau ang credit sa Moodeng. Naka-track ito on-chain, nakatali sa wallet at verified identity mo, at madadala mo sa kahit anong platform na nakakonekta sa sistema.`
+Hindi nagre-report ang Moodeng sa credit bureau. Sariling record ng Moodeng ang credit record mo, at hindi ito credit score. Pagkatapos ng unang bayad mo at ng ID check mo, puwede mo itong i-share gamit ang link.`
    },
    {
       id: 'small-loan',
       question: 'Puwede ba akong makakuha ng maliit na loan sa Moodeng?',
-      answer: `Oo — para talaga sa maliliit na loan ginawa ang Moodeng. Nagsisimula ang mga bagong borrower sa maliit na limit, at ginawa ang platform para sa short-term at maliliit na halaga ng pautang: emergency cash, pantawid bago sumahod, o minsanang gastos.
+      answer: `Oo. Para talaga sa maliliit na loan ginawa ang Moodeng. Maliit ang unang limit mo, at magbabayad ka sa petsang pinili mo, 7 hanggang 40 araw mula ngayon. Humihiram ang mga tao para sa mga bagay tulad ng bills, pagkain, pamasahe, o paninda para sa sideline.
 
-Walang minimum na halaga ng loan, walang monthly subscription, walang setup cost, at walang fee. Ire-request mo ang kailangan mo (hanggang sa current Credit Level limit mo); sa Pilipinas, 30 araw at flat na 10% ang bawat loan, at ang mga moo-lender ang magpapasya kung popondohan ka nila.
+Ire-request mo ang kailangan mo, hanggang sa limit mo ngayon. Halimbawa: hiram $15, bayad $16.50. Makikita mo kung magkano ang babayaran mo bago mo i-send ang request mo. Tapos ang mga moo-lender ang magpapasya kung popondohan ka nila. Hindi garantisado na mapopondohan ka.
 
-Bayaran on time ang full-limit na loan at malamang tataas ang limit mo, paunti-unti. Kaya puwede kang magsimula sa maliit para subukan ang platform nang mababa ang risk, bumuo ng reputasyon, at lumipat sa mas malalaking loan kapag handa ka na.`
+Hinihingi rin namin ang ID mo, proof of income at maikling video call. Hindi lahat naa-approve.
+
+Bayaran on time ang full-limit na loan at malamang tataas ang limit mo, paunti-unti. Huwag humiram nang higit sa kaya mong bayaran nang hindi nahihirapan.`
    }
 ];
 
@@ -191,25 +327,81 @@ const INDONESIAN_FAQS: FAQItem[] = [
    {
       id: 'what-is-moodeng-credit',
       question: 'Apa itu Moodeng Credit?',
-      answer: `Moodeng Credit adalah platform pinjaman yang memungkinkan kamu mengajukan pinjaman jangka pendek dalam USDC sambil mengumpulkan poin Pandesal di akun Moodeng kamu. Bayar tepat waktu, dapat Pandesal, makin beruntung.
+      answer: `Moodeng Credit adalah platform untuk pinjaman kecil sampai hari gajian. Platform ini dibuat terutama untuk pekerja di Filipina, seperti asisten virtual dan staf call center. Kamu meminjam sedikit, membayarnya kembali pada tanggal yang kamu pilih, dan membangun catatan kredit yang tetap jadi milikmu.
 
-Alih-alih berfokus pada skor kredit tradisional, Moodeng membantu kamu membangun kepercayaan lewat pinjaman yang bertanggung jawab dan pembayaran kembali tepat waktu. Seiring waktu, kepercayaan ini membuka Level Kredit yang lebih tinggi dan jumlah pinjaman yang lebih besar.
+Ini adalah pinjaman, bukan kasbon dari jam kerja yang sudah kamu jalani. Kamu melihat jumlah yang harus dibayar kembali, dan tanggalnya, sebelum mengirim permintaan. Tidak semua orang disetujui.
 
-Poin Pandesal kamu tidak terkunci di satu aplikasi. Poin ini dirancang untuk mencerminkan keandalan kamu dan membantu kamu membangun reputasi yang bisa kamu bawa ke mana pun.`
+Kamu juga mendapat poin Pandesal saat melunasi pinjaman tepat waktu.`
+   },
+   {
+      id: 'who-runs-moodeng-credit',
+      question: 'Siapa yang menjalankan Moodeng Credit?',
+      answer: `Moodeng Credit dijalankan oleh tim sungguhan, dan kamu bisa bicara dengan kami. Co-founder kami adalah Emma dan George. Emma yang biasanya kamu temui di video call. George membuat aplikasinya dan juga ikut menangani video call.
+
+Moodeng Credit dioperasikan oleh Building Credit Asia LLC, perseroan terbatas (LLC) dari Colorado, Amerika Serikat.
+
+Kamu bisa menghubungi kami lewat live chat di moodeng.app/help atau di support@moodeng.app. Baca cerita kami di moodeng.app/about.`
+   },
+   {
+      id: 'is-this-message-from-moodeng',
+      question: 'Bagaimana aku tahu sebuah pesan benar-benar dari Moodeng?',
+      answer: `Situs web kami adalah moodeng.app. Kamu masuk, mengajukan pinjaman, dan membayar kembali hanya di sana. Kamu membayar ke dompet Moodeng milikmu sendiri, tidak pernah ke orang lain.
+
+Kami memang mengirim pesan ke kamu tentang permintaan atau pinjamanmu sendiri, lewat saluran yang kamu berikan. Tidak yakin sebuah pesan dari kami? Jangan ketuk link-nya. Buka sendiri moodeng.app/help dan tanya kami di live chat, atau kirim email ke support@moodeng.app.
+
+Jangan pernah membagikan kode masuk atau kunci dompetmu lewat chat atau telepon, bahkan ke orang yang mengaku dari Moodeng. Kalau sudah terlanjur, segera beri tahu kami dan jangan tambahkan USDC ke dompetmu sampai kami menjawab.
+
+Kalau kamu tidak membagikan apa pun dan pinjamanmu sudah jatuh tempo, jangan menunggu balasan kami. Buka sendiri moodeng.app/repay dan bayar di sana.
+
+Lihat semua cara memeriksanya di moodeng.app/learn/how-to-check-it-is-really-moodeng-credit`
    },
    {
       id: 'how-does-borrowing-work',
       question: 'Bagaimana cara meminjam di Moodeng?',
-      answer: `Kamu membuat permintaan pinjaman dari papan permintaan dengan jumlah yang kamu butuhkan (sampai limit kamu saat ini) dan alasannya. Di Filipina, setiap pinjaman sama: 30 hari dengan bunga tetap 10% (contoh: pinjam $15, bayar kembali $16.50). Kamu hanya memilih jumlahnya.
+      answer: `Kamu mendaftar, menonton 3 video singkat, dan menceritakan pekerjaanmu. Lalu kamu ikut video call 15 menit dengan tim kami. Kami juga meminta ID dan bukti penghasilan. Tidak semua orang disetujui.
 
-Moo-lender melihat permintaan yang terbuka dan memilih mana yang ingin mereka danai. Setelah moo-lender mendanaimu, USDC dikirim langsung ke dompet kamu. Kamu membayar kembali paling lambat pada tanggal jatuh tempo, dari dompet mana pun yang berisi USDC. Pinjam sebesar limit penuhmu dan bayar kembali tepat waktu, lalu limit kamu kemungkinan besar naik. Dasbor kamu menampilkan hari terbaik untuk membayar.`
+Setelah itu kamu mengirim permintaan pinjaman. Kamu memilih jumlahnya (sampai limit kamu saat ini), tanggal membayar kembali (hari apa saja, 7 sampai 40 hari lagi), dan alasannya. Jumlah yang harus dibayar kembali terisi otomatis. Contoh: pinjam $15, bayar kembali $16.50.
+
+Moo-lender melihat permintaan yang terbuka dan memilih mana yang ingin mereka danai. Pendanaan tidak dijamin. Jika tidak ada yang mendanai permintaanmu sampai kedaluwarsa, kamu tidak berutang apa pun.
+
+Setelah moo-lender mendanaimu, USDC dikirim langsung ke dompet kamu. USDC adalah dolar digital. Di Filipina, kamu menukarnya menjadi peso lewat GCrypto (di dalam GCash) atau PDAX.
+
+Untuk membayar kembali, kamu menukar peso menjadi USDC lagi dan mengirimnya ke dompet Moodeng milikmu sendiri. Lalu kamu membayar di layar Bayar di aplikasi, paling lambat pada tanggal jatuh tempo. Kamu baru selesai saat pinjamanmu sudah tertulis lunas.
+
+Pinjam sebesar limit penuhmu dan bayar kembali tepat waktu, lalu limit kamu kemungkinan besar naik.`
+   },
+   {
+      id: 'what-does-moodeng-ask-for',
+      question: 'Apa saja yang diminta Moodeng dariku, dan kenapa?',
+      answer: `Kami meminta ID, bukti penghasilan, dan video call singkat. Kamu harus berusia 18 tahun ke atas, dan punya pekerjaan atau penghasilan tetap. Tidak semua orang disetujui.
+
+ID dan selfie menunjukkan bahwa ini benar-benar kamu. Slip gaji, atau layar penghasilan di aplikasi kerjamu, menunjukkan berapa penghasilanmu. Riwayat GCash, Maya, atau bank selama 30 hari terakhir menunjukkan gajimu masuk. Di video call, kamu bertemu tim kami dan bisa mengajukan pertanyaanmu sendiri.
+
+Kami juga meminta akun Facebook, dan Messenger supaya kami bisa mengirim pesan tentang pinjamanmu. Beberapa permintaan butuh dokumen lain, seperti tagihan listrik terbarumu. Aplikasi memberi tahu apa yang perlu dikirim.
+
+Moo-lender tidak melihat dokumen ID atau data kontakmu. Kami tidak pernah meminta akses ke kontak, foto, atau pesan di HP-mu.`
+   },
+   {
+      id: 'cannot-pay-on-my-date',
+      question: 'Bagaimana kalau aku tidak bisa membayar tepat waktu?',
+      answer: `Kirim pesan ke kami sebelum tanggalnya. Pakai live chat di aplikasi atau kirim email ke support@moodeng.app.
+
+Kamu bisa membayar sebagian sekarang di layar Bayar. Itu mengurangi sisa utangmu. Sisanya tetap jatuh tempo pada tanggal yang sama.
+
+Terlambat membayar itu serius. Keterlambatan tetap ada di catatanmu, moo-lender berikutnya bisa melihatnya, dan kamu bisa kehilangan pinjaman berikutnya. Kami juga bisa menurunkan limit kamu atau menjeda aksesmu.
+
+Jumlahnya tidak pernah bertambah sendiri. Waktu tambahan ada biayanya, dan hanya jika kamu yang memilihnya. Kamu melihat biayanya lebih dulu.
+
+Sudah terlambat? Bayar secepat yang kamu bisa. Itu lebih baik untuk catatanmu daripada tidak membayar. Kami tidak menghubungi keluarga, teman, atau rekan kerjamu, dan kami tidak mempermalukan atau mengancammu.`
    },
    {
       id: 'what-is-a-trust-score',
       question: 'Apa itu poin Pandesal dan bagaimana cara menghitungnya?',
-      answer: `Poin Pandesal adalah sinyal reputasi yang menunjukkan seberapa andal kamu membayar kembali pinjaman.
+      answer: `Pandesal adalah poin dari Moodeng. Kamu mendapatkannya saat melunasi pinjaman tepat waktu.
 
-Poin ini naik saat kamu membayar penuh dan tepat waktu, dan turun saat pembayaran terlambat atau gagal bayar. Moo-lender memakai poin ini untuk menilai risiko sebelum memutuskan apakah akan mendanai permintaan kamu.`
+Terlambat membayar tidak menghasilkan poin, dan keterlambatan itu tetap ada di catatan Moodeng kamu.
+
+Pandesal tidak pernah dibeli dan bukan uang tunai. Pandesal tidak menjamin permintaanmu didanai. Kami bisa mengubah, menjeda, atau mengakhiri hadiah.`
    },
    {
       id: 'what-is-a-credit-level',
@@ -221,60 +413,72 @@ Kamu mulai dari Level 1 dengan limit kecil. Bayar kembali Credit-Building Loan (
    {
       id: 'what-is-a-base-wallet',
       question: 'Dompet apa yang dipakai di Moodeng?',
-      answer: `Secara default, peminjam di Moodeng memakai Instant Wallet. Ini adalah dompet milik Moodeng yang dibuat langsung dari login Moodeng kamu: tidak ada aplikasi yang perlu diunduh dan tidak ada seed phrase yang perlu dicatat. Dana pinjaman kamu masuk ke sini, dan dompet ini sepenuhnya milik kamu. Kamu bisa mengekspor kuncinya kapan saja.
+      answer: `Secara default, peminjam di Moodeng memakai Instant Wallet. Dompet ini dibuat dari login Moodeng kamu. Tidak ada aplikasi yang perlu diunduh dan tidak ada kata rahasia yang perlu dicatat. Pinjamanmu masuk ke sana.
 
-Instant Wallet berjalan di Base, jaringan blockchain Layer 2 buatan Coinbase yang dirancang untuk transaksi kripto yang cepat, murah, dan aman. Moodeng memakai Base karena satu alasan utama: transaksi USDC tanpa biaya gas. Mengirim atau menerima USDC dengan Instant Wallet atau Base Account di Base tidak dikenai biaya jaringan sama sekali. Saat kamu menerima pinjaman, jumlah penuhnya masuk ke dompet kamu. Saat kamu membayar kembali, moo-lender menerima kembali setiap sennya.
+Dompet ini berjalan di jaringan bernama Base. Saat memindahkan USDC masuk atau keluar, selalu pilih Base di aplikasi lainnya. USDC yang dikirim lewat jaringan lain bisa hilang.
 
-Lebih suka Base Account? Kamu bisa menghubungkannya sebagai gantinya. Base Account adalah smart wallet dari aplikasi Base. Base Account juga tanpa kata sandi dan tanpa seed phrase, jadi kamu masuk dengan email atau passkey, tanpa recovery phrase 12 kata yang bisa hilang. Untuk moo-lender, kami merekomendasikan Base Account. Moo-lender juga bisa memakai Instant Wallet atau menghubungkan dompet lain (seperti MetaMask). Instant Wallet dan Base Account membuat transaksi tetap bebas biaya gas.`
+Moodeng membayar biaya jaringan saat kamu mengirim USDC dari Instant Wallet. Aplikasi luar seperti GCrypto dan PDAX bisa mengenakan biayanya sendiri.
+
+Kamu bisa mengekspor kunci dompetmu di Pengaturan akun. Jangan pernah menunjukkan atau mengirim kunci itu ke siapa pun, bahkan ke orang yang mengaku dari Moodeng.
+
+Lebih suka Base Account? Kamu bisa menghubungkannya sebagai gantinya. Untuk moo-lender, kami merekomendasikan Base Account. Moo-lender juga bisa memakai Instant Wallet atau menghubungkan dompet lain, seperti MetaMask.`
    },
    {
       id: 'what-is-usdc',
       question: 'Apa itu USDC, dan kenapa Moodeng memakainya?',
-      answer: `USDC adalah stablecoin yang dipatok 1:1 ke dolar AS dan diterbitkan oleh Circle, perusahaan keuangan AS yang teregulasi. Satu USDC selalu setara dengan satu dolar, jadi nilai pinjaman di Moodeng tidak ikut naik-turun mengikuti pasar kripto. Pinjaman $20 hari ini tetap bernilai $20 saat dibayar kembali.
+      answer: `USDC adalah dolar digital yang diterbitkan oleh perusahaan bernama Circle. Satu USDC dibuat agar setara dengan satu dolar AS, jadi nilainya tidak naik-turun seperti Bitcoin.
 
-Moodeng memakai USDC karena USDC mengatasi masalah yang dimiliki mata uang tradisional maupun kripto lain. Transfer bank dalam USD bisa memakan waktu berhari-hari, membutuhkan infrastruktur perbankan yang sesuai di kedua sisi, dan sering dikenai biaya. Kripto yang volatil seperti Bitcoin atau ETH bisa naik-turun 10–20% selama masa pinjaman, sehingga kedua pihak menanggung risiko nilai tukar di samping risiko pembayaran. USDC tidak punya kedua masalah itu.
+Moodeng memakainya karena USDC berpindah dari satu dompet ke dompet lain tanpa bank di tengahnya. Pinjamanmu masuk sebagai USDC, dan kamu membayar kembali dengan USDC.
 
-USDC juga bisa dikirim ke mana pun di dunia dalam hitungan detik, diterima luas oleh semua bursa kripto besar (kamu bisa menukarnya ke mata uang lokal di Coinbase, Binance, Kraken, atau layanan on/off-ramp lokal), dan bebas biaya gas saat dipakai di Base. USDC bisa dipakai di mana saja, baik kamu di Manila, Lagos, maupun Mumbai.`
+Untuk mendapat peso di Filipina, kamu menjual USDC di GCrypto (di dalam GCash) atau PDAX. PDAX bisa mengirim pesonya ke bank, GCash, atau Maya. Aplikasi ini bisa mengenakan biayanya sendiri.
+
+USDC bukan simpanan bank, dan tidak dijamin oleh pemerintah mana pun. Transfer tidak bisa dibatalkan, jadi periksa alamatnya dan pilih jaringan Base sebelum mengirim.`
    },
    {
       id: 'does-moodeng-charge-fees',
       question: 'Apakah Moodeng mengenakan biaya?',
-      answer: `Tidak. Moodeng Credit gratis digunakan. Tidak ada biaya platform untuk meminjam, tidak ada biaya untuk memberi pinjaman, tidak ada langganan bulanan, dan tidak ada biaya awal. 100% dana dari moo-lender sampai ke peminjam, dan 100% pembayaran kembali sampai ke moo-lender.
+      answer: `Pinjaman tidak gratis, dan kamu melihat biayanya sebelum mengajukan. Contoh: pinjam $15, bayar kembali $16.50. Itu 10%. Dalam contoh ini, tambahan $1.50 adalah imbal hasil untuk orang yang mendanai pinjamanmu.
 
-Biaya jaringan (gas) juga nol saat kamu memakai Instant Wallet atau Base Account di Base. Jadi, satu-satunya biaya memakai Moodeng adalah bunga tetap 10% untuk setiap pinjaman (contoh: pinjam $15, bayar kembali $16.50), dan bunga itu untuk moo-lender, bukan untuk kami.
+Jumlahnya tidak pernah bertambah sendiri. Waktu tambahan ada biayanya, dan hanya jika kamu yang memilihnya. Kamu melihat biayanya lebih dulu.
 
-Bagaimana kami bisa tetap gratis? Kami tidak mengambil potongan. Model bisnis kami ke depan adalah token IOU, yang akan kami luncurkan lewat airdrop untuk moo-lender aktif. Sampai saat itu, Moodeng sepenuhnya bebas biaya.`
+Membuat akun itu gratis. Moodeng tidak mengenakan biaya untuk mencairkan dana atau membayar kembali, dan kami membayar biaya jaringan saat kamu mengirim USDC dari Instant Wallet. Aplikasi luar seperti GCrypto dan PDAX bisa mengenakan biayanya sendiri.
+
+Model bisnis kami ke depan adalah token IOU, yang akan kami luncurkan lewat airdrop untuk moo-lender aktif.`
    },
    {
       id: 'fight-loan-sharks',
       question: 'Bagaimana Moodeng membantu melawan pinjol ilegal dan rentenir?',
-      answer: `Pinjol ilegal (aplikasi pinjaman online ilegal) dan rentenir (di Filipina disebut 5-6) mengenakan bunga 20–100% per minggu, mengancam peminjam, dan menjebak orang dalam lingkaran utang. Pihak seperti ini adalah masalah global. Ratusan juta orang yang tidak punya atau minim akses ke layanan bank tidak punya tempat lain untuk mencari uang darurat, dan akhirnya membayar berkali-kali lipat dari jumlah yang mereka pinjam, berulang kali.
+      answer: `Pinjol ilegal (aplikasi pinjaman online ilegal) dan rentenir (di Filipina disebut 5-6) bisa mengenakan bunga yang sangat tinggi, mengancam peminjam, dan menjebak orang dalam utang. Moodeng Credit dibuat sebagai pilihan yang lebih adil.
 
-Moodeng Credit dibuat sebagai alternatif yang lebih adil. Setiap pinjaman punya harga yang sama dan sederhana: bunga tetap 10% untuk 30 hari, ditampilkan sebelum kamu mengajukan. Tidak ada biaya tersembunyi, tidak ada trik bunga berbunga, dan utangmu tidak bertambah kalau pembayaranmu terlambat. Pinjaman awal yang kecil sesuai dengan kebutuhan nyata peminjam untuk keadaan darurat jangka pendek, ditambah sistem pembangun kredit: seiring kamu membuktikan bahwa kamu bisa diandalkan, limit kamu kemungkinan besar naik.
+Kamu melihat jumlah yang harus dibayar kembali, dan tanggalnya, sebelum mengajukan. Contoh: pinjam $15, bayar kembali $16.50. Jumlahnya tidak pernah bertambah sendiri. Waktu tambahan ada biayanya, dan hanya jika kamu yang memilihnya. Kamu melihat biayanya lebih dulu.
 
-Tidak perlu agunan dan tidak perlu rekening bank. Cukup verifikasi identitas singkat (foto ID dan selfie, atau World ID) dan sebuah dompet (Instant Wallet Moodeng yang dibuat dari login kamu, atau Base Account jika kamu lebih suka). Siapa pun yang punya HP bisa mengakses pinjaman. Reputasi kamu juga ikut ke mana pun kamu pergi (terhubung ke dompet dan identitas terverifikasi kamu), jadi kamu membangun riwayat kredit sungguhan yang dipercaya moo-lender, alih-alih terus terjebak dalam lingkaran utang.
+Kami tidak pernah meminta akses ke kontak, foto, atau pesan di HP-mu. Kami tidak menghubungi keluarga, teman, atau rekan kerjamu soal pinjaman. Tidak ada posting publik, tidak ada yang dipermalukan, tidak ada ancaman.
 
-Kami tidak mengklaim bisa menggantikan bank untuk semua orang. Tetapi bagi orang yang saat ini terpaksa memakai pinjol ilegal atau rentenir karena tidak ada pilihan lain, Moodeng ingin menjadi jalan yang lebih aman, lebih adil, dan lebih bermartabat.`
+Kami memang meminta ID, bukti penghasilan, dan video call singkat. Tidak semua orang disetujui.
+
+Setiap pinjaman yang kamu bayar kembali membangun catatan kreditmu. Kamu bisa membagikannya lewat link, dan kamu yang memilih siapa yang menerimanya.`
    },
    {
       id: 'what-is-credit-building-loan',
       question: 'Apa itu Credit-Building Loan?',
       answer: `Credit-Building Loan adalah pinjaman yang kamu ambil khusus untuk menaikkan limit kredit kamu di Moodeng. Agar terhitung sebagai Credit-Building Loan, pinjaman harus sebesar limit Level Kredit kamu saat ini secara penuh, bukan di bawahnya.
 
-Begini cara kerjanya. Kamu mulai di Level Kredit 1 dengan limit pinjaman kecil. Pinjam sebesar limit penuhmu dan bayar kembali tepat waktu, lalu limit kamu kemungkinan besar naik, sedikit demi sedikit. Dasbor kamu selalu menampilkan limit kamu dan hari terbaik untuk membayar.
+Begini cara kerjanya. Kamu mulai di Level Kredit 1 dengan limit pinjaman kecil. Pinjam sebesar limit penuhmu dan bayar kembali tepat waktu, lalu limit kamu kemungkinan besar naik, sedikit demi sedikit. Dasbor kamu selalu menampilkan limit kamu.
 
-Pinjaman yang lebih kecil dari limit penuh disebut Trust-Building Loan. Pinjaman ini tetap bermanfaat karena membangun riwayat pembayaran kembali dan reputasi kamu di mata moo-lender, tetapi tidak menaikkan Level Kredit. Jadi, jika tujuan kamu adalah membangun kredit dan membuka pinjaman yang lebih besar, kamu perlu mengambil dan melunasi Credit-Building Loan sebesar limit penuh.
+Pinjaman yang lebih kecil dari limit penuh disebut Trust-Building Loan. Pinjaman ini tetap bermanfaat. Pinjaman ini membangun catatan pembayaran kembali kamu, tetapi tidak menaikkan Level Kredit. Jangan pinjam lebih dari yang bisa kamu bayar kembali dengan nyaman.
 
-Berbeda dari kartu kredit bank atau produk pembangun kredit tradisional, kredit Moodeng tidak dilaporkan ke biro kredit. Kredit ini dicatat secara on-chain, terhubung ke dompet dan identitas terverifikasi kamu, dan bisa dibawa ke platform mana pun yang terintegrasi dengan sistem ini.`
+Moodeng tidak melapor ke biro kredit. Catatan kreditmu adalah catatan milik Moodeng sendiri, dan bukan skor kredit. Setelah pembayaran kembali pertama dan pemeriksaan ID, kamu bisa membagikannya lewat link.`
    },
    {
       id: 'small-loan',
       question: 'Bisakah aku mendapat pinjaman kecil di Moodeng?',
-      answer: `Bisa. Pinjaman kecil memang tujuan utama Moodeng dibuat. Peminjam baru mulai dengan limit kecil, dan platform ini dirancang untuk pinjaman jangka pendek bernilai kecil: uang darurat, menutup kebutuhan sebelum gajian, atau pengeluaran sekali waktu.
+      answer: `Bisa. Pinjaman kecil memang tujuan utama Moodeng dibuat. Limit pertamamu kecil, dan kamu membayar kembali pada tanggal yang kamu pilih, 7 sampai 40 hari lagi. Orang meminjam untuk hal seperti tagihan, makanan, ongkos, atau stok usaha sampingan.
 
-Tidak ada jumlah pinjaman minimum, tidak ada langganan bulanan, tidak ada biaya awal, dan tidak ada biaya apa pun. Kamu mengajukan jumlah yang kamu perlukan (sampai limit Level Kredit kamu saat ini). Di Filipina, setiap pinjaman berlangsung 30 hari dengan bunga tetap 10%, dan moo-lender memutuskan apakah akan mendanaimu.
+Kamu mengajukan jumlah yang kamu perlukan, sampai limit kamu saat ini. Contoh: pinjam $15, bayar kembali $16.50. Kamu melihat jumlah yang harus dibayar kembali sebelum mengirim permintaan. Lalu moo-lender memutuskan apakah akan mendanaimu. Pendanaan tidak dijamin.
 
-Bayar kembali pinjaman sebesar limit penuh tepat waktu, dan limit kamu kemungkinan besar naik, sedikit demi sedikit. Jadi kamu bisa mulai dari yang kecil untuk mencoba platform dengan risiko rendah, membangun reputasi, lalu naik ke pinjaman yang lebih besar hanya saat kamu sudah siap.`
+Kami juga meminta ID, bukti penghasilan, dan video call singkat. Tidak semua orang disetujui.
+
+Bayar kembali pinjaman sebesar limit penuh tepat waktu, dan limit kamu kemungkinan besar naik, sedikit demi sedikit. Jangan pinjam lebih dari yang bisa kamu bayar kembali dengan nyaman.`
    }
 ];
 
@@ -282,25 +486,81 @@ const THAI_FAQS: FAQItem[] = [
    {
       id: 'what-is-moodeng-credit',
       question: 'Moodeng Credit คืออะไร?',
-      answer: `Moodeng Credit คือแพลตฟอร์มการยืมเงินที่ให้คุณขอเงินกู้ระยะสั้นเป็น USDC พร้อมสะสมแต้ม Pandesal ในบัญชี Moodeng ของคุณ ชำระตรงเวลา รับ Pandesal แล้วโชคดียิ่งขึ้น
+      answer: `Moodeng Credit คือแพลตฟอร์มเงินกู้ก้อนเล็กสำหรับใช้ระหว่างรอเงินเดือนออก สร้างขึ้นเพื่อคนทำงานในฟิลิปปินส์เป็นกลุ่มแรก เช่น ผู้ช่วยเสมือน (VA) และพนักงานคอลเซ็นเตอร์ คุณยืมจำนวนไม่มาก ชำระคืนในวันที่คุณเลือก และสร้างประวัติเครดิตที่เป็นของคุณ
 
-แทนที่จะยึดคะแนนเครดิตแบบดั้งเดิม Moodeng ช่วยให้คุณสร้างความน่าเชื่อถือผ่านการยืมอย่างรับผิดชอบและการชำระคืนตรงเวลา เมื่อเวลาผ่านไป ความน่าเชื่อถือนี้จะช่วยให้คุณปลดล็อกระดับเครดิตที่สูงขึ้นและขอเงินกู้ได้มากขึ้น
+นี่คือเงินกู้ ไม่ใช่การเบิกค่าจ้างล่วงหน้าจากชั่วโมงที่คุณทำงานไปแล้ว คุณเห็นยอดที่ต้องชำระคืนและวันที่ก่อนส่งคำขอ ไม่ใช่ทุกคนจะได้รับการอนุมัติ
 
-แต้ม Pandesal ของคุณไม่ได้ถูกจำกัดไว้ในแอปใดแอปหนึ่ง แต่ออกแบบมาเพื่อสะท้อนความน่าเชื่อถือของคุณ และช่วยให้คุณสร้างประวัติที่พกติดตัวต่อไปได้`
+คุณยังได้แต้ม Pandesal เมื่อชำระคืนเงินกู้เต็มจำนวนและตรงเวลา`
+   },
+   {
+      id: 'who-runs-moodeng-credit',
+      question: 'ใครเป็นผู้ดูแล Moodeng Credit?',
+      answer: `ทีมงานตัวจริงเป็นผู้ดูแล และคุณคุยกับเราได้ ผู้ร่วมก่อตั้งของเราคือ Emma และ George โดยปกติคุณจะได้พบ Emma ในวิดีโอคอล ส่วน George เป็นผู้สร้างแอปและรับคอลด้วย
+
+Moodeng Credit ดำเนินการโดย Building Credit Asia LLC บริษัทจำกัดความรับผิดในรัฐโคโลราโด สหรัฐอเมริกา
+
+ติดต่อเราได้ทางแชทสดที่ moodeng.app/help หรือที่ support@moodeng.app อ่านเรื่องราวของเราได้ที่ moodeng.app/about`
+   },
+   {
+      id: 'is-this-message-from-moodeng',
+      question: 'จะรู้ได้อย่างไรว่าข้อความมาจาก Moodeng จริง?',
+      answer: `เว็บไซต์ของเราคือ moodeng.app คุณเข้าสู่ระบบ ขอเงินกู้ และชำระคืนที่นั่นเท่านั้น คุณชำระคืนเข้ากระเป๋าเงิน Moodeng ของคุณเอง ไม่ใช่ส่งให้บุคคลใด
+
+เราส่งข้อความหาคุณเกี่ยวกับคำขอหรือเงินกู้ของคุณเอง ทางช่องทางที่คุณให้ไว้กับเรา ไม่แน่ใจว่าข้อความมาจากเราหรือไม่? อย่าแตะลิงก์ ให้เปิด moodeng.app/help ด้วยตัวเองแล้วถามเราในแชทสด หรือส่งอีเมลถึง support@moodeng.app
+
+อย่าบอกรหัสเข้าสู่ระบบหรือคีย์กระเป๋าเงินของคุณในแชทหรือทางโทรศัพท์เด็ดขาด แม้อีกฝ่ายจะบอกว่ามาจาก Moodeng หากบอกไปแล้ว โปรดแจ้งเราทันที และอย่าเติม USDC เข้ากระเป๋าเงินจนกว่าเราจะตอบ
+
+หากคุณไม่ได้บอกข้อมูลอะไรและเงินกู้ของคุณครบกำหนดแล้ว ไม่ต้องรอคำตอบจากเรา ให้เปิด moodeng.app/repay ด้วยตัวเองแล้วชำระที่นั่น
+
+ดูวิธีตรวจสอบทั้งหมด (หน้าภาษาอังกฤษ) ได้ที่ moodeng.app/learn/how-to-check-it-is-really-moodeng-credit`
    },
    {
       id: 'how-does-borrowing-work',
       question: 'การยืมบน Moodeng ทำงานอย่างไร?',
-      answer: `คุณโพสต์คำขอเงินกู้จากกระดานคำขอ โดยระบุจำนวนเงินที่ต้องการ (ไม่เกินวงเงินปัจจุบันของคุณ) และเหตุผล ในฟิลิปปินส์ เงินกู้ทุกรายการเหมือนกัน คือ 30 วันและดอกเบี้ยคงที่ 10% (ตัวอย่าง: ยืม $15 ชำระคืน $16.50) คุณเลือกเฉพาะจำนวนเงินเท่านั้น
+      answer: `คุณสมัคร ดูวิดีโอสั้น 3 คลิป และบอกเราเกี่ยวกับงานของคุณ จากนั้นเข้าร่วมวิดีโอคอล 15 นาทีกับทีมของเรา เราจะขอบัตรประจำตัวและหลักฐานรายได้ด้วย ไม่ใช่ทุกคนจะได้รับการอนุมัติ
 
-Moo-lender จะดูคำขอที่เปิดอยู่และเลือกว่าจะปล่อยกู้ให้คำขอใด เมื่อ Moo-lender ปล่อยกู้ให้คุณแล้ว USDC จะถูกโอนตรงเข้ากระเป๋าเงินของคุณ จากนั้นคุณชำระคืนภายในวันครบกำหนด จากกระเป๋าเงินใดก็ได้ที่มี USDC เมื่อยืมเต็มวงเงินและชำระคืนตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น แดชบอร์ดของคุณจะแสดงวันที่เหมาะที่สุดในการชำระ`
+จากนั้นคุณส่งคำขอเงินกู้ คุณเลือกจำนวนเงิน (ไม่เกินวงเงินปัจจุบันของคุณ) วันที่จะชำระคืน (วันไหนก็ได้ในอีก 7 ถึง 40 วัน) และเหตุผล ระบบจะกรอกยอดที่ต้องชำระคืนให้ ตัวอย่าง: ยืม $15 ชำระคืน $16.50
+
+Moo-lender จะดูคำขอที่เปิดอยู่และเลือกว่าจะปล่อยกู้ให้คำขอใด ไม่มีการรับประกันว่าจะได้รับการปล่อยกู้ หากไม่มีใครปล่อยกู้ให้คำขอของคุณก่อนหมดอายุ คุณไม่ต้องชำระอะไร
+
+เมื่อ Moo-lender ปล่อยกู้ให้คุณแล้ว USDC จะถูกโอนตรงเข้ากระเป๋าเงินของคุณ USDC คือดอลลาร์ดิจิทัล ในฟิลิปปินส์ คุณแลกเป็นเงินเปโซได้ด้วย GCrypto (อยู่ใน GCash) หรือ PDAX
+
+เมื่อจะชำระคืน คุณแลกเงินเปโซกลับเป็น USDC แล้วส่งเข้ากระเป๋าเงิน Moodeng ของคุณเอง จากนั้นชำระในหน้าจอชำระคืนในแอปภายในวันครบกำหนด จะถือว่าเสร็จก็ต่อเมื่อเงินกู้ของคุณแสดงว่าชำระแล้วเท่านั้น
+
+เมื่อยืมเต็มวงเงินและชำระคืนตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น`
+   },
+   {
+      id: 'what-does-moodeng-ask-for',
+      question: 'Moodeng ขออะไรจากฉันบ้าง และเพราะอะไร?',
+      answer: `เราขอบัตรประจำตัว หลักฐานรายได้ และวิดีโอคอลสั้น ๆ คุณต้องมีอายุ 18 ปีขึ้นไป และมีงานทำหรือมีรายได้สม่ำเสมอ ไม่ใช่ทุกคนจะได้รับการอนุมัติ
+
+บัตรและเซลฟี่แสดงว่าเป็นตัวคุณจริง สลิปเงินเดือนหรือหน้าจอรายได้ในแอปที่คุณใช้ทำงานแสดงว่าคุณมีรายได้เท่าไหร่ ประวัติ GCash, Maya หรือธนาคาร 30 วันล่าสุดแสดงว่าค่าจ้างของคุณเข้าบัญชี ในวิดีโอคอล คุณจะได้พบทีมของเราและถามคำถามของคุณได้
+
+เราขอบัญชี Facebook ด้วย และขอ Messenger เพื่อส่งข้อความหาคุณเรื่องเงินกู้ บางคำขอต้องใช้เอกสารเพิ่ม เช่น บิลค่าไฟล่าสุดของคุณ แอปจะบอกว่าต้องส่งอะไร
+
+Moo-lender จะไม่เห็นเอกสารประจำตัวหรือข้อมูลติดต่อของคุณ เราไม่เคยขอสิทธิ์เข้าถึงรายชื่อผู้ติดต่อ รูปภาพ หรือข้อความในโทรศัพท์ของคุณ`
+   },
+   {
+      id: 'cannot-pay-on-my-date',
+      question: 'ถ้าฉันชำระตามวันที่กำหนดไม่ได้ ต้องทำอย่างไร?',
+      answer: `ส่งข้อความหาเราก่อนถึงวันนั้น ใช้แชทสดในแอปหรือส่งอีเมลถึง support@moodeng.app
+
+คุณชำระบางส่วนตอนนี้ได้ในหน้าจอชำระคืน ซึ่งช่วยลดยอดที่เหลือ ส่วนที่เหลือยังครบกำหนดในวันเดิม
+
+การชำระล่าช้าเป็นเรื่องใหญ่ เพราะจะอยู่ในประวัติของคุณ Moo-lender ในอนาคตจะเห็นได้ และอาจทำให้คุณไม่ได้เงินกู้ครั้งต่อไป เราอาจลดวงเงินของคุณหรือระงับการใช้งานชั่วคราวด้วย
+
+ยอดที่ต้องชำระไม่เพิ่มขึ้นเอง การขอเวลาเพิ่มมีค่าใช้จ่ายเพิ่ม เฉพาะเมื่อคุณเลือกเองเท่านั้น และคุณจะเห็นค่าธรรมเนียมก่อน
+
+ล่าช้าไปแล้วใช่ไหม? ชำระให้เร็วที่สุดเท่าที่ทำได้ ซึ่งดีต่อประวัติของคุณมากกว่าการไม่ชำระ เราไม่ติดต่อครอบครัว เพื่อน หรือเพื่อนร่วมงานของคุณ และเราไม่ประจานหรือข่มขู่คุณ`
    },
    {
       id: 'what-is-a-trust-score',
       question: 'แต้ม Pandesal คืออะไร และคำนวณอย่างไร?',
-      answer: `แต้ม Pandesal คือตัวชี้วัดความน่าเชื่อถือที่สะท้อนว่าคุณชำระคืนเงินกู้ได้สม่ำเสมอเพียงใด
+      answer: `Pandesal คือแต้มของ Moodeng คุณจะได้แต้มเมื่อชำระคืนเงินกู้เต็มจำนวนและตรงเวลา
 
-แต้มจะเพิ่มขึ้นเมื่อคุณชำระคืนเต็มจำนวนตรงเวลา และลดลงเมื่อชำระล่าช้าหรือผิดนัดชำระ Moo-lender ใช้แต้มนี้ประเมินความเสี่ยงเมื่อตัดสินใจว่าจะปล่อยกู้ตามคำขอของคุณหรือไม่`
+การชำระล่าช้าจะไม่ได้แต้ม และการชำระล่าช้านั้นจะอยู่ในประวัติ Moodeng ของคุณ
+
+Pandesal ซื้อไม่ได้และไม่ใช่เงินสด แต้มไม่ได้รับประกันว่าคำขอของคุณจะได้รับการปล่อยกู้ เราอาจเปลี่ยน หยุดชั่วคราว หรือยุติรางวัลได้`
    },
    {
       id: 'what-is-a-credit-level',
@@ -312,60 +572,72 @@ Moo-lender จะดูคำขอที่เปิดอยู่และเ
    {
       id: 'what-is-a-base-wallet',
       question: 'Moodeng ใช้กระเป๋าเงินแบบไหน?',
-      answer: `ผู้ยืมบน Moodeng ใช้ Instant Wallet เป็นค่าเริ่มต้น นี่คือกระเป๋าเงินของ Moodeng เองที่สร้างขึ้นทันทีจากการเข้าสู่ระบบ Moodeng ของคุณ ไม่ต้องดาวน์โหลดแอป และไม่ต้องจด seed phrase เงินกู้ของคุณจะเข้ากระเป๋าเงินนี้ และกระเป๋าเงินนี้เป็นของคุณโดยสมบูรณ์ คุณส่งออกคีย์ได้ทุกเมื่อ
+      answer: `ผู้ยืมบน Moodeng ใช้ Instant Wallet เป็นค่าเริ่มต้น กระเป๋าเงินนี้สร้างจากการเข้าสู่ระบบ Moodeng ของคุณ ไม่ต้องดาวน์โหลดแอป และไม่ต้องจดคำลับ เงินกู้ของคุณจะเข้ากระเป๋าเงินนี้
 
-Instant Wallet ทำงานบน Base ซึ่งเป็นเครือข่ายบล็อกเชน Layer 2 ที่ Coinbase พัฒนาขึ้น ออกแบบมาเพื่อธุรกรรมคริปโตที่รวดเร็ว ค่าธรรมเนียมต่ำ และปลอดภัย Moodeng เลือกใช้ Base ด้วยเหตุผลสำคัญข้อเดียว คือธุรกรรม USDC ที่ไม่มีค่า gas การส่งหรือรับ USDC ด้วย Instant Wallet หรือ Base Account บน Base ไม่เสียค่าธรรมเนียมเครือข่ายเลย เมื่อคุณได้รับเงินกู้ เงินจะเข้ากระเป๋าเงินของคุณเต็มจำนวน และเมื่อคุณชำระคืน Moo-lender ก็จะได้รับเงินคืนครบทุกเซ็นต์
+กระเป๋าเงินนี้ทำงานบนเครือข่ายชื่อ Base เมื่อคุณโอน USDC เข้าหรือออก ให้เลือก Base ในอีกแอปทุกครั้ง USDC ที่ส่งผ่านเครือข่ายอื่นอาจสูญหายได้
 
-อยากใช้ Base Account มากกว่าใช่ไหม? คุณเชื่อมต่อ Base Account แทนได้ Base Account คือ smart wallet ของแอป Base ซึ่งไม่ต้องใช้รหัสผ่านและไม่มี seed phrase เช่นกัน คุณจึงเข้าสู่ระบบด้วยอีเมลหรือพาสคีย์ได้ และไม่มีวลีกู้คืน 12 คำที่อาจทำหาย สำหรับ Moo-lender เราแนะนำให้ใช้ Base Account ทั้งนี้ Moo-lender ยังใช้ Instant Wallet หรือเชื่อมต่อกระเป๋าเงินอื่น (เช่น MetaMask) ได้ด้วย โดย Instant Wallet และ Base Account จะช่วยให้ธุรกรรมไม่มีค่า gas`
+Moodeng จ่ายค่าธรรมเนียมเครือข่ายให้เมื่อคุณส่ง USDC จาก Instant Wallet ส่วนแอปภายนอกอย่าง GCrypto และ PDAX อาจคิดค่าธรรมเนียมของตัวเอง
+
+คุณส่งออกคีย์กระเป๋าเงินของคุณได้ใน "การตั้งค่าบัญชี" อย่าให้ใครดูหรือส่งคีย์นี้ให้ใครเด็ดขาด แม้อีกฝ่ายจะบอกว่ามาจาก Moodeng
+
+อยากใช้ Base Account มากกว่าใช่ไหม? คุณเชื่อมต่อ Base Account แทนได้ สำหรับ Moo-lender เราแนะนำให้ใช้ Base Account ทั้งนี้ Moo-lender ยังใช้ Instant Wallet หรือเชื่อมต่อกระเป๋าเงินอื่น (เช่น MetaMask) ได้ด้วย`
    },
    {
       id: 'what-is-usdc',
       question: 'USDC คืออะไร และทำไม Moodeng จึงใช้ USDC?',
-      answer: `USDC คือ stablecoin ที่ตรึงมูลค่า 1:1 กับดอลลาร์สหรัฐ ออกโดย Circle ซึ่งเป็นบริษัทการเงินในสหรัฐฯ ที่อยู่ภายใต้การกำกับดูแล 1 USDC มีค่าเท่ากับ 1 ดอลลาร์เสมอ มูลค่าเงินกู้บน Moodeng จึงไม่ผันผวนตามตลาดคริปโต เงินกู้ $20 ในวันนี้ก็ยังมีมูลค่า $20 ในวันที่ชำระคืน
+      answer: `USDC คือดอลลาร์ดิจิทัลที่ออกโดยบริษัทชื่อ Circle โดย 1 USDC ออกแบบให้มีค่าเท่ากับ 1 ดอลลาร์สหรัฐ ราคาจึงไม่ขึ้นลงแรงเหมือน Bitcoin
 
-Moodeng ใช้ USDC เพราะช่วยแก้ปัญหาที่ทั้งสกุลเงินแบบดั้งเดิมและคริปโตเคอร์เรนซีอื่น ๆ มีอยู่ การโอนเงินดอลลาร์ผ่านธนาคารใช้เวลาหลายวัน ทั้งสองฝ่ายต้องมีระบบธนาคารที่รองรับ และมักมีค่าธรรมเนียม ส่วนคริปโตที่ราคาผันผวนอย่าง Bitcoin หรือ ETH อาจขึ้นลงได้ 10–20% ระหว่างอายุเงินกู้ ทำให้ทั้งสองฝ่ายต้องแบกรับความเสี่ยงด้านค่าเงินเพิ่มจากความเสี่ยงเรื่องการชำระคืน USDC ไม่มีปัญหาทั้งสองข้อนี้
+Moodeng ใช้ USDC เพราะโอนจากกระเป๋าเงินหนึ่งไปอีกกระเป๋าหนึ่งได้โดยไม่มีธนาคารเป็นคนกลาง เงินกู้ของคุณจะเข้ามาเป็น USDC และคุณชำระคืนเป็น USDC
 
-นอกจากนี้ USDC ยังโอนไปได้ทุกที่ทั่วโลกภายในไม่กี่วินาที เป็นที่ยอมรับในแพลตฟอร์มแลกเปลี่ยนคริปโตรายใหญ่ทุกแห่ง (คุณแปลงเป็นเงินสกุลท้องถิ่นได้ที่ Coinbase Binance Kraken หรือบริการแลกเปลี่ยนในประเทศ) และไม่มีค่า gas เมื่อใช้บน Base ไม่ว่าคุณจะอยู่ที่มะนิลา ลากอส หรือมุมไบ ก็ใช้งานได้เหมือนกัน`
+หากต้องการเงินเปโซในฟิลิปปินส์ คุณขาย USDC ใน GCrypto (อยู่ใน GCash) หรือ PDAX โดย PDAX ส่งเงินเปโซเข้า GCash, Maya หรือธนาคารได้ แอปเหล่านี้อาจคิดค่าธรรมเนียมของตัวเอง
+
+USDC ไม่ใช่เงินฝากธนาคาร และไม่มีรัฐบาลใดคุ้มครอง การโอนย้อนกลับไม่ได้ จึงควรตรวจสอบที่อยู่และเลือกเครือข่าย Base ก่อนส่ง`
    },
    {
       id: 'does-moodeng-charge-fees',
       question: 'Moodeng คิดค่าธรรมเนียมหรือไม่?',
-      answer: `ไม่มี Moodeng Credit ใช้งานได้ฟรี ไม่มีค่าธรรมเนียมแพลตฟอร์มทั้งการยืมและการปล่อยกู้ ไม่มีค่าสมาชิกรายเดือน และไม่มีค่าธรรมเนียมแรกเข้า เงินที่ Moo-lender ปล่อยกู้จะถึงมือผู้ยืม 100% และเงินที่ชำระคืนจะถึงมือ Moo-lender 100%
+      answer: `เงินกู้มีค่าใช้จ่าย และคุณเห็นค่าใช้จ่ายก่อนส่งคำขอ ตัวอย่าง: ยืม $15 ชำระคืน $16.50 นั่นคือ 10% ในตัวอย่างนี้ $1.50 ที่เพิ่มมาคือผลตอบแทนของผู้ที่ปล่อยกู้ให้คุณ
 
-ค่าธรรมเนียมเครือข่าย (ค่า gas) ก็เป็นศูนย์เช่นกันเมื่อคุณใช้ Instant Wallet หรือ Base Account บน Base ค่าใช้จ่ายเดียวในการใช้ Moodeng จึงเป็นดอกเบี้ยคงที่ 10% ของเงินกู้แต่ละรายการ (ตัวอย่าง: ยืม $15 ชำระคืน $16.50) และดอกเบี้ยนั้นเป็นของ Moo-lender ไม่ใช่ของเรา
+ยอดที่ต้องชำระไม่เพิ่มขึ้นเอง การขอเวลาเพิ่มมีค่าใช้จ่ายเพิ่ม เฉพาะเมื่อคุณเลือกเองเท่านั้น และคุณจะเห็นค่าธรรมเนียมก่อน
 
-เราให้บริการฟรีได้อย่างไร? เราไม่หักส่วนแบ่งใด ๆ โมเดลธุรกิจในอนาคตของเราคือโทเคน IOU ซึ่งเราจะเปิดตัวด้วยการแจก airdrop ให้ Moo-lender ที่ใช้งานอยู่ จนถึงตอนนั้น Moodeng จะไม่มีค่าธรรมเนียมใด ๆ ทั้งสิ้น`
+สร้างบัญชีได้ฟรี Moodeng ไม่คิดค่าธรรมเนียมในการถอนเงินหรือชำระคืน และเราจ่ายค่าธรรมเนียมเครือข่ายให้เมื่อคุณส่ง USDC จาก Instant Wallet ส่วนแอปภายนอกอย่าง GCrypto และ PDAX อาจคิดค่าธรรมเนียมของตัวเอง
+
+โมเดลธุรกิจในอนาคตของเราคือโทเคน IOU ซึ่งเราจะเปิดตัวด้วยการแจก airdrop ให้ Moo-lender ที่ใช้งานอยู่`
    },
    {
       id: 'fight-loan-sharks',
       question: 'Moodeng ช่วยต่อสู้กับแอปเงินกู้เถื่อนและเงินกู้นอกระบบอย่างไร?',
-      answer: `แอปเงินกู้เถื่อน (แอปกู้เงินออนไลน์ผิดกฎหมาย) และเจ้าหนี้นอกระบบ (ในฟิลิปปินส์เรียกว่า 5-6) คิดดอกเบี้ย 20–100% ต่อสัปดาห์ ข่มขู่ผู้ยืม และทำให้ผู้คนติดอยู่ในวงจรหนี้ เจ้าหนี้แบบนี้เป็นปัญหาระดับโลก ผู้คนหลายร้อยล้านคนที่เข้าไม่ถึงหรือเข้าถึงบริการธนาคารได้จำกัดไม่มีที่พึ่งอื่นเมื่อต้องการเงินฉุกเฉิน และสุดท้ายต้องจ่ายคืนมากกว่าที่ยืมไปหลายเท่าซ้ำแล้วซ้ำเล่า
+      answer: `แอปเงินกู้เถื่อน (แอปกู้เงินออนไลน์ผิดกฎหมาย) และเจ้าหนี้นอกระบบ (ในฟิลิปปินส์เรียกว่า 5-6) อาจคิดดอกเบี้ยสูงมาก ข่มขู่ผู้ยืม และทำให้ผู้คนติดกับดักหนี้ Moodeng Credit สร้างขึ้นเพื่อเป็นทางเลือกที่เป็นธรรมกว่า
 
-Moodeng Credit ถูกสร้างขึ้นเป็นทางเลือกที่เป็นธรรมกว่า เงินกู้ทุกรายการมีราคาเดียวที่เข้าใจง่าย คือดอกเบี้ยคงที่ 10% สำหรับ 30 วัน และแสดงให้เห็นก่อนคุณส่งคำขอ ไม่มีค่าใช้จ่ายแอบแฝง ไม่มีกลเม็ดดอกเบี้ยทบต้น และยอดที่คุณเป็นหนี้จะไม่เพิ่มขึ้นแม้ชำระล่าช้า เงินกู้เริ่มต้นขนาดเล็กตรงกับสิ่งที่ผู้ยืมต้องการจริงในยามฉุกเฉินระยะสั้น ควบคู่กับระบบสร้างเครดิต เมื่อคุณพิสูจน์ได้ว่าน่าเชื่อถือ วงเงินของคุณน่าจะเพิ่มขึ้น
+คุณเห็นยอดที่ต้องชำระคืนและวันที่ก่อนส่งคำขอ ตัวอย่าง: ยืม $15 ชำระคืน $16.50 ยอดนี้ไม่เพิ่มขึ้นเอง การขอเวลาเพิ่มมีค่าใช้จ่ายเพิ่ม เฉพาะเมื่อคุณเลือกเองเท่านั้น และคุณจะเห็นค่าธรรมเนียมก่อน
 
-ไม่ต้องมีหลักประกันและไม่ต้องมีบัญชีธนาคาร ขอเพียงการยืนยันตัวตนอย่างรวดเร็ว (รูปถ่ายบัตรประชาชนและเซลฟี่ หรือ World ID) และกระเป๋าเงิน (Instant Wallet ของ Moodeng ที่ตั้งค่าได้จากการเข้าสู่ระบบ หรือ Base Account หากคุณต้องการ) ใครที่มีโทรศัพท์ก็เข้าถึงเงินกู้ได้ และความน่าเชื่อถือของคุณจะติดตัวคุณไปด้วย (ผูกกับกระเป๋าเงินและตัวตนที่ยืนยันแล้ว) คุณจึงสร้างประวัติเครดิตที่แท้จริงซึ่ง Moo-lender ไว้วางใจได้ แทนที่จะติดอยู่ในวงจรเดิม
+เราไม่เคยขอสิทธิ์เข้าถึงรายชื่อผู้ติดต่อ รูปภาพ หรือข้อความในโทรศัพท์ของคุณ เราไม่ติดต่อครอบครัว เพื่อน หรือเพื่อนร่วมงานของคุณเรื่องเงินกู้ ไม่โพสต์สาธารณะ ไม่ประจาน ไม่ข่มขู่
 
-เราไม่ได้อ้างว่าจะมาแทนที่ธนาคารสำหรับทุกคน แต่สำหรับผู้ที่ต้องพึ่งแอปเงินกู้เถื่อนหรือเงินกู้นอกระบบเพราะไม่มีทางเลือกอื่น Moodeng ตั้งใจเป็นเส้นทางที่ปลอดภัยกว่า เป็นธรรมกว่า และให้เกียรติผู้ยืมมากกว่า`
+เราขอบัตรประจำตัว หลักฐานรายได้ และวิดีโอคอลสั้น ๆ ไม่ใช่ทุกคนจะได้รับการอนุมัติ
+
+เงินกู้ทุกก้อนที่คุณชำระคืนช่วยสร้างประวัติเครดิตของคุณ คุณแชร์ประวัติด้วยลิงก์ได้ และเลือกเองว่าใครจะได้รับ`
    },
    {
       id: 'what-is-credit-building-loan',
       question: 'Credit-Building Loan คืออะไร?',
       answer: `Credit-Building Loan คือเงินกู้ที่คุณยืมเพื่อเพิ่มวงเงินบน Moodeng โดยเฉพาะ เงินกู้จะนับเป็น Credit-Building Loan ได้ก็ต่อเมื่อเป็นจำนวนเต็มวงเงินตามระดับเครดิตปัจจุบันของคุณ ไม่ใช่ต่ำกว่านั้น
 
-วิธีการทำงานมีดังนี้ คุณเริ่มต้นที่ระดับเครดิต 1 ด้วยวงเงินเล็ก ๆ เมื่อยืมเต็มวงเงินและชำระคืนตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้นทีละนิด แดชบอร์ดของคุณจะแสดงวงเงินและวันที่เหมาะที่สุดในการชำระเสมอ
+วิธีการทำงานมีดังนี้ คุณเริ่มต้นที่ระดับเครดิต 1 ด้วยวงเงินเล็ก ๆ เมื่อยืมเต็มวงเงินและชำระคืนตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้นทีละนิด แดชบอร์ดของคุณจะแสดงวงเงินของคุณเสมอ
 
-เงินกู้ที่น้อยกว่าวงเงินเต็มเรียกว่า Trust-Building Loan ซึ่งยังคงมีประโยชน์ เพราะช่วยสร้างประวัติการชำระคืนและความน่าเชื่อถือในสายตา Moo-lender แต่ไม่ได้เพิ่มระดับเครดิตของคุณ ดังนั้นหากเป้าหมายของคุณคือการสร้างเครดิตและปลดล็อกเงินกู้ที่ใหญ่ขึ้น คุณควรยืมและชำระคืน Credit-Building Loan แบบเต็มวงเงิน
+เงินกู้ที่น้อยกว่าวงเงินเต็มเรียกว่า Trust-Building Loan ซึ่งยังคงมีประโยชน์ เพราะช่วยสร้างประวัติการชำระคืนของคุณ แต่ไม่ได้เพิ่มระดับเครดิตของคุณ อย่ายืมเกินกว่าที่คุณชำระคืนได้โดยไม่ลำบาก
 
-Moodeng ไม่ได้รายงานข้อมูลเครดิตไปยังบริษัทข้อมูลเครดิต ซึ่งต่างจากบัตรเครดิตของธนาคารหรือผลิตภัณฑ์สร้างเครดิตแบบดั้งเดิม เครดิตของคุณถูกบันทึกแบบออนเชน ผูกกับกระเป๋าเงินและตัวตนที่ยืนยันแล้วของคุณ และนำไปใช้ได้กับทุกแพลตฟอร์มที่เชื่อมต่อกับระบบนี้`
+Moodeng ไม่ได้รายงานข้อมูลเครดิตไปยังบริษัทข้อมูลเครดิต ประวัติเครดิตของคุณคือประวัติที่ Moodeng จัดทำเอง ไม่ใช่คะแนนเครดิต หลังจากชำระคืนครั้งแรกและตรวจบัตรแล้ว คุณแชร์ประวัติด้วยลิงก์ได้`
    },
    {
       id: 'small-loan',
       question: 'ฉันขอเงินกู้ขนาดเล็กกับ Moodeng ได้ไหม?',
-      answer: `ได้ Moodeng ถูกออกแบบมาเพื่อเงินกู้ขนาดเล็กโดยเฉพาะ ผู้ยืมใหม่เริ่มต้นด้วยวงเงินเล็ก ๆ และแพลตฟอร์มนี้สร้างขึ้นสำหรับการกู้ยืมระยะสั้นจำนวนไม่มาก เช่น เงินฉุกเฉิน เงินหมุนระหว่างรอเงินเดือนออก หรือค่าใช้จ่ายเฉพาะครั้ง
+      answer: `ได้ Moodeng ถูกออกแบบมาเพื่อเงินกู้ขนาดเล็กโดยเฉพาะ วงเงินแรกของคุณเป็นวงเงินเล็ก ๆ และคุณชำระคืนในวันที่คุณเลือก ในอีก 7 ถึง 40 วัน ผู้คนยืมไปใช้กับเรื่องต่าง ๆ เช่น ค่าบิล ค่าอาหาร ค่าเดินทาง หรือซื้อของมาขายเป็นรายได้เสริม
 
-ไม่มียอดกู้ขั้นต่ำ ไม่มีค่าสมาชิกรายเดือน ไม่มีค่าธรรมเนียมแรกเข้า และไม่มีค่าธรรมเนียมใด ๆ คุณขอเท่าที่ต้องการ (ไม่เกินวงเงินตามระดับเครดิตปัจจุบัน) ในฟิลิปปินส์ เงินกู้ทุกรายการมีระยะเวลา 30 วันและดอกเบี้ยคงที่ 10% แล้ว Moo-lender จะตัดสินใจว่าจะปล่อยกู้ให้คุณหรือไม่
+คุณขอเท่าที่จำเป็น ไม่เกินวงเงินปัจจุบันของคุณ ตัวอย่าง: ยืม $15 ชำระคืน $16.50 คุณเห็นยอดที่ต้องชำระคืนก่อนส่งคำขอ แล้ว Moo-lender จะตัดสินใจว่าจะปล่อยกู้ให้คุณหรือไม่ ไม่มีการรับประกันว่าจะได้รับการปล่อยกู้
 
-เมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้นทีละนิด คุณจึงเริ่มจากจำนวนน้อยเพื่อทดลองใช้แพลตฟอร์มโดยมีความเสี่ยงต่ำ สร้างความน่าเชื่อถือ แล้วค่อยขยับไปสู่เงินกู้ที่ใหญ่ขึ้นเมื่อคุณพร้อม`
+เราขอบัตรประจำตัว หลักฐานรายได้ และวิดีโอคอลสั้น ๆ ด้วย ไม่ใช่ทุกคนจะได้รับการอนุมัติ
+
+เมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้นทีละนิด อย่ายืมเกินกว่าที่คุณชำระคืนได้โดยไม่ลำบาก`
    }
 ];
 
@@ -373,25 +645,81 @@ const VIETNAMESE_FAQS: FAQItem[] = [
    {
       id: 'what-is-moodeng-credit',
       question: 'Moodeng Credit là gì?',
-      answer: `Moodeng Credit là nền tảng vay cho phép bạn yêu cầu các khoản vay ngắn hạn bằng USDC, đồng thời tích lũy điểm Pandesal trong tài khoản Moodeng của bạn. Trả đúng hạn, nhận Pandesal, thêm may mắn.
+      answer: `Moodeng Credit là nền tảng vay những khoản nhỏ trong lúc chờ ngày lương. Nền tảng trước hết dành cho người đi làm ở Philippines, như trợ lý ảo và nhân viên tổng đài. Bạn vay một ít, trả lại vào ngày bạn chọn, và xây dựng một hồ sơ tín dụng của riêng bạn.
 
-Thay vì dựa vào điểm tín dụng truyền thống, Moodeng giúp bạn xây dựng niềm tin thông qua việc vay có trách nhiệm và trả nợ đúng hạn. Theo thời gian, niềm tin này giúp bạn mở khóa Hạng tín dụng cao hơn và yêu cầu những khoản vay lớn hơn.
+Đây là một khoản vay, không phải tiền ứng trước cho giờ bạn đã làm. Bạn thấy số tiền phải trả lại, và ngày trả, trước khi gửi yêu cầu. Không phải ai cũng được duyệt.
 
-Điểm Pandesal của bạn không bị khóa trong một ứng dụng duy nhất. Điểm được thiết kế để phản ánh mức độ đáng tin cậy của bạn và giúp bạn xây dựng uy tín có thể mang theo về sau.`
+Bạn cũng nhận điểm Pandesal khi trả khoản vay đủ và đúng hạn.`
+   },
+   {
+      id: 'who-runs-moodeng-credit',
+      question: 'Ai điều hành Moodeng Credit?',
+      answer: `Moodeng do một đội ngũ có thật điều hành, và bạn có thể nói chuyện với chúng tôi. Hai người đồng sáng lập là Emma và George. Emma là người bạn thường gặp trong cuộc gọi video. George xây dựng ứng dụng và cũng tham gia các cuộc gọi.
+
+Moodeng Credit do Building Credit Asia LLC vận hành, một công ty trách nhiệm hữu hạn ở bang Colorado, Hoa Kỳ.
+
+Bạn có thể liên hệ với chúng tôi qua chat trực tuyến tại moodeng.app/help hoặc support@moodeng.app. Đọc câu chuyện của chúng tôi tại moodeng.app/about.`
+   },
+   {
+      id: 'is-this-message-from-moodeng',
+      question: 'Làm sao biết một tin nhắn thật sự đến từ Moodeng?',
+      answer: `Trang web của chúng tôi là moodeng.app. Bạn chỉ đăng nhập, yêu cầu vay và trả nợ ở đó. Bạn trả nợ vào ví Moodeng của chính bạn, không bao giờ trả cho một cá nhân nào.
+
+Chúng tôi có nhắn cho bạn về yêu cầu hoặc khoản vay của chính bạn, qua những kênh bạn đã cho chúng tôi. Không chắc tin nhắn là của chúng tôi? Đừng nhấn vào link. Hãy tự mở moodeng.app/help và hỏi chúng tôi trong chat trực tuyến, hoặc gửi email đến support@moodeng.app.
+
+Đừng bao giờ chia sẻ mã đăng nhập hoặc khóa ví trong tin nhắn hay cuộc gọi, kể cả với người nói rằng họ là người của Moodeng. Nếu bạn đã lỡ chia sẻ, hãy báo cho chúng tôi ngay và đừng nạp USDC vào ví cho đến khi chúng tôi trả lời.
+
+Nếu bạn chưa chia sẻ gì và khoản vay của bạn đã đến hạn, đừng chờ chúng tôi trả lời. Hãy tự mở moodeng.app/repay và trả ở đó.
+
+Xem mọi cách kiểm tra (bằng tiếng Anh) tại moodeng.app/learn/how-to-check-it-is-really-moodeng-credit`
    },
    {
       id: 'how-does-borrowing-work',
       question: 'Việc vay trên Moodeng hoạt động như thế nào?',
-      answer: `Bạn đăng yêu cầu vay trên Bảng yêu cầu, kèm số tiền bạn cần (tối đa bằng hạn mức hiện tại) và lý do vay. Ở Philippines, mọi khoản vay đều giống nhau: 30 ngày với mức lãi cố định 10% (ví dụ: vay $15, trả lại $16.50). Bạn chỉ chọn số tiền.
+      answer: `Bạn đăng ký, xem 3 video ngắn và kể cho chúng tôi về công việc của bạn. Sau đó bạn tham gia một cuộc gọi video 15 phút với đội ngũ của chúng tôi. Chúng tôi cũng cần giấy tờ tùy thân và bằng chứng thu nhập. Không phải ai cũng được duyệt.
 
-Moo-lender xem các yêu cầu đang mở và chọn yêu cầu muốn cấp vốn. Khi một moo-lender cấp vốn cho bạn, USDC sẽ được chuyển thẳng vào ví của bạn. Bạn trả nợ chậm nhất vào ngày đến hạn, từ bất kỳ ví nào có USDC. Vay toàn bộ hạn mức và trả đúng hạn, hạn mức của bạn nhiều khả năng sẽ tăng. Trang Tổng quan hiển thị những ngày tốt nhất để trả.`
+Rồi bạn gửi yêu cầu vay. Bạn chọn số tiền (tối đa bằng hạn mức hiện tại), ngày trả lại (bất kỳ ngày nào, từ 7 đến 40 ngày sau) và lý do vay. Số tiền phải trả lại được điền sẵn cho bạn. Ví dụ: vay $15, trả lại $16.50.
+
+Moo-lender xem các yêu cầu đang mở và chọn yêu cầu muốn cấp vốn. Không đảm bảo yêu cầu sẽ được cấp vốn. Nếu không ai cấp vốn trước khi yêu cầu hết hạn, bạn không nợ gì cả.
+
+Khi một moo-lender cấp vốn cho bạn, USDC sẽ được chuyển thẳng vào ví của bạn. USDC là một loại đô la kỹ thuật số. Ở Philippines, bạn đổi USDC ra peso bằng GCrypto (nằm trong GCash) hoặc PDAX.
+
+Để trả nợ, bạn đổi peso lại thành USDC và gửi đến ví Moodeng của chính bạn. Sau đó bạn trả trên màn hình "Trả nợ" trong ứng dụng, chậm nhất vào ngày đến hạn. Chỉ khi ứng dụng cho thấy khoản vay của bạn đã được trả thì mới là xong.
+
+Vay toàn bộ hạn mức và trả đúng hạn, hạn mức của bạn nhiều khả năng sẽ tăng.`
+   },
+   {
+      id: 'what-does-moodeng-ask-for',
+      question: 'Moodeng cần gì ở tôi, và vì sao?',
+      answer: `Chúng tôi cần giấy tờ tùy thân, bằng chứng thu nhập và một cuộc gọi video ngắn. Bạn phải từ 18 tuổi trở lên, có việc làm hoặc thu nhập ổn định. Không phải ai cũng được duyệt.
+
+Giấy tờ tùy thân và ảnh selfie cho thấy đó đúng là bạn. Phiếu lương, hoặc màn hình thu nhập trong ứng dụng công việc của bạn, cho thấy bạn kiếm được bao nhiêu. Lịch sử giao dịch 30 ngày gần nhất của GCash, Maya hoặc ngân hàng cho thấy tiền lương của bạn được chuyển vào. Trong cuộc gọi video, bạn gặp đội ngũ của chúng tôi và có thể hỏi những điều bạn muốn biết.
+
+Chúng tôi cũng cần tài khoản Facebook, và Messenger để có thể nhắn cho bạn về khoản vay. Một số yêu cầu cần thêm giấy tờ, như hóa đơn tiền điện mới nhất. Ứng dụng cho bạn biết cần gửi gì.
+
+Moo-lender không thấy giấy tờ tùy thân hay thông tin liên hệ của bạn. Chúng tôi không bao giờ xin quyền truy cập danh bạ, ảnh hay tin nhắn trên điện thoại của bạn.`
+   },
+   {
+      id: 'cannot-pay-on-my-date',
+      question: 'Nếu tôi không thể trả đúng ngày thì sao?',
+      answer: `Hãy nhắn cho chúng tôi trước ngày đó. Dùng chat trực tuyến trong ứng dụng hoặc gửi email đến support@moodeng.app.
+
+Bạn có thể trả một phần ngay bây giờ trên màn hình "Trả nợ". Việc đó làm giảm số tiền còn lại. Phần còn lại vẫn đến hạn vào ngày bạn đã chọn.
+
+Trả trễ là chuyện nghiêm trọng. Việc này được lưu lại trong hồ sơ của bạn, những moo-lender sau này có thể thấy, và bạn có thể mất khoản vay tiếp theo. Chúng tôi cũng có thể giảm hạn mức hoặc tạm dừng quyền sử dụng của bạn.
+
+Số tiền không bao giờ tự tăng. Gia hạn thì mất thêm phí, và chỉ khi bạn tự chọn gia hạn. Bạn thấy phí trước khi chọn.
+
+Đã trễ rồi? Hãy trả ngay khi có thể. Như vậy tốt cho hồ sơ của bạn hơn là không trả. Chúng tôi không liên hệ với gia đình, bạn bè hay đồng nghiệp của bạn, và chúng tôi không bêu xấu hay đe dọa bạn.`
    },
    {
       id: 'what-is-a-trust-score',
       question: 'Điểm Pandesal là gì và được tính như thế nào?',
-      answer: `Điểm Pandesal là tín hiệu uy tín, phản ánh mức độ đáng tin cậy trong việc trả nợ của bạn.
+      answer: `Pandesal là điểm của Moodeng. Bạn nhận điểm khi trả khoản vay đủ và đúng hạn.
 
-Điểm tăng khi bạn trả đủ và đúng hạn, và giảm khi bạn trả trễ hoặc vỡ nợ. Moo-lender dùng điểm này để đánh giá rủi ro khi quyết định có cấp vốn cho yêu cầu của bạn hay không.`
+Trả trễ thì không được điểm, và lần trả trễ được lưu lại trong hồ sơ Moodeng của bạn.
+
+Pandesal không thể mua và không phải là tiền mặt. Điểm không đảm bảo yêu cầu của bạn sẽ được cấp vốn. Chúng tôi có thể thay đổi, tạm dừng hoặc kết thúc chương trình thưởng.`
    },
    {
       id: 'what-is-a-credit-level',
@@ -403,60 +731,72 @@ Bạn bắt đầu ở Hạng 1 với hạn mức nhỏ. Trả đủ và đúng 
    {
       id: 'what-is-a-base-wallet',
       question: 'Moodeng dùng ví nào?',
-      answer: `Người vay trên Moodeng mặc định dùng Instant Wallet. Đây là ví của chính Moodeng, được tạo ngay từ tài khoản đăng nhập Moodeng của bạn: không cần tải ứng dụng và không phải ghi lại cụm từ khôi phục (seed phrase). Khoản vay sẽ được chuyển vào ví này, và ví hoàn toàn thuộc về bạn — bạn có thể xuất khóa riêng tư (private key) bất cứ lúc nào.
+      answer: `Người vay trên Moodeng mặc định dùng Instant Wallet. Ví được tạo từ tài khoản đăng nhập Moodeng của bạn. Không cần tải ứng dụng và không có từ bí mật nào phải ghi lại. Khoản vay của bạn sẽ vào ví này.
 
-Instant Wallet chạy trên Base, một mạng blockchain Layer 2 do Coinbase xây dựng, được thiết kế cho các giao dịch crypto nhanh, rẻ và an toàn. Moodeng dùng Base vì một lý do quan trọng: giao dịch USDC không mất phí gas. Gửi hoặc nhận USDC bằng Instant Wallet hoặc Base Account trên Base không tốn bất kỳ phí mạng nào. Khi bạn nhận khoản vay, toàn bộ số tiền sẽ vào ví của bạn. Khi bạn trả nợ, moo-lender nhận lại đủ từng xu.
+Ví chạy trên một mạng gọi là Base. Khi bạn chuyển USDC vào hoặc ra, luôn chọn Base trong ứng dụng kia. USDC gửi qua mạng khác có thể bị mất.
 
-Bạn thích dùng Base Account hơn? Bạn có thể kết nối Base Account thay cho Instant Wallet. Base Account là ví thông minh của ứng dụng Base — cũng không cần mật khẩu và không dùng cụm từ khôi phục (seedless), nên bạn đăng nhập bằng email hoặc khóa truy cập (passkey) và không có cụm từ khôi phục 12 từ nào có thể bị mất. Với moo-lender, chúng tôi khuyến nghị dùng Base Account. Moo-lender cũng có thể dùng Instant Wallet hoặc kết nối ví khác (như MetaMask) — Instant Wallet và Base Account giúp giao dịch không mất phí gas.`
+Moodeng trả phí mạng khi bạn gửi USDC từ Instant Wallet. Các ứng dụng bên ngoài như GCrypto và PDAX có thể thu phí riêng.
+
+Bạn có thể xuất khóa ví trong "Cài đặt tài khoản". Đừng bao giờ cho ai xem hoặc gửi khóa đó cho ai, kể cả người nói rằng họ là người của Moodeng.
+
+Bạn thích dùng Base Account hơn? Bạn có thể kết nối Base Account thay cho Instant Wallet. Với moo-lender, chúng tôi khuyến nghị dùng Base Account. Moo-lender cũng có thể dùng Instant Wallet hoặc kết nối ví khác, như MetaMask.`
    },
    {
       id: 'what-is-usdc',
       question: 'USDC là gì và vì sao Moodeng sử dụng USDC?',
-      answer: `USDC là stablecoin neo giá 1:1 với đô la Mỹ, do Circle — một công ty tài chính được quản lý tại Mỹ — phát hành. Một USDC luôn bằng một đô la, nên số tiền vay trên Moodeng không biến động theo thị trường crypto — khoản vay $20 hôm nay vẫn có giá trị $20 khi trả.
+      answer: `USDC là một loại đô la kỹ thuật số do công ty Circle phát hành. Một USDC được tạo ra để có giá bằng một đô la Mỹ, nên giá không lên xuống thất thường như Bitcoin.
 
-Moodeng dùng USDC vì nó giải quyết những vấn đề mà cả tiền tệ truyền thống lẫn các loại tiền mã hóa khác đều gặp phải. Chuyển khoản ngân hàng bằng USD mất nhiều ngày, đòi hỏi cả hai bên có hạ tầng ngân hàng phù hợp và thường tốn phí. Các loại tiền mã hóa biến động mạnh như Bitcoin hay ETH có thể dao động 10–20% trong suốt thời hạn khoản vay, khiến cả hai bên chịu thêm rủi ro tỷ giá bên cạnh rủi ro trả nợ. USDC không gặp vấn đề nào trong số đó.
+Moodeng dùng USDC vì nó chuyển từ ví này sang ví khác mà không cần ngân hàng ở giữa. Khoản vay của bạn đến dưới dạng USDC, và bạn trả nợ bằng USDC.
 
-USDC còn có thể chuyển đến bất kỳ đâu trên thế giới chỉ trong vài giây, được mọi sàn giao dịch lớn chấp nhận (bạn có thể đổi sang tiền địa phương trên Coinbase, Binance, Kraken hoặc các dịch vụ nạp/rút tại địa phương) và không mất phí gas khi dùng trên Base. USDC hoạt động dù bạn ở Manila, Lagos hay Mumbai.`
+Để có peso ở Philippines, bạn bán USDC trong GCrypto (nằm trong GCash) hoặc PDAX. PDAX có thể chuyển peso đến ngân hàng, GCash hoặc Maya. Các ứng dụng này có thể thu phí riêng.
+
+USDC không phải là tiền gửi ngân hàng, và không được chính phủ nào bảo hiểm. Giao dịch đã gửi thì không thể lấy lại, nên hãy kiểm tra địa chỉ và chọn mạng Base trước khi gửi.`
    },
    {
       id: 'does-moodeng-charge-fees',
       question: 'Moodeng có tính phí không?',
-      answer: `Không. Moodeng Credit miễn phí sử dụng. Không có phí nền tảng khi vay, không có phí khi cho vay, không có phí thuê bao hằng tháng, không có phí thiết lập. 100% số tiền moo-lender cấp vốn được chuyển đến người vay, và 100% khoản trả nợ được chuyển đến moo-lender.
+      answer: `Khoản vay không miễn phí, và bạn thấy chi phí trước khi yêu cầu. Ví dụ: vay $15, trả lại $16.50. Tức là 10%. Trong ví dụ này, $1.50 trả thêm là phần lợi nhuận của người cấp vốn cho khoản vay của bạn.
 
-Phí mạng (gas) cũng bằng 0 khi bạn dùng Instant Wallet hoặc Base Account trên Base. Vì vậy, chi phí duy nhất khi dùng Moodeng là mức lãi cố định 10% trên mỗi khoản vay (ví dụ: vay $15, trả lại $16.50) — và khoản đó thuộc về moo-lender, không phải chúng tôi.
+Số tiền không bao giờ tự tăng. Gia hạn thì mất thêm phí, và chỉ khi bạn tự chọn gia hạn. Bạn thấy phí trước khi chọn.
 
-Làm sao chúng tôi duy trì miễn phí? Chúng tôi không trích bất kỳ khoản nào. Mô hình kinh doanh tương lai của chúng tôi là token IOU, sẽ được ra mắt qua hình thức airdrop cho các moo-lender tích cực. Cho đến lúc đó, Moodeng hoàn toàn miễn phí.`
+Tạo tài khoản là miễn phí. Moodeng không thu gì khi bạn rút tiền hoặc trả nợ, và chúng tôi trả phí mạng khi bạn gửi USDC từ Instant Wallet. Các ứng dụng bên ngoài như GCrypto và PDAX có thể thu phí riêng.
+
+Mô hình kinh doanh tương lai của chúng tôi là token IOU, sẽ được ra mắt qua hình thức airdrop cho các moo-lender tích cực.`
    },
    {
       id: 'fight-loan-sharks',
       question: 'Moodeng giúp chống app cho vay bất hợp pháp và cho vay nặng lãi như thế nào?',
-      answer: `App cho vay bất hợp pháp (ứng dụng cho vay trực tuyến trái phép) và những kẻ cho vay nặng lãi (ở Philippines gọi là 5-6) tính lãi 20–100% mỗi tuần, đe dọa người vay và đẩy họ vào vòng xoáy nợ nần. Những bên cho vay như vậy là vấn đề toàn cầu. Hàng trăm triệu người không có hoặc ít được tiếp cận dịch vụ ngân hàng không còn nơi nào khác để tìm tiền khẩn cấp, và rốt cuộc phải trả gấp nhiều lần số tiền đã vay, hết lần này đến lần khác.
+      answer: `App cho vay bất hợp pháp (ứng dụng cho vay trực tuyến trái phép) và những người cho vay nặng lãi (ở Philippines gọi là 5-6) có thể tính lãi rất cao, đe dọa người vay và khiến họ mắc kẹt trong nợ nần. Moodeng Credit được xây dựng để là một lựa chọn công bằng hơn.
 
-Moodeng Credit được xây dựng như một lựa chọn công bằng hơn. Mọi khoản vay đều có cùng một mức giá đơn giản: lãi cố định 10% cho 30 ngày, hiển thị trước khi bạn yêu cầu — không phí ẩn, không chiêu trò lãi chồng lãi, và trả trễ cũng không làm tăng số tiền bạn nợ. Các khoản vay khởi đầu nhỏ đúng với nhu cầu thực tế của người vay trong những tình huống khẩn cấp ngắn hạn, đi kèm hệ thống xây dựng tín dụng: khi bạn chứng minh được sự đáng tin cậy, hạn mức của bạn nhiều khả năng sẽ tăng.
+Bạn thấy số tiền phải trả lại, và ngày trả, trước khi yêu cầu. Ví dụ: vay $15, trả lại $16.50. Số tiền không bao giờ tự tăng. Gia hạn thì mất thêm phí, và chỉ khi bạn tự chọn gia hạn. Bạn thấy phí trước khi chọn.
 
-Không cần tài sản thế chấp và không cần tài khoản ngân hàng — chỉ cần một bước xác minh danh tính nhanh (ảnh giấy tờ tùy thân và ảnh selfie, hoặc World ID) và một ví (Instant Wallet của Moodeng, được thiết lập từ tài khoản đăng nhập của bạn, hoặc Base Account nếu bạn muốn). Bất kỳ ai có điện thoại đều có thể vay. Và uy tín luôn đi cùng bạn (gắn với ví và danh tính đã xác minh của bạn), nên bạn xây dựng được lịch sử tín dụng thật sự mà moo-lender tin tưởng — thay vì mắc kẹt trong vòng luẩn quẩn.
+Chúng tôi không bao giờ xin quyền truy cập danh bạ, ảnh hay tin nhắn trên điện thoại của bạn. Chúng tôi không liên hệ với gia đình, bạn bè hay đồng nghiệp của bạn về khoản vay. Không đăng công khai, không bêu xấu, không đe dọa.
 
-Chúng tôi không tuyên bố sẽ thay thế ngân hàng cho tất cả mọi người. Nhưng với những người hiện phải tìm đến app cho vay bất hợp pháp hoặc vay nặng lãi vì không còn lựa chọn nào khác, Moodeng hướng đến một con đường an toàn hơn, công bằng hơn và đàng hoàng hơn.`
+Chúng tôi vẫn cần giấy tờ tùy thân, bằng chứng thu nhập và một cuộc gọi video ngắn. Không phải ai cũng được duyệt.
+
+Mỗi khoản vay bạn trả xong đều giúp xây dựng hồ sơ tín dụng của bạn. Bạn có thể chia sẻ hồ sơ bằng một đường link, và bạn chọn ai nhận link.`
    },
    {
       id: 'what-is-credit-building-loan',
       question: 'Khoản vay xây dựng tín dụng (Credit-Building Loan) là gì?',
-      answer: `Khoản vay xây dựng tín dụng là khoản vay bạn thực hiện nhằm mục đích tăng hạn mức tín dụng trên Moodeng. Để được tính là khoản vay này, số tiền vay phải bằng toàn bộ hạn mức hiện tại của bạn — không được thấp hơn.
+      answer: `Khoản vay xây dựng tín dụng là khoản vay bạn thực hiện nhằm mục đích tăng hạn mức tín dụng trên Moodeng. Để được tính là khoản vay này, số tiền vay phải bằng toàn bộ hạn mức của Hạng tín dụng hiện tại, không được thấp hơn.
 
-Cách hoạt động như sau. Bạn bắt đầu ở Hạng tín dụng 1 với hạn mức vay nhỏ. Vay toàn bộ hạn mức và trả đúng hạn, hạn mức của bạn nhiều khả năng sẽ tăng, từng chút một. Trang Tổng quan luôn hiển thị hạn mức của bạn và những ngày tốt nhất để trả.
+Cách hoạt động như sau. Bạn bắt đầu ở Hạng tín dụng 1 với hạn mức vay nhỏ. Vay toàn bộ hạn mức và trả đúng hạn, hạn mức của bạn nhiều khả năng sẽ tăng, từng chút một. Trang Tổng quan luôn hiển thị hạn mức của bạn.
 
-Các khoản vay nhỏ hơn toàn bộ hạn mức được gọi là Trust-Building Loan (khoản vay xây dựng niềm tin). Những khoản vay này vẫn có ích — chúng giúp bạn xây dựng lịch sử trả nợ và uy tín với moo-lender — nhưng không nâng Hạng tín dụng của bạn. Vì vậy, nếu mục tiêu của bạn là xây dựng tín dụng và mở khóa các khoản vay lớn hơn, bạn nên vay và trả các Credit-Building Loan bằng toàn bộ hạn mức.
+Các khoản vay nhỏ hơn toàn bộ hạn mức được gọi là Trust-Building Loan (khoản vay xây dựng niềm tin). Những khoản vay này vẫn có ích. Chúng giúp bạn xây dựng lịch sử trả nợ, nhưng không nâng Hạng tín dụng của bạn. Đừng vay nhiều hơn số tiền bạn có thể thoải mái trả lại.
 
-Khác với thẻ tín dụng ngân hàng hay các sản phẩm xây dựng tín dụng truyền thống, tín dụng trên Moodeng không được báo cáo cho trung tâm thông tin tín dụng. Tín dụng được ghi nhận on-chain, gắn với ví và danh tính đã xác minh của bạn, và có thể mang theo sang bất kỳ nền tảng nào tích hợp với hệ thống.`
+Moodeng không báo cáo cho trung tâm thông tin tín dụng. Hồ sơ tín dụng của bạn là hồ sơ của riêng Moodeng, và đó không phải là điểm tín dụng. Sau lần trả nợ đầu tiên và bước kiểm tra giấy tờ, bạn có thể chia sẻ hồ sơ bằng một đường link.`
    },
    {
       id: 'small-loan',
       question: 'Tôi có thể vay khoản nhỏ với Moodeng không?',
-      answer: `Có — khoản vay nhỏ chính là thứ Moodeng được xây dựng để phục vụ. Người vay mới bắt đầu với hạn mức nhỏ, và nền tảng được thiết kế cho các khoản vay ngắn hạn, số tiền nhỏ: tiền khẩn cấp, trang trải trước ngày nhận lương, các khoản chi một lần.
+      answer: `Có. Moodeng được xây dựng chính là cho các khoản vay nhỏ. Hạn mức đầu tiên của bạn nhỏ, và bạn trả lại vào ngày bạn chọn, từ 7 đến 40 ngày sau. Mọi người vay cho những việc như hóa đơn, đồ ăn, tiền đi lại, hoặc hàng để bán thêm.
 
-Không có số tiền vay tối thiểu, không có phí thuê bao hằng tháng, không có phí thiết lập và không có bất kỳ khoản phí nào. Bạn yêu cầu số tiền mình cần (trong phạm vi hạn mức của Hạng tín dụng hiện tại); ở Philippines, mọi khoản vay đều kéo dài 30 ngày với mức lãi cố định 10%, và moo-lender sẽ quyết định có cấp vốn cho bạn hay không.
+Bạn yêu cầu số tiền mình cần, tối đa bằng hạn mức hiện tại. Ví dụ: vay $15, trả lại $16.50. Bạn thấy số tiền phải trả lại trước khi gửi yêu cầu. Sau đó moo-lender quyết định có cấp vốn cho bạn hay không. Không đảm bảo yêu cầu sẽ được cấp vốn.
 
-Trả đúng hạn một khoản vay bằng toàn bộ hạn mức, và hạn mức của bạn nhiều khả năng sẽ tăng, từng chút một. Vì vậy, bạn có thể bắt đầu nhỏ để thử nền tảng với rủi ro thấp, xây dựng uy tín, và chỉ chuyển sang các khoản vay lớn hơn khi bạn đã sẵn sàng.`
+Chúng tôi cũng cần giấy tờ tùy thân, bằng chứng thu nhập và một cuộc gọi video ngắn. Không phải ai cũng được duyệt.
+
+Trả đúng hạn một khoản vay bằng toàn bộ hạn mức, và hạn mức của bạn nhiều khả năng sẽ tăng, từng chút một. Đừng vay nhiều hơn số tiền bạn có thể thoải mái trả lại.`
    }
 ];
 

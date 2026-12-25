@@ -67,7 +67,6 @@ export const thHelp: Record<string, string> = {
    'Credit leveling guide progress 11%': 'อ่านคู่มือการเพิ่มระดับเครดิตแล้ว 11%',
    'Credit Levels guide progress 11%': 'อ่านคู่มือระดับเครดิตแล้ว 11%',
    'Why USDC guide progress 11%': 'อ่านคู่มือ USDC แล้ว 11%',
-   'Backed 1:1 by cash & short-term US Treasuries': 'หนุนหลัง 1:1 ด้วยเงินสดและพันธบัตรรัฐบาลสหรัฐฯ ระยะสั้น',
    'First limit': 'วงเงินแรก',
    'Next limit': 'วงเงินถัดไป',
    'Later on': 'ต่อไป',
@@ -108,8 +107,6 @@ export const thHelp: Record<string, string> = {
    'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little. Learn what a Credit-Building Loan is.':
       'ระดับเครดิตกำหนดว่าคุณยืมได้เท่าไหร่บน Moodeng Credit วงเงินแรกของคุณจะน้อย ยืมเต็มวงเงินและชำระตรงเวลา แล้ววงเงินของคุณน่าจะเพิ่มขึ้นทีละนิด มาดูกันว่า Credit-Building Loan คืออะไร',
    'Why Moodeng Uses USDC': 'ทำไม Moodeng จึงใช้ USDC',
-   'USDC is a regulated digital dollar pegged 1:1 to the US dollar. Learn why Moodeng Credit uses it — gasless wallet-to-wallet transfers, stable loan values, bank-grade security, and how USDC works in the real world and in DeFi.':
-      'USDC คือดอลลาร์ดิจิทัลที่อยู่ภายใต้การกำกับดูแลและตรึงมูลค่า 1:1 กับดอลลาร์สหรัฐ มาดูกันว่าทำไม Moodeng Credit จึงเลือกใช้ — โอนระหว่างกระเป๋าเงินโดยไม่มีค่า gas มูลค่าเงินกู้คงที่ ความปลอดภัยระดับธนาคาร และวิธีการทำงานของ USDC ในโลกจริงและใน DeFi',
    'How Moodeng credit levels work: your first limit is small and it can grow little by little when you repay a full-limit loan on time, plus trust-building vs credit-building loans.':
       'ระดับเครดิตของ Moodeng ทำงานอย่างไร: วงเงินแรกของคุณจะน้อย และอาจเพิ่มขึ้นทีละนิดเมื่อคุณชำระคืนเงินกู้เต็มวงเงินตรงเวลา พร้อมความแตกต่างระหว่าง Trust-Building Loan กับ Credit-Building Loan',
    'Moodeng Academy — Guides': 'Moodeng Academy — คู่มือ',

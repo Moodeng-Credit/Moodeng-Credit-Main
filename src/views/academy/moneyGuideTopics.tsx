@@ -2,7 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 
 import { Building2, RefreshCw, Wallet } from 'lucide-react';
 
-import { BaseMark, BinanceTile, GCashTile, PdaxTile, UsdcMark } from '@/components/brand/ProviderLogos';
+import { GCashTile, PdaxTile, UsdcMark } from '@/components/brand/ProviderLogos';
 
 export type MoneyGuideOption = {
    logo?: ReactNode;
@@ -26,8 +26,9 @@ export type MoneyGuideTopicConfig = {
    steps?: string[];
    /** Provider/service options with logos. */
    options?: { heading: string; items: MoneyGuideOption[] };
-   video?: { label: string; href: string };
    callout: string;
+   /** The article in src/content/guides that goes deeper. Written by hand: the article list would load every article here. */
+   guide?: { slug: string; title: string };
 };
 
 // 'verify' is deliberately absent: it has its own page at /academy/money/verify
@@ -40,25 +41,20 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
       iconColor: 'text-md-blue-800',
       title: 'Add funds to your wallet',
       subtitle: 'USDC on the Base network',
-      summary: 'Buy USDC on an exchange or with a card, then send it to your wallet — always on Base. Or bridge it from another chain.',
-      intro: 'Your Moodeng wallet works with USDC on the Base network. Besides the in-app options — card purchase and bridging from another chain — here are common ways to get USDC into your wallet.',
+      summary: 'Buy USDC in GCrypto (inside GCash) or PDAX, then send it to your own Moodeng wallet. Always pick USDC on Base.',
+      intro: 'You need USDC, a digital dollar, to repay a Moodeng loan. Here is how to buy it with pesos and send it to your own Moodeng wallet. Sending it does not pay your loan yet. You finish on the Repay screen.',
       options: {
          heading: 'Ways to buy and send USDC',
          items: [
             {
-               logo: <BinanceTile className="h-6 w-6" />,
-               name: 'Binance P2P',
-               text: 'Buy USDC with local currency directly from other users, then withdraw on the Base network.'
+               logo: <GCashTile className="h-6 w-6" />,
+               name: 'GCrypto (GCash)',
+               text: 'You need a fully verified GCash. Open GCrypto, tap Top Up to add pesos, and buy USDC (Base). Then send it to your own Moodeng address.'
             },
             {
                logo: <PdaxTile className="h-6 w-6" />,
                name: 'PDAX',
-               text: 'Buy USDC with PHP and withdraw to your wallet on Base.'
-            },
-            {
-               logo: <GCashTile className="h-6 w-6" />,
-               name: 'GCrypto (GCash)',
-               text: 'If crypto is enabled in your GCash app, buy USDC and withdraw via USDCBASE.'
+               text: 'Tap Cash in to add pesos, and buy USDCBASE. Then send it to your own Moodeng address. PDAX may charge a fee, so check the screen. PDAX says checking a new account can take up to 72 hours.'
             },
             {
                logo: <UsdcMark className="h-6 w-6" />,
@@ -67,48 +63,36 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
             }
          ]
       },
-      callout: 'The key detail: always choose Base as the network. Sending on the wrong network can result in lost funds.'
+      callout: 'The key detail: always choose Base as the network. Sending on the wrong network can result in lost funds.',
+      guide: { slug: 'how-to-buy-usdc-gcash', title: 'How to buy USDC in GCash and send it on the Base network' }
    },
    {
       id: 'withdraw',
       Icon: Building2,
       iconWrap: 'bg-md-green-100',
       iconColor: 'text-md-green-900',
-      title: 'Withdraw to your bank',
-      subtitle: 'Cash out to bank or e-wallet',
-      summary: 'Send USDC to an exchange or local service, sell it, and withdraw your local currency to your bank or GCash.',
-      intro: 'You can cash out by sending your USDC to a supported exchange or service, selling it there, and transferring the local currency to your bank account or e-wallet.',
-      video: {
-         label: 'Watch: sending USDC from your Base account to Binance',
-         href: 'https://www.youtube.com/watch?v=Bqc2u3utbwc'
-      },
+      title: 'Cash out to pesos',
+      subtitle: 'To GCash, or to a bank through PDAX',
+      summary: 'Turn your USDC into pesos. Use GCrypto to get pesos in your GCash, or PDAX to send pesos to a bank, GCash or Maya.',
+      intro: 'Your loan arrives as USDC, a digital dollar. Send it to GCrypto or PDAX, sell it there, then move the pesos to your GCash or your bank. Moodeng charges $0 to cash out. The outside app can charge its own fee.',
       options: {
          heading: 'Common ways to cash out',
          items: [
             {
-               logo: <BinanceTile className="h-6 w-6" />,
-               name: 'Binance P2P',
-               text: 'Send USDC to your Binance account (choose the Base network), sell it through P2P, and receive local currency straight to your bank or e-wallet.'
+               logo: <GCashTile className="h-6 w-6" />,
+               name: 'GCrypto (GCash)',
+               text: 'Try this first. You need a fully verified GCash. Copy your USDC (Base) address in GCrypto and send your USDC there from Moodeng. Sell it for pesos, then tap Withdraw to move the pesos to your GCash. It takes about 5 minutes, sometimes longer.'
             },
             {
                logo: <PdaxTile className="h-6 w-6" />,
                name: 'PDAX',
-               text: 'A BSP-regulated Philippine exchange. Deposit USDC, sell for PHP, and withdraw to your bank account.'
-            },
-            {
-               logo: <GCashTile className="h-6 w-6" />,
-               name: 'GCrypto (GCash)',
-               text: 'If crypto is enabled in your GCash app, you can receive supported crypto and convert inside GCash.'
-            },
-            {
-               logo: <UsdcMark className="h-6 w-6" />,
-               name: 'Another wallet or exchange',
-               text: 'Any wallet or exchange you already use works — just make sure it supports USDC on the Base network before sending.'
+               text: 'Copy your USDCBASE address in PDAX and send your USDC there from Moodeng. PDAX often changes it into pesos for you. If not, sell it there. Then cash out to a bank, GCash or Maya. It takes about 30 minutes, sometimes longer. PDAX says checking a new account can take up to 72 hours.'
             }
          ]
       },
       callout:
-         'The key detail: always select Base as the network when depositing to an exchange. Using the wrong network can result in lost funds.'
+         'The key detail: always select Base as the network when depositing to an exchange. Using the wrong network can result in lost funds.',
+      guide: { slug: 'usdc-to-gcash', title: 'USDC to GCash: how to turn USDC into pesos, step by step' }
    },
    {
       id: 'repay',
@@ -117,35 +101,34 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
       iconColor: 'text-[#a2481f]',
       title: 'Repay your loan',
       subtitle: 'On-time repayment builds trust',
-      summary: 'Send USDC to the repayment address shown on the Repay screen — from a wallet, exchange, or local service.',
-      intro: 'To repay, send the required USDC amount to the repayment address shown in Moodeng — the Repay screen shows the exact amount and lets you copy the address.',
+      summary: 'Buy USDC in GCrypto or PDAX, send it to your own Moodeng wallet, then pay your loan on the Repay screen.',
+      intro: 'You repay in USDC, a digital dollar. There are two parts. First the USDC reaches your own Moodeng wallet. Then you pay the loan on the Repay screen.',
       steps: [
-         'Open the Repay screen to see the amount due and copy the repayment address.',
-         'Send USDC to that address from a wallet, an exchange, or a local service — always on the Base network.',
-         'Don’t hold USDC yet? Buy it first, send it to your wallet, then repay from there.'
+         'Open the Repay screen in Moodeng. Choose how much to pay, then pick GCash or PDAX.',
+         'Buy USDC on the Base network in that app. GCrypto calls it USDC (Base). PDAX calls it USDCBASE.',
+         'Copy your own Moodeng address from the Repay screen and send the USDC there. Never send it to a person.',
+         'Go back to the Repay screen and wait for the USDC. It can take up to 30 minutes to show.',
+         'Tap Pay if the button is there. You are finished only when your loan shows as paid.'
       ],
       options: {
          heading: 'Where to buy USDC first',
          items: [
             {
-               logo: <BinanceTile className="h-6 w-6" />,
-               name: 'Binance P2P',
-               text: 'Buy USDC with local currency from other users, then withdraw on the Base network.'
-            },
-            {
                logo: <GCashTile className="h-6 w-6" />,
                name: 'GCrypto (GCash)',
-               text: 'If crypto is enabled in your GCash app, buy USDC and withdraw via USDCBASE.'
+               text: 'Buy the amount you are paying plus 0.01, and at least 1.01 USDC. The extra 0.01 is the GCrypto send fee, so check the fee on the screen. Tap here to see a picture of each step.',
+               href: '/gcrypto'
             },
             {
                logo: <PdaxTile className="h-6 w-6" />,
                name: 'PDAX',
-               text: 'Buy USDC with PHP and withdraw to your wallet on Base.'
+               text: 'Type the peso amount that Moodeng shows you, and buy USDCBASE. PDAX may charge a fee, so check the screen. PDAX says checking a new account can take up to 72 hours, so open it early.'
             }
          ]
       },
       callout:
-         'Always repay before the due date — on-time repayment builds your Pandesal points, and after a full-limit loan repaid on time, your limit will probably go up. And always choose Base as the network.'
+         'Pay on or before your due date. A late payment stays on your record and can cost you your next loan. If you see a problem coming, message Moodeng before the date.',
+      guide: { slug: 'how-to-buy-usdc-gcash', title: 'How to buy USDC in GCash and send it on the Base network' }
    }
 ];
 

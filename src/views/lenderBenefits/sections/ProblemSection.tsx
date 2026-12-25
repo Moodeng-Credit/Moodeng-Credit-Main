@@ -7,12 +7,12 @@ const problemIcon =
    'https://cdn.builder.io/api/v1/image/assets/e485b3dc4b924975b4554885e21242bb/f79e796f7eda8520b5ec951a1533aadb3b8214a9c6834cd98a8f615377323860?apiKey=054474a0b7744b6389c3319e0a9290c2&width=100';
 
 const borrowerIllustration =
-   'https://cdn.builder.io/api/v1/image/assets/e485b3dc4b924975b4554885e21242bb/fd30d6d5d1e9811d55adf78d663141aebb602fe77cf99a6ce1a565aa456f63b4?apiKey=e485b3dc4b924975b4554885e21242bb';
+   'https://cdn.builder.io/api/v1/image/assets/e485b3dc4b924975b4554885e21242bb/fd30d6d5d1e9811d55adf78d663141aebb602fe77cf99a6ce1a565aa456f63b4?width=800&format=webp';
 
 const problemPoints = [
    {
-      title: 'Credit gets reset',
-      body: 'A Filipino or SEA worker can repay responsibly abroad and still have no useful credit record.',
+      title: 'No record to show',
+      body: 'A worker can repay every small loan and still have no credit record to show.',
       tone: 'reset'
    },
    {
@@ -22,7 +22,7 @@ const problemPoints = [
    },
    {
       title: 'Bad options fill the gap',
-      body: 'Quick-loan apps step in with pressure, high costs, and little long-term upside.',
+      body: 'Illegal online lending apps step in with pressure and high costs.',
       tone: 'gap'
    }
 ];
@@ -39,14 +39,14 @@ export default function ProblemSection(): JSX.Element {
             <div className="mt-10 grid gap-8 md:grid-cols-[0.95fr_1.05fr] md:items-end max-md:mt-8">
                <div>
                   <h2 className="text-4xl font-semibold leading-tight tracking-normal text-neutral-950 max-md:text-3xl">
-                     Help workers build credit away from home.
+                     Help workers build a credit record.
                   </h2>
                   <p className="mt-5 text-xl leading-8 text-stone-700 max-md:text-lg max-md:leading-7">
-                     Overseas borrowers often need modest emergency money while their local credit history stays trapped somewhere else.
-                     Moodeng helps repayment become a record they can keep building.
+                     Payday can be days away when a bill is due now. A small loan can help, and every loan a borrower pays back builds their
+                     credit record.
                   </p>
                   <div className="lender-problem-callout mt-6 rounded-[18px] bg-white p-4 text-md-b1 font-semibold text-neutral-950 shadow-[inset_0_0_0_1px_rgba(28,25,23,0.06)]">
-                     Traditional credit: starts over at zero
+                     The record starts with the first repayment
                   </div>
                </div>
 
@@ -71,7 +71,7 @@ export default function ProblemSection(): JSX.Element {
             </div>
 
             <h3 className="mt-8 text-4xl font-semibold leading-tight tracking-normal text-neutral-950 max-md:mt-6 max-md:text-3xl">
-               Good repayment rarely travels.
+               Good repayment often goes unseen.
             </h3>
             <p className="mt-3 text-lg leading-7 text-stone-600 max-md:text-base max-md:leading-6">
                That creates a trust gap for borrowers and a missed opportunity for moo-lenders.

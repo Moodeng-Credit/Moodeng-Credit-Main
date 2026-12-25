@@ -29,6 +29,8 @@ const FAQ_CATEGORY_BY_ID: Record<string, FaqCategory> = {
    'how-does-borrowing-work': FAQ_CATEGORIES.borrowing,
    'what-is-credit-building-loan': FAQ_CATEGORIES.borrowing,
    'small-loan': FAQ_CATEGORIES.borrowing,
+   'what-does-moodeng-ask-for': FAQ_CATEGORIES.borrowing,
+   'cannot-pay-on-my-date': FAQ_CATEGORIES.borrowing,
    'what-is-a-trust-score': FAQ_CATEGORIES.trustScore,
    'what-is-a-credit-level': FAQ_CATEGORIES.creditLevel,
    'what-is-a-base-wallet': FAQ_CATEGORIES.wallet,
@@ -157,6 +159,7 @@ export default function FAQ() {
                               type="button"
                               onClick={() => setOpenId(isOpen ? null : item.id)}
                               aria-expanded={isOpen}
+                              aria-controls={`faq-${item.id}`}
                               className="w-full flex items-center justify-between gap-md-2 px-md-3 py-md-3 text-left bg-transparent"
                            >
                               <span className="text-md-b1 text-md-neutral-1900 flex-1">{item.question}</span>
@@ -169,9 +172,14 @@ export default function FAQ() {
                                  }}
                               />
                            </button>
-                           {isOpen ? (
-                              <div className="px-md-3 pb-md-3 text-md-b2 text-md-neutral-1200 whitespace-pre-line">{item.answer}</div>
-                           ) : null}
+                           {/* A closed answer stays in the page, hidden, so the saved copy that Google reads has every answer. */}
+                           <div
+                              id={`faq-${item.id}`}
+                              hidden={!isOpen}
+                              className="px-md-3 pb-md-3 text-md-b2 text-md-neutral-1200 whitespace-pre-line"
+                           >
+                              {item.answer}
+                           </div>
                         </div>
                      );
                   })}

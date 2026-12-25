@@ -156,7 +156,8 @@
 }
 
 .academy-hero,
-.academy-steps {
+.academy-steps,
+.academy-lessons {
    width: min(1120px, calc(100% - 32px));
    margin: 0 auto;
 }
@@ -481,7 +482,7 @@
    display: flex;
    flex-direction: column;
    gap: 18px;
-   padding: 28px 0 80px;
+   padding: 28px 0 18px;
 }
 
 .academy-step {
@@ -735,7 +736,7 @@
    text-align: center;
 }
 
-.academy-world-lockup {
+.academy-id-lockup {
    display: inline-flex;
    width: 120px;
    align-items: center;
@@ -752,8 +753,8 @@
    box-shadow: 0 12px 30px rgba(4, 0, 51, 0.1);
 }
 
-.academy-world-lockup img {
-   width: 92px;
+.academy-id-lockup img {
+   width: 56px;
    height: auto;
 }
 
@@ -788,25 +789,6 @@
    display: grid;
    gap: 12px;
    margin-top: 12px;
-}
-
-.academy-choice-rule {
-   display: grid;
-   grid-template-columns: repeat(2, minmax(0, 1fr));
-   gap: 8px;
-   margin-top: 10px;
-}
-
-.academy-choice-rule span {
-   border-radius: 12px;
-   background: #ffffff;
-   padding: 9px 10px;
-   color: #171420;
-   font-size: 0.72rem;
-   font-weight: 900;
-   line-height: 1.2;
-   text-align: center;
-   box-shadow: inset 0 0 0 1px #e5e7eb;
 }
 
 .academy-choice-card {
@@ -1477,6 +1459,120 @@
    line-height: 1.45;
 }
 
+.academy-lessons {
+   scroll-margin-top: 92px;
+   margin-bottom: 80px;
+   border: 1px solid rgba(17, 20, 23, 0.08);
+   border-radius: 28px;
+   background: #ffffff;
+   padding: 26px 14px 14px;
+   color: #171420;
+   box-shadow: 0 18px 50px rgba(16, 18, 27, 0.1);
+}
+
+.academy-lessons h2 {
+   margin: 0 12px;
+   color: #171420;
+   font-size: clamp(1.8rem, 3.6vw, 2.7rem);
+   font-weight: 800;
+   line-height: 1;
+   letter-spacing: 0;
+}
+
+.academy-lessons > p {
+   margin: 14px 12px 0;
+   color: #4c4a55;
+   font-size: 0.98rem;
+   font-weight: 650;
+   line-height: 1.55;
+}
+
+.academy-lessons__groups {
+   display: grid;
+   grid-template-columns: repeat(3, minmax(0, 1fr));
+   gap: 14px;
+   margin-top: 22px;
+}
+
+.academy-lessons__group {
+   border-radius: 20px;
+   background: #f2f0ff;
+   padding: 18px 14px 14px;
+}
+
+.academy-lessons__group:nth-child(2) {
+   background: #eef2ff;
+}
+
+.academy-lessons__group:nth-child(3) {
+   background: #edf7ff;
+}
+
+.academy-lessons__group h3 {
+   margin: 0 6px;
+   color: #171420;
+   font-size: 1.2rem;
+   font-weight: 850;
+   line-height: 1.2;
+}
+
+.academy-lessons__group ul {
+   display: grid;
+   gap: 10px;
+   margin: 14px 0 0;
+   padding: 0;
+   list-style: none;
+}
+
+.academy-lessons__group a {
+   display: block;
+   border-radius: 14px;
+   background: #ffffff;
+   padding: 13px 14px;
+   text-decoration: none;
+   box-shadow: inset 0 0 0 1px #e5e7eb;
+}
+
+.academy-lessons__group a:hover {
+   box-shadow: inset 0 0 0 1px #3f35d5;
+}
+
+.academy-lessons__group strong,
+.academy-lessons__group a span {
+   display: block;
+}
+
+.academy-lessons__group strong {
+   color: #171420;
+   font-size: 0.98rem;
+   font-weight: 850;
+   line-height: 1.3;
+}
+
+.academy-lessons__group a span {
+   margin-top: 4px;
+   color: #4c4a55;
+   font-size: 0.88rem;
+   font-weight: 650;
+   line-height: 1.4;
+}
+
+.academy-lessons__all {
+   display: flex;
+   min-height: 52px;
+   align-items: center;
+   justify-content: center;
+   margin-top: 14px;
+   border-radius: 16px;
+   background: #040033;
+   padding: 15px 18px;
+   color: #ffffff;
+   font-size: 0.98rem;
+   font-weight: 900;
+   text-align: center;
+   text-decoration: none;
+}
+
 html.dark .academy-mecha-card__bubble {
    background: #1c6f55;
    color: #f8f4ff;
@@ -1546,6 +1642,29 @@ html.dark .academy-quiz-result button {
    color: #ffffff;
 }
 
+html.dark .academy-lessons,
+html.dark .academy-lessons__group,
+html.dark .academy-lessons__group a {
+   border-color: #40354f;
+   background: #1b1525;
+   box-shadow: inset 0 0 0 1px #40354f;
+}
+
+html.dark .academy-lessons h2,
+html.dark .academy-lessons__group h3,
+html.dark .academy-lessons__group strong {
+   color: #f8f4ff;
+}
+
+html.dark .academy-lessons > p,
+html.dark .academy-lessons__group a span {
+   color: #cfc4dd;
+}
+
+html.dark .academy-lessons__all {
+   background: #7c4ed8;
+}
+
 html.dark .academy-quiz-options button.is-selected,
 html.dark .academy-quiz-options button.is-correct {
    background: #113522;
@@ -1593,6 +1712,14 @@ html.dark .academy-quiz-options button.is-wrong {
       padding: 12px;
    }
 
+   .academy-lessons {
+      padding: 24px 12px 12px;
+   }
+
+   .academy-lessons__groups {
+      grid-template-columns: 1fr;
+   }
+
    .academy-step__copy,
    .academy-quiz__intro {
       min-height: 0;
@@ -1620,7 +1747,8 @@ html.dark .academy-quiz-options button.is-wrong {
 
 @media (max-width: 460px) {
    .academy-hero,
-   .academy-steps {
+   .academy-steps,
+   .academy-lessons {
       width: min(100% - 20px, 430px);
    }
 
@@ -1680,7 +1808,7 @@ html.dark .academy-auth-card,
 html.dark .academy-modal-card,
 html.dark .academy-wallet-card,
 html.dark .academy-wallet-network,
-html.dark .academy-world-lockup {
+html.dark .academy-id-lockup {
    background: #1b1525;
    border-color: #40354f;
    color: #f8f4ff;

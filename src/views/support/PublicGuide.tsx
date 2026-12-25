@@ -5,12 +5,49 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { usePageSeo } from '@/hooks/usePageSeo';
 
 import ArticleView from '@/content/ArticleView';
-import { findGuideArticle, translatedLegacyGuide } from '@/content/registry';
+import { findGuideArticle, resolveInternalLink, translatedLegacyGuide } from '@/content/registry';
+import { SmartLink } from '@/content/RichText';
 import { useLocalization } from '@/i18n';
 import NeedMoreHelp from '@/views/support/components/NeedMoreHelp';
 import { getGuideForLocale, getGuidesForLocale, type GuideArticle, guideBodyPublic, GUIDES } from '@/views/support/data/guides';
 import HowCreditLevelsWork from '@/views/support/HowCreditLevelsWork';
 import '@/views/support/PublicGuide.css';
+
+// "Keep reading" under an older guide: the newer, fuller pages on the same subject. Public page only. Titles come from
+// the pages themselves (resolveInternalLink); a path that no longer exists is left out.
+const KEEP_READING: Record<string, string[]> = {
+   'how-to-request-your-first-loan': [
+      '/learn/what-to-check-before-you-take-a-loan',
+      '/learn/proof-of-income-without-payslip',
+      '/learn/how-to-check-it-is-really-moodeng-credit'
+   ],
+   'understanding-your-trust-score': ['/credit-record', '/learn/credit-score-philippines-explained'],
+   'trust-building-vs-credit-building-loans': ['/learn/what-to-check-before-you-take-a-loan', '/learn/which-debt-to-pay-first'],
+   'how-repayments-affect-your-trust-score': ['/credit-record', '/learn/cant-pay-online-loan-what-to-do', '/learn/budget-sweldo-15th-30th'],
+   'what-happens-when-you-repay-a-loan-on-time': [
+      '/credit-record',
+      '/learn/credit-score-philippines-explained',
+      '/learn/budget-sweldo-15th-30th'
+   ],
+   'repaying-your-loan': [
+      '/learn/how-to-buy-usdc-gcash',
+      '/learn/usdc-base-ethereum-solana-which-network',
+      '/learn/sent-usdc-wrong-network'
+   ],
+   'adding-funds-to-your-wallet': [
+      '/learn/how-to-buy-usdc-gcash',
+      '/learn/usdc-base-ethereum-solana-which-network',
+      '/learn/sent-usdc-wrong-network'
+   ],
+   'withdrawing-to-your-bank': ['/learn/usdc-to-gcash', '/learn/usdc-not-received-gcrypto', '/learn/sent-usdc-wrong-network'],
+   'using-usdc-on-moodeng-credit': ['/learn/what-is-usdc', '/learn/usdc-to-gcash', '/learn/how-to-buy-usdc-gcash'],
+   'verification-and-why-its-required': [
+      '/learn/how-to-check-it-is-really-moodeng-credit',
+      '/learn/proof-of-income-without-payslip',
+      '/learn/otp-sim-phishing-scams'
+   ],
+   'managing-your-account-and-security-settings': ['/learn/otp-sim-phishing-scams', '/learn/how-to-check-it-is-really-moodeng-credit']
+};
 
 function metaDescription(body: string): string {
    const flat = body.replace(/\s+/g, ' ').trim();
@@ -33,6 +70,10 @@ function GuideArticleView({ guide, slug, locale }: { guide: GuideArticle; slug: 
    const related = getGuidesForLocale(locale)
       .filter((item) => item.slug !== slug)
       .slice(0, 3);
+   const keepReading = (KEEP_READING[slug] ?? []).flatMap((href) => {
+      const page = resolveInternalLink(href);
+      return page ? [{ href, title: page.title }] : [];
+   });
    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://moodeng.app';
    const isoDate = isoGuideDate(slug);
 
@@ -46,7 +87,7 @@ function GuideArticleView({ guide, slug, locale }: { guide: GuideArticle; slug: 
             '@type': 'Article',
             headline: guide.title,
             description,
-            datePublished: isoDate,
+            // Only "updated": these guides keep no first-published date, and the updated date is not one.
             dateModified: isoDate,
             author: { '@type': 'Organization', name: 'Moodeng Credit' },
             publisher: { '@type': 'Organization', name: 'Moodeng Credit' },
@@ -80,6 +121,23 @@ function GuideArticleView({ guide, slug, locale }: { guide: GuideArticle; slug: 
             <p className="public-guide__meta">By the Moodeng Team · Updated {guide.lastUpdated}</p>
             <div className="public-guide__body">{body}</div>
          </article>
+
+         {keepReading.length > 0 ? (
+            <section className="public-guide__related" aria-labelledby="keep-reading">
+               <h2 id="keep-reading">Keep reading</h2>
+               <div className="public-guide__related-grid">
+                  {keepReading.map(({ href, title }) => (
+                     <SmartLink key={href} href={href} className="public-guide__related-card">
+                        {/* These pages are in English, so their titles are not translated either. */}
+                        <strong data-i18n-skip="" lang="en">
+                           {title}
+                        </strong>
+                        <em aria-hidden="true">Read →</em>
+                     </SmartLink>
+                  ))}
+               </div>
+            </section>
+         ) : null}
 
          {related.length > 0 ? (
             <section className="public-guide__related" aria-label="More guides">

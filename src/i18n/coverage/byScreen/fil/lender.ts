@@ -20,11 +20,10 @@ export const filLender: Record<string, string> = {
    'Couldn’t load the report. Please try again in a moment.': 'Hindi ma-load ang report. Subukan ulit maya-maya.',
    'Reading payments on Base…': 'Binabasa ang mga bayad sa Base…',
    'Why Lend reading progress 11%': 'Nabasa na sa Bakit magpahiram: 11%',
-   'Anonymous Lending comparison': 'Paghahambing: Anonymous lending',
-   'No Fees for Moo-lenders, Ever comparison': 'Paghahambing: Walang fee para sa mga moo-lender, kailanman',
-   'Advanced Security comparison': 'Paghahambing: Advanced security',
-   'Borrower Transaction History 100% Transparent comparison': 'Paghahambing: 100% transparent na borrower transaction history',
-   'Recurring Verification to Prove Borrower is Real comparison':
-      'Paghahambing: Paulit-ulit na verification para patunayang totoo ang borrower',
-   'Data Protected comparison': 'Paghahambing: Protektado ang data'
+   'You choose the name people see comparison': 'Paghahambing: Ikaw ang pipili ng pangalang makikita ng iba',
+   'You pick each request comparison': 'Paghahambing: Ikaw ang pipili ng bawat request',
+   'Look before you lend comparison': 'Paghahambing: Tumingin muna bago magpahiram',
+   'Earlier loans are shown comparison': 'Paghahambing: Makikita ang mga naunang loan',
+   'Late payments are shown too comparison': 'Paghahambing: Makikita rin ang mga late na bayad',
+   'Straight to the borrower comparison': 'Paghahambing: Diretso sa borrower'
 };

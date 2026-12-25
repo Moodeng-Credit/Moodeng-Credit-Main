@@ -100,8 +100,6 @@ export const filGames: Record<string, string> = {
       'Nakakuha ka ng 4 sa 5. Mag-log in at tapusin ang lender flow para magpatuloy.',
    'You scored 5 of 5. Log in and finish the lender flow to keep going.':
       'Nakakuha ka ng 5 sa 5. Mag-log in at tapusin ang lender flow para magpatuloy.',
-   'Below $15 = Trust-Building': 'Mas mababa sa $15 = Trust-Building',
-   'Full $15 = Credit-Building': 'Buong $15 = Credit-Building',
    '+4 more': '+4 pa',
    'Verification lives inside the app under “Verify Yourself”. It takes about 3 minutes and you only do it once.':
       'Nasa loob ng app ang verification, sa “I-verify ang sarili mo”. Mga 3 minuto lang ito at isang beses mo lang gagawin.',
