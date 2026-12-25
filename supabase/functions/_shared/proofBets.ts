@@ -293,7 +293,8 @@ const readBets = async (svc: Svc, row: BetRow) => {
             geminiKey: typeof key === 'string' && key.trim() ? key.trim() : null,
             merchants,
             ownNames: name ? [name] : [],
-            timeoutMs: 45_000,
+            // Nobody waits for this one, and the copy of the same files takes about as long.
+            timeoutMs: 75_000,
             feature: 'proof_gambling'
          });
          const pdf = files.some((f) => textOf.has(f.path));
@@ -316,7 +317,8 @@ const readBets = async (svc: Svc, row: BetRow) => {
    return { scans, unread, blank: uniq(blank), photos, prints, merchants, own: name ? [name] : [] };
 };
 
-const HOLDER_WAIT_MS = 150_000;
+/** Everything here ends this long after it began, the reads (up to 120 s) included: the function is stopped at about 400 s. */
+const HOLDER_WAIT_MS = 230_000;
 /** Looks every 8 s until `get` has an answer or the time is over. */
 const waitFor = async <T>(until: number, get: () => Promise<T | null>): Promise<T | null> => {
    for (;;) {
@@ -402,8 +404,8 @@ export const checkProofBets = async (svc: Svc, id: string, opts: { dry?: boolean
          const { error } = await svc.from('proof_requests').update({ bet_find: find }).eq('id', id);
          if (error) console.error('proof bets: not saved', id, error.message);
       };
-      // One time limit for everything that is waited for: the function is stopped at about 400 s.
-      const until = Date.now() + (opts.dry || !scansFromRows(settings) ? 0 : (opts.waitMs ?? HOLDER_WAIT_MS));
+      // One time limit for everything that is waited for.
+      const until = began + (opts.dry || !scansFromRows(settings) ? 0 : (opts.waitMs ?? HOLDER_WAIT_MS));
       const submitted = Date.parse(row.submitted_at ?? '') || 0;
       // Nothing that counts is saved while we wait: until then the page says these files were not read, which is so.
       if (read.photos.length && (find.unread || read.blank.length || !find.names.length)) {

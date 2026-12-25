@@ -394,45 +394,53 @@ export const chunk = <T>(list: readonly T[], size: number): T[][] => {
    return out;
 };
 
+type GroupRead = { lines: AiLine[]; unread: string[]; blank: string[]; error: string | null };
 /**
- * Each group read once. A group that fails is read once more, now one screenshot at a time: what was too much for one
- * answer is half of it then. Lines from everything that worked are kept, also those of a reply that was cut off.
+ * Each group read once, and once more when that fails or is slow, now one screenshot at a time. A slow read is not
+ * stopped for it: a full screenshot takes 30 to 50 s, so a second try alone, with less time than the first, could hardly
+ * end (2026-12-25: 2 of 6). The first full answer counts. `timeoutMs` = when the second one starts; all of it ends at
+ * 1.6 times that. Lines from everything that worked are kept, also those of a reply that was cut off.
  */
 async function readAllImages(key: string, images: readonly GamblingFile[], timeoutMs: number, feature?: string) {
-   const groups = chunk(images, images.length > MANY_IMAGES ? 2 : IMAGES_PER_READ);
-   const lines: AiLine[] = [];
-   const unread: string[] = [];
-   const blank: string[] = [];
+   const total = Math.round(timeoutMs * 1.6);
    let reads = 0;
-   let error: string | null = null;
-   const failed = (group: readonly GamblingFile[], why: unknown) => {
-      unread.push(...group.map((f) => f.name));
-      error = why instanceof Error ? why.message.slice(0, 160) : String(why);
-   };
-   const read = async (group: readonly GamblingFile[], ms: number) => {
+   const once = async (group: readonly GamblingFile[], ms: number): Promise<GroupRead> => {
       const r = await readHistoryLines(key, group, ms, feature);
-      if (r.cut) failed(group, new Error('gemini: the reply was cut off'));
-      else if (!r.lines.length) blank.push(...group.map((f) => f.name));
       const page = reads++;
-      return r.lines.map((l) => ({ ...l, page }));
+      const names = group.map((f) => f.name);
+      return {
+         lines: r.lines.map((l) => ({ ...l, page })),
+         unread: r.cut ? names : [],
+         blank: !r.cut && !r.lines.length ? names : [],
+         error: r.cut ? 'gemini: the reply was cut off' : null
+      };
    };
-   const parts = await Promise.all(
-      groups.map((group) =>
-         read(group, timeoutMs).catch(async () => {
-            const again = await Promise.all(
-               group.map((f) =>
-                  read([f], Math.round(timeoutMs * 0.6)).catch((err) => {
-                     failed([f], err);
-                     return [];
-                  })
-               )
-            );
-            return again.flat();
-         })
-      )
-   );
-   lines.push(...parts.flat());
-   return { lines, read: images.length - unread.length, error, failedImages: unread.length, unread, blank };
+   const join = (parts: readonly GroupRead[]): GroupRead => ({
+      lines: parts.flatMap((p) => p.lines),
+      unread: parts.flatMap((p) => p.unread),
+      blank: parts.flatMap((p) => p.blank),
+      error: parts.reduce<string | null>((e, p) => p.error ?? e, null)
+   });
+   const readGroup = async (group: readonly GamblingFile[]): Promise<GroupRead> => {
+      const began = Date.now();
+      const first = once(group, total);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const slow = new Promise<'slow'>((r) => (timer = setTimeout(() => r('slow'), timeoutMs)));
+      const early = await Promise.race([first.catch(() => 'failed' as const), slow]);
+      clearTimeout(timer);
+      if (typeof early !== 'string') return early;
+      const left = Math.max(total - (Date.now() - began), Math.round(timeoutMs * 0.6));
+      const again = Promise.all(
+         group.map((f) =>
+            once([f], left).catch((err): GroupRead => ({ lines: [], unread: [f.name], blank: [], error: err instanceof Error ? err.message.slice(0, 160) : String(err) }))
+         )
+      ).then(join);
+      if (early === 'failed') return again;
+      const whole = again.then((r) => (r.unread.length ? Promise.reject(new Error('not all of it')) : r));
+      return Promise.any([first, whole]).catch(() => again);
+   };
+   const all = join(await Promise.all(chunk(images, images.length > MANY_IMAGES ? 2 : IMAGES_PER_READ).map(readGroup)));
+   return { lines: all.lines, read: images.length - all.unread.length, error: all.error, failedImages: all.unread.length, unread: all.unread, blank: all.blank };
 }
 
 // Inline request limit is 20 MB; base64 grows files by a third.
