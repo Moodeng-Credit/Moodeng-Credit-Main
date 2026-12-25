@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from 'react';
 
-import { addTeamNote, finishTeamNote, loadTeamNotes, noteTitle, type TeamNote } from '@/app/admin/teamNotesApi';
+import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
+import NoteReminder from '@/app/admin/NoteReminder';
+import { addTeamNote, finishTeamNote, loadTeamNotes, noteTitle, remindTeamNote, type TeamNote } from '@/app/admin/teamNotesApi';
 import { CARD } from '@/app/admin/user/pageParts';
 
 // The team's notes on an account: on their page, on the call sheet and in an opened loan request, so the next person to
@@ -51,6 +53,7 @@ export default function TeamNotes({ userId, look = 'page' }: { userId: string; l
       try {
          setNotes(await work());
          setText(null);
+         homeWorkDone('notes');
       } catch {
          setFailed('Could not save. Try again.');
       } finally {
@@ -82,9 +85,18 @@ export default function TeamNotes({ userId, look = 'page' }: { userId: string; l
                   </ul>
                   {n.reason ? <p className={`mt-1 break-words ${c.dim}`}>Why it was OK: {n.reason}</p> : null}
                </div>
-               <button className={c.button} disabled={busy} onClick={() => void run(() => finishTeamNote(n.id))} type="button">
-                  Sorted
-               </button>
+               <div className="flex flex-wrap items-center gap-2">
+                  <NoteReminder
+                     button={c.button}
+                     disabled={busy}
+                     field={c.field}
+                     note={n}
+                     onPick={(on) => void run(() => remindTeamNote(n.id, on))}
+                  />
+                  <button className={c.button} disabled={busy} onClick={() => void run(() => finishTeamNote(n.id))} type="button">
+                     Sorted
+                  </button>
+               </div>
             </div>
          ))}
          {notes && !notes.length && text === null ? <p className={`mt-1 ${c.dim}`}>None.</p> : null}

@@ -1,16 +1,30 @@
 import { useState } from 'react';
 
+import { useSearchParams } from 'react-router-dom';
+
 import { useLiveSeries } from '@/app/admin/charts/chartKit';
 import { secondaryButton } from '@/app/admin/creditLineUi';
-import { finishTeamNote, loadOpenTeamNotes, noteTitle, type OpenTeamNote } from '@/app/admin/teamNotesApi';
+import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
+import NoteReminder from '@/app/admin/NoteReminder';
+import {
+   finishTeamNote,
+   isNoteDue,
+   loadOpenTeamNotes,
+   noteTitle,
+   noteToday,
+   type OpenTeamNote,
+   remindTeamNote
+} from '@/app/admin/teamNotesApi';
 import PersonLink from '@/app/admin/trail/PersonLink';
 
-// Admin → Team notes: every note the team still has open, on every account, in one list. What a person typed comes
-// first: those are the promises and the "ask about this" lines. "Sorted" takes a note off, here and on their page.
+// Admin → Team notes: every note the team still has open, on every account, in one list. Notes whose day came are
+// first (?kind=today, also on Home), then what a person typed: the promises and the "ask about this" lines.
+// "Sorted" takes a note off, here and on their page.
 // Never recorded: names and notes (ph-no-capture: PostHog, data-clarity-mask: Clarity).
 
-type Kind = OpenTeamNote['source'];
+type Kind = 'today' | OpenTeamNote['source'];
 const KINDS: Array<{ id: Kind; label: string; what: string }> = [
+   { id: 'today', label: 'For today', what: 'You asked to be reminded of these. They stay here until sorted or moved to another day.' },
    { id: 'person', label: 'Written by us', what: 'What was agreed, and what still has to be asked or done.' },
    { id: 'approved', label: 'Open when approved', what: 'Saved by itself when somebody was approved with something still missing.' },
    { id: 'old_loan', label: 'Old loan to pay back', what: 'Mahjid program: the old loan is closed and still has to be repaid.' }
@@ -19,14 +33,16 @@ const nameOf = (note: OpenTeamNote) => note.name || (note.username ? `@${note.us
 
 export default function TeamNotesSection() {
    const notes = useLiveSeries([], loadOpenTeamNotes);
-   const [picked, setPicked] = useState<Kind | null>(null);
+   const [params, setParams] = useSearchParams();
+   const picked = params.get('kind');
    const [search, setSearch] = useState('');
    const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
    const [busy, setBusy] = useState<string | null>(null);
    const [failed, setFailed] = useState<string | null>(null);
 
    const open = (notes.data ?? []).filter((note) => !gone.has(note.id));
-   const of = (kind: Kind) => open.filter((note) => note.source === kind);
+   const today = noteToday();
+   const of = (kind: Kind) => open.filter((note) => (kind === 'today' ? isNoteDue(note, today) : note.source === kind));
    const kind = KINDS.find((k) => k.id === picked) ?? KINDS.find((k) => of(k.id).length) ?? KINDS[0];
    const words = search.trim().toLowerCase().replace(/^@/, '');
    // A search looks through every kind.
@@ -39,12 +55,13 @@ export default function TeamNotesSection() {
       : of(kind.id);
    const trail = { label: 'Team notes', ids: shown.map((note) => note.userId) };
 
-   const finish = async (note: OpenTeamNote) => {
+   const save = async (note: OpenTeamNote, work: () => Promise<unknown>, after: () => void) => {
       setBusy(note.id);
       setFailed(null);
       try {
-         await finishTeamNote(note.id);
-         setGone((prev) => new Set(prev).add(note.id));
+         await work();
+         after();
+         homeWorkDone('notes');
       } catch {
          setFailed(`Could not save that for ${nameOf(note)}. Try again.`);
       } finally {
@@ -81,14 +98,14 @@ export default function TeamNotesSection() {
          ) : (
             <>
                <div aria-label="Kind of note" className="flex flex-wrap gap-2" role="group">
-                  {KINDS.map((k) => (
+                  {KINDS.filter((k) => k.id !== 'today' || k.id === kind.id || of('today').length).map((k) => (
                      <button
                         aria-pressed={!words && k.id === kind.id}
                         className={`rounded-full px-4 py-1.5 text-sm font-black ${!words && k.id === kind.id ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
                         key={k.id}
                         onClick={() => {
                            setSearch('');
-                           setPicked(k.id);
+                           setParams({ kind: k.id }, { replace: true });
                         }}
                         type="button"
                      >
@@ -115,9 +132,29 @@ export default function TeamNotesSection() {
                                  </p>
                                  <p className="text-sm text-[#a89bb8]">{noteTitle(note)}</p>
                               </div>
-                              <button className={secondaryButton} disabled={busy !== null} onClick={() => void finish(note)} type="button">
-                                 {busy === note.id ? 'Saving…' : 'Sorted'}
-                              </button>
+                              <div className="flex flex-wrap items-center gap-2">
+                                 <NoteReminder
+                                    button={secondaryButton}
+                                    disabled={busy !== null}
+                                    field="rounded-xl border border-[#3d1f6e] bg-[#241044] px-3 py-2 text-base font-bold text-white"
+                                    note={note}
+                                    onPick={(on) => void save(note, () => remindTeamNote(note.id, on), notes.reload)}
+                                 />
+                                 <button
+                                    className={secondaryButton}
+                                    disabled={busy !== null}
+                                    onClick={() =>
+                                       void save(
+                                          note,
+                                          () => finishTeamNote(note.id),
+                                          () => setGone((prev) => new Set(prev).add(note.id))
+                                       )
+                                    }
+                                    type="button"
+                                 >
+                                    {busy === note.id ? 'Saving…' : 'Sorted'}
+                                 </button>
+                              </div>
                            </div>
                            <ul className="mt-2 list-disc space-y-1 pl-5 text-base text-white">
                               {note.lines.map((line, i) => (
