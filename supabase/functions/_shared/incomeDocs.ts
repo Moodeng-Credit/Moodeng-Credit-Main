@@ -77,6 +77,8 @@ import { flagsForOpinion, GAMBLING_HOLD_FLAGS, gamblingHeld, keepBackupFinds, ph
 import { photoBackup } from './gamblingBackupRead.ts';
 // incomeDocGambling.ts → loanAccess.ts: only called inside functions here, never at load time.
 import { closedForGambling, GAMBLING_DECIDED_BY, rejectForGambling } from './incomeDocGambling.ts';
+import { oldLoanLeft } from './loanAccess.ts';
+import { closedLoanForAi, earlierOpinions, OLD_LOAN_RULE } from './oldLoanForAi.ts';
 import { walletLines, walletNotable, walletParty, type WalletRead, walletRead } from './businessWallet.ts';
 import { moneyReason, type MoneyReason, moneyReasonLine, oddMoney } from './moneyReason.ts';
 // docAccounts.ts imports this file too: its names are only used inside functions here, never at load time.
@@ -2683,7 +2685,7 @@ You get: the loan they're asking for, what their proof-of-income document shows 
 
 Weigh them together: does the document match what they told us and said on the call? Can the money that comes in cover this repayment by the due date? Does their repayment history with us (on time, late, how late) support a bigger or smaller loan? Note any red flag (document contradicts their story, income too small, late before, signs the account isn't theirs). An AI stamp in a photo file is not proof of a fake: photo enhancers like Remini leave it too. Never call the paper fake because of it; say the original photo is needed. A "gambling" check (casino or betting lines in their history) is a hard stop for a new loan: say decline.
 
-Check that their story fits across every source you have: the job they typed in pre-screening and their answers there, what their job photo showed, what they told us (work, income), the call summary, the document (whose name, which employer or kind of income, how much), and the name on their ID. List in "mismatches" each concrete thing that does not fit, e.g. "Says teacher, but GCash shows only sari-sari sales" or "Payslip name differs from ID name", at most 3, each at most 15 words. Leave it empty when everything fits or there is too little to compare; a missing source is not a mismatch. Compare what they said about loans and debts ("pay_card", "money_now") with loan lines on the payslip and payments to lenders in the history: "no loan" next to one is a mismatch. A past loan "closed by us, no repayment seen" is not a loan they repaid: never count it as repaid. Small differences in wording or spelling, or a married name, are fine. A franchise brand and the company that runs that branch are the same employer (says "Generika", payslip is from "Alioa Drugstore OPC" with the Generika logo = fits). Paid in cash with no GCash or bank history is common for small shops and fits on its own.
+Check that their story fits across every source you have: the job they typed in pre-screening and their answers there, what their job photo showed, what they told us (work, income), the call summary, the document (whose name, which employer or kind of income, how much), and the name on their ID. List in "mismatches" each concrete thing that does not fit, e.g. "Says teacher, but GCash shows only sari-sari sales" or "Payslip name differs from ID name", at most 3, each at most 15 words. Leave it empty when everything fits or there is too little to compare; a missing source is not a mismatch. Compare what they said about loans and debts ("pay_card", "money_now") with loan lines on the payslip and payments to lenders in the history: "no loan" next to one is a mismatch. A past loan "closed by us, no repayment seen" is not a loan they repaid: never count it as repaid. ${OLD_LOAN_RULE} Small differences in wording or spelling, or a married name, are fine. A franchise brand and the company that runs that branch are the same employer (says "Generika", payslip is from "Alioa Drugstore OPC" with the Generika logo = fits). Paid in cash with no GCash or bank history is common for small shops and fits on its own.
 
 Money left to repay with: a payslip's net pay is what's left after deductions ("pay" has gross, deductions, their share, the leftover and how much of it the repayment takes). Judge affordability on the leftover plus any side income they told us about (a store, canteen, sideline), not on gross. Big deductions on a government or company payroll are usually salary loans and contributions taken out before payday: they show existing debt, so a small loan suits them, but they are not a reason to decline on their own. People often state their gross salary: a stated income near the gross pay fits, and side income on top of a payslip fits too; neither is a mismatch.
 
@@ -2742,7 +2744,7 @@ export const payCardForAi = (raw: unknown): Record<string, unknown> | null => {
 
 /** What we know about the borrower, for the opinion: their own answers, loans with us, and the call summary. No names. */
 export const borrowerContext = async (supabase: SupabaseClient, userId: string) => {
-   const [{ data: u }, { data: loans }, { data: call }, { data: ps }, { data: kyc }, { data: form }] = await Promise.all([
+   const [{ data: u }, { data: loans }, { data: call }, { data: ps }, { data: kyc }, { data: form }, { data: oldPlans, error: oldPlansError }] = await Promise.all([
       supabase
          .from('users')
          .select(
@@ -2752,7 +2754,7 @@ export const borrowerContext = async (supabase: SupabaseClient, userId: string) 
          .maybeSingle(),
       supabase
          .from('loans')
-         .select('loan_amount, total_repayment_amount, reason, loan_status, repayment_status, created_at, funded_at, due_date, repaid_at, repaid_amount, offplatform_settled_at')
+         .select('id, loan_amount, total_repayment_amount, reason, loan_status, repayment_status, created_at, funded_at, due_date, repaid_at, repaid_amount, offplatform_settled_at')
          .eq('borrower_user_id', userId)
          .order('created_at', { ascending: true })
          .limit(30),
@@ -2780,23 +2782,30 @@ export const borrowerContext = async (supabase: SupabaseClient, userId: string) 
          .order('session_created_at', { ascending: false })
          .limit(1)
          .maybeSingle(),
-      supabase.from('loan_checkins').select('answers, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle()
+      supabase.from('loan_checkins').select('answers, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+      // The old loan we closed for them on purpose (one active plan a person at most).
+      supabase.from('old_loan_plans').select('old_loan_id').eq('user_id', userId).eq('status', 'active')
    ]);
+   const oldLoanId = ((oldPlans ?? []) as Array<{ old_loan_id: string }>)[0]?.old_loan_id ?? null;
+   const oldPlan = oldPlansError ? ('unread' as const) : oldLoanId ? { old_loan_id: oldLoanId, left: await oldLoanLeft(supabase, userId) } : null;
    const now = new Date().toISOString();
    const history = ((loans ?? []) as Array<Record<string, string | number | null>>).map((l) => {
-      // Closed by us, with no repayment seen (the old loan program): not a repaid loan, and not a late one (2026-12-24).
-      const closed = l.repayment_status === 'Paid' && !l.repaid_at && l.offplatform_settled_at != null;
+      // Closed by us, with no repayment seen: not a repaid loan, and not a late one (2026-12-24). Closed under the old loan
+      // program, it is not an unpaid debt either, and the AI is told so (oldLoanForAi.ts).
+      const closed = l.repayment_status === 'Paid' && !l.repaid_at && l.offplatform_settled_at != null ? closedLoanForAi(l.id, oldPlan) : null;
       const repaid = l.repayment_status === 'Paid' && !closed;
       const late = closed ? null : repaid ? dayDiff(l.due_date as string, l.repaid_at as string) : l.funded_at ? dayDiff(l.due_date as string, now) : null;
       return {
          amount: Number(l.loan_amount),
          repay: Number(l.total_repayment_amount),
          reason: l.reason,
-         status: l.loan_status === 'Requested' ? 'asking now' : closed ? 'closed by us, no repayment seen' : repaid ? 'repaid' : l.funded_at ? 'open' : String(l.loan_status ?? '').toLowerCase(),
+         status: l.loan_status === 'Requested' ? 'asking now' : closed ? closed.status : repaid ? 'repaid' : l.funded_at ? 'open' : String(l.loan_status ?? '').toLowerCase(),
          lent: (l.funded_at as string | null)?.slice(0, 10) ?? null,
-         due: (l.due_date as string | null)?.slice(0, 10) ?? null,
+         // Under the program its due date no longer counts: next to "repaid_on: null" it reads as a missed one.
+         due: closed?.about_this_loan ? null : ((l.due_date as string | null)?.slice(0, 10) ?? null),
          repaid_on: (l.repaid_at as string | null)?.slice(0, 10) ?? null,
-         days_late: late != null && late > 0 ? late : 0
+         days_late: late != null && late > 0 ? late : 0,
+         ...(closed?.about_this_loan ? { about_this_loan: closed.about_this_loan } : {})
       };
    });
    return {
@@ -4696,9 +4705,10 @@ export const analyseIncomeDocument = async (
             .not('ai_note', 'is', null)
             .order('created_at', { ascending: false })
             .limit(3);
+         const borrower = await borrowerContext(supabase, row.user_id);
          aiNote = await writeDirection(apiKey, {
-            borrower: await borrowerContext(supabase, row.user_id),
-            earlier_opinions_on_this_borrower: (earlier ?? []).map((e: { created_at: string; ai_note: string }) => ({ on: e.created_at.slice(0, 10), said: e.ai_note })),
+            borrower,
+            earlier_opinions_on_this_borrower: earlierOpinions(borrower, (earlier ?? []) as Array<{ created_at: string; ai_note: string }>),
             // In US dollars (the document is in its own currency; monthly_income_usd converts it).
             loan_usd: loanCtx ? { amount: loanCtx.amount, repay: loanCtx.total_repayment, due: loanCtx.due_date ?? 'about 30 days after funding' } : null,
             ...(loanCtx ? {} : { first_loan_if_none_asked_usd: FIRST_LOAN_USD }),
@@ -5093,9 +5103,10 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    if (apiKey && doc && metrics && !isPaperAloneRow(doc, claimed.metrics)) {
       const amount = claimed.requested_amount != null ? Number(claimed.requested_amount) : loan ? Number(loan.loan_amount) : null;
       const repay = claimed.requested_repay != null ? Number(claimed.requested_repay) : loan ? Number(loan.total_repayment_amount) : null;
+      const borrower = await borrowerContext(supabase, claimed.user_id);
       ai = await writeDirection(apiKey, {
-         borrower: await borrowerContext(supabase, claimed.user_id),
-         earlier_opinions_on_this_borrower: claimed.ai_note ? [{ on: String(claimed.created_at).slice(0, 10), said: claimed.ai_note }] : [],
+         borrower,
+         earlier_opinions_on_this_borrower: claimed.ai_note ? earlierOpinions(borrower, [{ created_at: claimed.created_at, ai_note: claimed.ai_note }]) : [],
          loan_usd: amount != null ? { amount, repay: repay ?? amount, due: claimed.requested_amount == null ? (loan?.due_date ?? null) : 'about 30 days after funding' } : null,
          ...(amount != null ? {} : { first_loan_if_none_asked_usd: FIRST_LOAN_USD }),
          monthly_income_usd: monthlyIncomeUsd(doc, metrics),
