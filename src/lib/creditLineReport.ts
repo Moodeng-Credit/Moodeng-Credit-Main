@@ -1,5 +1,6 @@
-// The facility lender's view (moodeng.app/creditline): one password-checked RPC returns the facility, its loans
-// and ledger; everything below is computed with the admin page's own model (src/app/admin/creditLineModel.ts),
+// The facility lender's view (moodeng.app/creditline): one password-checked call (edge function lender-report)
+// returns the facility, its loans and ledger;
+// everything below is computed with the admin page's own model (src/app/admin/creditLineModel.ts),
 // so the lender page, the admin page and the Excel download always agree.
 //
 // Interest follows the agreed terms: simple, actual/365, on principal deployed each day (a loan counts from its
@@ -56,7 +57,7 @@ export const manilaToday = () => new Date(Date.now() + MANILA_OFFSET_MS).toISOSt
 export async function loadLenderReport(password: string): Promise<{ data: LenderReportData } | { error: LenderReportError }> {
    let data: unknown;
    try {
-      const result = await getSupabaseBrowserClient().rpc('credit_line_lender_report' as never, { p_password: password } as never);
+      const result = await getSupabaseBrowserClient().functions.invoke('lender-report', { body: { password } });
       if (result.error) return { error: 'failed' };
       data = result.data;
    } catch {

@@ -199,6 +199,11 @@ verify_jwt = true
 [functions.stocks-claim]
 verify_jwt = false
 
+# The lender's report at moodeng.app/creditline (no login). The password is the gate, checked and counted per address
+# in the database (credit_line_lender_report_server).
+[functions.lender-report]
+verify_jwt = false
+
 # TikTok Login Kit callback exchange (public: called from the browser before a session exists).
 [functions.tiktok-login]
 verify_jwt = false

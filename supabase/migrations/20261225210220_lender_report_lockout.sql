@@ -1,37 +1,40 @@
 -- The lender report password (/creditline). Ten wrong tries by anyone locked everyone out for 15 minutes, so a stranger
--- could keep the lender out for good. Now wrong tries count per address:
+-- could keep the lender out for good. And because a signed-out visitor called the check directly, they could make their
+-- own request fail after the check ran: the wrong try was then undone with it and never counted.
+-- Now the page asks the edge function lender-report, and only that function (service key) can call the check below.
+-- It saves every try in a transaction the visitor has no hand in, and it is told the visitor's address:
 --   * 5 wrong tries in 15 minutes from one address lock that address (10 for callers with no readable address);
 --   * 30 in 15 minutes or 960 in 24 hours from everybody lock addresses that never opened the report. 960 a day is
---     what the old limit allowed, so guessing does not get easier even if an address can be faked;
---   * an address that opened the report in the last 60 days only has its own count.
--- Same answers as before ('locked', 'wrong_password', the report): the page knows only those.
--- The rest of the function is the live body, unchanged. create or replace keeps its grants. Safe to run again.
+--     what the old limit was meant to allow;
+--   * an address that opened the report in the last 30 days only has its own count.
+-- Same answers as before ('locked', 'wrong_password', the report).
+-- Order: this file, then deploy lender-report, then the new page. The old credit_line_lender_report(text) keeps
+-- working for pages already open until 20261225210240_lender_report_close_old_door.sql.
+-- Safe to run again.
 set lock_timeout = '3s';
 
 do $g$
 begin
-  if not exists (
-    select 1 from pg_proc
-     where oid = 'public.credit_line_lender_report(text)'::regprocedure
-       and (md5(prosrc) = 'b15c4c5e232b92bd2613cdae544ca68b' or prosrc like '%v_known%')
-  ) then
+  -- The report part below is a copy of the live function. If that one changed since, copy it again.
+  if (select md5(prosrc) from pg_proc where oid = 'public.credit_line_lender_report(text)'::regprocedure)
+     is distinct from 'b15c4c5e232b92bd2613cdae544ca68b' then
     raise exception 'credit_line_lender_report is not the version this migration was written for';
   end if;
 end $g$;
 
--- No default, may be empty: the table is not rewritten. Only the function reads it (no client grants on the table).
+-- No default, may be empty: the table is not rewritten. Only the functions read it (no client grants on the table).
 alter table public.credit_facility_access_attempts add column if not exists ip text;
 
-create or replace function public.credit_line_lender_report(p_password text)
+create or replace function public.credit_line_lender_report_server(p_password text, p_ip text)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, extensions
+set lock_timeout = '3s'
 as $function$
 declare
   v_facility_id uuid;
   v_result jsonb;
-  v_headers jsonb;
   v_addr inet;
   v_ip text;
   v_mine int;
@@ -39,16 +42,18 @@ declare
   v_day int;
   v_known boolean;
 begin
-  -- The caller's address; an IPv6 network (/64) counts as one. Missing or unreadable = null: those callers share
-  -- one count with the old limit of 10.
+  -- An IPv6 network (/64) counts as one address. Missing or unreadable = null: those callers share one count with the
+  -- old limit of 10.
   begin
-    v_headers := nullif(current_setting('request.headers', true), '')::jsonb;
-    v_addr := nullif(btrim(split_part(coalesce(
-                v_headers ->> 'cf-connecting-ip', v_headers ->> 'x-forwarded-for', ''), ',', 1)), '')::inet;
+    v_addr := nullif(btrim(p_ip), '')::inet;
     v_ip := case when family(v_addr) = 6 then host(network(set_masklen(v_addr, 64))) else host(v_addr) end;
   exception when others then
     v_ip := null;
   end;
+
+  -- One try at a time, so tries sent together cannot all read the same old count. A locked answer takes well under a
+  -- millisecond and at most 30 passwords are checked in 15 minutes, so nobody waits long.
+  perform pg_advisory_xact_lock(hashtextextended('credit_line_lender_report', 0));
 
   select count(*) filter (where a.attempted_at > now() - interval '15 minutes' and a.ip is not distinct from v_ip),
          count(*) filter (where a.attempted_at > now() - interval '15 minutes'),
@@ -57,10 +62,11 @@ begin
     from public.credit_facility_access_attempts a
    where not a.ok and a.attempted_at > now() - interval '24 hours';
 
-  -- An address that opened the report before is not shut out by other people's wrong tries.
+  -- An address that opened the report before is not shut out by other people's wrong tries. 30 days, because
+  -- app_private.flood_guard_sweep() may delete older tries.
   v_known := v_ip is not null and exists (
     select 1 from public.credit_facility_access_attempts a
-     where a.ok and a.ip = v_ip and a.attempted_at > now() - interval '60 days');
+     where a.ok and a.ip = v_ip and a.attempted_at > now() - interval '30 days');
 
   if v_mine >= (case when v_ip is null then 10 else 5 end)
      or (not v_known and (v_all >= 30 or v_day >= 960)) then
@@ -125,5 +131,7 @@ begin
   return v_result;
 end;
 $function$;
+revoke all on function public.credit_line_lender_report_server(text, text) from public, anon, authenticated;
+grant execute on function public.credit_line_lender_report_server(text, text) to service_role;
 
 reset lock_timeout;
