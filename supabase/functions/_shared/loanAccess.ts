@@ -1079,7 +1079,7 @@ const afterReject = async (
 };
 
 /** Is money still to pay on an old loan we closed for them (20261224100000_old_loan_plan.sql)? null = couldn't be read. */
-const oldLoanLeft = async (svc: SupabaseClient, userId: string): Promise<boolean | null> => {
+export const oldLoanLeft = async (svc: SupabaseClient, userId: string): Promise<boolean | null> => {
    try {
       const { data: plans, error } = await svc.from('old_loan_plans').select('id, owed').eq('user_id', userId).eq('status', 'active');
       if (error || !Array.isArray(plans)) return null;
